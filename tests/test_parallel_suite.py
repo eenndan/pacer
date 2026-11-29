@@ -217,8 +217,8 @@ DEFAULT_TIMEOUT_S, TIMEOUT_CAP_S = 60, 480
 
 def test_the_default_ceiling_is_the_one_the_timeout_table_assumes():
     """THE TIMEOUTS FIT THE TESTS. Every ctest task that sets a `--timeout` sets the 60 s default
-    the table in tests/CMakeLists.txt was cut against (four times each registration's p99 in green
-    CI runs), so a hang among the short tests costs a minute, not eight; and no tier there passes
+    the table in tests/CMakeLists.txt was cut against (four times each registration's slowest
+    green CI run), so a hang among the short tests costs a minute, not eight; and no tier there passes
     480 s, the ceiling CI's 35-minute job limit is sized around. A task drifting back to 480 would
     quietly make every hang cost eight minutes again."""
     found = {}

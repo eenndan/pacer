@@ -82,8 +82,8 @@ copy with this tree's build, and `test_app_support_jail`, `test_footage_checks` 
 `test_parallel_suite` list this build's CTest registrations. A C++ change needs `pixi run build`.
 
 **Timeouts fit the tests.** The suite tasks give every registration `--timeout 60`; the ones whose
-p99 in green CI runs, times four, passes that carry a TIMEOUT of 120, 240 or 480 s (the exceptions
-table in [CMakeLists.txt](CMakeLists.txt), cut 2026-11-28 from 39 green runs; never above 480).
+slowest green CI run, times four, passes that carry a TIMEOUT of 120, 240 or 480 s (the exceptions
+table in [CMakeLists.txt](CMakeLists.txt), cut 2026-11-29 from 48 green runs; never above 480).
 A new test that takes over 15 s in CI joins the tier its own p99 × 4 names, in the PR that adds it.
 A timeout is never retried automatically: a retry would hide the next real hang.
 

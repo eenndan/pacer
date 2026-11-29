@@ -91,11 +91,13 @@ set(_cost
     test_plan_in_reach 14  test_truth_matrix 8)
 #
 # TIMEOUT. The suite tasks give every registration `--timeout 60` (pyproject.toml); these get more.
-# The rule (2026-11-28): four times the registration's p99 in green CI runs, floor 60 s, rounded up
-# to the next of 120 / 240 / 480, and never above 480 (the ceiling every test had before, which the
-# job's 35-minute limit is sized around: .github/workflows/ci.yml). Measured over the 39 green CI
-# runs of 2026-11-21 to 11-28 (macos-15, 3 cores, -j4): 125 registrations had a p99 of 15 s or
-# less and keep the default; a hang among them now costs 60 s, not 480. A NEW TEST that takes over
+# The rule (2026-11-29): four times the registration's slowest time in green CI runs, floor 60 s,
+# rounded up to the next of 120 / 240 / 480, and never above 480 (the ceiling every test had
+# before, which the job's 35-minute limit is sized around: .github/workflows/ci.yml). Measured over
+# the 39 green CI runs of 2026-11-21 to 11-28 and the 9 of 11-28/29 (macos-15, 3 cores, -j4), the
+# larger of the two: eight registrations moved up a tier between the windows (a week of PRs slows
+# a test), so the slowest run sets the tier. ~120 registrations never passed 15 s and keep the
+# default; a hang among them now costs 60 s, not 480. A NEW TEST that takes over
 # 15 s in CI joins the list its own p99 x 4 names, in the PR that adds it — a timeout at 60 s
 # with the test still making progress (its hang dump shows it moving) is that, not a hang.
 # videotoolbox.test_the_relay_… runs only on real hardware, so CI never timed it: it keeps 480.
@@ -104,22 +106,23 @@ set(_timeout_120
     test_copy_cluster test_corner_compare_reads_the_corner test_design_system test_export_compare
     test_export_menu_entry test_export_pickers test_first_launch_says_so test_focus_forward_in_time
     test_focus_list_follows test_grid_and_timing_guards test_ideal_sample_table
-    test_lap_table_columns test_library_truth test_load_affordances test_load_failure
-    test_plan_in_reach test_player_seek_present test_report_front test_sync_truth
-    test_truth_matrix)
+    test_lap_table_affordances test_layering test_library test_library_truth
+    test_load_affordances test_load_failure test_plan_in_reach test_player_seek_present
+    test_report_front test_sync_truth test_truth_matrix)
 set(_timeout_240
-    test_charts_header_budget test_corners test_cross_reference test_debrief_compares_the_corner
-    test_degraded_first_open test_dialog_census test_export_pill_budget test_first_run_path
-    test_focus_cues test_footage_checks test_golden_synthetic test_inline_styles
-    test_load_lifecycle test_pb_compare test_quality_chip_trust test_synth_gopro
-    test_welcome_first_touch test_whole_recording_doors)
+    test_charts_header_budget test_compare_pass_clips test_corners test_cross_reference
+    test_debrief_compares_the_corner test_degraded_first_open test_dialog_census
+    test_export_pill_budget test_focus_cues test_footage_checks test_golden_synthetic
+    test_inline_styles test_lap_table_columns test_load_lifecycle test_pb_compare
+    test_quality_chip_trust test_synth_gopro test_two_cameras_one_heat test_welcome_first_touch
+    test_whole_recording_doors)
 set(_timeout_480
     test_central_view_realqt test_coaching test_coaching_panel_layout test_debrief_landing
     test_debrief_lands_right test_every_session_says_where_it_stands test_export_broadcast
     test_export_corner_cards test_export_e2e test_export_gates test_export_ghost
     test_export_level_gap test_export_pass test_export_pass_compare test_export_pipeline
-    test_export_video test_focus_list test_fullscreen_readout test_measured_figures test_pass_loop
-    test_pb_toast test_quickest_passes test_quickest_sectors test_race_controller test_stats
+    test_export_video test_first_run_path test_focus_list test_fullscreen_readout
+    test_lap_column_width test_measured_figures test_pass_loop test_pb_toast test_quickest_passes test_quickest_sectors test_race_controller test_stats
     test_video_view_compare
     videotoolbox.test_the_relay_turns_itself_on_over_the_hardware_decode_and_paints_the_serial_frames)
 # ==========================================================================================

@@ -66,8 +66,8 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # registration carries a TIMEOUT of its own (240 s), so a sleep would make it red, not slow.
 #
 # --timeout 60: the DEFAULT per-test ceiling; the registrations that need more carry a TIMEOUT of
-# 120, 240 or 480 s (tests/CMakeLists.txt, the exceptions table: four times their p99 in green CI
-# runs, never above the 480 s every test had until 2026-11-28). A hang among the 125 short ones
+# 120, 240 or 480 s (tests/CMakeLists.txt, the exceptions table: four times their slowest green CI
+# run, never above the 480 s every test had until 2026-11-28). A hang among the ~120 short ones
 # dies at 1 min instead of 8 — the two CI hangs of 2026-11-27/28 each held a lane for 480 s at the
 # end of a run, for tests that pass in under 30 s — and a ctest timeout FLUSHES the test's buffered
 # output (with --output-on-failure), surfacing the hang dump (tests/_hang_dump.py) instead of an
