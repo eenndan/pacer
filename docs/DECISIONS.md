@@ -3014,3 +3014,118 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   export ghost's reason for every lap of an all-⚠ session; Update waits while the main window's
   own load runs; `tests/_stale.py` and `tests_for.py`'s timings; and section 30's carried list
   stands as written there.
+
+## 35. Recorded at the 0.32.0 release, 2026-11-29
+
+- **v0.32.0 is a minor release**: 6 pull requests, #765 to #770, Wave 29 of the campaign section
+  8 records. Two of them change what a user sees.
+  - #765 (docs): refusal section 46, a seek gate for every seek on a video pane. Measured on a
+    real paused player in both decode worlds, a burst of up to 10 seeks presents no intermediate
+    frame and lands 2–11 ms after the last press (one seek alone: 12–15 ms): the decoder drops a
+    superseded seek. A gate would land about one seek later (13–24 ms; on 4K footage, where one
+    seek took 244–275 ms, 506–585 ms against 252–340 ms).
+  - #766 (internal, test-only): a key sent from a timer inside a dialog's `exec()` waits until the
+    dialog is the active window. With no focus window QTest's key overload aborts the process,
+    which was one CI run's "Subprocess aborted" in `test_library`.
+  - #767: in a compare of a pass with your typical pass (Corners ▸ Quickest passes, right-click,
+    "Compare with my typical pass") the hero reads the seam's number, the gap to the typical pass
+    since the corner's or sector's entry, named "Δtyp". Neither anchored compare (this one and a
+    Coaching row's) shows a number in the hero while pane A is outside its clip. The hero's hover
+    says the charts below still draw each lap's Δ to the best lap from the start line.
+  - #768 (docs, coaching tables): the coaching rows of one real recording re-measured under the
+    reach gate of 0.30.0. Its whole recording is unchanged; its two single chapters moved (ranked
+    2 → 3 and 1 → 2, verdict execution → split); sentences that lean on the rows not re-measured
+    are now conditional.
+  - #769 (internal, test-only): each coaching lap set is its own footage check, so a recording
+    that is present re-measures its own rows while an absent one skips by name: 16 → 25 footage
+    checks, 226 registrations.
+  - #770: the docked lap column opens at one width, 508 px at 1280×800, for every session (it
+    opened at 498, 500 or 505 px by clean-lap count), and cannot be dragged narrower. Known
+    exception, by design: a session of 100 or more clean laps whose top-3 total is 10 s or more
+    widens it to about 515 px rather than clip its headline.
+- **Rulings this wave** (the coordinator's, acting as CTO under the owner's standing delegation,
+  section 32), each reversible:
+  - **a typical-pass compare's hero shows the gap to the typical pass since the entry, labelled
+    Δtyp** (#767). Section 34 left open which number the hero leads with there; it now prints
+    the seam's quantity under a name that cannot be read as a Δbest, and Esc gives the lap-start
+    readout back;
+  - **no anchored compare shows a number until pane A is inside its clip** (#767's review): entered
+    with the playhead past the corner's exit, the hero had read the held gap for one tick while
+    the seam read "—";
+  - **the lap column's floor is 508 px, over a two-digit reserve of 501** (#770): a reserve that
+    printed the session's own count came back as a width that depends on the session, which is
+    what #759 had been meant to end; the three-digit reserve costs every session 10 px over
+    0.31.0's 498;
+  - **one agent at a time on the development machine, with capped loads** (a process rule, after
+    the incident section 34 records): one test process, one real window or player at a time, no
+    repeat loop over 30 iterations, at most one demo render and one export per lane.
+- **Process.** The release QA drove the merged tree (c509e47c) offscreen and jailed, with the
+  theme applied, on synthetic recordings only, one window at a time: the demo with the inert
+  media stand-in made stateful (the `test_compare_pass_clips` harness), positions pushed one
+  30 Hz frame at a time, each followed by the view's own tick.
+  - **Corners ▸ Quickest passes, right-click, Compare with my typical pass.** Of the demo's seven
+    rows two offer it (C1, lap 7; C5, lap 10); the other five are greyed with their reason
+    ("within 0.07 s of your typical pass", or within the luck allowance of 0.090 s). On C1, lap 7
+    (3.00) against typical lap 4 (3.39): opened in the lead-in, and just before pane A's entry, the
+    hero read "Δtyp — since C1 entry" beside the seam's "Δ —". Through the corner, at 10, 30, 51,
+    71 and 91 % of pane A's pass, the hero's number was the seam's to the character (−0.04, −0.12,
+    −0.21, −0.29, −0.35 s), the hero box 354 px wide throughout. Both videos parked at their own
+    clip ends holding "Δtyp −0.39 s since C1 entry" and "Δ −0.39 s" (the printed passes, 3.00 −
+    3.39). Space with both parked replayed from both lead-ins, the hero back to "—". Esc left the
+    compare, and the hero read the ordinary "Δideal" readout with no "since" tag.
+  - **A Coaching row's Compare right after it** (the docked page's Compare, C1, typical lap 4
+    against best lap 13): it opened paused with "Δbest — since C1 entry"; Space played both; the
+    hero read the seam's number at each sample (+0.17, +0.33 s), and both parked holding "Δbest
+    +0.37 s since C1 entry" and "Δ +0.37 s". Esc gave the ordinary readout back.
+  - **The lap column**: 508 px at 1280×800 on the demo (14 clean laps) and on a 45-lap synthetic
+    session of the demo circuit with the planted habit, the Coaching page's minimum 508 and every
+    other page's smaller (171 to 424 px). A 200 px leftward mouse drag on the handle, and a
+    programmatic move to 300 px, both left it at 508; nothing was stored as a grid.
+- **Found in this release's QA, not fixed** (nothing that would hold the release).
+  - **At 1440×900 the column opened at 572 px, not 515, in a window that had been resized from
+    1280×800 with a session open** and then opened the demo again: 40 % of the width, the
+    splitter's stretch share, where a window shown at 1440×900 from the start opens at 515 (the
+    sweep's pin). Whether 0.31.0 did the same was not checked; no published still is taken that
+    way.
+- **The media.** The demo was rendered once, byte-identical to the pinned one (d769608b…), and
+  one capture run took the demo stills at c509e47c, the release's base before the version bump.
+  `accuracy.png`, `debrief.png`, `hero.png`, `map.png`, `moments.png` and `og.png` came out
+  byte-identical to the committed files and are recorded at 0.32.0; `hero.png` now matches its
+  committed bytes, so 0.31.0's waiver for it is dropped. `lapstrip.png` came out different in
+  442 pixels, all anti-aliasing of the three axis labels at the card's right edge with every word
+  and bar the same; no code the card draws changed, so the committed file is kept under a waiver
+  granted at 0.32.0. The run stopped at `report.png`, whose headless web view the release agent's
+  sandbox refused, so neither it nor `quickest.png` was re-captured: both are kept under waivers
+  (no report code changed; the quickest still is at 1440×900, where the column is 515 px before
+  and after #770, and shows no compare). The waivers of `data-trust.png`, `ideal-lap.png`,
+  `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` are renewed on unchanged Stats and export code.
+  `og.png` is unchanged, so the social preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. The full gate, the soak and the smoke run after this pull request, on its CI
+  and once locally by the coordinator. No export ran at 0.32.0.
+- **Resolved from section 34**: the typical-pass compare's two Δs (#767); the lap column 1 to 3 px
+  wider for sessions of 20 or more clean laps (#770); three quick ←/→ presses sending three seeks
+  at once, measured and refused as a problem (section 46: the decoder drops superseded seeks, and
+  no intermediate frame is shown); the real-footage coaching rows of one recording (#768).
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (section 33). There is now
+    evidence (#768): on the re-measured recording the gate changes the two single-chapter lap sets
+    (ranked 2 → 3 and 1 → 2, verdict execution → split), in each case only at the corner that only
+    the best lap reached, and leaves the whole recording unchanged.
+  - **The 0064, 0065 and 0067 coaching rows are not re-measured since that rule**; each now has a
+    footage check of its own (#769). Five other footage checks still skip all-or-nothing, as the
+    coaching tables' single check did.
+  - **The column at 1440×900 after a window resize** (above).
+  - **A session of 100 or more clean laps with a top-3 total of 10 s or more** opens the column
+    at about 515 px (#770, by design).
+  - Carried from section 34, untouched by 0.32.0's diff: two cameras disagreeing by more than
+    0.07 s about one lap show only as two Library rows; the Classic burned "+" is 1 px wide at
+    720p and under 3:1 for protan viewers; the renderer's probes run with no timeout, by design;
+    the older "Subprocess aborted" crashes of `test_session_record` were not investigated (#766
+    explains one of `test_library`'s); after a pause on the software decoder the reported position
+    and the picture can disagree by more than a frame; Full Keyboard Access on a real Mac and the
+    18 Hz camera are unchecked; a one-off held back by the step still reads "no other lap has been
+    as quick there"; and section 34's carried list stands as written there.
+
+---

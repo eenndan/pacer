@@ -6,6 +6,28 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-11-29
+
+### Highlights
+
+- **Comparing a pass with your typical pass shows one Δ**: the big readout reads the number under
+  the videos, "Δtyp" since the corner's entry, where it read the lap-start Δbest beside it (#767)
+- **No compare at a corner shows a number before the videos reach the corner**: the big readout
+  and the number under the videos both read "—" until then (#767)
+- **The docked lap column opens at 508 px at 1280×800 for every session**, and a drag cannot make
+  it narrower (#770)
+
+### Changed
+
+- The docked lap column opens at one width, 508 px at 1280×800 (it was 498, and up to 508 for
+  sessions of 20 or more clean laps, whose Coaching headline did not fit 498 px). (#770)
+- The docked lap column can no longer be dragged narrower than 508 px. (#770)
+
+### Fixed
+
+- Comparing a pass with your typical pass, the big readout shows the number under the videos: "Δtyp"
+  since the corner's or sector's entry. Esc gives the usual readout back. (#767)
+
 ## [0.31.0] — 2026-11-29
 
 ### Highlights
@@ -3163,7 +3185,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/eenndan/pacer/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/eenndan/pacer/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/eenndan/pacer/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/eenndan/pacer/compare/v0.28.0...v0.29.0
