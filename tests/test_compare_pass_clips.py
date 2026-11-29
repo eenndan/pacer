@@ -1,5 +1,7 @@
-"""A compare at a corner pass stays at the corner, and paused shows the same place (cool/corner-compare-stops-at-the-corner,
-cool/paused-compare-shows-the-same-place).
+"""A compare at a corner pass: it stays at the corner, paused it shows the same place, L loops it in both panes.
+
+Branches cool/corner-compare-stops-at-the-corner, cool/paused-compare-shows-the-same-place and
+cool/loop-a-corner-in-two-panes, in that order.
 
 WHY. A Coaching row's Compare (`CentralView.compare_at_corner`) put the typical pass and the best
 lap's side by side at their entries, and Space played them — with no clip end. About a second
@@ -331,6 +333,102 @@ def test_a_whole_lap_compare_pause_shows_the_same_place_too():
     finally:
         _close(win)
     print("ok: a whole-lap compare's pause shows the same place too")
+
+
+# ------------------------------------------------------------------ L: the pair loops
+# (cool/loop-a-corner-in-two-panes) In a compare at a pass, L loops BOTH panes: each plays its
+# own clip in real time and parks at its own end; once both have parked, both go back to their
+# own clip starts and play, in the same tick. The same pair repeats (not a reel, refused §31).
+
+def _restarts(pane, start):
+    """How many times the pane has been sought to its clip start (as its player saw the seek)."""
+    ms = int(pane._clock().to_media(start) * 1000)   # the pane truncates, as here
+    return sum(1 for m in _seeks(pane) if m == ms)
+
+
+def test_l_loops_both_panes_three_times_restarting_together_with_no_drift():
+    win = _window()
+    try:
+        v, _tp, cid = _corner_compare(win)
+        video, compare = v.video, v.compare
+        a, b = video.pane, video.secondary
+        (s_a, e_a), (s_b, e_b) = compare.pass_clips()
+        assert video.loop_btn.isVisible() and video.slow_btn.isVisible(), "the pass's toggles"
+        win.toggle_pass_loop()                         # L, paused at the entries: plays on
+        assert compare.pair_looping() and video.loop_btn.isChecked()
+        assert a.is_playing() and b.is_playing()
+        before = (_restarts(a, s_a), _restarts(b, s_b))
+        seen = []
+        for _frame in range(int(30 / FRAME_S)):        # 30 s of play: three laps of the loop
+            for pane in (a, b):
+                if pane.is_playing():
+                    _report(pane, pane.current_global_time() + FRAME_S)
+            counts = (_restarts(a, s_a) - before[0], _restarts(b, s_b) - before[1])
+            v.tick()
+            after = (_restarts(a, s_a) - before[0], _restarts(b, s_b) - before[1])
+            if after != counts:
+                # both restarted inside this one tick, never one without the other
+                assert after[0] == after[1] == counts[0] + 1 == counts[1] + 1, (counts, after)
+                assert abs(a.current_global_time() - s_a) < 0.002   # the seek's ms
+                assert abs(b.current_global_time() - s_b) < 0.002
+                assert a.is_playing() and b.is_playing()
+                seen.append(after[0])
+            assert compare.pass_anchor() == f"C{cid}", "the anchor held throughout"
+            if len(seen) == 3:
+                break
+        assert seen == [1, 2, 3], seen
+        # no drift: every restart sought exactly the same two clip starts, nothing in between
+        for pane, start in ((a, s_a), (b, s_b)):
+            ms = int(pane._clock().to_media(start) * 1000)   # the pane truncates, as here
+            assert _seeks(pane)[-1] == ms, (_seeks(pane)[-3:], ms)
+        win.toggle_pass_loop()                         # L again: off, the pair plays out
+        assert not compare.pair_looping() and not video.loop_btn.isChecked()
+        _play_on(v, int(12 / FRAME_S))
+        v.tick()
+        assert not a.is_playing() and not b.is_playing(), "parked, not restarted"
+        assert _restarts(a, s_a) - before[0] == 3
+    finally:
+        _close(win)
+    print(f"ok: L loops C{cid} in both panes, three restarts together, no drift")
+
+
+def test_esc_stops_the_loop_then_leaves_and_a_lap_pick_ends_it():
+    win = _window()
+    try:
+        v, _tp, _cid = _corner_compare(win)
+        compare, video = v.compare, v.video
+        video.loop_btn.click()                         # the toggle, as L
+        assert compare.pair_looping() and video.loop_btn.isChecked()
+        assert win._escape_out() and not compare.pair_looping() and v._comparing()
+        assert not video.loop_btn.isChecked()
+        assert win._escape_out() and not v._comparing(), "the second Esc leaves the compare"
+        assert not video.loop_btn.isVisible() and not video.slow_btn.isVisible()
+        v, tp, _cid = _corner_compare(win)
+        win.toggle_pass_loop()
+        assert v.compare.pair_looping()
+        other = next(i for i in win.session.valid_lap_ids()
+                     if i not in (tp.lap_id, tp.best_lap_id))
+        v._on_laps_selected([other])
+        assert not v.compare.pair_looping() and not v._comparing()
+        assert not video.loop_btn.isVisible()
+    finally:
+        _close(win)
+    print("ok: Esc stops the pair loop, a second Esc leaves; a lap pick ends it")
+
+
+def test_a_whole_lap_compare_still_refuses_l_and_says_why():
+    from studio.app import LOOP_OFF_IN_COMPARE
+    win = _window()
+    try:
+        v = win.view
+        win.toggle_compare()
+        assert v._comparing() and not v.video.loop_btn.isVisible()
+        win.toggle_pass_loop()
+        assert not v.compare.pair_looping()
+        assert win.statusBar().currentMessage() == LOOP_OFF_IN_COMPARE
+    finally:
+        _close(win)
+    print("ok: a whole-lap compare refuses L, and says why")
 
 
 if __name__ == "__main__":

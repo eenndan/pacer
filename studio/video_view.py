@@ -111,7 +111,8 @@ SLOW_RATE = PLAYBACK_RATES[0]
 # ideal" on the charts' bar is the other toggle wearing it) takes 44. The rate itself shows in
 # the speed menu beside it.
 SLOW_LABEL = "Slow"
-_LOOP_TOOLTIP = ("Loop this pass (L): play it again from its lead-in each time it ends.\n"
+_LOOP_TOOLTIP = ("Loop this pass (L): play it again from its lead-in each time it ends; in a "
+                 "compare at a corner, both videos, restarting together.\n"
                  "Stays on for the next pass you pick; a seek, a lap pick or Compare stops it.")
 _SLOW_TOOLTIP = (f"Slow motion: play the pass at {_RATE_LABELS[0]}.\n"
                  "Stays on for the next pass you pick; leaving the pass gives back your speed.")

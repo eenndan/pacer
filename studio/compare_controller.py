@@ -178,6 +178,11 @@ class CompareController:
         # it hears "not this pass any more", whichever way it happened).
         self._anchor: PassAnchor | None = None
         self.on_anchor_dropped: Callable[[], None] | None = None
+        # L in a compare at a pass: the PAIR loops (`set_pair_loop`), both panes restarting at
+        # their own clip starts together. `on_pair_loop_changed` tells the view (the transport's
+        # Loop toggle), whichever way it went on or off.
+        self._pair_loop = False
+        self.on_pair_loop_changed: Callable[[bool], None] | None = None
         # Cross-recording compare: when _cross, pane B's g / lap window / lap id / video source all
         # resolve against _session_b (the reference Session), not self.session. Dormant otherwise
         # (_session_b is self.session, byte-identical to same-recording compare).
@@ -840,6 +845,9 @@ class CompareController:
         if playing:
             self._settle_due = False
             self.keep_pass_clips()
+        elif self._was_playing and self._pair_loop and self._parked():
+            self._restart_pair()          # both at their ends: round again, together
+            playing = True
         elif self._was_playing:
             self._settle_due = True       # just paused: its seek once A's position has landed
         elif self._settle_due and t_a == self._last_t_a and not self._slider_held():
@@ -851,6 +859,64 @@ class CompareController:
         if playing != self._shown_playing:
             self._shown_playing = playing
             self._sync_seam_pair()
+
+    # ------------------------------------------------------------------ the pair's loop
+    # L in a compare at a pass loops the pass in BOTH panes. Each pane plays its own clip in real
+    # time and pauses at its own end (`keep_pass_clips`); once BOTH have parked, both are sought
+    # back to their own clip starts and played in the same tick. They cannot drift across loops:
+    # every lap of the loop starts from the same two clip starts, whatever happened in the last
+    # one. Not a reel (refused-2026-09 §31): the same pair of passes repeats, nothing advances.
+    # A whole-lap compare still refuses it: two laps seconds apart in length, one pane would sit
+    # parked for seconds every lap of the loop.
+    def pair_looping(self) -> bool:
+        return self._pair_loop
+
+    def set_pair_loop(self, on: bool) -> bool:
+        """The pair's loop on / off. On needs a pass (False otherwise, nothing changes); turned on
+        while paused it plays — on from where the panes are when both are inside their clips,
+        else from both clip starts. Off: the pair plays out and parks at its ends."""
+        on = bool(on)
+        if on and self.pass_clips() is None:
+            return False
+        if on == self._pair_loop:
+            return True
+        self._pair_loop = on
+        if self.on_pair_loop_changed is not None:
+            self.on_pair_loop_changed(on)
+        panes = (self.video.pane, self.video.secondary)
+        if on and panes[1] is not None and not any(p.is_playing() for p in panes):
+            if self._parked() or not self._inside_clips():
+                self._restart_pair()
+            else:
+                self.video.play()
+                self._was_playing = True
+        return True
+
+    def _times(self) -> tuple[float, float]:
+        return self.video.pane.current_global_time(), self.video.secondary.current_global_time()
+
+    def _parked(self) -> bool:
+        """Both panes at (or past) their clip ends."""
+        clips = self.pass_clips()
+        return clips is not None and all(
+            t >= end - CLIP_ARM_MARGIN_S for t, (_s, end) in zip(self._times(), clips, strict=True))
+
+    def _inside_clips(self) -> bool:
+        clips = self.pass_clips()
+        return clips is not None and all(
+            start <= t < end - CLIP_ARM_MARGIN_S
+            for t, (start, end) in zip(self._times(), clips, strict=True))
+
+    def _restart_pair(self) -> None:
+        """Both panes back to their own clip starts and playing, in one call (one tick). Their
+        clip ends are armed by `keep_pass_clips` once each seek has landed inside the clip."""
+        (s_a, _e_a), (s_b, _e_b) = self.pass_clips()
+        self.video.seek_pane(0, s_a)
+        self.video.seek_pane(1, s_b)
+        self.video.play()
+        self._origin = "the lead-in"
+        self._settle_due = False
+        self._was_playing = True
 
     def _slider_held(self) -> bool:
         slider = getattr(self.video, "slider", None)
@@ -877,6 +943,7 @@ class CompareController:
             return
         self._anchor = None
         self._compare_last_t = None
+        self.set_pair_loop(False)     # no pass, nothing to loop: a lap pick, the exit, played out
         self._sync_seam_pair()
         if self.on_anchor_dropped is not None:
             self.on_anchor_dropped()
