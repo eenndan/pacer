@@ -1183,7 +1183,7 @@ def heat_rows(index: dict, track: str | None, fingerprint_key: str | None,
             and not other_way(e, rotation)
             and not (fingerprint_key and e.get("fingerprint") == fingerprint_key)]
     items = [(mine, rotation if rotation in (-1, 1) else 0)] + [
-        (int(_start_ms(e)), rotation_of(e)) for e in rows]
+        (_start_ms(e) or 0, rotation_of(e)) for e in rows]
     group = next(g for g in _heats(items) if 0 in g)
     return [rows[i - 1] for i in group if i]
 
@@ -1206,7 +1206,7 @@ def heat_already_said(index: dict, track: str | None, best: float | None,
     last-session clause), as a re-open says nothing. A file quicker than every such twin by more
     than the step IS the heat's best, and says it again. Before, the slower camera (45.10 after
     45.00) raised "New personal best! … 0.40 s faster" over a Library whose best was 45.00."""
-    if best is None or not math.isfinite(best):
+    if not track or best is None or not math.isfinite(best):
         return False
     twins = [float(e["best"]) for e in heat_rows(index, track, fingerprint_key, start_ms, rotation)
              if _a_best_at(e, track)]
@@ -1974,7 +1974,7 @@ def pb_heats(index: dict, track: str) -> list[int]:
     rows = _pb_rows(index, track)
     clocked = [i for i, e in enumerate(rows) if _start_ms(e) is not None]
     heats = list(range(len(rows)))
-    for g in _heats([(int(_start_ms(rows[i])), rotation_of(rows[i])) for i in clocked]):
+    for g in _heats([(_start_ms(rows[i]) or 0, rotation_of(rows[i])) for i in clocked]):
         members = sorted(clocked[j] for j in g)
         for i in members:
             heats[i] = members[0]
