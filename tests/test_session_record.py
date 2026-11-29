@@ -478,6 +478,10 @@ def test_the_notes_box_gives_tab_back_and_return_saves():
         seen = {}
 
         def keys(dlg=dlg, seen=seen):
+            # exec() only queues the dialog's activation, and a slow show can let this timer fire
+            # first: then setFocus() lands nowhere, focusWidget() is None, and keyClick(None, …)
+            # takes QTest's QWindow overload, whose Q_ASSERT(window) aborts the file.
+            assert QTest.qWaitForWindowActive(dlg), "the form never became the active window"
             dlg.notes.setFocus()
             dlg.notes.selectAll()
             QTest.keyClicks(dlg.notes, "wet")
