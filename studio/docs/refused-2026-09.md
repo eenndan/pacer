@@ -1,6 +1,6 @@
 # Features measured and refused — 2026-09
 
-Forty-four features were built far enough to **measure**, and the measurement said not to ship
+Forty-five features were built far enough to **measure**, and the measurement said not to ship
 them. The work was real; the evidence lived only in a pull-request body, where nobody re-proposing
 the idea would ever look. It is written down here so the next person to suggest one of these starts
 from the numbers instead of from the idea.
@@ -3348,6 +3348,87 @@ ever applied to Classic.
 **What would be new evidence:** a measurement of the exported Δ on real footage where a viewer
 with normal vision misreads it, or a ruling that allows a hue change, which is what protan red
 needs.
+
+*Corrected 2026-11-29 (section 45):* "no cue but its hue" was not accurate. The burned number
+carries its sign, "+0.21" behind and "−0.21" ahead, in every style, and the sign reads correctly
+from 720p H.264 frames on 30 of 30 frames each way. The two-lap compare's Δ pill also carries
+▲/▼ by default (`export_compare`, `delta_arrow`). What the hue alone carries is level against past
+the step: the white of a level gap, which has no sign-free counterpart.
+
+---
+
+## 45. An arrow beside the burned Δ — refused (wave 28)
+
+**The idea.** Section 44 left the burned-in Δ "with no cue but its hue". The proposal was a
+non-colour direction cue next to it: ▲/▼ as the Stats tables use, or a wider minus, so that a
+colour-blind viewer can tell ahead from behind at video size.
+
+**The question first.** The number already prints its sign ("Δ +0.21" behind, "Δ −0.21" ahead,
+U+2212, `theme.format_delta_value`). That sign is a non-hue cue. So the question is whether it
+still reads at the smallest export size after the encoder has been at it. If it does, an arrow
+repeats it.
+
+**How it was measured.**
+- *The glyph.* The real `OverlayPainter` on the synthetic demo, Classic and Broadcast, at
+  720p, 1080p and 4K. The sign is cut out by painting one frame at "+0.03" and at "−0.03" (both
+  level, both white, so only the sign differs). Its ink is the pixels brighter than halfway
+  between the plate and the white fill.
+- *Its contrast.* Section 44's method, run on the sign's own pixels: WCAG ratio, normal / deutan /
+  protan (Machado 2009, severity 1), fill against the plate and against its outline.
+- *After H.264.* One real 720p export of one lap through `Renderer`, at the app's default quality
+  ("high"), one export at a time: libx264 CRF 20 (the path a Mac without a VideoToolbox session
+  takes) and h264_videotoolbox at 0.10 bpp. The source is a synthetic recording of the demo circuit
+  with a 1920×1080 grained picture (no real footage). Each file was decoded back to PNG at 30
+  frames whose printed Δ is past the step behind ("+", red) and 30 ahead ("−", green). In each
+  decoded frame the "+"'s vertical ARMS (ink in "+0.03" that "−0.03" does not have), its bar, and
+  the glyph box's other pixels (the SURROUND) were located from the painter at that frame's values.
+  The measure is the mean colour at the arm positions against the surround, and a blind call per
+  frame: arms brighter than halfway from surround to bar reads "+".
+
+| the sign glyph (painter) | 720p | 1080p | 4K |
+|---|---|---|---|
+| Classic "+", height × width (px) | 7 × 7 | 10 × 11 | 19 × 23 |
+| Classic strokes, vertical / horizontal (px) | 1 / 2 | 2 / 2 | 5 / 4 |
+| Classic "−", length × thickness (px) | 7 × 2 | 11 × 2 | 23 × 4 |
+| Broadcast "+", height × width (px) | 8 × 9 | 11 × 14 | 22 × 27 |
+| Broadcast strokes, vertical / horizontal (px) | 2 / 2 | 3 / 2 | 6 / 4 |
+
+The sign is drawn in the number's own colour, so its fill contrast is the number's (section 44's
+table, bright footage). Classic behind (red), fill against the plate: 2.09 / 2.49 / 1.49; against
+its outline: 5.90 / 6.99 / 4.24. Ahead (green): 3.91 / 3.69 / 4.25 and 11.05 / 10.34 / 12.08.
+Broadcast behind against its plate: 4.88 / 5.76 / 3.49.
+
+| 720p, decoded, 30 frames each way | "+" read as "+" | "−" read as "−" | "+" arms vs surround | "−" same pixels vs surround |
+|---|---|---|---|---|
+| Classic, libx264 (0.65 Mbit/s) | 30 / 30 | 30 / 30 | 2.58 / 2.70 / 2.31 | 1.10 / 1.11 / 1.12 |
+| Classic, VideoToolbox (1.26 Mbit/s) | 30 / 30 | 30 / 30 | 2.55 / 2.68 / 2.32 (min 2.27 protan) | 1.12 / 1.11 / 1.14 |
+| Broadcast, libx264 (0.69 Mbit/s) | 30 / 30 | 30 / 30 | 3.32 / 3.75 / 2.67 | 1.01 / 1.01 / 1.01 |
+| Broadcast, VideoToolbox (1.37 Mbit/s) | 30 / 30 | 30 / 30 | 3.33 / 3.75 / 2.67 (min 2.63 protan) | 1.01 / 1.01 / 1.02 |
+| the painter's own pixels, before encoding: Classic | | | 3.07 / 3.57 / 2.33 | 1.13 / 1.12 / 1.14 |
+| the painter's own pixels, before encoding: Broadcast | | | 3.69 / 4.29 / 2.80 | 1.02 / 1.02 / 1.02 |
+
+What the numbers say:
+- **The sign survives the encoder at the smallest size.** All 240 decoded frames were read
+  correctly. Where a "−" was printed, the arm positions are the surround (1.00 to 1.14). Where a
+  "+" was printed, they stand off it by 2.3 to 3.8.
+- **The encoder costs the arms at most a sixth of their contrast for normal vision** (3.07 to
+  2.55, Classic) **and nothing for a protanope** (2.33 to 2.32). The protan figure is the red's
+  own luminance against the dark outline and plate. That is section 44's limit (a hue change),
+  not a limit of the glyph or the encoder.
+- **At 1080p and 4K the glyph is larger** (Classic "+" 10 and 19 px tall, strokes 2 and 5 px), so
+  the 720p result covers them. They were not exported, by the measure-the-smallest-first rule.
+
+**Why it is refused.** Ahead and behind already carry a non-hue cue, the sign, and it reads from
+the smallest encoded export on every frame measured. An arrow would print the same fact twice on
+every frame, and the compare pill already prints both.
+
+**What stays open.** Classic's 720p "+" has a 1 px vertical stroke. Its arms clear the surround
+by 2.3:1 for a protanope, under the 3:1 WCAG asks of a graphical object. Section 44 says why: the
+red's luminance, which only a hue change reaches. Level against past the step is still hue only
+(white against colour), as section 44 says.
+
+**What would be new evidence:** a viewer misreading the sign on an export, a measurement on real
+footage whose encoded arms fall to the surround, or a ruling that allows a hue change.
 
 ---
 
