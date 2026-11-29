@@ -113,7 +113,8 @@ SLOW_RATE = PLAYBACK_RATES[0]
 SLOW_LABEL = "Slow"
 _LOOP_TOOLTIP = ("Loop this pass (L): play it again from its lead-in each time it ends; in a "
                  "compare at a corner, both videos, restarting together.\n"
-                 "Stays on for the next pass you pick; a seek, a lap pick or Compare stops it.")
+                 "One video: stays on for the next pass you pick; a seek, a lap pick or Compare "
+                 "stops it.\nA compare: L again, Esc, a lap pick or leaving the compare stops it.")
 _SLOW_TOOLTIP = (f"Slow motion: play the pass at {_RATE_LABELS[0]}.\n"
                  "Stays on for the next pass you pick; leaving the pass gives back your speed.")
 
@@ -1427,7 +1428,9 @@ class VideoView(QWidget):
         # Play and mute are plain icon buttons (a press, not a state you can see in the button);
         # the other three are ToggleButtons, which own the "recolour the glyph on toggled" wiring
         # that used to be re-written at each of these call sites.
-        self.play_btn = icon_button("ph.play-fill", tooltip="Play / pause (Space)")
+        self.play_btn = icon_button(
+            "ph.play-fill", tooltip="Play / pause (Space); at a corner compare's end, it replays "
+                                    "the corner")
         self.play_btn.clicked.connect(self.toggle)
 
         # mute/unmute toggle. speaker-x while muted (default), speaker-high while audible. NOT a

@@ -3043,6 +3043,9 @@ class StudioWindow(QMainWindow):
         if self._racing():
             self.view.race.toggle_play()
             return
+        # A compare at a corner: one transport for the PAIR (CompareController.toggle_pair).
+        if getattr(getattr(self, "view", None), "toggle_pair_playback", lambda: False)():
+            return
         self._video_do(lambda v: v.toggle())
 
     def toggle_pass_loop(self):

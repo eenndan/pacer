@@ -931,8 +931,11 @@ class CentralView(QWidget):
         # ...and again while Loop replays it, and "· looping" while Loop is on.
         self.video.clipStarted.connect(self._on_clip_started)
         self.video.loopChanged.connect(self._on_pass_loop_changed)
-        # In a compare at a pass the same Loop toggle loops the PAIR (`_on_loop_btn_toggled`).
+        # In a compare at a pass the same Loop toggle loops the PAIR (`_on_loop_btn_toggled`), and
+        # ▶ is the pair's transport, as Space is (`toggle_pair_playback`).
         self.video.loop_btn.toggled.connect(self._on_loop_btn_toggled)
+        self.video.play_btn.clicked.disconnect(self.video.toggle)
+        self.video.play_btn.clicked.connect(self._on_play_clicked)
         # B4: a Corners row rings its apex on the map, like the Stats CORNERS and Coaching
         # rows — the same maximize-aware handler, so the three surfaces behave identically.
         self.corner_table.corner_clicked.connect(self._on_corner_row_clicked)
@@ -2481,7 +2484,6 @@ class CentralView(QWidget):
             entry = corners.corner_entry_media_time(lap, cid)
             if entry is not None:
                 self.video.seek_pane(side, entry)
-        self.compare.set_pair_origin(f"{self._corner_label(cid)} entry")   # "since C1 entry"
         window = self.session.corner_plot_window(cid, self.plots.axis_mode())
         if window is not None:
             self.plots.frame_span(*window)
@@ -2618,7 +2620,6 @@ class CentralView(QWidget):
             page.quickest.highlight_pass(lap_id, cid)
         self.video.seek_pane(0, clip_a[0])
         self.video.seek_pane(1, clip_b[0])
-        self.compare.set_pair_origin("the lead-in")
         self.video.play()
         # Each pane pauses itself at its OWN clip end (1 s after its exit), once.
         self.video.pane.set_clip_end(clip_a[1])
@@ -2674,6 +2675,16 @@ class CentralView(QWidget):
 
     def _on_pair_loop_changed(self, on: bool) -> None:
         self._reflect_loop(on)
+
+    def toggle_pair_playback(self) -> bool:
+        """Space / ▶ in a compare at a pass: the pair's one transport — pause both, resume both
+        (a pane parked at its clip end waits there), or with both parked replay the corner
+        (`CompareController.toggle_pair`). False elsewhere: Space is the video's own."""
+        return self._comparing() and self.compare.toggle_pair()
+
+    def _on_play_clicked(self) -> None:
+        if not self.toggle_pair_playback():
+            self.video.toggle()
 
     def toggle_pair_loop(self) -> bool:
         """L while comparing at a pass: the pair's loop on / off. False when there is no pass
