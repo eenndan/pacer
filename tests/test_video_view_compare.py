@@ -547,7 +547,7 @@ def _settle_strip(view, n=6, cap=80):
     def snapshot():
         return [tuple(w.geometry().getRect())
                 for cell in (view._cell_a, view._cell_b)
-                for w in (cell.caption, cell.picker, cell.badge)]
+                for w in (cell.caption, cell.picker, cell.speed, cell.badge)]
 
     previous = None
     for turn in range(cap):
@@ -577,6 +577,8 @@ def _compare_view(width, labels_a=("lap 42  (1:08.201)  ★",), labels_b=("lap 5
                      _spec(0, (20.0, 30.0), "lap 51 · 1:08.384", [0], choice_labels=list(labels_b)))
     view.set_pane_badge(0, "Δ -0.19 s", None)
     view.set_pane_badge(1, "Δ +0.19 s", None)
+    view.set_pane_speed(0, "48 km/h")
+    view.set_pane_speed(1, "56 km/h")
     _settle()
     _ALIVE.append(view)
     return view
@@ -585,7 +587,8 @@ def _compare_view(width, labels_a=("lap 42  (1:08.201)  ★",), labels_b=("lap 5
 def _overlap(cell):
     """The widest intersection between any two of the strip's three children (0 = they never touch).
     Hidden children are skipped — they paint nothing, and a hidden widget keeps its last geometry."""
-    rects = [w.geometry() for w in (cell.caption, cell.picker, cell.badge) if w.isVisibleTo(cell)]
+    rects = [w.geometry() for w in (cell.caption, cell.picker, cell.speed, cell.badge)
+             if w.isVisibleTo(cell)]
     worst = 0
     for i in range(len(rects)):
         for j in range(i + 1, len(rects)):
@@ -650,7 +653,7 @@ def test_l8_01_compare_strip_never_overlaps_and_keeps_the_lap_time():
             # Nothing may paint outside its own PANE either — the cross-recording defect, where a
             # 260 px constant floor on the picker put 21 px of combo past a 254 px cell.
             for name, w in (("picker", cell.picker), ("badge", cell.badge),
-                            ("role", cell.caption)):
+                            ("role", cell.caption), ("speed", cell.speed)):
                 if not w.isVisibleTo(cell):
                     continue
                 assert w.geometry().right() < cell.width(), (
@@ -664,8 +667,14 @@ def test_l8_01_compare_strip_never_overlaps_and_keeps_the_lap_time():
             assert cell.picker.width() >= cell.picker.sizeHint().width(), (
                 f"side {side} at view width {width}: picker {cell.picker.width()} px < the "
                 f"{cell.picker.sizeHint().width()} px its lap label needs -> the time is elided")
-            # ... and neither Δ nor the role word is clipped.
+            # ... and neither Δ nor the role word is clipped, nor the speed while it is shown
+            # (it yields by HIDING, never by eliding).
             assert cell.badge.width() >= cell.badge.sizeHint().width(), (side, width)
+            if cell.speed.isVisibleTo(cell):
+                fm_s = cell.speed.fontMetrics()
+                assert fm_s.horizontalAdvance(cell.speed.text()) <= cell.speed.width(), (
+                    f"side {side} at view width {width}: the speed {cell.speed.text()!r} is "
+                    f"clipped")
             fm = cell.caption.fontMetrics()
             assert fm.horizontalAdvance(cell.caption.text()) <= cell.caption.width(), (
                 f"side {side} at view width {width}: the role caption is clipped")
@@ -761,6 +770,70 @@ def test_the_compare_strip_is_a_bar_and_both_panes_wear_the_same_one():
     # ...and PanelHeader is what it is MODELLED on, so the two must not drift apart.
     assert PanelHeader.CONTENT_H == theme.PANEL_HDR_H - 2 * theme.SPACE_XXS
     print("test_the_compare_strip_is_a_bar_and_both_panes_wear_the_same_one OK")
+
+
+def _view_for_cell(view, cell_w: int) -> int:
+    """The view width at which each compare cell is `cell_w` px (the panes split evenly), read off
+    the live view rather than assumed: the stage's margins and the handle are the view's own."""
+    view.resize(600, 420)
+    _settle_strip(view)
+    return 600 - 2 * view._cell_a.width() + 2 * cell_w
+
+
+def test_each_pane_says_its_speed_beside_its_delta_and_yields_by_hiding():
+    """cool/each-pane-says-its-speed. Each strip carries its pane's speed beside the Δ, on the Δ's
+    row in both forms, in PLAIN text (no colour of its own: nothing about a speed is ahead or
+    behind) and at a RESERVED width, so a reading changing from two digits to three never re-fits
+    the strip. At the cells the app's own sizes give — 245 px docked at 1280x800, 276 at 1440x900
+    (measured on the demo's real window) — a one-digit Δ leaves the speed shown and unclipped.
+    Where even the two-row label row is short (a ten-second Δ at 245 px), the speed goes before the
+    role word does, by hiding, never by eliding, and the floor a pane is clamped to is unchanged."""
+    view = _compare_view(760)
+    for cell_w in (245, 276):
+        view.resize(_view_for_cell(view, cell_w), 420)
+        view.set_pane_badge(0, theme.format_delta_run(0.12), None)
+        view.set_pane_badge(1, theme.format_delta_run(-0.14), None)
+        _settle_strip(view)
+        for side, cell in ((0, view._cell_a), (1, view._cell_b)):
+            assert abs(cell.width() - cell_w) <= 1, (cell_w, cell.width())
+            assert cell.speed.isVisibleTo(cell), f"{cell_w} px: side {side}'s speed is hidden"
+            assert cell.speed.y() == cell.badge.y(), "the speed sits on the Δ's row"
+            assert cell.speed.geometry().right() < cell.badge.x(), "...left of the Δ, not over it"
+            assert cell.speed.fontMetrics().horizontalAdvance(cell.speed.text()) <= (
+                cell.speed.width()), (cell_w, cell.speed.text())
+            assert cell.caption.text() == cell._role_full, (cell_w, cell.caption.text())
+            assert _overlap(cell) == 0, cell_w
+            assert cell.speed.styleSheet() == "", "the speed carries no colour of its own"
+    # The reserve: one width for every reading the unit prints, so the strip never re-fits.
+    cell = view._cell_a
+    reserved = cell.speed.width()
+    for reading in ("8 km/h", "48 km/h", "148 km/h"):
+        view.set_pane_speed(0, reading)
+        _settle_strip(view)
+        assert cell.speed.width() == reserved, (reading, cell.speed.width(), reserved)
+    # The ladder: a ten-second Δ at 245 px hides the speed (the Δ keeps its width) — never elides.
+    view.resize(_view_for_cell(view, 245), 420)
+    view.set_pane_badge(0, theme.format_delta_run(-10.23), None)
+    view.set_pane_badge(1, theme.format_delta_run(10.23), None)
+    _settle_strip(view)
+    for cell in (view._cell_a, view._cell_b):
+        assert not cell.speed.isVisibleTo(cell), cell.width()
+        assert cell.badge.width() >= cell.badge.sizeHint().width()
+        assert cell.floor_width() == (cell._caption_w(cell._role_short)
+                                      + cell.badge.sizeHint().width() + 5 * theme.SPACE_S)
+    # mph: the reserve follows the unit and both strips re-fit.
+    view.set_speed_unit("mph")
+    assert view._cell_a.speed.text() == "— mph", view._cell_a.speed.text()
+    fm = view._cell_a.speed.fontMetrics()
+    for d in "0123456789":                       # every three-digit reading fits the reserve
+        assert fm.horizontalAdvance(f"{d * 3} mph") <= view._cell_a.speed.width(), d
+    assert view._cell_a.speed.width() != reserved, "the reserve did not follow the unit"
+    # ...and the single-pane view has no speed in its chrome at all.
+    view.exit_compare()
+    _settle()
+    assert view._cell_a is None and view._cell_b is None
+    print(f"test_each_pane_says_its_speed_beside_its_delta_and_yields_by_hiding OK "
+          f"(reserve {reserved} px)")
 
 
 def test_the_picker_is_capped_by_its_pane_not_by_a_constant():
@@ -1583,6 +1656,7 @@ def _run_all():
     # D3 (design wave 2): the pane strip is a themed BAR, one form for both panes, and the picker's
     # width floor is capped by the pane it lives in rather than by a constant.
     test_the_compare_strip_is_a_bar_and_both_panes_wear_the_same_one()
+    test_each_pane_says_its_speed_beside_its_delta_and_yields_by_hiding()
     test_the_picker_is_capped_by_its_pane_not_by_a_constant()
     test_the_transport_is_on_the_bar_system()
     test_the_panel_says_it_changed_mode_and_the_bar_says_what_it_spans()

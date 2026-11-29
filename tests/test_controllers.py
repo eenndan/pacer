@@ -151,6 +151,12 @@ class _FakeVideo:
     def set_pane_badge(self, side, text, colour):
         self.badges.append((side, text, colour))
 
+    def set_pane_speed(self, side, text):   # each pane's speed beside its Δ
+        self.speeds = {**getattr(self, "speeds", {}), side: text}
+
+    def set_speed_unit(self, unit):
+        self.speed_unit = unit
+
     def set_seam_pair(self, caption, tip):   # the seam's pair caption (cool/compare-live-delta)
         self.seam_pair = caption
 
@@ -701,6 +707,9 @@ def _attach_reference(primary, *, ref_lap=5, faster=0.95, overlay=True, extra_la
     # Reference g: a DIFFERENT deterministic signal from the primary's, to prove pane B routes
     # through the reference session (not self.session).
     ref.g_at_time = lambda t: (round(0.5 * t, 6), round(-0.6 * t, 6), round(0.7 * t, 6))
+    # Reference speed: a constant no primary sample carries (the primary's tv runs 40..120 on a
+    # linspace, never exactly 77.4), so pane B's strip can only read it through the reference.
+    ref.speed_at_time = lambda t: 77.4
     # A distinct chapters marker (the pane-B video source the controller must pass through).
     ref.chapters = f"REF_CHAPTERS_{ref_lap}"
     ref.video_path = None
@@ -770,6 +779,9 @@ def test_cross_compare_tick_pane_b_feeds_from_reference():
     # Pane B g routes through the REFERENCE session, exactly.
     assert video.pane_g[-1] == (1, ref.g_at_time(t_b)), video.pane_g[-1]
     assert video.pane_g[-1] != (1, s.g_at_time(t_b)), "must NOT use the primary session's g"
+    # ...and so does pane B's SPEED beside its badge; pane A's is the primary's own sample.
+    assert video.speeds[1] == "77 km/h", video.speeds
+    assert video.speeds[0] == theme.format_speed_run(s.speed_at_time(t_a), a), video.speeds
     # Badges: pane A = primary vs reference (delta_at_lap), pane B = reference vs primary.
     d_a = s.delta_at_lap(a, t_a)
     d_b = s.reference_delta_vs_lap(a, t_b)
