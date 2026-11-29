@@ -25,8 +25,17 @@ that width; and every count from 1 to 999 fits the reserve, with a total under 1
 of 10 s or more beside a three-digit count (498.9 px) is the known exception: that session's column
 widens, to about 515 px, rather than clip its headline.
 
+A window resize ends at the layout a session opened at that window size would have. On 0.32.0
+Qt re-split a resize 40/60 from whatever the column had: a view opened at 1280x800 sits on the
+508 px floor, so a resize to 1440x900 carried a 572 px column (515 for a session opened there), and
+Esc out of a debrief held across that resize gave the same. Pinned here, on the real window: with
+no drag and no saved layout a resize, and Esc after one, ends at a fresh open's width (the video's
+column still grows: 619 px at 1728x1117); once the user drags, or a saved layout is restored, the
+resize is the ratio re-split 0.32.0 had, equal to what a relaunch at that size restores.
+
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """
+import contextlib
 import math
 import os
 import sys
@@ -190,6 +199,161 @@ def test_the_column_opens_at_one_width_per_window_size():
     counts = sorted({n for s in seen[(1280, 800)].values() for _, _, n in s})
     print(f"ok column: {len(SWEEP)} sessions ({counts[0]}-{counts[-1]} clean laps) open "
           f"{OPENS[(1280, 800)]} px at 1280x800 and {OPENS[(1440, 900)]} px at 1440x900")
+
+
+
+def _demo_like(folder: str) -> str:
+    """One synthetic recording of the demo: its seed, laps, circuit and planted habit."""
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+    return sg.generate(os.path.join(folder, "demo"), md.DEMO_SEED, md.DEMO_LAPS, chapters=1,
+                       origin=md.DEMO_ORIGIN, habit=md.DEMO_HABIT).paths[0]
+
+
+def _out_of_debrief(win) -> bool:
+    """Esc out of a first open's debrief, if one is up; whether one was."""
+    if win.view._maximized_panel is None:
+        return False
+    win._escape_out()
+    _settle(0.3)
+    return True
+
+
+def _column(win) -> int:
+    return win.view._main_splitter.sizes()[0]
+
+
+@contextlib.contextmanager
+def _one_window(size, grid=None):
+    """A real window at `size` in a fresh jailed app-support (with `grid` persisted, if given),
+    sidecars unsaved; closed and drained afterwards."""
+    from studio import prefs, sidecar
+    from studio.app import StudioWindow
+    saved = sidecar.save
+    sidecar.save = lambda *a, **k: None
+    try:
+        with _fresh_app_support():
+            if grid is not None:
+                prefs.set_grid_sizes(grid)
+            win = StudioWindow([])
+            win.resize(*size)
+            win.show()
+            try:
+                yield win
+            finally:
+                win.close()
+                win.deleteLater()
+                _settle(0.2)
+    finally:
+        sidecar.save = saved
+
+
+def _resize(win, size) -> None:
+    win.resize(*size)
+    _settle(0.3)
+
+
+# A window size the opening split puts above both floors, the video's column included.
+LARGE = (1728, 1117)
+
+
+def test_a_resize_ends_at_the_width_a_session_opens_at_that_size():
+    """With no drag and no persisted layout, a window resize ends at the column a session opened
+    at the new size gets: after each resize the recording is opened again (a new view, laid out
+    afresh) and must find the column where the resize left it. On 0.32.0 a 1280x800 window widened
+    to 1440x900 carried 572 px (and 687 at 1728x1117, against an opening 619): Qt spread the
+    change 40/60 from the 508 px floor the view had opened on."""
+    seen = []
+    with tempfile.TemporaryDirectory(prefix="lap_column_resize_") as folder:
+        path = _demo_like(folder)
+        with _one_window((1280, 800)) as win:
+            _open(win, path)
+            _out_of_debrief(win)
+            seen.append(((1280, 800), _column(win), None))
+            for size in ((1440, 900), LARGE, (1440, 900), (1280, 800)):
+                _resize(win, size)
+                resized = _column(win)
+                _open(win, path)
+                _out_of_debrief(win)
+                seen.append((size, resized, _column(win)))
+                assert not win._grid_sizes, win._grid_sizes
+    for size, resized, opened in seen[1:]:
+        assert resized == opened, (size, "resized", resized, "a session opened there", opened)
+        if size in OPENS:
+            assert opened == OPENS[size], (size, opened)
+    large = next(o for s, _r, o in seen if s == LARGE)
+    assert large > OPENS[(1440, 900)], large          # the video's column grows with the window
+    print("ok resize: " + ", ".join(f"{w}x{h} {r}" for (w, h), r, _o in seen)
+          + " px, each a fresh open's width")
+
+
+def test_esc_out_of_a_debrief_held_across_a_resize_gives_the_opening_width():
+    """The first open's debrief maximizes the lap panel; the window is resized under it, then Esc.
+    The grid comes back at the column a session opened at the new size gets. On 0.32.0 the
+    1280x800 snapshot was put back and spread 40/60: 572 px at 1440x900, 687 at 1728x1117."""
+    got = {}
+    with tempfile.TemporaryDirectory(prefix="lap_column_esc_") as folder:
+        path = _demo_like(folder)
+        for size in ((1440, 900), LARGE):
+            with _one_window((1280, 800)) as win:
+                _open(win, path)
+                v = win.view
+                assert v._maximized_panel is v._table_panel, v._maximized_panel  # the debrief
+                _resize(win, size)
+                assert v._maximized_panel is v._table_panel          # the resize kept it
+                assert _out_of_debrief(win)
+                after_esc = _column(win)
+                _open(win, path)                                     # a session opened there
+                _out_of_debrief(win)
+                got[size] = (after_esc, _column(win))
+    for size, (after_esc, opened) in got.items():
+        assert after_esc == opened, (size, "Esc", after_esc, "opened", opened)
+    assert got[(1440, 900)][0] == OPENS[(1440, 900)], got
+    print("ok debrief: Esc after a resize from 1280x800 gives "
+          + ", ".join(f"{w}x{h} {e}" for (w, h), (e, _o) in got.items()) + " px")
+
+
+# A column the user dragged to 650 px in a 1440x900 window, as the window persists it.
+_DRAGGED = [[650, 782], [393, 453], [322, 524]]
+# What Qt's ratio re-split makes of it (the same on 0.32.0): live after a resize, and restored.
+_DRAGGED_AT = {(1280, 800): 577, LARGE: 781}
+
+
+def test_a_dragged_column_resizes_as_a_relaunch_restores_it():
+    """Once the user drags the handle the resize is Qt's ratio re-split of their layout, as on
+    0.32.0, and what a resize shows is what a relaunch at that size restores from the saved
+    layout: a column dragged to 650 px at 1440x900 reads 577 at 1280x800 either way."""
+    with tempfile.TemporaryDirectory(prefix="lap_column_drag_") as folder:
+        path = _demo_like(folder)
+        with _one_window((1440, 900)) as win:
+            _open(win, path)
+            _out_of_debrief(win)
+            win.view._main_splitter.moveSplitter(650, 1)
+            _settle(0.6)                                     # past the 400 ms debounced save
+            assert win._grid_sizes == _DRAGGED, win._grid_sizes
+            live = {}
+            for size in _DRAGGED_AT:
+                _resize(win, size)
+                live[size] = _column(win)
+    assert live == _DRAGGED_AT, live
+    print(f"ok drag: a 650 px column at 1440x900 resizes to {live}")
+
+
+def test_a_persisted_layout_through_the_debrief_and_esc_is_restored_by_ratio():
+    """The real first-open path with a saved layout: restored, the debrief maximizes the lap
+    panel over it, Esc gives the grid back. The column is the saved layout's ratio restore, the
+    same as 0.32.0's, at 1280x800 and 1728x1117 (`test_grid_and_timing_guards`' persisted-layout
+    test builds a bare CentralView with no debrief, which is where a px restore once hid)."""
+    got = {}
+    with tempfile.TemporaryDirectory(prefix="lap_column_saved_") as folder:
+        path = _demo_like(folder)
+        for size in _DRAGGED_AT:
+            with _one_window(size, grid=_DRAGGED) as win:
+                _open(win, path)
+                assert _out_of_debrief(win), "no debrief on a first open"
+                got[size] = _column(win)
+    assert got == _DRAGGED_AT, got
+    print(f"ok saved: a persisted 650 px column through the debrief and Esc reads {got}")
 
 
 if __name__ == "__main__":

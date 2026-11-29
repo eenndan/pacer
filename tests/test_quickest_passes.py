@@ -1556,6 +1556,12 @@ def _strip_table(win, w, h, maximised=False):
     if maximised != (view._maximized_panel is view._table_panel):
         view._toggle_panel_maximized(view._table_panel)
     _settle(0.3)
+    # Docked, the strip is measured in the column a session OPENED at this size gets: a resize ends
+    # there (central_view._MainSplitter). 0.32.0 measured "1280x800" in the 1440x900 window's
+    # column narrowed 40/60 to the floor, the same 508 by another road.
+    docked = {(1280, 800): 508, (1440, 900): 515}.get((w, h))
+    if not maximised and docked is not None:
+        assert view._main_splitter.sizes()[0] == docked, (w, h, view._main_splitter.sizes())
     return view.corners_page.quickest
 
 
