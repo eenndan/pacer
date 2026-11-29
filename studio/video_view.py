@@ -1453,6 +1453,8 @@ class VideoView(QWidget):
         # Gated on the ⤢ button's enabled state so the gesture and the button agree about when the
         # request is even available (compare mode refuses it).
         self.pane.videoDoubleClicked.connect(self._on_video_double_clicked)
+        # Every frame-step seek pane A sends goes to pane B too, in a compare (step_frame).
+        self.pane.frameStepSent.connect(self._on_frame_step_sent)
 
         # PRIMARY pane's lap window while in compare mode, else None. Confines the scrub slider to
         # lap A; the pair stays in sync only via _compare_seek_fanout (the window alone doesn't).
@@ -1850,11 +1852,7 @@ class VideoView(QWidget):
         to land (see _on_pane_position)."""
         if self.slider.isSliderDown():
             return
-        # From where pane A is GOING when a seek is still on its way (its seek gate holds the
-        # newest target): three quick presses over one slow seek are three seconds, not one.
-        going = self.pane.seek_target()
-        ms = int(((going if going is not None else self.pane.current_global_time()) + seconds)
-                 * 1000)
+        ms = int((self.pane.current_global_time() + seconds) * 1000)
         self._on_slider_moved(min(max(ms, self.slider.minimum()), self.slider.maximum()))
 
     def step_frame(self, frames: int) -> bool:
@@ -1863,31 +1861,29 @@ class VideoView(QWidget):
         pane A's new place on track (`_compare_seek_fanout`), so the Δ badges, seam, readout and
         map marker follow as they do for ←/→. True when a step was sent.
 
-        BOUNDED, NEVER QUEUED. Each pane's seeks pass its SEEK GATE (`PlayerPane._seek_to`): one in
-        flight per pane, the newest target held behind it. A press made while pane A's seek is still
-        on its way counts from where that seek is GOING (`PlayerPane.seek_target`), so no press is
-        lost — a tap or a held key's repeat alike: ten presses over one slow seek are ten frames,
-        sent as the one follow-up seek the gate lets out when the first lands.
+        BOUNDED, NEVER QUEUED: one frame-step seek in flight on pane A (`PlayerPane.step_frames`,
+        the frame step's own gate). Presses made while it decodes add up and go as ONE follow-up
+        when its frame is shown — a held key's ten repeats are one seek worth ten frames, and a tap
+        is never lost — and any other seek of the pane, or ▶, cancels what is still to go. Each
+        frame-step seek pane A sends is fanned out to pane B (`_on_frame_step_sent`).
 
         IT STOPS, IT DOES NOT WRAP: past the slider's range (the session, or lap A's window in a
         compare) or the end of a corner compare's clip (`set_compare_step_clip`), nothing moves.
         Not while the handle is held, for `step`'s reason."""
         if self.slider.isSliderDown():
             return False
-        t = self.pane.frame_step_target(frames, self.pane.seek_target())
-        if t is None:
-            return False
         lo, hi = self.slider.minimum() / 1000.0, self.slider.maximum() / 1000.0
         clip = (self._compare_step_clip() if self.secondary is not None
                 and self._compare_step_clip is not None else None)
         if clip is not None:
             lo, hi = max(lo, clip[0]), min(hi, clip[1])
-        if not lo <= t <= hi:
-            return False
-        self.pane.seek_dragged(t)
+        return self.pane.step_frames(frames, lo, hi)
+
+    def _on_frame_step_sent(self, t: float) -> None:
+        """Pane A sent a frame-step seek (the first, or the follow-up carrying the presses made
+        meanwhile): pane B goes to pane A's new place on track, through B's drag path."""
         if self.secondary is not None and self._compare_seek_fanout is not None:
             self._compare_seek_fanout(t, dragged=True)
-        return True
 
     def set_compare_step_clip(self, fn) -> None:
         """Inject the hook a frame step reads its compare bound from: `fn()` -> pane A's clip
@@ -2297,6 +2293,7 @@ class VideoView(QWidget):
             return
         # Reflect the controller's compare-OFF state onto the button (no re-emit; see _set_compare_visual).
         self._set_compare_visual(False)
+        self.pane.cancel_frame_step()   # frames still to go were steps OF THE PAIR: not after it
         # Restore the single-pane stage: pull the primary pane out of its cell, drop the splitter.
         self._stage_lay.removeWidget(self._splitter)
         self._stage_lay.removeWidget(self.seam)

@@ -120,9 +120,6 @@ def _settle(view) -> None:
             busy = pane.player.present() or busy
         _APP.processEvents()
         view.tick()
-        # The tick itself may send a seek (compare's pause seek of pane B): every seek is gated
-        # now (cool/step-one-frame), so one in flight is a frame still on its way.
-        busy = busy or any(p._drag_inflight for p in view.video._panes())
         if not busy:
             return
     raise AssertionError("the panes never settled: a drag seek keeps re-issuing itself")
@@ -287,8 +284,6 @@ def test_a_playhead_report_leaves_the_held_handle_under_the_pointer():
     assert abs(view.pane.current_global_time() - 10.05) < 1e-6, (
         "the telemetry must still follow the picture while the handle is held")
     sl.setSliderDown(False)
-    # ONE seek in flight per pane (cool/step-one-frame): the held target goes when 10 s lands.
-    fake.present()
     assert fake.landed[-1] == 14_000, f"the release landed {fake.landed[-1]} ms, not the handle's 14000"
     _clock(fake, 50)
     assert sl.value() == 14_050, "once let go, the handle follows the playhead again"

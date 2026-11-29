@@ -380,13 +380,10 @@ def test_a_slider_handle_drag_keeps_one_seek_in_flight_per_pane_and_its_release_
     fb.present()                               # the in-flight frames reach the screen...
     assert (fa.landed, fb.landed) == ([10_000, 13_000], [40_000, 43_000]), (fa.landed, fb.landed)
     sl.setSliderPosition(14_000)               # ...14 s is held behind 13 s...
-    sl.setSliderDown(False)                    # ...and the release keeps ONE seek in flight per
-    assert (fa.landed[-1], fb.landed[-1]) == (13_000, 43_000), (   # pane (cool/step-one-frame):
-        f"the release sent a second seek over one in flight: {fa.landed}, {fb.landed}")
-    fa.present()                               # 13 s lands, and the held 14 s goes at once
-    fb.present()
+    sl.setSliderDown(False)                    # ...and the release sends it now
     assert (fa.landed[-1], fb.landed[-1]) == (14_000, 44_000), (
-        f"the release's target never followed the seek in flight: {fa.landed}, {fb.landed}")
+        f"the release left the last target waiting for a frame it only replaces: {fa.landed}, "
+        f"{fb.landed}")
     fa.present()
     fb.present()
     assert (fa.shown_ms(), fb.shown_ms()) == (14_000, 44_000), (fa.shown_ms(), fb.shown_ms())
@@ -405,13 +402,8 @@ def test_a_slider_handle_drag_keeps_one_seek_in_flight_per_pane_and_its_release_
     sl.triggerAction(QSlider.SliderAction.SliderPageStepAdd)   # a groove click: +5 s, exact
     sl.triggerAction(QSlider.SliderAction.SliderSingleStepSub)  # a step: -1 s, exact
     sl.setSliderPosition(20_000)               # a wheel step: SliderMove with the handle UP, exact
-    # Exact seeks pass the same gate (cool/step-one-frame): these three were all SENT at once on
-    # main ([35, 34, 20] s each pane), stacking two seeks over one still decoding. Now the first
-    # goes, the newest waits behind it, and the one in between, already replaced, never goes.
-    assert (fa.landed, fb.landed) == ([35_000], [65_000]), (fa.landed, fb.landed)
-    fa.present()
-    fb.present()
-    assert (fa.landed, fb.landed) == ([35_000, 20_000], [65_000, 50_000]), (fa.landed, fb.landed)
+    assert (fa.landed, fb.landed) == ([35_000, 34_000, 20_000], [65_000, 64_000, 50_000]), (
+        fa.landed, fb.landed)
     view.stop_all()
     print("test_a_slider_handle_drag_keeps_one_seek_in_flight_per_pane_and_its_release_lands_the_last OK")
 
