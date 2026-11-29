@@ -1453,12 +1453,16 @@ class VideoView(QWidget):
         # Gated on the ⤢ button's enabled state so the gesture and the button agree about when the
         # request is even available (compare mode refuses it).
         self.pane.videoDoubleClicked.connect(self._on_video_double_clicked)
+        # Every frame-step seek pane A sends goes to pane B too, in a compare (step_frame).
+        self.pane.frameStepSent.connect(self._on_frame_step_sent)
 
         # PRIMARY pane's lap window while in compare mode, else None. Confines the scrub slider to
         # lap A; the pair stays in sync only via _compare_seek_fanout (the window alone doesn't).
         self._lap_window: tuple[float, float] | None = None
         # compare-mode seek fan-out to pane B (app-set); None outside compare. See _on_slider_moved.
         self._compare_seek_fanout: object = None
+        # A frame step's compare bound (pane A's corner clip, app-set; step_frame).
+        self._compare_step_clip: object = None
         # observed per-chapter video-track durations (ms); the slider ranges to the larger of these
         # and the GPMF total (see _on_duration / _whole_session_max_ms).
         self._chapter_video_ms: dict[int, int] = {}
@@ -1850,6 +1854,40 @@ class VideoView(QWidget):
             return
         ms = int((self.pane.current_global_time() + seconds) * 1000)
         self._on_slider_moved(min(max(ms, self.slider.minimum()), self.slider.maximum()))
+
+    def step_frame(self, frames: int) -> bool:
+        """Step `frames` (±1) video frames of pane A's own clip — its media's frame rate, not an
+        assumed 30 fps — through the step's distance-locked path: pane A to the frame, pane B to
+        pane A's new place on track (`_compare_seek_fanout`), so the Δ badges, seam, readout and
+        map marker follow as they do for ←/→. True when a step was sent.
+
+        BOUNDED, NEVER QUEUED: one frame-step seek in flight on pane A (`PlayerPane.step_frames`,
+        the frame step's own flag), and a press made while it is still decoding is ignored — so
+        holding the key steps as fast as the footage decodes. Each frame-step seek pane A sends is
+        fanned out to pane B (`_on_frame_step_sent`).
+
+        IT STOPS, IT DOES NOT WRAP: past the slider's range (the session, or lap A's window in a
+        compare) or the end of a corner compare's clip (`set_compare_step_clip`), nothing moves.
+        Not while the handle is held, for `step`'s reason."""
+        if self.slider.isSliderDown():
+            return False
+        lo, hi = self.slider.minimum() / 1000.0, self.slider.maximum() / 1000.0
+        clip = (self._compare_step_clip() if self.secondary is not None
+                and self._compare_step_clip is not None else None)
+        if clip is not None:
+            lo, hi = max(lo, clip[0]), min(hi, clip[1])
+        return self.pane.step_frames(frames, lo, hi)
+
+    def _on_frame_step_sent(self, t: float) -> None:
+        """Pane A sent a frame-step seek: pane B goes to pane A's new place on track, through B's
+        drag path."""
+        if self.secondary is not None and self._compare_seek_fanout is not None:
+            self._compare_seek_fanout(t, dragged=True)
+
+    def set_compare_step_clip(self, fn) -> None:
+        """Inject the hook a frame step reads its compare bound from: `fn()` -> pane A's clip
+        (start, end) while a compare is at a corner, else None (CompareController.pass_clips)."""
+        self._compare_step_clip = fn
 
     def seek_pane(self, side: int, seconds: float):
         """Seek ONE pane (PRIMARY/SECONDARY) to a global time — used by the distance-locked scrub
@@ -2254,6 +2292,7 @@ class VideoView(QWidget):
             return
         # Reflect the controller's compare-OFF state onto the button (no re-emit; see _set_compare_visual).
         self._set_compare_visual(False)
+        self.pane.cancel_frame_step()   # frames still to go were steps OF THE PAIR: not after it
         # Restore the single-pane stage: pull the primary pane out of its cell, drop the splitter.
         self._stage_lay.removeWidget(self._splitter)
         self._stage_lay.removeWidget(self.seam)

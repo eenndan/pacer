@@ -19,6 +19,7 @@ app-window drag).
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
@@ -57,6 +58,10 @@ _SEAM_RESUME_WATCHDOG_MS = 8000
 # timer that fires first supersedes a seek about to land — the failure this exists to end: up to
 # 693 ms between drag frames on Sandown 3h's 4K HEVC (P-A p9), 460-560 ms on the synthetic GoPro.
 _DRAG_SEEK_RELEASE_MS = 1000
+
+# The frame step's clock for that period (`step_frames`): a seam, so a test can move time on
+# instead of sleeping through it.
+_now = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -281,6 +286,8 @@ class PlayerPane(QWidget):
     passChanged = Signal(bool)
     # Loop went on / off (`set_loop`), by the toggle or because the pass stopped being the subject.
     loopChanged = Signal(bool)
+    # A frame-step seek was sent (global telemetry s): pane B follows it in a compare.
+    frameStepSent = Signal(float)
 
     def __init__(self, source: str | chapters.ChapterMap | None):
         super().__init__()
@@ -336,6 +343,17 @@ class PlayerPane(QWidget):
         # a chapter seam would silently drop a slow-motion review back to 1x. Re-applied in
         # _apply_pending, which is the one place a genuine load lands (seam + watchdog alike).
         self._rate = 1.0
+        # THE FRAME STEP'S OWN FLAG (`step_frames`): its seek still on its way to the screen, and
+        # when it was sent. Cleared by any frame presenting, by the drag's release period, and by
+        # any other seek of the pane, a chapter switch or ▶. Nothing waits behind it.
+        self._fs_inflight = False
+        self._fs_sent_at = 0.0
+        self._fs_sending = False     # inside the frame step's own seek: not a clearing one
+        self._fs_watched = False
+        # Where the frame steps have sent this pane (telemetry), while nothing else has moved it:
+        # the next step counts from HERE, not from a position report or a frame still on its
+        # way. Dropped by any other seek, a chapter switch and ▶.
+        self._fs_heading: float | None = None
 
         # PACER_NO_MEDIA=1 builds the pane with the inert media triplet (see the _Null* stand-ins).
         no_media = os.environ.get("PACER_NO_MEDIA") == "1"
@@ -468,6 +486,8 @@ class PlayerPane(QWidget):
         no watchdog would hang)."""
         if self._chapters is None:
             return
+        self.cancel_frame_step()        # another file: no frame step crosses a chapter switch
+        self._fs_heading = None
         index = min(max(index, 0), len(self._chapters) - 1)
         self._current_chapter = index
         self._switching = switching   # arm the gate before setSource (replacement only)
@@ -494,6 +514,8 @@ class PlayerPane(QWidget):
         self._resume()
 
     def _resume(self):
+        self.cancel_frame_step()        # ▶: frames still to go are never sent during play
+        self._fs_heading = None
         # explicit play overrides a pause made mid-seam: honour PLAY on the genuine load (else
         # play-after-pause-during-reopen never resumes).
         self._user_paused_during_reopen = False
@@ -519,6 +541,100 @@ class PlayerPane(QWidget):
         self.player.pause()
 
     # ------------------------------------------------------------- playback rate (slow motion)
+    def frame_step_target(self, frames: int, from_t: float | None = None) -> float | None:
+        """The TELEMETRY time to seek to for the frame `frames` away from where this pane IS — the
+        position it last reported or was sent to, or `from_t` (a frame step still on its way) — or
+        None when the frame rate is not known.
+
+        DECIDED FROM THE POSITION, CONFIRMED ON THE PICTURE. The position is where the pane's last
+        seek is going, so a step counted from it — and a bound checked against its target — holds
+        however slowly the decoder catches up. The frame on screen (the video sink's own start
+        time) stands in for it only while the two AGREE, i.e. it is that position's frame give or
+        take one, so a report that ran a little ahead of the picture cannot turn one press into
+        two frames. A frame left over from before a seek (a software decoder still decoding the
+        new one) is ignored: counted from it, CI's decode world sent a step past lap A's end.
+
+        The frame grid is the chapter's own (frame k starts at k periods into its file), and the
+        target is the MIDDLE of the wanted frame: a paused seek shows the frame that starts at or
+        before its target, so half a period in lands on that frame whatever the millisecond
+        rounding of `setPosition` does to it."""
+        period = self.frame_period_s()
+        if period is None or self._chapters is None:
+            return None
+        clock = self._clock()
+        # The picture map both ways (media_clock 'WHICH MAP'): a frame of footage <-> the lap clock.
+        media = float(clock.to_media(self.current_global_time() if from_t is None else from_t))
+        index, local = self._chapters.to_local(media)
+        k = int(local / period + 1e-3)          # the frame that starts at or before the position
+        if from_t is None and self._pending is None and not self._switching and self._sink is not None:
+            frame = self._sink.videoFrame()
+            if frame.isValid() and self._current_chapter == index:
+                shown = round(frame.startTime() / 1e6 / period)
+                if abs(shown - k) <= 1:         # the position's own frame, give or take a report
+                    k = shown
+        target = self._chapters.chapters[index].offset + (k + frames + 0.5) * period
+        return float(clock.to_telemetry(target))
+
+    # ------------------------------------------------------------- the frame step's own flag
+    def step_frames(self, frames: int, lo: float, hi: float) -> bool:
+        """Step `frames` video frames, never past [lo, hi] (telemetry): True when a step was sent.
+
+        ONE FRAME-STEP SEEK IN FLIGHT, AND A PRESS MEANWHILE IS IGNORED — the drag gate's shape,
+        on a flag of its own. A paused seek takes 136-410 ms to reach the screen on 4K HEVC,
+        longer on a software decoder, and a held key repeats every ~33-66 ms: so holding the key
+        steps as fast as the footage decodes, one frame per seek that lands, and never queues
+        one. Nothing waits behind the flag, so nothing can be sent late, after ▶, or in another
+        file. It clears when ANY frame presents on this pane (`_on_frame_step_frame`), or once the
+        drag's own release period has passed since the seek was sent (a seek that never presents
+        must not freeze the step), and any other seek of the pane (`_seek_to`), a chapter switch
+        (`_set_source`), ▶ (`_resume`) or leaving a compare clears it too."""
+        if self._fs_inflight and _now() - self._fs_sent_at <= _DRAG_SEEK_RELEASE_MS / 1e3:
+            return False
+        self.cancel_frame_step()
+        # From where the last step SENT the pane, while nothing else has moved it since: a
+        # step's position report and its frame can both still be on their way when the next
+        # press is accepted (a software decoder under load), and counted from either, two
+        # steps landed on one frame (CI: shown 5697 for 5698).
+        t = self.frame_step_target(frames, self._fs_heading)
+        if t is None or not lo <= t <= hi:
+            return False
+        self._fs_sending = True
+        try:
+            self.seek(t)             # a deliberate seek: drops a held drag target, ends a pass
+        finally:
+            self._fs_sending = False
+        self._fs_heading = float(t)
+        if self._sink is not None and not self._switching and self._pending is None:
+            self._fs_inflight = True
+            self._fs_sent_at = _now()
+            self._fs_watch(True)
+        self.frameStepSent.emit(float(t))
+        return True
+
+    def frame_step_in_flight(self) -> bool:
+        """A frame-step seek is still on its way to the screen (a press now is ignored)."""
+        return self._fs_inflight
+
+    def cancel_frame_step(self) -> None:
+        """Clear the frame step's flag: the next press is a step again."""
+        self._fs_inflight = False
+        self._fs_watch(False)
+
+    def _on_frame_step_frame(self, frame) -> None:
+        """A frame presented while a frame-step seek was in flight: the step may go again."""
+        if self._fs_inflight and frame.isValid():
+            self.cancel_frame_step()
+
+    def _fs_watch(self, on: bool) -> None:
+        """Listen to the sink only while a frame-step seek is in flight (perf invariant 4)."""
+        if self._sink is None or on == self._fs_watched:
+            return
+        self._fs_watched = on
+        if on:
+            self._sink.videoFrameChanged.connect(self._on_frame_step_frame)
+        else:
+            self._sink.videoFrameChanged.disconnect(self._on_frame_step_frame)
+
     def frame_period_s(self) -> float | None:
         """One video frame's duration in seconds, from the loaded media's frame rate, or None when
         it is not known (no media, the inert player, a source still loading). A paused seek shows
@@ -598,6 +714,9 @@ class PlayerPane(QWidget):
 
     def _seek_to(self, seconds: float):
         """`seek`'s body without its "the driver went somewhere else": the loop's own rewind."""
+        if not self._fs_sending:
+            self.cancel_frame_step()    # any other seek of the pane wins over a frame step's rest
+            self._fs_heading = None
         if self._chapters is None:
             self.player.setPosition(int(seconds * 1000))
             return

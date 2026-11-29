@@ -561,6 +561,10 @@ CROSSINGS = {
         (_P, "the recording's last frame -> where a pass clip must end"),
     ("studio/player_pane.py", "PlayerPane._on_position", "to_telemetry"):
         (_P, "the frame on screen -> the trace sample it shows"),
+    ("studio/player_pane.py", "PlayerPane.frame_step_target", "to_media"):
+        (_P, "a frame step counts frames of footage from where the pane is"),
+    ("studio/player_pane.py", "PlayerPane.frame_step_target", "to_telemetry"):
+        (_P, "the wanted frame -> the seek that lands on it, as _seek_to's inverse"),
     ("studio/export_video.py", "lap_window_for_export", "_media_time"):
         (_P, "the exported window is footage"),
     ("studio/export_video.py", "pass_window_for_export", "_media_time"):

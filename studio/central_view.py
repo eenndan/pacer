@@ -1526,6 +1526,9 @@ class CentralView(QWidget):
         # The slider + ←/→ seek pane A; in compare distance-lock the same move to pane B (the hook
         # no-ops outside compare, so wiring it once here is safe).
         self.video.set_compare_seek_fanout(self.compare.fanout_seek_b)
+        # ...and a frame step stops at a corner compare's clip end rather than leave the corner.
+        self.video.set_compare_step_clip(
+            lambda: (clips[0] if (clips := self.compare.pass_clips()) is not None else None))
         # FIRST: a played pass's zoom ends before compare draws its pair (either way the toggle goes).
         self.video.compareToggled.connect(lambda _on: self.end_pass_zoom())
         # The player says when the pass stops being its subject (a seek away, a lap pick, Compare,
