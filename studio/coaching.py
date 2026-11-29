@@ -715,6 +715,10 @@ class Opportunity:
 # row of these lap sets carries the measured line signature (LINE_APEX_DELTA_KMH) — and nothing
 # else moved:
 #
+# AS THE ROWS STAND (2026-11-29): 0068's three were re-measured at 0dc14c48 under the next-pass step
+# (`SECOND_PASS_STEP_S`, #750); 0064's four are as measured before it, as are the figures quoted
+# below for 0065 and 0067. The history under the table says which rule each row last saw.
+#
 #   lap set           laps  ranked  ranked s  abstained s  execution   pace  top cause
 #   0068                36       3     0.318        0.180       71 %   29 %  consistency 71 %
 #   0064                62       4     0.768        0.106        0 %  100 %  consistency 100 %
@@ -769,24 +773,28 @@ class Opportunity:
 # 0068's; 0065's and 0067's not re-verified), none of them carries a measured line difference,
 # and the row says so with the spread it reads. The axis
 # still does not survive every smaller lap set: of the five single chapters, two name no single
-# cause (0064's chapter 1, which ranks nothing, and 0068's chapter 2, whose braking holds 43 %;
-# three until 0068's chapter 1 ranked its one-off, 2026-11-29), so the cause line is conditional and
-# can read "no single cause dominates".
+# cause on the rows above: 0068's chapter 2 (re-measured 2026-11-29; its braking holds 43 %) and
+# 0064's chapter 1, which ranks nothing, as measured before the next-pass step. (Three until 0068's
+# chapter 1 ranked its one-off.) 0064's three chapter rows are not re-measured, so the count holds
+# only if they still stand. Either way the cause line is conditional and can read "no single cause
+# dominates".
 #
 # AND THE HONEST CAVEAT, also measured: the theme is a property of the LAP SET, and it moves with
 # it. Loading only chapter 2 of each recording (9 and 31 laps instead of 36 and 62) moves 0068's
 # verdict from execution to split and leaves 0064's at pace — and across the five single chapters
-# the verdict is a split on two, execution on one, pace on one and none on one (0064's chapter 1
-# ranks nothing), where the two full recordings disagree. (Execution on three until 0068's two
-# chapters ranked their one-offs, re-measured 2026-11-29; 0064's three are as measured before.)
+# the verdict is a split on two, execution on one, pace on one and none on one on the rows above
+# (0064's chapter 1 ranks nothing; 0064's three as measured before the next-pass step), where the
+# two full recordings disagree. (Execution on three until 0068's two chapters ranked their
+# one-offs, re-measured 2026-11-29.)
 # Chapter 3 is where it moves: 0064's last 16 laps alone read execution, 100 %, where the whole
 # recording reads pace. (On the loader's line, before Q2, it was chapter 2 that
 # moved 0064 to execution.) Corners cluster near the 1-in-10 reach line, so a different lap set
 # moves several of them across it at once. The sentence therefore always states its own share, and
-# THEME_SPLIT exists so a balanced session is not forced to pick a side. Two lap sets of the working
-# set land on a SPLIT, 0068's chapter 1 (59.9 % execution) and chapter 2 (57 %), since their
-# one-offs ranked (re-measured 2026-11-29; before, none did). Of the full recordings 0068 comes
-# closest, at 71 % execution. Its Theme.kind stays execution, but
+# THEME_SPLIT exists so a balanced session is not forced to pick a side. At least two of the THEME
+# table's seven lap sets land on a SPLIT, 0068's chapter 1 (59.9 % execution) and chapter 2 (57 %),
+# since their one-offs ranked (re-measured 2026-11-29; before, none did; 0064's chapter rows not
+# re-measured since the next-pass step). Of the full recordings 0068 comes closest, at 71 %
+# execution. Its Theme.kind stays execution, but
 # since COACHING-4 the page PRINTS the split form for it and names the corner: its C1 sits on the
 # reach line, and one lap the other way through it would make it pace (`theme_tipping_row`; the note
 # above THEME_SHARE has the numbers).
@@ -2076,8 +2084,8 @@ def theme_sentence(theme: Theme, rows: list[Opportunity] | None = None) -> str:
                 "in corners you have rarely been quick through.")
     # SPLIT: state both halves rather than crowning the larger one — this is the honest answer
     # when no side clears THEME_SHARE, and it is a real state: D24's 0060 chapter 2 landed here, and
-    # on the working set (0068's chapter 1 alone lands here), at 59.9 % execution, as does its
-    # chapter 2 (the THEME table above coaching.THEME_SHARE, over every ranked row). Of the full
+    # on the working set 0068's chapters 1 (59.9 % execution) and 2 (57 %), each loaded alone, land
+    # here (the THEME table above coaching.THEME_SHARE, over every ranked row). Of the full
     # recordings 0068 comes closest, at 71 % execution. Its kind stays
     # execution, yet since COACHING-4 this was the form its page printed, naming C1, the corner on
     # the reach line that decides it (over its top 3 alone, not re-measured: `headline_theme`).

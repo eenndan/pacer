@@ -2387,8 +2387,11 @@ def test_the_theme_names_at_most_two_actions_and_no_cause_it_cannot_measure():
 
     Measured, the cause axis does not generalize to every lap set: consistency holds 71 % of
     0068's ranked time and 100 % of 0064's (a theme on each), but two of the five single chapters
-    name no single cause, so the "no single cause" branch is a real case on real recordings and is
-    asserted here as a first-class output, not as a fallback."""
+    name no single cause on coaching.py's THEME table — 0068's chapter 2 (re-measured 2026-11-29)
+    and 0064's chapter 1, as measured before the next-pass step; 0064's three chapter rows are not
+    re-measured, so the count holds only if they still stand. Either way the "no single cause"
+    branch is a real case on real recordings and is asserted here as a first-class output, not as a
+    fallback."""
     # DISTINCT losses on purpose: four IDENTICAL ones are a tie by construction, and a tied lead is
     # now named as one (see test_t4_a_lead_corner_inside_the_pairs_own_spread_is_not_crowned_alone).
     # This test is about the CAUSE axis and the two-action cap, so it keeps a clear lead.
