@@ -1477,6 +1477,8 @@ class CentralView(QWidget):
             map_view=self.map,  # F4: the compare ghost (lap B's kart) on the track map
             on_pair_changed=self._refresh_driving_channels,
         )
+        # Each compare pane's speed prints in the window's unit (set_speed_unit keeps it live).
+        self.compare.set_speed_unit(self._speed_unit)
         # Scrub: dragging a plot cursor seeks within the current lap (<=1 seek/tick); distance-locked
         # across both panes in compare.
         self.scrub = ScrubController(
@@ -1762,6 +1764,7 @@ class CentralView(QWidget):
         self.corner_table.set_speed_unit(unit)
         self.map.set_speed_unit(unit)
         self.opportunities.set_speed_unit(unit)
+        self.compare.set_speed_unit(unit)   # each compare pane's speed beside its Δ
         # RAW `_stats`, not the property: this pushes the new unit and re-renders on the next
         # statement, so flushing first would spend 200 ms drawing the page in the unit the user
         # just left. StatsView stores the unit whether or not it renders now.
@@ -2970,14 +2973,13 @@ class CentralView(QWidget):
         self._apply_readout(t)
 
     def _apply_readout(self, t: float):
-        # Resolve lap + trace index ONCE per tick and reuse below.
+        # Resolve the lap ONCE per tick and reuse below.
         lap_id = self.session.lap_at_time(t)   # F3: which lap is on the video
-        i = self.session.index_at_time(t)      # nearest trace sample (the speed readout)
         self.map.set_playhead_time(t)          # F3: red marker, interpolated between samples
         self._follow_current_lap(lap_id, t)  # charts auto-follow the playhead's lap (vs best)
         self.table.set_current_lap(lap_id)
         self.map.set_current_lap(lap_id)  # highlight the current lap's trace on the map
-        sp = float(self.session.tv[i]) if i is not None else None  # F2: speed km/h at that index
+        sp = self.session.speed_at_time(t)  # F2: speed km/h at the nearest sample (compare's too)
         # C6: under-video strip = timecode (+chapter) only; the live Δ/speed/lap lives once in the
         # hero #DiffBox.
         self.video.set_readout(self._transport_readout(t))

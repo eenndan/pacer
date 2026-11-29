@@ -185,6 +185,15 @@ class CompareController:
         # Sticky "prefer cross-recording compare" so toggling compare off/on after a cross compare
         # re-enters cross (keeping pane B's reference footage) instead of falling back to same-recording.
         self._prefer_cross = False
+        # The display unit each pane's speed prints in (CentralView seeds it and keeps it live).
+        self._speed_unit: str | None = None
+
+    def set_speed_unit(self, unit: str | None) -> None:
+        """Print each pane's speed in `unit` from the next tick on — which this forces, since a
+        still compare would otherwise early-out and leave the old unit on screen."""
+        self._speed_unit = unit
+        self.video.set_speed_unit(unit)
+        self._compare_last_t = None
 
     @property
     def session_b(self) -> Session:
@@ -290,6 +299,13 @@ class CompareController:
         # Cross-recording: pane B's g comes from the REFERENCE session's own g(t) on its own clock.
         if self.video.is_gmeter_visible():
             self.video.set_pane_g(1, self._session_b.g_at_time(t_b))
+        # Each pane's speed at its own position, beside its Δ — the hero's own accessor and
+        # formatter, so pane A's reading is the hero's number. Cross: pane B reads the reference.
+        unit = self._speed_unit
+        self.video.set_pane_speed(0, theme.format_speed_run(self.session.speed_at_time(t_a), a,
+                                                            unit))
+        self.video.set_pane_speed(1, theme.format_speed_run(self._session_b.speed_at_time(t_b), b,
+                                                            unit))
         # Each pane's Δ vs the OTHER lap, at that pane's own track position.
         if self._is_same_lap_pair(a, b):
             # Degenerate pair: the pickers cross-exclude, so this is only reachable if the pair is

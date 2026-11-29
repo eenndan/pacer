@@ -4568,6 +4568,13 @@ class Session:
     def index_at_time(self, t: float) -> int | None:
         return self.timeline.index_at_time(t)
 
+    def speed_at_time(self, t: float) -> float | None:
+        """Speed (km/h) at TELEMETRY-clock time `t`: the nearest trace sample's, the value the hero
+        readout prints for the video position — and, through this one accessor, what each compare
+        pane's strip prints for its own (rule 5: one quantity, one source). None off the trace."""
+        i = self.index_at_time(t)
+        return float(self.tv[i]) if i is not None else None
+
     def lap_at_time(self, t: float) -> int | None:
         """The valid lap whose [start, start+lap_time) window contains TELEMETRY-clock time `t`,
         else None — the readout + current-lap highlight. Delegates to session.timeline. (A video
