@@ -1960,8 +1960,15 @@ class LibraryDialog(QDialog):
         if not track or record is None:
             return ""
         # The best here THIS way round: a lap the other way round is not the one to be like.
-        best = _library.best_entry(self._one_way(track, _library.rotation_of(entry))[0], track)
-        if not best or best.get("fingerprint") == entry.get("fingerprint"):
+        way = _library.rotation_of(entry)
+        index = self._one_way(track, way)[0]
+        best = _library.best_entry(index, track)
+        # Nothing is unlike itself, nor unlike its own heat on another camera (`heat_rows`,
+        # review L3): when this row's heat holds the best, there is no other heat's best to be like.
+        heat = {entry.get("fingerprint")} | {
+            e.get("fingerprint") for e in _library.heat_rows(
+                index, track, entry.get("fingerprint"), _library.row_start_ms(entry), way or None)}
+        if not best or best.get("fingerprint") in heat:
             return ""
         other = self._record_for(best)
         if other is None:
@@ -2051,12 +2058,14 @@ class LibraryDialog(QDialog):
         # one line would draw the other way's best as a PB of this one (cool/pb-per-direction).
         index, name = self._one_way(track, rotation)
         points = _library.pb_points(index, track)
-        xs, ys, wet = [], [], []
-        for x, (date, start, best), fp in zip(_pb_xs(points), points,
-                                              _library.pb_fingerprints(index, track), strict=True):
+        xs, ys, wet, heats = [], [], [], []
+        for x, (date, start, best), fp, heat in zip(_pb_xs(points), points,
+                                                    _library.pb_fingerprints(index, track),
+                                                    _library.pb_heats(index, track), strict=True):
             if math.isfinite(x):
                 xs.append(x)
                 ys.append(best)
+                heats.append(heat)
                 record = _records.get(self._records, fp) if fp else None
                 if (record or {}).get("conditions") == _PB_WET_TAG:
                     # Named as its Library row names it (date + start time): two wet heats on one
@@ -2066,7 +2075,7 @@ class LibraryDialog(QDialog):
                                          f"{_records.CONDITION_LABELS[_PB_WET_TAG]}"))
         self._pb_curve.setData(xs, ys)
         self._pb_wet.setData([w[0] for w in wet], [w[1] for w in wet], data=[w[2] for w in wet])
-        steps = _library.pb_steps(ys)
+        steps = _library.pb_steps(ys, heats)     # two cameras on one heat ring once
         self._pb_rings.setData([xs[i] for i in steps], [ys[i] for i in steps])
         # The hollow marks' legend rides in the title, as the rings' does: only when there is one.
         # Its own glyph and one word, so it widens a title that already sets the dialog's minimum
