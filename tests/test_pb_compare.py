@@ -220,16 +220,25 @@ def _habits(seed: int):
 def _recordings(folder: str) -> tuple[str, str]:
     """Two DIFFERENT recordings of the built-in demo circuit (verified timing, one lap length): a
     slower one, then a faster one — so the second open is a new personal best over the first.
-    Different seeds, so the reference guard's identity check sees two recordings, not one twice."""
+    Different seeds, so the reference guard's identity check sees two recordings, not one twice;
+    and the faster one an hour later, so the two are two heats: on one start clock they would be
+    one heat filmed twice, never a PB over each other (`library.same_heat`)."""
+    import datetime as dt
+
     from studio.dev import make_demo as md
     from studio.dev import synth_gopro as sg
     out = []
-    for n, seed in (("9001", _SLOW_SEED), ("9002", md.DEMO_SEED)):
-        rec = sg.generate(os.path.join(folder, f"gen{n}"), seed, md.DEMO_LAPS, chapters=1,
-                          origin=md.DEMO_ORIGIN, habit=_habits(seed))
-        os.makedirs(os.path.join(folder, n))
-        out.append(os.path.join(folder, n, f"GX01{n}.MP4"))
-        os.replace(rec.paths[0], out[-1])
+    keep = sg.START_UTC
+    try:
+        for n, seed, later in (("9001", _SLOW_SEED, 0), ("9002", md.DEMO_SEED, 1)):
+            sg.START_UTC = keep + dt.timedelta(hours=later)
+            rec = sg.generate(os.path.join(folder, f"gen{n}"), seed, md.DEMO_LAPS, chapters=1,
+                              origin=md.DEMO_ORIGIN, habit=_habits(seed))
+            os.makedirs(os.path.join(folder, n))
+            out.append(os.path.join(folder, n, f"GX01{n}.MP4"))
+            os.replace(rec.paths[0], out[-1])
+    finally:
+        sg.START_UTC = keep
     return out[0], out[1]
 
 
