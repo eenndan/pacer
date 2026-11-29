@@ -27,14 +27,22 @@ Run each mode in both decode worlds (CI has no VideoToolbox):
     pixi run python -m studio.dev.probes.seek_stack main
     QT_FFMPEG_DECODING_HW_DEVICE_TYPES=none pixi run python -m studio.dev.probes.seek_stack main
     pixi run python -m studio.dev.probes.seek_stack gate
+    pixi run python -m studio.dev.probes.seek_stack main RECORDING     # real footage, read only
 
-ARGV CONTRACT: a mode, and nothing that names an output. The recording is written into ONE
-`TemporaryDirectory` under $TMPDIR and removed on exit; app-support is jailed before anything loads.
-One player, closed at the end; 24 measurements per run.
+ARGV CONTRACT: a mode, then optionally RECORDING, and nothing that names an output. Without
+RECORDING the synthetic recording is written into ONE `TemporaryDirectory` under $TMPDIR and removed
+on exit. RECORDING (a GoPro chapter-1 file) is an INPUT and only ever opened for reading: it is never
+loaded as a Session (no timing-line sidecar, no library row, no cache), its one chapter-2 sibling is
+found by NAME (GX01xxxx -> GX02xxxx in the same folder, stat-ed, never a directory listing), the
+chapter durations come from `ffprobe` (reads), and the picture from the QMediaPlayer (reads). Both
+files are tripwired on (size, mtime) and the probe fails if either moved. With no fitted clock the
+pane's own map is the identity, as it is here. App-support is jailed before anything loads. One
+player, closed at the end; 24 measurements per run.
 """
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -50,6 +58,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
+from studio import chapters, media_clock  # noqa: E402
 from studio.dev import synth_gopro as sg  # noqa: E402
 from studio.session import Session  # noqa: E402
 from studio.video_view import VideoView  # noqa: E402
@@ -57,7 +66,7 @@ from studio.video_view import VideoView  # noqa: E402
 PRESSES = (1, 3, 5, 10)
 GAPS_MS = (0, 5, 60)
 GUARD_S = 10.0          # a hang guard only: every figure is a timestamp, never this bound
-USAGE = "usage: python -m studio.dev.probes.seek_stack main|gate"
+USAGE = "usage: python -m studio.dev.probes.seek_stack main|gate [RECORDING]"
 
 
 def _pump(pred, guard_s: float) -> bool:
@@ -70,11 +79,36 @@ def _pump(pred, guard_s: float) -> bool:
     return bool(pred())
 
 
-def main(mode: str) -> None:
+def _footage(recording: str) -> chapters.ChapterMap:
+    """RECORDING and its chapter-2 sibling (by name only) as a ChapterMap, read only."""
+    first = os.path.abspath(recording)
+    folder, name = os.path.split(first)
+    paths = [first]
+    if name[:4].upper() == "GX01":
+        second = os.path.join(folder, name[:2] + "02" + name[4:])
+        if os.path.isfile(second):
+            paths.append(second)
+    durations = [float(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
+        check=True, capture_output=True, text=True).stdout.strip()) for p in paths]
+    return chapters.ChapterMap(paths, durations)
+
+
+def _stamps(paths) -> list[tuple[str, int, int]]:
+    return [(p, os.stat(p).st_size, os.stat(p).st_mtime_ns) for p in paths]
+
+
+def main(mode: str, recording: str | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="seek_stack_") as tmp:
-        rec = sg.generate(os.path.join(tmp, "rec"), laps=3, chapters=2, frames_per_payload=60)
-        s = Session.load(rec.paths)
-        view = VideoView(s.chapters)
+        if recording is None:
+            rec = sg.generate(os.path.join(tmp, "rec"), laps=3, chapters=2, frames_per_payload=60)
+            cmap = Session.load(rec.paths).chapters
+            inputs: list[tuple[str, int, int]] = []
+        else:
+            cmap = _footage(recording)
+            inputs = _stamps([c.path for c in cmap.chapters])
+        clock = media_clock.clock_of(cmap)        # the pane's own map (PlayerPane._clock)
+        view = VideoView(cmap)
         view.resize(640, 400)
         view.show()
         pane = view.pane
@@ -85,15 +119,15 @@ def main(mode: str) -> None:
         sent: list[int] = []
         real_set = pane.player.setPosition
         pane.player.setPosition = lambda ms: (sent.append(int(ms)), real_set(ms))
-        ch0 = s.chapters.chapters[0]
-        base = float(s.media_clock.to_telemetry(ch0.offset + 0.2 * ch0.duration))
+        ch0 = cmap.chapters[0]
+        base = float(clock.to_telemetry(ch0.offset + 0.2 * ch0.duration))
         try:
             for gap in GAPS_MS:
                 for n in PRESSES:
                     for sign in (1, -1):
                         start = base + (0.0 if sign > 0 else 12.0)
                         view.seek(start)
-                        m0 = float(s.media_clock.to_media(start))
+                        m0 = float(clock.to_media(start))
                         if not _pump(lambda m0=m0: frames and abs(frames[-1][1] - m0) < 0.05
                                      and pane._pending is None, GUARD_S):
                             raise SystemExit(f"the park at {start:.3f} s never showed")
@@ -115,7 +149,7 @@ def main(mode: str) -> None:
                         # main: the last seek it SENT (a step counts from the reported position);
                         # gate: the last target, which may still be held behind the in-flight one.
                         m_want = (pane._offset() + sent[-1] / 1000.0 if mode == "main"
-                                  else float(s.media_clock.to_media(start + sign * n)))
+                                  else float(clock.to_media(start + sign * n)))
 
                         def final(m_want=m_want, period=period):
                             return next((i for i, (_w, m) in enumerate(frames)
@@ -136,12 +170,14 @@ def main(mode: str) -> None:
             view.close()
             view.deleteLater()
             _pump(lambda: False, 0.3)
+            if inputs and _stamps([p for p, _s, _m in inputs]) != inputs:
+                raise SystemExit("an input recording changed under the probe")
     world = ("software" if os.environ.get("QT_FFMPEG_DECODING_HW_DEVICE_TYPES") == "none"
              else "default")
     print(f"decode world: {world}, frame period {period * 1e3:.2f} ms")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("main", "gate"):
+    if len(sys.argv) not in (2, 3) or sys.argv[1] not in ("main", "gate"):
         raise SystemExit(USAGE)
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else None)
