@@ -19,8 +19,11 @@ production road through `StudioWindow.keyPressEvent`) and the picture itself (ea
   * at lap A's end in a compare the step stops: nothing moves, nothing wraps;
   * not while a text field has focus; a Tab-reached button keeps only Space / Return (#739), so
     the arrows still step from there;
-  * a HELD key (auto-repeat) walks one frame per frame shown, with at most one seek outstanding
-    per pane, and never skips a frame or queues one;
+  * ONE SEEK IN FLIGHT PER PANE, forced on a slow decoder (the pane's frame signal held back):
+    ten held repeats or three taps over one seek send exactly one follow-up that carries them all,
+    and ←/→ (1 s) takes the same gate;
+  * a held key at the decoder's own pace moves one frame per press, with at most one seek
+    outstanding;
   * the period is the clip's own: a 59.94 fps recording steps 1/59.94 s.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_frame_step.py
@@ -245,12 +248,62 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         print(f"test_one_press_is_one_frame_on_the_window_and_in_a_compare OK: steps {seen}, "
               f"compare gaps {[round(g, 3) for g in gaps]} m")
 
-        # ---- a HELD key: one frame per frame shown, never a backlog (measured, then pinned)
+        # ---- a SLOW decoder, forced: the in-flight seek's frame is held back from the gate
+        _one_seek_in_flight_whatever_the_decoder(win, video)
+        # ---- a HELD key at the real decoder's own pace (measured, then pinned)
         _held_key(win, video)
     finally:
         win.close()
         win.deleteLater()
         _pump_until(lambda: False, 0.3)
+
+
+def _over_one_slow_seek(win, video, key, mods, n: int, held: bool):
+    """`n` presses of `key` while pane A's first seek has NOT landed: its sink's frame signal — the
+    one thing the seek gate listens to — is blocked, so the first seek stays in flight however fast
+    this machine decodes (CI's software decoder took long enough to stack a second one). Then the
+    first seek lands (its frame signal, re-sent), and the follow-up goes. Returns the positions sent
+    to the decoder while the first was in flight, all of them, and the starting index and time."""
+    pane = video.pane
+    sink = pane.video.videoSink()
+    sent = []
+    real = pane.player.setPosition
+    pane.player.setPosition = lambda ms, _real=real: (sent.append(int(ms)), _real(ms))
+    try:
+        start, start_t = _index(pane), video.current_pane_time(0)
+        sink.blockSignals(True)
+        for i in range(n):
+            QApplication.sendEvent(win, QKeyEvent(QEvent.KeyPress, key, mods, "", held and i > 0))
+            _APP.processEvents()            # its position reports arrive; its frame does not
+        during = list(sent)
+        sink.blockSignals(False)
+        sink.videoFrameChanged.emit(sink.videoFrame())     # the first seek lands
+        assert _pump_until(lambda: _landed(pane), 5), "the follow-up seek never landed"
+        _pump_until(lambda: False, 0.1)
+    finally:
+        sink.blockSignals(False)
+        pane.player.setPosition = real
+    return during, sent, start, start_t
+
+
+def _one_seek_in_flight_whatever_the_decoder(win, video):
+    """At most ONE seek in flight per pane, for every source of seeks, and no press lost: the
+    presses made over a slow seek coalesce into one follow-up seek that carries them all."""
+    for name, held, n in (("ten held repeats", True, 10), ("three taps", False, 3)):
+        during, sent, start, _t = _over_one_slow_seek(win, video, Qt.Key_Right, ALT_SHIFT, n, held)
+        assert len(during) == 1, f"{name}: {len(during)} seeks sent over one in flight: {during}"
+        assert len(sent) == 2, f"{name}: not exactly one follow-up seek: {sent}"
+        assert _index(video.pane) == start + n, (
+            f"{name}: the picture moved {_index(video.pane) - start} frames for {n} presses")
+    # ...and ←/→ (1 s) through the same gate. On main three quick presses over one slow seek sent
+    # three seeks at once, and counted from the reported position landed one second, not three.
+    during, sent, _start, start_t = _over_one_slow_seek(win, video, Qt.Key_Right, Qt.NoModifier,
+                                                        3, False)
+    assert len(during) == 1 and len(sent) == 2, (during, sent)
+    moved = video.current_pane_time(0) - start_t
+    assert abs(moved - 3.0) < 0.05, f"three 1 s presses over a slow seek moved {moved:.3f} s"
+    print("  forced slow decoder: 10 held repeats -> 1 seek + 1 follow-up, +10 frames; 3 taps -> "
+          "+3 frames; 3 x 1 s -> +3 s; never 2 in flight")
 
 
 def _held_key(win, video):
@@ -300,8 +353,7 @@ def _held_key(win, video):
           f"{outstanding['max']}, key->new frame median {statistics.median(lat):.0f} ms, "
           f"max {max(lat):.0f} ms")
     assert outstanding["max"] <= 1, f"{outstanding['max']} seeks outstanding at once"
-    assert all(d == 1 for d in steps), f"a held key skipped or repeated frames: {steps}"
-    assert 1 <= advanced <= 30, advanced
+    assert advanced == 30, f"a held key's 30 presses moved {advanced} frames ({steps})"
 
 
 def test_the_step_is_the_clips_own_frame_at_59_94():
