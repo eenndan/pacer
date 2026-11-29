@@ -8,6 +8,21 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [0.31.0] — 2026-11-29
 
+### Highlights
+
+- **A Coaching row's Compare stays on the corner**: played, both videos park 1 s past their own
+  exit with the Δ held "since C… entry", and Space plays, pauses or replays the pair (#754, #756)
+- **Playing a compare is real time; paused, both videos show the same place on track**, from one
+  seek of the right video per pause and none during play (#755)
+- **L loops a corner compare in both videos**, each its own pass, both restarting together from
+  their lead-ins (#756)
+- **⌥⇧← / ⌥⇧→ step one video frame**, at the clip's own frame rate, both videos in a compare (#758)
+- **Each compare video says its own speed beside its Δ**, in your speed unit (#757)
+- **Two cameras on one heat are one heat**: judged against your other heats, it celebrates once,
+  and File ▸ Library… counts its personal best once (#760)
+- **The docked lap column opens at 498 px at 1280×800 for every session**, where a short heat
+  opened it at 493 px and some at 499 px (#759)
+
 ### Added
 
 - ⌥⇧← / ⌥⇧→ step the video one frame back / forward, at the clip's own frame rate; in a compare both
