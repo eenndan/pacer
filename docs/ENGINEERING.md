@@ -264,7 +264,7 @@ be worse than the house style.
 ## How the November work was run
 
 From 14 November 2026 the app changed in waves of agent pull requests, most waves ending in a
-release. [DECISIONS.md](DECISIONS.md) records each one, sections 8 to 31. The rules:
+release. [DECISIONS.md](DECISIONS.md) records each one, sections 8 to 34. The rules:
 
 - **One focused change per pull request**, each through CI's full suite, the synthetic golden gate
   among it.
@@ -272,8 +272,8 @@ release. [DECISIONS.md](DECISIONS.md) records each one, sections 8 to 31. The ru
   reviewed independently of its author, by a reviewer trying to break it; where none ran, the
   release record says so. One review refused a 1.02 km/h speed gate that coloured 7.5–17 % of
   truly level cells (section 26).
-- **Measure first, and a refusal is an outcome.** Five of the late waves' answers were written
-  refusals with their numbers: [§40 to §44](../studio/docs/refused-2026-09.md).
+- **Measure first, and a refusal is an outcome.** Six of the late waves' answers were written
+  refusals with their numbers: [§40 to §45](../studio/docs/refused-2026-09.md).
 - **Release QA on the merged tree, and it held releases.** At 0.24.0 and 0.25.0 it found defects
   that existed only between green pull requests: a cut lap raced first, then a cut lap crowned
   session best. Each tag waited for the fix (sections 27 and 28).

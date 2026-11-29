@@ -6,6 +6,54 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-11-29
+
+### Highlights
+
+- **A Coaching row's Compare stays on the corner**: played, both videos park 1 s past their own
+  exit with the Δ held "since C… entry", and Space plays, pauses or replays the pair (#754, #756)
+- **Playing a compare is real time; paused, both videos show the same place on track**, from one
+  seek of the right video per pause and none during play (#755)
+- **L loops a corner compare in both videos**, each its own pass, both restarting together from
+  their lead-ins (#756)
+- **⌥⇧← / ⌥⇧→ step one video frame**, at the clip's own frame rate, both videos in a compare (#758)
+- **Each compare video says its own speed beside its Δ**, in your speed unit (#757)
+- **Two cameras on one heat are one heat**: judged against your other heats, it celebrates once,
+  and File ▸ Library… counts its personal best once (#760)
+- **The docked lap column opens at 498 px at 1280×800 for every session**, where a short heat
+  opened it at 493 px and some at 499 px (#759)
+
+### Added
+
+- ⌥⇧← / ⌥⇧→ step the video one frame back / forward, at the clip's own frame rate; in a compare both
+  panes move together; held, it steps as fast as the footage decodes. In ⌘K and the ? card. (#758)
+- Compare: each pane's strip shows that pane's speed beside its Δ, in your speed unit, so lap B's
+  speed is on the video too, not only on the chart. (#757)
+- L loops a compare at a corner in both videos: each plays its own pass, and both restart together
+  from their lead-ins. Loop and Slow show on the transport; L again or Esc stops the loop. (#756)
+
+### Changed
+
+- In a compare at a corner, Space plays and pauses both videos together, and at the corner's end it
+  replays the corner instead of playing on out of it. (#756)
+- A paused compare shows both videos at the same place on track (one seek of the right video when
+  you pause); playing stays real time, so the gap you see is the time gap. The Δ's hover says which.
+  (#755)
+
+### Fixed
+
+- Two cameras on one heat (starts within a minute) are one heat to the personal best: the second
+  camera's file is judged against your other heats, never against its twin. (#760)
+- A heat celebrates once: the second camera's file says nothing unless its best lap beats its twin's
+  by more than the timing step. (#760)
+- File ▸ Library… counts such a heat's personal best once, on its best row, and its trend reads it
+  against the other heats. (#760)
+- The docked lap column opens at one width for every session at 1280×800 (498 px), where a short
+  heat opened it at 493 px and some sessions at 499 px. (#759)
+- A Coaching row's Compare, played, pauses both videos 1 s after their own corner exit: the Δ stays
+  "since C… entry" and the status line stays, instead of jumping to the gap since the start line.
+  (#754)
+
 ## [0.30.0] — 2026-11-28
 
 ### Highlights
@@ -3115,7 +3163,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/eenndan/pacer/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/eenndan/pacer/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/eenndan/pacer/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/eenndan/pacer/compare/v0.27.0...v0.28.0
