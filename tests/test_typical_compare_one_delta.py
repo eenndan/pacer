@@ -143,6 +143,65 @@ def test_a_coaching_row_compare_and_a_whole_lap_compare_read_as_before():
     print("ok: a Coaching row's Compare reads Δbest since the entry; C's compare shows no tag")
 
 
+# (review of #767) Entering either compare renders the hero AT ONCE, from the playhead as it was:
+# the panes' seeks to the corner have not landed. With that playhead past the corner's exit the
+# hero read the HELD gap ("Δtyp −0.39 s since C1 entry") while the seam still read "Δ —"; one tick
+# later both "—". Pane A outside its clip now reads nothing, as the seam does.
+
+def _past_the_exit(v, s, lap, cid):
+    """Lap `lap` current, the playhead 15 s past its exit from `cid`, the view ticked there."""
+    v._on_laps_selected([lap])
+    _APP.processEvents()
+    v.video.seek_pane(0, s.stretch_edges(lap, cid)[1] + 15.0)
+    v.tick()
+    _APP.processEvents()
+    assert "since" not in v.diff_box.text(), v.diff_box.text()
+
+
+def _hero_is_the_seam(v, name, cid):
+    head, tail = _head_tail(v)
+    seam = v.video.seam._text
+    assert tail == f"since C{cid} entry", v.diff_box.text()
+    assert head == name + seam[1:], (head, seam)
+    return head, seam
+
+
+def test_a_typical_compare_opened_past_the_exit_reads_no_number_until_the_corner():
+    from studio.central_view import HERO_TYPICAL_NAME
+    win = _window()
+    try:
+        v, s = win.view, win.session
+        _past_the_exit(v, s, 6, 1)
+        assert v.compare_pass_with_typical(6, 1)
+        head, seam = _hero_is_the_seam(v, HERO_TYPICAL_NAME, 1)      # before any tick
+        assert seam == "Δ —", seam
+        v.tick()
+        _hero_is_the_seam(v, HERO_TYPICAL_NAME, 1)
+    finally:
+        _close(win)
+    print(f"ok: opened past C1's exit, the hero reads '{head}' with the seam's '{seam}'")
+
+
+def test_a_coaching_row_compare_opened_past_the_exit_reads_no_number_until_the_corner():
+    from studio import coaching
+    win = _window()
+    try:
+        v, s = win.view, win.session
+        rows = [o for o in v.opportunities._all_rows if o.evidence.ranked]
+        passes = s.typical_passes()
+        top = next(o for o in rows if passes[o.cid].lap_id != passes[o.cid].best_lap_id)
+        tp = passes[top.cid]
+        _past_the_exit(v, s, tp.lap_id, top.cid)
+        assert v.compare_at_corner(tp, coaching.lost_text(top))
+        head, seam = _hero_is_the_seam(v, "Δbest", top.cid)           # before any tick
+        assert seam == "Δ —", seam
+        v.tick()
+        _hero_is_the_seam(v, "Δbest", top.cid)
+    finally:
+        _close(win)
+    print(f"ok: a Coaching row opened past the exit reads '{head}' with the seam's '{seam}'")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
