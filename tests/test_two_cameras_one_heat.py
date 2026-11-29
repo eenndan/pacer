@@ -74,21 +74,19 @@ def test_same_heat_is_one_minute_one_track_one_way():
 
 # ------------------------------------------------------------- 2. the PB decision skips the twin
 def test_the_twin_is_never_the_bar_nor_a_session_to_be_behind():
+    """The camera that is the heat's best is judged against the OTHER heats, exactly as if its twin
+    were not in the Library, and the twin is never quoted."""
     earlier, twin = _row("H1", 45.40, T10), _row("CAM1", 45.00, T12)
-    said = {}
-    for best in (44.97, 44.90, 45.10, 45.00):     # a few ms quicker, 0.10 quicker, slower, equal
-        got = _standing([earlier, twin], best, T12 + 20_000)
-        # exactly what it says with the twin not in the Library at all
-        assert got == _standing([earlier], best, T12 + 20_000), (best, got)
-        assert got["kind"] == "beat" and got["prior"] == 45.40, (best, got)
-        text = library.pb_standing_text(got, fmt_time)
-        assert f"({fmt_time(45.00)})" not in text, text     # the twin is never quoted
-        said[best] = text
-    # The twin was switched on 40 s LATER: this session is not back-catalogue.
-    got = _standing([earlier, _row("CAM1", 45.00, T12 + 40_000)], 45.10, T12)
+    got = _standing([earlier, twin], 44.90, T12 + 20_000)       # 0.10 s quicker than its twin
+    assert got == _standing([earlier], 44.90, T12 + 20_000), got
     assert got["kind"] == "beat" and got["prior"] == 45.40, got
-    # The only other row is the twin: this heat is the track's first session.
-    assert _standing([twin], 45.10, T12 + 20_000)["kind"] == "first"
+    text = library.pb_standing_text(got, fmt_time)
+    assert f"({fmt_time(45.00)})" not in text, text
+    # The twin was switched on 40 s LATER and is the slower one: this file is not back-catalogue.
+    got = _standing([earlier, _row("CAM1", 45.10, T12 + 40_000)], 45.00, T12)
+    assert got["kind"] == "beat" and got["prior"] == 45.40, got
+    # The only other row is a slower twin: this heat is the track's first session, said once.
+    assert _standing([_row("CAM1", 45.10, T12)], 45.00, T12 + 20_000)["kind"] == "first"
     # The PB card's moment and the "Compare with your PB" row skip it too.
     moment = library.pb_moment_for(True, {"entries": [earlier, twin]}, "Stadium", 44.90,
                                    fingerprint_key="CAM2", date=DAY, start_ms=T12 + 20_000)
@@ -101,7 +99,83 @@ def test_the_twin_is_never_the_bar_nor_a_session_to_be_behind():
     # A re-open of this recording stays silent (its own row is not a twin to drop).
     assert _standing([earlier, twin, _row("CAM2", 44.90, T12 + 20_000)], 44.90,
                      T12 + 20_000) is None
-    print("ok twin skipped:", said[44.90])
+    print("ok twin skipped:", text)
+
+
+def test_one_heat_celebrates_once():
+    """RULING R1 (coordinator, wave 28 review): when a twin of this heat is already in the Library
+    with a best lap as good as this file's (quicker, or within the 0.07 s step), the heat has said
+    it: no card, no "first session", no standing, no last-session clause, as a re-open. Only a
+    file quicker than every twin by more than the step is the heat's best and says it again.
+    Before: the slower camera (45.10 after 45.00) raised "New personal best! … 0.40 s faster"
+    over a Library whose best was already 45.00, and two cameras each said "First session"."""
+    earlier, twin = _row("H1", 45.50, T10), _row("CAM1", 45.00, T12)
+    for best in (45.10, 45.05, 45.00, 44.95, 44.931):   # slower, within the step either side
+        rows = [earlier, twin]
+        assert _standing(rows, best, T12 + 20_000) is None, best
+        assert library.pb_moment_for(True, {"entries": rows}, "Stadium", best, fingerprint_key="CAM2",
+                                     date=DAY, start_ms=T12 + 20_000) is None, best
+        assert _standing([twin], best, T12 + 20_000) is None, ("no second 'first'", best)
+    # Quicker than its twin past the step: the heat's best, said once more against the other heats.
+    got = _standing([earlier, twin], 44.92, T12 + 20_000)
+    assert got["kind"] == "beat" and got["prior"] == 45.50, got
+    assert _standing([twin], 44.92, T12 + 20_000)["kind"] == "first"
+    # A twin the timing does not trust has said nothing: it silences nothing.
+    got = _standing([earlier, _row("CAM1", 45.00, T12, verified=False)], 45.10, T12 + 20_000)
+    assert got["kind"] == "beat" and got["prior"] == 45.50, got
+    print("ok one heat, one celebration: the slower camera says nothing")
+
+
+def test_three_cameras_are_one_rule_on_the_chart_and_in_the_debrief():
+    """L4: a heat is the rows within 60 s of its EARLIEST row. Three rows at T, T+50 s, T+100 s are
+    two heats ({T, T+50}, {T+100}) for the chart AND for the debrief: the debrief no longer calls
+    T+50 a twin of T+100 while the chart chains all three into one."""
+    rows = [_row("H1", 45.50, T10), _row("A", 45.30, T12), _row("B", 45.20, T12 + 50_000),
+            _row("C", 45.00, T12 + 100_000)]
+    assert library.pb_heats({"entries": rows}, "Stadium") == [0, 1, 1, 3]
+    # C opened after A and B: B (50 s before it) is not its twin, so C's standing is against all
+    # three others, a PB over B's 45.20.
+    got = _standing(rows[:3], 45.00, T12 + 100_000, fp="C")
+    assert got["kind"] == "beat" and got["prior"] == 45.20, got
+    assert library.heat_rows({"entries": rows}, "Stadium", "C", T12 + 100_000) == []
+    assert [e["fingerprint"] for e in
+            library.heat_rows({"entries": rows}, "Stadium", "B", T12 + 50_000)] == ["A"]
+    print("ok three cameras: one anchored rule for the chart and the debrief")
+
+
+def test_the_ring_lands_on_the_row_that_holds_the_heat_s_best():
+    """L2: twins 45.30 (started first) and 45.10 after a 45.50 heat: the ring is on 45.10."""
+    idx = {"entries": [_row("H1", 45.50, T10), _row("A", 45.30, T12), _row("B", 45.10, T12 + 20_000)]}
+    bests = [b for _d, _s, b in library.pb_points(idx, "Stadium")]
+    assert library.pb_steps(bests, library.pb_heats(idx, "Stadium")) == [2]
+    print("ok ring on the heat's best row")
+
+
+def test_like_for_like_never_compares_a_row_with_its_own_twin():
+    """L3: the Library's "Comparable with / Not like-for-like vs your best here" sentence. The
+    twin holding the track's best is this row's own heat, so the sentence says nothing; when another
+    heat holds the best, it is compared as before."""
+    from test_debrief_landing import _APP
+
+    from studio import session_record as sr
+    from studio.library_dialog import LibraryDialog
+    dry = {**sr.blank_record(), "conditions": "dry"}
+    wet = {**sr.blank_record(), "conditions": "wet"}
+    a, b = _row("A", 45.00, T12), _row("B", 45.10, T12 + 20_000)
+    store = sr.put(sr.put(sr.empty_store(), "A", dry), "B", wet)
+    for rows, want in (([_row("H1", 45.50, T10), a, b], ""),
+                       ([_row("H1", 44.80, T10), a, b], "Not like-for-like")):
+        sr.put(store, "H1", dry)
+        dlg = LibraryDialog({"version": library.VERSION, "entries": rows}, lambda p: None,
+                            records=store)
+        try:
+            line = dlg._comparability_text(b, sr.get(store, "B"))
+            assert line.startswith(want) and (want or line == ""), (want, line)
+        finally:
+            dlg.close()
+            dlg.deleteLater()
+            _APP.processEvents()
+    print("ok like-for-like: never against its own twin")
 
 
 def test_the_clause_and_the_decision_share_the_definition():
@@ -171,6 +245,10 @@ def _recordings(folder):
 
 
 def test_two_cameras_opened_in_either_order_read_one_heat():
+    """The real window, jailed: an earlier heat, then the two cameras of a later heat in either
+    order. The first camera opened states the heat's standing against the earlier heat; the second,
+    as good as its twin, says nothing (R1). Then the cameras disagreeing: the stored twin made 0.20 s
+    slower, the second camera IS the heat's best and says it once more, against the earlier heat."""
     from PySide6.QtWidgets import QMessageBox
     from test_debrief_landing import _APP, _fresh_app_support, _open
 
@@ -185,17 +263,28 @@ def test_two_cameras_opened_in_either_order_read_one_heat():
     saved = sidecar.save
     sidecar.save = lambda *a, **k: None
     seen = {}
+
+    def card_up(win):
+        toast = getattr(win, "_pb_toast", None)
+        return toast is not None and toast.isVisible()
+
     try:
         with tempfile.TemporaryDirectory(prefix="twin_rec_") as folder:
             recs = _recordings(folder)
-            for order in (("heat1", "camA", "camB"), ("heat1", "camB", "camA")):
+            for order in (("heat1", "camA", "camB"), ("heat1", "camB", "camA"), "disagree"):
+                names = ("heat1", "camA", "camB") if order == "disagree" else order
                 with _fresh_app_support():
                     win = StudioWindow([])
                     win.resize(1440, 900)
                     win.show()
                     try:
                         lines, prev = {}, {}
-                        for name in order:
+                        for name in names:
+                            if order == "disagree" and name == "camB":
+                                # the first camera's stored best, 0.20 s slower: the two disagree
+                                row = next(e for e in library.load()["entries"]
+                                           if e["fingerprint"] == "GX9402")
+                                library.upsert_and_save({**row, "best": row["best"] + 0.20})
                             _open(win, recs[name])
                             ctl = win.library_ctl
                             lines[name] = ctl.debrief_pb_line()
@@ -203,10 +292,18 @@ def test_two_cameras_opened_in_either_order_read_one_heat():
                             if name == "heat1":
                                 first = fmt_time(win.session.lap_time(win.session.best_lap_id()))
                         seen[order] = lines
-                        # Each camera says the same sentence, against heat 1, never its twin.
-                        assert lines["camA"] == lines["camB"], lines
-                        assert f"({first})" in lines["camB"], (first, lines)
-                        assert prev["camA"] == prev["camB"] == "GX9401", prev
+                        said, quiet = names[1], names[2]
+                        assert f"({first})" in (lines[said] or ""), (first, lines)
+                        if order == "disagree":
+                            # the quicker camera says it again, against heat 1, never its twin
+                            assert lines[quiet] == lines[said], lines
+                            assert prev[quiet] == "GX9401", prev
+                        else:
+                            assert lines[quiet] is None, lines
+                            assert win.library_ctl.pb_standing is None
+                            assert not card_up(win), "a second card for one heat"
+                            status = win.statusBar().currentMessage() or ""
+                            assert "personal best" not in status and " session" not in status, status
                         rows = library.load()["entries"]
                         assert sorted(e["fingerprint"] for e in rows) == [
                             "GX9401", "GX9402", "GX9403"], rows
@@ -227,7 +324,7 @@ def test_two_cameras_opened_in_either_order_read_one_heat():
         sidecar.save = saved
         for k, fn in boxes.items():
             setattr(QMessageBox, k, fn)
-    print("ok real window, both orders:", seen[("heat1", "camA", "camB")]["camB"])
+    print("ok real window, both orders and disagreeing:", seen[("heat1", "camA", "camB")])
 
 
 if __name__ == "__main__":
