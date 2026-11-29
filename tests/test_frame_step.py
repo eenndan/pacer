@@ -105,6 +105,19 @@ def _tab_to(win, target, limit=160) -> bool:
     return _APP.focusWidget() is target
 
 
+class _StaleSink:
+    """A pane's video sink frozen on one frame: the state a software decoder leaves a paused pane
+    in between a seek's position report and its frame — the interleaving CI hit, forced here
+    rather than left to decode speed."""
+
+    def __init__(self, frame, real):
+        self._frame = frame
+        self.videoFrameChanged = real.videoFrameChanged   # a seek still listens to the real one
+
+    def videoFrame(self):  # noqa: N802 (QVideoSink's name)
+        return self._frame
+
+
 def _track_x(session, lap: int, t: float) -> float:
     return session.plot_x_at_media_time(lap, t, "distance",
                                         best_distance=session.best_lap_total_distance())
@@ -188,17 +201,45 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
             gaps.append(abs(_track_x(s, a, ta) - _track_x(s, b, tb)))
             assert gaps[-1] <= 0.5, f"after a step the panes are {gaps[-1]:.2f} m apart on track"
 
-        # ---- lap A's end: the step stops there, nothing moves and nothing wraps
-        video._on_slider_moved(video.slider.maximum())
-        assert _pump_until(lambda: abs(video.current_pane_time(0) * 1000
-                                       - video.slider.maximum()) < 2, 5)
-        _pump_until(lambda: _landed(video.pane, video.secondary), 5)
-        _pump_until(lambda: False, 0.3)
-        end_frame = _index(video.pane)
-        assert not video.step_frame(1), "a step past lap A's end was sent"
-        QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
-        _pump_until(lambda: False, 0.3)
-        assert _index(video.pane) == end_frame, (end_frame, _index(video.pane))
+        # ---- lap A's end: the step stops there, nothing moves and nothing wraps — decided from
+        # where the pane IS, not from the frame on screen. Checked in BOTH interleavings, forced:
+        # (a) the instant pane A reports lap A's end, while the frame from before the seek is
+        # still on its sink (a software decoder's state for a while; CI sent a step from it), and
+        # (b) once the end's own frame is shown. A send is counted at the seek, not on screen.
+        sent = []
+        for pane in (video.pane, video.secondary):
+            pane.seek_dragged = (lambda t, _p=pane, _real=pane.seek_dragged:
+                                 (sent.append((_p, t)), _real(t)))
+        real_sink = video.pane._sink
+        stale = real_sink.videoFrame()                  # mid-lap: the frame before the seek
+        try:
+            video._on_slider_moved(video.slider.maximum())
+            end_ms = video.slider.maximum()
+            assert _pump_until(lambda: abs(video.current_pane_time(0) * 1000 - end_ms) < 2, 5)
+            video.pane._sink = _StaleSink(stale, real_sink)   # (a): that frame still shown
+            assert not video.step_frame(1), (
+                f"a step past lap A's end was sent, counted from the stale frame at "
+                f"{stale.startTime() / 1e6:.3f} s")
+            QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
+            assert sent == [], f"a step past lap A's end was sent: {sent}"
+            video.pane._sink = real_sink
+            m_end = float(s.media_clock.to_media(end_ms / 1000.0))
+            period = video.pane.frame_period_s()
+            assert _pump_until(lambda: _frame_s(video.pane) is not None and abs(
+                video.pane._offset() + _frame_s(video.pane) - m_end) <= period + 1e-3, 10), (
+                "lap A's end never reached the screen")
+            end_frame = _index(video.pane)          # (b): the end's own frame on screen
+            assert not video.step_frame(1)
+            QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
+            _pump_until(lambda: False, 0.2)
+            assert sent == [] and _index(video.pane) == end_frame, (sent, end_frame)
+            # ...and one frame back from the end is still a step: the bound is not a wall.
+            assert video.step_frame(-1), "a step back from lap A's end was refused"
+        finally:
+            video.pane._sink = real_sink
+            for pane in (video.pane, video.secondary):
+                del pane.seek_dragged
+        assert _pump_until(lambda: _landed(video.pane, video.secondary), 5)
         win.toggle_compare()
         _pump_until(lambda: video.secondary is None, 5)
         print(f"test_one_press_is_one_frame_on_the_window_and_in_a_compare OK: steps {seen}, "

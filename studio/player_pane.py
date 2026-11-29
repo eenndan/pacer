@@ -535,31 +535,36 @@ class PlayerPane(QWidget):
         return 1.0 / rate if rate > 1.0 else None
 
     def frame_step_target(self, frames: int, from_t: float | None = None) -> float | None:
-        """The TELEMETRY time to seek to for the frame `frames` away from the one on screen — or,
-        with `from_t`, from the frame at that telemetry time (a step still on its way to the
-        screen) — or None when the frame rate is not known.
+        """The TELEMETRY time to seek to for the frame `frames` away from where this pane IS — the
+        position it last reported or was sent to, or `from_t` (a step still on its way) — or None
+        when the frame rate is not known.
 
-        COUNTED ON THE PICTURE, NOT ON THE CLOCK: the frame on screen is read off the video sink
-        (its own start time), so a position report that ran ahead of or behind the picture cannot
-        turn one press into zero frames or two. The frame grid is the chapter's own (frame k
-        starts at k periods into its file), and the target is the MIDDLE of the wanted frame: a
-        paused seek shows the frame that starts at or before its target, so a target half a period
-        in lands on that frame whatever the millisecond rounding of `setPosition` does to it."""
+        DECIDED FROM THE POSITION, CONFIRMED ON THE PICTURE. The position is where the pane's last
+        seek is going, so a step counted from it — and a bound checked against its target — holds
+        however slowly the decoder catches up. The frame on screen (the video sink's own start
+        time) stands in for it only while the two AGREE, i.e. it is that position's frame give or
+        take one, so a report that ran a little ahead of the picture cannot turn one press into
+        two frames. A frame left over from before a seek (a software decoder still decoding the
+        new one) is ignored: counted from it, CI's decode world sent a step past lap A's end.
+
+        The frame grid is the chapter's own (frame k starts at k periods into its file), and the
+        target is the MIDDLE of the wanted frame: a paused seek shows the frame that starts at or
+        before its target, so half a period in lands on that frame whatever the millisecond
+        rounding of `setPosition` does to it."""
         period = self.frame_period_s()
         if period is None or self._chapters is None:
             return None
         clock = self._clock()
-        media = None
+        # The picture map both ways (media_clock 'WHICH MAP'): a frame of footage <-> the lap clock.
+        media = float(clock.to_media(self.current_global_time() if from_t is None else from_t))
+        index, local = self._chapters.to_local(media)
+        k = int(local / period + 1e-3)          # the frame that starts at or before the position
         if from_t is None and self._pending is None and not self._switching and self._sink is not None:
             frame = self._sink.videoFrame()
-            if frame.isValid():
-                media = self._offset() + frame.startTime() / 1e6
-        if media is None:
-            media = float(clock.to_media(self.current_global_time() if from_t is None else from_t))
-        index, local = self._chapters.to_local(media)
-        # The frame containing `local`: a frame's own start time (±1 µs of rounding) and a target
-        # half a period into it both give k.
-        k = int(local / period + 0.25)
+            if frame.isValid() and self._current_chapter == index:
+                shown = round(frame.startTime() / 1e6 / period)
+                if abs(shown - k) <= 1:         # the position's own frame, give or take a report
+                    k = shown
         target = self._chapters.chapters[index].offset + (k + frames + 0.5) * period
         return float(clock.to_telemetry(target))
 
