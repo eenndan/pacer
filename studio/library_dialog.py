@@ -1960,8 +1960,15 @@ class LibraryDialog(QDialog):
         if not track or record is None:
             return ""
         # The best here THIS way round: a lap the other way round is not the one to be like.
-        best = _library.best_entry(self._one_way(track, _library.rotation_of(entry))[0], track)
-        if not best or best.get("fingerprint") == entry.get("fingerprint"):
+        way = _library.rotation_of(entry)
+        index = self._one_way(track, way)[0]
+        best = _library.best_entry(index, track)
+        # Nothing is unlike itself, nor unlike its own heat on another camera (`heat_rows`,
+        # review L3): when this row's heat holds the best, there is no other heat's best to be like.
+        heat = {entry.get("fingerprint")} | {
+            e.get("fingerprint") for e in _library.heat_rows(
+                index, track, entry.get("fingerprint"), _library.row_start_ms(entry), way or None)}
+        if not best or best.get("fingerprint") in heat:
             return ""
         other = self._record_for(best)
         if other is None:

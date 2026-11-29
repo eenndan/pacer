@@ -850,7 +850,10 @@ def test_a_mixed_library_never_names_a_way_its_figures_do_not_have():
             # No way named. (Each recording now has a clock of its own, so the forward row
             # recorded just before this one is its previous session: #747's clause follows.)
             head = f"Best lap {fmt_time(t)} at {track}, 0.16 s off your personal best there ({pb})"
-            assert line.startswith(f"{head} · ") and line.endswith(" session (0:44.994)."), line
+            before = next(e for e in library.load()["entries"] if e["fingerprint"] == "GX9312")
+            clock = library.clock_hhmm(library.row_start_ms(before))
+            assert line == (f"{head} · 0.10 s slower than your {clock} session "
+                            f"({fmt_time(before['best'])})."), line
             assert "way round" not in line, line
             assert prev == "GX9311", prev            # the comparison itself is unchanged
             dlg = LibraryDialog(library.load(), lambda _p: None)

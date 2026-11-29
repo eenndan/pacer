@@ -137,6 +137,11 @@ def test_three_cameras_are_one_rule_on_the_chart_and_in_the_debrief():
     # three others, a PB over B's 45.20.
     got = _standing(rows[:3], 45.00, T12 + 100_000, fp="C")
     assert got["kind"] == "beat" and got["prior"] == 45.20, got
+    assert library.pb_standing_text(got, fmt_time).endswith(
+        "0.20 s faster than your previous best (0:45.200)."), library.pb_standing_text(got, fmt_time)
+    # ...and the chart counts the same two steps: the {A, B} heat's 45.20, then C's 45.00.
+    summary = library.track_summary({"entries": rows}, "Stadium")
+    assert summary["pb_count"] == 2, summary
     assert library.heat_rows({"entries": rows}, "Stadium", "C", T12 + 100_000) == []
     assert [e["fingerprint"] for e in
             library.heat_rows({"entries": rows}, "Stadium", "B", T12 + 50_000)] == ["A"]
@@ -179,13 +184,20 @@ def test_like_for_like_never_compares_a_row_with_its_own_twin():
 
 
 def test_the_clause_and_the_decision_share_the_definition():
-    """`previous_session` skips exactly what `same_heat` names: a camera 59 s before is skipped, a
-    heat 61 s before is the previous session."""
-    near, far = _row("CAM1", 45.0, T12 - 59_000), _row("H2", 45.2, T12 - 61_000)
+    """`previous_session` skips exactly the rows `heat_rows` names: a camera 30 s before is
+    skipped, a heat 2 min before is the previous session. Anchored (L4): rows 61 s and 59 s before
+    are one heat anchored 61 s before, so this session is a heat of its own and the 59 s row is its
+    previous session, as the chart groups them."""
+    near, far = _row("CAM1", 45.0, T12 - 30_000), _row("H2", 45.2, T12 - 120_000)
     got = library.previous_session({"entries": [near, far]}, "Stadium", "CAM2", DAY, T12)
     assert got["fingerprint"] == "H2", got
-    assert library.same_heat(near, "Stadium", T12) and not library.same_heat(far, "Stadium", T12)
-    print("ok one definition: the clause skips what same_heat names")
+    assert library.heat_rows({"entries": [near, far]}, "Stadium", "CAM2", T12) == [near]
+    a, b = _row("H3", 45.2, T12 - 61_000), _row("H4", 45.0, T12 - 59_000)
+    assert library.heat_rows({"entries": [a, b]}, "Stadium", "CAM2", T12) == []
+    got = library.previous_session({"entries": [a, b]}, "Stadium", "CAM2", DAY, T12)
+    assert got["fingerprint"] == "H4", got
+    assert library.pb_heats({"entries": [a, b, _row("CAM2", 44.9, T12)]}, "Stadium") == [0, 0, 2]
+    print("ok one definition: the clause skips what heat_rows names, as the chart groups")
 
 
 def test_the_library_counts_a_heat_once():
