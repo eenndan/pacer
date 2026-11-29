@@ -1398,6 +1398,10 @@ class VideoView(QWidget):
         self._lap_window: tuple[float, float] | None = None
         # compare-mode seek fan-out to pane B (app-set); None outside compare. See _on_slider_moved.
         self._compare_seek_fanout: object = None
+        # A frame step's compare bound (pane A's corner clip, app-set) and the telemetry target of
+        # the last frame step sent, which a press made before it lands counts from (step_frame).
+        self._compare_step_clip: object = None
+        self._frame_target: float | None = None
         # observed per-chapter video-track durations (ms); the slider ranges to the larger of these
         # and the GPMF total (see _on_duration / _whole_session_max_ms).
         self._chapter_video_ms: dict[int, int] = {}
@@ -1786,6 +1790,49 @@ class VideoView(QWidget):
             return
         ms = int((self.pane.current_global_time() + seconds) * 1000)
         self._on_slider_moved(min(max(ms, self.slider.minimum()), self.slider.maximum()))
+
+    def step_frame(self, frames: int, repeat: bool = False) -> bool:
+        """Step `frames` (±1) video frames of pane A's own clip — its media's frame rate, not an
+        assumed 30 fps — through the step's distance-locked path: pane A to the frame, pane B to
+        pane A's new place on track (`_compare_seek_fanout`), so the Δ badges, seam, readout and
+        map marker follow as they do for ←/→. True when a step was sent.
+
+        BOUNDED, NEVER QUEUED. Both panes seek on the drag path (`PlayerPane.seek_dragged`): one
+        seek in flight per pane, a newer target held behind it. A press made while a step is still
+        on its way counts from THAT step's frame, so taps are never lost; an AUTO-REPEAT press
+        (a held key) made while either pane is still seeking is dropped, so a held key walks one
+        frame per frame the decoder actually shows, never ahead of it and never into a backlog.
+
+        IT STOPS, IT DOES NOT WRAP: past the slider's range (the session, or lap A's window in a
+        compare) or the end of a corner compare's clip (`set_compare_step_clip`), nothing moves.
+        Not while the handle is held, for `step`'s reason."""
+        if self.slider.isSliderDown():
+            return False
+        busy = self.pane.seek_in_flight() or (
+            self.secondary is not None and self.secondary.seek_in_flight())
+        if repeat and busy:
+            return False
+        base = self._frame_target if busy else None
+        t = self.pane.frame_step_target(frames, base)
+        if t is None:
+            return False
+        lo, hi = self.slider.minimum() / 1000.0, self.slider.maximum() / 1000.0
+        clip = (self._compare_step_clip() if self.secondary is not None
+                and self._compare_step_clip is not None else None)
+        if clip is not None:
+            lo, hi = max(lo, clip[0]), min(hi, clip[1])
+        if not lo <= t <= hi:
+            return False
+        self._frame_target = t
+        self.pane.seek_dragged(t)
+        if self.secondary is not None and self._compare_seek_fanout is not None:
+            self._compare_seek_fanout(t, dragged=True)
+        return True
+
+    def set_compare_step_clip(self, fn) -> None:
+        """Inject the hook a frame step reads its compare bound from: `fn()` -> pane A's clip
+        (start, end) while a compare is at a corner, else None (CompareController.pass_clips)."""
+        self._compare_step_clip = fn
 
     def seek_pane(self, side: int, seconds: float):
         """Seek ONE pane (PRIMARY/SECONDARY) to a global time — used by the distance-locked scrub

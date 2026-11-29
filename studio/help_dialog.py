@@ -154,6 +154,14 @@ COMMANDS: list[Command] = [
             run="toggle_pass_loop"),
     Command("Navigation", "← / →", "Step the video back / forward 1 second"),
     Command("Navigation", "Shift + ← / →", "Step the video back / forward 5 seconds"),
+    # ONE FRAME (StudioWindow.keyPressEvent → VideoView.step_frame): the video's own frame rate,
+    # both panes in a compare; a held key walks frame by frame and stops at a clip or lap end.
+    # Two rows, not one "⌥⇧← / ⌥⇧→" cell, because ⌘K runs each direction by name. In Qt's
+    # NativeText like the corner walk's row, so the glyphs are the menu bar's.
+    Command("Navigation", QKeySequence("Alt+Shift+Right").toString(QKeySequence.NativeText),
+            "Step one frame forward", run="step_frame_forward"),
+    Command("Navigation", QKeySequence("Alt+Shift+Left").toString(QKeySequence.NativeText),
+            "Step one frame back", run="step_frame_back"),
     # MARKS — the one cluster in this card that is not about reading a measurement. They sit in
     # Navigation rather than Analysis because that is what they DO: B puts a landmark on the
     # recording and , / . move between the landmarks, which is the same job as ← / → one step up.

@@ -179,8 +179,9 @@ def test_every_group_shares_one_key_column():
     # Controls group, the press rule and the eleven pointer-only commands
     # (cool/buttons-press-from-the-keyboard); 51: + View ▸ Colour-blind-safe cues, no key
     # (cool/shortcuts-name-the-colour-blind-cues); 52: + ⌫ · ⌦, forget the selected Library row
-    # (cool/library-forget-from-the-keyboard)
-    assert len(want) == 52, len(want)
+    # (cool/library-forget-from-the-keyboard); 53-54: + ⌥⇧→ and ⌥⇧←, one video frame
+    # (cool/step-one-frame)
+    assert len(want) == 54, len(want)
     for size in (None, "minimum"):
         d = _shown(ShortcutsDialog())
         if size:

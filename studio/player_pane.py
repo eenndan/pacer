@@ -534,6 +534,40 @@ class PlayerPane(QWidget):
             return None
         return 1.0 / rate if rate > 1.0 else None
 
+    def frame_step_target(self, frames: int, from_t: float | None = None) -> float | None:
+        """The TELEMETRY time to seek to for the frame `frames` away from the one on screen — or,
+        with `from_t`, from the frame at that telemetry time (a step still on its way to the
+        screen) — or None when the frame rate is not known.
+
+        COUNTED ON THE PICTURE, NOT ON THE CLOCK: the frame on screen is read off the video sink
+        (its own start time), so a position report that ran ahead of or behind the picture cannot
+        turn one press into zero frames or two. The frame grid is the chapter's own (frame k
+        starts at k periods into its file), and the target is the MIDDLE of the wanted frame: a
+        paused seek shows the frame that starts at or before its target, so a target half a period
+        in lands on that frame whatever the millisecond rounding of `setPosition` does to it."""
+        period = self.frame_period_s()
+        if period is None or self._chapters is None:
+            return None
+        clock = self._clock()
+        media = None
+        if from_t is None and self._pending is None and not self._switching and self._sink is not None:
+            frame = self._sink.videoFrame()
+            if frame.isValid():
+                media = self._offset() + frame.startTime() / 1e6
+        if media is None:
+            media = float(clock.to_media(self.current_global_time() if from_t is None else from_t))
+        index, local = self._chapters.to_local(media)
+        # The frame containing `local`: a frame's own start time (±1 µs of rounding) and a target
+        # half a period into it both give k.
+        k = int(local / period + 0.25)
+        target = self._chapters.chapters[index].offset + (k + frames + 0.5) * period
+        return float(clock.to_telemetry(target))
+
+    def seek_in_flight(self) -> bool:
+        """A drag-path seek is still on its way to the screen, or a newer target waits behind it
+        (`seek_dragged`): what a held frame step must not queue behind."""
+        return self._drag_inflight or self._drag_held is not None
+
     def playback_rate(self) -> float:
         """The pane's media playback rate (1.0 = real time)."""
         return self._rate

@@ -321,6 +321,10 @@ class ActionChip(QPushButton):
         super().keyPressEvent(event)
 
 
+# ← / → (1 s), ⇧ (5 s) and ⌥⇧ (one frame): the step family StudioWindow.keyPressEvent answers.
+_STEP_MODS = (Qt.NoModifier, Qt.ShiftModifier, Qt.AltModifier | Qt.ShiftModifier)
+
+
 class _StepArrowsUp(QObject):
     """The event filter behind `pass_step_arrows` (see there). A child of its table, so it goes
     with it."""
@@ -330,7 +334,7 @@ class _StepArrowsUp(QObject):
     def eventFilter(self, obj, event):
         if event.type() == QEvent.KeyPress and event.key() in self._KEYS:
             mods = event.modifiers() & ~Qt.KeypadModifier
-            if mods in (Qt.NoModifier, Qt.ShiftModifier) and self._passes(obj):
+            if mods in _STEP_MODS and self._passes(obj):
                 # Ignored AND filtered: the table never sees the press, and an ignored key event
                 # travels up the parent chain to StudioWindow.keyPressEvent, the step's home.
                 event.ignore()
@@ -349,7 +353,8 @@ class _StepArrowsUp(QObject):
 
 
 def pass_step_arrows(table: QAbstractScrollArea) -> None:
-    """Let ← / → (and ⇧← / ⇧→) leave a ROW-SELECT table for the window, where they step the video.
+    """Let ← / → (and ⇧← / ⇧→, ⌥⇧← / ⌥⇧→) leave a ROW-SELECT table for the window, where they
+    step the video.
 
     The window steps the video ±1 s (⇧ ±5 s) in `StudioWindow.keyPressEvent`, which only runs for a
     key the focused widget did not use. A QTableView uses ← / → to walk a CELL cursor along the row

@@ -35,7 +35,9 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractSpinBox,
     QApplication,
+    QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
@@ -109,6 +111,20 @@ ISSUES_URL = "https://github.com/eenndan/pacer/issues/new"
 # something that JUST happened ("saved…", "reverted…"); with no timeout Qt leaves the last one
 # up indefinitely, so minutes later the bar still asserts a stale fact about the session (B20).
 STATUS_MS = 6000
+# ⌥⇧← / ⌥⇧→ step one video frame (StudioWindow.keyPressEvent). The pair the ←/→ family had free:
+# ← / → step 1 s, ⇧ 5 s, ⌥ walks the corners, `,` / `.` walk the marks — and ⌥⇧ + arrow is a
+# text field's select-a-word, which a field takes before the window ever sees it.
+FRAME_STEP_MODIFIERS = Qt.AltModifier | Qt.ShiftModifier
+
+
+def _typing_into(widget) -> bool:
+    """True while the keyboard is in a text field (a line or text edit, a spin box, an editable
+    combo): its arrows edit text there, so no transport key may fire."""
+    if isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)):
+        return True
+    return isinstance(widget, QComboBox) and widget.isEditable()
+
+
 # I, said on the status bar when the video is not filling the screen (where the readout lives).
 READOUT_ON = "Live readout on: lap, lap clock, Δ and speed over the video when it fills the screen (F)"
 READOUT_OFF = "Live readout off: the video fills the screen (F) with the picture alone"
@@ -3048,6 +3064,14 @@ class StudioWindow(QMainWindow):
             return
         self._video_do(lambda v: v.toggle())
 
+    def step_frame_forward(self):
+        """⌥⇧→: one video frame forward (`VideoView.step_frame`; both panes in a compare)."""
+        self._video_do(lambda v: v.step_frame(1))
+
+    def step_frame_back(self):
+        """⌥⇧←: one video frame back."""
+        self._video_do(lambda v: v.step_frame(-1))
+
     def toggle_pass_loop(self):
         """Loop the pass the video is playing (L) — a Corners ▸ Quickest passes row's, or the pair
         of passes a compare at a corner shows (both videos, `CentralView.toggle_pair_loop`). With
@@ -3493,11 +3517,21 @@ class StudioWindow(QMainWindow):
         return press.tab(move, QApplication.focusWidget()) if press is not None else move()
 
     def keyPressEvent(self, event):
-        """←/→ step the video ±1 s (Shift ±5 s). Esc backs out of every "one thing fills the frame"
+        """←/→ step the video ±1 s (Shift ±5 s, ⌥⇧ one frame). Esc backs out of every "one thing fills the frame"
         state — a Lap race, video focus, a maximized panel, a played pass's zoom, window fullscreen. Handled here, not as a QShortcut,
         so the lap table keeps arrow nav; keyPressEvent only fires when the focus widget didn't use
         the key."""
         if event.key() == Qt.Key_Escape and self._escape_out():
+            event.accept()
+            return
+        mods = event.modifiers() & ~Qt.KeypadModifier
+        if event.key() in (Qt.Key_Left, Qt.Key_Right) and mods == FRAME_STEP_MODIFIERS:
+            # ⌥⇧← / ⌥⇧→: one video frame. ⌥⇧ + arrow selects a word in a text field, which takes
+            # the key first; the guard is for the field that lets it through at an edge.
+            if not _typing_into(QApplication.focusWidget()):
+                frames = 1 if event.key() == Qt.Key_Right else -1
+                repeat = event.isAutoRepeat()
+                self._video_do(lambda v: v.step_frame(frames, repeat=repeat))
             event.accept()
             return
         if event.key() in (Qt.Key_Left, Qt.Key_Right):
