@@ -51,12 +51,14 @@ _WINDOW_STOP_TOL_S = 0.002
 # a disk/recording hiccup at a seam can never leave the player hung.
 _SEAM_RESUME_WATCHDOG_MS = 8000
 
-# A DRAG keeps one seek in flight (seek_dragged). The next target goes when the in-flight seek's frame
-# reaches the screen, or after this long if none does (a seek that presents nothing — mid-load, the
-# headless player — must not freeze the drag). Well above the slowest paused seek measured, because a
-# timer that fires first supersedes a seek about to land — the failure this exists to end: up to
-# 693 ms between drag frames on Sandown 3h's 4K HEVC (P-A p9), 460-560 ms on the synthetic GoPro.
-_DRAG_SEEK_RELEASE_MS = 1000
+# EVERY SEEK keeps one in flight per pane (`_seek_to`, THE SEEK GATE). The next target goes when the
+# in-flight seek's frame reaches the screen — the gate's one signal — and this is only the stall
+# breaker for a seek that presents nothing at all, so the pane can never be left unseekable. It is far
+# above the slowest paused seek measured, because a breaker that fires first sends a second seek over
+# one about to land, which is the very stacking the gate ends: up to 693 ms between drag frames on
+# Sandown 3h's 4K HEVC (P-A p9), 460-560 ms on the synthetic GoPro, and CI's software decoder under
+# load past the 1000 ms this used to be (cool/step-one-frame: "2 seeks outstanding at once").
+_DRAG_SEEK_RELEASE_MS = 3000
 
 
 @dataclass(frozen=True)
@@ -304,10 +306,11 @@ class PlayerPane(QWidget):
         # True only inside our own player.setSource(): the backend re-emits the OLD source's
         # statuses from within that call, so nothing arriving then is the new source's load.
         self._in_set_source = False
-        # A drag's seek still on its way to the screen, and the newest target waiting behind it
-        # (seek_dragged: one in flight, the latest wins).
+        # THE SEEK GATE (`_seek_to`): a seek still on its way to the screen, and the newest target
+        # waiting behind it — one in flight per pane, the latest wins, for every seek of the pane.
         self._drag_inflight = False
         self._drag_held: float | None = None
+        self._gate_target: float | None = None    # the in-flight seek's target (telemetry)
         # user paused mid-reopen: makes _apply_pending skip the resume so a deliberate pause survives
         # the seam (the deferred resume captured the pre-pause state).
         self._user_paused_during_reopen = False
@@ -568,6 +571,13 @@ class PlayerPane(QWidget):
         target = self._chapters.chapters[index].offset + (k + frames + 0.5) * period
         return float(clock.to_telemetry(target))
 
+    def seek_target(self) -> float | None:
+        """Where this pane's seeks are GOING (telemetry): the newest target held at the gate, else
+        the one in flight, else None (nothing in flight: the pane is where it reports)."""
+        if self._drag_held is not None:
+            return self._drag_held
+        return self._gate_target if self._drag_inflight else None
+
     def seek_in_flight(self) -> bool:
         """A drag-path seek is still on its way to the screen, or a newer target waits behind it
         (`seek_dragged`): what a held frame step must not queue behind."""
@@ -631,12 +641,22 @@ class PlayerPane(QWidget):
         _pending for the load, exactly as a chapter switch's does. And a seek in StoppedState moves
         the position but presents no frame (every fresh source is Stopped), so a seek that does not
         resume play ends paused: _present_paused."""
-        self._drag_held = None   # a deliberate seek drops a drag target still waiting its turn
-        self._end_pass()         # ...and the pass, its clip end and its loop: he went elsewhere
+        self._end_pass()         # the pass, its clip end and its loop: he went elsewhere
         self._seek_to(seconds)
 
     def _seek_to(self, seconds: float):
-        """`seek`'s body without its "the driver went somewhere else": the loop's own rewind."""
+        """`seek`'s body without its "the driver went somewhere else": the loop's own rewind.
+
+        THE SEEK GATE: AT MOST ONE SEEK IN FLIGHT ON THIS PANE, whoever asks — a drag, the 1 s / 5 s
+        and one-frame steps, a lap click, compare's pause seek of pane B and its one correction, a
+        loop's rewind. A paused seek takes 136-410 ms to reach the screen on 4K HEVC, longer on a
+        software decoder, and a seek sent over one still decoding supersedes it before its frame
+        exists: the picture sits still and the decoder queues work it throws away. So a target that
+        arrives while a seek is in flight WAITS (`_drag_held`, the newest wins) and goes the moment
+        the in-flight seek's frame reaches the sink (`_on_video_frame`); nothing earlier is lost
+        that a later target does not replace. Decided here, at the one line that sends a position to
+        the decoder on the loaded source, so no caller can go round it. A pane with no video sink
+        (the headless player) has no frame to wait for, and is not gated."""
         if self._chapters is None:
             self.player.setPosition(int(seconds * 1000))
             return
@@ -648,8 +668,11 @@ class PlayerPane(QWidget):
                 # dropped by the loading one), preserving the resume intent.
                 resume = self._pending[2] if self._pending is not None else self.is_playing()
                 self._pending = (index, local, resume)
+            elif self._drag_inflight:
+                self._drag_held = float(seconds)    # behind the seek still decoding: newest wins
             else:
                 self.player.setPosition(int(local * 1000))
+                self._arm_gate(seconds)
                 self._present_paused()
         else:
             # switch source; defer the seek (+ a resume if playing) to LoadedMedia.
@@ -662,26 +685,26 @@ class PlayerPane(QWidget):
             self._set_source(index)
 
     def seek_dragged(self, seconds: float):
-        """A DRAG's seek (the chart scrub, the map-dot drag): at most ONE in flight, the latest
-        target wins. A paused seek on 4K HEVC takes 136-410 ms to reach the screen, and the drag used
-        to re-seek every ~33 ms tick — each seek superseded before its frame existed, so a 1 s drag
-        showed ONE frame (QA VIEW-4). Newer targets now wait for the in-flight seek's frame (or
-        _DRAG_SEEK_RELEASE_MS) and only the newest is sent, so the picture follows the drag."""
-        if self._drag_inflight:
-            self._drag_held = float(seconds)
-            return
-        self._drag_inflight = True
-        self._watch_frames(True)
-        self._drag_release.start()
+        """A DRAG's seek (the chart scrub, the map-dot drag). The drag used to re-seek every ~33 ms
+        tick — each seek superseded before its frame existed, so a 1 s drag showed ONE frame (QA
+        VIEW-4). It is an ordinary seek now: THE SEEK GATE (`_seek_to`) keeps one in flight and
+        sends only the newest target behind it, for this and every other seek of the pane."""
         self.seek(seconds)
 
     def finish_drag(self):
-        """The drag is over (the transport handle let go): a target still held behind the in-flight
-        seek goes NOW, as a deliberate seek. Waiting for the in-flight frame first would put the
-        final picture a whole extra seek late, for a frame it would only replace. Nothing held: the
-        in-flight seek IS the final one, and is left to land."""
-        if self._drag_held is not None:
-            self.seek(self._drag_held)
+        """The drag is over (the transport handle let go). A target still held behind the in-flight
+        seek is the newest and goes when that seek lands — sending it NOW would put two seeks in
+        flight on the pane, which the gate exists to never do. Nothing held: the in-flight seek IS
+        the final one."""
+
+    def _arm_gate(self, seconds: float):
+        """A seek was just sent to the decoder: hold every later one until its frame is shown."""
+        if self._sink is None:
+            return                      # nothing will ever say it landed: the headless player
+        self._gate_target = float(seconds)
+        self._drag_inflight = True
+        self._watch_frames(True)
+        self._drag_release.start()      # the stall breaker only (see _DRAG_SEEK_RELEASE_MS)
 
     def _media_loading(self) -> bool:
         """True while the current source has not loaded yet — when the FFmpeg backend drops a
@@ -1199,7 +1222,7 @@ class PlayerPane(QWidget):
         self.playbackStateChanged.emit(state)
 
     def _watch_frames(self, on: bool):
-        """Listen to the video sink only while a drag seek is in flight. Connected for good, every
+        """Listen to the video sink only while a seek is in flight. Connected for good, every
         frame of playback would cross into Python on the GUI thread — the present path the ~30 Hz
         tick is kept off (studio/README.md, perf invariant 4)."""
         if self._sink is None or on == self._frames_watched:
@@ -1211,17 +1234,18 @@ class PlayerPane(QWidget):
             self._sink.videoFrameChanged.disconnect(self._on_video_frame)
 
     def _on_video_frame(self, frame):
-        """A frame reached the video sink: the in-flight drag seek has landed (seek_dragged). A
-        bound method, so a frame the backend delivers from its render thread is queued onto ours."""
+        """A frame reached the video sink: the in-flight seek has landed (THE SEEK GATE). A bound
+        method, so a frame the backend delivers from its render thread is queued onto ours."""
         if self._drag_inflight and frame.isValid():
             self._release_drag()
 
     def _release_drag(self):
-        """Let the next drag seek go: the newest target held behind the in-flight one, if any."""
+        """Open the gate: send the newest target held behind the landed seek, if any (it re-arms
+        the gate), else stop listening to the sink."""
         self._drag_release.stop()
         self._drag_inflight = False
         held, self._drag_held = self._drag_held, None
         if held is not None:
-            self.seek_dragged(held)
-        else:
-            self._watch_frames(False)   # the drag is over: back off the present path
+            self._seek_to(held)
+        if not self._drag_inflight:
+            self._watch_frames(False)   # nothing in flight: back off the present path

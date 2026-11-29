@@ -1459,10 +1459,8 @@ class VideoView(QWidget):
         self._lap_window: tuple[float, float] | None = None
         # compare-mode seek fan-out to pane B (app-set); None outside compare. See _on_slider_moved.
         self._compare_seek_fanout: object = None
-        # A frame step's compare bound (pane A's corner clip, app-set) and the telemetry target of
-        # the last frame step sent, which a press made before it lands counts from (step_frame).
+        # A frame step's compare bound (pane A's corner clip, app-set; step_frame).
         self._compare_step_clip: object = None
-        self._frame_target: float | None = None
         # observed per-chapter video-track durations (ms); the slider ranges to the larger of these
         # and the GPMF total (see _on_duration / _whole_session_max_ms).
         self._chapter_video_ms: dict[int, int] = {}
@@ -1852,32 +1850,31 @@ class VideoView(QWidget):
         to land (see _on_pane_position)."""
         if self.slider.isSliderDown():
             return
-        ms = int((self.pane.current_global_time() + seconds) * 1000)
+        # From where pane A is GOING when a seek is still on its way (its seek gate holds the
+        # newest target): three quick presses over one slow seek are three seconds, not one.
+        going = self.pane.seek_target()
+        ms = int(((going if going is not None else self.pane.current_global_time()) + seconds)
+                 * 1000)
         self._on_slider_moved(min(max(ms, self.slider.minimum()), self.slider.maximum()))
 
-    def step_frame(self, frames: int, repeat: bool = False) -> bool:
+    def step_frame(self, frames: int) -> bool:
         """Step `frames` (±1) video frames of pane A's own clip — its media's frame rate, not an
         assumed 30 fps — through the step's distance-locked path: pane A to the frame, pane B to
         pane A's new place on track (`_compare_seek_fanout`), so the Δ badges, seam, readout and
         map marker follow as they do for ←/→. True when a step was sent.
 
-        BOUNDED, NEVER QUEUED. Both panes seek on the drag path (`PlayerPane.seek_dragged`): one
-        seek in flight per pane, a newer target held behind it. A press made while a step is still
-        on its way counts from THAT step's frame, so taps are never lost; an AUTO-REPEAT press
-        (a held key) made while either pane is still seeking is dropped, so a held key walks one
-        frame per frame the decoder actually shows, never ahead of it and never into a backlog.
+        BOUNDED, NEVER QUEUED. Each pane's seeks pass its SEEK GATE (`PlayerPane._seek_to`): one in
+        flight per pane, the newest target held behind it. A press made while pane A's seek is still
+        on its way counts from where that seek is GOING (`PlayerPane.seek_target`), so no press is
+        lost — a tap or a held key's repeat alike: ten presses over one slow seek are ten frames,
+        sent as the one follow-up seek the gate lets out when the first lands.
 
         IT STOPS, IT DOES NOT WRAP: past the slider's range (the session, or lap A's window in a
         compare) or the end of a corner compare's clip (`set_compare_step_clip`), nothing moves.
         Not while the handle is held, for `step`'s reason."""
         if self.slider.isSliderDown():
             return False
-        busy = self.pane.seek_in_flight() or (
-            self.secondary is not None and self.secondary.seek_in_flight())
-        if repeat and busy:
-            return False
-        base = self._frame_target if busy else None
-        t = self.pane.frame_step_target(frames, base)
+        t = self.pane.frame_step_target(frames, self.pane.seek_target())
         if t is None:
             return False
         lo, hi = self.slider.minimum() / 1000.0, self.slider.maximum() / 1000.0
@@ -1887,7 +1884,6 @@ class VideoView(QWidget):
             lo, hi = max(lo, clip[0]), min(hi, clip[1])
         if not lo <= t <= hi:
             return False
-        self._frame_target = t
         self.pane.seek_dragged(t)
         if self.secondary is not None and self._compare_seek_fanout is not None:
             self._compare_seek_fanout(t, dragged=True)

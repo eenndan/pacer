@@ -3530,8 +3530,7 @@ class StudioWindow(QMainWindow):
             # the key first; the guard is for the field that lets it through at an edge.
             if not _typing_into(QApplication.focusWidget()):
                 frames = 1 if event.key() == Qt.Key_Right else -1
-                repeat = event.isAutoRepeat()
-                self._video_do(lambda v: v.step_frame(frames, repeat=repeat))
+                self._video_do(lambda v: v.step_frame(frames))
             event.accept()
             return
         if event.key() in (Qt.Key_Left, Qt.Key_Right):
