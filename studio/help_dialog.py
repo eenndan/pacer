@@ -155,7 +155,7 @@ COMMANDS: list[Command] = [
     Command("Navigation", "← / →", "Step the video back / forward 1 second"),
     Command("Navigation", "Shift + ← / →", "Step the video back / forward 5 seconds"),
     # ONE FRAME (StudioWindow.keyPressEvent → VideoView.step_frame): the video's own frame rate,
-    # both panes in a compare; a held key walks frame by frame and stops at a clip or lap end.
+    # both panes in a compare; held, it steps as fast as the footage decodes, stops at a clip end.
     # Two rows, not one "⌥⇧← / ⌥⇧→" cell, because ⌘K runs each direction by name. In Qt's
     # NativeText like the corner walk's row, so the glyphs are the menu bar's.
     Command("Navigation", QKeySequence("Alt+Shift+Right").toString(QKeySequence.NativeText),
