@@ -186,12 +186,14 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 # fired on one, 0068 C5 at z 1.61, which one lap beat.) Nor is
 # it "your optimal line": on both recordings the best lap's corner time was slower than that
 # corner's own best instance at all 7 of 7 corners (by 0.02..0.21 s on 0068, 0.06..0.34 s on 0064).
-# So ABSTAIN_ONE_OFF below has not fired on either full recording — it fires on five of the five
-# single chapters, and a 3-lap session can trivially produce it. (That count was measured before
-# cool/coaching-reach-within-the-step let a one-lap target rank when the typical pass loses the
-# step against the next-quickest pass too: the full recordings cannot move — every row above has
-# at least 3 laps at its target — but each chapter's ONE_OFF row may now rank, and only the
-# recordings can say. Its footage check will.)
+# So ABSTAIN_ONE_OFF below has not fired on either full recording, and a 3-lap session can
+# trivially produce it. It fired on all five single chapters before cool/coaching-reach-within-the-
+# step let a one-lap target rank when the typical pass loses the step against the next-quickest pass
+# too (the full recordings cannot move — every row above has at least 3 laps at its target).
+# Re-measured at 0dc14c48 (2026-11-29) on 0068's two chapters, it fires on neither: each one-off
+# now ranks, sized to its next-quickest pass. 0064's three were not re-measured: if each still
+# holds its one-off, it fires on three of the five single chapters, and their footage check will
+# say.
 
 # A corner needs at least this many clean instances before ANY per-corner claim is made about it.
 # (The session-level MIN_LAPS gate above is a different question — it asks whether the median is
@@ -713,11 +715,15 @@ class Opportunity:
 # row of these lap sets carries the measured line signature (LINE_APEX_DELTA_KMH) — and nothing
 # else moved:
 #
+# AS THE ROWS STAND (2026-11-29): 0068's three were re-measured at 0dc14c48 under the next-pass step
+# (`SECOND_PASS_STEP_S`, #750); 0064's four are as measured before it, as are the figures quoted
+# below for 0065 and 0067. The history under the table says which rule each row last saw.
+#
 #   lap set           laps  ranked  ranked s  abstained s  execution   pace  top cause
 #   0068                36       3     0.318        0.180       71 %   29 %  consistency 71 %
 #   0064                62       4     0.768        0.106        0 %  100 %  consistency 100 %
-#   0068 chapter 1      26       2     0.182        0.272      100 %    0 %  consistency 51 %
-#   0068 chapter 2       9       1     0.118        0.318      100 %    0 %  none 0 %
+#   0068 chapter 1      26       3     0.304        0.122     59.9 % 40.1 %  consistency 71 %
+#   0068 chapter 2       9       2     0.206        0.229       57 %   43 %  braking 43 %
 #   0064 chapter 1      17       0     0.000        3.738        0 %    0 %  none 0 %
 #   0064 chapter 2      31       2     0.345        0.518        0 %  100 %  consistency 100 %
 #   0064 chapter 3      16       1     0.121        0.444      100 %    0 %  braking 100 %
@@ -746,8 +752,17 @@ class Opportunity:
 # of the evidence table above is a one-off (3 laps or more at every target). Every chapter row held
 # a one-off when measured (the sentence above the evidence gate), so each may now rank one more
 # corner and move its ranked, abstained and theme cells, and the chapter verdicts in the caveat
-# below with them; none was re-measured since this rule, and their footage check
-# will say.
+# below with them.
+# RE-MEASURED AT 0dc14c48 (2026-11-29) on the three 0068 lap sets, under that rule and with it
+# switched off (`SECOND_PASS_STEP_S = None`, in-process): switched off, all three reproduce the rows
+# as they stood cell for cell, so the rule is the only thing that moved them. The full recording
+# does not move. Chapter 1 now ranks its C4 (reached on 1 of 26 laps), sized to the next-quickest
+# pass (0.150 s to the best lap, 0.122 s to the next pass): 2 ranked rows to 3, 0.182 s to 0.304 s,
+# execution 100 % to 59.9 % (a SPLIT; whole percents would print 60 % and read a theme), and
+# consistency 51 % to 71 %, now a cause. Chapter 2 now ranks its C5 (1 of 9 laps; 0.089 s to the
+# best lap, 0.088 s to the next pass): 1 to 2, 0.118 s to 0.206 s, execution 100 % to 57 % (a
+# SPLIT), top cause none to braking 43 %. The three 0064 chapter rows were not re-measured and
+# stand as measured before the rule; their footage check will say.
 #
 # 0068 splits 71 % execution / 29 % pace and 0064 splits 0 % / 100 % — the same track two months
 # apart, and the theme comes out opposite, as it did on D24. That is the finding that justifies the
@@ -757,21 +772,29 @@ class Opportunity:
 # ranked rows of the four working-set recordings (14 of 15 before the timing step held back two of
 # 0068's; 0065's and 0067's not re-verified), none of them carries a measured line difference,
 # and the row says so with the spread it reads. The axis
-# still does not survive every smaller lap set: of the five single chapters, three name no single
-# cause (0064's chapter 1, which ranks nothing, and 0068's chapters 1 and 2), so the cause line is
-# conditional and can read
-# "no single cause dominates".
+# still does not survive every smaller lap set: of the five single chapters, two name no single
+# cause on the rows above: 0068's chapter 2 (re-measured 2026-11-29; its braking holds 43 %) and
+# 0064's chapter 1, which ranks nothing, as measured before the next-pass step. (Three until 0068's
+# chapter 1 ranked its one-off.) 0064's three chapter rows are not re-measured, so the count holds
+# only if they still stand. Either way the cause line is conditional and can read "no single cause
+# dominates".
 #
 # AND THE HONEST CAVEAT, also measured: the theme is a property of the LAP SET, and it moves with
-# it. Loading only chapter 2 of each recording (9 and 31 laps instead of 36 and 62) leaves 0068's at
-# execution and leaves 0064's at pace — and across the five single chapters the verdict is execution
-# on three, pace on one and none on one (0064's chapter 1 ranks nothing), where the two full
-# recordings disagree. Chapter 3 is where it moves: 0064's last 16 laps alone read execution, 100 %,
-# where the whole recording reads pace. (On the loader's line, before Q2, it was chapter 2 that
+# it. Loading only chapter 2 of each recording (9 and 31 laps instead of 36 and 62) moves 0068's
+# verdict from execution to split and leaves 0064's at pace — and across the five single chapters
+# the verdict is a split on two, execution on one, pace on one and none on one on the rows above
+# (0064's chapter 1 ranks nothing; 0064's three as measured before the next-pass step), where the
+# two full recordings disagree. (Execution on three until 0068's two chapters ranked their
+# one-offs, re-measured 2026-11-29.)
+# Chapter 3 is where it moves: 0064's last 16 laps alone read execution, 100 %, where the whole
+# recording reads pace. (On the loader's line, before Q2, it was chapter 2 that
 # moved 0064 to execution.) Corners cluster near the 1-in-10 reach line, so a different lap set
 # moves several of them across it at once. The sentence therefore always states its own share, and
-# THEME_SPLIT exists so a balanced session is not forced to pick a side. No lap set of the working
-# set lands on a SPLIT — 0068 comes closest, at 71 % execution. Its Theme.kind stays execution, but
+# THEME_SPLIT exists so a balanced session is not forced to pick a side. At least two of the THEME
+# table's seven lap sets land on a SPLIT, 0068's chapter 1 (59.9 % execution) and chapter 2 (57 %),
+# since their one-offs ranked (re-measured 2026-11-29; before, none did; 0064's chapter rows not
+# re-measured since the next-pass step). Of the full recordings 0068 comes closest, at 71 %
+# execution. Its Theme.kind stays execution, but
 # since COACHING-4 the page PRINTS the split form for it and names the corner: its C1 sits on the
 # reach line, and one lap the other way through it would make it pace (`theme_tipping_row`; the note
 # above THEME_SHARE has the numbers).
@@ -2060,9 +2083,10 @@ def theme_sentence(theme: Theme, rows: list[Opportunity] | None = None) -> str:
         return (f"Most of {base} is pace, not execution — {share:.0%} of it is "
                 "in corners you have rarely been quick through.")
     # SPLIT: state both halves rather than crowning the larger one — this is the honest answer
-    # when no side clears THEME_SHARE, and it is a real state: D24's 0060 chapter 2 landed here.
-    # No lap set of the working set lands there — 0068 comes closest, at 71 % execution
-    # (the THEME table above coaching.THEME_SHARE, over every ranked row). Its kind stays
+    # when no side clears THEME_SHARE, and it is a real state: D24's 0060 chapter 2 landed here, and
+    # on the working set 0068's chapters 1 (59.9 % execution) and 2 (57 %), each loaded alone, land
+    # here (the THEME table above coaching.THEME_SHARE, over every ranked row). Of the full
+    # recordings 0068 comes closest, at 71 % execution. Its kind stays
     # execution, yet since COACHING-4 this was the form its page printed, naming C1, the corner on
     # the reach line that decides it (over its top 3 alone, not re-measured: `headline_theme`).
     return _split_sentence(theme, None, rows)

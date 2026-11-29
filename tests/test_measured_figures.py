@@ -375,8 +375,55 @@ class ThemeRow:
         return f"<{self.name}: {self.execution}/{self.pace} {self.cause} {self.cause_pct} ({self.kind})>"
 
 
+# The two shares print to whole percents, or both to one decimal where the whole percent would read
+# the other side of THEME_SHARE (`_share_cells`: 0068 chapter 1's 0.599 is a SPLIT, and "60 %" reads
+# as a theme).
 _THEME_LINE = re.compile(r"^#\s+(00\d\d(?: chapter \d)?)\s+(\d+)\s+(\d+)\s+(\d\.\d{3})\s+(\d\.\d{3})\s+"
-                         r"(\d+) %\s+(\d+) %\s+(apex|braking|coasting|line|consistency|none) (\d+) %\s*$")
+                         r"(\d+(?:\.\d)?) %\s+(\d+(?:\.\d)?) %\s+(apex|braking|coasting|line|consistency|none) "
+                         r"(\d+) %\s*$")
+
+
+def _cell_number(text: str) -> int | float:
+    """A share cell as printed: an int for a whole percent, a float for a one-decimal one."""
+    return float(text) if "." in text else int(text)
+
+
+def _share_cells(execution_share: float, pace_share: float) -> tuple[int | float, int | float]:
+    """The THEME table's two share cells for two exact shares: whole percents, unless either one's
+    whole percent would land on the other side of THEME_SHARE from the share itself — then both to
+    one decimal, so the verdict the cells read (`ThemeRow.kind`) is the one the app reaches. The
+    larger share is rounded half-up, or DOWN when it sits below THEME_SHARE (0.5997 is 59.9, never a
+    "60.0" that reads as a theme), and the smaller is the rest of 100, so the pair sums to 100."""
+    share = _constant(_COACHING, "THEME_SHARE")
+    whole = (_pct(execution_share), _pct(pace_share))
+    if all((p / 100 >= share) == (x >= share) for p, x in zip(whole, (execution_share, pace_share), strict=True)):
+        return whole
+    big = max(execution_share, pace_share)
+    cell = math.floor(1000 * big + 0.5) / 10
+    if big < share <= cell / 100:
+        cell = round(cell - 0.1, 1)
+    rest = round(100 - cell, 1)
+    return (cell, rest) if execution_share >= pace_share else (rest, cell)
+
+
+def test_a_share_cell_never_prints_across_THEME_SHARE():
+    """`_share_cells` on the shares either side of THEME_SHARE: a share just under it never prints
+    at or over it, the pair sums to 100, and the table's two one-decimal-or-whole rows print as
+    published (0068 chapter 1's 59.9 / 40.1, chapter 2's 57 / 43)."""
+    share = _constant(_COACHING, "THEME_SHARE")
+    assert share == 0.60, share  # the cases below are written for this threshold
+    for e, want in ((0.5997, (59.9, 40.1)), (0.4003, (40.1, 59.9)), (0.5995, (59.9, 40.1)),
+                    (0.599, (59.9, 40.1)), (0.596, (59.6, 40.4)), (0.6, (60, 40)), (0.57, (57, 43)),
+                    (0.71, (71, 29))):
+        got = _share_cells(e, 1 - e)
+        assert got == want, (e, got, want)
+        assert abs(got[0] + got[1] - 100) < 1e-9, (e, got)
+        assert (got[0] / 100 >= share) == (e >= share) and (got[1] / 100 >= share) == (1 - e >= share), (e, got)
+    # The published rows round-trip: the cells, read back as shares, print as themselves.
+    t = _theme_rows()
+    for name in ("0068 chapter 1", "0068 chapter 2"):
+        assert _share_cells(t[name].execution / 100, t[name].pace / 100) == (t[name].execution, t[name].pace), t[name]
+    print("test_a_share_cell_never_prints_across_THEME_SHARE OK")
 # How the prose names a THEME row's verdict.
 _KIND_WORD = {"execution": "execution", "pace": "pace", "split": "a split", "none": "none"}
 
@@ -387,7 +434,8 @@ def _theme_rows() -> dict[str, ThemeRow]:
         m = _THEME_LINE.match(line)
         if m:
             out[m.group(1)] = ThemeRow(m.group(1), int(m.group(2)), int(m.group(3)), float(m.group(4)),
-                                       float(m.group(5)), int(m.group(6)), int(m.group(7)), m.group(8),
+                                       float(m.group(5)), _cell_number(m.group(6)), _cell_number(m.group(7)),
+                                       m.group(8),
                                        int(m.group(9)))
     full = [name for name in out if "chapter" not in name]
     assert len(full) == 2 and len(out) >= 4, f"the THEME table parsed to {out!r}"
@@ -399,9 +447,14 @@ def test_the_theme_table_is_the_evidence_table_s_arithmetic():
     reach rule and share basis: two tables in one file that must describe one measurement."""
     rows, themes = _evidence_rows(), _theme_rows()
     for t in themes.values():
-        # Shares of the ranked time: they sum to 100 %, or there is no ranked time to share.
-        assert t.execution + t.pace == 100 or (t.ranked == 0 and t.execution == t.pace == t.cause_pct == 0
-                                                and t.ranked_s == 0.0 and t.cause == "none"), t
+        # Shares of the ranked time: they sum to 100 % (to the last printed digit: whole percents
+        # exactly, one-decimal cells within 0.1), or there is no ranked time to share.
+        whole = isinstance(t.execution, int) and isinstance(t.pace, int)
+        assert abs(t.execution + t.pace - 100) <= (0 if whole else 0.1 + 1e-9) or (
+            t.ranked == 0 and t.execution == t.pace == t.cause_pct == 0
+            and t.ranked_s == 0.0 and t.cause == "none"), t
+        # A one-decimal pair is there only because a whole percent would misread the verdict.
+        assert whole or _share_cells(t.execution / 100, t.pace / 100) == (t.execution, t.pace), t
     assert set(_pair()) == {n for n in themes if "chapter" not in n}, (_pair(), list(themes))
     for rec in _pair():
         t = themes[rec]
@@ -449,6 +502,10 @@ def test_the_theme_prose_follows_the_table_and_THEME_SHARE():
     m = _need(r"of the (\w+) single chapters, (\w+) names? no single cause", text, "the cause caveat")
     assert (numbers[m.group(1)], numbers[m.group(2)]) == (
         len(chapters), sum(not c.names_a_cause for c in chapters.values())), (m.groups(), chapters)
+    # The chapters it names are the ones whose row names no cause.
+    m = _need(r"names? no single cause on the rows above: (.+?)\. \(", text, "the cause caveat's chapters")
+    named = {f"{rec} chapter {ch}" for rec, ch in re.findall(r"(00\d\d)'s chapter (\d)", m.group(1))}
+    assert named == {n for n, c in chapters.items() if not c.names_a_cause}, (named, chapters)
 
     # The honest caveat: chapter 2 alone, against the full recording, for each of the two.
     m = _need(r"Loading only chapter 2 of each recording \((\d+) and (\d+) laps instead of (\d+) and (\d+)\) "
@@ -482,8 +539,27 @@ def test_the_theme_prose_follows_the_table_and_THEME_SHARE():
             text = text[m.end():]
         text = _flatten(_read(_COACHING))
     else:
-        m = _need(r"\((00\d\d)'s chapter (\d) alone lands here\)", text, "theme_sentence's SPLIT example")
-        assert f"{m.group(1)} chapter {m.group(2)}" in splits, (m.groups(), splits)
+        # Each cited SPLIT is one, at its table share; then which full recording comes closest.
+        def _cited(rec, ch, pct):
+            row = t[f"{rec} chapter {ch}"]
+            assert row.kind == "split" and _cell_number(pct) == row.execution, (rec, ch, pct, row)
+
+        m = _need(r"At least (\w+) of the THEME table's (\w+) lap sets land on a SPLIT, (00\d\d)'s chapter (\d) "
+                  r"\((\d+(?:\.\d)?) % execution\) and chapter (\d) \((\d+(?:\.\d)?) %\)", text, "the THEME block's SPLITs")
+        assert (numbers[m.group(1)], numbers[m.group(2)]) == (len(splits), len(t)), (m.groups(), splits)
+        _cited(m.group(3), m.group(4), m.group(5))
+        _cited(m.group(3), m.group(6), m.group(7))
+        full = {n: row for n, row in t.items() if "chapter" not in n}
+        closest = min(full, key=lambda n: max(full[n].execution, full[n].pace))
+        m = _need(r"Of the full recordings (00\d\d) comes closest, at (\d+) % (execution|pace)", text,
+                  "the THEME block's closest full recording")
+        c = full[closest]
+        assert (m.group(1), int(m.group(2)), m.group(3)) == (closest, max(c.execution, c.pace), c.kind), (
+            m.groups(), closest, c)
+        m = _need(r"on the working set (00\d\d)'s chapters (\d) \((\d+(?:\.\d)?) % execution\) and (\d) "
+                  r"\((\d+(?:\.\d)?) %\), each loaded alone, land here", text, "theme_sentence's SPLIT example")
+        _cited(m.group(1), m.group(2), m.group(3))
+        _cited(m.group(1), m.group(4), m.group(5))
 
     m = _need(r"(00\d\d) lands at ([01]\.\d\d) and (00\d\d) at ([01]\.\d\d)", text, "THEME_SHARE's measured note")
     assert (m.group(1), m.group(3)) == (a, b), m.groups()
@@ -3866,9 +3942,9 @@ def _coaching_measure(s):
     if len(ranked) <= len(coaching.shortlist(opps)):
         # Every ranked row is on the shortlist: the page's theme and the table's are one verdict.
         assert opps.theme.kind == every.kind, (opps.theme, every)
+    shares = _share_cells(every.execution_s / total, every.pace_s / total) if total else (0, 0)
     theme = (opps.n_laps, len(ranked), total, sum(r.time_lost for r in opps.rows if not r.evidence.ranked),
-             _pct(every.execution_s / total) if total else 0, _pct(every.pace_s / total) if total else 0,
-             cause[0], _pct(cause[1] / total) if total else 0)
+             *shares, cause[0], _pct(cause[1] / total) if total else 0)
     gaps = [float(best_t[k] - mat[:, k].min()) for k in range(n)]
     one_off = sum(r.evidence.abstain == "one_off" for r in opps.rows)
     # The verdict the table states — `session_theme` over every ranked row, which is the page's own
@@ -4022,8 +4098,8 @@ def test_the_coaching_tables_match_the_footage():
                 line[name] = _line_measure(s)
             rows, theme, z, gap, one_off, extra = _coaching_measure(s)
             laps, ranked, rs, ab, ex, pa, cause, cp = theme
-            th_lines.append(f"#   {name:<16s}{laps:>6d}{ranked:>8d}{rs:>10.3f}{ab:>13.3f}{ex:>9d} %"
-                            f"{pa:>5d} %  {cause} {cp} %")
+            th_lines.append(f"#   {name:<16s}{laps:>6d}{ranked:>8d}{rs:>10.3f}{ab:>13.3f}{ex!s:>9s} %"
+                            f"{pa!s:>5s} %  {cause} {cp} %")
             got = (laps, ranked, round(rs, 3), round(ab, 3), ex, pa, cause, cp)
             want = (pub.laps, pub.ranked, pub.ranked_s, pub.abstained_s, pub.execution, pub.pace,
                     pub.cause, pub.cause_pct)
@@ -4615,6 +4691,7 @@ def _run_all():
     test_the_evidence_prose_is_its_table_s_arithmetic()
     test_the_reach_line_and_the_spread_gate_are_the_table_s()
     test_the_theme_table_is_the_evidence_table_s_arithmetic()
+    test_a_share_cell_never_prints_across_THEME_SHARE()
     test_the_theme_prose_follows_the_table_and_THEME_SHARE()
     test_the_line_signature_delta_clears_its_measured_null()
     test_every_quote_of_the_coaching_figures_is_coaching_py_s()
