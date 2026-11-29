@@ -1,4 +1,5 @@
-"""A compare at a corner pass stays at the corner (cool/corner-compare-stops-at-the-corner).
+"""A compare at a corner pass stays at the corner, and paused shows the same place (cool/corner-compare-stops-at-the-corner,
+cool/paused-compare-shows-the-same-place).
 
 WHY. A Coaching row's Compare (`CentralView.compare_at_corner`) put the typical pass and the best
 lap's side by side at their entries, and Space played them — with no clip end. About a second
@@ -48,6 +49,7 @@ def _stateful_null_player():
     null = player_pane._NullMediaPlayer
 
     def set_position(self, ms):
+        self.__dict__.setdefault("seeks", []).append(int(ms))
         self.positionChanged.emit(int(ms))
     null.setPosition = set_position
     null.play = lambda self: setattr(self, "_state", _PLAYING)
@@ -130,9 +132,13 @@ def _report(pane, t):
 
 
 def _play_on(v, frames, panes=None):
-    """`frames` 30 Hz frames: each PLAYING pane moves one frame on, then the view's tick runs."""
+    """Up to `frames` 30 Hz frames: each PLAYING pane moves one frame on, then the view's tick
+    runs; it stops on the tick both panes are seen paused (before the pause's own seek)."""
+    panes = panes or (v.video.pane, v.video.secondary)
     for _ in range(frames):
-        for pane in panes or (v.video.pane, v.video.secondary):
+        if not any(p.is_playing() for p in panes):
+            return
+        for pane in panes:
             if pane.is_playing():
                 _report(pane, pane.current_global_time() + FRAME_S)
         v.tick()
@@ -223,6 +229,108 @@ def test_a_whole_lap_compare_arms_no_clip_end():
     finally:
         _close(win)
     print("ok: a whole-lap compare arms no clip end")
+
+
+# ------------------------------------------------------------------ paused: the same place
+# (cool/paused-compare-shows-the-same-place) Playing stays real time — one clock, so the gap you
+# see is the time gap, and no seek. Paused, pane B is sought ONCE to pane A's place on track
+# (`CompareController.keep_pair_together` → `fanout_seek_b`), so the two still pictures compare
+# line and attitude; ▶ plays on from there in real time.
+
+def _seeks(pane):
+    return list(getattr(pane.player, "seeks", []))
+
+
+def _same_place_b(v, t_a):
+    """Pane B's telemetry time at pane A's place on track — the slider's distance lock."""
+    s, c = v.session, v.compare
+    best_d = s.best_lap_total_distance()
+    x = s.plot_x_at_media_time(c.lap_a, t_a, "distance", best_distance=best_d)
+    return s.media_time_at_plot_x(c.lap_b, x, "distance", best_distance=best_d)
+
+
+def _tip_head(v):
+    return v.video.seam.toolTip().split("\n")[0]
+
+
+def test_a_pause_seeks_pane_b_once_to_pane_a_s_place_and_play_never_seeks():
+    win = _window()
+    try:
+        v, _tp, cid = _corner_compare(win)
+        video, b = v.video, v.video.secondary
+        v.tick()
+        assert _tip_head(v) == "Paused: both show the same place on track.", _tip_head(v)
+        win.toggle_playback()
+        before = len(_seeks(b))
+        _play_on(v, 25)                              # into the corner, real time
+        assert len(_seeks(b)) == before, "a seek while playing: the live lock is refused"
+        assert _tip_head(v) == (f"Playing: same clock from C{cid} entry — the gap you see is the "
+                                "time gap."), _tip_head(v)
+        t_a = video.pane.current_global_time()
+        target = _same_place_b(v, t_a)
+        assert abs(b.current_global_time() - target) > 0.02, "already level: nothing to show"
+        win.toggle_playback()                        # Space: paused
+        v.tick()                                     # the pause seen
+        assert len(_seeks(b)) == before, "the seek waits for pane A's position to stand still"
+        v.tick()                                     # ...which it did: one seek
+        assert len(_seeks(b)) == before + 1, _seeks(b)[before:]
+        assert abs(b.current_global_time() - target) < 0.002, (b.current_global_time(), target)
+        assert _tip_head(v) == "Paused: both show the same place on track.", _tip_head(v)
+        assert v.compare.pass_anchor() == f"C{cid}", "the pause keeps the corner"
+        for _ in range(5):
+            v.tick()                                 # still paused: no second seek
+        assert len(_seeks(b)) == before + 1
+        win.toggle_playback()                        # ▶ plays on from there, no seek
+        _play_on(v, 10)
+        assert len(_seeks(b)) == before + 1
+        assert "same clock from where you paused" in _tip_head(v), _tip_head(v)
+    finally:
+        _close(win)
+    print("ok: a pause seeks pane B once to pane A's place; playing never seeks")
+
+
+def test_the_clip_s_own_park_shows_the_same_place_and_keeps_the_corner():
+    win = _window()
+    try:
+        v, _tp, cid = _corner_compare(win)
+        video, b = v.video, v.video.secondary
+        win.toggle_playback()
+        _play_on(v, int(12 / FRAME_S))
+        assert not video.pane.is_playing() and not b.is_playing()
+        v.tick()
+        target = _same_place_b(v, video.pane.current_global_time())
+        clip_b = v.compare.pass_clips()[1]
+        assert abs(b.current_global_time() - min(max(target, clip_b[0]), clip_b[1])) < 0.002
+        assert v.compare.pass_anchor() == f"C{cid}"
+    finally:
+        _close(win)
+    print("ok: parked at the clip ends, pane B is at pane A's place and the corner holds")
+
+
+def test_a_whole_lap_compare_pause_shows_the_same_place_too():
+    win = _window()
+    try:
+        v, s = win.view, win.session
+        # The slowest lap against the best: 10 s in, their pictures are metres apart.
+        slow = max(s.valid_lap_ids(), key=s.lap_time)
+        assert v.compare.enter_pair(slow, s.best_lap_id())
+        v.tick()
+        b = v.video.secondary
+        win.toggle_playback()
+        _play_on(v, 300)
+        win.toggle_playback()
+        before = len(_seeks(b))
+        v.tick()
+        v.tick()
+        target = _same_place_b(v, v.video.pane.current_global_time())
+        assert len(_seeks(b)) == before + 1, (b.current_global_time(), target,
+                                              v.video.pane.current_global_time())
+        target = _same_place_b(v, v.video.pane.current_global_time())
+        assert abs(b.current_global_time() - target) < 0.002
+        assert "from the start line" not in _tip_head(v) and _tip_head(v).startswith("Paused")
+    finally:
+        _close(win)
+    print("ok: a whole-lap compare's pause shows the same place too")
 
 
 if __name__ == "__main__":
