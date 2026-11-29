@@ -528,6 +528,12 @@ class _RecordingVideo:
     def set_pane_badge(self, side, text, colour):
         self.badges[side] = (text, colour)
 
+    def set_pane_speed(self, side, text):   # each pane's speed beside its Δ
+        self.speeds = {**getattr(self, "speeds", {}), side: text}
+
+    def set_speed_unit(self, unit):
+        self.speed_unit = unit
+
     def set_seam_pair(self, caption, tip):
         self.seam_pair = (caption, tip)
 
@@ -586,6 +592,8 @@ def _three_lap_compare():
     # No trace columns to measure a dropout or the line on: no ⚠ lap in this field (the default
     # pair's partner is the next CLEAN lap, `Session.lap_out_of_bests`).
     s.lap_out_of_bests = lambda _lid: False
+    # No trace either, so no speed to print beside the badges (each pane reads "— km/h").
+    s.speed_at_time = lambda _t: None
     video, plots = _RecordingVideo(), _RecordingPlots()
     c = CompareController(s, video, plots, _EmptyTable(), PlaybackState(), lambda: None)
     return c, video, plots, ids
@@ -682,6 +690,7 @@ def _cross_compare(*, own_recording: bool):
     # same fixed Δ for any of them, so a badge is still only ever the branch that produced it.
     c.session.reference_delta_vs_lap = lambda lid, t, ref_lap_id=None: -0.4
     c.session.g_at_time = lambda t: None
+    c.session.speed_at_time = lambda t: None
     return c, video, plots, ids
 
 

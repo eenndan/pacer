@@ -940,15 +940,20 @@ class _PaneStrip(QWidget):
         row is whatever this app's font stack actually resolves (the shape `theme.focus_pad` and
         `widgets.space_at_least` already use).
 
-    The lap time and the Δ never yield; the role word yields to its short form, then goes (it is
-    always in the tooltip, and pane A is always the left one).
+    The lap time and the Δ never yield; the role word yields to its short form, then the pane's
+    speed goes, then the role word (it is always in the tooltip, and pane A is always the left one).
+
+    THE SPEED sits beside the Δ, on the Δ's row in both forms (cool/each-pane-says-its-speed): the
+    coaching reason a compare is opened for is usually a speed ("carry more apex speed (−7.6
+    km/h)"), and lap B's speed was on no surface but a chart curve.
     """
 
-    #: Columns: 0 role · 1 picker · 2 elastic gap · 3 Δ (pinned right). Which cells are occupied is
-    #: `set_two_row`'s call; the gap column carries the stretch in both forms.
+    #: Columns: 0 role · 1 picker · 2 elastic gap · 3 speed · 4 Δ (pinned right). Which cells are
+    #: occupied is `set_two_row`'s call; the gap column carries the stretch in both forms.
     _GAP_COL = 2
 
-    def __init__(self, role_label: QLabel, picker: QComboBox, badge: QLabel, parent=None):
+    def __init__(self, role_label: QLabel, picker: QComboBox, badge: QLabel,
+                 speed: QLabel | None = None, parent=None):
         super().__init__(parent)
         # The themed bar: surface + the bottom hairline every other bar in the window wears...
         self.setProperty("role", "PanelHeader")
@@ -958,6 +963,7 @@ class _PaneStrip(QWidget):
         # nothing. That silently flattened four panel headers and both toolbars once (#185).
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.role_label, self.picker, self.badge = role_label, picker, badge
+        self.speed = speed if speed is not None else QLabel()
         grid = QGridLayout(self)
         grid.setContentsMargins(theme.SPACE_S, theme.SPACE_XXS, theme.SPACE_S, theme.SPACE_XXS)
         grid.setHorizontalSpacing(theme.SPACE_S)
@@ -980,16 +986,17 @@ class _PaneStrip(QWidget):
         if two_row == self._two_row:
             return
         self._two_row = two_row
-        for wdg in (self.role_label, self.picker, self.badge):
+        for wdg in (self.role_label, self.picker, self.speed, self.badge):
             self._grid.removeWidget(wdg)
         # AlignVCenter is load-bearing, for the reason PanelHeader._add gives: without it a grid
         # stretches any child whose vertical policy allows it to the full row height, which is how
         # a 21 px caption, a 28 px combo and a 21 px badge shipped as three different heights on
         # what is meant to be one line.
         self._grid.addWidget(self.role_label, 0, 0, Qt.AlignVCenter)
-        self._grid.addWidget(self.badge, 0, 3, Qt.AlignVCenter)
+        self._grid.addWidget(self.speed, 0, 3, Qt.AlignVCenter)
+        self._grid.addWidget(self.badge, 0, 4, Qt.AlignVCenter)
         if two_row:
-            self._grid.addWidget(self.picker, 1, 0, 1, 4, Qt.AlignVCenter)
+            self._grid.addWidget(self.picker, 1, 0, 1, 5, Qt.AlignVCenter)
         else:
             self._grid.addWidget(self.picker, 0, 1, Qt.AlignVCenter)
         self.setFixedHeight(self.height_for(two_row))
@@ -1019,7 +1026,7 @@ class _PaneCell(QWidget):
     # beside the Δ badge; the full role is always in the caption's tooltip.
     _ROLES = {PRIMARY: ("THIS LAP", "THIS"), SECONDARY: ("REFERENCE", "REF")}
 
-    def __init__(self, pane: PlayerPane, side: int):
+    def __init__(self, pane: PlayerPane, side: int, speed_unit: str | None = None):
         super().__init__()
         self.pane = pane
         self.side = side
@@ -1064,7 +1071,23 @@ class _PaneCell(QWidget):
         self._badge_colour: str | None = None
         self._badge_text = "Δ —"   # last-applied badge text (guards the per-tick setText)
 
-        self.strip = _PaneStrip(self.caption, self.picker, self.badge)
+        # This pane's speed at its own position, app-driven per tick beside the Δ — PLAIN TEXT, the
+        # role's own ink: a speed has no ahead/behind meaning of its own (the Δ beside it does), so
+        # it carries no colour and reads the same in greyscale (the BarLabel role's dim ink and
+        # size; the tabular face, so its digits line up). Its width is RESERVED for the widest
+        # reading the unit can print (`set_speed_unit`): a per-tick width would re-fit the strip on
+        # every change of digit count and walk the role word left and right as the kart slows.
+        self.speed = QLabel()
+        self.speed.setProperty("role", "BarLabel")
+        self.speed.setFont(theme.mono_font(theme.CAPTION, theme.W_REGULAR))
+        self.speed.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
+        self.speed.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        self.speed.setToolTip("This pane's speed at the point on screen")
+        self._speed_text = ""
+        self._speed_room = True    # False once the ladder in apply_strip_form has dropped it
+        self.set_speed_unit(speed_unit)
+
+        self.strip = _PaneStrip(self.caption, self.picker, self.badge, self.speed)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -1124,30 +1147,42 @@ class _PaneCell(QWidget):
         return max(self.caption.fontMetrics().horizontalAdvance(text),
                    self.caption.minimumWidth())
 
+    def _speed_need(self) -> int:
+        """What the speed costs a row: its reserved width plus the one spacing beside it."""
+        return self.speed.minimumWidth() + theme.SPACE_S
+
     def strip_need(self) -> int:
-        """The width this cell's strip needs to hold all three children on ONE row: the role word,
-        the picker's own content, the Δ, and the bar's five SPACE_S gaps (two margins + three
-        spacings, the middle one collapsed onto the elastic column). `VideoView._fit_strips` takes
+        """The width this cell's strip needs to hold all four children on ONE row: the role word,
+        the picker's own content, the speed, the Δ, and the bar's SPACE_S gaps (two margins + four
+        spacings, the one beside the elastic column collapsed). `VideoView._fit_strips` takes
         the max over both panes so the two never disagree about the form."""
         return (self._caption_w(self._role_full) + self.picker.sizeHint().width()
-                + self.badge.sizeHint().width() + 5 * theme.SPACE_S)
+                + self.badge.sizeHint().width() + 5 * theme.SPACE_S + self._speed_need())
 
     def apply_strip_form(self, two_row: bool) -> None:
-        """Mount the form `VideoView` chose for BOTH panes, and drop the role word to its short
-        form (then hide it) if even the two-row strip cannot spare its width."""
+        """Mount the form `VideoView` chose for BOTH panes, and walk the label row's ladder when
+        even the two-row strip cannot spare the width: the role word drops to its short form, then
+        the speed goes, then the role word. The Δ never yields, and neither does the floor
+        (`floor_width` is the last rung, unchanged by the speed)."""
         gaps = 5 * theme.SPACE_S
         avail = self.width()
         badge = self.badge.sizeHint().width()
-        if avail >= self._caption_w(self._role_full) + badge + gaps:
-            role, shown = self._role_full, True
+        speed = self._speed_need()
+        if avail >= self._caption_w(self._role_full) + badge + gaps + speed:
+            role, shown, room = self._role_full, True, True
+        elif avail >= self._caption_w(self._role_short) + badge + gaps + speed:
+            role, shown, room = self._role_short, True, True
         elif avail >= self._caption_w(self._role_short) + badge + gaps:
-            role, shown = self._role_short, True
+            role, shown, room = self._role_short, True, False
         else:
-            role, shown = self._role_short, False   # too narrow even for "REF" beside the Δ
+            role, shown, room = self._role_short, False, False   # too narrow even for "REF" + Δ
         if self.caption.text() != role:
             self.caption.setText(role)
         if self.caption.isVisibleTo(self) != shown:
             self.caption.setVisible(shown)
+        self._speed_room = room
+        if self.speed.isVisibleTo(self) != room:
+            self.speed.setVisible(room)
         self.strip.set_two_row(two_row)
 
     def floor_width(self) -> int:
@@ -1180,7 +1215,9 @@ class _PaneCell(QWidget):
             return max(self.width() - 2 * theme.SPACE_S, 0)
         return max(self.width() - (5 * theme.SPACE_S + self.badge.sizeHint().width()
                                    + (self._caption_w(self.caption.text())
-                                      if self.caption.isVisibleTo(self) else 0)), 0)
+                                      if self.caption.isVisibleTo(self) else 0)
+                                   + (self._speed_need() if self.speed.isVisibleTo(self) else 0)),
+                   0)
 
     def set_picker_width(self, floor: int) -> None:
         """Pin the picker's width floor to the one `VideoView` derived for BOTH panes."""
@@ -1254,6 +1291,30 @@ class _PaneCell(QWidget):
             # tests/test_inline_styles.py, which lists them by owner.)
             self.badge.setStyleSheet(
                 f"QLabel#PaneBadge {{ color: {colour}; }}" if colour else "")
+
+    def set_speed_unit(self, unit: str | None) -> None:
+        """Reserve the speed's width for the widest reading `unit` prints — three digits, by the
+        app's own formatter (`theme.format_speed_run`) — and show the no-reading dash in the new
+        unit until the next tick."""
+        # Measured POLISHED: the role's rule sets the size and weight the label paints in. And on
+        # the widest digit of the face actually resolved, not on an assumed one, in case the
+        # tabular feature did not apply (theme.mono_font says when it cannot).
+        self.speed.ensurePolished()
+        fm = self.speed.fontMetrics()
+        digit = max("0123456789", key=fm.horizontalAdvance)
+        w = max(fm.horizontalAdvance(theme.format_speed_run(888.0, 0, unit).replace("8", digit)),
+                fm.horizontalAdvance(theme.format_speed_run(None, None, unit)))
+        if self.speed.minimumWidth() != w or self.speed.maximumWidth() != w:
+            self.speed.setFixedWidth(w)
+        self.set_speed(theme.format_speed_run(None, None, unit))
+
+    def set_speed(self, text: str) -> None:
+        """Set this pane's speed reading (app-driven per tick), guarded like the Δ badge: a still
+        compare does no label work. The width is reserved (`set_speed_unit`), so a change of
+        reading never re-fits the strip."""
+        if text != self._speed_text:
+            self._speed_text = text
+            self.speed.setText(text)
 
     def _on_pick(self, index: int):
         if 0 <= index < len(self._lap_ids):
@@ -1420,6 +1481,9 @@ class VideoView(QWidget):
         self._secondary_source: object = None
         self._cell_a: _PaneCell | None = None   # primary cell wrapper (compare mode)
         self._cell_b: _PaneCell | None = None   # secondary cell wrapper (compare mode)
+        # The display unit the compare strips reserve their speed width in (`set_speed_unit`); the
+        # readings themselves arrive formatted from CompareController, as the Δ does.
+        self._speed_unit: str | None = None
         self._splitter: QSplitter | None = None
         # The compare LIVE Δ under the two panes (see _SeamDelta); built once, mounted in the stage
         # only while the two-pane stage is.
@@ -2122,15 +2186,15 @@ class VideoView(QWidget):
         # The secondary's cell wrapper: (re)created here when missing — either first entry (with the
         # splitter below) or after a source-change rebuilt the secondary while the splitter lives.
         if self._cell_b is None and self._splitter is not None:
-            self._cell_b = _PaneCell(self.secondary, SECONDARY)
+            self._cell_b = _PaneCell(self.secondary, SECONDARY, self._speed_unit)
             self._cell_b.repointRequested.connect(
                 lambda lid: self.paneRepointRequested.emit(SECONDARY, lid))
             self._splitter.insertWidget(SECONDARY, self._cell_b)
             self._equalize_panes()
             self._cell_b.show()
         if self._splitter is None:
-            self._cell_a = _PaneCell(self.pane, PRIMARY)
-            self._cell_b = _PaneCell(self.secondary, SECONDARY)
+            self._cell_a = _PaneCell(self.pane, PRIMARY, self._speed_unit)
+            self._cell_b = _PaneCell(self.secondary, SECONDARY, self._speed_unit)
             self._cell_a.repointRequested.connect(
                 lambda lid: self.paneRepointRequested.emit(PRIMARY, lid))
             self._cell_b.repointRequested.connect(
@@ -2536,6 +2600,22 @@ class VideoView(QWidget):
         cell = self._cell_for(side)
         if cell is not None:
             cell.set_badge(text, colour)
+
+    def set_pane_speed(self, side: int, text: str):
+        """Set a pane's speed reading beside its Δ badge (compare mode, app-driven per tick)."""
+        cell = self._cell_for(side)
+        if cell is not None:
+            cell.set_speed(text)
+
+    def set_speed_unit(self, unit: str | None):
+        """The display unit the compare strips reserve their speed width in. Live: the cells re-
+        reserve and both strips re-fit, since the reserved width is part of their budget."""
+        self._speed_unit = unit
+        cells = [c for c in (self._cell_a, self._cell_b) if c is not None]
+        for c in cells:
+            c.set_speed_unit(unit)
+        if cells:
+            self._fit_strips()
 
     # ------------------------------------------------------------- pane <-> shell wiring
     def _on_pane_position(self, global_s: float):

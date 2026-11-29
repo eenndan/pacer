@@ -1,0 +1,133 @@
+"""Each compare pane says its own speed, on the published demo (cool/each-pane-says-its-speed).
+
+WHY. A compare is usually opened from a Coaching row, and the row's reason is usually a SPEED:
+on the demo, C1's says "carry more apex speed (−7.6 km/h)". Until this change the only number on
+the video was Δ time (the seam, two badges); lap B's speed was on no surface but a chart curve and
+the footer read lap A's alone. Each pane's strip now prints its pane's speed beside its Δ, from
+`Session.speed_at_time` — the accessor the hero readout prints through, so pane A's number is the
+hero's — formatted by the hero's own `theme.format_speed_run`, in the window's unit.
+
+WHAT THE ROW'S FIGURE IS, AND WHAT A DRIVER CAN CHECK WITH HIS EYES. The row's apex figure is a
+median, over the counted laps, of each lap's apex speed (the LOWEST speed inside the corner)
+against the best lap's. On the demo the row's pair is lap 4 (the typical pass) and lap 13 (the
+best). The two laps do not reach their lowest speed at the same place: lap 4 at 135 m into the
+lap, lap 13 at 124 m. So with pane B distance-locked to pane A's position, the two strips at lap 4's
+apex differ by MORE than the row's figure — 48 against 57 km/h, −8.6 against −7.6 (lap 13 is
+already accelerating there) — and pinning "the same-point difference equals the row's figure",
+as the task was first framed, would pin something false. What does hold, and what this test pins:
+step through C1 with the panes locked and each strip's LOWEST reading is that lap's apex speed, so
+the two lows differ by the row's figure within 0.5 km/h (they differ by 7.74 against 7.63 here).
+
+No media: the panes are the inert triplet and their positions are set where the tick reads them,
+which is what a landed seek leaves there.
+
+Run: QT_QPA_PLATFORM=offscreen python tests/test_compare_pane_speed.py
+"""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("PACER_NO_MEDIA", "1")
+
+from test_debrief_landing import _APP, _fresh_app_support, _open, _settle  # noqa: E402
+
+from studio import coaching as K  # noqa: E402
+from studio import sidecar, theme  # noqa: E402
+
+
+def _speed(text: str) -> float:
+    """The number a strip prints ("48 km/h" -> 48.0)."""
+    return float(text.split()[0])
+
+
+def test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_figure():
+    from PySide6.QtWidgets import QPushButton
+
+    from studio.app import StudioWindow
+    from studio.dev import make_demo as md
+    saved = sidecar.save
+    sidecar.save = lambda *a, **k: None
+    with tempfile.TemporaryDirectory(prefix="pane_speed_") as folder, _fresh_app_support():
+        path = os.path.join(folder, "demo", "GX019001.MP4")
+        md.make(path, render=False)
+        win = StudioWindow([])
+        win.resize(1280, 800)
+        win.show()
+        try:
+            _open(win, path)
+            v, s = win.view, win.session
+            win.show_coaching_tab()
+            _settle(0.2)
+            button = [b for b in v.opportunities.findChildren(QPushButton)
+                      if b.accessibleName() == "Compare at C1" and b.isVisible()][0]
+            button.click()
+            _settle(0.3)
+            c, video = v.compare, v.video
+            a, b = c.lap_a, c.lap_b
+            assert c.active and (a, b) == (3, s.best_lap_id()), (a, b)   # lap 4 vs lap 13
+            row = [r for r in s.coaching_opportunities().rows if r.cid == 1][0]
+            assert row.reason.kind == K.REASON_APEX, row.reason
+            figure = row.reason.apex_speed_gain            # +7.63: the best lap is quicker there
+
+            ci = [k.cid for k in s.corners.corner_list()].index(1)
+            apex_a = s.corners.lap_corner_stats(a)[ci]
+            dist, _sp, elapsed = s._lap_arrays(a)
+            import numpy as np
+            t_apex = s.lap_window(a)[0] + float(np.interp(apex_a.apex_dist, dist, elapsed))
+            best_d = s.best_lap_total_distance()
+
+            def park(t_a: float) -> tuple[str, str, float]:
+                """Both panes where a distance-locked step leaves them, then one tick."""
+                x = s.plot_x_at_media_time(a, t_a, "distance", best_distance=best_d)
+                t_b = s.media_time_at_plot_x(b, x, "distance", best_distance=best_d)
+                video.pane._latest_global, video.secondary._latest_global = t_a, t_b
+                c.tick()
+                return video._cell_a.speed.text(), video._cell_b.speed.text(), t_b
+
+            # At lap A's apex pane A prints the hero's number (one accessor, one formatter).
+            sa, sb, t_b = park(t_apex)
+            assert sa == theme.format_speed_run(apex_a.apex_speed, a), (sa, apex_a.apex_speed)
+            assert sb == theme.format_speed_run(s.speed_at_time(t_b), b), sb
+            same_point = s.speed_at_time(t_apex) - s.speed_at_time(t_b)
+            # Step through C1, panes locked: each strip's lowest reading is its lap's apex speed.
+            lows = [float("inf"), float("inf")]
+            shown = [float("inf"), float("inf")]
+            for k in range(-15, 15):                       # ±1.5 s around lap A's apex, 0.1 s
+                t_a = t_apex + 0.1 * k
+                sa, sb, t_b = park(t_a)
+                lows = [min(lows[0], s.speed_at_time(t_a)), min(lows[1], s.speed_at_time(t_b))]
+                shown = [min(shown[0], _speed(sa)), min(shown[1], _speed(sb))]
+            apex_b = s.corners.lap_corner_stats(b)[ci].apex_speed
+            assert abs(lows[0] - apex_a.apex_speed) < 1e-9, (lows, apex_a.apex_speed)
+            assert abs(lows[1] - apex_b) <= 0.5, (lows, apex_b)
+            assert abs((lows[1] - lows[0]) - figure) <= 0.5, (
+                f"the two strips' lows through C1 differ by {lows[1] - lows[0]:.2f} km/h, the "
+                f"row says {figure:.2f}")
+            assert shown == [round(lows[0]), round(lows[1])], (shown, lows)
+            # The window's unit, live: mph from the next tick, still moving or not.
+            v.set_speed_unit("mph")
+            c.tick()                    # the window's 30 Hz tick; the panes have not moved
+            assert video._cell_a.speed.text() == theme.format_speed_run(
+                s.speed_at_time(t_a), a, "mph"), video._cell_a.speed.text()
+            assert video._cell_a.speed.text().endswith(" mph")
+            v.set_speed_unit("kmh")
+            win.toggle_compare()
+            _settle(0.2)
+            assert not c.active and video._cell_a is None
+            print(f"test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_"
+                  f"figure OK: lows {lows[0]:.2f} / {lows[1]:.2f} km/h, Δ {lows[1] - lows[0]:.2f} "
+                  f"against the row's {figure:.2f}; at lap A's apex the same-point Δ is "
+                  f"{-same_point:.2f}")
+        finally:
+            sidecar.save = saved
+            win.close()
+            win.deleteLater()
+            _settle(0.2)
+    assert _APP is not None
+
+
+if __name__ == "__main__":
+    test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_figure()
