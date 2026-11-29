@@ -632,8 +632,9 @@ def test_the_pages_count_what_ci_skips():
             ("footage", f"the {fp + 1}+ `footage.*` checks", 1),
             ("footage", f"the {fp - _SKIP_SLACK['footage'] - 1}+ <code>footage.*</code> checks", 1),
             ("footage", f"with the {fp} real-footage checks", 0),
-            ("footage", f"{_WORDS[fp].capitalize()} checks re-measure something on a real "
-                        "recording", 0),
+            # In words while the count has one (`_WORDS` stops at twenty), in digits past it.
+            ("footage", f"{_WORDS[fp].capitalize() if fp < len(_WORDS) else fp} checks re-measure "
+                        "something on a real recording", 0),
             ("videotoolbox", f"the {vt + 1} `videotoolbox.*` export checks", 1),
             ("videotoolbox", f"the {vt}+ <code>videotoolbox.*</code> export checks", 0)):
         n, found = _skip_claim_problems("planted", text, kind, registered[kind])
