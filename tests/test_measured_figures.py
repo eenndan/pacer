@@ -375,8 +375,28 @@ class ThemeRow:
         return f"<{self.name}: {self.execution}/{self.pace} {self.cause} {self.cause_pct} ({self.kind})>"
 
 
+# The two shares print to whole percents, or both to one decimal where the whole percent would read
+# the other side of THEME_SHARE (`_share_cells`: 0068 chapter 1's 0.599 is a SPLIT, and "60 %" reads
+# as a theme).
 _THEME_LINE = re.compile(r"^#\s+(00\d\d(?: chapter \d)?)\s+(\d+)\s+(\d+)\s+(\d\.\d{3})\s+(\d\.\d{3})\s+"
-                         r"(\d+) %\s+(\d+) %\s+(apex|braking|coasting|line|consistency|none) (\d+) %\s*$")
+                         r"(\d+(?:\.\d)?) %\s+(\d+(?:\.\d)?) %\s+(apex|braking|coasting|line|consistency|none) "
+                         r"(\d+) %\s*$")
+
+
+def _cell_number(text: str) -> int | float:
+    """A share cell as printed: an int for a whole percent, a float for a one-decimal one."""
+    return float(text) if "." in text else int(text)
+
+
+def _share_cells(execution_share: float, pace_share: float) -> tuple[int | float, int | float]:
+    """The THEME table's two share cells for two exact shares: whole percents, unless either one's
+    whole percent would land on the other side of THEME_SHARE from the share itself — then both to
+    one decimal, so the verdict the cells read (`ThemeRow.kind`) is the one the app reaches."""
+    share = _constant(_COACHING, "THEME_SHARE")
+    whole = (_pct(execution_share), _pct(pace_share))
+    if all((p / 100 >= share) == (x >= share) for p, x in zip(whole, (execution_share, pace_share), strict=True)):
+        return whole
+    return (math.floor(1000 * execution_share + 0.5) / 10, math.floor(1000 * pace_share + 0.5) / 10)
 # How the prose names a THEME row's verdict.
 _KIND_WORD = {"execution": "execution", "pace": "pace", "split": "a split", "none": "none"}
 
@@ -387,7 +407,8 @@ def _theme_rows() -> dict[str, ThemeRow]:
         m = _THEME_LINE.match(line)
         if m:
             out[m.group(1)] = ThemeRow(m.group(1), int(m.group(2)), int(m.group(3)), float(m.group(4)),
-                                       float(m.group(5)), int(m.group(6)), int(m.group(7)), m.group(8),
+                                       float(m.group(5)), _cell_number(m.group(6)), _cell_number(m.group(7)),
+                                       m.group(8),
                                        int(m.group(9)))
     full = [name for name in out if "chapter" not in name]
     assert len(full) == 2 and len(out) >= 4, f"the THEME table parsed to {out!r}"
@@ -399,9 +420,14 @@ def test_the_theme_table_is_the_evidence_table_s_arithmetic():
     reach rule and share basis: two tables in one file that must describe one measurement."""
     rows, themes = _evidence_rows(), _theme_rows()
     for t in themes.values():
-        # Shares of the ranked time: they sum to 100 %, or there is no ranked time to share.
-        assert t.execution + t.pace == 100 or (t.ranked == 0 and t.execution == t.pace == t.cause_pct == 0
-                                                and t.ranked_s == 0.0 and t.cause == "none"), t
+        # Shares of the ranked time: they sum to 100 % (to the last printed digit: whole percents
+        # exactly, one-decimal cells within 0.1), or there is no ranked time to share.
+        whole = isinstance(t.execution, int) and isinstance(t.pace, int)
+        assert abs(t.execution + t.pace - 100) <= (0 if whole else 0.1 + 1e-9) or (
+            t.ranked == 0 and t.execution == t.pace == t.cause_pct == 0
+            and t.ranked_s == 0.0 and t.cause == "none"), t
+        # A one-decimal pair is there only because a whole percent would misread the verdict.
+        assert whole or _share_cells(t.execution / 100, t.pace / 100) == (t.execution, t.pace), t
     assert set(_pair()) == {n for n in themes if "chapter" not in n}, (_pair(), list(themes))
     for rec in _pair():
         t = themes[rec]
@@ -3866,9 +3892,9 @@ def _coaching_measure(s):
     if len(ranked) <= len(coaching.shortlist(opps)):
         # Every ranked row is on the shortlist: the page's theme and the table's are one verdict.
         assert opps.theme.kind == every.kind, (opps.theme, every)
+    shares = _share_cells(every.execution_s / total, every.pace_s / total) if total else (0, 0)
     theme = (opps.n_laps, len(ranked), total, sum(r.time_lost for r in opps.rows if not r.evidence.ranked),
-             _pct(every.execution_s / total) if total else 0, _pct(every.pace_s / total) if total else 0,
-             cause[0], _pct(cause[1] / total) if total else 0)
+             *shares, cause[0], _pct(cause[1] / total) if total else 0)
     gaps = [float(best_t[k] - mat[:, k].min()) for k in range(n)]
     one_off = sum(r.evidence.abstain == "one_off" for r in opps.rows)
     # The verdict the table states — `session_theme` over every ranked row, which is the page's own
@@ -4022,8 +4048,8 @@ def test_the_coaching_tables_match_the_footage():
                 line[name] = _line_measure(s)
             rows, theme, z, gap, one_off, extra = _coaching_measure(s)
             laps, ranked, rs, ab, ex, pa, cause, cp = theme
-            th_lines.append(f"#   {name:<16s}{laps:>6d}{ranked:>8d}{rs:>10.3f}{ab:>13.3f}{ex:>9d} %"
-                            f"{pa:>5d} %  {cause} {cp} %")
+            th_lines.append(f"#   {name:<16s}{laps:>6d}{ranked:>8d}{rs:>10.3f}{ab:>13.3f}{ex!s:>9s} %"
+                            f"{pa!s:>5s} %  {cause} {cp} %")
             got = (laps, ranked, round(rs, 3), round(ab, 3), ex, pa, cause, cp)
             want = (pub.laps, pub.ranked, pub.ranked_s, pub.abstained_s, pub.execution, pub.pace,
                     pub.cause, pub.cause_pct)

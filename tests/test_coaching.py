@@ -1948,8 +1948,9 @@ def test_an_unreplicated_target_and_a_thin_corner_both_abstain():
     built around, and it fired on 0 of the 12 rows across both working-set recordings: the ranking's
     baseline is the BEST LAP's time through the corner, and on both recordings at least one OTHER
     lap beats it on every shown row — at least two OTHER laps on every one of them (2..25 of
-    them). It does fire on five of the five single chapters, and a short session can trivially
-    produce it. FEW_LAPS guards the ragged case the session-level MIN_LAPS gate cannot see (a corner
+    them). It fired on all five single chapters before the next-pass step, and on neither of
+    0068's two since (re-measured 2026-11-29; coaching.py's evidence block), and a short session can
+    trivially produce it. FEW_LAPS guards the ragged case the session-level MIN_LAPS gate cannot see (a corner
     only some laps project onto)."""
     # The next-quickest pass is 0.45 s behind the best lap's and the typical pass 0.50 s: against
     # the next-quickest it is level, so the target was reached once (cool/coaching-reach-within-
@@ -2385,7 +2386,7 @@ def test_the_theme_names_at_most_two_actions_and_no_cause_it_cannot_measure():
     majority the action says exactly that instead of naming one.
 
     Measured, the cause axis does not generalize to every lap set: consistency holds 71 % of
-    0068's ranked time and 100 % of 0064's (a theme on each), but three of the five single chapters
+    0068's ranked time and 100 % of 0064's (a theme on each), but two of the five single chapters
     name no single cause, so the "no single cause" branch is a real case on real recordings and is
     asserted here as a first-class output, not as a fallback."""
     # DISTINCT losses on purpose: four IDENTICAL ones are a tie by construction, and a tied lead is
