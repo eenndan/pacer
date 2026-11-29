@@ -1,5 +1,7 @@
-"""A compare at a corner pass stays at the corner, and paused shows the same place (cool/corner-compare-stops-at-the-corner,
-cool/paused-compare-shows-the-same-place).
+"""A compare at a corner pass: it stays at the corner, paused it shows the same place, L loops it in both panes.
+
+Branches cool/corner-compare-stops-at-the-corner, cool/paused-compare-shows-the-same-place and
+cool/loop-a-corner-in-two-panes, in that order.
 
 WHY. A Coaching row's Compare (`CentralView.compare_at_corner`) put the typical pass and the best
 lap's side by side at their entries, and Space played them — with no clip end. About a second
@@ -178,12 +180,12 @@ def test_the_corner_compare_parks_both_panes_at_their_own_clip_ends():
             video.seam._text, held)
         assert f"since {label} entry" in v.diff_box.text(), v.diff_box.text()
         assert v._held_status == status and retracted == [], (v._held_status, retracted)
-        # Leaving behaves as before: ▶ on the parked pair plays on out of the pass.
-        win.toggle_playback()
+        # Leaving the clip is a scrub (or a lap pick, C, Esc): the whole-lap Δ again.
+        out = clips[0][1] + 2.0
+        video.seek_pane(0, out)
+        compare.fanout_seek_b(out)
         v.tick()
-        assert video.pane.clip_end() is None and video.secondary.clip_end() is None
-        _play_on(v, 30)
-        assert compare.pass_anchor() is None, "▶ on the parked pair: the whole lap again"
+        assert compare.pass_anchor() is None, "scrubbed out of the pass: the whole lap again"
         assert retracted == [status[1]], retracted
         assert compare.pass_clips() is None, "no pass, no clips"
     finally:
@@ -237,6 +239,11 @@ def test_a_whole_lap_compare_arms_no_clip_end():
 # (`CompareController.keep_pair_together` → `fanout_seek_b`), so the two still pictures compare
 # line and attitude; ▶ plays on from there in real time.
 
+# The playing sentence, one for every compare: the clock is shared from the last moment the two
+# pictures were locked to the same place (the entry, a pause, a step, a scrub).
+PLAYING = "Playing: same clock since the panes last showed the same place — the gap you see is the time gap."
+
+
 def _seeks(pane):
     return list(getattr(pane.player, "seeks", []))
 
@@ -264,8 +271,7 @@ def test_a_pause_seeks_pane_b_once_to_pane_a_s_place_and_play_never_seeks():
         before = len(_seeks(b))
         _play_on(v, 25)                              # into the corner, real time
         assert len(_seeks(b)) == before, "a seek while playing: the live lock is refused"
-        assert _tip_head(v) == (f"Playing: same clock from C{cid} entry — the gap you see is the "
-                                "time gap."), _tip_head(v)
+        assert _tip_head(v) == PLAYING, _tip_head(v)
         t_a = video.pane.current_global_time()
         target = _same_place_b(v, t_a)
         assert abs(b.current_global_time() - target) > 0.02, "already level: nothing to show"
@@ -283,7 +289,7 @@ def test_a_pause_seeks_pane_b_once_to_pane_a_s_place_and_play_never_seeks():
         win.toggle_playback()                        # ▶ plays on from there, no seek
         _play_on(v, 10)
         assert len(_seeks(b)) == before + 1
-        assert "same clock from where you paused" in _tip_head(v), _tip_head(v)
+        assert _tip_head(v) == PLAYING, _tip_head(v)
     finally:
         _close(win)
     print("ok: a pause seeks pane B once to pane A's place; playing never seeks")
@@ -331,6 +337,229 @@ def test_a_whole_lap_compare_pause_shows_the_same_place_too():
     finally:
         _close(win)
     print("ok: a whole-lap compare's pause shows the same place too")
+
+
+# ------------------------------------------------------------------ L: the pair loops
+# (cool/loop-a-corner-in-two-panes) In a compare at a pass, L loops BOTH panes: each plays its
+# own clip in real time and parks at its own end; once both have parked, both go back to their
+# own clip starts and play, in the same tick. The same pair repeats (not a reel, refused §31).
+
+def _restarts(pane, start):
+    """How many times the pane has been sought to its clip start (as its player saw the seek)."""
+    ms = int(pane._clock().to_media(start) * 1000)   # the pane truncates, as here
+    return sum(1 for m in _seeks(pane) if m == ms)
+
+
+def test_l_loops_both_panes_three_times_restarting_together_with_no_drift():
+    win = _window()
+    try:
+        v, _tp, cid = _corner_compare(win)
+        video, compare = v.video, v.compare
+        a, b = video.pane, video.secondary
+        (s_a, e_a), (s_b, e_b) = compare.pass_clips()
+        assert video.loop_btn.isVisible() and video.slow_btn.isVisible(), "the pass's toggles"
+        win.toggle_pass_loop()                         # L, paused at the entries: plays on
+        assert compare.pair_looping() and video.loop_btn.isChecked()
+        assert a.is_playing() and b.is_playing()
+        before = (_restarts(a, s_a), _restarts(b, s_b))
+        seen = []
+        for _frame in range(int(30 / FRAME_S)):        # 30 s of play: three laps of the loop
+            for pane in (a, b):
+                if pane.is_playing():
+                    _report(pane, pane.current_global_time() + FRAME_S)
+            counts = (_restarts(a, s_a) - before[0], _restarts(b, s_b) - before[1])
+            v.tick()
+            after = (_restarts(a, s_a) - before[0], _restarts(b, s_b) - before[1])
+            if after != counts:
+                # both restarted inside this one tick, never one without the other
+                assert after[0] == after[1] == counts[0] + 1 == counts[1] + 1, (counts, after)
+                assert abs(a.current_global_time() - s_a) < 0.002   # the seek's ms
+                assert abs(b.current_global_time() - s_b) < 0.002
+                assert a.is_playing() and b.is_playing()
+                seen.append(after[0])
+            assert compare.pass_anchor() == f"C{cid}", "the anchor held throughout"
+            if len(seen) == 3:
+                break
+        assert seen == [1, 2, 3], seen
+        # no drift: every restart sought exactly the same two clip starts, nothing in between
+        for pane, start in ((a, s_a), (b, s_b)):
+            ms = int(pane._clock().to_media(start) * 1000)   # the pane truncates, as here
+            assert _seeks(pane)[-1] == ms, (_seeks(pane)[-3:], ms)
+        win.toggle_pass_loop()                         # L again: off, the pair plays out
+        assert not compare.pair_looping() and not video.loop_btn.isChecked()
+        _play_on(v, int(12 / FRAME_S))
+        v.tick()
+        assert not a.is_playing() and not b.is_playing(), "parked, not restarted"
+        assert _restarts(a, s_a) - before[0] == 3
+    finally:
+        _close(win)
+    print(f"ok: L loops C{cid} in both panes, three restarts together, no drift")
+
+
+def test_esc_stops_the_loop_then_leaves_and_a_lap_pick_ends_it():
+    win = _window()
+    try:
+        v, _tp, _cid = _corner_compare(win)
+        compare, video = v.compare, v.video
+        video.loop_btn.click()                         # the toggle, as L
+        assert compare.pair_looping() and video.loop_btn.isChecked()
+        assert win._escape_out() and not compare.pair_looping() and v._comparing()
+        assert not video.loop_btn.isChecked()
+        assert win._escape_out() and not v._comparing(), "the second Esc leaves the compare"
+        assert not video.loop_btn.isVisible() and not video.slow_btn.isVisible()
+        v, tp, _cid = _corner_compare(win)
+        win.toggle_pass_loop()
+        assert v.compare.pair_looping()
+        other = next(i for i in win.session.valid_lap_ids()
+                     if i not in (tp.lap_id, tp.best_lap_id))
+        v._on_laps_selected([other])
+        assert not v.compare.pair_looping() and not v._comparing()
+        assert not video.loop_btn.isVisible()
+    finally:
+        _close(win)
+    print("ok: Esc stops the pair loop, a second Esc leaves; a lap pick ends it")
+
+
+def test_a_whole_lap_compare_still_refuses_l_and_says_why():
+    from studio.app import LOOP_OFF_IN_COMPARE
+    win = _window()
+    try:
+        v = win.view
+        win.toggle_compare()
+        assert v._comparing() and not v.video.loop_btn.isVisible()
+        win.toggle_pass_loop()
+        assert not v.compare.pair_looping()
+        assert win.statusBar().currentMessage() == LOOP_OFF_IN_COMPARE
+    finally:
+        _close(win)
+    print("ok: a whole-lap compare refuses L, and says why")
+
+
+# ------------------------------------------------------------------ Space: one transport for the pair
+# (review of cool/loop-a-corner-in-two-panes) In a clip-bounded compare Space drives the PAIR: either
+# pane playing → both pause; both paused → both resume, but a pane parked at its own clip end stays
+# there until the other arrives; both parked → the pair replays from its clip starts (loop or not).
+# The loop restarts whenever both are parked, and a user's pause is never mistaken for the park.
+
+def _until(v, cond, frames):
+    """Play frame by frame (each playing pane one 30 Hz frame, then a tick) until `cond()`."""
+    for _ in range(frames):
+        if cond():
+            return True
+        for pane in (v.video.pane, v.video.secondary):
+            if pane.is_playing():
+                _report(pane, pane.current_global_time() + FRAME_S)
+        v.tick()
+    return cond()
+
+
+def _typical(win):
+    v = win.view
+    assert v.compare_pass_with_typical(6, 1), "the demo's lap 7 through C1 has a typical pass"
+    v.tick()
+    return v, v.compare.pass_clips()
+
+
+def test_space_while_one_pane_is_parked_never_plays_it_past_its_end_and_the_loop_comes_round():
+    """The review's repro: L, pane A parks while pane B plays on, Space, five frames, Space."""
+    win = _window()
+    try:
+        v, ((s_a, e_a), (s_b, e_b)) = _typical(win)
+        a, b = v.video.pane, v.video.secondary
+        win.toggle_pass_loop()
+        assert v.compare.pair_looping()
+        assert _until(v, lambda: not a.is_playing() and b.is_playing(), int(12 / FRAME_S)), \
+            "pane A must park first on this pair"
+        win.toggle_playback()                      # B playing: Space pauses BOTH
+        v.tick()
+        assert not a.is_playing() and not b.is_playing()
+        _play_on(v, 5)
+        win.toggle_playback()                      # both paused: resume, A stays parked
+        v.tick()
+        assert not a.is_playing() and b.is_playing(), "A parked at its end is not resumed"
+        assert a.current_global_time() <= e_a + FRAME_S + 0.01, (a.current_global_time(), e_a)
+        before = _restarts(a, s_a)
+        assert _until(v, lambda: _restarts(a, s_a) > before, int(12 / FRAME_S)), \
+            "B parked too: the loop must come round"
+        assert abs(a.current_global_time() - s_a) < 0.002
+        assert abs(b.current_global_time() - s_b) < 0.002
+        assert a.is_playing() and b.is_playing() and v.compare.pair_looping()
+        assert v.video.loop_btn.isChecked() and v.compare.pass_anchor() is not None
+    finally:
+        _close(win)
+    print("ok: Space is one transport for the pair; the loop comes round")
+
+
+def test_space_on_a_parked_pair_replays_the_corner_and_never_plays_out_of_it():
+    win = _window()
+    try:
+        v, ((s_a, _e_a), (s_b, _e_b)) = _corner_compare(win)[0], v_clips(win)
+        a, b = v.video.pane, v.video.secondary
+        win.toggle_playback()
+        _play_on(v, int(12 / FRAME_S))
+        v.tick()
+        v.tick()                                   # parked, and the pause's seek done
+        assert not a.is_playing() and not b.is_playing() and not v.compare.pair_looping()
+        win.toggle_playback()                      # Space on the parked pair: the corner again
+        v.tick()
+        assert abs(a.current_global_time() - s_a) < 0.002, (a.current_global_time(), s_a)
+        assert abs(b.current_global_time() - s_b) < 0.002, (b.current_global_time(), s_b)
+        assert a.is_playing() and b.is_playing() and v.compare.pass_anchor() is not None
+        assert "replays" in v.video.play_btn.toolTip(), v.video.play_btn.toolTip()
+    finally:
+        _close(win)
+    print("ok: Space on a parked pair replays the corner")
+
+
+def v_clips(win):
+    return win.view.compare.pass_clips()
+
+
+def test_a_space_pause_just_before_the_ends_pauses_and_does_not_restart_the_loop():
+    win = _window()
+    try:
+        v, ((s_a, e_a), (s_b, e_b)) = _typical(win)
+        a, b = v.video.pane, v.video.secondary
+        win.toggle_pass_loop()
+        _play_on(v, 10)                            # playing, both clip ends armed
+        _report(a, e_a - 0.03)                     # both 30 ms short of their ends
+        _report(b, e_b - 0.03)
+        v.tick()
+        assert a.is_playing() and b.is_playing()
+        before = (_restarts(a, s_a), _restarts(b, s_b))
+        win.toggle_playback()                      # his pause, 45 ms from the end
+        for _ in range(5):
+            v.tick()
+        assert not a.is_playing() and not b.is_playing(), "Space paused"
+        assert (_restarts(a, s_a), _restarts(b, s_b)) == before, "his pause is not the park"
+    finally:
+        _close(win)
+    print("ok: a pause just before the ends pauses, the loop waits")
+
+
+def test_one_late_pane_a_report_after_the_pause_is_corrected_once():
+    win = _window()
+    try:
+        v, _tp, _cid = _corner_compare(win)
+        a, b = v.video.pane, v.video.secondary
+        win.toggle_playback()
+        _play_on(v, 25)
+        win.toggle_playback()
+        v.tick()
+        v.tick()                                   # the pause's one seek
+        n = len(_seeks(b))
+        _report(a, a.current_global_time() + FRAME_S)   # a late report from pane A's decoder
+        v.tick()
+        assert len(_seeks(b)) == n + 1, "one correction"
+        target = _same_place_b(v, a.current_global_time())
+        assert abs(b.current_global_time() - target) < 0.002, (b.current_global_time(), target)
+        _report(a, a.current_global_time() + FRAME_S)   # and another: no second correction
+        v.tick()
+        v.tick()
+        assert len(_seeks(b)) == n + 1, _seeks(b)[n:]
+    finally:
+        _close(win)
+    print("ok: one late pane-A report is corrected once, never twice")
 
 
 if __name__ == "__main__":

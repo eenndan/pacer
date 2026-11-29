@@ -114,9 +114,10 @@ READOUT_ON = "Live readout on: lap, lap clock, Δ and speed over the video when 
 READOUT_OFF = "Live readout off: the video fills the screen (F) with the picture alone"
 # L with no pass playing: where a pass to loop comes from.
 NO_PASS_TO_LOOP = "Loop needs a pass playing: play one from the Corners tab's Quickest passes"
-# ...and in a compare, where two passes can be on screen: Loop is off there on purpose.
-LOOP_OFF_IN_COMPARE = ("Loop is off in a compare: two passes of different lengths would drift "
-                       "apart. C goes back to one lap, where L loops a pass")
+# ...and in a WHOLE-LAP compare: two laps seconds apart in length have no common pass to loop
+# (a compare at a corner loops both videos: CompareController.set_pair_loop).
+LOOP_OFF_IN_COMPARE = ("Loop needs a corner: a whole-lap compare has no pass to loop. Compare at "
+                       "a corner (Coaching ▸ Compare) and L loops it in both videos")
 # Coaching ▸ Compare vs reference recording with none loaded: the two ways to load one, by their
 # real menu and Library names (it once sent the driver to a "File ▸ Load reference" that never
 # existed).
@@ -3042,12 +3043,18 @@ class StudioWindow(QMainWindow):
         if self._racing():
             self.view.race.toggle_play()
             return
+        # A compare at a corner: one transport for the PAIR (CompareController.toggle_pair).
+        if getattr(getattr(self, "view", None), "toggle_pair_playback", lambda: False)():
+            return
         self._video_do(lambda v: v.toggle())
 
     def toggle_pass_loop(self):
-        """Loop the pass the video is playing (L) — a Corners ▸ Quickest passes row's. With no pass
-        playing it says where one comes from instead of doing nothing."""
+        """Loop the pass the video is playing (L) — a Corners ▸ Quickest passes row's, or the pair
+        of passes a compare at a corner shows (both videos, `CentralView.toggle_pair_loop`). With
+        no pass it says where one comes from instead of doing nothing."""
         view = getattr(self, "view", None)
+        if view is not None and getattr(view, "toggle_pair_loop", lambda: False)():
+            return
         if view is not None and not view.video.toggle_pass_loop():
             comparing = getattr(view, "_comparing", lambda: False)()
             self.statusBar().showMessage(LOOP_OFF_IN_COMPARE if comparing else NO_PASS_TO_LOOP,
@@ -3449,6 +3456,8 @@ class StudioWindow(QMainWindow):
         if view is not None and getattr(view, "_maximized_panel", None) is not None:
             view._restore_splitter_sizes()  # the inverse of the ⛶ collapse; the view owns the snapshot
             return True
+        if view is not None and getattr(view, "stop_pair_loop", lambda: False)():
+            return True                     # a compare at a corner looping: the loop stops first
         if view is not None and getattr(view, "leave_corner_compare", lambda: False)():
             return True                     # a compare at a corner (either kind): left, as C leaves it
         if view is not None and getattr(view, "escape_pass", lambda: False)():
