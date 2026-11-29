@@ -190,9 +190,18 @@ HERO_AT_REST_TAG = "whole lap"
 # The same slot during a Coaching row's Compare (`_corner_readout`): the Δ is counted from the
 # corner's entry, and the slot says so ("Δbest +0.14 s     since C4 entry"), painted as the at-rest
 # tag is. In the speed's place so the line keeps the floor `_hero_min_width` sized: measured at the
-# hero face, "Δbest −10.14 s ▼     since C12 entry" paints 334 px in the 338 px the 354 px floor
-# leaves inside its padding, with the tag at the speed's 15 px (it paints at 13 px).
+# hero face (re-measured 2026-11-29), "Δbest −10.14 s ▼     since C12 entry" paints 319.4 px in
+# the 332 px the 354 px floor leaves inside its padding and indent, the tag at its own 13 px.
 HERO_CORNER_TAG = "since {corner} entry"
+# The same readout during "Compare with my typical pass" (cool/typical-compare-one-delta): pane B
+# is the corner's typical pass, not the best lap, so the Δ the seam counts since the entry is a gap
+# to THAT pass and the hero names it so. It read "Δbest" since the lap start beside a seam counting
+# from the entry against the typical pass: two quantities side by side (0.31.0's known gap).
+# "Δtyp", not "Δtypical": measured at the hero face against the 354 px floor (332 px inside its
+# padding and indent, at 1280x800 and at 1440x900), "Δtypical −10.14 s ▼     since C12 entry"
+# paints 344.9 px, 13 px over, while "Δtyp" paints 307.7 px (and "Δbest" 319.4 px). A pass with a
+# spin in it can be 10 s off its typical one. The hover spells it out (`_update_diff_box`).
+HERO_TYPICAL_NAME = "Δtyp"
 
 
 def _is_hero_tag(tail: str) -> bool:
@@ -2517,7 +2526,7 @@ class CentralView(QWidget):
         # the demo: the longest of the seven rows is 1003 px of the bar's 1263).
         self._hold_status(_HELD_CORNER, compare_status(tp, lost) + COACHING_COMPARE_KEYS)
         # The hero reads this corner from its entry, as the seam does (`_corner_readout`).
-        self._corner_readout_cid = int(cid)
+        self._corner_readout_cid, self._corner_readout_typical = int(cid), False
         self._refresh_diff_box()
         return True
 
@@ -2654,6 +2663,10 @@ class CentralView(QWidget):
         self._zoom_to_pass(lap_id, cid, clip_a)
         self._corner_compare = (int(lap_id), int(v.typical_lap_id))
         self._hold_status(_HELD_CORNER, typical_compare_status(v, label))
+        # The hero reads the seam's number too, named as the gap to the typical pass
+        # (HERO_TYPICAL_NAME); the anchor dropping puts the lap-start Δbest back.
+        self._corner_readout_cid, self._corner_readout_typical = int(cid), True
+        self._refresh_diff_box()
         return True
 
     def _on_anchor_dropped(self):
@@ -2733,20 +2746,33 @@ class CentralView(QWidget):
                                   self._last_diff_lap)
 
     def _corner_readout(self, t: float):
-        """(corner label, Δ, neutral) while a Coaching row's Compare holds its corner
-        (`compare_at_corner`), else None: the hero then reads the Δ since that corner's entry —
-        the seam's number (`CompareController.anchored_delta`), so the big readout agrees in sign
-        and size with the row that sent him there. It read the Δ since the lap start: "Δbest
-        −0.06 s" at C4's entry under a row saying +0.15 s, and +0.08 s at its exit (wave 27).
-        Only that compare: a typical-pass compare's pane B is not the best lap, so its seam is not
-        a Δbest."""
+        """(stretch label, Δ, neutral, typical) while a compare at a pass holds it — a Coaching
+        row's Compare (`compare_at_corner`, pane B the best lap's pass) or "Compare with my typical
+        pass" (`compare_pass_with_typical`, pane B the typical pass: `typical` True) — else None.
+        The hero then reads the Δ since that stretch's entry — the seam's number
+        (`CompareController.anchored_delta`), so the big readout and the number under the videos
+        are one quantity. It read the Δ since the lap start: "Δbest −0.06 s" at C4's entry under a
+        row saying +0.15 s, and +0.08 s at its exit (wave 27); and in a typical-pass compare a
+        lap-start Δbest beside the seam's gap to the typical pass (0.31.0). `neutral` is the seam's
+        own: the held gap, or a value inside the stretch's step (`PassAnchor.reads_level`: a
+        sector's is wider than the hero's 0.07 s)."""
         cid = getattr(self, "_corner_readout_cid", None)
         compare = getattr(self, "compare", None)
         anchor = None if compare is None or cid is None else compare.anchor
         if anchor is None or anchor.key != cid or not self._comparing():
             return None
         got = compare.anchored_delta(t)
-        return None if got is None else (anchor.label, *got)
+        if got is None:
+            return None
+        value, held_neutral = got
+        # Nothing while pane A is outside its clip: on entering, the hero renders at once from the
+        # OLD playhead, before the seek lands, and a playhead past the exit read as the held gap —
+        # "Δtyp −0.39 s" over a seam still at "Δ —" (lap 7 15 s past C1's exit, review of #767).
+        # The parked end is inside the clip's slack, so the held gap there stays (#754).
+        if not anchor.inside(0, t):
+            value, held_neutral = None, False
+        return (anchor.label, value, held_neutral or anchor.reads_level(value),
+                bool(getattr(self, "_corner_readout_typical", False)))
 
     def _on_corner_compare_left(self, on: bool):
         """compareToggled: a compare of this pass with the typical one was left (C, the button,
@@ -3303,22 +3329,35 @@ class CentralView(QWidget):
         unit = self._speed_unit
         corner = self._corner_readout(t_delta)
         if corner is not None:
-            # A Coaching row's Compare: the Δ since the corner's entry against the best lap (pane
-            # B), the seam's number by the seam's rule — none in the lead-in, the held gap after
-            # the exit, neutral where the seam is — and the speed slot names the datum.
-            label, lead, neutral = corner
-            lead_kind = ("corner", label)
+            # A compare at a pass: the Δ since the stretch's entry against pane B — the best lap's
+            # pass (a Coaching row's Compare) or the typical pass ("Compare with my typical
+            # pass") — the seam's number by the seam's rule — none in the lead-in, the held gap
+            # after the exit, neutral where the seam is — and the speed slot names the datum.
+            label, lead, neutral, typical = corner
+            lead_kind = ("corner", label, typical)
             tag = HERO_CORNER_TAG.format(corner=label)
+            name = HERO_TYPICAL_NAME if typical else _HERO_BASE_NAMES[False]
 
             def render(v):
                 run = theme.format_delta_run(v, arrow=not neutral)
-                return (_name_hero_baseline(f"{run}     {tag}", False),
-                        None if neutral else theme.delta_colour(v))
+                return (name + run[1:] if run.startswith("Δ ") else run) + f"     {tag}", \
+                    None if neutral else theme.delta_colour(v)
 
             text, sem_colour = render(lead)
-            tip = (f"Δ to your best lap since {label}'s entry, as the seam under the videos counts "
+            # The chart under it keeps its own baseline (its header names it): say so, so the
+            # since-entry number is not read as the curve's.
+            chart_ref = {plots_view.DELTA_BASELINE_IDEAL: "your ideal lap",
+                         plots_view.DELTA_BASELINE_REFERENCE: "the reference lap"}.get(
+                self._plots_baseline_kind, "your best lap")
+            # The hover names the pass the label abbreviates, as the seam's caption names it.
+            whom = (f"{HERO_TYPICAL_NAME}: Δ to your typical pass through {label}, typical lap "
+                    f"{lap_label(self.compare.lap_b)} in the other video," if typical
+                    else "Δ to your best lap")
+            tip = (f"{whom} since {label}'s entry, as the seam under the videos counts "
                    f"it: no number before the entry, the gap through {label} held after its exit. "
-                   "C or Esc leaves the compare, and this goes back to the Δ since the lap start.")
+                   f"The charts below still draw each lap's Δ to {chart_ref} from the start "
+                   "line. C or Esc leaves the compare, and this goes back to the Δ since the lap "
+                   "start.")
         elif stitched and self.ideal_readout_btn.isChecked() and not chart_best:
             lead, lead_kind = d_ideal, "ideal"
 
