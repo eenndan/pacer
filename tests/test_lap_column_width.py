@@ -1,27 +1,27 @@
 """The docked lap column opens at one width per window size, whatever the session says.
 
-The column under the video is pinned at 498 px at 1280x800 and 515 px at 1440x900 by the layout
-tests, all measured on the demo. At 1440x900 the 515 is the splitter's own default; at 1280x800 the
-column opens at its MINIMUM, the widest of its pages' minimums, and that was the Coaching headline
-strip's, which reserves its widest wording (`coaching.widest_headline`, #740). That reservation still
-followed the session in two ways (0.30.0, measured on synthetic recordings of the demo circuit):
+The column under the video opens at 508 px at 1280x800 and 515 px at 1440x900. At 1440x900 the 515
+is the splitter's own default; at 1280x800 the column opens at its MINIMUM, the widest of its pages'
+minimums, and that was the Coaching headline strip's, which reserves its widest wording
+(`coaching.widest_headline`, #740). That reservation followed the session in three ways (measured
+on synthetic recordings of the demo circuit):
 
-  * ROUNDING: `_HeadlineLabel` added ceil(widest − text) to QLabel's ceil(text), two roundings, so a
-    headline whose advance ends in .34 (seed 52: 451.34 px) reserved 483 px and one ending in .64
-    (the demo: 451.64 px) 482: the column opened 499 on the one, 498 on the other;
-  * LAP COUNT: the widest wording carries the session's clean-lap count, so a session of under 10
-    clean laps reserved a digit less and opened at 493 / 494.
+  * ROUNDING (0.30.0): `_HeadlineLabel` added ceil(widest − text) to QLabel's ceil(text), two
+    roundings, so a headline whose advance ends in .34 (seed 52: 451.34 px) reserved 483 px and one
+    ending in .64 (the demo: 451.64 px) 482: the column opened 499 on the one, 498 on the other;
+  * FEWER THAN 10 LAPS (0.30.0): the widest wording carried the session's clean-lap count, so a
+    session of under 10 clean laps reserved a digit less and opened at 493 / 494;
+  * 20 LAPS OR MORE (0.31.0, after #759 floored the column at 498): a two-digit count of wide
+    digits needs up to 484.3 px of headline, 2.3 px more than a 498 px column leaves the strip, and
+    a three-digit one up to 490.8: sessions of 20, 45 and 99 clean laps opened the column at
+    500 px, of 100 and 120 at 505. That was content that did not fit, not a rounding.
 
-The column now has a floor of its own (`central_view.LAP_COLUMN_MIN_W`) and the strip rounds once.
-What this file pins: a sweep of synthetic sessions (seeds × lap counts × with and without a planted
-habit) opens 498 / 515 in a fresh real window, and no page's own minimum or the strip's text is wider
-than the column it opens in (the floor never cuts: it only adds room).
-
-A session of 20 to 99 clean laps whose count has two wide digits (72 of those 80 counts: not 21,
-31, … 91) still opens wider at 1280x800, 499 to 501 px (100 or more laps: up to 507): its widest
-headline ("4.44 s across your top 3 corners … (median of 44 clean laps)") needs up to 484.3 px of
-text, 2.3 px more than a 498 px column leaves the strip. That is content that does not fit, and
-`test_some_counts_past_19_still_widen_the_strip` states it.
+The strip now reserves a three-digit count at the widest digits, whatever the session's count, and
+the column's floor (`central_view.LAP_COLUMN_MIN_W`) is that reserve: 508 px. What this file pins:
+a sweep of synthetic sessions (seeds × 5 to 120 laps × with and without a planted habit) opens
+508 / 515 in a fresh real window; no page's own minimum or the strip's text is wider than the column
+it opens in (the floor never cuts: it only adds room); every lap-table column holds its values at
+that width; and every count from 1 to 999 fits the reserve.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """
@@ -42,14 +42,18 @@ from test_debrief_landing import _fresh_app_support, _open, _settle  # noqa: E40
 from studio import coaching  # noqa: E402
 from studio.coaching_panel import _HeadlineLabel  # noqa: E402
 
-# The pins every layout test measures on the demo (test_coaching_panel_layout.DOCKED_1280 / DEFAULT_PANEL).
-OPENS = {(1280, 800): 498, (1440, 900): 515}
+# 508 at 1280x800 is the floor; 515 at 1440x900 the splitter's default (both measured on the demo).
+OPENS = {(1280, 800): 508, (1440, 900): 515}
 # 20 recordings: seeds that opened 499 at 0.30.0 (52; 47 on v0.29.0) among others, at lap counts
-# under 10 (where the count printed a digit less) and from 10 to 19, half with the demo's planted
-# habit (a ranked, top-N headline) and half without (a one-corner or "nothing stands out" one).
+# under 10 (where the count printed a digit less), from 10 to 19, and the counts that opened 500 /
+# 505 at 0.31.0 (20, 45, 99; 100, 120), half with the demo's planted habit (a ranked, top-N
+# headline) and half without (a one-corner or "nothing stands out" one).
 SWEEP = [(seed, laps, seed % 2 == 0) for seed, laps in zip(
-    range(41, 61), (14, 9, 14, 6, 12, 14, 16, 8, 14, 11, 14, 14, 7, 13, 14, 9, 15, 14, 12, 14),
+    range(41, 61), (14, 9, 14, 5, 12, 10, 19, 8, 14, 20, 11, 14, 7, 45, 13, 99, 15, 100, 12, 120),
     strict=True)]
+# Every headline form the strip can print, with the total's digits as "0"s.
+_FORMS = ("in your worst corner", "across your top 2 corners", "across your top 3 corners")
+_BASELINES = (coaching.LOSS_BASELINE, coaching.SIZED_LOSS_BASELINE)
 
 
 def _strip(text: str = "") -> _HeadlineLabel:
@@ -60,44 +64,46 @@ def _strip(text: str = "") -> _HeadlineLabel:
 
 
 def test_the_strip_rounds_its_reserve_once():
-    """Every wording of a 14-lap session reserves one width: the widest form's advance rounded up
-    once, plus QLabel's own chrome. Measured over every total from 0.00 to 0.99 s in each form."""
+    """Every wording at every lap count reserves one width: the widest form's advance rounded up
+    once, plus QLabel's own chrome. Measured over every total from 0.00 to 0.99 s in each form, at
+    counts of one, two and three digits."""
     lbl = _strip()
     fm = QFontMetricsF(lbl.font())
-    widest = coaching.widest_headline(14)
+    widest = coaching.widest_headline()
     digit = max("0123456789", key=fm.horizontalAdvance)
-    need = math.ceil(fm.horizontalAdvance(widest.replace("0.00 s", f"{digit}.{digit}{digit} s")))
+    need = math.ceil(fm.horizontalAdvance(widest.replace("0", digit)))
     seen = {}
-    for cents in range(100):
-        for form in ("in your worst corner", "across your top 2 corners", "across your top 3 corners"):
-            text = (f"{coaching.SCOPE_PREFIX} · 0.{cents:02d} s {form} {coaching.LOSS_BASELINE} "
-                    f"({coaching.clean_laps_phrase(14)})")
-            lbl.setText(text)
-            lbl.widest = widest
-            seen.setdefault(lbl.minimumSizeHint().width(), text)
+    for n in (5, 14, 45, 120):
+        for cents in range(100):
+            for form in _FORMS:
+                text = (f"{coaching.SCOPE_PREFIX} · 0.{cents:02d} s {form} "
+                        f"{coaching.LOSS_BASELINE} ({coaching.clean_laps_phrase(n)})")
+                lbl.setText(text)
+                lbl.widest = widest
+                seen.setdefault(lbl.minimumSizeHint().width(), text)
     lbl.setText("")
     lbl.widest = ""
     chrome = lbl.minimumSizeHint().width()          # QLabel's margins around no text
     assert list(seen) == [chrome + need], seen
-    print(f"ok strip: 300 wordings reserve {chrome + need} px (ceil of {need - 1}.x once)")
+    print(f"ok strip: 1200 wordings at 5-120 laps reserve {chrome + need} px (ceil of "
+          f"{need - 1}.x once)")
 
 
-def test_some_counts_past_19_still_widen_the_strip():
-    """The one session content the floor cannot absorb, stated: every count from 1 to 19 fits the
-    482 px of text a 498 px column leaves the strip (the page's margins take the other 16), and a
-    count of two wide digits does not: 72 of the counts from 20 to 99 (all but 21, 31, … 91, whose
-    "1" is narrow) reserve up to 484.3 px and open the column at 499 to 501."""
+def test_every_count_fits_the_reserve():
+    """No session's headline is wider than what the strip reserves: every count from 1 to 999, in
+    every form and either baseline, with the widest digits in its total. At 0.31.0 the reserve
+    printed the session's count, and 72 counts from 20 to 99 (and every one from 100) needed more
+    than the 482 px a 498 px column leaves the strip; the column widened for them."""
     lbl = _strip()
     fm = QFontMetricsF(lbl.font())
     digit = max("0123456789", key=fm.horizontalAdvance)
-
-    def need(n):
-        w = coaching.widest_headline(n).replace("0.00 s", f"{digit}.{digit}{digit} s")
-        return fm.horizontalAdvance(w)
-    over = [n for n in range(1, 100) if need(n) > 482]
-    assert over and min(over) == 20 and len(over) == 72, over
-    print(f"ok counts: 1-19 laps need ≤ {max(need(n) for n in range(1, 20)):.1f} px; {len(over)} "
-          f"counts of 20-99 up to {max(need(n) for n in range(20, 100)):.1f} px of the strip's 482")
+    reserve = fm.horizontalAdvance(coaching.widest_headline().replace("0", digit))
+    worst = max((fm.horizontalAdvance(f"{coaching.SCOPE_PREFIX} · {digit}.{digit}{digit} s {form} "
+                                      f"{base} ({coaching.clean_laps_phrase(n)})"), n)
+                for n in range(1, 1000) for form in _FORMS for base in _BASELINES)
+    assert worst[0] <= reserve, (worst, reserve)
+    print(f"ok counts: 1-999 laps need at most {worst[0]:.1f} px ({worst[1]} laps) of the "
+          f"{reserve:.1f} px reserved")
 
 
 def test_the_column_opens_at_one_width_per_window_size():
@@ -105,6 +111,8 @@ def test_the_column_opens_at_one_width_per_window_size():
     another (each load builds a new view, so each lays out its column afresh: the window keeps no
     grid of its own unless the user drags a handle, which this test asserts it never stored)."""
     import datetime as dt
+
+    from test_lap_table_columns import _value_floors
 
     from studio import sidecar
     from studio.app import StudioWindow
@@ -151,10 +159,23 @@ def test_the_column_opens_at_one_width_per_window_size():
                                      for i in range(stack.count())
                                      if stack.widget(i).minimumSizeHint().width() > col}
                             assert not wider, (seed, laps, size, col, wider)
-                            # ...and the strip's own words fit the strip.
+                            # ...the strip's own words fit the strip...
                             text_w = QFontMetricsF(strip.font()).horizontalAdvance(strip.text())
                             assert text_w <= strip.contentsRect().width(), (
                                 seed, laps, strip.text(), text_w, strip.contentsRect().width())
+                            # ...and every lap-table column holds its values, three-digit lap
+                            # numbers included, with no sideways scroll.
+                            v.select_lap_tab(0)
+                            _settle(0.1)
+                            tb = v.table.table
+                            real = v.table._n_real_cols()
+                            widths = [tb.columnWidth(c) for c in range(real)]
+                            need = _value_floors(v.table)
+                            short = [(tb.horizontalHeaderItem(c).text(), widths[c], need[c])
+                                     for c in range(real) if widths[c] < need[c]]
+                            assert not short, (seed, laps, size, short)
+                            assert not tb.horizontalScrollBar().isVisible(), (
+                                seed, laps, size, widths, tb.viewport().width())
                     finally:
                         win.close()
                         win.deleteLater()

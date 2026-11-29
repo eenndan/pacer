@@ -728,7 +728,9 @@ def test_compare_sits_under_jump_where_its_column_does_not_fit():
     print(f"ok compare: own column at {column_seen} widths, under Jump at {stacked_seen}")
 
 
-# The docked page at 1280x800 on the demo, measured on the real window: 498 x 364.
+# The docked page at 1280x800 on the demo, measured on the real window through 0.31.0: 498 x 364.
+# It opens 508 px wide now (`central_view.LAP_COLUMN_MIN_W`, tests/test_lap_column_width.py); the
+# checks here keep the narrower page, which every one of them finds harder to fit.
 DOCKED_1280 = (498, 364)
 
 

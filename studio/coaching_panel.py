@@ -290,9 +290,9 @@ class _HeadlineLabel(QLabel):
         # Fractional advances, rounded up: the label lays its text out at them, and integer ones
         # left the strip a pixel short of what the same words take printed.
         fm = QFontMetricsF(self.font())
-        # The total's digits are unknown until it is measured: each takes the widest digit's room.
+        # The total's and the lap count's digits stand as "0"s: each takes the widest digit's room.
         digit = max("0123456789", key=fm.horizontalAdvance)
-        widest = self.widest.replace("0.00 s", f"{digit}.{digit}{digit} s")
+        widest = self.widest.replace("0", digit)
         # ONE rounding: QLabel's hint is its chrome plus ceil(text), so swap that ceil for the
         # widest form's. Adding ceil(widest − text) on top rounded twice, and a headline whose
         # advance ended in .34 reserved a pixel more than one ending in .64: the docked lap column
@@ -1550,7 +1550,7 @@ REASON_MIN_PX = 180
 # it never takes the action away: without it each row's Compare sits under its Jump (ActionCell).
 # The bars are a detail of the row (the reason sentence already names the dominant phase), Jump an
 # action a row click half-does (it rings the corner), "Done it?" a count the sentence also states —
-# see _apply_column_budget. The default docked page (515 px at 1440x900, 498 px at 1280x800)
+# see _apply_column_budget. The default docked page (515 px at 1440x900, 508 px at 1280x800)
 # affords none of the rows' actions, so the line under the header carries one Jump + Compare for
 # the selected row (PAIR_JUMP_KEY); from ~540 px each row's Jump and stacked Compare replace it.
 _OPTIONAL_COLS = (_PANEL_COL_CMP, _PANEL_COL_PHASES, _PANEL_COL_GO, _PANEL_COL_REACH)
@@ -1671,12 +1671,12 @@ def _jump_tip(cid: int) -> str:
 
 
 # THE DOCKED PAGE'S ACTIONS (wave 10, design 1A, owner-approved 2026-11-18). At the default docked
-# widths (498 px at 1280x800, 515 px at 1440x900) the column budget gives no row its Jump or Compare
+# widths (508 px at 1280x800, 515 px at 1440x900) the column budget gives no row its Jump or Compare
 # — those columns cost more than the reason prose can give up — so the page's two actions were a
 # maximize away. One Jump and one Compare now sit on the focus list's line under the header,
 # aimed at the selected row or, with none selected, the top-ranked one, and named for it ("Jump to
 # C1"). They are on screen exactly while the rows' own are not (`_pair_on`): the switch is the Jump
-# column's, so no width shows both or neither. The header sentence itself is ~481 px of the 498,
+# column's, so no width shows both or neither. The header sentence itself is ~481 px of the 508,
 # which is why they share the chip's line rather than the header's. While they are up the focus
 # block keeps to its one-line chip (Q1 (a)): at 1440x900 that is 114 px of block down to the line,
 # and the chip's click still shows the list whole. That is the list's PARAGRAPH; a list re-measured
@@ -2789,8 +2789,7 @@ class OpportunitiesPanel(QWidget):
         block sheds lines, it never deletes them."""
         self.summary_label.setText(self._headline)
         # The strip keeps its widest form's width (`coaching.widest_headline`), not today's text's.
-        self.summary_label.widest = (coaching.widest_headline(self._n_clean) if self._headline
-                                     else "")
+        self.summary_label.widest = coaching.widest_headline() if self._headline else ""
         self.summary_label.updateGeometry()
         story = "\n\n".join(t for t in (self.debrief_block.full_text(),
                                         self.focus_block.full_text(),

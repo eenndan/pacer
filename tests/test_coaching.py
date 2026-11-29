@@ -2243,7 +2243,7 @@ def test_the_headline_says_best_passes_when_a_summed_row_is_sized():
     assert label.text() == K.headline(sized)
     fm = QFontMetricsF(label.font())
     d = max("0123456789", key=fm.horizontalAdvance)
-    widest = K.widest_headline(148).replace("0.00 s", f"{d}.{d}{d} s")
+    widest = K.widest_headline().replace("0", d)
     sized_widest = widest.replace(K.LOSS_BASELINE, K.SIZED_LOSS_BASELINE)
     assert fm.horizontalAdvance(sized_widest) <= fm.horizontalAdvance(widest), (
         fm.horizontalAdvance(sized_widest), fm.horizontalAdvance(widest))
@@ -3874,7 +3874,7 @@ def test_the_held_back_headline_fits_the_strip_and_the_card():
     fm = QFontMetricsF(label.font())
     digit = max("0123456789", key=fm.horizontalAdvance)
     text = label.text().replace("8.88 s", f"{digit}.{digit}{digit} s").replace("C88", f"C{digit}{digit}")
-    widest = K.widest_headline(148).replace("0.00 s", f"{digit}.{digit}{digit} s")
+    widest = K.widest_headline().replace("0", digit)
     assert fm.horizontalAdvance(text) <= fm.horizontalAdvance(widest), (text, widest)
     # The card prints the headline itself (`share_card.no_opportunity_line`): whole at its smallest.
     probe = QImage(10, 10, QImage.Format_ARGB32)
@@ -4769,7 +4769,7 @@ def test_a_rows_compare_shows_the_typical_pass_against_the_best_lap_at_the_corne
 
 def test_the_docked_page_jumps_and_compares_without_widening():
     """Wave 10, design 1A (owner-approved 2026-11-18, Q1 (a)), on the demo circuit (three planted habits) in the real
-    window, offscreen. At 1280x800 the docked Coaching tab (499 px) gives no row its Jump or
+    window, offscreen. At 1280x800 the docked Coaching tab (508 px) gives no row its Jump or
     Compare; on main the page offered neither without a widen or a maximize. Now the focus list's
     line carries "Jump to C1" (the one primary) and "Compare C1", nothing selected for the driver:
     each lands exactly what C1's own row button lands; picking the C2 row re-aims both; Return in
@@ -4838,10 +4838,11 @@ def test_the_docked_page_jumps_and_compares_without_widening():
 
             # DOCKED, 1280x800: no row action, the pair on the chip's line, aimed at C1.
             c = v.compare
-            # 498 px, the demo's: the column has a width of its own (`LAP_COLUMN_MIN_W`) and the
-            # headline strip rounds its reserve once. Until then this recording opened 499 px, its
-            # headline's advance ending in .34 where the demo's ends in .64.
-            assert page.width() == 498 and t.isColumnHidden(cp._PANEL_COL_GO), page.width()
+            # The column's own width (`LAP_COLUMN_MIN_W`, 508 px), not this recording's: the
+            # headline strip rounds its reserve once (this recording opened 499 px when its
+            # headline's advance ended in .34 where the demo's ended in .64) and reserves a
+            # three-digit lap count whatever the session's (tests/test_lap_column_width.py).
+            assert page.width() == 508 and t.isColumnHidden(cp._PANEL_COL_GO), page.width()
             assert jump.isVisible() and cmp_.isVisible() and jump.isEnabled() and cmp_.isEnabled()
             assert (jump.text(), cmp_.text()) == ("Jump to C1", "Compare C1")
             assert (jump.accessibleName(), cmp_.accessibleName()) == ("Jump to C1", "Compare at C1")
@@ -4956,7 +4957,7 @@ def test_the_docked_page_jumps_and_compares_without_widening():
             _settle(0.2)
             assert c.active and _widget_count() == before, (_widget_count(), before)
             win.toggle_compare()
-            print(f"ok docked pair: Jump to C1 / Compare C1 at 498 and 515 px, C5 on a pick, "
+            print(f"ok docked pair: Jump to C1 / Compare C1 at 508 and 515 px, C5 on a pick, "
                   f"Return jumps; compare {took_ms:.0f} ms; switch at "
                   f"{seen[True]}/{seen[False]} widths; {before} widgets after 30")
         finally:
