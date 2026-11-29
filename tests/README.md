@@ -81,8 +81,16 @@ stay red here, each saying "build first", and rightly: `test_bindings_import` co
 copy with this tree's build, and `test_app_support_jail`, `test_footage_checks` and
 `test_parallel_suite` list this build's CTest registrations. A C++ change needs `pixi run build`.
 
+**Timeouts fit the tests.** The suite tasks give every registration `--timeout 60`; the ones whose
+slowest green CI run, times four, passes that carry a TIMEOUT of 120, 240 or 480 s (the exceptions
+table in [CMakeLists.txt](CMakeLists.txt), cut 2026-11-29 from 48 green runs; never above 480).
+A new test that takes over 15 s in CI joins the tier its own p99 × 4 names, in the PR that adds it.
+A timeout is never retried automatically: a retry would hide the next real hang.
+
 **Reading a hang dump.** A Python test still running 10 % (1 to 30 s) before its timeout writes
-`==== HANG DUMP: running test: <test_…> (<file>:<line>)`, then every thread's stack (most recent
+`==== HANG DUMP: timeout: see hang dump`, the running test (`running test: <test_…>
+(<file>:<line>)`), every live child process with its age and command line (an ffmpeg or ffprobe
+that never answered names itself), then every thread's stack (most recent
 call first), into its log above `***Timeout` ([_hang_dump.py](_hang_dump.py), armed in every
 registration by [_site/sitecustomize.py](_site/sitecustomize.py)). The stuck line is the top frame
 of the thread whose stack runs through that test; a `Timeout (0:07:45)!` header with no banner
