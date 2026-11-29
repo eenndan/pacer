@@ -4834,10 +4834,10 @@ def test_the_docked_page_jumps_and_compares_without_widening():
 
             # DOCKED, 1280x800: no row action, the pair on the chip's line, aimed at C1.
             c = v.compare
-            # 499 px with this recording (the demo's is main's 498): the headline strip keeps
-            # its widest form's width (`coaching.widest_headline`), and this recording's own
-            # top-3 headline prints a pixel wider than that form.
-            assert page.width() == 499 and t.isColumnHidden(cp._PANEL_COL_GO), page.width()
+            # 498 px, the demo's: the column has a width of its own (`LAP_COLUMN_MIN_W`) and the
+            # headline strip rounds its reserve once. Until then this recording opened 499 px, its
+            # headline's advance ending in .34 where the demo's ends in .64.
+            assert page.width() == 498 and t.isColumnHidden(cp._PANEL_COL_GO), page.width()
             assert jump.isVisible() and cmp_.isVisible() and jump.isEnabled() and cmp_.isEnabled()
             assert (jump.text(), cmp_.text()) == ("Jump to C1", "Compare C1")
             assert (jump.accessibleName(), cmp_.accessibleName()) == ("Jump to C1", "Compare at C1")
