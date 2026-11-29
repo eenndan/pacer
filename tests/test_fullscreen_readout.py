@@ -606,7 +606,9 @@ def test_the_readout_repaints_only_when_a_printed_run_changes():
 
 def test_the_marks_cost_the_video_no_height():
     """Glyphs on the groove: the slider keeps its height and the video its pixels (main: 498×230
-    at 1280×800, 515×277 at 1440×900; this build measured 498×231 / 515×277)."""
+    at 1280×800, 515×277 at 1440×900; this build measured 498×231 / 515×277). The floors are
+    0.31.0's: the lap column opens 508 px wide at 1280×800 since, and the picture, height-limited
+    there, does not shrink."""
     for size, floor in (((1280, 800), (498, 230)), ((1440, 900), (515, 277))):
         win = _window(size)
         try:

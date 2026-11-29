@@ -728,7 +728,9 @@ def test_compare_sits_under_jump_where_its_column_does_not_fit():
     print(f"ok compare: own column at {column_seen} widths, under Jump at {stacked_seen}")
 
 
-# The docked page at 1280x800 on the demo, measured on the real window: 498 x 364.
+# The docked page at 1280x800 on the demo, measured on the real window through 0.31.0: 498 x 364.
+# It opens 508 px wide now (`central_view.LAP_COLUMN_MIN_W`, tests/test_lap_column_width.py); the
+# checks here keep the narrower page, which every one of them finds harder to fit.
 DOCKED_1280 = (498, 364)
 
 
@@ -790,8 +792,8 @@ def test_the_docked_pair_says_what_the_rows_say_and_fits_a_two_digit_corner():
 
     Its Compare is off exactly where the row's is, with the row's own words: a stand-in session has
     no typical pass ("No typical pass to compare at C12: ...") and an abstained row is "not ranked".
-    Jump always works. "Jump to C12" and "Compare C12" fit at 498 px beside the chip, inside the
-    page, in the order header -> chip -> Jump -> Compare -> table; and a track with no focus list
+    Jump always works. "Jump to C12" and "Compare C12" fit at 498 px beside the chip (the docked page
+    through 0.31.0; it opens 508 px wide now, which only adds room), inside the page, in the order header -> chip -> Jump -> Compare -> table; and a track with no focus list
     gives the pair a line of its own with the top three rows still whole."""
     from studio.coaching_panel import _PANEL_COL_CMP, _PANEL_COL_GO
 

@@ -104,7 +104,8 @@ _RATE_TOOLTIP = ("Playback speed — slow motion for reading inputs ([ slower ·
                  "Both videos take the rate together while comparing.")
 # The pass toggles (VideoView.loop_btn / slow_btn), on the bar only while a pass plays.
 SLOW_RATE = PLAYBACK_RATES[0]
-# A WORD on a CHIP, measured. The bar is 498 px at 1280×800 and at the window's minimum, and
+# A WORD on a CHIP, measured. The bar was 498 px at 1280×800 and at the window's minimum (508
+# since the lap column's floor rose: 10 px more than this budget was measured in), and
 # its timecode grows to "178:12.000" on a three-hour recording (+7 px): that leaves ~50 px for
 # this toggle. As a button "Slow" takes 56 and "0.25×" 62 (either pushes the g-meter, Compare
 # and ⤢ right); "¼×" falls out of the app's face (see the ladder above). The chip pill ("vs

@@ -669,9 +669,9 @@ def brake_direction_line(d: BrakeDirection | None) -> str | None:
 LOSS_BASELINE = "vs your best lap"
 # The headline's baseline when a ranked row in its sum is measured to the second-quickest pass
 # (`Evidence.one_off_s`, #750 re-review B; coordinator's wording). Sized to the strip: at the worst
-# case (widest digits, 148 laps, top-3 form) it is 483.7 px against `widest_headline`'s reserved
-# 488.6 px, so no other page moves ("vs your best passes", 510.5 px, moved the docked lap column
-# from 498 to 520 px at 1280x800). tests/test_coaching.py measures it.
+# case (widest digits in the total and a three-digit count, top-3 form) it is 486.6 px against
+# `widest_headline`'s reserved 491.6 px, so no other page moves ("vs your best passes", 510.5 px,
+# moved the docked lap column from 498 to 520 px at 1280x800). tests/test_coaching.py measures it.
 SIZED_LOSS_BASELINE = "vs best passes"
 
 
@@ -1797,8 +1797,9 @@ def held_back_one_off(opps: Opportunities) -> Opportunity | None:
 def held_back_headline(opp: Opportunity) -> str:
     """The headline's words for `held_back_one_off`'s corner: "C4 +0.22 s: only your best lap was
     that quick". Within `widest_headline`'s width at any corner number and loss, so no other page
-    moves: measured in the strip's font at a two-digit corner and the widest digits, 476 px against
-    the reserved 489 px ("…, but only your best lap…" was 496 px and would have widened it)."""
+    moves: measured in the strip's font at a two-digit corner, a three-digit count and the widest
+    digits, 479 px against the reserved 492 px ("…, but only your best lap…" was 496 px and would
+    have widened it)."""
     return f"C{opp.cid} {lost_text(opp)}: only your best lap was that quick"
 
 
@@ -2413,15 +2414,26 @@ def headline(opps: Opportunities) -> str:
     return f"{SCOPE_PREFIX} · {gains} ({clean_laps_phrase(opps.n_laps)})"
 
 
-def widest_headline(n_laps: int) -> str:
-    """The headline's widest form for a session of `n_laps` clean laps — its top-3 total — whose
-    width the page's strip keeps whatever form today's headline takes. The docked lap column opens
-    at the widest of its pages' minimum widths, and this strip's was its text's: when the demo's
-    headline went from "0.43 s across your top 3 corners" to "0.36 s in your worst corner"
-    (cool/coaching-ranks-past-the-step) the column fell from 498 to 468 px at 1280x800 and the
-    Corners page's Quickest passes lost its strip. A Coaching wording must not move another page."""
+def widest_headline() -> str:
+    """The headline's widest form — its top-3 total — whose width the page's strip keeps whatever
+    form today's headline takes. Each "0" stands for a digit the strip measures at its font's
+    widest (`coaching_panel._HeadlineLabel`): the total's and the clean-lap count's, which takes
+    three, so every session of up to 999 clean laps reserves one width.
+
+    THE ONE EXCEPTION, kept on purpose: the total reserves one digit before the point. A top-3
+    total of 10 s or more beside a three-digit count measures 498.9 px against the 491.6 reserved,
+    so that session's strip asks for more and its column widens (to about 515 px at 1280x800)
+    rather than clipping the words. The floor is a floor, never a cut.
+
+    The docked lap column opens at the widest of its pages' minimum widths, and this strip's was
+    its text's: when the demo's headline went from "0.43 s across your top 3 corners" to "0.36 s
+    in your worst corner" (cool/coaching-ranks-past-the-step) the column fell from 498 to 468 px
+    at 1280x800 and the Corners page's Quickest passes lost its strip. A Coaching wording must not
+    move another page — nor may the session's lap count: through 0.31.0 the reserve printed the
+    session's own count, so a session of 20 to 99 clean laps opened the column at up to 501 px and
+    one of 100 or more at up to 508, beside 498 under 20 (tests/test_lap_column_width.py)."""
     return (f"{SCOPE_PREFIX} · 0.00 s across your top {PANEL_TOP_N} corners {LOSS_BASELINE} "
-            f"({clean_laps_phrase(n_laps)})")
+            "(median of 000 clean laps)")
 
 
 def theme_lines(opps: Opportunities) -> tuple[str, list[str]]:

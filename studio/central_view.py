@@ -582,14 +582,19 @@ def _busy():
 
 
 # The docked lap column's own floor (px). At 1280x800 the column opens at its minimum, and that was
-# whichever page measured widest: the Coaching headline strip, whose reserved wording carries the
+# whichever page measured widest: the Coaching headline strip, whose reserved wording carried the
 # session's clean-lap count, so a session of under 10 clean laps opened it at 493 and an 11-lap one
-# at 496 beside the demo's 498 (0.30.0, synthetic sessions of the demo circuit). The width is now a
-# rule of its own, the demo's since 0.27.0: every page fits in it, so no session's words move it.
+# at 496 beside the demo's 498 (0.30.0, synthetic sessions of the demo circuit). 0.31.0 floored it
+# at 498, and sessions of 20 to 99 clean laps still opened it at 500, of 100 or more at 505: their
+# headline does not fit 498 px. The strip now reserves a three-digit count at the widest digits
+# (`coaching.widest_headline`), 492 px of text and the page's 16 px of margins: this floor is that,
+# so every session of up to 999 clean laps opens at one width and none of its words is cut (one
+# exception, by design: a top-3 total of 10 s or more beside a three-digit count needs 498.9 px of
+# text and widens the column to about 515 rather than clip; see `coaching.widest_headline`).
 # A page that needs more still widens the column: this is a floor under what Qt derives, never an
 # explicit minimum (which would REPLACE the pages' needs; see `_layout_panels`). At 1440x900 the
 # column opens at the splitter's 515 px default, above this floor. tests/test_lap_column_width.py.
-LAP_COLUMN_MIN_W = 498
+LAP_COLUMN_MIN_W = 508
 
 
 class _LapStack(QStackedWidget):
