@@ -210,6 +210,35 @@ def test_no_ctest_task_passes_its_own_parallel_flag():
           f"{', '.join(sorted(ctest))})")
 
 
+#: The suite tasks' `--timeout`, the ceiling of every registration the TIMEOUT table of
+#: tests/CMakeLists.txt does not name, and the cap no tier there may pass (2026-11-28).
+DEFAULT_TIMEOUT_S, TIMEOUT_CAP_S = 60, 480
+
+
+def test_the_default_ceiling_is_the_one_the_timeout_table_assumes():
+    """THE TIMEOUTS FIT THE TESTS. Every ctest task that sets a `--timeout` sets the 60 s default
+    the table in tests/CMakeLists.txt was cut against (four times each registration's slowest
+    green CI run), so a hang among the short tests costs a minute, not eight; and no tier there passes
+    480 s, the ceiling CI's 35-minute job limit is sized around. A task drifting back to 480 would
+    quietly make every hang cost eight minutes again."""
+    found = {}
+    for name, argv in _ctest_tasks(_tasks()).items():
+        secs = _hang_dump.ctest_timeout(shlex.join(argv))
+        if secs is not None:
+            found[name] = secs
+    assert set(PARALLEL_TASKS) <= set(found), f"a suite task lost its --timeout: {found}"
+    wrong = {n: s for n, s in found.items() if s != DEFAULT_TIMEOUT_S}
+    assert not wrong, (f"ctest tasks whose --timeout is not the {DEFAULT_TIMEOUT_S} s default the "
+                       f"TIMEOUT table of tests/CMakeLists.txt assumes: {wrong}")
+    with open(os.path.join(_TESTS, "CMakeLists.txt"), encoding="utf-8") as f:
+        tiers = [int(s) for s in re.findall(r"^set\(_timeout_(\d+)\b", f.read(), re.M)]
+    assert tiers and all(DEFAULT_TIMEOUT_S < s <= TIMEOUT_CAP_S for s in tiers), (
+        f"the TIMEOUT tiers {tiers} must lie above the {DEFAULT_TIMEOUT_S} s default and at most "
+        f"{TIMEOUT_CAP_S} s")
+    print(f"test_the_default_ceiling_is_the_one_the_timeout_table_assumes OK ({len(found)} tasks "
+          f"at {DEFAULT_TIMEOUT_S} s; tiers {tiers})")
+
+
 def test_every_task_regex_names_real_registrations():
     """Every name a ctest task's `-R`/`-E` selects is a tests/<name>.py, golden's bare `-R` included.
     The plant: one misspelt letter in test-core's list is caught, and so is a wildcard, which could
@@ -321,6 +350,11 @@ def test_holds_the_gil_in_a_c_call():
     libc.sleep(HANG_S)  # HANG
 
 
+def test_waits_on_a_child_that_never_answers():
+    import subprocess
+    subprocess.run(["/bin/sleep", str(HANG_S)])  # HANG
+
+
 def test_finishes_in_time():
     print("PACER_HANG_DUMP left for children:", os.environ.get("PACER_HANG_DUMP"))
 
@@ -372,7 +406,7 @@ def _run_shapes() -> tuple[str, dict[str, tuple[int, str, str, float]]]:
     runs = {name: [sys.executable, script, name] for name in (
         "test_sleeps_in_python", "test_deadlocks_on_two_locks",
         "test_spins_a_qt_event_loop_nobody_quits", "test_holds_the_gil_in_a_c_call",
-        "test_finishes_in_time")}
+        "test_waits_on_a_child_that_never_answers", "test_finishes_in_time")}
     procs = {name: (subprocess.Popen(argv, env=_child_env(_CEILING), stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True), time.monotonic())
              for name, argv in runs.items()}
@@ -407,15 +441,25 @@ def test_a_hang_prints_the_running_test_and_every_thread_before_the_timeout():
     src = _SHAPES_SRC.format(hang=_HANG_S)
     problems = []
     threads = {"test_sleeps_in_python": 2, "test_deadlocks_on_two_locks": 3,
-               "test_spins_a_qt_event_loop_nobody_quits": 2}
+               "test_spins_a_qt_event_loop_nobody_quits": 2,
+               "test_waits_on_a_child_that_never_answers": 2}
     for name, n_threads in threads.items():
         rc, out, err, secs = runs[name]
         line = _hang_line(src, name)
-        want = [f"{_hang_dump.BANNER}: still running",
+        want = [f"{_hang_dump.BANNER}: timeout: see hang dump", f"{_hang_dump.BANNER}: still running",
                 f"{_hang_dump.BANNER}: running test: {name} ({script}:{line})",
                 f'File "{script}", line {line} in {name}', f"{_hang_dump.BANNER}: end"]
         if name == "test_deadlocks_on_two_locks":
             want.append(f'line {_hang_line(src, "holder", "# HELPER")} in holder')
+        # A wait on a child names the child, its age and its command line; a test without one
+        # says so, so an empty list is never a listing that failed.
+        want.append(f"{_hang_dump.BANNER}: live child processes: 1"
+                    if name == "test_waits_on_a_child_that_never_answers"
+                    else f"{_hang_dump.BANNER}: live child processes: none")
+        if name == "test_waits_on_a_child_that_never_answers" and not re.search(
+                rf"{re.escape(_hang_dump.BANNER)}:   pid \d+, running \d+\.\d s: /bin/sleep {_HANG_S}\n",
+                err):
+            want.append("a line naming the /bin/sleep child with its age")
         mine = [f"{name}: stderr lacks {w!r}" for w in want if w not in err]
         stacks = err.count("Thread 0x") + err.count("Current thread 0x")
         if stacks != n_threads:
@@ -478,7 +522,7 @@ def test_the_dump_beats_ctests_own_timeout():
 def test_this_registration_is_armed_against_its_own_ceiling():
     """IN THE REAL RUN: this very process, started by ctest, armed itself against the ceiling ctest
     will kill it at — so the feature is on wherever this passes under ctest (CI's `pixi run test`:
-    `caffeinate -si ctest … --timeout 480`, so 480 s, dump at 450 s). Run by hand, with no ctest
+    `caffeinate -si ctest … --timeout 60`, so 60 s, dump at 54 s). Run by hand, with no ctest
     above it, nothing was armed."""
     found = _hang_dump.ctest_ancestor()
     ceiling = _hang_dump.ctest_timeout(found[1]) if found else None
@@ -718,6 +762,7 @@ def test_every_python_registration_arms_the_hang_dump():
 if __name__ == "__main__":
     test_the_suite_tasks_default_to_parallel()
     test_no_ctest_task_passes_its_own_parallel_flag()
+    test_the_default_ceiling_is_the_one_the_timeout_table_assumes()
     test_every_task_regex_names_real_registrations()
     test_the_ci_decode_world_runs_every_real_player_test()
     test_a_hang_prints_the_running_test_and_every_thread_before_the_timeout()

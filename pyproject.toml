@@ -62,14 +62,16 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # is in a PowerNap DarkWake window (those windows are capped at 45-180 s and close underneath a
 # running test — a plain NoIdleSleep assertion does not keep one open). `-s` needs AC power and is
 # a no-op on battery, which is why both flags are here rather than either alone. The assertion
-# lives exactly as long as the ctest child. `golden` is deliberately NOT wrapped: it carries no
-# --timeout, so a sleep makes it slow rather than red.
+# lives exactly as long as the ctest child. `golden` is wrapped too since 2026-11-28: its
+# registration carries a TIMEOUT of its own (240 s), so a sleep would make it red, not slow.
 #
-# --timeout 480: a per-test ceiling well under CI's 35-min job cap, with headroom over the one
-# legitimately-slow test (test_export_video, ~110 s ffmpeg encode). A hang dies at 8 min instead
-# of eating the whole job, and a ctest timeout FLUSHES the test's buffered output (with
-# --output-on-failure), surfacing the in-test faulthandler watchdog dump instead of an opaque
-# job cancel that shows nothing (what made the C1 off-thread-load CI hang diagnosable).
+# --timeout 60: the DEFAULT per-test ceiling; the registrations that need more carry a TIMEOUT of
+# 120, 240 or 480 s (tests/CMakeLists.txt, the exceptions table: four times their slowest green CI
+# run, never above the 480 s every test had until 2026-11-28). A hang among the ~120 short ones
+# dies at 1 min instead of 8 — the two CI hangs of 2026-11-27/28 each held a lane for 480 s at the
+# end of a run, for tests that pass in under 30 s — and a ctest timeout FLUSHES the test's buffered
+# output (with --output-on-failure), surfacing the hang dump (tests/_hang_dump.py) instead of an
+# opaque job cancel that shows nothing (what made the C1 off-thread-load CI hang diagnosable).
 # The `footage.*` registrations carry their own TIMEOUT (3600 s, tests/CMakeLists.txt), which
 # --timeout does not override. On the dev Mac they run here on the Desktop working set (G2); in CI
 # there is no footage and each is reported Skipped by name.
@@ -100,7 +102,7 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # test builds a fixed path in the shared $TMPDIR (tests/test_temp_isolation.py), and the footage
 # checks share RESOURCE_LOCK footage (tests/CMakeLists.txt), so those ffmpeg-heavy checks still run
 # one at a time, beside the light suites.
-test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 480", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "4" } }
+test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "4" } }
 # Fast inner loop for agents: the full suite minus the two slow tests. Run this while iterating,
 # `test` before a PR.
 #
@@ -118,8 +120,8 @@ test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failur
 #   test_central_view_realqt 22.8 s     test_welcome_first_touch  12.7 s
 #   ...then a long tail; whole suite 528 s over 114 tests
 #
-# test_export_video went 10.3 -> 112.0 s because its real-media cases came back; the `--timeout 480`
-# note above already says ~110 s and is the row that stayed true. Read every number here as a
+# test_export_video went 10.3 -> 112.0 s because its real-media cases came back; the old 480 s
+# timeout note said ~110 s and was the row that stayed true. Read every number here as a
 # measurement with a DATE on it, not as a standing fact.
 #
 # Be honest about what this buys: excluding both leaves 112 tests in ~307 s (serial run, 307.0 s,
@@ -150,13 +152,12 @@ test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failur
 # runs them all with everything else — the pre-PR gate is where real footage belongs — and
 # `test-footage` below runs only them.
 #
-# --timeout 480, the same ceiling as `test`, not the 120 it had while serial. Measured 2026-09-23:
-# test_stats, 48 s on a quiet machine, took 136-144 s run ALONE while other lanes rendered footage
-# (load ~20) — past 120 s with no parallelism at all — 92-106 s in two -j4 lanes, and 265 s at -j4
-# under that same load. 480 s is ~1.8x the worst legitimate run. A hang costs no more than it did:
-# it holds one of four slots while the rest of the loop finishes, so a run that meets one ends at
-# ~8 min, where a serial run paid 2 min for the hang plus ~7 min for everything else.
-test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 480 -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "4" } }
+# --timeout 60, the same default as `test`; the slow registrations carry their own TIMEOUT (see
+# `test`). Measured 2026-09-23: test_stats, 48 s on a quiet machine, took 136-144 s run ALONE while
+# other lanes rendered footage (load ~20), 92-106 s in two -j4 lanes, and 265 s at -j4 under that
+# same load; it keeps 480 s, ~1.8x that worst run. A short test that times out at 60 s on a machine
+# that loaded is re-run alone before it is believed (tests/README.md).
+test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "4" } }
 # Just the real-footage checks (`LABELS footage`, tests/CMakeLists.txt), on their working-set
 # defaults or the recordings your variables name (tests/_footage.py). No --timeout: each carries
 # its own TIMEOUT. On a machine without the footage every one is reported Skipped, by name.
@@ -185,7 +186,7 @@ test-soak = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-f
 # synthetic GoPro's ground truth (on 09-30 it killed 4 of the 34, none alone). It starts first by
 # its COST and runs beside test_stats (16.3 s alone at load ~20, 2026-09-29), so it adds little to
 # the wall.
-test-core = { cmd = "ctest --test-dir build/Release --output-on-failure --timeout 480 -R '^(test_golden_synthetic|test_lap_closure|test_library|test_export_data|test_session_pure|test_stats|test_focus_list|test_jsonstore|test_measured_figures|test_sector_integrity|test_truth_matrix)$'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "4" } }
+test-core = { cmd = "ctest --test-dir build/Release --output-on-failure --timeout 60 -R '^(test_golden_synthetic|test_lap_closure|test_library|test_export_data|test_session_pure|test_stats|test_focus_list|test_jsonstore|test_measured_figures|test_sector_integrity|test_truth_matrix)$'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "4" } }
 # `test-ciworld`, before pushing a player or compare change (DELIVERY-6): CI's software-decode world
 # (no VideoToolbox, so Qt's FFmpeg backend decodes on the CPU) over the registrations that build a
 # REAL QMediaPlayer: every test file that pops PACER_NO_MEDIA outside its footage checks
@@ -198,10 +199,10 @@ test-core = { cmd = "ctest --test-dir build/Release --output-on-failure --timeou
 # at load 19-20, test_player_seek_present the long pole. It does NOT emulate CI's missing audio
 # device (no local switch exists; tests/test_player_audio.py holds the stand-ins to every signal
 # studio connects instead), nor its encoder: for exports the PACER_FFMPEG wrapper stands.
-test-ciworld = { cmd = "ctest --test-dir build/Release --output-on-failure --timeout 480 -R '^(test_frame_step|test_player_audio|test_player_seek_present|test_slider_release_lands)$'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", QT_FFMPEG_DECODING_HW_DEVICE_TYPES = "none", CTEST_PARALLEL_LEVEL = "4" } }
+test-ciworld = { cmd = "ctest --test-dir build/Release --output-on-failure --timeout 60 -R '^(test_frame_step|test_player_audio|test_player_seek_present|test_slider_release_lands)$'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", QT_FFMPEG_DECODING_HW_DEVICE_TYPES = "none", CTEST_PARALLEL_LEVEL = "4" } }
 # One-command core-math equivalence gate: the SYNTHETIC golden fingerprint (the CI half of the
 # golden gate). Run after any Session/timing/geometry/delta change; expects EQUIVALENT.
-golden = { cmd = "ctest --test-dir build/Release -R test_golden_synthetic --output-on-failure", depends-on = ["build"] }
+golden = { cmd = "caffeinate -si ctest --test-dir build/Release -R test_golden_synthetic --output-on-failure", depends-on = ["build"] }
 # The truth test a visitor can run, no footage needed (README "Verify it yourself"): the REAL loader
 # on a synthetic two-chapter GoPro with known truth, then the golden gate. The two files run
 # directly, not under ctest, so their measurements print (ctest hides a pass); a test file run by

@@ -6,8 +6,9 @@ pipe, and nothing printed a stack. `test_export_pass` timed out once in CI, neve
 nothing said which test function or which line it was in.
 
 WHAT IT DOES. Shortly before the timeout, it writes to stderr (fd 2, so into the CTest log ahead of
-`***Timeout`) a banner naming the running test function and its line, then the stack of EVERY
-thread, then flushes the stdout the test had buffered. It does not exit or signal: the timeout
+`***Timeout`) a banner — `timeout: see hang dump` — naming the running test function and its line,
+every live child process with its age and command line (an ffprobe that never answered names
+itself), then the stack of EVERY thread, then flushes the stdout the test had buffered. It does not exit or signal: the timeout
 proceeds exactly as before, with the same exit status. A test that finishes in time prints nothing.
 
 HOW IT IS ARMED. tests/CMakeLists.txt gives every Python registration `PACER_HANG_DUMP` and puts
@@ -154,6 +155,57 @@ def ctest_ancestor() -> tuple[int, str] | None:
     return None
 
 
+def _darwin_children(libc, pid: int) -> list[int]:
+    import ctypes
+    buf = (ctypes.c_int * 256)()
+    n = libc.proc_listchildpids(pid, buf, ctypes.sizeof(buf))  # a count of pids, or -1
+    return [buf[i] for i in range(max(0, n)) if buf[i] > 0]
+
+
+def _darwin_started(libc, pid: int) -> float | None:
+    import ctypes
+    proc_pidtbsdinfo, bsdinfo_size = 3, 136  # struct proc_bsdinfo, as in `_darwin_ppid`
+    buf = ctypes.create_string_buffer(bsdinfo_size)
+    if libc.proc_pidinfo(pid, proc_pidtbsdinfo, ctypes.c_uint64(0), buf, bsdinfo_size) \
+            != bsdinfo_size:
+        return None
+    sec = int.from_bytes(buf.raw[120:128], sys.byteorder)   # pbi_start_tvsec
+    usec = int.from_bytes(buf.raw[128:136], sys.byteorder)  # pbi_start_tvusec
+    return sec + usec / 1e6
+
+
+def live_children(max_depth: int = 3) -> list[tuple[int, float | None, str]]:
+    """(pid, seconds running, command line) of every live descendant of this process, children
+    first: a test stuck on an ffmpeg or ffprobe that never answers names it here. macOS only (the
+    CI runner and the dev Mac), through libproc, as `ctest_ancestor` reads its ancestors; anywhere
+    else, or on any failure, an empty list."""
+    if sys.platform != "darwin":
+        return []
+    try:
+        import ctypes
+        import ctypes.util
+        libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+        found, level = [], [os.getpid()]
+        for _ in range(max_depth):
+            level = [c for p in level for c in _darwin_children(libc, p)]
+            for pid in level:
+                started = _darwin_started(libc, pid)
+                argv = _darwin_argv(libc, pid)
+                found.append((pid, None if started is None else time.time() - started,
+                              " ".join(argv) if argv else "?"))
+        return found
+    except Exception:  # noqa: BLE001  - a listing is a courtesy; the dump goes out without it
+        return []
+
+
+def _children_text() -> str:
+    kids = live_children()
+    lines = [f"{BANNER}: live child processes: {len(kids) or 'none'}\n"]
+    lines += [f"{BANNER}:   pid {pid}, running "
+              f"{'?' if age is None else f'{age:.1f}'} s: {cmd[:300]}\n" for pid, age, cmd in kids]
+    return "".join(lines)
+
+
 def running_test(frames: dict | None = None) -> str:
     """The innermost `test_…` function on the main thread's stack (else any thread's), with the
     line it is at — the test that is running, whatever helper or C call it is inside."""
@@ -175,9 +227,11 @@ def _report(timeout: float, first: float, last: float, source: str, fd: int, t0:
         return  # the GIL was held past the backup's deadline: faulthandler already dumped
     try:
         os.write(fd, (
-            f"\n{BANNER}: still running {first:.1f} s after start-up, {timeout - first:.1f} s before "
+            f"\n{BANNER}: timeout: see hang dump (this one)\n"
+            f"{BANNER}: still running {first:.1f} s after start-up, {timeout - first:.1f} s before "
             f"its {timeout:g} s timeout ({source})\n"
             f"{BANNER}: running test: {running_test()}\n"
+            f"{_children_text()}"
             f"{BANNER}: every thread's stack follows, most recent call first; the timeout then "
             "proceeds as before\n").encode())
         faulthandler.dump_traceback(file=fd, all_threads=True)

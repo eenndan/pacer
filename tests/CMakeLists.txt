@@ -89,6 +89,42 @@ set(_cost
     test_load_lifecycle 29  test_export_pill_budget 27  test_first_run_path 19
     test_quality_chip_trust 18  test_debrief_landing 16  test_stats 16  test_design_system 15
     test_plan_in_reach 14  test_truth_matrix 8)
+#
+# TIMEOUT. The suite tasks give every registration `--timeout 60` (pyproject.toml); these get more.
+# The rule (2026-11-29): four times the registration's slowest time in green CI runs, floor 60 s,
+# rounded up to the next of 120 / 240 / 480, and never above 480 (the ceiling every test had
+# before, which the job's 35-minute limit is sized around: .github/workflows/ci.yml). Measured over
+# the 39 green CI runs of 2026-11-21 to 11-28 and the 9 of 11-28/29 (macos-15, 3 cores, -j4), the
+# larger of the two: eight registrations moved up a tier between the windows (a week of PRs slows
+# a test), so the slowest run sets the tier. ~120 registrations never passed 15 s and keep the
+# default; a hang among them now costs 60 s, not 480. A NEW TEST that takes over
+# 15 s in CI joins the list its own p99 x 4 names, in the PR that adds it — a timeout at 60 s
+# with the test still making progress (its hang dump shows it moving) is that, not a hang.
+# videotoolbox.test_the_relay_… runs only on real hardware, so CI never timed it: it keeps 480.
+set(_timeout_120
+    test_app_chrome test_app_support_jail test_chart_axis_legibility test_contrast
+    test_copy_cluster test_corner_compare_reads_the_corner test_design_system test_export_compare
+    test_export_menu_entry test_export_pickers test_first_launch_says_so test_focus_forward_in_time
+    test_focus_list_follows test_grid_and_timing_guards test_ideal_sample_table
+    test_lap_table_affordances test_layering test_library test_library_truth
+    test_load_affordances test_load_failure test_plan_in_reach test_player_seek_present
+    test_report_front test_sync_truth test_truth_matrix)
+set(_timeout_240
+    test_charts_header_budget test_compare_pass_clips test_corners test_cross_reference
+    test_debrief_compares_the_corner test_degraded_first_open test_dialog_census
+    test_export_pill_budget test_focus_cues test_footage_checks test_golden_synthetic
+    test_inline_styles test_lap_table_columns test_load_lifecycle test_pb_compare
+    test_quality_chip_trust test_synth_gopro test_two_cameras_one_heat test_welcome_first_touch
+    test_whole_recording_doors)
+set(_timeout_480
+    test_central_view_realqt test_coaching test_coaching_panel_layout test_debrief_landing
+    test_debrief_lands_right test_every_session_says_where_it_stands test_export_broadcast
+    test_export_corner_cards test_export_e2e test_export_gates test_export_ghost
+    test_export_level_gap test_export_pass test_export_pass_compare test_export_pipeline
+    test_export_video test_first_run_path test_focus_list test_fullscreen_readout
+    test_lap_column_width test_measured_figures test_pass_loop test_pb_toast test_quickest_passes test_quickest_sectors test_race_controller test_stats
+    test_video_view_compare
+    videotoolbox.test_the_relay_turns_itself_on_over_the_hardware_decode_and_paints_the_serial_frames)
 # ==========================================================================================
 
 # A name in the table that is not a tests/test_*.py would silently configure nothing: fail instead.
@@ -207,6 +243,19 @@ add_videotoolbox_test(test_export_video test_the_last_frame_and_the_audio_reach_
 add_videotoolbox_test(test_export_video test_the_videotoolbox_prores_alpha_round_trip_is_straight)
 add_videotoolbox_test(test_export_video test_real_prores_overlay_on_videotoolbox_matches_the_prores_ks_fallback)
 add_videotoolbox_test(test_export_pipeline test_the_relay_turns_itself_on_over_the_hardware_decode_and_paints_the_serial_frames)
+
+# The TIMEOUT tiers of the exceptions table, applied once every registration exists (they name
+# videotoolbox ones too). A name that is not a registration would silently time out at 60 s.
+get_property(_pacer_registered_tests DIRECTORY PROPERTY TESTS)
+foreach(_secs 120 240 480)
+    foreach(_name IN LISTS _timeout_${_secs})
+        if(NOT "${_name}" IN_LIST _pacer_registered_tests)
+            message(FATAL_ERROR "tests/CMakeLists.txt gives ${_name} a ${_secs} s TIMEOUT, but no "
+                                "registration has that name — remove or rename the entry")
+        endif()
+        set_tests_properties(${_name} PROPERTIES TIMEOUT ${_secs})
+    endforeach()
+endforeach()
 
 # HANG DUMPS. Every Python registration prints the running test and every thread's stack to its log
 # shortly before its timeout kills it, instead of only "***Timeout" (tests/_hang_dump.py). It gets
