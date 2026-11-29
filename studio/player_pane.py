@@ -350,6 +350,10 @@ class PlayerPane(QWidget):
         self._fs_sent_at = 0.0
         self._fs_sending = False     # inside the frame step's own seek: not a clearing one
         self._fs_watched = False
+        # Where the frame steps have sent this pane (telemetry), while nothing else has moved it:
+        # the next step counts from HERE, not from a position report or a frame still on its
+        # way. Dropped by any other seek, a chapter switch and ▶.
+        self._fs_heading: float | None = None
 
         # PACER_NO_MEDIA=1 builds the pane with the inert media triplet (see the _Null* stand-ins).
         no_media = os.environ.get("PACER_NO_MEDIA") == "1"
@@ -483,6 +487,7 @@ class PlayerPane(QWidget):
         if self._chapters is None:
             return
         self.cancel_frame_step()        # another file: no frame step crosses a chapter switch
+        self._fs_heading = None
         index = min(max(index, 0), len(self._chapters) - 1)
         self._current_chapter = index
         self._switching = switching   # arm the gate before setSource (replacement only)
@@ -510,6 +515,7 @@ class PlayerPane(QWidget):
 
     def _resume(self):
         self.cancel_frame_step()        # ▶: frames still to go are never sent during play
+        self._fs_heading = None
         # explicit play overrides a pause made mid-seam: honour PLAY on the genuine load (else
         # play-after-pause-during-reopen never resumes).
         self._user_paused_during_reopen = False
@@ -585,7 +591,11 @@ class PlayerPane(QWidget):
         if self._fs_inflight and _now() - self._fs_sent_at <= _DRAG_SEEK_RELEASE_MS / 1e3:
             return False
         self.cancel_frame_step()
-        t = self.frame_step_target(frames)
+        # From where the last step SENT the pane, while nothing else has moved it since: a
+        # step's position report and its frame can both still be on their way when the next
+        # press is accepted (a software decoder under load), and counted from either, two
+        # steps landed on one frame (CI: shown 5697 for 5698).
+        t = self.frame_step_target(frames, self._fs_heading)
         if t is None or not lo <= t <= hi:
             return False
         self._fs_sending = True
@@ -593,6 +603,7 @@ class PlayerPane(QWidget):
             self.seek(t)             # a deliberate seek: drops a held drag target, ends a pass
         finally:
             self._fs_sending = False
+        self._fs_heading = float(t)
         if self._sink is not None and not self._switching and self._pending is None:
             self._fs_inflight = True
             self._fs_sent_at = _now()
@@ -705,6 +716,7 @@ class PlayerPane(QWidget):
         """`seek`'s body without its "the driver went somewhere else": the loop's own rewind."""
         if not self._fs_sending:
             self.cancel_frame_step()    # any other seek of the pane wins over a frame step's rest
+            self._fs_heading = None
         if self._chapters is None:
             self.player.setPosition(int(seconds * 1000))
             return

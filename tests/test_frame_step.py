@@ -101,7 +101,7 @@ def _landed(*panes) -> bool:
 
 def _press(win, key, video, settle_s: float = 5.0):
     QTest.keyClick(win, key, ALT_SHIFT)
-    assert _pump_until(lambda: _landed(video.pane, video.secondary), settle_s), "a step never landed"
+    _wait_for(lambda: _landed(video.pane, video.secondary), "a step never landed")
     _pump_until(lambda: False, 0.05)          # the frame's own report after the sink's frame
 
 
@@ -143,9 +143,9 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
     win.resize(1280, 800)
     win.show()
     try:
-        assert _pump_until(lambda: getattr(win, "view", None) is not None, 90), "no load"
+        _wait_for(lambda: getattr(win, "view", None) is not None, "no load")
         video, s = win.view.video, win.session
-        assert _pump_until(lambda: _frame_s(video.pane) is not None, 15), "nothing on screen"
+        _wait_for(lambda: _frame_s(video.pane) is not None, "nothing on screen")
         _pump_until(lambda: False, 0.3)
         period = video.pane.frame_period_s()
         assert period is not None and abs(1 / period - 30000 / 1001) < 0.01, period
@@ -202,8 +202,8 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         # ---- a compare: both panes on the same place on track after every step
         win.toggle_compare()
         cmp_ = win.view.compare
-        assert _pump_until(lambda: video.secondary is not None
-                           and _frame_s(video.secondary) is not None, 15), "pane B shows nothing"
+        _wait_for(lambda: video.secondary is not None
+                           and _frame_s(video.secondary) is not None, "pane B shows nothing")
         _pump_until(lambda: False, 0.5)
         a, b = cmp_.lap_a, cmp_.lap_b
         gaps = []
@@ -229,7 +229,7 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         try:
             video._on_slider_moved(video.slider.maximum())
             end_ms = video.slider.maximum()
-            assert _pump_until(lambda: abs(video.current_pane_time(0) * 1000 - end_ms) < 2, 5)
+            _wait_for(lambda: abs(video.current_pane_time(0) * 1000 - end_ms) < 2, "the pane to settle")
             video.pane._sink = _StaleSink(stale, real_sink)   # (a): that frame still shown
             sent.clear()                            # the slider's own seeks are not steps
             assert not video.step_frame(1), (
@@ -240,9 +240,9 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
             video.pane._sink = real_sink
             m_end = float(s.media_clock.to_media(end_ms / 1000.0))
             period = video.pane.frame_period_s()
-            assert _pump_until(lambda: _frame_s(video.pane) is not None and abs(
-                video.pane._offset() + _frame_s(video.pane) - m_end) <= period + 1e-3, 10), (
-                "lap A's end never reached the screen")
+            _wait_for(lambda: _frame_s(video.pane) is not None and abs(
+                video.pane._offset() + _frame_s(video.pane) - m_end) <= period + 1e-3, (
+                "lap A's end never reached the screen"))
             end_frame = _index(video.pane)          # (b): the end's own frame on screen
             assert not video.step_frame(1)
             QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
@@ -254,7 +254,7 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
             video.pane._sink = real_sink
             for pane in (video.pane, video.secondary):
                 del pane.player.setPosition
-        assert _pump_until(lambda: _landed(video.pane, video.secondary), 5)
+        _wait_for(lambda: _landed(video.pane, video.secondary), "the pane to settle")
         # ---- (d) leaving the compare clears the step's flag: the step was the PAIR's
         sink = video.pane.video.videoSink()
         before_t = video.current_pane_time(0)
@@ -294,8 +294,8 @@ def _park(video):
     period = pane.frame_period_s()
     video.seek(video.current_pane_time(0))
     m = lambda: float(pane._clock().to_media(pane.current_global_time()))  # noqa: E731
-    assert _pump_until(lambda: _frame_s(pane) is not None and 0 <= m() - pane._offset()
-                       - _frame_s(pane) < period + 1e-3, 5), "the parked frame never showed"
+    _wait_for(lambda: _frame_s(pane) is not None and 0 <= m() - pane._offset()
+                       - _frame_s(pane) < period + 1e-3, "the parked frame never showed")
     _pump_until(lambda: False, 0.1)
 
 
@@ -314,16 +314,33 @@ class _Sends:
         self.pane.player.setPosition = self.real
 
 
+def _wait_for(state, what: str, guard_s: float = 120.0) -> None:
+    """Pump until `state()` holds. The bound is only a hang guard, far above any decode, never the
+    thing a test asserts on: the assertions are on counts and on the frames sent."""
+    if not _pump_until(state, guard_s):
+        raise AssertionError(f"never reached: {what}")
+
+
+def _sent_frames(pane, sends) -> list[int]:
+    """The frame index each position sent to pane A's decoder aims at (the chapter's own grid)."""
+    period = pane.frame_period_s()
+    return [int(ms / 1000.0 / period) for ms, _playing in sends.got]
+
+
 def _presses_while_a_step_decodes_are_ignored(win, video):
-    """(a) Pane A's frame signal is blocked, so its step stays in flight on any decoder: ten presses
-    (a press, then nine auto-repeats) send exactly ONE seek. Once a frame presents, the next press
-    sends one more. Two frames in all — never a backlog, nothing sent late."""
+    """(a) The slowest decoder, forced: pane A's frame signal AND its position reports are held back,
+    so its step stays in flight and the pane has not even said where it went. Ten presses (a press,
+    then nine auto-repeats) send exactly ONE seek. A frame then presents — the stale one still on
+    the sink, as a loaded software decoder can deliver — and the next press sends exactly one more,
+    aimed one frame past the FIRST step's target: counted from where the step sent the pane, not
+    from a report or a picture that had not caught up (CI landed both steps on one frame)."""
     _park(video)
     pane = video.pane
     sink = pane.video.videoSink()
     start = _index(pane)
     with _Sends(pane) as sends:
         sink.blockSignals(True)
+        pane.player.blockSignals(True)
         try:
             for i in range(10):
                 QApplication.sendEvent(win, QKeyEvent(QEvent.KeyPress, Qt.Key_Right, ALT_SHIFT,
@@ -331,17 +348,23 @@ def _presses_while_a_step_decodes_are_ignored(win, video):
                 _APP.processEvents()
             assert len(sends.got) == 1, f"{len(sends.got)} seeks for 10 presses over one in flight"
             assert pane.frame_step_in_flight()
+            sink.blockSignals(False)
+            sink.videoFrameChanged.emit(sink.videoFrame())     # a frame presents (a stale one)
+            assert not pane.frame_step_in_flight(), "a presented frame did not clear the step"
+            _APP.processEvents()
+            assert len(sends.got) == 1, f"a press made while a step decoded went late: {sends.got}"
+            QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
+            assert len(sends.got) == 2, sends.got
+            assert _sent_frames(pane, sends) == [start + 1, start + 2], (
+                f"from frame {start} the two steps aimed at {_sent_frames(pane, sends)}")
         finally:
             sink.blockSignals(False)
-        sink.videoFrameChanged.emit(sink.videoFrame())     # a frame presents
-        assert not pane.frame_step_in_flight(), "a presented frame did not clear the step"
-        _pump_until(lambda: False, 0.1)
-        assert len(sends.got) == 1, f"a press made while a step decoded was sent late: {sends.got}"
-        QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
-        assert len(sends.got) == 2, sends.got
-    assert _pump_until(lambda: _landed(pane) and _index(pane) == start + 2, 5), (
-        start, _index(pane))
-    print("  (a) blocked frame signal: 10 presses -> 1 seek; after a frame, the next press -> 1 more")
+            pane.player.blockSignals(False)
+    sink.videoFrameChanged.emit(sink.videoFrame())
+    _wait_for(lambda: _landed(pane) and _frame_s(pane) is not None and _index(pane) == start + 2,
+              f"frame {start + 2} on screen")
+    print("  (a) frame signal and reports held back: 10 presses -> 1 seek; after a frame, the next "
+          "press -> 1 more, aimed at the next frame")
 
 
 def _a_step_that_never_presents_stops_blocking(win, video):
@@ -366,7 +389,7 @@ def _a_step_that_never_presents_stops_blocking(win, video):
             player_pane._now = real_now
             sink.blockSignals(False)
     sink.videoFrameChanged.emit(sink.videoFrame())
-    assert _pump_until(lambda: _landed(pane), 5)
+    _wait_for(lambda: _landed(pane), "the pane to settle")
     print("  (c) a step that never presents blocks for the release period, then a press goes")
 
 
@@ -429,7 +452,7 @@ def test_a_lap_pick_into_another_chapter_clears_the_step():
         t = float(s.media_clock.to_telemetry(ch0.offset + 0.4 * ch0.duration))
         t2 = float(s.media_clock.to_telemetry(ch1.offset + 0.3 * ch1.duration))
         pane.seek(t)
-        assert _pump_until(lambda: _frame_s(pane) is not None and pane.frame_period_s(), 15)
+        _wait_for(lambda: _frame_s(pane) is not None and pane.frame_period_s(), "the pane to settle")
         _pump_until(lambda: False, 0.3)
         sink = pane.video.videoSink()
         sink.blockSignals(True)
@@ -442,16 +465,16 @@ def test_a_lap_pick_into_another_chapter_clears_the_step():
         finally:
             sink.blockSignals(False)
         sink.videoFrameChanged.emit(sink.videoFrame())
-        assert _pump_until(lambda: pane.current_chapter() == 1 and pane._pending is None
-                           and abs(pane.current_global_time() - t2) < 0.05, 10), (
-            pane.current_chapter(), pane.current_global_time(), t2)
+        _wait_for(lambda: pane.current_chapter() == 1 and pane._pending is None
+                           and abs(pane.current_global_time() - t2) < 0.05, (
+            pane.current_chapter(), pane.current_global_time(), t2))
         _pump_until(lambda: False, 0.5)
         assert pane.current_chapter() == 1 and abs(pane.current_global_time() - t2) < 0.05, (
             "the source switched back after the lap pick", pane.current_chapter(),
             pane.current_global_time(), t2)
         # P1 on main's plain seeks: seek, seek, pick in chapter 2 — the pick lands.
         pane.seek(t)
-        assert _pump_until(lambda: pane.current_chapter() == 0 and pane._pending is None, 10)
+        _wait_for(lambda: pane.current_chapter() == 0 and pane._pending is None, "the pane to settle")
         _pump_until(lambda: False, 0.3)
         pane.seek(t + 4.0)
         pane.seek(t + 5.0)
@@ -503,13 +526,13 @@ def test_the_step_is_the_clips_own_frame_at_59_94():
     try:
         pane = view.pane
         view.seek(20.0)
-        assert _pump_until(lambda: _frame_s(pane) is not None and pane.frame_period_s(), 15)
+        _wait_for(lambda: _frame_s(pane) is not None and pane.frame_period_s(), "the pane to settle")
         _pump_until(lambda: False, 0.3)
         period = pane.frame_period_s()
         assert abs(1 / period - 60000 / 1001) < 0.01, 1 / period
         before = _frame_s(pane)
         assert view.step_frame(1)
-        assert _pump_until(lambda: _landed(pane) and _frame_s(pane) != before, 5)
+        _wait_for(lambda: _landed(pane) and _frame_s(pane) != before, "the pane to settle")
         moved = _frame_s(pane) - before
         assert abs(moved - period) < 0.002, f"one step moved {moved * 1000:.1f} ms of picture"
     finally:
