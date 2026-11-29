@@ -1549,22 +1549,19 @@ def test_the_demo_strips_show_the_lone_quickest_the_habit_and_the_ties():
 
 
 def _strip_table(win, w, h, maximised=False):
-    """The Quickest passes table as a session OPENED at w×h shows it. A resize alone keeps the lap
-    column's width (central_view._settle_main_stretch), so the docked column a size opens at is put
-    back after it: the view's opening split, spread in the new width as a fresh view spreads it."""
-    from studio.central_view import MAIN_OPENING_SIZES
     view = win.view
-    if view._maximized_panel is not None:
-        view._toggle_panel_maximized(view._maximized_panel)
     win.resize(w, h)
     _settle(0.3)
-    view._apply_grid_sizes([list(MAIN_OPENING_SIZES), view._left_splitter.sizes(),
-                            view._right_splitter.sizes()])
-    _settle(0.1)
     view.select_lap_tab(1)
     if maximised != (view._maximized_panel is view._table_panel):
         view._toggle_panel_maximized(view._table_panel)
     _settle(0.3)
+    # Docked, the strip is measured in the column a session OPENED at this size gets: a resize ends
+    # there (central_view._MainSplitter). 0.32.0 measured "1280x800" in the 1440x900 window's
+    # column narrowed 40/60 to the floor, the same 508 by another road.
+    docked = {(1280, 800): 508, (1440, 900): 515}.get((w, h))
+    if not maximised and docked is not None:
+        assert view._main_splitter.sizes()[0] == docked, (w, h, view._main_splitter.sizes())
     return view.corners_page.quickest
 
 
