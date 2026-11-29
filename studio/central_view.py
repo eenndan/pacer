@@ -931,6 +931,11 @@ class CentralView(QWidget):
         # ...and again while Loop replays it, and "· looping" while Loop is on.
         self.video.clipStarted.connect(self._on_clip_started)
         self.video.loopChanged.connect(self._on_pass_loop_changed)
+        # In a compare at a pass the same Loop toggle loops the PAIR (`_on_loop_btn_toggled`), and
+        # ▶ is the pair's transport, as Space is (`toggle_pair_playback`).
+        self.video.loop_btn.toggled.connect(self._on_loop_btn_toggled)
+        self.video.play_btn.clicked.disconnect(self.video.toggle)
+        self.video.play_btn.clicked.connect(self._on_play_clicked)
         # B4: a Corners row rings its apex on the map, like the Stats CORNERS and Coaching
         # rows — the same maximize-aware handler, so the three surfaces behave identically.
         self.corner_table.corner_clicked.connect(self._on_corner_row_clicked)
@@ -1508,6 +1513,7 @@ class CentralView(QWidget):
         self.video.pane.passChanged.connect(self._on_pass_maybe_left)
         self.video.compareToggled.connect(self._on_corner_compare_left)
         self.compare.on_anchor_dropped = self._on_anchor_dropped
+        self.compare.on_pair_loop_changed = self._on_pair_loop_changed
         self.video.compareToggled.connect(self.compare.on_toggled)
         # Compare owns the two-pane stage, which the video-focus maximize can't sensibly frame, so a
         # compare-ON exits video focus first (wired AFTER on_toggled so compare has already entered
@@ -2481,7 +2487,6 @@ class CentralView(QWidget):
             entry = corners.corner_entry_media_time(lap, cid)
             if entry is not None:
                 self.video.seek_pane(side, entry)
-        self.compare.set_pair_origin(f"{self._corner_label(cid)} entry")   # "since C1 entry"
         window = self.session.corner_plot_window(cid, self.plots.axis_mode())
         if window is not None:
             self.plots.frame_span(*window)
@@ -2524,10 +2529,11 @@ class CentralView(QWidget):
         if None not in sides:
             # A sector's Δ is neutral inside the split's own step (`sector_level_s`, the one its
             # compare is offered past); a corner keeps the seam's timing step.
-            self.compare.set_pass_anchor(
-                self._corner_label(cid), caption, *sides, held_neutral=held_neutral, key=cid,
-                **({} if sector_level_s is None else {"noun": "sector",
-                                                      "level_s": sector_level_s}))
+            if self.compare.set_pass_anchor(
+                    self._corner_label(cid), caption, *sides, held_neutral=held_neutral, key=cid,
+                    **({} if sector_level_s is None else {"noun": "sector",
+                                                          "level_s": sector_level_s})):
+                self._show_pass_toggles(True)    # Loop and Slow, for the pair at this pass
         if sector_col(cid) is None:      # a sector has no apex to ring
             self._ring_corner(cid)
         return True
@@ -2540,9 +2546,9 @@ class CentralView(QWidget):
     # only where the two printed times are NOT level under the timing step (`stats.is_level`): six
     # of the demo's seven quickest passes tie with the next lap, and a level pair has no difference
     # to look for. Leaving: C, the compare button, Esc or a lap pick — and the charts go back to
-    # this lap alone (`_on_corner_compare_left`). Loop and Slow are off in it: compare is not a
-    # pass (#621's `set_compare` ends the pass), and two panes looping on different lengths would
-    # drift apart. A SECTOR's pass (a Quickest passes sector row, `stats.sector_key`) is the same
+    # this lap alone (`_on_corner_compare_left`). Loop loops the PAIR, both panes back to their
+    # own clip starts together each time both have parked (`_show_pass_toggles`), so two passes
+    # of different lengths cannot drift apart across loops. A SECTOR's pass (a Quickest passes sector row, `stats.sector_key`) is the same
     # compare, beside the SPLITS grid's typical split, offered past the split's own wider step
     # (`stats.SECTOR_LEVEL_S`): on the demo with 2, 3 or 4 sector lines, at S1 alone — every
     # other sector's quickest is level with its typical (that step's block in stats.py).
@@ -2617,7 +2623,6 @@ class CentralView(QWidget):
             page.quickest.highlight_pass(lap_id, cid)
         self.video.seek_pane(0, clip_a[0])
         self.video.seek_pane(1, clip_b[0])
-        self.compare.set_pair_origin("the lead-in")
         self.video.play()
         # Each pane pauses itself at its OWN clip end (1 s after its exit), once.
         self.video.pane.set_clip_end(clip_a[1])
@@ -2635,9 +2640,68 @@ class CentralView(QWidget):
         that named the pair is cleared at once rather than lingering its 6 s over a new view."""
         self._corner_compare = None
         self._release_status(_HELD_CORNER)
+        self._show_pass_toggles(False)
         if getattr(self, "_corner_readout_cid", None) is not None:
             self._corner_readout_cid = None
             self._refresh_diff_box()      # the lap-start Δ again, without waiting for a move
+
+    # ------------------------------------------------------------- Loop and Slow for the pair
+    # A compare at a pass (a Coaching row's Compare, this pass beside the typical one) shows the
+    # transport's own Loop and Slow toggles, as a played pass does: L or the toggle loops the PAIR
+    # (`CompareController.set_pair_loop`: both panes back to their own clip starts together once
+    # both have parked), Slow plays both at 0.25× (the shell's rate is both panes'). They go when
+    # the pass does — Esc, C, a lap pick, played or scrubbed out of the clip — and Slow gives the
+    # speed back. A whole-lap compare has no pass: the toggles stay hidden and L says why.
+    def _show_pass_toggles(self, on: bool) -> None:
+        video = self.video
+        if not on and video.slow_btn.isChecked():
+            video.slow_btn.setChecked(False)     # its own toggled: the rate it replaced, back
+        if not on:
+            self._reflect_loop(False)
+        for b in (video.loop_btn, video.slow_btn):
+            b.setVisible(on)
+
+    def _reflect_loop(self, on: bool) -> None:
+        btn = self.video.loop_btn
+        if btn.isChecked() != on:
+            btn.blockSignals(True)
+            btn.setChecked(on)
+            btn.blockSignals(False)
+            btn.refresh_glyph()
+
+    def _on_loop_btn_toggled(self, on: bool) -> None:
+        """The Loop toggle clicked while comparing at a pass: the pair's loop. (The view's own slot
+        ran first, found no single-pane pass and put the button back: this puts it right.)"""
+        if self._comparing() and self.compare.pass_clips() is not None:
+            self.compare.set_pair_loop(on)
+            self._reflect_loop(self.compare.pair_looping())
+
+    def _on_pair_loop_changed(self, on: bool) -> None:
+        self._reflect_loop(on)
+
+    def toggle_pair_playback(self) -> bool:
+        """Space / ▶ in a compare at a pass: the pair's one transport — pause both, resume both
+        (a pane parked at its clip end waits there), or with both parked replay the corner
+        (`CompareController.toggle_pair`). False elsewhere: Space is the video's own."""
+        return self._comparing() and self.compare.toggle_pair()
+
+    def _on_play_clicked(self) -> None:
+        if not self.toggle_pair_playback():
+            self.video.toggle()
+
+    def toggle_pair_loop(self) -> bool:
+        """L while comparing at a pass: the pair's loop on / off. False when there is no pass
+        (a whole-lap compare), and nothing changes."""
+        if not self._comparing() or self.compare.pass_clips() is None:
+            return False
+        return self.compare.set_pair_loop(not self.compare.pair_looping())
+
+    def stop_pair_loop(self) -> bool:
+        """Esc on a looping pair: the loop stops (the pair plays out and parks); a second Esc
+        leaves the compare. False when the pair is not looping."""
+        if not self._comparing() or not self.compare.pair_looping():
+            return False
+        return self.compare.set_pair_loop(False)
 
     def _refresh_diff_box(self) -> None:
         """Re-render the hero for the current moment (no tick needed)."""
