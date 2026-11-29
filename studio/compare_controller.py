@@ -39,6 +39,15 @@ def _printed(d: float) -> float:
 # lands up to ~50 ms past its end on the real player (cool/compare-this-pass), a seek to the clip
 # start can quantise just before it.
 ANCHOR_SLACK_S = 0.5
+# A playing pane this close to its clip end is treated as parked there, not armed: an end armed a
+# frame before it would pause at once, and ▶ on a parked pair means "play on" (`keep_pass_clips`).
+CLIP_ARM_MARGIN_S = 0.05
+# A paused pane B this close (telemetry seconds) to pane A's place on track already shows it: the
+# pause's seek is skipped. Half a frame at 29.97 fps — 0.3 m at the demo's 70 km/h apex.
+SETTLE_SAME_PLACE_S = 0.017
+# A parked pane whose time moves further than this (a step, a scrub, a seek) is no longer parked;
+# a park landing a frame or two late, or the pause's own seek of pane B, stays parked.
+PARK_MOVED_S = 0.1
 
 
 class PassAnchor:
@@ -172,6 +181,11 @@ class CompareController:
         # it hears "not this pass any more", whichever way it happened).
         self._anchor: PassAnchor | None = None
         self.on_anchor_dropped: Callable[[], None] | None = None
+        # L in a compare at a pass: the PAIR loops (`set_pair_loop`), both panes restarting at
+        # their own clip starts together. `on_pair_loop_changed` tells the view (the transport's
+        # Loop toggle), whichever way it went on or off.
+        self._pair_loop = False
+        self.on_pair_loop_changed: Callable[[bool], None] | None = None
         # Cross-recording compare: when _cross, pane B's g / lap window / lap id / video source all
         # resolve against _session_b (the reference Session), not self.session. Dormant otherwise
         # (_session_b is self.session, byte-identical to same-recording compare).
@@ -185,6 +199,33 @@ class CompareController:
         # Sticky "prefer cross-recording compare" so toggling compare off/on after a cross compare
         # re-enters cross (keeping pane B's reference footage) instead of falling back to same-recording.
         self._prefer_cross = False
+        # THE PAIR'S TWO STATES (`keep_pair_together`). Playing, both panes run on one clock since
+        # they last showed the same place, so the gap between the pictures IS the time gap. Paused,
+        # pane B is sought once to pane A's place on track, so the two still pictures compare line
+        # and attitude. `_was_playing`, `_pane_was_playing` and `_last_t_a` are last tick's reads;
+        # `_settle_due` is a pause whose one seek is still to come (it waits for pane A's position
+        # to stop moving); `_correction` the pane-A time that seek was taken at, while its one
+        # correction is still allowed; `_parked` each pane's time when it stopped at its own clip
+        # end (None: not parked); `_user_paused` a pause of the driver's (Space), which is never a
+        # park; `_shown_playing` the state the seam's tooltip last said (re-composed on a change).
+        self._was_playing = False
+        self._pane_was_playing = [False, False]
+        self._last_t_a: float | None = None
+        self._settle_due = False
+        self._correction: float | None = None
+        self._parked: list[float | None] = [None, None]
+        self._user_paused = False
+        self._shown_playing = False
+        self._last_seek_b: float | None = None   # pane B's target of the last fan-out seek
+        # The display unit each pane's speed prints in (CentralView seeds it and keeps it live).
+        self._speed_unit: str | None = None
+
+    def set_speed_unit(self, unit: str | None) -> None:
+        """Print each pane's speed in `unit` from the next tick on — which this forces, since a
+        still compare would otherwise early-out and leave the old unit on screen."""
+        self._speed_unit = unit
+        self.video.set_speed_unit(unit)
+        self._compare_last_t = None
 
     @property
     def session_b(self) -> Session:
@@ -240,7 +281,7 @@ class CompareController:
         return self._compare_b
 
     # ------------------------------------------------------------------ slider/arrow distance-lock
-    def fanout_seek_b(self, t_a: float, dragged: bool = False) -> None:
+    def fanout_seek_b(self, t_a: float, dragged: bool = False, settle: bool = False) -> bool:
         """The global scrub slider + arrow keys seek only pane A, which desyncs the pair in compare
         mode (D1). So distance-lock the same move to pane B: convert pane A's new playhead time
         `t_a` (TELEMETRY, like every time the panes emit and accept) to a track position (the Δ
@@ -249,19 +290,39 @@ class CompareController:
         No-op outside compare or if either lap is degenerate. Pane B resolves against session_b (the
         reference clock when cross). A slider HANDLE drag (`dragged`) seeks B through its drag path,
         as it does A: seeked once per move, B stayed frozen for the whole drag (QA 2026-09-26,
-        LIFE-2)."""
+        LIFE-2).
+
+        `settle` (the pause's one seek, `keep_pair_together`): at a pass, pane B's target is kept
+        inside its clip, so the pause never drops the anchor; and no seek when pane B already
+        shows that place (within `SETTLE_SAME_PLACE_S`). True when pane B was sought."""
         a, b = self._compare_a, self._compare_b
         if not self._compare or a is None or b is None:
-            return
+            return False
         # Shared distance axis: pane A telemetry time → plot-x → pane B telemetry time (distance
         # mode, so the two laps' different lengths map to the same lap fraction).
         best_d = self.session.best_lap_total_distance()
         x = self.session.plot_x_at_media_time(a, t_a, "distance", best_distance=best_d)
         if x is None:
-            return
+            return False
         t_b = self._session_b.media_time_at_plot_x(b, x, "distance", best_distance=best_d)
-        if t_b is not None:
-            (self.video.seek_pane_dragged if dragged else self.video.seek_pane)(1, t_b)
+        if t_b is None:
+            return False
+        if settle:
+            clips = self.pass_clips()
+            if clips is not None:
+                t_b = min(max(t_b, clips[1][0]), clips[1][1])
+            if abs(self.video.current_pane_time(1) - t_b) < SETTLE_SAME_PLACE_S:
+                return False
+            # A paused seek shows the frame starting at or before its target: aim half a frame
+            # past it, and the frame shown is the one NEAREST pane A's place, not up to a whole
+            # frame behind it (0.5 m at the demo's C1 measured before; 0.03 m between the two
+            # telemetry positions themselves).
+            period = getattr(self.video.secondary, "frame_period_s", lambda: None)()
+            if period is not None:
+                t_b = min(t_b + period / 2, clips[1][1]) if clips is not None else t_b + period / 2
+        (self.video.seek_pane_dragged if dragged else self.video.seek_pane)(1, t_b)
+        self._last_seek_b = t_b
+        return True
 
     # ------------------------------------------------------------------ per-tick upkeep
     def tick(self) -> None:
@@ -290,6 +351,13 @@ class CompareController:
         # Cross-recording: pane B's g comes from the REFERENCE session's own g(t) on its own clock.
         if self.video.is_gmeter_visible():
             self.video.set_pane_g(1, self._session_b.g_at_time(t_b))
+        # Each pane's speed at its own position, beside its Δ — the hero's own accessor and
+        # formatter, so pane A's reading is the hero's number. Cross: pane B reads the reference.
+        unit = self._speed_unit
+        self.video.set_pane_speed(0, theme.format_speed_run(self.session.speed_at_time(t_a), a,
+                                                            unit))
+        self.video.set_pane_speed(1, theme.format_speed_run(self._session_b.speed_at_time(t_b), b,
+                                                            unit))
         # Each pane's Δ vs the OTHER lap, at that pane's own track position.
         if self._is_same_lap_pair(a, b):
             # Degenerate pair: the pickers cross-exclude, so this is only reachable if the pair is
@@ -445,8 +513,12 @@ class CompareController:
         else:
             colour = (f"Coloured only beyond timing precision (±{step:.2f} s); inside it the "
                       "two laps are level and the number stays neutral.")
-        tip = (f"Lap {lap_label(a)} against {other} at the same place on track: − is ahead. "
-               + since + colour)
+        # The NUMBER is always measured at each pane's own place on track; the PICTURES are only
+        # at the same place while paused (`keep_pair_together`): the first line says which.
+        state = self.transport_sentence()
+        tip = (state[:1].upper() + state[1:] + ".\n"
+               f"The Δ is lap {lap_label(a)} against {other} at the same place on track: − is "
+               "ahead. " + since + colour)
         self.video.set_seam_pair(caption, tip)
 
     # ------------------------------------------------------------------ enter / exit
@@ -734,6 +806,212 @@ class CompareController:
         """The pass the compare is anchored at, its readout rule and its windows, or None."""
         return self._anchor
 
+    # ------------------------------------------------------------------ the pass's clip ends
+    def pass_clips(self) -> tuple[tuple[float, float], tuple[float, float]] | None:
+        """Each pane's clip (start, end) on the telemetry clock while the compare is anchored at a
+        pass — its lead-in to PASS_TAIL_S after its own exit (`Session.stretch_clip`, what the
+        anchor was built from) — else None."""
+        anchor = self._anchor
+        if anchor is None:
+            return None
+        (_e, _x, s_a, e_a, *_r), (_e2, _x2, s_b, e_b, *_r2) = anchor.sides
+        return (s_a, e_a), (s_b, e_b)
+
+    def keep_pass_clips(self) -> None:
+        """Per tick while comparing at a pass: each PLAYING pane inside its clip and short of its
+        end has that end armed (`PlayerPane.set_clip_end`), so each pane pauses at its OWN exit +
+        PASS_TAIL_S and stays "at this pass" — the anchor held, the readout still since the entry.
+        A corner compare from a Coaching row is entered paused and played with Space, and ▶ drops
+        any clip end set before it (`PlayerPane.play`): this is what arms it after. A pane whose
+        report is still at its old end (a restart's seek not landed yet) waits a tick. A few
+        attribute reads per tick and one call per arming, never a seek."""
+        clips = self.pass_clips()
+        panes = (self.video.pane, self.video.secondary)
+        if clips is None or panes[1] is None:
+            return
+        for pane, (start, end) in zip(panes, clips, strict=True):
+            if (pane.is_playing() and pane.clip_end() is None
+                    and start - ANCHOR_SLACK_S <= pane.current_global_time() < end - CLIP_ARM_MARGIN_S):
+                pane.set_clip_end(end)
+
+    # ------------------------------------------------------------------ playing vs paused
+    # RULING (wave 28): PLAYING stays real time — both panes on one clock since they last showed
+    # the same place, so the quicker pass pulls ahead on screen and the gap between the pictures IS
+    # the time gap; it costs no seek. PAUSED — Space, the clip's own park, the lap end — pane B is
+    # sought ONCE to pane A's place on track (`fanout_seek_b`, the slider's distance lock), so the
+    # two still pictures show the same place and the driver can compare line and attitude. One
+    # seek per pause (and at most one correction, for a late report of pane A's), never during
+    # play: the live, per-frame distance lock stays refused (a dual seek measured 765 ms;
+    # refused-2026-09). ▶ plays on from there, in real time again.
+    #
+    # AT A PASS SPACE IS ONE TRANSPORT FOR THE PAIR (`toggle_pair`): either pane playing → both
+    # pause; both paused → both resume, but a pane PARKED at its own clip end stays there until
+    # the other arrives; both parked → the pair replays from its two clip starts, looped or not
+    # — it never plays out of the corner (leaving it is a scrub, a lap pick, C or Esc). "Parked"
+    # is the controller's own record (`_parked`): a pane seen to stop at its clip end with no
+    # pause of the driver's in between — never a Space pressed 30 ms before the end.
+    def keep_pair_together(self) -> None:
+        """Per tick while comparing (`CentralView.tick`, not while scrubbing): the pass's clip ends
+        armed while playing, each pane's park recorded, the pair's loop restarted whenever both
+        are parked, and on a pause the one seek that puts pane B at pane A's place. That seek waits
+        for pane A's reported time to stand still for a tick (taken from where A's picture stopped,
+        not from a report in flight); one later report of A's that moves it by more than half a
+        frame gets ONE correction. A slider held down owns the panes (its drag already locks B).
+        Otherwise a handful of attribute reads, and the tooltip re-composed only on a change."""
+        panes = (self.video.pane, self.video.secondary)
+        if not self._compare or panes[1] is None:
+            return
+        on = [p.is_playing() for p in panes]
+        times = [p.current_global_time() for p in panes]
+        clips = self.pass_clips()
+        if clips is not None:
+            for i in (0, 1):
+                end = clips[i][1]
+                if self._pane_was_playing[i] and not on[i] and not self._user_paused \
+                        and times[i] >= end - CLIP_ARM_MARGIN_S:
+                    self._parked[i] = times[i]        # stopped at its own clip end: parked
+                elif self._parked[i] is not None and (
+                        on[i] or abs(times[i] - self._parked[i]) > PARK_MOVED_S):
+                    self._parked[i] = None            # replayed, stepped, scrubbed: not parked
+        playing = any(on)
+        t_a = times[0]
+        if playing:
+            self._settle_due = False
+            self._correction = None
+            self.keep_pass_clips()
+        elif self._pair_loop and self.pair_parked():
+            self._restart_pair()                       # both at their ends: round again, together
+            playing = True
+        elif self._was_playing:
+            self._settle_due = True       # just paused: its seek once A's position has landed
+        elif self._settle_due and t_a == self._last_t_a and not self._slider_held():
+            self._settle_due = False
+            self._settle(t_a)
+            self._correction = t_a        # one correction allowed, against this pane-A time
+        elif self._correction is not None and t_a != self._correction and not self._slider_held():
+            moved = abs(t_a - self._correction) > self._half_frame()
+            self._correction = None       # never a second one in this pause
+            if moved:
+                self._settle(t_a)
+        self._was_playing = playing
+        self._pane_was_playing = [p.is_playing() for p in panes]
+        self._last_t_a = t_a
+        if playing != self._shown_playing:
+            self._shown_playing = playing
+            self._sync_seam_pair()
+
+    def _settle(self, t_a: float) -> None:
+        """The pause's seek of pane B to pane A's place; a parked pane B stays parked there."""
+        if self.fanout_seek_b(t_a, settle=True) and self._parked[1] is not None:
+            self._parked[1] = self._last_seek_b   # where the seek sends it, not a stale report
+
+    def _half_frame(self) -> float:
+        period = getattr(self.video.secondary, "frame_period_s", lambda: None)()
+        return period / 2 if period is not None else SETTLE_SAME_PLACE_S
+
+    def pair_parked(self) -> bool:
+        """Both panes parked at their own clip ends (the controller's record, not a guess)."""
+        return self.pass_clips() is not None and None not in self._parked
+
+    def toggle_pair(self) -> bool:
+        """Space at a pass: the pair's transport (see above). False outside a compare at a pass,
+        where Space is the view's own."""
+        panes = (self.video.pane, self.video.secondary)
+        if not self._compare or self.pass_clips() is None or panes[1] is None:
+            return False
+        if any(p.is_playing() for p in panes):
+            self._user_paused = True
+            for pane in panes:
+                if pane.is_playing():
+                    pane.pause()
+            return True
+        if self.pair_parked():
+            self._restart_pair()          # the corner again, from both clip starts
+            return True
+        self._user_paused = False
+        for pane, parked in zip(panes, self._parked, strict=True):
+            if parked is None:
+                pane.play()               # a parked pane waits for the other at its end
+        self._was_playing = True
+        return True
+
+    # ------------------------------------------------------------------ the pair's loop
+    # L in a compare at a pass loops the pass in BOTH panes. Each pane plays its own clip in real
+    # time and parks at its own end (`keep_pass_clips`); whenever BOTH are parked, both are sought
+    # back to their own clip starts and played in the same tick. They cannot drift across loops:
+    # every lap of the loop starts from the same two clip starts, whatever happened in the last
+    # one. Not a reel (refused-2026-09 §31): the same pair of passes repeats, nothing advances.
+    # A whole-lap compare still refuses it: two laps seconds apart in length, one pane would sit
+    # parked for seconds every lap of the loop.
+    def pair_looping(self) -> bool:
+        return self._pair_loop
+
+    def set_pair_loop(self, on: bool) -> bool:
+        """The pair's loop on / off. On needs a pass (False otherwise, nothing changes); turned on
+        while paused it plays (`toggle_pair`'s resume or replay). Off: the pair plays out its
+        clips and parks at its ends."""
+        on = bool(on)
+        if on and self.pass_clips() is None:
+            return False
+        if on == self._pair_loop:
+            return True
+        self._pair_loop = on
+        if self.on_pair_loop_changed is not None:
+            self.on_pair_loop_changed(on)
+        panes = (self.video.pane, self.video.secondary)
+        if on and panes[1] is not None and not any(p.is_playing() for p in panes):
+            if not self.pair_parked() and not self._inside_clips():
+                self._restart_pair()
+            else:
+                self.toggle_pair()
+        return True
+
+    def _inside_clips(self) -> bool:
+        clips = self.pass_clips()
+        times = (self.video.pane.current_global_time(), self.video.secondary.current_global_time())
+        return clips is not None and all(
+            start - ANCHOR_SLACK_S <= t <= end + ANCHOR_SLACK_S
+            for t, (start, end) in zip(times, clips, strict=True))
+
+    def _restart_pair(self) -> None:
+        """Both panes back to their own clip starts and playing, in one call (one tick). Their
+        clip ends are armed by `keep_pass_clips` once each seek has landed inside the clip."""
+        (s_a, _e_a), (s_b, _e_b) = self.pass_clips()
+        self.video.seek_pane(0, s_a)
+        self.video.seek_pane(1, s_b)
+        self.video.pane.play()
+        self.video.secondary.play()
+        self._parked = [None, None]
+        self._user_paused = False
+        self._settle_due = False
+        self._correction = None
+        self._was_playing = True
+        self._pane_was_playing = [True, True]
+
+    def _slider_held(self) -> bool:
+        slider = getattr(self.video, "slider", None)
+        return slider is not None and slider.isSliderDown()
+
+    def _forget_pause(self) -> None:
+        """The controller itself just sought the pair (a new pair, a repoint, a reset to the line):
+        a pause seen before it has nothing left to settle, and nothing is parked."""
+        self._was_playing = False
+        self._pane_was_playing = [False, False]
+        self._settle_due = False
+        self._correction = None
+        self._last_t_a = None
+        self._parked = [None, None]
+        self._user_paused = False
+
+    def transport_sentence(self) -> str:
+        """What the two pictures are, in the state they are in: the first line of the seam's
+        tooltip. One sentence for every compare: the shared clock runs from the last moment the
+        two pictures were locked to the same place (the entry, a pause, a step, a scrub)."""
+        if self._shown_playing:
+            return ("playing: same clock since the panes last showed the same place — the gap you "
+                    "see is the time gap")
+        return "paused: both show the same place on track"
+
     def _drop_anchor(self) -> None:
         """Not "this pass" any more: back to the whole-lap Δ under the plain caption, and the
         view told (`on_anchor_dropped`) so its own corner-compare state goes with it."""
@@ -741,12 +1019,14 @@ class CompareController:
             return
         self._anchor = None
         self._compare_last_t = None
+        self.set_pair_loop(False)     # no pass, nothing to loop: a lap pick, the exit, played out
         self._sync_seam_pair()
         if self.on_anchor_dropped is not None:
             self.on_anchor_dropped()
 
     def exit(self) -> None:
         self._drop_anchor()
+        self._forget_pause()
         self._cross = False
         self._session_b = self.session
         self._compare = False
@@ -865,6 +1145,7 @@ class CompareController:
         if a is None or b is None:
             return
         self.video.pause_if_playing()
+        self._forget_pause()  # the seeks below put the pair together; no pause left to settle
         self._seek_pane_to_lap_start(0, a)
         self._seek_pane_to_lap_start(1, b)
 

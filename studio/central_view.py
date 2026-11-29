@@ -572,6 +572,26 @@ def _busy():
         QGuiApplication.restoreOverrideCursor()
 
 
+# The docked lap column's own floor (px). At 1280x800 the column opens at its minimum, and that was
+# whichever page measured widest: the Coaching headline strip, whose reserved wording carries the
+# session's clean-lap count, so a session of under 10 clean laps opened it at 493 and an 11-lap one
+# at 496 beside the demo's 498 (0.30.0, synthetic sessions of the demo circuit). The width is now a
+# rule of its own, the demo's since 0.27.0: every page fits in it, so no session's words move it.
+# A page that needs more still widens the column: this is a floor under what Qt derives, never an
+# explicit minimum (which would REPLACE the pages' needs; see `_layout_panels`). At 1440x900 the
+# column opens at the splitter's 515 px default, above this floor. tests/test_lap_column_width.py.
+LAP_COLUMN_MIN_W = 498
+
+
+class _LapStack(QStackedWidget):
+    """The lap panel's page stack: Qt's minimum (the widest page's), floored at `LAP_COLUMN_MIN_W`."""
+
+    def minimumSizeHint(self):  # noqa: N802 (Qt override)
+        hint = super().minimumSizeHint()
+        hint.setWidth(max(hint.width(), LAP_COLUMN_MIN_W))
+        return hint
+
+
 class _MapRaceButton(ToggleButton):
     """The map toolbar's "Lap race" button: View ▸ Lap race's visible twin. It holds no race state
     of its own — the window binds it to that QAction (`app._RaceButtonBinding`), so its check,
@@ -931,6 +951,11 @@ class CentralView(QWidget):
         # ...and again while Loop replays it, and "· looping" while Loop is on.
         self.video.clipStarted.connect(self._on_clip_started)
         self.video.loopChanged.connect(self._on_pass_loop_changed)
+        # In a compare at a pass the same Loop toggle loops the PAIR (`_on_loop_btn_toggled`), and
+        # ▶ is the pair's transport, as Space is (`toggle_pair_playback`).
+        self.video.loop_btn.toggled.connect(self._on_loop_btn_toggled)
+        self.video.play_btn.clicked.disconnect(self.video.toggle)
+        self.video.play_btn.clicked.connect(self._on_play_clicked)
         # B4: a Corners row rings its apex on the map, like the Stats CORNERS and Coaching
         # rows — the same maximize-aware handler, so the three surfaces behave identically.
         self.corner_table.corner_clicked.connect(self._on_corner_row_clicked)
@@ -1129,7 +1154,7 @@ class CentralView(QWidget):
             widget.setContextMenuPolicy(Qt.CustomContextMenu)
             widget.customContextMenuRequested.connect(
                 lambda pos, w=widget, r=resolve: self._show_pass_menu(w, r(w, pos), pos))
-        self.table_stack = QStackedWidget()
+        self.table_stack = _LapStack()
         # The Marks page: the driver's own annotations + the derived ones (studio/marks.py). It owns
         # no store and no session — the window feeds it the merged list and acts on its signals, the
         # same split the coaching page uses.
@@ -1477,6 +1502,8 @@ class CentralView(QWidget):
             map_view=self.map,  # F4: the compare ghost (lap B's kart) on the track map
             on_pair_changed=self._refresh_driving_channels,
         )
+        # Each compare pane's speed prints in the window's unit (set_speed_unit keeps it live).
+        self.compare.set_speed_unit(self._speed_unit)
         # Scrub: dragging a plot cursor seeks within the current lap (<=1 seek/tick); distance-locked
         # across both panes in compare.
         self.scrub = ScrubController(
@@ -1506,6 +1533,7 @@ class CentralView(QWidget):
         self.video.pane.passChanged.connect(self._on_pass_maybe_left)
         self.video.compareToggled.connect(self._on_corner_compare_left)
         self.compare.on_anchor_dropped = self._on_anchor_dropped
+        self.compare.on_pair_loop_changed = self._on_pair_loop_changed
         self.video.compareToggled.connect(self.compare.on_toggled)
         # Compare owns the two-pane stage, which the video-focus maximize can't sensibly frame, so a
         # compare-ON exits video focus first (wired AFTER on_toggled so compare has already entered
@@ -1762,6 +1790,7 @@ class CentralView(QWidget):
         self.corner_table.set_speed_unit(unit)
         self.map.set_speed_unit(unit)
         self.opportunities.set_speed_unit(unit)
+        self.compare.set_speed_unit(unit)   # each compare pane's speed beside its Δ
         # RAW `_stats`, not the property: this pushes the new unit and re-renders on the next
         # statement, so flushing first would spend 200 ms drawing the page in the unit the user
         # just left. StatsView stores the unit whether or not it renders now.
@@ -2456,7 +2485,14 @@ class CentralView(QWidget):
         The gates are C's: nothing below two valid laps (the toggle's own enablement), and a Lap
         race in progress ends first (one map, one story — the same end compareToggled triggers).
         A compare already on is left first, and Esc or a lap pick leaves this one as any other.
-        False when nothing changed."""
+        False when nothing changed.
+
+        Played (Space), each pane pauses at its OWN clip end — PASS_TAIL_S after its own exit —
+        as a typical-pass compare's do (`CompareController.keep_pass_clips` arms them once ▶ has
+        run), so both stay on the corner: the seam keeps "since C… entry", held at the passes'
+        gap, and the status line naming the row stays. Without the ends, pane B ran out of its
+        clip ~1 s after its exit, the anchor dropped and the seam jumped in one tick from the
+        corner's +0.37 s to the start line's +0.49 s (C1 on the demo), the status line cleared."""
         cid, a, b = tp.cid, tp.lap_id, tp.best_lap_id
         d = PRINT_DECIMALS
         caption = (f"lap {lap_label(a)} ({tp.pass_s:.{d}f}) vs best lap {lap_label(b)} "
@@ -2513,10 +2549,11 @@ class CentralView(QWidget):
         if None not in sides:
             # A sector's Δ is neutral inside the split's own step (`sector_level_s`, the one its
             # compare is offered past); a corner keeps the seam's timing step.
-            self.compare.set_pass_anchor(
-                self._corner_label(cid), caption, *sides, held_neutral=held_neutral, key=cid,
-                **({} if sector_level_s is None else {"noun": "sector",
-                                                      "level_s": sector_level_s}))
+            if self.compare.set_pass_anchor(
+                    self._corner_label(cid), caption, *sides, held_neutral=held_neutral, key=cid,
+                    **({} if sector_level_s is None else {"noun": "sector",
+                                                          "level_s": sector_level_s})):
+                self._show_pass_toggles(True)    # Loop and Slow, for the pair at this pass
         if sector_col(cid) is None:      # a sector has no apex to ring
             self._ring_corner(cid)
         return True
@@ -2529,9 +2566,9 @@ class CentralView(QWidget):
     # only where the two printed times are NOT level under the timing step (`stats.is_level`): six
     # of the demo's seven quickest passes tie with the next lap, and a level pair has no difference
     # to look for. Leaving: C, the compare button, Esc or a lap pick — and the charts go back to
-    # this lap alone (`_on_corner_compare_left`). Loop and Slow are off in it: compare is not a
-    # pass (#621's `set_compare` ends the pass), and two panes looping on different lengths would
-    # drift apart. A SECTOR's pass (a Quickest passes sector row, `stats.sector_key`) is the same
+    # this lap alone (`_on_corner_compare_left`). Loop loops the PAIR, both panes back to their
+    # own clip starts together each time both have parked (`_show_pass_toggles`), so two passes
+    # of different lengths cannot drift apart across loops. A SECTOR's pass (a Quickest passes sector row, `stats.sector_key`) is the same
     # compare, beside the SPLITS grid's typical split, offered past the split's own wider step
     # (`stats.SECTOR_LEVEL_S`): on the demo with 2, 3 or 4 sector lines, at S1 alone — every
     # other sector's quickest is level with its typical (that step's block in stats.py).
@@ -2623,9 +2660,68 @@ class CentralView(QWidget):
         that named the pair is cleared at once rather than lingering its 6 s over a new view."""
         self._corner_compare = None
         self._release_status(_HELD_CORNER)
+        self._show_pass_toggles(False)
         if getattr(self, "_corner_readout_cid", None) is not None:
             self._corner_readout_cid = None
             self._refresh_diff_box()      # the lap-start Δ again, without waiting for a move
+
+    # ------------------------------------------------------------- Loop and Slow for the pair
+    # A compare at a pass (a Coaching row's Compare, this pass beside the typical one) shows the
+    # transport's own Loop and Slow toggles, as a played pass does: L or the toggle loops the PAIR
+    # (`CompareController.set_pair_loop`: both panes back to their own clip starts together once
+    # both have parked), Slow plays both at 0.25× (the shell's rate is both panes'). They go when
+    # the pass does — Esc, C, a lap pick, played or scrubbed out of the clip — and Slow gives the
+    # speed back. A whole-lap compare has no pass: the toggles stay hidden and L says why.
+    def _show_pass_toggles(self, on: bool) -> None:
+        video = self.video
+        if not on and video.slow_btn.isChecked():
+            video.slow_btn.setChecked(False)     # its own toggled: the rate it replaced, back
+        if not on:
+            self._reflect_loop(False)
+        for b in (video.loop_btn, video.slow_btn):
+            b.setVisible(on)
+
+    def _reflect_loop(self, on: bool) -> None:
+        btn = self.video.loop_btn
+        if btn.isChecked() != on:
+            btn.blockSignals(True)
+            btn.setChecked(on)
+            btn.blockSignals(False)
+            btn.refresh_glyph()
+
+    def _on_loop_btn_toggled(self, on: bool) -> None:
+        """The Loop toggle clicked while comparing at a pass: the pair's loop. (The view's own slot
+        ran first, found no single-pane pass and put the button back: this puts it right.)"""
+        if self._comparing() and self.compare.pass_clips() is not None:
+            self.compare.set_pair_loop(on)
+            self._reflect_loop(self.compare.pair_looping())
+
+    def _on_pair_loop_changed(self, on: bool) -> None:
+        self._reflect_loop(on)
+
+    def toggle_pair_playback(self) -> bool:
+        """Space / ▶ in a compare at a pass: the pair's one transport — pause both, resume both
+        (a pane parked at its clip end waits there), or with both parked replay the corner
+        (`CompareController.toggle_pair`). False elsewhere: Space is the video's own."""
+        return self._comparing() and self.compare.toggle_pair()
+
+    def _on_play_clicked(self) -> None:
+        if not self.toggle_pair_playback():
+            self.video.toggle()
+
+    def toggle_pair_loop(self) -> bool:
+        """L while comparing at a pass: the pair's loop on / off. False when there is no pass
+        (a whole-lap compare), and nothing changes."""
+        if not self._comparing() or self.compare.pass_clips() is None:
+            return False
+        return self.compare.set_pair_loop(not self.compare.pair_looping())
+
+    def stop_pair_loop(self) -> bool:
+        """Esc on a looping pair: the loop stops (the pair plays out and parks); a second Esc
+        leaves the compare. False when the pair is not looping."""
+        if not self._comparing() or not self.compare.pair_looping():
+            return False
+        return self.compare.set_pair_loop(False)
 
     def _refresh_diff_box(self) -> None:
         """Re-render the hero for the current moment (no tick needed)."""
@@ -2962,6 +3058,8 @@ class CentralView(QWidget):
         # both panes' Δ badges from its own current position here, every tick (O(1) np.interp).
         if self.compare.active:
             self.compare.tick()
+            # a pass's clip ends while playing; on a pause, pane B to pane A's place (one seek)
+            self.compare.keep_pair_together()
 
     def _apply_position(self, t: float):
         if getattr(self, "_pass_zoom", None) is not None:
@@ -2970,14 +3068,13 @@ class CentralView(QWidget):
         self._apply_readout(t)
 
     def _apply_readout(self, t: float):
-        # Resolve lap + trace index ONCE per tick and reuse below.
+        # Resolve the lap ONCE per tick and reuse below.
         lap_id = self.session.lap_at_time(t)   # F3: which lap is on the video
-        i = self.session.index_at_time(t)      # nearest trace sample (the speed readout)
         self.map.set_playhead_time(t)          # F3: red marker, interpolated between samples
         self._follow_current_lap(lap_id, t)  # charts auto-follow the playhead's lap (vs best)
         self.table.set_current_lap(lap_id)
         self.map.set_current_lap(lap_id)  # highlight the current lap's trace on the map
-        sp = float(self.session.tv[i]) if i is not None else None  # F2: speed km/h at that index
+        sp = self.session.speed_at_time(t)  # F2: speed km/h at the nearest sample (compare's too)
         # C6: under-video strip = timecode (+chapter) only; the live Δ/speed/lap lives once in the
         # hero #DiffBox.
         self.video.set_readout(self._transport_readout(t))

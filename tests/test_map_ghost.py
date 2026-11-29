@@ -85,6 +85,12 @@ class _FakeVideo:
     def set_pane_badge(self, side, text, colour):
         self.badges.append((side, text, colour))
 
+    def set_pane_speed(self, side, text):   # each pane's speed beside its Δ
+        self.speeds = {**getattr(self, "speeds", {}), side: text}
+
+    def set_speed_unit(self, unit):
+        self.speed_unit = unit
+
     def set_seam_pair(self, caption, tip):   # the seam's pair caption (cool/compare-live-delta)
         self.seam_pair = caption
 

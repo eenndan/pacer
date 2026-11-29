@@ -2649,10 +2649,13 @@ def test_leaving_a_corner_compare_any_way_clears_it_and_its_status():
         QTest.keyClick(win, Qt.Key_Escape)
         _settle()
         assert not view._comparing() and bar.currentMessage() == ""
-        # L in a corner compare says Loop is off in a compare
+        # L in a corner compare loops the pair of passes, again stops it
+        # (cool/loop-a-corner-in-two-panes; a whole-lap compare still says why not, below)
         assert view.compare_pass_with_typical(12, 3)
         win.toggle_pass_loop()
-        assert bar.currentMessage() == LOOP_OFF_IN_COMPARE
+        assert view.compare.pair_looping() and view.video.loop_btn.isChecked()
+        win.toggle_pass_loop()
+        assert not view.compare.pair_looping() and not view.video.loop_btn.isChecked()
         # a pane repoint is not "this corner" any more (M4): the anchor and the state go
         view.compare.on_pane_repoint(1, 6)
         _settle()
@@ -2673,6 +2676,9 @@ def test_leaving_a_corner_compare_any_way_clears_it_and_its_status():
         win.toggle_compare()
         _settle()
         pair = (view.compare.lap_a, view.compare.lap_b)
+        win.toggle_pass_loop()             # a whole-lap compare has no pass to loop: it says so
+        assert bar.currentMessage() == LOOP_OFF_IN_COMPARE
+        assert not view.compare.pair_looping() and not view.video.loop_btn.isVisible()
         QTest.keyClick(win, Qt.Key_Escape)
         _settle()
         assert view._comparing() and (view.compare.lap_a, view.compare.lap_b) == pair

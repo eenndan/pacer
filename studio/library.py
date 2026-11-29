@@ -1058,6 +1058,11 @@ def pb_moment(index: dict, track: str | None, best: float | None,
     so its words say so (``_this_way``). No `rotation` → no split."""
     if not track or best is None or not math.isfinite(best):
         return None
+    # One heat celebrates once: a twin already in the Library as good as this file said it (R1).
+    if heat_already_said(index, track, best, fingerprint_key, start_ms, rotation):
+        return None
+    # The other camera's recording of this heat is not a prior, nor a later session (`heat_rows`).
+    index = other_heats(index, track, fingerprint_key, start_ms, rotation)
     # Split by identity — by POSITION, never by value: two entries can compare equal.
     mine, others = [], []
     for e in index.get("entries", []):
@@ -1100,9 +1105,11 @@ def previous_pb(index: dict, track: str | None, fingerprint_key: str | None = No
     nor one run the other way round from `rotation` (``other_way``)."""
     if not track:
         return None
+    twins = {id(e) for e in heat_rows(index, track, fingerprint_key, start_ms, rotation)}
     others = [e for e in index.get("entries", [])
               if not (fingerprint_key and e.get("fingerprint") == fingerprint_key)
-              and not _recorded_after(e, date, start_ms) and not other_way(e, rotation)]
+              and not _recorded_after(e, date, start_ms) and not other_way(e, rotation)
+              and id(e) not in twins]
     return best_entry({"entries": others}, track)
 
 
@@ -1117,8 +1124,93 @@ def previous_pb(index: dict, track: str | None, fingerprint_key: str | None = No
 # the clock they were driven on. Best laps only — the session-median comparison stays refused
 # (studio/docs/refused-2026-09.md §8).
 # Two recordings starting closer than this on one day are ONE heat (two cameras on it): neither is
-# the other's previous session (review F4).
+# the other's previous session (review F4), nor its previous best or a best to be behind
+# (cool/two-cameras-one-heat). `same_heat` is the one test both read.
 SAME_HEAT_MS = 60_000
+
+
+def same_heat(entry: dict, track: str | None, start_ms: int | None,
+              rotation: int | None = None) -> bool:
+    """Whether Library row `entry` could be the same heat as a recording starting at `start_ms`:
+    at `track`, not known to run the other way round from `rotation` (``other_way``), and starting
+    within ``SAME_HEAT_MS`` of it. A row or a session without a start clock is never one: nothing
+    says they were the same heat. This is the pairwise test; WHICH rows form one heat is
+    ``_heats``' anchored rule (three cameras 50 s apart are two heats, not a chain of one), and
+    every reader goes through that: ``heat_rows`` for a session, ``pb_heats`` for the chart.
+
+    TWO CAMERAS, ONE HEAT (coordinator's ruling, wave 28). Such a row is neither the previous
+    session (``previous_session``) nor the previous best to beat nor a best to be behind
+    (``pb_moment``, ``pb_standing_for``, ``previous_pb``): the standing is computed against the
+    best of the OTHER heats, and the sentence never mentions the twin. Before, opening the second
+    camera's file read "level with your previous best" (its twin's lap) or "New personal best!"
+    over it by a few hundredths, and a twin switched on a few seconds later made the first camera's
+    file back-catalogue ("before your later sessions here")."""
+    mine, theirs = _start_ms({"start_ms": start_ms}), _start_ms(entry)
+    return (bool(track) and entry.get("track") == track and not other_way(entry, rotation)
+            and mine is not None and theirs is not None and abs(theirs - mine) <= SAME_HEAT_MS)
+
+
+def _heats(items: list[tuple[int, int]]) -> list[list[int]]:
+    """Group `items` — (start_ms, rotation) pairs, in any order — into heats, by position: a heat is
+    every item within ``SAME_HEAT_MS`` of its EARLIEST start (the anchor), not known to run the
+    other way round from it; the next item past that minute anchors the next heat. ANCHORED, never
+    chained (review L4): starts at T, T+50 s and T+100 s are the heats {T, T+50 s} and {T+100 s},
+    for the chart and for the debrief alike."""
+    order = sorted(range(len(items)), key=lambda i: items[i][0])
+    groups: list[list[int]] = []
+    for i in order:
+        start, way = items[i]
+        for g in groups:
+            a_start, a_way = items[g[0]]
+            if start - a_start <= SAME_HEAT_MS and not (way and a_way and way != a_way):
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    return groups
+
+
+def heat_rows(index: dict, track: str | None, fingerprint_key: str | None,
+              start_ms: int | None, rotation: int | None = None) -> list[dict]:
+    """The Library rows filmed on THIS session's heat by another camera (``_heats`` over this
+    session and every clocked row at `track` it may be compared with), never this recording's
+    own. Empty without a track or a start clock."""
+    mine = _start_ms({"start_ms": start_ms})
+    if not track or mine is None:
+        return []
+    rows = [e for e in index.get("entries", [])
+            if e.get("track") == track and _start_ms(e) is not None
+            and not other_way(e, rotation)
+            and not (fingerprint_key and e.get("fingerprint") == fingerprint_key)]
+    items = [(mine, rotation if rotation in (-1, 1) else 0)] + [
+        (_start_ms(e) or 0, rotation_of(e)) for e in rows]
+    group = next(g for g in _heats(items) if 0 in g)
+    return [rows[i - 1] for i in group if i]
+
+
+def other_heats(index: dict, track: str | None, fingerprint_key: str | None,
+                start_ms: int | None, rotation: int | None = None) -> dict:
+    """`index` without this session's twins (``heat_rows``): the rows its PB standing is decided
+    against. This recording's OWN rows stay (``pb_moment`` reads them to stay silent on a re-open)."""
+    twins = {id(e) for e in heat_rows(index, track, fingerprint_key, start_ms, rotation)}
+    return {**index, "entries": [e for e in index.get("entries", []) if id(e) not in twins]}
+
+
+def heat_already_said(index: dict, track: str | None, best: float | None,
+                      fingerprint_key: str | None, start_ms: int | None,
+                      rotation: int | None = None) -> bool:
+    """ONE HEAT CELEBRATES ONCE (coordinator's ruling R1, wave 28 review). Whether a twin of this
+    heat (``heat_rows``) is already in the Library with a trustworthy best lap as good as `best`:
+    quicker, or within the timing step. Then the heat's standing was said when that file was
+    opened, and opening this one says nothing (no card, no "first session", no standing, no
+    last-session clause), as a re-open says nothing. A file quicker than every such twin by more
+    than the step IS the heat's best, and says it again. Before, the slower camera (45.10 after
+    45.00) raised "New personal best! … 0.40 s faster" over a Library whose best was 45.00."""
+    if not track or best is None or not math.isfinite(best):
+        return False
+    twins = [float(e["best"]) for e in heat_rows(index, track, fingerprint_key, start_ms, rotation)
+             if _a_best_at(e, track)]
+    return any(t <= best or within_timing_precision(best - t) for t in twins)
 
 
 def previous_session(index: dict, track: str | None, fingerprint_key: str | None = None,
@@ -1143,13 +1235,12 @@ def previous_session(index: dict, track: str | None, fingerprint_key: str | None
             if _a_best_at(e, track)
             and not (fingerprint_key and e.get("fingerprint") == fingerprint_key)
             and not other_way(e, rotation)]
-    mine, my_day = _start_ms({"start_ms": start_ms}), _iso_day(date)
+    my_day = _iso_day(date)
     if my_day is not None and any(_iso_day(e.get("date")) == my_day and _start_ms(e) is None
                                   for e in rows):
         return None
-    if mine is not None:
-        rows = [e for e in rows
-                if (t := _start_ms(e)) is None or abs(t - mine) > SAME_HEAT_MS]
+    twins = {id(e) for e in heat_rows(index, track, fingerprint_key, start_ms, rotation)}
+    rows = [e for e in rows if id(e) not in twins]
     rows = [e for e in rows if recorded_after(date, start_ms, e.get("date"), e.get("start_ms"))]
     clocked = [e for e in rows if _start_ms(e) is not None]
     bare = [e for e in rows if _start_ms(e) is None]
@@ -1313,7 +1404,8 @@ def pb_standing_for(verified: bool, index: dict, track: str | None, best: float 
     gets only its moment — its own row may be the PB, and "behind" would then be false. A session
     recorded before a later trusted row (`date`, `start_ms`) gets ``fastest`` or "behind" today's PB, never
     ``first`` or ``beat`` (``pb_moment``). "Behind" is measured only against the rows that ran the
-    way `rotation` did, or do not know (``one_way``)."""
+    way `rotation` did, or do not know (``one_way``), and never against this heat's other camera
+    (``same_heat``: the standing is decided against the OTHER heats)."""
     moment = pb_moment_for(verified, index, track, best, degraded, fingerprint_key, date,
                            start_ms, rotation)
     if moment is not None or not verified or degraded or not track:
@@ -1323,7 +1415,11 @@ def pb_standing_for(verified: bool, index: dict, track: str | None, best: float 
     entries = index.get("entries", [])
     if fingerprint_key and any(e.get("fingerprint") == fingerprint_key for e in entries):
         return None
-    prior = prior_best(one_way(index, rotation), track)
+    if heat_already_said(index, track, best, fingerprint_key, start_ms, rotation):
+        return None      # one heat says its standing once (R1), the last-session clause with it
+    heats = other_heats(index, track, fingerprint_key, start_ms, rotation)
+    entries = heats["entries"]
+    prior = prior_best(one_way(heats, rotation), track)
     if prior is None or best < prior:
         return None
     way = _this_way(entries, track, rotation)
@@ -1870,6 +1966,21 @@ def pb_fingerprints(index: dict, track: str) -> list[str | None]:
     return [e.get("fingerprint") for e in _pb_rows(index, track)]
 
 
+def pb_heats(index: dict, track: str) -> list[int]:
+    """The heat of each of ``pb_points(index, track)``'s rows, position for position: rows filmed on
+    one heat by two cameras share a number (``_heats``, the anchored rule ``heat_rows`` uses too; a
+    row with no start clock is a heat of its own). ``pb_steps`` counts a heat once, on its best
+    row, and ``track_summary``'s trend does not measure a heat against its own twin."""
+    rows = _pb_rows(index, track)
+    clocked = [i for i, e in enumerate(rows) if _start_ms(e) is not None]
+    heats = list(range(len(rows)))
+    for g in _heats([(_start_ms(rows[i]) or 0, rotation_of(rows[i])) for i in clocked]):
+        members = sorted(clocked[j] for j in g)
+        for i in members:
+            heats[i] = members[0]
+    return heats
+
+
 def _pb_rows(index: dict, track: str) -> list[dict]:
     """The entries behind ``pb_points``, in its order (one sort, so the two lists line up)."""
     rows = [e for e in index.get("entries", [])
@@ -1880,7 +1991,7 @@ def _pb_rows(index: dict, track: str) -> list[dict]:
     return rows
 
 
-def pb_steps(bests: list[float]) -> list[int]:
+def pb_steps(bests: list[float], heats: list[int] | None = None) -> list[int]:
     """The positions in `bests` (one track's best laps, in the order the sessions were driven:
     ``pb_points``) that set a personal best: each one faster than every earlier best by at least
     timing precision. The first seeds the bar and is not a step (it had nothing to beat).
@@ -1889,12 +2000,28 @@ def pb_steps(bests: list[float]) -> list[int]:
     best within ``PB_PRECISION_S`` of the earlier PB, either side, as "level with your personal
     best"; the Library counted any faster best as a PB, so one session read "level" in the debrief
     and "1 PB · improving" in the Library. The bar a later session is held to is still the fastest
-    earlier best, level steps included — the PB the debrief compares against (``prior_best``)."""
+    earlier best, level steps included — the PB the debrief compares against (``prior_best``).
+
+    `heats` (``pb_heats``, position for position) makes two cameras on one heat ONE heat, as the
+    debrief reads them (``heat_rows``): a heat is held to the best of the heats driven before it,
+    sets a PB once, and the step is the row holding the HEAT's best (review L2: the ring sat on the
+    camera that started first, 45.30, beside its twin's 45.10). Without it, the second camera's best
+    0.10 s under the first's was a second PB for the same heat (two rings, "2 PBs")."""
+    heats = heats if heats is not None else list(range(len(bests)))
+    members: dict[int, list[int]] = {}
+    for i, h in enumerate(heats):
+        members.setdefault(h, []).append(i)
     steps = []
-    for i in range(1, len(bests)):
-        prior = min(bests[:i])
-        if bests[i] < prior and not within_timing_precision(prior - bests[i]):
-            steps.append(i)
+    for rows in members.values():
+        first = rows[0]
+        earlier = [bests[j] for j in range(first) if heats[j] != heats[first]]
+        if not earlier:
+            continue
+        top = min(rows, key=lambda j: (bests[j], j))
+        prior = min(earlier)
+        if bests[top] < prior and not within_timing_precision(prior - bests[top]):
+            steps.append(top)
+    steps.sort()
     return steps
 
 
@@ -1934,14 +2061,18 @@ def track_summary(index: dict, track: str) -> dict | None:
     # precision. The first session SEEDS the bar rather than counting — it had nothing to beat, so
     # calling it a PB would report "1 session · 1 PB" on a brand-new track.
     bests = [b for _date, b in series]
-    pb_count = len(pb_steps(bests))
-    if len(series) == 1:
+    heats = pb_heats(index, track)
+    pb_count = len(pb_steps(bests, heats))
+    # The latest heat against the fastest best of the heats before it (never its own twin, which
+    # read a 0.45 s improvement as "level"; `same_heat`).
+    earlier = [b for b, h in zip(bests, heats, strict=True) if h != heats[-1]]
+    if not earlier:
         trend = "single"
     else:
         # The latest session against the fastest EARLIER best, by the debrief's one rule: inside
         # timing precision either side it is "level", faster by more is "improving", slower by
         # more "stalled" — so the Library and the debrief say the same thing of the same session.
-        gap = bests[-1] - min(bests[:-1])
+        gap = min(b for b, h in zip(bests, heats, strict=True) if h == heats[-1]) - min(earlier)
         trend = ("level" if within_timing_precision(gap)
                  else "improving" if gap < 0 else "stalled")
     return {"track": track, "sessions": sessions, "best": float(best), "best_date": best_date,
