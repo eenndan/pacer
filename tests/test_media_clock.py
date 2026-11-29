@@ -626,6 +626,10 @@ CROSSINGS = {
     ("studio/dev/probes/p14_rpm_audio.py", "extract", "without_gps_lag"):
         (_S, "the speed's own stamps: the probe MEASURES the audio's lag against them"),
     ("studio/dev/probes/p14_rpm_audio.py", "extract", "to_media"): (_S, "the call on that map"),
+    ("studio/dev/probes/seek_stack.py", "main", "to_telemetry"):
+        (_P, "a footage position to park the pane on, as PlayerPane.seek takes it"),
+    ("studio/dev/probes/seek_stack.py", "main", "to_media"):
+        (_P, "a seek's target -> the frame the sink must show for it (_seek_to's map)"),
     # --- the golden dump fingerprints the picture map itself (B1b)
     ("studio/dev/golden_session_dump.py", "_surfaces", "media_time"):
         (_P, "pins THE picture map every seek and burned overlay goes through"),

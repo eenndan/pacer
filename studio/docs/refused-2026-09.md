@@ -1,6 +1,6 @@
 # Features measured and refused — 2026-09
 
-Forty-five features were built far enough to **measure**, and the measurement said not to ship
+Forty-six features were built far enough to **measure**, and the measurement said not to ship
 them. The work was real; the evidence lived only in a pull-request body, where nobody re-proposing
 the idea would ever look. It is written down here so the next person to suggest one of these starts
 from the numbers instead of from the idea.
@@ -3429,6 +3429,85 @@ red's luminance, which only a hue change reaches. Level against past the step is
 
 **What would be new evidence:** a viewer misreading the sign on an export, a measurement on real
 footage whose encoded arms fall to the surround, or a ruling that allows a hue change.
+
+---
+
+## 46. A seek gate for every seek on a video pane — refused (cool/one-seek-at-a-time)
+
+**The idea.** Only a slider drag keeps one seek in flight (`PlayerPane.seek_dragged`). A plain
+seek goes at once, so three quick ← / → presses send three seeks back to back, and so do groove
+clicks and wheel steps (`tests/test_player_seek_present.py` pins `[35, 34, 20]` s). A paused seek
+on real 4K footage takes 136-693 ms. If the decoder finished each seek before it started the next,
+the last press's picture would arrive N seeks late. The proposal: one gate for every seek, one in
+flight per pane, with the newest target held behind it. The first attempt (#758) was withdrawn
+over two defects (`docs/DECISIONS.md` section 34), and the open question it left was whether the
+stacking costs anything at all. That was measured first.
+
+**How it was measured.** `studio/dev/probes/seek_stack.py`: a real `VideoView` over a real
+offscreen `QMediaPlayer` on the two-chapter synthetic GoPro (59.94 fps, 320×180 H.264, a keyframe
+every 5 s, no real footage), paused and shown. N presses forward and back, with the gap between
+presses 0 ms (a burst, one `processEvents` between), 5 ms (shorter than one seek here) or 60 ms (a
+key's auto-repeat). It records the time from the last press to the last target's frame reaching
+the video sink (the sink's own `startTime`), the frames presented before that frame, and any
+presented after it. Mode `main` is the arrows' own road, `VideoView.step`. Mode `gate` sends each
+press through `seek_dragged` (heading ± 1 s), so the drag's gate stands in for a general one and
+shows what the gate would cost without anyone building it. Each mode ran in both decode worlds.
+Each cell below is forward / back.
+
+| last press → final frame (ms) | N = 1 | N = 3 | N = 5 | N = 10 |
+|---|---|---|---|---|
+| main, software, burst | 14 / 14 | 6 / 11 | 8 / 3 | 9 / 4 |
+| main, VideoToolbox, burst | 15 / 14 | 6 / 8 | 11 / 2 | 10 / 2 |
+| main, software, 5 ms apart | 12 / 12 | 3 / 5 | 9 / 2 | 8 / 2 |
+| main, software, 60 ms apart | 14 / 12 | 8 / 9 | 12 / 3 | 12 / 4 |
+| gate, software, burst | 14 / 14 | 15 / 17 | 21 / 13 | 20 / 14 |
+| gate, VideoToolbox, burst | 13 / 11 | 19 / 17 | 24 / 16 | 21 / 14 |
+| gate, software, 5 ms apart | 15 / 14 | 5 / 8 | 8 / 3 | 11 / 2 |
+
+| frames presented before the final one (seeks sent) | N = 3 | N = 5 | N = 10 |
+|---|---|---|---|
+| main, burst, either world | 0 (3) | 0 (5) | 0 (10) |
+| main, 5 ms apart, software | 1 / 0 (3) | 3 / 3 (5) | 7 / 7 (10) |
+| main, 60 ms apart, software | 2 (3) | 4 (5) | 9 (10) |
+| gate, burst, either world | 1 (2) | 1 (2) | 1 (2) |
+
+No frame was presented after the final one in any of the 96 measurements.
+
+What the numbers say:
+- **Stacked seeks do not pile up in the decoder.** Ten seeks sent at once present one frame, the
+  last target's, as soon as one seek takes (2-11 ms here, against 12-15 ms for a single press).
+  Sent 5 ms apart, so that each arrives while the previous one is still decoding, the final frame
+  still comes 2-9 ms after the last press. Run one after another, ten seeks of 12-15 ms each would
+  end more than 60 ms after it. The FFmpeg backend drops a seek that a newer one supersedes.
+- **The 4K evidence already in the tree says the same.** QA VIEW-4 measured a 1 s drag that
+  re-sought every ~33 ms tick on 4K HEVC. It showed one frame (`PlayerPane.seek_dragged`): each
+  seek was superseded before its frame existed, and only the last was decoded. A decoder that
+  queued seeks would have shown frame after frame.
+- **A gate makes the last picture later.** Behind a gate the final target waits for the in-flight
+  seek's frame before it is even sent. In a burst the final frame came 13-24 ms after the last
+  press instead of 2-11 ms, about one seek later. On footage whose seek takes 136-693 ms, that is
+  up to 693 ms added to the frame the driver is waiting for. At 5 ms and 60 ms apart the two modes
+  land the final frame alike, 2-12 ms after the last press.
+- **The drag's gate is right for a drag, and for that reason only.** A drag wants pictures along
+  the way, and stacking costs a burst exactly those: its in-between pictures are never shown. It
+  costs the last picture no time. Arrows, clicks and wheel steps want only the last picture, as
+  soon as possible, and the plain seek is already the fastest way to get it.
+
+**Why it is refused.** Stacking costs no measurable time, because the decoder already drops
+superseded seeks. A general gate would add up to one seek of latency to every burst's final
+picture. It would also bring back the hazards #758 hit (an older held target sent across a chapter
+switch, a held target sent after ▶) and buy nothing in exchange.
+
+**What stays open.** A step counts from the pane's last reported position, which is whole
+milliseconds and crosses the media clock twice, so each press can fall up to about 1 ms short. Ten
+presses ended 10-11 ms short of 10 s, in a burst and 60 ms apart alike (so no press counted from a
+stale report), which is less than one 59.94 fps frame (16.7 ms). No press was lost. The frame step
+already counts from its own last target (#758). The 1 s step does not need to while the shortfall
+stays under a frame.
+
+**What would be new evidence:** a recording whose final frame, after a burst of N plain seeks,
+arrives later than after one seek, measured with this probe on that footage. That would be a
+decoder that queues seeks instead of dropping them.
 
 ---
 
