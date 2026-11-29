@@ -172,6 +172,17 @@ def _set_pb(fingerprint: str, best: float) -> None:
                              **({"start_ms": start - 3_600_000} if start is not None else {})})
 
 
+def _an_earlier_heat(skip: set) -> None:
+    """Move every stored row but those in `skip` 30 min earlier: the copies of ONE recording opened
+    next share its start clock, and a heat already in the Library with a best as good as this
+    file's has said its standing (`library.heat_already_said`, one heat celebrates once). Moved,
+    the row is the heat before this one, as the test means it."""
+    for row in library.load()["entries"]:
+        start = library.row_start_ms(row)
+        if row["fingerprint"] not in skip and start is not None:
+            library.upsert_and_save({**row, "start_ms": start - 1_800_000})
+
+
 def _card_up(win) -> bool:
     toast = getattr(win, "_pb_toast", None)
     return toast is not None and toast.isVisible()
@@ -203,6 +214,7 @@ def test_the_real_window_says_it_once_where_nothing_else_does():
             assert "0.34 s off your personal best there" in bar, bar
             assert bar.count("personal best") == 1, bar
             _set_pb(fp, best - 0.03)              # inside timing precision: level, not "0.03 s off"
+            _an_earlier_heat({fp})            # paths[1]'s heat is not paths[2]'s
             _open(win, paths[2])
             bar = win.statusBar().currentMessage()
             assert "level with your personal best there, within timing precision" in bar, bar
@@ -256,6 +268,7 @@ def test_no_stale_standing_survives_a_drag_a_sector_edit_or_save_as_track():
             assert "personal best" not in (win.statusBar().currentMessage() or ""), \
                 win.statusBar().currentMessage()
             # Save as track renames the circuit the sentence names
+            _an_earlier_heat({fp})            # paths[1]'s heat is not paths[2]'s
             _open(win, paths[2])
             assert "personal best" in win.statusBar().currentMessage()
             QInputDialog.getText = staticmethod(lambda *a, **k: ("Renamed circuit", True))
