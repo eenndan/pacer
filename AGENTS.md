@@ -43,9 +43,9 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 | task | does |
 |---|---|
 | `pixi run build` | configure + build everything (cmake + Ninja → `build/Release`), binding codegen included |
-| `pixi run test` | **the pre-PR gate**: every CTest registration — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 25 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak is reported Skipped (see `test-soak`) |
+| `pixi run test` | **the pre-PR gate**: every CTest registration — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 44 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak is reported Skipped (see `test-soak`) |
 | `pixi run test-fast` | the inner loop: `test` minus `test_export_video` and `test_compare_lifecycle`, footage and the soak reported Skipped by name; the `videotoolbox.*` export checks run (5 of the 6 in CI) |
-| `pixi run test-footage` | only the 25 real-footage checks (`ctest -L footage`) |
+| `pixi run test-footage` | only the 44 real-footage checks (`ctest -L footage`) |
 | `pixi run test-soak` | only the soaks (`ctest -L soak` with `PACER_SOAK=1`): the compare-toggle crash soak. CI runs it on pushes to main, tags, manual runs and the weekly schedule |
 | `pixi run test-core` | optional, not a gate: between core-math edits, the 11 registrations that kill all 34 planted core defects (the mutant cover; why: `pyproject.toml`) |
 | `pixi run test-ciworld` | optional, not a gate: before pushing a player or compare change, the registrations that build a real `QMediaPlayer`, in CI's software-decode world |

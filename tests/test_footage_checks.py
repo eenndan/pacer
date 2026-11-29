@@ -62,13 +62,19 @@ _AT_G1 = (
     ("test_ideal_sample_table.py", "test_the_table_still_matches_the_app"),
     ("test_measured_figures.py", "test_the_coaching_tables_match_the_footage"),
     ("test_measured_figures.py", "test_the_floor_table_matches_the_footage"),
-    ("test_measured_figures.py", "test_the_refusal_record_matches_the_footage"),
+    # cool/footage-checks-per-set split the #272 record's and the beat-rate table's checks into one
+    # per lap set, and neither table has a figure that needs every set, so the G1 check is gone and
+    # its successors stand in the floor in its place (test_measured_figures' `_split_tables`).
+    ("test_measured_figures.py", "test_the_refusal_record_rows_of_0068_match_the_footage"),
+    ("test_measured_figures.py", "test_the_refusal_record_rows_of_0064_match_the_footage"),
     ("test_measured_figures.py", "test_the_brake_habit_table_matches_the_footage"),
     # #339 (C5), merged while this was in review, added a twelfth with the same print-and-return,
     # the brake-hint gate table's. L7 deleted that check WITH its table, when the hint it gated left
     # the Coaching rows, so it is no longer part of the floor; its successor re-measures the table
-    # that replaced it (test_the_braking_direction_table_matches_the_footage).
-    ("test_measured_figures.py", "test_the_beat_rate_table_matches_the_footage"),
+    # that replaced it (since cool/footage-checks-per-set, one registration per recording).
+    *(("test_measured_figures.py", f"test_the_beat_rate_rows_of_{s}_match_the_footage")
+      for s in ("Sandown_3h_1_chapter", "Sandown_3h_3_chapters", "SD_19_09_1_chapter", "SD_19_09_2_chapters",
+                "SD_30_08", "MK_18_09_1_chapter", "MK_18_09_2_chapters")),
     ("test_measured_figures.py", "test_the_focus_tables_match_the_footage"),
 )
 

@@ -491,6 +491,11 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
 # The two answers sit 3.8 m apart at the median on 0068 (worst 3.9 m, C7) and 13.0 m apart on 0064
 # (worst 20.4 m, C4).
 #
+# cool/footage-checks-per-set (2026-11-29) re-measured 0068's three rows off the footage, cell for
+# cell, counting the rows the hint read: a ranked row, or one #740's timing step now holds back as
+# level (0068's C2, 0.060 s), which ranked while the hint lived. 0064's two rows were not
+# re-measured in that pass; its own registration will say.
+#
 # 0064's C4 is the one that shows what the split cost: the best lap braked 14.2 m past its own
 # optimum, so coaching printed "~14 m earlier", while the driver's HABIT over 53 laps was 6.3 m
 # early. The two point opposite ways: one lap of sampling noise turned "brake later" into "brake
