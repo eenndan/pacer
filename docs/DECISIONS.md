@@ -2842,3 +2842,175 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   export ghost's reason for every lap of an all-⚠ session; Update waits while the main window's
   own load runs; `tests/_stale.py` and `tests_for.py`'s timings; and section 30's carried list
   stands as written there.
+
+## 34. Recorded at the 0.31.0 release, 2026-11-29
+
+- **v0.31.0 is a minor release**: 10 pull requests, #754 to #763, Wave 28 of the campaign section
+  8 records, plus the release pull request's QA fix.
+  - #754: a Coaching row's Compare, played, pauses each video 1 s past its own corner exit, so the
+    Δ stays "since C… entry" and the status line naming the row stays.
+  - #755: playing a compare stays real time; on a pause pane B is sought once to pane A's place
+    on track, so the two still pictures show the same place; the seam's hover says which.
+  - #756: L loops a corner compare in both videos (each its own pass, both restarting together
+    from their lead-ins); in a corner or typical-pass compare Space drives the pair: it pauses and
+    resumes both, never plays a parked video past its end, and replays the corner when both are
+    parked.
+  - #757: each compare video's strip prints its own speed beside its Δ, in the window's unit.
+  - #758: ⌥⇧← / ⌥⇧→ step one frame of the clip's own frame rate, both videos in a compare;
+    presses made while a step is still decoding are ignored; a step counts from the target it
+    last sent.
+  - #759: the docked lap column has a floor of its own and opens at 498 px at 1280×800 (515 at
+    1440×900) whatever the session's headline says.
+  - #760: two cameras on one heat (rows within 60 s of the heat's earliest row, same track and
+    direction) are one heat to the personal best: judged against the other heats, celebrated
+    once, counted once by the Library's chart.
+  - #761 (docs): refusal section 45, no arrow beside the burned Δ, and a dated correction under
+    section 44.
+  - #762 (internal, test-only): the test modal watchdog no longer looks up a Qt type while the main
+    thread is importing Qt (the deadlock below).
+  - #763 (internal, test-only): every registration 60 s, the slow ones 120, 240 or 480 s from their
+    slowest green CI run times four; the hang dump lists live child processes; no automatic retry.
+- **Rulings this wave** (the coordinator's, under the owner's standing delegation, section 32),
+  each reversible:
+  - **playing a compare is real time, and a paused compare shows the same place**: one seek of
+    pane B per pause (plus at most one correction for a late report of pane A's), never one during
+    play. The live, per-frame distance lock stays refused (a dual seek measured 765 ms,
+    refused-2026-09);
+  - **a corner compare stops at the corner and Space drives the pair** (#754, #756): leaving the
+    corner is a scrub, a lap pick, C or Esc, never ▶;
+  - **L loops a clip-bounded pair** (#756); a whole-lap compare still refuses a loop (two laps
+    seconds apart in length: one video would sit parked every round);
+  - **the frame step ignores presses while a step is decoding** (#758). Accumulating presses into
+    a pending target was tried and removed after three CI rounds;
+  - **a GENERAL seek gate for every seek was tried in #758 and removed**: it reordered seeks
+    across a chapter switch (an older held seek sent when the new chapter's first frame arrived,
+    switching the source back) and sent a held seek during play, after ▶. The fact under it stays
+    open: three quick ←/→ presses send three seeks at once (`test_player_seek_present` pins
+    `[35, 34, 20] s` sent back to back);
+  - **one heat celebrates once** (#760): a twin already in the Library as good as this file
+    (quicker, or within the 0.07 s step) means no card, no "first session", no standing and no
+    last-session clause; only a file quicker than every twin by more than the step says it again;
+  - **the lap column has a floor of its own** (#759), `central_view.LAP_COLUMN_MIN_W`.
+- **A refusal and a correction** (#761). Section 45 refuses an arrow beside the burned Δ: the
+  number's own sign ("+0.21" / "−0.21") is a non-hue cue and read correctly on all 240 decoded
+  720p H.264 frames measured, Classic and Broadcast, libx264 and VideoToolbox. Section 44's "no cue
+  but its hue" was not accurate and carries a dated correction: what hue alone carries is level
+  against past the step.
+- **The CI stalls, explained** (#762). Two one-off 480 s timeouts (`test_export_polish`,
+  `test_export_pickers`, each passing on re-run) had identical dumps: the main thread inside
+  enum creation under the file's first `from PySide6.QtWidgets import …`, the watchdog thread on
+  its `QApplication` lookup, and no hang-dump banner (the Python timer thread could not get the
+  GIL). The other ~120 tests of those runs ran at normal speed, and the import itself takes under
+  0.5 s under load: not a slow machine but a deadlock. PySide6 6.11 makes a type on first lookup,
+  and the watchdog's lookup off the main thread blocked in the same C++ static initialiser while
+  holding the GIL. The watchdog now waits for the import to finish and is handed the classes.
+  Separately, in #758 "passes locally, fails on CI" was **three times a real defect** of CI's slow
+  software-decode world (among them a step counted from a stale frame past lap A's end, and two
+  steps landing on one frame), each reproduced deterministically by holding the pane's frame
+  signal or position reports back, never a flake.
+- **An incident, as a process note.** On 2026-11-28 the development machine ran out of memory
+  under five parallel agents, one of them running a stress test, and was force-reset. Since then
+  agents run one at a time with capped loads: one test process at a time, one real window or
+  player at a time, no repeat loop over 30 iterations, at most one demo render and one export per
+  lane.
+- **Process.** The release QA drove the merged tree offscreen and jailed, with the theme applied,
+  on synthetic recordings only: the rendered demo (byte-identical to the pinned one, d769608b…)
+  on a real decoder, and synthetic heats of the demo circuit, each its own GoPro number and clock,
+  with real QTest keys and mouse clicks.
+  - **The compare from the debrief's Compare on C1 and from the docked Coaching row** (lap 4, the
+    typical pass, against lap 13, the best): played in real time (pane A 0.80–0.84 s of picture
+    per 0.80–0.90 s of wall clock) with **zero seeks on either video during play**;
+    three pauses, one seek of pane B each, left the two pictures 0.32, 0.64 and 0.24 m apart on
+    track measured from the frames' own timestamps (a frame is 0.4–0.5 m there); played on, both
+    parked at their clip ends with the hero "Δbest +0.37 s since C1 entry" and the seam
+    "Δ +0.37 s" held; Space with both parked replayed from both clip starts (two seeks, one per
+    video); L looped three rounds, each restart two seeks in one tick, the anchor C1 throughout;
+    ⌥⇧→ ×5 then ⌥⇧← ×5 while paused moved exactly one frame each, pane B 0.02–0.14 m from pane A
+    after each, the strips' speeds updating; at the clip end ⌥⇧→ sent nothing and the anchor
+    held; ←/→ kept the anchor; Esc landed on Coaching with no focus ring on a control, and Space
+    then played.
+  - **The frame step during play.** ⌥⇧→ while the pair plays or loops sends one seek per video
+    (the user's own step), play and the loop run on, and nothing else is sought. But the step's
+    target was kept as "where the last step sent the pane": the first step after the next pause
+    was counted from it and moved the picture **14 frames back**. Fixed in this pull request.
+  - **Two cameras on one heat** (an earlier heat, the two cameras 20 s apart, a later heat; opened
+    in three orders): the first camera opened said the heat's standing against the earlier heat,
+    the second said nothing (no line, no card, no standing), the later heat read "level with your
+    personal best" with no redundant last-session clause, and File ▸ Library… listed four rows
+    with "1 PB ringed", one ring, a PB count of 1.
+  - **The lap column**: 498 px at 1280×800 and 515 at 1440×900 on the demo and four other
+    sessions through the real window (14 laps with the planted habit, 9 with and 9 without it, 14
+    without it; two of them ranked "vs best passes").
+  - **Per-pane speed**: at 1280×800 docked each strip is two-row, 245 px wide, its speed shown and
+    uncut in km/h (44 of 51 reserved px) and in mph after a mid-compare switch (34 of 48); at window
+    widths from 800 to 1440 px no strip went under 245 px, so the speed never had to hide (the
+    ladder's hiding rung was not reached on any layout tried).
+- **Found in this release's QA, and fixed before the tag**:
+  - **a frame step pressed during play anchored the next step** (above): `PlayerPane.step_frames`
+    no longer counts from, or keeps, a heading while the pane plays. `tests/test_frame_step.py`
+    (e), watched failing: "paused at frame 5749 after a step during play, one press aimed at
+    [5739]".
+- **Found in this release's QA, stopped on, not fixed** (nothing that would hold the release).
+  - **In a typical-pass compare the hero and the seam read two different Δs side by side.** The
+    hero is "Δbest", this lap against the best lap since the lap start (the baseline the lower
+    chart draws, LOOK-13); the seam is this lap against its typical pass since the corner's entry
+    (on the demo, lap 8 against typical lap 4 at C1: hero "Δbest +0.01 s", seam "Δ −0.38 s"; on
+    the best lap itself "Δbest 0.00 s" beside "Δ −0.37 s"). Each names its baseline (the hero
+    "Δbest", the seam's caption "lap 8 (3.01) vs typical lap 4 (3.39) · C1" and its hover "Counted
+    from C1's entry"), but the seam's datum is on no visible label and the hero's lap-start datum
+    is unlabelled while it moves. A Coaching row's Compare does not have this: there pane B is
+    the best lap, so the hero reads the seam's number "since C1 entry" (#748). Giving the
+    typical-pass compare the anchor's readout would print a Δ to the typical pass under "Δbest",
+    or break the rule that the hero leads with the chart's baseline: a ruling, not a fix.
+  - **After a pause on the software decoder, the reported position and the picture on screen can
+    disagree by more than a frame** for a while; the step counts from the position. Seen while
+    writing the fix's test, not measured further.
+- **The media.** Every demo still was re-captured at 0.31.0, one at a time. `debrief.png`,
+  `lapstrip.png`, `moments.png`, `quickest.png`, `map.png`, `accuracy.png` and `og.png` are
+  byte-identical to 0.30.0's. `hero.png` and `report.png` came out different from the committed
+  files, and a capture from v0.30.0's own `studio/` in the same environment reproduced 0.31.0's
+  bytes exactly (hero 5f54a340…: the Δ chart's left axis 7 px narrower, the environment
+  difference section 33 records; report 0e994f6e…: 398 pixels of the track map's
+  anti-aliasing): the committed files are kept under a waiver granted at 0.31.0. No still shows a
+  compare, so #757's speeds and the compare changes are in none; the lap column's floor moved no
+  still. The waivers of `data-trust.png`, `ideal-lap.png`, `overlay.jpg`, `best-lap.jpg` and
+  `best-lap.mp4` are renewed with their captions' capture versions unchanged: demo renders of the
+  data-trust and ideal-lap shots are byte-identical between v0.30.0 and 0.31.0, and no export code
+  changed. `og.png` is unchanged, so the social preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. The full gate, the soak and the smoke run on the release branch's CI. A best-lap
+  export of the demo ran once at 0.31.0 (the dialog's defaults) and was not compared
+  byte-for-byte with v0.30.0's. Full Keyboard Access on a real Mac was not checked.
+- **Resolved from section 33**: two cameras on one heat no longer judge each other (#760); the
+  docked lap column's 499 px (#759, below 20 clean laps); the one-off CI failures of
+  `test_export_polish` and `test_export_pickers` (#762); "the burned Δ has no non-hue cue" (#761:
+  its sign is one).
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**: reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (section 33).
+  - **Three quick ←/→ presses send three seeks at once.** A general seek gate needs its own pull
+    request, with the two cases that sank #758's as its acceptance tests: no seek reordered across
+    a chapter switch, none sent during play.
+  - **The typical-pass compare's two Δs** (above): which number the hero should lead with there.
+  - **Sessions of 20 to 99 clean laps open the lap column 1 to 3 px wider** at 1280×800 (499 to
+    501 px; 100 or more up to 507): their widest headline does not fit 498 (#759 states it).
+  - **Two cameras disagreeing by more than 0.07 s about one lap** are visible only as two Library
+    rows; nothing says the cameras disagree.
+  - **The Classic burned "+" is 1 px wide at 720p and under 3:1 for protan viewers** (section 45);
+    it needs a hue change, which is ruled out.
+  - **The renderer's `probe_video_size` / `probe_source_duration` run with no timeout**, by design
+    (only the picker's ask has one).
+  - **"Subprocess aborted" crashes of `test_library` / `test_session_record`** in older red CI runs
+    were not investigated.
+  - **The real-footage coaching rows were not re-measured** since 0.29.0; they need his recordings.
+  - **Full Keyboard Access on a real Mac** was not checked; the **18 Hz camera** cannot be tested
+    without its footage.
+  - **A one-off held back by the step still reads "no other lap has been as quick there"** in the
+    theme sentence (section 33; coaching.py is untouched since).
+- **Open for the owner** (carried from section 33, re-checked against 0.31.0's diff, which touches
+  none of them): a brake point can move by several metres from a hole of two fixes at either rate
+  (section 43); the stuck-row memory is not persisted; the lap strip's ⚠ best cue is drawn by no
+  user route; a row whose file is not a readable recording is offered on every Library open; the
+  export ghost's reason for every lap of an all-⚠ session; Update waits while the main window's
+  own load runs; `tests/_stale.py` and `tests_for.py`'s timings; and section 30's carried list
+  stands as written there.
