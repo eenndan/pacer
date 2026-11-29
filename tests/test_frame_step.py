@@ -282,6 +282,8 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         _a_step_that_never_presents_stops_blocking(win, video)
         # ---- (d) any other seek, or ▶, clears the flag
         _other_moves_clear_the_flag(win, video)
+        # ---- (e) a step during play never becomes the next step's starting point
+        _a_step_during_play_does_not_anchor_the_next(win, video)
     finally:
         win.close()
         win.deleteLater()
@@ -431,6 +433,37 @@ def _other_moves_clear_the_flag(win, video):
     win.toggle_playback()
     _pump_until(lambda: not video.is_playing(), 3)
     print("  (d) cleared by an exact seek, a drag and Space; nothing sought during play")
+
+
+def _a_step_during_play_does_not_anchor_the_next(win, video):
+    """(e) A step pressed WHILE PLAYING, then Space, then a step: the last step is one frame from
+    the paused picture. Release QA 0.31.0 on the rendered demo: the during-play step's target was
+    kept as "where the last step sent the pane", play ran on 0.9 s, and the first step after the
+    pause was counted from that stale target: one press moved the picture 14 frames BACK. Waited
+    on states (the pane's own position and frame), never on the clock."""
+    _park(video)
+    pane = video.pane
+    period = pane.frame_period_s()
+    QTest.keyClick(win, Qt.Key_Space)
+    _wait_for(lambda: video.is_playing(), "play")
+    QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)          # the step pressed during play
+    _wait_for(lambda: _landed(pane), "the step during play to land")
+    t_step = pane.current_global_time()
+    _wait_for(lambda: pane.current_global_time() > t_step + 10 * period, "play past the step")
+    QTest.keyClick(win, Qt.Key_Space)
+    _wait_for(lambda: not video.is_playing(), "the pause")
+    # Where the pane says it stopped (a pause's last report can run a frame or so ahead of its
+    # last picture; the step counts from the position, `frame_step_target`).
+    m = lambda: float(pane._clock().to_media(pane.current_global_time()))  # noqa: E731
+    _wait_for(lambda: _frame_s(pane) is not None, "the paused frame")
+    start = int((m() - pane._offset()) / period + 1e-3)
+    with _Sends(pane) as sends:
+        QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
+    sent = _sent_frames(pane, sends)
+    assert len(sent) == 1 and start <= sent[0] <= start + 2, (
+        f"paused at frame {start} after a step during play, one press aimed at {sent}")
+    _wait_for(lambda: _landed(pane), "the pane to settle")
+    print("  (e) a step during play, then a pause: the next press is one frame from the picture")
 
 
 def test_a_lap_pick_into_another_chapter_clears_the_step():

@@ -594,8 +594,12 @@ class PlayerPane(QWidget):
         # From where the last step SENT the pane, while nothing else has moved it since: a
         # step's position report and its frame can both still be on their way when the next
         # press is accepted (a software decoder under load), and counted from either, two
-        # steps landed on one frame (CI: shown 5697 for 5698).
-        t = self.frame_step_target(frames, self._fs_heading)
+        # steps landed on one frame (CI: shown 5697 for 5698). Never while PLAYING: play carries
+        # the pane on past the target, so a step pressed during play is counted from where the
+        # pane is and leaves no heading — kept, the first step after the pause was counted from it
+        # and moved the picture 14 frames back (release QA 0.31.0, the rendered demo).
+        playing = self.is_playing()
+        t = self.frame_step_target(frames, None if playing else self._fs_heading)
         if t is None or not lo <= t <= hi:
             return False
         self._fs_sending = True
@@ -603,7 +607,7 @@ class PlayerPane(QWidget):
             self.seek(t)             # a deliberate seek: drops a held drag target, ends a pass
         finally:
             self._fs_sending = False
-        self._fs_heading = float(t)
+        self._fs_heading = None if playing else float(t)
         if self._sink is not None and not self._switching and self._pending is None:
             self._fs_inflight = True
             self._fs_sent_at = _now()
