@@ -59,6 +59,10 @@ _SEAM_RESUME_WATCHDOG_MS = 8000
 # 693 ms between drag frames on Sandown 3h's 4K HEVC (P-A p9), 460-560 ms on the synthetic GoPro.
 _DRAG_SEEK_RELEASE_MS = 1000
 
+# The frame step's clock for that period (`step_frames`): a seam, so a test can move time on
+# instead of sleeping through it.
+_now = time.monotonic
+
 
 @dataclass(frozen=True)
 class ReadoutLines:
@@ -282,7 +286,7 @@ class PlayerPane(QWidget):
     passChanged = Signal(bool)
     # Loop went on / off (`set_loop`), by the toggle or because the pass stopped being the subject.
     loopChanged = Signal(bool)
-    # A frame-step seek was sent (global telemetry s): the first of a burst or its follow-up.
+    # A frame-step seek was sent (global telemetry s): pane B follows it in a compare.
     frameStepSent = Signal(float)
 
     def __init__(self, source: str | chapters.ChapterMap | None):
@@ -339,16 +343,12 @@ class PlayerPane(QWidget):
         # a chapter seam would silently drop a slow-motion review back to 1x. Re-applied in
         # _apply_pending, which is the one place a genuine load lands (seam + watchdog alike).
         self._rate = 1.0
-        # THE FRAME STEP'S OWN GATE (`step_frames`): its seek still on its way to the screen, its
-        # target, when it was sent, and the frames pressed meanwhile, which go as ONE follow-up
-        # when its frame is shown. Any other seek of the pane, or ▶, cancels what is still to go.
+        # THE FRAME STEP'S OWN FLAG (`step_frames`): its seek still on its way to the screen, and
+        # when it was sent. Cleared by any frame presenting, by the drag's release period, and by
+        # any other seek of the pane, a chapter switch or ▶. Nothing waits behind it.
         self._fs_inflight = False
-        self._fs_target: float | None = None
         self._fs_sent_at = 0.0
-        self._fs_pending = 0
-        self._fs_sending = False     # inside the frame step's own seek: not a cancelling one
-        self._fs_frame: tuple[int, int] | None = None   # (chapter, frame) the seek in flight shows
-        self._last_step_frame: tuple[int, int] | None = None
+        self._fs_sending = False     # inside the frame step's own seek: not a clearing one
         self._fs_watched = False
 
         # PACER_NO_MEDIA=1 builds the pane with the inert media triplet (see the _Null* stand-ins).
@@ -567,87 +567,52 @@ class PlayerPane(QWidget):
                 if abs(shown - k) <= 1:         # the position's own frame, give or take a report
                     k = shown
         target = self._chapters.chapters[index].offset + (k + frames + 0.5) * period
-        self._last_step_frame = (index, k + frames)   # the frame that target shows (_send_frame_step)
         return float(clock.to_telemetry(target))
 
-    # ------------------------------------------------------------- the frame step's own gate
+    # ------------------------------------------------------------- the frame step's own flag
     def step_frames(self, frames: int, lo: float, hi: float) -> bool:
-        """Step `frames` video frames, never past [lo, hi] (telemetry): True when the step was
-        sent or added to the one in flight.
+        """Step `frames` video frames, never past [lo, hi] (telemetry): True when a step was sent.
 
-        ONE FRAME-STEP SEEK IN FLIGHT. A paused seek takes 136-410 ms to reach the screen on 4K
-        HEVC, longer on a software decoder, and a held key repeats every ~33-66 ms. So while this
-        pane's frame-step seek decodes, a press ADDS its frames to the one follow-up that goes
-        when that seek's frame is shown (`_on_frame_step_frame`): ten held repeats are one seek
-        worth ten frames, and a tap is never lost. The gate is the frame step's alone. Any other
-        seek of the pane (`_seek_to`: an exact seek, a drag, a lap pick, a loop's rewind), a
-        chapter switch (`_set_source`) and ▶ (`_resume`) cancel what is still to go, so it can
-        never land after them, during play, or in another file. A seek whose frame never comes
-        is given up after the drag's own release period, with what waited behind it."""
-        if self._fs_inflight and time.monotonic() - self._fs_sent_at > _DRAG_SEEK_RELEASE_MS / 1e3:
-            self.cancel_frame_step()
-        if self._fs_inflight:
-            t = self.frame_step_target(self._fs_pending + frames, self._fs_target)
-            if t is None or not lo <= t <= hi:
-                return False
-            self._fs_pending += frames
-            return True
+        ONE FRAME-STEP SEEK IN FLIGHT, AND A PRESS MEANWHILE IS IGNORED — the drag gate's shape,
+        on a flag of its own. A paused seek takes 136-410 ms to reach the screen on 4K HEVC,
+        longer on a software decoder, and a held key repeats every ~33-66 ms: so holding the key
+        steps as fast as the footage decodes, one frame per seek that lands, and never queues
+        one. Nothing waits behind the flag, so nothing can be sent late, after ▶, or in another
+        file. It clears when ANY frame presents on this pane (`_on_frame_step_frame`), or once the
+        drag's own release period has passed since the seek was sent (a seek that never presents
+        must not freeze the step), and any other seek of the pane (`_seek_to`), a chapter switch
+        (`_set_source`), ▶ (`_resume`) or leaving a compare clears it too."""
+        if self._fs_inflight and _now() - self._fs_sent_at <= _DRAG_SEEK_RELEASE_MS / 1e3:
+            return False
+        self.cancel_frame_step()
         t = self.frame_step_target(frames)
         if t is None or not lo <= t <= hi:
             return False
-        self._send_frame_step(t)
-        return True
-
-    def frame_step_in_flight(self) -> bool:
-        """A frame-step seek is still on its way to the screen, or frames wait behind it."""
-        return self._fs_inflight or self._fs_pending != 0
-
-    def cancel_frame_step(self) -> None:
-        """Drop the frame step's state: nothing pressed so far is sent after this."""
-        self._fs_inflight = False
-        self._fs_target = None
-        self._fs_pending = 0
-        self._fs_watch(False)
-
-    def _send_frame_step(self, t: float) -> None:
-        """The frame step's seek: an ordinary deliberate seek (`seek`: it drops a held drag target
-        and ends a pass, as ←/→ does), then the gate armed on it when it went to the decoder."""
-        frame = self._last_step_frame             # set by the frame_step_target that made `t`
         self._fs_sending = True
         try:
-            self.seek(t)
+            self.seek(t)             # a deliberate seek: drops a held drag target, ends a pass
         finally:
             self._fs_sending = False
         if self._sink is not None and not self._switching and self._pending is None:
             self._fs_inflight = True
-            self._fs_target = float(t)
-            self._fs_frame = frame
-            self._fs_sent_at = time.monotonic()
+            self._fs_sent_at = _now()
             self._fs_watch(True)
         self.frameStepSent.emit(float(t))
+        return True
+
+    def frame_step_in_flight(self) -> bool:
+        """A frame-step seek is still on its way to the screen (a press now is ignored)."""
+        return self._fs_inflight
+
+    def cancel_frame_step(self) -> None:
+        """Clear the frame step's flag: the next press is a step again."""
+        self._fs_inflight = False
+        self._fs_watch(False)
 
     def _on_frame_step_frame(self, frame) -> None:
-        """A frame reached the sink while a frame-step seek was in flight: it has landed. The frames
-        pressed meanwhile go now, as one seek, unless the landed one was given up as stale."""
-        if not self._fs_inflight or not frame.isValid():
-            return
-        # THAT seek's frame, not one already on its way when it was sent: the slot is queued from
-        # the render thread, so a frame of the previous seek can arrive after this one went out,
-        # and releasing on it counted the next press from a place the picture had already left.
-        period = self.frame_period_s()
-        if (period is not None and self._fs_frame is not None
-                and (self._current_chapter, round(frame.startTime() / 1e6 / period))
-                != self._fs_frame):
-            return
-        pending, target = self._fs_pending, self._fs_target
-        stale = time.monotonic() - self._fs_sent_at > _DRAG_SEEK_RELEASE_MS / 1e3
-        self._fs_inflight, self._fs_target, self._fs_pending = False, None, 0
-        if pending and not stale:
-            t = self.frame_step_target(pending, target)
-            if t is not None:
-                self._send_frame_step(t)      # its bound was checked when the frames were pressed
-        if not self._fs_inflight:
-            self._fs_watch(False)
+        """A frame presented while a frame-step seek was in flight: the step may go again."""
+        if self._fs_inflight and frame.isValid():
+            self.cancel_frame_step()
 
     def _fs_watch(self, on: bool) -> None:
         """Listen to the sink only while a frame-step seek is in flight (perf invariant 4)."""

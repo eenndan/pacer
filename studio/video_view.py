@@ -1862,10 +1862,9 @@ class VideoView(QWidget):
         map marker follow as they do for ←/→. True when a step was sent.
 
         BOUNDED, NEVER QUEUED: one frame-step seek in flight on pane A (`PlayerPane.step_frames`,
-        the frame step's own gate). Presses made while it decodes add up and go as ONE follow-up
-        when its frame is shown — a held key's ten repeats are one seek worth ten frames, and a tap
-        is never lost — and any other seek of the pane, or ▶, cancels what is still to go. Each
-        frame-step seek pane A sends is fanned out to pane B (`_on_frame_step_sent`).
+        the frame step's own flag), and a press made while it is still decoding is ignored — so
+        holding the key steps as fast as the footage decodes. Each frame-step seek pane A sends is
+        fanned out to pane B (`_on_frame_step_sent`).
 
         IT STOPS, IT DOES NOT WRAP: past the slider's range (the session, or lap A's window in a
         compare) or the end of a corner compare's clip (`set_compare_step_clip`), nothing moves.
@@ -1880,8 +1879,8 @@ class VideoView(QWidget):
         return self.pane.step_frames(frames, lo, hi)
 
     def _on_frame_step_sent(self, t: float) -> None:
-        """Pane A sent a frame-step seek (the first, or the follow-up carrying the presses made
-        meanwhile): pane B goes to pane A's new place on track, through B's drag path."""
+        """Pane A sent a frame-step seek: pane B goes to pane A's new place on track, through B's
+        drag path."""
         if self.secondary is not None and self._compare_seek_fanout is not None:
             self._compare_seek_fanout(t, dragged=True)
 
