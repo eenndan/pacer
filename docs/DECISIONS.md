@@ -2952,8 +2952,8 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     [5739]".
 - **Found in this release's QA, stopped on, not fixed** (nothing that would hold the release).
   - **In a typical-pass compare the hero and the seam read two different Δs side by side.** The
-    hero is "Δbest", this lap against the best lap since the lap start (the baseline the lower
-    chart draws, LOOK-13); the seam is this lap against its typical pass since the corner's entry
+    hero is "Δbest", this lap against the best lap since the lap start (while comparing, the hero
+    leads with the baseline the lower chart draws); the seam is this lap against its typical pass since the corner's entry
     (on the demo, lap 8 against typical lap 4 at C1: hero "Δbest +0.01 s", seam "Δ −0.38 s"; on
     the best lap itself "Δbest 0.00 s" beside "Δ −0.37 s"). Each names its baseline (the hero
     "Δbest", the seam's caption "lap 8 (3.01) vs typical lap 4 (3.39) · C1" and its hover "Counted
