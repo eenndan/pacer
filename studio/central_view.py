@@ -596,6 +596,17 @@ def _busy():
 # column opens at the splitter's 515 px default, above this floor. tests/test_lap_column_width.py.
 LAP_COLUMN_MIN_W = 508
 
+# The main splitter's stretch factors (lap column, evidence column). OPENING: how a session's view
+# lays out its default [515, 917] and a persisted layout in whatever width the window has, so each
+# window size opens at one width. LIVE, once the view has opened: a change of window width goes all
+# to the evidence side, so the lap column keeps the width it has. With 40/60 kept live, a window
+# widened from 1280x800 to 1440x900 grew the column from 508 to 572 px (40 % of the 160 px), and so
+# did Esc out of a panel maximized across that resize: its 1280x800 snapshot was spread 40/60 too.
+# tests/test_lap_column_width.py.
+_MAIN_OPENING_STRETCH = (40, 60)
+MAIN_OPENING_SIZES = (515, 917)    # the built-in split those factors spread (see _layout_panels)
+_MAIN_LIVE_STRETCH = (0, 1)
+
 
 class _LapStack(QStackedWidget):
     """The lap panel's page stack: Qt's minimum (the widest page's), floored at `LAP_COLUMN_MIN_W`."""
@@ -815,6 +826,16 @@ class CentralView(QWidget):
                 t.timeout.connect(lambda p=pending: self._apply_grid_sizes(p))
                 t.start(delay)
                 self._grid_restore_timers.append(t)
+        # The opening is over once the last restore pass has run: from then on the lap column
+        # keeps its width through a window resize. Owned, like the restore timers, and created
+        # after them so it fires after the 120 ms pass.
+        if not self._main_stretch_armed:
+            self._main_stretch_armed = True
+            t = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self._settle_main_stretch)
+            t.start(120)
+            self._grid_restore_timers.append(t)
         # The debrief's maximize waits for THIS moment (show_debrief), after the synchronous
         # restore: only now do the splitters hold the layout Esc must return to.
         if getattr(self, "_debrief_pending", False):
@@ -846,10 +867,43 @@ class CentralView(QWidget):
                     and all(isinstance(v, (int, float)) and v > 0 for v in sizes)):
                 if into is not None:
                     into[i] = [int(v) for v in sizes]
+                elif splitter is self._main_splitter:
+                    # Through the OPENING split, whatever the live one is: the stored sizes were
+                    # measured in some window width, and this is the spread every pass (and the
+                    # built-in default) has always used, so the three passes agree.
+                    self._set_main_stretch(splitter, _MAIN_OPENING_STRETCH)
+                    splitter.setSizes([int(v) for v in sizes])
+                    if self._main_stretch_live:
+                        self._settle_main_stretch()
                 else:
                     splitter.setSizes([int(v) for v in sizes])
         if into is not None:
             self._saved_splitter_sizes = tuple(into)
+
+    @staticmethod
+    def _set_main_stretch(splitter: QSplitter, factors: tuple[int, int]):
+        for i, f in enumerate(factors):
+            splitter.setStretchFactor(i, f)
+
+    def _settle_main_stretch(self):
+        """The view has opened: from now on a change of window width goes to the evidence column
+        (video stays above the laps; map and charts take the room), and the lap column keeps the
+        width it has, the opening one or the one the user dragged. Qt re-splits a splitter by its
+        stretch factors on every resize, and with the opening 40/60 kept live the column followed
+        the window: 508 px at 1280x800 became 572 px after a resize to 1440x900, where a session
+        opened at 1440x900 gets 515. When the evidence column is at its own minimum, Qt still
+        takes the rest of a shrink from the lap column, down to the column's floor."""
+        self._main_stretch_live = True
+        main = self._main_splitter
+        # Re-seat Qt's own per-section sizes on what is on screen first. QSplitter re-splits from
+        # the sizes it was last GIVEN, not the ones it shows: the opening [515, 917] clamped to the
+        # 508 px floor at 1280x800 still reads 515 inside, and with the live factors the next
+        # re-layout gave the column that 515 (measured: a session reopened after a resize from
+        # 1440x900 settled at [515, 757]). A collapsed section (a panel maximized at first show,
+        # the debrief) is left alone: setSizes would lift its collapse.
+        if 0 not in main.sizes():
+            main.setSizes(main.sizes())
+        self._set_main_stretch(main, _MAIN_LIVE_STRETCH)
 
     def dispose(self):
         """Stop decoder(s) + close the g-meter overlay before this view is dropped on reload. Called
@@ -1418,8 +1472,11 @@ class CentralView(QWidget):
         main = QSplitter(Qt.Horizontal)
         main.addWidget(left)
         main.addWidget(right)
-        main.setStretchFactor(0, 40)
-        main.setStretchFactor(1, 60)
+        # 40/60 is the OPENING split only: it is what turns the [515, 917] below into the column
+        # each window size opens at (515 at 1440x900, the floor at 1280x800), and what a persisted
+        # layout is restored through. Once the view has opened, `_settle_main_stretch` hands every
+        # later change of window width to the right column (see there).
+        self._set_main_stretch(main, _MAIN_OPENING_STRETCH)
         # 515/917 sums to 1432 = the real usable width at the 1440 default window (1440 minus the
         # 8px splitter handle). The charts column's honest minimum is ~569 — it was 917 before the
         # header learned to shed its controls into a toolbar — so 917 is a comfort target with
@@ -1427,7 +1484,7 @@ class CentralView(QWidget):
         # column with no horizontal scrollbar. The old [576, 864] was aspirational — the right
         # column's hidden minimum overrode it to ~[394, 1046] on every launch. The column minimums
         # let the USER trade either way; only the default has to be clip-free.
-        main.setSizes([515, 917])
+        main.setSizes(list(MAIN_OPENING_SIZES))
         # Those column minimums are only a floor if Qt is told to honour them. With Qt's default
         # childrenCollapsible, a drag that overshoots a minimum COLLAPSES the section to 0 instead
         # of clamping: past about +740 px one ordinary drag of the main handle deleted the whole
@@ -1449,6 +1506,8 @@ class CentralView(QWidget):
         # a reload inside their window cancels them with this widget instead of firing into a
         # deleted C++ object.
         self._grid_restore_timers: list[QTimer] = []
+        self._main_stretch_armed = False      # the first show scheduled `_settle_main_stretch`
+        self._main_stretch_live = False       # ...and it has run
         # Debounced persistence: splitterMoved fires continuously during a drag, so coalesce
         # into one gridSizesChanged after the drag goes quiet (the window writes prefs).
         self._grid_save_timer = QTimer(self)

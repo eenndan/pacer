@@ -25,6 +25,12 @@ that width; and every count from 1 to 999 fits the reserve, with a total under 1
 of 10 s or more beside a three-digit count (498.9 px) is the known exception: that session's column
 widens, to about 515 px, rather than clip its headline.
 
+The width a session OPENS at is one thing; what a resize does to it is another. Until 0.32.0 the
+main splitter re-split every window resize by its opening 40/60, so a 1280x800 window widened to
+1440x900 carried a 572 px column (40 % of the 160 px), and so did Esc out of a debrief held across
+that resize. Pinned here: a resize keeps the column's width, the opening one or one the user
+dragged; a session opened after a resize still opens at that window size's width.
+
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """
 import math
@@ -190,6 +196,116 @@ def test_the_column_opens_at_one_width_per_window_size():
     counts = sorted({n for s in seen[(1280, 800)].values() for _, _, n in s})
     print(f"ok column: {len(SWEEP)} sessions ({counts[0]}-{counts[-1]} clean laps) open "
           f"{OPENS[(1280, 800)]} px at 1280x800 and {OPENS[(1440, 900)]} px at 1440x900")
+
+
+def _demo_like(folder: str) -> str:
+    """One synthetic recording of the demo: its seed, laps, circuit and planted habit."""
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+    return sg.generate(os.path.join(folder, "demo"), md.DEMO_SEED, md.DEMO_LAPS, chapters=1,
+                       origin=md.DEMO_ORIGIN, habit=md.DEMO_HABIT).paths[0]
+
+
+def _out_of_debrief(win) -> None:
+    if win.view._maximized_panel is not None:                 # a first open's debrief
+        win._escape_out()
+        _settle(0.3)
+
+
+def _column(win) -> int:
+    return win.view._main_splitter.sizes()[0]
+
+
+def test_a_window_resize_keeps_the_column_and_a_reopen_takes_the_size_s_width():
+    """A session OPENED at a window size gets that size's width, whatever size the window had
+    before; while the window is only resized, the column keeps the width it has and the change goes
+    to the video, map and charts. Until 0.32.0 the main splitter re-split by its opening 40/60 on
+    every resize: a 1280x800 window widened to 1440x900 grew the column from 508 to 572 px (and a
+    1440x900 one narrowed to 1280x800 shrank it from 515 to its floor, 508). One window per
+    direction, jailed, nothing stored as a grid."""
+    from studio import sidecar
+    from studio.app import StudioWindow
+    saved = sidecar.save
+    sidecar.save = lambda *a, **k: None
+    seen = {}
+    try:
+        with tempfile.TemporaryDirectory(prefix="lap_column_resize_") as folder:
+            path = _demo_like(folder)
+            for start, then in (((1280, 800), (1440, 900)), ((1440, 900), (1280, 800))):
+                with _fresh_app_support():
+                    win = StudioWindow([])
+                    win.resize(*start)
+                    win.show()
+                    try:
+                        _open(win, path)
+                        _out_of_debrief(win)
+                        opened = _column(win)
+                        win.resize(*then)
+                        _settle(0.3)
+                        resized = _column(win)
+                        _open(win, path)
+                        _out_of_debrief(win)
+                        reopened = _column(win)
+                        assert not win._grid_sizes, win._grid_sizes
+                        seen[start] = (opened, resized, reopened)
+                    finally:
+                        win.close()
+                        win.deleteLater()
+                        _settle(0.2)
+    finally:
+        sidecar.save = saved
+    for start, then in (((1280, 800), (1440, 900)), ((1440, 900), (1280, 800))):
+        want = (OPENS[start], OPENS[start], OPENS[then])
+        assert seen[start] == want, (start, then, "opened/resized/reopened", seen[start], want)
+    print(f"ok resize: 1280x800 -> 1440x900 keeps {seen[(1280, 800)][1]} px, a reopen there opens "
+          f"{seen[(1280, 800)][2]}; 1440x900 -> 1280x800 keeps {seen[(1440, 900)][1]}, reopens "
+          f"{seen[(1440, 900)][2]}")
+
+
+def test_esc_after_a_resize_and_a_dragged_column_keep_their_width():
+    """Two ways the old re-split reached a column the user had not resized: Esc out of the first
+    open's debrief (the lap panel maximized) after the window was widened from 1280x800 to
+    1440x900 spread the 1280x800 snapshot 40/60, 572 px; and a column the user dragged to 650 px
+    at 1440x900 shrank to 577 when the window narrowed to 1280x800. Both now keep their width."""
+    from studio import sidecar
+    from studio.app import StudioWindow
+    saved = sidecar.save
+    sidecar.save = lambda *a, **k: None
+    try:
+        with tempfile.TemporaryDirectory(prefix="lap_column_esc_") as folder:
+            path = _demo_like(folder)
+            with _fresh_app_support():
+                win = StudioWindow([])
+                win.resize(1280, 800)
+                win.show()
+                try:
+                    _open(win, path)
+                    v = win.view
+                    assert v._maximized_panel is v._table_panel, v._maximized_panel  # the debrief
+                    win.resize(1440, 900)
+                    _settle(0.3)
+                    assert v._maximized_panel is v._table_panel        # the resize kept it
+                    win._escape_out()
+                    _settle(0.3)
+                    after_esc = _column(win)
+                    assert after_esc == OPENS[(1280, 800)], ("Esc after the resize", after_esc)
+
+                    # The user drags the handle; that width outlives a resize of the window.
+                    v._main_splitter.moveSplitter(650, 1)
+                    _settle(0.6)                                       # past the 400 ms save
+                    assert _column(win) == 650 and win._grid_sizes, win._grid_sizes
+                    win.resize(1280, 800)
+                    _settle(0.3)
+                    narrowed = _column(win)
+                    assert narrowed == 650, ("a dragged column after a resize", narrowed)
+                finally:
+                    win.close()
+                    win.deleteLater()
+                    _settle(0.2)
+    finally:
+        sidecar.save = saved
+    print(f"ok kept: Esc after a resize {after_esc} px; a dragged 650 px column narrowed to "
+          f"1280x800 stays {narrowed}")
 
 
 if __name__ == "__main__":
