@@ -347,6 +347,8 @@ class PlayerPane(QWidget):
         self._fs_sent_at = 0.0
         self._fs_pending = 0
         self._fs_sending = False     # inside the frame step's own seek: not a cancelling one
+        self._fs_frame: tuple[int, int] | None = None   # (chapter, frame) the seek in flight shows
+        self._last_step_frame: tuple[int, int] | None = None
         self._fs_watched = False
 
         # PACER_NO_MEDIA=1 builds the pane with the inert media triplet (see the _Null* stand-ins).
@@ -565,6 +567,7 @@ class PlayerPane(QWidget):
                 if abs(shown - k) <= 1:         # the position's own frame, give or take a report
                     k = shown
         target = self._chapters.chapters[index].offset + (k + frames + 0.5) * period
+        self._last_step_frame = (index, k + frames)   # the frame that target shows (_send_frame_step)
         return float(clock.to_telemetry(target))
 
     # ------------------------------------------------------------- the frame step's own gate
@@ -609,6 +612,7 @@ class PlayerPane(QWidget):
     def _send_frame_step(self, t: float) -> None:
         """The frame step's seek: an ordinary deliberate seek (`seek`: it drops a held drag target
         and ends a pass, as ←/→ does), then the gate armed on it when it went to the decoder."""
+        frame = self._last_step_frame             # set by the frame_step_target that made `t`
         self._fs_sending = True
         try:
             self.seek(t)
@@ -617,6 +621,7 @@ class PlayerPane(QWidget):
         if self._sink is not None and not self._switching and self._pending is None:
             self._fs_inflight = True
             self._fs_target = float(t)
+            self._fs_frame = frame
             self._fs_sent_at = time.monotonic()
             self._fs_watch(True)
         self.frameStepSent.emit(float(t))
@@ -625,6 +630,14 @@ class PlayerPane(QWidget):
         """A frame reached the sink while a frame-step seek was in flight: it has landed. The frames
         pressed meanwhile go now, as one seek, unless the landed one was given up as stale."""
         if not self._fs_inflight or not frame.isValid():
+            return
+        # THAT seek's frame, not one already on its way when it was sent: the slot is queued from
+        # the render thread, so a frame of the previous seek can arrive after this one went out,
+        # and releasing on it counted the next press from a place the picture had already left.
+        period = self.frame_period_s()
+        if (period is not None and self._fs_frame is not None
+                and (self._current_chapter, round(frame.startTime() / 1e6 / period))
+                != self._fs_frame):
             return
         pending, target = self._fs_pending, self._fs_target
         stale = time.monotonic() - self._fs_sent_at > _DRAG_SEEK_RELEASE_MS / 1e3

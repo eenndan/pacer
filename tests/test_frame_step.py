@@ -74,6 +74,12 @@ def _recording(name: str, frames_per_payload: int) -> list[str]:
     return rec.paths
 
 
+def _recording2(name: str) -> list[str]:
+    from studio.dev import synth_gopro as sg
+    rec = sg.generate(os.path.join(_TMP.name, name), laps=3, chapters=2, frames_per_payload=30)
+    return rec.paths
+
+
 def _frame_s(pane) -> float | None:
     """The media start time (s, chapter-local) of the frame pane's sink shows, or None."""
     frame = pane.video.videoSink().videoFrame()
@@ -86,7 +92,8 @@ def _index(pane) -> int:
 
 def _landed(*panes) -> bool:
     """Every pane's step seek has reached its sink (nothing in flight, nothing held behind it)."""
-    return all(p is None or not p.seek_in_flight() for p in panes)
+    return all(p is None or not (p.frame_step_in_flight() or p._drag_inflight
+                                 or p._drag_held is not None) for p in panes)
 
 
 def _press(win, key, video, settle_s: float = 5.0):
@@ -159,7 +166,8 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
         QTest.keyClick(field, Qt.Key_Right, ALT_SHIFT)
         _pump_until(lambda: False, 0.4)
-        assert _index(video.pane) == before and not video.pane.seek_in_flight(), "stepped in a field"
+        assert _index(video.pane) == before and not video.pane.frame_step_in_flight(), (
+            "stepped in a field")
 
         # ---- a Tab-reached button (#739): Return still presses IT, and its arrows are what they
         # were — Qt's button arrows walk the focus along the bar, which is why ← / → do not step
@@ -211,8 +219,8 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         # (b) once the end's own frame is shown. A send is counted at the seek, not on screen.
         sent = []
         for pane in (video.pane, video.secondary):
-            pane.seek_dragged = (lambda t, _p=pane, _real=pane.seek_dragged:
-                                 (sent.append((_p, t)), _real(t)))
+            pane.player.setPosition = (lambda ms, _p=pane, _real=pane.player.setPosition:
+                                       (sent.append((_p, ms)), _real(ms)))
         real_sink = video.pane._sink
         stale = real_sink.videoFrame()                  # mid-lap: the frame before the seek
         try:
@@ -220,6 +228,7 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
             end_ms = video.slider.maximum()
             assert _pump_until(lambda: abs(video.current_pane_time(0) * 1000 - end_ms) < 2, 5)
             video.pane._sink = _StaleSink(stale, real_sink)   # (a): that frame still shown
+            sent.clear()                            # the slider's own seeks are not steps
             assert not video.step_frame(1), (
                 f"a step past lap A's end was sent, counted from the stale frame at "
                 f"{stale.startTime() / 1e6:.3f} s")
@@ -241,15 +250,33 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         finally:
             video.pane._sink = real_sink
             for pane in (video.pane, video.secondary):
-                del pane.seek_dragged
+                del pane.player.setPosition
         assert _pump_until(lambda: _landed(video.pane, video.secondary), 5)
-        win.toggle_compare()
+        # ---- leaving the compare cancels frames still to go: they were steps of the PAIR
+        sink = video.pane.video.videoSink()
+        before_t = video.current_pane_time(0)
+        sink.blockSignals(True)
+        try:
+            for _ in range(3):
+                QTest.keyClick(win, Qt.Key_Left, ALT_SHIFT)
+            _pump_until(lambda: False, 0.2)         # its position report; its frame is held
+            first = video.current_pane_time(0)
+            win.toggle_compare()
+            assert not video.pane.frame_step_in_flight(), "leaving the compare kept frames to go"
+        finally:
+            sink.blockSignals(False)
+        sink.videoFrameChanged.emit(sink.videoFrame())
         _pump_until(lambda: video.secondary is None, 5)
+        _pump_until(lambda: False, 0.3)
+        assert abs(video.current_pane_time(0) - first) < 1e-6 and first < before_t, (
+            before_t, first, video.current_pane_time(0))
         print(f"test_one_press_is_one_frame_on_the_window_and_in_a_compare OK: steps {seen}, "
               f"compare gaps {[round(g, 3) for g in gaps]} m")
 
         # ---- a SLOW decoder, forced: the in-flight seek's frame is held back from the gate
         _one_seek_in_flight_whatever_the_decoder(win, video)
+        # ---- any other seek, or ▶, cancels what a frame step still had to go
+        _other_seeks_cancel_the_frames_still_to_go(win, video)
         # ---- a HELD key at the real decoder's own pace (measured, then pinned)
         _held_key(win, video)
     finally:
@@ -287,23 +314,60 @@ def _over_one_slow_seek(win, video, key, mods, n: int, held: bool):
 
 
 def _one_seek_in_flight_whatever_the_decoder(win, video):
-    """At most ONE seek in flight per pane, for every source of seeks, and no press lost: the
-    presses made over a slow seek coalesce into one follow-up seek that carries them all."""
+    """ONE frame-step seek in flight on the pane, and no press lost: the presses made over a slow
+    frame-step seek add up into one follow-up seek that carries them all."""
     for name, held, n in (("ten held repeats", True, 10), ("three taps", False, 3)):
         during, sent, start, _t = _over_one_slow_seek(win, video, Qt.Key_Right, ALT_SHIFT, n, held)
         assert len(during) == 1, f"{name}: {len(during)} seeks sent over one in flight: {during}"
         assert len(sent) == 2, f"{name}: not exactly one follow-up seek: {sent}"
         assert _index(video.pane) == start + n, (
             f"{name}: the picture moved {_index(video.pane) - start} frames for {n} presses")
-    # ...and ←/→ (1 s) through the same gate. On main three quick presses over one slow seek sent
-    # three seeks at once, and counted from the reported position landed one second, not three.
-    during, sent, _start, start_t = _over_one_slow_seek(win, video, Qt.Key_Right, Qt.NoModifier,
-                                                        3, False)
-    assert len(during) == 1 and len(sent) == 2, (during, sent)
-    moved = video.current_pane_time(0) - start_t
-    assert abs(moved - 3.0) < 0.05, f"three 1 s presses over a slow seek moved {moved:.3f} s"
     print("  forced slow decoder: 10 held repeats -> 1 seek + 1 follow-up, +10 frames; 3 taps -> "
-          "+3 frames; 3 x 1 s -> +3 s; never 2 in flight")
+          "+3 frames; never 2 frame-step seeks in flight")
+
+
+def _cancelled_by(win, video, name, other):
+    """Three frame-step presses over one slow frame-step seek (1 sent, 2 waiting), then `other` — any
+    other move of the pane. The two waiting frames must never be sent: not after it, not during
+    play. Returns the positions sent after `other` and the play state at each."""
+    pane = video.pane
+    sink = pane.video.videoSink()
+    after = []
+    real = pane.player.setPosition
+    sink.blockSignals(True)
+    try:
+        for _ in range(3):
+            QTest.keyClick(win, Qt.Key_Right, ALT_SHIFT)
+        assert pane._fs_pending == 2, (name, pane._fs_pending)
+        pane.player.setPosition = lambda ms, _real=real: (
+            after.append((int(ms), pane.is_playing())), _real(ms))
+        other()
+        assert not pane.frame_step_in_flight(), f"{name} left frames to go"
+    finally:
+        sink.blockSignals(False)
+    sink.videoFrameChanged.emit(sink.videoFrame())   # the frame-step seek's frame lands, late
+    _pump_until(lambda: False, 0.4)
+    pane.player.setPosition = real
+    return after
+
+
+def _other_seeks_cancel_the_frames_still_to_go(win, video):
+    """Any other seek of the pane, or ▶, cancels a frame step's waiting frames (reviewer's P1/P2 for
+    the frame step's own gate): the other move is the last word, and nothing seeks during play."""
+    t_x = video.current_pane_time(0) + 3.0
+    after = _cancelled_by(win, video, "an exact seek", lambda: video.seek(t_x))
+    assert [ms for ms, _p in after] == [after[0][0]] and abs(
+        video.current_pane_time(0) - t_x) < 0.05, ("an exact seek", after)
+    t_y = video.current_pane_time(0) - 2.0
+    after = _cancelled_by(win, video, "a drag", lambda: video.seek_dragged(t_y))
+    assert len(after) == 1 and abs(video.current_pane_time(0) - t_y) < 0.05, ("a drag", after)
+    _pump_until(lambda: _landed(video.pane), 5)
+    after = _cancelled_by(win, video, "Space", win.toggle_playback)
+    played = [ms for ms, playing in after if playing]
+    assert played == [], f"a frame step's waiting frames were sought during play: {played}"
+    win.toggle_playback()
+    _pump_until(lambda: not video.is_playing(), 3)
+    print("  cancelled by an exact seek, a drag and Space: no waiting frame ever sent")
 
 
 def _held_key(win, video):
@@ -325,6 +389,14 @@ def _held_key(win, video):
             outstanding["now"] = 0
             frames.append((time.monotonic(), frame.startTime() / 1e6))
 
+    # A still picture first: Space just played and paused it, so park it with one exact seek and
+    # wait until the frame on screen is that position's — the count starts from a shown frame.
+    period = pane.frame_period_s()
+    video.seek(video.current_pane_time(0))
+    m = lambda: float(pane._clock().to_media(pane.current_global_time()))  # noqa: E731
+    assert _pump_until(lambda: _frame_s(pane) is not None and 0 <= m() - pane._offset()
+                       - _frame_s(pane) < period + 1e-3, 5), "the parked frame never showed"
+    _pump_until(lambda: False, 0.1)
     pane.player.setPosition = counted
     sink = pane.video.videoSink()
     sink.videoFrameChanged.connect(on_frame)
@@ -356,6 +428,88 @@ def _held_key(win, video):
     assert advanced == 30, f"a held key's 30 presses moved {advanced} frames ({steps})"
 
 
+def test_a_lap_pick_into_another_chapter_wins_over_waiting_frames():
+    """Two chapters, a real decoder: frames waiting behind a slow frame-step seek, then a lap pick in
+    the OTHER chapter. The lap pick is the last word — final chapter and position are its — and the
+    waiting frames never switch the source back. Then the reviewer's P1 repro of the general gate
+    tried here (seek, seek held, pick in chapter 2: it landed back in chapter 1) on main's plain
+    seeks, which must land the pick."""
+    from studio import chapters
+    from studio.player_pane import PlayerPane
+    from studio.session import Session
+    paths = _recording2("rec2ch")
+    s = Session.load(paths)
+    pane = PlayerPane(s.chapters)
+    pane.resize(320, 180)
+    pane.show()
+    try:
+        ch0, ch1 = s.chapters.chapters[0], s.chapters.chapters[1]
+        t = float(s.media_clock.to_telemetry(ch0.offset + 0.4 * ch0.duration))
+        t2 = float(s.media_clock.to_telemetry(ch1.offset + 0.3 * ch1.duration))
+        pane.seek(t)
+        assert _pump_until(lambda: _frame_s(pane) is not None and pane.frame_period_s(), 15)
+        _pump_until(lambda: False, 0.3)
+        sink = pane.video.videoSink()
+        sink.blockSignals(True)
+        try:
+            for _ in range(3):
+                assert pane.step_frames(1, 0.0, 1e9)
+            assert pane._fs_pending == 2
+            pane.seek(t2)                                # the lap pick, in chapter 2
+            assert not pane.frame_step_in_flight()
+        finally:
+            sink.blockSignals(False)
+        sink.videoFrameChanged.emit(sink.videoFrame())
+        assert _pump_until(lambda: pane.current_chapter() == 1 and pane._pending is None
+                           and abs(pane.current_global_time() - t2) < 0.05, 10), (
+            pane.current_chapter(), pane.current_global_time(), t2)
+        _pump_until(lambda: False, 0.5)
+        assert pane.current_chapter() == 1 and abs(pane.current_global_time() - t2) < 0.05, (
+            "the waiting frames switched the source back", pane.current_chapter(),
+            pane.current_global_time(), t2)
+        # P1 on main's plain seeks: seek, seek, pick in chapter 2 — the pick lands.
+        pane.seek(t)
+        assert _pump_until(lambda: pane.current_chapter() == 0 and pane._pending is None, 10)
+        _pump_until(lambda: False, 0.3)
+        pane.seek(t + 4.0)
+        pane.seek(t + 5.0)
+        pane.seek(t2)
+        _pump_until(lambda: False, 1.5)
+        assert pane.current_chapter() == 1 and abs(pane.current_global_time() - t2) < 0.05, (
+            "P1: FINAL chapter", pane.current_chapter(), pane.current_global_time(), t2)
+    finally:
+        pane.dispose()
+        pane.deleteLater()
+        _pump_until(lambda: False, 0.2)
+    assert chapters is not None
+    print("test_a_lap_pick_into_another_chapter_wins_over_waiting_frames OK")
+
+
+def test_main_seeks_nothing_during_play_after_a_drag():
+    """The reviewer's P2 repro of the general gate tried here, on main's drag path: a drag's last
+    target, then its release, then ▶ — nothing is sent once the pane plays."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from test_player_seek_present import _ffmpeg_like_backend, _pane
+    pane, fake = _pane()
+    with _ffmpeg_like_backend():
+        fake.finish_load()
+        fake.pause()
+        fake.present()
+        sent = []
+        real = fake.setPosition
+        fake.setPosition = lambda ms: (sent.append((int(ms), pane.is_playing())), real(ms))
+        pane.seek_dragged(20.0)
+        pane.seek_dragged(22.0)
+        pane.finish_drag()
+        pane.play()
+        fake.present()
+        _pump_until(lambda: False, 0.1)
+    assert [ms for ms, playing in sent if playing] == [], f"P2: sought during play: {sent}"
+    assert [ms for ms, _p in sent] == [20_000, 22_000], sent
+    pane.dispose()
+    print("test_main_seeks_nothing_during_play_after_a_drag OK")
+
+
 def test_the_step_is_the_clips_own_frame_at_59_94():
     """The period comes from the media: a 59.94 fps recording steps 1/59.94 s, not 1/30."""
     from studio import chapters
@@ -385,4 +539,6 @@ def test_the_step_is_the_clips_own_frame_at_59_94():
 
 if __name__ == "__main__":
     test_one_press_is_one_frame_on_the_window_and_in_a_compare()
+    test_a_lap_pick_into_another_chapter_wins_over_waiting_frames()
+    test_main_seeks_nothing_during_play_after_a_drag()
     test_the_step_is_the_clips_own_frame_at_59_94()
