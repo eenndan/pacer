@@ -293,7 +293,12 @@ class _HeadlineLabel(QLabel):
         # The total's digits are unknown until it is measured: each takes the widest digit's room.
         digit = max("0123456789", key=fm.horizontalAdvance)
         widest = self.widest.replace("0.00 s", f"{digit}.{digit}{digit} s")
-        extra = math.ceil(fm.horizontalAdvance(widest) - fm.horizontalAdvance(self.text()))
+        # ONE rounding: QLabel's hint is its chrome plus ceil(text), so swap that ceil for the
+        # widest form's. Adding ceil(widest − text) on top rounded twice, and a headline whose
+        # advance ended in .34 reserved a pixel more than one ending in .64: the docked lap column
+        # opened at 499 px on some sessions and 498 on the demo (tests/test_lap_column_width.py).
+        extra = (math.ceil(fm.horizontalAdvance(widest))
+                 - math.ceil(fm.horizontalAdvance(self.text())))
         return QSize(h.width() + max(extra, 0), h.height())
 
     def sizeHint(self) -> QSize:  # noqa: N802 — Qt's name
