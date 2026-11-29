@@ -2474,11 +2474,19 @@ def _keyboard_library(clip, opened, cleared):
 
 def _with_keys(dlg, keys):
     """Run `keys(dlg)` from inside the dialog's real `exec()` (where a user's keys land), then
-    close it if the keys did not."""
+    close it if the keys did not.
+
+    The keys wait for the dialog to be the ACTIVE window first. `exec()` only queues its
+    activation; a loaded runner can spend longer than the timer showing the dialog, and then the
+    timer fires on the loop's first pass, ahead of that queued event. Until it lands
+    `QApplication.focusWidget()` is None, and `QTest.keyClick(None, …)` resolves to the QWindow
+    overload with no focus window, whose `Q_ASSERT(window)` aborts the whole file."""
     from PySide6.QtCore import QTimer
+    from PySide6.QtTest import QTest
 
     def go():
         try:
+            assert QTest.qWaitForWindowActive(dlg), "the Library never became the active window"
             keys(dlg)
         finally:
             if dlg.isVisible():
