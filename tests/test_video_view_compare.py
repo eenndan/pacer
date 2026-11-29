@@ -824,8 +824,10 @@ def test_each_pane_says_its_speed_beside_its_delta_and_yields_by_hiding():
     # mph: the reserve follows the unit and both strips re-fit.
     view.set_speed_unit("mph")
     assert view._cell_a.speed.text() == "— mph", view._cell_a.speed.text()
-    assert view._cell_a.speed.width() == view._cell_a.speed.fontMetrics().horizontalAdvance(
-        theme.format_speed_run(888.0, 0, "mph"))
+    fm = view._cell_a.speed.fontMetrics()
+    for d in "0123456789":                       # every three-digit reading fits the reserve
+        assert fm.horizontalAdvance(f"{d * 3} mph") <= view._cell_a.speed.width(), d
+    assert view._cell_a.speed.width() != reserved, "the reserve did not follow the unit"
     # ...and the single-pane view has no speed in its chrome at all.
     view.exit_compare()
     _settle()

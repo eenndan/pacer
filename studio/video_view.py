@@ -1071,12 +1071,11 @@ class _PaneCell(QWidget):
 
         # This pane's speed at its own position, app-driven per tick beside the Δ — PLAIN TEXT, the
         # role's own ink: a speed has no ahead/behind meaning of its own (the Δ beside it does), so
-        # it carries no colour and reads the same in greyscale. The badge's face, regular weight, so
-        # the two numbers line up as one reading. Its width is RESERVED for the widest reading the
-        # unit can print (`set_speed_unit`): a per-tick width would re-fit the strip on every
-        # change of digit count and walk the role word left and right as the kart slows.
+        # it carries no colour and reads the same in greyscale (the BarLabel role's dim ink and
+        # size; the tabular face, so its digits line up). Its width is RESERVED for the widest
+        # reading the unit can print (`set_speed_unit`): a per-tick width would re-fit the strip on
+        # every change of digit count and walk the role word left and right as the kart slows.
         self.speed = QLabel()
-        self.speed.setObjectName("PaneSpeed")
         self.speed.setProperty("role", "BarLabel")
         self.speed.setFont(theme.mono_font(theme.CAPTION, theme.W_REGULAR))
         self.speed.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
@@ -1293,10 +1292,16 @@ class _PaneCell(QWidget):
 
     def set_speed_unit(self, unit: str | None) -> None:
         """Reserve the speed's width for the widest reading `unit` prints — three digits, by the
-        app's own formatter (`theme.format_speed_run`), in a tabular face so every three-digit
-        reading is that wide — and show the no-reading dash in the new unit until the next tick."""
-        widest = theme.format_speed_run(888.0, 0, unit)
-        w = self.speed.fontMetrics().horizontalAdvance(widest)
+        app's own formatter (`theme.format_speed_run`) — and show the no-reading dash in the new
+        unit until the next tick."""
+        # Measured POLISHED: the role's rule sets the size and weight the label paints in. And on
+        # the widest digit of the face actually resolved, not on an assumed one, in case the
+        # tabular feature did not apply (theme.mono_font says when it cannot).
+        self.speed.ensurePolished()
+        fm = self.speed.fontMetrics()
+        digit = max("0123456789", key=fm.horizontalAdvance)
+        w = max(fm.horizontalAdvance(theme.format_speed_run(888.0, 0, unit).replace("8", digit)),
+                fm.horizontalAdvance(theme.format_speed_run(None, None, unit)))
         if self.speed.minimumWidth() != w or self.speed.maximumWidth() != w:
             self.speed.setFixedWidth(w)
         self.set_speed(theme.format_speed_run(None, None, unit))
