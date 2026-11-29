@@ -2456,7 +2456,14 @@ class CentralView(QWidget):
         The gates are C's: nothing below two valid laps (the toggle's own enablement), and a Lap
         race in progress ends first (one map, one story — the same end compareToggled triggers).
         A compare already on is left first, and Esc or a lap pick leaves this one as any other.
-        False when nothing changed."""
+        False when nothing changed.
+
+        Played (Space), each pane pauses at its OWN clip end — PASS_TAIL_S after its own exit —
+        as a typical-pass compare's do (`CompareController.keep_pass_clips` arms them once ▶ has
+        run), so both stay on the corner: the seam keeps "since C… entry", held at the passes'
+        gap, and the status line naming the row stays. Without the ends, pane B ran out of its
+        clip ~1 s after its exit, the anchor dropped and the seam jumped in one tick from the
+        corner's +0.37 s to the start line's +0.49 s (C1 on the demo), the status line cleared."""
         cid, a, b = tp.cid, tp.lap_id, tp.best_lap_id
         d = PRINT_DECIMALS
         caption = (f"lap {lap_label(a)} ({tp.pass_s:.{d}f}) vs best lap {lap_label(b)} "
@@ -2962,6 +2969,7 @@ class CentralView(QWidget):
         # both panes' Δ badges from its own current position here, every tick (O(1) np.interp).
         if self.compare.active:
             self.compare.tick()
+            self.compare.keep_pass_clips()   # a pass compare's panes pause at their own clip ends
 
     def _apply_position(self, t: float):
         if getattr(self, "_pass_zoom", None) is not None:

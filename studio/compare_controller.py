@@ -39,6 +39,9 @@ def _printed(d: float) -> float:
 # lands up to ~50 ms past its end on the real player (cool/compare-this-pass), a seek to the clip
 # start can quantise just before it.
 ANCHOR_SLACK_S = 0.5
+# A playing pane this close to its clip end is treated as parked there, not armed: an end armed a
+# frame before it would pause at once, and ▶ on a parked pair means "play on" (`keep_pass_clips`).
+CLIP_ARM_MARGIN_S = 0.05
 
 
 class PassAnchor:
@@ -733,6 +736,41 @@ class CompareController:
     def anchor(self) -> PassAnchor | None:
         """The pass the compare is anchored at, its readout rule and its windows, or None."""
         return self._anchor
+
+    # ------------------------------------------------------------------ the pass's clip ends
+    def pass_clips(self) -> tuple[tuple[float, float], tuple[float, float]] | None:
+        """Each pane's clip (start, end) on the telemetry clock while the compare is anchored at a
+        pass — its lead-in to PASS_TAIL_S after its own exit (`Session.stretch_clip`, what the
+        anchor was built from) — else None."""
+        anchor = self._anchor
+        if anchor is None:
+            return None
+        (_e, _x, s_a, e_a, *_r), (_e2, _x2, s_b, e_b, *_r2) = anchor.sides
+        return (s_a, e_a), (s_b, e_b)
+
+    def keep_pass_clips(self) -> None:
+        """Per tick while comparing at a pass: each PLAYING pane inside its clip and short of its
+        end has that end armed (`PlayerPane.set_clip_end`), so both panes pause at their OWN exit
+        + PASS_TAIL_S and stay "at this pass" — the anchor held, the readout still since the
+        entry. A corner compare from a Coaching row is entered paused and played with Space, and
+        ▶ drops any clip end set before it (`PlayerPane.play`): this is what arms it after.
+        Only while BOTH panes are short of their ends: ▶ on a pair parked at its ends plays on out
+        of the pass (the anchor drops, the whole-lap Δ again), as it always did. A few attribute
+        reads per tick and one call per arming, never a seek."""
+        clips = self.pass_clips()
+        panes = (self.video.pane, self.video.secondary)
+        if clips is None or panes[1] is None:
+            return
+        playing = [p.is_playing() for p in panes]
+        if not any(playing):
+            return
+        times = [p.current_global_time() for p in panes]
+        if not all(start - ANCHOR_SLACK_S <= t < end - CLIP_ARM_MARGIN_S
+                   for t, (start, end) in zip(times, clips, strict=True)):
+            return
+        for pane, on, (_start, end) in zip(panes, playing, clips, strict=True):
+            if on and pane.clip_end() is None:
+                pane.set_clip_end(end)
 
     def _drop_anchor(self) -> None:
         """Not "this pass" any more: back to the whole-lap Δ under the plain caption, and the
