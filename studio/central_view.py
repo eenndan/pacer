@@ -2478,6 +2478,7 @@ class CentralView(QWidget):
             entry = corners.corner_entry_media_time(lap, cid)
             if entry is not None:
                 self.video.seek_pane(side, entry)
+        self.compare.set_pair_origin(f"{self._corner_label(cid)} entry")   # "since C1 entry"
         window = self.session.corner_plot_window(cid, self.plots.axis_mode())
         if window is not None:
             self.plots.frame_span(*window)
@@ -2613,6 +2614,7 @@ class CentralView(QWidget):
             page.quickest.highlight_pass(lap_id, cid)
         self.video.seek_pane(0, clip_a[0])
         self.video.seek_pane(1, clip_b[0])
+        self.compare.set_pair_origin("the lead-in")
         self.video.play()
         # Each pane pauses itself at its OWN clip end (1 s after its exit), once.
         self.video.pane.set_clip_end(clip_a[1])
@@ -2969,7 +2971,8 @@ class CentralView(QWidget):
         # both panes' Δ badges from its own current position here, every tick (O(1) np.interp).
         if self.compare.active:
             self.compare.tick()
-            self.compare.keep_pass_clips()   # a pass compare's panes pause at their own clip ends
+            # a pass's clip ends while playing; on a pause, pane B to pane A's place (one seek)
+            self.compare.keep_pair_together()
 
     def _apply_position(self, t: float):
         if getattr(self, "_pass_zoom", None) is not None:

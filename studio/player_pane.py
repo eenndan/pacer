@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QFontMetrics, QPainter, QPen
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -519,6 +519,21 @@ class PlayerPane(QWidget):
         self.player.pause()
 
     # ------------------------------------------------------------- playback rate (slow motion)
+    def frame_period_s(self) -> float | None:
+        """One video frame's duration in seconds, from the loaded media's frame rate, or None when
+        it is not known (no media, the inert player, a source still loading). A paused seek shows
+        the frame that STARTS at or before the target, so a caller that wants the frame nearest
+        a moment aims half a period past it (CompareController.fanout_seek_b's pause seek)."""
+        meta = getattr(self.player, "metaData", None)
+        if meta is None:
+            return None
+        rate = meta().value(QMediaMetaData.Key.VideoFrameRate)
+        try:
+            rate = float(rate)
+        except (TypeError, ValueError):
+            return None
+        return 1.0 / rate if rate > 1.0 else None
+
     def playback_rate(self) -> float:
         """The pane's media playback rate (1.0 = real time)."""
         return self._rate

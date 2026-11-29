@@ -42,6 +42,9 @@ ANCHOR_SLACK_S = 0.5
 # A playing pane this close to its clip end is treated as parked there, not armed: an end armed a
 # frame before it would pause at once, and ▶ on a parked pair means "play on" (`keep_pass_clips`).
 CLIP_ARM_MARGIN_S = 0.05
+# A paused pane B this close (telemetry seconds) to pane A's place on track already shows it: the
+# pause's seek is skipped. Half a frame at 29.97 fps — 0.3 m at the demo's 70 km/h apex.
+SETTLE_SAME_PLACE_S = 0.017
 
 
 class PassAnchor:
@@ -188,6 +191,18 @@ class CompareController:
         # Sticky "prefer cross-recording compare" so toggling compare off/on after a cross compare
         # re-enters cross (keeping pane B's reference footage) instead of falling back to same-recording.
         self._prefer_cross = False
+        # THE PAIR'S TWO STATES (`keep_pair_together`). Playing, both panes run on one clock from
+        # where they last started together (`_origin`, "C1 entry", "the start line"…), so the gap
+        # between the pictures IS the time gap. Paused, pane B is sought once to pane A's place on
+        # track, so the two still pictures compare line and attitude. `_was_playing` and
+        # `_last_t_a` are last tick's reads; `_settle_due` is a pause whose one seek is still to
+        # come (it waits for pane A's position to stop moving); `_shown_playing` is the state the
+        # seam's tooltip last said, so it is re-composed on a change, never per tick.
+        self._was_playing = False
+        self._last_t_a: float | None = None
+        self._settle_due = False
+        self._origin = "the start line"
+        self._shown_playing = False
 
     @property
     def session_b(self) -> Session:
@@ -243,7 +258,7 @@ class CompareController:
         return self._compare_b
 
     # ------------------------------------------------------------------ slider/arrow distance-lock
-    def fanout_seek_b(self, t_a: float, dragged: bool = False) -> None:
+    def fanout_seek_b(self, t_a: float, dragged: bool = False, settle: bool = False) -> bool:
         """The global scrub slider + arrow keys seek only pane A, which desyncs the pair in compare
         mode (D1). So distance-lock the same move to pane B: convert pane A's new playhead time
         `t_a` (TELEMETRY, like every time the panes emit and accept) to a track position (the Δ
@@ -252,19 +267,38 @@ class CompareController:
         No-op outside compare or if either lap is degenerate. Pane B resolves against session_b (the
         reference clock when cross). A slider HANDLE drag (`dragged`) seeks B through its drag path,
         as it does A: seeked once per move, B stayed frozen for the whole drag (QA 2026-09-26,
-        LIFE-2)."""
+        LIFE-2).
+
+        `settle` (the pause's one seek, `keep_pair_together`): at a pass, pane B's target is kept
+        inside its clip, so the pause never drops the anchor; and no seek when pane B already
+        shows that place (within `SETTLE_SAME_PLACE_S`). True when pane B was sought."""
         a, b = self._compare_a, self._compare_b
         if not self._compare or a is None or b is None:
-            return
+            return False
         # Shared distance axis: pane A telemetry time → plot-x → pane B telemetry time (distance
         # mode, so the two laps' different lengths map to the same lap fraction).
         best_d = self.session.best_lap_total_distance()
         x = self.session.plot_x_at_media_time(a, t_a, "distance", best_distance=best_d)
         if x is None:
-            return
+            return False
         t_b = self._session_b.media_time_at_plot_x(b, x, "distance", best_distance=best_d)
-        if t_b is not None:
-            (self.video.seek_pane_dragged if dragged else self.video.seek_pane)(1, t_b)
+        if t_b is None:
+            return False
+        if settle:
+            clips = self.pass_clips()
+            if clips is not None:
+                t_b = min(max(t_b, clips[1][0]), clips[1][1])
+            if abs(self.video.current_pane_time(1) - t_b) < SETTLE_SAME_PLACE_S:
+                return False
+            # A paused seek shows the frame starting at or before its target: aim half a frame
+            # past it, and the frame shown is the one NEAREST pane A's place, not up to a whole
+            # frame behind it (0.5 m at the demo's C1 measured before; 0.03 m between the two
+            # telemetry positions themselves).
+            period = getattr(self.video.secondary, "frame_period_s", lambda: None)()
+            if period is not None:
+                t_b = min(t_b + period / 2, clips[1][1]) if clips is not None else t_b + period / 2
+        (self.video.seek_pane_dragged if dragged else self.video.seek_pane)(1, t_b)
+        return True
 
     # ------------------------------------------------------------------ per-tick upkeep
     def tick(self) -> None:
@@ -448,8 +482,12 @@ class CompareController:
         else:
             colour = (f"Coloured only beyond timing precision (±{step:.2f} s); inside it the "
                       "two laps are level and the number stays neutral.")
-        tip = (f"Lap {lap_label(a)} against {other} at the same place on track: − is ahead. "
-               + since + colour)
+        # The NUMBER is always measured at each pane's own place on track; the PICTURES are only
+        # at the same place while paused (`keep_pair_together`): the first line says which.
+        state = self.transport_sentence()
+        tip = (state[:1].upper() + state[1:] + ".\n"
+               f"The Δ is lap {lap_label(a)} against {other} at the same place on track: − is "
+               "ahead. " + since + colour)
         self.video.set_seam_pair(caption, tip)
 
     # ------------------------------------------------------------------ enter / exit
@@ -772,6 +810,66 @@ class CompareController:
             if on and pane.clip_end() is None:
                 pane.set_clip_end(end)
 
+    # ------------------------------------------------------------------ playing vs paused
+    # RULING (wave 28): PLAYING stays real time — both panes on one clock from where they last
+    # started together, so the quicker pass pulls ahead on screen and the gap between the pictures
+    # IS the time gap; it costs no seek. PAUSED — Space, the clip's own park, the lap end — pane B
+    # is sought ONCE to pane A's place on track (`fanout_seek_b`, the slider's distance lock), so
+    # the two still pictures show the same place and the driver can compare line and attitude.
+    # One seek per pause, never during play: the live, per-frame distance lock stays refused (a
+    # dual seek measured 765 ms; refused-2026-09). ▶ plays on from there, in real time again.
+    def set_pair_origin(self, origin: str) -> None:
+        """Where the two panes last started together, as the playing sentence names it ("C1
+        entry", "the lead-in"); the pause's seek makes it "where you paused"."""
+        self._origin = origin
+        self._shown_playing = None    # re-say the sentence on the next tick
+        self._sync_seam_pair()
+
+    def keep_pair_together(self) -> None:
+        """Per tick while comparing (`CentralView.tick`, not while scrubbing): the pass's clip ends
+        armed while playing (`keep_pass_clips`), and on a pause the one seek that puts pane B at
+        pane A's place. The seek waits for pane A's reported time to stand still for a tick, so it
+        is taken from where A's picture stopped, not from a report still in flight; a slider held
+        down owns the panes (its drag already distance-locks pane B), so the seek waits for it.
+        Otherwise a handful of attribute reads, and the tooltip re-composed only on a change."""
+        panes = (self.video.pane, self.video.secondary)
+        if not self._compare or panes[1] is None:
+            return
+        playing = panes[0].is_playing() or panes[1].is_playing()
+        t_a = panes[0].current_global_time()
+        if playing:
+            self._settle_due = False
+            self.keep_pass_clips()
+        elif self._was_playing:
+            self._settle_due = True       # just paused: its seek once A's position has landed
+        elif self._settle_due and t_a == self._last_t_a and not self._slider_held():
+            self._settle_due = False
+            if self.fanout_seek_b(t_a, settle=True):
+                self._origin = "where you paused"
+        self._was_playing = playing
+        self._last_t_a = t_a
+        if playing != self._shown_playing:
+            self._shown_playing = playing
+            self._sync_seam_pair()
+
+    def _slider_held(self) -> bool:
+        slider = getattr(self.video, "slider", None)
+        return slider is not None and slider.isSliderDown()
+
+    def _forget_pause(self) -> None:
+        """The controller itself just sought the pair (a new pair, a repoint, a reset to the line):
+        a pause seen before it has nothing left to settle."""
+        self._was_playing = False
+        self._settle_due = False
+        self._last_t_a = None
+
+    def transport_sentence(self) -> str:
+        """What the two pictures are, in the state they are in: the first line of the seam's
+        tooltip."""
+        if self._shown_playing:
+            return (f"playing: same clock from {self._origin} — the gap you see is the time gap")
+        return "paused: both show the same place on track"
+
     def _drop_anchor(self) -> None:
         """Not "this pass" any more: back to the whole-lap Δ under the plain caption, and the
         view told (`on_anchor_dropped`) so its own corner-compare state goes with it."""
@@ -785,6 +883,7 @@ class CompareController:
 
     def exit(self) -> None:
         self._drop_anchor()
+        self._forget_pause()
         self._cross = False
         self._session_b = self.session
         self._compare = False
@@ -903,6 +1002,8 @@ class CompareController:
         if a is None or b is None:
             return
         self.video.pause_if_playing()
+        self._forget_pause()  # the seeks below put the pair together; no pause left to settle
+        self._origin = "the start line"
         self._seek_pane_to_lap_start(0, a)
         self._seek_pane_to_lap_start(1, b)
 
