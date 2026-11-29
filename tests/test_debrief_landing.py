@@ -399,17 +399,28 @@ def _two_recordings(folder: str) -> tuple[str, str]:
     numbers — two library identities (GX9001, GX9002), so the second open is a first open too.
     Two FRESH copies in `folder` on every call: journeys write sidecars and library rows beside
     them, so only the generation is shared. Driven with `three_habits`, so the debrief has three
-    corners to rank."""
+    corners to rank.
+
+    The second starts an HOUR after the first (the same laps on a later clock): two recordings
+    on one start clock are one heat filmed by two cameras, which is never a personal best or a
+    standing over the other (`library.same_heat`, cool/two-cameras-one-heat)."""
+    import datetime as dt
+
     from studio.dev import make_demo as md
     from studio.dev import synth_gopro as sg
-    key = (md.DEMO_SEED, md.DEMO_LAPS, 1, md.DEMO_ORIGIN, "three_habits")
-    if key not in _GEN:
-        gen = tempfile.TemporaryDirectory(prefix="debrief_gen_")
-        rec = sg.generate(os.path.join(gen.name, "gen"), key[0], key[1], chapters=key[2],
-                          origin=key[3], habit=three_habits())
-        _GEN[key] = (gen, rec.paths[0])
     out = []
-    for n in ("9001", "9002"):
+    for n, later in (("9001", 0), ("9002", 1)):
+        key = (md.DEMO_SEED, md.DEMO_LAPS, 1, md.DEMO_ORIGIN, "three_habits", later)
+        if key not in _GEN:
+            gen = tempfile.TemporaryDirectory(prefix="debrief_gen_")
+            keep = sg.START_UTC
+            sg.START_UTC = keep + dt.timedelta(hours=later)
+            try:
+                rec = sg.generate(os.path.join(gen.name, "gen"), key[0], key[1], chapters=key[2],
+                                  origin=key[3], habit=three_habits())
+            finally:
+                sg.START_UTC = keep
+            _GEN[key] = (gen, rec.paths[0])
         os.makedirs(os.path.join(folder, n))
         out.append(os.path.join(folder, n, f"GX01{n}.MP4"))
         shutil.copyfile(_GEN[key][1], out[-1])
@@ -608,24 +619,39 @@ def test_a_first_open_with_no_corner_past_the_step_opens_the_normal_view():
     print("ok level first open: no debrief, the grid, the PB card, the held-back C3 named")
 
 
+def _way_recording(off: int, rev: bool) -> str:
+    """The demo's circuit at seed DEMO_SEED + `off`, reversed or not, `three_habits` planted, on a
+    start clock of its own (`off` × 5 min, +30 min reversed, after the default start), generated
+    once per process: recordings sharing a start clock are one heat filmed twice, never a PB over
+    each other (`library.same_heat`, cool/two-cameras-one-heat)."""
+    import datetime as dt
+
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+    key = (md.DEMO_SEED + off, md.DEMO_LAPS, 1, md.DEMO_ORIGIN, rev, "three_habits")
+    if key not in _GEN:
+        gen = tempfile.TemporaryDirectory(prefix="debrief_gen_")
+        keep = sg.START_UTC
+        sg.START_UTC = keep + dt.timedelta(minutes=5 * off + (30 if rev else 0))
+        try:
+            rec = sg.generate(os.path.join(gen.name, "gen"), key[0], key[1], chapters=key[2],
+                              origin=key[3], reverse=rev, habit=three_habits())
+        finally:
+            sg.START_UTC = keep
+        _GEN[key] = (gen, rec.paths[0])
+    return _GEN[key][1]
+
+
 def _way_recordings(folder: str) -> list[str]:
     """The demo's circuit forward (seed 1), then in reverse twice (seeds 4 and 6),
     each with `three_habits` planted and under its own recording number: every synthetic recording
     is GX019001, and the Library would see three as one."""
-    from studio.dev import make_demo as md
-    from studio.dev import synth_gopro as sg
     out = []
     for n, (off, rev) in zip(("9301", "9302", "9303"), ((1, False), (4, True), (6, True)),
                              strict=True):
-        key = (md.DEMO_SEED + off, md.DEMO_LAPS, 1, md.DEMO_ORIGIN, rev, "three_habits")
-        if key not in _GEN:
-            gen = tempfile.TemporaryDirectory(prefix="debrief_gen_")
-            rec = sg.generate(os.path.join(gen.name, "gen"), key[0], key[1], chapters=key[2],
-                              origin=key[3], reverse=rev, habit=three_habits())
-            _GEN[key] = (gen, rec.paths[0])
         os.makedirs(os.path.join(folder, n))
         out.append(os.path.join(folder, n, f"GX01{n}.MP4"))
-        shutil.copyfile(_GEN[key][1], out[-1])
+        shutil.copyfile(_way_recording(off, rev), out[-1])
     return out
 
 
@@ -785,8 +811,6 @@ def test_a_mixed_library_never_names_a_way_its_figures_do_not_have():
 
     from studio import session as studio_session
     from studio.app import StudioWindow
-    from studio.dev import make_demo as md
-    from studio.dev import synth_gopro as sg
     from studio.library_dialog import _COL_DATE, FP_ROLE, LibraryDialog
 
     boxes = {k: getattr(QMessageBox, k) for k in ("critical", "warning", "information", "question")}
@@ -798,15 +822,9 @@ def test_a_mixed_library_never_names_a_way_its_figures_do_not_have():
         paths = []
         for n, (off, rev) in zip(("9311", "9312", "9313", "9314"),
                                  ((1, False), (2, False), (3, False), (1, True)), strict=True):
-            key = (md.DEMO_SEED + off, md.DEMO_LAPS, 1, md.DEMO_ORIGIN, rev, "three_habits")
-            if key not in _GEN:
-                gen = tempfile.TemporaryDirectory(prefix="debrief_gen_")
-                rec = sg.generate(os.path.join(gen.name, "gen"), key[0], key[1], chapters=key[2],
-                                  origin=key[3], reverse=rev, habit=three_habits())
-                _GEN[key] = (gen, rec.paths[0])
             os.makedirs(os.path.join(folder, n))
             paths.append(os.path.join(folder, n, f"GX01{n}.MP4"))
-            shutil.copyfile(_GEN[key][1], paths[-1])
+            shutil.copyfile(_way_recording(off, rev), paths[-1])
         win = StudioWindow([])
         win.resize(1440, 900)
         win.show()
@@ -829,8 +847,11 @@ def test_a_mixed_library_never_names_a_way_its_figures_do_not_have():
             mine = next(e for e in library.load()["entries"] if e["fingerprint"] == "GX9314")
             prev = (library.previous_pb(library.load(), track, "GX9314", mine.get("date"),
                                         mine.get("start_ms"), rotation=1) or {}).get("fingerprint")
-            assert line == (f"Best lap {fmt_time(t)} at {track}, 0.16 s off your personal best "
-                            f"there ({pb})."), line
+            # No way named. (Each recording now has a clock of its own, so the forward row
+            # recorded just before this one is its previous session: #747's clause follows.)
+            head = f"Best lap {fmt_time(t)} at {track}, 0.16 s off your personal best there ({pb})"
+            assert line.startswith(f"{head} · ") and line.endswith(" session (0:44.994)."), line
+            assert "way round" not in line, line
             assert prev == "GX9311", prev            # the comparison itself is unchanged
             dlg = LibraryDialog(library.load(), lambda _p: None)
             dlg.resize(740, 740)

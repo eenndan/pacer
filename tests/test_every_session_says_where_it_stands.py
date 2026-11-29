@@ -161,10 +161,15 @@ def _window():
 
 
 def _set_pb(fingerprint: str, best: float) -> None:
-    """Make the stored row `fingerprint` the track's PB at `best` (the stand-in for a faster heat)."""
+    """Make the stored row `fingerprint` the track's PB at `best` (the stand-in for a faster heat),
+    an hour earlier: the copies opened next share its recording's start clock, and a row starting
+    within a minute of a session is that session's own heat on another camera, never a PB to be
+    behind (`library.same_heat`, cool/two-cameras-one-heat)."""
     index = library.load()
     row = next(e for e in index["entries"] if e["fingerprint"] == fingerprint)
-    library.upsert_and_save({**row, "best": best})
+    start = library.row_start_ms(row)
+    library.upsert_and_save({**row, "best": best,
+                             **({"start_ms": start - 3_600_000} if start is not None else {})})
 
 
 def _card_up(win) -> bool:
