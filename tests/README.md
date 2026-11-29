@@ -94,7 +94,11 @@ that never answered names itself), then every thread's stack (most recent
 call first), into its log above `***Timeout` ([_hang_dump.py](_hang_dump.py), armed in every
 registration by [_site/sitecustomize.py](_site/sitecustomize.py)). The stuck line is the top frame
 of the thread whose stack runs through that test; a `Timeout (0:07:45)!` header with no banner
-means the test held the GIL in a C call, and its `test_…` frame names it. For one by hand, give
+means the test held the GIL in a C call, and its `test_…` frame names it — or that two threads
+deadlocked inside PySide6 (one holding the GIL): the 2026-11-27/28 CI timeouts at a first
+`from PySide6.QtWidgets import …` were the modal watchdog's thread making a type at the same
+moment as the main thread, fixed in `_modal_watchdog._watch`. A thread a test starts must not look
+PySide6 names up while the main thread may still be making types. For one by hand, give
 ctest a shorter ceiling: `pixi run ctest --test-dir build/Release -R '^test_x$' --timeout 60`.
 
 **A dialog nobody closed.** A `QDialog` that stays the active modal for 20 s

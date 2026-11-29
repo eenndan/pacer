@@ -601,6 +601,126 @@ def test_a_modal_nobody_closes_names_itself_and_fails_fast():
     print(f"test_a_modal_nobody_closes_names_itself_and_fails_fast OK (failed in {secs:.1f} s)")
 
 
+#: A stand-in PySide6 whose names are made on first lookup, from whichever thread asks, as
+#: shiboken's lazy types are (`PyModule_lazyGetAttro`), and whose QtWidgets takes 0.6 s to load,
+#: as a first import did on a loaded CI runner. Every lookup is recorded with its thread and
+#: whether the import was still running; `QTimer.singleShot` records how the watchdog armed.
+_LAZY_PYSIDE = {
+    "PySide6/__init__.py": "",
+    "PySide6/_record.py": "LOOKUPS, SHOTS, IMPORTING = [], [], [False]\n",
+    "PySide6/QtCore.py": '''\
+import threading
+from PySide6._record import IMPORTING, LOOKUPS, SHOTS
+
+
+class _QTimer:
+    @staticmethod
+    def singleShot(ms, context, fn):
+        SHOTS.append((ms, context, fn, threading.current_thread().name))
+
+
+def __getattr__(name):
+    if name.startswith("__"):
+        raise AttributeError(name)
+    LOOKUPS.append(("QtCore." + name, threading.current_thread().name, IMPORTING[0]))
+    if name != "QTimer":
+        raise AttributeError(name)
+    globals()["QTimer"] = _QTimer
+    return _QTimer
+''',
+    "PySide6/QtWidgets.py": '''\
+import threading, time
+from PySide6._record import IMPORTING, LOOKUPS
+
+IMPORTING[0] = True
+
+
+class _QApplication:
+    app = None
+
+    @classmethod
+    def instance(cls):
+        return cls.app
+
+
+def __getattr__(name):
+    if name.startswith("__"):
+        raise AttributeError(name)
+    LOOKUPS.append(("QtWidgets." + name, threading.current_thread().name, IMPORTING[0]))
+    made = _QApplication if name == "QApplication" else type(name, (), {})
+    globals()[name] = made
+    return made
+
+
+time.sleep(0.6)
+IMPORTING[0] = False
+''',
+}
+#: The child: the watchdog started as a registration starts it, then the first Qt import on the
+#: main thread, then the application, then a wait (at most 10 s) for the watchdog to arm.
+_LAZY_CHILD_SRC = '''\
+import json, sys, threading, time
+sys.path[:0] = [sys.argv[1], sys.argv[2]]
+import _modal_watchdog
+_modal_watchdog.start()
+from PySide6.QtWidgets import QDialog  # the test file's first Qt import
+from PySide6 import QtWidgets
+from PySide6._record import LOOKUPS, SHOTS
+QtWidgets.QApplication.app = QtWidgets.QApplication()
+deadline = time.monotonic() + 10
+while not SHOTS and time.monotonic() < deadline:
+    time.sleep(0.05)
+print(json.dumps({"lookups": LOOKUPS, "main": threading.current_thread().name,
+                  "shots": [(ms, ctx is QtWidgets.QApplication.app,
+                             fn is _modal_watchdog.arm, who) for ms, ctx, fn, who in SHOTS]}))
+'''
+
+
+def test_the_modal_watchdog_never_makes_a_pyside_type_off_the_main_thread():
+    """THE WATCHDOG MUST NOT ASK PYSIDE6 FOR A TYPE FROM ITS OWN THREAD (CI, 2026-11-27/28).
+    `test_export_polish` and `test_export_pickers` each timed out at 480 s once on CI, both at
+    their first `from PySide6.QtWidgets import …`, with the watchdog's thread at the line that
+    looked up `QApplication` and NO hang-dump banner: the GIL was never let go. PySide6 makes its
+    types on first lookup (shiboken's `PyModule_lazyGetAttro`), and the making of QCoreApplication
+    runs a C++ static initialiser that calls back into Python. Two threads making types at once
+    deadlock: one holds the initialiser's guard and waits for the GIL, the other holds the GIL and
+    waits on the guard (a `sample` of a local reproduction, 3 stalls in 2000 runs of a thread that
+    looks the name up while the main thread imports, shows exactly that). So every PySide6 name
+    the watchdog uses is looked up on the thread that imported QtWidgets, after the import ends;
+    its own thread only calls `instance()` on the class it was handed, and still hands `arm` to
+    the application's thread. A stand-in PySide6 with lazily made names records who asked."""
+    workdir = tempfile.mkdtemp(prefix="pacer-lazy-pyside-")
+    try:
+        for rel, src in _LAZY_PYSIDE.items():
+            os.makedirs(os.path.dirname(os.path.join(workdir, rel)), exist_ok=True)
+            with open(os.path.join(workdir, rel), "w", encoding="utf-8") as f:
+                f.write(src)
+        script = os.path.join(workdir, "child.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(_LAZY_CHILD_SRC)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("PYTHONPATH", _hang_dump.ENV, "PACER_MODAL_WATCHDOG_S")}
+        p = subprocess.run([sys.executable, script, workdir, _TESTS], env=env,
+                           capture_output=True, text=True, timeout=60)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    assert p.returncode == 0, f"the child failed (exit {p.returncode}):\n{p.stderr[-3000:]}"
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    off_main = [(name, who) for name, who, _importing in got["lookups"] if who != got["main"]]
+    assert not off_main, (
+        f"the watchdog looked up PySide6 names off the main thread {off_main}: a lazily made type "
+        f"there can deadlock the main thread's import (every lookup: {got['lookups']})")
+    assert got["shots"] == [[0, True, True, _modal_watchdog_thread()]], (
+        f"the watchdog did not hand `arm` to the application's thread once: {got['shots']}")
+    print("test_the_modal_watchdog_never_makes_a_pyside_type_off_the_main_thread OK "
+          f"({len(got['lookups'])} lookups, all on the main thread)")
+
+
+def _modal_watchdog_thread() -> str:
+    with open(os.path.join(_TESTS, "_modal_watchdog.py"), encoding="utf-8") as f:
+        return re.search(r'^THREAD_NAME = "([^"]+)"', f.read(), re.M).group(1)
+
+
 def test_every_python_registration_arms_the_hang_dump():
     """THE BUILD: every registration that runs a Python file has tests/_site first on PYTHONPATH
     and PACER_HANG_DUMP set to its own TIMEOUT, or to `ctest` where it has none — so a new test,
@@ -649,6 +769,7 @@ if __name__ == "__main__":
     test_the_dump_beats_ctests_own_timeout()
     test_this_registration_is_armed_against_its_own_ceiling()
     test_a_modal_nobody_closes_names_itself_and_fails_fast()
+    test_the_modal_watchdog_never_makes_a_pyside_type_off_the_main_thread()
     test_every_python_registration_arms_the_hang_dump()
     print("\nOK: the suite runs in parallel by default, a run can still be made serial, every "
           "task's list names real registrations, and a hang prints where it is before its timeout")

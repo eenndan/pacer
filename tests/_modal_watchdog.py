@@ -21,8 +21,9 @@ the work it shows, not a question waiting for a human.
 
 HOW IT IS ARMED. In every Python CTest registration: tests/_hang_dump.py `arm_from_environment()`
 (run at start-up by tests/_site/sitecustomize.py) calls `start()`, which waits for the first
-`import PySide6.QtWidgets` (a `sys.meta_path` hook, so a test without widgets gets no thread) and
-then for the `QApplication`, and arms the timer on that application's own thread. By hand,
+`import PySide6.QtWidgets` to FINISH (a `sys.meta_path` hook, so a test without widgets gets no
+thread), then for the `QApplication`, and arms the timer on that application's own thread. The
+waiting thread never looks a PySide6 name up itself: that once deadlocked an import (`_watch`). By hand,
 `tests/_qtapp.themed_app()` arms it directly, so the files that take their app from there are
 covered under a bare `python tests/test_x.py` too. `PACER_MODAL_WATCHDOG_DEBUG=1` prints, at exit,
 that it was armed and the longest any modal dialog stayed open, for checking a test's margin.
@@ -189,17 +190,16 @@ def arm(app=None) -> bool:
     return True
 
 
-def _wait_for_app() -> None:
-    """Thread body: wait for the QApplication, then hand `arm` to its thread and end."""
+def _wait_for_app(qapp, qtimer) -> None:
+    """Thread body: wait for the QApplication, then hand `arm` to its thread and end.
+
+    `qapp` and `qtimer` are the classes, looked up by `_watch` on the importing thread: this
+    thread never looks a PySide6 name up itself (see `_watch`)."""
     try:
         while True:
-            # The hook fires before the module is loaded: until it is, it has no QApplication.
-            qapp = getattr(sys.modules.get("PySide6.QtWidgets"), "QApplication", None)
-            app = qapp.instance() if qapp is not None else None
-            if qapp is not None and isinstance(app, qapp):
-                from PySide6.QtCore import QTimer
-
-                QTimer.singleShot(0, app, arm)  # runs on the app's thread, at its next event
+            app = qapp.instance()
+            if isinstance(app, qapp):
+                qtimer.singleShot(0, app, arm)  # runs on the app's thread, at its next event
                 return
             if _state["timer"] is not None:
                 return
@@ -208,17 +208,65 @@ def _wait_for_app() -> None:
         _write(f"{BANNER}: not armed: {exc!r}\n")
 
 
+def _watch(qtwidgets) -> None:
+    """Start the waiting thread, from the thread that imported `qtwidgets`, once it is loaded.
+
+    WHY HERE AND NOT IN THE THREAD (CI, 2026-11-27/28: two 480 s timeouts at a test file's first
+    `from PySide6.QtWidgets import …`). PySide6 makes a type on its first lookup
+    (shiboken's `PyModule_lazyGetAttro`), and making QCoreApplication's runs a C++ static
+    initialiser that calls back into Python. A lookup from this thread while the main thread was
+    making types deadlocked the two: one held the initialiser's guard and waited for the GIL, the
+    other held the GIL and waited on the guard (`sample` of a local reproduction). So both names
+    are looked up here, and the thread is handed the classes."""
+    qapp = qtwidgets.QApplication
+    from PySide6.QtCore import QTimer
+
+    threading.Thread(target=_wait_for_app, args=(qapp, QTimer), name=THREAD_NAME,
+                     daemon=True).start()
+
+
+class _ThenWatch:
+    """QtWidgets' own loader, unchanged, but for one step after it has run: `_watch`, on the
+    importing thread. The module is given its own loader back, so nothing sees this one."""
+
+    def __init__(self, loader):
+        self._loader = loader
+
+    def create_module(self, spec):
+        return self._loader.create_module(spec)
+
+    def exec_module(self, module):
+        self._loader.exec_module(module)
+        module.__loader__ = self._loader
+        if getattr(module, "__spec__", None) is not None:
+            module.__spec__.loader = self._loader
+        try:
+            _watch(module)
+        except Exception as exc:  # noqa: BLE001  - a failure to arm costs the watchdog, never the import
+            _write(f"{BANNER}: not armed: {exc!r}\n")
+
+
 class _OnQtWidgets:
-    """A `sys.meta_path` entry that only notices the first `import PySide6.QtWidgets`."""
+    """A `sys.meta_path` entry that only notices the first `import PySide6.QtWidgets`: it finds the
+    module's spec with the finders after it and wraps its loader in `_ThenWatch`."""
 
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == "PySide6.QtWidgets":
-            try:
-                sys.meta_path.remove(self)
-            except ValueError:
-                pass
-            threading.Thread(target=_wait_for_app, name=THREAD_NAME, daemon=True).start()
-        return None  # the real finders load it
+        if fullname != "PySide6.QtWidgets":
+            return None
+        try:
+            sys.meta_path.remove(self)
+        except ValueError:
+            pass
+        for finder in list(sys.meta_path):
+            find = getattr(finder, "find_spec", None)
+            spec = find(fullname, path, target) if find is not None else None
+            if spec is not None:
+                if spec.loader is not None and hasattr(spec.loader, "exec_module"):
+                    spec.loader = _ThenWatch(spec.loader)
+                else:
+                    _write(f"{BANNER}: not armed: no loader to follow for {fullname}\n")
+                return spec
+        return None  # nobody can load it: the import fails as it would have
 
 
 def start() -> None:
@@ -229,6 +277,6 @@ def start() -> None:
     _state["started"] = True
     _hook_exit()
     if "PySide6.QtWidgets" in sys.modules:
-        threading.Thread(target=_wait_for_app, name=THREAD_NAME, daemon=True).start()
+        _watch(sys.modules["PySide6.QtWidgets"])
     else:
         sys.meta_path.insert(0, _OnQtWidgets())
