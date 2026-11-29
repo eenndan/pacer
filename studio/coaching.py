@@ -2420,13 +2420,18 @@ def widest_headline() -> str:
     widest (`coaching_panel._HeadlineLabel`): the total's and the clean-lap count's, which takes
     three, so every session of up to 999 clean laps reserves one width.
 
+    THE ONE EXCEPTION, kept on purpose: the total reserves one digit before the point. A top-3
+    total of 10 s or more beside a three-digit count measures 498.9 px against the 491.6 reserved,
+    so that session's strip asks for more and its column widens (to about 515 px at 1280x800)
+    rather than clipping the words. The floor is a floor, never a cut.
+
     The docked lap column opens at the widest of its pages' minimum widths, and this strip's was
     its text's: when the demo's headline went from "0.43 s across your top 3 corners" to "0.36 s
     in your worst corner" (cool/coaching-ranks-past-the-step) the column fell from 498 to 468 px
     at 1280x800 and the Corners page's Quickest passes lost its strip. A Coaching wording must not
     move another page — nor may the session's lap count: through 0.31.0 the reserve printed the
     session's own count, so a session of 20 to 99 clean laps opened the column at up to 501 px and
-    one of 100 or more at up to 507, beside 498 under 20 (tests/test_lap_column_width.py)."""
+    one of 100 or more at up to 508, beside 498 under 20 (tests/test_lap_column_width.py)."""
     return (f"{SCOPE_PREFIX} · 0.00 s across your top {PANEL_TOP_N} corners {LOSS_BASELINE} "
             "(median of 000 clean laps)")
 

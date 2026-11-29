@@ -267,7 +267,8 @@ def test_the_real_lap_panel_never_scrolls_sideways_beside_its_sector_columns():
     they cannot (3 columns in a narrow panel), the grid may scroll, but by no more than those
     values — nothing above a value's own width is spent. Time and every S column always hold
     their full digits. The narrowest panel is the stacked pages' minimum, which is content-
-    dependent: 498 px (a 482 px grid) on the synthetic demo, 424 on this fixture."""
+    dependent: 508 px on the synthetic demo (`central_view.LAP_COLUMN_MIN_W`; 498 px, a 482 px
+    grid, through 0.31.0), 424 on this fixture."""
     from test_central_view_realqt import _real_central_view
     view, s, _t0, _t1 = _real_central_view()
     view.show()

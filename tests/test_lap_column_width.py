@@ -13,7 +13,7 @@ on synthetic recordings of the demo circuit):
     session of under 10 clean laps reserved a digit less and opened at 493 / 494;
   * 20 LAPS OR MORE (0.31.0, after #759 floored the column at 498): a two-digit count of wide
     digits needs up to 484.3 px of headline, 2.3 px more than a 498 px column leaves the strip, and
-    a three-digit one up to 490.8: sessions of 20, 45 and 99 clean laps opened the column at
+    a three-digit one up to 491.6: sessions of 20, 45 and 99 clean laps opened the column at
     500 px, of 100 and 120 at 505. That was content that did not fit, not a rounding.
 
 The strip now reserves a three-digit count at the widest digits, whatever the session's count, and
@@ -21,7 +21,9 @@ the column's floor (`central_view.LAP_COLUMN_MIN_W`) is that reserve: 508 px. Wh
 a sweep of synthetic sessions (seeds × 5 to 120 laps × with and without a planted habit) opens
 508 / 515 in a fresh real window; no page's own minimum or the strip's text is wider than the column
 it opens in (the floor never cuts: it only adds room); every lap-table column holds its values at
-that width; and every count from 1 to 999 fits the reserve.
+that width; and every count from 1 to 999 fits the reserve, with a total under 10 s. A top-3 total
+of 10 s or more beside a three-digit count (498.9 px) is the known exception: that session's column
+widens, to about 515 px, rather than clip its headline.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """

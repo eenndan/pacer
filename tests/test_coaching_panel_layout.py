@@ -792,8 +792,8 @@ def test_the_docked_pair_says_what_the_rows_say_and_fits_a_two_digit_corner():
 
     Its Compare is off exactly where the row's is, with the row's own words: a stand-in session has
     no typical pass ("No typical pass to compare at C12: ...") and an abstained row is "not ranked".
-    Jump always works. "Jump to C12" and "Compare C12" fit at 498 px beside the chip, inside the
-    page, in the order header -> chip -> Jump -> Compare -> table; and a track with no focus list
+    Jump always works. "Jump to C12" and "Compare C12" fit at 498 px beside the chip (the docked page
+    through 0.31.0; it opens 508 px wide now, which only adds room), inside the page, in the order header -> chip -> Jump -> Compare -> table; and a track with no focus list
     gives the pair a line of its own with the top three rows still whole."""
     from studio.coaching_panel import _PANEL_COL_CMP, _PANEL_COL_GO
 
