@@ -1,6 +1,6 @@
 # Features measured and refused — 2026-09
 
-Forty-six features were built far enough to **measure**, and the measurement said not to ship
+Forty-seven features were built far enough to **measure**, and the measurement said not to ship
 them. The work was real; the evidence lived only in a pull-request body, where nobody re-proposing
 the idea would ever look. It is written down here so the next person to suggest one of these starts
 from the numbers instead of from the idea.
@@ -3527,6 +3527,108 @@ stays under a frame.
 **What would be new evidence:** a recording whose final frame, after a burst of N plain seeks,
 arrives later than after one seek, measured with this probe on that footage. That would be a
 decoder that queues seeks instead of dropping them.
+
+---
+
+## 47. Taking the synthetic GoPro's constant sync offset out of the video map — refused (cool/sync-constant-offset)
+
+**The idea.** Two reviews of #789 found the picture↔telemetry map off by a constant on the
+synthetic GoPro, against the generator's truth: −19.5 ms over 26 laps, −26 ms over 7 and −30.5 ms
+over 1, the same before and after #789. Their reading was that ingest lays a payload's fixes evenly
+from the payload's START while the true fixes sit about half a spacing later, and that the
+gyro-vs-GPS lag takes out only part of that. 20-30 ms is about one frame. Three places could be
+wrong: the generator's packing, ingest's placement, or the lag estimator. Each was measured on its
+own before anything was changed.
+
+**How it was measured.** Three synthetic GoPros (`studio/dev/synth_gopro.py`, default seed, GPS
+noise and planted 0.46 s lag; 1 lap in 1 chapter, 7 and 26 laps in 2) went through the real
+loader. Each kept fix was traced to its generator fix by its GPS9 stamp, so its true filing time
+and the media time of its instant in the picture are both known. The stages:
+
+- **A.** Ingest's naive time (`ingest._read_gps_over`: payload start + i/n of its span) minus the
+  fix's true filing time.
+- **B.** The stamp map (`MediaClock.without_gps_lag().to_media`) minus the true filing time. The lag
+  the overlay needs is the planted 0.46 s plus B: then the picture map lands on the picture.
+- **C.** `rotation.measure_lag`, against the app's own gyro on the stamp map, fed four path
+  references over the app's valid laps: the generator's TRUE yaw rate κv at each fix (no
+  derivation at all); `_path_reference` on the true positions at the same fixes; on the app's raw
+  positions (`smooth_window=1`); and the app's own (the 13-fix load-time boxcar), which is the lag
+  it installs.
+- **D.** `measure_lag` alone, no file: a corner-like yaw-rate signal at 200 Hz through the app's
+  centred 0.30 s low-pass, the same signal at 10 Hz on a random epoch phase, planted lags 0.40,
+  0.43, 0.46, 0.49 and 0.52 s and three off the 5 ms grid (0.4237, 0.4612, 0.5031), spans of 60,
+  300 and 1500 s, 8 seeds each, with no path noise and with 0.1 rad/s of it.
+
+| stage (ms) | 1 lap | 7 laps | 26 laps |
+|---|---|---|---|
+| A: naive time − true filing time, mean | −49.7 | −47.9 | −50.0 |
+| B: stamp map − true filing time, mean | −49.7 | −47.9 | −50.0 |
+| lag the overlay needs (460 + B) | 410.3 | 412.1 | 410.0 |
+| C, measured − needed: true yaw rate | +0.8 | −0.2 | +0.1 |
+| C: `_path_reference` on true positions | +3.9 | +2.8 | +2.8 |
+| C: on raw positions (`smooth_window=1`) | −1.6 | +26.0 | −6.7 |
+| C: the app's own (installed) | +29.1 | +26.3 | +19.7 |
+| installed picture map − picture, mean (sd over fixes) | −29.1 (0.8) | −26.3 (0.5) | −19.7 (0.6) |
+
+With the GPS noise off (`gps_noise=0`), 7 / 26 laps: raw positions +3.3 / +3.1 ms, the app's own
++20.3 / +19.6 ms. The last row reproduces both reviews to within 1.4 ms.
+
+| D: `measure_lag` alone, error over 8 lags × 8 seeds (ms) | mean, per lag | sd, per lag | max abs |
+|---|---|---|---|
+| 60 s, no path noise | −0.8 … +1.1 | 1.3-1.4 | 3.2 |
+| 60 s, 0.1 rad/s path noise | −1.0 … +0.8 | 5.0-5.8 | 9.4 |
+| 300 s, no path noise | −1.1 … +0.1 | 1.1-1.7 | 2.7 |
+| 300 s, 0.1 rad/s path noise | −3.0 … −1.7 | 2.9-5.0 | 11.0 |
+| 1500 s, no path noise | −0.6 … +0.6 | 1.0-1.6 | 2.5 |
+| 1500 s, 0.1 rad/s path noise | −1.1 … +0.2 | 2.0-2.6 | 5.6 |
+
+What the numbers say:
+- **Ingest's placement bias is real, and it is already taken out.** The stamp map files a fix
+  48-50 ms before its true filing time, as the reviews read. But the lag is measured on that same
+  stamp map against the gyro, so it measures that bias as well. Fed the true yaw rate, it lands
+  within 0.8 ms of the lag the overlay needs on all three recordings. On a real camera this holds
+  by construction. Whatever constant the stamp map carries (this placement, the receiver's own
+  latency, or both) sits between the trace and the gyro, and the gyro rides the picture. So the
+  published real-footage figure (GPS ~0.46-0.48 s behind the gyro) already has the placement
+  folded in, and installing it removes the placement too. Correcting the placement in ingest would
+  move the stamp map and the measured lag by the same ~50 ms, and the picture map not at all.
+- **The estimator is unbiased.** On the constructed signal its mean error is within 3 ms at every
+  lag, span and noise level, and its scatter is 1-6 ms. On the recordings, fed the true yaw rate, it
+  is within 0.8 ms.
+- **The generator packs fixes the way the format describes.** The GPMF README says a payload holds
+  the samples flushed during it ("payload sample counts of 199, 202, 201, 198, 199"). It recommends
+  taking the sample rate from TSMP against the MP4's own timing. When a stream has no STMP to go
+  by, gpmf-parser's `GetGPMFSampleRate` places a payload's first sample at the payload's start, as
+  ingest does.
+  Nothing in the spec says where inside its payload a GPS9 fix sits. GPS9 carries each fix's own
+  time, and Pacer uses that only for spacing. So there is no evidence that the fixture's packing is
+  unlike a camera's. It would not matter anyway, because the residual does not come from the
+  placement.
+- **The residual comes from the path REFERENCE, built from positions.** The 13-fix load-time
+  boxcar contributes +16.5 / +17.0 ms with no noise (26 / 7 laps). That is the share `rotation`'s
+  module doc already states (+16.5…+21.6 ms) and `tests/test_sync_truth.py` holds under 25 ms.
+  Curvature from exact positions contributes +2.8 ms. The receiver noise then moves the reading by
+  0…+6 ms on smoothed positions and by −10…+23 ms on raw ones, differently on each recording.
+
+**Why it is refused.** Ingest's bias is absorbed, and the estimator and the generator are right, so
+none of the three has anything to fix. The one stage that biases the reading is the reference
+built from boxcar-smoothed positions. Correcting it would take a size that depends on how hard each
+recording brakes (the boxcar averages positions over 1.3 s of changing speed). It also depends on
+the receiver's own position filtering, which the synthetic does not model: it adds white and
+slowly drifting noise to exact positions, where a real receiver's filter lags. Measuring on raw
+positions removes the boxcar's share but adds noise scatter of the same size (−6.7…+26.0 ms over
+these three recordings). Any change also moves the installed lag on every real recording, including
+the published 0.46-0.48 s and the per-recording figures in `rotation`'s module doc, and none of them
+could be re-measured here. The residual is under one frame at 29.97 fps (33.4 ms). At 59.94 fps
+(16.7 ms) it is one to two frames.
+
+**What would be new evidence:** the picture↔trace offset of a REAL camera measured without the
+gyro or the position-derived reference. One way is a GPS-disciplined flash (a PPS LED lit on the
+UTC second) filmed by the camera: the frame where it lights, against the GPS9 stamps of the same
+second on the stamp map. Another is a pass at speed over a surveyed point, comparing the frame of
+the pass with the trace's crossing of the point. If either showed the installed map off by a
+consistent amount over a few recordings, that would size the reference's bias on a real receiver,
+and a correction could be calibrated against it.
 
 ---
 
