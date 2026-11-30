@@ -42,7 +42,7 @@ _APP = QApplication.instance() or QApplication([])
 import _footage  # noqa: E402
 from PySide6.QtCore import Qt  # noqa: E402
 
-from studio import chapters, theme  # noqa: E402
+from studio import chapters, compare_layout, theme  # noqa: E402
 from studio.player_pane import PlayerPane  # noqa: E402
 from studio.video_view import PaneSpec, VideoView, _MarksBand, _QualityStrip  # noqa: E402
 
@@ -566,12 +566,21 @@ def _settle_strip(view, n=6, cap=80):
 # prints a Qt override traceback from an unrelated later test.
 _ALIVE = []
 
+# THE STRIP TESTS' VIEW HEIGHT. They are about a pane strip's WIDTH budget in two panes side by
+# side, down to 240 px of view; since cool/compare-biggest-picture a tall, narrow view stacks its
+# panes (compare_layout.choose), and at 420 px tall every view under ~430 px wide did, so those
+# widths stopped testing side-by-side cells at all. At 290 px tall stacking would leave each
+# picture under compare_layout.MIN_PICTURE_H, so side by side is the measured orientation at every
+# width below, as it is in the app's own window, and `_compare_view` asserts it.
+_STRIP_H = 290
+
 
 def _compare_view(width, labels_a=("lap 42  (1:08.201)  ★",), labels_b=("lap 51  (1:08.384)",)):
-    """A shown VideoView in compare mode at `width`, with realistic picker labels + Δ badges."""
+    """A shown VideoView in compare mode at `width`, side by side, with realistic picker labels +
+    Δ badges."""
     _themed()
     view = VideoView(_cmap("PRIMARY"))
-    view.resize(width, 420)
+    view.resize(width, _STRIP_H)
     view.show()
     view.set_compare(_spec(0, (0.0, 10.0), "lap 42 · 1:08.201 ★", [0], choice_labels=list(labels_a)),
                      _spec(0, (20.0, 30.0), "lap 51 · 1:08.384", [0], choice_labels=list(labels_b)))
@@ -580,6 +589,8 @@ def _compare_view(width, labels_a=("lap 42  (1:08.201)  ★",), labels_b=("lap 5
     view.set_pane_speed(0, "48 km/h")
     view.set_pane_speed(1, "56 km/h")
     _settle()
+    assert view.compare_orientation() == compare_layout.SIDE_BY_SIDE, (
+        width, view.compare_orientation())
     _ALIVE.append(view)
     return view
 
@@ -641,11 +652,12 @@ def test_l8_01_compare_strip_never_overlaps_and_keeps_the_lap_time():
     stacks and ~10 minutes of CI."""
     view = _compare_view(760)
     for width in range(300, 761, 1):
-        view.resize(width, 420)
+        view.resize(width, _STRIP_H)
         # Pump to a FIXED POINT, not a fixed count: setMinimumWidth inside a resizeEvent posts a
         # LayoutRequest processed on a LATER turn, so a short settle reads the PREVIOUS width's
         # geometry and reports an overhang that never paints. See _settle_strip.
         _settle_strip(view)
+        assert view.compare_orientation() == compare_layout.SIDE_BY_SIDE, width
         for side, cell in ((0, view._cell_a), (1, view._cell_b)):
             assert _overlap(cell) == 0, (
                 f"side {side} at view width {width}: the strip's children overlap by "
@@ -702,7 +714,7 @@ def test_l8_01_narrow_strip_falls_back_to_the_short_role_word():
     narrow = _compare_view(240)
     narrow.set_pane_badge(1, theme.format_delta_run(88.88), None)
     for width in (241, 240):          # re-run the strip fit with the wider badge in place
-        narrow.resize(width, 420)
+        narrow.resize(width, _STRIP_H)
         _settle_strip(narrow)
     assert narrow._cell_b.caption.text() == "B", narrow._cell_b.caption.text()
     assert narrow._cell_b.caption.toolTip().startswith("LAP B — "), (
@@ -850,11 +862,12 @@ def test_the_picker_is_capped_by_its_pane_not_by_a_constant():
     label = "GX010099 · Tuesday evening · lap 1 · 0:37.955"
     view = _compare_view(760, labels_b=(label,))
     for width in range(300, 761, 1):
-        view.resize(width, 420)
+        view.resize(width, _STRIP_H)
         # Pump to a FIXED POINT, not a fixed count: setMinimumWidth inside a resizeEvent posts a
         # LayoutRequest processed on a LATER turn, so a short settle reads the PREVIOUS width's
         # geometry and reports an overhang that never paints. See _settle_strip.
         _settle_strip(view)
+        assert view.compare_orientation() == compare_layout.SIDE_BY_SIDE, width
         cell = view._cell_b
         assert cell.picker.minimumWidth() <= cell.width(), (
             f"at view width {width} the picker's own floor ({cell.picker.minimumWidth()} px) "
