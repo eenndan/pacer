@@ -488,3 +488,80 @@ def finish_mark_geometry(ux: float, uy: float):
     arrow = [pt(base, -FINISH_ARROW_HALF_PX), pt(base + FINISH_ARROW_LEN_PX, 0.0),
              pt(base, FINISH_ARROW_HALF_PX)]
     return backing, squares, arrow, reach
+
+
+# ------------------------------------------------------------------ where the map key goes
+# The map key's candidate corners, preferred first. Bottom-left is where the key has always been,
+# so a window whose track leaves that corner empty keeps it exactly there. Top-right is not a
+# candidate: it is the Fit button's home, and Fit shows the moment the view leaves the fit.
+KEY_CORNERS = ("bottom-left", "bottom-right", "top-left")
+# px kept between the plate and a track pixel: the hero line is up to ~6 px wide and its casing
+# wider, so a plate that clears the line's CENTRE by less than this still sits on its paint.
+KEY_TRACK_CLEAR_PX = 6.0
+
+
+def key_rect(corner: str, view_w: float, view_h: float, key_w: float, key_h: float,
+             inset: float) -> tuple[float, float, float, float]:
+    """The plate's (left, top, right, bottom) in a corner of a view_w x view_h canvas, `inset` px
+    in from its edges. The bottom row never goes above the top inset: a canvas shorter than the
+    plate keeps the plate's title on screen (the clamp MapView._reposition_key has always made)."""
+    left = inset if corner.endswith("left") else view_w - key_w - inset
+    top = inset if corner.startswith("top") else max(inset, view_h - key_h - inset)
+    return (float(left), float(top), float(left + key_w), float(top + key_h))
+
+
+def track_px_in_rect(runs, rect, pad: float = 0.0) -> float:
+    """Total px length of the polylines in `runs` ([(xs, ys)] in canvas px, NaN = a break) that lies
+    inside `rect` (left, top, right, bottom) grown by `pad` on every side. Liang-Barsky clipping per
+    segment, vectorised: one pass over the whole recording's trace is a few ms."""
+    left, top, right, bottom = rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad
+    total = 0.0
+    for xs, ys in runs:
+        xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+        if len(xs) < 2:
+            continue
+        x0, y0, x1, y1 = xs[:-1], ys[:-1], xs[1:], ys[1:]
+        ok = np.isfinite(x0) & np.isfinite(y0) & np.isfinite(x1) & np.isfinite(y1)
+        # Only segments whose own box meets the rect can contribute: most of a trace is elsewhere.
+        ok &= ((np.maximum(x0, x1) >= left) & (np.minimum(x0, x1) <= right)
+               & (np.maximum(y0, y1) >= top) & (np.minimum(y0, y1) <= bottom))
+        if not ok.any():
+            continue
+        x0, y0, x1, y1 = x0[ok], y0[ok], x1[ok], y1[ok]
+        dx, dy = x1 - x0, y1 - y0
+        u0, u1 = np.zeros_like(x0), np.ones_like(x0)
+        for p, q in ((-dx, x0 - left), (dx, right - x0), (-dy, y0 - top), (dy, bottom - y0)):
+            par = p == 0.0
+            with np.errstate(divide="ignore", invalid="ignore"):
+                r = np.where(par, 0.0, q / np.where(par, 1.0, p))
+            u0 = np.where(par, np.where(q < 0.0, 2.0, u0), np.where(p < 0.0, np.maximum(u0, r), u0))
+            u1 = np.where(par, np.where(q < 0.0, -1.0, u1), np.where(p > 0.0, np.minimum(u1, r), u1))
+        total += float((np.clip(u1 - u0, 0.0, None) * np.hypot(dx, dy)).sum())
+    return total
+
+
+def boxes_in_rect(boxes, rect) -> int:
+    """How many of `boxes` ((left, top, right, bottom) rows: the start/finish mark) overlap `rect`."""
+    return sum(1 for b in boxes
+               if b[0] < rect[2] and b[2] > rect[0] and b[1] < rect[3] and b[3] > rect[1])
+
+
+def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, key_h: float,
+                      inset: float, current: str = KEY_CORNERS[0], corners=KEY_CORNERS,
+                      pad: float = KEY_TRACK_CLEAR_PX) -> str:
+    """The map key's corner: where a key_w x key_h plate covers no track.
+
+    `runs` is the lap line in canvas px (NaN = a break), `boxes` the start/finish mark's box,
+    `current` the corner the key is in now. A corner is CLEAR when its plate, grown by `pad` for
+    the line's own paint, covers no track px and no box.
+
+      * The current corner is kept while it is clear — a resize never hops the key between two
+        clear corners, and it does not return home while where it is still works.
+      * Otherwise the first clear corner in `corners` order (bottom-left, the key's home, first).
+      * No clear corner: bottom-left, exactly where the key always was."""
+    def clear(corner):
+        rect = key_rect(corner, view_w, view_h, key_w, key_h, inset)
+        return track_px_in_rect(runs, rect, pad) == 0.0 and boxes_in_rect(boxes, rect) == 0
+    if current in corners and clear(current):
+        return current
+    return next((c for c in corners if c != current and clear(c)), corners[0])
