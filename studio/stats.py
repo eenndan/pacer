@@ -2801,14 +2801,18 @@ class SessionStats:
         return within_pct_of_best(times, pct), len(times)
 
     # ------------------------------------------------------------------ session extremes
-    # EVERY SESSION PEAK IS TAKEN OVER THE CLEAN LAPS (`consistency_lap_ids`: valid, no GPS
-    # dropout, no cut) — the laps PACE, σ, the distributions and the slowest-corner tile already
-    # run over, and the ones DATA TRUST says the ⚠ laps are "left out of". A peak is a claim about
-    # the driving, and a ⚠ lap is exactly where the instrument stopped seeing it: the IMU-path
-    # g-meter splits each sample into forward and lateral by the GPS HEADING, so across a hole the
-    # heading is a straight chord and braking leaks into "lateral". Measured on a six-lap synthetic
-    # session with two 3.2 s holes through one corner: the clean laps peak at 1.61-1.68 g, the two
-    # ⚠ laps at 1.86 g and 1.90 g — each peak inside its own hole — and the page printed 1.90 g.
+    # THE G PEAKS, THE LONGEST COAST AND THE GRIP ENVELOPE ARE TAKEN OVER THE CLEAN LAPS
+    # (`consistency_lap_ids`: valid, no GPS dropout, no cut) — the laps PACE, σ, the distributions
+    # and the slowest-corner tile already run over, and the ones DATA TRUST says the ⚠ laps are
+    # "left out of" — because a hole distorts what they are built on: the IMU-path g-meter splits
+    # each sample into forward and lateral by the GPS HEADING, and across a hole that heading is a
+    # straight chord, so braking leaks into "lateral"; the braking axis and the coast detector read
+    # the GPS speed DERIVATIVE, which a hole spans with one long step. Measured on a six-lap
+    # synthetic session with two 3.2 s holes through one corner: the clean laps peak at
+    # 1.61-1.68 g, the two ⚠ laps at 1.86 g and 1.90 g — each peak inside its own hole — and the
+    # page printed 1.90 g.
+    # TOP SPEED STAYS OVER THE VALID LAPS (`session_vmax`): it reads the fixes themselves, and a
+    # hole holds none, so it can hide a top speed but never inflate one.
     # The per-lap rows (`lap_stats`) stay over the VALID laps: the PER LAP grid shows a ⚠ lap's
     # own figures beside its ⚠, which is a different claim from "the session's peak".
     def _clean_lap_stats(self) -> list[LapStat]:
@@ -2851,10 +2855,16 @@ class SessionStats:
         return envelope_g(cloud[0], cloud[1])
 
     def session_vmax(self) -> tuple[float, int] | None:
-        """(top speed km/h, lap id) over the CLEAN laps — the session's headline Vmax and
-        where it happened. None when no clean lap has a speed sample."""
+        """(top speed km/h, lap id) over the VALID laps — the session's headline Vmax and
+        where it happened. None when no lap has a speed sample.
+
+        THE ONE EXTREME NOT TAKEN OVER THE CLEAN LAPS, on purpose: it is the maximum of the
+        receiver's own speed at real fixes, and a GPS hole has no fix in it — so a hole can HIDE a
+        top speed but never inflate one. Taken over the clean laps, a dropout through C5 on the
+        top-speed lap moved the tile to another lap's lower figure while the PER LAP grid still
+        printed the higher one on its ⚠ row."""
         best: tuple[float, int] | None = None
-        for st in self._clean_lap_stats():
+        for st in self.lap_stats():
             if st.vmax_kmh is not None and (best is None or st.vmax_kmh > best[0]):
                 best = (st.vmax_kmh, st.idx)
         return best

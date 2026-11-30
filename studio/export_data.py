@@ -803,9 +803,10 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
             (IDEAL_GAP_ROW, f"{gap:.2f} s"),
         ], note=smp.sentence()))
 
-    # --- SPEED · G: session peaks over the CLEAN laps, off the page's own accessors (a ⚠ lap's
-    # peak can sit inside its GPS hole — `SessionStats.session_peak_g`). The group is still gated
-    # on the VALID laps, as the page's is: with no clean lap the rows dash, the group stays.
+    # --- SPEED · G, off the page's own accessors: the g peaks over the CLEAN laps (a ⚠ lap's g
+    # peak can sit inside its GPS hole — `SessionStats.session_peak_g`), top speed over the VALID
+    # laps (`session_vmax`). The group is still gated on the VALID laps, as the page's is: with no
+    # clean lap the g rows dash, the group stays.
     lap_rows = st.lap_stats() if st is not None else []
     if lap_rows and st is not None:  # rows imply stats; the checker needs it said
         vmax = st.session_vmax()

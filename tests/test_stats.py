@@ -805,11 +805,15 @@ def _flagged_lap_service(cons):
 
 
 def test_session_peaks_leave_the_flagged_laps_out():
-    """Every session PEAK is the clean laps' (cool/peaks-from-clean-laps): a ⚠ lap — out of the
-    bests, σ and pace — is out of top speed, peak lateral / braking g, the longest coast and the
-    grip envelope too, while the PER LAP rows and the friction circle's dots still carry it."""
+    """Every session g PEAK is the clean laps' (cool/peaks-from-clean-laps): a ⚠ lap — out of the
+    bests, σ and pace — is out of peak lateral / braking g, the longest coast and the grip
+    envelope too, while top speed, the PER LAP rows and the friction circle's dots still carry
+    it."""
     st = _flagged_lap_service(cons=[0, 2])
-    assert st.session_vmax() == (96.0, 2), st.session_vmax()         # not lap 1's 99.0
+    # Top speed is the one extreme that keeps the ⚠ lap: it reads the fixes themselves, and a hole
+    # has none to inflate it (review of #784: a hole on the top-speed lap moved the tile to a
+    # lower lap while the PER LAP grid printed the higher figure on the ⚠ row).
+    assert st.session_vmax() == (99.0, 1), st.session_vmax()
     assert st.longest_coast_s() == 2.0, st.longest_coast_s()         # not lap 1's 4.0
     assert abs(st.gg_envelope() - 1.0) < 1e-12, st.gg_envelope()     # hypot(0.6, 0.8), clean only
     assert st.session_peak_g() == (0.6, 0.8), st.session_peak_g()   # not lap 1's 1.9 / 1.5
@@ -824,11 +828,12 @@ def test_session_peaks_leave_the_flagged_laps_out():
 
 
 def test_session_peaks_with_no_clean_lap_are_none_never_zero():
-    """Every valid lap flagged: no peak has a lap to come from, so each is None (the page and the
-    report print the em-dash, DATA TRUST says why) — never a 0 and never a ⚠ lap's figure."""
+    """Every valid lap flagged: no g peak has a lap to come from, so each is None (the page and
+    the report print the em-dash, DATA TRUST says why) — never a 0 and never a ⚠ lap's figure.
+    Top speed, over the valid laps, still stands."""
     st = _flagged_lap_service(cons=[])
     assert st.session_peak_g() == (None, None)
-    assert st.session_vmax() is None
+    assert st.session_vmax() == (99.0, 1)
     assert st.longest_coast_s() is None and st.gg_envelope() is None
     assert len(st.lap_stats()) == 3                                  # the rows are still there
     print("test_session_peaks_with_no_clean_lap_are_none_never_zero OK")
@@ -2444,7 +2449,8 @@ def test_stats_view_flags_a_lap_that_left_the_line():
     assert "GPS dropout" in v.lap_table.item(1, 0).toolTip()   # the dropout keeps its own words
     rows = {t: (val, c) for t, val, c in v.trust.card.rows()}
     assert rows.get("Off the line") == (
-        "lap 1 left the line the other laps drive — flagged ⚠ and left out of bests, σ and pace",
+        "lap 1 left the line the other laps drive — flagged ⚠ and left out of bests, σ, pace, "
+        "g peaks, longest coast and grip envelope",
         True), rows
     assert rows["GPS dropout"][0].startswith("at 1 of 2 laps"), rows
     # The LAPS tile counts the same ⚠ set (it read "2 · 1 ⚠": the dropout alone), and the PACE
@@ -2464,7 +2470,8 @@ def test_stats_view_flags_a_lap_that_left_the_line():
     rows = {t: (val, c) for t, val, c in v.trust.card.rows()}
     assert "Off the line" not in rows, rows
     assert rows.get("Missing chapter") == (
-        "lap 1 was timed across a missing chapter — flagged ⚠ and left out of bests, σ and pace",
+        "lap 1 was timed across a missing chapter — flagged ⚠ and left out of bests, σ, pace, "
+        "g peaks, longest coast and grip envelope",
         True), rows
     # ...and when its chapter join also reads as a GPS gap, the dropout row still counts only the
     # dropout lap: each ⚠ lap under its ONE reported kind, so the rows add up to the LAPS tile's ⚠
@@ -5995,8 +6002,62 @@ def test_a_flagged_laps_peak_inside_its_gps_hole_is_not_the_sessions_peak():
     assert "1.86 g" not in str(page) and "1.90 g" not in str(page), page
     lat, brk = st.session_peak_g()
     assert lat == clean_lat and brk == max(rows[i].peak_brake_g for i in clean), (lat, brk)
-    assert st.session_vmax()[1] in clean
     print(f"test_a_flagged_laps_peak_inside_its_gps_hole_is_not_the_sessions_peak OK ({page})")
+
+
+def test_the_friction_circle_labels_the_clean_lap_envelope():
+    """The g-g plot still DRAWS every valid lap, but its dashed ring and the key under it are the
+    clean laps' envelope — a panel-only regression (the key reading `gg_cloud` again) would print
+    the valid laps' figure, which on the dropout recording differs at the printed precision."""
+    _app()
+    from studio.stats import envelope_g
+    from studio.stats_panel import GG_KEY_RINGS, StatsView
+    s, _ = _dropout_session()
+    st = s.stats
+    clean_env = st.gg_envelope()
+    valid_env = envelope_g(*st.gg_cloud())
+    assert f"{clean_env:.2f}" != f"{valid_env:.2f}", (clean_env, valid_env)  # the test can see it
+    v = StatsView(s)
+    v.show()
+    try:
+        _settle()
+        key = v.gg_key.text()
+        tile = v.t_grip_ceiling.value.text()
+    finally:
+        v.close()
+    want = f"dashed ring: your grip envelope, {clean_env:.2f} g (p98 of combined g) · {GG_KEY_RINGS}"
+    assert key == want, (key, want)
+    assert tile == f"{clean_env:.2f} g", tile
+    print(f"test_the_friction_circle_labels_the_clean_lap_envelope OK "
+          f"(clean {clean_env:.3f} g, valid {valid_env:.3f} g)")
+
+
+def test_a_hole_on_the_top_speed_lap_keeps_its_top_speed():
+    """The review's case: a 3.2 s hole through C5 on lap 6, the lap that holds the top speed. Top
+    speed reads the receiver's speed at real fixes — a hole hides fixes, it cannot inflate one —
+    so the tile keeps lap 6's figure (main's behaviour), the same number the PER LAP grid prints
+    on lap 6's ⚠ row; the lap's g peaks are still left out of the session's."""
+    import tempfile
+
+    from _synthetic import write_dropout_gopro
+
+    from studio.session import Session
+    with tempfile.TemporaryDirectory(prefix="stats_dropout6_") as tmp:
+        paths, _ = write_dropout_gopro(os.path.join(tmp, "rec"), (6,), recording_number=9103,
+                                       minute=40)
+        s = Session.load(paths)
+        st = s.stats
+        clean = s.consistency_lap_ids()
+        assert 5 in s.valid_lap_ids() and 5 not in clean, (s.valid_lap_ids(), clean)
+        rows = {r.idx: r for r in st.lap_stats()}
+        top = max(rows.values(), key=lambda r: r.vmax_kmh)
+        assert top.idx == 5, [(r.idx, r.vmax_kmh) for r in rows.values()]
+        assert st.session_vmax() == (top.vmax_kmh, 5), st.session_vmax()
+        lat, brk = st.session_peak_g()
+        assert lat == max(rows[i].peak_lat_g for i in clean), lat
+        assert brk == max(rows[i].peak_brake_g for i in clean), brk
+    print(f"test_a_hole_on_the_top_speed_lap_keeps_its_top_speed OK "
+          f"(lap 6 ⚠, {top.vmax_kmh:.1f} km/h)")
 
 
 def test_the_demo_peaks_are_unchanged_and_the_page_and_report_agree():

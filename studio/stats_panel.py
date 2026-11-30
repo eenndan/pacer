@@ -1424,8 +1424,9 @@ class StatsView(QWidget):
         self._speed_section = section_heading("SPEED · G")
         col.addWidget(self._speed_section)
         self.t_vmax = Tile("top speed")
-        self.t_vmax.setToolTip("Max 3D GPS speed across the clean laps (10 Hz): a ⚠ lap is left "
-                               "out of this and every other peak on the page.")
+        self.t_vmax.setToolTip("Max 3D GPS speed across the valid laps (10 Hz), ⚠ laps included: it "
+                               "is the receiver's own speed at real fixes, and a GPS hole has no "
+                               "fix to inflate it.")
         # THE TYPICAL SLOWEST CORNER, not the session minimum (LOOK-12, QA 2026-09-26; see
         # `SessionStats.slowest_corner`): the minimum was one lap's traffic moment, 14.5 km/h on
         # MK_18_09 against a typical 30.1. The minimum and its lap are on the hover.
@@ -2311,9 +2312,10 @@ class StatsView(QWidget):
         self.moments.refresh(session)
         self.ideal.refresh(session)
 
-        # SPEED · G — session peaks over the CLEAN laps (`SessionStats.session_vmax` /
-        # `session_peak_g`: a ⚠ lap's peak can sit inside its GPS hole). `rows` stays the valid
-        # laps: it feeds the PER LAP grid, where a ⚠ lap's own figures stand beside its ⚠.
+        # SPEED · G — the g peaks over the CLEAN laps (`SessionStats.session_peak_g`: a ⚠ lap's
+        # g peak can sit inside its GPS hole), top speed over the VALID laps (`session_vmax`: it
+        # reads the fixes, which a hole cannot inflate). `rows` stays the valid laps: it feeds the
+        # PER LAP grid, where a ⚠ lap's own figures stand beside its ⚠.
         rows = st.lap_stats() if st is not None else []
         vmax = st.session_vmax() if st is not None else None
         if vmax is not None:
