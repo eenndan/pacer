@@ -1253,8 +1253,15 @@ def test_follow_completes_its_zoom_when_race_time_holds():
             seen["range"] = vb.viewRange()
         assert vb.viewRange() != seen["range"], "Follow's view did not come back after the grab"
         race.set_follow(False)
+        # The live map frames the track beside the race card (cool/lap-race-fit-just-far-enough:
+        # at 1728x1117 the corner-label gutter moves the demo right of the card); the grab is the
+        # plain map, which is the live one with the card out of the way.
+        mp._race_card.hide()
+        _APP.processEvents()
         assert seen["range"] == vb.viewRange(), ("the grab did not frame the resized map",
                                                  seen["range"], vb.viewRange())
+        mp._race_card.show()
+        _APP.processEvents()
         QTest.keyClick(win, Qt.Key_Escape)
         win.resize(1440, 900)
         _settle(0.1)
