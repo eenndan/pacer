@@ -654,7 +654,7 @@ def test_the_chart_controls_include_the_new_selector_when_dead():
     for _ in range(4):
         _APP.processEvents()
     assert v.stat_combo.isEnabled() is False
-    assert v.stat_combo.toolTip().endswith(plots_view.NO_DATA_TIP)
+    assert v.stat_combo.toolTip().endswith(plots_view.no_data_tip(v.session))
     assert v.window_label.text() == plots_view.READOUT_HINT
     assert not v.datum_label.isVisible()
     v.deleteLater()

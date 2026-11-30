@@ -801,7 +801,8 @@ def test_empty_state_offers_a_next_action_and_disables_the_inert_controls():
     for name in ("x_mode_combo", "ideal_btn", "brake_throttle_btn"):
         ctl = getattr(v, name)
         assert ctl.isEnabled() is False, f"{name} is live over a chart that cannot draw"
-        assert ctl.toolTip().endswith(plots_view.NO_DATA_TIP), f"{name} never says why it is dead"
+        assert ctl.toolTip().endswith(plots_view.no_data_tip(v.session)), (
+            f"{name} never says why it is dead")
     v.ideal_btn.click()
     v.brake_throttle_btn.click()
     for _ in range(4):

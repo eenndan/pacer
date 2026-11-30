@@ -434,11 +434,18 @@ def laps_summary(session) -> list[SummaryRow]:
     of this gate.)"""
     degenerate = session.ideal_donor_lap_id() is not None
     sample = _ideal_sample(session)
+    st = getattr(session, "stats", None)
+    figs = stats_service.pace_figures(st) if st is not None else None
     out: list[SummaryRow] = []
     for label, accessor in SUMMARY_ROWS:
         if accessor == "theoretical_best" and degenerate:
             continue  # one lap won every segment: the "ideal" IS that lap, so it says nothing
         v = getattr(session, accessor)()
+        if accessor == "best_rolling_lap":
+            # The rule the PACE tile and the report row dash it by (`stats.rolling_shown`): with
+            # no clean lap, or under two clean laps in a row, where the loop IS the best lap. A
+            # one-lap recording's trailer printed that lap's 45.739 here while both said "—".
+            v = stats_service.rolling_shown(v, figs)
         # Not None exactly on the theoretical-best row of a session with a sample.
         ideal = sample if accessor == "theoretical_best" else None
         out.append(SummaryRow(
