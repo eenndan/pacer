@@ -568,11 +568,12 @@ def moment_row(m: Moment) -> MomentRow:
 # 5-lap sentence now come from the moments a surface actually prints (`moments_note`).
 _MOMENTS_COUNT = {1: "One measurement", 2: "Two measurements", 3: "Three measurements"}
 _MOMENTS_WHAT = "Three measurements from this session's clean laps"
-_MOMENTS_TIE = (f"figures within {PB_PRECISION_S:.2f} s of each other, the timing precision (wider "
-                "on an estimated clock), are named as level rather than ranked.")
+_MOMENTS_LEVEL_RULE = (f"figures within {PB_PRECISION_S:.2f} s of each other, the timing "
+                       "precision (wider on an estimated clock), are named as level rather than "
+                       "ranked.")
 _MOMENTS_RUN = ("The 5-lap run is the best median of 5 consecutive clean laps, not the PACE row's "
                 "race pace, which is the best mean of 3.")
-_MOMENTS_RULE = f"{_MOMENTS_TIE} {_MOMENTS_RUN}"
+_MOMENTS_RULE = f"{_MOMENTS_LEVEL_RULE} {_MOMENTS_RUN}"
 MOMENTS_TOOLTIP = f"{_MOMENTS_WHAT}, each with a Jump to where it happened; {_MOMENTS_RULE}"
 MOMENTS_NOTE = f"{_MOMENTS_WHAT}; {_MOMENTS_RULE}"
 
@@ -584,7 +585,7 @@ def moments_note(moments: list[Moment], *, jump: bool = False) -> str:
     if jump:
         what += f", {'each with a' if len(moments) > 1 else 'with a'} Jump to where it happened"
     run = any(m.kind == BEST_WINDOW for m in moments)
-    return f"{what}; {_MOMENTS_TIE}" + (f" {_MOMENTS_RUN}" if run else "")
+    return f"{what}; {_MOMENTS_LEVEL_RULE}" + (f" {_MOMENTS_RUN}" if run else "")
 
 
 def shown_moments(sm: SessionMoments | None) -> list[Moment]:
