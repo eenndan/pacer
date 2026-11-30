@@ -199,8 +199,10 @@ class ExportController:
     # is reachable on the ⌘K palette's row. So each string still names the CONDITION and the way
     # out of it — in that order, separated by an em dash, because the first half is what the menu
     # shows.
-    _NO_LAPS_REASON = ("No complete laps in this recording — drag the start/finish line on the map "
-                       "to set where a lap begins, then export.")
+    # The DRAG reason, for a recording whose line may be in the wrong place; `_no_laps_reason()`
+    # is what the gates state, and it says what is true of THIS recording's lap account instead
+    # where the drag would not make a lap (data_quality.no_laps_export_reason).
+    _NO_LAPS_REASON = data_quality.NO_LAPS_EXPORT_REASON
     _PROVISIONAL_REASON = ("This recording's timing is provisional — the start line was "
                            "auto-fitted, not confirmed by you. Save it as a track "
                            "(File ▸ Save as track…) to confirm it.")
@@ -241,21 +243,22 @@ class ExportController:
         # its menuAction (QMenu::changeEvent), so the gate has the last word on both.
         self.win._gate_action(self.win._export_menu.menuAction(), has, self._NO_SESSION_REASON)
         has_laps = has and self.win._has_valid_laps()
+        no_laps = self._no_laps_reason() if has and not has_laps else self._NO_LAPS_REASON
         for action in (self.win._export_laps_action, self.win._export_channels_action,
                        self.win._export_report_action, self.win._copy_stats_action,
                        self.win._export_video_action):
-            self.win._gate_action(action, has_laps, self._NO_LAPS_REASON)
+            self.win._gate_action(action, has_laps, no_laps)
         compare_action = getattr(self.win, "_export_compare_action", None)
         if compare_action is not None:
             self.win._gate_action(compare_action, has_laps and self.compare_pair() is not None,
-                                  self._NO_LAPS_REASON if not has_laps else self._NO_COMPARE_REASON)
+                                  no_laps if not has_laps else self._NO_COMPARE_REASON)
         # The lap card also needs the timing to be TRUSTED. With a lap in hand the only thing
         # card_data can still be blocked on is the provisional start line, so the reason is exact.
         card_ok = has_laps and not self.win._share_card_blocked()
         self.win._gate_action(self.win._share_card_action, card_ok,
-                          self._NO_LAPS_REASON if not has_laps else self._PROVISIONAL_REASON)
+                          no_laps if not has_laps else self._PROVISIONAL_REASON)
         self.win._gate_action(self.win._copy_card_action, card_ok,
-                          self._NO_LAPS_REASON if not has_laps else self._PROVISIONAL_REASON)
+                          no_laps if not has_laps else self._PROVISIONAL_REASON)
         self.gate_lapstrip(has_laps)
         # Save-as-track needs USABLE timing lines (≥1 valid lap means the start line actually
         # segments this trace — the lines are worth promoting to a reusable track). NOT gated on
@@ -270,6 +273,11 @@ class ExportController:
         # has a real empty state now (library_dialog), so this gate is belt-and-braces rather than
         # the only defence.
         self.win._gate_action(self.win._library_action, self.win._has_library(), self._NO_LIBRARY_REASON)
+    def _no_laps_reason(self) -> str:
+        """The no-laps reason for THIS session (the drag reason with none loaded)."""
+        session = getattr(self.win, "session", None)
+        return (data_quality.no_laps_export_reason(session) if session is not None
+                else self._NO_LAPS_REASON)
     def _export_default(self, suffix: str) -> str:
         """Default save path: next to the recording, named `<stem><suffix>` (e.g.
         `GX010060_laps.csv`). Falls back to just the suffix-derived name in the CWD when
@@ -526,7 +534,7 @@ class ExportController:
         blocked = has_laps and self.win._share_card_blocked()
         few = has_laps and not blocked and \
             share_lapstrip.clean_lap_count(self.win.session) < share_lapstrip.MIN_CLEAN_LAPS
-        reason = (self._NO_LAPS_REASON if not has_laps else
+        reason = (self._no_laps_reason() if not has_laps else
                   self._PROVISIONAL_REASON if blocked else share_lapstrip.FEW_LAPS_REASON)
         self.win._gate_action(action, has_laps and not blocked and not few, reason)
     def export_lapstrip_card(self):

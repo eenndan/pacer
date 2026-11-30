@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from ._signal import MAX_DOP, SMOOTH_REACH_FIXES, fmt_hms, plural
+from ._signal import EXCLUDED_OPEN, MAX_DOP, SMOOTH_REACH_FIXES, exclusion_summary, fmt_hms, plural
 
 # Timing-clock provenance — which per-sample time axis the load path actually built.
 GPS9_TRUECLOCK = "gps9_trueclock"        # GPS9 per-sample fix spacing (the validated headline path)
@@ -219,17 +219,115 @@ def no_laps_body_for(session: Any) -> str:
     locked" is still the likelier cause (review of #636: 7 crossings driven, 1 counted).
 
     A recording with no GPS trace at all (`no_start_line`) gets `NO_LAPS_NO_GPS_BODY` instead:
-    neither guessed cause nor either way out applies to it."""
+    neither guessed cause nor either way out applies to it. A session whose line the app trusts
+    gets the cause its lap account shows, and the drag only where moving the line can make a lap
+    (`_no_laps_cause`)."""
     if no_start_line(session):
         return NO_LAPS_NO_GPS_BODY
-    count = getattr(session, "lap_count", None)
-    if not callable(count) or getattr(session, "laps", True) is None:
-        return no_laps_body()
+    cause = _no_laps_cause(session)
+    if cause is None:
+        count = getattr(session, "lap_count", None)
+        if not _crossings_trusted(session) or not callable(count):
+            return no_laps_body()
+        crossings: Any = count()
+        return no_laps_body(int(crossings))
+    action = f" {NO_LAPS_NEXT_ACTION}" if cause.drag else ""
+    return f"{cause.sentence}{action} {NO_LAPS_ALT_ACTION}"
+
+
+def no_laps_export_reason(session: Any) -> str:
+    """Why a gated export (the data exports, the lap card, the lap strip) is off on a zero-lap
+    recording: the CONDITION, an em dash, then what is true of it — the same cause the panels'
+    body states (`no_laps_body_for`), so the menu cannot send the reader to the drag the panels
+    have just said would not help. Where the drag is the way out the sentence is the one the
+    menu always carried (`NO_LAPS_EXPORT_REASON`)."""
+    if no_start_line(session):
+        return f"{NO_LAPS_EXPORT_CONDITION} — {_lower_first(NO_LAPS_NO_GPS_BODY)}"
+    cause = _no_laps_cause(session)
+    if cause is None or cause.drag:
+        return NO_LAPS_EXPORT_REASON
+    return f"{NO_LAPS_EXPORT_CONDITION} — {cause.clause}."
+
+
+# --- WHAT THE LAP ACCOUNT SAYS, when the line is one the app trusts. A recording that stops ~4 s
+# before its SECOND pass of a VERIFIED built-in line (discovery, synthetic session C) said, on the
+# map, the charts and the Stats page at once, "If this is the right track, drag the start/finish
+# line on the map to set where a lap begins" — the line was right and the trace simply ends, so
+# the drag could only manufacture a lap that was never driven. What the app can tell apart, from
+# what it already holds (`Session.lap_count()` counts the crossings, the last one opening a lap
+# that never closes; `excluded_lap_reasons` says why each substantial lap was left out;
+# `timing_verified` is a detected track's line or one the user placed):
+#   * NO crossing — the trace never crosses the line;
+#   * ONE — it ends before a second pass, and a lap needs two;
+#   * TWO OR MORE — every lap between them was left out, for the reasons the ⊘ strip prints, or
+#     every stretch between two crossings is a sliver under the lap gate (`_signal.MIN_LAP_TIME`).
+# What it CANNOT tell: how far short the trace stopped. A zero-lap session has no best lap, and no
+# reference can be adopted without one (`Session._lap_length_refusal` measures against a lap here);
+# the track database stores the lines, not a lap length. So no distance is stated.
+# The drag stays where moving the line can make a lap: an unverified (auto-fitted) line, or laps
+# left out for not ending where they started — a line that reaches a second stretch of track.
+NO_LAPS_EXPORT_CONDITION = "No complete laps in this recording"
+NO_LAPS_EXPORT_REASON = (f"{NO_LAPS_EXPORT_CONDITION} — drag the start/finish line on the map to "
+                         "set where a lap begins, then export.")
+NO_LAPS_NEVER_CROSSES_CLAUSE = "the GPS trace never crosses the start/finish line"
+NO_LAPS_ENDS_EARLY_CLAUSE = "the GPS trace ends before a second pass of the start/finish line"
+NO_LAPS_SLIVERS_CLAUSE = ("the GPS trace crosses the start/finish line {n}, but every stretch "
+                          "between two crossings is too short to be a lap")
+NO_LAPS_LEFT_OUT_CLAUSE = ("the GPS trace crosses the start/finish line {n}, but every lap "
+                           "between them was left out: {why}")
+
+
+@dataclass(frozen=True)
+class _NoLapsCause:
+    sentence: str   # the body's first sentence
+    clause: str     # the same fact, lower-case, for the export reason after its em dash
+    drag: bool      # would moving the start/finish line make a lap?
+
+
+def _lower_first(text: str) -> str:
+    return text[:1].lower() + text[1:]
+
+
+def _crossings_trusted(session: Any) -> bool:
+    """The crossing count is evidence: a lap account exists and the GPS held (see
+    `no_laps_body_for`)."""
+    if not callable(getattr(session, "lap_count", None)) or getattr(session, "laps", True) is None:
+        return False
     quality = getattr(session, "timing_quality", None)
-    if not isinstance(quality, TimingQuality) or quality.low_gps_quality:
-        return no_laps_body()
-    crossings: Any = count()
-    return no_laps_body(int(crossings))
+    return isinstance(quality, TimingQuality) and not quality.low_gps_quality
+
+
+def _no_laps_cause(session: Any) -> _NoLapsCause | None:
+    """The measured cause of zero valid laps, or None where the legacy body stands: no trusted
+    crossing count, no trust verdict on the line (a double without `timing_verified`), or an
+    unverified line crossed exactly once — there the line may be in the wrong place, and the
+    existing one-crossing body (with its drag) is the true one."""
+    if not _crossings_trusted(session):
+        return None
+    verified = getattr(session, "timing_verified", None)
+    if not isinstance(verified, bool):
+        return None
+    n = int(session.lap_count())
+    if n == 0:
+        clause, drag = NO_LAPS_NEVER_CROSSES_CLAUSE, not verified
+        return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}, so it holds no lap.", clause, drag)
+    if n == 1:
+        if not verified:
+            return None
+        clause = NO_LAPS_ENDS_EARLY_CLAUSE
+        return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}, so it holds no complete lap.",
+                            clause, False)
+    reasons_of = getattr(session, "excluded_lap_reasons", None)
+    raw: Any = reasons_of() if callable(reasons_of) else None
+    reasons: dict[int, str] = dict(raw or {})
+    times = plural(n, "time")
+    if reasons:
+        why = exclusion_summary(reasons)
+        clause = NO_LAPS_LEFT_OUT_CLAUSE.format(n=times, why=why)
+        drag = not verified or EXCLUDED_OPEN in reasons.values()
+    else:
+        clause, drag = NO_LAPS_SLIVERS_CLAUSE.format(n=times), not verified
+    return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}.", clause, drag)
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,12 @@ from .lap_table import DROPOUT_MARK, EXCLUDED_MARK, too_brief_count, too_brief_n
 from .stats_common import NO_GMETER_NOTE, section_heading
 from .widgets import DASH, WrapLabel
 
+#: What a ⚠ lap is kept out of, said once for the three ⚠ rows (GPS dropout, off the line, missing
+#: chapter): the clean-lap figures on this page. Top speed is deliberately not in it — it is the
+#: maximum of the receiver's own speed at real fixes, which a GPS hole can hide but never inflate,
+#: so it stays over every valid lap (`SessionStats.session_vmax`).
+LEFT_OUT = "left out of bests, σ, pace, g peaks, longest coast and grip envelope"
+
 #: The DATA TRUST term for the picture↔telemetry fact. Named once so the row, its test and the
 #: docs cannot drift into three spellings of one thing.
 VIDEO_SYNC_TERM = "Video sync"
@@ -338,8 +344,9 @@ class TrustSection:
                          + (f": {why}" if why else "") + " (see the Laps tab)."
                          + (f" {too_brief_note(brief)}" if brief else ""), True))
         # In-lap GPS dropouts: the ⚠ rule made visible — the count AND what it means for the
-        # statistics on this page (those laps feed no best/σ/pace number). It moved UP here, with
-        # the other three caveats: it is one, and it was the only one printed among the provenance.
+        # statistics on this page (those laps feed no number `LEFT_OUT` names). It moved UP here,
+        # with the other three caveats: it is one, and it was the only one printed among the
+        # provenance.
         # Each ⚠ lap is counted under its ONE kind (`laps_by_kind`), so these three rows add up to
         # the LAPS tile's ⚠: a gap lap whose join also reads as a GPS gap is the gap lap only.
         by_kind = data_quality.laps_by_kind(session)
@@ -347,7 +354,7 @@ class TrustSection:
         if dropouts:
             rows.append(("GPS dropout",
                          f"at {len(dropouts)} of {plural(len(valid), 'lap')} — "
-                         f"flagged {DROPOUT_MARK} and left out of bests, σ and pace", True))
+                         f"flagged {DROPOUT_MARK} and {LEFT_OUT}", True))
         # A lap that left the line the other laps drive (a cut): the other half of the ⚠ set, out
         # of the same numbers the dropout row names. Its own words — it had no dropout.
         # A lap timed across a missing chapter wears the ⚠ with a sentence too, but about the
@@ -362,13 +369,12 @@ class TrustSection:
         if off_line:
             rows.append(("Off the line",
                          f"{_laps(off_line)} left the line the other "
-                         f"laps drive — flagged {DROPOUT_MARK} and left out of bests, σ and pace",
+                         f"laps drive — flagged {DROPOUT_MARK} and {LEFT_OUT}",
                          True))
         if gap:
             rows.append(("Missing chapter",
                          f"{_laps(gap)} {'was' if len(gap) == 1 else 'were'} timed across a "
-                         f"missing chapter — flagged {DROPOUT_MARK} and left out of bests, σ "
-                         "and pace",
+                         f"missing chapter — flagged {DROPOUT_MARK} and {LEFT_OUT}",
                          True))
         # BREAK IN SERIES — the fourth trust-breaking fact, and the one the card had no name for.
         # A skipped chapter or a chapter whose telemetry stops covering its video means the times
