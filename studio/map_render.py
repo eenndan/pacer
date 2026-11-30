@@ -567,7 +567,6 @@ def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, k
     return next((c for c in corners if c != current and clear(c)), corners[0])
 
 
-
 # ------------------------------------------------------------ the fit beside the Lap race card
 # The Lap race card floats on the map's top-left, as wide as its caption and as tall as its rows
 # (which change as packs form and split). While it shows, the fit frames the track in the column

@@ -15,7 +15,9 @@ race that much costs more than clearing the card gives.
   * the real window on the demo: off the lap at 1280x800 and 1440x900 (fails on the unfixed tree),
     unchanged at 1100x1300; a document grabbed mid-race frames the plain map; a race played through
     with six lap selections, a restart and the finish never moves the card or the view; the map key
-    and the card are never on screen together.
+    and the card are never on screen together; entering moves the view once, the ticks never,
+    leaving once, back to the exact pre-race range and picture (also after a mid-race resize, where
+    it is a fresh Fit, and after the race finishes by itself).
 
 Run:
     QT_QPA_PLATFORM=offscreen python tests/test_race_card_fit.py
@@ -236,12 +238,79 @@ def _check_playback(win, view):
           f"one column, one view")
 
 
+def _check_entry_and_leaving(win, view):
+    """Entering moves the view ONCE as the driver sees it, the ticks never, leaving once — back to
+    the exact pre-race range and picture. Counted per user action (one synchronous call may emit
+    several range signals: that is one move), with the signal watched over the ticks. Then two
+    ways out the reviewer measured: after a mid-race resize, leaving gives a fresh Fit at the new
+    size; after the race finishes by itself, leaving gives the pre-race fit."""
+    mv = view.map
+    vb = mv.plot.getViewBox()
+    win.resize(1280, 800)
+    _wait(300)
+    mv._fit_by_user()
+    _APP.processEvents()
+    plain, plain_px = _range(mv), mv.widget.grab().toImage()
+
+    assert view.start_lap_race()
+    race = view.race
+    race.toggle_play()                 # paused: ticks redraw, the race clock is moved by hand
+    _APP.processEvents()
+    entered = _range(mv)
+    assert entered != plain, "entering at 1280x800 did not frame the track beside the card"
+    ticks = []
+
+    def count(*_):
+        ticks.append(1)
+    vb.sigRangeChanged.connect(count)
+    try:
+        for f in (0.1, 0.35, 0.6, 0.85):
+            race.scrub(f)
+            race.tick()
+            _APP.processEvents()
+    finally:
+        vb.sigRangeChanged.disconnect(count)
+    assert ticks == [] and _range(mv) == entered, f"{len(ticks)} range changes on ticks"
+    view.end_lap_race()
+    _APP.processEvents()
+    assert _range(mv) == plain, "leaving did not put the pre-race range back"
+    assert mv.widget.grab().toImage() == plain_px, "leaving did not put the pre-race picture back"
+
+    # A resize mid-race: leaving gives exactly a fresh Fit at the new size.
+    assert view.start_lap_race()
+    view.race.toggle_play()
+    win.resize(1440, 900)
+    _wait(300)
+    view.end_lap_race()
+    _APP.processEvents()
+    after_resize = _range(mv)
+    mv._fit_by_user()
+    _APP.processEvents()
+    assert after_resize == _range(mv), "leaving after a mid-race resize is not a fresh Fit"
+
+    # The race finishes by itself (the clock run past the line in one tick, no wall-clock wait).
+    fresh = _range(mv)
+    assert view.start_lap_race()
+    race = view.race
+    race.t = race.tracks.duration - 0.05
+    race._last = race._clock() - 1.0
+    race.tick()
+    _APP.processEvents()
+    assert race.state().over and not race.playing, "the race did not finish"
+    view.end_lap_race()
+    _APP.processEvents()
+    assert _range(mv) == fresh, "leaving a finished race did not put the fit back"
+    print("  entry: one move, ticks: none, leaving: the exact range and picture; mid-race resize "
+          "and a finished race leave the fresh Fit")
+
+
 def test_the_real_window_keeps_the_race_card_off_the_demo_track():
     with tempfile.TemporaryDirectory(prefix="race_card_fit_") as folder:
         win, view = _open_demo(folder)
         try:
             _check_sizes(win, view)
             _check_playback(win, view)
+            _check_entry_and_leaving(win, view)
         finally:
             win.close()
             win.deleteLater()
