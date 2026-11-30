@@ -732,16 +732,16 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
     # inside it) — and the difference is not cosmetic. `pace` runs over the CONSISTENCY laps
     # (valid ∧ dropout-free); a session whose every lap carries a GPS dropout has valid laps and no
     # consistency laps, so gating the GROUP on `pace` dropped the whole block from the export while
-    # the page rendered it. `best rolling` is the number that made it a real loss: it is a
-    # start-anywhere loop off `Session`, not a pace statistic, and the page sets it OUTSIDE the
-    # pace branch for exactly that reason — inside the gate it vanished from a session that still
-    # had one. So it is read here, outside, like `refresh()` does.
+    # the page rendered it. `best rolling` is read here, outside, like `refresh()` does — and,
+    # since cool/enough-laps-or-say-why, through `stats.rolling_shown`: with no clean lap at all
+    # it dashes under the group's "needs 1 clean lap" (`Bests` falls back to the ⚠ laps there).
     # Every figure off `pace_figures`, the page's own call: one held back for too few clean laps
     # keeps its row, labelled with what it needs as the tile's caption is ("σ lap · needs 3 clean
     # laps"), and the group's note carries the whole sentences the tiles' tooltips lead with.
     figs = stats_service.pace_figures(st) if st is not None else None
     pace = figs.pace if figs is not None else None
-    rolling = session.best_rolling_lap() if hasattr(session, "best_rolling_lap") else None
+    rolling = stats_service.rolling_shown(
+        session.best_rolling_lap() if hasattr(session, "best_rolling_lap") else None, figs)
     if valid:
         # EVERY PACE-DERIVED VALUE IS READ ONLY WHEN THERE IS A DISTRIBUTION, which is the page's
         # own structure (`refresh` fills these eight tiles inside `if pace is not None` and dashes

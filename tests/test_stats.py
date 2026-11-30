@@ -2453,7 +2453,7 @@ def test_stats_view_flags_a_lap_that_left_the_line():
     rows = {t: (val, c) for t, val, c in v.trust.card.rows()}
     assert rows.get("Off the line") == (
         "lap 1 left the line the other laps drive — flagged ⚠ and left out of bests, σ, pace, "
-        "g peaks, longest coast and grip envelope",
+        "g peaks, braking, coasting and grip envelope",
         True), rows
     assert rows["GPS dropout"][0].startswith("at 1 of 2 laps"), rows
     # The LAPS tile counts the same ⚠ set (it read "2 · 1 ⚠": the dropout alone), and the PACE
@@ -2474,7 +2474,7 @@ def test_stats_view_flags_a_lap_that_left_the_line():
     assert "Off the line" not in rows, rows
     assert rows.get("Missing chapter") == (
         "lap 1 was timed across a missing chapter — flagged ⚠ and left out of bests, σ, pace, "
-        "g peaks, longest coast and grip envelope",
+        "g peaks, braking, coasting and grip envelope",
         True), rows
     # ...and when its chapter join also reads as a GPS gap, the dropout row still counts only the
     # dropout lap: each ⚠ lap under its ONE reported kind, so the rows add up to the LAPS tile's ⚠
@@ -6901,7 +6901,7 @@ def test_the_heading_under_moments_sits_the_same_gap_under_its_last_row():
 
     from studio import story, theme
     from studio.stats_panel import StatsView
-    # Six laps: a best 5-lap run needs more clean laps than its window (story.RUN_MIN_LAPS).
+    # Six laps: a best 5-lap run is chosen among two windows at least (story.MIN_RUN_WINDOWS).
     times = {0: 45.0, 1: 45.4, 2: 45.9, 3: 46.3, 4: 46.0, 5: 46.1}
     v = StatsView(_moments_session(story.session_moments(times, None, best_lap=0)))
     v.show()
@@ -6953,6 +6953,12 @@ def test_a_spread_waits_for_three_clean_laps_and_says_so():
     assert two.why[stats.SIGMA].caption == "needs 3 clean laps"
     assert stats.shortfall_sentence("σ lap", two.why[stats.SIGMA]) == (
         "σ lap needs 3 clean laps; this session has 2.")             # σ, never "Σ"
+    # A caption whose " · " is part of the figure's name keeps it (the report's row).
+    cov = two.why[stats.COV]
+    assert stats.blank_caption("consistency · σ/median", cov) == (
+        "consistency · σ/median · needs 3 clean laps")
+    assert stats.shortfall_sentence("consistency · σ/median", cov) == (
+        "Consistency σ/median needs 3 clean laps; this session has 2.")
     st3 = _laps_service({0: 45.30, 1: 45.40, 2: 45.90})
     three = stats.pace_figures(st3)
     assert not ({stats.SIGMA, stats.SPREAD, stats.COV, stats.WITHIN} & set(three.why)), three.why
@@ -6976,7 +6982,7 @@ def test_race_pace_and_trend_say_what_they_need():
     assert f.race_pace is None and f.trend is None
     assert f.why[stats.RACE_PACE] == stats.Shortfall(3, 2, in_a_row=True, of=4), f.why
     assert stats.blank_caption(stats.RACE_PACE_CAPTION, f.why[stats.RACE_PACE]) == (
-        "race pace · needs 3 laps in a row")
+        "race pace · needs 3 clean laps in a row")
     assert stats.shortfall_sentence(stats.RACE_PACE_CAPTION, f.why[stats.RACE_PACE]) == (
         "Race pace needs 3 clean laps in a row; this session has 4 clean laps, at most 2 in a row.")
     assert f.why[stats.TREND] == stats.Shortfall(6, 4)
@@ -7055,20 +7061,25 @@ def test_every_sigma_column_waits_for_three():
     print("test_every_sigma_column_waits_for_three OK")
 
 
-def test_a_best_run_needs_more_clean_laps_than_its_window():
+def test_a_best_run_is_a_choice_among_at_least_two_windows():
     """MOMENTS' "Best 5-lap run" on a five-lap session was the whole session, spin lap included
-    ("Laps 1–5 · median 0:45.301", the PACE median tile again): it now needs RUN_MIN_LAPS (6)
-    clean laps and is absent below, as an absent moment always is; six keep it."""
+    ("Laps 1–5 · median 0:45.301", the PACE median tile again). A best run is now chosen among
+    at least MIN_RUN_WINDOWS (2) 5-lap windows and is absent with one: five laps; five in a row
+    plus one apart; nine clean laps as five and four. Six in a row (two windows) keep it."""
     from studio import story
-    assert story.RUN_MIN_LAPS == story.RUN_WINDOW + 1 == 6
+    assert story.MIN_RUN_WINDOWS == 2 and story.RUN_WINDOW == 5
     five = {0: 45.3, 1: 50.5, 2: 45.4, 3: 45.2, 4: 45.0}
     m = story.session_moments(five, None, best_lap=4)
     assert m.best_window is None, m.best_window
     assert story.shown_moments(m) == []        # and a lone untied best lap is no section
+    apart = five | {6: 45.1}                   # 5 in a row + 1 apart: one window
+    assert story.session_moments(apart, None, best_lap=4).best_window is None
+    nine = five | {6: 45.1, 7: 45.2, 8: 45.3, 9: 45.4}   # 5 + 4: one window
+    assert story.session_moments(nine, None, best_lap=4).best_window is None
     six = five | {5: 45.1}
     w = story.session_moments(six, None, best_lap=4).best_window
     assert w is not None and w.lap_ids == (1, 2, 3, 4, 5), w
-    print("test_a_best_run_needs_more_clean_laps_than_its_window OK")
+    print("test_a_best_run_is_a_choice_among_at_least_two_windows OK")
 
 
 def test_the_dropout_sessions_driving_medians_are_the_clean_laps_and_say_why_on_the_page():
@@ -7104,8 +7115,8 @@ def test_the_dropout_sessions_driving_medians_are_the_clean_laps_and_say_why_on_
     assert page["on the brakes / lap · median"] == drv["on the brakes / lap · median"] == "4.9 s"
     assert page["brake events / lap"] == drv["brake events / lap"]
     # A dash on the page, an empty value in the report (its renderers print the dash).
-    assert page["race pace · needs 3 laps in a row"] == DASH
-    assert pace["race pace · needs 3 laps in a row"] == ""
+    assert page["race pace · needs 3 clean laps in a row"] == DASH
+    assert pace["race pace · needs 3 clean laps in a row"] == ""
     assert page["trend · needs 6 clean laps"] == DASH and pace["trend · needs 6 clean laps"] == ""
     assert tips[0].startswith("Race pace needs 3 clean laps in a row; this session has 4 clean "
                               "laps, at most 2 in a row."), tips[0]
@@ -7115,6 +7126,129 @@ def test_the_dropout_sessions_driving_medians_are_the_clean_laps_and_say_why_on_
                                 "has 4."), sec["PACE"].note
     print(f"test_the_dropout_sessions_driving_medians_are_the_clean_laps_… OK "
           f"(valid {on_valid:.2f} s, clean {on_clean:.2f} s)")
+
+
+#: The surfaces that print a σ (σ columns and tiles, the report's rows), for the guard below.
+_SIGMA_SURFACES = ("stats_*.py", "export_data.py", "story.py", "share_card.py")
+
+
+def test_no_surface_prints_a_sigma_attribute_past_the_gate():
+    """A σ printed from two values is one gap restated; the gate is `stats.spread_shown`. Every
+    `.sigma*` attribute a σ-printing surface reads must be the argument of a `spread_shown(…)`
+    call, or come off `figs` (a `stats.PaceFigures`, already gated by `stats.pace_figures`). A new
+    σ column that formats `row.sigma_s` straight fails here, in the style of test_layering."""
+    import ast
+    import glob
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "studio")
+    paths = sorted({p for pat in _SIGMA_SURFACES for p in glob.glob(os.path.join(root, pat))})
+    assert len(paths) >= 8, paths
+    bad, seen = [], 0
+    for path in paths:
+        tree = ast.parse(open(path, encoding="utf-8").read())
+        gated = {id(a) for node in ast.walk(tree) if isinstance(node, ast.Call)
+                 and (getattr(node.func, "attr", None) or getattr(node.func, "id", None))
+                 == "spread_shown" for a in node.args[:1]}
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Attribute) and node.attr.startswith("sigma")):
+                continue
+            base = node.value.id if isinstance(node.value, ast.Name) else None
+            if base in ("stats", "stats_service", "ss"):     # a module's name, not a value
+                continue
+            seen += 1
+            if id(node) not in gated and base != "figs":
+                bad.append(f"{os.path.basename(path)}:{node.lineno} .{node.attr}")
+    assert seen >= 6, seen                         # the scan sees the σ surfaces it guards
+    assert not bad, "σ printed past stats.spread_shown: " + ", ".join(bad)
+    print(f"test_no_surface_prints_a_sigma_attribute_past_the_gate OK ({seen} reads)")
+
+
+def test_the_sector_and_stint_sigma_columns_wait_for_three():
+    """SECTORS: a column's σ shows from three splits, dashes on two with its reason, and dashes
+    too when the n behind it cannot be read (never assumed enough). STINTS: a two-lap run's σ
+    dashes with "σ needs 3 laps; this run has 2.", a three-lap run's prints."""
+    _app()
+    from studio.stats_panel import StatsView
+    from studio.widgets import DASH
+
+    def sector_sigma(splits):
+        v = StatsView(_fake_view_session(splits=splits))
+        try:
+            item = v.sector_table.item(0, 3)
+            return item.text(), item.toolTip()
+        finally:
+            v.close()
+
+    two = {0: [30.0, 38.0], 1: [30.4, 38.2]}
+    assert sector_sigma(two) == (DASH, "σ needs 3 laps; this sector has 2.")
+    assert sector_sigma(two | {2: [30.2, 38.1]}) == ("0.15", "")
+    # The stub with no split reads at all: n unknown, so not shown.
+    assert sector_sigma(None)[0] == DASH
+    runs = [_fake_stint(1, 2, 68.2, 69.1, sigma=0.4), _fake_stint(2, 3, 68.0, 68.6, sigma=0.3)]
+    v = StatsView(_fake_view_session(stints=runs))
+    try:
+        t = v.stints_table
+        assert (t.item(0, 4).text(), t.item(0, 4).toolTip()) == (
+            DASH, "σ needs 3 laps; this run has 2.")
+        assert (t.item(1, 4).text(), t.item(1, 4).toolTip()) == ("0.30", "")
+    finally:
+        v.close()
+    print("test_the_sector_and_stint_sigma_columns_wait_for_three OK")
+
+
+def test_three_clean_laps_print_sigma_with_no_middle_half_caption():
+    """Three and four clean laps: σ prints, and the caption is σ's own, byte for byte (no middle
+    half under five, no reason) — the pin the two-lap stub held before it lost its σ."""
+    _app()
+    from studio.stats import PaceStats
+    from studio.stats_panel import SIGMA_TOOLTIP, StatsView
+    for n in (3, 4):
+        sess = _fake_view_session()
+        sess.stats.pace = lambda n=n: PaceStats(n=n, best=68.2, median=69.1, sigma=1.27,
+                                                spread=0.9)
+        v = StatsView(sess)
+        try:
+            got = (v.t_sigma.value.text(), v.t_sigma.caption.text(), v.t_sigma.toolTip())
+        finally:
+            v.close()
+        assert got == ("1.27 s", "σ lap", SIGMA_TOOLTIP), (n, got)
+    print("test_three_clean_laps_print_sigma_with_no_middle_half_caption OK")
+
+
+def test_with_no_clean_lap_the_rolling_best_dashes_on_the_page_and_in_the_report():
+    """Every lap ⚠ (`write_dropout_gopro` with a hole on all six laps), through the real loader.
+    `Bests.best_candidate_ids` falls back to the ⚠ laps, so the best rolling tile printed a time
+    (0:44.883 on the review's session) under "PACE · needs 1 clean lap". It is now a dash whose
+    tooltip says why, the report's row is empty under the group's note, and the charts' own
+    reading (`Session.best_rolling_lap`) is untouched."""
+    _app()
+    import tempfile
+
+    from _synthetic import write_dropout_gopro
+
+    from studio import export_data
+    from studio.session import Session
+    from studio.stats_panel import StatsView
+    from studio.widgets import DASH
+    with tempfile.TemporaryDirectory(prefix="stats_alld_") as tmp:
+        paths, _ = write_dropout_gopro(os.path.join(tmp, "rec"), (1, 2, 3, 4, 5, 6),
+                                       recording_number=9204, minute=50)
+        s = Session.load(paths)
+        assert s.valid_lap_ids() and not s.consistency_lap_ids(), s.consistency_lap_ids()
+        assert s.best_rolling_lap() is not None          # Bests' own reading, unchanged
+        pace = next(x for x in export_data.stats_summary(s) if x.title == "PACE")
+        v = StatsView(s)
+        v.show()
+        try:
+            _settle()
+            page = (v._pace_section.text(), v.t_rolling.value.text(), v.t_rolling.toolTip())
+        finally:
+            v.close()
+    assert page[:2] == ("PACE · needs 1 clean lap", DASH), page
+    assert "Best rolling needs 1 clean lap; this session has 0." in page[2], page[2]
+    rows = dict(pace.rows)
+    assert rows["best rolling"] == "", rows
+    assert pace.note == "PACE needs 1 clean lap; this session has 0.", pace.note
+    print("test_with_no_clean_lap_the_rolling_best_dashes_on_the_page_and_in_the_report OK")
 
 
 def test_with_no_clean_lap_driving_dashes_and_says_why():

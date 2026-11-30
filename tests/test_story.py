@@ -278,9 +278,12 @@ def test_five_lap_windows_tie_span_and_break():
     m = story.session_moments(flat, None, best_lap=0).best_window
     assert [t.lap_ids for t in m.tie] == [tuple(range(10))], m.tie
     assert m.text.endswith("· every 5-lap median in Laps 1–10 is level (within 0.07 s)"), m.text
+    # A hole leaves laps 1–4 and 6–10: one 5-lap window, which beat nothing, so no "best" run
+    # (cool/enough-laps-or-say-why); a sixth lap in the run makes it a choice of two.
     holed = {i: 45.0 + (0.5 if i < 4 else 0.0) for i in range(10) if i != 4}
-    m = story.session_moments(holed, None, best_lap=5).best_window
-    assert m.lap_ids == (5, 6, 7, 8, 9) and m.tie == (), m
+    assert story.session_moments(holed, None, best_lap=5).best_window is None
+    m = story.session_moments(holed | {10: 45.2}, None, best_lap=5).best_window
+    assert m.lap_ids == (5, 6, 7, 8, 9) and [t.lap_ids for t in m.tie] == [tuple(range(5, 11))], m
     four = {i: 45.0 + 0.01 * i for i in (0, 1, 2, 3, 5, 6, 7, 8)}
     assert story.session_moments(four, None, best_lap=0).best_window is None
     print("test_five_lap_windows_tie_span_and_break OK")

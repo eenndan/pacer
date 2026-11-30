@@ -1021,9 +1021,10 @@ class Shortfall:
 
     @property
     def caption(self) -> str:
-        """The tile face's clause: "needs 3 clean laps", "needs 3 laps in a row"."""
+        """The tile face's clause: "needs 3 clean laps", "needs 3 clean laps in a row" — the
+        sentence's own words, so the face and the tooltip never say two things."""
         if self.in_a_row:
-            return f"needs {plural(self.need, 'lap')} in a row"
+            return f"needs {plural(self.need, 'clean lap')} in a row"
         return f"needs {plural(self.need, 'clean lap')}"
 
     def sentence(self, figure: str) -> str:
@@ -1036,16 +1037,27 @@ class Shortfall:
         return f"{figure} needs {plural(self.need, 'clean lap')}; this session has {self.have}."
 
 
+#: Captions whose " · " joins the figure's own NAME, not a qualifier: kept whole when dashed, or
+#: "consistency · σ/median" dashed as "consistency · needs 3 clean laps" and lost what it was.
+WHOLE_NAME_CAPTIONS = ("consistency · σ/median",)
+
+
+def _figure_name(caption: str) -> str:
+    """A caption's figure name: up to its first " · " ("race pace · best 3-lap mean" → "race
+    pace"), or the whole caption when that IS the name (`WHOLE_NAME_CAPTIONS`)."""
+    return caption if caption in WHOLE_NAME_CAPTIONS else caption.split(" · ")[0]
+
+
 def blank_caption(caption: str, why: Shortfall) -> str:
-    """A dashed tile's caption: its name (the caption up to its first " · ") and what it needs —
-    "race pace · best 3-lap mean" dashes as "race pace · needs 3 laps in a row"."""
-    return f"{caption.split(' · ')[0]} · {why.caption}"
+    """A dashed tile's caption: its name and what it needs — "race pace · best 3-lap mean" dashes
+    as "race pace · needs 3 clean laps in a row"."""
+    return f"{_figure_name(caption)} · {why.caption}"
 
 
 def shortfall_sentence(caption: str, why: Shortfall) -> str:
     """The tooltip's (and the report note's) sentence for a dashed tile, named by its caption:
     "Race pace needs 3 clean laps in a row; this session has 4 clean laps, at most 2 in a row."."""
-    name = caption.split(" · ")[0]
+    name = _figure_name(caption).replace(" · ", " ")
     # Sentence case for a word, never for a symbol: "σ lap" upper-cased reads "Σ lap", a sum.
     return why.sentence(name[:1].upper() + name[1:] if name[:1].isascii() else name)
 
@@ -2749,6 +2761,17 @@ def pace_figures(st) -> PaceFigures:
                        spread=spread(SPREAD, pace.spread), cov=spread(COV, st.pace_cov()),
                        within=spread(WITHIN, st.laps_within_pct(1.0)[0]),
                        race_pace=race_pace, trend=trend, why=why)
+
+
+def rolling_shown(rolling: float | None, figs: PaceFigures | None) -> float | None:
+    """The best rolling loop as PACE prints it, page and report: None when the session has no
+    clean lap (`figs` in its every-figure-needs-one state). `Bests.best_candidate_ids` falls back
+    to the ⚠ laps when none is clean, so on an every-lap-⚠ synthetic session the tile printed
+    0:44.883 under "PACE · needs 1 clean lap"; the loop is a target built from laps the page has
+    just said it cannot trust. The charts keep their own reading of it."""
+    if figs is not None and figs.pace is None:
+        return None
+    return rolling
 
 
 def driving_medians(st) -> DrivingMedians:

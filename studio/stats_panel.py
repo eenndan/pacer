@@ -2335,16 +2335,18 @@ class StatsView(QWidget):
                           on_face=whole is None)
         # The rolling best is a stitched target, not a measured lap — it reads straight off
         # Session (never the pace summary) so it survives a session with no clean-lap stats.
-        rolling = (session.best_rolling_lap()
-                   if hasattr(session, "best_rolling_lap") else None)
+        # …except with no clean lap at all, where it dashes under the PACE heading's reason
+        # (`stats.rolling_shown`, the report's rule too).
+        rolling = stats_service.rolling_shown(
+            session.best_rolling_lap() if hasattr(session, "best_rolling_lap") else None, figs)
         # Level with the best lap beside it under the timing step (`stats.rolling_caption`); the
         # caption is always passed, so a refresh that moves the gap over the step restores it.
         best = pace.best if pace is not None else None
         estimated = bool(getattr(getattr(session, "timing_quality", None), "media_clock", False))
         level = stats_service.rolling_level_note(rolling, best, estimated)
         rolling_tip = f"{level}\n\n{ROLLING_TOOLTIP}" if level else ROLLING_TOOLTIP
-        # A dashed rolling best lacks the clean lap the PACE heading already names (it is seeded
-        # from the laps a best may come from); its tooltip says so too.
+        # A dashed rolling best lacks the clean lap the PACE heading already names; its tooltip
+        # says so too.
         if rolling is None and whole is not None:
             rolling_tip = f"{whole.sentence('Best rolling')}\n\n{rolling_tip}"
         set_target_tile(self.t_rolling, rolling, rolling_tip, session,
@@ -2783,7 +2785,8 @@ class StatsView(QWidget):
         medians = (session.sector_medians()
                    if hasattr(session, "sector_medians") else [None] * len(sigmas))
         best_colour = QColor(theme.best_sector_colour())
-        # The n behind each σ, over the laps `sector_sigmas` reads (a stub without them: no gate).
+        # The n behind each σ, over the laps `sector_sigmas` reads. A column whose n is unknown
+        # is NOT shown: the gate never assumes laps enough.
         splits = getattr(session, "lap_sector_splits", None)
         ids = getattr(session, "consistency_lap_ids", None)
         counts = (stats_service.sector_counts([splits(i) for i in ids()])
@@ -2817,7 +2820,7 @@ class StatsView(QWidget):
             self.sector_table.setItem(
                 k, 2, num_item(fmt_time(med) if med is not None else DASH))
             # σ waits for stats.MIN_SPREAD_LAPS splits in the column, and its dash says so.
-            n = counts[k] if k < len(counts) else stats_service.MIN_SPREAD_LAPS
+            n = counts[k] if k < len(counts) else 0
             sig = stats_service.spread_shown(sigmas[k], n)
             sig_item = num_item(f"{sig:.2f}" if sig is not None else DASH)
             sig_item.setToolTip(stats_service.spread_needs(n, "laps", "sector"))
