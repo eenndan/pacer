@@ -565,3 +565,27 @@ def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, k
     if current in corners and clear(current):
         return current
     return next((c for c in corners if c != current and clear(c)), corners[0])
+
+
+# ------------------------------------------------------------ the fit beside the Lap race card
+# The Lap race card floats on the map's top-left, as wide as its caption and as tall as its rows
+# (which change as packs form and split). While it shows, the fit frames the track in the column
+# right of it — the area Follow already centres in — when that costs the track at most this share
+# of its scale. On the demo, a 2:1 oval and a figure-8 the column costs nothing at the 1280x800 and
+# 1440x900 maps, a triangle 9.4 %. A 5:1 oval needs 35-42 % and every shape ~50 % on a tall, narrow
+# map, where the card is half the canvas each way: shrinking the race that much to clear the card
+# costs more than it gives, so there the fit is the plain one and the card covers what it did.
+RACE_FIT_MAX_LOSS = 0.10
+
+
+def race_fit_scale(view_w: float, view_h: float, reserve_px: float, span_x: float, span_y: float,
+                   room: float, max_loss: float = RACE_FIT_MAX_LOSS) -> float | None:
+    """The fit's scale (px per metre) with `reserve_px` on the map's left kept clear of a
+    span_x x span_y m track (the spans carry the fit's own pad, `room` px is kept on every side),
+    or None when that scale is more than `max_loss` below the plain fit's,
+    min((view_w - 2 room) / span_x, (view_h - 2 room) / span_y)."""
+    span_x, span_y = max(span_x, 1e-9), max(span_y, 1e-9)
+    tall = (view_h - 2 * room) / span_y
+    plain = min((view_w - 2 * room) / span_x, tall)
+    beside = min((view_w - 2 * room - reserve_px) / span_x, tall)
+    return float(beside) if beside > 0 and beside >= (1.0 - max_loss) * plain else None
