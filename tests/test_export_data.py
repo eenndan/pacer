@@ -1012,8 +1012,13 @@ def test_the_report_tells_the_apps_story_in_its_order_and_words():
         corner_rows["C1"]
     assert stats_service.corner_mark_rule(hover=False) in body
     assert "hover" not in stats_service.corner_mark_rule(hover=False)
-    # PACE carries the σ tile's hover, "middle half spans" in the page's words.
-    assert stats_service.SIGMA_TOOLTIP in body and "middle half spans" in body
+    # PACE carries the σ tile's hover when σ holds a number. This fixture has two clean laps (lap
+    # 3 is ⚠), and since cool/enough-laps-or-say-why two laps are no σ: the row is labelled with
+    # what it needs, as the tile's caption is, and the PACE note says it whole. (The 14-lap demo
+    # pins the hover itself: tests/test_stats.py, test_the_demo_pace_driving_…_unchanged.)
+    assert "σ lap · needs 3 clean laps" in body
+    assert "σ lap needs 3 clean laps; this session has 2." in body
+    assert stats_service.SIGMA_TOOLTIP not in body
     print(f"ok report-story: {len(heads)} sections in the app's order, the app's own strings")
 
 

@@ -22,7 +22,8 @@ the user's chosen path — which, for an overwrite, meant a good previous export
 failed one.
 
 Bare Sessions via tests/_synthetic (no pacer Laps, no telemetry file); the card's pure layer needs
-no QApplication (its Qt render + the sublabel WIDTH are pinned in test_share_card.py).
+no QApplication (its Qt render + the sublabel WIDTH are pinned in test_share_card.py). One test
+builds the Stats page (offscreen) to hold the report's PACE group to the page's in one state.
 Run:  python tests/test_export_disclosures.py
 """
 import csv
@@ -343,7 +344,15 @@ def test_pace_group_follows_the_pages_gate_not_the_pace_summarys():
     Gating the exported group on `pace is not None` diverged on a real state: `pace` runs over the
     CONSISTENCY laps (valid ∧ dropout-free), so a session whose every lap carries a GPS dropout has
     valid laps and no pace summary — the page rendered PACE with dashes and a real `best rolling`,
-    the export dropped the whole group and the rolling number with it."""
+    the export dropped the whole group and the rolling number with it.
+
+    SINCE cool/enough-laps-or-say-why (review P2-1) the best rolling loop dashes in this state too:
+    `Bests.best_candidate_ids` falls back to the ⚠ laps when none is clean, so it printed a loop
+    built from laps the group had just said it cannot trust (0:44.883 under "PACE · needs 1 clean
+    lap" on an every-lap-⚠ recording). What this test protects stands: the GROUP follows the
+    page's gate and is exported, every row present and dashed (never vanished, never a faked 0),
+    and the reason travels with it — the group's note, the page's heading and tooltips. The page
+    and the report are compared in this state below."""
     s = make_stitched_session()
     rolling = s.best_rolling_lap()
     assert rolling is not None, "fixture must have a rolling target to lose"
@@ -353,22 +362,42 @@ def test_pace_group_follows_the_pages_gate_not_the_pace_summarys():
     s.stats.invalidate()
     assert s.stats.pace() is None and s.valid_lap_ids()
 
-    sections = {sec.title: dict(sec.rows) for sec in export_data.stats_summary(s)}
-    assert "PACE" in sections, "the export dropped a group the page still renders"
-    pace = sections["PACE"]
-    assert pace["best rolling"] == fmt_time(rolling), pace
-    # ...and EVERY pace-derived row dashes rather than vanishing or faking a number. "within 1% of
-    # best" is the one that catches a careless fix: `stats.within_pct_of_best` returns 0 (not None)
-    # for an empty input, so reading it unconditionally puts "0 / 0" in a report whose page shows
-    # an em-dash — a zero manufactured from no laps.
-    assert all(v == "" for k, v in pace.items() if k != "best rolling"), pace
-    # Both renderings show it, with the em-dash for the absent values.
-    assert "best rolling" in _write_report(s)
-    assert f"best rolling   {fmt_time(rolling)}" in " ".join(
-        export_data.stats_summary_text(s, None).split()).replace("  ", " ") or \
-        fmt_time(rolling) in export_data.stats_summary_text(s, None)
-    print(f"test_pace_group_follows_the_pages_gate_not_the_pace_summarys OK "
-          f"(best rolling {fmt_time(rolling)} kept)")
+    groups = {sec.title: sec for sec in export_data.stats_summary(s)}
+    assert "PACE" in groups, "the export dropped a group the page still renders"
+    pace = dict(groups["PACE"].rows)
+    assert "best rolling" in pace, pace
+    # EVERY row dashes rather than vanishing or faking a number. "within 1% of best" is the one
+    # that catches a careless fix: `stats.within_pct_of_best` returns 0 (not None) for an empty
+    # input, so reading it unconditionally puts "0 / 0" in a report whose page shows an em-dash —
+    # a zero manufactured from no laps. Best rolling included, under the group's reason.
+    assert all(v == "" for v in pace.values()), pace
+    want_note = "PACE needs 1 clean lap; this session has 0."
+    assert groups["PACE"].note == want_note, groups["PACE"].note
+    # Both renderings carry the group, its rows and its reason.
+    report, text = _write_report(s), export_data.stats_summary_text(s, None)
+    assert "best rolling" in report and want_note in report
+    assert "best rolling" in text and want_note in text and fmt_time(rolling) not in text
+
+    # THE PAGE IN THE SAME STATE: the group shown, every tile a dash, the reason on its heading, and
+    # the report's rows the page's captions — one gate, two surfaces.
+    from _qtapp import themed_app
+
+    from studio.stats_panel import StatsView
+    themed_app()
+    v = StatsView(s)
+    try:
+        assert v._pace_section.isVisibleTo(v) and v._pace_section.text() == (
+            "PACE · needs 1 clean lap"), v._pace_section.text()
+        tiles = (v.t_best, v.t_median, v.t_race_pace, v.t_rolling, v.t_sigma, v.t_trend)
+        page = {t.caption.text(): t.value.text() for t in tiles}
+        tip = v.t_rolling.toolTip()
+    finally:
+        v.close()
+    assert all(val == DASH for val in page.values()), page
+    assert set(page) <= set(pace), (page, pace)          # each tile's caption is a report row
+    assert "Best rolling needs 1 clean lap; this session has 0." in tip, tip
+    print("test_pace_group_follows_the_pages_gate_not_the_pace_summarys OK "
+          "(group kept, every row dashed with its reason; page == report)")
 
 
 def test_report_states_what_the_timing_is_worth():

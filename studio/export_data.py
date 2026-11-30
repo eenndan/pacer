@@ -732,12 +732,16 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
     # inside it) — and the difference is not cosmetic. `pace` runs over the CONSISTENCY laps
     # (valid ∧ dropout-free); a session whose every lap carries a GPS dropout has valid laps and no
     # consistency laps, so gating the GROUP on `pace` dropped the whole block from the export while
-    # the page rendered it. `best rolling` is the number that made it a real loss: it is a
-    # start-anywhere loop off `Session`, not a pace statistic, and the page sets it OUTSIDE the
-    # pace branch for exactly that reason — inside the gate it vanished from a session that still
-    # had one. So it is read here, outside, like `refresh()` does.
-    pace = st.pace() if st is not None else None
-    rolling = session.best_rolling_lap() if hasattr(session, "best_rolling_lap") else None
+    # the page rendered it. `best rolling` is read here, outside, like `refresh()` does — and,
+    # since cool/enough-laps-or-say-why, through `stats.rolling_shown`: with no clean lap at all
+    # it dashes under the group's "needs 1 clean lap" (`Bests` falls back to the ⚠ laps there).
+    # Every figure off `pace_figures`, the page's own call: one held back for too few clean laps
+    # keeps its row, labelled with what it needs as the tile's caption is ("σ lap · needs 3 clean
+    # laps"), and the group's note carries the whole sentences the tiles' tooltips lead with.
+    figs = stats_service.pace_figures(st) if st is not None else None
+    pace = figs.pace if figs is not None else None
+    rolling = stats_service.rolling_shown(
+        session.best_rolling_lap() if hasattr(session, "best_rolling_lap") else None, figs)
     if valid:
         # EVERY PACE-DERIVED VALUE IS READ ONLY WHEN THERE IS A DISTRIBUTION, which is the page's
         # own structure (`refresh` fills these eight tiles inside `if pace is not None` and dashes
@@ -745,33 +749,43 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
         # 0 — not None — for an empty input, so reading it unconditionally printed "0 / 0" into a
         # report whose page shows an em-dash. A zero manufactured from no laps is exactly the
         # None-not-zero rule inverted, on the surface least able to explain itself.
+        ss = stats_service
         median_label = "median lap"
-        pace_rows = [("best lap", ""), (median_label, ""),
-                     ("race pace · best 3-lap mean", ""), ("σ lap", ""), ("median − best", ""),
-                     ("consistency · σ/median", ""), ("within 1% of best", ""), ("trend", "")]
-        if pace is not None and st is not None:  # a pace implies stats; the checker needs it said
-            count, n_within = st.laps_within_pct(1.0)
-            trend = st.pace_trend()
-            rp = st.race_pace()
-            cov = st.pace_cov()
+        keyed = [(ss.BEST, "best lap", ""), (ss.MEDIAN, median_label, ""),
+                 (ss.RACE_PACE, ss.RACE_PACE_CAPTION, ""), (ss.SIGMA, "σ lap", ""),
+                 (ss.SPREAD, "median − best", ""), (ss.COV, "consistency · σ/median", ""),
+                 (ss.WITHIN, "within 1% of best", ""), (ss.TREND, "trend", "")]
+        if pace is not None and figs is not None:  # a pace implies figures; the checker needs it
+            trend = figs.trend
             # "trend · improving" / "· steady" / "· fading" — the page's caption, off the SHARED
             # verdict (stats.trend_verdict), so the exported row cannot narrate a different story
             # from the tile. Falls back to the page's base caption on too short a sample.
-            verdict = stats_service.trend_verdict(trend)
-            pace_rows = [
-                ("best lap", fmt_time(pace.best)),
+            verdict = ss.trend_verdict(trend)
+            keyed = [
+                (ss.BEST, "best lap", fmt_time(pace.best)),
                 # The median's caption names its own n. Singular at n=1 — the defect this page
                 # shipped once as "median · 1 clean laps".
-                (f"median lap · {pace.n} clean lap{'' if pace.n == 1 else 's'}",
+                (ss.MEDIAN, f"median lap · {pace.n} clean lap{'' if pace.n == 1 else 's'}",
                  fmt_time(pace.median)),
-                ("race pace · best 3-lap mean", "" if rp is None else fmt_time(rp)),
-                ("σ lap", _sec(pace.sigma)),
-                ("median − best", _sec(pace.spread, "+{:.2f} s")),
-                ("consistency · σ/median", _sec(cov, "{:.1f} %")),
-                ("within 1% of best", "" if count is None else f"{count} / {n_within}"),
-                ("trend" if verdict is None else f"trend · {verdict}",
-                 stats_service.fmt_trend(trend) or ""),
+                (ss.RACE_PACE, ss.RACE_PACE_CAPTION,
+                 "" if figs.race_pace is None else fmt_time(figs.race_pace)),
+                (ss.SIGMA, "σ lap", _sec(figs.sigma)),
+                (ss.SPREAD, "median − best", _sec(figs.spread, "+{:.2f} s")),
+                (ss.COV, "consistency · σ/median", _sec(figs.cov, "{:.1f} %")),
+                (ss.WITHIN, "within 1% of best",
+                 "" if figs.within is None else f"{figs.within} / {figs.n}"),
+                (ss.TREND, "trend" if verdict is None else f"trend · {verdict}",
+                 ss.fmt_trend(trend) or ""),
             ]
+        why = figs.why if figs is not None else {}
+        # With no clean lap every row lacks the same lap: the page's PACE heading says so once,
+        # and so does this group's note; otherwise each row is labelled as its tile is captioned.
+        whole = why.get(ss.BEST)
+        pace_rows = [(label if k not in why or whole else ss.blank_caption(label, why[k]), value)
+                     for k, label, value in keyed]
+        pace_note = ([whole.sentence("PACE")] if whole else
+                     [ss.shortfall_sentence(label, why[k]) for k, label, _v in keyed if k in why])
+        if pace is not None:
             # The σ tile's caption line, in the page's own words — and, like that line, absent
             # below the five-lap floor rather than a bare dash.
             width = stats_service.fmt_middle_half(pace.middle_half)
@@ -782,10 +796,10 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
         # that has no distribution at all.
         # Its label is the tile's caption, "best rolling · level" under the timing step included.
         estimated = bool(getattr(getattr(session, "timing_quality", None), "media_clock", False))
-        pace_rows.insert(3, (stats_service.rolling_caption(
-            rolling, pace.best if pace is not None else None, estimated),
-            "" if rolling is None else fmt_time(rolling)))
-        out.append(SummarySection("PACE", pace_rows))
+        rolling_label = stats_service.rolling_caption(
+            rolling, pace.best if pace is not None else None, estimated)
+        pace_rows.insert(3, (rolling_label, "" if rolling is None else fmt_time(rolling)))
+        out.append(SummarySection("PACE", pace_rows, note=" ".join(pace_note)))
 
     # --- IDEAL LAP. Same three gates as the page (`IdealSection.refresh`): a composite exists,
     # more than one lap donated, and there is a best lap to measure the gap against.
@@ -825,10 +839,10 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
         ]))
 
         # --- DRIVING, hidden entirely without a g signal (the page hides the whole group).
-        brake = [r.brake_s for r in lap_rows if r.brake_s is not None]
-        counts = [r.brake_n for r in lap_rows if r.brake_n is not None]
-        coast = [r.coast_s for r in lap_rows if r.coast_s is not None]
-        if brake or counts or coast:
+        # The medians over the CLEAN laps, off the page's own call (`driving_medians`); the group
+        # shows on a driving signal over the valid laps, and with no clean lap its rows say why.
+        dm = stats_service.driving_medians(st)
+        if dm.shown:
             # Two of these five rows are coasting figures, and a coasting figure is only as
             # meaningful as the window / minimum duration / band behind it — those three settings
             # move it by more than 6x on the same recording. So the group carries the instrument
@@ -841,15 +855,16 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
             note = " ".join(x for x in (
                 getattr(drv, "brake_time_instrument", lambda: None)() if drv else None,
                 getattr(drv, "coast_instrument", lambda: None)() if drv else None) if x)
+            # With no clean lap every row dashes on the one lack: the page says so on the
+            # group's heading (its captions have no room), the report in the group's note.
+            if dm.why is not None:
+                note = " ".join(x for x in (dm.why.sentence("DRIVING"), note) if x)
             out.append(SummarySection("DRIVING", [
-                (stats_service.BRAKE_TILE_CAPTION,
-                 _sec(float(np.median(brake)) if brake else None, "{:.1f} s")),
-                ("brake events / lap",
-                 _sec(float(np.median(counts)) if counts else None, "{:.0f}")),
-                ("coasting / lap · median",
-                 _sec(float(np.median(coast)) if coast else None, "{:.1f} s")),
-                ("longest coast", _sec(st.longest_coast_s(), "{:.1f} s")),
-                ("grip envelope · p98", _sec(st.gg_envelope(), "{:.2f} g")),
+                (stats_service.BRAKE_TILE_CAPTION, _sec(dm.brake_s, "{:.1f} s")),
+                (stats_service.BRAKE_N_CAPTION, _sec(dm.brake_n, "{:.0f}")),
+                (stats_service.COAST_CAPTION, _sec(dm.coast_s, "{:.1f} s")),
+                (stats_service.LONGEST_COAST_CAPTION, _sec(st.longest_coast_s(), "{:.1f} s")),
+                (stats_service.GRIP_CAPTION, _sec(st.gg_envelope(), "{:.2f} g")),
             ], note=note))
     return out
 
@@ -1107,7 +1122,7 @@ def _corner_cells(r, marked: bool, unit_id: str) -> str:
     if marked and loss:
         loss = f"{stats_service.CORNER_MARK} {loss}"
     cells = [f"C{r.cid}", _sec(r.best_s, "{:.2f}"), _sec(r.median_s, "{:.2f}"),
-             _sec(r.sigma_s, "{:.2f}"),
+             _sec(stats_service.spread_shown(r.sigma_s, r.n), "{:.2f}"),
              (stats_service.fmt_middle_half(r.middle_half_s,
                                             stats_service.CORNER_MIDDLE_HALF_FLOOR_S)
               or "").removesuffix(" s"),
@@ -1145,6 +1160,11 @@ def _corners_section(session, unit) -> list[str]:
         body.append(_note(stats_service.corner_mark_rule(hover=False)))
     body += [_note(f"C{r.cid}: {stats_service.corner_one_pass_note(r)}")
              for r in report if stats_service.corner_one_pass_note(r)]
+    # A σ dashed for too few passes says so, as the page's σ cell does on hover.
+    short = [r for r in report if 0 < r.n < stats_service.MIN_SPREAD_LAPS]
+    if short:
+        body.append(_note(f"σ needs {stats_service.MIN_SPREAD_LAPS} counted passes; "
+                          + ", ".join(f"C{r.cid} has {r.n}" for r in short) + "."))
     return _section(f"CORNERS · speeds in {units.speed_label(unit_id)}", body)
 
 

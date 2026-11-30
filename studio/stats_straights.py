@@ -226,7 +226,7 @@ class StraightsSection:
             t.setItem(r, 0, name)
             cells = [
                 cell(st.best_s, "{:.2f}"), cell(st.median_s, "{:.2f}"),
-                cell(st.sigma_s, "{:.2f}"),
+                cell(stats_service.spread_shown(st.sigma_s, st.n), "{:.2f}"),
                 cell(units.convert_speed(st.trap_best_kmh, unit)
                      if st.trap_best_kmh is not None else None, "{:.1f}"),
                 cell(units.convert_speed(st.trap_median_kmh, unit)
@@ -241,6 +241,9 @@ class StraightsSection:
                                     "this straight's end")] * 2
             tips.append(_straight_count_tip(st.n_exit, of, f"C{st.ring_cid}'s exit")
                         if st.n_exit is not None else "")
+            # σ waits for stats.MIN_SPREAD_LAPS laps, and its dash says so.
+            tips[2] = "\n".join(x for x in (stats_service.spread_needs(st.n, "laps", "straight"),
+                                            tips[2]) if x)
             for col, (item, tip) in enumerate(zip(cells, tips, strict=True), start=1):
                 if tip:
                     item.setToolTip(tip)

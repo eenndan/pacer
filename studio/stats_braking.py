@@ -9,7 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView
 
-from . import driving, theme
+from . import driving, stats, theme
 from ._signal import MINUS
 from .lap_table import NUM_ROLE, _NumItem
 from .stats_common import ROW_HEIGHT, ReportTable, keep_blanks_last, section_heading
@@ -113,7 +113,10 @@ class BrakingSection:
             name.setData(NUM_ROLE, bc.cid)
             t.setItem(r, 0, name)
             t.setItem(r, 1, cell(bc.n, "{:d}"))
-            t.setItem(r, 2, cell(bc.sigma_m, "{:.1f}"))
+            # σ of two onsets is their gap / √2: a dash until stats.MIN_SPREAD_LAPS, saying so.
+            sig = cell(stats.spread_shown(bc.sigma_m, bc.n), "{:.1f}")
+            sig.setToolTip(stats.spread_needs(bc.n, "matched brake events", "corner"))
+            t.setItem(r, 2, sig)
             # A max − min of ONE onset is 0 by construction, not a repeatable brake point: a dash
             # under two samples, the rule Onset σ already follows (disc7 #4).
             t.setItem(r, 3, cell(bc.span_m if bc.n >= 2 else None, "{:.1f}"))

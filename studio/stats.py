@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
-from ._signal import PRINT_DECIMALS, fmt_signed, is_best_at_print, lap_label
+from ._signal import PRINT_DECIMALS, fmt_signed, is_best_at_print, lap_label, plural
 from .consistency import sigma
 from .lap_race import ESTIMATED_CLOCK_TIE_S
 from .library import PB_PRECISION_S, REFERENCE_RECORDING, clock_hhmm, within_timing_precision
@@ -99,6 +99,14 @@ ODOMETER_NOTE = (
 # count) — the same floor consistency.sigma applies. One lap has no spread and is trivially
 # within 1% of itself; printing "+0.00 s" and "1 / 1" dresses that up as a measurement.
 MIN_DIST_LAPS = 2
+# THE PRINTED SPREAD's floor (cool/enough-laps-or-say-why). The reducers above keep answering
+# from MIN_DIST_LAPS — Coaching, the stint split and the golden fingerprint read them — but a
+# SURFACE prints a spread only from this many values: of two, the sample σ is their gap / √2,
+# median − best is half that gap, σ/median is the gap again and "within 1 % of best" is one
+# comparison, each one number restated as a spread. Three is the fewest whose σ is not a function
+# of a single gap. Below it the figure is a dash that says what it needs (`Shortfall`): the
+# discovery pass printed "0.01 s σ lap" and "consistency · σ/median 0.0 %" on two laps.
+MIN_SPREAD_LAPS = 3
 # THE MIDDLE HALF's floor: the fewest times its quartiles are read from. σ counts every clean lap,
 # so one slow lap can speak for the session (the shipped demo: σ 1.54 s, middle half spans
 # 0.59 s; 13 of its 14 clean laps lie within 44.95-46.21 s and one took 51.13 s). The middle half
@@ -173,6 +181,8 @@ VMIN_CAPTION = "slowest corner · typical"
 # "Race pace" window: the best mean of this many CONSECUTIVE clean laps — the sustained-run
 # number next to the single glory lap.
 RACE_PACE_N = 3
+#: Its tile's caption, which the report's row prints too.
+RACE_PACE_CAPTION = f"race pace · best {RACE_PACE_N}-lap mean"
 # The demonstrated combined-g envelope percentile — the SAME robust p98 convention as the
 # driving channels' friction-circle envelope (driving.grip_envelope), so the dashed ring on
 # the g-g plot and the per-corner grip normalisation can never disagree in spirit.
@@ -392,6 +402,11 @@ class PathDistance:
 #: replaces, "braking / lap", sat over the summed event spans: 26.0 s a lap on MK 0067, where
 #: 17.8 s was at or past the brake threshold (LOOK-2).
 BRAKE_TILE_CAPTION = "on the brakes / lap · median"
+#: DRIVING's other captions, the page's tiles and the report's rows alike.
+BRAKE_N_CAPTION = "brake events / lap"
+COAST_CAPTION = "coasting / lap · median"
+LONGEST_COAST_CAPTION = "longest coast"
+GRIP_CAPTION = "grip envelope · p98"
 
 
 @dataclass(frozen=True)
@@ -993,6 +1008,112 @@ class PaceStats:
 
 
 @dataclass(frozen=True)
+class Shortfall:
+    """Why a figure is a dash: it needs `need` clean laps (`in_a_row`: that many consecutive) and
+    the session has `have` (`in_a_row`: its longest run, of `of` clean laps in all). One wording for
+    the tile face (`caption`), its tooltip and the report (`sentence`), in the form Coaching and
+    Quickest passes already print: "needs 3 clean laps; this session has 2"."""
+
+    need: int
+    have: int
+    in_a_row: bool = False
+    of: int | None = None
+
+    @property
+    def caption(self) -> str:
+        """The tile face's clause: "needs 3 clean laps", "needs 3 clean laps in a row" — the
+        sentence's own words, so the face and the tooltip never say two things."""
+        if self.in_a_row:
+            return f"needs {plural(self.need, 'clean lap')} in a row"
+        return f"needs {plural(self.need, 'clean lap')}"
+
+    def sentence(self, figure: str) -> str:
+        """"σ lap needs 3 clean laps; this session has 2." — the tooltip's first line."""
+        if self.in_a_row:
+            has = (str(self.have) if self.of is None or self.of == self.have
+                   else f"{plural(self.of, 'clean lap')}, at most {self.have} in a row")
+            return (f"{figure} needs {plural(self.need, 'clean lap')} in a row; "
+                    f"this session has {has}.")
+        return f"{figure} needs {plural(self.need, 'clean lap')}; this session has {self.have}."
+
+
+#: Captions whose " · " joins the figure's own NAME, not a qualifier: kept whole when dashed, or
+#: "consistency · σ/median" dashed as "consistency · needs 3 clean laps" and lost what it was.
+WHOLE_NAME_CAPTIONS = ("consistency · σ/median",)
+
+
+def _figure_name(caption: str) -> str:
+    """A caption's figure name: up to its first " · " ("race pace · best 3-lap mean" → "race
+    pace"), or the whole caption when that IS the name (`WHOLE_NAME_CAPTIONS`)."""
+    return caption if caption in WHOLE_NAME_CAPTIONS else caption.split(" · ")[0]
+
+
+def blank_caption(caption: str, why: Shortfall) -> str:
+    """A dashed tile's caption: its name and what it needs — "race pace · best 3-lap mean" dashes
+    as "race pace · needs 3 clean laps in a row"."""
+    return f"{_figure_name(caption)} · {why.caption}"
+
+
+def shortfall_sentence(caption: str, why: Shortfall) -> str:
+    """The tooltip's (and the report note's) sentence for a dashed tile, named by its caption:
+    "Race pace needs 3 clean laps in a row; this session has 4 clean laps, at most 2 in a row."."""
+    name = _figure_name(caption).replace(" · ", " ")
+    # Sentence case for a word, never for a symbol: "σ lap" upper-cased reads "Σ lap", a sum.
+    return why.sentence(name[:1].upper() + name[1:] if name[:1].isascii() else name)
+
+
+def spread_shown(value: float | None, n: int) -> float | None:
+    """A σ / spread over `n` values as a surface prints it: None (a dash) under MIN_SPREAD_LAPS.
+    Every σ column on the Stats page and in the report (corners, straights, braking onsets,
+    sectors, stints) reads through this, so none prints a two-lap gap as a spread."""
+    return value if n >= MIN_SPREAD_LAPS else None
+
+
+def spread_needs(n: int, nouns: str, where: str) -> str:
+    """A dashed σ cell's tooltip, the PACE tiles' form for a table row: "σ needs 3 counted
+    passes; this corner has 2." (`nouns` plural: the floor is never 1). "" from MIN_SPREAD_LAPS
+    up, where the cell is a number."""
+    if n >= MIN_SPREAD_LAPS:
+        return ""
+    return f"σ needs {MIN_SPREAD_LAPS} {nouns}; this {where} has {n}."
+
+
+#: The PACE figures `PaceFigures.why` keys a missing one by (the tiles and the report's rows).
+BEST, MEDIAN, SIGMA, SPREAD, COV, WITHIN, RACE_PACE, TREND = (
+    "best", "median", "sigma", "spread", "cov", "within", "race_pace", "trend")
+
+
+@dataclass(frozen=True)
+class PaceFigures:
+    """The PACE figures AS PRINTED, page and report alike (`SessionStats.pace_figures`): each value,
+    or None with its `Shortfall` in `why` when the clean laps are too few for it. `pace` is the
+    unchanged distribution (`pace_stats`), whose σ and spread still answer from two laps."""
+
+    pace: PaceStats | None
+    n: int                       # clean laps
+    sigma: float | None
+    spread: float | None         # median − best
+    cov: float | None            # σ / median, %
+    within: int | None           # clean laps within 1 % of the best
+    race_pace: float | None
+    trend: float | None
+    why: dict[str, Shortfall]
+
+
+@dataclass(frozen=True)
+class DrivingMedians:
+    """The three DRIVING medians over the CLEAN laps (`driving_medians`). `shown` is the group's
+    gate, a driving signal on any VALID lap (unchanged); `why` is set when it is shown but no clean
+    lap carries one, so the tiles dash and the group says what they need."""
+
+    shown: bool
+    brake_s: float | None
+    brake_n: float | None
+    coast_s: float | None
+    why: Shortfall | None
+
+
+@dataclass(frozen=True)
 class Stint:
     """One run on track: the clean laps between two breaks, and its own pace (see the STINTS
     block above for what a break is and why it is measured on the analysis clock).
@@ -1515,6 +1636,15 @@ def sector_medians(splits_by_lap: list[list[float]]) -> list[float | None]:
         vals = vals[np.isfinite(vals)]
         out.append(float(np.median(vals)) if len(vals) else None)
     return out
+
+
+def sector_counts(splits_by_lap: list[list[float]]) -> list[int]:
+    """Per-sector-column count of finite splits — the n behind `consistency.sector_sigmas`'
+    column, same convention, so the SECTORS σ can be gated on it (`spread_shown`)."""
+    n_cols = max((len(sp) for sp in splits_by_lap), default=0)
+    return [int(np.sum(np.isfinite(np.asarray([sp[k] for sp in splits_by_lap if k < len(sp)],
+                                                float))))
+            for k in range(n_cols)]
 
 
 def corner_report(cids, directions, times_by_lap, apex_by_lap,
@@ -2595,6 +2725,80 @@ def envelope_g(lat_g, long_g, pct: float = ENVELOPE_PCT) -> float | None:
     return float(np.percentile(combined, pct))
 
 
+def pace_figures(st) -> PaceFigures:
+    """Every PACE figure as the Stats tiles and the report print it, from this ONE function, so the
+    two cannot gate a figure differently. `st` is a `SessionStats` (or a double with its `pace`,
+    `race_pace`, `pace_trend`, `pace_cov`, `laps_within_pct` and `clean_lap_ids`).
+
+    A spread (σ, median − best, σ/median, within 1 %) waits for MIN_SPREAD_LAPS clean laps; race
+    pace (RACE_PACE_N in a row) and the trend (TREND_MIN_LAPS) keep the gates their reducers already
+    apply, and gain the reason. With no clean lap every figure needs one (the surfaces then say it
+    once, on the group: "PACE · needs 1 clean lap")."""
+    pace = st.pace()
+    if pace is None:
+        none = Shortfall(1, 0)
+        return PaceFigures(pace=None, n=0, sigma=None, spread=None, cov=None, within=None,
+                           race_pace=None, trend=None,
+                           why=dict.fromkeys((BEST, MEDIAN, SIGMA, SPREAD, COV, WITHIN,
+                                              RACE_PACE, TREND), none))
+    n = pace.n
+    why: dict[str, Shortfall] = {}
+
+    def spread(key: str, value):
+        if n < MIN_SPREAD_LAPS:
+            why[key] = Shortfall(MIN_SPREAD_LAPS, n)
+            return None
+        return value
+
+    race_pace = st.race_pace()
+    if race_pace is None:
+        run = max((len(r) for r in consecutive_runs(st.clean_lap_ids())), default=0)
+        why[RACE_PACE] = Shortfall(RACE_PACE_N, run, in_a_row=True, of=n)
+    trend = st.pace_trend()
+    if trend is None:
+        why[TREND] = Shortfall(TREND_MIN_LAPS, n)
+    return PaceFigures(pace=pace, n=n, sigma=spread(SIGMA, pace.sigma),
+                       spread=spread(SPREAD, pace.spread), cov=spread(COV, st.pace_cov()),
+                       within=spread(WITHIN, st.laps_within_pct(1.0)[0]),
+                       race_pace=race_pace, trend=trend, why=why)
+
+
+def rolling_shown(rolling: float | None, figs: PaceFigures | None) -> float | None:
+    """The best rolling loop as PACE prints it, page and report: None when the session has no
+    clean lap (`figs` in its every-figure-needs-one state). `Bests.best_candidate_ids` falls back
+    to the ⚠ laps when none is clean, so on an every-lap-⚠ synthetic session the tile printed
+    0:44.883 under "PACE · needs 1 clean lap"; the loop is a target built from laps the page has
+    just said it cannot trust. The charts keep their own reading of it."""
+    if figs is not None and figs.pace is None:
+        return None
+    return rolling
+
+
+def driving_medians(st) -> DrivingMedians:
+    """The DRIVING group's three medians — time on the brakes, brake events and coasting per lap —
+    over the CLEAN laps, for the page and the report alike (`st`: a `SessionStats`, or a double
+    with its `lap_stats` and `clean_lap_ids`).
+
+    WHY THE CLEAN LAPS, the rule the g peaks beside them follow (#784): the brake and coast
+    detectors read the GPS speed's derivative, which a GPS hole spans with one long step, so an
+    event inside the hole is not there to find. The group still SHOWS on a driving signal over the
+    VALID laps, as before; with no clean lap it dashes and says what it needs."""
+    rows = st.lap_stats()
+    shown = any(r.brake_s is not None or r.brake_n is not None or r.coast_s is not None
+                for r in rows)
+    clean = set(st.clean_lap_ids())
+    rows = [r for r in rows if r.idx in clean]
+    brake = [r.brake_s for r in rows if r.brake_s is not None]
+    counts = [r.brake_n for r in rows if r.brake_n is not None]
+    coast = [r.coast_s for r in rows if r.coast_s is not None]
+    return DrivingMedians(
+        shown=shown,
+        brake_s=float(np.median(brake)) if brake else None,
+        brake_n=float(np.median(counts)) if counts else None,
+        coast_s=float(np.median(coast)) if coast else None,
+        why=(Shortfall(1, len(rows)) if shown and not (brake or counts or coast) else None))
+
+
 # --------------------------------------------------------------------- the service
 class SessionStats:
     """Session statistics over Session-bound primitives (see the module docstring).
@@ -2800,6 +3004,15 @@ class SessionStats:
         times = self._clean_times()
         return within_pct_of_best(times, pct), len(times)
 
+    def clean_lap_ids(self) -> list[int]:
+        """The CLEAN laps (valid ∧ no GPS dropout ∧ not cut) every pace figure runs over, in
+        session order — what `pace_figures` / `driving_medians` read them by."""
+        return list(self._consistency_lap_ids())
+
+    def pace_figures(self) -> PaceFigures:
+        """`pace_figures(self)`: the PACE figures as the page and the report print them."""
+        return pace_figures(self)
+
     # ------------------------------------------------------------------ session extremes
     # THE G PEAKS, THE LONGEST COAST AND THE GRIP ENVELOPE ARE TAKEN OVER THE CLEAN LAPS
     # (`consistency_lap_ids`: valid, no GPS dropout, no cut) — the laps PACE, σ, the distributions
@@ -2878,6 +3091,10 @@ class SessionStats:
         lat = [r.peak_lat_g for r in rows if r.peak_lat_g is not None]
         brk = [r.peak_brake_g for r in rows if r.peak_brake_g is not None]
         return (max(lat) if lat else None), (max(brk) if brk else None)
+
+    def driving_medians(self) -> DrivingMedians:
+        """`driving_medians(self)`: DRIVING's three medians over the clean laps."""
+        return driving_medians(self)
 
     def slowest_corner(self) -> tuple[float, int, float, int] | None:
         """(typical km/h, laps, lowest km/h, its lap id): the SPEED · G "slowest corner" tile.

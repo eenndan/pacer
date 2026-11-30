@@ -863,6 +863,41 @@ SIGMA_TOOLTIP = stats_service.SIGMA_TOOLTIP
 sigma_caption = stats_service.sigma_caption
 
 
+DRIVING_HEADING = "DRIVING"
+# The tile captions the report's rows print too, from one place (`stats`).
+BRAKE_N_CAPTION = stats_service.BRAKE_N_CAPTION
+COAST_CAPTION = stats_service.COAST_CAPTION
+LONGEST_COAST_CAPTION = stats_service.LONGEST_COAST_CAPTION
+GRIP_CAPTION = stats_service.GRIP_CAPTION
+GRIP_TOOLTIP = (
+    "The session's demonstrated combined-g ceiling: the 98th percentile of "
+    "hypot(lateral, longitudinal) over the clean laps — the dashed ring on the "
+    "friction circle, which still draws every valid lap's samples — and the same "
+    "robust convention the per-corner grip normalises to. ESTIMATED (lateral-dominant).")
+RACE_PACE_CAPTION = stats_service.RACE_PACE_CAPTION
+RACE_PACE_TOOLTIP = ("The best average of 3 CONSECUTIVE clean laps — your sustained pace, next to "
+                     "the single glory lap.")
+TREND_TOOLTIP = ("Robust lap-time trend over the session (Theil–Sen median slope — one traffic "
+                 "lap can't fake it). Negative = getting faster. Shown from 6 clean laps up.")
+
+
+def set_shortfall(tile: Tile, why, tip: str, *, on_face: bool = True) -> None:
+    """A tile's reason for its dash (cool/enough-laps-or-say-why): with a `stats.Shortfall` the
+    caption keeps its name and says what it needs ("σ lap · needs 3 clean laps") — unless
+    `on_face` is False, when the group's heading carries a lack every tile shares — and the
+    tooltip leads with the whole sentence ("…; this session has 2.") over `tip`, the tile's own.
+    Without one the tooltip is `tip` again — a later refresh with laps enough restores the tile.
+    Call it after the tile's `set`, which writes the caption it keeps the name of."""
+    if why is None:
+        tile.setToolTip(tip)
+        return
+    caption = tile.caption.text()
+    if on_face:
+        tile.caption.setText(stats_service.blank_caption(caption, why))
+    sentence = stats_service.shortfall_sentence(caption, why)
+    tile.setToolTip(f"{sentence}\n\n{tip}" if tip else sentence)
+
+
 PACE_TOOLTIP = ("Lap-time distribution over the clean laps (valid; "
                 f"{data_quality.CLEAN_LAP_TERMS} — the same set every σ statistic uses). Spread = median − best: what the typical lap "
                 "gives away to your demonstrated pace.")
@@ -1304,18 +1339,14 @@ class StatsView(QWidget):
         # "MEAN", not "run" (cool/session-moments): MOMENTS below prints a 5-lap MEDIAN under this
         # tile, and the caption is what says the two are different statistics. 146 px, inside the
         # σ caption that sets the row's column width.
-        self.t_race_pace = Tile("race pace · best 3-lap mean")
-        self.t_race_pace.setToolTip(
-            "The best average of 3 CONSECUTIVE clean laps — your sustained pace, next to "
-            "the single glory lap.")
+        self.t_race_pace = Tile(RACE_PACE_CAPTION)
+        self.t_race_pace.setToolTip(RACE_PACE_TOOLTIP)
         self.t_rolling = Tile("best rolling")
         self.t_rolling.setToolTip(ROLLING_TOOLTIP)
         self.t_sigma = Tile(SIGMA_CAPTION)
         self.t_sigma.setToolTip(SIGMA_TOOLTIP)
         self.t_trend = Tile("trend")
-        self.t_trend.setToolTip(
-            "Robust lap-time trend over the session (Theil–Sen median slope — one traffic "
-            "lap can't fake it). Negative = getting faster. Shown from 6 clean laps up.")
+        self.t_trend.setToolTip(TREND_TOOLTIP)
         # SIX TILES, NOT TEN (R11 / PS-5: the page had 17 sections and 31 tiles). The four cut, and
         # why each was not worth its place:
         #   * "median − best" — the subtraction of the two tiles at the head of this same row;
@@ -1536,21 +1567,18 @@ class StatsView(QWidget):
         # to ask "what is this group", a tile is what they hover to ask about a number, and the
         # answer is the same sentence either way. (`grip envelope · p98` keeps its own — it is the
         # one tile here that is NOT an event count; it is the combined-g percentile.)
-        self._driving_section = section_heading("DRIVING")
+        self._driving_section = section_heading(DRIVING_HEADING)
         self._driving_section.setToolTip(DRIVING_TOOLTIP)
         col.addWidget(self._driving_section)
         self.t_brake = Tile(stats_service.BRAKE_TILE_CAPTION)
-        self.t_brake_n = Tile("brake events / lap")
-        self.t_coast = Tile("coasting / lap · median")
-        self.t_longest_coast = Tile("longest coast")
+        self.t_brake_n = Tile(BRAKE_N_CAPTION)
+        self.t_coast = Tile(COAST_CAPTION)
+        self.t_longest_coast = Tile(LONGEST_COAST_CAPTION)
         for _t in (self.t_brake, self.t_brake_n, self.t_coast, self.t_longest_coast):
             _t.setToolTip(DRIVING_TOOLTIP)
-        self.t_grip_ceiling = Tile("grip envelope · p98")
-        self.t_grip_ceiling.setToolTip(
-            "The session's demonstrated combined-g ceiling: the 98th percentile of "
-            "hypot(lateral, longitudinal) over the clean laps — the dashed ring on the "
-            "friction circle, which still draws every valid lap's samples — and the same "
-            "robust convention the per-corner grip normalises to. ESTIMATED (lateral-dominant).")
+        self.t_grip_ceiling = Tile(GRIP_CAPTION)
+        self.t_grip_ceiling.setToolTip(GRIP_TOOLTIP)
+        self._driving_why = None   # `_refresh_driving`'s shortfall, for `_refresh_g_provenance`
         self._driving_grid = self._grid(self.t_brake, self.t_brake_n, self.t_coast,
                                         self.t_longest_coast, self.t_grip_ceiling)
         col.addLayout(self._driving_grid)
@@ -2271,34 +2299,57 @@ class StatsView(QWidget):
             for t in (self.t_duration, self.t_moving, self.t_distance, self.t_clock):
                 t.set(None)
 
-        # PACE
-        pace = st.pace() if st is not None else None
+        # PACE — every figure off `pace_figures`, the report's own call: a figure the clean laps
+        # cannot support is a dash whose caption and tooltip say what it needs.
+        figs = stats_service.pace_figures(st) if st is not None else None
+        pace = figs.pace if figs is not None else None
         if pace is not None:
             self.t_best.set(fmt_time(pace.best))
             # Singular at n=1: "median · 1 clean laps" was the caption on a session where the
             # median IS the only lap.
             self.t_median.set(fmt_time(pace.median),
                               f"median · {pace.n} clean lap{'' if pace.n == 1 else 's'}")
-            self.t_sigma.set(f"{pace.sigma:.2f} s" if pace.sigma is not None else None,
+            self.t_sigma.set(f"{figs.sigma:.2f} s" if figs.sigma is not None else None,
                              sigma_caption(pace.middle_half))
-            rp = st.race_pace()
-            self.t_race_pace.set(fmt_time(rp) if rp is not None else None)
-            self._set_trend(st.pace_trend())
+            self.t_race_pace.set(fmt_time(figs.race_pace) if figs.race_pace is not None else None,
+                                 RACE_PACE_CAPTION)
+            self._set_trend(figs.trend)
         else:
             for t in (self.t_best, self.t_median, self.t_sigma, self.t_race_pace, self.t_trend):
                 t.set(None)
+            self.t_best.set(None, "best lap")
+            self.t_median.set(None, "median lap")
             self.t_sigma.set(None, SIGMA_CAPTION)
+            self.t_race_pace.set(None, RACE_PACE_CAPTION)
+        # With no clean lap at all every tile lacks the same lap, and the HEADING says so (six
+        # captions carrying it put the page 7 px into sideways scroll at 1280 x 800, measured on an
+        # every-lap-⚠ synthetic session); each tile's own lack is on its own face.
+        whole = figs.why.get(stats_service.BEST) if figs is not None else None
+        self._pace_section.setText("PACE" if whole is None else f"PACE · {whole.caption}")
+        for tile, key, tip in ((self.t_best, stats_service.BEST, ""),
+                               (self.t_median, stats_service.MEDIAN, ""),
+                               (self.t_sigma, stats_service.SIGMA, SIGMA_TOOLTIP),
+                               (self.t_race_pace, stats_service.RACE_PACE, RACE_PACE_TOOLTIP),
+                               (self.t_trend, stats_service.TREND, TREND_TOOLTIP)):
+            set_shortfall(tile, figs.why.get(key) if figs is not None else None, tip,
+                          on_face=whole is None)
         # The rolling best is a stitched target, not a measured lap — it reads straight off
         # Session (never the pace summary) so it survives a session with no clean-lap stats.
-        rolling = (session.best_rolling_lap()
-                   if hasattr(session, "best_rolling_lap") else None)
+        # …except with no clean lap at all, where it dashes under the PACE heading's reason
+        # (`stats.rolling_shown`, the report's rule too).
+        rolling = stats_service.rolling_shown(
+            session.best_rolling_lap() if hasattr(session, "best_rolling_lap") else None, figs)
         # Level with the best lap beside it under the timing step (`stats.rolling_caption`); the
         # caption is always passed, so a refresh that moves the gap over the step restores it.
         best = pace.best if pace is not None else None
         estimated = bool(getattr(getattr(session, "timing_quality", None), "media_clock", False))
         level = stats_service.rolling_level_note(rolling, best, estimated)
-        set_target_tile(self.t_rolling, rolling,
-                        f"{level}\n\n{ROLLING_TOOLTIP}" if level else ROLLING_TOOLTIP, session,
+        rolling_tip = f"{level}\n\n{ROLLING_TOOLTIP}" if level else ROLLING_TOOLTIP
+        # A dashed rolling best lacks the clean lap the PACE heading already names; its tooltip
+        # says so too.
+        if rolling is None and whole is not None:
+            rolling_tip = f"{whole.sentence('Best rolling')}\n\n{rolling_tip}"
+        set_target_tile(self.t_rolling, rolling, rolling_tip, session,
                         caption=stats_service.rolling_caption(rolling, best, estimated))
         self._refresh_spark(session)
         # The runs count is a SESSION total and set here, with the pace group it is derived from
@@ -2564,8 +2615,12 @@ class StatsView(QWidget):
         # a tile answers "what is this number", and the answer is the same sentence either way.
         driving_tip = DRIVING_TOOLTIP if why is None else driving_tooltip_gps(why)
         self._driving_section.setToolTip(driving_tip)
-        for tile in (self.t_brake, self.t_brake_n, self.t_coast, self.t_longest_coast):
-            tile.setToolTip(driving_tip)
+        # A dashed tile leads with what it needs (`_refresh_driving` stashed the shortfall; this
+        # runs after it and owns these tooltips).
+        lack = self._driving_why
+        for tile, base in self._driving_event_tiles():
+            tile.setToolTip(driving_tip if lack is None else
+                            f"{stats_service.shortfall_sentence(base, lack)}\n\n{driving_tip}")
 
     def _refresh_bands(self, st, unit, u_label):
         """The DISTRIBUTIONS group: the two time-weighted profiles + the disclosure under them.
@@ -2677,24 +2732,45 @@ class StatsView(QWidget):
         plot.setXRange(-r_max - pad, r_max + pad, padding=0)
         plot.setYRange(-r_max - pad, r_max + pad, padding=0)
 
+    def _driving_event_tiles(self) -> tuple:
+        """(tile, its caption) for DRIVING's four event tiles, the ones sharing its tooltip."""
+        return ((self.t_brake, stats_service.BRAKE_TILE_CAPTION),
+                (self.t_brake_n, BRAKE_N_CAPTION), (self.t_coast, COAST_CAPTION),
+                (self.t_longest_coast, LONGEST_COAST_CAPTION))
+
     def _refresh_driving(self, st, rows):
-        brake = [r.brake_s for r in rows if r.brake_s is not None]
-        counts = [r.brake_n for r in rows if r.brake_n is not None]
-        coast = [r.coast_s for r in rows if r.coast_s is not None]
-        has = bool(brake or counts or coast)
+        """DRIVING, off `SessionStats.driving_medians` — the report's own call: the medians over the
+        CLEAN laps (a GPS hole hides a brake event), shown whenever a VALID lap has a driving
+        signal. With none of them clean, every tile dashes and the HEADING says what they need; the
+        tooltips' sentence is added by `_refresh_g_provenance`, which owns them. (`rows`, the valid
+        laps, is not read here any more.)"""
+        drv = stats_service.driving_medians(st) if st is not None else None
+        has = drv is not None and drv.shown
+        self._driving_why = drv.why if has else None
         self._driving_section.setVisible(has)
         for t in (self.t_brake, self.t_brake_n, self.t_coast, self.t_longest_coast,
                   self.t_grip_ceiling):
             t.setVisible(has)
         if not has:
             return
-        self.t_brake.set(f"{np.median(brake):.1f} s" if brake else None)
-        self.t_brake_n.set(f"{np.median(counts):.0f}" if counts else None)
-        self.t_coast.set(f"{np.median(coast):.1f} s" if coast else None)
-        longest = st.longest_coast_s() if st is not None else None
+        lack = drv.why
+        # THE REASON GOES ON THE HEADING, NOT THE FIVE CAPTIONS: all five dash on the one lack,
+        # and "on the brakes / lap · needs 1 clean lap" (195 px) put the page into sideways scroll
+        # at 1280 x 800 and 1440 x 900 (measured on an every-lap-⚠ synthetic session); the
+        # heading has the room ("STINTS · speeds in km/h" is the same form).
+        self._driving_section.setText(DRIVING_HEADING if lack is None
+                                      else f"{DRIVING_HEADING} · {lack.caption}")
+        self.t_brake.set(f"{drv.brake_s:.1f} s" if drv.brake_s is not None else None)
+        self.t_brake_n.set(f"{drv.brake_n:.0f}" if drv.brake_n is not None else None)
+        self.t_coast.set(f"{drv.coast_s:.1f} s" if drv.coast_s is not None else None)
+        longest = st.longest_coast_s()
         self.t_longest_coast.set(f"{longest:.1f} s" if longest is not None else None)
-        env = st.gg_envelope() if st is not None else None
+        # The envelope is over the clean laps too (`gg_envelope`), so it dashes on the same lack.
+        env = st.gg_envelope()
         self.t_grip_ceiling.set(f"{env:.2f} g" if env is not None else None)
+        self.t_grip_ceiling.setToolTip(
+            GRIP_TOOLTIP if lack is None
+            else f"{stats_service.shortfall_sentence(GRIP_CAPTION, lack)}\n\n{GRIP_TOOLTIP}")
 
     def _refresh_sectors(self, session, has_laps: bool):
         sigmas = session.sector_sigmas() if hasattr(session, "sector_sigmas") else []
@@ -2709,6 +2785,12 @@ class StatsView(QWidget):
         medians = (session.sector_medians()
                    if hasattr(session, "sector_medians") else [None] * len(sigmas))
         best_colour = QColor(theme.best_sector_colour())
+        # The n behind each σ, over the laps `sector_sigmas` reads. A column whose n is unknown
+        # is NOT shown: the gate never assumes laps enough.
+        splits = getattr(session, "lap_sector_splits", None)
+        ids = getattr(session, "consistency_lap_ids", None)
+        counts = (stats_service.sector_counts([splits(i) for i in ids()])
+                  if splits is not None and ids is not None else [])
         self.sector_table.setRowCount(len(sigmas))
         for k in range(len(sigmas)):
             name = QTableWidgetItem(f"S{k + 1}")
@@ -2737,9 +2819,12 @@ class StatsView(QWidget):
             med = medians[k] if k < len(medians) else None
             self.sector_table.setItem(
                 k, 2, num_item(fmt_time(med) if med is not None else DASH))
-            sig = sigmas[k]
-            self.sector_table.setItem(
-                k, 3, num_item(f"{sig:.2f}" if sig is not None else DASH))
+            # σ waits for stats.MIN_SPREAD_LAPS splits in the column, and its dash says so.
+            n = counts[k] if k < len(counts) else 0
+            sig = stats_service.spread_shown(sigmas[k], n)
+            sig_item = num_item(f"{sig:.2f}" if sig is not None else DASH)
+            sig_item.setToolTip(stats_service.spread_needs(n, "laps", "sector"))
+            self.sector_table.setItem(k, 3, sig_item)
         self._fit_table(self.sector_table)
 
     def _refresh_stints(self, st, unit, u_label):
@@ -2778,7 +2863,10 @@ class StatsView(QWidget):
             t.setItem(r, 1, cell(str(stint.n)))
             t.setItem(r, 2, cell(fmt_time(stint.best)))
             t.setItem(r, 3, cell(fmt_time(stint.median)))
-            t.setItem(r, 4, cell(f"{stint.sigma:.2f}" if stint.sigma is not None else DASH))
+            sig = stats_service.spread_shown(stint.sigma, stint.n)
+            sig_item = cell(f"{sig:.2f}" if sig is not None else DASH)
+            sig_item.setToolTip(stats_service.spread_needs(stint.n, "laps", "run"))
+            t.setItem(r, 4, sig_item)
             t.setItem(r, 5, cell(stats_service.fmt_trend(stint.trend) or DASH))
             # The tyre channel. Converted at the LAST moment, like every other speed on this page,
             # and the slope with it: km/h per lap and mph per lap are the same measurement in two

@@ -65,7 +65,8 @@ to that clock's published bound (`tie_floor`: 0.15 s, the Lap race's own), and s
 
 MOMENTS (each None rather than invented): the best lap, with every clean lap the Laps table calls
 level with it (printed gap under `library.PB_PRECISION_S`) named with its gap; the biggest
-single-corner loss beyond its ▼ step; the best 5-lap run by median, the windows whose MEDIAN is
+single-corner loss beyond its ▼ step; the best 5-lap run by median (chosen among at least two
+5-lap windows: one window beat nothing), the windows whose MEDIAN is
 level merged into SPANS (maximal runs of level windows starting on consecutive laps, so "every
 5-lap median in Laps 8–14 is level" is literally true of the span — of its medians, not its laps,
 which on the demo spread 0.83 s; more than two spans is "no single best", which names up to
@@ -112,6 +113,8 @@ CULPRIT_SHARE = 0.5
 ALSO_NAMED = 2
 #: The window of the best-run moment, in consecutive clean laps.
 RUN_WINDOW = 5
+#: The RUN_WINDOW-lap windows a "best" run is chosen among: one window beat nothing.
+MIN_RUN_WINDOWS = 2
 #: More level spans than this and there is no single best 5-lap run.
 MAX_WINDOW_SPANS = 2
 #: How many of those spans the "no single best" row names before "+N more".
@@ -450,7 +453,11 @@ def _best_window(lap_times, caveat) -> Moment | None:
     single best."""
     windows = [run[k:k + RUN_WINDOW] for run in _runs(lap_times)
                for k in range(len(run) - RUN_WINDOW + 1)]
-    if not windows:
+    # A "best" run is a choice among windows: with one window there is nothing it beat. On five
+    # clean laps (a spin among them) the row printed "Laps 1–5 · median 0:45.301", the PACE
+    # median tile again, and five in a row plus laps apart named their one window "best". Below
+    # MIN_RUN_WINDOWS the moment is absent, as an absent moment always is on both surfaces.
+    if len(windows) < MIN_RUN_WINDOWS:
         return None
     meds = [float(np.median([printed_ms(lap_times[i]) for i in w])) / 1000 for w in windows]
     k = int(np.argmin(meds))

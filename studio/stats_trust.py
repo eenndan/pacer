@@ -22,8 +22,9 @@ from .widgets import DASH, WrapLabel
 #: What a ⚠ lap is kept out of, said once for the three ⚠ rows (GPS dropout, off the line, missing
 #: chapter): the clean-lap figures on this page. Top speed is deliberately not in it — it is the
 #: maximum of the receiver's own speed at real fixes, which a GPS hole can hide but never inflate,
-#: so it stays over every valid lap (`SessionStats.session_vmax`).
-LEFT_OUT = "left out of bests, σ, pace, g peaks, longest coast and grip envelope"
+#: so it stays over every valid lap (`SessionStats.session_vmax`). "braking" and "coasting" are
+#: DRIVING's medians and its longest coast (`stats.driving_medians`, `longest_coast_s`).
+LEFT_OUT = "left out of bests, σ, pace, g peaks, braking, coasting and grip envelope"
 
 #: The DATA TRUST term for the picture↔telemetry fact. Named once so the row, its test and the
 #: docs cannot drift into three spellings of one thing.
