@@ -159,18 +159,20 @@ MAX_GPS_LAG_S = 1.0
 PAYLOAD_BEAT_S = 100.1        # 100 payloads of 1.001 s: one wrap of the fix grid inside them
 PACKING_AMPLITUDE_S = 0.05    # half a fix spacing: where a fix sat inside its payload is unrecorded
 # A drift rate is STATED only when it is this many uncertainties clear of zero; below that the fit
-# cannot tell it from the beat, and the surface states a bound instead of a rate.
+# cannot tell it from the beat, and the surface says so — with the same figure, never a bound.
 DRIFT_RATE_MIN_SIGMAS = 3.0
 
 # --- WHAT IS APPLIED: the fitted rate SHRUNK toward zero by how well it is known. A camera's crystal
-# clock is off by tens of ppm (27 on both D24 recordings), so a fit that says "1000 ± 600 ppm" is
+# clock is off by tens of ppm — the prior rests on ONE camera's two published figures, +26.7 and
+# +27.1 ppm on the D24 recordings — so a fit that says "1000 ± 600 ppm" is
 # far more likely to be the beat than the clock. The applied rate is the fitted one times
 # τ²/(τ² + σ²) — the posterior mean under a zero-mean prior of width τ — and the offset is re-fitted
 # with that rate held. Continuous, no threshold, so no recording flips between two maps. Measured on
 # synthetic GoPros (the drift part of the picture-map error, max over five phases of the beat, true
 # 27 ppm), fitted rate → shrunk: 90 s 44 → 1.4 ms, 3 min 14 → 3.5, 6 min 3.1 → 3.3, 12 min 6.4 →
 # 5.8, 23 min 1.1 → 1.0 (tests/test_drift_figure.py). The price is a clock FAR outside the prior: a
-# planted 100 ppm (twice τ) over 6 minutes, where σ ≈ τ, went 2.8 → 9.1 ms through the real loader.
+# planted 100 ppm (twice τ) over 6 minutes, where σ ≈ τ, went 2.8 → 9.1 ms through the real loader,
+# and a 200 ppm one over 7 laps 1.7 → 13.8 ms (the drift part; 26.5 → 39.5 ms in all).
 # A 60-minute recording (σ ≈ 0.39 ppm) keeps 99.994 % of its fitted rate.
 DRIFT_PRIOR = 50e-6           # τ: a camera clock's plausible rate error (a fraction)
 
@@ -180,23 +182,19 @@ class DriftReading:
     """What a fit says about the two clocks' drift, in ppm, for a surface to state.
 
     `estimate` is the fitted rate (unshrunk) and `uncertainty` its 1σ; `applied` is the rate the
-    map actually carries (`rate - 1`); `residual` bounds what the APPLIED rate can still be wrong
-    by, at two posterior uncertainties — the quantity that says how far the picture can still
-    drift from the telemetry across a recording once the map is applied."""
+    map actually carries (`rate - 1`). No bound on the TRUE rate is offered: one narrower than the
+    fit's own uncertainty would lean on the prior being right, and a 200 ppm clock is not."""
 
     estimate: float
     uncertainty: float
     applied: float
-    residual: float
 
     @property
     def measurable(self) -> bool:
-        return abs(self.estimate) >= DRIFT_RATE_MIN_SIGMAS * self.uncertainty
-
-    @property
-    def bound(self) -> float:
-        """An upper bound on the TRUE rate's size: what is applied plus what may remain."""
-        return abs(self.applied) + self.residual
+        """At least `DRIFT_RATE_MIN_SIGMAS` uncertainties clear of zero (False for a non-finite
+        uncertainty: nothing was measured)."""
+        return (math.isfinite(self.uncertainty)
+                and abs(self.estimate) >= DRIFT_RATE_MIN_SIGMAS * self.uncertainty)
 
 
 class MediaClock:
@@ -278,18 +276,11 @@ class MediaClock:
 
     def drift_reading(self) -> DriftReading | None:
         """The drift as the fit measured it and as the map applies it, in ppm; None for a clock no
-        fit built (no uncertainty to state it with — a hand-made clock prints its rate as is).
-
-        `residual` is 2 posterior uncertainties, τσ/√(τ² + σ²) under `DRIFT_PRIOR`: the size of
-        the error the APPLIED rate can still carry. It is NOT the fitted rate's own uncertainty —
-        that is what would be left had the fitted rate been applied, and on a one-lap recording it
-        is ~1000 ppm, a drift the shrunk map does not apply and the prior says no camera has."""
+        fit built (no uncertainty to state it with — a hand-made clock prints its rate as is)."""
         if self.rate_sigma is None or self.rate_fitted is None:
             return None
-        sigma = abs(self.rate_sigma)
-        post = DRIFT_PRIOR * sigma / math.hypot(DRIFT_PRIOR, sigma) if sigma > 0 else 0.0
-        return DriftReading(estimate=self.rate_fitted * 1e6, uncertainty=sigma * 1e6,
-                            applied=(self.rate - 1.0) * 1e6, residual=2.0 * post * 1e6)
+        return DriftReading(estimate=self.rate_fitted * 1e6, uncertainty=abs(self.rate_sigma) * 1e6,
+                            applied=(self.rate - 1.0) * 1e6)
 
     def __repr__(self) -> str:  # pragma: no cover - diagnostics
         if self.is_identity:

@@ -172,46 +172,77 @@ def test_a_span_with_no_wrap_in_it_applies_almost_nothing():
 
 
 # ----------------------------------------------------------------------------- what is printed
-def test_the_sentence_says_what_was_measured_and_what_was_applied():
-    # MEASURABLE: the estimate with its ±, the last digit one the ± supports; "both are removed".
+def test_the_sentence_says_what_was_measured_and_what_was_removed():
+    # The fit's own rate ± its uncertainty, the last digit one the ± supports, signed.
     assert _plus_minus(28.32, 2.56) == "28 ± 3"
     assert _plus_minus(34.04, 10.54) == "34 ± 11"
     assert _plus_minus(83.1, 45.7) == "80 ± 50"
+    assert _plus_minus(301.0, 354.0) == "300 ± 400"           # no "301 ± 354"
+    assert _plus_minus(-176.08, 496.47) == "−200 ± 500"
     assert _plus_minus(26.73, 0.63) == "26.7 ± 0.7"
     assert _plus_minus(26.2, 0.043) == "26.2 ± 0.1"
+    assert _plus_minus(-0.04, 2.56) == "0 ± 3"                 # never "−0"
+
+    # AT/ABOVE 3σ, all of it removed at the printed precision: "both are removed".
     long = _sync(_clock(28.32, 2.56), span=1457.5)
     assert long.endswith("its clock drifted 28 ± 3 ppm (0.04 s across this recording); both are "
                          "removed"), long
-    # Measured at 3σ but applied only in part (σ near the prior): "removed" only for the lag.
+    # AT/ABOVE 3σ, part removed (σ near the prior): the measured seconds and the removed ones.
     part = _sync(_clock(150.0, 45.0), span=374.4)
-    assert "drifted 150 ± 50 ppm" in part and "both are removed" not in part, part
-    assert part.endswith("the lag is removed, and 0.03 s of the drift"), part
+    assert part.endswith("and its clock drifted 150 ± 50 ppm (0.06 s across this recording); the "
+                         "lag is removed, and 0.03 s of the drift"), part
 
-    # NOT MEASURABLE, short: a bound under the map's prior and "almost none is applied". The bound
-    # is what can remain AFTER the correction, not the unshrunk fit's ~1200 ppm / 0.17 s.
+    # BELOW 3σ: the same figure, said of the MEASUREMENT, and the seconds actually removed. No
+    # bound on the true rate (the prior's "under 110 ppm" was false for a true 200 ppm clock) and
+    # no "too small" (a true 100 ppm clock over 7 minutes is not small).
     one_lap = _sync(_clock(-176.08, 496.47), span=142.1)
-    assert one_lap.endswith(", which is removed; its clock drift is too small to measure (under "
-                            "110 ppm, 0.02 s end to end), so almost none is applied"), one_lap
-    # NOT MEASURABLE, long and drift-free: perfectly measured, not "too short".
+    assert one_lap.endswith(", which is removed; its clock drift cannot be told from zero over this "
+                            "length (−200 ± 500 ppm), so less than 0.01 s of it is removed"), one_lap
     flat = _sync(_clock(-1.72, 2.56), span=1457.5)
-    assert "(under 6.9 ppm, 0.01 s end to end), so almost none is applied" in flat, flat
-    # NOT MEASURABLE but a visible part applied: says how much, not "almost none".
+    assert flat.endswith("cannot be told from zero over this length (−2 ± 3 ppm), so less than "
+                         "0.01 s of it is removed"), flat
     some = _sync(_clock(83.1, 45.7), span=374.4)
-    assert some.endswith("so only 0.02 s of it is applied"), some
-    # Shorter than the sentence it replaces (the one-lap row on the previous head).
-    previous = ("corrected — telemetry is lined up to the frame, in the app and in exports: the GPS "
-                "ran 0.44 s late and its clock drifted under 0.17 s across this recording, too "
-                "little to state as a rate over its length; both are removed")
-    now = _sync(_clock(-176.08, 496.47), applied=0.44, span=142.1)
-    assert len(now) < len(previous), (len(now), len(previous))
+    assert some.endswith("(80 ± 50 ppm), so 0.02 s of it is removed"), some
+    for text in (one_lap, flat, some):
+        assert "under" not in text and "too small" not in text, text
     # The lag-not-measured branch says the same about the drift.
     lagless = _sync(_clock(-176.08, 496.47), applied=None, span=142.1)
-    assert lagless.startswith("the two clocks' drift is too small to measure (under 110 ppm"), \
-        lagless
+    assert lagless.startswith("the two clocks' drift cannot be told from zero over this length "
+                              "(−200 ± 500 ppm), so less than 0.01 s of it is taken out, but"), lagless
     # A hand-made clock (no fit behind it) states its rate as it always did.
     hand = _sync(media_clock.MediaClock(rate=1.0 + 26.73e-6, offset=0.0256), span=2823.6)
     assert "drifted 26.7 ppm (0.08 s across this recording); both are removed" in hand, hand
-    print("test_the_sentence_says_what_was_measured_and_what_was_applied OK")
+    print("test_the_sentence_says_what_was_measured_and_what_was_removed OK")
+
+
+def test_the_two_forms_print_the_same_numbers_either_side_of_three_sigma():
+    """The reviewer's flip case: σ 10.54 ppm over 700 s, fitted 31.60 (under 3σ = 31.62) and 31.62
+    (at it). The two sentences must print the same rate, the same ± and the same removed seconds,
+    and differ only in wording — nothing jumps at the switch."""
+    below = _sync(_clock(31.60, 10.54), span=700.0)
+    at = _sync(_clock(31.62, 10.54), span=700.0)
+    assert not media_clock.DriftReading(31.60, 10.54, 0.0).measurable
+    assert media_clock.DriftReading(31.62, 10.54, 0.0).measurable
+    print(f"  below: {below}\n  at:    {at}")
+    figures = re.compile(r"(\d+ ± \d+) ppm|(\d\.\d\d) s")
+    nums = [[g for m in figures.finditer(x) for g in m.groups() if g] for x in (below, at)]
+    assert nums[0] == nums[1] == ["0.46", "32 ± 11", "0.02"], nums     # lag, rate, removed
+    assert below.endswith("cannot be told from zero over this length (32 ± 11 ppm), so 0.02 s of it "
+                          "is removed"), below
+    assert at.endswith("its clock drifted 32 ± 11 ppm (0.02 s across this recording); both are "
+                       "removed"), at
+    print("test_the_two_forms_print_the_same_numbers_either_side_of_three_sigma OK")
+
+
+def test_a_non_finite_uncertainty_prints_no_figure_and_raises_nothing():
+    for bad in (float("inf"), float("nan")):
+        clock = media_clock.MediaClock(rate=1.0 + 20e-6, offset=0.01, rate_sigma=bad,
+                                       rate_fitted=20e-6)
+        text = _sync(clock, span=700.0)
+        assert text.endswith(", which is removed; its clock drift cannot be told from zero over this "
+                             "length, so 0.01 s of it is removed"), (bad, text)
+        assert "ppm" not in text and "nan" not in text and "inf" not in text, text
+    print("test_a_non_finite_uncertainty_prints_no_figure_and_raises_nothing OK")
 
 
 def test_a_long_recording_states_its_rate_and_removes_it():
@@ -253,10 +284,9 @@ def test_a_one_lap_recording_neither_prints_nor_applies_a_rate_it_cannot_measure
         assert abs(r.applied) < 3.0, r                # what today applied: −176 ppm
         value = video_sync_row(s)[1]
         print(f"  {value}")
-        assert "too small to measure" in value and "almost none is applied" in value, value
-        assert "176" not in value and "±" not in value, value
-        bound = float(value.split("ppm, ")[1].split(" s end")[0])
-        assert PLANTED_PPM * 1e-6 * s.chapters.total_duration <= bound, value
+        assert value.endswith(f"its clock drift cannot be told from zero over this length "
+                              f"({_plus_minus(r.estimate, r.uncertainty)} ppm), so less than 0.01 s "
+                              f"of it is removed"), value
         # PAGE == REPORT. The card is this row, word for word; the report carries no drift figure
         # at all (export_data mirrors none of the card's provenance rows), so it cannot disagree.
         assert _card_row(s) == value
@@ -272,7 +302,7 @@ def test_the_demo_prints_what_its_fit_can_vouch_for():
     """THE DEMO, pinned by FORM, not by digits: ~12 minutes, its fit reads ~31.6 ± 10.4 ppm against
     the 27 it was built with — about 3.0 σ, right at the branch point, so an exact string would flip
     on a 0.3 ppm move. Held instead: the estimate is within its own σ of the truth, the sentence is
-    the branch its own estimate/σ picks, and either branch is worded as this file pins above."""
+    the branch its own estimate/σ picks, and both branches carry the same figure."""
     with tempfile.TemporaryDirectory(prefix="drift_demo_") as tmp:
         path = os.path.join(tmp, "demo.mp4")
         md.make(path, render=False)
@@ -284,14 +314,13 @@ def test_the_demo_prints_what_its_fit_can_vouch_for():
         value = video_sync_row(s)[1]
         print(f"  {value}")
         assert value.startswith("corrected — "), value
-        if r.measurable:
-            assert re.search(rf"its clock drifted {re.escape(_plus_minus(abs(r.estimate), r.uncertainty))}"
-                             r" ppm \(0\.0\d s across this recording\); both are removed$", value), \
-                value
-        else:
-            assert re.search(r", which is removed; its clock drift is too small to measure \(under "
-                             r"\d+ ppm, 0\.0\d s end to end\), so (almost none|only 0\.0\d s of it) "
-                             r"is applied$", value), value
+        # Either form carries the same figure, so the pin holds whichever side of 3σ it lands.
+        figure = re.escape(f"{_plus_minus(r.estimate, r.uncertainty)} ppm")
+        assert re.search(rf"its clock drifted {figure} \(0\.0\d s across this recording\); (both "
+                         rf"are removed|the lag is removed, and 0\.0\d s of the drift)$"
+                         if r.measurable else
+                         rf", which is removed; its clock drift cannot be told from zero over this "
+                         rf"length \({figure}\), so 0\.0\d s of it is removed$", value), value
         assert _card_row(s) == value
     print("test_the_demo_prints_what_its_fit_can_vouch_for OK")
 
