@@ -3393,10 +3393,12 @@ def test_debrief_hero_renders_once_at_the_size_a_queued_layout_pass_gives_it():
     before the queued pass: the hero renders once, at the size the pass gives it."""
     from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-    from studio.coaching_panel import DebriefHero, debrief_hero_data
+    from studio.coaching_panel import HERO_MAX_PX, DebriefHero, debrief_hero_data
     _qapp()
     page = QWidget()
-    page.resize(900, 600)
+    # Both of the hero's heights below sit under HERO_MAX_PX, where the layout (not the cap)
+    # decides them (cool/debrief-on-a-big-window; this page was 600 -> 700 px before the cap).
+    page.resize(900, 400)
     lay = QVBoxLayout(page)
     block = QWidget()                # stands in for the lead/focus/theme blocks above the hero
     block.setFixedHeight(20)
@@ -3410,8 +3412,9 @@ def test_debrief_hero_renders_once_at_the_size_a_queued_layout_pass_gives_it():
 
     _wait_hero_rendered(hero)
     before = hero.renders
-    page.resize(900, 700)            # the maximize: the hero takes a new size at once...
+    page.resize(900, 500)            # the maximize: the hero takes a new size at once...
     h0 = hero.height()
+    assert h0 < HERO_MAX_PX, h0
     block.setFixedHeight(60)         # ...and a block re-fitted in the same turn QUEUES a layout
     #                                  pass: the hero's size is not final yet
     hero._settle.stop()              # the quiet clock runs out first, as it did under load
