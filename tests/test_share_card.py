@@ -237,40 +237,51 @@ def test_no_opportunity_when_every_ranked_loss_rounds_to_zero():
 
 
 def _abstained_opps(n_laps=4):
-    """Corners listed, none ranked: every row failed the per-corner spread gate — the state
-    synthetic seed 3 with 4 laps is in (five corners listed, none ranked)."""
-    ev = coaching.Evidence(n_laps=n_laps, reach_laps=1, reach=coaching.REACH_RARE, iqr=0.20,
+    """Corners listed, none ranked: every row failed the per-corner spread gate — losses past the
+    0.07 s step, inside half their own middle half, as the gate can hold them back. (Synthetic seed
+    3 with 4 laps was in this state; since cool/level-is-level its rows, all under the step, read
+    level, and the 0.06 / 0.04 s this fixture used to hold back by spread can no longer be.)"""
+    ev = coaching.Evidence(n_laps=n_laps, reach_laps=2, reach=coaching.REACH_RARE, iqr=0.30,
                            abstain=coaching.ABSTAIN_SPREAD)
     rows = [coaching.Opportunity(**{**_apex_opp(cid=c, time_lost=t).__dict__, "evidence": ev})
-            for c, t in ((3, 0.06), (6, 0.04))]
+            for c, t in ((3, 0.12), (6, 0.08))]
     return coaching.Opportunities(enough=True, n_laps=n_laps, median_lap_id=2, rows=rows)
 
 
 def test_every_no_rank_headline_fits_the_card_whole():
     """Review of #740 (M2): with nothing ranked the card prints the Coaching headline, and the
     timing step added its own forms. Every mix of reasons a row can be held back for — level only,
-    level beside the spread or a one-off, the spread only — at a two- and a three-digit lap count
+    level beside the spread or a one-off, the spread only, too few laps alone or beside a level
+    row — at a two- and a three-digit lap count
     is drawn whole at one of the row's steps, measured with the card's own fit, never elided. The
     first wording ("no corner clears both timing precision (0.07 s) and its row's tests (median
     of 148 clean laps)") was cut at the last step."""
     from PySide6.QtGui import QPainter
 
+    # Each kind at a size it can be held back at (cool/level-is-level): level under the 0.07 s
+    # step; the spread and the one-off past it (0.03 s held back by either can no longer be); too
+    # few laps at any size.
+    size = {coaching.ABSTAIN_LEVEL: 0.03, coaching.ABSTAIN_SPREAD: 0.09,
+            coaching.ABSTAIN_ONE_OFF: 0.08, coaching.ABSTAIN_FEW_LAPS: 0.25}
+
     def opps(kinds, n_laps):
-        rows = [coaching.Opportunity(**{**_apex_opp(cid=c, time_lost=0.03).__dict__,
+        rows = [coaching.Opportunity(**{**_apex_opp(cid=c, time_lost=size[k]).__dict__,
                                         "evidence": coaching.Evidence(
-                                            n_laps=n_laps, reach_laps=1, reach=coaching.REACH_RARE,
+                                            n_laps=2 if k == coaching.ABSTAIN_FEW_LAPS else n_laps,
+                                            reach_laps=1, reach=coaching.REACH_RARE,
                                             iqr=0.20 if k == coaching.ABSTAIN_SPREAD else 0.02,
                                             abstain=k)})
                 for c, k in enumerate(kinds, start=1)]
         return coaching.Opportunities(enough=True, n_laps=n_laps, median_lap_id=2, rows=rows)
 
     L, S, ONE = coaching.ABSTAIN_LEVEL, coaching.ABSTAIN_SPREAD, coaching.ABSTAIN_ONE_OFF
+    F = coaching.ABSTAIN_FEW_LAPS
     pad, right = 72, share_card.CARD_W - 72
     probe = QImage(10, 10, QImage.Format_ARGB32)
     p = QPainter(probe)
     seen = set()
     try:
-        for kinds in ((L, L), (L, S), (L, ONE), (S, S)):
+        for kinds in ((L, L), (L, S), (L, ONE), (S, S), (F,), (F, L)):
             for n_laps in (14, 148):
                 line = share_card.card_data(FakeSession(opps=opps(kinds, n_laps))).no_opp
                 assert line == coaching.headline(opps(kinds, n_laps)) != "", (kinds, line)
@@ -279,7 +290,9 @@ def test_every_no_rank_headline_fits_the_card_whole():
                 assert txt == line, (kinds, n_laps, font.pixelSize(), txt)
     finally:
         p.end()
-    assert "Whole session · no corner stands out vs your best lap" in seen, seen
+    assert {"Whole session · no corner stands out vs your best lap",
+            "Whole session · no corner clears its own lap-to-lap spread",
+            "Whole session · too few laps matched on track to call a corner"} <= seen, seen
     print(f"ok no-rank card lines: {sorted(seen)} whole at every lap count")
 
 

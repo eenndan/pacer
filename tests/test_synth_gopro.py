@@ -475,8 +475,14 @@ def test_the_stats_tiles_and_the_coaching_page_are_populated():
     from studio import coaching
     assert ops.enough and ops.rows, f"no coaching row ({len(ops.rows)} rows)"
     assert not ranked, ranked
-    level = [r.cid for r in ops.rows if r.evidence.abstain == coaching.ABSTAIN_LEVEL]
+    # The three the step ALONE holds back; since cool/level-is-level every row under the step reads
+    # level (C1, C6 and C5 read spread before), which moves no rank.
+    level = [r.cid for r in ops.rows if r.evidence.abstain == coaching.ABSTAIN_LEVEL
+             and r.evidence.reach_laps >= coaching.MIN_REACH_LAPS
+             and r.time_lost >= coaching.SPREAD_MARGIN * r.evidence.iqr]
     assert level == [7, 2, 4], [(r.cid, r.time_lost, r.evidence.abstain) for r in ops.rows]
+    assert all((r.evidence.abstain == coaching.ABSTAIN_LEVEL) == coaching.loss_is_level(r.time_lost)
+               for r in ops.rows), [(r.cid, r.time_lost, r.evidence.abstain) for r in ops.rows]
     assert coaching.theme_lines(ops) == (coaching.no_focus_sentence(ops), []) != ("", [])
     # Its C3 (+0.08 s) is held back as a one-off, so the headline names it rather than saying no
     # corner stands out (cool/coaching-headline-names-the-held-back-corner).

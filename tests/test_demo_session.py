@@ -139,8 +139,12 @@ def _assert_the_planted_call(s, ranked, shortlist):
     # cool/coaching-level-step).
     assert [r.cid for r in ranked] == [habit.cid], [(r.cid, round(r.time_lost, 3)) for r in ranked]
     rows = s.coaching_opportunities().rows
-    held = [r for r in rows if r.evidence.abstain == "level"]
+    # The rows the step ALONE holds back (they ranked before it); since cool/level-is-level C6
+    # (+0.03 s, one lap at its target) reads level too, where it read one-off.
+    held = [r for r in rows if r.evidence.abstain == "level" and r.evidence.reach_laps >= 2
+            and r.time_lost >= 0.5 * r.evidence.iqr]
     assert [r.cid for r in held] == [2, 7, 4], held
+    assert [r.cid for r in rows if r.evidence.abstain == "level"] == [2, 7, 4, 6], rows
     assert all(r.reason.kind == "level" and r.time_lost < 0.07 for r in held), held
     # As sharp as the old margin: C1 is at least 9x its best level row (0.361 against 0.036 s), and
     # the one row past the step that is not ranked is C3, held back for having no second lap at

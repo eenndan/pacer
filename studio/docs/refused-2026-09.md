@@ -2327,6 +2327,8 @@ wrong with it.**
   as opportunities on the demo until it ranked only past the timing step
   (cool/coaching-ranks-past-the-step). It now holds both back as level with the best lap
   (`Session.coaching_opportunities`, ranked C1), so this reason has gone; the other three stand.
+  (Since cool/level-is-level, 2026-11-30, Coaching reads C6 level too, where it held it back as a
+  one-off; it never ranked C6.)
 - **It measures the quickest pass, not repeatability.** Typical − best is a gap to a minimum, the
   order statistic of §2. More laps bring a lower best pass while the median holds, so the line
   fires less the longer you drive.
