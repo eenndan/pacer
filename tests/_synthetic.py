@@ -620,3 +620,53 @@ def sweep_habits(laps: int):
     clean = tuple(range(2, laps + 1, 3))
     return tuple(sg.Habit(cid=c, grip=g, brake=1.0, clean_laps=clean)
                  for c, g in ((1, 0.82), (3, 0.86), (5, 0.88), (6, 0.90), (7, 0.90)))
+
+
+# A REAL-LOADER recording with GPS dropouts INSIDE two laps (cool/peaks-from-clean-laps).
+def write_dropout_gopro(out_dir: str, laps: tuple[int, ...] = (3, 4), *,
+                        recording_number: int = 9102, minute: int = 30
+                        ) -> tuple[list[str], list[tuple[float, float]]]:
+    """Write a six-lap, one-chapter synthetic GoPro recording whose GPS stops for 3.2 s through C5
+    on the 1-based flying `laps` (default 3 and 4: 0-based laps 2 and 3), and return (chapter
+    paths, the holes as MEDIA-clock (t0, t1)). Every other GPS fix, and the whole IMU, is
+    synth_gopro's own. `laps=(6,)` holes the top-speed lap instead.
+
+    WHY THE HOLE MATTERS TO A PEAK: the IMU-path g-meter splits each sample into forward and
+    lateral by the GPS heading, and across a hole that heading is a straight chord — so braking
+    leaks into "lateral". On this recording the two flagged laps' |lateral g| peaks (1.86 g, 1.90 g)
+    each sit inside their own hole while the four clean laps peak at 1.61-1.68 g.
+
+    Its own RECORDING_NUMBER and START_UTC (`recording_number`, `minute` past 10:00 — give a
+    second recording in one process its own), so it never shares a fingerprint or start clock
+    with the default recording or the demo; `synth_gopro`'s module state is restored on the way
+    out."""
+    from studio.dev import synth_gopro as sg
+    saved = (sg._gps_rows, sg.START_UTC, sg.RECORDING_NUMBER, sg.SLOW_LAP)
+    gps_rows = sg._gps_rows
+    holes: list[tuple[float, float]] = []
+
+    def to_media(truth, tk):
+        return tk * (1.0 + truth.media_ppm * 1e-6) + truth.gps_lag_s
+
+    def rows_with_holes(truth, rng, gps_noise):
+        media, rows = gps_rows(truth, rng, gps_noise)
+        c5 = next(c for c in truth.circuit.corners if c.cid == 5)
+        apexes, line = truth.times_at(c5.apex_s), truth.times_at(1.0)
+        true_holes = [(t - 1.6, t + 1.6) for t in
+                      (apexes[apexes > line[lap - 1]][0] for lap in laps)]
+        holes[:] = [(float(to_media(truth, a)), float(to_media(truth, b))) for a, b in true_holes]
+        tk = (np.asarray(media) - truth.gps_lag_s) / (1.0 + truth.media_ppm * 1e-6)
+        keep = np.ones(len(rows), bool)
+        for a, b in true_holes:
+            keep &= ~((tk >= a) & (tk <= b))
+        return np.asarray(media)[keep], [r for r, k in zip(rows, keep, strict=True) if k]
+
+    try:
+        sg._gps_rows = rows_with_holes
+        sg.START_UTC = sg.START_UTC.replace(hour=10, minute=minute)
+        sg.RECORDING_NUMBER = recording_number
+        sg.SLOW_LAP = 99                       # no spin: every lap is driven the same way
+        rec = sg.generate(out_dir, seed=3, laps=6, chapters=1, origin=(46.0, -31.0))
+    finally:
+        sg._gps_rows, sg.START_UTC, sg.RECORDING_NUMBER, sg.SLOW_LAP = saved
+    return rec.paths, holes

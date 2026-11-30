@@ -543,7 +543,9 @@ def heat_clause(level: int, scale) -> str:
 
 GG_TOOLTIP = ("The friction circle: every g-meter sample on the valid laps — lateral g across, "
               "longitudinal g up (accelerating) / down (braking). A driver using the tyre "
-              "fills the rim of the circle; rings every 0.5 g. Longitudinal is the validated "
+              "fills the rim of the circle; rings every 0.5 g. The dashed envelope ring is taken "
+              "over the clean laps only: a ⚠ lap's samples are drawn, not counted. "
+              "Longitudinal is the validated "
               "GPS-derived signal (the IMU forward axis is vibration-inflated), smoothed over "
               f"{gmeter.LONG_SMOOTH_S:g} s — so the cloud's top and bottom are SUSTAINED "
               "braking and acceleration, not the instantaneous spikes a raw derivative shows.\n\n"
@@ -573,7 +575,8 @@ def gg_tooltip_gps(why: str) -> str:
     this cloud never went through, and repeating it here would trade one false sentence for two."""
     return ("The friction circle: every g-meter sample on the valid laps — lateral g across, "
             "longitudinal g up (accelerating) / down (braking). A driver using the tyre fills the "
-            "rim of the circle; rings every 0.5 g.\n\n"
+            "rim of the circle; rings every 0.5 g. The dashed envelope ring is taken over the "
+            "clean laps only: a ⚠ lap's samples are drawn, not counted.\n\n"
             f"BOTH AXES ARE DERIVED FROM THE GPS TRAJECTORY on this recording ({why}), so neither "
             f"is an accelerometer reading: lateral is speed x yaw rate, longitudinal the speed "
             f"derivative, both taken off the same 10 Hz trace and resampled to "
@@ -746,7 +749,7 @@ def lap_table_tooltip_gps(why: str) -> str:
 
 #: The `peak lateral g` tile's legend, hoisted out of _build so the GPS-derived page and the
 #: IMU page read one string each instead of one string and an inline literal.
-PEAK_LAT_TOOLTIP = ("Peak |lateral g| over the valid laps — IMU lateral, the GPS-cross-checked "
+PEAK_LAT_TOOLTIP = ("Peak |lateral g| over the clean laps — IMU lateral, the GPS-cross-checked "
                     "axis (see DATA TRUST).")
 
 
@@ -754,7 +757,7 @@ def peak_lat_tooltip_gps(why: str) -> str:
     """PEAK_LAT_TOOLTIP where the axis is GPS-derived: there is no IMU lateral to cross-check,
     and `gmeter_cross` is None on this path, so pointing at DATA TRUST for a cross-check row that
     is not there was the second half of the same error."""
-    return (f"Peak |lateral g| over the valid laps — derived from the GPS trajectory ({why}), "
+    return (f"Peak |lateral g| over the clean laps — derived from the GPS trajectory ({why}), "
             f"not an accelerometer reading (see DATA TRUST).")
 
 
@@ -782,13 +785,13 @@ def lap_table_tooltip_no_gmeter() -> str:
 
 def peak_lat_tooltip_no_gmeter() -> str:
     """PEAK_LAT_TOOLTIP with no g-meter: there is no lateral g of any provenance to peak."""
-    return (f"Peak |lateral g| over the valid laps. Empty here: {NO_GMETER_CLAUSE} "
+    return (f"Peak |lateral g| over the clean laps. Empty here: {NO_GMETER_CLAUSE} "
             f"(see DATA TRUST).")
 
 
 def peak_brake_tooltip_no_gmeter() -> str:
     """PEAK_BRAKE_TOOLTIP with no g-meter, for the reason its sibling above has one."""
-    return (f"Peak braking deceleration over the valid laps. Empty here: {NO_GMETER_CLAUSE} "
+    return (f"Peak braking deceleration over the clean laps. Empty here: {NO_GMETER_CLAUSE} "
             f"(see DATA TRUST).")
 
 
@@ -803,7 +806,7 @@ def peak_brake_tooltip_no_gmeter() -> str:
 #: is 20-35% under the instantaneous one has to say which it is. The window is read from the
 #: constant, not typed, so it cannot drift from the signal it describes.
 PEAK_BRAKE_TOOLTIP = (
-    f"Peak SUSTAINED deceleration — the GPS speed derivative (the validated "
+    f"Peak SUSTAINED deceleration over the clean laps — the GPS speed derivative (the validated "
     f"longitudinal; the raw IMU forward axis is vibration-inflated), smoothed over "
     f"{gmeter.LONG_SMOOTH_S:g} s. A {gmeter.LONG_SMOOTH_S:g} s window lowers a peak, "
     f"so this reads under the instantaneous spike on purpose: the spike is GPS "
@@ -833,7 +836,7 @@ def peak_brake_tooltip_gps(why: str) -> str:
     The window is still named, once, to say it is NOT here: a reader comparing this tile against
     the same recording's PER LAP `Brk g` column needs the two to agree, and #288 taught that
     column the same sentence."""
-    return (f"Peak braking deceleration over the valid laps — the GPS speed derivative, like the "
+    return (f"Peak braking deceleration over the clean laps — the GPS speed derivative, like the "
             f"rest of this recording's g-meter, which is DERIVED FROM THE GPS TRAJECTORY "
             f"({why}).\n\n"
             f"IT DOES NOT CARRY THE {gmeter.LONG_SMOOTH_S:g} s WINDOW an IMU-driven meter's "
@@ -1421,7 +1424,9 @@ class StatsView(QWidget):
         self._speed_section = section_heading("SPEED · G")
         col.addWidget(self._speed_section)
         self.t_vmax = Tile("top speed")
-        self.t_vmax.setToolTip("Max 3D GPS speed across the valid laps (10 Hz).")
+        self.t_vmax.setToolTip("Max 3D GPS speed across the valid laps (10 Hz), ⚠ laps included: it "
+                               "is the receiver's own speed at real fixes, and a GPS hole has no "
+                               "fix to inflate it.")
         # THE TYPICAL SLOWEST CORNER, not the session minimum (LOOK-12, QA 2026-09-26; see
         # `SessionStats.slowest_corner`): the minimum was one lap's traffic moment, 14.5 km/h on
         # MK_18_09 against a typical 30.1. The minimum and its lap are on the hover.
@@ -1543,9 +1548,9 @@ class StatsView(QWidget):
         self.t_grip_ceiling = Tile("grip envelope · p98")
         self.t_grip_ceiling.setToolTip(
             "The session's demonstrated combined-g ceiling: the 98th percentile of "
-            "hypot(lateral, longitudinal) over the valid laps — the dashed ring on the "
-            "friction circle, and the same robust convention the per-corner grip "
-            "normalises to. ESTIMATED (lateral-dominant).")
+            "hypot(lateral, longitudinal) over the clean laps — the dashed ring on the "
+            "friction circle, which still draws every valid lap's samples — and the same "
+            "robust convention the per-corner grip normalises to. ESTIMATED (lateral-dominant).")
         self._driving_grid = self._grid(self.t_brake, self.t_brake_n, self.t_coast,
                                         self.t_longest_coast, self.t_grip_ceiling)
         col.addLayout(self._driving_grid)
@@ -2307,7 +2312,10 @@ class StatsView(QWidget):
         self.moments.refresh(session)
         self.ideal.refresh(session)
 
-        # SPEED · G — session peaks over the per-lap stats
+        # SPEED · G — the g peaks over the CLEAN laps (`SessionStats.session_peak_g`: a ⚠ lap's
+        # g peak can sit inside its GPS hole), top speed over the VALID laps (`session_vmax`: it
+        # reads the fixes, which a hole cannot inflate). `rows` stays the valid laps: it feeds the
+        # PER LAP grid, where a ⚠ lap's own figures stand beside its ⚠.
         rows = st.lap_stats() if st is not None else []
         vmax = st.session_vmax() if st is not None else None
         if vmax is not None:
@@ -2319,10 +2327,9 @@ class StatsView(QWidget):
         self.t_vmin.set(None if slow is None else
                         f"{units.convert_speed(slow[0], unit):.1f} {u_label}")
         self.t_vmin.setToolTip(slowest_corner_tip(slow, unit, u_label))
-        lat_peaks = [r.peak_lat_g for r in rows if r.peak_lat_g is not None]
-        brk_peaks = [r.peak_brake_g for r in rows if r.peak_brake_g is not None]
-        self.t_peak_lat.set(f"{max(lat_peaks):.2f} g" if lat_peaks else None)
-        self.t_peak_brake.set(f"{max(brk_peaks):.2f} g" if brk_peaks else None)
+        lat_peak, brk_peak = st.session_peak_g() if st is not None else (None, None)
+        self.t_peak_lat.set(f"{lat_peak:.2f} g" if lat_peak is not None else None)
+        self.t_peak_brake.set(f"{brk_peak:.2f} g" if brk_peak is not None else None)
 
         self._refresh_bands(st, unit, u_label)
         self._refresh_gg(st)

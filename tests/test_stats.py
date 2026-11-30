@@ -15,7 +15,9 @@ Pins the Stats-page math on synthetic inputs (no telemetry file, no Qt):
   * SessionStats — the service over fake DI callables: totals (duration incl. gaps, moving
     excl. gaps, distance, wall clocks, caching), lap_stats (speed stats from the lap arrays,
     g peaks sliced by lap window, brake/coast reductions; None — not 0 — without a g signal),
-    session_vmax, gg_cloud (valid-window restriction + the stride cap + no-g → None), and
+    session_vmax, gg_cloud (valid-window restriction + the stride cap + no-g → None), every
+    session peak over the CLEAN laps only (a ⚠ lap's peak in its GPS hole is not the session's;
+    the real-loader dropout fixture and the demo pin the page and the report together), and
     invalidate() dropping exactly the lap-level caches (totals survive, like the driving
     thresholds surviving a re-segment);
   * the Session.stats property wiring on a bare Session (lazy build + degenerate trace);
@@ -61,6 +63,7 @@ from studio.stats import (  # noqa: E402
     STINT_GAP_LAPS,
     STINT_GAP_MIN_S,
     TREND_MIN_LAPS,
+    VMIN_CAPTION,
     VMIN_STEADY_BAND,
     BandReport,
     Bands,
@@ -784,6 +787,58 @@ def test_longest_coast_and_gg_envelope():
     print("test_longest_coast_and_gg_envelope OK")
 
 
+def _flagged_lap_service(cons):
+    """Three valid laps; lap 1 (the ⚠ one when `cons` leaves it out) holds the session's highest
+    speed, |lateral|, braking, longest coast and combined g — the shape a GPS hole gives a lap."""
+    times = np.arange(0.0, 300.0, 1.0)
+    lat = np.full(len(times), 0.6)
+    lon = np.full(len(times), -0.8)
+    hole = (times >= 140.0) & (times < 150.0)            # inside lap 1's window [100, 200)
+    lat[hole], lon[hole] = 1.9, -1.5
+    gm = _fake_gmeter(times=times, lat_g=lat, long_g=np.full(len(times), 9.9), long_g_gps=lon)
+    arr = {i: (np.array([0.0, 1000.0]), np.array([60.0, v]), np.array([0.0, 50.0]))
+           for i, v in ((0, 95.0), (1, 99.0), (2, 96.0))}
+    return _service(gm=gm, valid=[0, 1, 2], cons=cons, lap_times={0: 50.0, 1: 50.0, 2: 50.0},
+                    arrays=arr, windows={0: (0.0, 100.0), 1: (100.0, 200.0), 2: (200.0, 300.0)},
+                    spans={0: [SimpleNamespace(duration=1.0)], 1: [SimpleNamespace(duration=4.0)],
+                           2: [SimpleNamespace(duration=2.0)]})
+
+
+def test_session_peaks_leave_the_flagged_laps_out():
+    """Every session g PEAK is the clean laps' (cool/peaks-from-clean-laps): a ⚠ lap — out of the
+    bests, σ and pace — is out of peak lateral / braking g, the longest coast and the grip
+    envelope too, while top speed, the PER LAP rows and the friction circle's dots still carry
+    it."""
+    st = _flagged_lap_service(cons=[0, 2])
+    # Top speed is the one extreme that keeps the ⚠ lap: it reads the fixes themselves, and a hole
+    # has none to inflate it (review of #784: a hole on the top-speed lap moved the tile to a
+    # lower lap while the PER LAP grid printed the higher figure on the ⚠ row).
+    assert st.session_vmax() == (99.0, 1), st.session_vmax()
+    assert st.longest_coast_s() == 2.0, st.longest_coast_s()         # not lap 1's 4.0
+    assert abs(st.gg_envelope() - 1.0) < 1e-12, st.gg_envelope()     # hypot(0.6, 0.8), clean only
+    assert st.session_peak_g() == (0.6, 0.8), st.session_peak_g()   # not lap 1's 1.9 / 1.5
+    rows = {r.idx: r for r in st.lap_stats()}
+    assert sorted(rows) == [0, 1, 2] and rows[1].peak_lat_g == 1.9   # the row keeps its own peak
+    assert float(np.max(np.abs(st.gg_cloud()[0]))) == 1.9            # …and the circle its dots
+    # The same service with every lap clean reads lap 1 — so the four lines above are the filter.
+    every = _flagged_lap_service(cons=[0, 1, 2])
+    assert every.session_peak_g() == (1.9, 1.5) and every.session_vmax() == (99.0, 1)
+    assert every.longest_coast_s() == 4.0 and every.gg_envelope() > 1.0
+    print("test_session_peaks_leave_the_flagged_laps_out OK")
+
+
+def test_session_peaks_with_no_clean_lap_are_none_never_zero():
+    """Every valid lap flagged: no g peak has a lap to come from, so each is None (the page and
+    the report print the em-dash, DATA TRUST says why) — never a 0 and never a ⚠ lap's figure.
+    Top speed, over the valid laps, still stands."""
+    st = _flagged_lap_service(cons=[])
+    assert st.session_peak_g() == (None, None)
+    assert st.session_vmax() == (99.0, 1)
+    assert st.longest_coast_s() is None and st.gg_envelope() is None
+    assert len(st.lap_stats()) == 3                                  # the rows are still there
+    print("test_session_peaks_with_no_clean_lap_are_none_never_zero OK")
+
+
 # --------------------------------------------------------------- Session property wiring
 def test_bare_session_stats_property_wires_the_service():
     """The Session.stats property lazily builds a real SessionStats over the session's own
@@ -836,6 +891,7 @@ def _fake_stats_service(*, has_g=True, laps=True, stints=None):
                                          distance_kept_frac=1.0,
                                          start_clock="19:16", end_clock="19:17"),
             pace=lambda: None, lap_stats=list, session_vmax=lambda: None,
+            session_peak_g=lambda: (None, None),
             gg_cloud=lambda max_points=4000: None, pace_trend=lambda: None,
             race_pace=lambda: None, pace_cov=lambda: None,
             laps_within_pct=lambda pct=1.0: (0, 0),
@@ -865,6 +921,8 @@ def _fake_stats_service(*, has_g=True, laps=True, stints=None):
         pace=lambda: PaceStats(n=2, best=68.2, median=69.1, sigma=1.27, spread=0.9),
         lap_stats=lambda: rows,
         session_vmax=lambda: (97.5, 1),
+        # The clean laps' peaks: the max of the two rows above (both laps clean here).
+        session_peak_g=lambda: ((1.6, 1.1) if has_g else (None, None)),
         # (typical, laps, lowest, its lap): the median of 48.0 and 50.0, and lap 0's 48.0.
         slowest_corner=lambda: (49.0, 2, 48.0, 0),
         gg_cloud=lambda max_points=4000: gg,
@@ -2391,7 +2449,8 @@ def test_stats_view_flags_a_lap_that_left_the_line():
     assert "GPS dropout" in v.lap_table.item(1, 0).toolTip()   # the dropout keeps its own words
     rows = {t: (val, c) for t, val, c in v.trust.card.rows()}
     assert rows.get("Off the line") == (
-        "lap 1 left the line the other laps drive — flagged ⚠ and left out of bests, σ and pace",
+        "lap 1 left the line the other laps drive — flagged ⚠ and left out of bests, σ, pace, "
+        "g peaks, longest coast and grip envelope",
         True), rows
     assert rows["GPS dropout"][0].startswith("at 1 of 2 laps"), rows
     # The LAPS tile counts the same ⚠ set (it read "2 · 1 ⚠": the dropout alone), and the PACE
@@ -2411,7 +2470,8 @@ def test_stats_view_flags_a_lap_that_left_the_line():
     rows = {t: (val, c) for t, val, c in v.trust.card.rows()}
     assert "Off the line" not in rows, rows
     assert rows.get("Missing chapter") == (
-        "lap 1 was timed across a missing chapter — flagged ⚠ and left out of bests, σ and pace",
+        "lap 1 was timed across a missing chapter — flagged ⚠ and left out of bests, σ, pace, "
+        "g peaks, longest coast and grip envelope",
         True), rows
     # ...and when its chapter join also reads as a GPS gap, the dropout row still counts only the
     # dropout lap: each ⚠ lap under its ONE reported kind, so the rows add up to the LAPS tile's ⚠
@@ -5867,6 +5927,160 @@ def _shipped_demo_session():
         md.make(path, render=False)
         _DEMO.update(tmp=tmp, s=Session.load([path]))
     return _DEMO["s"]
+
+
+_DROPOUT: dict = {}
+
+
+def _dropout_session():
+    """(session, media-clock holes) of `_synthetic.write_dropout_gopro` — six laps, laps 3 and 4
+    with a 3.2 s GPS hole through C5 — through the real loader, once per process."""
+    if "s" not in _DROPOUT:
+        import tempfile
+
+        from _synthetic import write_dropout_gopro
+
+        from studio.session import Session
+        tmp = tempfile.TemporaryDirectory(prefix="stats_dropout_")
+        paths, holes = write_dropout_gopro(os.path.join(tmp.name, "rec"))
+        _DROPOUT.update(tmp=tmp, s=Session.load(paths), holes=holes)
+    return _DROPOUT["s"], _DROPOUT["holes"]
+
+
+def _peak_figures(v, s) -> tuple[dict, dict]:
+    """Every peak / extreme figure as the page prints it and as the report prints it."""
+    from studio import export_data
+    page = {"top speed": (v.t_vmax.caption.text(), v.t_vmax.value.text()),
+            "slowest corner": v.t_vmin.value.text(),
+            "peak lateral g": v.t_peak_lat.value.text(),
+            "peak braking g": v.t_peak_brake.value.text(),
+            "longest coast": v.t_longest_coast.value.text(),
+            "grip envelope · p98": v.t_grip_ceiling.value.text()}
+    sec = {x.title: dict(x.rows) for x in export_data.stats_summary(s)}
+    speed, drv = sec["SPEED · G"], sec["DRIVING"]
+    (top_key, top), = ((k, val) for k, val in speed.items() if k.startswith("top speed"))
+    report = {"top speed": (top_key, top),
+              "slowest corner": speed[VMIN_CAPTION],
+              "peak lateral g": speed["peak lateral g"],
+              "peak braking g": speed["peak braking g"],
+              "longest coast": drv["longest coast"],
+              "grip envelope · p98": drv["grip envelope · p98"]}
+    return page, report
+
+
+def test_a_flagged_laps_peak_inside_its_gps_hole_is_not_the_sessions_peak():
+    """The discovery case, through the real loader: laps 3 and 4 lose the GPS through C5, the
+    g-meter's heading split goes straight across the hole, and each lap's |lateral g| peak lands
+    INSIDE its hole, above every clean lap's. The page printed that 1.90 g as the session's peak
+    lateral g (and the report the same). Both now print the clean laps' 1.68 g — the same
+    number, from the one accessor."""
+    _app()
+    from studio.stats_panel import StatsView
+    s, holes = _dropout_session()
+    st = s.stats
+    valid, clean = s.valid_lap_ids(), s.consistency_lap_ids()
+    flagged = sorted(set(valid) - set(clean))
+    assert flagged == [2, 3], (valid, clean)                # laps 3 and 4, as planted
+    rows = {r.idx: r for r in st.lap_stats()}
+    clean_lat = max(rows[i].peak_lat_g for i in clean)
+    gm = s._gmeter
+    for i, (h0, h1) in zip(flagged, holes, strict=True):
+        assert rows[i].peak_lat_g > clean_lat + 0.1, (i, rows[i].peak_lat_g, clean_lat)
+        w0, w1 = s.lap_window(i)
+        m = (gm.times >= w0) & (gm.times < w1)
+        t_peak = float(gm.times[m][int(np.argmax(np.abs(gm.lat_g[m])))])
+        assert h0 <= t_peak <= h1, (i, t_peak, (h0, h1))    # the peak is IN the hole
+    v = StatsView(s)
+    v.show()
+    try:
+        _settle()
+        page, report = _peak_figures(v, s)
+    finally:
+        v.close()
+    assert page["peak lateral g"] == f"{clean_lat:.2f} g" == "1.68 g", page
+    assert page == report, (page, report)
+    assert "1.86 g" not in str(page) and "1.90 g" not in str(page), page
+    lat, brk = st.session_peak_g()
+    assert lat == clean_lat and brk == max(rows[i].peak_brake_g for i in clean), (lat, brk)
+    print(f"test_a_flagged_laps_peak_inside_its_gps_hole_is_not_the_sessions_peak OK ({page})")
+
+
+def test_the_friction_circle_labels_the_clean_lap_envelope():
+    """The g-g plot still DRAWS every valid lap, but its dashed ring and the key under it are the
+    clean laps' envelope — a panel-only regression (the key reading `gg_cloud` again) would print
+    the valid laps' figure, which on the dropout recording differs at the printed precision."""
+    _app()
+    from studio.stats import envelope_g
+    from studio.stats_panel import GG_KEY_RINGS, StatsView
+    s, _ = _dropout_session()
+    st = s.stats
+    clean_env = st.gg_envelope()
+    valid_env = envelope_g(*st.gg_cloud())
+    assert f"{clean_env:.2f}" != f"{valid_env:.2f}", (clean_env, valid_env)  # the test can see it
+    v = StatsView(s)
+    v.show()
+    try:
+        _settle()
+        key = v.gg_key.text()
+        tile = v.t_grip_ceiling.value.text()
+    finally:
+        v.close()
+    want = f"dashed ring: your grip envelope, {clean_env:.2f} g (p98 of combined g) · {GG_KEY_RINGS}"
+    assert key == want, (key, want)
+    assert tile == f"{clean_env:.2f} g", tile
+    print(f"test_the_friction_circle_labels_the_clean_lap_envelope OK "
+          f"(clean {clean_env:.3f} g, valid {valid_env:.3f} g)")
+
+
+def test_a_hole_on_the_top_speed_lap_keeps_its_top_speed():
+    """The review's case: a 3.2 s hole through C5 on lap 6, the lap that holds the top speed. Top
+    speed reads the receiver's speed at real fixes — a hole hides fixes, it cannot inflate one —
+    so the tile keeps lap 6's figure (main's behaviour), the same number the PER LAP grid prints
+    on lap 6's ⚠ row; the lap's g peaks are still left out of the session's."""
+    import tempfile
+
+    from _synthetic import write_dropout_gopro
+
+    from studio.session import Session
+    with tempfile.TemporaryDirectory(prefix="stats_dropout6_") as tmp:
+        paths, _ = write_dropout_gopro(os.path.join(tmp, "rec"), (6,), recording_number=9103,
+                                       minute=40)
+        s = Session.load(paths)
+        st = s.stats
+        clean = s.consistency_lap_ids()
+        assert 5 in s.valid_lap_ids() and 5 not in clean, (s.valid_lap_ids(), clean)
+        rows = {r.idx: r for r in st.lap_stats()}
+        top = max(rows.values(), key=lambda r: r.vmax_kmh)
+        assert top.idx == 5, [(r.idx, r.vmax_kmh) for r in rows.values()]
+        assert st.session_vmax() == (top.vmax_kmh, 5), st.session_vmax()
+        lat, brk = st.session_peak_g()
+        assert lat == max(rows[i].peak_lat_g for i in clean), lat
+        assert brk == max(rows[i].peak_brake_g for i in clean), brk
+    print(f"test_a_hole_on_the_top_speed_lap_keeps_its_top_speed OK "
+          f"(lap 6 ⚠, {top.vmax_kmh:.1f} km/h)")
+
+
+def test_the_demo_peaks_are_unchanged_and_the_page_and_report_agree():
+    """The shipped demo has 14 laps and every one clean, so taking the peaks over the clean laps
+    must not move one of its figures: these are the values main printed before the change, on
+    the page and in the report alike."""
+    _app()
+    from studio.stats_panel import StatsView
+    s = _shipped_demo_session()
+    assert s.consistency_lap_ids() == s.valid_lap_ids() and len(s.valid_lap_ids()) == 14
+    v = StatsView(s)
+    v.show()
+    try:
+        _settle()
+        page, report = _peak_figures(v, s)
+    finally:
+        v.close()
+    want = {"top speed": ("top speed · lap 4", "98.2 km/h"), "slowest corner": "47.2 km/h",
+            "peak lateral g": "1.72 g", "peak braking g": "1.30 g", "longest coast": "0.0 s",
+            "grip envelope · p98": "1.88 g"}
+    assert page == want, page
+    assert report == want, report
+    print("test_the_demo_peaks_are_unchanged_and_the_page_and_report_agree OK")
 
 
 def test_the_demo_tile_prints_the_middle_half_and_keeps_its_row():
