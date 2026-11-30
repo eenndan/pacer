@@ -3266,4 +3266,96 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     from the sinks. **A native drag of the window's edge cannot be driven offscreen** and was not:
     every flip here was a programmatic resize.
 
+## 37. Recorded at the 0.34.0 release, 2026-11-30
+
+- **v0.34.0 is a minor release**: 4 pull requests, #778 to #781, Wave 31 of the campaign section 8
+  records, whose lens was the window past the sizes the app was tuned at. Three of them change
+  what a user sees.
+  - #778 (internal, test-only): the compare's side-by-side/stacked flip verified with real decoded
+    video, two real players on the demo, 19 flips (section 36's addendum), and one real-player
+    regression test. No app change.
+  - #779: on a large window the debrief is capped, not stretched: its hero track stops at 500 px
+    tall (`coaching_panel.HERO_MAX_PX`) and the page's content at 1440 px wide
+    (`DEBRIEF_COLUMN_MAX_PX`), left-anchored. At 2560×1400 the track went from 75 % of the page's
+    height to 38 %, the finding's row from 96 % to 59 %, the gap inside that row from 1708 px to
+    596. Byte-identical at the window's minimum, 1280×800, 1440×900 and the published still's size.
+  - #780: while the Lap race card shows, the map frames the track beside it when that costs at most
+    a tenth of its scale (`map_render.RACE_FIT_MAX_LOSS`). On main at 1280×800 the card sat on part
+    of the demo's lap and each racing dot spent about 17 % of the race under it; now none. With Lap
+    race off the map is byte-identical.
+  - #781: the race fit moves the track just far enough (not centred in the column right of the
+    card), keeps a 38 px gutter (`RACE_FIT_LABEL_GUTTER_PX`) so a corner label clears the card, and
+    spends up to the 10 % cap continuously instead of all or nothing. A resize mid-race no longer
+    jumps the track (the largest move per 2 px step went from 155–168 px to 0–2 px); a 3:1 stadium
+    at 1280×800 went from 420 px of lap under the card to none at 9.8 % of scale; a 5:1 oval from
+    589 to 441 px, at the cap.
+- **Rulings this wave** (the coordinator's, acting as CTO under the owner's standing delegation,
+  section 32), each reversible:
+  - **on a big window the debrief is capped, not stretched** (#779). The targets first set, the
+    finding's row within 55 % of the page and a 70–90-character line, were dropped: either would
+    have moved the sizes the page was tuned at. The finding's row sits at 93 % of the page even at
+    1280×800; that is recorded as an open design question below, not changed;
+  - **Lap race fits the track around its card** (#780, #781): the cost is capped at a tenth of the
+    scale, the fit is continuous in the window size, and it never re-fits during playback (a pack
+    forming changes the card's height, never the fit);
+  - **the compare's flip is verified with real decoded video** (#778); a native drag of the
+    window's edge still is not (it cannot be driven offscreen).
+- **Process.** The release QA drove the merged tree (e034c58b) offscreen and jailed, with the theme
+  applied, on the demo with the inert media stand-in: one window, one process, a fresh library so
+  the first open lands on the debrief. One screenshot of each surface was looked at.
+  - **The debrief.** At 2560×1400 the page is 2552×1310 px: hero 500 px (38.2 % of its height),
+    the first ranked row at y = 773 (59.0 %), the row's content 1440 px wide, the widest gap inside
+    it 604 px. At 1728×1117: hero 500 px (48.7 %), the row at 773 (75.3 %), gap 604 px. At
+    1280×800, unchanged: hero 387 px, the row at 660 (93.0 % of 710), gap 436 px; at 1440×900 hero
+    487 px, the row at 760 (93.8 %). Shrunk from 2560×1400 back to 1280×800 the window shrank, and
+    the page laid out exactly as at 1280×800 before.
+  - **Lap race at 1280×800**: the card 297×156 px at the map's top-left; the plain fit puts 241 px
+    of the lap (its 6 px paint included) under it, the race fit 0, with no corner label under it
+    and no scale lost. **At 1440×900**: 22 px → 0, no label, no scale lost. At both, entry moved
+    the view once (one range change); five lap changes and three scrubs moved it never (zero range
+    changes, one range throughout); leaving restored the exact pre-race range and picture.
+  - **A resize mid-race**, 1440 → 1500 px wide at 900 tall in 10 px steps: the lap's ends moved
+    0.0 px per step and the scale 0.00 %, with 0 px of lap under the card at every step (the track
+    stays just clear of the card's column while the window widens).
+  - **Combined, never checked before** (the map key of #776 and the race fit of #780/#781 were
+    reviewed separately). A Lap race at 1100×1300: the plain fit has 577 px of lap under the card,
+    the race fit 452 px at 9.96 % of scale (the cap), and C7's label is under the card. Leaving it,
+    the map key is bottom-right, open, with 0 px of lap under it, and the view equals a fresh Fit.
+    A compare opened right after stacks, pane A on top: A's picture ends at y = 272, the Δ bar runs
+    from 272 to 303, pane B's video starts at 347, each picture 312×176, as at 0.33.0.
+- **Found in this release's QA**: no defect.
+- **The media.** One capture run took the demo stills at 78878a04 (this pull request's first
+  commit, the version already bumped) from a copy of the pinned demo (d769608b…); no demo was
+  rendered and no export ran. `accuracy.png`, `debrief.png`, `hero.png`, `map.png`,
+  `moments.png`, `og.png` and `quickest.png` came out byte-identical to the committed files and
+  are recorded at 0.34.0. `lapstrip.png` differs in 442 pixels of axis-label anti-aliasing, the
+  count measured at 0.32.0 and 0.33.0, and no code the card draws changed: the committed file is
+  kept under a waiver renewed at 0.34.0. `report.png` was left out of the run (the headless web
+  view it needs was refused in the release agent's sandbox at 0.32.0) and is kept under a renewed
+  waiver; no report code changed, and its map is grabbed with no race on. The waivers of
+  `data-trust.png`, `ideal-lap.png`, `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` are renewed
+  on unchanged Stats and export code. The debrief still is 1100×900, where #779's caps do not
+  bind, and no still shows a Lap race. `og.png` is unchanged, so the social preview needs no
+  re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display; a native window-edge drag was not driven.
+  The full gate, the soak and the smoke run after this pull request, on its CI and once locally by
+  the coordinator.
+- **Resolved from section 36**: the debrief on very large windows (#779); the Lap race card over
+  the track at 1280×800 and 1440×900 (#780, #781).
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **Where the finding sits on the debrief**: its first ranked row is at 93 % of the page at
+    1280×800 and 94 % at 1440×900, under the hero track. Moving it would move the tuned sizes and
+    the published still: a design question for him, not a fix.
+  - **A Lap race at 1100×1300** still has 452 px of lap and the C7 label under the card, at the
+    10 % cap: a tall, narrow map leaves no room beside a card half its width.
+  - **Nothing was verified on a real display**: every figure here is offscreen.
+  - **The 0064, 0065 and 0067 rows have never run in their per-set footage checks** (#769, #773):
+    they need his recordings.
+  - Carried from section 36, untouched by 0.34.0's diff: a session of 100 or more clean laps with a
+    top-3 total of 10 s or more opens the lap column at about 515 px (#770, by design); and section
+    36's carried list stands as written there.
+
 ---
