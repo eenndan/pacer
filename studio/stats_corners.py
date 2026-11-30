@@ -292,10 +292,12 @@ class CornersSection:
                 median.setToolTip(count_tip)
             t.setItem(r, 1, best)
             t.setItem(r, 2, median)
-            sig = cell(cr.sigma_s, "{:.2f}")
+            # σ waits for stats.MIN_SPREAD_LAPS passes (two are one gap), and the dash says so.
+            sig = cell(stats_service.spread_shown(cr.sigma_s, cr.n), "{:.2f}")
             # The middle-half line, then (its own line) the one-pass sentence when σ is one pass's.
-            sig_tip = "\n".join(x for x in (_corner_middle_half_tip(cr),
-                                             _corner_one_pass_tip(cr)) if x)
+            sig_tip = "\n".join(x for x in (
+                stats_service.spread_needs(cr.n, "counted passes", "corner") if cr.n else "",
+                _corner_middle_half_tip(cr), _corner_one_pass_tip(cr)) if x)
             if sig_tip:
                 sig.setToolTip(sig_tip)
             t.setItem(r, 3, sig)

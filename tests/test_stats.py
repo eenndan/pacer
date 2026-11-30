@@ -902,7 +902,8 @@ def _fake_stats_service(*, has_g=True, laps=True, stints=None):
             lateral_g_bands=lambda width=LAT_G_BAND: None,
             # …and no lap means no RUN. The tile dashes rather than printing a 0 a reader would
             # take for "the camera never left the pits".
-            stints=list, stint_count=lambda: 0, stint_break_s=lambda: STINT_GAP_MIN_S)
+            stints=list, stint_count=lambda: 0, stint_break_s=lambda: STINT_GAP_MIN_S,
+            clean_lap_ids=list)
     rows = [
         LapStat(idx=0, time=70.0, vmax_kmh=95.0, avg_kmh=54.0, vmin_kmh=48.0,
                 peak_lat_g=1.4 if has_g else None, peak_brake_g=1.1 if has_g else None,
@@ -943,6 +944,8 @@ def _fake_stats_service(*, has_g=True, laps=True, stints=None):
         stints=lambda: (stints if stints is not None else [_fake_stint(1, 2, 68.2, 69.1)]),
         stint_count=lambda: len(stints if stints is not None else [1]),
         stint_break_s=lambda: 207.6,
+        # Both laps clean, as `session_peak_g` above takes them.
+        clean_lap_ids=lambda: [0, 1],
     )
 
 
@@ -5867,10 +5870,11 @@ def test_one_spin_carries_sigma_and_both_are_on_the_tile():
     # "span", on the tile, its tooltip, the Corners hover and the exported row.
     assert "±" not in SIGMA_TOOLTIP and "about the median" not in SIGMA_TOOLTIP
     assert "within" not in SIGMA_TOOLTIP and "width" not in SIGMA_TOOLTIP, SIGMA_TOOLTIP
-    # The stub's two-lap pace has no middle half: the caption is σ's own, byte for byte.
+    # The stub's two-lap pace has no middle half, and since cool/enough-laps-or-say-why no σ
+    # either (two laps are one gap): the caption is σ's own name and what it needs.
     v2 = StatsView(_fake_view_session())
-    assert v2.t_sigma.value.text() == "1.27 s"
-    assert v2.t_sigma.caption.text() == "σ lap"
+    assert v2.t_sigma.value.text() == "—"
+    assert v2.t_sigma.caption.text() == "σ lap · needs 3 clean laps"
     print(f"test_one_spin_carries_sigma_and_both_are_on_the_tile OK (σ {pace.sigma:.2f} s, "
           f"middle half {fmt_middle_half(pace.middle_half)})")
 
@@ -6897,7 +6901,8 @@ def test_the_heading_under_moments_sits_the_same_gap_under_its_last_row():
 
     from studio import story, theme
     from studio.stats_panel import StatsView
-    times = {0: 45.0, 1: 45.4, 2: 45.9, 3: 46.3, 4: 46.0}
+    # Six laps: a best 5-lap run needs more clean laps than its window (story.RUN_MIN_LAPS).
+    times = {0: 45.0, 1: 45.4, 2: 45.9, 3: 46.3, 4: 46.0, 5: 46.1}
     v = StatsView(_moments_session(story.session_moments(times, None, best_lap=0)))
     v.show()
     want = theme.SPACE_XS + theme.SPACE_S
@@ -6923,6 +6928,270 @@ def test_the_heading_under_moments_sits_the_same_gap_under_its_last_row():
     finally:
         v.close()
     print("test_the_heading_under_moments_sits_the_same_gap_under_its_last_row OK")
+
+
+# ------------------------------------------------- enough laps, or say why (cool/enough-laps-…)
+def _laps_service(times: dict, clean=None):
+    """A SessionStats over `times` ({lap id: s}), every lap valid, `clean` the clean ones."""
+    arr = (np.array([0.0, 1000.0]), np.array([60.0, 90.0]), np.array([0.0, 45.0]))
+    return _service(valid=list(times), cons=list(clean if clean is not None else times),
+                    lap_times=times, arrays=dict.fromkeys(times, arr))
+
+
+def test_a_spread_waits_for_three_clean_laps_and_says_so():
+    """σ, median − best, σ/median and "within 1 % of best" print from MIN_SPREAD_LAPS clean laps:
+    of two, σ is their gap / √2 and the rest restate that gap. Below the floor each is None with a
+    Shortfall in the app's "needs N clean laps; this session has M" form; at the floor each is the
+    reducer's own number, unchanged (the reducers still answer from two: golden, Coaching)."""
+    from studio import stats
+    assert stats.MIN_SPREAD_LAPS == 3
+    two = stats.pace_figures(_laps_service({0: 45.30, 1: 45.40}))
+    for key in (stats.SIGMA, stats.SPREAD, stats.COV, stats.WITHIN):
+        assert getattr(two, key) is None, key
+        assert two.why[key] == stats.Shortfall(3, 2), (key, two.why)
+    assert two.pace.sigma is not None and two.pace.spread is not None   # the reducer, untouched
+    assert two.why[stats.SIGMA].caption == "needs 3 clean laps"
+    assert stats.shortfall_sentence("σ lap", two.why[stats.SIGMA]) == (
+        "σ lap needs 3 clean laps; this session has 2.")             # σ, never "Σ"
+    st3 = _laps_service({0: 45.30, 1: 45.40, 2: 45.90})
+    three = stats.pace_figures(st3)
+    assert not ({stats.SIGMA, stats.SPREAD, stats.COV, stats.WITHIN} & set(three.why)), three.why
+    assert three.sigma == st3.pace().sigma and three.spread == st3.pace().spread
+    assert three.cov == st3.pace_cov() and three.within == st3.laps_within_pct(1.0)[0] == 2
+    none = stats.pace_figures(_laps_service({0: 45.3}, clean=[]))
+    assert none.pace is None and none.why[stats.BEST] == stats.Shortfall(1, 0)
+    assert stats.shortfall_sentence("best lap", none.why[stats.BEST]) == (
+        "Best lap needs 1 clean lap; this session has 0.")
+    assert none.why[stats.BEST].sentence("PACE") == "PACE needs 1 clean lap; this session has 0."
+    print("test_a_spread_waits_for_three_clean_laps_and_says_so OK")
+
+
+def test_race_pace_and_trend_say_what_they_need():
+    """The two PACE figures that were blank with no reason: race pace with four clean laps and no
+    three in a row, and the trend under TREND_MIN_LAPS. Their values keep their reducers' gates;
+    the Shortfall names the run (and the clean-lap count when it differs)."""
+    from studio import stats
+    times = {i: 45.0 + 0.1 * i for i in (0, 1, 3, 4)}
+    f = stats.pace_figures(_laps_service(times))
+    assert f.race_pace is None and f.trend is None
+    assert f.why[stats.RACE_PACE] == stats.Shortfall(3, 2, in_a_row=True, of=4), f.why
+    assert stats.blank_caption(stats.RACE_PACE_CAPTION, f.why[stats.RACE_PACE]) == (
+        "race pace · needs 3 laps in a row")
+    assert stats.shortfall_sentence(stats.RACE_PACE_CAPTION, f.why[stats.RACE_PACE]) == (
+        "Race pace needs 3 clean laps in a row; this session has 4 clean laps, at most 2 in a row.")
+    assert f.why[stats.TREND] == stats.Shortfall(6, 4)
+    two = stats.pace_figures(_laps_service({0: 45.0, 1: 45.1}))
+    assert stats.shortfall_sentence("race pace", two.why[stats.RACE_PACE]) == (
+        "Race pace needs 3 clean laps in a row; this session has 2.")
+    six = stats.pace_figures(_laps_service({i: 46.0 - 0.1 * i for i in range(6)}))
+    assert six.race_pace is not None and six.trend is not None and not six.why, six.why
+    print("test_race_pace_and_trend_say_what_they_need OK")
+
+
+def test_two_clean_laps_dash_sigma_with_its_reason_on_the_tile():
+    """The page on the two-lap stub: σ was "1.27 s" (the stub's two laps' gap / √2) and is now a
+    dash whose caption says what it needs and whose tooltip leads with the whole sentence; the
+    tiles with numbers keep their own captions and tooltips."""
+    _app()
+    from studio.stats_panel import RACE_PACE_TOOLTIP, SIGMA_TOOLTIP, StatsView
+    from studio.widgets import DASH
+    v = StatsView(_fake_view_session())
+    try:
+        assert v.t_sigma.value.text() == DASH, v.t_sigma.value.text()
+        assert v.t_sigma.caption.text() == "σ lap · needs 3 clean laps", v.t_sigma.caption.text()
+        assert v.t_sigma.toolTip() == (
+            f"σ lap needs 3 clean laps; this session has 2.\n\n{SIGMA_TOOLTIP}")
+        assert v.t_race_pace.toolTip() == RACE_PACE_TOOLTIP          # a number: no sentence
+        assert v.t_best.toolTip() == "" and v.t_best.caption.text() == "best lap"
+    finally:
+        v.close()
+    print("test_two_clean_laps_dash_sigma_with_its_reason_on_the_tile OK")
+
+
+def test_every_sigma_column_waits_for_three():
+    """The tables' σ columns read through `stats.spread_shown`: a corner, brake onset or straight
+    over two laps dashes its σ with a "σ needs 3 …; this … has 2." hover (two onsets printed a
+    1.27 m "σ" on the discovery pass), and three keep the number. The report's CORNERS row too."""
+    _app()
+    from studio import export_data
+    from studio.stats import BrakeConsistency, CornerReport, StraightStat
+    from studio.stats_panel import StatsView
+    from studio.widgets import DASH
+
+    def corner(cid, n, sig):
+        return CornerReport(cid=cid, direction=1, n=n, best_s=3.2, median_s=3.3, sigma_s=sig,
+                            median_loss_s=0.1, apex_best_kmh=62.0, apex_median_kmh=60.0,
+                            grip_median=0.9, score=0.0, n_laps=n, middle_half_s=None)
+
+    def onset(cid, n, sig):
+        return BrakeConsistency(cid=cid, n=n, median_dist_m=100.0, sigma_m=sig, span_m=1.8,
+                                commit_pct=80.0, metres_later_med=2.0)
+
+    def straight(k, n, sig):
+        return StraightStat(index=k, label=f"S{k}", ring_cid=1, n=n, best_s=5.0, median_s=5.1,
+                            sigma_s=sig, trap_best_kmh=90.0, trap_median_kmh=89.0,
+                            exit_delta_kmh=None, leverage=0.0, n_laps=n, n_trap=n, n_exit=n)
+
+    sess = _fake_view_session()
+    sess.corner_report = lambda: [corner(1, 2, 0.06), corner(2, 3, 0.05)]
+    sess.brake_report = lambda: [onset(1, 2, 1.27), onset(2, 3, 0.9)]
+    sess.straights_report = lambda: [straight(0, 2, 0.04), straight(1, 3, 0.03)]
+    v = StatsView(sess)
+    try:
+        c, b, s = v.corners.table, v.braking.table, v.straights.table
+        assert c.item(0, 3).text() == DASH and c.item(1, 3).text() == "0.05"
+        assert c.item(0, 3).toolTip().startswith(
+            "σ needs 3 counted passes; this corner has 2."), c.item(0, 3).toolTip()
+        assert b.item(0, 2).text() == DASH and b.item(1, 2).text() == "0.9"
+        assert b.item(0, 2).toolTip() == "σ needs 3 matched brake events; this corner has 2."
+        assert b.item(0, 3).text() == "1.8"                 # the span of two is what it says
+        assert s.item(0, 3).text() == DASH and s.item(1, 3).text() == "0.03"
+        assert s.item(0, 3).toolTip().startswith("σ needs 3 laps; this straight has 2.")
+    finally:
+        v.close()
+    row = export_data._corner_cells(corner(1, 2, 0.06), False, "kmh")
+    assert "<td>0.06</td>" not in row and row.count(f"<td>{DASH}</td>") >= 1, row
+    assert "<td>0.05</td>" in export_data._corner_cells(corner(2, 3, 0.05), False, "kmh")
+    print("test_every_sigma_column_waits_for_three OK")
+
+
+def test_a_best_run_needs_more_clean_laps_than_its_window():
+    """MOMENTS' "Best 5-lap run" on a five-lap session was the whole session, spin lap included
+    ("Laps 1–5 · median 0:45.301", the PACE median tile again): it now needs RUN_MIN_LAPS (6)
+    clean laps and is absent below, as an absent moment always is; six keep it."""
+    from studio import story
+    assert story.RUN_MIN_LAPS == story.RUN_WINDOW + 1 == 6
+    five = {0: 45.3, 1: 50.5, 2: 45.4, 3: 45.2, 4: 45.0}
+    m = story.session_moments(five, None, best_lap=4)
+    assert m.best_window is None, m.best_window
+    assert story.shown_moments(m) == []        # and a lone untied best lap is no section
+    six = five | {5: 45.1}
+    w = story.session_moments(six, None, best_lap=4).best_window
+    assert w is not None and w.lap_ids == (1, 2, 3, 4, 5), w
+    print("test_a_best_run_needs_more_clean_laps_than_its_window OK")
+
+
+def test_the_dropout_sessions_driving_medians_are_the_clean_laps_and_say_why_on_the_page():
+    """Through the real loader (`write_dropout_gopro`: laps 3 and 4 hole through C5, the clean laps
+    1, 2, 5, 6). The DRIVING medians are the clean laps' — "on the brakes" read 4.8 s over the valid
+    laps and reads 4.9 s — and the page and the report print the same number. The same session has
+    four clean laps and no three in a row: race pace and trend dash on the page WITH their reason,
+    and the report's rows carry the page's captions word for word."""
+    _app()
+    from studio import export_data
+    from studio.stats import driving_medians
+    from studio.stats_panel import StatsView
+    from studio.widgets import DASH
+    s, _ = _dropout_session()
+    st = s.stats
+    clean, rows = set(s.consistency_lap_ids()), st.lap_stats()
+    on_valid = float(np.median([r.brake_s for r in rows]))
+    on_clean = float(np.median([r.brake_s for r in rows if r.idx in clean]))
+    dm = driving_medians(st)
+    assert dm.shown and dm.why is None and dm.brake_s == on_clean, (dm, on_clean)
+    assert (f"{on_valid:.1f}", f"{on_clean:.1f}") == ("4.8", "4.9"), (on_valid, on_clean)
+    sec = {x.title: x for x in export_data.stats_summary(s)}
+    drv, pace = dict(sec["DRIVING"].rows), dict(sec["PACE"].rows)
+    v = StatsView(s)
+    v.show()
+    try:
+        _settle()
+        page = {t.caption.text(): t.value.text()
+                for t in (v.t_brake, v.t_brake_n, v.t_coast, v.t_race_pace, v.t_trend)}
+        tips = (v.t_race_pace.toolTip(), v.t_trend.toolTip())
+    finally:
+        v.close()
+    assert page["on the brakes / lap · median"] == drv["on the brakes / lap · median"] == "4.9 s"
+    assert page["brake events / lap"] == drv["brake events / lap"]
+    # A dash on the page, an empty value in the report (its renderers print the dash).
+    assert page["race pace · needs 3 laps in a row"] == DASH
+    assert pace["race pace · needs 3 laps in a row"] == ""
+    assert page["trend · needs 6 clean laps"] == DASH and pace["trend · needs 6 clean laps"] == ""
+    assert tips[0].startswith("Race pace needs 3 clean laps in a row; this session has 4 clean "
+                              "laps, at most 2 in a row."), tips[0]
+    assert tips[1].startswith("Trend needs 6 clean laps; this session has 4."), tips[1]
+    assert sec["PACE"].note == ("Race pace needs 3 clean laps in a row; this session has 4 clean "
+                                "laps, at most 2 in a row. Trend needs 6 clean laps; this session "
+                                "has 4."), sec["PACE"].note
+    print(f"test_the_dropout_sessions_driving_medians_are_the_clean_laps_… OK "
+          f"(valid {on_valid:.2f} s, clean {on_clean:.2f} s)")
+
+
+def test_with_no_clean_lap_driving_dashes_and_says_why():
+    """Every lap ⚠: the peaks dash since #784, and the DRIVING medians, over the clean laps now, do
+    too — the page printed the ⚠ laps' figures beside them — and say what they need."""
+    from studio import stats
+    from studio.stats import LapStat
+    rows = [LapStat(idx=i, time=45.0, vmax_kmh=90.0, avg_kmh=60.0, vmin_kmh=40.0,
+                    peak_lat_g=1.6, peak_brake_g=1.2, brake_s=4.0, brake_n=7, coast_s=0.0,
+                    coast_frac=0.0) for i in range(3)]
+    st = SimpleNamespace(lap_stats=lambda: rows, clean_lap_ids=list)
+    dm = stats.driving_medians(st)
+    assert dm.shown and dm.brake_s is None and dm.brake_n is None and dm.coast_s is None
+    assert dm.why == stats.Shortfall(1, 0)
+    # The page puts it on the group's heading ("DRIVING · needs 1 clean lap": five captions
+    # carrying it put the page into sideways scroll), the report in the group's note.
+    assert dm.why.caption == "needs 1 clean lap"
+    assert dm.why.sentence("DRIVING") == "DRIVING needs 1 clean lap; this session has 0."
+    print("test_with_no_clean_lap_driving_dashes_and_says_why OK")
+
+
+def test_the_demo_pace_driving_and_moments_are_unchanged():
+    """The shipped demo has 14 clean laps: no figure in scope moves, on the page or in the report.
+    These are main's values before cool/enough-laps-or-say-why, the report's rows and the
+    moments verbatim, and the page's PACE/DRIVING tiles read the same with no reason added."""
+    _app()
+    from studio import export_data, story
+    from studio.stats_panel import StatsView
+    from studio.widgets import DASH
+    s = _shipped_demo_session()
+    sec = {x.title: x for x in export_data.stats_summary(s)}
+    assert sec["PACE"].rows == [
+        ("best lap", "0:44.950"), ("median lap · 14 clean laps", "0:45.626"),
+        ("race pace · best 3-lap mean", "0:45.246"), ("best rolling · level", "0:44.945"),
+        ("σ lap", "1.54 s"), ("middle half · span", "0.59 s"), ("median − best", "+0.68 s"),
+        ("consistency · σ/median", "3.4 %"), ("within 1% of best", "6 / 14"),
+        ("trend · improving", "−0.06 s/lap")], sec["PACE"].rows
+    assert sec["PACE"].note == ""
+    # …and the report's PACE still prints the σ tile's hover, σ holding a number.
+    import html
+
+    from studio.stats import SIGMA_TOOLTIP
+    html_pace = "".join(export_data._summary_sections(s, None)[1])
+    assert "PACE" in html_pace and html.escape(SIGMA_TOOLTIP) in html_pace, html_pace
+    assert sec["DRIVING"].rows == [
+        ("on the brakes / lap · median", "5.3 s"), ("brake events / lap", "7"),
+        ("coasting / lap · median", "0.0 s"), ("longest coast", "0.0 s"),
+        ("grip envelope · p98", "1.88 g")], sec["DRIVING"].rows
+    rows = [(r.label, r.value) for r in map(story.moment_row,
+                                            story.shown_moments(s.session_moments()))]
+    assert rows == [
+        ("Best lap", "Lap 13 · 0:44.950"),
+        ("Biggest single-corner loss", "Lap 6 · C5 +2.84 s over your typical pass (▼)"),
+        ("Best 5-lap run", "Laps 9–13 · median 0:45.182 · every 5-lap median in Laps 8–14 is "
+                           "level (within 0.07 s)")], rows
+    v = StatsView(s)
+    v.show()
+    try:
+        _settle()
+        tiles = [(t.caption.text(), t.value.text()) for t in (
+            v.t_best, v.t_median, v.t_race_pace, v.t_rolling, v.t_sigma, v.t_trend,
+            v.t_brake, v.t_brake_n, v.t_coast, v.t_longest_coast, v.t_grip_ceiling)]
+        needs = [t.toolTip() for t in (v.t_sigma, v.t_race_pace, v.t_trend, v.t_brake)
+                 if "needs" in t.toolTip()]
+        sig = [v.corners.table.item(r, 3).text() for r in range(v.corners.table.rowCount())]
+    finally:
+        v.close()
+    assert tiles == [
+        ("best lap", "0:44.950"), ("median · 14 clean laps", "0:45.626"),
+        ("race pace · best 3-lap mean", "0:45.246"), ("best rolling · level", "0:44.945"),
+        ("σ lap · middle half spans 0.59 s", "1.54 s"), ("trend · improving", "−0.06 s/lap"),
+        ("on the brakes / lap · median", "5.3 s"), ("brake events / lap", "7"),
+        ("coasting / lap · median", "0.0 s"), ("longest coast", "0.0 s"),
+        ("grip envelope · p98", "1.88 g")], tiles
+    assert not needs, needs
+    assert DASH not in sig and len(sig) == 7, sig
+    print("test_the_demo_pace_driving_and_moments_are_unchanged OK")
 
 
 if __name__ == "__main__":

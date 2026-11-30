@@ -272,6 +272,8 @@ ALLOWED = {
         "`scope` is the text \" in {where}\"; the count's own branch is `len(bad) == 1`",
     ("coaching", "_tied_lead_sentence", "nums", "sit closer together"):
         "`nums` is text — the tied gains, \"+0.21 s and +0.19 s\" — and there are 2+ of them",
+    ("stats", "Shortfall.sentence", "figure", "needs"):
+        "`figure` is a tile's name (\"σ lap\", \"Race pace\"), not a count",
     # --- not the copy: the log, or a developer's exception.
     ("corners", "lap_yaw_rate", "len(kappa)", "samples, the lap"):
         "a developer's ValueError about mismatched arrays, never shown in the app",
