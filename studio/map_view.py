@@ -2310,21 +2310,26 @@ class MapView(QWidget):
                 yr = (yr[1] + ry / scale - vh, yr[1] + ry / scale)
                 xr = ((x_lo + x_hi - vw) / 2, (x_lo + x_hi + vw) / 2)
         vb.setRange(xRange=xr, yRange=yr, padding=0)
-        # While the Lap race card shows, the track is framed in the column right of it, centred
-        # there as Follow centres — only when the plain fit put the lap under that column and the
-        # move costs at most RACE_FIT_MAX_LOSS of the scale (map_render.race_fit_scale). Every
-        # other map, and every map without a race, keeps the plain fit exactly.
+        # While the Lap race card shows, the track moves right just far enough that the lap and
+        # the start/finish mark clear the card's column, shrinking only when the room runs out and
+        # by at most RACE_FIT_MAX_LOSS of the scale (map_render.race_fit): continuous in the
+        # window size, so a resize mid-race never snaps. A map already clear of the column, and
+        # every map without a race, keeps the plain fit exactly.
         card_x = self._race_card_right() if slot is None and scale is not None else None
         self._race_fit_x = card_x
-        if card_x is not None and self._lap_under_race_card(card_x):
-            left = card_x - self._vb_left_px()
-            s = map_render.race_fit_scale(size.width(), size.height(), left, dx * 1.04,
-                                          dy * 1.04, room)
-            if s is not None:
-                vw, vh = size.width() / s, size.height() / s
-                x_start = (x_lo + x_hi) / 2 - (left + size.width()) / 2 / s
-                vb.setRange(xRange=(x_start, x_start + vw),
-                            yRange=((y_lo + y_hi - vh) / 2, (y_lo + y_hi + vh) / 2), padding=0)
+        if card_x is not None:
+            cx = (x_lo + x_hi) / 2
+            s, shift = map_render.race_fit(size.width(), size.height(),
+                                           card_x - self._vb_left_px(), dx * 1.04, dy * 1.04,
+                                           room, self._race_fit_edges(cx))
+            if shift > 0 or s < scale:
+                # The x range exactly; y only the padded track, which the aspect lock widens about
+                # its centre. Setting both exactly lets the lock widen x instead (the box's float
+                # size is half a px off the drawn one), which would spend more than the cap.
+                x_start = cx - (size.width() / 2 + shift) / s
+                hy = dy * 0.52 + room / s
+                vb.setRange(xRange=(x_start, x_start + size.width() / s),
+                            yRange=((y_lo + y_hi) / 2 - hy, (y_lo + y_hi) / 2 + hy), padding=0)
         vb.disableAutoRange()
         self._view_fitted = True
         self._sync_fit_btn()
@@ -2342,13 +2347,20 @@ class MapView(QWidget):
             return None
         return float(card.x() + card.width() + _CHROME_INSET)
 
-    def _lap_under_race_card(self, card_x: float) -> bool:
-        """True when the lap line (with its paint) or the start/finish mark — where every racing dot
-        sets off — lies in the card's column of the view as it stands."""
-        column = (0.0, 0.0, card_x, float(self.widget.height()))
-        return (map_render.track_px_in_rect(self._key_track_px(), column,
-                                              map_render.KEY_TRACK_CLEAR_PX) > 0
-                or map_render.boxes_in_rect(self._key_finish_box(), column) > 0)
+    def _race_fit_edges(self, cx: float) -> list[tuple[float, float]]:
+        """What must clear the race card's column, for map_render.race_fit: the lap line's leftmost
+        point (the current lap and the best lap, as the map key avoids them) with its paint, and
+        the start/finish mark — where every racing dot sets off — with its half-size. Offsets in
+        metres from `cx`, the framed box's centre."""
+        xs = [np.asarray(it.getData()[0], float)
+              for overlay in (self._current_overlay, self._best_overlay) for it in overlay._items
+              if it.getData()[0] is not None and len(it.getData()[0]) >= 2]
+        xs = [x[np.isfinite(x)] for x in xs]
+        edges = [(float(x.min()) - cx, map_render.KEY_TRACK_CLEAR_PX) for x in xs if x.size]
+        mark = getattr(self, "_finish_mark", None)
+        if mark is not None and mark.at is not None:
+            edges.append((float(mark.at[0]) - cx, FINISH_CLEAR_PX))
+        return edges
 
     def _vb_left_px(self) -> float:
         """The view box's left edge in canvas px (the frame the card is moved in)."""

@@ -569,23 +569,50 @@ def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, k
 
 # ------------------------------------------------------------ the fit beside the Lap race card
 # The Lap race card floats on the map's top-left, as wide as its caption and as tall as its rows
-# (which change as packs form and split). While it shows, the fit frames the track in the column
-# right of it — the area Follow already centres in — when that costs the track at most this share
-# of its scale. On the demo, a 2:1 oval and a figure-8 the column costs nothing at the 1280x800 and
-# 1440x900 maps, a triangle 9.4 %. A 5:1 oval needs 35-42 % and every shape ~50 % on a tall, narrow
-# map, where the card is half the canvas each way: shrinking the race that much to clear the card
-# costs more than it gives, so there the fit is the plain one and the card covers what it did.
+# (which change as packs form and split). While it shows, the fit moves the track right JUST far
+# enough that the lap (its paint included) and the start/finish mark clear the card's column, and
+# shrinks it only when the room right of the track runs out — by at most this share of its scale.
+# Past the cap it spends exactly the cap: the track at the right margin at 90 % scale. Every step
+# is continuous in the window size, so a resize mid-race never snaps (centring the track in the
+# column, as the first version did, jumped 155-168 px where the column became worth reserving).
+# On the demo, a 2:1 oval and a figure-8 it costs nothing at the 1280x800 and 1440x900 maps; a
+# 5:1 oval and every shape on a tall, narrow map, where the card is half the canvas each way, keep
+# part of the lap under the card at the full 10 %.
 RACE_FIT_MAX_LOSS = 0.10
 
 
-def race_fit_scale(view_w: float, view_h: float, reserve_px: float, span_x: float, span_y: float,
-                   room: float, max_loss: float = RACE_FIT_MAX_LOSS) -> float | None:
-    """The fit's scale (px per metre) with `reserve_px` on the map's left kept clear of a
-    span_x x span_y m track (the spans carry the fit's own pad, `room` px is kept on every side),
-    or None when that scale is more than `max_loss` below the plain fit's,
-    min((view_w - 2 room) / span_x, (view_h - 2 room) / span_y)."""
+def race_fit(view_w: float, view_h: float, reserve_px: float, span_x: float, span_y: float,
+             room: float, edges, max_loss: float = RACE_FIT_MAX_LOSS) -> tuple[float, float]:
+    """(scale px/m, shift px) of the fit that keeps `reserve_px` on the map's left clear.
+
+    The plain fit centres a span_x x span_y m box (the spans carry the fit's own pad; `room` px is
+    kept on every side) at scale min((view_w - 2 room) / span_x, (view_h - 2 room) / span_y). The
+    race fit keeps it centred vertically and moves it `shift` px right of centre. `edges` are the
+    things that must clear the column, as (x offset in metres from the box's centre, px they keep
+    from it): the lap's leftmost point with its paint, the start/finish mark's centre with its
+    half-size. A point is clear when view_w / 2 + offset * scale + shift - keep >= reserve_px.
+
+    * The plain fit already clear: (plain, 0.0) exactly.
+    * Otherwise the least shift that clears every edge, at the plain scale while the box's padded
+      right side stays `room` px in from the right edge; then the largest scale that still clears.
+    * Never below (1 - max_loss) x plain: there the box sits at the right margin (as far right as
+      it goes), so the move is the same either side of the point the cap starts to bind."""
     span_x, span_y = max(span_x, 1e-9), max(span_y, 1e-9)
-    tall = (view_h - 2 * room) / span_y
-    plain = min((view_w - 2 * room) / span_x, tall)
-    beside = min((view_w - 2 * room - reserve_px) / span_x, tall)
-    return float(beside) if beside > 0 and beside >= (1.0 - max_loss) * plain else None
+    plain = min((view_w - 2 * room) / span_x, (view_h - 2 * room) / span_y)
+    edges = [(float(o), float(k)) for o, k in edges]
+
+    def need(s):            # the least shift that clears every edge at scale s
+        return max((reserve_px + k - view_w / 2 - o * s for o, k in edges), default=0.0)
+
+    def avail(s):           # the most shift that keeps the padded box `room` px in from the right
+        return view_w / 2 - room - span_x / 2 * s
+
+    if plain <= 0 or need(plain) <= 0:
+        return float(plain), 0.0
+    # need(s) <= avail(s) for an edge <=> s * (span_x / 2 - o) <= view_w - room - reserve - keep
+    s = plain
+    for o, k in edges:
+        den = span_x / 2 - o
+        s = min(s, (view_w - room - reserve_px - k) / den if den > 1e-12 else s)
+    s = max(s, (1.0 - max_loss) * plain)
+    return float(s), float(max(0.0, min(need(s), avail(s))))
