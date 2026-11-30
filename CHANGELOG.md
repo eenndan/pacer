@@ -6,6 +6,55 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.35.0] — 2026-11-30
+
+### Highlights
+
+- **A corner inside the 0.07 s timing step reads "level" in Coaching**, its "Done it?" cell too: on
+  the demo four rows now say level, and C6 no longer reads "only your best lap" (#783)
+- **A recording with no complete lap says why**: the trace ends before a second pass, never crosses
+  the line, or every lap was left out; it offers the line drag only where that can make a lap (#785)
+- **One lap is not measured against itself**: "Δbest —" in the hero, and the Δ chart says "One lap:
+  nothing to compare it against yet" instead of drawing a flat zero (#786)
+- **A GPS hole no longer sets the session's g peaks**: on a synthetic dropout session peak lateral
+  g reads 1.68 g from the clean laps, not 1.90 g from inside a hole; top speed is unchanged (#784)
+- **A spread needs 3 laps and a "best" run a choice**: σ, σ/median and "within 1 %" dash below 3
+  clean laps, and every dash says what it needs ("race pace · needs 3 clean laps in a row") (#787)
+- **MOMENTS describes only the rows it shows**: a 5-lap session no longer reads "Three
+  measurements" over two rows (#788)
+
+### Fixed
+
+- Stats prints a σ (lap, corner, braking onset, straight, sector, run) only from 3 laps; the report
+  likewise for σ lap, corner σ, σ/median, median − best and "within 1 %". Below: a dash with why.
+  (#787)
+- A dashed race pace or trend says why on the tile ("race pace · needs 3 clean laps in a row") and
+  in its tooltip ("…; this session has 4 clean laps, at most 2 in a row"); the report says the same.
+  (#787)
+- MOMENTS names a "Best 5-lap run" only when there are two 5-lap windows to choose from. (#787)
+- DRIVING's braking and coasting medians leave out ⚠ GPS-dropout laps, where a hole hides a brake
+  event, as the g peaks do; with no clean lap PACE and DRIVING (best rolling too) say they need one.
+  (#787)
+- Charts: a session with one lap no longer draws a flat Δ of that lap against itself; the Δ chart
+  says "One lap: nothing to compare it against yet" and the speed chart keeps drawing the lap.
+  (#786)
+- The hero reads "Δbest —" there instead of "Δbest 0.00 s", and the readout "Δ to best —"; with a
+  previous PB at the track, the Δ chart offers "Compare with your previous PB", as the PB card does.
+  (#786)
+- A recording with no complete lap now says why (the trace ends before a second pass, never crosses
+  the line, or every lap was left out) and drops the drag advice where the line is trusted. (#785)
+- The greyed exports, lap card and lap strip on such a recording give the same reason. (#785)
+- Stats and the report take peak lateral and braking g, the longest coast and the grip envelope over
+  the clean laps: a ⚠ lap's g peak inside its GPS hole no longer wins. Top speed unchanged. (#784)
+- Coaching: a corner whose loss is under the 0.07 s timing step reads "level" (its "Done it?" too),
+  never "only your best lap has been this quick here", so it agrees with Quickest passes. (#783)
+- Coaching: with nothing ranked, "no corner stands out" only when every corner shown is level; a
+  corner held back by its spread, or for too few matched laps, gets its own headline instead. (#783)
+- Coaching: a page whose corners were matched on too few laps no longer blames the spread in its
+  headline: it says "too few laps matched on track to call a corner". The share card follows. (#783)
+- Stats ▸ MOMENTS and the report: the note counts the rows shown and explains the 5-lap run only
+  beside one; a 5-lap session read "Three measurements" over two rows. (#788)
+
 ## [0.34.0] — 2026-11-30
 
 ### Highlights
@@ -3250,7 +3299,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/eenndan/pacer/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/eenndan/pacer/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/eenndan/pacer/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/eenndan/pacer/compare/v0.31.0...v0.32.0
