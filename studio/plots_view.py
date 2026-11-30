@@ -260,6 +260,97 @@ LEGEND_CLEAR_PX = theme.BRAKE_MARKER_MAX_PX / 2 + 3
 # table's own MAX_COMPARE_LAPS (6) plus the always-on best lap, i.e. the largest legend the app can
 # legitimately produce; the previous 8 sat one row ABOVE that ceiling, so the guard could never fire.
 LEGEND_MAX_ROWS = 7
+# ...and the headroom a corner may add is bounded, as a share of the data's own span. The speed
+# chart exists to show the traces; the headroom needed to clear a plate covering a share r of the
+# plot grows as r / (1 − r), so on a short chart (the window's 1069x546 minimum, or the charts pane
+# dragged short) it was unbounded: a 2-lap compare at the minimum read −677 to 103 km/h, the traces
+# in 8 of 114 px. Measured on the demo, the sizes the app is tuned at need at most 0.14 of the span
+# (a 2-lap compare at 1280x800, bottom-right, r = 0.50; 0 single at 1280x800 and 1440x900 and in a
+# compare at 1440x900), while the minimum needs 0.71 single (r = 0.54) and 11.9 compare (r = 0.94).
+# The adversarial pin — a trace crossing all four corners in the 1280x800 charts pane
+# (test_fits_his_screen) — needs 0.26 (r = 0.26). 0.4 keeps all of those with 0.14 to spare and
+# leaves the traces at least 1 / 1.4 = 71 % of the axis; past it the legend yields (`place_legend`).
+LEGEND_MAX_HEADROOM = 0.4
+
+
+def _cleared_range(under, r, y0, y1, bottom):
+    """The frozen range (y0, y1) widened just enough that the samples `under` a plate covering a
+    share `r` of the plot height, from the top or `bottom` edge, sit outside it; None when r >= 1."""
+    if r >= 1:
+        return None
+    if bottom:
+        return min(y0, (float(under.min()) - r * y1) / (1 - r)), y1
+    return y0, max(y1, (float(under.max()) - r * y0) / (1 - r))
+
+
+def legend_headroom(under, r, r_bare, y0, y1, bottom, floor=-np.inf):
+    """The y-range that puts the legend plate at one corner clear of the samples `under` it, or
+    None when that corner cannot hold it within bounds. `r` is the plate plus its glyph clearance as
+    a share of the plot height, `r_bare` the plate alone. A corner fails when the plate is taller
+    than the plot, when clearing it would add more than LEGEND_MAX_HEADROOM of the data's span, or
+    when a bottom corner would push the axis below `floor` (0 for a speed: never a negative-speed
+    axis) — unless the plate alone still clears at the floor, where the clearance gives way first."""
+    if r_bare >= 1 or y1 <= y0:
+        return None
+    if under.size == 0:
+        return y0, y1
+    floor = min(floor, y0)
+    rng = _cleared_range(under, r, y0, y1, bottom)
+    if rng is not None and bottom and rng[0] < floor:
+        bare = _cleared_range(under, r_bare, y0, y1, bottom)
+        rng = (floor, y1) if bare[0] >= floor else None
+    if rng is None or (rng[1] - rng[0]) - (y1 - y0) > LEGEND_MAX_HEADROOM * (y1 - y0) + 1e-9:
+        return None
+    return rng
+
+
+def place_legend(xs, ys, x_range, y_range, size, plate, row=0.0, skip_bottom=False, floor=-np.inf):
+    """Where the speed legend goes: (LEGEND_CORNERS index, y-range, anchor offset). `size` is the
+    plot's (width, height) in px, `plate` the legend's, `row` the corner-label row a TOP plate starts
+    below; `skip_bottom` while the pedal band owns the bottom strip. The first corner already clear
+    of every sample under it wins, else the one needing the least bounded headroom
+    (`legend_headroom`). When no corner qualifies the legend YIELDS: the y-range stays the data's
+    own and the plate overlaps the trace at the corner covering the fewest samples. It stays shown
+    because nothing else on screen maps a hue or dash to a lap or names the gain shading. None
+    when there is nothing to place."""
+    (x0, x1), (y0, y1) = x_range, y_range
+    (width, height), (pw, ph) = size, plate
+    if min(width, height, pw, ph) <= 0 or x1 <= x0 or y1 <= y0:
+        return None
+    best = fallback = None
+    for k, (_item, parent, (ox, oy)) in enumerate(LEGEND_CORNERS):
+        bottom = parent[1] == 1
+        if bottom and skip_bottom:
+            continue
+        if not bottom:
+            oy += row
+        left = ox if parent[0] == 0 else width + ox - pw
+        lo = x0 + (left - LEGEND_CLEAR_PX) / width * (x1 - x0)
+        hi = x0 + (left + pw + LEGEND_CLEAR_PX) / width * (x1 - x0)
+        under = ys[(xs >= lo) & (xs <= hi)]
+        # The plate (plus its clearance) as a fraction of the plot's height from its own edge.
+        r_bare = (abs(oy) + ph) / height
+        r = r_bare + LEGEND_CLEAR_PX / height
+        rng = legend_headroom(under, r, r_bare, y0, y1, bottom, floor)
+        if rng is not None:
+            grow = (rng[1] - rng[0]) - (y1 - y0)
+            if best is None or grow < best[0] - 1e-9:
+                best = (grow, k, rng, (ox, oy))
+            if grow <= 0:
+                break
+        elif best is None:
+            # The yield's measure: samples the bare plate covers on the data's own range.
+            reach = min(r_bare, 1.0) * (y1 - y0)
+            covered = int(np.count_nonzero(under <= y0 + reach if bottom else under >= y1 - reach))
+            if fallback is None or covered < fallback[0]:
+                fallback = (covered, k, (y0, y1), (ox, oy))
+    if best is not None:
+        return best[1], best[2], best[3]
+    if fallback is not None:
+        return fallback[1], fallback[2], fallback[3]
+    return None
+
+
 # P7 / F7: the lower chart's THREE possible baselines. Δ-to-best is the normal one; when the BEST
 # lap is the only thing drawn its Δ against itself is identically zero — a flat, empty chart — so
 # that one case re-references the curve to the SYNTHETIC ideal-lap envelope (the same Δideal the
@@ -1355,64 +1446,37 @@ class PlotsView(QWidget):
         self._legend_drag(ev)
 
     def _place_speed_legend(self, *_):
-        """Anchor the speed legend in the first corner that is clear of every curve and brake
-        glyph under it, else in the one needing the least headroom, and widen the frozen y-range by
-        exactly that headroom (see LEGEND_CORNERS). Refresh- and resize-time only, never per tick;
-        a no-op once the user has moved the plate or the chart (`_legend_pinned`)."""
+        """Anchor the speed legend where `place_legend` says — the first corner clear of every
+        curve and brake glyph under it, else the one needing the least BOUNDED headroom, else (the
+        legend yields) the one covering the fewest samples on the data's own range — and set the
+        frozen y-range to match. Refresh- and resize-time only, never per tick; a no-op once the
+        user has moved the plate or the chart (`_legend_pinned`)."""
         leg = self._speed_legend
         if (leg is None or not leg.isVisible() or self._legend_pinned
                 or self._fit_y_range is None or not self._speed_curves):
             return
         vb = self.p_speed.getViewBox()
         box, plate = vb.boundingRect(), leg.boundingRect()
-        width, height = box.width(), box.height()
-        (x0, x1), (y0, y1) = vb.viewRange()[0], self._fit_y_range
-        if min(width, height, plate.width(), plate.height()) <= 0 or x1 <= x0 or y1 <= y0:
-            return
         xs = np.concatenate([np.asarray(c[0], float) for c in self._speed_curves.values()])
         ys = np.concatenate([np.asarray(c[1], float) for c in self._speed_curves.values()])
         ok = np.isfinite(xs) & np.isfinite(ys)
-        xs, ys = xs[ok], ys[ok]
-        best = None
         # The corner labels own the top edge's first row: a TOP-corner plate starts below it, so
         # it can never blanket them (an opaque plate over C5-C7 hid three of seven at grid size).
         row = (max(ln.label.boundingRect().height() for ln in self._corner_items)
                if self._corner_items else 0.0)
-        for k, (_item, parent, (ox, oy)) in enumerate(LEGEND_CORNERS):
-            bottom = parent[1] == 1
-            if bottom and self._bt_band_range is not None:
-                continue
-            if not bottom:
-                oy += row
-            left = ox if parent[0] == 0 else width + ox - plate.width()
-            lo = x0 + (left - LEGEND_CLEAR_PX) / width * (x1 - x0)
-            hi = x0 + (left + plate.width() + LEGEND_CLEAR_PX) / width * (x1 - x0)
-            under = ys[(xs >= lo) & (xs <= hi)]
-            # The plate plus its clearance, as a fraction of the plot's height from its own edge.
-            r = (abs(oy) + plate.height() + LEGEND_CLEAR_PX) / height
-            if r >= 1:
-                continue
-            if under.size == 0:
-                grow, rng = 0.0, (y0, y1)
-            elif not bottom:
-                top = max(y1, (float(under.max()) - r * y0) / (1 - r))
-                grow, rng = top - y1, (y0, top)
-            else:
-                low = min(y0, (float(under.min()) - r * y1) / (1 - r))
-                grow, rng = y0 - low, (low, y1)
-            if best is None or grow < best[0] - 1e-9:
-                best = (grow, k, rng, (ox, oy))
-            if grow <= 0:
-                break
-        if best is None:
+        placed = place_legend(xs[ok], ys[ok], vb.viewRange()[0], self._fit_y_range,
+                              (box.width(), box.height()), (plate.width(), plate.height()),
+                              row=row, skip_bottom=self._bt_band_range is not None, floor=0.0)
+        if placed is None:
             return
-        item, parent, _offset = LEGEND_CORNERS[best[1]]
-        if (best[1], best[3]) != (self._legend_corner, self._legend_offset):
-            self._legend_corner, self._legend_offset = best[1], best[3]
-            leg.anchor(item, parent, best[3])
+        k, rng, offset = placed
+        item, parent, _offset = LEGEND_CORNERS[k]
+        if (k, offset) != (self._legend_corner, self._legend_offset):
+            self._legend_corner, self._legend_offset = k, offset
+            leg.anchor(item, parent, offset)
         now = vb.viewRange()[1]
-        if abs(now[0] - best[2][0]) > 1e-6 or abs(now[1] - best[2][1]) > 1e-6:
-            vb.setYRange(*best[2], padding=0)
+        if abs(now[0] - rng[0]) > 1e-6 or abs(now[1] - rng[1]) > 1e-6:
+            vb.setYRange(*rng, padding=0)
         self._declutter_corner_labels()   # the plate may have moved onto (or off) a label
 
     def _reserve_brake_throttle_space(self):
