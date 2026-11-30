@@ -3998,6 +3998,56 @@ def test_a_page_held_back_only_for_too_few_laps_does_not_blame_the_spread():
     print(f"ok too-few-laps headline: {want!r}")
 
 
+def test_the_no_rank_headline_names_the_reason_true_of_every_row_shown():
+    """Review of cool/level-is-level (P2): with every row under the step level, "any level row"
+    was the old test for "no corner stands out", and it put that headline — and "each is within
+    timing precision (0.07 s) of your best lap" under it — beside C1 +0.30 s held back by its
+    spread. The rule, nothing ranked: a one-off past the step is named first (§33, as before);
+    then EVERY row level → "no corner stands out" with its line; else any spread row → the spread
+    words; else the too-few-laps words. The card prints the headline itself."""
+    from test_share_card import FakeSession
+
+    from studio import share_card
+
+    def opps(*rows):
+        return K.Opportunities(enough=True, n_laps=6, median_lap_id=1, rows=list(rows))
+
+    spread30 = dataclasses.replace(_row([5.0, 5.0, 5.03, 5.7, 5.7, 5.7], 5.0, 1), time_lost=0.30,
+                                   evidence=K.corner_evidence([5.0, 5.0, 5.03, 5.7, 5.7, 5.7],
+                                                              5.0, 0.30))
+    level = _row([5.0, 5.0, 5.02, 5.04, 5.04, 5.05], 5.0, 2)              # +0.03, two laps
+    one_lap = _row([5.0, 5.02, 5.03, 5.03, 5.05], 5.0, 4)                # +0.03, one lap
+    few25 = dataclasses.replace(_row([5.0, 5.5], 5.0, 3), time_lost=0.25,
+                                evidence=K.corner_evidence([5.0, 5.5], 5.0, 0.25))
+    few = _row([5.0, 5.3], 5.0, 5)
+    spread09 = dataclasses.replace(spread30, cid=6, time_lost=0.09,
+                                   evidence=K.corner_evidence([5.0, 5.0, 5.03, 5.2, 5.2, 5.2],
+                                                              5.0, 0.09))
+    past_one_off = _row([5.0, 5.07, 5.08, 5.08, 5.1], 5.0, 7)            # +0.08, one lap
+    assert ([r.evidence.abstain for r in (spread30, level, one_lap, few25, few, spread09,
+                                          past_one_off)]
+            == [K.ABSTAIN_SPREAD, K.ABSTAIN_LEVEL, K.ABSTAIN_LEVEL, K.ABSTAIN_FEW_LAPS,
+                K.ABSTAIN_FEW_LAPS, K.ABSTAIN_SPREAD, K.ABSTAIN_ONE_OFF])
+    stands, spread, thin = ("no corner stands out vs your best lap",
+                            "no corner clears its own lap-to-lap spread",
+                            "too few laps matched on track to call a corner")
+    cases = [((spread30, level), spread), ((spread30, one_lap), spread), ((few25, level), thin),
+             ((level, one_lap), stands), ((spread09,), spread), ((few,), thin),
+             ((few, one_lap), thin),
+             # The held-back one-off is named before any of the three, beside any of them.
+             ((past_one_off, spread30, level), "C7 +0.08 s: only your best lap was that quick"),
+             ((past_one_off, few, level), "C7 +0.08 s: only your best lap was that quick")]
+    for rows, gains in cases:
+        o = opps(*rows)
+        want = f"Whole session · {gains} (median of 6 clean laps)"
+        assert K.headline(o) == want, ([r.cid for r in rows], K.headline(o))
+        assert share_card.card_data(FakeSession(opps=o)).no_opp == want
+        line = K.no_focus_sentence(o)
+        assert ("each is within timing precision" in line) == (gains == stands), (gains, line)
+        assert (line != "") == (gains in (stands,) or gains.startswith("C7")), (gains, line)
+    print(f"ok no-rank headline: {len(cases)} cases name the reason true of their rows")
+
+
 def _old_order(real):
     """`corner_evidence` with the step checked LAST, as before cool/level-is-level (main's order:
     few laps, one-off, spread, level) — to prove the reorder moves no rank or size."""

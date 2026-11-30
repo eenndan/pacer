@@ -1787,11 +1787,12 @@ def abstain_sentence(opp: Opportunity) -> str:
 
 
 def no_focus_sentence(opps: Opportunities) -> str:
-    """What the page says where it would state a theme when NO corner is ranked and at least one
-    shown corner was held back only because its loss is inside the timing step, or a corner past
-    the step was held back as a one-off (`held_back_one_off`) — "" otherwise (something ranked, or
-    every row held back by its spread). A real answer, not an empty panel: nothing here separates
-    the corners from the best lap, and it points at what this session can still measure."""
+    """What the page says where it would state a theme when NO corner is ranked and either a corner
+    past the step was held back as a one-off (`held_back_one_off`) or EVERY shown corner is level
+    (`_nothing_stands_out`) — "" otherwise (something ranked, or a row held back by its spread or
+    for too few laps, which says why itself). A real answer, not an empty panel: nothing here
+    separates the corners from the best lap, and it points at what this session can still
+    measure. "Each is within timing precision" is said only when it is true of every row."""
     held = held_back_one_off(opps)
     if held is not None:
         return (f"No corner is ranked: C{held.cid}'s typical pass is {lost_text(held)} off your "
@@ -1805,8 +1806,9 @@ def no_focus_sentence(opps: Opportunities) -> str:
 
 # The headline's words for the same state (`headline`): the share card prints the headline itself.
 NOTHING_STANDS_OUT = f"no corner stands out {LOSS_BASELINE}"
-# ...and for a page whose every shown row is held back by ABSTAIN_FEW_LAPS (its row sentence says
-# how many laps could be matched there). Narrower than `widest_headline`, so no page moves.
+# ...and for a page whose held-back rows are ABSTAIN_FEW_LAPS ones, with no spread row and no
+# one-off (level rows may sit beside them; each row's sentence says how many laps could be matched
+# there). Narrower than `widest_headline`, so no page moves.
 FEW_LAPS_HEADLINE = "too few laps matched on track to call a corner"
 
 
@@ -1836,12 +1838,14 @@ def held_back_headline(opp: Opportunity) -> str:
 
 
 def _nothing_stands_out(opps: Opportunities) -> bool:
-    """Nothing shown is ranked, at least one shown row is held back only by the timing step, and no
-    corner past the step was held back as a one-off (`held_back_one_off`: that one stands out)."""
+    """EVERY shown row is level (`ABSTAIN_LEVEL`): nothing ranks, and no row is held back by its
+    spread, for too few laps or as a one-off (`held_back_one_off`: that one stands out).
+
+    Any level row used to be enough (cool/level-is-level review): once every row under the step
+    read level, a page with C1 +0.30 s held back by its spread and C2 +0.03 s level was headlined
+    "no corner stands out", over a line saying each corner is within timing precision."""
     shown = shown_rows(opps) if opps.enough else []
-    kinds = {r.evidence.abstain for r in shown}
-    return (bool(shown) and ABSTAIN_NONE not in kinds and ABSTAIN_LEVEL in kinds
-            and held_back_one_off(opps) is None)
+    return bool(shown) and all(r.evidence.abstain == ABSTAIN_LEVEL for r in shown)
 
 
 def reason_sentence(opp: Opportunity, unit: str | None = None, reach: bool = True,
@@ -2430,17 +2434,19 @@ def headline(opps: Opportunities) -> str:
     # 3.93 s on the Stats CORNERS table, and corner by corner run 1.3x to 2450x apart — not a
     # rounding question the reader can resolve by looking harder. The scope, measured: on D24 lap 6
     # a headline that named neither understated the lap's own +2.08 s as "0.21 s".
+    # With nothing ranked the headline names the reason true of the rows shown (cool/level-is-level
+    # review), in this order: a one-off past the step is named first, as before (§33); then every
+    # row level → "no corner stands out"; else any row held back by its spread → the spread words;
+    # else the rows held back for too few matched laps (some level beside them, perhaps).
     held = held_back_one_off(opps) if not rows else None
     if held is not None:
         gains = held_back_headline(held)
     elif not rows and _nothing_stands_out(opps):
         gains = NOTHING_STANDS_OUT
-    elif not rows and not any(r.evidence.abstain == ABSTAIN_SPREAD for r in shown_rows(opps)):
-        # Every shown row held back for too few matched laps (cool/level-is-level): the spread
-        # sentence was false of it — no row was held back by its spread.
-        gains = FEW_LAPS_HEADLINE
-    elif not rows:
+    elif not rows and any(r.evidence.abstain == ABSTAIN_SPREAD for r in shown_rows(opps)):
         gains = "no corner clears its own lap-to-lap spread"
+    elif not rows:
+        gains = FEW_LAPS_HEADLINE
     else:
         total = shown_total(rows)
         gains = (f"{total:.2f} s in your worst corner" if len(rows) == 1

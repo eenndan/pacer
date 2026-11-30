@@ -268,7 +268,10 @@ def no_opportunity_line(session, opps) -> str:
     The card used to print `NO_OPP_FEW_LAPS` for every such state, and it is true only for one:
     synthetic seed 3 with 4 clean laps lists five corners and ranks none, so its COACHING section,
     beside the card in the exported report, read "no corner clears its own lap-to-lap spread
-    (median of 4 clean laps)" while the card asked for more laps. So:
+    (median of 4 clean laps)" while the card asked for more laps. (Since cool/level-is-level every
+    one of its rows is under the timing step and reads level, so both now say "no corner stands
+    out vs your best lap"; the spread words are for a row past the step held back by its spread.)
+    So:
       * corners listed, none ranked — the page's headline (`coaching.headline`), word for word;
       * too few clean laps — the card's own "drive a few more" line, the one state it is true of;
       * any other empty state (no corner losing time, GPS dropouts took the laps) — its title
