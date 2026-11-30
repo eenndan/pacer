@@ -10,6 +10,8 @@ page places it (see `stats_common`).
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QLabel, QWidget
 
@@ -87,19 +89,39 @@ def video_sync_row(session):
     # The RATE FIT alone — `gps_lag` is a separate installation and would otherwise make every
     # corrected recording look like a fitted one even where the fit was refused.
     fitted = not clock.without_gps_lag().is_identity
-    ppm = abs(clock.rate - 1.0) * 1e6
+    # THE RATE ONLY WHERE THE FIT CAN MEASURE ONE (`MediaClock.drift_ppm`). It is a slope fitted
+    # over the recording's length, through a ±0.05 s payload-packing sawtooth with a ~100 s period,
+    # so over a lap or two it is mostly that sawtooth: a one-lap synthetic recording whose planted
+    # drift is 27 ppm printed "drifted 176.1 ppm". Where the fit cannot tell the rate from zero the
+    # row states what IS known — a bound on the drift in seconds across this recording — and no
+    # rate; where it can, the rate to the digit its uncertainty supports. Nothing here moves the
+    # map: this is what is PRINTED about it.
+    ppm = clock.drift_ppm()
+    rate = f"{ppm:g} ppm" if ppm is not None else ""
     # The recording's own length, off the object the clock rides on. Absent (a stand-in, a session
     # with no chapter map) means the seconds figure is omitted, never invented.
     span = getattr(getattr(session, "chapters", None), "total_duration", None)
-    drift = (f", {ppm * 1e-6 * float(span):.2f} s across this recording"
-             if isinstance(span, (int, float)) and not isinstance(span, bool) and span > 0
-             else "")
+    if not (isinstance(span, (int, float)) and not isinstance(span, bool) and span > 0):
+        span = None
+    if ppm is not None:
+        drift = (f", {abs(clock.rate - 1.0) * float(span):.2f} s across this recording"
+                 if span is not None else "")
+    else:
+        # Rounded UP: it is a bound, and "under 0.04 s" must not be printed for 0.041.
+        bound = math.ceil(clock.drift_bound_s(span) * 100.0 - 1e-9) / 100.0 if span else None
+        drift = (f"under {max(bound, 0.01):.2f} s across this recording, too little to state as a "
+                 f"rate over its length" if bound is not None
+                 else "too little to state as a rate over this recording")
     if applied:
         # Copy #5 (QA 2026-09-26): said plainly, with the clock drift in the same clause — the
         # speed, Δ and map dot beside a frame are that frame's own, in the app and in exports.
-        span = f" ({drift.removeprefix(', ')})" if drift else ""
-        tail = (f" and its clock drifted {ppm:.1f} ppm{span}; both are removed" if fitted
-                else "; that is removed")
+        if not fitted:
+            tail = "; that is removed"
+        elif ppm is not None:
+            span_s = f" ({drift.removeprefix(', ')})" if drift else ""
+            tail = f" and its clock drifted {rate}{span_s}; both are removed"
+        else:
+            tail = f" and its clock drifted {drift}; both are removed"
         return (VIDEO_SYNC_TERM,
                 f"corrected — telemetry is lined up to the frame, in the app and in exports: the "
                 f"GPS ran {abs(applied):.2f} s late{tail}", False)
@@ -108,8 +130,10 @@ def video_sync_row(session):
         # "around half a second" is what it measured wherever it COULD be measured (+0.476 /
         # +0.459 s on the two D24 recordings) — this recording's own is unknown, which is the
         # whole point of the row, so the figure is offered as a scale and not as this file's.
+        taken = (f"the two clocks' {rate} drift is taken out{drift}" if ppm is not None
+                 else f"the two clocks' drift is taken out ({drift})")
         return (VIDEO_SYNC_TERM,
-                f"the two clocks' {ppm:.1f} ppm drift is taken out{drift}, but this recording's "
+                f"{taken}, but this recording's "
                 f"GPS-timestamp lag could not be measured — so the speed, Δ and map dot drawn "
                 f"over the video may trail the picture by the receiver's own fix latency, which "
                 f"measures around half a second on the recordings where it can be measured. Lap "
