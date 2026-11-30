@@ -251,26 +251,64 @@ def test_both_zero_lap_placeholders_state_both_next_actions():
     D2-01), what that produced was not silence but CONTRADICTION: the map and the charts panel were
     both on screen, 523 px to the right, telling the user to drag the line while this panel told
     them to open a different file. There are two ways out and the user cannot tell which applies,
-    so every surface now states both, in one order, from data_quality.no_laps_body()."""
+    so every surface now states both, in one order, from data_quality.no_laps_body().
+
+    Both — WHERE BOTH APPLY: a page with no lap account (the corner fake) and a line the app does
+    not trust (the lap fake, made unverified here). A trusted line the trace never crosses has
+    nothing to drag (`test_a_trusted_line_drops_the_drag_from_both_placeholders`)."""
     corners = _keep(LT.CornerTable(_FakeCornerSession(valid=())))
     corners.refresh()
-    laps = _keep(LT.LapTable(_FakeLapSession(valid=0)))
+    unverified = _FakeLapSession(valid=0)
+    unverified.timing_verified = False
+    laps = _keep(LT.LapTable(unverified))
+    laps.refresh()
+    assert LT.NO_LAPS_TEXT in corners.empty.text(), corners.empty.text()
+    assert data_quality.no_laps_body() in corners.empty.text(), corners.empty.text()
     for text in (corners.empty.text(), laps._empty.text()):
-        assert LT.NO_LAPS_TEXT in text, text
-        assert data_quality.no_laps_body() in text, text
+        assert data_quality.NO_LAPS_HEADLINE in text, text
+        assert data_quality.NO_LAPS_NEXT_ACTION in text, text
         assert text.endswith(data_quality.NO_LAPS_ALT_ACTION), text
         assert "⌘O" in text, text
     print("test_both_zero_lap_placeholders_state_both_next_actions OK")
+
+
+def test_a_trusted_line_drops_the_drag_from_both_placeholders():
+    """Discovery (synthetic, a verified built-in line): a trace that never comes round again had
+    both pages advise dragging a line that was right. On a trusted line the placeholders state
+    the measured cause and keep only ⌘O."""
+    never = _FakeLapSession(valid=0)                       # verified, no crossing
+    once = _FakeLapSession(valid=0, detected=1)            # verified, one crossing
+    corner_once = _FakeCornerSession(valid=())
+    corner_once.lap_count = lambda: 1
+    corner_once.timing_verified = True
+    corner_once.timing_quality = data_quality.TimingQuality()
+    corners = _keep(LT.CornerTable(corner_once))
+    corners.refresh()
+    for session, reason in ((never, data_quality.NO_LAPS_NEVER_CROSSES_CLAUSE),
+                            (once, data_quality.NO_LAPS_ENDS_EARLY_CLAUSE)):
+        laps = _keep(LT.LapTable(session))
+        laps.refresh()
+        text = laps._empty.text()
+        assert text.startswith(data_quality.NO_LAPS_HEADLINE), text
+        assert reason[1:] in text and data_quality.NO_LAPS_NEXT_ACTION not in text, text
+        assert text.endswith(data_quality.NO_LAPS_ALT_ACTION), text
+    assert corners.empty.text() == (f"{data_quality.NO_LAPS_HEADLINE}\n\n"
+                                    f"{data_quality.no_laps_body_for(corner_once)}")
+    assert data_quality.NO_LAPS_NEXT_ACTION not in corners.empty.text(), corners.empty.text()
+    print("test_a_trusted_line_drops_the_drag_from_both_placeholders OK")
 
 
 def test_one_crossing_zero_lap_placeholders_name_the_crossing():
     """Discovery, a synthetic session with a clean GPS lock whose kart crossed the start/finish
     line once: both placeholders guessed "The GPS may not have locked, or the recording is too
     short…". `lap_count()` counts the crossings (each opens a lap), so one is a KNOWN cause — and
-    the body says it, keeping both ways out."""
+    the body says it, keeping both ways out — on a line the app does not trust (an auto-fitted
+    one may sit in the wrong place); a trusted one is the test above."""
     one = _FakeLapSession(valid=0, detected=1)
+    one.timing_verified = False
     corner_one = _FakeCornerSession(valid=())
     corner_one.lap_count = lambda: 1
+    corner_one.timing_verified = False
     corner_one.timing_quality = data_quality.TimingQuality()   # the GPS held: the count is trusted
     corners = _keep(LT.CornerTable(corner_one))
     corners.refresh()

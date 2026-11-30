@@ -2844,6 +2844,10 @@ class MapView(QWidget):
             return None
         host, m, room = self.widget, _CHROME_INSET, FIT_LABEL_ROOM_PX
         W, H = host.width(), host.height()
+        if W <= 2 * m:
+            # No canvas yet (a layout pass that has not handed it a width): no strip fits, and
+            # the top band below would size the card to W - 2m, a negative width Qt warns about.
+            return None
         dx = max(box[1] - box[0], 1.0) * 1.04
         dy = max(box[3] - box[2], 1.0) * 1.04
         key = getattr(self, "_map_key", None)

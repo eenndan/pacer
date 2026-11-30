@@ -236,6 +236,32 @@ def test_a_zero_lap_recording_disables_every_data_export_with_a_reason():
     print("test_a_zero_lap_recording_disables_every_data_export_with_a_reason OK")
 
 
+def test_the_zero_lap_reason_follows_the_recordings_cause():
+    """Discovery (synthetic): a trace that ends before its second pass of a VERIFIED line greyed
+    every export, the lap card and the lap strip with "…drag the start/finish line on the map to
+    set where a lap begins, then export." — the panels in the same window now say the line is
+    right and the trace ends. The gates state the same cause (data_quality.no_laps_export_reason);
+    an unverified line crossed once keeps the drag reason."""
+
+    class _OneCrossing(FakeSession):
+        laps = object()
+
+        def lap_count(self):
+            return 1
+
+    want = ("No complete laps in this recording — the GPS trace ends before a second pass of the "
+            "start/finish line.")
+    for verified, reason in ((True, want), (False, ExportController._NO_LAPS_REASON)):
+        win = _window(_OneCrossing(laps=(), verified=verified))
+        win.exports.sync_menu()
+        for name in DATA_EXPORTS + CARD_EXPORTS:
+            action = getattr(win, name)
+            assert not action.isEnabled(), name
+            assert action.toolTip() == reason, f"verified={verified} {name}: {action.toolTip()!r}"
+        win.close()
+    print("test_the_zero_lap_reason_follows_the_recordings_cause OK")
+
+
 def test_a_zero_lap_export_writes_nothing_and_says_why():
     """The click-time backstop: triggering the action anyway must not produce a header-only file
     with a success message. On main this wrote 76 bytes and reported 'exported save.out'."""
@@ -3011,6 +3037,7 @@ def test_the_finished_box_says_what_an_overlay_only_file_is():
 
 def _run_all():
     test_a_zero_lap_recording_disables_every_data_export_with_a_reason()
+    test_the_zero_lap_reason_follows_the_recordings_cause()
     test_a_zero_lap_export_writes_nothing_and_says_why()
     test_the_mp4_export_obeys_the_same_trust_verdict_as_the_lap_card()
     test_a_finished_video_export_takes_the_modal_down_and_says_so()
