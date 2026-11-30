@@ -52495,7 +52495,7 @@
      "direction": -1,
      "entry_dist": 18.008808433739624,
      "evidence": {
-      "abstain": "spread",
+      "abstain": "level",
       "iqr": 0.020235355351554407,
       "n_laps": 14,
       "one_off_s": 0.0,
@@ -52524,7 +52524,7 @@
      "direction": 1,
      "entry_dist": 608.5476516567846,
      "evidence": {
-      "abstain": "spread",
+      "abstain": "level",
       "iqr": 0.03243943971666852,
       "n_laps": 14,
       "one_off_s": 0.0,
@@ -52553,7 +52553,7 @@
      "direction": -1,
      "entry_dist": 504.2466361447094,
      "evidence": {
-      "abstain": "spread",
+      "abstain": "level",
       "iqr": 0.07902855727006042,
       "n_laps": 14,
       "one_off_s": 0.0,
@@ -87189,7 +87189,7 @@
      "direction": -1,
      "entry_dist": 18.008808433755785,
      "evidence": {
-      "abstain": "spread",
+      "abstain": "level",
       "iqr": 0.020235355604047545,
       "n_laps": 14,
       "one_off_s": 0.0,
@@ -87218,7 +87218,7 @@
      "direction": 1,
      "entry_dist": 608.5476516573309,
      "evidence": {
-      "abstain": "spread",
+      "abstain": "level",
       "iqr": 0.032439440041450496,
       "n_laps": 14,
       "one_off_s": 0.0,
@@ -87247,7 +87247,7 @@
      "direction": -1,
      "entry_dist": 504.246636145162,
      "evidence": {
-      "abstain": "spread",
+      "abstain": "level",
       "iqr": 0.0790285561373052,
       "n_laps": 14,
       "one_off_s": 0.0,

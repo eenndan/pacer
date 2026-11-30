@@ -1805,6 +1805,9 @@ def no_focus_sentence(opps: Opportunities) -> str:
 
 # The headline's words for the same state (`headline`): the share card prints the headline itself.
 NOTHING_STANDS_OUT = f"no corner stands out {LOSS_BASELINE}"
+# ...and for a page whose every shown row is held back by ABSTAIN_FEW_LAPS (its row sentence says
+# how many laps could be matched there). Narrower than `widest_headline`, so no page moves.
+FEW_LAPS_HEADLINE = "too few laps matched on track to call a corner"
 
 
 def held_back_one_off(opps: Opportunities) -> Opportunity | None:
@@ -2432,6 +2435,10 @@ def headline(opps: Opportunities) -> str:
         gains = held_back_headline(held)
     elif not rows and _nothing_stands_out(opps):
         gains = NOTHING_STANDS_OUT
+    elif not rows and not any(r.evidence.abstain == ABSTAIN_SPREAD for r in shown_rows(opps)):
+        # Every shown row held back for too few matched laps (cool/level-is-level): the spread
+        # sentence was false of it — no row was held back by its spread.
+        gains = FEW_LAPS_HEADLINE
     elif not rows:
         gains = "no corner clears its own lap-to-lap spread"
     else:

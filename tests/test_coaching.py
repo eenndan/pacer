@@ -3959,6 +3959,45 @@ def test_the_headline_follows_the_rows_when_every_loss_is_under_the_step():
     print(f"ok headline: {K.headline(opps)!r}")
 
 
+def test_a_page_held_back_only_for_too_few_laps_does_not_blame_the_spread():
+    """Every shown row held back for too few matched laps (ABSTAIN_FEW_LAPS): no row was held back
+    by its spread, so "no corner clears its own lap-to-lap spread" was false; the headline names
+    the real reason, fits the strip's reserve and prints whole on the share card. One at/past-step
+    spread row beside them keeps the spread words."""
+    from PySide6.QtGui import QFontMetricsF, QImage, QPainter
+
+    from studio import share_card
+    _qapp()
+    thin = [_row([5.0, 5.3], 5.0, 3), _row([5.0, 5.2], 5.0, 5)]
+    assert [r.evidence.abstain for r in thin] == [K.ABSTAIN_FEW_LAPS] * 2, thin
+    opps = K.Opportunities(enough=True, n_laps=3, median_lap_id=1, rows=thin)
+    want = ("Whole session · too few laps matched on track to call a corner (median of 3 clean "
+            "laps)")
+    assert K.headline(opps) == want, K.headline(opps)
+    spread_row = dataclasses.replace(thin[0], cid=6, time_lost=0.09, evidence=K.corner_evidence(
+        [5.0, 5.0, 5.03, 5.2, 5.2, 5.2], 5.0, 0.09))
+    assert spread_row.evidence.abstain == K.ABSTAIN_SPREAD
+    mixed = dataclasses.replace(opps, rows=[spread_row, *thin])
+    assert "no corner clears its own lap-to-lap spread" in K.headline(mixed), K.headline(mixed)
+    # Within the strip's reserve and whole on the card at its smallest size, at a three-digit count.
+    page = _full_window_page(dataclasses.replace(opps, n_laps=148))
+    fm = QFontMetricsF(page.summary_label.font())
+    text = page.summary_label.text()
+    assert text == K.headline(dataclasses.replace(opps, n_laps=148)), text
+    digit = max("0123456789", key=fm.horizontalAdvance)
+    assert fm.horizontalAdvance(text) <= fm.horizontalAdvance(K.widest_headline().replace("0", digit))
+    probe = QImage(10, 10, QImage.Format_ARGB32)
+    p = QPainter(probe)
+    try:
+        line, _font = share_card._fit_line(p, text, share_card.CARD_W - 144,
+                                           share_card._NO_OPP_PX_STEPS[-1:])
+        assert line == text, line
+    finally:
+        p.end()
+    _close_pages()
+    print(f"ok too-few-laps headline: {want!r}")
+
+
 def _old_order(real):
     """`corner_evidence` with the step checked LAST, as before cool/level-is-level (main's order:
     few laps, one-off, spread, level) — to prove the reorder moves no rank or size."""
