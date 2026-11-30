@@ -541,32 +541,27 @@ def track_px_in_rect(runs, rect, pad: float = 0.0) -> float:
 
 
 def boxes_in_rect(boxes, rect) -> int:
-    """How many of `boxes` ((left, top, right, bottom) rows: corner labels, the start/finish mark,
-    the playhead) overlap `rect` by any area."""
+    """How many of `boxes` ((left, top, right, bottom) rows: the start/finish mark) overlap `rect`."""
     return sum(1 for b in boxes
                if b[0] < rect[2] and b[2] > rect[0] and b[1] < rect[3] and b[3] > rect[1])
 
 
-def choose_key_corner(runs, boxes, view_w: float, view_h: float, sizes, inset: float,
-                      corners=KEY_CORNERS, pad: float = KEY_TRACK_CLEAR_PX):
-    """Where the map key goes: (corner, size index, track px covered, boxes covered).
+def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, key_h: float,
+                      inset: float, current: str = KEY_CORNERS[0], corners=KEY_CORNERS,
+                      pad: float = KEY_TRACK_CLEAR_PX) -> str:
+    """The map key's corner: where a key_w x key_h plate covers no track.
 
-    `runs` is the drawn track in canvas px, `boxes` what else the key must not cover (corner labels,
-    the start/finish mark, the playhead), `sizes` the plate's (w, h) forms in the order the caller
-    will accept them — the user's own form first, then (optionally) the collapsed title chip.
+    `runs` is the lap line in canvas px (NaN = a break), `boxes` the start/finish mark's box,
+    `current` the corner the key is in now. A corner is CLEAR when its plate, grown by `pad` for
+    the line's own paint, covers no track px and no box.
 
-    The rule: the first corner, in `corners` order, whose plate (at the first size) covers no track
-    pixel and no box. Only when every corner covers something is the next, smaller size tried, the
-    same way. When no size clears anywhere, the LAST size goes in the corner covering the least
-    track (then the fewest boxes; then the earlier corner) — the plate covers as little as it can."""
-    best = None
-    for si, (kw, kh) in enumerate(sizes):
-        for corner in corners:
-            rect = key_rect(corner, view_w, view_h, kw, kh, inset)
-            px = track_px_in_rect(runs, rect, pad)
-            nb = boxes_in_rect(boxes, rect)
-            if px == 0.0 and nb == 0:
-                return corner, si, 0.0, 0
-            if si == len(sizes) - 1 and (best is None or (px, nb) < (best[2], best[3])):
-                best = (corner, si, px, nb)
-    return best if best is not None else (corners[0], 0, 0.0, 0)
+      * The current corner is kept while it is clear — a resize never hops the key between two
+        clear corners, and it does not return home while where it is still works.
+      * Otherwise the first clear corner in `corners` order (bottom-left, the key's home, first).
+      * No clear corner: bottom-left, exactly where the key always was."""
+    def clear(corner):
+        rect = key_rect(corner, view_w, view_h, key_w, key_h, inset)
+        return track_px_in_rect(runs, rect, pad) == 0.0 and boxes_in_rect(boxes, rect) == 0
+    if current in corners and clear(current):
+        return current
+    return next((c for c in corners if c != current and clear(c)), corners[0])

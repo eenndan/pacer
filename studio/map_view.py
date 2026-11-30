@@ -668,8 +668,6 @@ class _MapLegend(QWidget):
                     "splitter under the map down (or maximize the panel) to open it.")
     _TIP_FOLDED = ("Map key — folded while a pass is zoomed, so it covers none of the corners "
                    "around it. Click it to open.")
-    _TIP_CROWDED = ("Map key — folded because at this size it would cover the track in every "
-                    "corner of the map. Click it to open.")
 
     def __init__(self, on_resize=None, on_toggle=None, collapsed: bool = False):
         super().__init__()
@@ -679,15 +677,13 @@ class _MapLegend(QWidget):
         # is zoomed, so the plate covers none of its neighbours' labels. Like `_fits` it is a
         # display state: the user's own choice is never touched, and comes back with the zoom's end.
         self._folded = False
-        # A FOURTH, the canvas's (MapView._place_key): folded to the title because no corner of
-        # this canvas has room for the full plate off the track. Display state again, never saved;
-        # and once the user has clicked the plate on this map, theirs is the last word — a fold
-        # that undid an expand he just made would be the map arguing with him (`_crowd_waived`).
-        self._crowded = False
-        self._crowd_waived = False
         # A still picture of the plate (the report's map, app._grab_report_map_png): no caret, as a
         # disclosure control in an image is one a click can never open. The title keeps its column.
         self._document = False
+        # Whether the plate has been painted yet, i.e. could have been seen where it is: until
+        # then MapView._place_key measures from home, not from a corner an intermediate layout
+        # size picked (a fresh map is laid out through several sizes before its first paint).
+        self.painted_once = False
         self._on_resize = on_resize  # MapView re-pins the key when collapse changes its height
         self._on_toggle = on_toggle  # MapView persists the user's choice
         # The brake glyphs CURRENTLY on the plot, as [(pyqtgraph symbol, fill hex, edge hex)] —
@@ -719,32 +715,7 @@ class _MapLegend(QWidget):
 
     def painted_collapsed(self) -> bool:
         """What is actually on screen right now — the user's choice OR a canvas with no room."""
-        return self.base_collapsed() or self.crowd_folded()
-
-    def base_collapsed(self) -> bool:
-        """Painted collapsed for a reason other than a crowded canvas: the user's choice, a canvas
-        too short for the plate, or a pass zoom's fold."""
         return self._collapsed or not self._fits or self._folded
-
-    def crowd_folded(self) -> bool:
-        """Folded because the full plate would cover the track in every corner (and the user has
-        not overruled that on this map). A still picture's key is never folded this way: the
-        report forces its key open, and says what each mark is."""
-        return self._crowded and not self._crowd_waived and not self._document
-
-    def may_crowd_fold(self) -> bool:
-        """Whether a crowded canvas may fold the plate: only while it would otherwise be painted
-        open, and only until the user's own click on this map."""
-        return not self.base_collapsed() and not self._crowd_waived and not self._document
-
-    def set_crowded(self, on: bool) -> bool:
-        """Fold the plate to its title because no corner has room for it off the track (True), or
-        give back its own state (False). Returns True when that changed the plate's height."""
-        was = self.painted_collapsed()
-        self._crowded = bool(on)
-        self._relayout()
-        self.update()
-        return was != self.painted_collapsed()
 
     def set_folded(self, on: bool) -> bool:
         """Fold the plate to its title for a pass zoom (True) or give back the user's own state
@@ -790,8 +761,7 @@ class _MapLegend(QWidget):
         self.setCursor(Qt.PointingHandCursor if self._fits else Qt.ArrowCursor)
         self.setToolTip(self._TIP_NO_ROOM if not self._fits
                         else self._TIP_COLLAPSED if self._collapsed
-                        else self._TIP_FOLDED if self._folded
-                        else self._TIP_CROWDED if self.crowd_folded() else self._TIP_EXPANDED)
+                        else self._TIP_FOLDED if self._folded else self._TIP_EXPANDED)
 
     def set_brake_glyphs(self, glyphs):
         """Tell the key which brake glyphs the map is drawing right now, [(symbol, colour)].
@@ -816,12 +786,7 @@ class _MapLegend(QWidget):
         event.accept()
         if not self._fits:
             return
-        # Any click is the user's own word on this plate: the crowded-canvas fold never comes back
-        # over it on this map. A click on a plate only the crowding folded opens it, and like the
-        # zoom's fold below it changes nothing he chose (nothing is written).
-        crowd = self.crowd_folded()
-        self._crowd_waived = True
-        if self._folded or crowd:
+        if self._folded:
             self._folded = False            # the click opens what the zoom folded, for this zoom
             if not self._collapsed:         # ...and changes nothing he chose
                 self._relayout()
@@ -838,6 +803,7 @@ class _MapLegend(QWidget):
         self.update()
 
     def paintEvent(self, _event):
+        self.painted_once = True
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         # The plate: dim translucent surface + a hairline border (theme tokens), rounded.
@@ -1981,8 +1947,10 @@ class MapView(QWidget):
         # whether the view still IS that fit: True until the user pans/zooms, so nothing we redraw
         # later ever yanks a view they moved deliberately.
         self._view_fitted = True
-        # The map key's corner (map_render.KEY_CORNERS), chosen by _place_key off the FITTED view.
+        # The map key's corner (map_render.KEY_CORNERS) and whether the next fit re-measures it:
+        # only a fresh map, a resize and the Fit button do (see _place_key).
         self._key_corner = map_render.KEY_CORNERS[0]
+        self._key_measure_pending = True
         self._fit_view()
         # pyqtgraph emits this from wheelEvent/mouseDragEvent only — i.e. exactly when the USER
         # moved the view, never from our own setRange. It is what raises the Fit affordance.
@@ -2221,6 +2189,7 @@ class MapView(QWidget):
     def _refit_on_resize(self):
         """Re-frame after a resize: under Follow the same ground width round the same point, else
         our fit while it still stands."""
+        self._key_measure_pending = True    # a new canvas shape: the next fit re-measures the key
         if getattr(self, "_follow", None) is not None:
             self._follow_apply()
         elif getattr(self, "_pass_box", None) is not None:
@@ -2339,14 +2308,11 @@ class MapView(QWidget):
         vb.setRange(xRange=xr, yRange=yr, padding=0)
         vb.disableAutoRange()
         self._view_fitted = True
-        # The frame this fit settled on, so _place_key can tell OUR frame from the first tick of a
-        # wheel zoom — pyqtgraph emits the range change before the manual-range signal that
-        # clears _view_fitted, and a key measured off that tick would chase the zoom once.
-        self._fitted_range = vb.viewRange()
         self._sync_fit_btn()
         if slot is not None:
             self._reposition_empty_state()   # measuring the slot resized the card: put it back
-        self._place_key()                    # a new frame: re-measure where the key covers nothing
+        if getattr(self, "_key_measure_pending", False):
+            self._place_key()
 
     def _on_manual_range(self, *_):
         """The user panned or zoomed: stop re-fitting behind their back, and surface the way back.
@@ -2359,6 +2325,7 @@ class MapView(QWidget):
     def _fit_by_user(self):
         """Fit / a double-click: the whole track, ending a pass's zoom if one is on."""
         taken = self._drop_pass_zoom()
+        self._key_measure_pending = True
         self._fit_view()
         if taken:
             self.passZoomTaken.emit()
@@ -2538,8 +2505,8 @@ class MapView(QWidget):
         notice.move(_CHROME_INSET, _CHROME_INSET)
 
     def _reposition_key(self):
-        """Keep the floating map key pinned to its corner (bottom-left unless _place_key measured
-        the track there), just inside the edge — and never let a short canvas push it off the TOP.
+        """Keep the floating map key pinned to its corner (bottom-left unless _place_key found the
+        track there), just inside the edge — and never let a short canvas push it off the TOP.
 
         The plate is a fixed height (106 px expanded) over a canvas whose height is whatever the
         splitter leaves. Pinning it by `host.height() - key.height() - m` alone put y at −42 px on
@@ -2561,60 +2528,56 @@ class MapView(QWidget):
             return
         host = self.widget
         key.set_available_height(host.height() - 2 * _CHROME_INSET)
-        # The corner is _place_key's (bottom-left unless the track is there); the clamp is the one
-        # above, in map_render.key_rect so the placement measures the rect it will get.
+        # The clamp above lives in map_render.key_rect, so _place_key measures the rect it gets.
         left, top, _r, _b = map_render.key_rect(getattr(self, "_key_corner", "bottom-left"),
                                                 host.width(), host.height(), key.width(),
                                                 key.height(), _CHROME_INSET)
         key.move(int(left), int(top))
 
     def _place_key(self) -> None:
-        """Put the map key where it covers none of the track — measured, not assumed.
+        """Move the map key off the track when its home corner would cover it — move, never fold.
 
-        The key used to be pinned bottom-left, where the WIDE canvases leave empty space (the
-        track spans 37-42 % of the map's width at the landscape window sizes). A tall, narrow
-        window fits the track by its WIDTH instead, and the plate sat on it: at 1100x1300 on the
-        demo it covered ~100 px of the lap and the C5 label. So the corner is chosen off the
-        drawn picture (map_render.choose_key_corner): bottom-left first (nothing moves where it
-        was already clear), then bottom-right, then top-left, the first whose plate covers no
-        track pixel, corner label, start/finish mark or playhead. When every corner would, the
-        plate folds to its title chip (the state a click already gives) in the corner where that
-        covers least — unless the user has clicked the plate on this map (see _MapLegend).
+        The key is pinned bottom-left, which the landscape canvases leave empty (the track spans
+        37-42 % of the map's width there). A tall, narrow window fits the track by its WIDTH, and
+        at 1100x1300 on the demo the plate covered 180 px of the lap and the C5 label. So the
+        corner is measured (map_render.choose_key_corner) against the LAP LINE (with its width)
+        and the start/finish mark: bottom-left unless it covers them and bottom-right or top-left
+        covers none. No clear corner: bottom-left, as always. The plate's open/collapsed form and
+        its saved preference are untouched; it is measured at its OPEN size (the title-only size
+        when the canvas is too short for it), so a click that opens it never puts it on the line,
+        and a report that forces it open gets a corner chosen for the open plate.
 
-        Placement follows the FITTED view only: a pan or a zoom is the user moving the track on
-        purpose, and a key that ran from corner to corner after it would be chasing his gesture.
-        So off the fit (and under Follow, a pass zoom or a Lap race, which own the view) the key
-        keeps the corner the fit gave it, and the next fit re-measures."""
+        Sticky: the key keeps its corner while that corner stays clear, moves only when it now
+        covers the line and a clear corner exists, and goes home only when home is clear and
+        where it is is not. A new recording is a new MapView, and until its key is first painted
+        every measurement starts from home, so a layout size on the way up never pins a corner.
+
+        Measured only on a fit of our own frame that a fresh map, a resize or the Fit button
+        asked for (`_key_measure_pending`). Never on a lap change, a glyph or label redraw, compare,
+        Follow, a pass zoom, a Lap race or the user's pan/zoom: corner labels and brake glyphs move
+        on every lap, and a key re-measured then hopped between corners during playback."""
         key = getattr(self, "_map_key", None)
         if key is None or key.isHidden():
             return
-        if (not self._view_fitted or getattr(self, "_follow", None) is not None
-                or getattr(self, "_pass_box", None) is not None
-                or getattr(self, "_race", None) is not None):
-            return
-        fitted = getattr(self, "_fitted_range", None)
-        now = self.plot.getViewBox().viewRange()
-        if fitted is None or not np.allclose(np.asarray(now, float), np.asarray(fitted, float),
-                                             rtol=1e-6, atol=1e-9):
-            return
         host = self.widget
         W, H = host.width(), host.height()
+        if W < 2 * key.width() or H < 2 * _CHROME_INSET:
+            return                      # not laid out yet: keep the request for a real canvas
         es = getattr(self, "_empty_state", None)
-        if W < 2 * key.width() or H < 2 * _CHROME_INSET or (es is not None and not es.isHidden()):
-            # A canvas with no second corner to offer, or the zero-lap card's layout, which keeps
-            # its column clear of a bottom-left key (_empty_card_slot): the key stays home.
-            corner, fold = map_render.KEY_CORNERS[0], False
+        if es is not None and not es.isHidden():
+            # The zero-lap card's layout keeps its column clear of a bottom-left key
+            # (_empty_card_slot), and there is no lap line to avoid: the key stays home.
+            corner = map_render.KEY_CORNERS[0]
         else:
-            open_h = key.collapsed_height() if key.base_collapsed() else key.expanded_height()
-            sizes = [(key.width(), open_h)]
-            if open_h != key.collapsed_height() and key.may_crowd_fold():
-                sizes.append((key.width(), key.collapsed_height()))
-            corner, si, _px, _nb = map_render.choose_key_corner(
-                self._key_track_px(), self._key_obstacle_boxes(), W, H, sizes, _CHROME_INSET)
-            fold = si == 1
-        self._key_corner = corner
-        key.set_crowded(fold)
-        self._reposition_key()
+            open_h = key.expanded_height() if key._fits else key.collapsed_height()
+            corner = map_render.choose_key_corner(
+                self._key_track_px(), self._key_finish_box(), W, H, key.width(), open_h,
+                _CHROME_INSET,
+                current=self._key_corner if key.painted_once else map_render.KEY_CORNERS[0])
+        self._key_measure_pending = False
+        if corner != self._key_corner:
+            self._key_corner = corner
+            self._reposition_key()
 
     def _data_to_px(self):
         """(ox, oy, sx, sy): canvas px = (ox + sx * x, oy + sy * y) for local metres (x, y) in the
@@ -2629,32 +2592,26 @@ class MapView(QWidget):
         return (a.x() + vp.x(), a.y() + vp.y(), b.x() - a.x(), b.y() - a.y())
 
     def _key_track_px(self) -> list[tuple[np.ndarray, np.ndarray]]:
-        """Every drawn track polyline (the whole recording's faint trace, the lap, the best lap or
-        reference ring) in canvas px, for _place_key."""
+        """The lap line(s) in canvas px for _place_key: the current lap and the best lap or
+        reference ring — what the map draws as THE track, not the faint whole-recording trace."""
         ox, oy, sx, sy = self._data_to_px()
         out = []
-        for overlay in (self._trace_overlay, self._current_overlay, self._best_overlay):
+        for overlay in (self._current_overlay, self._best_overlay):
             for it in overlay._items:
                 xs, ys = it.getData()
                 if xs is not None and len(xs) >= 2:
                     out.append((ox + sx * np.asarray(xs, float), oy + sy * np.asarray(ys, float)))
         return out
 
-    def _key_obstacle_boxes(self) -> list[tuple[float, float, float, float]]:
-        """What the key must not cover besides the line, as canvas-px (left, top, right, bottom):
-        each corner label's plate, the start/finish mark, the start line's ends and the playhead
-        (the same anchors the labels themselves step clear of)."""
+    def _key_finish_box(self) -> list[tuple[float, float, float, float]]:
+        """The start/finish mark's box in canvas px ([] when there is none)."""
+        mark = getattr(self, "_finish_mark", None)
+        if mark is None or mark.at is None:
+            return []
         ox, oy, sx, sy = self._data_to_px()
-        boxes = []
-        cm = self._corner_markers
-        for text, (hw, hh) in zip(cm._texts, cm._half, strict=True):
-            p = text.pos()
-            cx, cy = ox + sx * p.x(), oy + sy * p.y()
-            boxes.append((cx - hw, cy - hh, cx + hw, cy + hh))
-        for x, y, half in self._start_clear_anchors():
-            cx, cy = ox + sx * x, oy + sy * y
-            boxes.append((cx - half, cy - half, cx + half, cy + half))
-        return boxes
+        cx, cy = ox + sx * mark.at[0], oy + sy * mark.at[1]
+        return [(cx - FINISH_CLEAR_PX, cy - FINISH_CLEAR_PX, cx + FINISH_CLEAR_PX,
+                 cy + FINISH_CLEAR_PX)]
 
     def document_caption(self, lap_text: str) -> str:
         """What this map draws, for the line under a still of it (the HTML report's map): the lap
@@ -3585,7 +3542,6 @@ class MapView(QWidget):
         if marker is not None:
             p = marker.pos()
             self._corner_markers.avoid_point(p.x(), p.y())
-        self._place_key()                 # the labels are what the key must not cover
 
     def _label_obstacles(self) -> list[tuple[float, float, float]]:
         """What a corner label must not cover besides the start/finish cluster: every brake glyph
@@ -3607,13 +3563,13 @@ class MapView(QWidget):
         """Re-place the corner labels against the current scale, start line and brake glyphs —
         then let the live marker nudge them, exactly as a fresh `set_corners` does."""
         cm = getattr(self, "_corner_markers", None)
-        if cm is not None and cm._texts:
-            cm.relayout(self._start_clear_anchors(), self._label_obstacles())
-            marker = getattr(self, "marker", None)
-            if marker is not None:
-                p = marker.pos()
-                cm.avoid_point(p.x(), p.y())
-        self._place_key()     # the labels, the brake glyphs or the start/finish moved: re-measure
+        if cm is None or not cm._texts:
+            return
+        cm.relayout(self._start_clear_anchors(), self._label_obstacles())
+        marker = getattr(self, "marker", None)
+        if marker is not None:
+            p = marker.pos()
+            cm.avoid_point(p.x(), p.y())
 
     def _on_range_changed(self, *_):
         cm = getattr(self, "_corner_markers", None)

@@ -55,14 +55,9 @@ from studio.map_view import _CHROME_INSET, MapView, _MapLegend  # noqa: E402
 
 # --------------------------------------------------------------------- fixture
 def _session(n=240):
-    """A bare Session with the read surface MapView touches (the shape test_map_chrome uses).
-
-    120 m x 80 m: at the 900x320 map below the track spans ~44 % of the canvas width, as the demo's
-    does at the landscape window sizes (37-42 %), so the key's bottom-left home is clear of it.
-    These tests are about the plate's own states; a track under every corner folds it on its own
-    (test_map_key_placement), which a 400 m-wide loop here did."""
+    """A bare Session with the read surface MapView touches (the shape test_map_chrome uses)."""
     t = np.arange(n) * 0.1
-    xs = np.cos(np.linspace(0, 2 * math.pi, n)) * 60.0
+    xs = np.cos(np.linspace(0, 2 * math.pi, n)) * 200.0
     ys = np.sin(np.linspace(0, 2 * math.pi, n)) * 40.0
     sp = np.linspace(20.0, 60.0, n)
     s = bare_session(best=0, valid=[0])

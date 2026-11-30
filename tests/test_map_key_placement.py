@@ -1,21 +1,25 @@
-"""The map key goes where the track is not (cool/map-key-off-the-track).
+"""The map key moves off the track when its home corner would cover it (cool/map-key-off-the-track).
 
-The key was pinned to the map's bottom-left. At the landscape window sizes the track spans 37-42 %
+The key is pinned to the map's bottom-left. At the landscape window sizes the track spans 37-42 %
 of the map's width, so that corner is empty; a tall, narrow window fits the track by its WIDTH
-instead, and at 1100x1300 on the demo the plate sat on the lap and on the C5 label. The ruling:
-the map shows the track first, so the key never covers track, a corner label, the start/finish
-mark or the playhead when some corner lets it cover none of them.
+instead, and at 1100x1300 on the demo the plate sat on 180 px of the lap and on the C5 label.
 
-  * the pure rule (studio/map_render.choose_key_corner): bottom-left first — so nothing moves where
-    it was already clear — then bottom-right, then top-left; the first corner that covers nothing.
-    Only when every corner would cover something does the plate fold to its title chip, in the
-    corner where that covers least;
-  * MapView on synthetic tracks of other shapes: a triangle whose bottom-left vertex is in the key's
-    home (the key goes bottom-right), and a rectangle filling the canvas (no corner is clear: the
-    key folds, the user's click opens it and nothing refolds it, nothing is written to prefs);
-  * placement follows the FITTED view: a zoom that brings the track under the key does not move it;
-  * the real window on the demo: off the track at 1100x1300 (this fails on the unfixed tree), and
-    exactly where it always was at 1280x800 and 1440x900.
+The ruling (move only, never fold): bottom-left as before, unless it covers the lap line or the
+start/finish mark and bottom-right or top-left covers neither — then the key takes that corner. No
+clear corner: bottom-left, as on main. The plate's open/collapsed form and what is saved are main's.
+It is re-measured only when a fresh map, a resize or the Fit button re-fits OUR frame, and it is
+sticky across resizes. Labels and the playhead are not part of the decision: they move on every lap.
+
+  * the pure rule (studio/map_render.choose_key_corner), stickiness included;
+  * MapView on synthetic shapes: a triangle with a vertex in the key's home (the key goes
+    bottom-right, open); a frame under every corner (it stays home, as on main);
+  * playback: twelve lap changes with jittered brake glyphs and corner labels never move it (the
+    previous version of this change re-placed it on every relayout and hopped between corners);
+  * a resize sweep: at most one move, and no hop back home while its corner stays clear;
+  * five track shapes at the 1280x800 and 1440x900 map canvases: the key is open in every one, and
+    either where main put it or in a corner clear of the line;
+  * the real window on the demo: off the lap at 1100x1300 (fails on the unfixed tree), and exactly
+    where it always was at 1280x800 and 1440x900.
 
 Run:
     QT_QPA_PLATFORM=offscreen python tests/test_map_key_placement.py
@@ -34,29 +38,44 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-# The prefs seam FIRST: MapView reads and writes the key's collapse (test_map_key's idiom).
+# The prefs seam FIRST: MapView reads the key's collapse (test_map_key's idiom).
 from studio import prefs  # noqa: E402
 
 _SEAM = tempfile.mkdtemp(prefix="pacer-test-map-key-placement-")
 prefs._app_support_dir = (lambda d=_SEAM: d)
 
 from _qtapp import themed_app  # noqa: E402
-from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QMouseEvent  # noqa: E402
+from PySide6.QtCore import QEventLoop, QPointF, QTimer  # noqa: E402
 
 _APP = themed_app()
 
 from _synthetic import bare_session  # noqa: E402
 
-from studio import map_render  # noqa: E402
-from studio.map_render import choose_key_corner, key_rect, track_px_in_rect  # noqa: E402
+from studio.map_render import (  # noqa: E402
+    KEY_TRACK_CLEAR_PX,
+    choose_key_corner,
+    key_rect,
+    track_px_in_rect,
+)
 from studio.map_view import _CHROME_INSET, MapView  # noqa: E402
 
-_KEY = (170, 106)       # the plate's expanded size, for the pure tests
-_CHIP = (170, 34)       # ...and its title chip
+_W, _H, _KW, _KH = 900, 320, 170, 106
 
 
 # ------------------------------------------------------------------- the pure rule
+def _through(rect):
+    """A horizontal line across the middle of `rect`, 5 px past each side."""
+    return (np.array([rect[0] - 5, rect[2] + 5]), np.full(2, (rect[1] + rect[3]) / 2))
+
+
+def _rect(corner):
+    return key_rect(corner, _W, _H, _KW, _KH, 8)
+
+
+def _choose(runs, boxes=(), current="bottom-left", **kw):
+    return choose_key_corner(runs, list(boxes), _W, _H, _KW, _KH, 8, current=current, **kw)
+
+
 def test_a_horizontal_line_is_measured_exactly_and_a_nan_breaks_it():
     rect = (10.0, 10.0, 60.0, 30.0)
     runs = [(np.array([0.0, 100.0]), np.array([20.0, 20.0]))]
@@ -70,59 +89,38 @@ def test_a_horizontal_line_is_measured_exactly_and_a_nan_breaks_it():
     print("test_a_horizontal_line_is_measured_exactly_and_a_nan_breaks_it OK")
 
 
-def test_the_preferred_corner_wins_whenever_it_is_clear():
-    """An empty corner is never traded for another: bottom-left stays wherever it covers nothing."""
-    runs = [(np.array([300.0, 600.0]), np.array([150.0, 150.0]))]     # through the middle only
-    assert choose_key_corner(runs, [], 900, 320, [_KEY, _CHIP], 8) == ("bottom-left", 0, 0.0, 0)
-    assert choose_key_corner([], [], 900, 320, [_KEY], 8)[:2] == ("bottom-left", 0)
-    print("test_the_preferred_corner_wins_whenever_it_is_clear OK")
-
-
-def test_the_first_clear_corner_in_order():
-    W, H = 900, 320
-    bl = key_rect("bottom-left", W, H, *_KEY, 8)
-    br = key_rect("bottom-right", W, H, *_KEY, 8)
-    through = lambda r: (np.array([r[0] - 5, r[2] + 5]), np.full(2, (r[1] + r[3]) / 2))  # noqa: E731
-    assert choose_key_corner([through(bl)], [], W, H, [_KEY, _CHIP], 8)[:2] == ("bottom-right", 0)
-    assert choose_key_corner([through(bl), through(br)], [], W, H, [_KEY, _CHIP], 8)[:2] \
-        == ("top-left", 0)
-    # a corner label alone is enough to move the plate (the C5 the tall window hid)
-    label = (bl[0] + 10, bl[1] + 10, bl[0] + 33, bl[1] + 32)
-    assert choose_key_corner([], [label], W, H, [_KEY, _CHIP], 8)[:2] == ("bottom-right", 0)
-    # the line's own paint counts: a line 3 px outside the plate is still under its edge
+def test_home_unless_home_covers_the_line_and_another_corner_does_not():
+    middle = [(np.array([300.0, 600.0]), np.array([150.0, 150.0]))]
+    assert _choose(middle) == "bottom-left"
+    assert _choose([]) == "bottom-left"
+    bl, br, tl = _rect("bottom-left"), _rect("bottom-right"), _rect("top-left")
+    assert _choose([_through(bl)]) == "bottom-right"
+    assert _choose([_through(bl), _through(br)]) == "top-left"
+    # no clear corner: home, exactly as on main
+    assert _choose([_through(bl), _through(br), _through(tl)]) == "bottom-left"
+    # the start/finish mark counts as track
+    finish = (bl[0] + 40, bl[1] + 40, bl[0] + 80, bl[1] + 80)
+    assert _choose([], [finish]) == "bottom-right"
+    # the line's own paint counts: 3 px outside the plate is still under its edge
     near = [(np.array([0.0, 900.0]), np.full(2, bl[1] - 3.0))]
-    assert choose_key_corner(near, [], W, H, [_KEY], 8, corners=("bottom-left",))[2] > 0
-    assert choose_key_corner(near, [], W, H, [_KEY], 8, corners=("bottom-left",), pad=0.0)[2] == 0
-    print("test_the_first_clear_corner_in_order OK")
+    assert _choose(near, corners=("bottom-left", "bottom-right")) == "bottom-left"   # BR covered too
+    assert track_px_in_rect(near, bl, pad=6.0) > 0 and track_px_in_rect(near, bl) == 0
+    print("test_home_unless_home_covers_the_line_and_another_corner_does_not OK")
 
 
-def test_the_chip_only_when_every_corner_covers_something():
-    W, H = 900, 320
-    # A frame round the whole canvas, 20 px in: every corner's full plate sits on it.
-    fx = np.array([20.0, 880.0, 880.0, 20.0, 20.0])
-    fy = np.array([20.0, 20.0, 300.0, 300.0, 20.0])
-    corner, si, px, _nb = choose_key_corner([(fx, fy)], [], W, H, [_KEY, _CHIP], 8)
-    assert si == 1 and px > 0, (corner, si, px)
-    # ...and the chip goes where it covers least: on the frame the chip covers the same in each
-    # corner, so the earlier corner keeps it
-    assert corner == "bottom-left", corner
-    # with the chip not allowed (the user's own choice), the full plate takes the least corner
-    corner, si, px, _nb = choose_key_corner([(fx, fy)], [], W, H, [_KEY], 8)
-    assert si == 0 and px > 0
-    # a frame only round the TOP-left: the chip clears the bottom corners, so it takes the first
-    tl = (np.array([20.0, 200.0, 200.0, 20.0, 20.0]), np.array([20.0, 20.0, 130.0, 130.0, 20.0]))
-    bl_hit = (np.array([0.0, 200.0]), np.full(2, 240.0))   # under the plate, above the chip
-    br_hit = (np.array([700.0, 900.0]), np.full(2, 240.0))
-    assert choose_key_corner([tl, bl_hit, br_hit], [], W, H, [_KEY, _CHIP], 8)[:2] \
-        == ("bottom-left", 1)
-    print("test_the_chip_only_when_every_corner_covers_something OK")
-
-
-def test_the_bottom_row_never_leaves_the_top_of_a_short_canvas():
-    assert key_rect("bottom-left", 900, 60, *_KEY, 8) == (8.0, 8.0, 178.0, 114.0)
-    assert key_rect("bottom-right", 900, 320, *_KEY, 8) == (722.0, 206.0, 892.0, 312.0)
-    assert key_rect("top-left", 900, 320, *_KEY, 8) == (8.0, 8.0, 178.0, 114.0)
-    print("test_the_bottom_row_never_leaves_the_top_of_a_short_canvas OK")
+def test_the_corner_is_sticky():
+    """Kept while clear; moved only when covered and a clear corner exists; home only when home is
+    clear AND where it is now is not."""
+    bl, br = _rect("bottom-left"), _rect("bottom-right")
+    assert _choose([], current="bottom-right") == "bottom-right"            # both clear: stays
+    assert _choose([_through(br)], current="bottom-right") == "bottom-left"  # covered, home clear
+    assert _choose([_through(br), _through(bl)], current="bottom-right") == "top-left"
+    # covered everywhere: home, as on main
+    tl = _rect("top-left")
+    assert _choose([_through(br), _through(bl), _through(tl)], current="bottom-right") \
+        == "bottom-left"
+    assert _choose([_through(bl)], current="top-left") == "top-left"         # still clear: stays
+    print("test_the_corner_is_sticky OK")
 
 
 # ---------------------------------------------------------- MapView on synthetic shapes
@@ -156,6 +154,36 @@ def _loop(corners, per_side=60):
     return np.concatenate(xs), np.concatenate(ys)
 
 
+def _ellipse(a, b, n=360):
+    u = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+    return a * np.cos(u), b * np.sin(u)
+
+
+def _stadium(length, radius, n=400):
+    """Two straights of `length` joined by half circles of `radius`."""
+    u = np.linspace(0.0, 1.0, n, endpoint=False)
+    per = 2 * length + 2 * math.pi * radius
+    d = u * per
+    xs, ys = np.empty(n), np.empty(n)
+    for i, s in enumerate(d):
+        if s < length:
+            xs[i], ys[i] = -length / 2 + s, -radius
+        elif s < length + math.pi * radius:
+            a = (s - length) / radius - math.pi / 2
+            xs[i], ys[i] = length / 2 + radius * math.cos(a), radius * math.sin(a)
+        elif s < 2 * length + math.pi * radius:
+            xs[i], ys[i] = length / 2 - (s - length - math.pi * radius), radius
+        else:
+            a = (s - 2 * length - math.pi * radius) / radius + math.pi / 2
+            xs[i], ys[i] = -length / 2 + radius * math.cos(a), radius * math.sin(a)
+    return xs, ys
+
+
+def _figure8(a=150.0, b=225.0, n=400):
+    u = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+    return a * np.cos(u), b * np.sin(u) * np.cos(u)
+
+
 # A right triangle with a vertex in each LEFT corner and the top-right: its hypotenuse runs from
 # the top-right to the bottom-left, so the bottom-right corner is the one empty one.
 _TRIANGLE = ((0.0, 0.0), (0.0, 320.0), (900.0, 320.0))
@@ -163,14 +191,12 @@ _TRIANGLE = ((0.0, 0.0), (0.0, 320.0), (900.0, 320.0))
 _FRAME = ((0.0, 0.0), (900.0, 0.0), (900.0, 320.0), (0.0, 320.0))
 
 
-def _map(shape, w=900, h=320):
-    mv = MapView(_session(*_loop(shape)))
-    mv.set_current_lap(0)       # the lap line _drawn_px measures (the trace alone is under it)
-    # One corner label, mid-canvas, clear of every corner: with labels on the map a zoom's range
-    # change re-lays them out, which is the path that could re-place the key mid-gesture.
-    cx = sum(p[0] for p in shape) / len(shape)
-    cy = sum(p[1] for p in shape) / len(shape)
-    mv.set_corners([("C1", cx, cy, 1)])
+def _map(xy, w=900, h=320, corners=None):
+    xs, ys = xy
+    mv = MapView(_session(xs, ys))
+    mv.set_current_lap(0)       # the lap line the key avoids (the faint trace alone is not it)
+    if corners is not None:
+        mv.set_corners(corners)
     mv.resize(w, h)
     mv.show()
     for _ in range(4):
@@ -178,19 +204,18 @@ def _map(shape, w=900, h=320):
     return mv
 
 
+def _size_canvas(mv, w, h):
+    """Resize the view so its PLOT canvas is w x h (the map canvas of a real window size)."""
+    for _ in range(3):
+        mv.resize(mv.width() + w - mv.widget.width(), mv.height() + h - mv.widget.height())
+        for _ in range(3):
+            _APP.processEvents()
+
+
 def _drop(mv):
     mv.hide()
     mv.deleteLater()
     _APP.processEvents()
-
-
-def _press(widget, y=8):
-    pos = QPoint(widget.width() // 2, y)
-    widget.mousePressEvent(QMouseEvent(
-        QMouseEvent.Type.MouseButtonPress, pos, widget.mapToGlobal(pos),
-        Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
-    for _ in range(3):
-        _APP.processEvents()
 
 
 def _drawn_px(mv, rect):
@@ -220,28 +245,37 @@ def _key_rect(mv):
     return (k.x(), k.y(), k.x() + k.width(), k.y() + k.height())
 
 
+def _home_rect(mv):
+    """Where main pins the key: bottom-left, at its current height."""
+    k = mv._map_key
+    return key_rect("bottom-left", mv.widget.width(), mv.widget.height(), k.width(), k.height(),
+                    _CHROME_INSET)
+
+
 def test_a_track_in_the_keys_corner_sends_the_key_to_the_empty_one():
     prefs.set_map_key_collapsed(False)
-    mv = _map(_TRIANGLE)
+    mv = _map(_loop(_TRIANGLE))
     key = mv._map_key
-    home = key_rect("bottom-left", mv.widget.width(), mv.widget.height(), key.width(),
-                    key.expanded_height(), _CHROME_INSET)
-    assert _drawn_px(mv, home) > 50, "the fixture's vertex is not under the key's home"
+    assert _drawn_px(mv, _home_rect(mv)) > 50, "the fixture's vertex is not under the key's home"
     assert mv._key_corner == "bottom-right", mv._key_corner
-    assert not key.painted_collapsed()
+    assert not key.painted_collapsed(), "the key folded: this change only moves it"
     assert key.x() == mv.widget.width() - key.width() - _CHROME_INSET
     assert key.y() == mv.widget.height() - key.height() - _CHROME_INSET
     assert _drawn_px(mv, _key_rect(mv)) == 0.0
+    _drop(mv)
+    # under every corner: home, open, exactly as main
+    mv = _map(_loop(_FRAME))
+    assert mv._key_corner == "bottom-left" and not mv._map_key.painted_collapsed()
+    assert _key_rect(mv) == tuple(int(v) for v in _home_rect(mv))
     _drop(mv)
     print("test_a_track_in_the_keys_corner_sends_the_key_to_the_empty_one OK")
 
 
 def test_placement_follows_the_fit_not_a_zoom():
-    """A wheel zoom that brings the line under the key leaves the key where it is (it would chase
-    the user's gesture otherwise); Fit re-measures. The zoom is driven the way pyqtgraph's own wheel
-    handler does it: the range changes FIRST, the manual-range signal follows."""
+    """A wheel zoom that brings the line under the key leaves the key where it is; Fit re-measures.
+    Driven as pyqtgraph's wheel handler does: the range changes first, the manual signal follows."""
     prefs.set_map_key_collapsed(False)
-    mv = _map(_TRIANGLE)
+    mv = _map(_loop(_TRIANGLE), corners=[("C1", 300.0, 213.0, 1)])
     vb = mv.plot.getViewBox()
     assert mv._key_corner == "bottom-right"
     before = _key_rect(mv)
@@ -251,9 +285,7 @@ def test_placement_follows_the_fit_not_a_zoom():
     vb.sigRangeChangedManually.emit(vb.state["mouseEnabled"])
     for _ in range(3):
         _APP.processEvents()
-    assert _key_rect(mv) == before and not mv._map_key.painted_collapsed(), (
-        f"the key chased the zoom: {before} -> {_key_rect(mv)} ({mv._key_corner}, folded "
-        f"{mv._map_key.painted_collapsed()})")
+    assert _key_rect(mv) == before, f"the key chased the zoom: {before} -> {_key_rect(mv)}"
     assert _drawn_px(mv, _key_rect(mv)) > 0, "the zoom did not bring the line under the key"
     mv._fit_by_user()
     _APP.processEvents()
@@ -262,49 +294,91 @@ def test_placement_follows_the_fit_not_a_zoom():
     print("test_placement_follows_the_fit_not_a_zoom OK")
 
 
-def test_no_clear_corner_folds_the_key_and_the_users_click_wins():
+def test_playback_lap_changes_never_move_the_key():
+    """The review's probe: every lap change redraws the brake glyphs, which re-lays the corner
+    labels out. Twelve laps, each with its own jittered brake points and labels — some of them
+    grazing the key's plate — and the key does not move or change form once."""
     prefs.set_map_key_collapsed(False)
-    stored = os.path.join(_SEAM, "prefs.json")
-    mv = _map(_FRAME)
+    rng = np.random.default_rng(7)
+    mv = _map(_loop(_TRIANGLE), corners=[("C1", 300.0, 213.0, 1)])
     key = mv._map_key
-    writes = []
-    key._on_toggle = writes.append
-    assert key.painted_collapsed() and key.crowd_folded() and not key.collapsed()
-    assert key.height() == key.collapsed_height()
-    assert "every corner" in key.toolTip()
-    before = open(stored).read() if os.path.exists(stored) else None
-    _press(key)
-    assert not key.painted_collapsed() and key.height() == key.expanded_height()
-    assert not writes and prefs.map_key_collapsed() is False
-    assert (open(stored).read() if os.path.exists(stored) else None) == before
-    # a re-fit (a resize) measures again — and leaves his open plate open
-    mv.resize(880, 320)
-    for _ in range(4):
+    seen = {(_key_rect(mv), key.painted_collapsed())}
+    for lap in range(12):
+        mv.set_current_lap(lap % 3)
+        jx = rng.normal(0.0, 15.0, 3)
+        brakes = [(float(450 + jx[0]), float(160 + jx[1]), 0.3), (float(820 + jx[2]), 300.0, 0.5)]
+        mv.set_brake_markers([(brakes, "#ffaa00")])
+        # labels near the empty bottom-right corner (metres ~ (800, 40)) and in the middle
+        mv.set_corners([("C1", float(800 + jx[0]), float(40 + jx[1]), 1),
+                        ("C2", float(300 + jx[2]), 213.0, -1)])
         _APP.processEvents()
-    mv._fit_view()
-    assert not key.painted_collapsed(), "the fold came back over the user's own click"
-    # his explicit collapse is the ordinary, saved toggle; and his re-open stays open too
-    _press(key)
-    assert key.collapsed() and writes == [True]
-    _press(key)
-    mv._fit_view()
-    assert not key.painted_collapsed() and writes == [True, False]
+        seen.add((_key_rect(mv), key.painted_collapsed()))
+    assert len(seen) == 1, f"the key moved during playback: {sorted(seen)}"
     _drop(mv)
-    # the next map (the next recording) starts measured again
-    mv = _map(_FRAME)
-    assert mv._map_key.crowd_folded()
-    _drop(mv)
-    print("test_no_clear_corner_folds_the_key_and_the_users_click_wins OK")
+    print(f"test_playback_lap_changes_never_move_the_key OK — 12 laps, one place {seen}")
 
 
-def test_a_collapsed_key_is_placed_at_its_collapsed_size_and_stays_collapsed():
-    prefs.set_map_key_collapsed(True)
-    mv = _map(_FRAME)
-    key = mv._map_key
-    assert key.collapsed() and not key.crowd_folded() and key.height() == key.collapsed_height()
-    _drop(mv)
+def test_a_resize_sweep_moves_the_key_at_most_once_and_never_hops_back():
+    """Narrowing past the width where home starts covering the line moves the key once; widening
+    back does not send it home while its corner stays clear (the sticky band)."""
     prefs.set_map_key_collapsed(False)
-    print("test_a_collapsed_key_is_placed_at_its_collapsed_size_and_stays_collapsed OK")
+    mv = _map(_loop(_TRIANGLE), w=1500)
+    assert mv._key_corner == "bottom-left", "at 1500 px the triangle should leave home clear"
+    path = []
+    for w in list(range(1500, 899, -50)) + list(range(950, 1501, 50)):       # 13 + 12 widths
+        _size_canvas(mv, w, mv.widget.height())
+        path.append(mv._key_corner)
+    moves = [(i, a, b) for i, (a, b) in enumerate(zip(path, path[1:], strict=False)) if a != b]
+    assert len(moves) == 1 and moves[0][1:] == ("bottom-left", "bottom-right"), (moves, path)
+    assert path[-1] == "bottom-right", "the key hopped back home although its corner stayed clear"
+    _drop(mv)
+    print(f"test_a_resize_sweep_moves_the_key_at_most_once_and_never_hops_back OK — {moves}")
+
+
+# Five track shapes, wide to tall, symmetric and not.
+_SHAPES = {
+    "oval 5:1 (400x80 m)": _ellipse(200.0, 40.0),
+    "oval 2:1 (200x100 m)": _ellipse(100.0, 50.0),
+    "stadium 3:1": _stadium(240.0, 60.0),
+    "figure-8": _figure8(),
+    "triangle (vertex in the key's home)": _loop(_TRIANGLE),
+}
+# The map canvas at the two tuned window sizes (measured on the demo window).
+_CANVASES = {"1280x800": (764, 193), "1440x900": (917, 231)}
+
+
+def test_five_shapes_at_the_tuned_sizes_keep_the_key_open_and_off_the_line():
+    """The key is OPEN in every shape (this change never folds it) and either where main pins it
+    or in a corner clear of the line. Prints main's and this change's corner and lap px."""
+    prefs.set_map_key_collapsed(False)
+    rows = []
+    for name, xy in _SHAPES.items():
+        for size, (cw, ch) in _CANVASES.items():
+            mv = _map(xy)
+            _size_canvas(mv, cw, ch)
+            # As a recording OPENED at this size: forget the corner the 900x320 build painted
+            # (the sticky rule would keep it), so the measurement starts from home.
+            mv._map_key.painted_once = False
+            mv._key_corner = "bottom-left"
+            mv._fit_by_user()
+            _APP.processEvents()
+            key = mv._map_key
+            assert (mv.widget.width(), mv.widget.height()) == (cw, ch), (mv.widget.size(), cw, ch)
+            home = _home_rect(mv)
+            main_px, now_px = _drawn_px(mv, home), _drawn_px(mv, _key_rect(mv))
+            # ...and within the line's paint margin, as the rule counts it
+            main_pad = track_px_in_rect(mv._key_track_px(), home, KEY_TRACK_CLEAR_PX)
+            rows.append((name, size, round(main_px), round(main_pad), mv._key_corner,
+                         round(now_px)))
+            assert not key.painted_collapsed(), (name, size, "folded")
+            assert mv._key_corner == "bottom-left" or now_px == 0.0, rows[-1]
+            if mv._key_corner == "bottom-left":
+                assert _key_rect(mv) == tuple(int(v) for v in home), (name, size)
+            _drop(mv)
+    print("  shape | canvas | main: bottom-left lap px (within 6 px) | PR: corner, lap px")
+    for r in rows:
+        print(f"    {r[0]} | {r[1]} | {r[2]} ({r[3]}) | {r[4]}, {r[5]}")
+    print("test_five_shapes_at_the_tuned_sizes_keep_the_key_open_and_off_the_line OK")
 
 
 # ------------------------------------------------------------- the real window, the demo
@@ -314,9 +388,18 @@ def _wait(ms):
     loop.exec()
 
 
+def _label_hits(mv, text, hw, hh, rect):
+    vb = mv.plot.getViewBox()
+    vp, to_vp = mv.widget.viewport().pos(), mv.widget.viewportTransform()
+    c = to_vp.map(vb.mapViewToScene(text.pos()))
+    cx, cy = c.x() + vp.x(), c.y() + vp.y()
+    return cx + hw > rect[0] and cx - hw < rect[2] and cy + hh > rect[1] and cy - hh < rect[3]
+
+
 def test_the_real_window_keeps_the_key_off_the_demo_track():
-    """1100x1300 (tall, narrow): the plate covered ~1/15 of the lap and C5 on the unfixed tree. At
-    1280x800 and 1440x900 the plate is exactly where it always was: bottom-left, open."""
+    """1100x1300 (tall, narrow): the plate covered 180 px of the lap on the unfixed tree. At
+    1280x800 and 1440x900 the plate is exactly where it always was: bottom-left, open. Labels are
+    not part of the rule; whether C5 is still covered is printed, not asserted."""
     from studio.app import StudioWindow
     from studio.dev import make_demo
 
@@ -342,7 +425,9 @@ def test_the_real_window_keeps_the_key_off_the_demo_track():
                 view._toggle_panel_maximized(view._maximized_panel)
             view.tab_bar.setCurrentIndex(0)
             results = {}
-            for size in ((1100, 1300), (1280, 800), (1440, 900)):
+            # The tuned sizes first (the window opened at 1440x900): from 1100x1300 the key would
+            # stay bottom-right on the way back, by the sticky rule, while that corner stays clear.
+            for size in ((1440, 900), (1280, 800), (1100, 1300)):
                 win.resize(*size)
                 _wait(300)
                 mv = view.map
@@ -354,19 +439,17 @@ def test_the_real_window_keeps_the_key_off_the_demo_track():
                          if _label_hits(mv, t, hw, hh, rect)]
                 results[size] = (rect, round(_drawn_px(mv, rect)), under,
                                  key.painted_collapsed(), mv.widget.height())
-            print("  key rect, lap px under it, labels under it, folded, canvas height:")
+            print("  key rect, lap px under it, labels under it (not asserted), folded, canvas h:")
             for size, r in results.items():
                 print(f"    {size[0]}x{size[1]}: {r}")
             rect, px, under, folded, _h = results[(1100, 1300)]
-            assert px == 0 and not under, (
-                f"at 1100x1300 the map key {rect} covers {px} px of the lap and {under}")
+            assert px == 0 and not folded, f"at 1100x1300 the map key {rect} covers {px} px of the lap"
             for size in ((1280, 800), (1440, 900)):
                 rect, px, under, folded, canvas = results[size]
                 k = view.map._map_key
                 pinned = (_CHROME_INSET, canvas - k.expanded_height() - _CHROME_INSET,
                           _CHROME_INSET + k.width(), canvas - _CHROME_INSET)
                 assert rect == pinned and not folded, (size, rect, pinned, folded)
-                assert px == 0 and not under, (size, px, under)
         finally:
             win.close()
             win.deleteLater()
@@ -374,23 +457,14 @@ def test_the_real_window_keeps_the_key_off_the_demo_track():
     print("test_the_real_window_keeps_the_key_off_the_demo_track OK")
 
 
-def _label_hits(mv, text, hw, hh, rect):
-    vb = mv.plot.getViewBox()
-    vp, to_vp = mv.widget.viewport().pos(), mv.widget.viewportTransform()
-    c = to_vp.map(vb.mapViewToScene(text.pos()))
-    cx, cy = c.x() + vp.x(), c.y() + vp.y()
-    return cx + hw > rect[0] and cx - hw < rect[2] and cy + hh > rect[1] and cy - hh < rect[3]
-
-
 if __name__ == "__main__":
     test_a_horizontal_line_is_measured_exactly_and_a_nan_breaks_it()
-    test_the_preferred_corner_wins_whenever_it_is_clear()
-    test_the_first_clear_corner_in_order()
-    test_the_chip_only_when_every_corner_covers_something()
-    test_the_bottom_row_never_leaves_the_top_of_a_short_canvas()
+    test_home_unless_home_covers_the_line_and_another_corner_does_not()
+    test_the_corner_is_sticky()
     test_a_track_in_the_keys_corner_sends_the_key_to_the_empty_one()
     test_placement_follows_the_fit_not_a_zoom()
-    test_no_clear_corner_folds_the_key_and_the_users_click_wins()
-    test_a_collapsed_key_is_placed_at_its_collapsed_size_and_stays_collapsed()
+    test_playback_lap_changes_never_move_the_key()
+    test_a_resize_sweep_moves_the_key_at_most_once_and_never_hops_back()
+    test_five_shapes_at_the_tuned_sizes_keep_the_key_open_and_off_the_line()
     test_the_real_window_keeps_the_key_off_the_demo_track()
-    print(f"\nall map-key placement tests passed ({map_render.KEY_CORNERS})")
+    print("\nall map-key placement tests passed")
