@@ -1163,6 +1163,15 @@ class Session:
         """True iff a cross-recording reference lap is currently active."""
         return self._ref is not None
 
+    def has_delta_baseline(self) -> bool:
+        """Whether the best lap has anything to be compared WITH: a cross-recording reference, or a
+        second valid lap. With one valid lap the Δ-to-best of that lap is the lap against itself,
+        zero by construction — and so is the ideal, which is the per-segment minimum over the clean
+        laps (a subset of the valid ones), i.e. that same lap. The charts and the hero read this to
+        show "nothing to compare it against" rather than print that zero as a measurement, the rule
+        the HTML report's chart already followed (a one-lap still has no Δ chart)."""
+        return self.has_reference() or len(self.valid_lap_ids()) >= 2
+
     def reference_label(self) -> str | None:
         """The source-recording label of the active reference (for the UI chip/statusbar), or
         None when dormant."""
