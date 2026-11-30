@@ -210,6 +210,12 @@ def _is_hero_tag(tail: str) -> bool:
 _BEST_LAP_BEST_NOTE = (
     "\nThis IS your best lap, so it is the reference this Δ is measured against: it reads exactly "
     "zero for the whole lap. Pick another lap for a number that moves.")
+# ...and when there IS no other lap to pick: the session's one valid lap, no reference. The Δ would
+# be the lap against itself, so the hero shows none, and says why in the chart's own words.
+_ONE_LAP_NOTE = (
+    "No Δ here: this is the session's one lap, so your best lap is this same lap and there is "
+    "nothing to compare it against yet. A second lap or a reference recording gives the Δ "
+    "something to compare.")
 
 # The `vs ideal` chip's own tooltip, held as a constant so the states that take the chip away can
 # APPEND their reason to it and restore it verbatim afterwards — the same contract
@@ -3370,6 +3376,7 @@ class CentralView(QWidget):
         d_best = self.session.delta_at_lap(lap_id, t_delta) if lap_id is not None else None
         d_ideal = self.session.delta_to_ideal_at(lap_id, t_delta) if lap_id is not None else None
         on_best = lap_id is not None and lap_id == self.session.best_lap_id()
+        alone = False   # the one-lap state (below): no Δ to lead with at all
         stitched = self._ideal_state == "stitched"
         # LOOK-13 (QA 2026-09-26): in compare the header over the charts reads "SPEED · Δ TO BEST"
         # while the hero kept leading with Δideal — two baselines side by side. While comparing,
@@ -3424,6 +3431,14 @@ class CentralView(QWidget):
                    + self._ideal_clamp_note(d_ideal))
         else:
             lead, lead_kind = d_best, "best"
+            # The best lap of a session with nothing else to compare it with: its Δbest is the lap
+            # against itself, so the hero prints the no-value form ("Δbest —", as on a session with
+            # no laps) instead of a zero that reads as a measurement. The chart under it shows the
+            # one-lap card for the same reason, from the same accessor.
+            has_baseline = getattr(self.session, "has_delta_baseline", None)
+            alone = on_best and has_baseline is not None and not has_baseline()
+            if alone:
+                lead = None
 
             def render(v):
                 txt, col = theme.format_delta_speed(v, sp, lap_id, unit)
@@ -3443,7 +3458,9 @@ class CentralView(QWidget):
             # best lap is not "near" zero, it is zero: this lap IS the reference. See the note.
             # Not with a cross-recording reference loaded: then the Δ is against THAT lap and
             # moves on the best lap like on any other, so the note would be false.
-            if on_best and not reference:
+            if alone:
+                tip = _ONE_LAP_NOTE
+            elif on_best and not reference:
                 tip += _BEST_LAP_BEST_NOTE
         at_rest = t_delta != t
         # WHAT the lead number is a reading of. A roll counts between two readings of the SAME
@@ -3454,7 +3471,7 @@ class CentralView(QWidget):
         # straight to the new value — a blend of two quantities is a number that never existed.
         ref_id = getattr(self.session, "reference_label", lambda: None)() if reference else None
         baseline = (lead_kind, ref_id, chart_best, lap_id, at_rest)
-        if at_rest:
+        if at_rest and not alone:   # no total to be at rest on: the note would claim one
             tip += _HERO_AT_REST_NOTE
         self.diff_box.setToolTip(tip)
 

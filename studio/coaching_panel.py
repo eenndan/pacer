@@ -695,6 +695,8 @@ DEBRIEF_MAX_FRACTION = 0.15
 
 
 DEBRIEF_COMPARE = "Compare with your previous PB"
+DEBRIEF_COMPARE_TIP = ("Load the recording that held your previous best as the reference, and play "
+                       "the two best laps side by side")
 
 
 class DebriefBlock(QWidget):
@@ -723,9 +725,7 @@ class DebriefBlock(QWidget):
         self.compare_btn = QPushButton(DEBRIEF_COMPARE)
         self.compare_btn.setAutoDefault(False)
         self.compare_btn.setDefault(False)
-        self.compare_btn.setToolTip(
-            "Load the recording that held your previous best as the reference, and play the two "
-            "best laps side by side")
+        self.compare_btn.setToolTip(DEBRIEF_COMPARE_TIP)
         self.compare_btn.clicked.connect(self.compare_requested)
         self.compare_btn.setVisible(False)
         top = QHBoxLayout()

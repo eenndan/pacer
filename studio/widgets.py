@@ -7,7 +7,7 @@ safe to reuse from any dialog or panel without dragging that surface's dependenc
 from __future__ import annotations
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -723,6 +723,13 @@ class EmptyState(QWidget):
     only offer "open a recording" through a seam `library_dialog` does not have. A slot with no
     caller is a slot with no proof, so the two go in with the caller that needs them.
 
+    THE ACTION SLOT CAME WITH ITS CALLER: the Δ chart's one-lap state ("One lap: nothing to compare
+    it against yet") offers the one comparison that would mean something there, "Compare with your
+    previous PB" — the gesture the PB card and the debrief already carry, not a new one. It sits in
+    the charts pane, the widest of the four, under a prose body that stands on its own when the
+    button is absent. `set_action` builds the button on its first use (an absent slot is still not
+    constructed) and shows or hides it with its own gap; a click emits `actionTriggered`.
+
     `owns_pane` decides the SURFACE, and it is the whole of D2-07: True paints the card (the
     `card="true"` dynamic property → `QWidget#EmptyState[card="true"]`), False leaves the canvas
     showing. It is a property of the SITE — does this state replace a panel's content, or float on
@@ -741,9 +748,13 @@ class EmptyState(QWidget):
     CANVAS colour, so a wrapper column inside the card would punch a canvas-coloured hole in it.
     """
 
+    actionTriggered = Signal()
+
     def __init__(self, title: str, body: str = "", *, icon: str | None = None,
                  owns_pane: bool = True, parent=None):
         super().__init__(parent)
+        self.action_button: QPushButton | None = None
+        self._action_gap = None
         self.setObjectName("EmptyState")
         # See the class prose: a QWidget SUBCLASS paints its QSS box only when told to.
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -896,6 +907,26 @@ class EmptyState(QWidget):
         self.title.setText(title)
         self.body.setText(body)
         self._show_body(bool(body))
+
+    def set_action(self, text: str | None, tooltip: str = "") -> None:
+        """Offer one action under the body (`text`), or take it away (None). See the class prose:
+        the button is built on the first offer, and hidden with its gap, never left as a ghost."""
+        if text is None:
+            if self.action_button is not None:
+                self._show_slot(self.action_button, self._action_gap, theme.SPACE_M, False)
+            return
+        if self.action_button is None:
+            column = self.layout()
+            column.addSpacing(theme.SPACE_M)
+            self._action_gap = column.itemAt(column.count() - 1)
+            self.action_button = QPushButton(text, self)
+            self.action_button.setAutoDefault(False)
+            self.action_button.setDefault(False)
+            self.action_button.clicked.connect(self.actionTriggered)
+            column.addWidget(self.action_button, 0, Qt.AlignHCenter)
+        self.action_button.setText(text)
+        self.action_button.setToolTip(tooltip)
+        self._show_slot(self.action_button, self._action_gap, theme.SPACE_M, True)
 
     def text(self) -> str:
         """Everything this state SAYS, as one string — the shape the QLabel placeholders it

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics, QPainterPath
 from PySide6.QtWidgets import (
     QComboBox,
@@ -423,6 +423,15 @@ NO_IDEAL_TIP = (
 # divergence did not cost: headline and body are the app's, from data_quality.
 EMPTY_HEADLINE = data_quality.NO_LAPS_HEADLINE
 EMPTY_TEXT = f"{EMPTY_HEADLINE}\n\n{data_quality.no_laps_body()}"
+# A ONE-LAP SESSION'S Δ IS THE LAP AGAINST ITSELF, and a flat zero line under "Δ to best (s)" read as
+# a measurement ("you were exactly on your best lap, all lap") on a session with nothing to compare.
+# The HTML report already drops the Δ chart there and says so in these words (`document_caption`);
+# the live chart now says the same over the Δ plot only — the speed chart above it is real data and
+# keeps drawing. "Yet": a second lap, a reference or the previous PB each give it a baseline, and
+# `Session.has_delta_baseline` is the one place that decides there is none.
+DELTA_ONE_LAP_TITLE = "One lap: nothing to compare it against yet"
+DELTA_ONE_LAP_BODY = ("A second lap, or a reference recording (Coaching ▸ Load reference "
+                      "recording…), gives it something to compare.")
 # The chart block's inset from the panel — the FLOOR on all four edges. Left and bottom are then
 # widened to whatever the rotated axis titles measure (see PlotsView._budget_axis_gutters).
 PLOT_INSET = theme.SPACE_XXS
@@ -539,6 +548,9 @@ class PlotsView(QWidget):
     # The frame `hold_frame` held ended because the driver took the x-range over (a pan, a wheel
     # zoom, `N`) or flipped the axis. CentralView ends the pass zoom on the map too.
     heldFrameTaken = Signal()
+    # The action the one-lap Δ empty state offers (`set_delta_action`) was clicked. The window
+    # decides what it is and does it — the view only knows it was asked.
+    deltaActionRequested = Signal()
 
     def __init__(self, session: Session):
         super().__init__()
@@ -723,6 +735,23 @@ class PlotsView(QWidget):
         # Permanently x-linked: same x basis in both modes, so cursors/pan/zoom track.
         self.p_delta.setXLink(self.p_speed)
         self.p_delta.addLine(y=0, pen=zero_line_pen())
+        # The one-lap state (DELTA_ONE_LAP_TITLE): the app's empty-state card laid over the Δ plot's
+        # axis and view box, leaving the x-axis under it — the speed chart above has none of its
+        # own. A child of the view's viewport, so it covers the plot and takes the pointer there (no
+        # hover dot on a curve that is not drawn), placed from the plot's scene geometry whenever
+        # that moves. Hidden unless refresh() decides there is no baseline.
+        self._delta_empty = EmptyState(DELTA_ONE_LAP_TITLE, DELTA_ONE_LAP_BODY,
+                                       parent=self.glw.viewport())
+        self._delta_empty.actionTriggered.connect(self.deltaActionRequested)
+        # The card lies over ONE plot, not a whole pane: 101 px tall at 1280x800 and 138 px in a
+        # 900x520 charts pane, against the 48 px the object's pane-sized SPACE_XL inset alone takes
+        # top and bottom. SPACE_M there, and the body yields to the room (`_place_delta_empty`).
+        self._delta_empty.layout().setContentsMargins(theme.SPACE_XL, theme.SPACE_M,
+                                                      theme.SPACE_XL, theme.SPACE_M)
+        self._delta_empty.hide()
+        self._no_delta_baseline = False
+        self.p_delta.geometryChanged.connect(self._place_delta_empty)
+        self.p_delta.getViewBox().sigResized.connect(self._place_delta_empty)
 
         # Axis styling, set once: dim tokens, tabular mono font, fewer ticks.
         for plot, sides in ((self.p_speed, ("left",)), (self.p_delta, ("left", "bottom"))):
@@ -1042,9 +1071,40 @@ class PlotsView(QWidget):
         The speed chart takes its place and carries the x-axis the Δ chart was carrying."""
         self.glw.ci.removeItem(self.p_delta)
         self.p_delta.hide()
+        self._delta_empty.hide()       # the live chart's one-lap card: not part of a still
         self.p_speed.showAxis("bottom")
         self.p_speed.setLabel("bottom", self._axis_label(), **_axis_title_style())
         self._delta_dropped = True
+
+    # ----------------------------------------------------------- the one-lap Δ state
+    def delta_is_empty(self) -> bool:
+        """True while the Δ plot shows the one-lap state instead of a curve (see refresh())."""
+        return self._no_delta_baseline
+
+    def set_delta_action(self, text: str | None, tooltip: str = "") -> None:
+        """Offer one action on the one-lap Δ state (None: none). The window offers "Compare with
+        your previous PB" exactly when the PB card and the debrief would; a click emits
+        `deltaActionRequested`. Kept across refreshes: it is a fact about the library, not the
+        selection, and it only shows while the state does."""
+        self._delta_empty.set_action(text, tooltip)
+
+    def _place_delta_empty(self, *_args) -> None:
+        """Lay the one-lap card over the Δ plot's left axis and view box — not its x-axis, which
+        is the only one the two charts have."""
+        if not self._delta_empty.isVisibleTo(self.glw.viewport()):
+            return
+        whole = self.p_delta.sceneBoundingRect()
+        box = self.p_delta.getViewBox().sceneBoundingRect()
+        area = QRectF(whole.left(), whole.top(), whole.width(), box.bottom() - whole.top())
+        card = self._delta_empty
+        rect = self.glw.mapFromScene(area).boundingRect()
+        card.setGeometry(rect)
+        # The title says why and the action (when offered) is the way on, so the body — the other
+        # ways on — is what yields when the plot is too short for all three.
+        card.set_state(DELTA_ONE_LAP_TITLE, DELTA_ONE_LAP_BODY)
+        lay = card.layout()
+        if lay.hasHeightForWidth() and lay.totalHeightForWidth(rect.width()) > rect.height():
+            card.set_state(DELTA_ONE_LAP_TITLE)
 
     def delta_baseline_kind(self) -> str:
         """The baseline the lower chart drew at the last refresh: a DELTA_BASELINE_* kind."""
@@ -1768,6 +1828,8 @@ class PlotsView(QWidget):
             self._sync_datum_items()
             self._set_label(self.window_label, READOUT_HINT)
             self._set_datum_text("")
+            self._no_delta_baseline = False
+            self._delta_empty.hide()
             return
         self._stack.setCurrentIndex(0)
         # The SAME 400 samples in the other axis mode, for the datum readout's elapsed/distance
@@ -1790,6 +1852,17 @@ class PlotsView(QWidget):
         # session's existing accessors, so no computed value changes.
         was_kind = self._delta_baseline_kind
         delta, self._delta_ideal_mode = self._delta_series(draw_ids, baseline, delta, x_mode)
+        # The ONE-LAP state: the best lap drawn alone, on its own best-lap baseline (no ideal swap,
+        # no reference), on a session that has nothing else to compare it with. Its Δ is the lap
+        # against itself, so no Δ curve is drawn — nothing reads a zero off it (the readout, the
+        # datum, the `N` tour) — and the card says why. A second lap, a reference or a stitched
+        # ideal each make it a measurement again, and then nothing here changes.
+        has_baseline = getattr(self.session, "has_delta_baseline", None)
+        self._no_delta_baseline = (
+            not self._delta_ideal_mode and baseline != REFERENCE_ID
+            and draw_ids == [baseline] and has_baseline is not None and not has_baseline())
+        self._delta_empty.setVisible(self._no_delta_baseline)
+        self._place_delta_empty()
         # The three baselines are mutually exclusive and decided in this order: the ideal swap only
         # happens when the baseline is a LOCAL lap (see _delta_series, which refuses it outright for
         # REFERENCE_ID), so a reference is never mislabelled as the ideal.
@@ -1837,7 +1910,7 @@ class PlotsView(QWidget):
                 other = companion_speed.get(lid)
                 if other is not None and len(other[0]) == len(sx):
                     self._companion_x[lid] = other[0]
-            if lid in delta:
+            if lid in delta and not self._no_delta_baseline:
                 dd, dl = delta[lid]
                 # Δ curves are normally unnamed (the speed legend already identifies every lap).
                 # P7 ideal mode names this one, so the swapped baseline is stated on the curve
@@ -1933,8 +2006,10 @@ class PlotsView(QWidget):
         to avoid: on a one-valid-lap recording the ideal is that lap, so the swap traded a flat zero
         line for an identical flat zero line and relabelled the axis "Δ to ideal" and the legend
         "· Δ to ideal (synthetic)" over it — a comparison the chart was not making. Δ-to-best is
-        also zero there, but it is honestly zero: the lap IS the reference, and the hero readout
-        already says so on hover."""
+        also zero there, and on a session with no second lap that zero is no measurement either:
+        refresh() then draws no Δ curve and shows the one-lap card (DELTA_ONE_LAP_TITLE) instead.
+        With a second lap the best lap alone still reads its honest zero, one click from a curve
+        that moves."""
         if len(draw_ids) != 1 or draw_ids[0] != baseline or baseline == REFERENCE_ID:
             return delta, False
         ideal = self.session.delta_to_ideal(draw_ids, x_mode=x_mode)
