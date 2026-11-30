@@ -214,6 +214,23 @@ def _kind(execution_share: float, pace_share: float) -> str:
     return "split"
 
 
+def _gate_on_cells(row: EvRow) -> str:
+    """`coaching.corner_evidence`'s verdict on a table row's printed cells, in the code's order:
+    too few laps, then the timing step on the printed loss (cool/level-is-level), then the second
+    witness (strict count; every working-set row has three laps or more at its target), then the
+    spread. "?" where the cells' rounding sits on the spread margin and cannot say."""
+    if row.laps < _constant(_COACHING, "MIN_CORNER_LAPS"):
+        return "few_laps"
+    if float(f"{row.lost:.2f}") < _constant(_LIBRARY, "PB_PRECISION_S"):
+        return "level"
+    if row.reached < _constant(_COACHING, "MIN_REACH_LAPS"):
+        return "one_off"
+    margin = _constant(_COACHING, "SPREAD_MARGIN")
+    if abs(row.lost - margin * row.iqr) <= 0.001:
+        return "?"
+    return "spread" if row.lost < margin * row.iqr else "ranked"
+
+
 def _ratio_bounds(row: EvRow) -> tuple[float, float]:
     """σ / time lost, as far as three-decimal cells pin it down."""
     return (row.sigma - 0.0005) / (row.lost + 0.0005), (row.sigma + 0.0005) / (row.lost - 0.0005)
@@ -243,7 +260,7 @@ def test_the_evidence_prose_is_its_table_s_arithmetic():
 
     m = _need(r"σ ≥ time_lost on (\d+) of those (\d+) rows\. The worst: (00\d\d) C(\d+) lost (\d\.\d{3}) s "
               r"against σ (\d\.\d{3}) s \((\d+\.\d)x\), (00\d\d) C(\d+) lost (\d\.\d{3}) s against σ "
-              r"(\d\.\d{3}) s \((\d+\.\d)x\)\. Without the gate below, the first of those would carry a live "
+              r"(\d\.\d{3}) s \((\d+\.\d)x\)\. Without the gates below, the first of those would carry a live "
               r"Jump button beside a number under a tenth of the corner's own scatter", text,
               "the σ-versus-time-lost bullet")
     assert int(m.group(2)) == len(rows), (m.group(2), len(rows))
@@ -257,8 +274,9 @@ def test_the_evidence_prose_is_its_table_s_arithmetic():
         lo, hi = _ratio_bounds(row)
         assert lo - 0.05 <= float(ratio) <= hi + 0.05, (f"{rec} C{cid}: {ratio}x is not "
                                                         f"{row.sigma}/{row.lost} ∈ [{lo:.2f}, {hi:.2f}]")
-    # "Without the gate below": the gate is what sinks it, and the number is under a tenth of σ.
-    assert worst[0].gate == "spread" and worst[0].lost < worst[0].sigma / 10, worst[0]
+    # "Without the gates below": a gate sinks it — the one the code's order reaches first on its
+    # cells (`_gate_on_cells`) — and the number is under a tenth of σ.
+    assert worst[0].gate == _gate_on_cells(worst[0]) != "ranked" and worst[0].lost < worst[0].sigma / 10, worst[0]
 
     m = _need(r"on (00\d\d) C(\d+) it reads (\d\.\d{3}) s while the interquartile range is (\d\.\d{3}) s — "
               r"(\w+(?: times)?) the width of the whole middle half", text, "the σ-is-not-robust bullet")
@@ -336,10 +354,12 @@ def test_the_reach_line_and_the_spread_gate_are_the_table_s():
     margin = _constant(_COACHING, "SPREAD_MARGIN")
     spread = [r for r in rows if r.gate == "spread"]
     for r in rows:
-        # The gate's own test on the cells — a ranked row clears SPREAD_MARGIN × its IQR, a spread
-        # row does not — except within the cells' rounding of the line, where they cannot say.
-        if abs(r.lost - margin * r.iqr) > 0.001:
-            assert (r.gate == "spread") == (r.lost < margin * r.iqr), f"{r!r} against {margin} × IQR"
+        # The gates' own tests on the cells, in the code's order — a level row prints under the
+        # step, a ranked row clears SPREAD_MARGIN × its IQR, a spread row does not — except within
+        # the cells' rounding of the margin, where they cannot say.
+        want = _gate_on_cells(r)
+        if want != "?":
+            assert r.gate == want, f"{r!r}: its cells say {want} ({margin} × IQR, the timing step)"
     laps = [_theme_rows()[rec].laps for rec in _pair()]
     m = _need(r"with (\d+)-(\d+) laps the standard error of a median is", text, "SPREAD_MARGIN's lap range")
     assert (int(m.group(1)), int(m.group(2))) == (min(laps), max(laps)), (m.groups(), laps)
@@ -838,8 +858,12 @@ def test_the_brake_habit_prose_is_its_table_s_arithmetic():
         # table records the retired hint (L7), measured when 0068's C2 still ranked: since the
         # timing step that row reads level, its loss (0.060 s) inside it, and no other row moved.
         match = [e for e in ev if (e.rec, e.cid) == (r.rec, r.cid)]
+        # Since cool/level-is-level a row under the step reads level before the reach and spread
+        # tests, so "level" alone no longer says it ranked then: it did only if it also cleared them.
         was_ranked = match and (match[0].gate == "ranked" or (
-            match[0].gate == "level" and match[0].lost < _constant(_LIBRARY, "PB_PRECISION_S")))
+            match[0].gate == "level" and match[0].lost < _constant(_LIBRARY, "PB_PRECISION_S")
+            and match[0].reached >= _constant(_COACHING, "MIN_REACH_LAPS")
+            and match[0].lost >= _constant(_COACHING, "SPREAD_MARGIN") * match[0].iqr))
         assert was_ranked and match[0].rank == r.rank, (
             f"{r!r} is not a ranked row of the evidence table: {match}")
         # "laps" is out of the session's clean laps, which the THEME table counts.
@@ -4642,8 +4666,13 @@ def _brake_measure(s):
     # run's `test_the_brake_habit_prose_is_its_table_s_arithmetic` states the same rule on the cells.
     # Until cool/footage-checks-per-set this read `ranked` alone and so dropped 0068's C2, a row the
     # record keeps on purpose; the check had not run since #740 to say so.
+    # Since cool/level-is-level a row under the step reads level before the reach and spread tests
+    # (0064's C3, spread when the hint lived), so a level row counts only if it clears them too.
     def hint_era_ranked(r) -> bool:
-        return r.evidence.ranked or r.evidence.abstain == coaching.ABSTAIN_LEVEL
+        ev = r.evidence
+        return ev.ranked or (ev.abstain == coaching.ABSTAIN_LEVEL
+                             and ev.reach_laps >= coaching.MIN_REACH_LAPS
+                             and r.time_lost >= coaching.SPREAD_MARGIN * ev.iqr)
 
     rows = []
     for r in coaching.shown_rows(opps):

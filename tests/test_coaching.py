@@ -17,6 +17,7 @@ offscreen on the real dataclasses: populate, Go→jump_to(cid, entry_dist), the 
 Run:  QT_QPA_PLATFORM=offscreen python tests/test_coaching.py
 """
 import contextlib
+import dataclasses
 import math
 import os
 import re
@@ -1914,7 +1915,7 @@ def test_reach_tells_a_repeated_target_from_a_rare_one():
 
 def test_a_claim_inside_the_corners_own_spread_abstains():
     """The gate that fires on real data. A corner whose middle half of laps spans 0.40 s cannot be
-    aimed at with a 0.05 s median claim, however real that 0.05 s is — and the row says so instead
+    aimed at with a 0.10 s median claim, however real that 0.10 s is — and the row says so instead
     of printing a lever.
 
     Measured on the two working-set recordings (coaching.py's evidence table, T16b): sigma >=
@@ -1922,10 +1923,11 @@ def test_a_claim_inside_the_corners_own_spread_abstains():
     reproduction of it."""
     target = 5.0
     times = [target, target, target, target + 0.4, target + 0.4, target + 0.4]
-    ev = _evidence_for(times, target, 0.05)
+    # 0.10 s, past the timing step: under it the row reads level first (cool/level-is-level).
+    ev = _evidence_for(times, target, 0.10)
     assert ev.abstain == K.ABSTAIN_SPREAD, ev
     assert not ev.ranked and ev.iqr > 0.2, ev
-    opp = K.Opportunity(cid=4, direction=1, time_lost=0.05, entry_dist=0.0,
+    opp = K.Opportunity(cid=4, direction=1, time_lost=0.10, entry_dist=0.0,
                         reason=K.Reason(kind=K.REASON_BRAKING, contribution=0.05,
                                         apex_speed_deficit=0.0, brake_extra_s=0.4,
                                         coast_extra_s=0.0, sigma=0.2), evidence=ev)
@@ -1934,7 +1936,7 @@ def test_a_claim_inside_the_corners_own_spread_abstains():
     assert "brake" not in sentence.lower(), ("an abstained row must not print a lever — the "
                                              "collapse-to-a-default is what the gate prevents",
                                              sentence)
-    assert "0.05 s" in sentence and "spread" in sentence, sentence
+    assert "0.10 s" in sentence and "spread" in sentence, sentence
     # ...and a claim that DOES clear the spread keeps its lever.
     ok = K.corner_evidence(times, target, 0.30)
     assert ok.ranked and ok.abstain == K.ABSTAIN_NONE, ok
@@ -2000,7 +2002,8 @@ def test_a_ranked_row_has_always_been_reached_so_never_is_only_ever_an_abstain()
                 ev.reach_laps == 1 and not K.loss_to_next_is_level(times, target, loss)), ev
         if ev.reach == K.REACH_NEVER:
             nevers += 1
-            assert not ev.ranked and ev.abstain in (K.ABSTAIN_FEW_LAPS, K.ABSTAIN_ONE_OFF), ev
+            assert not ev.ranked and ev.abstain in (K.ABSTAIN_FEW_LAPS, K.ABSTAIN_ONE_OFF,
+                                                    K.ABSTAIN_LEVEL), ev
     assert nevers > 100, nevers
     print(f"ok invariant: {nevers} NEVER corners, every one abstained")
 
@@ -2034,9 +2037,10 @@ def test_a_target_only_the_best_lap_reached_ranks_past_the_step_to_the_next_pass
     assert K.corner_evidence([best, best, best + 0.2, best + 0.2], best, 0.2).ranked
     assert K.corner_evidence([best + 0.1, best + 0.2, best + 0.3], best, 0.2).abstain == (
         K.ABSTAIN_ONE_OFF)
-    # A loss inside the step never ranks by this route, whatever its next pass.
+    # A loss inside the step never ranks by this route, whatever its next pass: it is level
+    # (cool/level-is-level; it read ONE_OFF, "only your best lap has been this quick here").
     assert K.corner_evidence([best, best + 0.06, best + 0.06, best + 0.06], best, 0.06).abstain == (
-        K.ABSTAIN_ONE_OFF)
+        K.ABSTAIN_LEVEL)
     print("ok reach within the step: a one-lap target ranks past the step to the next-quickest")
 
 
@@ -2059,11 +2063,19 @@ def test_the_reach_switch_off_is_the_strict_match_exactly():
             t = np.asarray(times, float)
             reach = int(np.count_nonzero(t <= target + 1e-9))
             iqr = float(np.subtract(*np.percentile(t, [75, 25]))) if n >= 2 else 0.0
+            # cool/level-is-level: the step is checked right after FEW_LAPS, which moves a reason
+            # and never a rank — every test it moved ahead of abstains too (`strict`, the order
+            # before it, ranks exactly the same corners).
             want = (K.ABSTAIN_FEW_LAPS if n < K.MIN_CORNER_LAPS else
+                    K.ABSTAIN_LEVEL if K.loss_is_level(loss) else
                     K.ABSTAIN_ONE_OFF if reach < K.MIN_REACH_LAPS else
-                    K.ABSTAIN_SPREAD if loss < K.SPREAD_MARGIN * iqr else
-                    K.ABSTAIN_LEVEL if K.loss_is_level(loss) else K.ABSTAIN_NONE)
-            assert ev.abstain == want, (times, target, loss, ev)
+                    K.ABSTAIN_SPREAD if loss < K.SPREAD_MARGIN * iqr else K.ABSTAIN_NONE)
+            strict = (K.ABSTAIN_FEW_LAPS if n < K.MIN_CORNER_LAPS else
+                      K.ABSTAIN_ONE_OFF if reach < K.MIN_REACH_LAPS else
+                      K.ABSTAIN_SPREAD if loss < K.SPREAD_MARGIN * iqr else
+                      K.ABSTAIN_LEVEL if K.loss_is_level(loss) else K.ABSTAIN_NONE)
+            assert ev.abstain == want and ev.ranked == (strict == K.ABSTAIN_NONE), (
+                times, target, loss, ev)
             K.SECOND_PASS_STEP_S = saved
             differs += K.corner_evidence(times, target, loss).abstain != want
             K.SECOND_PASS_STEP_S = None
@@ -2301,9 +2313,10 @@ def test_abstained_rows_sink_below_the_ranked_ones_and_are_never_summed():
     from studio.coaching_panel import OpportunitiesPanel
     corners = _corners(2)
     best = [5.0, 6.0]
-    # C1: a 0.50 s claim over a 0.375 s interquartile spread — aimable. C2: a 0.025 s claim over a
-    # 0.31 s spread — real, and inside the driver's own scatter, so there is nothing to aim at.
-    times = [[5.0, 6.0], [5.0, 6.0], [5.5, 6.0], [5.5, 6.05], [5.5, 6.4], [5.5, 6.4]]
+    # C1: a 0.50 s claim over a 0.375 s interquartile spread — aimable. C2: a 0.08 s claim over a
+    # 0.375 s spread — past the timing step, and inside the driver's own scatter, so there is
+    # nothing to aim at. (It was 0.025 s, which since cool/level-is-level reads level first.)
+    times = [[5.0, 6.0], [5.0, 6.0], [5.5, 6.08], [5.5, 6.08], [5.5, 6.5], [5.5, 6.5]]
     lap_times = [sum(r) for r in times]
     opp = K.summarize(corners, list(range(len(lap_times))), lap_times, times, best,
                       sigmas_by_cid={1: 0.25, 2: 0.20},
@@ -3663,11 +3676,16 @@ def test_the_level_reason_moves_no_rank_and_the_step_holds_level_losses_back():
         opps = s.coaching_opportunities()
         ranked = [r.cid for r in opps.ranked_rows()]
         assert ranked == now[name], (name, ranked)
-        held = [r.cid for r in opps.rows if r.evidence.abstain == K.ABSTAIN_LEVEL]
+        # The rows the step ALONE holds back are the ones that ranked before it. Since
+        # cool/level-is-level a row under the step reads level before the reach and spread tests
+        # too, so those are the level rows that clear both.
+        held = [r.cid for r in opps.rows if r.evidence.abstain == K.ABSTAIN_LEVEL
+                and r.evidence.reach_laps >= K.MIN_REACH_LAPS
+                and r.time_lost >= K.SPREAD_MARGIN * r.evidence.iqr]
         assert held and set(held) <= set(_MAIN_RANKED[name]), (name, held, _MAIN_RANKED[name])
         for r in opps.rows:
             assert (r.evidence.abstain == K.ABSTAIN_LEVEL) == (
-                r.evidence.abstain in ("", K.ABSTAIN_LEVEL) and K.loss_is_level(r.time_lost)), r
+                r.evidence.abstain != K.ABSTAIN_FEW_LAPS and K.loss_is_level(r.time_lost)), r
     demo = _level_sessions()["demo"].coaching_opportunities()
     kinds = [(r.cid, r.reason.kind) for r in demo.rows if r.cid in (1, 2, 7, 4)]
     assert kinds == [(1, K.REASON_APEX), (2, K.REASON_LEVEL), (7, K.REASON_LEVEL),
@@ -3825,10 +3843,12 @@ def test_a_level_session_says_so_in_one_sentence():
     level = [r for r in opps.rows if r.evidence.abstain == K.ABSTAIN_LEVEL]
     only = dataclasses.replace(opps, rows=level)
     assert K.no_focus_sentence(only) == sentence and K.headline(only) == headline
-    # A one-off inside the step stands out no more than a level row: seed 7 at 12 laps (C1 +0.04 s,
-    # one lap at its target) keeps "no corner stands out".
+    # A one-lap target inside the step stands out no more than a level row: seed 7 at 12 laps (C1
+    # +0.04 s, one lap at its target) keeps "no corner stands out" — and since cool/level-is-level
+    # the row itself reads level (it read "only your best lap has been this quick here").
     o7 = _level_sessions()["seed 7, 12 laps"].coaching_opportunities()
-    assert any(r.evidence.abstain == K.ABSTAIN_ONE_OFF for r in o7.rows), o7.rows
+    c1 = next(r for r in o7.rows if r.cid == 1)
+    assert c1.evidence.reach_laps == 1 and c1.evidence.abstain == K.ABSTAIN_LEVEL, c1
     assert K.held_back_one_off(o7) is None and "no corner stands out" in K.headline(o7)
     assert K.no_focus_sentence(o7) == sentence
     # A session whose corners fail only the spread test keeps the words it always had.
@@ -3837,6 +3857,183 @@ def test_a_level_session_says_so_in_one_sentence():
     assert K.no_focus_sentence(spread) == "" and K.theme_lines(spread) == ("", [])
     assert "no corner clears its own lap-to-lap spread" in K.headline(spread)
     print(f"ok level session: {sentence!r}")
+
+
+# ============================================== a gap inside the timing step is not a gap
+# cool/level-is-level (the coordinator's ruling): a row whose PRINTED loss is under the 0.07 s step
+# is level whatever its reach or spread, and says the level reason; the one-off reason is for rows
+# at or past the step. A thin-session pass found two pages contradicting each other on one corner:
+# Coaching "C4 +0.03 s · 1 of 5 laps · only your best lap has been this quick here" beside Corners
+# ▸ Quickest passes "Level with 3 more laps", and a session whose every loss was under the step
+# headlined "no corner clears its own lap-to-lap spread".
+
+def _session_d():
+    """Session D of that pass: the demo circuit (built-in track, verified timing), seed 15, five
+    laps, the half-spin on the second timed lap — every corner's best pass on the best lap. One
+    chapter, a 16x16 picture; generated once per process, kept with `_level_sessions`'."""
+    if "D" not in _LEVEL_SESSIONS:
+        import datetime as dt
+        import tempfile
+
+        from studio.dev import make_demo as md
+        from studio.dev import synth_gopro as sg
+        from studio.session import Session
+        tmp = tempfile.TemporaryDirectory(prefix="coach_d_")
+        _LEVEL_SESSIONS["_tmp_d"] = tmp
+        saved = sg.SLOW_LAP, sg.RECORDING_NUMBER, sg.START_UTC
+        try:
+            sg.SLOW_LAP, sg.RECORDING_NUMBER = 1, 9101
+            sg.START_UTC = dt.datetime(2026, 6, 1, 10, 0, 0, tzinfo=dt.UTC)
+            rec = sg.generate(os.path.join(tmp.name, "D"), 15, 5, chapters=1,
+                              origin=md.DEMO_ORIGIN, video=_telemetry_picture)
+        finally:
+            sg.SLOW_LAP, sg.RECORDING_NUMBER, sg.START_UTC = saved
+        _LEVEL_SESSIONS["D"] = Session.load(rec.paths)
+    return _LEVEL_SESSIONS["D"]
+
+
+def _row(times, target, cid=4):
+    """A Coaching row over one corner's per-lap times, its loss the median minus `target`."""
+    loss = float(np.median(times)) - target
+    return K.Opportunity(cid=cid, direction=1, time_lost=loss, entry_dist=0.0,
+                         reason=K.Reason(K.REASON_LEVEL, 0.0, 0.0, 0.0, 0.0, 0.0),
+                         evidence=K.corner_evidence(times, target, loss))
+
+
+def test_a_row_under_the_step_is_level_even_when_only_one_lap_reached_it():
+    """The rule, on `corner_evidence`: under the printed step a row is LEVEL whatever else is true
+    of it — one lap at its target (it read ONE_OFF) or a wide spread (it read SPREAD) — and says
+    the level reason, with "level" in its "Done it?" cell; at or past the step the one-off and
+    spread reasons stand, with their counts."""
+    one_lap = _row([5.0, 5.02, 5.03, 5.03, 5.05], 5.0)            # +0.03 s, only the best lap at it
+    # Two laps at the target and a middle half 0.19 s wide: +0.04 s is inside half of it (SPREAD).
+    wide = dataclasses.replace(one_lap, time_lost=0.04, evidence=K.corner_evidence(
+        [5.0, 5.0, 5.03, 5.2, 5.2, 5.2], 5.0, 0.04))
+    for opp in (one_lap, wide):
+        assert opp.evidence.abstain == K.ABSTAIN_LEVEL, opp.evidence
+        assert K.abstain_sentence(opp) == (
+            f"Not ranked: your typical pass here is level with your best lap — "
+            f"{opp.time_lost:.2f} s, within timing precision (under 0.07 s)."), K.abstain_sentence(opp)
+        assert K.done_it_text(opp) == K.DONE_IT_LEVEL == "level"
+        assert not opp.evidence.ranked and opp.evidence.one_off_s == 0.0
+    assert one_lap.evidence.reach_laps == 1    # the exact count is still the evidence's
+    # At the step ("+0.07 s" never reads level) and past it, the one-off keeps its words and count.
+    for typical in (5.066, 5.5):
+        past = _row([5.0, typical - 0.01, typical, typical, typical + 0.01], 5.0)
+        assert past.evidence.abstain == K.ABSTAIN_ONE_OFF, (typical, past.evidence)
+        assert K.abstain_sentence(past).startswith("Not ranked: only your best lap has been this "
+                                                   "quick here"), K.abstain_sentence(past)
+        assert K.done_it_text(past) == "1 of 5 laps"
+    spread = dataclasses.replace(wide, time_lost=0.09, evidence=K.corner_evidence(
+        [5.0, 5.0, 5.03, 5.2, 5.2, 5.2], 5.0, 0.09))
+    assert spread.evidence.abstain == K.ABSTAIN_SPREAD and K.done_it_text(spread) == "2 of 6 laps"
+    print("ok level is level: one-lap and wide rows under the step read level; past it, as before")
+
+
+def test_the_headline_follows_the_rows_when_every_loss_is_under_the_step():
+    """A session whose every shown loss is under the step — some held back by the one-lap test,
+    some by the spread on main — is headlined "no corner stands out", with its theme sentence;
+    the spread headline stays for a session whose row AT the step is held back by its spread, and
+    the held-back one-off headline for a one-off past the step (§33, untouched)."""
+    rows = [_row([5.0, 5.02, 5.04, 5.04, 5.05], 5.0, 7),            # +0.04, one lap: was ONE_OFF
+            dataclasses.replace(_row([5.0, 5.0, 5.03, 5.2], 5.0, 5), time_lost=0.03,   # was SPREAD
+                                evidence=K.corner_evidence([5.0, 5.0, 5.03, 5.2], 5.0, 0.03)),
+            _row([5.0, 5.01, 5.03, 5.03, 5.04], 5.0, 6)]            # +0.03, one lap: was ONE_OFF
+    opps = K.Opportunities(enough=True, n_laps=4, median_lap_id=1, rows=rows)
+    assert [r.evidence.abstain for r in rows] == [K.ABSTAIN_LEVEL] * 3, rows
+    assert K.headline(opps) == ("Whole session · no corner stands out vs your best lap (median of "
+                                "4 clean laps)"), K.headline(opps)
+    assert K.no_focus_sentence(opps).startswith("No corner is ranked: each is within timing "
+                                                "precision (0.07 s) of your best lap")
+    # A row at the step held back by its spread: the spread headline is its, and true.
+    at = K.corner_evidence([5.0, 5.0, 5.03, 5.3, 5.3, 5.3], 5.0, 0.07)
+    assert at.abstain == K.ABSTAIN_SPREAD, at
+    spread = K.Opportunities(enough=True, n_laps=6, median_lap_id=1, rows=[dataclasses.replace(
+        rows[0], time_lost=0.07, evidence=at)])
+    assert "no corner clears its own lap-to-lap spread" in K.headline(spread), K.headline(spread)
+    # A one-off past the step keeps the owner-facing held-back headline.
+    past = _row([5.0, 5.07, 5.08, 5.08, 5.1], 5.0, 7)
+    held = K.Opportunities(enough=True, n_laps=5, median_lap_id=1, rows=[past, *rows[1:]])
+    assert K.headline(held) == ("Whole session · C7 +0.08 s: only your best lap was that quick "
+                                "(median of 5 clean laps)"), K.headline(held)
+    print(f"ok headline: {K.headline(opps)!r}")
+
+
+def _old_order(real):
+    """`corner_evidence` with the step checked LAST, as before cool/level-is-level (main's order:
+    few laps, one-off, spread, level) — to prove the reorder moves no rank or size."""
+    def evidence(times, target, time_lost):
+        ev = real(times, target, time_lost)
+        if ev.abstain != K.ABSTAIN_LEVEL:
+            return ev
+        t = np.asarray(list(times), float)
+        t = t[np.isfinite(t)]
+        if ev.reach_laps < K.MIN_REACH_LAPS and (
+                ev.reach_laps == 0 or K.SECOND_PASS_STEP_S is None
+                or K.loss_to_next_is_level(t, float(target), float(time_lost))):
+            return dataclasses.replace(ev, abstain=K.ABSTAIN_ONE_OFF)
+        if float(time_lost) < K.SPREAD_MARGIN * ev.iqr:
+            return dataclasses.replace(ev, abstain=K.ABSTAIN_SPREAD)
+        return ev
+    return evidence
+
+
+def test_the_step_moves_no_rank_and_every_loss_under_it_reads_level():
+    """On the demo, the golden gate's seed 20260924, seed 7 and session D: the ranked corners, their
+    printed sizes, their one-off sizing and the row order are those of the old order exactly;
+    every shown row whose loss prints under the step is level, says so, and its "Done it?" says
+    "level" (on main the demo's C6, seed 7's C1 and five of D's six rows read one-off)."""
+    sessions = {**_level_sessions(), "D": _session_d()}
+    real = K.corner_evidence
+    moved = {}
+    for name, s in sessions.items():
+        new = s.coaching_opportunities()
+        try:
+            K.corner_evidence = _old_order(real)
+            old = s.coaching_opportunities()
+        finally:
+            K.corner_evidence = real
+        key = [(r.cid, r.time_lost, r.evidence.one_off_s) for r in new.ranked_rows()]
+        assert key == [(r.cid, r.time_lost, r.evidence.one_off_s) for r in old.ranked_rows()], name
+        assert [r.cid for r in new.rows] == [r.cid for r in old.rows], name
+        assert K.headline_theme(new.rows) == K.headline_theme(old.rows), name
+        for r in K.shown_rows(new):
+            if r.evidence.abstain != K.ABSTAIN_FEW_LAPS and K.loss_is_level(r.time_lost):
+                assert r.evidence.abstain == K.ABSTAIN_LEVEL, (name, r.cid, r.evidence)
+                assert "only your best lap" not in K.reason_text(r), (name, r.cid)
+                assert K.done_it_text(r) == "level", (name, r.cid)
+        moved[name] = [r.cid for r, o in zip(new.rows, old.rows, strict=True)
+                       if r.evidence.abstain != o.evidence.abstain]
+    assert [r.cid for r in sessions["demo"].coaching_opportunities().ranked_rows()] == [1]
+    assert moved["demo"] == [6] and moved["seed 7, 12 laps"] and len(moved["D"]) == 5, moved
+    print(f"ok no rank moved; rows re-labelled level: {moved}")
+
+
+def test_coaching_and_quickest_passes_agree_on_a_level_corner():
+    """Session D's C4: the best lap holds the quickest pass and Quickest passes puts 3 more laps
+    level with it. On main Coaching said "1 of 5 laps · only your best lap has been this quick
+    here" for the same pass; now it says the typical pass is level and "Done it?" reads "level".
+    Over every corner of D whose quickest pass is the best lap's with laps level with it, no
+    Coaching row under the step claims the best lap was alone."""
+    s = _session_d()
+    opps = s.coaching_opportunities()
+    best = s.best_lap_id()
+    rows = {r.cid: r for r in K.shown_rows(opps)}
+    qp = {p.cid: p for p in s.quickest_passes().passes}
+    c4 = rows[4]
+    assert K.lost_text(c4) == "+0.03 s" and qp[4].lap_id == best and len(qp[4].level_laps) == 3, (
+        c4, qp[4])
+    assert K.done_it_text(c4) == "level" and K.reason_text(c4).startswith(
+        "Not ranked: your typical pass here is level with your best lap — 0.03 s"), K.reason_text(c4)
+    checked = 0
+    for cid, r in rows.items():
+        p = qp[cid]
+        if p.lap_id == best and p.level_laps and K.loss_is_level(r.time_lost):
+            checked += 1
+            assert "only your best lap" not in K.reason_text(r) and K.done_it_text(r) == "level", (
+                cid, K.done_it_text(r), K.reason_text(r))
+    assert checked >= 4, checked
+    print(f"ok Coaching and Quickest passes agree on {checked} level corners of session D")
 
 
 def test_the_held_back_headline_fits_the_strip_and_the_card():

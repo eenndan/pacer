@@ -221,8 +221,9 @@ def _assert_page_text_on_page(s, unit=None) -> dict:
 
 def test_every_coaching_string_is_page_texts_in_the_pages_order():
     """The demo: the headline, the theme, both actions, and all six shown rows — the planted C1 with
-    its braking line, then five "Not ranked" rows muted (three level with the best lap inside the
-    timing step, two whose target only the best lap reached) — exactly as `page_text` says them,
+    its braking line, then five "Not ranked" rows muted (four level with the best lap inside the
+    timing step, C6 among them since cool/level-is-level, and C3 at +0.08 s, whose target only the
+    best lap reached) — exactly as `page_text` says them,
     under the panel's four column words. The planted tie session: a three-way tie at the top."""
     assert export_data.REPORT_COACHING_COLUMNS == tuple(
         coaching_panel.OpportunitiesPanel._COLUMNS[:4])
@@ -230,7 +231,10 @@ def test_every_coaching_string_is_page_texts_in_the_pages_order():
     assert got["actions"][-1] == "Start with C1: +0.36 s, and you have matched it on 6 of 14 laps."
     reasons = [r[3] for r in got["rows"]]
     assert reasons[0].endswith("\nBraking later went with quicker passes here (14 laps)"), reasons
-    assert sum(r.startswith("Not ranked: your typical pass here is level with your best lap") for r in reasons) == 3
+    assert sum(r.startswith("Not ranked: your typical pass here is level with your best lap") for r in reasons) == 4
+    assert sum(r.startswith("Not ranked: only your best lap has been this quick") for r in reasons) == 1
+    # A level row's "Done it?" says it is level, not a count (cool/level-is-level).
+    assert [r[2] for r in got["rows"]] == ["6 of 14 laps", "1 of 14 laps"] + ["level"] * 4, got["rows"]
     muted = [r for r in got["rows"] if not r[4]]
     assert len(muted) == 5 and all(r[3].startswith("Not ranked: ") for r in muted), muted
     tie = _assert_page_text_on_page(_sessions()["tie"])

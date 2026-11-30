@@ -161,13 +161,18 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 #   0064  C7         3   0.178    0.659  0.305     4/62  ranked
 #   0064  C6         4   0.167    0.547  0.187     4/62  ranked
 #   0064  C2         5   0.096    0.276  0.216    14/62  spread
-#   0064  C3         6   0.010    0.815  0.227    26/62  spread
+#   0064  C3         6   0.010    0.815  0.227    26/62  level
+#
+# cool/level-is-level (2026-11-30) re-labelled 0064's C3 from spread to level, off its printed cells
+# alone: its 0.010 s prints under the 0.07 s step, which is now checked before the spread test. No
+# other row moves: 0068's C2 and C3 already read level, and every other loss is 0.072 s or more
+# (0068's C4 prints "0.07", at the step, so stays spread). Not re-measured off the footage.
 #
 # (tests/test_measured_figures.py derives every figure below from this table, and re-measures the
 # table itself when pointed at the footage — which CI does not have.)
 #
 #   * σ ≥ time_lost on 11 of those 12 rows. The worst: 0064 C3 lost 0.010 s against σ 0.815 s
-#     (81.5x), 0064 C1 lost 0.229 s against σ 1.278 s (5.6x). Without the gate below, the first of
+#     (81.5x), 0064 C1 lost 0.229 s against σ 1.278 s (5.6x). Without the gates below, the first of
 #     those would carry a live Jump button beside a number under a tenth of the corner's own
 #     scatter.
 #   * σ is NOT the right spread statistic: on 0064 C4 it reads 1.051 s while the interquartile
@@ -194,6 +199,9 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 # now ranks, sized to its next-quickest pass. 0064's three were not re-measured: if each still
 # holds its one-off, it fires on three of the five single chapters, and their footage check will
 # say.
+# Since cool/level-is-level (2026-11-30) a one-off whose loss prints under the 0.07 s step reads
+# level instead, so each of those three holds its one-off only if its loss prints 0.07 s or more;
+# the count can only fall, and it moves no ranked or abstained cell of the THEME table below.
 
 # A corner needs at least this many clean instances before ANY per-corner claim is made about it.
 # (The session-level MIN_LAPS gate above is a different question — it asks whether the median is
@@ -236,9 +244,10 @@ def reach_line(n_laps: int) -> int:
 # A claim must clear half the corner's own INTERQUARTILE spread to be aimable. Not a significance
 # test — with 36-62 laps the standard error of a median is ~0.03 s and almost nothing would abstain
 # — but an ACTIONABILITY test: a driver cannot aim at 0.03 s inside a band whose middle half is
-# 0.20 s wide, however real the 0.03 s is. Measured: 3 of the 12 real rows abstain here, and the
+# 0.20 s wide, however real the 0.03 s is. Measured: 2 of the 12 real rows abstain here, and the
 # highest-ranked is fourth on 0068 and fifth on 0064 (0068 C4, 0.072 s on offer against a 0.171 s
-# interquartile band; 0064 C2, 0.096 s against 0.216 s). The margin's case is the actionability
+# interquartile band; 0064 C2, 0.096 s against 0.216 s); a third, 0064 C3 (0.010 s), reads level
+# first since cool/level-is-level. The margin's case is the actionability
 # argument above, not those counts.
 SPREAD_MARGIN = 0.5
 
@@ -266,7 +275,8 @@ ABSTAIN_FEW_LAPS = "few_laps"   # too few clean instances of this corner to say 
 ABSTAIN_ONE_OFF = "one_off"     # only the baseline reached the target, and the typical pass is
 #                                 level with the next-quickest one (`loss_to_next_is_level`)
 ABSTAIN_SPREAD = "spread"       # the claim is inside the corner's own lap-to-lap scatter
-ABSTAIN_LEVEL = "level"         # the loss itself is inside the timing step (`loss_is_level`)
+ABSTAIN_LEVEL = "level"         # the loss itself is inside the timing step (`loss_is_level`); wins
+#                                 over ONE_OFF and SPREAD (cool/level-is-level)
 
 # A LOSS INSIDE THE TIMING STEP IS NOT SOMETHING TO WORK ON (owner's ruling, cool/coaching-ranks-
 # past-the-step). The demo's debrief put C2 (+0.04 s) and C7 (+0.03 s) on the focus list in the loss
@@ -275,7 +285,16 @@ ABSTAIN_LEVEL = "level"         # the loss itself is inside the timing step (`lo
 # its step is `stats.corner_delta_step(False)`, the Corners table's Δbest step (0.07 s). No luck
 # allowance: the best lap's selection bias on this figure is +0.008 s (refused-2026-09.md §39).
 # Decided on the PRINTED loss, as `lap_table.corner_delta_colour` decides, so "+0.07 s" never reads
-# level. Checked LAST, so a row another test already gates keeps that test's words.
+# level. It was checked LAST, so a row another test already gated kept that test's words.
+#
+# A GAP INSIDE THE STEP IS NOT A GAP (coordinator's ruling, cool/level-is-level, 2026-11-30). Checked
+# last, a row under the step that only the best lap had matched said "only your best lap has been
+# this quick here" — on a 5-lap synthetic session C4 +0.03 s read "1 of 5 laps" while Corners ▸
+# Quickest passes put 3 more laps level with that very pass — and a session whose every loss sat
+# under the step was headlined "no corner clears its own lap-to-lap spread". So the step is now
+# checked right after FEW_LAPS: a row whose printed loss is under it is LEVEL whatever the reach and
+# spread tests would say, and its "Done it?" cell says "level", not an exact count (`done_it_text`).
+# Every test it moved ahead of also abstains, so no row's rank, size or order moves.
 #
 # MEASURED (habit-free synthetic days at the reference noise, the corners' TRUE loss timed on the
 # truth over the same laps; 6 grids, 188 days at 9 / 14 / 20 laps and with C4 planted 0.05 /
@@ -412,8 +431,8 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
     (`loss_to_next_is_level`, `SECOND_PASS_STEP_S`).
 
     The abstain tests are applied in a FIXED priority so the reported reason is deterministic and
-    the most fundamental objection wins: not enough instances beats no-second-witness beats
-    inside-the-scatter beats inside-the-timing-step (`ABSTAIN_LEVEL`)."""
+    the most fundamental objection wins: not enough instances beats inside-the-timing-step
+    (`ABSTAIN_LEVEL`, cool/level-is-level) beats no-second-witness beats inside-the-scatter."""
     t = np.asarray(list(times), float)
     t = t[np.isfinite(t)]
     n = int(len(t))
@@ -434,6 +453,10 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
         reach = REACH_RARE
     if n < MIN_CORNER_LAPS:
         abstain = ABSTAIN_FEW_LAPS
+    elif loss_is_level(time_lost):
+        # A gap inside the timing step is not a gap (the block above `loss_is_level`): before the
+        # reach and spread tests, so such a row never says "only your best lap has been this quick".
+        abstain = ABSTAIN_LEVEL
     elif reach_laps < MIN_REACH_LAPS and (
             reach_laps == 0 or SECOND_PASS_STEP_S is None or not math.isfinite(float(time_lost))
             or loss_to_next_is_level(t, float(target), float(time_lost))):
@@ -441,8 +464,6 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
         abstain = ABSTAIN_ONE_OFF
     elif float(time_lost) < SPREAD_MARGIN * iqr:
         abstain = ABSTAIN_SPREAD
-    elif loss_is_level(time_lost):
-        abstain = ABSTAIN_LEVEL
     else:
         abstain = ABSTAIN_NONE
     # A row ranked only through the next-pass step is sized from the next-quickest pass: the gain
@@ -2464,9 +2485,27 @@ def lost_text(opp: Opportunity) -> str:
 def done_it_text(opp: Opportunity) -> str:
     """The "Done it?" cell: "6 of 14 laps" — how many of the laps counted at this corner already
     matched or beat the best lap's time through it, as a COUNT over its denominator (LOOK-9: the
-    word it replaced flipped at one lap). The em-dash for an unmeasured row."""
+    word it replaced flipped at one lap). The em-dash for an unmeasured row; `DONE_IT_LEVEL` for a
+    level row (`ABSTAIN_LEVEL`).
+
+    WHY NOT A COUNT ON A LEVEL ROW (cool/level-is-level). Its typical pass is already level with the
+    best lap's, so which passes beat that one to the millisecond is timing noise: on a 5-lap
+    synthetic session C4 read "1 of 5 laps" beside Corners ▸ Quickest passes' "Level with 3 more
+    laps" for the same pass. A count of laps within the step was no cure: it is measured from the
+    best lap's pass, Quickest's from the quickest pass, and on the demo they read 11 and 6 at C7.
+    Quickest passes lists the laps level with the quickest pass; this cell says the row is level."""
     ev = opp.evidence
+    if ev.abstain == ABSTAIN_LEVEL:
+        return DONE_IT_LEVEL
     return f"{ev.reach_laps} of {plural(ev.n_laps, 'lap')}" if ev.reach in REACH_WORD else DASH
+
+
+# The "Done it?" cell of a level row, and its hover (`done_it_text`; `coaching_panel._reach_cell`).
+DONE_IT_LEVEL = "level"
+DONE_IT_LEVEL_TIP = (f"Your {stats_service.TYPICAL_PASS} here is already level with your best lap's "
+                     f"(within {LOSS_STEP_S:.2f} s), so which laps beat that one pass to the "
+                     "millisecond is timing noise, not a count of what you have done. Corners ▸ "
+                     "Quickest passes lists the laps level with your quickest pass.")
 
 
 def reason_text(opp: Opportunity, directions: dict | None = None, unit: str | None = None,
@@ -2619,7 +2658,8 @@ COLUMN_TIPS = {
     "Done it?": "How many of your clean laps already matched or beat your best lap's time "
                 "through this corner, out of the laps matched on track there. Many of them — "
                 "repeat what you have already driven. Few — this is pace you have not "
-                "established yet, and it needs something new.",
+                "established yet, and it needs something new. \"level\": your typical pass is "
+                "already level with your best lap's there, so no count is given.",
     PHASE_HEADER: "Where in the corner your laps are faster/slower than your best lap: per third, "
                   "the MEDIAN Δt over your clean laps matched on track there (seconds). Each third "
                   "is its own median, so the three need not add up to the row's Time lost, and "

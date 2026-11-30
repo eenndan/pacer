@@ -66,6 +66,7 @@ import numpy as np  # noqa: E402
 from studio import sidecar  # noqa: E402  (after the jail, as every load must be)
 
 sidecar.save = lambda *a, **k: None   # a line edit writes beside the recording: never here
+from studio import coaching  # noqa: E402
 from studio import stats as stats_service  # noqa: E402
 from studio._signal import lap_label  # noqa: E402
 from studio.dev import make_demo  # noqa: E402
@@ -181,7 +182,12 @@ def nailed(s: Session) -> dict:
     opps = s.coaching_opportunities()
     ranked = [int(o.cid) for o in opps.ranked_rows()]
     # Since Coaching ranks only past the timing step its level corners are held back, not ranked.
-    level = [int(o.cid) for o in opps.rows if o.evidence.abstain == "level"]
+    # §30 names the ones the step ALONE holds back — that ranked before it: since cool/level-is-
+    # level a row under the step reads level before the reach and spread tests too, so a level row
+    # counts here only if it clears both (on the demo C6 reads level, a one-off before).
+    level = [int(o.cid) for o in opps.rows if o.evidence.abstain == "level"
+             and o.evidence.reach_laps >= coaching.MIN_REACH_LAPS
+             and o.time_lost >= coaching.SPREAD_MARGIN * o.evidence.iqr]
     return {"corners": len(rep), "median_loss": loss, "fires": fires,
             "jitter_same_count": round(same / JITTER_DRAWS, 2),
             "jitter_fires": {str(c): round(v / JITTER_DRAWS, 2) for c, v in per.items()},

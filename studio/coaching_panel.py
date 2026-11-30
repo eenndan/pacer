@@ -1493,6 +1493,7 @@ def _reach_cell(opp: coaching.Opportunity, num_font, of: int | None = None) -> Q
     item.setFont(num_font)
     item.setForeground(QColor(C.text_dim))
     item.setToolTip(
+        coaching.DONE_IT_LEVEL_TIP if ev.abstain == coaching.ABSTAIN_LEVEL else
         f"{_reach_tip(ev, of)}\nMany — you have the pace here and the work is repeating it. "
         "Few — you have rarely been this quick, and repeating your usual lap will not find it."
         if word else "Not measured for this row.")

@@ -583,7 +583,13 @@ def test_gopro_phases_reach_what_the_seeded_phases_cannot():
     # loses under the timing step or fails another test, so nothing ranks (the theme is none).
     ops = s.coaching_opportunities()
     assert ops.enough and len(ops.rows) >= 3 and not ops.ranked_rows(), ops.rows
-    assert [r.cid for r in ops.rows if r.evidence.abstain == coaching.ABSTAIN_LEVEL] == [7, 2, 4]
+    # The corners the step ALONE holds back are 7, 2 and 4; since cool/level-is-level every row
+    # under the step reads level (1, 6 and 5 read spread before), which moves no rank.
+    assert [r.cid for r in ops.rows if r.evidence.abstain == coaching.ABSTAIN_LEVEL
+            and r.evidence.reach_laps >= coaching.MIN_REACH_LAPS
+            and r.time_lost >= coaching.SPREAD_MARGIN * r.evidence.iqr] == [7, 2, 4]
+    assert all((r.evidence.abstain == coaching.ABSTAIN_LEVEL) == coaching.loss_is_level(r.time_lost)
+               for r in ops.rows if r.evidence.abstain != coaching.ABSTAIN_FEW_LAPS), ops.rows
     assert ops.theme.kind == coaching.THEME_NONE, ops.theme
     # The RANKED path is the planted-habit phase's: its C4 (a true ~0.20 s a lap) ranks first,
     # past the step, and carries the theme.
