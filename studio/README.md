@@ -156,7 +156,7 @@ caches + delegates.
 | [data_quality.py](data_quality.py) | Timing-accuracy verdict, per-second `QualityTimeline`, the export quality markers | — | `test_data_quality` |
 | [provenance.py](provenance.py) | What produced a displayed number: window, raw fixes, method, the re-derived value | — | `test_provenance` |
 | [chart_stats.py](chart_stats.py) | The charts' instruments: datum interval, visible-window stats, Δ-loss ranking | — | `test_chart_instruments` |
-| [map_render.py](map_render.py) | The map's numpy core: rainbow channels, bucketing, Δ resampling, Δ rate, the key's corner | →Qt | `test_map_render` |
+| [map_render.py](map_render.py) | The map's numpy core: rainbow channels, bucketing, Δ resampling, Δ rate, the key's corner, the fit beside the race card | →Qt | `test_map_render` |
 | [units.py](units.py) | km/h ↔ mph at the display boundary: the single source of truth | — | `test_units` |
 | [gearing.py](gearing.py) | Single-speed kart RPM from road speed; wired to no surface on purpose | — | `test_gearing` |
 

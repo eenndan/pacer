@@ -2198,6 +2198,10 @@ class MapView(QWidget):
             self._fit_view()
 
     def eventFilter(self, obj, event):
+        if (obj is getattr(self, "_race_card", None)
+                and event.type() in (QEvent.Show, QEvent.Hide, QEvent.Resize, QEvent.Move)):
+            self._on_race_card_moved()
+            return super().eventFilter(obj, event)
         if (event.type() == QEvent.MouseButtonDblClick and obj is self.widget.viewport()
                 and event.button() == Qt.LeftButton):
             self._fit_by_user()     # a no-op under Follow, which owns the view
@@ -2306,6 +2310,21 @@ class MapView(QWidget):
                 yr = (yr[1] + ry / scale - vh, yr[1] + ry / scale)
                 xr = ((x_lo + x_hi - vw) / 2, (x_lo + x_hi + vw) / 2)
         vb.setRange(xRange=xr, yRange=yr, padding=0)
+        # While the Lap race card shows, the track is framed in the column right of it, centred
+        # there as Follow centres — only when the plain fit put the lap under that column and the
+        # move costs at most RACE_FIT_MAX_LOSS of the scale (map_render.race_fit_scale). Every
+        # other map, and every map without a race, keeps the plain fit exactly.
+        card_x = self._race_card_right() if slot is None and scale is not None else None
+        self._race_fit_x = card_x
+        if card_x is not None and self._lap_under_race_card(card_x):
+            left = card_x - self._vb_left_px()
+            s = map_render.race_fit_scale(size.width(), size.height(), left, dx * 1.04,
+                                          dy * 1.04, room)
+            if s is not None:
+                vw, vh = size.width() / s, size.height() / s
+                x_start = (x_lo + x_hi) / 2 - (left + size.width()) / 2 / s
+                vb.setRange(xRange=(x_start, x_start + vw),
+                            yRange=((y_lo + y_hi - vh) / 2, (y_lo + y_hi + vh) / 2), padding=0)
         vb.disableAutoRange()
         self._view_fitted = True
         self._sync_fit_btn()
@@ -2313,6 +2332,38 @@ class MapView(QWidget):
             self._reposition_empty_state()   # measuring the slot resized the card: put it back
         if getattr(self, "_key_measure_pending", False):
             self._place_key()
+
+    def _race_card_right(self) -> float | None:
+        """The x (canvas px) the Lap race card's column ends at, its gap included, while the card
+        shows — None otherwise. Its WIDTH only: the card is as wide as its caption all race, while
+        its height follows the packs, so a fit that framed its height would move with the race."""
+        card = getattr(self, "_race_card", None)
+        if card is None or card.isHidden():
+            return None
+        return float(card.x() + card.width() + _CHROME_INSET)
+
+    def _lap_under_race_card(self, card_x: float) -> bool:
+        """True when the lap line (with its paint) or the start/finish mark — where every racing dot
+        sets off — lies in the card's column of the view as it stands."""
+        column = (0.0, 0.0, card_x, float(self.widget.height()))
+        return (map_render.track_px_in_rect(self._key_track_px(), column,
+                                              map_render.KEY_TRACK_CLEAR_PX) > 0
+                or map_render.boxes_in_rect(self._key_finish_box(), column) > 0)
+
+    def _vb_left_px(self) -> float:
+        """The view box's left edge in canvas px (the frame the card is moved in)."""
+        vb = self.plot.getViewBox()
+        vp, to_vp = self.widget.viewport().pos(), self.widget.viewportTransform()
+        return to_vp.map(vb.mapToScene(QPointF(0.0, 0.0))).x() + vp.x()
+
+    def _on_race_card_moved(self) -> None:
+        """The card showed, hid or changed width: re-fit our own frame if the column it takes
+        changed. A height change (packs forming and splitting as the race runs) never re-fits."""
+        if (not getattr(self, "_view_fitted", False) or getattr(self, "_follow", None) is not None
+                or getattr(self, "_pass_box", None) is not None):
+            return
+        if self._race_card_right() != getattr(self, "_race_fit_x", None):
+            self._fit_view()
 
     def _on_manual_range(self, *_):
         """The user panned or zoomed: stop re-fitting behind their back, and surface the way back.
@@ -3306,8 +3357,10 @@ class MapView(QWidget):
 
     def attach_race_card(self, card: QWidget) -> None:
         """Name the race card floated on this canvas, so `grab_clean` keeps it out of a document
-        exactly as it keeps the race layer out."""
+        exactly as it keeps the race layer out — and so the fit frames the track beside it while
+        it shows (`_race_card_right`): its show, hide and width are heard here."""
         self._race_card = card
+        card.installEventFilter(self)
 
     def race_items(self) -> list:
         """The race layer's plot items (empty when no race is on) — tests count and inspect them."""

@@ -1000,10 +1000,13 @@ def test_follow_on_the_real_window():
         assert not win._race_follow, "⇧R outside a race changed the pref"
         before_range = vb.viewRange()
         before_px = mp.widget.grab().toImage()
-        changes = []
-        vb.sigRangeChanged.connect(lambda *_: changes.append(1))
         # OFF: a whole race at 2× never touches the range; its frames match a never-followed race.
         assert v.start_lap_race(2.0, (0.25, 0.5, 1.0, 2.0))
+        # Entering may re-fit once: the track is framed beside the race card when it lay under it
+        # (test_race_card_fit). From there on, the race's own range is what nothing may move.
+        race_range = vb.viewRange()
+        changes = []
+        vb.sigRangeChanged.connect(lambda *_: changes.append(1))
         race = v.race
         race.playing = False
         clocks = np.linspace(0.0, race.tracks.duration, 25)
@@ -1013,7 +1016,7 @@ def test_follow_on_the_real_window():
             race._dirty = True
             race.tick()
             plain.append(mp.widget.grab().toImage())
-        assert changes == [] and vb.viewRange() == before_range, "Follow off moved the view"
+        assert changes == [] and vb.viewRange() == race_range, "Follow off moved the view"
         assert mp._scale_bar.isHidden()
         win._sync_view_menu()
         assert act.isEnabled() and not act.isChecked()
@@ -1021,7 +1024,7 @@ def test_follow_on_the_real_window():
         act.trigger()
         assert race.follow and mp.race_following() and act.isChecked() and win._race_follow
         assert prefs.get("race_follow") is True, "the choice was not remembered"
-        assert vb.viewRange() != before_range and not mp._scale_bar.isHidden()
+        assert vb.viewRange() != race_range and not mp._scale_bar.isHidden()
         n_items, builds = len(mp.plot.items), lap_race.BUILD_COUNT
         real_enabled = motion.enabled
         relayouts = []
@@ -1090,7 +1093,7 @@ def test_follow_on_the_real_window():
         assert not race.follow and not act.isChecked() and prefs.get("race_follow") is False
         if _APP.focusWidget() is not None:     # the click focused the map: its ring is not Follow's
             _APP.focusWidget().clearFocus()
-        assert vb.viewRange() == before_range and mp._scale_bar.isHidden()
+        assert vb.viewRange() == race_range and mp._scale_bar.isHidden()
         assert vb.state["mouseEnabled"] == [True, True]
         for t, img in zip(clocks, plain, strict=True):
             race.t = float(t)
