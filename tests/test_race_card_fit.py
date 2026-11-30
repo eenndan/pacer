@@ -62,13 +62,19 @@ from test_map_key_placement import (  # noqa: E402
 )
 
 from studio import map_render  # noqa: E402
-from studio.map_render import KEY_TRACK_CLEAR_PX, RACE_FIT_MAX_LOSS, race_fit  # noqa: E402
+from studio.map_render import (  # noqa: E402
+    KEY_TRACK_CLEAR_PX,
+    RACE_FIT_LABEL_GUTTER_PX,
+    RACE_FIT_MAX_LOSS,
+    race_fit,
+)
 from studio.map_view import _CHROME_INSET, FINISH_CLEAR_PX, FIT_LABEL_ROOM_PX  # noqa: E402
 
 _CARD_W = 297          # the demo's card: its caption's width plus padding (theme fonts)
 _CANVAS_1280 = (764, 192)
 _ROOM = FIT_LABEL_ROOM_PX
 _DOT_R = 5.0           # RACE_DOT_PX 9 with its 1 px rim
+_LAP_KEEP = KEY_TRACK_CLEAR_PX + RACE_FIT_LABEL_GUTTER_PX   # what the map keeps the lap from it
 
 
 # ------------------------------------------------------------------- the pure rule
@@ -170,7 +176,7 @@ def test_a_partial_spend_never_covers_more_than_the_plain_fit():
         dx, dy = xs.max() - xs.min(), ys.max() - ys.min()
         cx = (xs.min() + xs.max()) / 2
         start = (xs[0], ys[0])
-        edges = [(xs.min() - cx, KEY_TRACK_CLEAR_PX), (start[0] - cx, FINISH_CLEAR_PX)]
+        edges = [(xs.min() - cx, _LAP_KEEP), (start[0] - cx, FINISH_CLEAR_PX)]
         for size, (w, h) in canvases.items():
             card = (8.0, 8.0, 8.0 + _CARD_W, 8.0 + min(174.0, h - 16.0))
             plain = min((w - 2 * _ROOM) / (dx * 1.04), (h - 2 * _ROOM) / (dy * 1.04))
@@ -216,11 +222,11 @@ def test_a_track_under_the_card_is_framed_beside_it_and_put_back_after():
     _APP.processEvents()
     assert _drawn_px(mv, _card_rect(card)) == 0.0, "the lap is still under the card"
     assert abs(abs(mv._data_to_px()[2]) / scale - 1) < 1e-6, "the move cost scale it need not"
-    # Just clear, not centred in the column: the lap's paint ends at the column's edge (to within
-    # the half px the view box's float size differs from the drawn canvas by).
+    # Just clear, not centred in the column: the lap's paint and a corner label's gutter end at the
+    # column's edge (to within the half px the view box's float size differs from the canvas by).
     ox, _, sx, _ = mv._data_to_px()
     left = ox + sx * float(min(_SHAPES["oval 2:1 (200x100 m)"][0]))
-    column = card.x() + card.width() + _CHROME_INSET + KEY_TRACK_CLEAR_PX
+    column = card.x() + card.width() + _CHROME_INSET + _LAP_KEEP
     assert abs(left - column) <= 1.0, f"the lap starts at {left:.1f} px, the column ends at " \
                                       f"{column:.1f}"
     assert mv._view_fitted, "our own fit stands: no Fit button"
@@ -318,6 +324,21 @@ def _lap_px_under_card(view):
     return map_render.track_px_in_rect(mv._key_track_px(), rect, map_render.KEY_TRACK_CLEAR_PX)
 
 
+def _labels_under_card(view):
+    """The corner labels whose drawn plate (the TextItem's own scene rect, in canvas px) meets the
+    race card's rect — a result check: labels are never an input to the fit."""
+    mv, (left, top, right, bottom) = view.map, _card_rect(view.race_card)
+    vp, to_vp = mv.widget.viewport().pos(), mv.widget.viewportTransform()
+    hits = []
+    for text in mv._corner_markers._texts:
+        if not text.isVisible():
+            continue
+        r = to_vp.mapRect(text.sceneBoundingRect()).translated(vp.x(), vp.y())
+        if r.left() < right and r.right() > left and r.top() < bottom and r.bottom() > top:
+            hits.append(text.textItem.toPlainText())
+    return hits
+
+
 def _check_sizes(win, view):
     """Off the lap (its paint included) at the landscape sizes; at 1100x1300, where the card is
     half the canvas each way, less of the lap under it for at most the cap."""
@@ -335,7 +356,7 @@ def _check_sizes(win, view):
             before = round(_lap_px_under_card(view))
         loss = 1 - abs(view.map._data_to_px()[2]) / scale
         results[size] = (_card_rect(view.race_card), before, round(_lap_px_under_card(view)),
-                         round(100 * loss, 2))
+                         round(100 * loss, 2), _labels_under_card(view))
         assert loss <= RACE_FIT_MAX_LOSS + 0.002, (size, loss)
         # A document grabbed mid-race shows the plain map (the card is out of it, so is its room)
         with view.map.grab_clean():
@@ -343,11 +364,15 @@ def _check_sizes(win, view):
         view.end_lap_race()
         _APP.processEvents()
         assert _range(view.map) == plain, f"{size}: ending the race did not put the fit back"
-    print("  card rect, lap px under it (6 px paint) plain -> race, scale loss %:")
+    print("  card rect, lap px under it (6 px paint) plain -> race, scale loss %, labels under it:")
     for size, r in results.items():
         print(f"    {size[0]}x{size[1]}: {r}")
     for size in ((1280, 800), (1440, 900)):
         assert results[size][2] == 0, f"at {size} the race card covers {results[size][2]} px of the lap"
+        # The label gutter (a constant, not an input from the labels) keeps every corner label as
+        # laid out at race entry off the card, at no scale cost on the demo.
+        assert results[size][4] == [], f"at {size} the card covers corner labels {results[size][4]}"
+        assert results[size][3] == 0.0, f"at {size} the demo shrank {results[size][3]} %"
     tall = results[(1100, 1300)]
     assert tall[2] < tall[1], f"at 1100x1300 the card covers {tall[1]} -> {tall[2]} px"
 

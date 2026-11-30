@@ -570,8 +570,9 @@ def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, k
 # ------------------------------------------------------------ the fit beside the Lap race card
 # The Lap race card floats on the map's top-left, as wide as its caption and as tall as its rows
 # (which change as packs form and split). While it shows, the fit moves the track right JUST far
-# enough that the lap (its paint included) and the start/finish mark clear the card's column, and
-# shrinks it only when the room right of the track runs out — by at most this share of its scale.
+# enough that the lap (its paint and a corner label's gutter included) and the start/finish mark
+# clear the card's column, and shrinks it only when the room right of the track runs out — by at
+# most this share of its scale.
 # Past the cap it spends exactly the cap: the track at the right margin at 90 % scale. Every step
 # is continuous in the window size, so a resize mid-race never snaps (centring the track in the
 # column, as the first version did, jumped 155-168 px where the column became worth reserving).
@@ -579,6 +580,13 @@ def choose_key_corner(runs, boxes, view_w: float, view_h: float, key_w: float, k
 # 5:1 oval and every shape on a tall, narrow map, where the card is half the canvas each way, keep
 # part of the lap under the card at the full 10 %.
 RACE_FIT_MAX_LOSS = 0.10
+# px kept between the card's column and the lap's paint, beyond KEY_TRACK_CLEAR_PX, so a corner
+# label laid out left of the lap's leftmost part has room beside the card instead of under it:
+# the widest label plate the map draws ("C11".."C99" at its caption mono font: 30.3 px, measured
+# on the drawn TextItem) plus its offset from the apex (CORNER_LABEL_AIR_PX 3 + the apex dot's
+# CORNER_DOT_HALF_PX 4.5), rounded up. A constant, not the live label rects: the fit stays a
+# continuous function of the window size and labels never enter the decision.
+RACE_FIT_LABEL_GUTTER_PX = 38.0
 
 
 def race_fit(view_w: float, view_h: float, reserve_px: float, span_x: float, span_y: float,

@@ -2349,14 +2349,16 @@ class MapView(QWidget):
 
     def _race_fit_edges(self, cx: float) -> list[tuple[float, float]]:
         """What must clear the race card's column, for map_render.race_fit: the lap line's leftmost
-        point (the current lap and the best lap, as the map key avoids them) with its paint, and
-        the start/finish mark — where every racing dot sets off — with its half-size. Offsets in
-        metres from `cx`, the framed box's centre."""
+        point (the current lap and the best lap, as the map key avoids them) with its paint and a
+        corner label's room (RACE_FIT_LABEL_GUTTER_PX), and the start/finish mark — where every
+        racing dot sets off — with its half-size. Offsets in metres from `cx`, the framed box's
+        centre."""
         xs = [np.asarray(it.getData()[0], float)
               for overlay in (self._current_overlay, self._best_overlay) for it in overlay._items
               if it.getData()[0] is not None and len(it.getData()[0]) >= 2]
         xs = [x[np.isfinite(x)] for x in xs]
-        edges = [(float(x.min()) - cx, map_render.KEY_TRACK_CLEAR_PX) for x in xs if x.size]
+        keep = map_render.KEY_TRACK_CLEAR_PX + map_render.RACE_FIT_LABEL_GUTTER_PX
+        edges = [(float(x.min()) - cx, keep) for x in xs if x.size]
         mark = getattr(self, "_finish_mark", None)
         if mark is not None and mark.at is not None:
             edges.append((float(mark.at[0]) - cx, FINISH_CLEAR_PX))
