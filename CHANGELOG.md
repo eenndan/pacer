@@ -6,6 +6,40 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-11-30
+
+### Highlights
+
+- **A compare lays its two videos side by side or stacked, whichever shows the bigger pictures**:
+  stacked at 1100×1300 each is 312×176 px where side by side gave 242×136 (#775)
+- **At the window's smallest size each compare video keeps a picture at least 54 px tall**, at the
+  cost of one lap-table row there while comparing (#775)
+- **A short speed chart keeps its axis on the traces**: in a compare at the window minimum it read
+  −677 to 103 km/h to clear its legend; now the traces' own 45 to 101 (#774)
+- **The map key moves to a corner clear of the lap line** when its usual corner would cover it, and
+  never folds itself (#776)
+- **A window resize ends at the lap-column width a session opened at that size gets**: 515 px at
+  1440×900, where a resize from 1280×800 had left 572 (#772)
+
+### Changed
+
+- A compare stacks its two videos, the Δ between them, whenever that shows bigger pictures: a tall,
+  narrow window, or the video panel dragged tall. At the default split 1280×800 and 1440×900 stay.
+  (#775)
+- At the window's smallest size each compare video keeps a 54 px tall picture (28 px before, 0 with
+  the video panel dragged short); the lap table shows one row fewer there while comparing. (#775)
+
+### Fixed
+
+- The map key moves to a corner clear of the track when its usual corner would cover it: in a tall,
+  narrow window it sat on part of the lap. It never folds itself; where no corner is clear it stays.
+  (#776)
+- A short speed chart (the window's minimum size, or the charts dragged short) no longer stretches
+  its axis to clear the legend: it read −677 to 103 km/h in a compare; the traces now fill it.
+  (#774)
+- Resizing the window leaves the lap column at the width a session opened at that size gets; it grew
+  to 572 px from 1280×800 to 1440×900 (515 when opened there), and Esc after it did too. (#772)
+
 ## [0.32.0] — 2026-11-29
 
 ### Highlights
@@ -3185,7 +3219,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/eenndan/pacer/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/eenndan/pacer/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/eenndan/pacer/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/eenndan/pacer/compare/v0.29.0...v0.30.0
