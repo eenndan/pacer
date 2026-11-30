@@ -145,9 +145,37 @@ def test_card_goes_and_the_track_takes_the_canvas_back_once_a_lap_exists():
     print("test_card_goes_and_the_track_takes_the_canvas_back_once_a_lap_exists OK")
 
 
+def test_a_canvas_with_no_width_asks_the_card_for_no_negative_size():
+    """Discovery (a zero-lap synthetic in the real window): stderr carried
+    "QWidget::setMinimumSize: (EmptyState/EmptyState) Negative sizes (-16,0) are not possible".
+    The top-band candidate in `_empty_card_slot` sized the card to `min(measure, W - 2 * inset)`,
+    which is -16 px while the canvas has no width yet (a layout pass that has not handed it any).
+    A canvas that narrow has no strip, so the card takes the centred fallback."""
+    from PySide6.QtCore import QtMsgType, qInstallMessageHandler
+    mv = _zero_lap_map(CANVASES["1280x800 docked"])
+    said: list[str] = []
+
+    def _catch(kind, _ctx, msg):
+        if kind == QtMsgType.QtWarningMsg:
+            said.append(msg)
+    previous = qInstallMessageHandler(_catch)
+    try:
+        for w in (0, 2 * theme.SPACE_S - 1):
+            mv.widget.resize(w, 216)
+            mv._reposition_empty_state()
+            assert mv._empty_state.width() >= 0
+    finally:
+        qInstallMessageHandler(previous)
+        mv.close()
+    negative = [m for m in said if "Negative sizes" in m]
+    assert not negative, negative
+    print("test_a_canvas_with_no_width_asks_the_card_for_no_negative_size OK")
+
+
 if __name__ == "__main__":
     test_card_leaves_the_trace_and_the_line_handles_free()
     test_card_says_the_shared_body()
     test_card_stays_put_while_the_line_is_dragged()
     test_card_goes_and_the_track_takes_the_canvas_back_once_a_lap_exists()
+    test_a_canvas_with_no_width_asks_the_card_for_no_negative_size()
     print("ALL OK")

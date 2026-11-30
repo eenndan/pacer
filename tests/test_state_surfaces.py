@@ -53,7 +53,7 @@ from _qtapp import themed_app  # noqa: E402
 
 _APP = themed_app()            # BEFORE the first widget: a size is a function of its font
 
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget  # noqa: E402
 
 from studio import data_quality, theme  # noqa: E402
@@ -108,8 +108,12 @@ def _px_in(win, child, dx=2 * theme.RADIUS_M, dy=2 * theme.RADIUS_M):
 
 # --------------------------------------------------------------------------- the live sites
 def _lap_table():
+    """A zero-lap lap table with NO verdict on its line: the shared body, both ways out. A line the
+    app trusts states its measured cause instead (`_BY_CAUSE` below)."""
     from test_lap_table_empty_states import _FakeLapSession
-    return _keep(LT.LapTable(_FakeLapSession(valid=0)))
+    session = _FakeLapSession(valid=0)
+    session.timing_verified = None
+    return _keep(LT.LapTable(session))
 
 
 def _corner_table(valid=()):
@@ -410,6 +414,145 @@ def test_no_surface_states_one_next_action_without_the_other():
         f"which is exactly how two of the four copies drifted")
     print(f"test_no_surface_states_one_next_action_without_the_other OK "
           f"({len(zero_lap)} surfaces, one body)")
+
+
+class _LapAccount:
+    """A zero-lap session as `data_quality.no_laps_body_for` reads it: `crossings` of the start/
+    finish line (`Session.lap_count()`), a line the app trusts or not (`timing_verified`: a
+    detected track's line or one the user placed), why each substantial lap was left out, and the
+    GPS verdict."""
+
+    laps = object()
+
+    def __init__(self, crossings, verified, reasons=None, dropped=0.0):
+        self._n = crossings
+        self.timing_verified = verified
+        self._reasons = dict(reasons or {})
+        self.timing_quality = data_quality.TimingQuality(dropped_fraction=dropped)
+
+    def lap_count(self):
+        return self._n
+
+    def valid_lap_ids(self):
+        return []
+
+    def excluded_lap_reasons(self):
+        return dict(self._reasons)
+
+
+_DRAG = ("If this is the right track, drag the start/finish line on the map to set where a lap "
+         "begins.")
+_ALT = "If it is the wrong recording, open another with ⌘O."
+# Each case's body, whole. The trace ends ~4 s before its second pass of a verified built-in line
+# (discovery, synthetic session C) is the first row: it used to read "…If this is the right track,
+# drag the start/finish line…" on the map, the charts and the Stats page at once.
+_BY_CAUSE = [
+    ("(a) one crossing, verified line", _LapAccount(1, True),
+     "The GPS trace ends before a second pass of the start/finish line, so it holds no complete "
+     f"lap. {_ALT}"),
+    ("(b) no crossing, verified line", _LapAccount(0, True),
+     f"The GPS trace never crosses the start/finish line, so it holds no lap. {_ALT}"),
+    ("(b) no crossing, unverified line", _LapAccount(0, False),
+     f"The GPS trace never crosses the start/finish line, so it holds no lap. {_DRAG} {_ALT}"),
+    ("(c) laps that don't close, verified line",
+     _LapAccount(4, True, {0: "open", 1: "open", 2: "open"}),
+     "The GPS trace crosses the start/finish line 4 times, but every lap between them was left "
+     f"out: 3 don't end where they started. {_DRAG} {_ALT}"),
+    ("(c) a lap with a stop, verified line", _LapAccount(2, True, {0: "stopped"}),
+     "The GPS trace crosses the start/finish line 2 times, but every lap between them was left "
+     f"out: 1 with a stop. {_ALT}"),
+    ("(c) a lap with a stop, unverified line", _LapAccount(2, False, {0: "stopped"}),
+     "The GPS trace crosses the start/finish line 2 times, but every lap between them was left "
+     f"out: 1 with a stop. {_DRAG} {_ALT}"),
+    ("(c) only slivers between crossings, verified line", _LapAccount(3, True),
+     "The GPS trace crosses the start/finish line 3 times, but every stretch between two "
+     f"crossings is too short to be a lap. {_ALT}"),
+]
+
+
+def test_the_no_laps_body_states_the_cause_the_lap_account_shows():
+    """The ruling: the no-laps message says what is TRUE of this recording and gives advice only
+    where it would help. Every case is pinned whole; on main each read either the one-crossing
+    body with its drag or "The GPS may not have locked…" — the drag offered on a verified line."""
+    wrong = [f"{name}:\n    got  {data_quality.no_laps_body_for(s)!r}\n    want {want!r}"
+             for name, s, want in _BY_CAUSE if data_quality.no_laps_body_for(s) != want]
+    assert not wrong, "\n  ".join(["no-laps body per cause:", *wrong])
+    # The drag never stands alone: wherever it is offered, ⌘O follows it.
+    for name, s, _want in _BY_CAUSE:
+        body = data_quality.no_laps_body_for(s)
+        assert body.endswith(_ALT), name
+    print(f"test_the_no_laps_body_states_the_cause_the_lap_account_shows OK ({len(_BY_CAUSE)})")
+
+
+def test_the_cases_the_old_body_was_true_for_keep_it():
+    """Unchanged, pinned as they were: an UNVERIFIED line crossed once (it may be in the wrong
+    place — the drag is the way out), a session with no trust verdict or no lap account, a GPS
+    whose quality gate dropped a concerning share (the count is of the surviving trace), and a
+    recording with no GPS at all."""
+    one_crossing = ("The GPS trace crosses the start/finish line only once, and a lap needs two "
+                    f"crossings. {_DRAG} {_ALT}")
+    plain = ("The GPS may not have locked, or the recording is too short to cross the "
+             f"start/finish line. {_DRAG} {_ALT}")
+    assert data_quality.no_laps_body() == plain
+    assert data_quality.no_laps_body(1) == one_crossing
+    assert data_quality.no_laps_body_for(_LapAccount(1, False)) == one_crossing
+    for n in (0, 1, 2):
+        untrusted = _LapAccount(n, True)
+        del untrusted.timing_verified                     # no verdict on the line: as before
+        assert data_quality.no_laps_body_for(untrusted) == data_quality.no_laps_body(n), n
+    assert data_quality.no_laps_body_for(_LapAccount(1, True, dropped=0.88)) == plain
+    assert data_quality.no_laps_body_for(None) == plain
+    no_gps = _LapAccount(0, False)
+    no_gps.timing_quality = data_quality.TimingQuality(clock=data_quality.NO_GPS_TRACE)
+    assert data_quality.no_laps_body_for(no_gps) == data_quality.NO_LAPS_NO_GPS_BODY
+    print("test_the_cases_the_old_body_was_true_for_keep_it OK")
+
+
+def test_the_export_reason_follows_the_same_cause():
+    """The gated exports, the lap card and the lap strip say why they are off: the drag reason
+    where the body offers the drag, else the same cause after the em dash (the menu row shows the
+    condition before it)."""
+    head = "No complete laps in this recording — "
+    drag = f"{head}drag the start/finish line on the map to set where a lap begins, then export."
+    want = {
+        "(a) one crossing, verified line":
+            f"{head}the GPS trace ends before a second pass of the start/finish line.",
+        "(b) no crossing, verified line": f"{head}the GPS trace never crosses the start/finish line.",
+        "(b) no crossing, unverified line": drag,
+        "(c) laps that don't close, verified line": drag,
+        "(c) a lap with a stop, verified line":
+            f"{head}the GPS trace crosses the start/finish line 2 times, but every lap between "
+            "them was left out: 1 with a stop.",
+        "(c) a lap with a stop, unverified line": drag,
+        "(c) only slivers between crossings, verified line":
+            f"{head}the GPS trace crosses the start/finish line 3 times, but every stretch between "
+            "two crossings is too short to be a lap.",
+    }
+    for name, s, _body in _BY_CAUSE:
+        got = data_quality.no_laps_export_reason(s)
+        assert got == want[name], f"{name}: {got!r}"
+    assert data_quality.no_laps_export_reason(_LapAccount(1, False)) == drag
+    assert data_quality.no_laps_export_reason(None) == drag
+    print("test_the_export_reason_follows_the_same_cause OK")
+
+
+def test_the_longest_cause_wraps_inside_every_zero_lap_card():
+    """The longest new body, in the live face, at the panels' own measure: it wraps (no eliding,
+    nothing clipped) on the lap panel, the charts and the corner page."""
+    longest = max((data_quality.no_laps_body_for(s) for _n, s, _w in _BY_CAUSE), key=len)
+    for es in (_lap_table()._empty, _plots_view()._empty, _corner_table(valid=()).empty):
+        es.set_state(data_quality.NO_LAPS_HEADLINE, longest)
+        win = _host(es, (640, 420))
+        body = es.body
+        assert body.wordWrap() and body.text() == longest
+        box = body.contentsRect()
+        need = body.fontMetrics().boundingRect(QRect(0, 0, box.width(), 10_000),
+                                               int(Qt.TextWordWrap | Qt.AlignCenter), longest)
+        assert need.height() <= box.height() and need.width() <= box.width(), (
+            f"the body is clipped: needs {need.size().toTuple()}, has {box.size().toTuple()}")
+        assert body.width() <= theme.EMPTY_MEASURE_PX
+        win.hide()
+    print(f"test_the_longest_cause_wraps_inside_every_zero_lap_card OK ({len(longest)} chars)")
 
 
 # =========================================================================== the two residuals
