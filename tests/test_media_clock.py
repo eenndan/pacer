@@ -50,11 +50,16 @@ def _axes(rate=D24_RATE, offset=-0.0045, span=D24_SPAN_S, hz=10.0, t0=167.0):
 def test_fit_recovers_a_planted_clock():
     tel, med = _axes()
     c = media_clock.fit(tel, med)
-    assert abs(c.rate - D24_RATE) < 1e-12
-    assert abs(c.offset - (-0.0045)) < 1e-6
-    # …and it is the map, not an approximation of it: the whole 0.13 s of drift is reproduced.
-    assert abs(c.to_media(tel[-1]) - med[-1]) < 1e-6
-    assert abs(c.correction_at(tel[-1]) - (med[-1] - tel[-1])) < 1e-9
+    # The MEASURED rate is the planted one, exactly.
+    assert abs(1.0 + c.rate_fitted - D24_RATE) < 1e-12
+    # The APPLIED rate is that, shrunk by how well 78 minutes know it (σ 0.23 ppm against the
+    # 50 ppm prior, media_clock.DRIFT_PRIOR): a factor 0.99998, 0.0006 ppm.
+    assert abs(c.rate - D24_RATE) < 1e-9
+    assert abs(c.offset - (-0.0045)) < 5e-6
+    # …and it is the map, not an approximation of it: the whole 0.13 s of drift is reproduced, to
+    # the 1.3 µs the shrink leaves at the far end.
+    assert abs(c.to_media(tel[-1]) - med[-1]) < 2e-6
+    assert abs(c.correction_at(tel[-1]) - (med[-1] - tel[-1])) < 2e-6
 
 
 def test_round_trip_is_exact():
