@@ -1,16 +1,20 @@
-"""DATA TRUST's Video sync row states a clock-drift RATE only where the fit can measure one.
+"""The two clocks' drift: apply and print only what the fit can measure.
 
-The two clocks' drift is a slope `media_clock.fit` takes over the recording's length, and what
-limits it is the payload-packing sawtooth (`media_clock.PAYLOAD_BEAT_S`): ±0.05 s with a ~100 s
-period. Over a lap or two the slope is mostly that sawtooth. Watched on main through the real
-Session, the ONE-LAP synthetic GoPro below, whose generator plants 27 ppm, printed
+The drift is a slope `media_clock.fit` takes over the recording's length, and what limits it is the
+payload-packing sawtooth (`media_clock.PAYLOAD_BEAT_S`): ±0.05 s with a ~100 s period. Over a lap
+or two the slope is mostly that sawtooth. Watched on main through the real Session, the ONE-LAP
+synthetic GoPro below, whose generator plants 27 ppm, printed
 
     corrected — … the GPS ran 0.44 s late and its clock drifted 176.1 ppm (0.03 s across this
     recording); both are removed
 
-(the discovery pass found 168.1, 114.7 and 55.2 ppm on other short ones). The MAP was never the problem (its placement error
-stays inside the ±0.05 s floor): this is a change to what is PRINTED, and the map must stay
-bit-identical, which this file also holds.
+(the discovery pass found 168.1, 114.7 and 55.2 ppm on other short ones) — and APPLIED that slope,
+so the overlay drifted from the picture by more than the drift it claimed to remove: 36 ms over a
+90 s span with a true 27 ppm, where applying nothing leaves ~1 ms.
+
+So the map applies the fitted rate shrunk by how well it is known (`media_clock.DRIFT_PRIOR`,
+τ²/(τ² + σ²), offset re-fitted), and the row prints a measured rate with its ± only at three
+uncertainties clear of zero, and otherwise a bound and how little was applied.
 
 Measured (synthetic, planted 0 / 27 / 100 ppm, five phases per span, the real fit): the rate is off
 by up to ~1000 ppm over 90 s, ~170 over 3 min, ~37 over 6, ~16 over 10, ~13 over 12 and ~4 over 20;
@@ -19,6 +23,7 @@ by up to ~1000 ppm over 90 s, ~170 over 3 min, ~37 over 6, ~16 over 10, ~13 over
 Run: python tests/test_drift_figure.py   (~20 s; needs the pixi env's ffmpeg for the video trak)
 """
 import os
+import re
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -37,32 +42,42 @@ from studio import load as load_mod  # noqa: E402
 from studio.dev import make_demo as md  # noqa: E402
 from studio.dev import synth_gopro as sg  # noqa: E402
 from studio.session import Session  # noqa: E402
-from studio.stats_trust import VIDEO_SYNC_TERM, TrustSection, video_sync_row  # noqa: E402
+from studio.stats_trust import (  # noqa: E402
+    VIDEO_SYNC_TERM,
+    TrustSection,
+    _plus_minus,
+    video_sync_row,
+)
 
 PLANTED_PPM = sg.MEDIA_PPM   # 27: what the generator's media clock runs fast by
 
 
 def _old_fit(tel, med):
-    """`media_clock.fit`'s map as it was before the rate carried an uncertainty — the reference
-    the new fit's rate and offset must equal BIT FOR BIT."""
+    """`media_clock.fit`'s map before this change: the fitted slope applied as it is."""
     tel, med = np.asarray(tel, float), np.asarray(med, float)
     slope, intercept = (float(v) for v in np.polyfit(tel, med - tel, 1))
-    return 1.0 + slope, intercept
+    return slope, intercept
 
 
-def _packed_axes(span_s, ppm=PLANTED_PPM, t0=0.0):
-    """A GoPro's two axes without a file: 10 Hz fixes on the true clock, a media clock `ppm` fast,
-    and each 1.001 s payload's fixes laid evenly across it (ingest's layout) — the sawtooth."""
-    tel = t0 + np.arange(0.0, span_s, 0.1)
+def _packed_axes(span_s, ppm=PLANTED_PPM):
+    """A GoPro's two axes without a file: 10 Hz fixes on the true clock (epoch phase 0.037 s, as
+    synth_gopro), a media clock `ppm` fast, and each 1.001 s payload's fixes laid evenly across it
+    (ingest's layout) — the sawtooth. Returns (telemetry, naive media, true media)."""
+    tel = 0.037 + np.arange(0.0, span_s, 0.1)
     true_med = tel * (1.0 + ppm * 1e-6)
-    naive = np.empty_like(true_med)
-    i, start = 0, 0.0
-    while i < len(naive):
-        n = max(min(int(np.searchsorted(true_med, start + sg.PAYLOAD_S) - i), len(naive) - i), 1)
-        naive[i:i + n] = start + sg.PAYLOAD_S * np.arange(n) / n
-        start += sg.PAYLOAD_S
-        i += n
-    return tel, naive
+    j = np.floor(true_med / sg.PAYLOAD_S).astype(int)
+    counts = np.bincount(j)
+    first = np.concatenate([[0], np.cumsum(counts)[:-1]])
+    i = np.arange(len(j)) - first[j]
+    naive = j * sg.PAYLOAD_S + i * sg.PAYLOAD_S / counts[j]
+    return tel, naive, true_med
+
+
+def _clock(estimate_ppm, sigma_ppm):
+    """A fitted clock as `fit` would build it from this estimate and uncertainty."""
+    w = media_clock.DRIFT_PRIOR ** 2 / (media_clock.DRIFT_PRIOR ** 2 + (sigma_ppm * 1e-6) ** 2)
+    return media_clock.MediaClock(rate=1.0 + w * estimate_ppm * 1e-6, offset=0.02,
+                                  rate_sigma=sigma_ppm * 1e-6, rate_fitted=estimate_ppm * 1e-6)
 
 
 def _sync(clock, applied=0.46, span=None):
@@ -83,84 +98,136 @@ def _card_row(session):
     return row[0] if row else None
 
 
-# ----------------------------------------------------------------------------- the gate itself
-def test_the_rate_is_stated_from_three_uncertainties_and_to_the_digit_they_support():
-    """At, below and above the boundary, on clocks whose uncertainty is given."""
-    sigma = 10e-6
-    at = media_clock.MediaClock(rate=1.0 + 3.0005 * sigma, rate_sigma=sigma)   # float-safe
-    below = media_clock.MediaClock(rate=1.0 + 2.99 * sigma, rate_sigma=sigma)
-    above = media_clock.MediaClock(rate=1.0 - 4.2 * sigma, rate_sigma=sigma)
-    assert below.drift_ppm() is None, below.drift_ppm()
-    assert at.drift_ppm() == 30.0, at.drift_ppm()          # ±10 ppm: to the tens
-    assert above.drift_ppm() == 40.0, above.drift_ppm()    # a magnitude; 42 rounded to the tens
-    # The digit follows twice the uncertainty, and never goes past a tenth.
-    assert media_clock.MediaClock(rate=1.0 + 28.3e-6, rate_sigma=2.5e-6).drift_ppm() == 28.0
-    assert media_clock.MediaClock(rate=1.0 + 26.73e-6, rate_sigma=0.63e-6).drift_ppm() == 27.0
-    assert media_clock.MediaClock(rate=1.0 + 27.11e-6, rate_sigma=0.2e-6).drift_ppm() == 27.1
-    assert media_clock.MediaClock(rate=1.0 + 26.2e-6, rate_sigma=0.004e-6).drift_ppm() == 26.2
-    # A clock no fit built states its rate to the tenth, as before.
-    assert media_clock.MediaClock(rate=1.0 + 26.73e-6).drift_ppm() == 26.7
-    # The bound, for when no rate is stated: the estimate plus two uncertainties, over the span.
-    assert abs(below.drift_bound_s(100.0) - (29.9e-6 + 20e-6) * 100.0) < 1e-12
-
-    # The sentence, both branches, at the boundary.
-    assert "30 ppm (0.03 s across this recording)" in _sync(at, span=1000.0), _sync(at, span=1000.0)
-    short = _sync(below, span=1000.0)
-    assert "ppm" not in short, short
-    assert "under 0.05 s across this recording, too little to state as a rate" in short, short
-    assert "too little to state as a rate over this recording" in _sync(below), _sync(below)
-    lagless = _sync(below, applied=None, span=1000.0)
-    assert "ppm" not in lagless and "the two clocks' drift is taken out (under 0.05 s" in lagless, \
-        lagless
-    print("test_the_rate_is_stated_from_three_uncertainties_and_to_the_digit_they_support OK")
+def _drift_error_ms(clock, tel, true_med):
+    """The part of the stamp map's error that GROWS through the recording: max |error − its mean|.
+    The constant part is the lag measurement's to absorb (Session._install_gps_lag)."""
+    e = clock.to_media(tel) - true_med
+    return float(np.abs(e - e.mean()).max()) * 1e3
 
 
-def test_the_uncertainty_does_not_trust_a_span_with_no_wrap_in_it():
-    """Between two wraps of the sawtooth the axes are ONE clean ramp: measured on the real loader's
-    axes, a 90 s window fitted exactly 1000 ppm (the ramp's own 0.1 s per 100 s) with no residual
-    at all. An uncertainty taken from the residual alone called that certain and printed it."""
-    tel, naive = _packed_axes(400.0, ppm=0.0)
-    lo = int(np.searchsorted(tel, 2.0))
-    hi = int(np.searchsorted(tel, 92.0))
-    c = media_clock.fit(tel[lo:hi], naive[lo:hi])
-    assert not c.is_identity
-    assert abs(c.rate - 1.0) > 500e-6, (c.rate - 1.0) * 1e6       # the ramp, fitted as a rate
-    assert c.drift_ppm() is None, (c, c.drift_ppm())
-    print("test_the_uncertainty_does_not_trust_a_span_with_no_wrap_in_it OK")
-
-
-def test_the_map_is_bit_identical_and_the_uncertainty_rides_every_copy():
-    """THIS IS A CHANGE TO WHAT IS PRINTED, NOT TO THE SYNC."""
+# ----------------------------------------------------------------------------- what is applied
+def test_the_map_applies_the_rate_shrunk_by_how_well_it_is_known():
+    """rate − 1 = fitted × τ²/(τ² + σ²); the offset is the least-squares one WITH that rate held;
+    the measured rate is kept beside it, bit-identical to the old fit's."""
     for span in (100.0, 700.0, 4676.0):
-        tel, naive = _packed_axes(span)
+        tel, naive, _true = _packed_axes(span)
         c = media_clock.fit(tel, naive)
-        rate, offset = _old_fit(tel, naive)
-        assert (c.rate, c.offset) == (rate, offset), (span, c.rate - rate, c.offset - offset)
-        bare = media_clock.MediaClock(rate=rate, offset=offset, gps_lag=0.46)
+        slope, _icpt = _old_fit(tel, naive)
+        assert c.rate_fitted == slope, (span, c.rate_fitted, slope)
+        tau, sig = media_clock.DRIFT_PRIOR, c.rate_sigma
+        assert abs((c.rate - 1.0) - slope * tau ** 2 / (tau ** 2 + sig ** 2)) < 1e-15
+        # The offset: least squares on the same fixes with the rate held (its normal equation).
+        resid = (naive - tel) - (c.rate - 1.0) * tel - c.offset
+        assert abs(resid.mean()) < 1e-12, (span, resid.mean())
+        # A copy carries what was measured (the lag install, the stamp map).
         lagged = c.with_gps_lag(0.46)
-        t = np.linspace(tel[0], tel[-1], 997)
-        assert np.array_equal(lagged.to_media(t), bare.to_media(t))
-        assert np.array_equal(lagged.to_telemetry(t), bare.to_telemetry(t))
-        assert lagged.rate_sigma == c.rate_sigma == lagged.without_gps_lag().rate_sigma
-        assert c.rate_sigma is not None and c.rate_sigma > 0
-    assert media_clock.IDENTITY.rate_sigma is None
-    print("test_the_map_is_bit_identical_and_the_uncertainty_rides_every_copy OK")
-
-
-def test_a_long_recording_states_its_rate_as_before():
-    """An 84-minute recording (D24 0062's length and rate, packed like a GoPro): the rate is known
-    to ±0.2 ppm, so the row prints it to the tenth exactly as it did."""
-    tel, naive = _packed_axes(4676.0, ppm=27.1)
+        assert (lagged.rate_sigma, lagged.rate_fitted) == (c.rate_sigma, c.rate_fitted)
+        assert lagged.without_gps_lag().rate_fitted == c.rate_fitted
+    # A 78-minute recording keeps its measured rate to 2e-5 of it: long recordings are untouched.
+    tel, naive, _ = _packed_axes(4676.0)
     c = media_clock.fit(tel, naive)
-    assert c.rate_sigma * 1e6 < 0.3, c
-    shown = c.drift_ppm()
-    assert shown == round(abs(c.rate - 1.0) * 1e6, 1) and abs(shown - 27.1) <= 0.3, (shown, c)
-    assert f"drifted {shown:g} ppm" in _sync(c, span=4676.0), _sync(c, span=4676.0)
-    print("test_a_long_recording_states_its_rate_as_before OK")
+    assert (c.rate - 1.0) / c.rate_fitted > 0.9999, c
+    assert media_clock.IDENTITY.drift_reading() is None
+    print("test_the_map_applies_the_rate_shrunk_by_how_well_it_is_known OK")
+
+
+def test_the_shrunk_map_fixes_short_recordings_and_leaves_long_ones():
+    """The drift part of the sync error, today's fitted rate against the shrunk one, true 27 ppm,
+    over five phases of the payload beat per span: the shrink must fix the short rows and never
+    cost more than ~2 ms anywhere."""
+    tel, naive, true_med = _packed_axes(1500.0)
+    rows = []
+    for span in (90.0, 180.0, 360.0, 720.0, 1400.0):
+        worst_today = worst_new = 0.0
+        for off in (0.0, 20.0, 40.0, 60.0, 80.0):
+            sel = (tel >= tel[0] + off) & (tel <= tel[0] + off + span)
+            t, n, tm = tel[sel], naive[sel], true_med[sel]
+            new = media_clock.fit(t, n)
+            slope, icpt = _old_fit(t, n)
+            today = media_clock.MediaClock(rate=1.0 + slope, offset=icpt)
+            worst_today = max(worst_today, _drift_error_ms(today, t, tm))
+            worst_new = max(worst_new, _drift_error_ms(new, t, tm))
+        rows.append((span, worst_today, worst_new))
+        assert worst_new <= worst_today + 2.0, rows
+    print("  span  today ms  shrunk ms")
+    for span, a, b in rows:
+        print(f"  {span:5.0f}  {a:8.1f}  {b:9.1f}")
+    assert rows[0][1] > 20.0 and rows[0][2] < 3.0, rows[0]      # 90 s: the defect, and its fix
+    assert rows[1][1] > 8.0 and rows[1][2] < 5.0, rows[1]       # 3 min
+    print("test_the_shrunk_map_fixes_short_recordings_and_leaves_long_ones OK")
+
+
+def test_a_span_with_no_wrap_in_it_applies_almost_nothing():
+    """Between two wraps of the sawtooth the axes are ONE clean ramp: a 90 s window fits ~1000 ppm
+    with no residual at all. The uncertainty must not trust that (A never below ±0.05 s), and the
+    map must not apply it."""
+    tel, naive, _true = _packed_axes(400.0, ppm=0.0)
+    sel = (tel >= 2.0) & (tel <= 92.0)
+    c = media_clock.fit(tel[sel], naive[sel])
+    r = c.drift_reading()
+    assert abs(r.estimate) > 500.0, r                 # the ramp, fitted as a rate
+    assert not r.measurable, r
+    assert abs(r.applied) < 0.01 * abs(r.estimate), r
+    print("test_a_span_with_no_wrap_in_it_applies_almost_nothing OK")
+
+
+# ----------------------------------------------------------------------------- what is printed
+def test_the_sentence_says_what_was_measured_and_what_was_applied():
+    # MEASURABLE: the estimate with its ±, the last digit one the ± supports; "both are removed".
+    assert _plus_minus(28.32, 2.56) == "28 ± 3"
+    assert _plus_minus(34.04, 10.54) == "34 ± 11"
+    assert _plus_minus(83.1, 45.7) == "80 ± 50"
+    assert _plus_minus(26.73, 0.63) == "26.7 ± 0.7"
+    assert _plus_minus(26.2, 0.043) == "26.2 ± 0.1"
+    long = _sync(_clock(28.32, 2.56), span=1457.5)
+    assert long.endswith("its clock drifted 28 ± 3 ppm (0.04 s across this recording); both are "
+                         "removed"), long
+    # Measured at 3σ but applied only in part (σ near the prior): "removed" only for the lag.
+    part = _sync(_clock(150.0, 45.0), span=374.4)
+    assert "drifted 150 ± 50 ppm" in part and "both are removed" not in part, part
+    assert part.endswith("the lag is removed, and 0.03 s of the drift"), part
+
+    # NOT MEASURABLE, short: a bound under the map's prior and "almost none is applied". The bound
+    # is what can remain AFTER the correction, not the unshrunk fit's ~1200 ppm / 0.17 s.
+    one_lap = _sync(_clock(-176.08, 496.47), span=142.1)
+    assert one_lap.endswith(", which is removed; its clock drift is too small to measure (under "
+                            "110 ppm, 0.02 s end to end), so almost none is applied"), one_lap
+    # NOT MEASURABLE, long and drift-free: perfectly measured, not "too short".
+    flat = _sync(_clock(-1.72, 2.56), span=1457.5)
+    assert "(under 6.9 ppm, 0.01 s end to end), so almost none is applied" in flat, flat
+    # NOT MEASURABLE but a visible part applied: says how much, not "almost none".
+    some = _sync(_clock(83.1, 45.7), span=374.4)
+    assert some.endswith("so only 0.02 s of it is applied"), some
+    # Shorter than the sentence it replaces (the one-lap row on the previous head).
+    previous = ("corrected — telemetry is lined up to the frame, in the app and in exports: the GPS "
+                "ran 0.44 s late and its clock drifted under 0.17 s across this recording, too "
+                "little to state as a rate over its length; both are removed")
+    now = _sync(_clock(-176.08, 496.47), applied=0.44, span=142.1)
+    assert len(now) < len(previous), (len(now), len(previous))
+    # The lag-not-measured branch says the same about the drift.
+    lagless = _sync(_clock(-176.08, 496.47), applied=None, span=142.1)
+    assert lagless.startswith("the two clocks' drift is too small to measure (under 110 ppm"), \
+        lagless
+    # A hand-made clock (no fit behind it) states its rate as it always did.
+    hand = _sync(media_clock.MediaClock(rate=1.0 + 26.73e-6, offset=0.0256), span=2823.6)
+    assert "drifted 26.7 ppm (0.08 s across this recording); both are removed" in hand, hand
+    print("test_the_sentence_says_what_was_measured_and_what_was_applied OK")
+
+
+def test_a_long_recording_states_its_rate_and_removes_it():
+    """An 84-minute recording (D24 0062's length and rate, packed like a GoPro)."""
+    tel, naive, _true = _packed_axes(4676.0, ppm=27.1)
+    c = media_clock.fit(tel, naive)
+    r = c.drift_reading()
+    assert r.measurable and r.uncertainty < 0.3 and abs(r.estimate - 27.1) < 0.3, r
+    row = _sync(c, span=4676.0)
+    assert re.search(r"drifted 27\.\d ± 0\.[1-3] ppm \(0\.13 s across this recording\); both are "
+                     r"removed$", row), row
+    print("test_a_long_recording_states_its_rate_and_removes_it OK")
 
 
 # ------------------------------------------------------------- the real loader, end to end
-def test_a_one_lap_recording_no_longer_prints_a_rate_it_cannot_measure():
+def test_a_one_lap_recording_neither_prints_nor_applies_a_rate_it_cannot_measure():
     """The finding, through the real Session: a one-lap synthetic GoPro (27 ppm planted)."""
     with tempfile.TemporaryDirectory(prefix="drift_figure_") as tmp:
         rec = sg.generate(os.path.join(tmp, "rec"), laps=1)
@@ -177,21 +244,18 @@ def test_a_one_lap_recording_no_longer_prints_a_rate_it_cannot_measure():
         finally:
             load_mod.media_clock.fit = real_fit
         clock = s.chapters.media_clock
-        # The map is the old one, to the bit.
-        assert (clock.rate, clock.offset) == _old_fit(*captured["axes"])
-        est = abs(clock.rate - 1.0) * 1e6
-        sig = (getattr(clock, "rate_sigma", None) or 0.0) * 1e6
-        print(f"  one lap: fitted {est:.1f} ppm ± {sig:.0f} (planted "
-              f"{PLANTED_PPM:g}), {s.chapters.total_duration:.1f} s")
-        assert abs(est - PLANTED_PPM) > 3 * PLANTED_PPM, "the fixture no longer shows the defect"
-        row = video_sync_row(s)
-        assert row is not None and row[0] == VIDEO_SYNC_TERM, row
-        value = row[1]
+        slope, _icpt = _old_fit(*captured["axes"])
+        r = clock.drift_reading()
+        print(f"  one lap: fitted {r.estimate:+.1f} ± {r.uncertainty:.0f} ppm, applied {r.applied:+.2f} "
+              f"(planted {PLANTED_PPM:g}), {s.chapters.total_duration:.1f} s")
+        assert r.estimate * 1e-6 == slope
+        assert abs(r.estimate - PLANTED_PPM) > 3 * PLANTED_PPM, "the fixture no longer shows it"
+        assert abs(r.applied) < 3.0, r                # what today applied: −176 ppm
+        value = video_sync_row(s)[1]
         print(f"  {value}")
-        assert "ppm" not in value, value
-        assert "across this recording, too little to state as a rate over its length" in value
-        # The bound it prints holds the planted truth.
-        bound = float(value.split("under ")[1].split(" s")[0])
+        assert "too small to measure" in value and "almost none is applied" in value, value
+        assert "176" not in value and "±" not in value, value
+        bound = float(value.split("ppm, ")[1].split(" s end")[0])
         assert PLANTED_PPM * 1e-6 * s.chapters.total_duration <= bound, value
         # PAGE == REPORT. The card is this row, word for word; the report carries no drift figure
         # at all (export_data mirrors none of the card's provenance rows), so it cannot disagree.
@@ -201,24 +265,33 @@ def test_a_one_lap_recording_no_longer_prints_a_rate_it_cannot_measure():
         with open(html, encoding="utf-8") as f:
             page = f.read()
         assert "ppm" not in page and "drifted" not in page
-    print("test_a_one_lap_recording_no_longer_prints_a_rate_it_cannot_measure OK")
+    print("test_a_one_lap_recording_neither_prints_nor_applies_a_rate_it_cannot_measure OK")
 
 
 def test_the_demo_prints_what_its_fit_can_vouch_for():
-    """THE DEMO, PINNED. ~12 minutes of recording: its fit reads 31.6 ppm ± 10.4 against the 27 it
-    was built with — 3.03 uncertainties clear of zero, so the rate is stated, to the tens. Whatever
-    it prints, a change to it is a change to a published still's state and must be seen here."""
+    """THE DEMO, pinned by FORM, not by digits: ~12 minutes, its fit reads ~31.6 ± 10.4 ppm against
+    the 27 it was built with — about 3.0 σ, right at the branch point, so an exact string would flip
+    on a 0.3 ppm move. Held instead: the estimate is within its own σ of the truth, the sentence is
+    the branch its own estimate/σ picks, and either branch is worded as this file pins above."""
     with tempfile.TemporaryDirectory(prefix="drift_demo_") as tmp:
         path = os.path.join(tmp, "demo.mp4")
         md.make(path, render=False)
         s = Session.load([path])
-        clock = s.chapters.media_clock
-        print(f"  demo: fitted {(clock.rate - 1) * 1e6:.2f} ppm ± {clock.rate_sigma * 1e6:.2f}, "
-              f"{s.chapters.total_duration:.1f} s, lag {s.gps_lag_applied_s}")
+        r = s.chapters.media_clock.drift_reading()
+        print(f"  demo: fitted {r.estimate:.2f} ± {r.uncertainty:.2f} ppm ({abs(r.estimate) / r.uncertainty:.2f} σ),"
+              f" applied {r.applied:.2f}, {s.chapters.total_duration:.1f} s, lag {s.gps_lag_applied_s}")
+        assert abs(r.estimate - PLANTED_PPM) <= r.uncertainty, r
         value = video_sync_row(s)[1]
         print(f"  {value}")
-        assert value.endswith("its clock drifted 30 ppm (0.02 s across this recording); both are "
-                              "removed"), value
+        assert value.startswith("corrected — "), value
+        if r.measurable:
+            assert re.search(rf"its clock drifted {re.escape(_plus_minus(abs(r.estimate), r.uncertainty))}"
+                             r" ppm \(0\.0\d s across this recording\); both are removed$", value), \
+                value
+        else:
+            assert re.search(r", which is removed; its clock drift is too small to measure \(under "
+                             r"\d+ ppm, 0\.0\d s end to end\), so (almost none|only 0\.0\d s of it) "
+                             r"is applied$", value), value
         assert _card_row(s) == value
     print("test_the_demo_prints_what_its_fit_can_vouch_for OK")
 

@@ -40,9 +40,15 @@ per-sample lookup would re-import the 28 ms rms of payload packing it was built 
 WHAT IT DOES NOT FIX, SAID PLAINLY. Where a fix sits INSIDE its 1.001 s payload is recorded
 nowhere, so no method can place a telemetry instant on the media clock better than about ±0.05 s
 (1.5 frames at 30 fps) — and the app has always carried that, because the load anchors the axis on
-one sample's naive time. What this removes is the part that GROWS: after the fit the residual is
-the same at the last lap of a session as at the first, instead of ramping to 0.22 s. That is the
-error a viewer sees, and it is why the fit is on the SPREAD, not on any single instant.
+one sample's naive time. What this removes is the part that GROWS — on a recording long enough to
+measure it. The rate itself is only as good as the recording is long: the packing error is a ±0.05 s
+sawtooth with a ~100 s period (PAYLOAD_BEAT_S below), and a slope fitted over a few of its periods
+tilts with it, by up to ~1000 ppm over 90 s. Applied as fitted, that tilt WAS the sync error of a
+short recording (as much as 44 ms over a 90 s one with a true 27 ppm). So the applied rate is shrunk
+toward zero by how well it is known (`DRIFT_PRIOR`): a long recording keeps its fitted rate to a
+fraction of a ppm and its residual stays level from first lap to last; a short one applies almost
+no rate, and is left with the true drift across it, ~1.4 ms at 90 s. That is the error a viewer
+sees, and it is why the fit is on the SPREAD, not on any single instant.
 
 AND THE GPS TIMESTAMPS THEMSELVES ARE LATE. The rate fit above puts a telemetry instant on the
 media clock; it does NOT say whether the timestamp on a GPS fix names the instant the picture
@@ -113,6 +119,7 @@ the player without dragging either dependency anywhere.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -123,7 +130,9 @@ MAX_RATE_DEVIATION = 1e-3     # measured 27 ppm; this is 37x that
 MAX_CORRECTION_S = 5.0        # measured max |media − telemetry| 0.22 s
 MAX_RESIDUAL_RMS_S = 0.5      # measured 0.028 s (the payload-packing sawtooth); this is 18x it
 MIN_SAMPLES = 100             # 10 s of 10 Hz fixes — below this a rate fit is noise
-MIN_SPAN_S = 60.0             # …and a rate needs a lever arm: 27 ppm over 60 s is 1.6 ms
+# …and below a minute there is not one wrap of the packing beat to fit through (PAYLOAD_BEAT_S):
+# the limit on a short rate is the beat, not the lever arm, and `rate_sigma` carries it above this.
+MIN_SPAN_S = 60.0
 
 # The same posture for the MEASURED GPS lag (see the module doc): a bound past which the number is
 # not a receiver's fix latency but a broken measurement, and `with_gps_lag` keeps the pure map
@@ -143,15 +152,51 @@ MAX_GPS_LAG_S = 1.0
 # small (tests/test_drift_figure.py holds both ends on the real loader). The rms slope a ±A
 # sawtooth of period P puts on a line over a span T, over an unknown phase, sits under A·P/T² at
 # every span measured from 100 s to 83 min (0.32-0.90 of it), so that is the rate's uncertainty
-# here; the 108 measured errors above all fall within 1.6 of it. A is the format's ±0.05 s, or the fit's own residual where that is
-# larger (a sawtooth's rms is A/√3) — NEVER the residual alone: a span between two wraps of the
+# here; the 108 measured errors above all fall within 1.6 of it. A is the format's ±0.05 s, or the
+# fit's own residual where that is larger (a sawtooth's rms is A/√3) — NEVER the residual alone: a span between two wraps of the
 # sawtooth sees one clean ramp, fits it with no residual at all, and measured exactly 1000 ppm
 # (the ramp's own slope, 0.1 s per 100 s) with a residual that called it certain.
 PAYLOAD_BEAT_S = 100.1        # 100 payloads of 1.001 s: one wrap of the fix grid inside them
 PACKING_AMPLITUDE_S = 0.05    # half a fix spacing: where a fix sat inside its payload is unrecorded
 # A drift rate is STATED only when it is this many uncertainties clear of zero; below that the fit
-# cannot tell it from noise, and the surface says what the drift amounts to in seconds instead.
+# cannot tell it from the beat, and the surface states a bound instead of a rate.
 DRIFT_RATE_MIN_SIGMAS = 3.0
+
+# --- WHAT IS APPLIED: the fitted rate SHRUNK toward zero by how well it is known. A camera's crystal
+# clock is off by tens of ppm (27 on both D24 recordings), so a fit that says "1000 ± 600 ppm" is
+# far more likely to be the beat than the clock. The applied rate is the fitted one times
+# τ²/(τ² + σ²) — the posterior mean under a zero-mean prior of width τ — and the offset is re-fitted
+# with that rate held. Continuous, no threshold, so no recording flips between two maps. Measured on
+# synthetic GoPros (the drift part of the picture-map error, max over five phases of the beat, true
+# 27 ppm), fitted rate → shrunk: 90 s 44 → 1.4 ms, 3 min 14 → 3.5, 6 min 3.1 → 3.3, 12 min 6.4 →
+# 5.8, 23 min 1.1 → 1.0 (tests/test_drift_figure.py). The price is a clock FAR outside the prior: a
+# planted 100 ppm (twice τ) over 6 minutes, where σ ≈ τ, went 2.8 → 9.1 ms through the real loader.
+# A 60-minute recording (σ ≈ 0.39 ppm) keeps 99.994 % of its fitted rate.
+DRIFT_PRIOR = 50e-6           # τ: a camera clock's plausible rate error (a fraction)
+
+
+@dataclass(frozen=True)
+class DriftReading:
+    """What a fit says about the two clocks' drift, in ppm, for a surface to state.
+
+    `estimate` is the fitted rate (unshrunk) and `uncertainty` its 1σ; `applied` is the rate the
+    map actually carries (`rate - 1`); `residual` bounds what the APPLIED rate can still be wrong
+    by, at two posterior uncertainties — the quantity that says how far the picture can still
+    drift from the telemetry across a recording once the map is applied."""
+
+    estimate: float
+    uncertainty: float
+    applied: float
+    residual: float
+
+    @property
+    def measurable(self) -> bool:
+        return abs(self.estimate) >= DRIFT_RATE_MIN_SIGMAS * self.uncertainty
+
+    @property
+    def bound(self) -> float:
+        """An upper bound on the TRUE rate's size: what is applied plus what may remain."""
+        return abs(self.applied) + self.residual
 
 
 class MediaClock:
@@ -167,18 +212,21 @@ class MediaClock:
     clock at all (the duck-typed sessions the tests build). Identity reproduces the app's pre-fix
     behaviour exactly, so a conversion can never be the reason something stops working.
 
-    `rate_sigma` is how well `fit` knows the RATE (a fraction, like `rate - 1`): what a surface may
-    say about the drift, never an input to the map — `to_media` / `to_telemetry` do not read it.
-    None for a clock no fit built (identity, a hand-made one), which states its rate as it is."""
+    `rate_fitted` is the rate the fit MEASURED and `rate_sigma` how well (fractions, like
+    `rate - 1`); `rate` is what is applied, the measured rate shrunk by `DRIFT_PRIOR`. The two are
+    what a surface may say about the drift (`drift_reading`), never inputs to the map —
+    `to_media` / `to_telemetry` read `rate`, `offset` and `gps_lag` only. Both None for a clock no
+    fit built (identity, a hand-made one), which states its rate as it is."""
 
-    __slots__ = ("rate", "offset", "gps_lag", "rate_sigma")
+    __slots__ = ("rate", "offset", "gps_lag", "rate_sigma", "rate_fitted")
 
     def __init__(self, rate: float = 1.0, offset: float = 0.0, gps_lag: float = 0.0,
-                 rate_sigma: float | None = None):
+                 rate_sigma: float | None = None, rate_fitted: float | None = None):
         self.rate = float(rate)
         self.offset = float(offset)
         self.gps_lag = float(gps_lag)
         self.rate_sigma = None if rate_sigma is None else float(rate_sigma)
+        self.rate_fitted = None if rate_fitted is None else float(rate_fitted)
 
     @property
     def is_identity(self) -> bool:
@@ -207,7 +255,8 @@ class MediaClock:
         gyro's clock before correlating, and if that map already carried the correction it would
         report ~0 and the correction would justify itself. It is also what any surface that wants
         to state the two clocks' drift on its own asks for."""
-        return MediaClock(rate=self.rate, offset=self.offset, rate_sigma=self.rate_sigma)
+        return MediaClock(rate=self.rate, offset=self.offset, rate_sigma=self.rate_sigma,
+                          rate_fitted=self.rate_fitted)
 
     def with_gps_lag(self, lag: float | None) -> MediaClock:
         """This map plus a measured GPS lag, or SELF when the lag is not one to apply.
@@ -225,40 +274,30 @@ class MediaClock:
         if not math.isfinite(lag) or abs(lag) > MAX_GPS_LAG_S:
             return self
         return MediaClock(rate=self.rate, offset=self.offset, gps_lag=lag,
-                          rate_sigma=self.rate_sigma)
+                          rate_sigma=self.rate_sigma, rate_fitted=self.rate_fitted)
 
-    def drift_ppm(self) -> float | None:
-        """The two clocks' drift rate in ppm, as a surface may STATE it, or None when it cannot.
+    def drift_reading(self) -> DriftReading | None:
+        """The drift as the fit measured it and as the map applies it, in ppm; None for a clock no
+        fit built (no uncertainty to state it with — a hand-made clock prints its rate as is).
 
-        None when the fit could not tell the rate from zero (under `DRIFT_RATE_MIN_SIGMAS` of its
-        uncertainty) — a short recording, or one whose clocks agree closer than it can measure.
-        Otherwise rounded to the place of the first digit of TWICE the uncertainty, never finer
-        than 0.1 ppm, so the last digit printed is one the fit vouches for: "30" where it knows the
-        rate to ±10, "28" to ±2.5, "27" to ±0.6, "26.2" to ±0.04. A clock no fit built
-        (`rate_sigma` None) states its rate to 0.1 ppm, as it always did. A magnitude: the
-        sentence that prints it says which way."""
-        ppm = abs(self.rate - 1.0) * 1e6
-        if self.rate_sigma is None:
-            return round(ppm, 1)
-        sigma = abs(self.rate_sigma) * 1e6
-        if not math.isfinite(sigma) or ppm < DRIFT_RATE_MIN_SIGMAS * sigma:
+        `residual` is 2 posterior uncertainties, τσ/√(τ² + σ²) under `DRIFT_PRIOR`: the size of
+        the error the APPLIED rate can still carry. It is NOT the fitted rate's own uncertainty —
+        that is what would be left had the fitted rate been applied, and on a one-lap recording it
+        is ~1000 ppm, a drift the shrunk map does not apply and the prior says no camera has."""
+        if self.rate_sigma is None or self.rate_fitted is None:
             return None
-        place = min(1, -math.floor(math.log10(2.0 * sigma))) if sigma > 0 else 1
-        return float(round(ppm, place))
-
-    def drift_bound_s(self, span: float) -> float:
-        """An upper bound on the two clocks' drift across `span` seconds, for when the rate is too
-        uncertain to state: the estimate plus two uncertainties, which no measured case exceeded
-        (synthetic, 0 / 27 / 100 ppm planted, 90 s to 24 min)."""
-        sigma = abs(self.rate_sigma or 0.0)
-        return (abs(self.rate - 1.0) + 2.0 * sigma) * float(span)
+        sigma = abs(self.rate_sigma)
+        post = DRIFT_PRIOR * sigma / math.hypot(DRIFT_PRIOR, sigma) if sigma > 0 else 0.0
+        return DriftReading(estimate=self.rate_fitted * 1e6, uncertainty=sigma * 1e6,
+                            applied=(self.rate - 1.0) * 1e6, residual=2.0 * post * 1e6)
 
     def __repr__(self) -> str:  # pragma: no cover - diagnostics
         if self.is_identity:
             return "MediaClock(identity)"
         lag = f", gps_lag={self.gps_lag:+.4f}s" if self.gps_lag else ""
-        sigma = f" ±{self.rate_sigma * 1e6:.2f}" if self.rate_sigma is not None else ""
-        return (f"MediaClock(rate={self.rate:.9f} [{(self.rate - 1.0) * 1e6:+.2f}{sigma} ppm], "
+        fitted = (f", fitted {self.rate_fitted * 1e6:+.2f} ±{self.rate_sigma * 1e6:.2f} ppm"
+                  if self.rate_fitted is not None and self.rate_sigma is not None else "")
+        return (f"MediaClock(rate={self.rate:.9f} [{(self.rate - 1.0) * 1e6:+.2f} ppm{fitted}], "
                 f"offset={self.offset:+.4f}s{lag})")
 
 
@@ -303,14 +342,19 @@ def fit(telemetry, media) -> MediaClock:
     if (abs(slope) > MAX_RATE_DEVIATION or correction > MAX_CORRECTION_S
             or float(resid.std()) > MAX_RESIDUAL_RMS_S or rate <= 0.0):
         return IDENTITY
-    return MediaClock(rate=rate, offset=intercept, rate_sigma=_rate_sigma(tel, resid))
+    # The APPLIED map: the fitted rate shrunk by how well it is known (DRIFT_PRIOR), and the offset
+    # re-fitted on the same fixes with that rate held, so the line still runs through their middle.
+    sigma = _rate_sigma(tel, resid)
+    applied = slope * DRIFT_PRIOR ** 2 / (DRIFT_PRIOR ** 2 + sigma ** 2)
+    offset = float(np.mean(diff - applied * tel))
+    return MediaClock(rate=1.0 + applied, offset=offset, rate_sigma=sigma, rate_fitted=slope)
 
 
 def _rate_sigma(tel: np.ndarray, resid: np.ndarray) -> float:
     """The fitted rate's uncertainty (a fraction): the payload beat's A·P/T² (see PAYLOAD_BEAT_S),
     with the textbook independent-noise slope error added in quadrature — it never dominates on a
     GoPro, but it keeps the figure honest on a trace whose residual is not the beat. Computed off
-    the fit's own residual, after the map is decided: nothing in the map reads it."""
+    the unshrunk fit's residual; it decides how far the applied rate is shrunk."""
     span = float(tel[-1] - tel[0])
     rms = float(resid.std())
     amplitude = max(PACKING_AMPLITUDE_S, math.sqrt(3.0) * rms)

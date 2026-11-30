@@ -50,6 +50,39 @@ VIDEO_SYNC_TIP = (
     "them.")
 
 
+def _ceil2(seconds: float) -> float:
+    """A bound in seconds, rounded UP to the hundredth printed ("under 0.04 s" is never 0.041),
+    and never printed as 0.00."""
+    return max(math.ceil(seconds * 100.0 - 1e-9) / 100.0, 0.01)
+
+
+def _ceil_ppm(ppm: float) -> float:
+    """A bound in ppm, rounded UP to two significant figures (7, 13, 110)."""
+    if ppm <= 0:
+        return 0.1
+    step = 10.0 ** (math.floor(math.log10(ppm)) - 1)
+    return round(math.ceil(ppm / step - 1e-9) * step, 6)
+
+
+def _plus_minus(value: float, sigma: float) -> str:
+    """`value ± sigma`, the ± rounded UP to one significant figure (two when it starts with a 1) and
+    the value to the same place, never finer than a tenth: "28 ± 3", "34 ± 11", "80 ± 50",
+    "26.7 ± 0.7", "26.2 ± 0.1" — the last digit printed is one the ± supports, and no bare figure
+    reads as ±0.5."""
+    if sigma > 0:
+        place = -math.floor(math.log10(sigma))
+        if sigma * 10.0 ** place < 2.0:      # a leading 1 keeps its second digit
+            place += 1
+        place = min(1, place)
+    else:
+        place = 1
+    unit = 10.0 ** -place
+    s = max(math.ceil(sigma / unit - 1e-9) * unit, unit)
+    v = round(value / unit) * unit
+    d = max(place, 0)
+    return f"{v:.{d}f} ± {s:.{d}f}"
+
+
 def video_sync_row(session):
     """Is what is drawn over a frame that frame's own? — as a (term, value, caveat) row, or None.
 
@@ -89,39 +122,60 @@ def video_sync_row(session):
     # The RATE FIT alone — `gps_lag` is a separate installation and would otherwise make every
     # corrected recording look like a fitted one even where the fit was refused.
     fitted = not clock.without_gps_lag().is_identity
-    # THE RATE ONLY WHERE THE FIT CAN MEASURE ONE (`MediaClock.drift_ppm`). It is a slope fitted
-    # over the recording's length, through a ±0.05 s payload-packing sawtooth with a ~100 s period,
-    # so over a lap or two it is mostly that sawtooth: a one-lap synthetic recording whose planted
-    # drift is 27 ppm printed "drifted 176.1 ppm". Where the fit cannot tell the rate from zero the
-    # row states what IS known — a bound on the drift in seconds across this recording — and no
-    # rate; where it can, the rate to the digit its uncertainty supports. Nothing here moves the
-    # map: this is what is PRINTED about it.
-    ppm = clock.drift_ppm()
-    rate = f"{ppm:g} ppm" if ppm is not None else ""
+    # THE RATE ONLY WHERE THE FIT CAN MEASURE ONE, and only what the MAP APPLIED. The rate is a
+    # slope fitted through a ±0.05 s payload-packing sawtooth with a ~100 s period, so over a lap or
+    # two it is mostly that sawtooth: a one-lap synthetic recording built with 27 ppm printed
+    # "drifted 176.1 ppm". The map now applies that rate shrunk by how well it is known
+    # (`media_clock.DRIFT_PRIOR`), so this row says what is true of the SYNC: a measured rate with
+    # its ± where the fit tells it from zero, and otherwise a bound and how little was applied.
+    reading = clock.drift_reading()
     # The recording's own length, off the object the clock rides on. Absent (a stand-in, a session
-    # with no chapter map) means the seconds figure is omitted, never invented.
+    # with no chapter map) means the seconds figures are omitted, never invented.
     span = getattr(getattr(session, "chapters", None), "total_duration", None)
     if not (isinstance(span, (int, float)) and not isinstance(span, bool) and span > 0):
         span = None
-    if ppm is not None:
-        drift = (f", {abs(clock.rate - 1.0) * float(span):.2f} s across this recording"
-                 if span is not None else "")
+    if reading is None:
+        # A clock no fit built (a hand-made one): its rate as it is, to the tenth, as before.
+        ppm = abs(clock.rate - 1.0) * 1e6
+        rate = f"{ppm:.1f} ppm"
+        secs = f"{ppm * 1e-6 * span:.2f} s across this recording" if span else ""
+        drifted, removed = (rate + (f" ({secs})" if secs else "")), True
+    elif reading.measurable:
+        est = abs(reading.estimate)
+        secs = f"{est * 1e-6 * span:.2f} s across this recording" if span else ""
+        drifted = f"{_plus_minus(est, reading.uncertainty)} ppm" + (f" ({secs})" if secs else "")
+        # "Removed" only where the map applied (nearly) all of it; a rate measured at 3-4σ on a
+        # short recording is applied in part, and the row says how much.
+        removed = abs(reading.applied) >= 0.9 * est
     else:
-        # Rounded UP: it is a bound, and "under 0.04 s" must not be printed for 0.041.
-        bound = math.ceil(clock.drift_bound_s(span) * 100.0 - 1e-9) / 100.0 if span else None
-        drift = (f"under {max(bound, 0.01):.2f} s across this recording, too little to state as a "
-                 f"rate over its length" if bound is not None
-                 else "too little to state as a rate over this recording")
+        drifted, removed = None, False
+    unmeasured = ""
+    if reading is not None and not reading.measurable:
+        # The bound is on the TRUE drift under the map's prior (applied + two posterior σ): it also
+        # bounds what the shrunk map can have left in. It is not |estimate| + 2σ, the unshrunk fit's
+        # own bound — ~1200 ppm (0.17 s) on one lap, a drift no camera has and the map never applied.
+        bound = _ceil_ppm(reading.bound)
+        size = f"under {bound:g} ppm" + (f", {_ceil2(reading.bound * 1e-6 * span):.2f} s end to end"
+                                         if span else "")
+        small = abs(reading.applied) * (span or 1000.0) * 1e-6 < 0.005
+        what = ("almost none is applied" if small else
+                f"only {abs(reading.applied) * 1e-6 * span:.2f} s of it is applied" if span else
+                f"only {abs(reading.applied):.0f} ppm of it is applied")
+        unmeasured = f"its clock drift is too small to measure ({size}), so {what}"
     if applied:
         # Copy #5 (QA 2026-09-26): said plainly, with the clock drift in the same clause — the
         # speed, Δ and map dot beside a frame are that frame's own, in the app and in exports.
         if not fitted:
             tail = "; that is removed"
-        elif ppm is not None:
-            span_s = f" ({drift.removeprefix(', ')})" if drift else ""
-            tail = f" and its clock drifted {rate}{span_s}; both are removed"
+        elif drifted is not None and removed:
+            tail = f" and its clock drifted {drifted}; both are removed"
+        elif drifted is not None:
+            part = (f"{abs(reading.applied) * 1e-6 * span:.2f} s" if span
+                    else f"{abs(reading.applied):.0f} ppm")
+            tail = (f" and its clock drifted {drifted}; the lag is removed, and {part} of the "
+                    f"drift")
         else:
-            tail = f" and its clock drifted {drift}; both are removed"
+            tail = f", which is removed; {unmeasured}"
         return (VIDEO_SYNC_TERM,
                 f"corrected — telemetry is lined up to the frame, in the app and in exports: the "
                 f"GPS ran {abs(applied):.2f} s late{tail}", False)
@@ -130,8 +184,13 @@ def video_sync_row(session):
         # "around half a second" is what it measured wherever it COULD be measured (+0.476 /
         # +0.459 s on the two D24 recordings) — this recording's own is unknown, which is the
         # whole point of the row, so the figure is offered as a scale and not as this file's.
-        taken = (f"the two clocks' {rate} drift is taken out{drift}" if ppm is not None
-                 else f"the two clocks' drift is taken out ({drift})")
+        if drifted is None:
+            taken = unmeasured.replace("its clock drift", "the two clocks' drift", 1)
+        else:
+            rate, _, secs = drifted.partition(" (")
+            secs = f", {secs.rstrip(')')}" if secs else ""
+            taken = (f"the two clocks' {rate} drift is taken out{secs}" if removed else
+                     f"the two clocks' {rate} drift is measured{secs} and taken out in part")
         return (VIDEO_SYNC_TERM,
                 f"{taken}, but this recording's "
                 f"GPS-timestamp lag could not be measured — so the speed, Δ and map dot drawn "

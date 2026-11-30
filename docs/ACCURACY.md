@@ -66,8 +66,10 @@ are under four milliseconds, as point estimates.
   only to about ±0.05 s (28 ms rms against GPS9 on two recordings, 73 ms at worst), so a lap timed
   that way, the difference of two such instants, can read up to ~0.15 s off, with no average bias;
   no GPS5 camera has been timed against official timing. The two clocks' rates differ by only
-  ~27 ppm. The GPS lag the gyroscope measures (about 0.46 s, below) is taken out of the video, not
-  the clock: no lap time changes with it. A lap time is
+  ~27 ppm. Below about 5 minutes that rate cannot be measured through the packets' ~100 s beat, so
+  the video map applies almost none: an overlay that drifted as much as 44 ms over 90 s now drifts
+  ~1 ms (synthetic). The GPS lag the gyroscope measures (about 0.46 s, below) is taken out of the video,
+  not the clock: no lap time changes with it. A lap time is
   `(finish crossing instant) − (start crossing instant)`, where each instant is interpolated along
   the chord between the two real GPS samples straddling the start/finish line. GPS9 is
   narrower than it sounds: GoPro's metadata spec introduces it with the Hero 11, records it
