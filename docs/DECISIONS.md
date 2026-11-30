@@ -3358,4 +3358,149 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     top-3 total of 10 s or more opens the lap column at about 515 px (#770, by design); and section
     36's carried list stands as written there.
 
+## 38. Recorded at the 0.35.0 release, 2026-11-30
+
+- **v0.35.0 is a minor release**: 5 pull requests, #783 to #787, Wave 32 of the campaign section 8
+  records, whose lens was the session that has little to say: each was found by walking the app
+  through thin synthetic sessions (a 3-lap heat, one clean lap, no complete lap, a spin, GPS
+  dropouts, two near-identical laps). Plus the release pull request's QA fix (#788). All change
+  what a user sees.
+  - #783: Coaching reads a corner whose loss is under the 0.07 s timing step as level, its "Done
+    it?" cell "level" (it read "only your best lap has been this quick here" when one lap had
+    matched). With nothing ranked, the headline names the reason true of the rows shown: all level,
+    "no corner stands out vs your best lap"; any row held back by its spread, the spread headline;
+    otherwise "too few laps matched on track to call a corner". Wording and order only: no
+    threshold moved and the ranking is unchanged. On the demo four rows (C2, C7, C4, C6) now read
+    level, and C6's reason changed.
+  - #784: Stats and the report take peak lateral g, peak braking g, the longest coast and the grip
+    envelope over the clean laps (a GPS-dropout synthetic showed 1.90 g where its clean laps peak
+    at 1.68 g); top speed stays over the valid laps; DATA TRUST's dropout row names what it leaves
+    out.
+  - #785: a recording with no complete lap says why (its trace ends before a second pass of the
+    line, never crosses it, or crosses it but every lap was left out, with the reasons), and
+    advises dragging the start line only where that can make a lap; the export tooltips follow,
+    and a negative-size Qt warning is gone.
+  - #786: a one-lap session shows no Δ of the lap against itself: the hero reads "Δbest —", the Δ
+    chart shows "One lap: nothing to compare it against yet" (and "Compare with your previous PB"
+    when there is one), and the readout "Δ to best —".
+  - #787: σ lap, σ/median, "within 1 %" and every σ column of Stats and the report need 3 values,
+    and show a dash with the reason below that; "Best 5-lap run" needs at least two possible
+    windows; a blank tile carries its reason ("needs 3 clean laps in a row", "needs 6 clean
+    laps"); DRIVING's medians come from the clean laps; with no clean lap the PACE and DRIVING
+    headings say "needs 1 clean lap" and best rolling is a dash. A guard test fails if view or
+    export code formats a σ without the gate.
+  - #788 (this pull request): MOMENTS' note counts the rows shown and explains the 5-lap run only
+    beside one (below).
+- **Rulings this wave** (the coordinator's, acting as CTO under the owner's standing delegation,
+  section 32), each reversible:
+  - **a gap inside the timing step is level, whatever else is true of the row**; and when nothing
+    ranks, the headline names the reason true of every row shown (#783);
+  - **the g peaks, the longest coast, the grip envelope and the DRIVING medians come from the clean
+    laps; top speed from the valid laps** (#784, #787). The first ruling put top speed on the clean
+    laps too, and review showed that drops real data: a GPS hole hides fixes, it cannot inflate the
+    speed at one;
+  - **the no-laps message gives advice only where the advice can help** (#785): the drag is offered
+    on an unverified line, or where laps were left out for not ending where they started;
+  - **a Δ of a lap against itself is not shown** (#786);
+  - **a spread figure needs 3 values, and a "best" run needs a choice among at least two windows**
+    (#787).
+  - **Kept, not changed**: the two-lap ideal lap is not gated (refusal section 39 stands), and a
+    GPS-chorded lap is not un-crowned (refusal section 41 stands).
+- **Baselines re-cut**: the golden baseline for 6 coaching labels (`abstain` "spread" to "level",
+  three corners in each of two phases; no number moved, #783), and the hero6 load-pipeline
+  baseline's one leaf `longest_coast_s`, 0.0 to null on that zero-lap sample (#784: with no clean
+  lap there is no longest coast to state).
+- **Process.** The release QA drove the merged tree (38898c18) offscreen and jailed, with the theme
+  applied and the inert media stand-in: one real window at 1280×800, one process, a fresh library,
+  synthetic recordings opened one after another (each its own GoPro number and clock); per session
+  the Laps, Stats and Coaching tabs were read as text and one screenshot of each looked at; the
+  report was written and read as text.
+  - **Two clean laps** (verified line): PACE reads best lap 0:45.426, "median · 2 clean laps"
+    0:45.654, "race pace · needs 3 clean laps in a row" —, "best rolling · level" 0:45.423, "σ lap
+    · needs 3 clean laps" —, "trend · needs 6 clean laps" —; the report prints the same rows and
+    adds median − best, consistency and "within 1 % of best", each dashed with "needs 3 clean
+    laps"; every corner, braking-onset and straight σ is a dash ("σ needs 3 counted passes; C1 has
+    2, …"). Coaching: "Not enough clean laps yet. Coaching needs 3 clean laps …; this session has
+    2.", the same words in the report.
+  - **One lap**: hero "Δbest —", the Δ chart's card "One lap: nothing to compare it against yet"
+    with no Δ curve, the speed chart drawn, the readout "Δ to best —", the lap's Δbest cell "—".
+  - **No complete lap** (a one-lap recording whose GPS stops 4 s before its second pass of the
+    built-in, verified line): the map, the charts, the lap table, the Stats banner, Coaching and the
+    report all read "The GPS trace ends before a second pass of the start/finish line, so it holds
+    no complete lap. If it is the wrong recording, open another with ⌘O.", with no drag advice;
+    the status line "No complete laps in this recording."; no Qt warning but the offscreen
+    plugin's own.
+  - **GPS dropouts** (`write_dropout_gopro`: six laps, laps 3 and 4 holed through C5): peak lateral
+    g 1.68 g, the clean laps' maximum (their per-lap 1.61, 1.68, 1.67, 1.63 g; the ⚠ laps 1.86 and
+    1.90 g); peak braking 1.27 g; top speed 98.3 km/h on lap 6, over the valid laps; grip envelope
+    1.91 g on the tile and the ring alike (1.90 over every valid lap); "on the brakes / lap ·
+    median" 4.9 s (the clean laps' 5.5, 4.8, 5.1 and 4.8 s; all six would give 4.8); DATA TRUST
+    "⚠ GPS dropout at 2 of 6 laps — flagged ⚠ and left out of bests, σ, pace, g peaks, braking,
+    coasting and grip envelope"; race pace dashed "…; this session has 4 clean laps, at most 2 in a
+    row". Coaching: six rows, all "level", under "no corner stands out vs your best lap (median of
+    4 clean laps)".
+  - **Five laps with a spin** (lap 3 at 0:50.752): Coaching headline "C6 +0.10 s: only your best
+    lap was that quick"; C6 (+0.098 s) and C7 (+0.067 s, printed "+0.07 s") are one-offs at "1 of 5
+    laps", C1 and C4 (+0.02 s) level. C7 is under the step to the millisecond but its printed
+    figure is at it, and the rule judges the printed figure (`coaching.loss_is_level`), so it is not
+    level: by design. MOMENTS: a tied best lap and the biggest single-corner loss (lap 3, C5 +2.80
+    s), no "Best 5-lap run".
+  - **The demo** (14 laps): a text dump of the report's Stats, the laps summary and table, and
+    Coaching's headline, theme and rows from v0.34.0's `studio/` and from this tree, on the same
+    recording, differs in four Coaching rows only: C2, C7 and C4's "Done it?" cells (2, 3 and 5 of
+    14 laps) and C6's (1 of 14) read "level", and C6's reason now reads level instead of "only your
+    best lap has been this quick here". Every number is the same.
+  - **Combined, never checked before**: three laps, two clean and the third a ⚠ dropout lap (timed
+    0:44.467 across its hole, under the best's 0:45.310, not crowned). Coaching: "Not enough clean
+    laps. … this session has 2: 1 of its 3 laps had a GPS dropout …"; Stats and the report:
+    "median · 2 clean laps", every spread "needs 3 clean laps", peak lateral 1.64 g from the clean
+    laps (the ⚠ lap's 1.84 g left out), DATA TRUST "at 1 of 3 laps"; the hero "Δideal +0.04 s" and
+    the Δ chart against the two-lap ideal, the same 0.04 s Stats prints. No surface claims what
+    another says it cannot.
+- **Found in this release's QA, and fixed before the tag**: on the 5-lap session MOMENTS printed
+  two rows under "Three measurements from this session's clean laps … The 5-lap run is the best
+  median of 5 consecutive clean laps", describing a row #787 had just declined to print (the same
+  was true before #787 below 5 clean laps). `story.moments_note` now counts the rows shown and
+  keeps the 5-lap sentence for a 5-lap row; with all three rows it is the old note word for word,
+  so the demo's page and report are unchanged. Watched failing in `tests/test_export_data.py`
+  ("Two measurements" not in the report) and `tests/test_stats.py` (the heading's tooltip read
+  "Three measurements …").
+- **Found in this release's QA, not fixed** (nothing that would hold the release).
+  - **One lap's "best rolling · level"**: PACE prints "best rolling · level 0:45.739" beside best
+    lap 0:45.739: the one lap compared with itself, the case #786 removed from the charts.
+  - **The hero's hover on a zero-lap recording** names the wrong cause: "No Δ to an ideal lap here:
+    Pacer found no corners on this recording", where the cause is no complete lap.
+- **The media.** One capture run took the demo stills at dd7cbaf6 (this pull request's version
+  bump) from a copy of the pinned demo (d769608b…); no demo was rendered and no export ran.
+  `accuracy.png`, `debrief.png`, `hero.png`, `map.png`, `moments.png`, `og.png` and
+  `quickest.png` came out byte-identical to the committed files and are recorded at 0.35.0 (the
+  debrief shows C1's ranked row only, the moments still the demo's three rows). `lapstrip.png`
+  differs in the same 442 pixels of axis-label anti-aliasing measured since 0.32.0 (x 943 to 1005
+  px): the committed file is kept under a waiver renewed at 0.35.0. **`report.png` changes this
+  release** (#783: four "Done it?" cells read "level" and C6's reason changed) and it
+  was re-captured from the pinned demo at 0.35.0 on this branch, outside the release agent's
+  sandbox (which cannot run the headless web view it is drawn by); its waiver is dropped. The
+  waivers of `data-trust.png` and `ideal-lap.png` are renewed on changed Stats code: on that
+  recording the grip-envelope ring and the dropout row can move only if it has ⚠ laps, not
+  re-measured. `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` are renewed on unchanged export
+  rendering. `og.png` is unchanged, so the social preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. The full gate, the soak and the smoke
+  run after this pull request, on its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **One real-footage coaching row, 0064's C3, was re-labelled level by rule**, not re-measured.
+  - **The published grip-envelope still** (`data-trust.png`, 1.50 g, real footage captured at
+    0.5.0) can move only if that recording has ⚠ laps; not re-measured.
+  - **The clock drift on short recordings** reads an implausible ppm (a discovery finding of this
+    wave, not fixed).
+  - **The map still shows the start-line drag handles on a zero-lap recording**, and its key still
+    says "Drag = start / sector line", where the message has stopped advising a drag.
+  - The two gaps above: one lap's "best rolling · level", and the hero's zero-lap hover.
+  - **Nothing was verified on a real display**: every figure here is offscreen.
+  - Carried from section 37, untouched by 0.35.0's diff: where the finding sits on the debrief, the
+    Lap race at 1100×1300, the 0064, 0065 and 0067 rows' per-set footage checks, and section 36's
+    carried list as written there.
+
 ---

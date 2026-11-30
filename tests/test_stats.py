@@ -6390,6 +6390,10 @@ def test_without_a_corner_grid_only_the_moments_that_exist_show():
     v.show()
     _settle(6)
     assert _shown_moments(v) == [sm.best_lap.text, sm.best_window.text], _shown_moments(v)
+    # The heading's sentence counts the rows shown (release 0.35.0's QA: it said "Three").
+    tip = v.moments.heading.toolTip()
+    assert tip.startswith("Two measurements from this session's clean laps, each with a Jump"), tip
+    assert "5-lap run" in tip, tip
     v.close()
     print("test_without_a_corner_grid_only_the_moments_that_exist_show OK")
 

@@ -1042,6 +1042,25 @@ def test_a_tie_is_named_level_and_a_lone_untied_best_is_no_moments_section():
     print("ok report-story: a tie is named level; a lone untied best has no MOMENTS section")
 
 
+def test_the_moments_note_names_only_the_rows_shown():
+    """Release 0.35.0's QA, a 5-lap synthetic session with a spin: MOMENTS printed two rows (a
+    tied best lap, the biggest loss; one 5-lap window is no "best" run) under "Three measurements
+    … The 5-lap run is the best median of 5 consecutive clean laps". The note now counts the rows
+    shown and explains a 5-lap run only beside one; with all three it is MOMENTS_NOTE, unchanged."""
+    from studio import story
+    times, cells = _story_field(tie=True)
+    full, notes, report = _planted_story(times, cells)
+    two = story.SessionMoments(best_lap=full.best_lap, biggest_loss=full.biggest_loss,
+                               best_window=None)
+    body = "".join(ET.fromstring(_report_text(_with_story(make_session(), two, notes, report)))
+                   .itertext())
+    assert "Two measurements from this session's clean laps" in body, body[-600:]
+    assert "5-lap run" not in body and "Three measurements" not in body, body[-600:]
+    assert story.moments_note(story.shown_moments(full)) == story.MOMENTS_NOTE
+    assert story.moments_note(story.shown_moments(full), jump=True) == story.MOMENTS_TOOLTIP
+    print("ok report-story: the MOMENTS note names only the rows shown")
+
+
 def test_provisional_timing_carries_through_moments_and_notes():
     """Under a provisional line the app has no best-lap moment and the notes carry the caveat
     (`story`'s one rule); the report prints neither more nor less, and stamps both sections with
@@ -1269,6 +1288,7 @@ if __name__ == "__main__":
     test_provisional_timing_withholds_the_best_lap_cue_the_app_withholds()
     test_the_report_tells_the_apps_story_in_its_order_and_words()
     test_a_tie_is_named_level_and_a_lone_untied_best_is_no_moments_section()
+    test_the_moments_note_names_only_the_rows_shown()
     test_provisional_timing_carries_through_moments_and_notes()
     test_the_report_is_one_self_contained_page_in_the_given_tokens()
     test_a_degraded_recording_stamps_the_slow_lap_notes_like_the_laps_table()
