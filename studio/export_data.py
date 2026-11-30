@@ -657,9 +657,10 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
 
     IT READS THE SAME ACCESSORS THE PAGE READS, and that is the whole design: every value here
     comes from `session.stats` (`SessionStats.totals/pace/race_pace/pace_cov/laps_within_pct/
-    pace_trend/lap_stats/session_vmax/longest_coast_s/gg_envelope`), from `Session`'s own ideal
-    family, or from the lap-set accessors — the identical calls in `stats_panel.refresh`. The
-    report cannot drift from the page because there is no second computation to drift.
+    pace_trend/lap_stats/session_vmax/session_peak_g/longest_coast_s/gg_envelope`), from
+    `Session`'s own ideal family, or from the lap-set accessors — the identical calls in
+    `stats_panel.refresh`. The report cannot drift from the page because there is no second
+    computation to drift.
 
     GROUPS APPEAR AND VANISH LIKE THE PAGE'S DO. A group whose signal is absent is OMITTED, not
     printed full of dashes: no g-meter means no DRIVING group, exactly as `_refresh_driving` hides
@@ -802,13 +803,14 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
             (IDEAL_GAP_ROW, f"{gap:.2f} s"),
         ], note=smp.sentence()))
 
-    # --- SPEED · G: session peaks over the per-lap stats, the page's own reductions.
+    # --- SPEED · G: session peaks over the CLEAN laps, off the page's own accessors (a ⚠ lap's
+    # peak can sit inside its GPS hole — `SessionStats.session_peak_g`). The group is still gated
+    # on the VALID laps, as the page's is: with no clean lap the rows dash, the group stays.
     lap_rows = st.lap_stats() if st is not None else []
     if lap_rows and st is not None:  # rows imply stats; the checker needs it said
         vmax = st.session_vmax()
         slow = getattr(st, "slowest_corner", lambda: None)()
-        lat_peaks = [r.peak_lat_g for r in lap_rows if r.peak_lat_g is not None]
-        brk_peaks = [r.peak_brake_g for r in lap_rows if r.peak_brake_g is not None]
+        lat_peak, brk_peak = st.session_peak_g()
         out.append(SummarySection("SPEED · G", [
             # The lap number is 1-BASED on every user-facing surface, this one included.
             ("top speed" if vmax is None else f"top speed · lap {lap_label(vmax[1])}",
@@ -817,8 +819,8 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
             # The page's TYPICAL slowest corner, off the same accessor (LOOK-12).
             (stats_service.VMIN_CAPTION,
              "" if slow is None else f"{units.convert_speed(slow[0], unit_id):.1f} {u_label}"),
-            ("peak lateral g", _sec(max(lat_peaks) if lat_peaks else None, "{:.2f} g")),
-            ("peak braking g", _sec(max(brk_peaks) if brk_peaks else None, "{:.2f} g")),
+            ("peak lateral g", _sec(lat_peak, "{:.2f} g")),
+            ("peak braking g", _sec(brk_peak, "{:.2f} g")),
         ]))
 
         # --- DRIVING, hidden entirely without a g signal (the page hides the whole group).

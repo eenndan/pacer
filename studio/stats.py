@@ -2800,36 +2800,74 @@ class SessionStats:
         times = self._clean_times()
         return within_pct_of_best(times, pct), len(times)
 
+    # ------------------------------------------------------------------ session extremes
+    # EVERY SESSION PEAK IS TAKEN OVER THE CLEAN LAPS (`consistency_lap_ids`: valid, no GPS
+    # dropout, no cut) — the laps PACE, σ, the distributions and the slowest-corner tile already
+    # run over, and the ones DATA TRUST says the ⚠ laps are "left out of". A peak is a claim about
+    # the driving, and a ⚠ lap is exactly where the instrument stopped seeing it: the IMU-path
+    # g-meter splits each sample into forward and lateral by the GPS HEADING, so across a hole the
+    # heading is a straight chord and braking leaks into "lateral". Measured on a six-lap synthetic
+    # session with two 3.2 s holes through one corner: the clean laps peak at 1.61-1.68 g, the two
+    # ⚠ laps at 1.86 g and 1.90 g — each peak inside its own hole — and the page printed 1.90 g.
+    # The per-lap rows (`lap_stats`) stay over the VALID laps: the PER LAP grid shows a ⚠ lap's
+    # own figures beside its ⚠, which is a different claim from "the session's peak".
+    def _clean_lap_stats(self) -> list[LapStat]:
+        """The `lap_stats` rows of the clean laps, in session order (the rows are the same
+        objects, so a peak here is the very number the PER LAP grid prints on that lap)."""
+        clean = set(self._consistency_lap_ids())
+        return [st for st in self.lap_stats() if st.idx in clean]
+
     def longest_coast_s(self) -> float | None:
-        """The longest single coasting span (s) across the valid laps — the headline "where
-        seconds hide" number next to the median coast tile. None without a g signal; 0.0 is
-        a real (and good) zero with one."""
+        """The longest single coasting span (s) across the CLEAN laps — the headline "where
+        seconds hide" number next to the median coast tile. None without a g signal or a clean
+        lap; 0.0 is a real (and good) zero with one."""
         gm = self._gmeter()
-        if not getattr(gm, "has_data", False):
+        ids = self._consistency_lap_ids()
+        if not getattr(gm, "has_data", False) or not ids:
             return None
         longest = 0.0
-        for i in self._valid_lap_ids():
+        for i in ids:
             for sp in self._coast_spans(i):
                 longest = max(longest, float(sp.duration))
         return longest
 
     def gg_envelope(self) -> float | None:
-        """The demonstrated combined-g envelope (p98 of hypot over the valid-lap g cloud) —
-        the dashed ring on the friction circle and the "grip ceiling" tile. None without a
-        g signal / valid laps."""
-        cloud = self.gg_cloud()
+        """The demonstrated combined-g envelope (p98 of hypot over the CLEAN laps' g cloud) —
+        the dashed ring on the friction circle and the "grip envelope" tile. None without a g
+        signal / a clean lap.
+
+        The friction circle still DRAWS every valid lap (`gg_cloud`); only the ring it labels
+        follows the peak rule. When every valid lap is clean the cloud is the very same object, so
+        such a session's envelope is unchanged to the bit."""
+        clean = self._consistency_lap_ids()
+        if not clean:
+            return None
+        if list(clean) == list(self._valid_lap_ids()):
+            cloud = self.gg_cloud()
+        else:
+            cloud = self._cloud_over(clean)
         if cloud is None:
             return None
         return envelope_g(cloud[0], cloud[1])
 
     def session_vmax(self) -> tuple[float, int] | None:
-        """(top speed km/h, lap id) over the valid laps — the session's headline Vmax and
-        where it happened. None when no lap has a speed sample."""
+        """(top speed km/h, lap id) over the CLEAN laps — the session's headline Vmax and
+        where it happened. None when no clean lap has a speed sample."""
         best: tuple[float, int] | None = None
-        for st in self.lap_stats():
+        for st in self._clean_lap_stats():
             if st.vmax_kmh is not None and (best is None or st.vmax_kmh > best[0]):
                 best = (st.vmax_kmh, st.idx)
         return best
+
+    def session_peak_g(self) -> tuple[float | None, float | None]:
+        """(peak |lateral| g, peak braking g) over the CLEAN laps — the SPEED · G "peak lateral g"
+        and "peak braking g" tiles and the report's rows of the same names, from one place so the
+        two cannot disagree. The maxima of the clean laps' own `LapStat` peaks. Each is None
+        without a g signal or a clean lap (never 0)."""
+        rows = self._clean_lap_stats()
+        lat = [r.peak_lat_g for r in rows if r.peak_lat_g is not None]
+        brk = [r.peak_brake_g for r in rows if r.peak_brake_g is not None]
+        return (max(lat) if lat else None), (max(brk) if brk else None)
 
     def slowest_corner(self) -> tuple[float, int, float, int] | None:
         """(typical km/h, laps, lowest km/h, its lap id): the SPEED · G "slowest corner" tile.
@@ -2955,11 +2993,16 @@ class SessionStats:
         is no g signal or no valid lap. Cached per segmentation."""
         if self._gg_cache is not None:
             return self._gg_cache
+        self._gg_cache = self._cloud_over(self._valid_lap_ids(), max_points)
+        return self._gg_cache
+
+    def _cloud_over(self, lap_ids, max_points: int = 4000
+                    ) -> tuple[np.ndarray, np.ndarray] | None:
+        """`gg_cloud`'s reduction over any lap set (the envelope reads it over the clean laps)."""
         gm = self._gmeter()
         if not getattr(gm, "has_data", False):
             return None
-        windows = [w for w in (self._lap_window(i) for i in self._valid_lap_ids())
-                   if w is not None]
+        windows = [w for w in (self._lap_window(i) for i in lap_ids) if w is not None]
         if not windows:
             return None
         mask = in_windows_mask(gm.times, windows)
@@ -2969,5 +3012,4 @@ class SessionStats:
         if len(lat) == 0:
             return None
         stride = max(1, int(np.ceil(len(lat) / max_points)))
-        self._gg_cache = (lat[::stride], lon[::stride])
-        return self._gg_cache
+        return lat[::stride], lon[::stride]
