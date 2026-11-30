@@ -31,9 +31,10 @@ WHAT RUNS IN CI, AND WHAT CANNOT:
      retypes a cell. A size-and-mtime tripwire over every file in the folders a check loads must come
      back unchanged. Each of these checks is its own CTest registration, `footage.<name>`, and not
      part of this file's ordinary run: without its recordings, CTest reports it SKIPPED by name
-     (tests/_footage.py) instead of this file counting it as passed. The coaching tables are split
-     by lap set — one registration per set, plus one for the figures that need every set — so a
-     recording on disk re-measures its own rows while the others are absent. The tables were measured on
+     (tests/_footage.py) instead of this file counting it as passed. Every table but focus.py's is
+     split by lap set — one registration per set, plus one for the figures that need every set
+     where there are any (`_split_tables`) — so a recording on disk re-measures its own rows while
+     the others are absent; focus.py's compares two sessions, so it needs both. The tables were measured on
      D24 until T16b (2026-09-23) re-based them on the working set the owner chose when D24 left his
      machine; `_LAP_SETS` says which recording stands where.
   4. A TABLE CHECK 3 CANNOT RE-MEASURE SAYS SO WHERE IT IS PUBLISHED (T16), AND ONE IT CAN DOES
@@ -2138,6 +2139,12 @@ def _published() -> list[tuple]:
     # them all (cool/coaching-footage-per-lapset), so their check is a tuple of names.
     every = "test_the_coaching_tables_match_the_footage"
     per_set = lambda names: (*map(_coaching_set_check_name, names), every)  # noqa: E731
+
+    # So are the five tables split after them (cool/footage-checks-per-set): one name per lap set,
+    # and the all-sets check's name where the table's prose needs every set (`_split_tables`).
+    def split(table, sets, all_sets=None):
+        return (*(_set_check_name(table, n) for n in sets), *((all_sets,) if all_sets else ()))
+
     return [
         # T16b re-measured both on the working set (0068 and 0064, and their chapters), 2026-09-23.
         ("coaching.py's evidence table", _COACHING, _EV_LINE, lambda: [r.rec for r in _evidence_rows()],
@@ -2149,28 +2156,27 @@ def _published() -> list[tuple]:
          lambda: [n for n in _line_null_rows() if n != "all four"],
          per_set(_LINE_NULL_SETS), current),
         ("coaching.py's brake-habit table", _COACHING, _BRAKE_LINE, lambda: [r.rec for r in _brake_rows()],
-         "test_the_brake_habit_table_matches_the_footage", current),
+         split("brake_habit", _pair(), "test_the_brake_habit_table_matches_the_footage"), current),
         # L7 measured it on the four working-set recordings, 2026-09-24. (The brake-hint gate table
         # #339 and T16b re-measured left with the hint it gated.)
         ("coaching.py's braking-direction table", _COACHING, _DIR_LINE, lambda: [r.rec for r in _dir_rows()],
-         "test_the_braking_direction_table_matches_the_footage", current),
+         split("braking_direction", _dir_sets()), current),
         # #339: the beat-rate, focus and floor checks failed after #335; the floor re-measure was
         # byte-identical before and after #339's own change, so the move is #335's.
         # T16b re-measured it on the working set (four recordings, seven rows), 2026-09-23.
         ("corner_model.py's beat-rate table", _CORNER_MODEL, _BEAT_LINE,
-         lambda: [_BEAT_SETS[r.name] for r in _beat_rows()], "test_the_beat_rate_table_matches_the_footage",
-         current),
+         lambda: [_BEAT_SETS[r.name] for r in _beat_rows()], split("beat_rate", _beat_sets()), current),
         # focus.py's two tables compare the two recordings its header names; the rows are corners.
         # T16b re-measured them on the working set (0064 then 0068), 2026-09-23.
         ("focus.py's cross-session tables", _FOCUS, _FOCUS_LINE, lambda: list(_focus_pair()),
          "test_the_focus_tables_match_the_footage", current),
         # T16b re-measured it on the working set (four recordings, eight rows), 2026-09-23.
         ("theme.py's floor table", _THEME, _FLOOR_LINE, lambda: [r.name for r in _floor_rows()],
-         "test_the_floor_table_matches_the_footage", current),
+         split("floor", _floor_sets(), "test_the_floor_table_matches_the_footage"), current),
         # T16b re-measured it on the working set, 2026-09-23. (The D24 edition, whose 0060 ideal #339
         # read as 65.864 s against the 65.464 s it publishes, stays below it as the record.)
         ("the #272 recombination record", _REFUSED, _RECORD_HEAD, lambda: list(_record_tables()[0]),
-         "test_the_refusal_record_matches_the_footage", current),
+         split("refusal_record", _record_tables()[0]), current),
         # T16b re-based it on the working set and its footage check re-measured every row, so it is
         # CURRENT: it must carry no mark. What it replaced is kept below it as the record.
         ("corner_model.IdealSample's table", _CORNER_MODEL, re.compile(r"^\s+\| Sandown 3h 1 chapter"),
@@ -4120,9 +4126,37 @@ def _coaching_lap_sets() -> list[str]:
     return list(dict.fromkeys([*_theme_rows(), *_LINE_NULL_SETS]))
 
 
+def _set_check_name(table: str, name: str) -> str:
+    """The footage check, and so the `footage.<name>` registration, of lap set `name` of a table
+    split per lap set (`_split_tables`)."""
+    return f"test_the_{table}_rows_of_{name.replace(' ', '_')}_match_the_footage"
+
+
 def _coaching_set_check_name(name: str) -> str:
     """The footage check, and so the `footage.<name>` registration, of one coaching lap set."""
-    return f"test_the_coaching_rows_of_{name.replace(' ', '_')}_match_the_footage"
+    return _set_check_name("coaching", name)
+
+
+def _must_load(fx, name: str, saved_line: bool = False):
+    """`fx.load`, failing (not skipping) when a file `_footage.directory` already found is gone."""
+    s = fx.load(name, saved_line=saved_line)
+    if s is None:
+        raise AssertionError(f"{name}: footage missing under {fx.root}")
+    return s
+
+
+def _set_check(table: str, name: str, sets: list[str], measure, judge, what: str) -> None:
+    """One lap set's registration of a table split per lap set: load that set ALONE (`measure(fx)`
+    loads it, so a † row can restore its saved line), print the re-measured lines in the source's
+    own syntax BEFORE any comparison can stop the check, then fail on any figure that set alone
+    determines (`judge(measured) -> (problems, lines)`)."""
+    assert name in sets, f"{name} is not a lap set of {what}"
+    with _Footage([name]) as fx:
+        got = measure(fx)
+    problems, out = judge(got)
+    print("\n".join([f"  re-measured {what}, {name}:"] + out))
+    assert not problems, (f"{what} is not what the app computes on {name}:\n  " + "\n  ".join(problems))
+    print(f"{_set_check_name(table, name)} OK")
 
 
 def _coaching_set_measure(name: str, s) -> dict:
@@ -4239,31 +4273,54 @@ def test_the_coaching_rows_of_0067_match_the_footage():
     _coaching_set_check("0067")
 
 
-def test_every_coaching_lap_set_is_its_own_footage_check():
-    """No footage needed. Every lap set the coaching tables name has exactly one footage check,
-    named for it and re-measuring THAT set (its body is `_coaching_set_check("<set>")`), declared
-    in FOOTAGE_CHECKS; and THE NEGATIVE CONTROL: with only one set's files on a stand-in Desktop,
-    that set's check finds its footage while every other set's, and the all-sets check, is a SKIP.
-    Before the split the one check needed every file and skipped whole (#768's stale rows)."""
+# EVERY TABLE SPLIT PER LAP SET (cool/footage-checks-per-set, after the coaching tables' split). The
+# braking-direction, beat-rate, floor, brake-habit and #272-record checks each loaded every lap set
+# their table names through one `_Footage` call, so one absent recording skipped every row — the
+# coupling that left two coaching rows stale for two releases. Each is now one registration per lap
+# set, `footage.test_the_<table>_rows_of_<set>_match_the_footage`. A table whose prose also needs
+# every set at once (the coaching tables, floor, brake habit) keeps its old registration for exactly
+# that prose. The braking-direction, beat-rate and #272-record tables have no such figure — their
+# totals are their rows' arithmetic, which this file's ordinary run checks — so their old all-sets
+# registration is gone rather than left to load every set and compare nothing.
+def _split_tables() -> list[tuple[str, list[str], str, str | None]]:
+    """(table, its lap sets, the per-set check's body function, the all-sets check or None) for
+    every table whose footage check is split per lap set."""
+    return [("coaching", _coaching_lap_sets(), "_coaching_set_check", "test_the_coaching_tables_match_the_footage"),
+            ("braking_direction", _dir_sets(), "_dir_set_check", None),
+            ("beat_rate", _beat_sets(), "_beat_set_check", None),
+            ("floor", _floor_sets(), "_floor_set_check", "test_the_floor_table_matches_the_footage"),
+            ("brake_habit", list(_pair()), "_brake_set_check", "test_the_brake_habit_table_matches_the_footage"),
+            ("refusal_record", list(_record_tables()[0]), "_record_set_check", None)]
+
+
+def _split_table_problems(table: str, sets: list[str], body: str, every: str | None,
+                          tree: ast.Module) -> tuple[list[str], str]:
+    """(problems, what the stand-in found) for one split table: exactly one declared check per lap
+    set, named for it and re-measuring THAT set (its body is `<body>("<set>")`), the all-sets check
+    declared when the table has one, and THE NEGATIVE CONTROL: with only the first set's files on a
+    stand-in Desktop, that set's check finds its footage while every set needing another file, and
+    the all-sets check, is a SKIP."""
     import tempfile
 
-    sets = _coaching_lap_sets()
-    want = {_coaching_set_check_name(n): n for n in sets}
-    declared = {fn.__name__ for fn in FOOTAGE_CHECKS if fn.__name__.startswith("test_the_coaching_rows_of_")}
-    assert declared == set(want), (f"coaching lap-set checks declared {sorted(declared)}; the tables' lap "
-                                   f"sets want {sorted(want)}")
-    tree = ast.parse(_read(os.path.abspath(__file__)))
+    problems = []
+    want = {_set_check_name(table, n): n for n in sets}
+    declared = {fn.__name__ for fn in FOOTAGE_CHECKS if fn.__name__.startswith(f"test_the_{table}_rows_of_")}
+    if declared != set(want):
+        problems.append(f"{table} lap-set checks declared {sorted(declared)}; its lap sets want {sorted(want)}")
+    if every is not None and every not in {fn.__name__ for fn in FOOTAGE_CHECKS}:
+        problems.append(f"{table}: its all-sets check {every} is not declared")
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name in want:
             call = node.body[-1].value if isinstance(node.body[-1], ast.Expr) else None
-            assert (isinstance(call, ast.Call) and getattr(call.func, "id", "") == "_coaching_set_check"
-                    and [ast.literal_eval(a) for a in call.args] == [want[node.name]]), (
-                f"{node.name} must re-measure exactly the lap set {want[node.name]!r}")
+            if not (isinstance(call, ast.Call) and getattr(call.func, "id", "") == body
+                    and [ast.literal_eval(a) for a in call.args] == [want[node.name]]):
+                problems.append(f"{node.name} must be {body}({want[node.name]!r})")
     # Each set's files lie in one folder: one recording, so one registration's skip is one absence.
-    assert all(len({os.path.dirname(f) for f in _lap_set_files([n])}) == 1 for n in sets), sets
+    if not all(len({os.path.dirname(f) for f in _lap_set_files([n])}) == 1 for n in sets):
+        problems.append(f"{table}: a lap set spans folders: {sets}")
     saved = {k: os.environ.get(k) for k in ("HOME", _FIGURES_ENV, _footage.DEFAULTS_ENV)}
     try:
-        with tempfile.TemporaryDirectory(prefix="pacer-coaching-sets-") as home:
+        with tempfile.TemporaryDirectory(prefix="pacer-split-sets-") as home:
             os.environ["HOME"] = home
             os.environ.pop(_FIGURES_ENV, None)
             os.environ.pop(_footage.DEFAULTS_ENV, None)
@@ -4280,22 +4337,37 @@ def test_every_coaching_lap_set_is_its_own_footage_check():
                     pass
             shared = set(_lap_set_files([on_disk]))
             # A chapter of the set on disk is itself on disk; every other set needs a missing file.
-            assert found == [n for n in sets if set(_lap_set_files([n])) <= shared], (on_disk, found)
-            assert on_disk in found and len(found) < len(sets), found
-            try:
-                _footage.directory(_FIGURES_ENV, _FIGURES_WHAT, _lap_set_files(sets))
-            except _footage.FootageMissing:
-                pass
-            else:
-                raise AssertionError("the all-sets check found its footage with one recording on disk")
+            if found != [n for n in sets if set(_lap_set_files([n])) <= shared] or len(found) == len(sets):
+                problems.append(f"{table}: with {on_disk} alone on disk, {found} found their footage")
+            if every is not None:
+                try:
+                    _footage.directory(_FIGURES_ENV, _FIGURES_WHAT, _lap_set_files(sets))
+                except _footage.FootageMissing:
+                    pass
+                else:
+                    problems.append(f"{table}: the all-sets check found its footage with {on_disk} alone")
     finally:
         for k, v in saved.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-    print(f"test_every_coaching_lap_set_is_its_own_footage_check OK ({len(sets)} lap sets; with "
-          f"{on_disk} alone on disk, {found} found and the rest skip)")
+    return problems, f"{table}: {len(sets)} sets, {on_disk} alone finds {found}"
+
+
+def test_every_lap_set_of_a_split_table_is_its_own_footage_check():
+    """No footage needed. For every table split per lap set (`_split_tables`): one footage check per
+    lap set, re-measuring exactly that set, declared in FOOTAGE_CHECKS, and skipped ALONE when its
+    files are absent (`_split_table_problems`). Before each split the one check needed every file
+    and skipped whole (#768's stale rows)."""
+    tree = ast.parse(_read(os.path.abspath(__file__)))
+    problems, said = [], []
+    for table, sets, body, every in _split_tables():
+        wrong, found = _split_table_problems(table, sets, body, every, tree)
+        problems += wrong
+        said.append(found)
+    assert not problems, "tables split per lap set are out of step:\n  " + "\n  ".join(problems)
+    print("test_every_lap_set_of_a_split_table_is_its_own_footage_check OK (" + "; ".join(said) + ")")
 
 
 def test_the_coaching_tables_match_the_footage():
@@ -4372,27 +4444,76 @@ def _floor_line(name: str, saved: bool, got: tuple) -> str:
             f"{got[3]:>9.2f} %{got[4]:>12.2f} %")
 
 
+def _floor_sets() -> list[str]:
+    """The lap sets the floor table names, in its order (a † row restores a saved line on the set of
+    the row it twins, so it is that set's, not one of its own)."""
+    return list(dict.fromkeys(r.name for r in _floor_rows()))
+
+
+def _floor_set_check(name: str) -> None:
+    """One lap set's floor registration: its row, and its † twin on the saved line when it has one."""
+    rows = [r for r in _floor_rows() if r.name == name]
+
+    def judge(got):
+        problems, lines = [], []
+        for r, (cells, _end, _peak) in zip(rows, got, strict=True):
+            if r.saved:
+                lines.append(_FLOOR_SAVED_HEAD)
+            lines.append(_floor_line(r.name, r.saved, cells))
+            if cells != (r.laps, r.samples, r.floor, r.neg, r.minus):
+                problems.append(f"{r!r}: measured {cells}")
+        return problems, lines
+
+    _set_check("floor", name, _floor_sets(),
+               lambda fx: [_floor_measure(_must_load(fx, name, saved_line=r.saved)) for r in rows],
+               judge, "theme.py's floor table")
+
+
+def test_the_floor_rows_of_Sandown_3h_1_chapter_match_the_footage():
+    _floor_set_check("Sandown 3h 1 chapter")
+
+
+def test_the_floor_rows_of_Sandown_3h_3_chapters_match_the_footage():
+    _floor_set_check("Sandown 3h 3 chapters")
+
+
+def test_the_floor_rows_of_SD_19_09_1_chapter_match_the_footage():
+    _floor_set_check("SD_19_09 1 chapter")
+
+
+def test_the_floor_rows_of_SD_19_09_2_chapters_match_the_footage():
+    _floor_set_check("SD_19_09 2 chapters")
+
+
+def test_the_floor_rows_of_SD_30_08_match_the_footage():
+    _floor_set_check("SD_30_08")
+
+
+def test_the_floor_rows_of_MK_18_09_1_chapter_match_the_footage():
+    _floor_set_check("MK_18_09 1 chapter")
+
+
+def test_the_floor_rows_of_MK_18_09_2_chapters_match_the_footage():
+    _floor_set_check("MK_18_09 2 chapters")
+
+
 def test_the_floor_table_matches_the_footage():
+    """What needs EVERY row of the floor table at once: the end-of-lap range and the readout's
+    range in the prose under it. Each row is its own lap set's registration (`_floor_set_check`)."""
     rows = _floor_rows()
     text = _flatten(_read(_THEME))
-    problems, lines, ends, peaks = [], [], [], []
+    problems, ends, peaks = [], [], []
     with _Footage({r.name for r in rows}) as fx:
         for r in rows:
-            if r.saved and not any(line.startswith("#   and on the start line") for line in lines):
-                lines.append(_FLOOR_SAVED_HEAD)
             s = fx.load(r.name, saved_line=r.saved)
             if s is None:
                 problems.append(f"{r.name}: footage missing under {fx.root}")
                 continue
-            got, end, peak = _floor_measure(s)
+            _cells, end, peak = _floor_measure(s)
+            del s
             ends.extend(end)
             peaks.append(peak)
-            lines.append(_floor_line(r.name, r.saved, got))
-            if got != (r.laps, r.samples, r.floor, r.neg, r.minus):
-                problems.append(f"{r!r}: measured {got}")
-    # The re-measured block, in the source's own syntax, BEFORE any comparison can stop the check.
-    report = "\n".join(["  re-measured floor table:"] + lines)
-    print(report)
+    # The prose figures BEFORE any comparison can stop the check.
     if ends:
         print(f"  end-of-lap values {min(ends):.3f} … {max(ends):.3f}; the best lap's Δideal peaks at "
               f"{max(peaks):.3f} s")
@@ -4451,56 +4572,57 @@ def _recombination(s) -> dict[str, float]:
             "jack_max": max(moves), "jack_n": sum(m > 1e-9 for m in moves)}
 
 
-def test_the_refusal_record_matches_the_footage():
-    now = _record_tables()[0]           # the D24 tables below it are the record, not re-measurable
+def _record_set_check(rec: str) -> None:
+    """One recording's #272-record registration: its column of the working-set table (the D24
+    tables below it are the record, not re-measurable) and its half of the jackknife line. The
+    record has no figure that needs both recordings at once."""
+    now = _record_tables()[0]
     recs = list(now)
     text = _flatten(_read(_REFUSED))
-    problems, lines, got = [], [], {}
-    with _Footage(recs) as fx:
-        for rec in recs:
-            s = fx.load(rec)
-            if s is None:
-                problems.append(f"{rec}: footage missing under {fx.root}")
-                continue
-            got[rec] = _recombination(s)
-    # The re-measured table in the doc's own syntax, and the jackknife beside it, BEFORE any
-    # comparison can stop the check.
-    pcts = {rec: f"{g['pct']:.1g}" if g["pct"] < 0.1 else f"{g['pct']:.2f}" for rec, g in got.items()}
-    if len(got) == 2:
-        a, b = (got[r] for r in recs)
-        pa, pb = (pcts[r] for r in recs)
-        lines = [f"| | {recs[0]} ({a['laps']} laps) | {recs[1]} ({b['laps']} laps) |", "|---|---|---|",
-                 f"| ideal / best lap | {a['ideal']:.3f} / {a['best']:.3f} | {b['ideal']:.3f} / {b['best']:.3f} |",
-                 f"| recombination support | [{a['lo']:.3f} … {a['hi']:.3f}] = **{a['hi'] - a['lo']:.1f} s** | "
-                 f"[{b['lo']:.3f} … {b['hi']:.3f}] = **{b['hi'] - b['lo']:.1f} s** |",
-                 f"| recombination sd | {a['sd']:.3f} (**{a['ratio']:.2f}×** the real lap-time sd) | "
-                 f"{b['sd']:.3f} (**{b['ratio']:.2f}×**) |",
-                 f"| best lap's percentile in it | **{pa}th** | **{pb}th** |",
-                 f"| the 20 dots span | {a['dot_lo']:.3f} … {a['dot_hi']:.3f} | {b['dot_lo']:.3f} … {b['dot_hi']:.3f} |",
-                 f"| **dots at or left of the best lap** | **{a['left']} of 20** | **{b['left']} of 20** |"]
-        print("\n".join(["  re-measured #272 record:"] + lines))
-        print(f"  jackknife: at most **{a['jack_max']:.3f} s** and **{b['jack_max']:.3f} s**, with only "
-              f"**{a['jack_n']}/{a['laps']}** and **{b['jack_n']}/{b['laps']}** laps moving it at all")
-    for rec, g in got.items():
-        pub = now[rec]
+
+    def judge(g):
+        problems, pub = [], now[rec]
+        pct = f"{g['pct']:.1g}" if g["pct"] < 0.1 else f"{g['pct']:.2f}"
+        # Its column of the table, and its half of the jackknife, in the doc's own syntax.
+        lines = [f"| | {rec} ({g['laps']} laps) |", "|---|---|",
+                 f"| ideal / best lap | {g['ideal']:.3f} / {g['best']:.3f} |",
+                 f"| recombination support | [{g['lo']:.3f} … {g['hi']:.3f}] = **{g['hi'] - g['lo']:.1f} s** |",
+                 f"| recombination sd | {g['sd']:.3f} (**{g['ratio']:.2f}×**) |",
+                 f"| best lap's percentile in it | **{pct}th** |",
+                 f"| the 20 dots span | {g['dot_lo']:.3f} … {g['dot_hi']:.3f} |",
+                 f"| **dots at or left of the best lap** | **{g['left']} of 20** |",
+                 f"  jackknife: at most **{g['jack_max']:.3f} s**, with only **{g['jack_n']}/{g['laps']}** laps "
+                 f"moving it at all"]
         for key in ("laps", "ideal", "best", "lo", "hi", "sd", "ratio", "dot_lo", "dot_hi", "left"):
             if abs(g[key] - pub[key]) > 1e-9:
                 problems.append(f"{rec} {key}: published {pub[key]}, measured {g[key]}")
-        if float(pcts[rec]) != pub["pct"]:
-            problems.append(f"{rec} percentile: published {pub['pct']}, measured {pcts[rec]}")
-    jack = _need(r"on the working set it moves the ideal by at most \*\*(\d\.\d{3}) s\*\* and \*\*(\d\.\d{3}) s\*\*, "
-                 r"with only \*\*(\d+)/\d+\*\* and \*\*(\d+)/\d+\*\*", text, "the jackknife line")
-    for i, rec in enumerate(recs):
-        g = got.get(rec)
-        if g and (round(g["jack_max"], 3), g["jack_n"]) != (float(jack.group(1 + i)), int(jack.group(3 + i))):
+        if float(pct) != pub["pct"]:
+            problems.append(f"{rec} percentile: published {pub['pct']}, measured {pct}")
+        jack = _need(r"on the working set it moves the ideal by at most \*\*(\d\.\d{3}) s\*\* and "
+                     r"\*\*(\d\.\d{3}) s\*\*, with only \*\*(\d+)/\d+\*\* and \*\*(\d+)/\d+\*\*", text,
+                     "the jackknife line")
+        i = recs.index(rec)                 # the line names the recordings in the table's order
+        if (round(g["jack_max"], 3), g["jack_n"]) != (float(jack.group(1 + i)), int(jack.group(3 + i))):
             problems.append(f"{rec} jackknife: measured {g['jack_max']:.3f} s, {g['jack_n']} laps")
-    assert not problems, "the #272 record is not what the app computes:\n  " + "\n  ".join(problems)
-    print("test_the_refusal_record_matches_the_footage OK")
+        return problems, lines
+
+    _set_check("refusal_record", rec, recs, lambda fx: _recombination(_must_load(fx, rec)), judge,
+               "the #272 record")
+
+
+def test_the_refusal_record_rows_of_0068_match_the_footage():
+    _record_set_check("0068")
+
+
+def test_the_refusal_record_rows_of_0064_match_the_footage():
+    _record_set_check("0064")
 
 
 def _brake_measure(s):
     """coaching.py's brake-habit table by its stated method, off one real session: the rows the
-    coaching panel shows, RANKED, whose best lap has a matched application that the retired hint's
+    coaching panel shows that RANKED while the hint lived (ranked, or since #740's timing step held
+    back as level: 0068's C2, 0.060 s, kept as what the hint printed), whose best lap has a matched
+    application that the retired hint's
     gate would have printed had it been handed that single application instead of the habit (L7
     took the hint off the rows and L8 the habit; the table is the record of what it printed). The
     "habit" cell is the median Stats ▸ BRAKING prints — its `Bound m (est)` column since L8, and
@@ -4514,10 +4636,19 @@ def _brake_measure(s):
     bps = {bp.cid: bp for bp in s.driving.lap_brake_points(best)}
     braking = {b.cid: b for b in s.brake_report()}
     clean = len(s.consistency_lap_ids())
+
+    # The rows the hint read, which ranked before #740's timing step existed: a row that step holds
+    # back as `level` (its loss inside 0.07 s) ranked then, so the record keeps it — the ordinary
+    # run's `test_the_brake_habit_prose_is_its_table_s_arithmetic` states the same rule on the cells.
+    # Until cool/footage-checks-per-set this read `ranked` alone and so dropped 0068's C2, a row the
+    # record keeps on purpose; the check had not run since #740 to say so.
+    def hint_era_ranked(r) -> bool:
+        return r.evidence.ranked or r.evidence.abstain == coaching.ABSTAIN_LEVEL
+
     rows = []
     for r in coaching.shown_rows(opps):
         bp = bps.get(r.cid)
-        if not r.evidence.ranked or bp is None:
+        if not hint_era_ranked(r) or bp is None:
             continue
         # The gate the retired hint applied, as the table's header states it: at least
         # BRAKE_HINT_MIN_M of metres, and an optimum no more than one brake zone past the turn-in.
@@ -4527,46 +4658,69 @@ def _brake_measure(s):
         b = braking[r.cid]
         rows.append((r.cid, order.index(r) + 1, bp.metres_later, b.metres_later_med, b.n, clean))
     unbraked = {r.cid: (order.index(r) + 1, braking[r.cid].n) for r in opps.rows
-                if r.evidence.ranked and r.cid not in bps and r.cid in braking}
+                if hint_era_ranked(r) and r.cid not in bps and r.cid in braking}
     return sorted(rows, key=lambda x: x[1]), unbraked, min(b.n for b in braking.values())
 
 
-def test_the_brake_habit_table_matches_the_footage():
+def _brake_set_check(rec: str) -> None:
+    """One recording's brake-habit registration: its rows, and its half of the gap sentence."""
     pub = _brake_rows()
+    text = _flatten(_read(_COACHING))
+
+    def judge(got_all):
+        rows, _unbraked, _least = got_all
+        problems = []
+        lines = [f"#   {rec}  C{cid:<6d}{rank:>5d}{best:>12.1f}{habit:>9.1f}  {n:>2d}/{clean}"
+                 for cid, rank, best, habit, n, clean in rows]
+        got = [(c, k, round(b, 1), round(h, 1), n, cl) for c, k, b, h, n, cl in rows]
+        want = [(r.cid, r.rank, r.best, r.habit, r.laps, r.clean) for r in pub if r.rec == rec]
+        if got != want:
+            problems.append(f"brake habits {rec}: published {want}, measured {got}")
+        m = _need(r"sit (\d+\.\d) m apart at the median on (00\d\d) \(worst (\d+\.\d) m, C(\d+)\) and (\d+\.\d) m "
+                  r"apart on (00\d\d) \(worst (\d+\.\d) m, C(\d+)\)", text, "the gap sentence under the table")
+        said = {r: (med, worst_m, cid) for med, r, worst_m, cid in (m.group(1, 2, 3, 4), m.group(5, 6, 7, 8))}
+        g = [abs(b - h) for _c, _k, b, h, _n, _cl in rows]
+        if g:
+            worst = max(rows, key=lambda x: abs(x[2] - x[3]))
+            measured = (f"{_median(g):.1f}", f"{max(g):.1f}", str(worst[0]))
+            lines.append(f"  {rec}: median gap {measured[0]} m, worst {measured[1]} m at C{measured[2]}")
+            if measured != said.get(rec):
+                problems.append(f"{rec}: median / worst gap measured {measured}, prose {said.get(rec)}")
+        return problems, lines
+
+    _set_check("brake_habit", rec, list(_pair()), lambda fx: _brake_measure(_must_load(fx, rec)), judge,
+               "coaching.py's brake-habit table")
+
+
+def test_the_brake_habit_rows_of_0068_match_the_footage():
+    _brake_set_check("0068")
+
+
+def test_the_brake_habit_rows_of_0064_match_the_footage():
+    _brake_set_check("0064")
+
+
+def test_the_brake_habit_table_matches_the_footage():
+    """What needs BOTH recordings of the brake-habit table at once: the unbraked-corner sentence
+    (which says whether it occurs anywhere on the working set) and MIN_BRAKE_LAPS' fewest-matched
+    note. Each recording's rows and gap are its own registration's (`_brake_set_check`)."""
     pair = _pair()
     text = _flatten(_read(_COACHING))
-    problems, lines, gaps, unbraked, fewest = [], [], {}, {}, []
+    problems, unbraked, fewest = [], {}, []
     with _Footage(pair) as fx:
         for rec in pair:
             s = fx.load(rec)
             if s is None:
                 problems.append(f"{rec}: footage missing under {fx.root}")
                 continue
-            rows, unbraked[rec], least = _brake_measure(s)
+            _rows, unbraked[rec], least = _brake_measure(s)
+            del s
             fewest.append(least)
-            gaps[rec] = rows
-            for cid, rank, best, habit, n, clean in rows:
-                lines.append(f"#   {rec}  C{cid:<6d}{rank:>5d}{best:>12.1f}{habit:>9.1f}  {n:>2d}/{clean}")
-            got = [(c, k, round(b, 1), round(h, 1), n, cl) for c, k, b, h, n, cl in rows]
-            want = [(r.cid, r.rank, r.best, r.habit, r.laps, r.clean) for r in pub if r.rec == rec]
-            if got != want:
-                problems.append(f"brake habits {rec}: published {want}, measured {got}")
-    # The re-measured block in the source's own syntax, and what the prose reads off the footage,
-    # BEFORE any comparison can stop the check.
-    print("\n".join(["  re-measured brake-habit table:"] + lines))
-    print(f"  ranked corners each best lap never braked into: {unbraked}; the fewest laps any corner "
-          f"matched: {min(fewest) if fewest else None}")
-    m = _need(r"sit (\d+\.\d) m apart at the median on (00\d\d) \(worst (\d+\.\d) m, C(\d+)\) and (\d+\.\d) m "
-              r"apart on (00\d\d) \(worst (\d+\.\d) m, C(\d+)\)", text, "the gap sentence under the table")
-    for med, rec, worst_m, cid in (m.group(1, 2, 3, 4), m.group(5, 6, 7, 8)):
-        g = [abs(b - h) for _c, _k, b, h, _n, _cl in gaps.get(rec, [])]
-        if not g:
-            continue
-        worst = max(gaps[rec], key=lambda x: abs(x[2] - x[3]))
-        got = (f"{_median(g):.1f}", f"{max(g):.1f}", str(worst[0]))
-        if got != (med, worst_m, cid):
-            problems.append(f"{rec}: median / worst gap measured {got}, prose {(med, worst_m, cid)}")
-    # The reverse case: a best lap with no matched brake event into a ranked corner others braked into.
+    # What the prose reads off the footage, BEFORE any comparison can stop the check.
+    print(f"  ranked or level corners each best lap never braked into: {unbraked}; the fewest laps any "
+          f"corner matched: {min(fewest) if fewest else None}")
+    # The reverse case: a best lap with no matched brake event into a ranked or level corner (the
+    # hint's population, `_brake_measure`) others braked into.
     m = re.search(r"(00\d\d)'s best lap had no matched brake event at all into C(\d+), so the (top|second|third)-"
                   r"ranked row said nothing about a corner (\d+) laps DID brake into", text)
     if m:
@@ -4575,9 +4729,12 @@ def test_the_brake_habit_table_matches_the_footage():
             problems.append(f"{m.group(1)}'s ranked corners the best lap never braked into: "
                             f"{unbraked.get(m.group(1))}; prose names C{m.group(2)}, rank {rank}, {m.group(4)} laps")
     else:
-        _need(r"does not occur on the working set", text, "the unbraked-corner sentence")
+        # The sentence names the population `unbraked` counts, so a reword cannot narrow it silently.
+        _need(r"into a ranked or level corner the other laps DID brake into \([^)]*\), does not occur on "
+              r"the working set", text, "the unbraked-corner sentence")
         if any(unbraked.values()):
-            problems.append(f"the prose says no best lap left a ranked corner unbraked; measured {unbraked}")
+            problems.append(f"the prose says no best lap left a ranked or level corner unbraked; "
+                            f"measured {unbraked}")
     m = _need(r"every corner on the two working-set recordings matched on at least (\d+) of its clean laps", text,
               "MIN_BRAKE_LAPS's measured note")
     if fewest and min(fewest) != int(m.group(1)):
@@ -4597,36 +4754,53 @@ def _dir_measure(s) -> tuple[list[tuple], int]:
     return rows, len(dirs)
 
 
-def test_the_braking_direction_table_matches_the_footage():
-    """L7 — re-measure coaching.py's braking-direction table on the four working-set recordings:
-    every published row (Holm p included), that NO other corner fires once corrected, and each
-    recording's corner count — the family its correction runs over."""
+def _dir_sets() -> list[str]:
+    """The recordings the braking-direction count sentence names, in its order."""
+    return list(_dir_counts(_flatten(_read(_COACHING)))[2])
+
+
+def _dir_set_check(rec: str) -> None:
+    """L7 — one recording's braking-direction registration: its published rows (Holm p included),
+    that NO other corner of it fires once corrected, and its "k of n" in the count sentence — n
+    being the family its correction runs over. The totals are the per-recording counts' sum, which
+    the ordinary run checks (`test_the_braking_direction_prose_is_its_table_s_arithmetic`)."""
     pub = _dir_rows()
     per = _dir_counts(_flatten(_read(_COACHING)))[2]
-    recs = list(per)
-    problems, lines = [], []
-    with _Footage(recs) as fx:
-        for rec in recs:
-            s = fx.load(rec)
-            if s is None:
-                problems.append(f"{rec}: footage missing under {fx.root}")
-                continue
-            rows, corners = _dir_measure(s)
-            for cid, n, rho, p, ph, line, row in rows:
-                lines.append(f"#   {rec}  C{cid:<6d}{n:>4d}  {rho:>6.3f}   {p:.4f}   {ph:.4f}   {line:<7s} {row}")
-            got = [(c, n, f"{rho:.3f}", f"{p:.4f}", f"{ph:.4f}", line, row) for c, n, rho, p, ph, line, row in rows]
-            want = [(r.cid, r.laps, f"{r.rho:.3f}", f"{r.p:.4f}", f"{r.p_holm:.4f}", r.line, r.row)
-                    for r in pub if r.rec == rec]
-            if got != want:
-                problems.append(f"braking direction {rec}: published {want}, measured {got}")
-            if (len(rows), corners) != per[rec]:
-                problems.append(f"{rec}: {len(rows)} of {corners} corners fire; the prose says "
-                                f"{per[rec][0]} of {per[rec][1]}")
-    # The re-measured block in the source's own syntax, BEFORE any comparison can stop the check.
-    print("\n".join(["  re-measured braking-direction table:"] + lines))
-    assert not problems, "coaching.py's braking-direction table is not what the app computes:\n  " + \
-        "\n  ".join(problems)
-    print("test_the_braking_direction_table_matches_the_footage OK")
+
+    def judge(got_all):
+        rows, corners = got_all
+        problems = []
+        lines = [f"#   {rec}  C{cid:<6d}{n:>4d}  {rho:>6.3f}   {p:.4f}   {ph:.4f}   {line:<7s} {row}"
+                 for cid, n, rho, p, ph, line, row in rows]
+        lines.append(f"  {len(rows)} of {corners} on {rec}")
+        got = [(c, n, f"{rho:.3f}", f"{p:.4f}", f"{ph:.4f}", line, row) for c, n, rho, p, ph, line, row in rows]
+        want = [(r.cid, r.laps, f"{r.rho:.3f}", f"{r.p:.4f}", f"{r.p_holm:.4f}", r.line, r.row)
+                for r in pub if r.rec == rec]
+        if got != want:
+            problems.append(f"braking direction {rec}: published {want}, measured {got}")
+        if (len(rows), corners) != per[rec]:
+            problems.append(f"{rec}: {len(rows)} of {corners} corners fire; the prose says "
+                            f"{per[rec][0]} of {per[rec][1]}")
+        return problems, lines
+
+    _set_check("braking_direction", rec, list(per), lambda fx: _dir_measure(_must_load(fx, rec)), judge,
+               "coaching.py's braking-direction table")
+
+
+def test_the_braking_direction_rows_of_0068_match_the_footage():
+    _dir_set_check("0068")
+
+
+def test_the_braking_direction_rows_of_0064_match_the_footage():
+    _dir_set_check("0064")
+
+
+def test_the_braking_direction_rows_of_0065_match_the_footage():
+    _dir_set_check("0065")
+
+
+def test_the_braking_direction_rows_of_0067_match_the_footage():
+    _dir_set_check("0067")
 
 
 def _avg_ranks(x):
@@ -4663,24 +4837,55 @@ def _beat_measure(s, n_perm: int = 20000):
     return int(wide.sum()), r, rho, hits / n_perm
 
 
-def test_the_beat_rate_table_matches_the_footage():
-    rows = _beat_rows()
-    problems, lines = [], []
-    with _Footage({_BEAT_SETS[r.name] for r in rows}) as fx:
-        for row in rows:
-            s = fx.load(_BEAT_SETS[row.name], saved_line=row.saved)
-            if s is None:
-                problems.append(f"{row.name}: footage missing under {fx.root}")
-                continue
-            n, r, rho, p = _beat_measure(s)
-            label = row.name + (" †" if row.saved else "")
-            lines.append(f"        | {label:<15s} | {n:<2d} | {r:+.3f} | {rho:+.3f}   | {p:.3f} |".replace("-", "−"))
-            if (n, f"{r:+.3f}", f"{rho:+.3f}", f"{p:.3f}") != (row.n, f"{row.r:+.3f}", f"{row.rho:+.3f}", f"{row.p:.3f}"):
-                problems.append(f"{row!r}: measured n {n}, r {r:+.4f}, ρ {rho:+.4f}, p {p:.4f}")
-    # The re-measured block, in the source's own syntax, BEFORE any comparison can stop the check.
-    print("\n".join(["  re-measured beat-rate table:"] + lines))
-    assert not problems, "corner_model's beat-rate table is not what the app computes:\n  " + "\n  ".join(problems)
-    print("test_the_beat_rate_table_matches_the_footage OK")
+def _beat_sets() -> list[str]:
+    """The lap sets the beat-rate table's rows name (one row each), in its order."""
+    return [_BEAT_SETS[r.name] for r in _beat_rows()]
+
+
+def _beat_set_check(name: str) -> None:
+    """One lap set's beat-rate registration: its one row, on the saved line when the row is †. The
+    verdict under the table is its rows' arithmetic (`test_the_beat_rate_verdict_is_derived_from_its_table`)."""
+    rows = {_BEAT_SETS[r.name]: r for r in _beat_rows()}
+
+    def judge(got):
+        row, (n, r, rho, p) = rows[name], got
+        label = row.name + (" †" if row.saved else "")
+        lines = [f"        | {label:<15s} | {n:<2d} | {r:+.3f} | {rho:+.3f}   | {p:.3f} |".replace("-", "−")]
+        if (n, f"{r:+.3f}", f"{rho:+.3f}", f"{p:.3f}") != (row.n, f"{row.r:+.3f}", f"{row.rho:+.3f}", f"{row.p:.3f}"):
+            return [f"{row!r}: measured n {n}, r {r:+.4f}, ρ {rho:+.4f}, p {p:.4f}"], lines
+        return [], lines
+
+    _set_check("beat_rate", name, list(rows),
+               lambda fx: _beat_measure(_must_load(fx, name, saved_line=rows[name].saved)), judge,
+               "corner_model's beat-rate table")
+
+
+def test_the_beat_rate_rows_of_Sandown_3h_1_chapter_match_the_footage():
+    _beat_set_check("Sandown 3h 1 chapter")
+
+
+def test_the_beat_rate_rows_of_Sandown_3h_3_chapters_match_the_footage():
+    _beat_set_check("Sandown 3h 3 chapters")
+
+
+def test_the_beat_rate_rows_of_SD_19_09_1_chapter_match_the_footage():
+    _beat_set_check("SD_19_09 1 chapter")
+
+
+def test_the_beat_rate_rows_of_SD_19_09_2_chapters_match_the_footage():
+    _beat_set_check("SD_19_09 2 chapters")
+
+
+def test_the_beat_rate_rows_of_SD_30_08_match_the_footage():
+    _beat_set_check("SD_30_08")
+
+
+def test_the_beat_rate_rows_of_MK_18_09_1_chapter_match_the_footage():
+    _beat_set_check("MK_18_09 1 chapter")
+
+
+def test_the_beat_rate_rows_of_MK_18_09_2_chapters_match_the_footage():
+    _beat_set_check("MK_18_09 2 chapters")
 
 
 def _focus_measure(s_then, p_then, s_now, p_now):
@@ -4839,11 +5044,30 @@ FOOTAGE_CHECKS = (test_the_coaching_tables_match_the_footage,
                   test_the_coaching_rows_of_0065_match_the_footage,
                   test_the_coaching_rows_of_0067_match_the_footage,
                   test_the_brake_habit_table_matches_the_footage,
-                  test_the_braking_direction_table_matches_the_footage,
-                  test_the_beat_rate_table_matches_the_footage,
+                  test_the_brake_habit_rows_of_0068_match_the_footage,
+                  test_the_brake_habit_rows_of_0064_match_the_footage,
+                  test_the_braking_direction_rows_of_0068_match_the_footage,
+                  test_the_braking_direction_rows_of_0064_match_the_footage,
+                  test_the_braking_direction_rows_of_0065_match_the_footage,
+                  test_the_braking_direction_rows_of_0067_match_the_footage,
+                  test_the_beat_rate_rows_of_Sandown_3h_1_chapter_match_the_footage,
+                  test_the_beat_rate_rows_of_Sandown_3h_3_chapters_match_the_footage,
+                  test_the_beat_rate_rows_of_SD_19_09_1_chapter_match_the_footage,
+                  test_the_beat_rate_rows_of_SD_19_09_2_chapters_match_the_footage,
+                  test_the_beat_rate_rows_of_SD_30_08_match_the_footage,
+                  test_the_beat_rate_rows_of_MK_18_09_1_chapter_match_the_footage,
+                  test_the_beat_rate_rows_of_MK_18_09_2_chapters_match_the_footage,
                   test_the_focus_tables_match_the_footage,
                   test_the_floor_table_matches_the_footage,
-                  test_the_refusal_record_matches_the_footage)
+                  test_the_floor_rows_of_Sandown_3h_1_chapter_match_the_footage,
+                  test_the_floor_rows_of_Sandown_3h_3_chapters_match_the_footage,
+                  test_the_floor_rows_of_SD_19_09_1_chapter_match_the_footage,
+                  test_the_floor_rows_of_SD_19_09_2_chapters_match_the_footage,
+                  test_the_floor_rows_of_SD_30_08_match_the_footage,
+                  test_the_floor_rows_of_MK_18_09_1_chapter_match_the_footage,
+                  test_the_floor_rows_of_MK_18_09_2_chapters_match_the_footage,
+                  test_the_refusal_record_rows_of_0068_match_the_footage,
+                  test_the_refusal_record_rows_of_0064_match_the_footage)
 
 
 # THE ELEVATION LEGEND CITES TWO OTHER RECORDINGS' ALTITUDE WANDER (cool/map-hero). The map's tooltip
@@ -4883,7 +5107,7 @@ def _run_all():
     test_a_share_cell_never_prints_across_THEME_SHARE()
     test_the_theme_prose_follows_the_table_and_THEME_SHARE()
     test_the_line_signature_delta_clears_its_measured_null()
-    test_every_coaching_lap_set_is_its_own_footage_check()
+    test_every_lap_set_of_a_split_table_is_its_own_footage_check()
     test_every_quote_of_the_coaching_figures_is_coaching_py_s()
     test_the_brake_habit_prose_is_its_table_s_arithmetic()
     test_every_quote_of_the_brake_habit_figures_is_the_table_s()
