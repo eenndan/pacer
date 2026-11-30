@@ -72,6 +72,8 @@ _AT_G1 = (
     # the brake-hint gate table's. L7 deleted that check WITH its table, when the hint it gated left
     # the Coaching rows, so it is no longer part of the floor; its successor re-measures the table
     # that replaced it (since cool/footage-checks-per-set, one registration per recording).
+    # The G1 beat-rate check, split by cool/footage-checks-per-set into one per lap set (its verdict
+    # is its rows' arithmetic, so no all-sets check is left): its seven successors stand in for it.
     *(("test_measured_figures.py", f"test_the_beat_rate_rows_of_{s}_match_the_footage")
       for s in ("Sandown_3h_1_chapter", "Sandown_3h_3_chapters", "SD_19_09_1_chapter", "SD_19_09_2_chapters",
                 "SD_30_08", "MK_18_09_1_chapter", "MK_18_09_2_chapters")),

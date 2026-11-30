@@ -4620,7 +4620,9 @@ def test_the_refusal_record_rows_of_0064_match_the_footage():
 
 def _brake_measure(s):
     """coaching.py's brake-habit table by its stated method, off one real session: the rows the
-    coaching panel shows, RANKED, whose best lap has a matched application that the retired hint's
+    coaching panel shows that RANKED while the hint lived (ranked, or since #740's timing step held
+    back as level: 0068's C2, 0.060 s, kept as what the hint printed), whose best lap has a matched
+    application that the retired hint's
     gate would have printed had it been handed that single application instead of the habit (L7
     took the hint off the rows and L8 the habit; the table is the record of what it printed). The
     "habit" cell is the median Stats ▸ BRAKING prints — its `Bound m (est)` column since L8, and
@@ -4715,9 +4717,10 @@ def test_the_brake_habit_table_matches_the_footage():
             del s
             fewest.append(least)
     # What the prose reads off the footage, BEFORE any comparison can stop the check.
-    print(f"  ranked corners each best lap never braked into: {unbraked}; the fewest laps any corner "
-          f"matched: {min(fewest) if fewest else None}")
-    # The reverse case: a best lap with no matched brake event into a ranked corner others braked into.
+    print(f"  ranked or level corners each best lap never braked into: {unbraked}; the fewest laps any "
+          f"corner matched: {min(fewest) if fewest else None}")
+    # The reverse case: a best lap with no matched brake event into a ranked or level corner (the
+    # hint's population, `_brake_measure`) others braked into.
     m = re.search(r"(00\d\d)'s best lap had no matched brake event at all into C(\d+), so the (top|second|third)-"
                   r"ranked row said nothing about a corner (\d+) laps DID brake into", text)
     if m:
@@ -4726,9 +4729,12 @@ def test_the_brake_habit_table_matches_the_footage():
             problems.append(f"{m.group(1)}'s ranked corners the best lap never braked into: "
                             f"{unbraked.get(m.group(1))}; prose names C{m.group(2)}, rank {rank}, {m.group(4)} laps")
     else:
-        _need(r"does not occur on the working set", text, "the unbraked-corner sentence")
+        # The sentence names the population `unbraked` counts, so a reword cannot narrow it silently.
+        _need(r"into a ranked or level corner the other laps DID brake into \([^)]*\), does not occur on "
+              r"the working set", text, "the unbraked-corner sentence")
         if any(unbraked.values()):
-            problems.append(f"the prose says no best lap left a ranked corner unbraked; measured {unbraked}")
+            problems.append(f"the prose says no best lap left a ranked or level corner unbraked; "
+                            f"measured {unbraked}")
     m = _need(r"every corner on the two working-set recordings matched on at least (\d+) of its clean laps", text,
               "MIN_BRAKE_LAPS's measured note")
     if fewest and min(fewest) != int(m.group(1)):

@@ -471,7 +471,9 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
 # MEASURED (T16b, 2026-09-23) on the evidence table's two working-set recordings, with D2 in (a
 # string of brake blips with no sustained brake is not a brake event), over the rows whose hint the
 # coaching panel would have shown had it still read the best lap (L7 has since taken the hint off
-# every row): a RANKED row whose best lap has a matched brake application, at least
+# every row): a row that RANKED while the hint lived (ranked, or since #740's timing step held back
+# as level: 0068's C2, 0.060 s, kept as what the hint printed) whose best lap has a matched brake
+# application, at least
 # BRAKE_HINT_MIN_M of metres, and an optimum no more than one brake zone (BRAKE_APPROACH_M) past
 # the turn-in, the gate that hint applied. "best lap" is that lap's single `metres_later`,
 # "habit" is the median the BRAKING table prints (its `Bound m (est)` column since L8; + = the
@@ -493,8 +495,8 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
 #
 # cool/footage-checks-per-set (2026-11-29) re-measured 0068's three rows off the footage, cell for
 # cell, counting the rows the hint read: a ranked row, or one #740's timing step now holds back as
-# level (0068's C2, 0.060 s), which ranked while the hint lived. 0064's two rows were not
-# re-measured in that pass; its own registration will say.
+# level (0068's C2, 0.060 s), which ranked while the hint lived. 0064's rows (0.193 s and 0.178 s
+# in the evidence table, above the step, so #740 cannot move them) were last re-measured at T16b.
 #
 # 0064's C4 is the one that shows what the split cost: the best lap braked 14.2 m past its own
 # optimum, so coaching printed "~14 m earlier", while the driver's HABIT over 53 laps was 6.3 m
@@ -504,8 +506,9 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
 # old hint read.) On D24 the same split turned an instruction into a shrug, a best lap barely over
 # the BRAKE_HINT_MIN_M noise floor; on the working set no best lap in the table sits that close to
 # it — the nearest is 6.8 m. The reverse case, a best lap with no matched brake event at all into a ranked
-# corner the other laps DID brake into (D24's top-ranked row said nothing that way), does not occur
-# on the working set.
+# or level corner the other laps DID brake into (D24's top-ranked row said nothing that way), does
+# not occur on the working set. (Measured when that population was the ranked corners alone; since
+# level ones joined it, cool/footage-checks-per-set, this sentence has not been re-measured.)
 #
 # THE RULE, therefore: a coaching instruction is about the driver's HABIT, so it is a cross-lap
 # statistic over the same clean laps every other number on the row already uses (`time_lost` is a
