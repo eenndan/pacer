@@ -815,6 +815,22 @@ HERO_RAMP_PX = 72          # the speed key's ramp width
 # and blits what it has (or nothing) meanwhile.
 HERO_SETTLE_MS = 60
 HERO_LAYOUT_ROUNDS = 4     # queued layout passes run before a settled render (one per nesting level)
+# THE DEBRIEF STOPS GROWING WHERE IT WAS TUNED (cool/debrief-on-a-big-window). The page says where
+# the time is; the picture only introduces it. Uncapped, a 2560x1400 window gave the hero 987 of the
+# page's 1310 px (75 %), pushed the "+0.36 s at C1" row to the page's last 4 %, and stretched that
+# row to 2552 px with 1708 px of nothing between its sentence and its Median Δt bar. Both caps sit
+# just ABOVE what the tuned sizes produce, so 1280x800, 1440x900 and the 1100x900 published still
+# lay out exactly as before (pinned in tests/test_coaching_panel_layout.py):
+#   * HERO_MAX_PX — the hero is 487 px at 1440x900 and at 1100x900, 387 px at 1280x800; 500 keeps a
+#     13 px margin over the largest so a font-metric wobble cannot make the cap bind there;
+#   * DEBRIEF_COLUMN_MAX_PX — the page is 1432 px wide in the 1440x900 default window, the widest
+#     it was tuned at. Past it a wider window adds margin at the right, not line length: the column
+#     stays left-anchored, as the Stats page anchors its capped tables and notes. A typographic
+#     measure (70-90 characters, ~500-640 px at BODY) was the ruling's first ask and cannot hold:
+#     the lead's widest line is 996 px unwrapped at EVERY window size the app allows (the minimum
+#     window gives the page 1061 px), so any measure under that re-wraps 1280x800 and 1440x900.
+HERO_MAX_PX = 500
+DEBRIEF_COLUMN_MAX_PX = 1440
 _QWIDGETSIZE_MAX = (1 << 24) - 1   # Qt's QWIDGETSIZE_MAX, which PySide6 does not export
 
 
@@ -922,6 +938,8 @@ class DebriefHero(QWidget):
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         self.setMinimumHeight(0)
+        # A taller window adds empty foot to the page, not a taller track (HERO_MAX_PX's note).
+        self.setMaximumHeight(HERO_MAX_PX)
         self.setVisible(False)
 
     # ---------------------------------------------------------------- state
@@ -1979,7 +1997,17 @@ class OpportunitiesPanel(QWidget):
         self.hero.corner_clicked.connect(self._jump_to_corner)
         self._hero_budgeting = False
 
-        lay = QVBoxLayout(self)
+        # The page's content lives in one column the debrief caps at DEBRIEF_COLUMN_MAX_PX
+        # (`_sync_column`); the stretch beside it takes a wider window's spare width. A MAXIMUM
+        # width, not a margin: a margin is part of the layout's minimum, and measured, it held the
+        # whole window at least 2181 px wide once a 2560 px window had set it.
+        self._column = QWidget()
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._column, 1)
+        outer.addStretch(0)
+        lay = QVBoxLayout(self._column)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         # THE PICTURE COMES FIRST (cool/debrief-picture-first). Under the shortlist the hero began
@@ -2555,7 +2583,8 @@ class OpportunitiesPanel(QWidget):
         """Budget the two leading blocks' height, then the columns, then re-fit the wrapped rows,
         then tune the row count — in that order: the blocks decide how much height the table has,
         the column widths decide the wrap, the wrap decides the row heights, and the row heights
-        decide how many rows fit."""
+        decide how many rows fit. The debrief's column width comes before all of them."""
+        self._sync_column()
         self._apply_theme_budget()
         self._apply_column_budget()
         if self._pair_on() != self._pair_shown:
@@ -2565,6 +2594,19 @@ class OpportunitiesPanel(QWidget):
         _fit_reason_rows(self.table, _PANEL_COL_REASON)
         self._tune_rows()
         self._apply_hero_budget()
+
+    def _column_px(self) -> int:
+        """The width the page's blocks are laid out in: the whole page, except that the debrief
+        stops at ``DEBRIEF_COLUMN_MAX_PX`` (see its note)."""
+        return min(self.width(), DEBRIEF_COLUMN_MAX_PX) if self._debrief else self.width()
+
+    def _sync_column(self) -> None:
+        """Hold the debrief's content to its column, left-anchored: every block, the table and the
+        hero share one left edge, and the budgets below measure the width they will really have
+        (``_column_px``)."""
+        cap = DEBRIEF_COLUMN_MAX_PX if self._debrief else _QWIDGETSIZE_MAX
+        if self._column.maximumWidth() != cap:
+            self._column.setMaximumWidth(cap)
 
     # ------------------------------------------------------------- the debrief hero
     def _load_hero(self) -> None:
@@ -2650,7 +2692,7 @@ class OpportunitiesPanel(QWidget):
             hint = self.more_hint.sizeHint().height() if self.more_hint.isVisibleTo(self) else 0
             room = max(height - self._header.height() - self._shortlist_px() - hint, 0)
             # The debrief's lead first (0 px and hidden on the ordinary page), then the focus block.
-            used = self.debrief_block.fit_into(self.width(),
+            used = self.debrief_block.fit_into(self._column_px(),
                                                min(int(height * DEBRIEF_MAX_FRACTION), room))
             # The docked page's Jump + Compare (PAIR_JUMP_KEY's note) ride the chip's line, so a
             # list with a chip keeps to it while they are up (Q1 (a)); with no chip to share, the
@@ -2664,24 +2706,24 @@ class OpportunitiesPanel(QWidget):
             if pair and chip and self.focus_block.has_news():
                 budget = min(int(height * FOCUS_MAX_FRACTION),
                              max(room - used - self._pair_line_px(), 0))
-                if self.focus_block.full_px(self.width()) > budget:
+                if self.focus_block.full_px(self._column_px()) > budget:
                     budget = 0
                 if budget:
                     chip = ""
             if pair:
                 used += self._sync_action_line(chip, True)
                 if chip:
-                    self.focus_block.fit_into(self.width(), 0)
+                    self.focus_block.fit_into(self._column_px(), 0)
                 else:
                     used += self.focus_block.fit_into(
-                        self.width(), min(int(height * FOCUS_MAX_FRACTION), max(room - used, 0)))
+                        self._column_px(), min(int(height * FOCUS_MAX_FRACTION), max(room - used, 0)))
             else:
-                shown = self.focus_block.fit_into(self.width(),
+                shown = self.focus_block.fit_into(self._column_px(),
                                                   min(int(height * FOCUS_MAX_FRACTION),
                                                       max(room - used, 0)))
                 used += shown + self._sync_action_line("" if shown else chip, False)
             used += self.theme_block.fit_into(
-                self.width(),
+                self._column_px(),
                 min(int(height * THEME_MAX_FRACTION),
                     max(int(height * BLOCKS_MAX_FRACTION) - used, 0),
                     max(room - used, 0)))
@@ -2718,7 +2760,7 @@ class OpportunitiesPanel(QWidget):
         page for more width than it has; elided, its hover carries the whole list."""
         chip, lay = self.focus_line, self._focus_line_row.layout()
         m = lay.contentsMargins()
-        avail = self.width() - m.left() - m.right()
+        avail = self._column_px() - m.left() - m.right()
         if pair:
             avail -= (self.jump_button.sizeHint().width() + self.compare_button.sizeHint().width()
                       + 2 * lay.spacing())
