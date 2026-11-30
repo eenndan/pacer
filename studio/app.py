@@ -75,7 +75,7 @@ from . import (
 )
 from ._signal import PRINT_DECIMALS, fmt_hms, fmt_time, lap_label, plural
 from .central_view import CentralView, undo_summary
-from .coaching_panel import DEBRIEF_COMPARE
+from .coaching_panel import DEBRIEF_COMPARE, DEBRIEF_COMPARE_TIP
 from .command_palette import CommandPalette
 
 # ExportChoice is RE-EXPORTED, not used here: it moved to the controller with the picker that
@@ -1753,7 +1753,21 @@ class StudioWindow(QMainWindow):
         elif previous and bar.currentMessage() == previous:
             bar.clearMessage()
         self._notice = notice
+        self._sync_delta_pb_offer()
         return notice
+
+    def _sync_delta_pb_offer(self) -> None:
+        """Offer "Compare with your previous PB" on the one-lap Δ chart exactly when the PB card and
+        the debrief offer it (`LibraryController.offers_pb_compare` on this session's standing):
+        with one lap, the previous PB is the one comparison that means something. Here because
+        every decision about the library row — the load, a named track, a re-cut line — ends in
+        this notice; the click is `_compare_with_previous_pb`, the card's own slot."""
+        plots = getattr(getattr(self, "view", None), "plots", None)
+        ctl = getattr(self, "library_ctl", None)
+        if plots is None or ctl is None or not hasattr(plots, "set_delta_action"):
+            return
+        offer = ctl.offers_pb_compare(ctl.pb_standing)
+        plots.set_delta_action(DEBRIEF_COMPARE if offer else None, DEBRIEF_COMPARE_TIP)
 
     def _on_load_failed_async(self, token: int, paths: list[str], exc: Exception):
         """Failed load completion (on the UI thread, via a queued signal): drop a STALE result, else
@@ -2252,6 +2266,11 @@ class StudioWindow(QMainWindow):
             panel.jump_requested.connect(self._jump_to_opportunity)
             panel.compare_pb_requested.connect(self._compare_with_previous_pb)
             panel.focus_show_requested.connect(self._show_focus_list)
+        # The one-lap Δ chart's action is the same gesture again (`_sync_delta_pb_offer` decides
+        # whether it is offered).
+        plots = getattr(self.view, "plots", None)
+        if plots is not None and hasattr(plots, "deltaActionRequested"):
+            plots.deltaActionRequested.connect(self._compare_with_previous_pb)
         self.library_ctl.update_focus_list()
 
     def _build_ui_guarded(self, stage: str) -> Exception | None:
