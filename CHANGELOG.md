@@ -6,6 +6,37 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.34.0] — 2026-11-30
+
+### Highlights
+
+- **On a large window the debrief leads with its finding, not a poster of the track**: at 2560×1400
+  the track takes 38 % of the page's height (was 75 %), the first ranked corner sits at 59 % (#779)
+- **1280×800 and 1440×900 lay the debrief out exactly as before**: its caps, 500 px of track and
+  1440 px of page, bind only above the sizes it was tuned at (#779)
+- **Lap race keeps its card off the track**: on the demo at 1280×800 and 1440×900 no part of the lap
+  and no corner label is under the race card, at no cost of scale (#780, #781)
+- **The race never moves the map while it runs**: one move on entry, none on lap changes or a scrub,
+  and leaving puts back the exact view you had (#780)
+- **Resizing the window mid-race glides the track** where it jumped 155 to 168 px in one step (#781)
+- **A track that cannot clear the card spends at most a tenth of its scale**: a 3:1 stadium at
+  1280×800 went from 420 px of lap under the card to none (#781)
+
+### Changed
+
+- Lap race: the map moves the track just far enough to clear the race card, so resizing the window
+  mid-race glides it instead of jumping it 150-170 px. (#781)
+- Lap race: a track that cannot clear the card at nine tenths of its scale now uses that tenth,
+  leaving less of it under the card (a 3:1 stadium at 1280×800: 420 px of lap to none). (#781)
+- On a large window the debrief no longer becomes a poster of the track: its picture stops at 500 px
+  tall and the page at 1440 px wide, so the first corner's loss sits higher on the page. (#779)
+
+### Fixed
+
+- Lap race: the map frames the track beside the race card when that costs at most a tenth of its
+  scale (the demo and compact tracks), so the card no longer hides their racing dots at 1280×800.
+  (#780)
+
 ## [0.33.0] — 2026-11-30
 
 ### Highlights
@@ -3219,7 +3250,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/eenndan/pacer/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/eenndan/pacer/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/eenndan/pacer/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/eenndan/pacer/compare/v0.30.0...v0.31.0
