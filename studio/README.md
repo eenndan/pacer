@@ -193,6 +193,7 @@ caches + delegates.
 | [app.py](app.py) | `StudioWindow`: menus, shortcuts, session notice, async load, overlays, crash reporter | Qt | `test_studio_features` |
 | [central_view.py](central_view.py) | One recording's panels, tabbed lap panel, 30 Hz `tick()`, maximize, saved layout | Qt | `test_central_view_realqt` |
 | [video_view.py](video_view.py) | Player shell: transport, playback rate, slider + quality strip + marks band, compare panes | Qt | `test_video_view_compare` |
+| [compare_layout.py](compare_layout.py) | A compare's orientation: side by side or stacked, whichever shows the larger picture; the picture floor | — | `test_compare_orientation` |
 | [player_pane.py](player_pane.py) | One player: global time across chapters, the telemetry ↔ media seam, the g-meter window | Qt | `test_compare` |
 | [map_view.py](map_view.py) | Track map: laps, draggable timing lines, marker, corner/brake glyphs, rainbow, ghost, race layer | Qt | `test_rainbow_map` |
 | [plots_view.py](plots_view.py) | Speed + Δ charts on one linked x-axis: scrub cursor, ideal and driving overlays, instruments | Qt | `test_charts_panel` |

@@ -1,5 +1,6 @@
 """VideoView: transport chrome (play/pause/mute/g-meter/compare + global-ms scrub slider + readout)
-around ONE PlayerPane, or TWO equal panes in a horizontal QSplitter (compare mode).
+around ONE PlayerPane, or TWO equal panes in a QSplitter (compare mode), side by side or stacked,
+whichever shows the larger picture in the panel's rectangle (`compare_layout.choose`).
 
 The single-lap player stack (decode/seek/auto-advance/g-meter overlay) lives in
 `player_pane.PlayerPane`; VideoView is the shell and re-exposes the public API the app drives
@@ -69,7 +70,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import chapters, data_quality, gmeter_overlay, theme
+from . import chapters, compare_layout, data_quality, gmeter_overlay, theme
 from . import marks as marks_model
 from ._signal import fmt_hms, plural
 from .player_pane import _WINDOW_STOP_TOL_S, PlayerPane, ReadoutLines
@@ -1116,6 +1117,18 @@ class _PaneCell(QWidget):
         video_row.setSpacing(0)
         lay.addLayout(video_row, 1)
         video_row.addWidget(self.pane)
+        self._lay = lay   # pane A's cell holds the seam under its video while stacked (hold_seam)
+
+    def hold_seam(self, seam: QWidget) -> None:
+        """Mount the seam Δ under this cell's video: stacked, it sits BETWEEN the two pictures, where
+        the eye crosses from one to the other. The cell's layout is live (it has its parent widget),
+        so this is one complete move — see the order note above."""
+        if self._lay.indexOf(seam) == -1:
+            self._lay.addWidget(seam)
+
+    def release_seam(self, seam: QWidget) -> None:
+        """Take the seam back out of this cell's layout (it is re-mounted by `VideoView`)."""
+        self._lay.removeWidget(seam)
 
     def set_role_cross_recording(self, cross: bool) -> None:
         """Name pane B for what it IS (§5.6). "REFERENCE" is the word every other surface in the
@@ -1364,7 +1377,9 @@ class _SeamDelta(QWidget):
     One row, centred on the panel and therefore on the splitter handle while the split is even:
     `lap 4 vs lap 9` (the pair, in the pickers' own lap labels) and the Δ beside it. A themed bar
     (`role="PanelHeader"`, the strips' own surface), so it reads as compare chrome rather than as
-    a caption floating on the canvas; mounted only while the two-pane stage is."""
+    a caption floating on the canvas; mounted only while the two-pane stage is. With the panes
+    STACKED (a tall, narrow panel: `compare_layout`) it sits between the two pictures instead, under
+    pane A's video, where the eye crosses from one to the other."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1486,6 +1501,14 @@ class VideoView(QWidget):
         # readings themselves arrive formatted from CompareController, as the Δ does.
         self._speed_unit: str | None = None
         self._splitter: QSplitter | None = None
+        # Which way the two panes are laid out while comparing (compare_layout.SIDE_BY_SIDE or
+        # STACKED), None outside a compare: re-chosen from the stage's rectangle on every resize of
+        # it (`_choose_orientation`), with compare_layout's hysteresis against this one.
+        self._orientation: str | None = None
+        # The user's own pane split, as pane A's share of the two PICTURES' length along the split,
+        # once he has dragged the handle off even; None while the split is even. A flip of
+        # orientation carries it into the new direction (`_resplit`) rather than throw it away.
+        self._user_split: float | None = None
         # The compare LIVE Δ under the two panes (see _SeamDelta); built once, mounted in the stage
         # only while the two-pane stage is.
         self.seam = _SeamDelta()
@@ -1683,6 +1706,15 @@ class VideoView(QWidget):
         self._stage_lay = QVBoxLayout(self._stage)
         self._stage_lay.setContentsMargins(0, 0, 0, 0)
         self._stage_lay.addWidget(self.pane, 1)
+        # The compare's orientation is a function of the STAGE's rectangle, so it is re-chosen when
+        # the stage itself has its new geometry (see eventFilter), and when the footage's own shape
+        # becomes known from its first decoded frame (16:9 until then; the inert stand-in has no
+        # sink and stays at 16:9).
+        self._stage.installEventFilter(self)
+        sink_of = getattr(self.pane.video, "videoSink", None)
+        sink = sink_of() if sink_of is not None else None
+        if sink is not None and hasattr(sink, "videoSizeChanged"):
+            sink.videoSizeChanged.connect(self._on_video_size_changed)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -2175,6 +2207,12 @@ class VideoView(QWidget):
             # Wire the secondary's playback state so the transport glyph reflects BOTH panes (they
             # auto-pause at different lap ends; the glyph must not lie — see _on_state).
             self.secondary.playbackStateChanged.connect(self._on_state)
+            # ...and its footage's shape, which can differ from pane A's in a cross-recording
+            # compare: the orientation is weighed on the smaller of the two pictures.
+            sink_of = getattr(self.secondary.video, "videoSink", None)
+            sink = sink_of() if sink_of is not None else None
+            if sink is not None and hasattr(sink, "videoSizeChanged"):
+                sink.videoSizeChanged.connect(self._on_video_size_changed)
         # The secondary's cell wrapper: (re)created here when missing — either first entry (with the
         # splitter below) or after a source-change rebuilt the secondary while the splitter lives.
         if self._cell_b is None and self._splitter is not None:
@@ -2182,6 +2220,7 @@ class VideoView(QWidget):
             self._cell_b.repointRequested.connect(
                 lambda lid: self.paneRepointRequested.emit(SECONDARY, lid))
             self._splitter.insertWidget(SECONDARY, self._cell_b)
+            self._apply_cell_policies()
             self._equalize_panes()
             self._cell_b.show()
         if self._splitter is None:
@@ -2203,8 +2242,7 @@ class VideoView(QWidget):
             # — but it does NOT carry the floor on its own here; `_clamp_panes` does. See there.
             self._splitter.setChildrenCollapsible(False)
             self._splitter.setOpaqueResize(True)
-            for cell in (self._cell_a, self._cell_b):
-                cell.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+            self._apply_cell_policies()
             self._splitter.setStretchFactor(0, 1)
             self._splitter.setStretchFactor(1, 1)
             self._equalize_panes()
@@ -2225,6 +2263,10 @@ class VideoView(QWidget):
             self.seam.show()
             self.secondary.show()
             self._splitter.show()
+            # A new compare chooses its orientation outright, below (no hysteresis: nothing is on
+            # screen yet to flip), and starts even.
+            self._orientation = None
+            self._user_split = None
         # equalize now and again next event-loop turn (setSizes needs a real width — see _equalize_panes)
         self._equalize_panes()
         QTimer.singleShot(0, self._equalize_panes)
@@ -2248,6 +2290,9 @@ class VideoView(QWidget):
         self._cell_a.set_lap_choices(pane_a.choices, pane_a.lap_id, pane_a.choice_labels)
         self._cell_b.set_lap_choices(pane_b.choices, pane_b.lap_id, pane_b.choice_labels)
         self._fit_strips()   # the picker contents just changed -> re-pick ONE form for both panes
+        # Side by side or stacked, whichever shows the larger picture in this panel, measured with
+        # the strips' real content (hence after the pickers are filled).
+        self._choose_orientation()
         # Confine the global scrub slider to lap A's window so a drag can't escape the lap.
         self._set_slider_window(pane_a.window)
         self._apply_lap_ticks()  # confined to one lap now -> the whole-session lap ruler is cleared
@@ -2259,8 +2304,16 @@ class VideoView(QWidget):
 
     def set_seam_shown(self, shown: bool):
         """Show or hide the seam inside the two-pane stage (CompareController, per pair change):
-        hidden while a cross compare's pane B plays a lap off the Δ baseline."""
-        self.seam.setVisible(bool(shown) and self._panes_mounted())
+        hidden while a cross compare's pane B plays a lap off the Δ baseline. Stacked, the seam's
+        31 px are part of pane A's cell, so showing or hiding it re-splits the panes (even, or the
+        user's own split) to keep the two pictures matched, and the orientation is re-weighed with
+        the seam's true height."""
+        visible = bool(shown) and self._panes_mounted()
+        if self.seam.isHidden() == visible:
+            self.seam.setVisible(visible)
+            if self._panes_mounted():
+                self._choose_orientation()
+                self._resplit()
 
     def set_seam_delta(self, text: str, colour: str | None):
         """The seam's live Δ (CompareController.tick); re-set only when the string changes."""
@@ -2297,7 +2350,14 @@ class VideoView(QWidget):
         # Restore the single-pane stage: pull the primary pane out of its cell, drop the splitter.
         self._stage_lay.removeWidget(self._splitter)
         self._stage_lay.removeWidget(self.seam)
+        if self._cell_a is not None:
+            # Stacked, the seam lives in pane A's cell, which is deleted below: take it back to the
+            # stage first, or it would be deleted with its parent.
+            self._cell_a.release_seam(self.seam)
+            self.seam.setParent(self._stage)
         self.seam.hide()
+        self._orientation = None
+        self._user_split = None
         # Reparent the primary pane back into the stage (out of _cell_a) BEFORE deleting the cells.
         self._stage_lay.addWidget(self.pane, 1)
         self.pane.show()
@@ -2368,6 +2428,135 @@ class VideoView(QWidget):
                    min(c.picker_room() for c in cells))
         for c in cells:
             c.set_picker_width(want)
+        self._floor_pictures()
+
+    def _floor_pictures(self) -> None:
+        """Keep a real picture in each pane however short the panel gets: the splitter's minimum
+        height is a pane's tallest strip plus `compare_layout.MIN_PICTURE_H`.
+
+        Without it the cells (Ignored / Expanding around a QVideoWidget whose minimum is 0) gave
+        the video panel a minimum of its chrome alone, so the left column's vertical splitter could
+        leave the strips and the seam on screen with 0 px of picture between them. ONE number for
+        both orientations, the side-by-side need: stacked is only chosen when each picture clears
+        the floor (`compare_layout.choose`), and its own minimum (no seam in the stage, the cells
+        Ignored along the split) is no larger, so the orientation never moves the window's
+        minimum. The floor itself is sized to leave that minimum where it was (MIN_PICTURE_H)."""
+        cells = [c for c in (self._cell_a, self._cell_b) if c is not None]
+        if self._splitter is None or not cells:
+            return
+        floor = max(c.strip.height_for(True) for c in cells) + compare_layout.MIN_PICTURE_H
+        if self._splitter.minimumHeight() != floor:
+            self._splitter.setMinimumHeight(floor)
+
+    # ------------------------------------------------------------- compare orientation
+    def compare_chrome(self) -> compare_layout.Chrome | None:
+        """What the two-pane stage spends besides the pictures, measured off the live widgets —
+        the input `compare_layout.choose` weighs the two orientations with. None outside a compare."""
+        cells = [c for c in (self._cell_a, self._cell_b) if c is not None]
+        if self._splitter is None or len(cells) < 2:
+            return None
+        return compare_layout.Chrome(
+            handle=self._splitter.handleWidth(),
+            inset=theme.SPACE_XS,                       # _PaneCell's video_row margins
+            # The seam's declared (fixed) height and the stage's gap above it — both 0 while the
+            # controller hides it: a hidden widget takes no room, and its layout gap goes with it.
+            seam_h=0 if self.seam.isHidden() else self.seam.minimumHeight(),
+            seam_gap=0 if self.seam.isHidden() else max(self._stage_lay.spacing(), 0),
+            strip_one_h=max(c.strip.height_for(False) for c in cells),
+            strip_two_h=max(c.strip.height_for(True) for c in cells),
+            strip_need=max(c.strip_need() for c in cells))
+
+    def video_aspect(self, side: int = PRIMARY) -> float | None:
+        """A pane's footage width / height, once its first frame has told the video sink; None
+        before that, for a pane that does not exist, and on the inert media stand-in (the choice
+        then gives pane B pane A's shape, and pane A 16:9)."""
+        pane = self._pane_for(side)
+        sink_of = getattr(pane.video, "videoSink", None) if pane is not None else None
+        size = sink_of().videoSize() if sink_of is not None else None
+        if size is None or size.width() <= 0 or size.height() <= 0:
+            return None
+        return size.width() / size.height()
+
+    def compare_orientation(self) -> str | None:
+        """compare_layout.SIDE_BY_SIDE or STACKED while comparing, None otherwise."""
+        return self._orientation if self._panes_mounted() else None
+
+    def _on_video_size_changed(self) -> None:
+        self._choose_orientation()   # the footage's real shape replaces the 16:9 assumption
+
+    def _choose_orientation(self) -> None:
+        """Lay the panes out the way that shows the larger picture in the stage's current
+        rectangle, with compare_layout's hysteresis against the orientation already on screen."""
+        chrome = self.compare_chrome()
+        if chrome is None or not self._panes_mounted():
+            return
+        choice = compare_layout.choose(self._stage.width(), self._stage.height(),
+                                       self.video_aspect(PRIMARY), chrome,
+                                       current=self._orientation,
+                                       aspect_b=self.video_aspect(SECONDARY))
+        self._set_orientation(choice.orientation)
+
+    def _set_orientation(self, orientation: str) -> None:
+        """Apply `orientation` to the splitter, the cells' size policies and the seam's place.
+        Idempotent against the LIVE widgets (the splitter's orientation, where the seam is), so a
+        resize storm re-parents nothing."""
+        self._orientation = orientation
+        stacked = orientation == compare_layout.STACKED
+        want = Qt.Vertical if stacked else Qt.Horizontal
+        sp = self._splitter
+        if sp is None or self._cell_a is None:
+            return
+        moved = False
+        if sp.orientation() != want:
+            sp.setOrientation(want)
+            self._apply_cell_policies()
+            moved = True
+        # The seam: under both panes side by side; between the two pictures stacked (pane A's cell,
+        # under its video). Its visibility is the controller's (set_seam_shown), kept across the move.
+        in_cell = self._seam_in_cell()
+        if stacked != in_cell:
+            shown = not self.seam.isHidden()
+            if stacked:
+                self._stage_lay.removeWidget(self.seam)
+                self._cell_a.hold_seam(self.seam)
+            else:
+                self._cell_a.release_seam(self.seam)
+                self._stage_lay.addWidget(self.seam)
+            self.seam.setVisible(shown)
+            moved = True
+        if moved:
+            # A flip keeps the split the user chose (his share of the two pictures, in the new
+            # direction), or even if he never dragged — now, and again once the layout has given
+            # the splitter its geometry in the new direction, as on entry.
+            self._resplit()
+            QTimer.singleShot(0, self._resplit)
+            for pane in self._panes():
+                pane.sync_gmeter()
+
+    def _seam_in_cell(self) -> bool:
+        return self._cell_a is not None and self._cell_a._lay.indexOf(self.seam) != -1
+
+    def _apply_cell_policies(self) -> None:
+        """Ignored ALONG the split, Expanding across it: Ignored stops the native QVideoWidget's
+        aspect hint pinning the split (see _clamp_panes), in whichever direction the split runs."""
+        stacked = self._splitter is not None and self._splitter.orientation() == Qt.Vertical
+        for cell in (self._cell_a, self._cell_b):
+            if cell is not None:
+                if stacked:
+                    cell.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+                else:
+                    cell.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+
+    def _along(self) -> int:
+        """The splitter's length along its split: its width side by side, its height stacked."""
+        sp = self._splitter
+        return sp.height() if sp.orientation() == Qt.Vertical else sp.width()
+
+    def _cell_extra(self) -> int:
+        """What pane A's cell holds along the split besides strip and picture: the seam, stacked
+        (it sits in that cell), so an even split gives pane A's CELL that much more."""
+        return (self.seam.minimumHeight()
+                if self._seam_in_cell() and not self.seam.isHidden() else 0)
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
@@ -2392,15 +2581,20 @@ class VideoView(QWidget):
         pixel it fixes."""
         if obj is self._splitter and event.type() == QEvent.Resize and self._panes_even():
             self._equalize_panes()
+        elif obj is self._stage and event.type() == QEvent.Resize:
+            # The STAGE's new rectangle (not this view's: see above) decides side by side or
+            # stacked; a no-op outside a compare.
+            self._choose_orientation()
         return super().eventFilter(obj, event)
 
     def _panes_even(self) -> bool:
         """Are the two panes still on the 50/50 split the stage opens at (within the odd pixel)?
-        The question `eventFilter` asks before re-imposing it."""
+        The question `eventFilter` asks before re-imposing it. Stacked, "even" is the two PICTURES'
+        split: pane A's cell also holds the seam (`_cell_extra`)."""
         if self._splitter is None or self._splitter.count() < 2:
             return False
         sizes = self._splitter.sizes()
-        return len(sizes) == 2 and abs(sizes[0] - sizes[1]) <= 1
+        return len(sizes) == 2 and abs(sizes[0] - self._cell_extra() - sizes[1]) <= 1
 
     def _clamp_panes(self) -> None:
         """Keep a dragged pane at or above its own minimum — the floor `setChildrenCollapsible`
@@ -2423,7 +2617,10 @@ class VideoView(QWidget):
         able to name the pane — and NOT its `minimumSizeHint`, which is a function of the cell's
         current width and therefore ratchets under a drag (measured: a pane walked down to 63 px
         against a 187 px hint). It yields when the whole stage cannot afford both floors (the panes
-        then just split what there is), so this can never demand width that does not exist."""
+        then just split what there is), so this can never demand width that does not exist.
+
+        STACKED, the drag runs along the height, and each cell's floor is its strip plus
+        `compare_layout.MIN_PICTURE_H` of picture (plus the seam, in pane A's cell)."""
         sp = self._splitter
         if sp is None or sp.count() < 2 or self._cell_a is None or self._cell_b is None:
             return
@@ -2431,8 +2628,13 @@ class VideoView(QWidget):
         if len(sizes) != 2:
             return
         total = sizes[0] + sizes[1]
-        lo = max(self._cell_a.floor_width(), 0)
-        hi = max(self._cell_b.floor_width(), 0)
+        if sp.orientation() == Qt.Vertical:
+            lo = (self._cell_a.strip.height() + compare_layout.MIN_PICTURE_H
+                  + self._cell_extra())
+            hi = self._cell_b.strip.height() + compare_layout.MIN_PICTURE_H
+        else:
+            lo = max(self._cell_a.floor_width(), 0)
+            hi = max(self._cell_b.floor_width(), 0)
         a = total // 2 if lo + hi > total else min(max(sizes[0], lo), total - hi)
         if [a, total - a] != sizes:
             sp.setSizes([a, total - a])   # setSizes does not re-emit splitterMoved: no recursion
@@ -2445,23 +2647,58 @@ class VideoView(QWidget):
         and be equal, so at a splitter width where `w - handle` is odd one pane is 1 px wider than
         the other. Measured, that is the whole of the panes' geometric asymmetry — the 16 px the
         two PICKERS used to differ by was not arithmetic at all (each floored on its own widest
-        item) and is fixed at its source, in _PaneCell."""
+        item) and is fixed at its source, in _PaneCell.
+
+        Along the split: the width side by side, the height stacked — where pane A's cell also
+        holds the seam, so the even split is of what is left, and the two pictures match."""
         if self._splitter is None or self._splitter.count() < 2:
             return
-        w = self._splitter.width()
+        w = self._along()
         if w > 0:
             handle = self._splitter.handleWidth()
-            half = max((w - handle) // 2, 1)
-            self._splitter.setSizes([half, w - handle - half])
+            extra = self._cell_extra()
+            half = max((w - handle - extra) // 2, 1)
+            self._splitter.setSizes([half + extra, w - handle - extra - half])
             self._fit_strips()
         else:
             self._splitter.setSizes([1000, 1000])
 
+    def _picture_share(self) -> float | None:
+        """Pane A's share of the two pictures' length along the split (0.5 = even), or None."""
+        if self._splitter is None or self._splitter.count() < 2:
+            return None
+        sizes = self._splitter.sizes()
+        if len(sizes) != 2:
+            return None
+        extra = self._cell_extra()
+        avail = sizes[0] + sizes[1] - extra
+        return (sizes[0] - extra) / avail if avail > 0 else None
+
+    def _resplit(self) -> None:
+        """Split the panes the way the user last left them (`_user_split`), or evenly."""
+        if self._user_split is None:
+            self._equalize_panes()
+            return
+        sp = self._splitter
+        if sp is None or sp.count() < 2:
+            return
+        along = self._along()
+        if along <= 0:
+            return
+        extra = self._cell_extra()
+        avail = along - sp.handleWidth() - extra
+        a = round(avail * self._user_split)
+        sp.setSizes([a + extra, avail - a])
+        self._clamp_panes()
+        self._fit_strips()
+
     def _on_splitter_moved(self, _pos: int, _index: int):
         """Re-pin BOTH g-meter overlays after a splitter-handle drag (each pane re-pins its own
         overlay to its video corner; cheap no-op when an overlay is hidden), and re-fit the strips
-        for the cells' new widths."""
+        for the cells' new widths. Records the user's split (`_user_split`), or forgets it when he
+        drags back to even."""
         self._clamp_panes()   # first: the strips below fit to whatever width survives the clamp
+        self._user_split = None if self._panes_even() else self._picture_share()
         for pane in self._panes():
             pane.sync_gmeter()
         self._fit_strips()

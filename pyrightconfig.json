@@ -17,6 +17,7 @@
     "studio/chapters.py",
     "studio/chart_stats.py",
     "studio/coaching.py",
+    "studio/compare_layout.py",
     "studio/consistency.py",
     "studio/corner_model.py",
     "studio/corners.py",
