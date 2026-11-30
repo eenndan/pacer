@@ -108,6 +108,9 @@ class MomentsSection:
         # A lone UNTIED best lap only repeats the PACE row's best tile: no section
         # (`story.shown_moments`, the rule the exported report reads too).
         moments = story.shown_moments(sm)
+        # The heading's sentence names the rows shown, never a 5-lap run the page left out.
+        self.heading.setToolTip(story.moments_note(moments, jump=True) if moments
+                                else MOMENTS_TOOLTIP)
         self.heading.setVisible(bool(moments))
         self.body.setVisible(bool(moments))
         for i, row in enumerate(self.rows):

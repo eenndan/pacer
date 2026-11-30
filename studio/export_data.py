@@ -1109,7 +1109,7 @@ def _moments_section(session) -> list[str]:
         return []
     rows = [(r.label, r.value) for r in map(story.moment_row, moments)]
     caveat = tuple(dict.fromkeys(c for m in moments for c in m.caveat))
-    return _section("MOMENTS", _kv_table(rows, "moments") + [_note(story.MOMENTS_NOTE)]
+    return _section("MOMENTS", _kv_table(rows, "moments") + [_note(story.moments_note(moments))]
                     + _timing_caveat(session, caveat))
 
 
