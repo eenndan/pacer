@@ -3619,10 +3619,16 @@ def _sweep_habits(laps: int):
     return sweep_habits(laps)
 
 
+_LEVEL_NAMES = ("demo", "seed 20260924, 14 laps", "seed 7, 12 laps")
+
+
 def _level_sessions() -> dict:
     """The three sessions above, generated once per process (a TemporaryDirectory kept alive with
-    them: the sessions read their files lazily)."""
-    if not _LEVEL_SESSIONS:
+    them: the sessions read their files lazily) — exactly `_LEVEL_NAMES`, whatever else this
+    process has cached and in whatever order its tests ran. It once tested "is the cache empty",
+    and a session another test cached in the same dict first (cool/level-is-level's session D,
+    under the file's own sorted-name runner) left the three unbuilt and D in their place."""
+    if any(name not in _LEVEL_SESSIONS for name in _LEVEL_NAMES):
         import tempfile
 
         from studio.dev import make_demo as md
@@ -3635,7 +3641,9 @@ def _level_sessions() -> dict:
         for name, seed, laps in (("seed 20260924, 14 laps", 20260924, 14), ("seed 7, 12 laps", 7, 12)):
             rec = _generate(os.path.join(tmp.name, str(seed)), seed, laps)
             _LEVEL_SESSIONS[name] = Session.load(rec.paths)
-    return {k: v for k, v in _LEVEL_SESSIONS.items() if not k.startswith("_")}
+    got = {k: _LEVEL_SESSIONS[k] for k in _LEVEL_NAMES if k in _LEVEL_SESSIONS}
+    assert tuple(got) == _LEVEL_NAMES, f"level sessions not built: {sorted(set(_LEVEL_NAMES) - set(got))}"
+    return got
 
 
 def test_coaching_never_prints_consistency_where_corners_calls_the_spread_level():
@@ -3672,7 +3680,9 @@ def test_the_level_reason_moves_no_rank_and_the_step_holds_level_losses_back():
     pre-promoted C1, C2 and C7. Now only the rows past the step rank, and each held-back row keeps
     its measured level reason underneath (`ABSTAIN_LEVEL` decides the rank, not the reason)."""
     now = {"demo": [1], "seed 20260924, 14 laps": [], "seed 7, 12 laps": []}
-    for name, s in _level_sessions().items():
+    sessions = _level_sessions()
+    assert set(sessions) == set(now), f"sessions {sorted(sessions)}, the test names {sorted(now)}"
+    for name, s in sessions.items():
         opps = s.coaching_opportunities()
         ranked = [r.cid for r in opps.ranked_rows()]
         assert ranked == now[name], (name, ranked)
@@ -3867,11 +3877,15 @@ def test_a_level_session_says_so_in_one_sentence():
 # ▸ Quickest passes "Level with 3 more laps", and a session whose every loss was under the step
 # headlined "no corner clears its own lap-to-lap spread".
 
+_SESSION_D: dict = {}
+
+
 def _session_d():
     """Session D of that pass: the demo circuit (built-in track, verified timing), seed 15, five
     laps, the half-spin on the second timed lap — every corner's best pass on the best lap. One
-    chapter, a 16x16 picture; generated once per process, kept with `_level_sessions`'."""
-    if "D" not in _LEVEL_SESSIONS:
+    chapter, a 16x16 picture; generated once per process in its OWN cache, never `_LEVEL_SESSIONS`
+    (which the level tests iterate: a D there failed them under the sorted-name runner)."""
+    if "D" not in _SESSION_D:
         import datetime as dt
         import tempfile
 
@@ -3879,7 +3893,7 @@ def _session_d():
         from studio.dev import synth_gopro as sg
         from studio.session import Session
         tmp = tempfile.TemporaryDirectory(prefix="coach_d_")
-        _LEVEL_SESSIONS["_tmp_d"] = tmp
+        _SESSION_D["_tmp"] = tmp
         saved = sg.SLOW_LAP, sg.RECORDING_NUMBER, sg.START_UTC
         try:
             sg.SLOW_LAP, sg.RECORDING_NUMBER = 1, 9101
@@ -3888,8 +3902,9 @@ def _session_d():
                               origin=md.DEMO_ORIGIN, video=_telemetry_picture)
         finally:
             sg.SLOW_LAP, sg.RECORDING_NUMBER, sg.START_UTC = saved
-        _LEVEL_SESSIONS["D"] = Session.load(rec.paths)
-    return _LEVEL_SESSIONS["D"]
+        _SESSION_D["D"] = Session.load(rec.paths)
+    assert _SESSION_D.get("D") is not None, "session D could not be built"
+    return _SESSION_D["D"]
 
 
 def _row(times, target, cid=4):
@@ -4073,6 +4088,7 @@ def test_the_step_moves_no_rank_and_every_loss_under_it_reads_level():
     every shown row whose loss prints under the step is level, says so, and its "Done it?" says
     "level" (on main the demo's C6, seed 7's C1 and five of D's six rows read one-off)."""
     sessions = {**_level_sessions(), "D": _session_d()}
+    assert set(sessions) == {*_LEVEL_NAMES, "D"}, sorted(sessions)
     real = K.corner_evidence
     moved = {}
     for name, s in sessions.items():
