@@ -3215,9 +3215,9 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   or a tall, narrow map, so none of this release's changes is in a still. `og.png` is unchanged,
   so the social preview needs no re-upload.
 - **What could not run for it.** No real footage was used, so every `footage.*` check reports
-  Skipped by name. Real decoded video and a native window-edge drag were not driven for the
-  compare's flip (the stand-in has no picture, and the drag was a splitter move); nothing was
-  checked on a real display. The full gate, the soak and the smoke run after this pull request,
+  Skipped by name. A native window-edge drag was not driven for the compare's flip (the drag was
+  a splitter move); real decoded video was driven after the release (the addendum below); nothing
+  was checked on a real display. The full gate, the soak and the smoke run after this pull request,
   on its CI and once locally by the coordinator.
 - **Resolved from section 35**: the lap column at 1440×900 after a window resize (#772); the five
   footage checks that skipped all-or-nothing (#773).
@@ -3239,5 +3239,31 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     a frame; Full Keyboard Access on a real Mac and the 18 Hz camera are unchecked; a one-off held
     back by the step still reads "no other lap has been as quick there"; and section 34's carried
     list stands as written there.
+- **Addendum, 2026-11-30: the compare's flip under real decoders** (`cool/compare-flip-real-video`).
+  Two real `QMediaPlayer`s decoded the demo (960×540, 29.97 fps) in the real window, offscreen,
+  with software decode; the window was resized between 1440×900 (side by side) and 1100×1300
+  (stacked); 19 flips in all. No defect was found.
+  - **Paused, 6 flips**: after each, both panes' sinks held a valid 960×540 frame (mean luma 31)
+    and each surface's fitted picture was the one `compare_layout.choose` predicted: 245×137 and
+    246×138 side by side, 312×176 each stacked. No frame, source or load was triggered by a flip.
+  - **Playing, 6 flips**: both panes presented 10 new frames within 34 to 62 ms of each flip; no
+    source was set again and no LoadingMedia was seen. The panes' offset (A's position minus B's)
+    moved 0, −33, 0, +33, 0 and 0 ms, where an un-flipped playing pair spread 34 ms over 3 s (one
+    frame: positions are frame-quantized).
+  - **A flip during a seek** landed it (A at 630.294 s for 630.295 s, its frame at the media time
+    of that position); **during a frame step**, both panes moved exactly one frame (33.4 ms). With
+    the pair loop engaged at C1 (a Coaching-row compare), four flips left both panes playing and
+    the anchor held; the pair restarted together three times, 0 ms apart.
+  - **Video focus** is refused while comparing, by design. Maximizing the video panel while
+    stacked gave 904×509 and 906×510; restored, 312×176 again. **Leaving the compare while
+    stacked** and entering again: stacked, a new pane B, both pictures at 312×176.
+  - **4:3** (a synthetic recording with a 480×360 picture): at 1100×1300 the compare opened side
+    by side, 242×181 per pane, where a 16:9 guess would have stacked. Entered on the turn after the
+    load, the first orientation it took already used the 4:3 aspect, so no jump was visible.
+    Maximizing the video panel stacked it (678×509), and restoring it went back to side by side.
+  - `tests/test_compare_flip_real_video.py` keeps 3 paused and 3 playing flips under real decoders
+    (in `test-ciworld`). `QWidget.grab()` cannot see a video surface, so the picture was read
+    from the sinks. **A native drag of the window's edge cannot be driven offscreen** and was not:
+    every flip here was a programmatic resize.
 
 ---
