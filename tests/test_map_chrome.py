@@ -483,7 +483,10 @@ def test_the_report_map_key_keeps_its_title_and_loses_the_collapse_caret():
     from studio import app as app_mod
     mv = _sized_map(_session())
     key = mv._map_key
-    assert key._fits and not key.painted_collapsed(), "the plate must be open for this check"
+    # The user's choice open; the plate itself may be folded on this wide loop (no corner of the
+    # canvas is clear of it, MapView._place_key) — a document's key is open regardless, below.
+    assert key._fits and not key.collapsed(), "the plate must be open for this check"
+    folded_live = key.painted_collapsed()
     row = (_mv._LEGEND_PAD, _mv._LEGEND_PAD + _mv._LEGEND_ROW_H)
     caret_cell = QRectF(_mv._LEGEND_PAD, row[0], _mv._LEGEND_GLYPH_W, _mv._LEGEND_ROW_H)
     tx = _mv._LEGEND_PAD + _mv._LEGEND_GLYPH_W + _mv._LEGEND_GAP
@@ -511,11 +514,14 @@ def test_the_report_map_key_keeps_its_title_and_loses_the_collapse_caret():
     def grab_png(widget):
         img = key.grab().toImage()
         seen["caret"], seen["title"] = ink(img, caret_cell), ink(img, title_cell)
+        seen["open"] = not key.painted_collapsed()
         return b"\x89PNG"
     owner = SimpleNamespace(exports=SimpleNamespace(grab_png=grab_png))
     app_mod.StudioWindow._grab_report_map_png(owner, mv)
     assert seen["caret"] == 0, f"{seen['caret']} px of collapse caret in the report's map key"
     assert seen["title"] > 5, "the report's map key lost its title"
+    assert seen["open"], "the report's map key is folded: a document's key says what each mark is"
+    assert key.painted_collapsed() is folded_live, "the report grab changed the live plate's fold"
     assert key._document is False and ink(key.grab().toImage(), caret_cell) > 5, (
         "the live map key lost its caret after the report grab")
     print(f"test_the_report_map_key_keeps_its_title_and_loses_the_collapse_caret OK "
@@ -704,6 +710,9 @@ def test_the_map_key_paints_both_timing_line_colours_not_only_the_start_lines():
     key = mv._map_key
     key._collapsed = False
     key._fits = True
+    # ...and this wide loop is under every corner of the canvas, which folds the plate on its own
+    # (MapView._place_key); a user's click is what opens it for good, so stand in for that click.
+    key._crowd_waived = True
     key._relayout()
     _APP.processEvents()
     assert not key.painted_collapsed() and key.height() == key.expanded_height(), (

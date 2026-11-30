@@ -633,9 +633,11 @@ def shot_map(app: QApplication, w: StudioWindow, out_dir: str) -> str:
     view._toggle_panel_maximized(view._map_panel)
     settle(app)
     key = view.map._map_key
-    if key.collapsed():
+    if key.painted_collapsed():
         # The whole plate is the affordance — click it, rather than poking `_collapsed`, so the
-        # re-pin and the preference write both run exactly as a user's click would.
+        # re-pin and the preference write both run exactly as a user's click would. Painted, not
+        # chosen: a plate folded because no corner was clear of the track opens on the same click
+        # (and writes nothing).
         centre = QPointF(key.width() / 2, key.height() / 2)
         key.mousePressEvent(QMouseEvent(QMouseEvent.Type.MouseButtonPress, centre,
                                         key.mapToGlobal(centre.toPoint()).toPointF(),
