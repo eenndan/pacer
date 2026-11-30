@@ -150,17 +150,14 @@
       "waiver": null
     },
     "report.png": {
-      "captured": "2026-11-28",
-      "commit": "33b9cf14",
+      "captured": "2026-11-30",
+      "commit": "91916c1b",
       "derived": null,
-      "sha256": "23f2b305f5309fe63694c1546e9720ea21a26fd65c0f5781d56bfab0a521ab68",
+      "sha256": "bbafeab9f41bddc9371f91ea541981f5d3fd4571b20eb921fb4d86196a804b5b",
       "shot": "report",
       "source": "synthetic demo",
-      "version": "0.30.0",
-      "waiver": {
-        "granted_at": "0.35.0",
-        "reason": "re-captured at 0.31.0 from the pinned demo: the capture from 0.31.0's studio/ and one from v0.30.0's studio/ in one environment are byte-identical to each other (0e994f6e…), and both differ from this committed file in 398 pixels of the track map's anti-aliasing (the headless web view's rendering), not in any word or number; 0.31.0 changed no report code (export_data.py and coaching.py are untouched since v0.30.0), so the committed pixels are kept; 0.32.0: not re-captured, the release agent's sandbox refused the headless web view this shot is drawn by; 0.32.0 changed studio/ only in central_view.py, coaching.py, coaching_panel.py and video_view.py (the typical-pass compare's readout and the lap column's floor, #767, #770; coaching.py's Coaching headline reserve, #770, and its measured tables, #768), and the report's export_data.py is untouched since v0.30.0, so the committed pixels are kept; 0.33.0: not re-captured, left out of the one capture run because the release agent's sandbox refused the headless web view it is drawn by at 0.32.0; 0.33.0 changed studio/ only in central_view.py, compare_layout.py (new), map_render.py, map_view.py, plots_view.py and video_view.py (the lap column after a resize, #772; the speed axis's legend headroom, #774; the compare's orientation and picture floor, #775; the map key's corner, #776) and in comments of coaching.py (#773), and the report's export_data.py is untouched since v0.30.0, so the committed pixels are kept; 0.34.0: not re-captured, left out of the one capture run because the release agent's sandbox refused the headless web view it is drawn by at 0.32.0; 0.34.0 changed studio/ only in coaching_panel.py (the debrief's caps, #779), map_render.py and map_view.py (the map's fit beside the Lap race card, #780 and #781); the report's map is grabbed with no Lap race on, so the race fit never applies to it, and export_data.py is untouched since v0.30.0, so the committed pixels are kept; 0.35.0: NOT YET RE-CAPTURED, to be re-captured by the orchestrator before merge: 0.35.0 changes what this still shows (#783: the demo's Coaching rows C2, C7, C4 and C6 read \"level\" in Done it?, and C6's reason reads level instead of \"only your best lap has been this quick here\"), and the release agent's sandbox cannot run the headless web view the shot is drawn by"
-      }
+      "version": "0.35.0",
+      "waiver": null
     }
   }
 }
