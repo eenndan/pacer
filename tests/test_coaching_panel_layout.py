@@ -638,6 +638,7 @@ def _run_all():
     test_a_re_measured_list_is_never_folded_out_of_sight_by_the_pair()
     test_a_refresh_keeps_the_picked_row_or_says_it_went()
     test_a_page_with_no_ranked_row_has_no_pair()
+    test_the_debrief_on_a_big_window_leads_with_the_finding_not_the_track()
     print("ALL COACHING PANEL LAYOUT TESTS OK")
 
 
@@ -947,6 +948,100 @@ def test_a_page_with_no_ranked_row_has_no_pair():
     assert p.body.currentIndex() == 0 and p.table.rowCount() >= PANEL_TOP_N
     assert not p.jump_button.isVisibleTo(p) and not p.compare_button.isVisibleTo(p)
     print("ok no ranked row: no pair")
+
+
+# The debrief on the demo's own session, measured on the real window at the sizes it was tuned at
+# (the 1100x900 published still, docs/media/debrief.png, lays out as 1440x900 does: hero 487 px).
+# (window) -> (hero px, first ranked row's top in page px), as main laid them out before the caps.
+_DEBRIEF_TUNED = {(1280, 800): (387, 660), (1440, 900): (487, 760)}
+
+
+def _debrief_geometry(win) -> dict:
+    """The debrief page's measurements: hero height, the first ranked row's top, the table's
+    width and left edge, and the gap between the row's sentence and the next column."""
+    from PySide6.QtCore import QPoint
+    p = win.view.opportunities
+    t = p.table
+    top = t.viewport().mapTo(p, QPoint(0, t.rowViewportPosition(0))).y()
+    hdr = t.horizontalHeader()
+    after = [c for c in range(_PANEL_COL_REASON + 1, t.columnCount()) if not t.isColumnHidden(c)]
+    text_end = (hdr.sectionViewportPosition(_PANEL_COL_REASON)
+                + t.fontMetrics().horizontalAdvance(t.item(0, _PANEL_COL_REASON).text()))
+    return {"page": (p.width(), p.height()),
+            "hero": p.hero.height() if p.hero.isVisible() else 0,
+            "row_top": top, "table_x": t.mapTo(p, QPoint(0, 0)).x(), "table_w": t.width(),
+            "gap": hdr.sectionViewportPosition(after[0]) - text_end if after else 0}
+
+
+def test_the_debrief_on_a_big_window_leads_with_the_finding_not_the_track():
+    """cool/debrief-on-a-big-window. Uncapped, the debrief grew with the window: at 2560x1400 the
+    hero took 987 of the page's 1310 px (75 %), the "+0.36 s at C1" row — the page's finding — sat
+    at 96 % of it, and that row ran 2552 px wide with ~1700 px of nothing between its sentence and
+    its Median Δt bar. The hero now stops at HERO_MAX_PX and the content at DEBRIEF_COLUMN_MAX_PX,
+    left-anchored; both sit above what 1280x800 and 1440x900 produce, which are pinned unchanged
+    here. The caps are maximums, never margins: a margin is part of the layout's minimum and held
+    the window at 2181 px wide once it had been 2560 (measured), so the window shrinks back here.
+
+    59.0 %, not the 55 % first asked for: the blocks above the row are 1440x900's, byte for byte,
+    and a hero short enough for 55 % at 1400 px tall would be shorter than 1440x900's own 487 px."""
+    import tempfile
+    import time
+
+    from test_debrief_landing import _fresh_app_support, _open
+
+    from studio import coaching_panel as cp
+    from studio.app import StudioWindow
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+
+    def settle(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            _APP.processEvents()
+            time.sleep(0.01)
+
+    with tempfile.TemporaryDirectory(prefix="debrief_big_") as folder, _fresh_app_support():
+        rec = sg.generate(os.path.join(folder, "rec"), md.DEMO_SEED, md.DEMO_LAPS, chapters=1,
+                          origin=md.DEMO_ORIGIN, habit=md.DEMO_HABIT)
+        win = StudioWindow([])
+        win.resize(1440, 900)
+        win.show()
+        try:
+            _open(win, rec.paths[0])
+            assert win.view.is_debrief(), "the first open did not land on the debrief"
+            seen = {}
+            for size in ((1440, 900), (1280, 800), (2560, 1400), (1728, 1117)):
+                win.resize(*size)
+                settle(0.5)
+                seen[size] = _debrief_geometry(win)
+            big, tuned = seen[(2560, 1400)], seen[(1440, 900)]
+            page_h = big["page"][1]
+            assert big["row_top"] <= 0.60 * page_h, (
+                f"the first ranked row starts at {big['row_top']} of a {page_h} px page "
+                f"({100 * big['row_top'] / page_h:.1f} %), under a {big['hero']} px track")
+            assert big["table_w"] <= cp.DEBRIEF_COLUMN_MAX_PX and big["table_x"] == 0, big
+            assert big["gap"] <= tuned["gap"] + cp.DEBRIEF_COLUMN_MAX_PX - tuned["table_w"], (
+                big["gap"], tuned["gap"])
+            for size in ((2560, 1400), (1728, 1117)):
+                assert seen[size]["hero"] <= cp.HERO_MAX_PX, (size, seen[size])
+            # The tuned sizes: the caps do not bind, and the page is where it was.
+            for size, (hero, row_top) in _DEBRIEF_TUNED.items():
+                got = seen[size]
+                assert (got["hero"], got["row_top"]) == (hero, row_top), (size, got)
+                assert got["hero"] < cp.HERO_MAX_PX and got["page"][0] < cp.DEBRIEF_COLUMN_MAX_PX
+                assert got["table_w"] == got["page"][0], (size, got)
+            # A window that was 2560 wide shrinks back, and lays out as it did on the way up.
+            win.resize(1280, 800)
+            settle(0.5)
+            assert (win.width(), win.height()) == (1280, 800), win.size()
+            assert _debrief_geometry(win) == seen[(1280, 800)]
+            print(f"ok the debrief on a big window: 2560x1400 hero {big['hero']} px, row at "
+                  f"{100 * big['row_top'] / page_h:.1f} %, column {big['table_w']} px, "
+                  f"gap {big['gap']} px; tuned sizes {_DEBRIEF_TUNED}")
+        finally:
+            win.close()
+            win.deleteLater()
+            _APP.processEvents()
 
 
 if __name__ == "__main__":
