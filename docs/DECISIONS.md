@@ -3128,4 +3128,116 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     18 Hz camera are unchecked; a one-off held back by the step still reads "no other lap has been
     as quick there"; and section 34's carried list stands as written there.
 
+## 36. Recorded at the 0.33.0 release, 2026-11-30
+
+- **v0.33.0 is a minor release**: 5 pull requests, #772 to #776, Wave 30 of the campaign section
+  8 records, whose lens was the window at every size. Four of them change what a user sees.
+  - #772: a window resize ends at the lap-column width a session opened at that size gets. From
+    1280×800 to 1440×900 the column had grown to 572 px (a session opened at 1440×900 gets 515),
+    and Esc after it did too; this was older than 0.32.0. A dragged or saved layout behaves as
+    before.
+  - #773 (internal, footage checks and docs): the five remaining all-or-nothing real-footage checks
+    are one check per recording, 25 → 44 footage checks. The brake-habit check's population is
+    fixed (a row that ranked, or one the timing step now holds back as level) and its table's
+    caption says so; no published figure changed.
+  - #774: the speed chart's axis no longer stretches to clear its legend. The legend may cost the
+    axis at most 0.4 of the data's own span (`plots_view.LEGEND_MAX_HEADROOM`) and never a
+    negative speed; where no corner fits, the legend overlaps the corner that covers the fewest
+    samples. In a compare at the window's minimum the axis had read −677 to 103 km/h.
+  - #775: a compare lays its two videos side by side or stacked, whichever gives the bigger
+    picture, judged on the smaller of the two pictures, with a 5 % band
+    (`compare_layout.HYSTERESIS`) and no timer; a split the user dragged survives a flip, and the
+    Δ bar sits between the pictures when stacked. At the window's minimum each compare picture
+    keeps at least 54 px (`compare_layout.MIN_PICTURE_H`), at the cost of one lap-table row there
+    while comparing. At the default panel split nothing changes from 1280×800 to 2560×1400; it
+    stacks in tall, narrow windows and when the video panel is dragged tall (1440×900 with the
+    video at 65 % of its column: 245×137 → 286×161; 1280×1440: 242×136 → 369×208).
+  - #776: the map key moves to a corner clear of the lap line when its usual corner would cover it
+    and another corner is clear. The corner is sticky and re-measured only when the track is
+    fitted, never on a lap change; the key never folds itself. A first version that folded the key
+    when no corner was clear was cut in review: three of five realistic track shapes opened folded,
+    and it hopped between corners during playback.
+- **Rulings this wave** (the coordinator's, acting as CTO under the owner's standing delegation,
+  section 32), each reversible:
+  - **a resize ends at the layout a session opened at that size gets** (#772). The first ruling,
+    "a resize leaves the lap column alone", was wrong: the video lives in that column, so holding
+    its width held the video small in a larger window. It was corrected in review;
+  - **the speed legend may cost the axis at most 0.4 of the data's span, and never a negative
+    speed** (#774). Past that the legend overlaps the trace rather than the trace shrinking: it is
+    not hidden, because no other surface maps a hue or a dash to a lap;
+  - **a compare's orientation is the one with the bigger picture** (#775), measured on the smaller
+    of the two pictures, so a pane of another aspect is never the one sacrificed;
+  - **the map key moves, it never folds itself** (#776). Auto-fold was cut;
+  - **refused this wave** (by the coordinator, not written as refusal sections): re-splitting the
+    vertical splitters by picture height (a single video's letterbox measured 1.4–7.9 % at
+    landscape window sizes, too little to buy); new lap-table columns to fill wide windows; font
+    scaling by window size.
+- **Process.** The release QA drove the merged tree (2a8269c0) offscreen and jailed, with the theme
+  applied, on the demo with the inert media stand-in, one window at a time, in one process; one
+  screenshot of each change was looked at.
+  - **The lap column after a resize**: fresh opens gave 508 px at 1280×800, 515 at 1440×900 and
+    619 at 1728×1117. A window opened at 1280×800 and resized ended at 515 and 619, the fresh
+    opens' widths, and at 508 back at 1280×800.
+  - **The compare's orientation.** Opened at 1100×1300 it stacked, pane A on top: A's picture
+    ended at y = 272, the Δ bar ran from 272 to 303, pane B's video started at 347; each picture
+    312×176. Resized to 1440×900 with the compare on, it went side by side. Opened at 1440×900 it
+    was side by side, 245×137 and 246×138, the panes split [253, 254]; the video panel dragged to
+    65 % of its column stacked it (286×161 and 288×162), and dragged back to the opening split it
+    went side by side at 245×137 again. Esc does not leave a whole-lap compare (by design: Esc
+    leaves a compare at a corner; C or the Compare button leaves this one).
+  - **The speed axis**: in a compare at the window's minimum (1069×570, the plot 112 px tall) the
+    axis was the data's own, 44.6–101.3 km/h, the legend over the bottom-left corner; in a
+    compare at 1280×800 with the charts dragged as short as they go (the plot 112 px tall), the
+    same 44.6–101.3. At the default 1280×800 split the compare keeps a little headroom
+    (36.3–101.3, 0.15 of the span), and a single lap at 1440×900 none (44.3–101.3).
+  - **The map key**: at 1280×800 bottom-left and open, as before, with 0 px of the lap line under
+    it; at 1100×1300 bottom-right and open, 0 px. Through five lap changes of a simulated playback
+    there (the playhead fed into laps 1 to 5, each followed by the view's own tick) it kept one
+    place. At the window's minimum it paints collapsed for lack of room, an older rule that this
+    change does not touch.
+  - **Combined, never checked before** (the pull requests were reviewed separately): a stacked
+    compare at 1100×1300 has the map key bottom-right with 0 px of lap under it, and the speed
+    legend bottom-left, clear of the traces, the axis 40.1–100.4 km/h over data of 45.5–100.4
+    (0.10 of the span). Resized from there to 1440×900, the key stays bottom-right (0 px) where
+    a fresh open puts it bottom-left: the sticky rule, as #776 states it.
+- **Found in this release's QA**: no defect.
+- **The media.** One capture run took the demo stills at 72032171 (this pull request's first
+  commit, the version already bumped) from a copy of the pinned demo (d769608b…); no demo was
+  rendered and no export ran. `accuracy.png`, `debrief.png`, `hero.png`, `map.png`, `moments.png`,
+  `og.png` and `quickest.png` came out byte-identical to the committed files and are recorded at
+  0.33.0; `quickest.png` was waived at 0.32.0 and is now captured again. `lapstrip.png` differs
+  in 442 pixels of axis-label anti-aliasing, the count measured at 0.32.0, and no code the card
+  draws changed: the committed file is kept under a waiver renewed at 0.33.0. `report.png` was
+  left out of the run (the headless web view it needs was refused in the release agent's sandbox
+  at 0.32.0) and is kept under a renewed waiver; no report code changed. The waivers of
+  `data-trust.png`, `ideal-lap.png`, `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` are renewed
+  on unchanged Stats and export code. No still shows a compare, a resized window, a short chart
+  or a tall, narrow map, so none of this release's changes is in a still. `og.png` is unchanged,
+  so the social preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Real decoded video and a native window-edge drag were not driven for the
+  compare's flip (the stand-in has no picture, and the drag was a splitter move); nothing was
+  checked on a real display. The full gate, the soak and the smoke run after this pull request,
+  on its CI and once locally by the coordinator.
+- **Resolved from section 35**: the lap column at 1440×900 after a window resize (#772); the five
+  footage checks that skipped all-or-nothing (#773).
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The 0064, 0065 and 0067 rows have never run in their new per-set checks** (#769, #773): they
+    need his recordings.
+  - **The debrief on very large windows**: at 2560×1400 its hero track takes about 70 % of the
+    page's height. Not done.
+  - **The Lap race card covers part of the track at tall window sizes.** Not done.
+  - **A session of 100 or more clean laps with a top-3 total of 10 s or more** opens the column at
+    about 515 px (#770, by design).
+  - Carried from section 35, untouched by 0.33.0's diff: two cameras disagreeing by more than
+    0.07 s about one lap show only as two Library rows; the Classic burned "+" is 1 px wide at
+    720p and under 3:1 for protan viewers; the renderer's probes run with no timeout, by design;
+    the older "Subprocess aborted" crashes of `test_session_record` were not investigated; after a
+    pause on the software decoder the reported position and the picture can disagree by more than
+    a frame; Full Keyboard Access on a real Mac and the 18 Hz camera are unchecked; a one-off held
+    back by the step still reads "no other lap has been as quick there"; and section 34's carried
+    list stands as written there.
+
 ---
