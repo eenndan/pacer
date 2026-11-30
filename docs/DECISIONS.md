@@ -3477,9 +3477,9 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   debrief shows C1's ranked row only, the moments still the demo's three rows). `lapstrip.png`
   differs in the same 442 pixels of axis-label anti-aliasing measured since 0.32.0 (x 943 to 1005
   px): the committed file is kept under a waiver renewed at 0.35.0. **`report.png` changes this
-  release** (#783: four "Done it?" cells read "level" and C6's reason changed) and the release
-  agent's sandbox cannot run the headless web view it is drawn by: it is kept under a waiver
-  renewed at 0.35.0 that says it is to be re-captured by the orchestrator before merge. The
+  release** (#783: four "Done it?" cells read "level" and C6's reason changed) and it
+  was re-captured from the pinned demo at 0.35.0 on this branch, outside the release agent's
+  sandbox (which cannot run the headless web view it is drawn by); its waiver is dropped. The
   waivers of `data-trust.png` and `ideal-lap.png` are renewed on changed Stats code: on that
   recording the grip-envelope ring and the dropout row can move only if it has ⚠ laps, not
   re-measured. `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` are renewed on unchanged export
