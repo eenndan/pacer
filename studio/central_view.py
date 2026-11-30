@@ -1059,11 +1059,13 @@ class CentralView(QWidget):
         self.ideal_readout_btn.setProperty("role", "Chip")
         self.ideal_readout_btn.setToolTip(_IDEAL_CHIP_TIP)
         self.ideal_readout_btn.toggled.connect(self._on_ideal_readout_toggled)
-        # Which of the three ideal states this session is in — "stitched" (the normal case),
-        # "one_lap" or "none". Decided ONCE per rebuild in _sync_ideal_readout, because
+        # Which of the four ideal states this session is in — "stitched" (the normal case),
+        # "one_lap", "none" or "no_laps" (none, for want of a complete lap; its sentence in
+        # `_ideal_no_laps`). Decided ONCE per rebuild in _sync_ideal_readout, because
         # _update_diff_box reads it at ~30 Hz and must not re-ask the session. Seeded here so the
         # readout is safe before the first rebuild (and on the __new__ unit-test path).
         self._ideal_state = "stitched"
+        self._ideal_no_laps = ""
         # The user's own choice of reference, remembered across a state that takes the chip away
         # (the same "restore exactly what it said before" contract _set_control_enabled has).
         self._ideal_readout_wanted = True
@@ -3315,6 +3317,15 @@ class CentralView(QWidget):
         total = getattr(self.session, "ideal_total", lambda: None)()
         self._ideal_state = ("none" if total is None else
                             "one_lap" if donor is not None else "stitched")
+        # No complete lap is a "none" too, but its cause is the laps, not the corners: on a
+        # zero-lap recording both hovers said "Pacer found no corners" while the map, the charts
+        # and the lap panel stated the lap account (data_quality.no_laps_body_for).
+        valid = getattr(self.session, "valid_lap_ids", None)
+        if self._ideal_state == "none" and callable(valid) and not valid():
+            self._ideal_state = "no_laps"
+            # Composed here, once per rebuild: the hero's hover reads it on the ~30 Hz tick.
+            self._ideal_no_laps = (f"{data_quality.NO_LAPS_HEADLINE} "
+                                   f"{data_quality.no_laps_body_for(self.session)}")
         ok = self._ideal_state == "stitched"
         btn = self.ideal_readout_btn
         # APPENDED, never replaced: the chip's own tooltip is the only thing naming what it is.
@@ -3331,8 +3342,7 @@ class CentralView(QWidget):
         elif ok:
             appendix = ""
         else:
-            appendix = "\n\n" + (_IDEAL_ONE_LAP_REASON if self._ideal_state == "one_lap"
-                                 else _IDEAL_NONE_REASON)
+            appendix = "\n\n" + self._ideal_unavailable(_IDEAL_ONE_LAP_REASON, _IDEAL_NONE_REASON)
         btn.setToolTip(_IDEAL_CHIP_TIP + appendix)
         btn.setEnabled(ok)
         # Programmatic, so it must not be mistaken for the user's own choice (see the handler).
@@ -3346,6 +3356,14 @@ class CentralView(QWidget):
         if getattr(self, "_playback", None) is not None:
             self._update_diff_box(self._playback.applied_t, self._last_diff_speed,
                                   self._last_diff_lap)
+
+    def _ideal_unavailable(self, one_lap: str, none: str) -> str:
+        """Why there is no ideal to reference, for the chip (`one_lap`/`none`: its long sentences)
+        or the hero's hover (the short ones). With no complete lap it is the zero-lap headline and
+        body every other surface states, whole — the drag offered exactly where they offer it."""
+        if self._ideal_state == "no_laps":
+            return self._ideal_no_laps
+        return one_lap if self._ideal_state == "one_lap" else none
 
     def _ideal_clamp_note(self, d_ideal: float | None) -> str:
         """The one clause that says the printed Δideal is FLOORED, shown exactly when the floor is
@@ -3453,7 +3471,8 @@ class CentralView(QWidget):
             # tooltip where nothing else would contradict it.
             tip = (f"Δ to your ideal lap here: {theme.format_ideal_run(d_ideal)}"
                    + self._ideal_clamp_note(d_ideal)) if stitched else \
-                _IDEAL_HOVER_REASONS[self._ideal_state]
+                self._ideal_unavailable(_IDEAL_HOVER_REASONS["one_lap"],
+                                        _IDEAL_HOVER_REASONS["none"])
             # ...and the SAME honesty for the other reference, which had none. Δ-to-best on the
             # best lap is not "near" zero, it is zero: this lap IS the reference. See the note.
             # Not with a cross-recording reference loaded: then the Δ is against THAT lap and

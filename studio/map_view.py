@@ -673,6 +673,7 @@ class _MapLegend(QWidget):
         super().__init__()
         self._collapsed = bool(collapsed)   # the USER's choice — the value that persists
         self._fits = True                   # room on the canvas for the full plate (set by MapView)
+        self._drag_row = True               # the "Drag = …" row: off while the map offers no drag
         # A THIRD input, the pass zoom's (MapView.zoom_to_pass): folded to the title while a pass
         # is zoomed, so the plate covers none of its neighbours' labels. Like `_fits` it is a
         # display state: the user's own choice is never touched, and comes back with the zoom's end.
@@ -738,8 +739,26 @@ class _MapLegend(QWidget):
         self.update()
         return True
 
+    def _rows(self) -> tuple:
+        """The rows painted: `_ROWS` (a report grab shadows it per instance) less the drag row
+        while the map offers no drag (`set_drag_row`)."""
+        return self._ROWS if self._drag_row else tuple(r for r in self._ROWS if r[0] != "start")
+
+    def set_drag_row(self, on: bool) -> bool:
+        """Show the "Drag = start / sector line" row (True) or leave it out: the map leaves it out
+        on a zero-lap recording whose body offers no drag, where it hides the handles too.
+        Returns True when that changed the row set, and with it the plate's size (the caller
+        re-pins it)."""
+        on = bool(on)
+        if on == self._drag_row:
+            return False
+        self._drag_row = on
+        self._relayout()
+        self.update()
+        return True
+
     def _relayout(self):
-        rows = 0 if self.painted_collapsed() else len(self._ROWS)
+        rows = 0 if self.painted_collapsed() else len(self._rows())
         # MEASURED width, not a typed one. This was `self._w = 196` under a comment claiming it was
         # "sized to the widest label + glyph column" — a claim nothing checked. It happens to hold
         # today (measured in the shipped face at 1x and 2x: the widest row, "Drag = start / sector
@@ -752,7 +771,7 @@ class _MapLegend(QWidget):
         row_fm = QFontMetrics(self._font)
         label_col = _LEGEND_PAD + _LEGEND_GLYPH_W + _LEGEND_GAP
         widest = max([title_fm.horizontalAdvance("Map key")]
-                     + [row_fm.horizontalAdvance(label) for _kind, label in self._ROWS])
+                     + [row_fm.horizontalAdvance(label) for _kind, label in self._rows()])
         self._w = max(_LEGEND_MIN_W, label_col + widest + _LEGEND_PAD)
         self._h = _LEGEND_PAD * 2 + _LEGEND_ROW_H + rows * _LEGEND_ROW_H
         self.setFixedSize(self._w, self._h)
@@ -831,7 +850,7 @@ class _MapLegend(QWidget):
             return
         p.setFont(self._font)
         y = _LEGEND_PAD + _LEGEND_ROW_H
-        for kind, label in self._ROWS:
+        for kind, label in self._rows():
             cell = QRectF(_LEGEND_PAD, y, _LEGEND_GLYPH_W, _LEGEND_ROW_H)
             self._paint_glyph(p, kind, cell)
             p.setPen(QPen(QColor(C.text_dim)))
@@ -2925,19 +2944,36 @@ class MapView(QWidget):
         """Show the handles? While the pointer is near a line or "Add sector" just ran — and always
         while the map is asking the user to drag (provisional timing, or no complete laps). Never
         under a Lap race: its veil dims the map, corner hover is off, and a drag would re-segment
-        the laps the race is running (QA REG-4)."""
+        the laps the race is running (QA REG-4). With no complete lap, when the empty state's body
+        offers the drag (`data_quality.no_laps_offers_drag`), and not on a hover where it does not:
+        a lit handle is an invitation the body beside it has just declined. "Add sector" still
+        shows the line it just dropped (the notice under it says "drag it into place")."""
         if self._race is not None:
             return False
-        if self._timing_hover or self._timing_pinned or self._provisional_line is not None:
+        if self._timing_pinned:
             return True
+        drag = self._drag_offered()
+        if drag is not None:
+            return drag
+        return self._timing_hover or self._provisional_line is not None
+
+    def _drag_offered(self) -> bool | None:
+        """None with complete laps (the lines are dragged as ever); with none, whether the
+        zero-lap body offers the drag."""
         valid = getattr(self.session, "valid_lap_ids", None)
-        return valid is not None and not valid()
+        if valid is None or valid():
+            return None
+        return data_quality.no_laps_offers_drag(self.session)
 
     def _sync_timing_chrome(self):
         on = self._timing_chrome_wanted()
         for tl in [self._start, *self._sectors]:
             if tl is not None and tl.handles_visible != on:
                 tl.set_handles_visible(on)
+        # The key's "Drag = start / sector line" row names the same gesture: it goes with it.
+        key = getattr(self, "_map_key", None)
+        if key is not None and key.set_drag_row(self._drag_offered() is not False):
+            self._reposition_key()
 
     def _pin_timing_chrome(self):
         self._timing_pinned = True

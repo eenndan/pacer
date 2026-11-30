@@ -424,9 +424,10 @@ class _LapAccount:
 
     laps = object()
 
-    def __init__(self, crossings, verified, reasons=None, dropped=0.0):
+    def __init__(self, crossings, verified, reasons=None, dropped=0.0, confirmed=False):
         self._n = crossings
         self.timing_verified = verified
+        self.timing_user_confirmed = confirmed     # the line is one the user placed
         self._reasons = dict(reasons or {})
         self.timing_quality = data_quality.TimingQuality(dropped_fraction=dropped)
 
@@ -534,6 +535,43 @@ def test_the_export_reason_follows_the_same_cause():
     assert data_quality.no_laps_export_reason(_LapAccount(1, False)) == drag
     assert data_quality.no_laps_export_reason(None) == drag
     print("test_the_export_reason_follows_the_same_cause OK")
+
+
+def test_a_line_the_user_placed_keeps_its_drag():
+    """cool/thin-session-leftovers: the map shows its line handles on a zero-lap recording exactly
+    when the body offers the drag (`no_laps_offers_drag`). A drag confirms the timing, so a start
+    line dragged where the trace passes once reads VERIFIED — and on main the body withheld the
+    drag from the one line that is the user's to move ("…so it holds no complete lap. If it is the
+    wrong recording, open another with ⌘O."), while the handles stayed lit. Hiding them would have
+    stranded that line, so the body offers the drag there: the same cause, the drag added. A
+    detected track's own line (verified, not placed by the user) is unchanged."""
+    placed = [
+        ("(a) one crossing, a line the user placed", _LapAccount(1, True, confirmed=True),
+         "The GPS trace ends before a second pass of the start/finish line, so it holds no "
+         f"complete lap. {_DRAG} {_ALT}"),
+        ("(b) no crossing, a line the user placed", _LapAccount(0, True, confirmed=True),
+         f"The GPS trace never crosses the start/finish line, so it holds no lap. {_DRAG} {_ALT}"),
+        ("(c) a lap with a stop, a line the user placed",
+         _LapAccount(2, True, {0: "stopped"}, confirmed=True),
+         "The GPS trace crosses the start/finish line 2 times, but every lap between them was "
+         f"left out: 1 with a stop. {_DRAG} {_ALT}"),
+        ("(c) only slivers, a line the user placed", _LapAccount(3, True, confirmed=True),
+         "The GPS trace crosses the start/finish line 3 times, but every stretch between two "
+         f"crossings is too short to be a lap. {_DRAG} {_ALT}"),
+    ]
+    wrong = [f"{name}:\n    got  {data_quality.no_laps_body_for(s)!r}\n    want {want!r}"
+             for name, s, want in placed if data_quality.no_laps_body_for(s) != want]
+    assert not wrong, "\n  ".join(["a hand-placed line's body:", *wrong])
+    # The predicate the map reads IS the body's drag, on every case pinned in this file.
+    for name, s, _w in [*_BY_CAUSE, *placed]:
+        body = data_quality.no_laps_body_for(s)
+        assert data_quality.no_laps_offers_drag(s) == (_DRAG in body), name
+    assert data_quality.no_laps_offers_drag(None)              # the plain body offers it
+    no_gps = _LapAccount(0, False)
+    no_gps.timing_quality = data_quality.TimingQuality(clock=data_quality.NO_GPS_TRACE)
+    assert not data_quality.no_laps_offers_drag(no_gps)        # nothing to drag a line along
+    print(f"test_a_line_the_user_placed_keeps_its_drag OK ({len(placed)} placed, "
+          f"{len(_BY_CAUSE) + len(placed)} predicate cases)")
 
 
 def test_the_longest_cause_wraps_inside_every_zero_lap_card():

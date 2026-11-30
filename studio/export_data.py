@@ -798,6 +798,13 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
         estimated = bool(getattr(getattr(session, "timing_quality", None), "media_clock", False))
         rolling_label = stats_service.rolling_caption(
             rolling, pace.best if pace is not None else None, estimated)
+        # Below two clean laps in a row the loop is the best lap again: labelled with what it
+        # needs, its sentence in the note, as the tile's caption and tooltip say it.
+        short = why.get(ss.ROLLING)
+        if short is not None:
+            rolling_label = ss.blank_caption(ss.ROLLING_CAPTION, short)
+            pace_note.insert(1 if ss.RACE_PACE in why else 0,
+                             ss.shortfall_sentence(ss.ROLLING_CAPTION, short))
         pace_rows.insert(3, (rolling_label, "" if rolling is None else fmt_time(rolling)))
         out.append(SummarySection("PACE", pace_rows, note=" ".join(pace_note)))
 
