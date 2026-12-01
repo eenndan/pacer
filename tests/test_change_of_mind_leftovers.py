@@ -61,6 +61,27 @@ def test_compare_off_puts_the_pick_from_before_compare_back():
     print("ok compare: C on, C off puts lap 5 (and a two-lap pick) back")
 
 
+def test_the_pick_compare_off_put_back_survives_the_next_frame():
+    """Release QA (0.38.0): `exit` frees the auto-follow, so the first frame after compare off —
+    ▶ with the playhead in the restored lap — read as a lap edge and re-picked that lap + the
+    best: lap 5 picked, C, C, then one frame 33 ms on gave [4, 12]."""
+    with _session_window() as win:
+        _pick(win, [4])
+        view = win.view
+        view._on_position(win.session.lap_window(4)[0] + 12.5)
+        view.tick()
+        win.toggle_compare()
+        _settle(0.3)
+        win.toggle_compare()
+        _settle(0.3)
+        assert _picked(win) == ([4], [4]), _picked(win)
+        view._on_position(view._playback.applied_t + 0.033)   # the next frame of playback
+        view.tick()
+        assert _picked(win) == ([4], [4]), \
+            f"the first frame after compare off re-picked: {_picked(win)}"
+    print("ok compare: the pick compare off puts back survives the next frame in its lap")
+
+
 def test_a_lap_pick_or_a_forced_exit_from_compare_is_not_a_restore():
     with _session_window() as win:
         _pick(win, [4])

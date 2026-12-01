@@ -552,6 +552,13 @@ class CompareController:
                     and all(lid in valid for lid in before)):
                 self.table.select(before)
                 self.plots.set_laps(before)
+                # `exit` freed the auto-follow, so the next frame inside a lap is an "edge" that
+                # re-points the charts to that lap + the best: ▶ in the restored lap would undo the
+                # restore on its first frame. A playhead inside the pick is followed already (as a
+                # pick's own seek seeds it); one elsewhere is still followed on the next frame.
+                lap = self.session.lap_at_time(self.playback.applied_t)
+                if lap in before:
+                    self.playback.followed_lap = lap
                 self._on_pair_changed()
 
     def forget_pick(self) -> None:
