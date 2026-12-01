@@ -2591,7 +2591,8 @@ def test_tab_walks_the_library_in_the_order_it_is_drawn_and_esc_closes_it():
         result = _with_keys(dlg, walk)
         assert got["start"] is dlg.search
         fwd = [name(w) for w in got["fwd"]]
-        assert fwd == ["QComboBox", "QComboBox", "QTableWidget", "PlotWidget",
+        # The track filter is library_dialog's capped, eliding QComboBox (a long track name).
+        assert fwd == ["_TrackFilterCombo", "QComboBox", "QTableWidget", "PlotWidget",
                        "Your data && privacy…", "Clear library", "Restore…", "Reveal in Finder",
                        "Back up…", "Saved tracks…", "Session record…", "Use as reference", "Open",
                        "Close", "QLineEdit"], fwd
