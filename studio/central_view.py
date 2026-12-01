@@ -2022,6 +2022,28 @@ class CentralView(QWidget):
         # without waiting for a positionChanged the seek may not emit synchronously.
         self._apply_position(target)
 
+    def place(self) -> tuple:
+        """Where the user is: the Laps-table pick, the playhead, and the lap the charts follow. A
+        reload's Cancel rebuilds the view from scratch, and this is what puts it back."""
+        return (list(self.table.selected_lap_ids()), self._playback.latest_t,
+                self._playback.followed_lap)
+
+    def restore_place(self, place: tuple) -> None:
+        """Put back a `place()` of this same session (the rebuild picked the best lap and parked
+        on its start). Laps that no longer exist are left out; none left keeps the default."""
+        ids, t, followed = place
+        valid = self.session.valid_lap_ids()
+        ids = [i for i in ids if i in valid]
+        if ids:
+            self.table.select(ids)
+            self._on_laps_selected(ids)
+        if t is None:
+            return
+        self.video.seek(t)               # shown paused once the media loads, as the poster is
+        self._playback.followed_lap = followed if followed in valid else None
+        self._playback.latest_t = self._playback.applied_t = t
+        self._apply_position(t)
+
     def _on_user_select(self, ids):
         # A genuine user click in the lap table also jumps the video to that lap (F1).
         self._drop_owned_ring()
@@ -3642,6 +3664,7 @@ class CentralView(QWidget):
             self._on_laps_selected([lap])   # the pick: leaves compare, says so, no seek
             return
         ids = self.table.selected_lap_ids()
+        self.compare.forget_pick()          # ends on the pair's laps, as the notice says
         self.video.compare_btn.click()
         if not self._comparing():
             self.statusNotice.emit(compare_ended_notice(ids))
@@ -3674,6 +3697,7 @@ class CentralView(QWidget):
             return self.is_racing()
         self.end_pass_zoom()              # the race owns the map's view (its fit, or Follow)
         if self._comparing():
+            self.compare.forget_pick()    # the race ends compare; the user did not turn it off
             self.video.compare_btn.click()
         lap = self.session.lap_at_time(self._playback.applied_t)
         if lap is None:

@@ -1410,6 +1410,7 @@ class StudioWindow(QMainWindow):
         prev_session = prev_commit["session"]
         prev_sidecar = prev_commit["_sidecar_path"]
         self.session = session
+        self._place_before_load = None   # a Cancel's snapshot of the outgoing view: spent
         # Commit _paths only after a successful load, so a failed reload leaves both self.session
         # and _paths pointing at the still-good recording (every _paths consumer stays in sync).
         self._paths = list(paths)
@@ -1908,6 +1909,15 @@ class StudioWindow(QMainWindow):
         #
         # Disposing here also restores what that dispose was FOR: the outgoing decoder is stopped
         # and the g-meter overlay closed at a defined moment, rather than left to Qt's deletion.
+        # Cancel on this card rebuilds the outgoing session's view, which would land on the best
+        # lap: keep where the user was, so backing out puts them there (`_cancel_load`).
+        self._place_before_load = None
+        place = getattr(getattr(self, "view", None), "place", None)
+        if callable(place):
+            try:
+                self._place_before_load = (getattr(self, "session", None), place())
+            except RuntimeError as exc:   # a view Qt already deleted: nothing to keep
+                _log.info("no place to keep at the loading card (%s)", exc)
         self._dispose_view()
         self.setCentralWidget(container)
         if not self.isVisible():
@@ -1942,6 +1952,9 @@ class StudioWindow(QMainWindow):
             # simply stays up and Cancel becomes a button that does nothing (the state this method
             # exists to prevent). The welcome screen is a poor consolation but it is reachable.
             if self._build_ui_guarded("cancelling a load") is None:
+                kept, self._place_before_load = getattr(self, "_place_before_load", None), None
+                if kept is not None and kept[0] is self.session:
+                    self.view.restore_place(kept[1])
                 message = "Load cancelled — kept the recording already open."
             else:
                 self._drop_unshowable_session()

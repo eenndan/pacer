@@ -1472,10 +1472,12 @@ def test_a_lap_pick_during_compare_leaves_it_and_the_window_tells_one_story():
         assert bar.currentMessage() == compare_ended_notice([valid[2]]), bar.currentMessage()
         assert seeks[-1] == s.lap_window(valid[2])[0] + nudge
         assert_one_story(win)
-        # Turning compare off by its button leaves the charts on the pair the table showed.
+        # Turning compare off by its button puts back the pick from before it was turned on
+        # (`enter()` picks lap 1 first): backing out puts you where you were.
         a, b = enter()
         v.video.compare_btn.click()
-        assert sorted(v.plots.selected_lap_ids()) == sorted([a, b])
+        assert v.plots.selected_lap_ids() == [valid[0]], v.plots.selected_lap_ids()
+        assert v.table.selected_lap_ids() == [valid[0]], v.table.selected_lap_ids()
         assert_one_story(win)
         # Marks (a Marks row, the , / . keys): a mark in pane A's lap is pane A's own seek and
         # compare stays; anywhere else (pane B's lap included) it is a pick of the mark's lap.
