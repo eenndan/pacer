@@ -1166,7 +1166,8 @@ class StatsView(QWidget):
         # the pane crosses a column threshold. Built at max columns, reflowed on first resize.
         self._tile_grids: list = []
         self._tile_cols = TILES_PER_ROW      # the WIDEST section column's tile columns
-        self._tile_cols_by_group = {}        # ...and each column's own, which is what is applied
+        # ...and each column's own count with each grid's applied one (see _reflow_tiles)
+        self._tile_cols_by_group = None
         self._group = 0             # the section group being built (see the COLUMN 2/3 markers)
         self._wide = False          # composed into columns? (a dashboard; drives the g-g size)
         self._layout = PAGE_LAYOUTS[-1]      # the composition in force; the single column to start
@@ -2114,8 +2115,9 @@ class StatsView(QWidget):
         only when the count changes. THEN, inside one of them, C6's tile reflow — tile columns =
         the column's share of the pane // TILE_MIN_PX, clamped 2..the cap, the cap rising to
         TILES_PER_ROW_WIDE once a single column is dashboard-width on its own; the friction circle
-        sizes from the same share. Re-places widgets only when something actually changes (cheap;
-        a resize otherwise costs nothing).
+        sizes from the same share. That count is a ceiling: a grid whose own tiles cannot stand
+        side by side at it takes fewer (_fit_tile_cols). Re-places widgets only when something
+        actually changes (cheap; a resize otherwise costs nothing).
 
         THE TILE THRESHOLD IS MEASURED AGAINST THE PANE'S SHARE, gutters included, because that is
         what TILE_MIN_PX has always been calibrated against: the 1280x800 quadrant is a 445 px pane
@@ -2166,11 +2168,40 @@ class StatsView(QWidget):
                 chart.set_width(width)
         # The page's headline number stays what it has always been: the widest column's answer.
         self._tile_cols = max(cols_by_group.values())
-        if cols_by_group == self._tile_cols_by_group:
+        # ...and each grid takes FEWER columns than its group's count when its own tiles cannot
+        # stand side by side in the column (`_fit_tile_cols`): the count above is a width //
+        # TILE_MIN_PX guess, and a tile caption is one line that does not wrap.
+        per_grid = tuple(self._fit_tile_cols(tiles, cols_by_group[group], group)
+                         for _g, tiles, group in self._tile_grids)
+        if (cols_by_group, per_grid) == self._tile_cols_by_group:
             return
-        self._tile_cols_by_group = cols_by_group
-        for g, tiles, group in self._tile_grids:
-            self._place_tiles(g, tiles, cols_by_group[group])
+        self._tile_cols_by_group = (cols_by_group, per_grid)
+        for (g, tiles, _group), cols in zip(self._tile_grids, per_grid, strict=True):
+            self._place_tiles(g, tiles, cols)
+
+    def _fit_tile_cols(self, tiles, cols: int, group: int) -> int:
+        """The most tile columns, at most `cols`, at which these tiles fit their section column.
+
+        WHY THE GUESS IS NOT ENOUGH. TILE_MIN_PX is a typical tile, and a caption is one line that
+        does not wrap: a session too short for a statistic says so IN the caption ("race pace ·
+        needs 3 clean laps in a row", 203 px; "best rolling · needs 2 clean laps in a row", 208),
+        and three such tiles abreast need 576 px. The page's minimum then outgrew the 472 px column
+        the 1280x800 lap panel gives it, the whole page scrolled sideways by 104 px, and every
+        right-hand word on it — DATA TRUST's Video sync sentence among them — sat past the pane's
+        edge. Tiles that cannot stand three abreast wrap onto a further row instead, exactly as the
+        width guess already makes them do in a narrower pane; a grid that fits keeps its count, so
+        a session whose captions are short lays out as it always has."""
+        width = self._column_width(group)
+        while cols > 1:
+            # Column c holds tiles c, c + cols, ... (`_place_tiles`); a hidden tile keeps its cell
+            # but takes no width, and an empty column takes no spacing.
+            widths = [max((t.minimumSizeHint().width() for t in tiles[c::cols]
+                           if not t.isHidden()), default=None) for c in range(cols)]
+            widths = [w for w in widths if w is not None]
+            if sum(widths) + max(0, len(widths) - 1) * theme.SPACE_L <= width:
+                break
+            cols -= 1
+        return cols
 
     def _make_table(self, columns: list[str]) -> QTableWidget:
         """One report table (see ReportTable): content-sized, scrolling itself when it must.
