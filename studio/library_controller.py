@@ -1841,17 +1841,33 @@ class LibraryController:
         refuses a missing/unreadable/empty backup by leaving the DB alone, and the dialog only
         offers the button when ``backup_summary`` reports something restorable.
 
-        A restore that only puts one circuit's old name back (the backup a rename took) re-keys
-        the library, focus list, session records and the open session through the rename's own
-        ``_rekey_track`` — the track DB alone going back left one circuit under two names. Any
-        other difference (a deleted circuit back, other lines) moved nothing else when it was made,
-        so nothing else moves now."""
+        A restore that is provably the undo of a rename re-keys the library, focus list, session
+        records and the open session through the rename's own ``_rekey_track`` — the track DB
+        alone going back left one circuit under two names. Provably: the lists differ by one name
+        at the same place (``track_db.renamed_between``) AND nothing anywhere still sits under the
+        name coming back, since a rename moved everything off it. A row still there means the name
+        was freed some other way (a delete, then the same lines saved under a new name), and
+        re-keying would relabel another circuit's sessions; then, as for any other difference,
+        nothing else moves."""
         try:
             before = track_db.load()
             renamed = track_db.renamed_between(before, track_db.restore())
         except OSError as exc:
             _log.error("could not restore the saved tracks (%r)", exc)
             renamed = None
-        if renamed is not None:
+        if renamed is not None and not self._name_in_use(renamed[1]):
             self._rekey_track(*renamed)
         return self._track_rows()
+
+    def _name_in_use(self, name: str) -> bool:
+        """Whether any library row, focus list, session record or the open session is filed under
+        circuit `name`. Unreadable stores count as in use: re-keying is skipped when unsure."""
+        try:
+            return (getattr(getattr(self.win, "session", None), "track_name", None) == name
+                    or any(e.get("track") == name for e in library.load()["entries"])
+                    or any(lst.get("track") == name for lst in focus.load().get("lists", []))
+                    or any(isinstance(r, dict) and r.get("track") == name
+                           for r in session_record.load()["records"].values()))
+        except Exception:  # noqa: BLE001 — a doubt here must mean "do not re-key"
+            _log.warning("could not tell whether %r is in use; not re-keyed", name, exc_info=True)
+            return True

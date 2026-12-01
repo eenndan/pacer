@@ -609,13 +609,18 @@ def remove_and_save(fingerprint: str, path: str | None = None) -> dict:
 def clear(path: str | None = None) -> dict:
     """Wipe every session record and write the store back atomically, KEEPING A COPY in the
     ``.bak`` sidecar first (``restore`` puts it back). Returns the fresh empty store. The copy is
-    best-effort like every other backup here — a failed copy logs and the wipe still proceeds."""
+    best-effort like every other backup here — a failed copy logs and the wipe still proceeds.
+
+    Once that copy is safely written, the single-delete copy (``delete_backup_path``) goes too: a
+    Clear says it wipes every record, and one deleted or forgotten earlier must not outlive it."""
     if path is None:
         path = records_path()
     with _jsonstore.locked(path):
-        if os.path.exists(path):
-            _copy_to_backup(path, "the session records before clearing them")
+        kept = _copy_to_backup(path, "the session records before clearing them") \
+            if os.path.exists(path) else True
         save(empty_store(), path)
+        if kept:
+            _jsonstore.remove_quietly(delete_backup_path(path), "session records")
         return load(path)
 
 

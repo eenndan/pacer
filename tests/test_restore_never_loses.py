@@ -9,13 +9,17 @@ A. CLEAR, THEN ONE SINGLE DELETE, THEN RESTORE. Clear library copies the index, 
    recording) afterwards copied ITS store to the same slot, so Library ▸ Restore… brought back the
    one item just deleted and the cleared ones were gone for good (the swap then made the empty
    store the backup). A single delete now writes its own ``*.delete.bak`` slot; ``*.bak`` is
-   Clear's. Also held: a second Restore… still undoes the first, the single delete's own copy still
+   Clear's, and a Clear removes the ``*.delete.bak`` copies once its own is written, so nothing
+   deleted or forgotten before it survives on disk (its confirm says everything goes). Also held: a second Restore… still undoes the first, the single delete's own copy still
    restores, and an older version's ``*.bak`` is read, and never rewritten, by the new code.
 
 B. RENAME, THEN SAVED-TRACKS RESTORE. A rename re-keys the library, the focus list and the session
    records; its Restore… put back only ``tracks.json``, so one circuit had two names. A restore
-   whose only difference is one circuit's name at the same place now re-keys the other stores
-   through the rename's own function, and the open session's name follows.
+   that is provably a rename's undo — one circuit's name differs at the same place AND nothing
+   anywhere still sits under the name coming back — now re-keys the other stores through the
+   rename's own function, and the open session's name follows. A delete followed by the same
+   lines saved under a new name looks the same in the track list but leaves rows under the old
+   name, so it re-keys nothing (two Restores return the start state, as on main).
 
 C. SAVING AN EMPTIED RECORD deleted it with no backup, while the Delete button takes one first and
    says so. It now goes through the same ``remove_and_save`` and says the same thing.
@@ -200,6 +204,30 @@ def test_an_older_versions_backup_still_restores_and_is_never_rewritten_by_a_del
     print("test_an_older_versions_backup_still_restores_and_is_never_rewritten_by_a_delete OK")
 
 
+def test_clear_leaves_nothing_of_a_forgotten_or_deleted_item_on_disk():
+    """Clear's confirm says every record and mark goes. The single-delete copies go with it once
+    Clear's own copy is written: a recording forgotten (or a mark deleted) BEFORE the Clear is in
+    no file afterwards, and Restore… still brings back exactly what was live at the Clear."""
+    with _own_stores() as d:
+        _seed_two_of_each()
+        ctl = _ctl()
+        ctl._forget_recording(_entry("GX9001"))
+        m = marks.get(marks.load(), "GX9002")[0]
+        marks.put_and_save("GX9002", marks.new_mark("GX019002", 12.0, note="deleted-before-clear"))
+        gone = [x for x in marks.get(marks.load(), "GX9002") if x["note"] == "deleted-before-clear"]
+        marks.remove_and_save("GX9002", gone[0]["id"])
+        ctl._clear_library()
+        holding = {os.path.basename(p) for p in glob.glob(os.path.join(d, "*"))
+                   for word in ("GX9001", "deleted-before-clear") if word in open(p).read()}
+        assert holding == set(), f"a Clear left forgotten/deleted items on disk in {holding}"
+        assert not glob.glob(os.path.join(d, "*.delete.bak")), os.listdir(d)
+        ctl._restore_library()
+        assert [x["id"] for x in marks.get(marks.load(), "GX9002")] == [m["id"]]
+        assert _notes(marks.load()) == ["cleared-GX9002"]
+        assert sorted(session_record.load()["records"]) == ["GX9002"]
+    print("test_clear_leaves_nothing_of_a_forgotten_or_deleted_item_on_disk OK")
+
+
 # ============================================================ B. a track restore puts the name back
 def _user_track(name: str) -> dict:
     return track_db.make_entry(name, (52.0, -0.78), [[52.001, -0.781], [52.002, -0.779]], [])
@@ -264,6 +292,28 @@ def test_a_tracks_restore_that_is_not_a_rename_touches_only_the_track_list():
         assert {k: v for k, v in after.items() if k != "tracks"} == \
             {k: v for k, v in before.items() if k != "tracks"}, (before, after)
     print("test_a_tracks_restore_that_is_not_a_rename_touches_only_the_track_list OK")
+
+
+def test_a_restore_after_delete_and_resave_under_a_new_name_re_keys_nothing():
+    """Not a rename: circuit P (row GX9001) is deleted, the same lines saved as Q (row GX9002),
+    then Restore… twice. The lists differ by one name at one place, as after a rename — but
+    GX9001 still sits under P, which a rename would have moved. Two Restores return the start."""
+    with _own_stores():
+        track_db.save_track(_user_track("P"))
+        library.upsert_and_save(_entry("GX9001", "P"))
+        win = SimpleNamespace(session=SimpleNamespace(track_name="P"))
+        ctl = _ctl(win)
+        ctl._delete_track("P")
+        track_db.save_track(_user_track("Q"))
+        library.upsert_and_save(_entry("GX9002", "Q"))
+        start = _names_everywhere(win)
+        ctl._restore_tracks()
+        once = _names_everywhere(win)
+        assert once["library"] == ["P", "Q"] and once["tracks"] == ["P"], \
+            f"the restore relabelled another circuit's session: {once}"
+        ctl._restore_tracks()
+        assert _names_everywhere(win) == start, (start, _names_everywhere(win))
+    print("test_a_restore_after_delete_and_resave_under_a_new_name_re_keys_nothing OK")
 
 
 # ============================================================ C. an emptied save is a delete
