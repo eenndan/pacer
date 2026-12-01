@@ -1081,6 +1081,16 @@ def spread_needs(n: int, nouns: str, where: str) -> str:
 #: The PACE figures `PaceFigures.why` keys a missing one by (the tiles and the report's rows).
 BEST, MEDIAN, SIGMA, SPREAD, COV, WITHIN, RACE_PACE, TREND = (
     "best", "median", "sigma", "spread", "cov", "within", "race_pace", "trend")
+#: ...and the best rolling loop's, which `pace_figures` gates too (`rolling_shown` reads it).
+ROLLING = "rolling"
+
+# A rolling loop that STARTS ANYWHERE needs two clean laps in a row to start anywhere but the line:
+# `Bests.best_rolling_lap` only builds its straddling windows across consecutive laps neither of
+# which is out of the bests, and otherwise returns the best complete lap. On a one-lap synthetic
+# session the PACE tile printed "best rolling · level" at 0:45.739 beside a best lap of 0:45.739 —
+# the same lap compared with itself, the self-comparison the hero and the Δ chart stopped making
+# in #786. Below the pair the tile dashes and says what it needs, in race pace's own words.
+ROLLING_RUN_N = 2
 
 
 @dataclass(frozen=True)
@@ -2750,10 +2760,12 @@ def pace_figures(st) -> PaceFigures:
             return None
         return value
 
+    run = max((len(r) for r in consecutive_runs(st.clean_lap_ids())), default=0)
     race_pace = st.race_pace()
     if race_pace is None:
-        run = max((len(r) for r in consecutive_runs(st.clean_lap_ids())), default=0)
         why[RACE_PACE] = Shortfall(RACE_PACE_N, run, in_a_row=True, of=n)
+    if run < ROLLING_RUN_N:
+        why[ROLLING] = Shortfall(ROLLING_RUN_N, run, in_a_row=True, of=n)
     trend = st.pace_trend()
     if trend is None:
         why[TREND] = Shortfall(TREND_MIN_LAPS, n)
@@ -2768,8 +2780,11 @@ def rolling_shown(rolling: float | None, figs: PaceFigures | None) -> float | No
     clean lap (`figs` in its every-figure-needs-one state). `Bests.best_candidate_ids` falls back
     to the ⚠ laps when none is clean, so on an every-lap-⚠ synthetic session the tile printed
     0:44.883 under "PACE · needs 1 clean lap"; the loop is a target built from laps the page has
-    just said it cannot trust. The charts keep their own reading of it."""
-    if figs is not None and figs.pace is None:
+    just said it cannot trust. The charts keep their own reading of it.
+
+    None too below `ROLLING_RUN_N` clean laps in a row (`figs.why[ROLLING]`): there the loop IS the
+    best lap, and the tile would print it again under "· level"."""
+    if figs is not None and (figs.pace is None or ROLLING in figs.why):
         return None
     return rolling
 

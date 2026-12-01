@@ -389,8 +389,16 @@ BT_CAPTION = theme.estimated_label("brake / throttle")
 # already said (see _set_control_enabled) rather than replacing it — the charts header elides these
 # controls to their icons and recovers the label from the tooltip (L2-02), so a disabled control has
 # to keep saying what it is as well as why it cannot be used.
-NO_DATA_TIP = ("Unavailable: this recording has no complete laps, so there is nothing to plot. Drag "
-               "the start/finish line on the map to set where a lap begins.")
+NO_DATA_TIP = "Unavailable: this recording has no complete laps, so there is nothing to plot."
+
+
+def no_data_tip(session) -> str:
+    """The dead controls' reason, then the zero-lap body the panel's own card states
+    (`data_quality.no_laps_body_for`): its cause, and the drag only where that body offers it. It
+    used to end on "Drag the start/finish line…" whatever the cause, so four controls advised the
+    drag the card beside them had just said would not help (a trusted line the trace ends before
+    passing again)."""
+    return f"{NO_DATA_TIP} {data_quality.no_laps_body_for(session)}"
 IDEAL_IS_BASELINE_TIP = (
     "Unavailable here: with only the best lap drawn, the lower chart is ALREADY Δ to the ideal — "
     "the y = 0 line IS the ideal lap and the curve above it is your gap to it, so this overlay "
@@ -983,13 +991,14 @@ class PlotsView(QWidget):
 
         The four are ordered most-specific-cause first, so a session that is BOTH (say) empty and
         ideal-less names the reason the user can act on."""
-        self._set_control_enabled(self.x_mode_combo, plotted, NO_DATA_TIP)
-        self._set_control_enabled(self.brake_throttle_btn, plotted, NO_DATA_TIP)
+        no_data = no_data_tip(self.session) if not plotted else ""
+        self._set_control_enabled(self.x_mode_combo, plotted, no_data)
+        self._set_control_enabled(self.brake_throttle_btn, plotted, no_data)
         # The window-statistic selector is the same shape of dead end as the x-axis combo: with the
         # empty state up there is no visible range and no channel, so every entry reports "—".
-        self._set_control_enabled(self.stat_combo, plotted, NO_DATA_TIP)
+        self._set_control_enabled(self.stat_combo, plotted, no_data)
         if not plotted:
-            reason = NO_DATA_TIP
+            reason = no_data
         elif self._delta_ideal_mode:
             reason = IDEAL_IS_BASELINE_TIP
         elif self._ideal_is_one_lap:

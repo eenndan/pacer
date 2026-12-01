@@ -231,7 +231,7 @@ def no_laps_body_for(session: Any) -> str:
             return no_laps_body()
         crossings: Any = count()
         return no_laps_body(int(crossings))
-    action = f" {NO_LAPS_NEXT_ACTION}" if cause.drag else ""
+    action = f" {cause.action}" if cause.drag else ""
     return f"{cause.sentence}{action} {NO_LAPS_ALT_ACTION}"
 
 
@@ -266,6 +266,17 @@ def no_laps_export_reason(session: Any) -> str:
 # the track database stores the lines, not a lap length. So no distance is stated.
 # The drag stays where moving the line can make a lap: an unverified (auto-fitted) line, or laps
 # left out for not ending where they started — a line that reaches a second stretch of track.
+# ...and a line the USER placed (`timing_user_confirmed`). A drag confirms the timing, so a start
+# line dragged where the trace passes once reads verified, and the body withheld the drag from
+# the one line that is theirs to move while the map's handles stood ready for it. The cause
+# stated is unchanged; only the drag joins it.
+# ...and a DETECTED track's line the trace never crosses. A track is detected by its centroid
+# alone (`track_db`), so another layout at the same venue opens on a line that layout never
+# passes; the drag is its way out, worded for that case (`NO_LAPS_LAYOUT_ACTION`). The handles
+# are there in every zero-lap state: the message advises, it never takes the line away — where it
+# does not advise the drag (a trusted line the trace ends before passing again) it is silent.
+NO_LAPS_LAYOUT_ACTION = ("If this is another layout of the same venue, drag the start/finish line "
+                         "on the map to set where a lap begins.")
 NO_LAPS_EXPORT_CONDITION = "No complete laps in this recording"
 NO_LAPS_EXPORT_REASON = (f"{NO_LAPS_EXPORT_CONDITION} — drag the start/finish line on the map to "
                          "set where a lap begins, then export.")
@@ -282,6 +293,7 @@ class _NoLapsCause:
     sentence: str   # the body's first sentence
     clause: str     # the same fact, lower-case, for the export reason after its em dash
     drag: bool      # would moving the start/finish line make a lap?
+    action: str = NO_LAPS_NEXT_ACTION   # the drag sentence, when `drag`
 
 
 def _lower_first(text: str) -> str:
@@ -307,16 +319,21 @@ def _no_laps_cause(session: Any) -> _NoLapsCause | None:
     verified = getattr(session, "timing_verified", None)
     if not isinstance(verified, bool):
         return None
+    # The user's own line is theirs to move, verified or not (see the note above).
+    movable = not verified or getattr(session, "timing_user_confirmed", False) is True
     n = int(session.lap_count())
     if n == 0:
-        clause, drag = NO_LAPS_NEVER_CROSSES_CLAUSE, not verified
-        return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}, so it holds no lap.", clause, drag)
+        # Every line the trace never crosses offers the drag; a detected track's own line in the
+        # words for another layout at that venue (see NO_LAPS_LAYOUT_ACTION).
+        clause = NO_LAPS_NEVER_CROSSES_CLAUSE
+        return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}, so it holds no lap.", clause, True,
+                            NO_LAPS_NEXT_ACTION if movable else NO_LAPS_LAYOUT_ACTION)
     if n == 1:
         if not verified:
             return None
         clause = NO_LAPS_ENDS_EARLY_CLAUSE
         return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}, so it holds no complete lap.",
-                            clause, False)
+                            clause, movable)
     reasons_of = getattr(session, "excluded_lap_reasons", None)
     raw: Any = reasons_of() if callable(reasons_of) else None
     reasons: dict[int, str] = dict(raw or {})
@@ -324,9 +341,9 @@ def _no_laps_cause(session: Any) -> _NoLapsCause | None:
     if reasons:
         why = exclusion_summary(reasons)
         clause = NO_LAPS_LEFT_OUT_CLAUSE.format(n=times, why=why)
-        drag = not verified or EXCLUDED_OPEN in reasons.values()
+        drag = movable or EXCLUDED_OPEN in reasons.values()
     else:
-        clause, drag = NO_LAPS_SLIVERS_CLAUSE.format(n=times), not verified
+        clause, drag = NO_LAPS_SLIVERS_CLAUSE.format(n=times), movable
     return _NoLapsCause(f"{clause[:1].upper()}{clause[1:]}.", clause, drag)
 
 

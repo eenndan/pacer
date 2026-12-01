@@ -2349,8 +2349,15 @@ class StatsView(QWidget):
         # says so too.
         if rolling is None and whole is not None:
             rolling_tip = f"{whole.sentence('Best rolling')}\n\n{rolling_tip}"
-        set_target_tile(self.t_rolling, rolling, rolling_tip, session,
-                        caption=stats_service.rolling_caption(rolling, best, estimated))
+        # Too few clean laps in a row for a loop that starts anywhere but the line: it would be
+        # the best lap again, so the tile dashes and says what it needs, as race pace does.
+        short = figs.why.get(stats_service.ROLLING) if figs is not None else None
+        caption = stats_service.rolling_caption(rolling, best, estimated)
+        if short is not None:
+            name = stats_service.ROLLING_CAPTION
+            caption = stats_service.blank_caption(name, short)
+            rolling_tip = f"{stats_service.shortfall_sentence(name, short)}\n\n{rolling_tip}"
+        set_target_tile(self.t_rolling, rolling, rolling_tip, session, caption=caption)
         self._refresh_spark(session)
         # The runs count is a SESSION total and set here, with the pace group it is derived from
         # (the clean laps), rather than up with the other four: it needs `st`, and a recording with

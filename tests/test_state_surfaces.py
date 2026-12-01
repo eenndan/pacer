@@ -424,9 +424,10 @@ class _LapAccount:
 
     laps = object()
 
-    def __init__(self, crossings, verified, reasons=None, dropped=0.0):
+    def __init__(self, crossings, verified, reasons=None, dropped=0.0, confirmed=False):
         self._n = crossings
         self.timing_verified = verified
+        self.timing_user_confirmed = confirmed     # the line is one the user placed
         self._reasons = dict(reasons or {})
         self.timing_quality = data_quality.TimingQuality(dropped_fraction=dropped)
 
@@ -443,6 +444,8 @@ class _LapAccount:
 _DRAG = ("If this is the right track, drag the start/finish line on the map to set where a lap "
          "begins.")
 _ALT = "If it is the wrong recording, open another with ⌘O."
+_LAYOUT = ("If this is another layout of the same venue, drag the start/finish line on the map to "
+           "set where a lap begins.")
 # Each case's body, whole. The trace ends ~4 s before its second pass of a verified built-in line
 # (discovery, synthetic session C) is the first row: it used to read "…If this is the right track,
 # drag the start/finish line…" on the map, the charts and the Stats page at once.
@@ -450,8 +453,11 @@ _BY_CAUSE = [
     ("(a) one crossing, verified line", _LapAccount(1, True),
      "The GPS trace ends before a second pass of the start/finish line, so it holds no complete "
      f"lap. {_ALT}"),
+    # A detected track's line the trace never crosses: another layout at that venue (a track is
+    # detected by its centroid alone), so the drag is offered in that case's words — the handles
+    # are on the map in every state, and this was the one where nothing said what they were for.
     ("(b) no crossing, verified line", _LapAccount(0, True),
-     f"The GPS trace never crosses the start/finish line, so it holds no lap. {_ALT}"),
+     f"The GPS trace never crosses the start/finish line, so it holds no lap. {_LAYOUT} {_ALT}"),
     ("(b) no crossing, unverified line", _LapAccount(0, False),
      f"The GPS trace never crosses the start/finish line, so it holds no lap. {_DRAG} {_ALT}"),
     ("(c) laps that don't close, verified line",
@@ -517,7 +523,7 @@ def test_the_export_reason_follows_the_same_cause():
     want = {
         "(a) one crossing, verified line":
             f"{head}the GPS trace ends before a second pass of the start/finish line.",
-        "(b) no crossing, verified line": f"{head}the GPS trace never crosses the start/finish line.",
+        "(b) no crossing, verified line": drag,
         "(b) no crossing, unverified line": drag,
         "(c) laps that don't close, verified line": drag,
         "(c) a lap with a stop, verified line":
@@ -534,6 +540,38 @@ def test_the_export_reason_follows_the_same_cause():
     assert data_quality.no_laps_export_reason(_LapAccount(1, False)) == drag
     assert data_quality.no_laps_export_reason(None) == drag
     print("test_the_export_reason_follows_the_same_cause OK")
+
+
+def test_a_line_the_user_placed_keeps_its_drag():
+    """cool/thin-session-leftovers: a drag confirms the timing, so a start line dragged where the
+    trace passes once reads VERIFIED — and on main the body withheld the drag from the one line
+    that is the user's to move ("…so it holds no complete lap. If it is the wrong recording, open
+    another with ⌘O."), while the map's handles stood ready for it. The body offers the drag
+    there: the same cause, the drag added. A detected track's own line keeps #785's wording, but
+    for the line it never crosses (`_BY_CAUSE` (b), the layout variant)."""
+    placed = [
+        ("(a) one crossing, a line the user placed", _LapAccount(1, True, confirmed=True),
+         "The GPS trace ends before a second pass of the start/finish line, so it holds no "
+         f"complete lap. {_DRAG} {_ALT}"),
+        ("(b) no crossing, a line the user placed", _LapAccount(0, True, confirmed=True),
+         f"The GPS trace never crosses the start/finish line, so it holds no lap. {_DRAG} {_ALT}"),
+        ("(c) a lap with a stop, a line the user placed",
+         _LapAccount(2, True, {0: "stopped"}, confirmed=True),
+         "The GPS trace crosses the start/finish line 2 times, but every lap between them was "
+         f"left out: 1 with a stop. {_DRAG} {_ALT}"),
+        ("(c) only slivers, a line the user placed", _LapAccount(3, True, confirmed=True),
+         "The GPS trace crosses the start/finish line 3 times, but every stretch between two "
+         f"crossings is too short to be a lap. {_DRAG} {_ALT}"),
+    ]
+    wrong = [f"{name}:\n    got  {data_quality.no_laps_body_for(s)!r}\n    want {want!r}"
+             for name, s, want in placed if data_quality.no_laps_body_for(s) != want]
+    assert not wrong, "\n  ".join(["a hand-placed line's body:", *wrong])
+    # ...and the gated exports follow it: where the body offers the drag, the drag reason.
+    drag = ("No complete laps in this recording — drag the start/finish line on the map to set "
+            "where a lap begins, then export.")
+    for name, s, _w in placed:
+        assert data_quality.no_laps_export_reason(s) == drag, name
+    print(f"test_a_line_the_user_placed_keeps_its_drag OK ({len(placed)} placed)")
 
 
 def test_the_longest_cause_wraps_inside_every_zero_lap_card():

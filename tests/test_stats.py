@@ -6998,6 +6998,31 @@ def test_race_pace_and_trend_say_what_they_need():
     print("test_race_pace_and_trend_say_what_they_need OK")
 
 
+def test_the_rolling_best_needs_two_clean_laps_in_a_row():
+    """cool/thin-session-leftovers: a loop that starts anywhere is the best lap again until two
+    clean laps run back to back (`Bests.best_rolling_lap` builds its windows across consecutive
+    laps only), so with fewer the PACE tile printed the best lap a second time under "best rolling
+    · level" — one lap compared with itself. It is a dash with what it needs, race pace's way."""
+    from studio import stats
+    assert stats.ROLLING_RUN_N == 2
+    one = stats.pace_figures(_laps_service({0: 45.739}))
+    assert one.why[stats.ROLLING] == stats.Shortfall(2, 1, in_a_row=True, of=1), one.why
+    assert stats.rolling_shown(45.739, one) is None
+    assert stats.blank_caption(stats.ROLLING_CAPTION, one.why[stats.ROLLING]) == (
+        "best rolling · needs 2 clean laps in a row")
+    assert stats.shortfall_sentence(stats.ROLLING_CAPTION, one.why[stats.ROLLING]) == (
+        "Best rolling needs 2 clean laps in a row; this session has 1.")
+    # Two clean laps with a ⚠ lap between them: the loop is still only ever a lap on its own.
+    apart = stats.pace_figures(_laps_service({0: 45.3, 1: 46.9, 2: 45.4}, clean=[0, 2]))
+    assert stats.shortfall_sentence(stats.ROLLING_CAPTION, apart.why[stats.ROLLING]) == (
+        "Best rolling needs 2 clean laps in a row; this session has 2 clean laps, at most 1 in a "
+        "row.")
+    # Two in a row: the figure prints, as it always did.
+    two = stats.pace_figures(_laps_service({0: 45.0, 1: 45.1}))
+    assert stats.ROLLING not in two.why and stats.rolling_shown(44.98, two) == 44.98
+    print("test_the_rolling_best_needs_two_clean_laps_in_a_row OK")
+
+
 def test_two_clean_laps_dash_sigma_with_its_reason_on_the_tile():
     """The page on the two-lap stub: σ was "1.27 s" (the stub's two laps' gap / √2) and is now a
     dash whose caption says what it needs and whose tooltip leads with the whole sentence; the
