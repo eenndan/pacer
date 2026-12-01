@@ -934,6 +934,26 @@ def _no_record_sentence(detail: str, same_day: bool, sessions: int = 2) -> str:
             f"up to 4 s a lap on conditions alone.")
 
 
+def _set_on_this_heat(item: FocusItem, now_ctx: dict) -> bool:
+    """Whether `item`'s baseline was measured on THIS session's heat under another Library key: the
+    same recording renamed on disk (a file name is its key, `library.fingerprint`), or a second
+    camera on the heat (`library.same_heat`, the coordinator's wave-28 ruling: such a row is never
+    "the previous session"). Either way there is no earlier session to compare with, so it reads as
+    set here. Before (wave 36, "the second launch"): the demo recording renamed in Finder and opened
+    again read "C1, C5 and C6 — can't say. There's no session record for either session on 1 Jun"
+    beside "Mark both dry", a heat judged against itself, and one record from making it a verdict."""
+    then = int(item.start_ms or 0)
+    entry = {"track": now_ctx.get("list_track"), "start_ms": then or None,
+             "rotation": item.rotation}
+    # One heat is one day too: two stored days that differ say the clocks are not one heat's,
+    # whatever they read (a hand-built pair, or a clock that never came from the fixes).
+    days = (_day(item.date), _day(now_ctx.get("date")))
+    if None not in days and days[0] != days[1]:
+        return False
+    return library.same_heat(entry, now_ctx.get("track"), now_ctx.get("start_ms"),
+                             now_ctx.get("rotation"))
+
+
 def verdict(items: list[FocusItem], now_ctx: dict, samples: list[CornerSample | None],
             records: dict | None = None, today: datetime.date | None = None) -> Report:
     """Re-measure verdict for every focus item. PURE — every input is a plain value.
@@ -959,7 +979,7 @@ def verdict(items: list[FocusItem], now_ctx: dict, samples: list[CornerSample | 
     dates: dict[str, str | None] = {now_fp: now_ctx.get("date")}    # each unrecorded one's date
     for i, item in enumerate(items):
         now = samples[i] if i < len(samples) else None
-        if item.fingerprint and item.fingerprint == now_fp:
+        if (item.fingerprint and item.fingerprint == now_fp) or _set_on_this_heat(item, now_ctx):
             outcomes.append(Outcome(item=item, kind=OUTCOME_SET_HERE, now=now, delta=None,
                                     now_day=day))
             continue

@@ -399,6 +399,29 @@ def load(path: str | None = None) -> dict:
     return index
 
 
+def unreadable(path: str | None = None) -> bool:
+    """True when the index FILE EXISTS and ``load`` can keep no row of it: the file-level shapes it
+    answers with ``empty_index()`` (not a JSON object, no schema number, ``entries`` not a list).
+    Absent is False (every user starts that way), and so is a newer or partly damaged index, which
+    ``load`` keeps what it can of. ``track_db.unreadable``'s question, asked of the Library.
+
+    WHY (wave 36, "the second launch"): truncated between two launches, the index read as empty and
+    the next open said "First session logged at <track>: best lap …, the time to beat next time"
+    beside a debrief, about the third session there, with nothing anywhere saying the file was
+    damaged; only the log knew. `path` defaults to ``library_path()``."""
+    if path is None:
+        path = library_path()
+    if not os.path.exists(path):
+        return False
+    ok, data = _jsonstore.read_object(path)
+    if not ok or data is None:
+        return True
+    version = data.get("version")
+    if isinstance(version, bool) or not isinstance(version, int):
+        return True
+    return not isinstance(data.get("entries"), list)
+
+
 # abspath -> (file identity when read, the index load() returned, whether save may overwrite that
 # state without a backup). What `load` read; what `save` wrote.
 _parsed: dict[str, tuple[tuple, dict, bool]] = {}
