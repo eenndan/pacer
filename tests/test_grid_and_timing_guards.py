@@ -564,6 +564,8 @@ def _undo_view(before, after, restored=True):
         map=SimpleNamespace(reload_timing_lines=lambda: None,
                             retract_notice=calls.notices.append),
         rebuild_derived_views=lambda reselect=False: None,
+        _lap_windows=lambda: [],
+        _rebuild_keeping_pick=lambda _laps_before: None,
         _save_sidecar=lambda: None,
         timingEdited=SimpleNamespace(emit=lambda: setattr(calls, "emitted", calls.emitted + 1)),
     )
