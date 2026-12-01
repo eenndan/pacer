@@ -90,7 +90,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStyle,
     QStyledItemDelegate,
+    QStyleOptionComboBox,
     QStyleOptionViewItem,
+    QStylePainter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -366,6 +368,49 @@ STALE_ROLE = Qt.UserRole + 9    # True on an Ideal-lap cell another ideal versio
 # the bucket the combo simply cannot reach them (2 of 3 on the QA index).
 _ALL_TRACKS = "All tracks"
 _UNKNOWN_TRACK = "Unknown track"
+
+# The widest the track filter may grow. A QComboBox sizes itself to its LONGEST item, and a track
+# is named by the user (File ▸ Save as track…, which offers the recording's file name): one 80-
+# character name squeezed the search box beside it to 27 px at the dialog's default 740 px, and a
+# 120-character one to 19 px while widening the dialog to 974 px. 280 px holds a 36-character name
+# whole (273 px), so every shorter list keeps the width it had; a longer pick is elided in the box,
+# named in full on its hover, and read whole in the drop-down list, which sizes itself to its items.
+TRACK_FILTER_MAX_PX = 280
+
+
+class _TrackFilterCombo(QComboBox):
+    """The track filter: capped at TRACK_FILTER_MAX_PX, its shown pick elided rather than cut at
+    the box's edge (a capped QComboBox clips its text mid-letter), with the full name on its hover
+    only while it is elided. The items keep their full text — the filter matches on it."""
+
+    def __init__(self):
+        super().__init__()
+        self.setMaximumWidth(TRACK_FILTER_MAX_PX)
+        self.currentIndexChanged.connect(self._sync_tip)
+
+    def _room(self, opt: QStyleOptionComboBox) -> int:
+        return self.style().subControlRect(QStyle.CC_ComboBox, opt, QStyle.SC_ComboBoxEditField,
+                                           self).width()
+
+    def _shown(self, opt: QStyleOptionComboBox) -> str:
+        return self.fontMetrics().elidedText(opt.currentText, Qt.ElideRight, self._room(opt))
+
+    def _sync_tip(self, *_):
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        self.setToolTip(opt.currentText if self._shown(opt) != opt.currentText else "")
+
+    def resizeEvent(self, event):  # noqa: N802 — Qt's virtual
+        super().resizeEvent(event)
+        self._sync_tip()
+
+    def paintEvent(self, _event):  # noqa: N802 — Qt's virtual; QComboBox's own, text elided
+        p = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        p.drawComplexControl(QStyle.CC_ComboBox, opt)
+        opt.currentText = self._shown(opt)
+        p.drawControl(QStyle.CE_ComboBoxLabel, opt)
 
 # The conditions filter's two sentinels, beside the four real tags. Unlike the track combo this
 # vocabulary is CLOSED (session_record.CONDITIONS), so it is built once and never rebuilt — but
@@ -979,7 +1024,7 @@ class LibraryDialog(QDialog):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
         filter_row.addWidget(self.search, 1)
-        self.track_filter = QComboBox()
+        self.track_filter = _TrackFilterCombo()
         self.track_filter.addItem(_ALL_TRACKS)
         for name in self._distinct_tracks():
             self.track_filter.addItem(name)
@@ -1146,6 +1191,9 @@ class LibraryDialog(QDialog):
         # ----- per-track PB-progression mini-chart (best lap vs recording date)
         self._pb_title = QLabel(PB_CHART_TITLE)
         self._pb_title.setProperty("role", "PanelHeader")
+        # It names the user's track in full: on one line a 120-character name set the dialog's
+        # minimum width (936 px against its default 740). It wraps instead, like the summary above.
+        self._pb_title.setWordWrap(True)
         root.addWidget(self._pb_title)
         self.pb_plot = pg.PlotWidget(axisItems={
             "bottom": _SessionDateAxis(orientation="bottom"),
@@ -2417,6 +2465,7 @@ class LibraryDialog(QDialog):
         idx = self.track_filter.findText(prev)
         self.track_filter.setCurrentIndex(idx if idx >= 0 else 0)
         self.track_filter.blockSignals(False)
+        self.track_filter._sync_tip()             # the blocked change did not re-read its hover
         if getattr(self, "clear_btn", None) is not None:
             self.clear_btn.setEnabled(bool(self._entries))
         self._sync_restore_btn()
