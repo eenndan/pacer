@@ -137,6 +137,18 @@ def write_json(path: str, obj) -> os.stat_result:
         raise
 
 
+def remove_quietly(path: str, store: str) -> None:
+    """Delete `path` if it is there, logging what went; a failure logs and never raises (a Clear
+    that already wrote its own copy must not fail on a stale single-delete copy)."""
+    try:
+        os.remove(path)
+        _log.warning("%s: removed %s", store, os.path.basename(path))
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        _log.warning("%s: could not remove %s (%r)", store, path, exc)
+
+
 def report_unreadable(path: str, reason: str) -> None:
     """Log that `path` exists but cannot be used and is being read as empty — once per state of
     the file (its size and mtime), so a store read on every repaint cannot flood the log. The

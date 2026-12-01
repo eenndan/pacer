@@ -189,25 +189,28 @@ def test_deleting_forgetting_and_clearing_each_take_a_copy_first_and_restore_swa
         store = marks.put(marks.put(marks.empty_store(), "GX0062", a), "GX0062", b)
         marks.save(store, path)
 
-        # DELETE one — backup first, restore puts it back.
+        # DELETE one — backup first (in the single-delete slot), restore puts it back.
+        one = marks.delete_backup_path(path)
         marks.remove_and_save("GX0062", a["id"], path)
         assert [m["note"] for m in marks.get(marks.load(path), "GX0062")] == ["second"]
-        summary = marks.backup_summary(path)
+        summary = marks.backup_summary(path, one)
         assert summary is not None and summary["marks"] == 2
-        marks.restore(path)
+        assert not os.path.exists(marks.backup_path(path)), "a single delete wrote Clear's slot"
+        marks.restore(path, one)
         assert len(marks.get(marks.load(path), "GX0062")) == 2, "restore did not put the mark back"
         # …and the restore is itself reversible (the store it replaced became the new backup).
-        assert marks.backup_summary(path)["marks"] == 1
+        assert marks.backup_summary(path, one)["marks"] == 1
 
-        # A NO-OP delete must not churn the one backup slot out from under a real backup.
+        # A NO-OP delete must not churn the backup slot out from under a real backup.
         marks.remove_and_save("GX0062", "no-such-id", path)
-        assert marks.backup_summary(path)["marks"] == 1
+        assert marks.backup_summary(path, one)["marks"] == 1
 
-        # FORGET the whole recording.
+        # FORGET the whole recording — a single delete too.
         marks.save(store, path)
         marks.forget_and_save("GX0062", path)
         assert marks.get(marks.load(path), "GX0062") == []
-        assert marks.backup_summary(path)["marks"] == 2
+        assert marks.backup_summary(path, one)["marks"] == 2
+        assert not os.path.exists(marks.backup_path(path)), "a forget wrote Clear's slot"
 
         # CLEAR everything.
         marks.save(store, path)
