@@ -6,6 +6,43 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.38.0] — 2026-12-01
+
+### Highlights
+
+- **A sector line, or its Undo, keeps the lap you picked**: with lap 5 picked, Add sector switched
+  the table and charts to laps 12 and 13, and Undo left them there (#799)
+- **Library ▸ Restore… brings back what Clear removed**: one mark deleted after a Clear used to
+  take the slot, and the cleared marks were gone; single deletes now keep their own copy (#800)
+- **A saved-tracks Restore… after a rename puts the old name back everywhere**: the Library, focus
+  list, records and open session no longer keep the new name (#800)
+- **Emptying a session record keeps a copy, as Delete does**; an empty form for a recording that
+  never had a record writes nothing (#800, #801)
+- **Compare off puts back the laps you had picked**, instead of leaving the compared pair, and
+  they stay picked when you press ▶ (#801, #802)
+- **Cancel on the loading card keeps your lap and playhead**, and the Library selects your row
+  again when you clear a search or filter (#801)
+
+### Fixed
+
+- Turning compare off puts back the laps you had picked before you turned it on, instead of leaving
+  the compared pair selected (#801)
+- Cancel on the loading card keeps the lap you had picked and the playhead where it was, instead of
+  going back to the best lap (#801)
+- In the Library, a row hidden by a search or a track filter is selected again when you clear it
+  (#801)
+- Saving an empty session record for a recording that never had one writes nothing (#801)
+- Adding or clearing a sector line, and undoing either, keeps the laps you had picked in the Laps
+  table and on the charts instead of switching to the two fastest laps (#799)
+- The laps that compare off puts back stay picked when you press ▶: the first frame no longer swaps
+  them for that lap and the best lap (#802)
+- Library ▸ Restore… brings back what Clear library removed, even after a mark or record was deleted
+  since: a single delete keeps its own `*.delete.bak` copy (#800)
+- Saved tracks ▸ Restore… after a rename puts the old name back in the Library, focus list, session
+  records and the open session, not only in the track list (#800)
+- Saving an emptied session record keeps a copy first and says so, exactly as Delete record does
+  (#800)
+
 ## [0.37.0] — 2026-12-01
 
 ### Highlights
@@ -3361,7 +3398,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/eenndan/pacer/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/eenndan/pacer/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/eenndan/pacer/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/eenndan/pacer/compare/v0.34.0...v0.35.0

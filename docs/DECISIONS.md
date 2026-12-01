@@ -3753,3 +3753,132 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     advice, and section 38's carried list as written there.
 
 ---
+
+## 41. Recorded at the 0.38.0 release, 2026-12-01
+
+- **v0.38.0 is a minor release**: 3 pull requests, #799 to #801, Wave 35 of the campaign section 8
+  records, whose lens was the user changing their mind: a gesture tried and taken back, and
+  whether the app ends up where it started. All three change what a user sees or what the app
+  keeps. This release's pull request adds one fix its QA found (below); it changes no store.
+  - #799: Add sector, Clear sectors and Undo of either keep the picked laps. They re-segment
+    through the start-line drag's path, which re-selected the two fastest laps on every edit: with
+    lap id 4 picked, Add sector gave laps 11 and 12, and Undo left them there.
+  - #800: Library ▸ Restore… brings back what the last Clear library removed. A single delete of a
+    mark or a record, a Forget, and saving an emptied record now keep their copy in
+    `marks.json.delete.bak` / `session_records.json.delete.bak`, so they no longer overwrite the
+    `*.bak` Clear filled (measured on the previous code: 2 marks cleared, 1 added and deleted,
+    Restore… brought back only that one). Clear removes the `*.delete.bak` copies once its own copy
+    is written. A saved-tracks Restore… that undoes a rename re-keys the Library, focus list,
+    records and open session too. Saving an emptied record takes the same copy as Delete and says
+    so. Reviewed twice; the second round fixed a Clear that left forgotten items on disk and a
+    restore that relabelled another circuit's sessions.
+  - #801: compare off puts back the pick from before compare (lap id 4: [11, 12] → [4]); Cancel on
+    the loading card keeps the pick and the playhead (lap 12's start → lap 4, 248.59 s); the
+    Library selects the user's row again when a search or track filter that hid it is cleared; an
+    empty record form for a recording with no record writes nothing.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) an edit that moves no lap keeps the lap pick** (`central_view._rebuild_keeping_pick`).
+    The default: the pick is kept when every valid lap kept its id and its window within
+    `_SAME_LAP_S` (0.1 ms; an Undo's lat/lon round trip moves a crossing by well under a
+    microsecond); a start-line drag that re-times the laps still selects the two fastest. To
+    reverse: call `_select_default()` instead of `_rebuild_keeping_pick` in `_on_lines` and
+    `undo_timing_lines`;
+  - **(b) Library ▸ Restore… brings back exactly what the last Clear library removed.** The
+    default: single deletes (a mark, a record, a Forget, an emptied record saved) write
+    `*.delete.bak`; Clear writes `*.bak` and then removes the `*.delete.bak` copies; nothing but
+    Clear and the corrupt-file guard writes `*.bak`, so a `*.bak` left by an older version is still
+    read by Restore… and never rewritten by a later delete. `restore(bak=delete_backup_path())`
+    puts a single delete back by hand; nothing in the UI offers it. To reverse: point the single
+    deletes back at `backup_path()` and drop the `remove_quietly` calls in `marks.clear` and
+    `session_record.clear`;
+  - **(c) a saved-tracks Restore… re-keys the other stores only when it is provably a rename's
+    undo** (`track_db.renamed_between`, `LibraryController._name_in_use`, `_rekey_track`). The
+    default: exactly one circuit's name differs at the same position with the same lines, and
+    nothing (no library row, focus list or record, nor the open session) sits under the name
+    coming back; otherwise only `tracks.json` moves, as before. Known limit: a rename onto a name
+    that already has rows merges them, and a Restore… then moves all of them to the old name; that
+    cannot be undone exactly without recording at rename time which rows moved. To reverse: drop
+    the `_rekey_track` call from `_restore_tracks`;
+  - **(d) saving an emptied record takes the same backup as Delete; an empty form for a recording
+    with no record writes nothing.** The default: the save goes through
+    `session_record.remove_and_save` and the status line reads `_RECORD_DELETED`; an untouched
+    empty form returns like Cancel and says nothing. To reverse: write the emptied record through
+    the plain save again (no copy, "session record cleared");
+  - **(e) backing out returns the selection.** The default: compare off by the user's own toggle
+    puts back the pick from compare's start (`CompareController._pick_before`), while a lap pick,
+    a timing edit, a Lap race or a seek between laps keeps today's rule (the pair or the new pick
+    stands); Cancel on the loading card puts back the pick, the playhead and the followed lap
+    (`CentralView.place` / `restore_place`), not compare, a race or chart zoom; clearing the
+    Library's search or track filter selects the row the user had picked
+    (`LibraryDialog._reselect_visible`), and a row picked while filtered stands. To reverse: drop
+    the restore branch of `CompareController.on_toggled`, the `restore_place` call in
+    `_cancel_load`, or the remembered row in `_reselect_visible`.
+- **Baselines re-cut**: none. No golden leaf moved, and no pixel pin on another page was re-pinned.
+- **Process.** The release QA drove the merged tree (with #801's head, f3973faf) offscreen and
+  jailed, with the inert media stand-in: one real window, one process at a time, a fresh library
+  each run, two synthetic recordings of the demo circuit (15 laps, each with its own GoPro number
+  and clock).
+  - **The headline claims**: lap id 4 picked, Add sector and Undo both left [4] on the table and
+    the charts; compare on gave the pair, off gave [4]; Cancel on the loading card left [4] and the
+    playhead at 248.59 s in lap 4. The Library filter and the empty record form were checked by
+    their pull request's tests on the real dialogs (below).
+  - **Combined, never checked before**: lap id 4 picked, a sector line added, compare on and off,
+    the playhead 12.5 s into lap 4, the second recording opened and Cancel pressed: [4] picked, the
+    playhead at 248.59 s, the sector line kept, compare off. Then in the jailed stores: a mark and
+    a record on each recording, Forget GX9002, Clear library, a mark added and deleted, Library ▸
+    Restore…: `library.json` [GX9001], `marks.json` [mark-GX9001], `session_records.json`
+    [GX9001], exactly the cleared set; the one `*.delete.bak` left holds only the mark added after
+    the Clear, and no file holds GX9002.
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync
+    row and Coaching's headline, theme, actions and rows, from v0.37.0's `studio/` and from this
+    tree on the pinned demo, is byte-identical (7,603 bytes), and so is its HTML report (22,982
+    bytes).
+- **Found in this release's QA, fixed in its pull request.**
+  - **The pick compare off put back lasted one frame.** `exit` frees the auto-follow, so the first
+    frame after compare off, ▶ with the playhead in the restored lap, read as a lap edge and
+    re-picked that lap and the best: [4] → [4, 12]. Now a playhead inside the restored pick is
+    followed already, as a pick's own seek seeds it (`CompareController.on_toggled`, 7 lines; test
+    `test_the_pick_compare_off_put_back_survives_the_next_frame`, watched failing). A playhead
+    outside the pick (a pair of other laps) is still followed on its next frame, as before.
+- **Known gaps, not fixed** (each touches what a store writes, or was not reached).
+  - The rename-onto-a-name-with-rows limit of ruling (c).
+  - The corrupt-file guard still writes `*.bak`, so a store that turns unreadable after a Clear
+    can take Clear's slot.
+  - A Clear while `marks.json` or `session_records.json` does not exist leaves an older `*.bak` of
+    that store in place.
+  - Restore… is a swap, not a merge: marks or records added after a Clear leave the live store on
+    Restore… and come back only with a second Restore… (a second Clear then loses them).
+  - After a Coaching-row pass compare that re-paired an open compare, compare off restores the
+    pick from the previous compare's start (#801's note).
+  - Export cancel was not driven this wave.
+- **The media.** One capture run took the demo stills at this pull request's version bump
+  (a3f4ddc4) from a copy of the pinned demo (d769608b…); no demo was rendered and no export ran.
+  `accuracy.png`, `debrief.png`, `hero.png`, `map.png`, `moments.png`, `og.png` and `quickest.png`
+  came out byte-identical to the committed files and are recorded at 0.38.0. `lapstrip.png`
+  differs in the same 442 pixels of axis-label anti-aliasing measured since 0.32.0: the committed
+  file is kept under a waiver renewed at 0.38.0. `report.png` again could not be drawn in the
+  release agent's sandbox (SIGTRAP); the demo's HTML report is byte-identical between v0.37.0's
+  studio/ and this tree, so the 0.35.0 picture is kept under a renewed waiver. A demo render of
+  the two real-footage Stats shots from v0.37.0's studio/ and from this tree is byte-identical for
+  both (`data-trust` 95e9c346…, `ideal-lap` ed4513ac…), so their waivers are renewed, and so are
+  those of `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` on unchanged export code. `og.png` is
+  unchanged, so the social preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. `report.png`'s re-capture needs the web
+  view outside the sandbox. The full gate, the soak and the smoke run after this pull request, on
+  its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **Rulings (a) to (e) are the orchestrator's defaults**, each reversible as written above; (b)
+    and (d) change which files appear in the user's own store folder.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 40, untouched by 0.38.0's diff: Save as track…'s full-name status
+    message at the window's minimum, a lap over 10 minutes and a 3-hour recording not tried, the
+    scrollbar handle's contrast on the three whole-column Stats tables, and section 39's carried
+    list as written there.
+
+---
