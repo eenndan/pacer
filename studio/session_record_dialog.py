@@ -80,7 +80,7 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, prefs, session_record, theme
 from ._signal import fmt_time, plural
-from .widgets import ToggleButton
+from .widgets import ElidedLabel, ToggleButton
 
 # The conditions combo's first row: no tag. A record with no conditions tag is the normal state of
 # a record that documents the KART and not the day, so "—" is a legal answer, not a prompt.
@@ -234,7 +234,13 @@ class SessionRecordDialog(QDialog):
 
         context = context_line(entry)
         if context:
-            label = QLabel(context)
+            # The TRACK is a name the driver chose (Save as track… offers the file name), so it
+            # elides — the date, laps and best stay whole, as on the welcome rows — and the full
+            # line is on the hover while it is cut. As one plain line it set the dialog's minimum
+            # width: 369 px for the demo, 931 px for a 120-character name.
+            track = str(entry.get("track") or "")
+            label = ElidedLabel(context, context[len(track):] if track else "", hover=True)
+            label.setAccessibleName(context)
             label.setProperty("role", "Note")
             label.setFont(theme.mono_font(theme.TABLE_HEADER))
             root.addWidget(label)

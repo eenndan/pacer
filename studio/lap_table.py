@@ -1875,14 +1875,17 @@ class LapTable(QWidget):
         if bar:
             floors[_DELTA_COL] = max(MIN_SECTION_PX, cells[_DELTA_COL] - bar)
         elif has_delta and self.table.rowCount():
-            # BLANK Δbest (provisional): COLLAPSED, not hidden, to the narrowest width at which
-            # its header still names it ("Δb…", full text on the tooltip, which says why it is
-            # blank). Hiding would move the keyboard sort walk and orphan a remembered Δ sort; a
-            # collapsed column keeps both, and refills in place when the line is confirmed.
+            # BLANK Δbest (provisional): COLLAPSED, not hidden, to its header's own width — no bar
+            # track for bars that cannot be drawn. Hiding would move the keyboard sort walk and
+            # orphan a remembered Δ sort; a collapsed column keeps both, and refills in place when
+            # the line is confirmed. It WANTS the whole word, like every other column (it used to
+            # want only the stem, so an unknown track's first open read "Δb…" at 1280x800 while
+            # every other column grew into the surplus); only a squeezed panel elides it now.
             text = self.table.horizontalHeaderItem(_DELTA_COL).text()
-            stem = header_stem_px(QFontMetrics(hdr.font()), text) + _header_pad_px(hdr)
-            natural[_DELTA_COL] = floors[_DELTA_COL] = caps[_DELTA_COL] = \
-                max(cells[_DELTA_COL], stem)
+            fm, pad = QFontMetrics(hdr.font()), _header_pad_px(hdr)
+            floors[_DELTA_COL] = max(cells[_DELTA_COL], header_stem_px(fm, text) + pad)
+            natural[_DELTA_COL] = caps[_DELTA_COL] = \
+                max(cells[_DELTA_COL], header_stem_px(fm, text, len(text)) + pad)
         return natural, floors, caps
 
     def _lap_col_floor(self) -> int:

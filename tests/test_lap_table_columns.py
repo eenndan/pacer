@@ -1062,17 +1062,22 @@ def test_provisional_timing_blanks_the_delta_column():
         assert it.font().italic() and it.toolTip() == want, (r, it.toolTip())
     assert table.delta_scale() is None
     # REG-1: the blank column COLLAPSES (not hidden: the sort walk and a remembered Δ sort keep
-    # their column) to the narrowest width at which its header still names it — no bar track is
-    # reserved for bars that cannot be drawn, at any panel width.
+    # their column) to its header's own width — no bar track is reserved for bars that cannot be
+    # drawn, at any panel width — and, with room, the header reads whole, never "Δb…".
     from studio.lap_table import _header_pad_px, header_stem_px
     hdr = tb.horizontalHeader()
-    stem = header_stem_px(QFontMetrics(hdr.font()), _DELTA_HEADER) + _header_pad_px(hdr)
+    fm = QFontMetrics(hdr.font())
+    stem = header_stem_px(fm, _DELTA_HEADER) + _header_pad_px(hdr)
+    whole = header_stem_px(fm, _DELTA_HEADER, len(_DELTA_HEADER)) + _header_pad_px(hdr)
     for w in (420, 900, 2400):
         _sized(table, w, 420)
         assert not tb.isColumnHidden(c)
-        assert tb.columnWidth(c) <= max(stem, tb.sizeHintForColumn(c)), (
+        assert tb.columnWidth(c) <= max(whole, tb.sizeHintForColumn(c)), (
             f"blank Δbest takes {tb.columnWidth(c)} px at {w}; collapsed is "
-            f"{max(stem, tb.sizeHintForColumn(c))}")
+            f"{max(whole, tb.sizeHintForColumn(c))}")
+        if w >= 900:
+            assert tb.columnWidth(c) >= whole, (f"blank Δbest elided at {w}",
+                                                tb.columnWidth(c), whole)
     # ...and confirming the line (Save as track flips the flag with no re-segmentation) fills it.
     sess.timing_verified = True
     table.refresh_timing_trust()
