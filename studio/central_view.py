@@ -79,6 +79,11 @@ from .widgets import (
     set_tone,
 )
 
+# Two lap windows this close are the same lap to a timing-line edit (`_rebuild_keeping_pick`): far
+# above an undo's lat/lon round-trip wobble, and a line has to move a few millimetres to shift a
+# crossing by this much.
+_SAME_LAP_S = 1e-4
+
 # The maximize-button glyphs. DELIBERATELY DISTINCT from the video transport's fullscreen ⤢ button
 # (ph.arrows-out / ph.arrows-in — "fill the SCREEN"): the corners glyphs read as "fill this WINDOW
 # quadrant", a different action, so the two never collide on the video header. Maximize glyph while
@@ -3978,12 +3983,34 @@ class CentralView(QWidget):
                 self.session.push_timing_history()  # pre-edit state, so a bad drag is undoable
             if self._comparing():
                 self.video.set_compare_enabled(False)  # un-checks -> compareToggled(False) -> exit
+            laps_before = self._lap_windows()
             self.session.set_timing_lines(start, sectors,
                                           user_confirm=_start_seg_moved(prior, start))
-            self.rebuild_derived_views(reselect=True)
+            self._rebuild_keeping_pick(laps_before)
             self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
             self._save_sidecar()
         self.timingEdited.emit()  # let the window refresh the Edit ▸ Undo enablement
+
+    def _lap_windows(self) -> list:
+        """Every valid lap's (id, window): what a timing-line edit can move under a lap pick."""
+        return [(i, self.session.lap_window(i)) for i in self.session.valid_lap_ids()]
+
+    def _rebuild_keeping_pick(self, laps_before: list) -> None:
+        """Rebuild after a timing-line edit, re-selecting the default pair only when the edit moved
+        a lap. A start-line drag re-times every lap and can shift every id, so a kept pick could
+        name another lap; a sector line (added, cleared, or undone) moves none, and re-selecting
+        there took the lap the driver was studying off the charts while the video and the map stayed
+        in it (wave 35). Same laps = same ids, each window within `_SAME_LAP_S` (an undo's lat/lon
+        round trip wobbles a crossing by well under a microsecond)."""
+        picked = self.table.selected_lap_ids()
+        after = self._lap_windows()
+        same = bool(picked) and len(after) == len(laps_before) and all(
+            i == j and None not in (wa, wb)
+            and abs(wa[0] - wb[0]) <= _SAME_LAP_S and abs(wa[1] - wb[1]) <= _SAME_LAP_S
+            for (i, wa), (j, wb) in zip(laps_before, after, strict=True))
+        self.rebuild_derived_views(reselect=not same)
+        if same:
+            self.table.select(picked)   # programmatic: no seek, the charts already draw the pick
 
     def _save_sidecar(self):
         """Write the timing lines to the recording's sidecar JSON. Called only from _on_lines (a
@@ -4033,6 +4060,7 @@ class CentralView(QWidget):
         print for every undo (QA W3-03). Truthy on success, falsy (None) on the no-op, so the
         `if view.undo_timing_lines():` callers read as before."""
         before_start, before_sectors = self.session.timing_lines_latlon()
+        laps_before = self._lap_windows()
         with _busy():  # ~440 ms on a 66-lap session, same re-segment path as _on_lines
             if not self.session.undo_timing_lines():
                 return None
@@ -4041,7 +4069,7 @@ class CentralView(QWidget):
             # The session lines are already restored; pull the map's draggable handles onto them
             # WITHOUT re-emitting timing_lines_changed (that would re-push the undone state).
             self.map.reload_timing_lines()
-            self.rebuild_derived_views(reselect=True)
+            self._rebuild_keeping_pick(laps_before)
             self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
             self._save_sidecar()  # persist the restored lines so a reload sees the undone state
         after_start, after_sectors = self.session.timing_lines_latlon()

@@ -331,6 +331,10 @@ def _fake_view(valid_lap_ids, path, start_line=None):
         timingEdited=SimpleNamespace(emit=lambda: setattr(calls, "emitted", calls.emitted + 1)),
     )
     view._save_sidecar = lambda: CentralView._save_sidecar(view)
+    # The rebuild seam `_on_lines` goes through (keeping a lap pick a sector edit cannot move);
+    # every call still counts as one rebuild here.
+    view._lap_windows = lambda: []
+    view._rebuild_keeping_pick = lambda _laps_before: view.rebuild_derived_views(reselect=True)
     return view
 
 
@@ -564,6 +568,8 @@ def _undo_view(before, after, restored=True):
         map=SimpleNamespace(reload_timing_lines=lambda: None,
                             retract_notice=calls.notices.append),
         rebuild_derived_views=lambda reselect=False: None,
+        _lap_windows=lambda: [],
+        _rebuild_keeping_pick=lambda _laps_before: None,
         _save_sidecar=lambda: None,
         timingEdited=SimpleNamespace(emit=lambda: setattr(calls, "emitted", calls.emitted + 1)),
     )
