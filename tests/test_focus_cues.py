@@ -297,12 +297,43 @@ def test_every_row_select_table_gives_left_and_right_to_the_window():
     (w26 discovery: three → presses before a step). Every focusable row-select table the view
     builds, on every page, must let both keys (and their ⇧ forms) travel up untouched — a table
     added tomorrow included, which is why this walks the tree rather than naming four tables.
-    Real key events through QApplication, so they propagate exactly as a press does."""
+    Real key events through QApplication, so they propagate exactly as a press does.
+
+    Each table is pressed ON ITS PAGE, shown — the only state a user can focus it in. Pressed on a
+    hidden page, the verdict hung on that page's stale layout: the Stats page's scroll area (which
+    rightly keeps ← / → while it has a sideways range) sat at a 5 px phantom range once any earlier
+    test had grabbed the view, and every Stats table "kept" both keys under pytest's file order
+    while passing under `__main__`'s, which ran this test first. Shown, that same area has no
+    range at all."""
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QAbstractItemView
+    from PySide6.QtWidgets import QAbstractItemView, QStackedWidget
 
     v = _view()
+
+    def _reveal(t):
+        """Bring every stack holding `t` to the branch that holds it, outermost first — the lap
+        panel's own through its tab bar, as a click on the tab does."""
+        chain = []
+        w = t
+        while w is not None and w is not v:
+            p = w.parentWidget()
+            if isinstance(p, QStackedWidget):
+                chain.append((p, w))
+            w = p
+        for stack, page in reversed(chain):
+            if stack is v.table_stack:
+                v.select_lap_tab(stack.indexOf(page))
+            else:
+                stack.setCurrentWidget(page)
+        _settle()
+        # A table the app itself hides (an empty one: no braking zones in this fixture) is still
+        # pressed — its page, and so the chain the key climbs, is the shown one.
+        assert (t.parentWidget() if t.isHidden() else t).isVisible(), (
+            f"{type(t.parent()).__name__}>{type(t).__name__}'s page could not be shown")
+
+    stacks = [(s, s.currentIndex()) for s in v.findChildren(QStackedWidget)]
+    tab = v.tab_bar.currentIndex()
 
     class _Top(QObject):
         def __init__(self):
@@ -324,6 +355,7 @@ def test_every_row_select_table_gives_left_and_right_to_the_window():
     kept = []
     try:
         for t in tables:
+            _reveal(t)
             for key in (Qt.Key_Left, Qt.Key_Right):
                 for mod in (Qt.NoModifier, Qt.ShiftModifier):
                     before = top.got
@@ -333,6 +365,11 @@ def test_every_row_select_table_gives_left_and_right_to_the_window():
                                     f"{'Shift+' if mod else ''}{'Right' if key == Qt.Key_Right else 'Left'}")
     finally:
         v.removeEventFilter(top)
+        # Put every page back for the tests after this one: each stack's page, then the tab bar.
+        for s, i in stacks:
+            s.setCurrentIndex(i)
+        v.select_lap_tab(tab)
+        _settle()
     assert not kept, f"row-select tables that keep ←/→ from the window's video step: {kept}"
     print(f"test_every_row_select_table_gives_left_and_right_to_the_window OK ({len(tables)} tables)")
 # ------------------------------------- w26: a focused button is pressed by the keyboard, not by Space
