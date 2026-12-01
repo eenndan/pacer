@@ -20,6 +20,7 @@ a width (`StatsView._group_min_width`).
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
@@ -178,6 +179,10 @@ class ReportTable(QTableWidget):
         super().__init__(0, len(columns))
         self._row_height = row_height
         self._content_w = 0
+        # fit()'s widths, how far each may give (_column_floors), and what _take_in_sliver last set
+        self._natural: list[int] = []
+        self._floors: list[int] = []
+        self._applied: list[int] = []
         self._frozen: _FrozenLead | None = None
         self.setHorizontalHeaderLabels(columns)
         # A sortable table re-fits when its sort column moves: the column that now carries the
@@ -242,9 +247,12 @@ class ReportTable(QTableWidget):
                 self.resizeColumnToContents(hdr.sortIndicatorSection())
         else:
             self.resizeColumnsToContents()
-        self._content_w = (sum(self.columnWidth(c) for c in range(self.columnCount()))
-                           + 2 * self.frameWidth() + 2)
+        self._natural = [self.columnWidth(c) for c in range(self.columnCount())]
+        self._floors = self._column_floors()
+        self._applied = list(self._natural)
+        self._content_w = sum(self._natural) + 2 * self.frameWidth() + 2
         self.setMaximumWidth(self._content_w)
+        self._take_in_sliver()
         self._apply_height()
         if self._frozen is not None:
             self._frozen.sync()
@@ -282,8 +290,67 @@ class ReportTable(QTableWidget):
         hint.setWidth(0)
         return hint
 
+    def _column_floors(self) -> list[int]:
+        """How narrow each column may go and still draw exactly as it does at its fitted width.
+
+        A header section is SIZED in the header widget's own 13 px font but PAINTED in the 11 px
+        semibold the stylesheet gives `QHeaderView::section`, so a column whose header is its widest
+        thing carries 12-18 px of left padding it was never designed to have (BRAKING "Bound m
+        (est)": 108 px for 73 px of ink, 26 px left of it and 9 right). Its floor is the painted
+        label plus the stylesheet's own SPACE_S each side — measured on the window, a section
+        draws pixel-identically down to exactly that width and changes one pixel below it. A cell
+        never gives anything (its size hint is where it starts eliding), and the SORTED column
+        keeps its width: what it carries beyond its label is the sort arrow."""
+        hdr = self.horizontalHeader()
+        font = QFont(hdr.font())
+        font.setPixelSize(theme.TABLE_HEADER)
+        font.setWeight(theme.W_SEMIBOLD)
+        fm = QFontMetrics(font)
+        sorted_col = hdr.sortIndicatorSection() if hdr.isSortIndicatorShown() else -1
+        floors = []
+        for c, width in enumerate(self._natural):
+            item = self.horizontalHeaderItem(c)
+            label = fm.horizontalAdvance(item.text() if item else "") + 2 * theme.SPACE_S
+            floor = width if c == sorted_col else max(self.sizeHintForColumn(c), label)
+            floors.append(min(width, floor))
+        return floors
+
+    def _take_in_sliver(self) -> None:
+        """A table that misses its pane by a SLIVER fits it instead of scrolling a few px.
+
+        At 1280x800 on the demo BRAKING hid 4 px and STRAIGHTS 11: the last column cut through its
+        label behind a scrollbar a few px long, easy to miss — a defect, not the scrolling design.
+        So when the overflow is narrower than the table's narrowest column (it cannot be hiding a
+        whole column) AND the columns' spare header padding (`_column_floors`) covers it, that
+        overflow comes out of the columns with padding to spare, evenly. Otherwise the fitted
+        widths stand and the table scrolls as before: a table hiding whole columns keeps its bar.
+
+        A column the user has dragged is theirs: once the widths are not the ones this last set,
+        a resize leaves them alone until the next refill re-fits."""
+        current = [self.columnWidth(c) for c in range(self.columnCount())]
+        if not self._natural or current != self._applied:
+            return
+        over = sum(self._natural) - self.viewport().width()
+        spare = [w - f for w, f in zip(self._natural, self._floors, strict=True)]
+        widths = list(self._natural)
+        if 0 < over < min(self._natural) and over <= sum(spare):
+            while over > 0:
+                givers = [c for c in range(len(widths)) if spare[c] > 0]
+                share = max(1, over // len(givers))
+                for c in givers:
+                    take = min(share, spare[c], over)
+                    widths[c] -= take
+                    spare[c] -= take
+                    over -= take
+        if widths != current:
+            for c, w in enumerate(widths):
+                self.setColumnWidth(c, w)
+        self._applied = widths
+
     def _needs_bar(self) -> bool:
-        return self.viewport().width() < self._content_w - 2 * self.frameWidth() - 2
+        if not self._natural:
+            return False
+        return self.viewport().width() < sum(self.columnWidth(c) for c in range(self.columnCount()))
 
     def _apply_height(self) -> None:
         h = (self.horizontalHeader().height() + self._row_height * self.rowCount()
@@ -295,6 +362,7 @@ class ReportTable(QTableWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._take_in_sliver()
         self._apply_height()
         if self._frozen is not None:
             self._frozen.sync()
