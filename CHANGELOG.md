@@ -6,6 +6,35 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.36.0] — 2026-12-01
+
+### Highlights
+
+- **Video sync applies only the clock drift the fit can measure**: one lap's fitted −176 ppm is no
+  longer applied to a 27 ppm clock; over 90 s the drift error falls from 44 to ~1 ms (#789)
+- **The Video sync row prints the fit's own rate ± its uncertainty**: "25 ± 4 ppm" on 26 laps; one
+  lap "cannot be told from zero over this length (−200 ± 500 ppm)", not a bare rate (#789)
+- **"best rolling" needs two clean laps in a row**: on one lap it shows a dash with that reason, on
+  the page, in the report and in laps.csv, instead of the best lap a second time (#790)
+- **With no complete lap, the hero's hover and its "vs ideal" chip say why**, in the words every
+  other panel uses, instead of "Pacer found no corners" (#790)
+- **The zero-lap messages agree about the drag**: the chart controls say the card's cause, and a
+  line you placed or a saved line the trace never crosses gets the drag advice; handles stay (#790)
+
+### Fixed
+
+- Stats, the report and laps.csv: "best rolling" no longer repeats the best lap without two clean
+  laps in a row; it reads "needs 2 clean laps in a row", since such a loop needs laps back to back.
+  (#790)
+- With no complete lap, the hero's hover and its "vs ideal" chip state the no-laps cause the other
+  panels give, instead of "Pacer found no corners". (#790)
+- With no complete lap, the chart controls' tooltips state the same cause, and the messages advise
+  the drag for a line you placed or a saved track's line the GPS trace never crosses. (#790)
+- Video sync on short recordings: the map no longer applies a drift rate the fit cannot measure (one
+  lap read −176.1 ppm for a 27 ppm clock); a 90 s span drifts ~1 ms where it drifted 44. (#789)
+- DATA TRUST's Video sync row prints the fitted drift with its ± and the seconds removed; under 3σ
+  it says the drift "cannot be told from zero over this length" with the same figures. (#789)
+
 ## [0.35.0] — 2026-11-30
 
 ### Highlights
@@ -3299,7 +3328,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/eenndan/pacer/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/eenndan/pacer/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/eenndan/pacer/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/eenndan/pacer/compare/v0.32.0...v0.33.0
