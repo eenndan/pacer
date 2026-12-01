@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from . import demo, library, theme
 from ._signal import fmt_time, plural
 from .theme import C
+from .widgets import ElidedLabel
 
 # What the welcome screen's demo button says while its resolve is in flight. Owned HERE because this
 # is the module that has to reserve room for it (see WelcomeView.demo_btn); read by
@@ -120,38 +121,6 @@ class Anchors(NamedTuple):
     title: QRect     # the "Pacer" headline
     primary: QRect   # the primary action
     error_h: int     # the reserved error slot above the card
-
-
-class _ElidedLabel(QLabel):
-    """A row's track: elides its NAME to the room it is given and keeps `keep` (the way and the
-    trust tag, `library.track_text`) whole — the Library's Track cell does the same
-    (cool/pb-per-direction). When even the kept part does not fit beside the name's first letters,
-    the name keeps those letters and the kept part is elided too, never clipped. The full label
-    stays on the row's tooltip and accessible name."""
-
-    def __init__(self, text: str, keep: str = ""):
-        super().__init__(text)
-        self._full, self._keep = text, keep
-        self.setMinimumWidth(0)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-
-    def fitted(self, room: int) -> str:
-        """The label as it is drawn in `room` px."""
-        fm = self.fontMetrics()
-        if fm.horizontalAdvance(self._full) <= room:
-            return self._full
-        name = self._full[:len(self._full) - len(self._keep)]
-        least = fm.horizontalAdvance(name[:5] + "…")
-        left = room - fm.horizontalAdvance(self._keep)
-        if left >= least:
-            return fm.elidedText(name, Qt.ElideRight, left) + self._keep
-        shown = fm.elidedText(name, Qt.ElideRight, least)
-        return shown + fm.elidedText(self._keep, Qt.ElideRight,
-                                     max(0, room - fm.horizontalAdvance(shown)))
-
-    def resizeEvent(self, event):
-        self.setText(self.fitted(self.width()))
-        super().resizeEvent(event)
 
 
 class WelcomeView(QWidget):
@@ -311,7 +280,13 @@ class WelcomeView(QWidget):
         if error:
             text = f"⚠  {error}"
             if error_path:
-                text += f"\n{os.path.basename(error_path)}"
+                # The file name is the label's last line and word wrap breaks only at spaces, so a
+                # name with none wider than the card was cut at both edges: it elides in the
+                # MIDDLE (its start and its extension stay), the whole path on the hover.
+                self.error_label.ensurePolished()
+                name = self.error_label.fontMetrics().elidedText(
+                    os.path.basename(error_path), Qt.ElideMiddle, self._card_size().width())
+                text += f"\n{name}"
                 self.error_label.setToolTip(error_path)
         else:
             self.error_label.setVisible(False)
@@ -365,7 +340,7 @@ class WelcomeView(QWidget):
             cells = QHBoxLayout(btn)
             cells.setContentsMargins(theme.SPACE_M, theme.SPACE_XS, theme.SPACE_M, theme.SPACE_XS)
             cells.setSpacing(theme.SPACE_L)
-            track = _ElidedLabel(t["track"], row["way"] + row["tag"])
+            track = ElidedLabel(t["track"], row["way"] + row["tag"])
             cells.addWidget(track, 1)
             date = QLabel(t["date"])
             date.setProperty("role", "Note")

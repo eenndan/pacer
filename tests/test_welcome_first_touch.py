@@ -907,7 +907,7 @@ def test_a_long_missing_file_name_never_takes_the_other_rows():
     there — its best lap, each whole within its cell; the provisional italic survives; the missing
     row says "Footage not found: …" once, the file name elided in the MIDDLE, the full sentence
     on the hover."""
-    from studio.overlays import _ElidedLabel
+    from studio.widgets import ElidedLabel
 
     _none_state()
     try:
@@ -940,7 +940,7 @@ def test_a_long_missing_file_name_never_takes_the_other_rows():
                     _settle(0.1)
         # Less room than the kept part itself: the name keeps its first letters, the way is
         # elided — never a clipped tail.
-        lab = _ElidedLabel("Track A, anticlockwise  · provisional", ", anticlockwise  · provisional")
+        lab = ElidedLabel("Track A, anticlockwise  · provisional", ", anticlockwise  · provisional")
         for room in (40, 70, 120):
             got = lab.fitted(room)
             assert got.startswith("Track") or got.startswith("Tra"), (room, got)
@@ -967,7 +967,7 @@ def test_same_day_sessions_read_in_the_library_windows_order():
     reach a later session of an earlier day; and the time widens the card rather than eat the
     track name's room. The zone is pinned: a start prints in local time, as its date was read."""
     from studio.library_dialog import _COL_DATE, PATHS_ROLE, LibraryDialog
-    from studio.overlays import _ElidedLabel
+    from studio.widgets import ElidedLabel
 
     day = "2026-11-15"
     # Index order = the order they were opened: the afternoon first, the untimed row in between.
@@ -1001,7 +1001,7 @@ def test_same_day_sessions_read_in_the_library_windows_order():
             dlg.deleteLater()
             assert loaded == listed[:5], (loaded, listed)
             assert shown[:5] == dates, shown
-            timed_room = view.findChildren(_ElidedLabel)[0].width()
+            timed_room = view.findChildren(ElidedLabel)[0].width()
         finally:
             win.close()
             _settle(0.1)
@@ -1009,7 +1009,7 @@ def test_same_day_sessions_read_in_the_library_windows_order():
         _with_rows([{k: v for k, v in r.items() if k != "start_ms"} for r in rows])
         win = _window((1440, 900))
         try:
-            assert win.centralWidget().findChildren(_ElidedLabel)[0].width() == timed_room
+            assert win.centralWidget().findChildren(ElidedLabel)[0].width() == timed_room
         finally:
             win.close()
             _settle(0.1)

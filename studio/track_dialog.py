@@ -145,6 +145,11 @@ class TrackManagerDialog(QDialog):
         root.addWidget(note)
 
         self.list = QListWidget()
+        # A name is the user's own (Save as track… offers the file name), so a row can be wider
+        # than the dialog: it elides at the right edge, its full text on the row's hover, rather
+        # than hiding behind a sideways scrollbar (an 80-character name scrolled 139 px).
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setTextElideMode(Qt.ElideRight)
         self.list.currentItemChanged.connect(lambda *_: self._sync_buttons())
         self.list.itemDoubleClicked.connect(lambda *_: self._rename_selected())
         root.addWidget(self.list, 1)
@@ -212,6 +217,7 @@ class TrackManagerDialog(QDialog):
         self.list.clear()
         for row in self._rows:
             item = QListWidgetItem(_row_label(row))
+            item.setToolTip(item.text())
             item.setData(NAME_ROLE, row.get("name"))
             item.setData(EDITABLE_ROLE, bool(row.get("editable")))
             if not row.get("editable"):

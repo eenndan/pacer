@@ -169,6 +169,44 @@ def icon_button(glyph: str, *, tooltip: str = "", size: QSize | None = None,
     return btn
 
 
+class ElidedLabel(QLabel):
+    """A track label (a welcome row's, the session-record form's context line): elides its NAME to
+    the room it is given and keeps `keep` (on a welcome row the way and the trust tag,
+    `library.track_text`) whole — the Library's Track cell does the same
+    (cool/pb-per-direction). When even the kept part does not fit beside the name's first letters,
+    the name keeps those letters and the kept part is elided too, never clipped. The full label
+    stays on the row's tooltip and accessible name.
+
+    `hover` puts the full label on THIS label's tooltip while (and only while) it is elided — for a
+    surface with no row tooltip to carry it (the session-record form's context line)."""
+
+    def __init__(self, text: str, keep: str = "", hover: bool = False):
+        super().__init__(text)
+        self._full, self._keep, self._hover = text, keep, hover
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def fitted(self, room: int) -> str:
+        """The label as it is drawn in `room` px."""
+        fm = self.fontMetrics()
+        if fm.horizontalAdvance(self._full) <= room:
+            return self._full
+        name = self._full[:len(self._full) - len(self._keep)]
+        least = fm.horizontalAdvance(name[:5] + "…")
+        left = room - fm.horizontalAdvance(self._keep)
+        if left >= least:
+            return fm.elidedText(name, Qt.ElideRight, left) + self._keep
+        shown = fm.elidedText(name, Qt.ElideRight, least)
+        return shown + fm.elidedText(self._keep, Qt.ElideRight,
+                                     max(0, room - fm.horizontalAdvance(shown)))
+
+    def resizeEvent(self, event):
+        self.setText(self.fitted(self.width()))
+        if self._hover:
+            self.setToolTip("" if self.text() == self._full else self._full)
+        super().resizeEvent(event)
+
+
 class ToggleButton(QPushButton):
     """A checkable button whose GLYPH tracks its checked state — the app's one two-state control.
 
