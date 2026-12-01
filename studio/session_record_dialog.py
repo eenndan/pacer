@@ -509,7 +509,7 @@ class SessionRecordDialog(QDialog):
             self, "Delete session record",
             "Delete the setup and conditions recorded for this session?\n\n"
             "Nothing in the video can restore it — these are notes only you have. A copy of your "
-            "records is kept as session_records.json.bak first.",
+            "records is kept as session_records.json.delete.bak first.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if ok != QMessageBox.Yes:
             return

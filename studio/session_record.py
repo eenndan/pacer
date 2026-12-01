@@ -78,9 +78,11 @@ were on the kart. So:
     bytes that could not be round-tripped, ``save`` copies them to a ``session_records.json.bak``
     sidecar (``_backup_unsafe``);
   * every write is atomic (temp file + ``os.replace``), so a crash mid-write cannot truncate it;
-  * the two destructive acts reachable from the UI — forgetting one recording and clearing the
-    whole store — take that same ``.bak`` copy FIRST, and ``restore`` puts it back as a reversible
-    SWAP (the store it replaces becomes the new backup).
+  * the destructive acts reachable from the UI take a copy FIRST, and ``restore`` puts it back as
+    a reversible SWAP (the store it replaces becomes the new backup): clearing the whole store
+    copies to that ``.bak`` (the slot Library ▸ Restore… reads), a SINGLE delete — the form's
+    Delete, an emptied save, forgetting one recording — to its own ``.delete.bak``, so no single
+    delete can overwrite the copy a Clear left.
 
 PACER-FREE AND QT-FREE by contract (``tests/test_layering.py``): pure JSON I/O, validation and
 display-agnostic text helpers. The dialog over it is ``studio/session_record_dialog.py``.
@@ -388,25 +390,35 @@ def load(path: str | None = None) -> dict:
 
 
 def backup_path(path: str | None = None) -> str:
-    """Absolute path of the store's backup sidecar (``<session_records.json>.bak``) — the ONE slot
-    every backup here writes and ``restore`` reads. `path` defaults to ``records_path()``."""
+    """Absolute path of the store's backup sidecar (``<session_records.json>.bak``) — the slot a
+    Clear (and an un-round-trippable file) writes and ``restore`` reads by default, so Library ▸
+    Restore… puts back what the last Clear removed. `path` defaults to ``records_path()``."""
     if path is None:
         path = records_path()
     return path + ".bak"
 
 
-def _copy_to_backup(path: str, what: str) -> bool:
-    """Copy `path` to its ``.bak`` sidecar, best-effort; True on success. Shared by all three
-    reasons a backup is taken — an un-round-trippable file about to be overwritten
-    (``_backup_unsafe``), a deliberate wipe (``clear``) and forgetting one recording
-    (``remove_and_save``) — so they land in the same slot with the same guarantees:
-    ``shutil.copy2`` (mtime preserved), one slot overwritten rather than accumulating, and ANY
+def delete_backup_path(path: str | None = None) -> str:
+    """Absolute path of the SINGLE-delete slot (``<session_records.json>.delete.bak``). A file of
+    its own because a delete after a Clear used to overwrite the Clear's ``.bak``: Restore… then
+    brought back the one record just deleted, and the cleared ones were gone for good."""
+    if path is None:
+        path = records_path()
+    return path + ".delete.bak"
+
+
+def _copy_to_backup(path: str, what: str, bak: str | None = None) -> bool:
+    """Copy `path` to the backup sidecar `bak` (default ``backup_path``), best-effort; True on
+    success. Shared by every reason a backup is taken — an un-round-trippable file about to be
+    overwritten (``_backup_unsafe``), a deliberate wipe (``clear``) and a single delete
+    (``remove_and_save``, into ``delete_backup_path``) — with the same guarantees:
+    ``shutil.copy2`` (mtime preserved), each slot overwritten rather than accumulating, and ANY
     failure logged instead of raised (a backup must never be the reason a write the user asked for
     doesn't happen)."""
+    bak = bak or backup_path(path)
     try:
-        shutil.copy2(path, backup_path(path))
-        _log.warning("session records: backed up %s to %s", what,
-                     os.path.basename(backup_path(path)))
+        shutil.copy2(path, bak)
+        _log.warning("session records: backed up %s to %s", what, os.path.basename(bak))
         return True
     except OSError as exc:
         _log.warning("session records: could not back up %s before overwrite (%r)", path, exc)
@@ -575,10 +587,11 @@ def remove_and_save(fingerprint: str, path: str | None = None) -> dict:
     """Forget one recording's record and write the store back, KEEPING A COPY.
 
     The privacy "forget this recording" gesture reaches this, and it destroys hand-typed data that
-    exists nowhere else — so, exactly like ``clear``, the whole store is copied to its ``.bak``
-    sidecar FIRST. A no-op (no such record) writes nothing and takes no backup, so browsing the
-    Library and forgetting recordings that were never documented cannot churn the one backup slot
-    out from under a record that was."""
+    exists nowhere else — so, exactly like ``clear``, the whole store is copied aside FIRST: into
+    the single-delete slot (``delete_backup_path``), never the ``.bak`` a Clear left. The form's
+    Delete and a save that empties a record reach it too. A no-op (no such record) writes nothing
+    and takes no backup, so browsing the Library and forgetting recordings that were never
+    documented cannot churn that slot out from under a record that was."""
     if path is None:
         path = records_path()
     with _jsonstore.locked(path):
@@ -586,7 +599,8 @@ def remove_and_save(fingerprint: str, path: str | None = None) -> dict:
         if fingerprint not in store.get("records", {}):
             return store
         if os.path.exists(path):
-            _copy_to_backup(path, "the session records before forgetting one")
+            _copy_to_backup(path, "the session records before deleting one",
+                            delete_backup_path(path))
         remove(store, fingerprint)
         save(store, path)
     return store
@@ -605,14 +619,14 @@ def clear(path: str | None = None) -> dict:
         return load(path)
 
 
-def backup_summary(path: str | None = None) -> dict | None:
-    """What the ``.bak`` sidecar holds, or None when there is nothing worth restoring (no backup,
-    an unreadable one, or one with zero records)::
+def backup_summary(path: str | None = None, bak: str | None = None) -> dict | None:
+    """What the backup sidecar `bak` (default ``backup_path``) holds, or None when there is nothing
+    worth restoring (no backup, an unreadable one, or one with zero records)::
 
         {"path": <the .bak path>, "records": <int >= 1>, "mtime": <float POSIX seconds | None>}
 
     Kept format-free (a raw mtime, not a date string) so this module stays display-agnostic."""
-    bak = backup_path(path)
+    bak = bak or backup_path(path)
     if not os.path.exists(bak):
         return None
     records = load(bak).get("records", {})
@@ -625,18 +639,20 @@ def backup_summary(path: str | None = None) -> dict | None:
     return {"path": bak, "records": len(records), "mtime": mtime}
 
 
-def restore(path: str | None = None) -> dict:
-    """Put the ``.bak`` backup back as the live store, and return the result.
+def restore(path: str | None = None, bak: str | None = None) -> dict:
+    """Put the backup `bak` (default ``backup_path``, Clear's slot) back as the live store, and
+    return the result.
 
-    A restore is a SWAP: the store it replaces becomes the new ``.bak``, so restoring is itself
+    A restore is a SWAP: the store it replaces becomes the new `bak`, so restoring is itself
     reversible. REFUSES to act — returns the current store unchanged — when the backup is missing,
     unreadable or holds no records: replacing a live notebook with nothing would be the very data
     loss this exists to undo. `path` defaults to ``records_path()``; raises OSError on an
     unwritable destination (the swap half is best-effort and only logs)."""
     if path is None:
         path = records_path()
+    bak = bak or backup_path(path)
     with _jsonstore.locked(path):
-        store = load(backup_path(path))
+        store = load(bak)
         if not store["records"]:
             return load(path)
         swap = path + ".swap"
@@ -651,7 +667,7 @@ def restore(path: str | None = None) -> dict:
         save(store, path)
         if kept:
             try:
-                os.replace(swap, backup_path(path))
+                os.replace(swap, bak)
             except OSError as exc:
                 _log.warning("session records: restored the store but could not swap the backup "
                              "(%r)", exc)

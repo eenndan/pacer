@@ -2316,14 +2316,14 @@ class LibraryDialog(QDialog):
                 # footage does not know what tyres were on the kart — so a confirm that did not
                 # mention it would be hiding the only irreversible half of this gesture.
                 " and the session record you wrote for it (a copy of your records is kept as "
-                "session_records.json.bak)"
+                "session_records.json.delete.bak)"
                 if self._record_for(entry) is not None else "") +
             # …and the MARKS, named UNCONDITIONALLY where the record is named only when there is
             # one. "any marks" is true whether there are none or ten, and this dialog has no seam
             # to count them through — where it has one for records (`_record_for`). Naming a
             # possibility costs a clause; leaving the irreversible half of the gesture unmentioned
             # because the count was inconvenient to obtain costs the user their notes.
-            ", along with any marks you wrote against it (kept as marks.json.bak)"
+            ", along with any marks you wrote against it (kept as marks.json.delete.bak)"
             ". Your video file is not touched.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if ok != QMessageBox.Yes:

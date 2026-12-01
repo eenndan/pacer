@@ -339,6 +339,10 @@ class LibraryController:
     in the window's constructor, BEFORE `_build_menu` (which wires File ▸ Library…, Open Recent,
     Session record…, Reveal and Back up straight to it)."""
 
+    # What a record's Delete, and a save that empties one, say: both took the same copy first.
+    _RECORD_DELETED = ("session record deleted — a copy of your records is kept as "
+                       "session_records.json.delete.bak")
+
     def __init__(self, win, status_ms: int):
         self.win = win
         self._status_ms = status_ms
@@ -1136,18 +1140,18 @@ class LibraryController:
         # …and the session record written for it. "Forget this recording" has to mean the whole
         # recording: leaving the setup + conditions behind would keep a note about a session the
         # user just asked to be rid of, in a file the Library no longer shows a row for.
-        # remove_and_save copies the store to its .bak FIRST — this is the one forgotten thing the
-        # footage cannot give back.
+        # remove_and_save copies the store to its .delete.bak FIRST (a single delete's slot, never
+        # the .bak a Clear left) — this is the one forgotten thing the footage cannot give back.
         try:
             session_record.remove_and_save(entry.get("fingerprint") or "")
         except OSError as exc:
             _log.error("could not forget the session record (%r)", exc)
         except Exception:  # noqa: BLE001 — forgetting a record must never break the forget
             _log.exception("session record not forgotten")
-        # …and the MARKS written against it, for exactly the same reason and with the same .bak
-        # copy first. A driver who forgets a recording and leaves "baulked out of 4, again" behind
-        # in a file no row points at has been told the recording is gone and has not been told the
-        # truth. The derived marks need no forgetting: they were never written.
+        # …and the MARKS written against it, for exactly the same reason and with the same
+        # .delete.bak copy first. A driver who forgets a recording and leaves "baulked out of 4,
+        # again" behind in a file no row points at has been told the recording is gone and has not
+        # been told the truth. The derived marks need no forgetting: they were never written.
         try:
             marks_model.forget_and_save(entry.get("fingerprint") or "")
         except OSError as exc:
@@ -1389,11 +1393,13 @@ class LibraryController:
         if dlg.exec() != SessionRecordDialog.Accepted or not fp:
             return store
         try:
-            if dlg.deleted():
+            result = None if dlg.deleted() else dlg.result_record()
+            if result is None or (existing is not None and session_record.is_empty(result)):
+                # Saving a record the user emptied deletes it (`session_record.put`'s rule), so it
+                # is a Delete: the same backup first and the same words, not a silent removal.
                 store = session_record.remove_and_save(fp)
-                self.win.statusBar().showMessage("session record deleted", self._status_ms)
+                self.win.statusBar().showMessage(self._RECORD_DELETED, self._status_ms)
             else:
-                result = dlg.result_record()
                 store = session_record.put_and_save(fp, result)
                 self.win.statusBar().showMessage(
                     "session record saved" if not session_record.is_empty(result)
@@ -1789,6 +1795,13 @@ class LibraryController:
         that point. The three satellite stores are then each guarded on their own: a failure to
         re-key one must not leave the rename half-undone, so it is reported and the rest proceed."""
         track_db.rename_track(old, new)
+        self._rekey_track(old, new)
+        return self._track_rows()
+
+    def _rekey_track(self, old: str, new: str) -> None:
+        """Move a circuit's name `old` → `new` in every store OTHER than the track DB, and in the
+        open session: the half of a rename that ``_rename_track`` and a Restore… that undoes (or
+        redoes) a rename (``_restore_tracks``) share, so the two cannot drift."""
         for label, call in (("library index", lambda: library.rename_track_and_save(old, new)),
                             ("focus list", lambda: focus.rename_track_and_save(old, new)),
                             ("session records",
@@ -1810,7 +1823,6 @@ class LibraryController:
                 self._records_changed()      # the records were re-keyed above, the list with them
         except Exception:  # noqa: BLE001 — a refresh must never undo a completed rename
             _log.warning("surfaces not refreshed after renaming a track", exc_info=True)
-        return self._track_rows()
 
     def _delete_track(self, name: str) -> list[dict]:
         """Delete a saved circuit and return the fresh rows. Refusals (a built-in the user file does
@@ -1827,9 +1839,19 @@ class LibraryController:
     def _restore_tracks(self) -> list[dict]:
         """Put the automatic ``tracks.json.bak`` back and return the fresh rows. ``track_db.restore``
         refuses a missing/unreadable/empty backup by leaving the DB alone, and the dialog only
-        offers the button when ``backup_summary`` reports something restorable."""
+        offers the button when ``backup_summary`` reports something restorable.
+
+        A restore that only puts one circuit's old name back (the backup a rename took) re-keys
+        the library, focus list, session records and the open session through the rename's own
+        ``_rekey_track`` — the track DB alone going back left one circuit under two names. Any
+        other difference (a deleted circuit back, other lines) moved nothing else when it was made,
+        so nothing else moves now."""
         try:
-            track_db.restore()
+            before = track_db.load()
+            renamed = track_db.renamed_between(before, track_db.restore())
         except OSError as exc:
             _log.error("could not restore the saved tracks (%r)", exc)
+            renamed = None
+        if renamed is not None:
+            self._rekey_track(*renamed)
         return self._track_rows()

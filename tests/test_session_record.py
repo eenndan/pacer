@@ -247,8 +247,9 @@ def test_the_write_is_atomic_and_creates_its_directory():
 
 
 def test_clear_forget_and_restore_each_keep_a_copy():
-    """The three destructive paths. Each copies the store to the ONE ``.bak`` slot first, and
-    ``restore`` is a reversible SWAP — the store it replaces becomes the new backup."""
+    """The destructive paths. Each copies the store aside first — a single delete to its own
+    ``.delete.bak``, a Clear to the ``.bak`` Restore… reads — and ``restore`` is a reversible SWAP:
+    the store it replaces becomes the new backup."""
     with tempfile.TemporaryDirectory() as tmp:
         path = _tmp_store(tmp)
         sr.put_and_save("GX0062", _record())
@@ -256,12 +257,14 @@ def test_clear_forget_and_restore_each_keep_a_copy():
 
         # FORGET one: backed up, and the other record survives.
         store = sr.remove_and_save("GX0062")
+        one = sr.delete_backup_path(path)
         assert set(store["records"]) == {"GX0060"}
-        assert set(sr.load(sr.backup_path(path))["records"]) == {"GX0062", "GX0060"}
+        assert set(sr.load(one)["records"]) == {"GX0062", "GX0060"}
+        assert not os.path.exists(sr.backup_path(path)), "a single delete wrote Clear's slot"
         # …and forgetting a recording that never had a record takes no backup (no churn).
-        stamp = os.path.getmtime(sr.backup_path(path))
+        stamp = os.path.getmtime(one)
         sr.remove_and_save("GX9999")
-        assert os.path.getmtime(sr.backup_path(path)) == stamp
+        assert os.path.getmtime(one) == stamp
 
         # CLEAR: everything gone from the live file, everything in the backup.
         sr.clear()

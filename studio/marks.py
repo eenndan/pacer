@@ -96,9 +96,10 @@ existed only in the driver's head.
     overwrite bytes this build could not round-trip, `save` copies them to a `marks.json.bak`
     sidecar (`_backup_unsafe`);
   * every write is atomic (temp file + `os.replace`);
-  * the destructive acts reachable from the UI — deleting a recording's marks, forgetting a
-    recording, clearing the store — take that `.bak` copy FIRST, and `restore` puts it back as a
-    reversible SWAP.
+  * the destructive acts reachable from the UI take a copy FIRST, and `restore` puts it back as a
+    reversible SWAP: clearing the store copies to that `.bak` (the slot Library ▸ Restore…
+    reads), a SINGLE delete — one mark, or forgetting one recording — to its own `.delete.bak`, so
+    no single delete can overwrite the copy a Clear left.
 
 PACER-FREE AND QT-FREE by contract (`tests/test_layering.py`): JSON I/O, validation, the anchor
 arithmetic and the auto-mark derivation. The band that draws them is `video_view._MarksBand` and
@@ -422,23 +423,35 @@ def load(path: str | None = None) -> dict:
 
 
 def backup_path(path: str | None = None) -> str:
-    """Absolute path of the store's backup sidecar (``<marks.json>.bak``) — the ONE slot every
-    backup here writes and ``restore`` reads. `path` defaults to ``marks_path()``."""
+    """Absolute path of the store's backup sidecar (``<marks.json>.bak``) — the slot a Clear (and
+    an un-round-trippable file) writes and ``restore`` reads by default, so Library ▸ Restore…
+    puts back what the last Clear removed. `path` defaults to ``marks_path()``."""
     if path is None:
         path = marks_path()
     return path + ".bak"
 
 
-def _copy_to_backup(path: str, what: str) -> bool:
-    """Copy `path` to its ``.bak`` sidecar, best-effort; True on success. Shared by every reason a
-    backup is taken — an un-round-trippable file about to be overwritten (``_backup_unsafe``), a
-    deliberate wipe (``clear``) and forgetting one recording (``remove_and_save``) — so they land
-    in the same slot with the same guarantees: ``shutil.copy2`` (mtime preserved), one slot
-    overwritten rather than accumulating, and ANY failure logged instead of raised (a backup must
-    never be the reason a write the user asked for doesn't happen)."""
+def delete_backup_path(path: str | None = None) -> str:
+    """Absolute path of the SINGLE-delete slot (``<marks.json>.delete.bak``). A file of its own
+    because a delete after a Clear used to overwrite the Clear's ``.bak``: Restore… then brought
+    back the one mark just deleted, and the cleared marks were gone for good."""
+    if path is None:
+        path = marks_path()
+    return path + ".delete.bak"
+
+
+def _copy_to_backup(path: str, what: str, bak: str | None = None) -> bool:
+    """Copy `path` to the backup sidecar `bak` (default ``backup_path``), best-effort; True on
+    success. Shared by every reason a backup is taken — an un-round-trippable file about to be
+    overwritten (``_backup_unsafe``), a deliberate wipe (``clear``) and a single delete
+    (``remove_and_save`` / ``forget_and_save``, into ``delete_backup_path``) — with the same
+    guarantees: ``shutil.copy2`` (mtime preserved), each slot overwritten rather than accumulating,
+    and ANY failure logged instead of raised (a backup must never be the reason a write the user
+    asked for doesn't happen)."""
+    bak = bak or backup_path(path)
     try:
-        shutil.copy2(path, backup_path(path))
-        _log.warning("marks: backed up %s to %s", what, os.path.basename(backup_path(path)))
+        shutil.copy2(path, bak)
+        _log.warning("marks: backed up %s to %s", what, os.path.basename(bak))
         return True
     except OSError as exc:
         _log.warning("marks: could not back up %s before overwrite (%r)", path, exc)
@@ -551,9 +564,10 @@ def remove_and_save(fingerprint: str, mark_id: str, path: str | None = None) -> 
     """Delete one mark and write the store back, KEEPING A COPY.
 
     Deleting a mark destroys a sentence that exists nowhere else, so — exactly like ``clear`` — the
-    whole store is copied to its ``.bak`` sidecar FIRST and ``restore`` puts it back. A no-op (no
+    whole store is copied aside FIRST — into the single-delete slot (``delete_backup_path``), never
+    the ``.bak`` a Clear left — and ``restore(bak=delete_backup_path())`` puts it back. A no-op (no
     such mark) writes nothing and takes no backup, so clicking Delete on an already-gone row cannot
-    churn the one backup slot out from under the marks that are still there."""
+    churn that slot out from under the marks that are still there."""
     if path is None:
         path = marks_path()
     with _jsonstore.locked(path):
@@ -561,7 +575,7 @@ def remove_and_save(fingerprint: str, mark_id: str, path: str | None = None) -> 
         if not any(m.get("id") == mark_id for m in get(store, fingerprint)):
             return store
         if os.path.exists(path):
-            _copy_to_backup(path, "the marks before deleting one")
+            _copy_to_backup(path, "the marks before deleting one", delete_backup_path(path))
         remove(store, fingerprint, mark_id)
         save(store, path)
     return store
@@ -570,7 +584,7 @@ def remove_and_save(fingerprint: str, mark_id: str, path: str | None = None) -> 
 def forget_and_save(fingerprint: str, path: str | None = None) -> dict:
     """Forget one RECORDING's marks entirely and write the store back, KEEPING A COPY. The privacy
     "forget this recording" gesture reaches this, beside the library row and the session record it
-    already drops."""
+    already drops. A single delete, so its copy goes to ``delete_backup_path``."""
     if path is None:
         path = marks_path()
     with _jsonstore.locked(path):
@@ -578,7 +592,8 @@ def forget_and_save(fingerprint: str, path: str | None = None) -> dict:
         if not get(store, fingerprint):
             return store
         if os.path.exists(path):
-            _copy_to_backup(path, "the marks before forgetting one recording")
+            _copy_to_backup(path, "the marks before forgetting one recording",
+                            delete_backup_path(path))
         store.get("recordings", {}).pop(fingerprint, None)
         save(store, path)
     return store
@@ -602,14 +617,14 @@ def count(store: dict) -> int:
     return sum(len(get(store, fp)) for fp in (store or {}).get("recordings", {}))
 
 
-def backup_summary(path: str | None = None) -> dict | None:
-    """What the ``.bak`` sidecar holds, or None when there is nothing worth restoring (no backup,
-    an unreadable one, or one with zero marks)::
+def backup_summary(path: str | None = None, bak: str | None = None) -> dict | None:
+    """What the backup sidecar `bak` (default ``backup_path``) holds, or None when there is nothing
+    worth restoring (no backup, an unreadable one, or one with zero marks)::
 
         {"path": <the .bak path>, "marks": <int >= 1>, "mtime": <float POSIX seconds | None>}
 
     Kept format-free (a raw mtime, not a date string) so this module stays display-agnostic."""
-    bak = backup_path(path)
+    bak = bak or backup_path(path)
     if not os.path.exists(bak):
         return None
     n = count(load(bak))
@@ -622,18 +637,20 @@ def backup_summary(path: str | None = None) -> dict | None:
     return {"path": bak, "marks": n, "mtime": mtime}
 
 
-def restore(path: str | None = None) -> dict:
-    """Put the ``.bak`` backup back as the live store, and return the result.
+def restore(path: str | None = None, bak: str | None = None) -> dict:
+    """Put the backup `bak` (default ``backup_path``, Clear's slot) back as the live store, and
+    return the result.
 
-    A restore is a SWAP: the store it replaces becomes the new ``.bak``, so restoring is itself
+    A restore is a SWAP: the store it replaces becomes the new `bak`, so restoring is itself
     reversible. REFUSES to act — returns the current store unchanged — when the backup is missing,
     unreadable or holds no marks: replacing live notes with nothing would be the very data loss this
     exists to undo. `path` defaults to ``marks_path()``; raises OSError on an unwritable
     destination (the swap half is best-effort and only logs)."""
     if path is None:
         path = marks_path()
+    bak = bak or backup_path(path)
     with _jsonstore.locked(path):
-        store = load(backup_path(path))
+        store = load(bak)
         if not count(store):
             return load(path)
         swap = path + ".swap"
@@ -647,7 +664,7 @@ def restore(path: str | None = None) -> dict:
         save(store, path)
         if kept:
             try:
-                os.replace(swap, backup_path(path))
+                os.replace(swap, bak)
             except OSError as exc:
                 _log.warning("marks: restored the store but could not swap the backup (%r)", exc)
         return load(path)

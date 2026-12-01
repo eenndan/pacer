@@ -701,6 +701,24 @@ def restore(path: str | None = None) -> dict:
         return load(path)
 
 
+def renamed_between(before: dict, after: dict) -> tuple[str, str] | None:
+    """``(old, new)`` when `after` differs from `before` by ONE circuit's name and nothing else,
+    else None. The identity is the one ``rename`` keeps: the same POSITION in the user file with
+    the same lines and anchor. A restore that is a rename's inverse is told apart this way, so the
+    app can re-key the stores that file history by name (``LibraryController._rekey_track``);
+    any other difference — a circuit back from a delete, moved lines — is not a rename."""
+    a, b = before.get("tracks", []), after.get("tracks", [])
+    if len(a) != len(b):
+        return None
+    changed = [(x, y) for x, y in zip(a, b, strict=True) if x != y]
+    if len(changed) != 1:
+        return None
+    x, y = changed[0]
+    if x["name"] == y["name"] or {**x, "name": ""} != {**y, "name": ""}:
+        return None
+    return x["name"], y["name"]
+
+
 def make_entry(name: str, centroid, start, sectors, bbox=None) -> dict:
     """Build a (validated) track entry from a name + detection centroid + lat/lon timing lines
     (the ``Session.timing_lines_latlon`` shape) + an optional bbox. Raises ValueError if the
