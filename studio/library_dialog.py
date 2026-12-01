@@ -1696,19 +1696,40 @@ class LibraryDialog(QDialog):
 
     def _reselect_visible(self):
         """Select the first VISIBLE, non-disabled row; clear the selection (→ empty chart/summary)
-        when the filter leaves nothing usable on screen."""
+        when the filter leaves nothing usable on screen.
+
+        The row the USER picked is remembered while a filter hides it (`_hidden_pick`, its
+        fingerprint) and selected again the moment it shows: clearing a search puts you back on
+        the row you were on, not on whichever row the filter's stand-in pick landed on. A click
+        on another row forgets it (`_on_selection`)."""
         cur = self._selected_date_item()
+        wanted = getattr(self, "_hidden_pick", None)
+        if wanted is not None:
+            back = next((r for r in range(self.table.rowCount())
+                         if not self.table.isRowHidden(r)
+                         and self.table.item(r, _COL_DATE) is not None
+                         and self.table.item(r, _COL_DATE).data(FP_ROLE) == wanted), None)
+            if back is not None:
+                self._hidden_pick = None
+                self.table.selectRow(back)
+                return
         if cur is not None and not self.table.isRowHidden(cur.row()):
             return                                   # current selection still visible — keep it
-        for r in range(self.table.rowCount()):
-            if self.table.isRowHidden(r):
-                continue
-            date_item = self.table.item(r, _COL_DATE)
-            if date_item is not None and not bool(date_item.data(MISSING_ROLE)):
-                self.table.selectRow(r)
-                return
-        self.table.clearSelection()
-        self._on_selection()                         # nothing visible/usable → empty state
+        if cur is not None and wanted is None:
+            self._hidden_pick = cur.data(FP_ROLE)
+        self._reselecting = True                     # a stand-in pick, not the user's
+        try:
+            for r in range(self.table.rowCount()):
+                if self.table.isRowHidden(r):
+                    continue
+                date_item = self.table.item(r, _COL_DATE)
+                if date_item is not None and not bool(date_item.data(MISSING_ROLE)):
+                    self.table.selectRow(r)
+                    return
+            self.table.clearSelection()
+            self._on_selection()                     # nothing visible/usable → empty state
+        finally:
+            self._reselecting = False
 
     # ------------------------------------------------------------------ table build
     def _fill_rows(self, rows=None):
@@ -1860,6 +1881,8 @@ class LibraryDialog(QDialog):
     def _on_selection(self):
         """A row was selected: refresh the PB chart + progress summary for its track; enable Open
         only for a usable (present, non-junk) recording."""
+        if not getattr(self, "_reselecting", False):
+            self._hidden_pick = None                 # the user picked: that row is the one now
         item = self._selected_date_item()
         if item is None:
             self.open_btn.setEnabled(False)

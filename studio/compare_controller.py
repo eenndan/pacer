@@ -219,6 +219,10 @@ class CompareController:
         self._last_seek_b: float | None = None   # pane B's target of the last fan-out seek
         # The display unit each pane's speed prints in (CentralView seeds it and keeps it live).
         self._speed_unit: str | None = None
+        # The Laps-table pick when compare was turned on, put back when the user turns it off
+        # (`on_toggled`); None outside compare, and dropped by `forget_pick` for an exit the user
+        # did not ask for (a race, a seek between laps, a timing edit).
+        self._pick_before: list[int] | None = None
 
     def set_speed_unit(self, unit: str | None) -> None:
         """Print each pane's speed in `unit` from the next tick on — which this forces, since a
@@ -533,7 +537,31 @@ class CompareController:
                 self._prefer_cross = False
             self.enter()
         else:
+            # Backing out puts you where you were: the pick from before compare comes back, as
+            # long as the table still shows the pair (a lap pick or a pass compare's own restore
+            # changed it first and stands) and every lap of it still exists. A disabled button is
+            # a timing edit's forced exit (`VideoView.set_compare_enabled`), not the user's.
+            btn = getattr(self.video, "compare_btn", None)
+            forced = btn is not None and not btn.isEnabled()
+            before = None if forced else self._pick_before
+            shown = self._shown_pair()
             self.exit()
+            sel = getattr(self.table, "selected_lap_ids", lambda: [])()
+            valid = self.session.valid_lap_ids()
+            if (before and shown and sorted(sel) == sorted(shown)
+                    and all(lid in valid for lid in before)):
+                self.table.select(before)
+                self.plots.set_laps(before)
+                self._on_pair_changed()
+
+    def forget_pick(self) -> None:
+        """The exit about to come is not the user's own toggle: keep today's pair-stays rule."""
+        self._pick_before = None
+
+    def _shown_pair(self) -> list[int]:
+        if self._compare_a is None:
+            return []
+        return [self._compare_a] if self._cross else [self._compare_a, self._compare_b]
 
     def enter(self) -> None:
         # same-recording entry: reset cross routing + drop sticky cross pref
@@ -590,6 +618,8 @@ class CompareController:
         suspend auto-follow on A. Overlay is [A,B] same-recording, [A] cross (pane B is the
         reference baseline). Callers set _cross/_session_b first."""
         a, b = spec_a.lap_id, spec_b.lap_id
+        if not self._compare:
+            self._pick_before = list(getattr(self.table, "selected_lap_ids", lambda: [])())
         self._compare = True
         self._compare_a, self._compare_b = a, b
         self.video.set_compare(spec_a, spec_b)
@@ -608,8 +638,8 @@ class CompareController:
         """Show the compared laps in the Laps table, silently (`LapTable.select` emits nothing), so
         the table tells the panes' story too. It kept the PRE-compare selection, which made a click
         on that still-highlighted row a non-pick and a ⌘-click or ↓ act on a stale selection. With
-        the pair mirrored, a click on one pair row is a pick of that lap (and ends compare), and
-        turning compare off leaves the charts on the pair. Guarded for table stand-ins."""
+        the pair mirrored, a click on one pair row is a pick of that lap (and ends compare); turning
+        compare off puts the pre-compare pick back (`on_toggled`). Guarded for table stand-ins."""
         select = getattr(self.table, "select", None)
         if callable(select) and self._compare_a is not None:
             select([self._compare_a] if self._cross else [self._compare_a, self._compare_b])
@@ -1031,6 +1061,7 @@ class CompareController:
         self._session_b = self.session
         self._compare = False
         self._compare_a = self._compare_b = None
+        self._pick_before = None
         # Forget WHICH reference lap pane B was showing, so the next cross compare opens on the
         # adopted lap (the Δ baseline) rather than resuming a pick from a reference that may since
         # have been cleared and replaced — the same reasoning as resetting _session_b just above.

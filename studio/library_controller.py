@@ -1392,8 +1392,10 @@ class LibraryController:
                                   is_new=existing is None, parent=self.win)
         if dlg.exec() != SessionRecordDialog.Accepted or not fp:
             return store
+        result = None if dlg.deleted() else dlg.result_record()
+        if existing is None and result is not None and session_record.is_empty(result):
+            return store       # nothing was there and nothing was typed: no write, no word
         try:
-            result = None if dlg.deleted() else dlg.result_record()
             if result is None or (existing is not None and session_record.is_empty(result)):
                 # Saving a record the user emptied deletes it (`session_record.put`'s rule), so it
                 # is a Delete: the same backup first and the same words, not a silent removal.
@@ -1401,9 +1403,7 @@ class LibraryController:
                 self.win.statusBar().showMessage(self._RECORD_DELETED, self._status_ms)
             else:
                 store = session_record.put_and_save(fp, result)
-                self.win.statusBar().showMessage(
-                    "session record saved" if not session_record.is_empty(result)
-                    else "session record cleared", self._status_ms)
+                self.win.statusBar().showMessage("session record saved", self._status_ms)
         except OSError:
             _log.exception("session record not saved")
             self.win.statusBar().showMessage(
