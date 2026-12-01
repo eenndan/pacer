@@ -6,6 +6,39 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.37.0] — 2026-12-01
+
+### Highlights
+
+- **Stats never scrolls sideways**: on a one-lap session the page was 104 px wider than its pane
+  and cut DATA TRUST's rows; tile rows now reflow to the columns that fit (#794)
+- **A Stats table that misses its pane by a sliver fits it**: BRAKING and STRAIGHTS lose a 4–11 px
+  scrollbar that cut their last column; tables hiding whole columns still scroll (#795)
+- **A long track name leaves the Library's search box its room**: 120 characters left it 19 px and
+  widened the dialog to 974 px; now the box keeps 294 px and the dialog 740 (#796)
+- **A long track name no longer widens the session-record form**: 931 px at 120 characters, now
+  373 px as for the demo; the name elides, the date, laps and best stay whole (#797)
+- **The saved-tracks list and the welcome error line elide a long name** with the full text on
+  hover, instead of scrolling 286 px sideways or cutting a file name at both edges (#797)
+- **An unknown track's lap table reads "Δbest" whole** on its first open, instead of "Δb…" (#797)
+
+### Fixed
+
+- A long track name no longer widens the session-record form: the name elides (date, laps and best
+  stay whole), the full line on hover. (#797)
+- The saved-tracks list elides a long name, the full row on hover, instead of scrolling sideways.
+  (#797)
+- The welcome error line elides a long file name with no spaces in the middle instead of cutting it.
+  (#797)
+- On an unknown track's first open the Laps table reads "Δbest" whole instead of "Δb…". (#797)
+- A long track name no longer squeezes the Library's search box away: the track filter stops at 280
+  px, shows a long pick elided with the full name on hover, and the chart title wraps. (#796)
+- Stats: a table only a few px too wide for its pane (BRAKING, STRAIGHTS at 1280x800) now fits it,
+  instead of cutting its last column behind a tiny scrollbar; wider tables still scroll as before.
+  (#795)
+- Stats no longer scrolls sideways on a short session: tiles whose "needs N clean laps" captions
+  cannot stand three abreast wrap onto a further row, so DATA TRUST's rows are no longer cut. (#794)
+
 ## [0.36.0] — 2026-12-01
 
 ### Highlights
@@ -3328,7 +3361,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/eenndan/pacer/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/eenndan/pacer/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/eenndan/pacer/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/eenndan/pacer/compare/v0.33.0...v0.34.0
