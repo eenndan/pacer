@@ -3634,3 +3634,122 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     published grip-envelope still not re-measured, and section 37's carried list as written there.
 
 ---
+
+## 40. Recorded at the 0.37.0 release, 2026-12-01
+
+- **v0.37.0 is a minor release**: 4 pull requests, #794 to #797, Wave 34 of the campaign section 8
+  records, whose lens was words the app writes but the user cannot read: rows cut at a pane's edge,
+  and values longer than the demo's (a track named by the user, a long file name, an unknown
+  track's first open). All four change what a user sees. This release's pull request changes no
+  app code.
+  - #794: a Stats tile row takes the most columns, up to the count the pane's width gives, at which
+    its own tiles stand side by side. On a one-lap synthetic the page was 600 px wide in a 496 px
+    pane at 1280×800 (104 px of sideways range, 24 labels past the pane's edge); now 0 at 21 window
+    states over the demo, a one-lap and a zero-lap session. The demo's Stats grabs are
+    byte-identical.
+  - #795: a Stats report table that hides less than its narrowest column, and whose header padding
+    covers the overflow, takes the overflow out of that padding. On the demo BRAKING hid 4 px and
+    STRAIGHTS 11 at 1280×800 behind a 12 px scrollbar; both now fit. CORNERS, PER LAP and CORNERS
+    BY LAP hide whole columns and keep their fitted widths and their bar.
+  - #796: the Library's track filter stops at 280 px, shows a long pick elided with the full name
+    on its hover, and the chart title wraps. At the dialog's 740 px a 120-character track left the
+    search box 19 px and widened the dialog to 974 px; now 294 px and 740.
+  - #797: the session-record form's context line elides the track name and keeps the date, laps
+    and best whole (931 px at 120 characters, now 373 as for the demo); the saved-tracks list
+    elides a long row with its full text on hover (286 px of sideways scroll, now 0); the welcome
+    error line elides a file name with no spaces in the middle (816 px in a 640 px line, cut at
+    both edges); an unknown track's lap table reads "Δbest" whole on its first open (45 px, "Δb…",
+    now 52). The welcome's elided label moved to `widgets.ElidedLabel`.
+- **Rulings this wave** (the coordinator's, acting as CTO under the owner's standing delegation,
+  section 32), each reversible:
+  - **the Stats page never scrolls sideways: a tile row reflows to the columns that fit**
+    (`stats_panel.StatsView._fit_tile_cols`). The default: the count from the pane's width (width
+    // `TILE_MIN_PX`) is a ceiling, and a grid whose tiles cannot stand abreast at it takes fewer;
+    the page's scroll policy stays as needed. The accepted cost: on one lap the six PACE tiles sit
+    in three rows of two, and the page below them is 73 to 85 px longer. To reverse: make
+    `_fit_tile_cols` return its `cols` argument unchanged; the one-lap page scrolls 104 px sideways
+    again;
+  - **a Stats table that hides only a sliver takes it out of column padding; tables hiding whole
+    columns keep their scrollbar** (`stats_common.ReportTable._take_in_sliver`). The default: a
+    column gives only the padding between its header as painted (11 px semibold) and its sized
+    width, never going below its cells or its label plus `SPACE_S` each side; the sorted column
+    gives nothing, and a column the user dragged is left alone until the next refill. To reverse:
+    drop the two calls to `_take_in_sliver` (in `fit()` and `resizeEvent`); BRAKING and STRAIGHTS
+    scroll a few px again;
+  - **a user-chosen name never sets a dialog's width or squeezes a neighbour: it is elided, with
+    the full text on hover, and the facts beside it stay whole** (`library_dialog.
+    TRACK_FILTER_MAX_PX` = 280, `widgets.ElidedLabel`). The default: 280 px is above a 36-character
+    name's 273 px, so the demo's Library is unchanged; the drop-down list shows every name whole.
+    To reverse: raise `TRACK_FILTER_MAX_PX`, or give the record form a plain label again; a long
+    name then widens the form and squeezes the search box as before;
+  - **a column header is never elided while the panel has room for it**: the lap table's blank
+    Δbest column under provisional timing wants its whole header (52 px) and keeps the two-glyph
+    stem only as its floor, so it elides only on a panel too narrow for it (`lap_table`'s column
+    natural, floor and cap). To reverse: set that column's natural width and cap back to the stem.
+- **Baselines re-cut**: none. No golden leaf moved, and no pixel pin on another page was re-pinned.
+- **Process.** The release QA drove the merged tree with this pull request's version bump
+  (1c1abda9) offscreen and jailed, with the theme applied and the inert media stand-in: one real
+  window, one process, a fresh library, three recordings opened one after another (a copy of the
+  pinned demo, a one-lap synthetic at the demo circuit, and a 14-lap synthetic at an origin no
+  built-in track matches, each with its own GoPro number and clock).
+  - **The four headline claims**: the demo's Stats page has no sideways range at 1280×800 (496 px
+    pane) or 1440×900 (503 px), and no label is outside its pane or wider than its words; BRAKING
+    fits at 468 of 468 px and STRAIGHTS at 468 of 468 (1280×800), 472 of 474 and 475 of 475
+    (1440×900), with no bar, while CORNERS (114 px hidden), PER LAP (67) and CORNERS BY LAP (65)
+    keep theirs. The one-lap session's Stats page has 0 px of sideways range at 1280×800, 1440×900
+    and the window's minimum. The unknown track's first open reads "Δbest" whole at 52 px at both
+    sizes, with no header elided.
+  - **One long name, through the real path**: the unknown-track session saved as a track under a
+    100-character name through File ▸ Save as track… (its prompt patched to type the name; the
+    stores jailed). The timing turned verified and the status bar's confirmation fit (951 px in a
+    1,069 px bar at the window's minimum, computed). The Library, opened from the window: dialog
+    983 px (the width its button row needs with a session open, as before), search box 537 px
+    against the 136 px its placeholder needs, track filter 280 px; picking the long track, its
+    hover names it in full and the chart title holds the whole name inside the dialog. Its Session
+    record… button opened the form at 373 px (minimum 194), the line drawn "Ünterwald Karting Cl…
+    ·  2026-06-03  ·  14 laps  ·  best 0:44.951", the full line on hover. Its Saved tracks…
+    button: 533 px, no sideways range, the long row elided at the right, every row's text on its
+    hover. The welcome error line with that name as a 99-character file name with no spaces: 628
+    px in its 640.
+  - **Combined, never checked before**: the long-name session at the window's minimum (1069×546)
+    with the lap column dragged to its narrowest, the Stats tab shown: 0 px of sideways range in
+    the 496 px pane, no label outside it, and no non-wrapping label in the whole window wider than
+    its words; at 1280×800 the same held with the Laps tab and with the Stats tab shown.
+  - **The demo**: a text dump of the Stats summary, the laps summary and table, the Video sync row
+    and Coaching's headline, theme, actions and rows, from v0.36.0's `studio/` and from this tree
+    on the pinned demo, is byte-identical (7,603 bytes), and so is its HTML report (22,982 bytes).
+- **Found in this release's QA, not fixed** (nothing that would hold the release).
+  - **Save as track…'s status-bar confirmation names the track in full**, so a name of about 125
+    characters or more is cut at the right edge of a minimum-size window for the message's few
+    seconds (computed: 1,061 px of a 1,069 px bar at 120 characters).
+- **The media.** One capture run took the demo stills at 1c1abda9 from a copy of the pinned demo
+  (d769608b…); no demo was rendered and no export ran. `accuracy.png`, `debrief.png`, `hero.png`,
+  `map.png`, `moments.png`, `og.png` and `quickest.png` came out byte-identical to the committed
+  files and are recorded at 0.37.0. `lapstrip.png` differs in the same 442 pixels of axis-label
+  anti-aliasing measured since 0.32.0: the committed file is kept under a waiver renewed at 0.37.0.
+  `report.png` again could not be drawn in the release agent's sandbox (the web view's render
+  stopped on SIGTRAP); the demo's HTML report is byte-identical between v0.36.0's studio/ and this
+  tree, so the 0.35.0 picture is kept under a waiver renewed at 0.37.0. A demo render of the two
+  real-footage Stats shots from v0.36.0's studio/ and from this tree is byte-identical for both
+  (`data-trust` 95e9c346…, `ideal-lap` ed4513ac…), so their waivers are renewed, and so are those
+  of `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` on unchanged export code. `og.png` is
+  unchanged, so the social preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display, and native tooltips' text was read but
+  never shown. `report.png`'s re-capture needs the web view outside the sandbox. The full gate,
+  the soak and the smoke run after this pull request, on its CI and once locally by the
+  coordinator.
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Not tried**: a lap over 10 minutes and a 3-hour recording (reachable only by patching on
+    synthetic data), and the scrollbar handle's contrast on the three whole-column Stats tables.
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 39, untouched by 0.37.0's diff: the 50 ppm drift prior resting on one
+    camera, the constant synthetic sync residual (refusal section 47), the g-meter's
+    nearest-sample read, a trusted line whose trace ends before a second pass getting no drag
+    advice, and section 38's carried list as written there.
+
+---
