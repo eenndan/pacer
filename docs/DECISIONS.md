@@ -3504,3 +3504,133 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     carried list as written there.
 
 ---
+
+## 39. Recorded at the 0.36.0 release, 2026-12-01
+
+- **v0.36.0 is a minor release**: 4 pull requests, #789 to #792, Wave 33 of the campaign section 8
+  records, whose lens was what 0.35.0 left open: the clock-drift figure on short recordings, and
+  the thin-session gaps its release QA listed (section 38). Two change what a user sees (#789,
+  #790); one is a refusal (#791) and one a test fix (#792). This release's pull request changes no
+  app code.
+  - #789: the video map applies the fitted clock rate shrunk toward zero by how well the fit knows
+    it, and DATA TRUST's Video sync row prints the fit's own rate ± its uncertainty with the
+    seconds the map removed. Over 90 s the drift error falls from about 44 ms to about 1.4 ms (five
+    phases of the payload-packing beat, through the real `media_clock.fit`).
+  - #790: "best rolling" needs two clean laps in a row on the page, in the report and in laps.csv;
+    with no complete lap the hero's hover and its "vs ideal" chip state the no-laps cause; the four
+    dead chart controls state the same cause; the message advises the drag for a line the user
+    placed and for a saved track's line the trace never crosses. The map's handles stay in every
+    state.
+  - #791: refusal section 47 (below).
+  - #792: `tests/test_focus_cues.py` presses each row-select table on its shown page; it failed 1 of
+    15 under pytest when an earlier test had laid out the hidden Stats page. No app change.
+- **Rulings this wave** (the coordinator's, acting as CTO under the owner's standing delegation,
+  section 32), each reversible:
+  - **the applied clock rate is the fitted rate shrunk toward zero with a 50 ppm prior**
+    (`media_clock.DRIFT_PRIOR`), resting on one camera's two published rates, +26.7 and +27.1 ppm.
+    The accepted cost: a clock far outside the prior is corrected less. A 200 ppm clock on a 7-lap
+    synthetic drifts 13.8 ms where it drifted 1.7 ms (#789's real-loader table);
+  - **the Video sync row prints the fit's own rate ± its uncertainty in both its forms, never a
+    bound that depends on the prior**. The first wording's "under 110 ppm" was false for a true 200
+    ppm clock. Above and below 3σ the row carries the same numbers; only the words change (#789);
+  - **best rolling needs two clean laps in a row**: on the 8 session shapes #790 measured without
+    such a pair, every dashed value had equalled the best lap;
+  - **the app never hides a capability to match a message**: the map's line handles stay on a
+    zero-lap recording. #790's first version hid them where the message advised no drag, which left
+    a wrong saved-track line unmovable: a saved track is detected by its centroid within 1.5 km, so
+    another layout at the same venue opens on a line its trace never crosses;
+  - **the constant synthetic sync residual is not corrected** (refusal section 47): −19.7 / −26.3 /
+    −29.1 ms at 26 / 7 / 1 laps, traced to the smoothed, noisy position reference the lag is
+    measured against. A correction's size would depend on the receiver's filtering, which the
+    synthetic does not model, and it would move the published real-footage lag figures.
+- **Baselines re-cut**: the golden baseline's map-derived leaves (#789): 1,736 leaves across both
+  fixtures, `media_time`, `telemetry_time` and `lap_channels_best.t_video_s` by at most 0.34 ms,
+  the GPS lag by 5e-05 s, and 24 `g_at_time` readings that moved to the next 50 Hz sample. No lap,
+  sector, Δ, distance, coaching or stats leaf moved. The hero6 load-pipeline baseline is unchanged.
+- **Process.** The release QA drove the merged tree (e06f3bb8, with this pull request's version
+  bump) offscreen and jailed, with the theme applied and the inert media stand-in: one real window
+  at 1280×800, one process, a fresh library, recordings opened one after another (each synthetic
+  one its own GoPro number and clock, and deleted after use). Per session the hero, its hover, the
+  chart controls' tooltips, the map's handles and key, the Stats page's labels and every widget
+  text or tooltip in the window holding "ppm" were read, and one screenshot of Laps and of Stats
+  looked at; the report and laps.csv were written and read as text.
+  - **Video sync, through the real loader** (synthetic, 27 ppm planted; the words after "the GPS
+    ran 0.4x s late"): 1 lap (142 s), ", which is removed; its clock drift cannot be told from zero
+    over this length (−200 ± 500 ppm), so less than 0.01 s of it is removed", where v0.35.0's
+    studio/ printed "and its clock drifted 176.9 ppm (0.03 s across this recording); both are
+    removed"; 7 laps in 2 chapters (419 s), "cannot be told from zero over this length (50 ± 40
+    ppm), so 0.01 s of it is removed", where v0.35.0 printed "drifted 49.3 ppm (0.02 s …)"; 26 laps
+    in 2 chapters (1,278 s), "and its clock drifted 25 ± 4 ppm (0.03 s across this recording); both
+    are removed", where v0.35.0 printed "25.4 ppm". The demo: "drifted 32 ± 11 ppm (0.02 s across
+    this recording); both are removed", where v0.35.0 printed "31.6 ppm". DATA TRUST is the only
+    surface that prints the drift: no other widget text or tooltip in the window, no line of the
+    Stats text copy and no line of the report holds "ppm".
+  - **One lap** (`synth_gopro`, 1 lap at the demo circuit): PACE "best rolling · needs 2 clean
+    laps in a row" —, tooltip "Best rolling needs 2 clean laps in a row; this session has 1.",
+    beside best lap 0:45.739 (v0.35.0: "best rolling · level 0:45.739"); the report's row and note
+    say the same; laps.csv's "Best rolling" trailer cell is empty.
+  - **No complete lap** (the bundled hero6.mp4, its line placed automatically and crossed once):
+    the hero's hover "No complete laps in this recording. The GPS trace crosses the start/finish
+    line only once, and a lap needs two crossings. If this is the right track, drag the
+    start/finish line on the map to set where a lap begins. If it is the wrong recording, open
+    another with ⌘O."; the "vs ideal" chip's tooltip ends on the same sentences; the x-axis,
+    Brake/Throttle, statistic and Ideal lap controls read "Unavailable: this recording has no
+    complete laps, so there is nothing to plot." and the same; the chart card, the lap panel and
+    Coaching print the same message; the handles are lit and the key keeps "Drag = start / sector
+    line". No widget says "no corners".
+  - **Combined, never checked before**: the one-lap session at 1440×900, the Stats tab scrolled to
+    DATA TRUST. On one screen: the hero "Δbest —" over the Δ chart's "One lap: nothing to compare
+    it against yet" (0.35.0), the Video sync row's "cannot be told from zero over this length (−200
+    ± 500 ppm), so less than 0.01 s of it is removed", and PACE's "best rolling · needs 2 clean
+    laps in a row" dash beside "median · 1 clean lap" and the dashed race pace, σ and trend.
+    Coaching: "Not enough clean laps yet. … this session has 1." No surface claims what another
+    says it cannot.
+  - **The demo** (14 laps): a text dump of the Stats summary, the laps summary and table, the
+    Video sync row and Coaching's headline, theme and rows, from v0.35.0's `studio/` and from this
+    tree on the same pinned recording, differs in one line: the Video sync row, "31.6 ppm" to "32 ±
+    11 ppm". Its HTML report is byte-identical between the two trees.
+- **Found in this release's QA, not fixed** (nothing that would hold the release).
+  - **In the docked layout a session first opens in, the Stats pane scrolls sideways** and its
+    long rows are cut at the pane's edge: at 1280×800 the Video sync row's sentence, and 0.35.0's
+    "race pace · needs 3 clean laps in a row" caption the same way, so the clipping is not new.
+  - **On one lap the "vs ideal" chip and the Ideal lap button explain themselves indirectly**: "one
+    lap was quickest through every corner and every straight, so your ideal lap IS that lap". True,
+    and it agrees with the hero's "this is the session's one lap", but it names the cause less
+    plainly.
+- **The media.** One capture run took the demo stills at 81dd32aa (this pull request's version
+  bump) from a copy of the pinned demo (d769608b…); no demo was rendered and no export ran.
+  `accuracy.png`, `debrief.png`, `hero.png`, `map.png`, `moments.png`, `og.png` and
+  `quickest.png` came out byte-identical to the committed files and are recorded at 0.36.0.
+  `lapstrip.png` differs in the same 442 pixels of axis-label anti-aliasing measured since 0.32.0:
+  the committed file is kept under a waiver renewed at 0.36.0. `report.png` could not be drawn in
+  the release agent's sandbox (QtWebEngine stops on a Mach-port check); the demo's HTML report is
+  byte-identical between v0.35.0's studio/ and this tree, so the 0.35.0 picture is kept under a
+  waiver granted at 0.36.0. A demo render of the two real-footage Stats shots from v0.35.0's
+  studio/ and from this tree: `ideal-lap` byte-identical; `data-trust` differs in 6,966 pixels, all
+  in the Video sync row's second line ("31.6 ppm" to "32 ± 11 ppm"), the friction circle identical.
+  So the published `data-trust.png` (real footage, captured at 0.5.0) shows an older wording of that
+  row: today's app would print "26.2 ± 0.1 ppm" there (computed in #789, not re-measured). Its alt
+  text, "26.2 ppm of clock drift", states that fit's rate and stays true; its caption is unchanged
+  and still true. Both real-footage waivers are renewed, and so are those of `overlay.jpg`,
+  `best-lap.jpg` and `best-lap.mp4` on unchanged export code. `og.png` is unchanged, so the social
+  preview needs no re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. `report.png`'s re-capture needs the web
+  view outside the sandbox. The full gate, the soak and the smoke run after this pull request, on
+  its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The 50 ppm prior rests on one camera**, and its cost is real: a 200 ppm clock on a 7-lap
+    synthetic is corrected less (1.7 → 13.8 ms). One constant, `media_clock.DRIFT_PRIOR`.
+  - **"Lined up to the frame" rests on real-footage verification**: the synthetic shows a constant
+    −20 to −30 ms residual (refusal section 47), not corrected.
+  - **The g-meter reads the nearest 50 Hz sample**, so a sub-millisecond move of the map can change
+    a reading (the 24 golden `g_at_time` leaves).
+  - **A trusted line whose trace ends before a second pass still gets no drag advice** (#785's
+    ruling, kept by #790).
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 38, untouched by 0.36.0's diff: 0064's C3 re-labelled level by rule, the
+    published grip-envelope still not re-measured, and section 37's carried list as written there.
+
+---
