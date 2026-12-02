@@ -19,7 +19,7 @@ An idea is built far enough to measure before it ships, and
 [**45+** features were built far enough to measure](studio/docs/refused-2026-09.md), then refused
 with the number that said no.
 
-<img src="docs/media/hero.png" width="880" alt="Pacer's four-panel window on the synthetic demo: the demo's generated picture in the video pane, the speed-coloured track map with violet brake points, seven named corners and a Lap race button, the speed and Δ-to-ideal charts reading Δideal +0.04 s at 93 km/h, and the Laps · Corners · Stats · Coaching · Marks panel with lap 13 starred as the best at 0:44.950">
+<img src="docs/media/hero.png" width="880" alt="Pacer's four-panel window on the synthetic demo: the demo's generated picture in the video pane, the speed-coloured track map with violet brake points, seven named corners and a Lap race button, the speed and Δ-to-ideal charts reading lap 13 · Δideal +0.04 s at 93 km/h, and the Laps · Corners · Stats · Coaching · Marks panel with lap 13 starred as the best at 0:44.950">
 
 *The window, the map, the debrief, the Stats moments, the lap-strip card and the report are the
 synthetic demo's, the session anyone can open; the pictures that are not say so under them. All
@@ -125,7 +125,7 @@ lowers the ideal too, so part of the gap is timing luck.*
 <img src="docs/media/data-trust.png" width="660" alt="Stats ▸ DATA TRUST on Sandown 3h: 62 of the 69 laps found used, GPS9 true clock with 0% of moving fixes rejected, video sync corrected for a measured 0.46 s GPS lag and 26.2 ppm of clock drift, g-meter from IMU lateral and GPS-derived longitudinal, an IMU↔GPS cross-check that agrees, the g-meter's cornering force matching the GPS path's within 9 %, and a gyroscope rotation cross-check that agrees within 2.7 % over 62 closed laps — above the friction circle, with a 1.50 g grip envelope">
 
 *Sandown 3h, captured at v0.5.0. Today's app says "0% of fixes inside your laps rejected" where
-this still says "0% of moving fixes rejected".*
+this still says "0% of moving fixes rejected", and sets each row's verdict in bold and colour.*
 
 - **Exports.** Lap times and per-lap channels as CSV, a session report as one self-contained HTML
   page (it opens on the lap card and the Coaching page's answer, then the Stats page's story: pace,
