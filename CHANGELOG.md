@@ -6,6 +6,37 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.39.0] — 2026-12-02
+
+### Highlights
+
+- **A moved or copied recording keeps its timing lines**: the first open there brings them over
+  from the old folder, leaves that file as it was, and saves them beside the recording (#803)
+- **Two recordings with the same file name, hours apart, keep a Library row each**: the second no
+  longer replaces the first's best lap, its PB, its marks or its session record (#805)
+- **A damaged library.json no longer makes an open say "First session logged"**: that open judges
+  no personal best and says why (#803)
+- **A damaged store file is kept in a copy of its own**, `<file>.damaged.bak`, so it no longer
+  overwrites the copy Library ▸ Restore… brings back (#804)
+- **A renamed recording's focus list is no longer judged against itself**: the same heat under
+  another file name reads as set this session, with no "Mark both dry" (#803)
+
+### Fixed
+
+- A damaged library, marks, session-record or saved-tracks file is now kept as `<file>.damaged.bak`
+  (numbered, up to 3), so it no longer overwrites the `.bak` copy that Restore… reads (#804)
+- Clear library also removes the damaged copies of the three stores it clears (#804)
+- Two recordings with the same GoPro file name, hours apart, now keep a Library row each: the second
+  no longer replaces the first's best lap, its PB, its marks or its session record (#805)
+- A missing recording's Library hint no longer promises the row updates when the file is opened
+  (#805)
+- A renamed recording, or a second camera's on the same heat, no longer has its focus list judged
+  against itself ("can't say … either session", "Mark both dry"): it is set this session (#803)
+- The one open that finds library.json damaged no longer says "First session logged": it judges no
+  personal best and says why, then rewrites the Library from this session's row, as before (#803)
+- A recording moved or copied without its .pacer.json keeps its timing lines: the first open there
+  brings them over from the old folder (left untouched) and saves them beside the file (#803)
+
 ## [0.38.0] — 2026-12-01
 
 ### Highlights
@@ -3398,7 +3429,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/eenndan/pacer/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/eenndan/pacer/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/eenndan/pacer/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/eenndan/pacer/compare/v0.35.0...v0.36.0

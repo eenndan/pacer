@@ -3882,3 +3882,162 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     list as written there.
 
 ---
+
+## 42. Recorded at the 0.39.0 release, 2026-12-02
+
+- **v0.39.0 is a minor release**: 4 pull requests, #803 to #806, Wave 36 of the campaign section 8
+  records, whose lens was the second launch: quit, launch again on the same store folder, and
+  whether what comes back is what was left, after a file was renamed, moved or copied, or a store
+  was damaged in between. Three change what a user sees or what the app writes; #806 changes only
+  how one test waits. This release's pull request adds no fix.
+  - #803: a renamed recording, or a second camera's on the same heat, no longer has its focus list
+    judged against itself ("C1, C5 and C6 — can't say … either session" beside "Mark both dry");
+    the open that finds `library.json` damaged judges no personal best and says so, where it said
+    "First session logged" about a third session at the track; a recording moved or copied
+    without its `.pacer.json` keeps its timing lines (ruling (a)). Reviewed twice; the second
+    round added the same-recording proof after another recording with the same GoPro name was
+    given the first one's hand-placed line.
+  - #804: a store file that reads as empty is kept in `<file>.damaged.bak` and never in the `.bak`
+    that Clear library and Restore… use. Measured on the previous code: 2 marks cleared,
+    `marks.json` truncated, 1 mark added, and Restore… brought back only that one mark; the 2
+    cleared marks were in no file. Reviewed once; the fix round fixed a damaged copy that could
+    land in no file and a Clear that removed the damaged copies without writing its own.
+  - #805: two recordings with the same GoPro file name whose first fixes are within 12 h keep a
+    Library row each when chapter order and their clocks show they are different recordings
+    (ruling (e)): a recording 5 h later no longer replaces the first's best lap, PB, marks and
+    record. The missing-footage hint no longer promises the row updates when the file is opened.
+    Reviewed once; the fix round made the rule decide by chapter order.
+  - #806: `test_pb_toast` waits for the card's first paint instead of a fixed 0.4 s (one CI
+    failure under four parallel tests).
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) a recording keeps its timing lines when it is moved or copied.** The default: on an open
+    with no sidecar beside the file, the sidecar beside the Library row's earlier path is applied
+    and kept only when this session, measured over those lines, is the same recording
+    (`library.same_recording`: the first fix's clock within 1 s, the same valid-lap count, the best
+    lap within 0.5 ms); the lines are then written beside the opened file
+    (`StudioWindow._save_carried_lines`) and the status bar says where they came from once. This
+    is the one exception to "an untouched open never creates a sidecar". The old sidecar is only
+    read, never modified, moved or deleted; a sidecar beside the opened file always wins. To
+    reverse: return None from `LibraryController.sidecar_left_behind`;
+  - **(b) the open that finds `library.json` damaged judges no personal best and says so**
+    (`library.unreadable`, `LIBRARY_UNREADABLE_NOTICE`). The default: that open only; what it
+    writes is unchanged (the index is rewritten from this session's row, the damaged bytes kept as
+    ruling (d) says), so the next open is judged against that one row. An index whose entries are
+    all invalid rows still reads as empty with no notice. To reverse: drop the
+    `library.unreadable` check before the load's upsert (`LibraryController.update_library`);
+  - **(c) the same heat under another file name is one session for the focus list.** The default:
+    a focus item whose baseline is this heat (`library.same_heat`) and the same stored day reads as
+    set this session, never as a verdict against itself (`focus._set_on_this_heat`); a session
+    an hour later still asks for its record. To reverse: drop that branch from `focus.verdict`;
+  - **(d) a damaged store file is kept in a copy of its own.** The default: for library, marks,
+    session records and saved tracks, bytes that read as EMPTY go to `<file>.damaged.bak`, then
+    `.damaged.2.bak`, then `.damaged.3.bak`; at the cap the third slot is replaced, so the first
+    copy is never overwritten, and bytes a slot already holds are not copied again
+    (`_jsonstore.keep_damaged`). Only when no damaged slot can be written does that one save fall
+    back to `<file>.bak`. A newer-version file, the library's pre-migration copy and a tracks file
+    with one bad entry still go to `.bak`. Clear library removes the damaged copies of its three
+    stores (not tracks) only when it wrote its own `.bak`. Nothing restores from a damaged copy; a
+    `.bak` left by an older version is never touched. focus.json, prefs.json and sidecars keep
+    their own guards unchanged. To reverse: call each store's `_copy_to_backup` again in the four
+    `_backup_unsafe` and drop the `remove_damaged` calls in the three `clear`s;
+  - **(e) one Library row per recording.** The default: inside the 12 h outing window, a stored
+    row is ANOTHER recording when chapter order and the clocks rule it out
+    (`library._other_outing`): this open's first kept fix is in a chapter no later than the row's
+    and the row starts more than `_START_SLACK_MS` (60 s) before it, or it is in a chapter no
+    earlier and the row starts more than `_END_SLACK_MS` (10 min) after this open's last fix.
+    That open then takes its own `@date` key, as a recording more than 12 h apart already did. No
+    key format changes, nothing migrates, and rows an older build merged are not un-merged.
+    Measured upgrade behaviour (#805): the recording the merged row holds keeps it and is shown
+    every mark and record written while merged, the other recording's included; the other
+    recording's next open is a first open under a new key with no marks and no record, and its PB
+    is announced again against the merged row ("Your fastest session logged here … before your
+    later sessions here" when it was the faster and earlier one; "0.14 s off your personal best
+    there" when slower). The rule rests on the cleaner's first kept fix (`load._clean`): a change
+    that moves it more than 60 s later would split every stored row on its next open, so
+    `test_the_first_kept_fix_does_not_move` pins it at 25,700 ms on the seeded synthetic
+    recording. To reverse: return False from the chapter-order branch of `_other_outing`;
+  - **(f) refused or deferred, with reasons.** Re-keying a renamed recording is not done: a
+    rename is still a second row, and its marks and record stay under the old name (a file name is
+    the key, and a re-key would rewrite every store; open for the owner, as "Renamed chapter files
+    are treated as separate recordings" already is). Un-merging rows an older build merged is not
+    possible from stored data: a merged row keeps one recording's numbers and one key for both
+    recordings' marks and records.
+- **Baselines re-cut**: none. No golden leaf moved, and no pixel pin on another page was re-pinned.
+- **Process.** The release QA drove the merged tree (with #805's head, 47a0e1ec) offscreen: the
+  real window, one process per launch, five launches sharing ONE jailed store folder
+  (`PACER_APP_SUPPORT_DIR`, the resolved path printed and checked first in every process), the
+  inert media stand-in, synthetic recordings only.
+  - **The headline claims**: the moved recording's lines came back (a carry, its notice, a sidecar
+    written beside it, the old one byte-identical); the same-named recording 5 h later got its own
+    row (#805); a renamed copy read "Focus list · 3 corners, set from this session" (#803); with
+    `library.json` cut to 200 bytes between launches, the next open said "your Library couldn't be
+    read — library.json is damaged, so no personal best was judged on this open", its damaged
+    bytes went to `library.json.damaged.bak` and `library.json.bak` was untouched (#803, #804).
+  - **Combined, never checked before**: X (`GX019001.MP4`, demo circuit, 15 laps) opened, its
+    start line dragged, a mark and a record added, quit. Its MP4 alone moved to another folder,
+    relaunch: lines carried, best lap 44.950 s before and after, one row, X's mark and record
+    still shown. Y, another recording named `GX019001.MP4` 5 h later at the same track: its own
+    row (`GX9001@2026-06-01`), "Best lap 0:45.239 at Synthetic demo circuit, 0.29 s off your
+    personal best there (0:44.950)", no mark or record, its own lines, no sidecar written. Quit,
+    `marks.json` cut to 40 bytes by hand, relaunch, a mark added: the 40 damaged bytes in
+    `marks.json.damaged.bak`, no `marks.json.bak`. Clear library: `.bak` copies of the three
+    stores (2 rows, the one new mark, X's record), the damaged copy removed. Restore…: 2 rows, 1
+    mark, 1 record back, and no `*.damaged*.bak` left.
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync
+    row and Coaching's headline, theme, actions and rows, from v0.38.0's `studio/` and from this
+    tree on the pinned demo, is byte-identical (7,603 bytes), and so is its HTML report (22,982
+    bytes).
+- **Found in this release's QA, not fixed** (it is how identity is decided, which this release
+  does not change). After the damaged-library open above, the Library held one row, Y's, under
+  the plain key `GX9001`, the key X's mark and record are filed under. On the next launch Y showed
+  X's mark and record, and X, opened after it, took `GX9001@2026-06-01` and showed none. A damaged
+  index loses which same-named recording owned the plain key.
+- **Known gaps, not fixed** (each touches what a store writes or how identity is decided, or was
+  not reached).
+  - A renamed recording makes a second row, and its marks and record stay under the old name.
+  - Same-named recordings still merge into one row when they are two cameras within 60 s,
+    back-to-back with the later one stored first and starting within 10 min of the earlier one's
+    end, or a different recording opened from a later chapter only. Whether a GoPro restarts its
+    file numbering after a card format is not established.
+  - A Library row older than the last line edit carries no lines (only after a failed Library
+    write).
+  - The saved-tracks warning says "Nothing was thrown away", although at the cap the third damaged
+    copy can be replaced.
+  - A newer-version or pre-migration copy can still overwrite a Clear's `.bak`.
+  - The next open after a damaged library is judged against a one-row index; and the
+    plain-key finding above.
+  - An open after `marks.json` was damaged says nothing on screen: the marks list is empty, and
+    only the session log names the file (unchanged by this wave).
+- **The media.** One capture run took the demo stills at this pull request's version bump
+  (277b9e23) from a copy of the pinned demo (d769608b…); no demo was rendered and no export ran.
+  `accuracy.png`, `debrief.png`, `hero.png`, `map.png`, `moments.png`, `og.png` and `quickest.png`
+  came out byte-identical to the committed files and are recorded at 0.39.0. `lapstrip.png` came
+  out as the same capture as 0.33.0 to 0.38.0 (6ab69639…), with the same 442 pixels of axis-label
+  anti-aliasing against the committed file, which is kept under a waiver renewed at 0.39.0.
+  `report.png` again could not be drawn in the release agent's sandbox (SIGTRAP); the demo's HTML
+  report is byte-identical between v0.38.0's studio/ and this tree, so the 0.35.0 picture is kept
+  under a renewed waiver. A demo render of the two real-footage Stats shots from v0.38.0's
+  studio/ and from this tree is byte-identical for both (`data-trust` 95e9c346…, `ideal-lap`
+  ed4513ac…), so their waivers are renewed, and so are those of `overlay.jpg`, `best-lap.jpg` and
+  `best-lap.mp4` on unchanged export code. `og.png` is unchanged, so the social preview needs no
+  re-upload.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. `report.png`'s re-capture needs the web
+  view outside the sandbox. The full gate, the soak and the smoke run after this pull request, on
+  its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **Rulings (a) to (e) are the orchestrator's defaults**, each reversible as written above; (a)
+    writes a new file next to a recording on an open, (d) new files in the user's own store
+    folder, and (e) changes which Library row a same-named recording gets.
+  - **Ruling (f)'s renamed recording** (re-key, or keep a second row) is his call.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 41, untouched by 0.39.0's diff: the rename-onto-a-name-with-rows limit,
+    Restore… being a swap, a Clear while a store file is absent, compare off after a Coaching-row
+    re-pair, and export cancel not driven; and section 40's carried list as written there.
+
+---
