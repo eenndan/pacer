@@ -633,23 +633,32 @@ def upsert(index: dict, entry: dict) -> dict:
 # change its key. Two starts further apart than `_OTHER_OUTING_MS` are two outings; closer ones are
 # one — a chapter opened alone starts up to a whole recording later than chapter 1 (a three-hour
 # stint's last chapter), and a GoPro chain this side of half a day is still one recording, unless
-# both start at the same chapter (`_SAME_START_MS`, below). A legacy
+# chapter order says otherwise (`_START_SLACK_MS`, below). A legacy
 # row has no start, so it falls back to its date, which a timezone moves by at most one day: two
 # days apart or more is another outing. A row or entry with neither is never told apart.
 _OTHER_OUTING_MS = 12 * 3600 * 1000
 _OTHER_OUTING_DAYS = 2
 
 # ONE ROW PER RECORDING (S1). The 12 h window exists only because a LATER chapter opened alone
-# starts later than the row's. When the new open's first kept fix lies in the very chapter file the
-# row's ``paths`` start with, that excuse is gone: the same recording reads its first fix again to
-# the millisecond (measured: re-opens, and chapters 1–2 then 1–3, agree exactly), so a row whose
-# first fix is not within `_SAME_START_MS` of this open's measured span — [first fix, last fix] —
-# is another recording that took the same GoPro name hours apart, and the open gets its own key.
-# The span, not the start alone, because a row's ``paths`` name what it was HANDED: a chapter 1 that
-# was not video then (skipped) or all stationary (trimmed) started its clock in chapter 2, inside
-# this open's span. 10 min absorbs a cleaner change that moves the first kept fix and a stationary
-# chapter's tail; two cameras on one heat overlap, so they stay one row (the app assumes one driver).
-_SAME_START_MS = 10 * 60 * 1000
+# starts later than the row's. CHAPTER ORDER takes that excuse away wherever it can be read: one
+# recording's chapter N never starts before its chapter M < N. Comparing the chapter this open's
+# first kept fix lies in with the one the row's ``paths`` start with (GoPro chapter numbers, or one
+# file name), a row is ANOTHER recording when
+#   * this open is not a later chapter than the row's, and the row starts before this open's first
+#     fix (less `_START_SLACK_MS`); or
+#   * this open is not an earlier chapter than the row's, and the row starts after this open's LAST
+#     fix (plus `_END_SLACK_MS`).
+# The same chapter gets both bounds; a later chapter alone keeps the 12 h window below its start,
+# an earlier one above it. The upper bound is the span's END, not its start, because a row's
+# ``paths`` name what it was HANDED: a chapter 1 that was not video then (skipped) or all stationary
+# (trimmed) started the row's clock in chapter 2, after this open's chapter-1 measurement ends.
+# START: one recording's first kept fix agreed to the millisecond across every re-open and chapter
+# set starting at one chapter (42 ordered real-loader pairs, the review of #805); the most a cleaner
+# change could move it is the lead-in it trims (0-13 s on the bundled clips, 25.7 s on the
+# synthetic): 60 s. END: a stop across a chapter boundary is trimmed from both sides of it, which
+# no footage here measures: 10 min. Two cameras on one heat start together: one row (one driver).
+_START_SLACK_MS = 60 * 1000
+_END_SLACK_MS = 10 * 60 * 1000
 
 
 def _start_ms(e: dict) -> int | None:
@@ -661,6 +670,12 @@ def _start_ms(e: dict) -> int | None:
 row_start_ms = _start_ms   # the public name the Library window's Date sort key reads
 
 
+def _chapter_no(name: str) -> int | None:
+    """A GoPro chapter file's chapter number (``"gx029001.mp4"`` -> 2), else None."""
+    m = _GOPRO_STEM_RE.match(os.path.splitext(name)[0])
+    return int(m.group(0)[2:4]) if m else None
+
+
 def _other_outing(stored: dict, entry: dict) -> bool:
     """True only when `stored` and `entry`, under one fingerprint, are KNOWN to be two recordings."""
     a, b = _start_ms(stored), _start_ms(entry)
@@ -669,10 +684,13 @@ def _other_outing(stored: dict, entry: dict) -> bool:
             return True
         first, end = entry.get("start_chapter"), _start_ms({"start_ms": entry.get("end_ms")})
         paths = stored.get("paths") or []
-        if not first or end is None or not paths or (
-                os.path.basename(paths[0]).casefold() != str(first).casefold()):
-            return False      # a later chapter alone, or an entry that can't say: as before
-        return not b - _SAME_START_MS <= a <= end + _SAME_START_MS
+        if not first or end is None or not paths:
+            return False      # an entry that can't say what it measured: as before
+        theirs, mine = os.path.basename(paths[0]).casefold(), str(first).casefold()
+        rc, ec = (0, 0) if theirs == mine else (_chapter_no(theirs), _chapter_no(mine))
+        if rc is None or ec is None:
+            return False      # two names with no chapter order between them: as before
+        return (ec <= rc and a < b - _START_SLACK_MS) or (ec >= rc and a > end + _END_SLACK_MS)
     da, db = _iso_day(stored.get("date")), _iso_day(entry.get("date"))
     if da is None or db is None:
         return False
@@ -686,15 +704,14 @@ def _other_outing(stored: dict, entry: dict) -> bool:
 def identity(entry: dict, index: dict) -> str:
     """The key `entry` (built with its plain ``fingerprint``) is stored under in `index`: the key of
     the stored row that is the SAME outing, else the fingerprint itself while it is free, else
-    ``f"{fp}@{date}"`` (made unique). See ``_OTHER_OUTING_MS`` and ``_SAME_START_MS``. The one
+    ``f"{fp}@{date}"`` (made unique). See ``_OTHER_OUTING_MS`` and ``_START_SLACK_MS``. The one
     rule every caller that keys on a recording — the load-time upsert, the refresh, the session
     record, focus and marks — goes through, so all of them follow the second camera's recording to
     its own row."""
     fp = str(entry.get("fingerprint") or "")
     rows = [e for e in index.get("entries", []) if isinstance(e.get("fingerprint"), str)
             and (e["fingerprint"] == fp or e["fingerprint"].startswith(fp + "@"))]
-    # Nearest clock first: two recordings split within 12 h (`_SAME_START_MS`) are both in reach
-    # of a later chapter opened alone, which belongs to the one it started closest to.
+    # Nearest clock first, when chapter order leaves two split recordings both in reach.
     b = _start_ms(entry)
     rows.sort(key=lambda e: math.inf if b is None or _start_ms(e) is None
               else abs((_start_ms(e) or 0) - b))
@@ -724,7 +741,7 @@ def same_recording(row: dict, entry: dict) -> bool:
     caller applies the row's sidecar first). A row with no clock or no best proves nothing.
 
     WHY BOTH (wave 36 re-review): ``identity`` takes two rows with one GoPro name as one outing
-    when their clocks are within 12 h and it cannot tell they start at the same chapter, which is
+    when their clocks are within 12 h and chapter order cannot tell them apart, which is
     right for a Library key and wrong for timing lines:
     a recording of 15:00 named like one of 10:00 got the 10:00 recording's hand-placed line. A
     different recording would need a first fix in the same second AND, over the same lines, the

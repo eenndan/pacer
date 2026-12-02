@@ -8,12 +8,14 @@ best" was never announced; on another circuit the first track was left with no r
 recording's mark and session record were shown on the second. The 12 h window exists for one
 reason only: a LATER chapter opened alone starts up to a whole recording after chapter 1.
 
-RULING (CTO default, reversible by the owner): one Library row per recording. When this open's
-first kept fix lies in the chapter file the stored row's paths start with, the row is the same
-recording only if its first fix falls inside this open's measured span (± `_SAME_START_MS`, 10 min);
-otherwise the open is another outing and gets its own `@date` key, as a >12 h one always has. A
-later chapter opened alone, an entry that cannot say which chapter it measured first, and rows with
-no clock behave as before. No key format changes; no stored key is rewritten.
+RULING (CTO default, reversible by the owner): one Library row per recording, by CHAPTER ORDER —
+one recording's chapter N never starts before its chapter M < N. Comparing the chapter this open's
+first kept fix lies in with the one the stored row's paths start with: an open that is not a later
+chapter cannot be preceded by the row (beyond `_START_SLACK_MS`, 60 s), and an open that is not an
+earlier chapter cannot be followed by it (beyond its last fix + `_END_SLACK_MS`, 10 min); otherwise
+the open is another outing and gets its own `@date` key, as a >12 h one always has. Entries that
+cannot say what they measured, names with no chapter order, and rows with no clock behave as
+before. No key format changes; no stored key is rewritten.
 
 Pinned here (synthetic entries shaped like `Session.library_entry`, plus one measured synthetic
 recording through the real loader):
@@ -23,7 +25,10 @@ recording through the real loader):
   d. the same file re-opened: one row;
   e. chapters 1–2 then 1–3: one row;
   f. +5 h, faster: a first open under its own key, standing "beat" over the first;
-  - a later chapter opened alone within 12 h: one row — and, after a split, the nearer recording's;
+  - a later chapter opened alone within 12 h: one row — and, after a split, its own recording's,
+    even a 3 h recording's last chapter that starts nearer the other recording (review of #805);
+  - the mirror: a row from chapter 2 alone, then a chapter-1 open that starts after it: two rows;
+  - the slacks: 60 s before the row's start, 10 min after the open's last fix;
   - a chapter 1 that is not video (skipped), either before or after the row was written: one row;
   - a third same-name outing on the same day: `@date~2`, and each re-open finds its own row;
   - the upgrade: a row an older build merged stays with the recording it last measured.
@@ -142,6 +147,52 @@ def test_a_later_chapter_alone_within_twelve_hours_stays_one_row():
     x2 = _open(T0 + 219100, chapters=("GX029001.MP4",))
     assert library.identity(x2, index) == "GX9001"
     print("ok later chapter alone: one row; after a split, the nearer recording's")
+
+
+def test_a_long_recordings_last_chapter_alone_never_goes_to_a_later_recording():
+    """Review of #805: X is 3 h in 18 ten-minute chapters, Y a same-name recording 5 h after X
+    started. X's chapter 18 alone starts 170 min in — nearer Y's start than X's — and went to Y's
+    row, replacing Y's best. A chapter 18 cannot belong to a row that starts after it."""
+    chain = tuple(f"GX{i:02d}9001.MP4" for i in range(1, 19))
+    x = _open(T0, 44.0, chapters=chain, span=3 * H, laps=150)
+    y = _open(T0 + 5 * H, 46.0, folder="/y")
+    index, keys = _index(x, y)
+    assert keys == ["GX9001", "GX9001@2026-06-01"], keys
+    for n in (10, 14, 16, 18):
+        late = _open(T0 + (n - 1) * 10 * MIN, 44.5, chapters=(chain[n - 1],), span=10 * MIN,
+                     laps=20)
+        assert library.identity(late, index) == "GX9001", n
+    _store(index, _open(T0 + 170 * MIN, 44.5, chapters=(chain[17],), span=10 * MIN, laps=20))
+    assert [e["best"] for e in index["entries"] if e["fingerprint"] == "GX9001@2026-06-01"] == [46.0]
+    print("ok a long recording's late chapter alone stays its own recording's")
+
+
+def test_a_chapter_one_open_after_a_chapter_two_row_is_another_recording():
+    """The mirror: a row written from X's chapter 2 alone; a chapter-1 open that starts AFTER that
+    row's clock is not X (chapter 1 never starts after chapter 2) — while X opened whole, starting
+    before it, is X."""
+    index, _ = _index(_open(T0 + 10 * MIN, 44.0, chapters=("GX029001.MP4",), span=10 * MIN))
+    assert library.identity(_open(T0 + 5 * H, 46.0, folder="/y"), index) == "GX9001@2026-06-01"
+    whole = _open(T0, 44.0, chapters=("GX019001.MP4", "GX029001.MP4"), span=20 * MIN)
+    assert library.identity(whole, index) == "GX9001"
+    print("ok mirror: chapter 1 after a chapter-2 row is another recording")
+
+
+def test_the_start_and_end_slacks():
+    """Same chapter: a row up to 60 s before this open's first fix (a cleaner change moving the
+    first kept fix) is this recording; 2 min before is another. A row written while chapter 1 was
+    skipped starts in chapter 2; re-opened as chapter 1 ALONE, whose stationary tail is trimmed,
+    that row starts after this open's last fix: within 10 min it is this recording."""
+    index, _ = _index(_open(T0))
+    assert library.identity(_open(T0 + 30 * 1000), index) == "GX9001"
+    assert library.identity(_open(T0 + 2 * MIN, folder="/y"), index) == "GX9001@2026-06-01"
+    chain = ("GX019001.MP4", "GX029001.MP4", "GX039001.MP4")
+    skipped = _open(T0 + 12 * MIN, chapters=chain, first="GX029001.MP4", span=20 * MIN)
+    index, _ = _index(skipped)
+    for tail in (0, 3 * MIN, 9 * MIN):    # chapter 1 ends `tail` before chapter 2's first kept fix
+        alone = _open(T0, chapters=chain[:1], span=12 * MIN - tail)
+        assert library.identity(alone, index) == "GX9001", tail
+    print("ok slacks: 60 s before the start, 10 min after the end")
 
 
 def test_an_unreadable_chapter_one_never_splits_a_recording_from_itself():
