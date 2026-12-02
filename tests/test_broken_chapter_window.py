@@ -87,6 +87,29 @@ def _message_room(bar) -> int:
     return bar.width() - perm - 12
 
 
+def _visible_through(app, win, marker: str, case: str) -> None:
+    """The composed status line, as the window shows it, is visible through the end of `marker` —
+    measured in the bar's own font against the room it leaves the message — at 1280 x 800 and at
+    the window's minimum size. Prints the measure."""
+    line = win.statusBar().currentMessage()
+    assert marker in line, (marker, line)
+    head = line[:line.index(marker) + len(marker)]
+    size = win.size()
+    said = []
+    least = win.minimumSizeHint().expandedTo(win.minimumSize())
+    for w, h in ((1280, 800), (least.width(), least.height())):
+        win.resize(w, h)
+        for _ in range(20):
+            app.processEvents()
+        bar = win.statusBar()
+        room, used = _message_room(bar), bar.fontMetrics().horizontalAdvance(head)
+        said.append(f"{bar.width()} wide: {used} of {room} px "
+                    f"(line {bar.fontMetrics().horizontalAdvance(line)} px)")
+        assert used <= room, f"{case} at {w}x{h}: {used} px of {room} px: {head}"
+    win.resize(size)
+    print(f"{case}: " + "; ".join(said))
+
+
 def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
     from _qtapp import themed_app
     from test_debrief_landing import _fresh_app_support
@@ -133,6 +156,9 @@ def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
         open(mid_zero[1], "wb").close()
         with open(os.path.join(root, "mid_zero", "GX019303.pacer.json"), "w") as f:
             json.dump(_CONFIRMED_LINE, f)
+        ends2 = _copy(_generate(os.path.join(root, "src4"), 9304, 6, 3), os.path.join(root, "ends2"))
+        for k in (0, 2):
+            open(ends2[k], "wb").close()
         last_trunc = _copy(three, os.path.join(root, "last_trunc"))
         _truncate(last_trunc[2])
         all_bad = _copy(two, os.path.join(root, "all_bad"))
@@ -187,6 +213,9 @@ def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
                   f" px, worst {win.statusBar().fontMetrics().horizontalAdvance(worst)} px, "
                   f"room {room} px")
             win.resize(1440, 900)
+            # …and on the COMPOSED line, with the unknown-track clause beside it, at 1280 x 800
+            # and at the window's minimum: the wait clause is inside the visible width.
+            _visible_through(app, win, "chapter 2 can be read", "one skip + unknown track")
 
             # …a 0-byte one with a confirmed line: a first open, partial, so NO row and no verdict.
             open_file(mid_zero[0])
@@ -215,11 +244,35 @@ def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
             line = win.library_ctl.debrief_pb_line() or ""
             assert tail in line, line
             notice = win.statusBar().currentMessage()
-            assert notice.startswith("Skipped GX039303.MP4 (incomplete copy): the recording ends at "
-                                     "chapter 2"), notice
-            assert tail in notice or win.view.is_debrief(), notice
+            # THE PB FIGURE AND ITS QUALIFIER TRAVEL TOGETHER, first (wave 42 review: the long
+            # qualifier ended past the bar's edge at 1280 wide, and was gone at the minimum).
+            assert notice.startswith(
+                "Best lap 0:45.278 at Atlantic Test, 0.28 s off your personal best there "
+                "(0:45.000) — chapter 3 not read · Skipped GX039303.MP4 (incomplete copy): the "
+                "recording ends at chapter 2"), notice
+            _visible_through(app, win, "chapter 3 not read", "one skip, a PB")
             row = next(e for e in library.load()["entries"] if e["stem"] == "GX019303")
-            assert row["unread"] == [3] and len(row["paths"]) == 2, row
+            assert row["unread"] == [3] and len(row["paths"]) == 3, row
+
+            # TWO skips — the first and last chapters of another outing — at the same circuit.
+            open_file(ends2[1])
+            notice = win.statusBar().currentMessage()
+            assert notice.startswith("Best lap ") and "— chapters 1 and 3 not read" in notice \
+                and "Skipped 2 files" in notice, notice
+            _visible_through(app, win, "chapters 1 and 3 not read", "two skips, a PB")
+            # THE WORST CASE: that line with a reference whose middle chapter was skipped too.
+            win._start_reference_load(mid_trunc)
+            deadline = time.time() + 60
+            while time.time() < deadline and (win._ref_load_worker is None
+                                              or win._ref_load_worker.isRunning()):
+                app.processEvents()
+                time.sleep(0.01)
+            for _ in range(30):
+                app.processEvents()
+            assert win.session.has_reference(), "the case has no teeth: no reference"
+            notice = win.statusBar().currentMessage()
+            assert "Skipped GX029303.MP4 from the reference (incomplete copy)" in notice, notice
+            _visible_through(app, win, "chapters 1 and 3 not read", "two skips, a PB, a reference")
 
             # NOTHING CHAINABLE: the failure names the first chapter refused, with its reason, and
             # the failed open writes no store.

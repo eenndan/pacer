@@ -714,7 +714,7 @@ def _focus_session(name: str):
             paths = sg.generate(os.path.join(tmp.name, name), seed, md.DEMO_LAPS, chapters=1,
                                 origin=md.DEMO_ORIGIN, mirror=name.startswith("m"),
                                 reverse=name.startswith("r"), layout=_layout(name)).paths
-        _FOCUS_SESSIONS[name] = Session.load(paths)
+        _FOCUS_SESSIONS[name] = Session.load_whole(paths)
     return _FOCUS_SESSIONS[name]
 
 

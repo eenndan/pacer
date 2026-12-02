@@ -264,7 +264,7 @@ def main(argv=None) -> int:
     try:
         recording = os.path.join(work, "demo.mp4")
         make_demo.make(recording, render=False)
-        s = Session.load([recording])
+        s = Session.load_whole([recording])
         res = {"culprit": culprit(s), "split": split(s)}
     finally:
         shutil.rmtree(work, ignore_errors=True)

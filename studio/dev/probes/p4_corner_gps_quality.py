@@ -91,7 +91,7 @@ def probe_recording(key: str, paths: list[str]) -> None:
 
     print(f"\n{'=' * 78}\n{key}: {', '.join(os.path.basename(p) for p in paths)}\n{'=' * 78}")
     before = _d24_state(paths)
-    session = Session.load(paths)
+    session = Session.load_whole(paths)
     after = _d24_state(paths)
     if after != before:
         moved = [os.path.basename(p) for p in paths if after[p] != before[p]]
@@ -199,7 +199,7 @@ def probe_samples() -> None:
         if not name.endswith(".mp4"):
             continue
         try:
-            session = Session.load([os.path.join(SAMPLES, name)])
+            session = Session.load_whole([os.path.join(SAMPLES, name)])
         except Exception as exc:  # noqa: BLE001 — a sample that cannot load is a result, not a crash
             print(f"{name:<20} LOAD FAILED: {type(exc).__name__}: {exc}")
             continue

@@ -49,7 +49,7 @@ NOISES = (None, 2.0, 4.5)                       # None: the demo as published (n
 
 
 def _load(path: str) -> Session:
-    return Session.load(chapters.discover_siblings(path))
+    return Session.load_whole(chapters.discover_siblings(path))
 
 
 def _sessions(work: str):

@@ -147,17 +147,20 @@ def chapter_refusal(path: str) -> str | None:
     a truncated last chapter behind intact earlier ones. The bytes first (gone / no permission /
     unreadable), then the opener's own first gate, the same cheap moov read `carries_telemetry`
     makes (which answers `TELEMETRY_ABSENT` for both cases below). A container it refuses is split
-    by whether it has a `moov` at all (`chapters.has_moov`): without one it is a copy cut short —
-    a GoPro writes the index last — and with one it is a COMPLETE video that carries no GoPro
-    telemetry (an edited or exported copy), which no re-copy turns into a recording. The first
-    version called that one "the copy is probably incomplete" too (wave 42 review)."""
+    by its box layout (`chapters.mp4_shape`): CUT short — a GoPro writes the index last, so a copy
+    that stops early has none or a partial one — is an incomplete copy; COMPLETE is a video that
+    carries no GoPro telemetry (an edited or exported copy), which no re-copy turns into a
+    recording; a layout the walk cannot settle is said as only "couldn't be read"."""
     why = chapters.unreadable_reason(path)
     if why is not None:
         return why
     try:
         pacer.GPMFSource(path)
     except RuntimeError:
-        return chapters.SKIP_NO_TELEMETRY if chapters.has_moov(path) else chapters.SKIP_INCOMPLETE
+        shape = chapters.mp4_shape(path)
+        return (chapters.SKIP_NO_TELEMETRY if shape == chapters.MP4_COMPLETE
+                else chapters.SKIP_INCOMPLETE if shape == chapters.MP4_CUT
+                else chapters.SKIP_UNREADABLE)
     return None
 
 

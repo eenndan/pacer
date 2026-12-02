@@ -1749,7 +1749,7 @@ class StudioWindow(QMainWindow):
         outside = quality.outside_laps() if hasattr(quality, "outside_laps") else ""
         # Where a first open's best lap stands against the PB, when no debrief or card said it.
         standing = self.library_ctl.standing_notice()
-        notice = " · ".join(p for p in (notice, verdict.clause, standing, outside) if p) or None
+        notice = " · ".join(p for p in (notice, verdict.clause, outside) if p) or None
         # Its OWN clause, not a branch of the chain above: a detected track keeps timing_verified
         # True, so a discarded sidecar would otherwise be stated nowhere at all on exactly the
         # recording whose saved lines the user cared enough to place by hand.
@@ -1792,7 +1792,7 @@ class StudioWindow(QMainWindow):
         # only. Its own clause, because the two recordings are different facts.
         ref_session = session.reference_session() if hasattr(session, "reference_session") else None
         ref_skipped_notice = chapters.skipped_notice(
-            getattr(ref_session, "skipped_chapters", []) or [], where="the reference recording",
+            getattr(ref_session, "skipped_chapters", []) or [], where="the reference",
             reasons=getattr(ref_session, "skip_reasons", None),
             loaded=self._loaded_chapter_paths(ref_session))
         # A chapter whose GPMF track does not cover its video: everything after it is telemetry the
@@ -1818,7 +1818,13 @@ class StudioWindow(QMainWindow):
                                 if getattr(getattr(self, "view", None), "sidecar_write_failed",
                                            False) else None)
         drop_notice = getattr(self, "_drop_notice", None)
-        return " · ".join(p for p in (skipped_notice, notice, sidecar_notice, ref_skipped_notice,
+        # THE ORDER IS WHAT SURVIVES THE CLIP (wave 42 review): the PB standing first — its figure
+        # and, on a session that could not read a chapter, its short qualifier travel together —
+        # then the skip clause, its wait first; every later clause is detail DATA TRUST also says.
+        # With no standing (none decided, or a whole recording's), nothing moves: the standing
+        # only ever stood after clauses that are empty on a verified, named, undegraded session.
+        return " · ".join(p for p in (standing, skipped_notice, notice, sidecar_notice,
+                                      ref_skipped_notice,
                                       desync_notice, missing_notice, chapter_notice, tracks_notice,
                                       library_damaged_notice, library_notice, sidecar_write_notice,
                                       drop_notice) if p) or None
@@ -2252,6 +2258,13 @@ class StudioWindow(QMainWindow):
         if isinstance(exc, ingest.TelemetryUnreadable):
             # An MP4 GPMFSource couldn't find a GPMF/GPS track in.
             if is_gopro_name:
+                # The reason the load gives the same file (`ingest.chapter_refusal`): a COMPLETE
+                # video the opener refuses carries no GoPro telemetry, and re-copying it cannot
+                # help (wave 42 review).
+                if ingest.chapter_refusal(offending) == chapters.SKIP_NO_TELEMETRY:
+                    return ("This is a complete video, but it carries no GoPro telemetry — it may "
+                            "be an edited or exported copy. Open the original .MP4 the camera "
+                            "wrote.")
                 return ("This is a GoPro file, but its telemetry track couldn't be read — the copy "
                         "is probably incomplete. Copy it off the SD card again.")
             return not_a_gopro

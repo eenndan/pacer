@@ -139,7 +139,7 @@ def _synthetic_case(rec, name: str, smooth: int) -> dict:
         return (v + L / 2) % L - L / 2
 
     with kernel(name):
-        s = Session.load(chapters.discover_siblings(rec.paths[0]), smooth_window=smooth)
+        s = Session.load_whole(chapters.discover_siblings(rec.paths[0]), smooth_window=smooth)
         clist, _total = s.corners.basis()
         best = s.best_lap_id()
         _t, bx, by, _v, bcum = s._lap_columns(best)
@@ -264,7 +264,7 @@ def synthetic(quick: bool, controls: bool) -> None:
 # ------------------------------------------------------------------------------------ real
 def _real_case(paths, name: str) -> dict:
     with kernel(name):
-        s = Session.load(paths)
+        s = Session.load_whole(paths)
         clist, _total = s.corners.basis()
         best = s.best_lap_id()
         bt, _x, _y, _v, bcum = s._lap_columns(best)

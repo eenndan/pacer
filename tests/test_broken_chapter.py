@@ -193,18 +193,60 @@ def test_nothing_loadable_raises_naming_the_file_it_refused():
     print("test_nothing_loadable_raises_naming_the_file_it_refused OK")
 
 
-def test_the_library_row_covers_only_the_chapters_read():
-    """A row stored from a load that skipped a chapter names only the chapters it MEASURED, as a
-    load with that chapter missing does — so it never displaces a row that read the whole
-    recording (`library._keeps`), and a later load that reads more replaces it."""
-    paths = _copy("row", {3: "trunc"})
-    s = Session.load(paths)
-    entry = s.library_entry(paths)
-    assert _names(entry["paths"]) == _names(paths[:2]), entry["paths"]
-    stored = dict(entry, paths=[os.path.abspath(p) for p in paths])
-    assert library._keeps(stored, entry), "a skipped-chapter load displaced the fuller row"
-    assert not library._keeps(entry, stored)
-    print("test_the_library_row_covers_only_the_chapters_read OK")
+def _main_row(entry: dict, paths: list[str], best: float) -> dict:
+    """A Library row exactly as v0.44.0 (`origin/main`) writes one — the key set and order of its
+    `library._norm_entry`, captured as a literal, not imported: EVERY chapter path it was handed
+    (a 0-byte one too, which its load skipped), and no `unread`."""
+    return {"fingerprint": entry["fingerprint"], "stem": entry["stem"], "track": None,
+            "date": entry["date"], "start_ms": 1780308025700, "rotation": -1, "lap_count": 4,
+            "best": best, "theoretical": None, "ideal_version": 2, "verified": True,
+            "degraded": False, "dropout": False, "paths": [os.path.abspath(p) for p in paths]}
+
+
+def _upsert(row: dict, entry: dict) -> dict:
+    """The stored row after `entry` is upserted over `row` (the Library's own `upsert`)."""
+    index = {"version": library.VERSION, "entries": [row]}
+    library.upsert(index, entry)
+    return index["entries"][0]
+
+
+def test_a_library_row_is_kept_back_only_for_chapters_it_read():
+    """A stored row is kept back only when it DEMONSTRABLY read a chapter the new load did not
+    (`library._keeps`). `paths` stays every chapter the load was handed, as every version wrote it;
+    `unread` says which were not read, and a chapter the new load finds NOT VIDEO was never read by
+    any version, so it is coverage on neither side (wave 42 review: a row v0.44.0 wrote for a
+    recording with a 0-byte chapter could never be updated again)."""
+    # (i) a row v0.44.0 wrote — a 0-byte chapter 1 (S) or 3 (E) among its paths — re-measured by
+    # this build after a start-line edit: the row takes the new best and gains `unread`.
+    for case, chapter in (("row_S", 1), ("row_E", 3)):
+        paths = _copy(case, {chapter: "zero"})
+        entry = Session.load(paths).library_entry(paths)
+        assert _names(entry["paths"]) == _names(paths) and entry["unread"] == [chapter], entry
+        stored = _upsert(_main_row(entry, paths, 99.0), dict(entry, best=44.870))
+        assert stored["best"] == 44.870 and stored["unread"] == [chapter], (case, stored)
+        assert "never_read" not in stored, "a transient key was stored"
+        # (ii) …that row rewritten in v0.44.0's shape (the field dropped on its save), then
+        # re-opened here: still updated.
+        main_shape = {k: v for k, v in stored.items() if k != "unread"}
+        again = _upsert(main_shape, dict(entry, best=44.860))
+        assert again["best"] == 44.860 and again["unread"] == [chapter], (case, again)
+    # (iii) the whole recording first, then a re-open with chapter 3 now truncated: the fuller
+    # row is kept, and the store's bytes do not change.
+    import json
+    paths = _copy("row_T", {3: "trunc"})
+    entry = Session.load(paths).library_entry(paths)
+    assert entry["unread"] == [3] and "never_read" not in entry, entry
+    index = {"version": library.VERSION, "entries": [_main_row(entry, paths, 44.874)]}
+    before = json.dumps(index, sort_keys=False)
+    library.upsert(index, entry)
+    assert json.dumps(index, sort_keys=False) == before, "a partial re-open displaced the fuller row"
+    # (iv) truncated first, then re-copied whole: the row is replaced and `unread` goes.
+    partial = library._norm_entry(entry)
+    whole_paths = _copy("row_W", {})
+    whole = Session.load(whole_paths).library_entry(whole_paths)
+    stored = _upsert(partial, dict(whole, fingerprint=partial["fingerprint"]))
+    assert "unread" not in stored and stored["best"] == whole["best"], stored
+    print("test_a_library_row_is_kept_back_only_for_chapters_it_read OK")
 
 
 def test_skipped_notice_words_per_reason_and_place():
@@ -273,25 +315,69 @@ def test_absent_chapters_fold_skips_in_as_missing_ones():
     print("test_absent_chapters_fold_skips_in_as_missing_ones OK")
 
 
+def _cut(path: str, out: str, at: int) -> str:
+    with open(path, "rb") as f:
+        data = f.read()
+    with open(out, "wb") as f:
+        f.write(data[:at])
+    return out
+
+
+def _top_boxes(path: str) -> dict[bytes, tuple[int, int]]:
+    with open(path, "rb") as f:
+        data = f.read()
+    at, out = 0, {}
+    while at + 8 <= len(data):
+        size = int.from_bytes(data[at:at + 4], "big")
+        out[data[at + 4:at + 8]] = (at, size)
+        at += size
+    return out
+
+
 def test_a_complete_video_without_telemetry_is_not_called_incomplete():
     """A COMPLETE video with no GoPro telemetry in it (an edited or exported copy wearing a chapter
-    name) is not an incomplete copy: it has its `moov`, a truncated GoPro chapter has none — the
-    camera writes it last. The first version called both "the copy is probably incomplete"."""
+    name) is not an incomplete copy; a copy cut short is, wherever it was cut. `chapters.mp4_shape`
+    walks the top-level boxes: every box inside the file, one a `moov`, is complete. The first
+    version only checked that the moov's HEADER fitted, so a chapter cut one byte inside its moov,
+    or a fast-start remux (moov first) cut to 60 %, read as a video with no telemetry (the cases of
+    the review's `moovcut.py`)."""
     import subprocess
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     paths = _copy("exported", {})
-    subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-nostdin", "-loglevel", "error", "-y",
-                    "-f", "lavfi", "-i", "color=c=black:s=160x90:r=30", "-t", "1",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mp4", paths[1]], check=True)
-    assert chapters.has_moov(paths[1]) and chapters.probe_mp4(paths[1]) == chapters.MP4_CONTAINER
+    subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    "color=c=black:s=160x90:r=30", "-t", "1", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", "-f", "mp4", paths[1]], check=True)
+    assert chapters.mp4_shape(paths[1]) == chapters.MP4_COMPLETE
     s = Session.load(paths)
     assert s.skip_reasons == {paths[1]: chapters.SKIP_NO_TELEMETRY}, s.skip_reasons
     line = data_quality.unread_line(s)
     assert "a video with no GoPro telemetry in it, such as an edited or exported copy" in line, line
     assert "incomplete" not in line, line
-    # …and a copy cut short is still the incomplete one.
-    cut = _copy("cut", {2: "trunc"})
-    assert not chapters.has_moov(cut[1])
-    assert ingest.chapter_refusal(cut[1]) == chapters.SKIP_INCOMPLETE
+    # A real chapter, cut short in every place the review cut one: always the incomplete copy.
+    src = _source()[1]
+    size = os.path.getsize(src)
+    moov_at, moov_size = _top_boxes(src)[b"moov"]
+    assert moov_at + moov_size == size, "the case has no teeth: the moov is not the last box"
+    folder = os.path.join(_ROOT, "moovcut")
+    os.makedirs(folder)
+    for name, at in (("cut_moov_10", moov_at + 10), ("cut_moov_half", moov_at + moov_size // 2),
+                     ("cut_last_byte", size - 1), ("cut_before_moov", moov_at - 1)):
+        cut = _cut(src, os.path.join(folder, f"{name}_GX02{_REC}.MP4"), at)
+        assert chapters.mp4_shape(cut) == chapters.MP4_CUT, name
+        assert ingest.chapter_refusal(cut) == chapters.SKIP_INCOMPLETE, name
+    assert ingest.chapter_refusal(src) is None and chapters.mp4_shape(src) == chapters.MP4_COMPLETE
+    # A fast-start remux (moov FIRST), whole and cut to 60 %.
+    fast = os.path.join(folder, f"fast_GX02{_REC}.MP4")
+    subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-y", "-i", src, "-map", "0:v",
+                    "-c", "copy", "-movflags", "+faststart", fast], check=True)
+    boxes = _top_boxes(fast)
+    assert boxes[b"moov"][0] < boxes[b"mdat"][0], "the case has no teeth: not fast-start"
+    assert chapters.mp4_shape(fast) == chapters.MP4_COMPLETE
+    assert ingest.chapter_refusal(fast) == chapters.SKIP_NO_TELEMETRY
+    cut = _cut(fast, os.path.join(folder, f"fast60_GX02{_REC}.MP4"),
+               int(os.path.getsize(fast) * 0.6))
+    assert chapters.mp4_shape(cut) == chapters.MP4_CUT
+    assert ingest.chapter_refusal(cut) == chapters.SKIP_INCOMPLETE
     print("test_a_complete_video_without_telemetry_is_not_called_incomplete OK")
 
 
@@ -333,23 +419,56 @@ def test_a_published_figure_is_never_measured_on_part_of_a_recording():
             assert refused and name in refused, (name, refused)
     finally:
         os.chmod(locked[1], 0o644)
+    # THE SCAN. The files come from where the footage checks are REGISTERED (tests/CMakeLists.txt's
+    # `add_footage_test`), plus every tool under studio/dev and its probes; a call is found by the
+    # AST, through any alias `Session` or the session module was imported as.
+    import re
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    loaders = ["tests/test_measured_figures.py", "tests/test_ideal_sample_table.py",
-               "tests/test_driving.py", "tests/test_rainbow_map.py", "tests/test_export_video.py",
-               "studio/dev/golden_session_dump.py", "studio/dev/_validate_wallclock.py",
-               "studio/dev/build_reference.py", "studio/dev/stats_view_dump.py",
-               "studio/dev/print_track_entry.py", "studio/dev/denoise_check.py"]
-    for rel in loaders:
-        with open(os.path.join(root, rel), encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        bare = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call)
-                and isinstance(n.func, ast.Attribute) and n.func.attr == "load"
-                and isinstance(n.func.value, ast.Name) and n.func.value.id == "Session"]
+    with open(os.path.join(root, "tests", "CMakeLists.txt"), encoding="utf-8") as f:
+        footage = sorted(set(re.findall(r"^\s*add_footage_test\((\w+)\s", f.read(), re.M)))
+    assert len(footage) >= 8, footage
+    dev = os.path.join(root, "studio", "dev")
+    files = ([os.path.join(root, "tests", f"{n}.py") for n in footage]
+             + [os.path.join(dev, n) for n in sorted(os.listdir(dev)) if n.endswith(".py")]
+             + [os.path.join(dev, "probes", n) for n in sorted(os.listdir(os.path.join(dev, "probes")))
+                if n.endswith(".py")])
+    assert len(files) > 40, len(files)
+
+    def calls(tree):
+        cls, mods = {"Session"}, set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom) and (n.module or "").endswith("session"):
+                cls |= {a.asname or a.name for a in n.names if a.name == "Session"}
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                mods |= {a.asname or a.name.split(".")[-1] for a in n.names
+                         if a.name.split(".")[-1] == "session"}
+        bare, gated = [], 0
+        for n in ast.walk(tree):
+            f = n.func if isinstance(n, ast.Call) else n.value if isinstance(n, ast.Assign) else None
+            if not isinstance(f, ast.Attribute):
+                continue
+            owner = f.value
+            on_session = ((isinstance(owner, ast.Name) and owner.id in cls)
+                          or (isinstance(owner, ast.Attribute) and owner.attr == "Session"
+                              and isinstance(owner.value, ast.Name) and owner.value.id in mods))
+            if f.attr == "load" and on_session:
+                bare.append(n.lineno)
+            if isinstance(n, ast.Call) and f.attr in ("load_whole", "whole_or_raise"):
+                gated += 1
+        return bare, gated
+
+    for path in files:
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+        tree = ast.parse(source)
+        bare, gated = calls(tree)
+        rel = os.path.relpath(path, root)
         assert not bare, f"{rel} loads with a bare Session.load at lines {bare}"
-    for rel in ("tests/test_focus_list.py", "tests/test_video_view_compare.py",
-                "studio/dev/media_capture.py"):
-        with open(os.path.join(root, rel), encoding="utf-8") as f:
-            assert "whole_or_raise(" in f.read(), f"{rel}'s window-driven footage load is ungated"
+        window = any(isinstance(n, ast.Call) and getattr(n.func, "id", None) == "StudioWindow"
+                     for n in ast.walk(tree))
+        if window and (path.startswith(os.path.join(root, "tests"))
+                       or path.endswith("media_capture.py")):
+            assert gated, f"{rel} opens footage in a window with no whole_or_raise call"
     print("test_a_published_figure_is_never_measured_on_part_of_a_recording OK")
 
 
@@ -412,7 +531,18 @@ def test_every_personal_best_sentence_says_a_chapter_could_not_be_read():
     text = library.pb_standing_text(standing, fmt)
     assert text == ("Best lap 45.278 at Atlantic Test, 0.28 s off your personal best there "
                     "(45.000), among the laps that could be read — chapter 3 could not be."), text
-    assert library.pb_standing_notice(standing, fmt) == text.rstrip(".")
+    # The status line's clause: the SHORT qualifier right after the figure — the bar clips.
+    assert library.pb_standing_notice(standing, fmt) == (
+        "Best lap 45.278 at Atlantic Test, 0.28 s off your personal best there (45.000) — "
+        "chapter 3 not read")
+    # The share card's mark carries it too (`share_card.pb_mark`).
+    from studio import share_card
+    beat_one = {"kind": "beat", "track": "Atlantic Test", "best": 44.5, "prior": 45.0,
+                "improvement": 0.5, "unread": [3]}
+    assert share_card.pb_mark(beat_one, 44.5, "2026-08-30") == (
+        "NEW PB · −0.50 s vs 30 Aug · chapter 3 not read")
+    assert share_card.pb_mark({k: v for k, v in beat_one.items() if k != "unread"}, 44.5,
+                              "2026-08-30") == "NEW PB · −0.50 s vs 30 Aug"
     beat = {"kind": "beat", "track": "Atlantic Test", "best": 44.5, "prior": 45.0,
             "improvement": 0.5, "unread": [1, 3]}
     title, body = library.pb_moment_text(beat, fmt)
@@ -436,16 +566,45 @@ def test_every_personal_best_sentence_says_a_chapter_could_not_be_read():
     print("test_every_personal_best_sentence_says_a_chapter_could_not_be_read OK")
 
 
+def test_the_chip_and_the_sentences_count_chapters_alike():
+    """The video chip counts the recording's own chapters when one was skipped (it said "chapter 1
+    of 2" over GX02 while the notice beside it said chapter 1 was not read); a whole recording's
+    chip is unchanged. Two chapters skipped for different reasons each keep their own; and the
+    footage gate's refusal places an end skip as an end, not a gap (wave 42 review)."""
+    loaded = [f"/r/GX0{c}{_REC}.MP4" for c in (2, 3)]
+    assert chapters.chapter_chip(loaded, 0, [f"/r/GX01{_REC}.MP4"]) == "chapter 2"
+    assert chapters.chapter_chip(loaded, 1, [f"/r/GX01{_REC}.MP4"]) == "chapter 3"
+    whole = [f"/r/GX0{c}{_REC}.MP4" for c in (1, 2, 3)]
+    assert chapters.chapter_chip(whole, 1) == chapters.format_chapter(1, 3) == "chapter 2 of 3"
+    one, four = f"/r/GX01{_REC}.MP4", f"/r/GX04{_REC}.MP4"
+    parts = chapters.unread_parts([one, four], reasons={one: chapters.SKIP_NOT_VIDEO,
+                                                        four: chapters.SKIP_INCOMPLETE},
+                                  loaded=[f"/r/GX0{c}{_REC}.MP4" for c in (2, 3)])
+    assert parts == ("2 chapters", f" could not be read and were left out (chapter 1, GX01{_REC}.MP4: "
+                     f"not a readable video file; chapter 4, GX04{_REC}.MP4: its telemetry track "
+                     "couldn't be read, so the copy is probably incomplete), so the recording is "
+                     "missing its first and last minutes"), parts
+    paths = _copy("gate_end", {3: "trunc"})
+    try:
+        Session.load_whole(paths)
+        said = ""
+    except chapters.IncompleteRecording as exc:
+        said = str(exc)
+    assert "ends at chapter 2" in said and "closes over the gap" not in said, said
+    print("test_the_chip_and_the_sentences_count_chapters_alike OK")
+
+
 if __name__ == "__main__":
     test_a_truncated_last_chapter_skips_itself_and_the_rest_loads()
     test_a_skipped_middle_chapter_is_the_missing_chapter_and_no_lap_is_timed_across_it()
     test_an_unreadable_first_chapter_starts_the_recording_at_chapter_2()
     test_a_locked_or_vanished_chapter_is_skipped_with_its_own_reason()
     test_nothing_loadable_raises_naming_the_file_it_refused()
-    test_the_library_row_covers_only_the_chapters_read()
+    test_a_library_row_is_kept_back_only_for_chapters_it_read()
     test_skipped_notice_words_per_reason_and_place()
     test_absent_chapters_fold_skips_in_as_missing_ones()
     test_a_complete_video_without_telemetry_is_not_called_incomplete()
     test_a_published_figure_is_never_measured_on_part_of_a_recording()
     test_an_in_band_join_lap_is_never_counted()
     test_every_personal_best_sentence_says_a_chapter_could_not_be_read()
+    test_the_chip_and_the_sentences_count_chapters_alike()

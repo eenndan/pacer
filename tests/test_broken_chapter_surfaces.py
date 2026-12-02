@@ -125,6 +125,39 @@ def test_a_whole_recording_says_nothing_of_the_kind():
     print("test_a_whole_recording_says_nothing_of_the_kind OK")
 
 
+def test_the_single_file_dialog_does_not_call_a_complete_video_incomplete():
+    """The open's own failure dialog, for one file: a COMPLETE video that carries no GoPro
+    telemetry (an edited or exported copy wearing a chapter name) gets the reason the load gives it
+    (`ingest.chapter_refusal`), not "the copy is probably incomplete" — which a copy cut short
+    still gets (wave 42 review)."""
+    import subprocess
+
+    from studio import ingest
+    from studio.app import StudioWindow
+    folder = os.path.join(_ROOT, "dialog")
+    os.makedirs(folder)
+    exported = os.path.join(folder, f"GX01{_REC}.MP4")
+    subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-nostdin", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", "color=c=black:s=160x90:r=30", "-t", "1", "-c:v",
+                    "libx264", "-pix_fmt", "yuv420p", "-f", "mp4", exported], check=True)
+    cut = _damaged("dialog_cut", 1)[0]
+    said = {}
+    for name, path in (("exported", exported), ("cut", cut)):
+        try:
+            Session.load([path])
+            exc = None
+        except ingest.TelemetryUnreadable as e:
+            exc = e
+        assert exc is not None, name
+        said[name] = StudioWindow._load_failure_message([path], exc)
+    assert said["exported"] == ("This is a complete video, but it carries no GoPro telemetry — it "
+                                "may be an edited or exported copy. Open the original .MP4 the "
+                                "camera wrote."), said
+    assert "the copy is probably incomplete" in said["cut"], said
+    print("test_the_single_file_dialog_does_not_call_a_complete_video_incomplete OK")
+
+
 if __name__ == "__main__":
     test_each_surface_says_which_chapter_could_not_be_read_and_where()
     test_a_whole_recording_says_nothing_of_the_kind()
+    test_the_single_file_dialog_does_not_call_a_complete_video_incomplete()

@@ -128,11 +128,15 @@ def pb_mark(standing: dict | None, best_s: float | None, prior_date: str | None 
     if library.within_timing_precision(float(standing["improvement"])):
         return ""
     mark = f"NEW PB · {fmt_signed(-float(standing['improvement']), 2, 's')}"
+    # A PB from a session that could not read a chapter is the best of the laps read: the card
+    # says so in the short form every clipped surface uses (`library.unread_short`, wave 42).
+    short = library.unread_short(standing)
+    tail = f" · {short}" if short else ""
     try:
         _y, m, d = (int(x) for x in str(prior_date).split("-"))
-        return f"{mark} vs {d} {_MONTHS[m - 1]}" if 1 <= m <= 12 else mark
+        return f"{mark} vs {d} {_MONTHS[m - 1]}{tail}" if 1 <= m <= 12 else mark + tail
     except ValueError:
-        return mark
+        return mark + tail
 
 
 @dataclass(frozen=True)

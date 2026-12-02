@@ -377,8 +377,19 @@ def unread_parts(skipped: list[str], *, reasons: dict | None = None,
     else:
         effect = f"{subject} closes over the gap"
     count = f"{len(names)} chapter{'' if one else 's'}"
-    return count, (f" could not be read and {'was' if one else 'were'} left out ({which}: "
-                   f"{_WHY_FULL[_why(skipped, reasons)]}), so {effect}")
+    whys = {(reasons or {}).get(p, SKIP_NOT_VIDEO) for p in skipped}
+    if len(whys) > 1:
+        # Different reasons: each file with its own (wave 42 review: "chapters 1 and 4, …: it
+        # couldn't be read" lost both and spoke of one file).
+        def one_file(p):
+            num = _chapter_number(p)
+            label = (f"chapter {num[1]}, " if num else "") + os.path.basename(p)
+            return f"{label}: {_WHY_FULL[(reasons or {}).get(p, SKIP_NOT_VIDEO)]}"
+        detail = "; ".join(one_file(p) for p in skipped)
+    else:
+        detail = f"{which}: {_WHY_FULL[next(iter(whys))]}"
+    return count, (f" could not be read and {'was' if one else 'were'} left out ({detail}), "
+                   f"so {effect}")
 
 
 def unread_sentence(skipped: list[str], **kw) -> str | None:
@@ -390,34 +401,53 @@ def unread_sentence(skipped: list[str], **kw) -> str | None:
     return text[:1].upper() + text[1:] + "."
 
 
-def has_moov(path: str) -> bool:
-    """Whether `path`'s top-level boxes include a `moov` — the index an MP4 player needs. A GoPro
-    writes it LAST, so a copy cut short (a camera that died, an interrupted transfer) has none,
-    while a complete video that merely carries no GoPro telemetry (an edited or exported copy) has
-    one: the two answers `ingest.chapter_refusal` must not confuse. Walks box headers only (at most
-    64), never the payload. False for anything it cannot read or parse."""
+# `mp4_shape`'s answers: every top-level box lies inside the file and one is a `moov` (a COMPLETE
+# file); a box runs past the end of the file, or there is no moov (CUT short); or the walk could
+# not tell (UNKNOWN: unreadable, malformed, or more boxes than it walks).
+MP4_COMPLETE, MP4_CUT, MP4_SHAPE_UNKNOWN = "complete", "cut", "unknown"
+_MAX_TOP_BOXES = 64
+
+
+def mp4_shape(path: str) -> str:
+    """Whether `path` is a COMPLETE MP4 or one CUT short, from its top-level box headers alone — a
+    few 8-16-byte reads, never the payload.
+
+    A GoPro writes its `moov` (the index) LAST, so a copy cut short — a camera that died, an
+    interrupted transfer — has none, or one that runs past the end of the file; a fast-start remux
+    (moov first) cut short has an `mdat` whose declared size runs past the end. Either is CUT. A
+    file whose every box lies inside it, one of them a moov, is COMPLETE: a video the telemetry
+    opener refuses then carries no GoPro telemetry (an edited or exported copy). The first version
+    checked only that the moov's HEADER fitted, and called a chapter cut one byte inside its moov
+    a video with no telemetry (wave 42 review). Anything this walk cannot settle is UNKNOWN, and
+    the caller says only what is known."""
     try:
         with open(path, "rb") as f:
-            size_all = os.fstat(f.fileno()).st_size
-            at = 0
-            for _ in range(64):
-                if at + 8 > size_all:
-                    return False
+            end = os.fstat(f.fileno()).st_size
+            at, moov = 0, False
+            for _ in range(_MAX_TOP_BOXES):
+                if at == end:
+                    return MP4_COMPLETE if moov else MP4_CUT
+                if at + 8 > end:
+                    return MP4_CUT
                 f.seek(at)
                 head = f.read(8)
                 size, kind = int.from_bytes(head[:4], "big"), head[4:8]
-                if kind == b"moov":
-                    return at + 8 <= size_all
                 if size == 1:
-                    size = int.from_bytes(f.read(8), "big")
-                elif size == 0:
-                    return False
+                    big = f.read(8)
+                    if len(big) < 8:
+                        return MP4_CUT
+                    size = int.from_bytes(big, "big")
+                elif size == 0:          # the last box, to the end of the file
+                    size = end - at
                 if size < 8:
-                    return False
+                    return MP4_SHAPE_UNKNOWN
+                if at + size > end:
+                    return MP4_CUT
+                moov = moov or kind == b"moov"
                 at += size
     except OSError:
-        return False
-    return False
+        return MP4_SHAPE_UNKNOWN
+    return MP4_SHAPE_UNKNOWN
 
 
 class IncompleteRecording(RuntimeError):
@@ -450,7 +480,12 @@ def whole_or_raise(session, what: str = ""):
     skipped = [p for p in getattr(session, "skipped_chapters", None) or []
                if reasons.get(p, SKIP_NOT_VIDEO) in _REFUSED_BEFORE]
     if skipped:
-        said = unread_sentence(skipped, reasons=reasons)
+        try:
+            loaded = [c.path for c in getattr(getattr(session, "chapters", None), "chapters",
+                                              None) or []]
+        except (AttributeError, TypeError):
+            loaded = []
+        said = unread_sentence(skipped, reasons=reasons, loaded=loaded)
         raise IncompleteRecording(f"{what + ': ' if what else ''}{said} A published figure is "
                                   "measured on the whole recording, so this refuses to measure.")
     return session
@@ -796,6 +831,20 @@ def format_chapter(index0: int, total: int) -> str:
     and the transport timecode sit on the SAME screen — they read as two different facts the moment
     one of them says "2/3" instead."""
     return f"chapter {index0 + 1} of {total}"
+
+
+def chapter_chip(loaded: list[str], index0: int, skipped: Sequence[str] = ()) -> str:
+    """The video chip's words for the `index0`-th chapter the load chained (`loaded`, the
+    `ChapterMap`'s paths): `format_chapter` for a whole recording, unchanged. When the load SKIPPED
+    a chapter, positions among the loaded ones are not the recording's chapter numbers ("chapter 1
+    of 2" over GX02 while every sentence beside it says chapter 2 was read and chapter 1 was not),
+    so the chip says the recording's own number, and no "of N" over a count that leaves some out
+    (wave 42 review). A chapter whose name carries no number keeps the position."""
+    if skipped and 0 <= index0 < len(loaded):
+        num = _chapter_number(loaded[index0])
+        if num is not None:
+            return f"chapter {num[1]}"
+    return format_chapter(index0, len(loaded))
 
 
 # How far a chapter's GPMF track may end from its VIDEO track before the recording is reported as

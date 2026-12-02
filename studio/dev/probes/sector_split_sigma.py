@@ -194,7 +194,7 @@ def day_record(work: str, noise: float, seed: int, day_no: int, plant: float | N
             path = _generate(work, noise, seed, day_no, habit)
         finally:
             sg._gps_rows = sector_dedrift._ORIG_GPS_ROWS
-    s = Session.load(chapters.discover_siblings(path))
+    s = Session.load_whole(chapters.discover_siblings(path))
     truth = sg.simulate(seed, 14, origin=make_demo.DEMO_ORIGIN, habit=habit)
     return {"noise": noise, "seed": seed, "plant": plant, "set": (seed - BASE_SEED) // SET_STRIDE
             if plant is None else None, "drift_tau": drift_tau, "placements": placements(s, truth, only)}
@@ -443,7 +443,7 @@ def matrix_rerun(work: str) -> dict:
         for seed in (sg.DEFAULT_SEED, 1, 2):
             rec = sg.generate(os.path.join(work, f"m{seed}_{chap}"), seed=seed, gps_noise=2.0,
                               chapters=chap)
-            s = Session.load(chapters.discover_siblings(rec.paths[0]))
+            s = Session.load_whole(chapters.discover_siblings(rec.paths[0]))
             t = rec.truth
             mid = [sum(st) / 2.0 for st in t.circuit.straights]
             lines = [t.line_at(mid[2]), t.line_at(mid[5])]

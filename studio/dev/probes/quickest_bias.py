@@ -107,7 +107,7 @@ def day_record(work: str, noise: float, seed: int, day_no: int, plant: float | N
     habit = None if plant is None else sg.Habit(cid=PLANT_CID, grip=PLANTS[plant], brake=1.0,
                                                 clean_laps=(PLANT_LAP,))
     path = _generate(work, noise, seed, day_no, habit)
-    s = Session.load(chapters.discover_siblings(path))
+    s = Session.load_whole(chapters.discover_siblings(path))
     truth = sg.simulate(seed, 14, origin=make_demo.DEMO_ORIGIN, habit=habit)
     d = {"truth": truth, "bounds": _lap_bounds(truth, s)}
     corner_list, _total = s.corners.basis()

@@ -148,7 +148,7 @@ def load(name: str) -> dict | None:
         return None
     before = _folder_state(root)
     t0 = time.time()
-    session = Session.load(paths)
+    session = Session.load_whole(paths)
     restored = session.restore_saved_timing_lines() if saved else None
     data = extract(session)
     if _folder_state(root) != before:

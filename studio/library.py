@@ -186,16 +186,34 @@ def _legacy_stem(entry: dict) -> str | None:
     return stem if m is not None and m.group("stem") == stem else None
 
 
-def _chapters(entry: dict) -> frozenset[str]:
+def _chapters(entry: dict, never: frozenset[str] = frozenset()) -> frozenset[str]:
     """The chapter FILES a measurement covered, by name: ``paths`` are absolute, and a recording
-    whose folder moved between two opens still covers the same chapters."""
-    return frozenset(os.path.basename(p).casefold() for p in entry.get("paths") or [])
+    whose folder moved between two opens still covers the same chapters.
+
+    A row lists every chapter its load was handed (as every version wrote it), so the ones it did
+    NOT read come off: those its own ``unread`` names (wave 42), and `never` — the names the
+    measurement being compared with found are not video at all, which no version ever read. A row
+    with no ``unread`` makes no other claim, so the rest of its paths stand as read."""
+    unread = set(unread_of(entry))
+    return frozenset(name for name in (os.path.basename(p).casefold()
+                                       for p in entry.get("paths") or [])
+                     if name not in never and _chapter_no(name) not in unread)
 
 
-def _keeps(stored: dict, new: dict) -> bool:
+def never_read(entry: dict) -> frozenset[str]:
+    """The chapter names `entry`'s load found are NOT VIDEO (``Session.library_entry``'s transient
+    ``never_read``, never stored): files no version of the app ever read, so never coverage on
+    either side of ``_keeps``."""
+    raw = entry.get("never_read")
+    return frozenset(str(n).casefold() for n in raw) if isinstance(raw, list) else frozenset()
+
+
+def _keeps(stored: dict, new: dict, never: frozenset[str] = frozenset()) -> bool:
     """True when `stored` must survive an upsert of `new` under the same fingerprint, i.e. `new`
-    measured LESS of that outing. Coverage decides, never the numbers measured — see ``upsert``."""
-    have, got = _chapters(stored), _chapters(new)
+    measured LESS of that outing. Coverage decides, never the numbers measured — see ``upsert``.
+    A stored row is kept back only when it DEMONSTRABLY read a chapter the new load did not
+    (`_chapters`): a 0-byte chapter a row written before wave 42 listed was never read by it."""
+    have, got = _chapters(stored, never), _chapters(new, never)
     if got >= have:
         return False          # the same chapters (a re-measurement) or more of them: new wins
     if got < have:
@@ -309,6 +327,14 @@ def unread_qualifier(result: dict) -> str:
     if not nums:
         return ""
     return f", among the laps that could be read — {unread_which(nums)} could not be"
+
+
+def unread_short(result: dict) -> str:
+    """"chapter 3 not read" for a result carrying `unread`, else "" — the qualifier's SHORT form,
+    for the surfaces that clip or have no room for a sentence (the status line, the share card's
+    PB mark, a Library row's tag)."""
+    nums = unread_of(result)
+    return f"{unread_which(nums)} not read" if nums else ""
 
 
 def _and_unread(sentence: str, result: dict) -> str:
@@ -650,10 +676,11 @@ def upsert(index: dict, entry: dict) -> dict:
     The cost is deliberate: a drag or Save as track on a partial open leaves a fuller stored row as
     it was, until the next open that covers at least its chapters rewrites it."""
     norm = _norm_entry(entry)
+    never = never_read(entry)       # transient: `_norm_entry` does not keep it
     entries = index.setdefault("entries", [])
     for i, e in enumerate(entries):
         if e.get("fingerprint") == norm["fingerprint"]:
-            if _keeps(e, norm):
+            if _keeps(e, norm, never):
                 _log.info("library: kept %s's %d-chapter row over a %d-chapter measurement",
                           norm["fingerprint"], len(_chapters(e)), len(_chapters(norm)))
             else:
@@ -1618,8 +1645,14 @@ def _pb_standing_words(standing: dict, fmt_time) -> str:
 # so it carries no full stop of its own.
 def pb_standing_notice(standing: dict, fmt_time) -> str:
     """The session notice's clause for a ``pb_standing_for`` result no debrief or card states:
-    ``pb_standing_text``'s sentence, without its full stop."""
-    return pb_standing_text(standing, fmt_time).rstrip(".")
+    ``pb_standing_text``'s sentence, without its full stop — with the SHORT qualifier right after
+    the figure (`unread_short`) on a session that could not read a chapter: the status line clips,
+    and the long one put "…chapter 3 could not be" past its edge at 1280 wide (wave 42 review)."""
+    short = unread_short(standing)
+    if not short:
+        return pb_standing_text(standing, fmt_time).rstrip(".")
+    words = _pb_standing_words(standing, fmt_time).removesuffix(".")
+    return _and_previous(f"{words} — {short}.", standing, fmt_time).rstrip(".")
 
 
 class Verdict(enum.Enum):
@@ -1921,9 +1954,9 @@ def track_text(entry: dict, both: set[str], *, missing: bool = False,
     # A row whose load could not read a chapter says so beside its best, every time it is listed
     # (wave 42): its best is the best of the chapters read (`unread_qualifier`). Not a trust tag —
     # the row still counts toward the PB — so it is said after one, never instead.
-    nums = [] if (missing or junk) else unread_of(entry)
-    if nums:
-        tag += f"  · {unread_which(nums)} not read"
+    short = "" if (missing or junk) else unread_short(entry)
+    if short:
+        tag += f"  · {short}"
     track = entry.get("track")
     way = ROTATION_WORDS.get(rotation_of(entry), "") if track in both else ""
     way = f", {way}" if way else ""

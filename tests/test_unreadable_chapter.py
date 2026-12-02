@@ -450,7 +450,7 @@ def test_the_reference_recording_is_not_exempt_from_the_notice():
         win.session.reference_session = lambda: _Ref()
         notice = win._session_notice()
         assert "GX010060.MP4" in notice, notice
-        assert "from the reference recording" in notice, notice
+        assert "from the reference (" in notice, notice  # scoped, in the status line's short form
         assert notice.startswith(base), (base, notice)
         # A reference with nothing skipped stays silent.
         _Ref.skipped_chapters = []

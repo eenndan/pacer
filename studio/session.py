@@ -4108,17 +4108,20 @@ class Session:
             # chart, and would crown a slower clean session as the track PB later. Normally
             # False, since bests.best_candidate_ids already excludes dropout laps.
             "dropout": bool(best is not None and best_id in self.dropout_lap_ids()),
-            # The chapters this row MEASURED: a skipped one (`skipped_chapters`) counts as absent,
-            # as one not in the folder does, so a later load that could read it covers more and
-            # replaces the row, and this one never displaces a row that read it (`library._keeps`).
-            "paths": [a for a in map(os.path.abspath, paths)
-                      if a not in {os.path.abspath(s)
-                                   for s in getattr(self, "skipped_chapters", None) or []}],
-            # …and the chapter numbers it could NOT read, so every sentence about this row's best
-            # says it is the best among the laps read (`library.unread_qualifier`); absent when
-            # none was skipped, so a whole load's row is byte for byte what it always was.
+            "paths": [os.path.abspath(p) for p in paths],
+            # The chapter numbers this load could NOT read (`skipped_chapters`): every sentence
+            # about the row's best says it is the best among the laps read
+            # (`library.unread_qualifier`), and `library._keeps` takes them off the row's coverage,
+            # so the row never displaces one that read them. Absent when none was skipped, so a
+            # whole load's row is byte for byte what it always was; `paths` stays every chapter
+            # handed, as every version wrote it.
             **({"unread": nums} if (nums := chapters.unread_numbers(
                 getattr(self, "skipped_chapters", None) or [])) else {}),
+            # Transient, read by `library.upsert` only (never stored): the chapters found NOT
+            # VIDEO, which no version ever read, so they are no coverage on either side.
+            **({"never_read": names} if (names := [
+                os.path.basename(p) for p, why in (getattr(self, "skip_reasons", None) or {}).items()
+                if why == chapters.SKIP_NOT_VIDEO]) else {}),
         }
 
     def _lap_time_dist(self, lap_id: int):

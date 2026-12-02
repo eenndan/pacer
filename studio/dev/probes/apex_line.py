@@ -249,7 +249,7 @@ def run_case(tmp: str, seed: int, noise: float, *, shift=0.0, rise=RISES[0], amp
     out = os.path.join(tmp, f"rec_{seed}_{noise:g}_{shift:g}_{rise:g}_{amp:g}")
     with _planted(shift, rise, amp):
         rec = sg.generate(out, seed=seed, gps_noise=noise, video=_picture_in(tmp))
-    s = Session.load(chapters.discover_siblings(rec.paths[0]))
+    s = Session.load_whole(chapters.discover_siblings(rec.paths[0]))
     rows = measure_session(s, rec.truth)
     shutil.rmtree(out)
     return rows
@@ -462,7 +462,7 @@ def demo_rows() -> list[dict]:
     try:
         path = os.path.join(tmp, "demo.mp4")
         make_demo.make(path, render=False)
-        s = Session.load(chapters.discover_siblings(path))
+        s = Session.load_whole(chapters.discover_siblings(path))
         return measure_session(s, None)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
