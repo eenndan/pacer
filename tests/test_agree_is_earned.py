@@ -12,8 +12,9 @@ synthetic study showed were not agreement:
     green "agrees · … within 30.9 %".
 
 The rulings (CTO defaults, display only): below `stats_trust.AGREE_MIN_CORR` the IMU row says what
-was measured — a loose fit, r printed — in plain ink; a rotation path outside the gyro's own ±10 %
-band reads "gyro agrees, path off" in caution, naming both numbers. `ok` is not touched: the meter
+was measured — a loose fit, r printed, and NO size claim (below it the RMS size counts noise) — in
+plain ink, and the load log says the same word; a rotation path whose PRINTED error is past the
+gyro's own ±10 % band reads "gyro agrees, path off" in caution, naming both numbers. `ok` is not touched: the meter
 keeps using the IMU in the loose band, and that is asserted here too.
 
 The recordings are `synth_gopro`'s with a fault added inside its own rigid-body IMU (`_imu`), so the
@@ -24,6 +25,7 @@ checks on the clean one, their `ok` recomputed by the app's own rule.
 Run: QT_QPA_PLATFORM=offscreen python tests/test_agree_is_earned.py   (~1 min)
 """
 import dataclasses
+import logging
 import os
 import sys
 import tempfile
@@ -45,6 +47,7 @@ from studio.stats_trust import AGREE_MIN_CORR, CAUTION, GOOD, NEUTRAL, TrustSect
 IMU, ROT = "IMU↔GPS cross-check", "Rotation cross-check"
 _TMP = tempfile.TemporaryDirectory(prefix="agree_earned_")
 _SESSIONS: dict = {}
+_LOG: dict = {}          # name -> the load's log messages
 
 # Main's words for the clean recording, character for character (a86740df).
 MAIN_CLEAN = {
@@ -102,11 +105,21 @@ def _session(name):
     def path_reference(traces):                         # the path-derived yaw rate, scaled
         t, w, k, sl = orig_path(traces)
         return t, w * path_scale, k, sl
+    records: list = []
+    catch = logging.Handler(logging.INFO)
+    catch.emit = lambda rec: records.append(rec.getMessage())
+    log = logging.getLogger("studio.session")
+    level = log.level
     try:
         rotation._path_reference = path_reference
+        log.addHandler(catch)
+        log.setLevel(logging.INFO)
         _SESSIONS[name] = Session.load(paths)
     finally:
         rotation._path_reference = orig_path
+        log.removeHandler(catch)
+        log.setLevel(level)
+    _LOG[name] = records
     return _SESSIONS[name]
 
 
@@ -135,9 +148,14 @@ def _assert_loose(name):
     assert cross.ok and s.gmeter_source() == "accl", (cross.ok, s.gmeter_source())
     assert 0.4 <= cross.lat_corr < AGREE_MIN_CORR, cross.lat_corr
     assert "agree" not in value and "matches" not in value, value
-    assert (words, tone, caveat) == ("same size, loose fit", NEUTRAL, False), rows[IMU]
-    assert f"(r = {cross.lat_corr:.2f})" in value, value
-    assert "[AGREE]" not in tip and "[LOOSE FIT]" in tip, tip
+    # No size claim: the size measure counts noise down here (the faked cell read "within 1 %").
+    assert "same size" not in value and "within" not in value and "%" not in value, value
+    assert (words, tone, caveat) == ("loose fit", NEUTRAL, False), rows[IMU]
+    assert value.endswith(f"(r = {cross.lat_corr:.2f}), so their sizes were not compared"), value
+    assert "[AGREE]" not in tip and "[LOOSE FIT · IMU g used]" in tip, tip
+    # The load log (pacer.log, what a bug report carries) names the recording as the card does.
+    said = [m for m in _LOG.get(name, []) if "g cross-check [" in m]
+    assert said and all("[LOOSE FIT · IMU g used]" in m for m in said), said
     print(f"  {name}: {value}")
 
 
@@ -148,6 +166,7 @@ def test_clean_rows_read_as_main():
     assert {t: r[0] for t, r in rows.items()} == MAIN_CLEAN, rows
     assert rows[IMU][1:] == ("agree", GOOD, False) and rows[ROT][1:] == ("agrees", GOOD, False)
     assert s.gmeter_cross().lat_corr >= 0.8 and "[AGREE]" in tip
+    assert any("g cross-check [AGREE]" in m for m in _LOG["clean"]), _LOG["clean"]
     print("test_clean_rows_read_as_main OK")
 
 
@@ -180,13 +199,12 @@ def test_the_word_turns_at_agree_min_corr():
     assert stand_in(0.701)[1:3] == ("agree", GOOD)
     assert stand_in(0.6951)[1:3] == ("agree", GOOD)      # prints r = 0.70
     low = stand_in(0.694)
-    assert low[1:3] == ("same size, loose fit", NEUTRAL) and "(r = 0.69)" in low[0], low
-    assert stand_in(0.41)[1:3] == ("same size, loose fit", NEUTRAL)
+    assert low[1:3] == ("loose fit", NEUTRAL) and "(r = 0.69), so" in low[0], low
+    assert stand_in(0.41)[1:3] == ("loose fit", NEUTRAL)
     hedged_hi, hedged_lo = stand_in(0.75, rms_gps=0.10), stand_in(0.45, rms_gps=0.10)
     assert hedged_hi[1:3] == ("agree", NEUTRAL) and "could not be weighed" in hedged_hi[0]
-    assert hedged_lo[1:3] == ("loose fit", NEUTRAL), hedged_lo
-    assert "agree" not in hedged_lo[0] and "(r = 0.45;" in hedged_lo[0], hedged_lo
-    assert "could not be weighed" in hedged_lo[0], hedged_lo
+    assert hedged_lo[1:3] == ("loose fit", NEUTRAL), hedged_lo     # one wording, weighed or not
+    assert hedged_lo[0] == low[0].replace("0.69", "0.45"), (hedged_lo, low)
     print("test_the_word_turns_at_agree_min_corr OK")
 
 
@@ -217,9 +235,14 @@ def test_the_path_is_held_to_the_gyros_band():
 
     inside = stand_in(rotation._LOOP_MAX - 0.001)
     assert inside[1:] == ("agrees", GOOD, False) and "within 9.9 %" in inside[0], inside
-    for path in (rotation._LOOP_MAX + 0.001, rotation._LOOP_MIN - 0.001):
+    # Judged on the PRINTED figure: "10.0 %" is always inside, a caution row prints more.
+    for path in (1.1004, 1.0996, 0.8996):
+        edge = stand_in(path)
+        assert edge[1:] == ("agrees", GOOD, False) and "within 10.0 %" in edge[0], (path, edge)
+    for path in (1.1006, 0.8994, rotation._LOOP_MAX + 0.001, rotation._LOOP_MIN - 0.001):
         out = stand_in(path)
         assert out[1:] == ("gyro agrees, path off", CAUTION, True), out
+        assert "only within 10.1 %" in out[0], (path, out)
     print("test_the_path_is_held_to_the_gyros_band OK")
 
 

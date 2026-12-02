@@ -207,6 +207,16 @@ _GAIN_MAX = 1.25
 # gated on — otherwise a slow transit chapter would condemn a perfectly good mount.
 _GAIN_MIN_LAT_RMS = _YAW_MIN_LAT_RMS
 
+#: THE WORD "agree" IS EARNED (CTO ruling, wave 39; the owner can reverse it by setting this to
+#: _LAT_CORR_MIN). `_verdict` passes from lateral r = 0.4 — a floor for USING the IMU, never a
+#: claim that the two instruments agree — and its size test weighs RMS, which counts noise: on
+#: synthetic recordings an IMU reading 48 % of the true cornering plus sway noise printed "matches
+#: … within 1 %" at r = 0.48, and an IMU 1.65 s late passed at r = 0.46. Every measured cell where
+#: noise faked the size had r <= 0.70; every clean one >= 0.82 (synthetic), 0.89-0.97 on the
+#: validation doc's real karts. 0.7 is r^2 ~ 0.5, 0.12 under the worst clean fixture. WORDS ONLY
+#: (`CrossCheck.loose_fit`): DATA TRUST and the load log say "loose fit"; `ok` is unchanged.
+AGREE_MIN_CORR = 0.7
+
 
 def _lat_gain(lat_rms_accl: float, lat_rms_gps: float) -> float:
     """ACCL lateral RMS over GPS lateral RMS — 1.0 = the two agree in MAGNITUDE, not merely in
@@ -399,12 +409,18 @@ class CrossCheck:
         is then reported for information and is NOT part of the verdict."""
         return self.lat_rms_gps >= _GAIN_MIN_LAT_RMS
 
-    def summary(self, verdict: str | None = None) -> str:
-        """The check in one line. `verdict` replaces the bracketed word only — the DATA TRUST
-        hover passes "LOOSE FIT" where its row does not say "agree" (`stats_trust.AGREE_MIN_CORR`);
-        `ok` and every figure are untouched."""
-        if verdict is None:
-            verdict = "AGREE" if self.ok else "DISAGREE (ACCL may be mount/vibration-dominated)"
+    @property
+    def loose_fit(self) -> bool:
+        """Passed (`ok`: the meter uses the IMU) but the two only loosely track each other — the
+        card does not say "agree" (AGREE_MIN_CORR). On the PRINTED r, so a row never reads
+        "loose fit (r = 0.70)". A word, not a verdict: `ok` is unchanged by it."""
+        return self.ok and round(self.lat_corr, 2) < AGREE_MIN_CORR
+
+    def summary(self) -> str:
+        # The card's word, so the load log (pacer.log, what a bug report carries) and DATA TRUST
+        # never name one recording two ways; "IMU g used" keeps `ok`'s meaning on the line.
+        verdict = ("LOOSE FIT · IMU g used" if self.loose_fit else "AGREE" if self.ok
+                   else "DISAGREE (ACCL may be mount/vibration-dominated)")
         gain = (f"gain x{self.lat_gain:.2f}" if self.gain_measurable
                 else f"gain x{self.lat_gain:.2f}, not weighed — too little cornering")
         return (f"g cross-check [{verdict}] over {self.n} moving samples: "
