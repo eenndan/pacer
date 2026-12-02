@@ -1628,6 +1628,7 @@ class Session:
         # table is now stale (lap ids / times shifted), so drop them. They lazily recompute on next
         # access.
         self._valid_cache = None
+        self._holed_timeline = None   # the strip's holes are the laps' dropout spans
         self._excluded_cache = None
         self._excluded_reasons_cache = None
         self._best_cache = _UNSET
@@ -4772,7 +4773,28 @@ class Session:
         picture and not part of this axis (a fix's telemetry and naive stamps carry it equally),
         and it is worse than not converting at every length — 31 % of 1 s verdicts wrong, 7.8 % at
         10 s. A consumer that only PAINTS the class moves by a pixel or two rather than by a
-        verdict; see `video_view._QualityStrip`, the one short-window consumer the app has."""
+        verdict; see `video_view._QualityStrip`, the one short-window consumer the app has.
+
+        THE HOLES THE LAP ⚠ FLAGS ARE IN IT (`QualityTimeline.with_holes`): every span of
+        `lap_dropout_spans` over the valid laps, crossed onto the strip's clock by
+        `without_gps_lag().to_media` (the rule above: it grades on a sub-second window). The
+        spans move with the timing line, so this is memoized and dropped in `set_timing_lines`."""
+        raw = self._graded_timeline()
+        memo = getattr(self, "_holed_timeline", None)
+        if memo is None or memo[0] is not raw:   # keyed on the graded strip it was built from
+            holed = raw
+            if raw.reports_quality and len(raw) and hasattr(self, "laps"):
+                to_media = self.media_clock.without_gps_lag().to_media
+                spans = {span for lap_id in self.valid_lap_ids()
+                         for span in self.lap_dropout_spans(lap_id)}
+                holed = raw.with_holes((float(to_media(a)), float(to_media(b)))
+                                       for a, b in sorted(spans))
+            memo = self._holed_timeline = (raw, holed)
+        return memo[1]
+
+    def _graded_timeline(self):
+        """The strip as `load` graded it, fix by fix, before the ⚠'s holes are put in. The marks
+        surface reads THIS one: each of those holes is already a dropout mark of its own."""
         return getattr(self, "_quality_timeline", None) or data_quality.empty_timeline()
 
     def lap_quality(self, lap_id: int) -> int | None:
@@ -4811,8 +4833,9 @@ class Session:
 
         THE HONESTY RULE IS STRUCTURAL HERE. Every input is the SAME call the surface that already
         reports it makes — `lap_dropout_spans` is verbatim what `lap_has_dropout` runs,
-        `excluded_lap_ids` is the list the lap panel's ⊘ strip renders, and `quality_timeline` is
-        the array the scrub bar's quality strip paints. So every span that puts the dropout ⚠ on a
+        `excluded_lap_ids` is the list the lap panel's ⊘ strip renders, and the graded strip is
+        what the scrub bar's quality strip paints, less the ⚠'s holes (which it paints from these
+        same dropout spans). So every span that puts the dropout ⚠ on a
         lap is marked, once (a hole two laps share goes to the lap that holds it), no mark exists
         without a ⚠ lap behind it, and the marks band and the quality strip cannot disagree about
         a second of this recording: there is no second detector to drift.
@@ -4838,7 +4861,10 @@ class Session:
             if window is not None:
                 excluded.append((lap_id, float(window[0]), float(window[1]),
                                  self._exclusion_why(lap_id, reasons.get(lap_id))))
-        return marks_model.auto_marks(dropouts, excluded, self.quality_timeline)
+        # The GRADED strip, not `quality_timeline`: its holes are the dropout marks above, and
+        # folded into degraded runs as well they would be counted twice (a 1 s run "held back as
+        # too short to mark" right under the dropout mark that marks it).
+        return marks_model.auto_marks(dropouts, excluded, self._graded_timeline())
 
     def delta_at_time(self, t: float) -> float | None:
         """Δ-to-best (seconds) at TELEMETRY time `t`: how far ahead (−) / behind (+) the lap

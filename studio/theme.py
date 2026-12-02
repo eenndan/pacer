@@ -7,6 +7,7 @@ tokens), register_fonts, apply_theme, ui_font, mono_font, delta_colour, LAP_SEEK
 
 from __future__ import annotations
 
+import html
 import logging
 import os
 import tempfile
@@ -356,6 +357,33 @@ def ramp_mid_colour() -> str:
     marks all read it. Never the accent, in either palette: amber is what the USER picked. It is
     an accessor, not a constant, so none of those surfaces can freeze mid-flip."""
     return _PALETTES[_active_palette]["mid"]
+
+
+def verdict_colour(tone: str) -> str:
+    """The ink for a DATA TRUST VERDICT of `tone` (data_quality.TONE_*): the GPS-quality strip's
+    own three verdict hues — good, moderate, poor — so a verdict and the bar it points at agree in
+    colour, in either palette (accessors, resolved per render). NEUTRAL takes the primary text: a
+    verdict that judges nothing is set apart by weight alone, never by a hue."""
+    hue = {"good": ahead_colour, "caution": ramp_mid_colour, "bad": behind_colour}.get(tone)
+    return hue() if hue is not None else C.text
+
+
+#: The MARK a caution / bad verdict is drawn behind, so tone is never carried by colour alone
+#: BETWEEN tones either: in the colour-blind palette caution's hue sits 1.07:1 from the neutral
+#: text. Two different marks, both in the UI face (tests/test_glyph_vocabulary.py's ledger): ⚠ is
+#: the app's flagged-lap mark; × is the failed-check cross. Good and neutral carry none. Drawn,
+#: never part of a row's text: the card's `text()` and accessible strings stay the words alone.
+VERDICT_MARK = {"caution": "⚠", "bad": "×"}
+
+
+def verdict_html(words: str, tone: str) -> str:
+    """A verdict's words as the rich-text run a DATA TRUST row leads with: `verdict_colour` at
+    semibold, behind its tone's `VERDICT_MARK` if it has one. Escaped here, so a caller cannot
+    forget; the words are the row's own, unchanged."""
+    mark = VERDICT_MARK.get(tone)
+    return (f'<span style="color:{verdict_colour(tone)}; font-weight:600">'
+            + (f"{mark} " if mark else "")
+            + f"{html.escape(words, quote=False)}</span>")
 
 
 # ---- heat shades: a cell background graded in the ahead / behind hue (CORNERS BY LAP). Opacity

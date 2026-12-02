@@ -616,23 +616,33 @@ class TimingQuality:
         (MEDIA_CLOCK_LAP_ERROR, "GPS quality low"), so the card cannot drift from the banner and
         the chip's hover. Empty when not degraded — and for the no-GPS state, whose row is a
         sentence of its own because there is no clock to qualify."""
+        reason, rest = self.cost_parts()
+        return reason + rest
+
+    def cost_parts(self) -> tuple[str, str]:
+        """`cost()` as (REASON, rest) on a true clock whose degradation is not the clock: the words
+        that name what is wrong ("GPS dropped out inside 5 of 6 laps", "GPS quality low"), which
+        the DATA TRUST card sets apart instead of the clock's name — the one thing there that is
+        fine. ("", cost()) everywhere else: on the video clock the clock IS the reason."""
         media, low = self.media_clock, self.low_gps_quality
         if self.no_gps:
-            return ""
+            return "", ""
         if low and not self._share_low:
             line = self._line_words(short=True)
-            return (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and " if media else "") + (
-                f"{line}, so lap times can't be trusted enough to judge a PB")
+            if not media:
+                return line, ", so lap times can't be trusted enough to judge a PB"
+            return "", (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and "
+                        f"{line}, so lap times can't be trusted enough to judge a PB")
         if media and low:
-            return (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and GPS quality is low, so the "
-                    "positions are less accurate too")
+            return "", (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and GPS quality is low, so "
+                        "the positions are less accurate too")
         if media:
-            return (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, so treat the absolute times as "
-                    "approximate")
+            return "", (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, so treat the absolute times "
+                        "as approximate")
         if low:
-            return ("GPS quality low, so the positions and the times derived from them may be "
-                    "less accurate")
-        return ""
+            return "GPS quality low", (", so the positions and the times derived from them may "
+                                       "be less accurate")
+        return "", ""
 
 
 def timing_word(quality) -> str:
@@ -713,6 +723,11 @@ MODERATE = 2      # kept but degrading: worst DOP in (DOP_GOOD_MAX, MAX_DOP], or
 GOOD = 3          # a 3D lock throughout, DOP inside the GNSS good band, nothing rejected
 UNREPORTED = 4    # fixes arrived, and this camera writes no per-sample quality at all (GPS5)
 
+#: A VERDICT's tone — what a DATA TRUST verdict says about trust, in the four words the theme maps
+#: to the quality strip's own hues (`theme.verdict_colour`: good / moderate / poor, and no hue).
+#: Plain strings so this Qt-free module can name a branch's tone beside the branch.
+TONE_GOOD, TONE_CAUTION, TONE_BAD, TONE_NEUTRAL = "good", "caution", "bad", "neutral"
+
 #: The WORD for each class — the half a non-expert acts on (see the GNSS note above).
 QUALITY_LABEL = {NO_FIX: "No fix", POOR: "Poor", MODERATE: "Moderate", GOOD: "Good",
                  UNREPORTED: "Not reported"}
@@ -756,6 +771,16 @@ class QualityTimeline:
     dropped: np.ndarray
     dop: np.ndarray
     reports_quality: bool
+    #: The dropout holes put in by `with_holes` — (t0, t1) on this clock, clipped to the recording,
+    #: overlaps merged — and the classes the fixes gave before that. The sentence counts the holes
+    #: as an item of their own: a 0.55 s hole straddling two seconds is not "2 s no fix".
+    holes: tuple[tuple[float, float], ...] = ()
+    graded: np.ndarray | None = None
+
+    @property
+    def holes_s(self) -> tuple[float, ...]:
+        """Each hole's length in seconds."""
+        return tuple(b - a for a, b in self.holes)
 
     def __len__(self) -> int:
         return int(len(self.cls))
@@ -803,6 +828,8 @@ class QualityTimeline:
         finite = dop[np.isfinite(dop)]
         return {
             "cls": int(self.cls[i0:i1].min()),
+            # a NO_FIX cell that fixes landed in: a dropout hole (`with_holes`), not an empty second
+            "hole": bool(((self.cls[i0:i1] == NO_FIX) & (self.n[i0:i1] > 0)).any()),
             "t0": float(i0 * self.cell_s),
             "t1": float(i1 * self.cell_s),
             "n": int(self.n[i0:i1].sum()),
@@ -835,8 +862,16 @@ class QualityTimeline:
 
         Deliberately in SECONDS rather than percent — "1 % of fixes rejected" is what the
         whole-recording verdict already says, and it is the phrasing that hides the lead-in."""
+        lead, words, rest, _tone = self.verdict()
+        return lead + words + rest
+
+    def verdict(self) -> tuple[str, str, str, str]:
+        """`summary()` as (lead, VERDICT words, rest, tone) — joined, it IS `summary()`, character
+        for character. The DATA TRUST card sets the verdict words apart (stats_trust.VERDICT_FIRST),
+        so each branch names its words and its tone HERE, beside the branch, never by parsing the
+        sentence. A branch with no verdict — nothing to grade — returns ("", "", text, NEUTRAL)."""
         if not len(self.cls):
-            return ""
+            return "", "", "", TONE_NEUTRAL
         if not self.reports_quality:
             # TWO different absences reach this branch and they had one sentence between them.
             # `reports_quality` is False when a GPS5-era camera writes fixes carrying no DOP/fix
@@ -846,22 +881,83 @@ class QualityTimeline:
             # an attribution to a stream that is not in the file, about a camera whose GPS
             # behaviour we measured nothing about. Say which absence it actually is.
             if not int(self.n.sum()):
-                return (f"No GPS fix arrived in the whole {self.span_s:.0f} s of this recording — "
-                        f"the camera wrote no usable GPS stream")
-            return (f"GPS quality not graded over {self.span_s:.0f} s — "
-                    f"{QUALITY_MEANING[UNREPORTED]}")
-        counts = self.counts()
+                # BAD: not one fix in the file — nothing on the page has a GPS basis.
+                return ("", "No GPS fix arrived",
+                        f" in the whole {self.span_s:.0f} s of this recording — "
+                        f"the camera wrote no usable GPS stream", TONE_BAD)
+            # No verdict: "not measured" is not a finding (see the UNREPORTED note above).
+            return ("", "", f"GPS quality not graded over {self.span_s:.0f} s — "
+                    f"{QUALITY_MEANING[UNREPORTED]}", TONE_NEUTRAL)
+        # The seconds are counted as the FIXES graded them ("N s no fix" = whole seconds no fix
+        # reached), and the ⚠'s holes are their own item, counted and timed as holes.
+        # A second that lies WITHIN a counted hole is reported once, in the dropout item: "N s no
+        # fix" counts only the no-fix seconds the ⚠ rule does not look at (lead-in, out-lap, after
+        # the last line). A second only partly inside a hole holds the fix that ends it (the ⚠'s
+        # spans run fix to fix), so it is never a no-fix second; it keeps its own grade here.
+        graded = (self.cls if self.graded is None else self.graded).copy()
+        starts = np.arange(len(graded)) * self.cell_s
+        for a, b in self.holes:
+            graded[(starts >= a) & (starts + self.cell_s <= b) & (graded == NO_FIX)] = GOOD
+        vals, cnt = np.unique(graded, return_counts=True)
+        counts = {int(v): int(c) for v, c in zip(vals.tolist(), cnt.tolist(), strict=True)}
         parts = [f"{counts[c] * self.cell_s:.0f} s {QUALITY_LABEL[c].lower()}"
                  for c in CONCERN_CLASSES if counts.get(c)]
+        if self.holes_s:
+            n, secs = len(self.holes_s), int(sum(self.holes_s) + 0.5)   # half up, not to even
+            parts.insert(0, f"{plural(n, 'dropout')} ({f'{secs} s' if secs else 'under 1 s'})")
         # "OF FOOTAGE", in m:ss (LOOK-5, QA 2026-09-26). This timeline spans the MEDIA — every
         # second of footage, fix or no fix — while the Stats page's duration tile is the kept GPS
         # trace's span: "2684 s of recording" sat under "41:34 recorded" on MK_18_09, two lengths
         # of one recording, one card apart. Each now names its clock, in the tile's own format.
         span = fmt_hms(self.span_s)
         if not parts:
-            return f"GPS quality good over all {span} of the footage"
-        return (f"GPS quality over {span} of footage: " + ", ".join(parts)
-                + ", the rest good")
+            # GOOD: every second graded good — the one state with nothing to look for on the bar.
+            return "", "GPS quality good", f" over all {span} of the footage", TONE_GOOD
+        # CAUTION, the calmer of the two the words allow: seconds below good are named ("8 s
+        # poor"), so it cannot read good — and the row's own ⚠ (a lap holed) is what escalates.
+        return (f"GPS quality over {span} of footage: ", ", ".join(parts), ", the rest good",
+                TONE_CAUTION)
+
+    def with_holes(self, spans) -> QualityTimeline:
+        """This timeline with every GOOD or MODERATE cell that a hole in `spans` touches graded
+        NO_FIX. `spans` are MEDIA-clock (t0, t1) seconds of the GPS dropouts the lap ⚠ flags.
+
+        WHY: a cell is graded by the fixes that LANDED in it, so a hole the receiver never filled
+        is invisible to it. The strip is binned on the naive media clock, which spreads each GPMF
+        payload's fixes evenly over its second: a 0.6 s hole on the GPS9 clock shows up there as
+        steps of 0.17-0.25 s, so no gap in these bins could ever find it (#814 review). Five of six
+        laps wore the dropout ⚠ while every second read good — "GPS quality good over all 6:09 of
+        the footage". The holes come in from the ⚠'s own detector instead
+        (`Session.lap_dropout_spans`), so the strip and the ⚠ use one definition of a hole.
+        The bar PAINTS each second a hole touches as NO_FIX; the sentence names the holes as
+        "N dropouts (M s)", from their own lengths, and keeps counting seconds as their fixes
+        graded them (`graded`) — two straddled seconds are not "2 s no fix".
+
+        POOR stays POOR — every fix there arrived and was rejected, which its own words already
+        say — and UNREPORTED stays ungraded: a stream that grades nothing gets no grade from a
+        hole either. A cell that is NO_FIX while fixes landed in it is a hole cell; that is how
+        the strip's hover tells it from a second no fix reached (`DROPOUT_HOLE_MEANING`)."""
+        if not self.reports_quality or not len(self.cls):
+            return self
+        cls, holes = self.cls.copy(), []
+        # Clipped to the recording, and overlapping spans merged, so no second is summed twice.
+        for t0, t1 in sorted((max(float(a), 0.0), min(float(b), self.span_s)) for a, b in spans):
+            if t1 <= t0:
+                continue
+            if holes and t0 <= holes[-1][1]:
+                holes[-1] = (holes[-1][0], max(holes[-1][1], t1))
+            else:
+                holes.append((t0, t1))
+            i0, i1 = self._bounds(t0, t1)
+            cells = cls[i0:i1]
+            cells[(cells == GOOD) | (cells == MODERATE)] = NO_FIX
+        if not holes:
+            return self
+        return replace(self, cls=cls, holes=tuple(holes), graded=self.cls)
+
+
+#: What a hole cell means (`QualityTimeline.with_holes`): NO_FIX, yet fixes landed in the second.
+DROPOUT_HOLE_MEANING = "a GPS dropout runs through here — no usable fix across it"
 
 
 def empty_timeline() -> QualityTimeline:
@@ -1172,6 +1268,13 @@ def break_in_series(session) -> str | None:
     Duck-typed and getattr-guarded throughout, like every other export-facing read: a Session
     double that models neither field is a recording with no break, never a crash. The sentence is
     ASCII for the same reason `MARK_MEANING` is: it reaches laps.csv."""
+    parts = break_in_series_parts(session)
+    return parts[0] + parts[1] if parts else None
+
+
+def break_in_series_parts(session: Any) -> tuple[str, str] | None:
+    """`break_in_series` as (its opening COUNT, the rest) — "1 chapter" + " could not be read …" —
+    for the DATA TRUST card, which sets a ⚠ row's opening count apart. Joined, it is the sentence."""
     skipped = list(getattr(session, "skipped_chapters", None) or [])
     chapter_map = getattr(session, "chapters", None)
     ask: Callable[[], Iterable[object]] | None = getattr(chapter_map, "desynced_chapters", None)
@@ -1182,13 +1285,17 @@ def break_in_series(session) -> str | None:
     bits = []
     if skipped:
         n = len(skipped)
-        bits.append(f"{n} chapter{'' if n == 1 else 's'} could not be read and "
-                    f"{'was' if n == 1 else 'were'} left out, so the recording closes over the gap")
+        bits.append((f"{n} chapter{'' if n == 1 else 's'}",
+                     f" could not be read and {'was' if n == 1 else 'were'} left out, so the "
+                     "recording closes over the gap"))
     if desynced:
         n = len(desynced)
-        bits.append(f"{n} chapter{'' if n == 1 else 's'} carr{'ies' if n == 1 else 'y'} more or "
-                    "less telemetry than video, so the timing after it stops matching the picture")
-    return "; ".join(bits) if bits else None
+        bits.append((f"{n} chapter{'' if n == 1 else 's'}",
+                     f" carr{'ies' if n == 1 else 'y'} more or less telemetry than video, so the "
+                     "timing after it stops matching the picture"))
+    if not bits:
+        return None
+    return bits[0][0], bits[0][1] + "".join(f"; {c}{r}" for c, r in bits[1:])
 
 
 def session_marks(session) -> list[str]:

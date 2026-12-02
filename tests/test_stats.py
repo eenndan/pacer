@@ -3172,16 +3172,23 @@ def test_every_data_trust_row_fits_on_one_line_once_it_can():
     v = _laid_out(1900)
     rows = [(t, val) for t, val in v.trust.card._widgets if val.isVisible()]
     assert len(rows) >= 3, "setup: the stub must produce a multi-row trust card"
+    checked = 0
     for term, value in rows:
         fm = QFontMetrics(value.font())
-        ink = fm.horizontalAdvance(value.text())
+        # What the row PAINTS, not `value.text()`: on a verdict row that is rich-text MARKUP, whose
+        # advance (534 px for 239 px of words) silently skipped rows that fit (#814 review).
+        ink = v.trust.card.ink_width(value)
         if ink > value.width():
             continue                     # genuinely too long for its column: wrapping is correct
+        checked += 1
         assert value.height() <= fm.height() + 1, (
             f"DATA TRUST {term.text()!r}: {ink}px of ink in a {value.width()}px column, laid out "
             f"{value.height()}px tall for a {fm.height()}px line")
+    # Every row main checked on this stub (4 of its 5 fit one line at 1900 px) is still checked.
+    assert checked >= 4, f"only {checked} of {len(rows)} rows were measured"
     v.hide()
-    print(f"test_every_data_trust_row_fits_on_one_line_once_it_can OK ({len(rows)} rows)")
+    print(f"test_every_data_trust_row_fits_on_one_line_once_it_can OK ({checked} of {len(rows)} "
+          f"rows checked)")
 
 
 def test_stints_headers_name_a_speed_and_two_changes_not_a_minimum():

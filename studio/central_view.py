@@ -1652,11 +1652,10 @@ class CentralView(QWidget):
 
         self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
         # Feed the slider each valid lap's start/end on the global clock as lap-ruler ticks.
+        # …and the same bar's GPS-quality strip, from the SAME session: `_push_lap_ruler` pushes it
+        # beside the lap ticks, because both annotate the scrub axis and both are session facts the
+        # view is handed rather than derives.
         self._push_lap_ruler()
-        # …and the same bar's GPS-quality strip, from the SAME session. It is pushed here, beside
-        # the lap ticks, because both annotate the scrub axis and both are session facts the view
-        # is handed rather than derives.
-        self.video.set_quality_timeline(self.session.quality_timeline)
         # The slider + ←/→ seek pane A; in compare distance-lock the same move to pane B (the hook
         # no-ops outside compare, so wiring it once here is safe).
         self.video.set_compare_seek_fanout(self.compare.fanout_seek_b)
@@ -3319,6 +3318,9 @@ class CentralView(QWidget):
             segments.append((w[0], w[1], mark, tip))
         video.set_lap_ticks(bounds)
         video.set_lap_segments(segments)
+        # …and the same bar's GPS-quality strip: it holds the laps' dropout holes
+        # (`Session.quality_timeline`), so a re-cut that moves them re-pushes it with the ticks.
+        video.set_quality_timeline(self.session.quality_timeline)
 
     def _push_live_lap(self, t: float, lap_id: int | None):
         """The fullscreen readout's lap line and pass line (its Δ run comes from _set_diff_text).

@@ -10,15 +10,18 @@ page places it (see `stats_common`).
 
 from __future__ import annotations
 
+import html
 import math
+from typing import NamedTuple
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QGridLayout, QLabel, QWidget
 
 from . import data_quality, media_clock, theme
 from ._signal import exclusion_summary, fmt_signed, plural
 from .lap_table import DROPOUT_MARK, EXCLUDED_MARK, too_brief_count, too_brief_note
-from .stats_common import NO_GMETER_NOTE, section_heading
+from .stats_common import NO_GMETER_NOTE, NO_GMETER_VERDICT, section_heading
 from .widgets import DASH, WrapLabel
 
 #: What a ⚠ lap is kept out of, said once for the three ⚠ rows (GPS dropout, off the line, missing
@@ -50,6 +53,38 @@ VIDEO_SYNC_TIP = (
     "them.")
 
 
+#: VERDICT FIRST — a default the owner can reverse (CTO ruling, wave 38). Every row already OPENS
+#: with its verdict in words ("corrected — …", "agree · …"), and the card drew all of it in one dim
+#: ink, so nothing let the eye find the verdicts. On, a row's verdict words are set apart: semibold,
+#: in its tone's hue (`theme.verdict_colour`). The WORDS are the non-colour cue — they are the
+#: verdict — so colour is never the only signal. Presentation only: `text()`, the tooltip and every
+#: export keep the same strings. False draws every row exactly as before.
+VERDICT_FIRST = True
+
+GOOD, CAUTION, BAD, NEUTRAL = (data_quality.TONE_GOOD, data_quality.TONE_CAUTION,
+                               data_quality.TONE_BAD, data_quality.TONE_NEUTRAL)
+
+
+class Verdict(NamedTuple):
+    """The verdict a row's value opens with: its `words`, their `tone`, and any `lead` before
+    them (only the GPS-quality row has one). The value is always lead + words + the rest."""
+    words: str
+    tone: str
+    lead: str = ""
+
+
+def _says(words: str, tone: str, rest: str, lead: str = "") -> tuple[str, Verdict]:
+    """(value, Verdict) — the SEAM between a verdict and its explanation: the value is the three
+    pieces joined, so the sentence is the shipped one by construction."""
+    return lead + words + rest, Verdict(words, tone, lead)
+
+
+def _row(term: str, caveat: bool, words: str, tone: str, rest: str, lead: str = "") -> tuple:
+    """A card row (term, value, caveat, Verdict) whose value is `_says`'s joined sentence."""
+    value, verdict = _says(words, tone, rest, lead)
+    return term, value, caveat, verdict
+
+
 def _plus_minus(value: float, sigma: float) -> str:
     """`value ± sigma`, the ± rounded UP to one significant figure (two when it starts with a 1) and
     the value to the same place, never finer than a tenth: "28 ± 3", "32 ± 11", "−200 ± 500",
@@ -74,6 +109,13 @@ def _plus_minus(value: float, sigma: float) -> str:
 
 def video_sync_row(session):
     """Is what is drawn over a frame that frame's own? — as a (term, value, caveat) row, or None.
+    The card reads `_video_sync`, the same row with its Verdict (or None) as a fourth element."""
+    row = _video_sync(session)
+    return row[:3] if row is not None else None
+
+
+def _video_sync(session):
+    """`video_sync_row`'s body, each branch returning (term, value, caveat, Verdict | None).
 
     THE FACT THE CARD COULD NOT STATE. The app crosses ONE seam between the picture and the
     telemetry (`Session.media_time`), and two corrections ride on it: the two clocks' ~27 ppm rate
@@ -169,9 +211,11 @@ def video_sync_row(session):
                     f"drift")
         else:
             tail = f", which is removed; {blurred}, so {removed_of_it} is removed"
-        return (VIDEO_SYNC_TERM,
-                f"corrected — telemetry is lined up to the frame, in the app and in exports: the "
-                f"GPS ran {abs(applied):.2f} s late{tail}", False)
+        # NEUTRAL, the calmer reading (open for a ruling): "corrected" says what the app DID, not
+        # that the data was clean — the drift clause after it can still be unmeasurable.
+        return _row(VIDEO_SYNC_TERM, False, "corrected", NEUTRAL,
+                    f" — telemetry is lined up to the frame, in the app and in exports: the GPS "
+                    f"ran {abs(applied):.2f} s late{tail}")
     if fitted:
         # The forced case above, and the honest half-correction: the drift is out, the lag is not.
         # "around half a second" is what it measured wherever it COULD be measured (+0.476 /
@@ -187,22 +231,25 @@ def video_sync_row(session):
             taken = (f"the two clocks' {rate} drift"
                      + (f" ({secs} across this recording)" if secs else "")
                      + f" is measured, and {removed} of it is taken out")
-        return (VIDEO_SYNC_TERM,
-                f"{taken}, but this recording's "
-                f"GPS-timestamp lag could not be measured — so the speed, Δ and map dot drawn "
-                f"over the video may trail the picture by the receiver's own fix latency, which "
-                f"measures around half a second on the recordings where it can be measured. Lap "
-                f"times are differences taken on one clock and are unaffected.", True)
+        # CAUTION on the finding, mid-sentence after what WAS taken out (a ⚠ row is never quieter
+        # than a clean one, #814): the overlay may trail the picture; lap times are unaffected.
+        return _row(VIDEO_SYNC_TERM, True, "GPS-timestamp lag could not be measured", CAUTION,
+                    " — so the speed, Δ and map dot drawn over the video may trail the picture by "
+                    "the receiver's own fix latency, which measures around half a second on the "
+                    "recordings where it can be measured. Lap times are differences taken on one "
+                    "clock and are unaffected.", lead=f"{taken}, but this recording's ")
     if getattr(quality, "media_clock", False):
+        # No verdict: a description — one clock, nothing to convert.
         return (VIDEO_SYNC_TERM,
                 "this camera writes no GPS clock of its own, so the telemetry and the picture are "
                 "already on one clock — there is nothing to convert, and nothing is shifted.",
-                False)
-    return (VIDEO_SYNC_TERM,
-            "the picture↔telemetry map could not be fitted on this recording, so everything drawn "
-            "over the video keeps the uncorrected mapping — which drifts from the picture by up "
-            "to about 0.2 s by the end of a long session. Lap times are differences taken on one "
-            "clock and are unaffected.", True)
+                False, None)
+    # CAUTION: the overlay keeps a mapping that drifts ~0.2 s, while lap times are unaffected.
+    return _row(VIDEO_SYNC_TERM, True,
+                "the picture↔telemetry map could not be fitted on this recording", CAUTION,
+                ", so everything drawn over the video keeps the uncorrected mapping — which "
+                "drifts from the picture by up to about 0.2 s by the end of a long session. Lap "
+                "times are differences taken on one clock and are unaffected.")
 
 
 def _set_highlight(label: QLabel, value: str) -> None:
@@ -265,6 +312,7 @@ class _TrustCard(QWidget):
         # The one name a screen reader gives the card when the data-quality chip moves focus here.
         self.setAccessibleName("DATA TRUST")
         self._rows: list[tuple[str, str, bool]] = []
+        self._verdicts: list[Verdict | None] = []
         # The term of the row a reader was SENT to (see `set_highlight`); None when nobody was.
         self._highlight: str | None = None
         self._grid = QGridLayout(self)
@@ -283,6 +331,24 @@ class _TrustCard(QWidget):
         """The facts currently shown, as (term, value, is_caveat)."""
         return list(self._rows)
 
+    @staticmethod
+    def ink_width(value_label: QLabel) -> int:
+        """The width a value label's text PAINTS at on one line, verdict run and mark included —
+        what a one-line check must measure. `horizontalAdvance(label.text())` measures the rich
+        text's MARKUP on a verdict row (#814 review: 534 px for 239 px of words)."""
+        doc = QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(value_label.font())
+        if value_label.textFormat() == Qt.RichText:
+            doc.setHtml(value_label.text())
+        else:
+            doc.setPlainText(value_label.text())
+        return math.ceil(doc.idealWidth())
+
+    def verdicts(self) -> list[Verdict | None]:
+        """Each shown row's Verdict, aligned with `rows()`; None where a row states no verdict."""
+        return list(self._verdicts)
+
     def text(self) -> str:
         """The card as text: one "term: value" line per fact (also its accessible description)."""
         return "\n".join(f"{term}: {value}" for term, value, _caveat in self._rows)
@@ -294,7 +360,12 @@ class _TrustCard(QWidget):
         runs on every refresh() — a unit flip, a palette flip, a re-segmentation — and tearing down
         QLabels inside a live QGridLayout on every one of those is the same re-entrancy the tile
         reflow had to be taught to avoid (see StatsView._place_tiles)."""
-        self._rows = [(str(t), str(v), bool(c)) for t, v, c in rows]
+        rows = list(rows)
+        self._rows = [(str(r[0]), str(r[1]), bool(r[2])) for r in rows]
+        # The fourth element, when a row has one: the Verdict its value opens with. One that does
+        # not open the value is dropped rather than drawn over the wrong words.
+        self._verdicts = [r[3] if len(r) > 3 and r[3] is not None
+                          and r[1].startswith(r[3].lead + r[3].words) else None for r in rows]
         while len(self._widgets) < len(self._rows):
             term = QLabel()
             term.setFont(theme.ui_font(theme.CAPTION))
@@ -316,7 +387,19 @@ class _TrustCard(QWidget):
                 continue
             term, value, caveat = self._rows[i]
             term_w.setText(f"{self.CAVEAT_MARK}{term}" if caveat else term)
-            value_w.setText(value)
+            verdict = self._verdicts[i] if VERDICT_FIRST else None
+            # The label's accessible name is the row's own words: the drawn mark is not text.
+            value_w.setAccessibleName("" if verdict is None else value)
+            if verdict is None:
+                value_w.setTextFormat(Qt.AutoText)      # QLabel's default: exactly as before
+                value_w.setText(value)
+            else:
+                # The verdict run, and the rest in the row's own dim Note ink — the same characters.
+                rest = value[len(verdict.lead) + len(verdict.words):]
+                value_w.setTextFormat(Qt.RichText)
+                value_w.setText(html.escape(verdict.lead, quote=False)
+                                + theme.verdict_html(verdict.words, verdict.tone)
+                                + html.escape(rest, quote=False))
             term_w.setVisible(True)
             value_w.setVisible(True)
         self._apply_highlight()
@@ -385,24 +468,28 @@ class TrustSection:
         was moved into a tooltip, and in particular the lateral GAIN stays on the surface — r is
         scale-invariant, so halving the g channel left the old card byte-identical while every g
         the app shows halved, and the gain is the number that moves."""
-        rows: list[tuple[str, str, bool]] = []
+        # (term, value, caveat) or (term, value, caveat, Verdict): a row whose value opens with a
+        # verdict names it, and its tone, beside the branch that chose the words (`_says`).
+        rows: list[tuple] = []
         tips: list[str] = []
         valid = session.valid_lap_ids() if hasattr(session, "valid_lap_ids") else []
         # Gated on having laps, like the banner: with none, "every lap time below" refers to
         # nothing, and the empty-state block already makes placing the line the next action.
         if valid and not getattr(session, "timing_verified", True):
-            rows.append(("Start/finish line",
-                         "auto-fitted, not confirmed — every lap time and split below is "
-                         "measured from an arbitrary point. Drag it on the map.", True))
+            # CAUTION: the provisional banner's own fact, which it already draws in amber.
+            rows.append(_row("Start/finish line", True, "auto-fitted, not confirmed", CAUTION,
+                             " — every lap time and split below is measured from an arbitrary "
+                             "point. Drag it on the map."))
         # "" (not None) as the getattr default: a test double that models no track at all must
         # not be reported as a recording whose track lookup FAILED. And not on a recording with
         # no GPS trace: there was no location to look up, and the Timing row below already says
         # why there is no line — blaming the track database beside it was a second, wrong cause.
         if (getattr(session, "track_name", "") is None
                 and not data_quality.no_start_line(session)):
-            rows.append(("Track",
-                         "unknown — not in the track database, so the start/finish line "
-                         "could not be placed for you.", True))
+            # CAUTION: a ⚠ row is never quieter than a clean one (ruling 3, #814 review).
+            rows.append(_row("Track", True, "unknown", CAUTION,
+                             " — not in the track database, so the start/finish line could not "
+                             "be placed for you."))
         excluded = getattr(session, "excluded_lap_ids", list)() or []
         if excluded:
             # "LAPS FOUND" = THE LAPS, valid + excluded, and the crossings too brief to be a lap
@@ -418,11 +505,13 @@ class TrustSection:
             # excluded lap, which was already false for a lap with a stop and is false again for a
             # piece that does not end where it started. getattr-guarded for the lighter doubles.
             why = exclusion_summary(getattr(session, "excluded_lap_reasons", dict)() or {})
-            rows.append(("Statistics use",
-                         f"{len(valid)} of the {plural(total, 'lap')} found — "
-                         f"{len(excluded)} {EXCLUDED_MARK} excluded"
-                         + (f": {why}" if why else "") + " (see the Laps tab)."
-                         + (f" {too_brief_note(brief)}" if brief else ""), True))
+            # The ⚠ COUNT ROWS (this one and the four below) lead with their count as a CAUTION
+            # verdict: a flagged row must never be the quietest on the card (ruling 3, #814).
+            rows.append(_row("Statistics use", True,
+                             f"{len(valid)} of the {plural(total, 'lap')} found", CAUTION,
+                             f" — {len(excluded)} {EXCLUDED_MARK} excluded"
+                             + (f": {why}" if why else "") + " (see the Laps tab)."
+                             + (f" {too_brief_note(brief)}" if brief else "")))
         # In-lap GPS dropouts: the ⚠ rule made visible — the count AND what it means for the
         # statistics on this page (those laps feed no number `LEFT_OUT` names). It moved UP here,
         # with the other three caveats: it is one, and it was the only one printed among the
@@ -432,9 +521,9 @@ class TrustSection:
         by_kind = data_quality.laps_by_kind(session)
         dropouts = by_kind[data_quality.WARN_DROPOUT]
         if dropouts:
-            rows.append(("GPS dropout",
-                         f"at {len(dropouts)} of {plural(len(valid), 'lap')} — "
-                         f"flagged {DROPOUT_MARK} and {LEFT_OUT}", True))
+            rows.append(_row("GPS dropout", True,
+                             f"at {len(dropouts)} of {plural(len(valid), 'lap')}", CAUTION,
+                             f" — flagged {DROPOUT_MARK} and {LEFT_OUT}"))
         # A lap that left the line the other laps drive (a cut): the other half of the ⚠ set, out
         # of the same numbers the dropout row names. Its own words — it had no dropout.
         # A lap timed across a missing chapter wears the ⚠ with a sentence too, but about the
@@ -447,15 +536,13 @@ class TrustSection:
             laps = nums[0] if len(nums) == 1 else f"{', '.join(nums[:-1])} and {nums[-1]}"
             return f"{'lap' if len(nums) == 1 else 'laps'} {laps}"
         if off_line:
-            rows.append(("Off the line",
-                         f"{_laps(off_line)} left the line the other "
-                         f"laps drive — flagged {DROPOUT_MARK} and {LEFT_OUT}",
-                         True))
+            rows.append(_row("Off the line", True, _laps(off_line), CAUTION,
+                             f" left the line the other laps drive — flagged {DROPOUT_MARK} and "
+                             f"{LEFT_OUT}"))
         if gap:
-            rows.append(("Missing chapter",
-                         f"{_laps(gap)} {'was' if len(gap) == 1 else 'were'} timed across a "
-                         f"missing chapter — flagged {DROPOUT_MARK} and {LEFT_OUT}",
-                         True))
+            rows.append(_row("Missing chapter", True, _laps(gap), CAUTION,
+                             f" {'was' if len(gap) == 1 else 'were'} timed across a missing "
+                             f"chapter — flagged {DROPOUT_MARK} and {LEFT_OUT}"))
         # BREAK IN SERIES — the fourth trust-breaking fact, and the one the card had no name for.
         # A skipped chapter or a chapter whose telemetry stops covering its video means the times
         # either side are not on the same footing; both were already detected and both were only
@@ -463,10 +550,11 @@ class TrustSection:
         # page. Stated here in the card's own prose voice, NOT as the exported `[b]` code: a code
         # needs a key and this card is a list of sentences (studio/data_quality.py's vocabulary
         # note says why the letters stop at the app's edge).
-        broke = data_quality.break_in_series(session)
+        broke = data_quality.break_in_series_parts(session)
         if broke:
-            rows.append(("Break in series",
-                         f"{broke} — compare times across it with that in mind", True))
+            count, said = broke
+            rows.append(_row("Break in series", True, count, CAUTION,
+                             f"{said} — compare times across it with that in mind"))
         quality = getattr(session, "timing_quality", None)  # a Session @property
         if quality is not None and getattr(quality, "no_gps", False):
             # A THIRD clock state, and the row below could not say it: its label was a two-way
@@ -478,11 +566,11 @@ class TrustSection:
             # sorts up with the other trust-breaking facts, and it carries the action: the
             # cause is a camera setting or a camera without a receiver, and the strip row
             # beside it says which of the two this recording was.
-            rows.append((TIMING_TERM,
-                         "no GPS fixes survived in this recording — nothing here can be "
-                         "lap-timed, and no time axis was built from satellite fixes. Check "
-                         "that the camera's GPS was switched on; some models carry no "
-                         "receiver at all.", True))
+            # BAD: nothing on the page can be lap-timed.
+            rows.append(_row(TIMING_TERM, True, "no GPS fixes survived in this recording", BAD,
+                             " — nothing here can be lap-timed, and no time axis was built from "
+                             "satellite fixes. Check that the camera's GPS was switched on; some "
+                             "models carry no receiver at all."))
             tips.append(quality.detail())
         elif quality is not None:
             clock = ("video clock (estimated)" if quality.media_clock
@@ -505,15 +593,30 @@ class TrustSection:
             # share is the whole drive's, and the row and its hover keep saying so.
             in_laps = bool(getattr(quality, "in_laps", False))
             fixes = "fixes inside your laps" if in_laps else "moving fixes"
-            value = f"{clock} · {quality.dropped_pct()}% of {fixes} rejected"
+            rest = f" · {quality.dropped_pct()}% of {fixes} rejected"
             cost = quality.cost()
+            reason, cost_rest = quality.cost_parts()
             # A share under its concern line beside the lap vote's cost read as a contradiction
             # ("0% … rejected — GPS fixes missing at the line on 13 of 14 laps"): fixes the
             # receiver never wrote are missing, not rejected. One sentence, the share conceded.
             join = (", but " if getattr(quality, "low_by_lap_vote", False)
                     and not quality.media_clock else " — ")
-            rows.append((TIMING_TERM, f"{value}{join}{cost}" if cost else value,
-                         bool(quality.degraded)))
+            tail = f"{rest}{join}{cost}" if cost else rest
+            if quality.media_clock:
+                # CAUTION on the CLOCK: here the clock itself is what is degraded (estimated).
+                rows.append(_row(TIMING_TERM, True, clock, CAUTION, tail))
+            elif quality.degraded and reason:
+                # Degraded by something that is NOT the clock (the rejected-fix share, the lap
+                # vote): the clock's name is the one thing that is fine, so the CAUTION is on the
+                # words that name the reason — TimingQuality's own split of `cost` (ruling 2).
+                rows.append(_row(TIMING_TERM, True, reason, CAUTION, cost_rest,
+                                 lead=f"{clock}{rest}{join}"))
+            elif quality.degraded:
+                rows.append((TIMING_TERM, f"{clock}{tail}", True))   # no reason phrase: no verdict
+            else:
+                # Clean: NEUTRAL, the calmer reading (open for a ruling) — the words name the
+                # clock the times are on, they do not say the times are good.
+                rows.append(_row(TIMING_TERM, False, clock, NEUTRAL, tail))
             tips.append("The rejected-fix share is measured over the fixes taken WHILE MOVING, "
                         "from your first start/finish crossing to your last. The stationary "
                         "lead-in, the out-lap and the in-lap time no lap, so they are left out of "
@@ -529,7 +632,7 @@ class TrustSection:
         # times are measured on; this one says whether the numbers painted beside a frame belong to
         # that frame. It sits here because it qualifies the row above, and it is a CAVEAT when the
         # correction did not land — see `video_sync_row` for the state that made it necessary.
-        sync = video_sync_row(session)
+        sync = _video_sync(session)
         if sync is not None:
             rows.append(sync)
             tips.append(VIDEO_SYNC_TIP)
@@ -550,12 +653,33 @@ class TrustSection:
             degraded = [q for q in lap_cls if q < data_quality.GOOD]
             holed = [q for q in degraded if q <= data_quality.POOR]
             # The noun agrees with the laps found, the verb with the degraded ones (K2).
+            # A lap holding a ⚠ hole inherits NO_FIX from the painted strip, so when the strip
+            # has holes the count names both kinds of thing it counts.
+            what = ("a dropout or a second below good" if getattr(strip, "holes_s", ())
+                    else "a second below good")
             note = (f" · {len(degraded)} of {plural(len(valid), 'lap')} "
-                    f"contain{'s' if len(degraded) == 1 else ''} a second below good"
+                    f"contain{'s' if len(degraded) == 1 else ''} {what}"
                     if degraded and valid else "")
-            rows.append(("GPS quality over time",
-                         f"{strip.summary()}{note} — the bar under the scrubber shows where",
-                         bool(holed)))
+            # The verdict and its tone are the summary's own, chosen beside its branches
+            # (`QualityTimeline.verdict`); a summary with none (nothing graded) stays plain.
+            lead, words, said, tone = strip.verdict()
+            # The strip grades the ⚠'s own holes NO_FIX (`Session.quality_timeline`), so a dropout
+            # lap is a degraded lap here. `dropouts` still counts on its own: a hole whose seconds
+            # were already POOR, or a stream that grades nothing, adds no NO_FIX cell.
+            lap_problem = bool(degraded or dropouts)
+            if tone == GOOD and (dropouts or (quality is not None and quality.degraded)):
+                # GOOD only on a session with no dropout lap and an undegraded clock (ruling 1);
+                # otherwise the words stand PLAIN — no hue and no weight, never a bold "good".
+                lead, words, said = "", "", lead + words + said
+            elif tone == CAUTION and not lap_problem:
+                # NEUTRAL, the calmer reading (open for a ruling): the seconds below good are named,
+                # but no lap contains one or a hole (the lead-in, the in-lap), so no time on this
+                # page is touched — amber here was the loudest thing on a clean session's card.
+                tone = NEUTRAL
+            rest = f"{said}{note} — the bar under the scrubber shows where"
+            rows.append(_row("GPS quality over time", bool(holed), words, tone, rest, lead)
+                        if words else
+                        ("GPS quality over time", f"{lead}{rest}", bool(holed)))
             tips.append("The strip under the scrub bar grades every second of the recording, and "
                         "a lap inherits the WORST second inside it. That is the distinction this "
                         "page's percentage cannot draw: a receiver acquiring a lock before you "
@@ -578,8 +702,11 @@ class TrustSection:
             long_src = src.get(session.gmeter_long_source(), session.gmeter_long_source())
             value = f"{lat_src} lateral · {long_src}-derived longitudinal"
             if refusal:
-                value += f" — the accelerometer was not used: {refusal}"
-            rows.append(("g-meter", value, bool(refusal)))
+                # CAUTION on the refusal's own words (a ⚠ row is never quieter than a clean one).
+                rows.append(_row("g-meter", True, "the accelerometer was not used", CAUTION,
+                                 f": {refusal}", lead=f"{value} — "))
+            else:
+                rows.append(("g-meter", value, False))      # a description: no verdict
         else:
             # The card used to go SILENT about the g channel exactly when it is missing — while
             # the peak-g tiles, the per-lap g columns and the corner Grip (est) all render em-dashes
@@ -589,10 +716,13 @@ class TrustSection:
             if refusal:
                 # ...except that a refused IMU with no GPS trace to fall back on DID have an
                 # accelerometer, so "no accelerometer in this recording" would be the wrong reason.
-                value = (f"the accelerometer was not used: {refusal}, and there is no GPS "
-                         "trajectory to derive g from — lateral g, braking g and grip are "
-                         "unavailable.")
-            rows.append((term, value, True))
+                rows.append(_row(term, True, "the accelerometer was not used", CAUTION,
+                                 f": {refusal}, and there is no GPS trajectory to derive g from "
+                                 "— lateral g, braking g and grip are unavailable."))
+            else:
+                # CAUTION: every g figure on the page is a dash (ruling 3, #814).
+                rows.append(_row(term, True, NO_GMETER_VERDICT, CAUTION,
+                                 value[len(NO_GMETER_VERDICT):]))
         cross = session.gmeter_cross() if hasattr(session, "gmeter_cross") else None
         if cross is not None:
             verdict = "agree" if cross.ok else "DISAGREE"
@@ -605,15 +735,18 @@ class TrustSection:
             # Copy #6 (QA 2026-09-26): the verdict in words, the figures on the hover — except
             # when the two DISAGREE, where the figures are the diagnosis and stay on the face.
             weighed = gain is not None and getattr(cross, "gain_measurable", True)
+            # GOOD / BAD on `cross.ok`, the flag that picks the word — except a HEDGED agreement
+            # ("its scale could not be weighed"), which is NEUTRAL: not green (ruling 6, #814).
+            tone = BAD if not cross.ok else GOOD if weighed else NEUTRAL
             if not cross.ok:
-                value = f"{verdict} · {measured}"
+                rest = f" · {measured}"
             elif weighed:
-                value = (f"{verdict} · the g-meter's cornering force matches the GPS path's "
-                         f"within {max(abs(gain - 1.0) * 100.0, 1.0):.0f} %")
+                rest = (f" · the g-meter's cornering force matches the GPS path's "
+                        f"within {max(abs(gain - 1.0) * 100.0, 1.0):.0f} %")
             else:
-                value = (f"{verdict} · the g-meter's cornering follows the GPS path's (its scale "
-                         f"could not be weighed: too little cornering)")
-            rows.append(("IMU↔GPS cross-check", value, not cross.ok))
+                rest = (" · the g-meter's cornering follows the GPS path's (its scale "
+                        "could not be weighed: too little cornering)")
+            rows.append(_row("IMU↔GPS cross-check", not cross.ok, verdict, tone, rest))
             tips.append(f"IMU↔GPS, measured: {measured}.")
             tips.append(cross.summary())
             tips.append("Lateral gain is the IMU's lateral magnitude over the GPS-derived one: "
@@ -634,6 +767,7 @@ class TrustSection:
         rot = session.rotation_cross() if hasattr(session, "rotation_cross") else None
         if rot is not None:
             verdict = "agrees" if rot.ok else "DISAGREES"
+            tone = GOOD if rot.ok else BAD      # as the IMU↔GPS row: the flag that picks the word
             # The CLOCK OFFSET belongs in this row and not in a footnote, because the correlation
             # printed beside it is measured with that offset LEFT IN: the gyroscope is timed on the
             # camera's media clock and the GPS trace on its receiver's, and on the owner's own
@@ -659,12 +793,12 @@ class TrustSection:
                 off = max(abs(rot.loop_ratio_gyro - rot.loop_exact),
                           abs(rot.loop_ratio_path - rot.loop_exact)) / exact * 100.0
                 raw = " (this check uses the raw GPS clock)" if rot.lag_clause else ""
-                value = (f"{verdict} · the gyro and the GPS path each count one full turn per "
-                         f"lap, within {max(off, 0.1):.1f} % over "
-                         f"{plural(rot.loop_n, 'closed lap')}, and match through the corners{raw}")
+                rest = (f" · the gyro and the GPS path each count one full turn per "
+                        f"lap, within {max(off, 0.1):.1f} % over "
+                        f"{plural(rot.loop_n, 'closed lap')}, and match through the corners{raw}")
             else:
-                value = f"{verdict} · {measured}"
-            rows.append(("Rotation cross-check", value, not rot.ok))
+                rest = f" · {measured}"
+            rows.append(_row("Rotation cross-check", not rot.ok, verdict, tone, rest))
             tips.append(f"Rotation, measured: {measured}.")
             tips.append("A lap is a closed loop, so the heading change over one is exactly 2π — "
                         "the only quantity on this card with a ground truth rather than a second "
