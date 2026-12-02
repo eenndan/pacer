@@ -353,33 +353,15 @@ is too weak to settle it (r≈0.50), so GRAV/CORI are ruled out as the delay and
 
 **The trap this documents.** The peak correlation is the SAME to three decimals whichever way the
 join is made (0.963 / 0.971) — a misaligned join is invisible to r and shows only in the lag. Read
-the lag. The guard is `tests/test_driving.py::test_the_lap_g_join_is_the_label_join_less_its_drift`.
+the lag. The guard is `tests/test_driving.py::test_the_lap_g_join_does_not_cross_the_media_clock`.
 
-### Amended 2026-12-02: the drift is removed, the label join's alignment is kept
-
-The refusal above stands for the **absolute constant**: the by-label join is still the
-whole-recording alignment, and it still rests on the two real recordings' figures above. What it
-left in is a **ramp**. The label join is off from the stamp map by a constant plus drift × elapsed
-time, so it is right on average and walks across a session — the means above with each
-recording's fitted drift across its span imply +0.049 → −0.031 s over 49 minutes (0060) and
-+0.021 → −0.115 s over 84 (0062) (derived, not measured per span); 0.16 s over 100 minutes at
-27 ppm. The figures that pair lateral
-and longitudinal g on one grid (per-corner grip, grip utilisation, the envelope) moved with it.
-
-`gmeter.on_one_axis`, applied once in `Session._build_gmeter`, now moves the IMU content by the
-stamp map's applied (shrunk) rate about the grid's mean, to the nearest sample: the mean shift is
-zero, so the label join's alignment is kept as the average, and the walk is gone. The GPS-derived
-longitudinal and the grid do not move, so peaks, braking, the DRIVING medians, the longest coast and
-every lap, sector and Δ figure are bit-identical. An identity clock changes nothing.
-`gmeter.ONE_AXIS = False` restores the plain label join.
-
-**Verified on synthetic recordings only** (the generator's truth, a 0.40 s content delay planted as
-on the real camera): over 100 minutes at 27 ppm the per-corner grip error against truth ran
-+4.0 → +6.0 points by 10-minute slice and now runs +4.6 … +5.5 with no trend, at the same recording
-mean (+5.08 → +5.06). Over 60 minutes at a planted 100 ppm (twice `DRIFT_PRIOR`) the trend is gone too
-(+5.7 → +0.8 before, +6.7 … +7.6 after), but the recording-mean grip error is not kept (+4.83 →
-+7.10): the anchor keeps the mean ALIGNMENT (−0.6 ms over the laps), and grip is not linear in it.
-No real footage was re-measured for this amendment.
+**A ramp under the average (noted 2026-12-02).** The figures above are whole-recording means. The
+label join is off from the stamp map by a constant plus drift × elapsed time, so across a recording
+it ramps around them: those means with each recording's fitted drift imply +0.049 → −0.031 s over
+49 minutes (0060) and +0.021 → −0.115 s over 84 (0062). These are DERIVED, not measured per span.
+Taking that ramp out was measured on synthetic recordings and refused
+([`refused-2026-09.md`](refused-2026-09.md) §48): the gain is small and its sign on real footage
+is unknown.
 
 ## The picture↔trace seam, which the measurement above opened — and which is now closed
 

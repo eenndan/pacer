@@ -420,13 +420,9 @@ class Session:
     def _build_gmeter(self, accl, grav, cori) -> None:
         """Precompute vehicle-frame g(t) from the already-read GoPro IMU (accl/grav/cori), aligned
         to the session's smoothed GPS trace. The trace is on the TELEMETRY axis and the IMU on the
-        media clock, and `gmeter.compute` joins them BY LABEL — the whole-recording alignment #303
-        measured right on real footage; its docstring carries the numbers. That join walks with the
-        clock drift across a recording, so the result is put on ONE axis here, once, for every
-        consumer: `gmeter.on_one_axis` takes the stamp map's drift (its applied rate) out of the
-        IMU content and keeps the label join as its mean — no change at all on an identity clock.
-        Reports the ACCL-vs-GPS cross-check + driving thresholds at load; degrades to an empty
-        meter if the transform fails (additive)."""
+        media clock, and `gmeter.compute` joins them BY LABEL — measured right (#303), not an
+        oversight; its docstring carries the numbers. Reports the ACCL-vs-GPS cross-check +
+        driving thresholds at load; degrades to an empty meter if the transform fails (additive)."""
         try:
             # Per-chapter alignment spans: CORI is referenced to each chapter's own capture start,
             # so the camera->ENU yaw must be fit independently per chapter.
@@ -435,10 +431,10 @@ class Session:
                 chs = self.chapters.chapters
                 seg_bounds = [(c.offset, chs[i + 1].offset if i + 1 < len(chs) else c.offset + 1e9)
                               for i, c in enumerate(chs)]
-            self._gmeter = gmeter.on_one_axis(gmeter.compute(
+            self._gmeter = gmeter.compute(
                 accl, grav, cori,
                 gps_t=self.tt, gps_x=self.tx, gps_y=self.ty, gps_speed=self.tv / 3.6,
-                segment_bounds=seg_bounds), self.media_clock.without_gps_lag().rate)
+                segment_bounds=seg_bounds)
         except Exception:  # noqa: BLE001 — IMU is additive; never break a load over it
             _log.warning("g-meter build failed; g-meter disabled", exc_info=True)
             return
@@ -4657,22 +4653,18 @@ class Session:
         residual is the ~0.07 s by which the ACCL content's own delay differs from the GPS
         timestamps' own; it is not zero and is not claimed to be.
 
-        TWO CONTENTS, EACH BY ITS OWN CLOCK. The stamp map above is the LATERAL's (IMU content;
-        `GMeter.at_time` finds the sample stamped there wherever `gmeter.on_one_axis` put it). The
-        LONGITUDINAL is the GPS speed derivative, laid on the grid by telemetry label, so it is read
-        at `t` itself: through the stamp map it ran ahead of the playhead by the map's correction
-        (+0.03 s early, +0.17 s late in a 100-minute synthetic at 27 ppm; 0.17 g rms against the
-        value at the same instant late on, 0.007 g now). Mapping each content by its own clock is
-        the smaller change than one map for both: the lateral keeps exactly the map, and the
-        measured constant, it has.
+        ALL OF THAT IS THE LATERAL'S (IMU content). The LONGITUDINAL is the GPS speed derivative,
+        laid on the same grid by TELEMETRY label (`gmeter.compute`), so it is read at `t` itself:
+        through the stamp map it ran ahead of the playhead by that map's correction — 0.035 →
+        0.0065 g rms against the same-instant value on the 12-minute demo, 0.172 → 0.0067 g rms
+        late in a 100-minute synthetic at 27 ppm. Two contents, each by its own clock.
 
         `media_clock` is the getattr-guarded property, so a bare Session (no `chapters`) still
         converts by identity — the synthetic golden gate caught that the first time this accessor
         grew a clock dependency, and a missing one DELETES a fingerprint leaf rather than moving
         it."""
         t = float(t)
-        return self._gmeter.at_time(self.media_clock.without_gps_lag().to_media(t),
-                                    long_t=t if gmeter.ONE_AXIS else None)
+        return self._gmeter.at_time(self.media_clock.without_gps_lag().to_media(t), long_t=t)
 
     @property
     def has_gmeter(self) -> bool:

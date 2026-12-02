@@ -240,15 +240,7 @@ class DrivingChannels:
         corner's own odometer window. Crossing the clock would move shipped grip numbers by up to
         38.8 grip points on a corner. NOTE THE PEAK CORRELATION IS IDENTICAL TO THREE DECIMALS
         EITHER WAY: read the LAG, never the r. See studio/docs/gmeter-validation.md ("The analysis
-        join"); tests/test_driving.py::test_the_lap_g_join_is_the_label_join_less_its_drift guards it.
-
-        WHAT IS NO LONGER TRUE OF IT: the label join is right on AVERAGE, and it walked across a
-        recording with the clock drift (the figures above are whole-recording means; with each
-        recording's fitted drift across its span they imply +0.049 -> -0.031 s on 0060 and +0.021 ->
-        -0.115 s on 0062, derived, not measured per span). `Session._build_gmeter` now takes
-        that walk out once, at the source (`gmeter.on_one_axis`), keeping this alignment as its mean,
-        so this read stays a plain label read. The constant still rests on the figures above; the
-        ramp's removal is verified on synthetic recordings only.
+        join"); tests/test_driving.py::test_the_lap_g_join_does_not_cross_the_media_clock guards it.
 
         LONGITUDINAL prefers the GPS speed-derivative (gm.long_g_gps) when present — the IMU forward
         axis is vibration-inflated (see gmeter/driving), so the dial, the map grip colour, the

@@ -589,10 +589,8 @@ CROSSINGS = {
     ("studio/session.py", "Session.g_at_time", "without_gps_lag"):
         (_S, "ACCL content: +0.072 / +0.040 s stamp vs -0.409 / -0.418 s picture (#309, T9)"),
     ("studio/session.py", "Session.g_at_time", "to_media"):
-        (_S, "the call on that map, for the LATERAL; the GPS longitudinal is read at t itself"),
-    ("studio/session.py", "Session._build_gmeter", "without_gps_lag"):
-        (_S, "only its RATE: the drift taken out of the by-label g join, the join's mean kept "
-             "(gmeter.on_one_axis; the absolute constant stays #303's label join)"),
+        (_S, "the call on that map, for the LATERAL (IMU content) only; the GPS-derived "
+             "longitudinal is on the telemetry axis by label and is read at t itself"),
     ("studio/session.py", "Session._build_rotation", "without_gps_lag"):
         (_S, "the lag is measured on the map it is not yet in, or it measures itself"),
     ("studio/rotation.py", "_cross_check", "to_media"): (_S, "the map `_build_rotation` hands in"),
