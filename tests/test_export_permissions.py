@@ -157,7 +157,7 @@ def test_each_failure_names_the_chosen_path_and_leaves_nothing_behind():
             chosen = os.path.join(ro, "x.csv")
             exc = _failure(write, chosen)
             assert exc.errno == errno.EACCES, exc
-            assert exc.filename == chosen and ".part" not in str(exc), str(exc)
+            assert exc.filename == chosen, str(exc)   # the chosen path, not the temp
             assert os.listdir(ro) == [], os.listdir(ro)
         finally:
             os.chmod(ro, 0o755)
@@ -166,14 +166,14 @@ def test_each_failure_names_the_chosen_path_and_leaves_nothing_behind():
         os.mkdir(folder)
         exc = _failure(write, folder)
         assert exc.errno == errno.EISDIR, exc
-        assert exc.filename == folder and ".part" not in str(exc), str(exc)
+        assert exc.filename == folder, str(exc)   # the chosen path, not the temp
         assert os.path.isdir(folder) and os.listdir(folder) == [], os.listdir(folder)
         assert sorted(os.listdir(tmp)) == ["is_a_folder.csv", "ro"], os.listdir(tmp)
 
         gone = os.path.join(tmp, "unplugged", "x.csv")
         exc = _failure(write, gone)
         assert exc.errno == errno.ENOENT, exc
-        assert exc.filename == gone and ".part" not in str(exc), str(exc)
+        assert exc.filename == gone, str(exc)   # the chosen path, not the temp
 
         full = os.path.join(tmp, "full")
         os.mkdir(full)
@@ -259,19 +259,24 @@ def test_the_failure_sentences_say_only_what_is_known():
 
         for case, chosen, exc, advice, (box, line) in rows:
             reason = os.strerror(exc.errno)
-            assert box.startswith(f"Could not write {chosen}\n"), (case, box)
-            assert reason in box and ".part" not in box, (case, box)
+            # Every word check reads the SENTENCES after the path line, never the whole box: the
+            # chosen path is wherever the temp folder lives (CI's is /var/folders/…), so it may
+            # itself contain "folder", "locked", "gone" or any other word asserted on below.
+            head = f"Could not write {chosen}\n\n"
+            assert box.startswith(head), (case, box)
+            words = box[len(head):]
+            assert words.startswith(f"{reason}.") and ".part" not in words, (case, words)
             if advice:
-                assert advice in box, (case, box)
+                assert advice in words, (case, words)
             else:
-                assert "Choose" not in box, (case, box)
-            assert "moved" not in box, (case, box)
+                assert "Choose" not in words, (case, words)
+            assert "moved" not in words, (case, words)
             if case == "locked file":
-                assert "folder" not in box, (case, box)
-            assert box.endswith("Nothing was written."), (case, box)
+                assert "folder" not in words, (case, words)
+            assert words.endswith("Nothing was written."), (case, words)
+            folder = os.path.dirname(os.path.abspath(chosen))
             name = os.path.basename(chosen)
-            assert line.startswith(f"export failed: {name} — {reason}"), (case, line)
-            assert ".part" not in line, (case, line)
+            assert line == f"export failed: {name} — {reason} — in {folder}", (case, line)
         assert sorted(os.listdir(tmp)) == ["full.csv", "is_a_folder.csv", "locked.csv", "ro"], \
             os.listdir(tmp)
 
@@ -404,9 +409,15 @@ def test_the_real_export_action_into_a_read_only_folder_says_where_and_why():
             w.hide()           # a bare window: its closeEvent expects the full __init__
     assert len(warnings) == 1, warnings
     text = warnings[0][1]
-    assert chosen in text and "Permission denied" in text and ".part" not in text, text
-    assert status.startswith("export failed: x.csv — Permission denied — in "), status
-    assert ".part" not in status, status
+    # The words after the path line, not the whole box: the temp path may hold any word.
+    head = f"Could not write {chosen}\n\n"
+    assert text.startswith(head), text
+    words = text[len(head):]
+    assert words.startswith("Permission denied.") and ".part" not in words, words
+    assert "isn't allowed to write in the folder “ro”" in words, words
+    # Name and reason lead; the folder after them is elided, so only its prefix is pinned here.
+    lead = "export failed: x.csv — Permission denied — in "
+    assert status.startswith(lead), status
     assert left == [], f"left {left} in the read-only folder"
     print("test_the_real_export_action_into_a_read_only_folder_says_where_and_why OK")
 
