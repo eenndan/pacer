@@ -15,6 +15,7 @@ full-window instead of a second copy of it.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -34,6 +35,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -44,7 +46,13 @@ from ._signal import fmt_signed, fmt_time, lap_label, plural
 from .coaching import PANEL_TOP_N
 from .lap_table import PROVISIONAL_TOOLTIP, estimated_timing_tooltip, set_corner_direction
 from .theme import PROVISIONAL_COLOR, C
-from .widgets import ActionChip, EmptyState, PanelHeader, WrapLabel, pass_step_arrows
+from .widgets import (
+    ActionChip,
+    EmptyState,
+    PanelHeader,
+    WrapLabel,
+    pass_step_arrows,
+)
 
 if TYPE_CHECKING:  # the injected session — typed for readers, not imported at runtime
     from .session import Session
@@ -941,6 +949,7 @@ class DebriefHero(QWidget):
         # A taller window adds empty foot to the page, not a taller track (HERO_MAX_PX's note).
         self.setMaximumHeight(HERO_MAX_PX)
         self.setVisible(False)
+        self.finding: FindingCard | None = None   # the page's first finding, a child (the page's)
 
     # ---------------------------------------------------------------- state
     def set_data(self, data: HeroData | None) -> None:
@@ -948,6 +957,35 @@ class DebriefHero(QWidget):
         self._key = None
         self.setToolTip(data.trust_tip if data is not None else "")
         self.update()
+        self.place_finding()
+
+    def finding_room(self) -> QRect | None:
+        """The left column's empty foot: under the speed key by the gap the map keeps from the
+        column, as wide as the column's widest line, down to the hero's padding. None with no
+        picture. The card in it never reaches the map, whose box starts `SPACE_2XL` right of it."""
+        d = self._data
+        if d is None or self.height() < HERO_MIN_PX:
+            return None
+        pad = theme.SPACE_L
+        w, foot = self._paint_text(None, d, pad, self.height())
+        top = math.ceil(foot) + theme.SPACE_2XL
+        return QRect(pad, top, w, self.height() - pad - top)
+
+    def place_finding(self) -> None:
+        """Show the finding card in `finding_room` where all of it fits, its sentence wrapped to the
+        column; otherwise hide it (a window too short, a column too narrow for the cells or the
+        Jump) and the hero is exactly the picture it was."""
+        card = self.finding
+        if card is None:
+            return
+        room = self.finding_room()
+        fits = card.has_row() and room is not None and card.min_width() <= room.width()
+        h = card.heightForWidth(room.width()) if fits else 0
+        fits = fits and 0 < h <= room.height()
+        if fits:
+            card.setGeometry(room.x(), room.y(), room.width(), h)
+        if card.isHidden() == fits:
+            card.setVisible(fits)
 
     def data(self) -> HeroData | None:
         return self._data
@@ -1000,6 +1038,7 @@ class DebriefHero(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._settle.start()
+        self.place_finding()
 
     def _on_settled(self) -> None:
         """The size has held ``HERO_SETTLE_MS`` — but a quiet clock is not a laid-out page. On the
@@ -1038,15 +1077,16 @@ class DebriefHero(QWidget):
         p.setRenderHint(QPainter.Antialiasing, True)
         p.setRenderHint(QPainter.TextAntialiasing, True)
         pad = theme.SPACE_L
-        text_w = self._paint_text(p, d, pad, h)
+        text_w = self._paint_text(p, d, pad, h)[0]
         self._paint_map(p, d, QRectF(pad + text_w + theme.SPACE_2XL, pad,
                                      w - text_w - theme.SPACE_2XL - 2 * pad, h - 2 * pad))
         p.end()
         return pm
 
-    def _paint_text(self, p: QPainter, d: HeroData, pad: int, h: int) -> int:
+    def _paint_text(self, p: QPainter | None, d: HeroData, pad: int, h: int) -> tuple[int, float]:
         """The left column, top-aligned: label, the time, its trust mark, the caption; the speed key
-        at the foot. Returns the column's width."""
+        at the foot. Returns the column's width and the y its last line ends at. `p` None measures
+        without drawing (`finding_room`)."""
         label_f = theme.ui_font(theme.CAPTION, theme.W_SEMIBOLD)
         label_f.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
         time_f = theme.mono_font(theme.DISPLAY, theme.W_SEMIBOLD)
@@ -1065,18 +1105,23 @@ class DebriefHero(QWidget):
             font = QFont(font)
             font.setItalic(italic)
             fm = QFontMetrics(font)
-            p.setFont(font)
-            p.setPen(QColor(colour))
             y += fm.ascent()
-            p.drawText(QPointF(pad, y), text)
+            if p is not None:
+                p.setFont(font)
+                p.setPen(QColor(colour))
+                p.drawText(QPointF(pad, y), text)
             y += fm.descent() + theme.SPACE_XS
             width = max(width, fm.horizontalAdvance(text))
+        foot = y
         if d.speed_lo and d.speed_hi:     # the line's key: the same ramp, its two measured ends
             fm = QFontMetrics(cap_f)
             base = min(y + theme.SPACE_M + fm.ascent(), h - pad - fm.descent())
-            width = max(width, int(trace_paint.paint_speed_key(
-                p, pad, base, d.speed_lo, d.speed_hi, cap_f, HERO_RAMP_PX)))
-        return width
+            foot = base + fm.descent()
+            width = max(width, int(
+                trace_paint.paint_speed_key(p, pad, base, d.speed_lo, d.speed_hi, cap_f,
+                                            HERO_RAMP_PX) if p is not None
+                else trace_paint.speed_key_width(d.speed_lo, d.speed_hi, cap_f, HERO_RAMP_PX)))
+        return width, foot
 
     def _paint_map(self, p: QPainter, d: HeroData, box: QRectF) -> None:
         """The best lap, north up, fitted to `box` with room for the labels; the focus corners
@@ -1140,6 +1185,129 @@ class DebriefHero(QWidget):
             self.corner_clicked.emit(hit)
             return
         super().mousePressEvent(event)
+
+
+# THE DEBRIEF'S HERO LEADS WITH ITS FINDING (cool/debrief-leads-with-finding; CTO ruling on the
+# design question 0.34.0 left open, a default the owner can reverse by setting this False). The
+# left column held only BEST LAP, the time, the caption and the speed key over 186,448 px² of empty
+# page (to the drawn track) at 1440x900, while the page's finding — its first ranked row — sat at
+# 93.0 % of the page's height at 1280x800 and 93.8 % at 1440x900; the card puts it at 24.6 / 21.6 %. The column's empty foot now repeats that row: its own cells and sentence, built by the
+# same functions from the same values, and a Jump that does what the row's does. Nothing else on
+# the page moves (the card is a child of the hero, outside every layout); the row stays.
+HERO_LEADS_WITH_FINDING = True
+
+
+class _CellLine(QWidget):
+    """Table cells painted in a line as the row paints them: each item's icon, text, font and
+    foreground; its hover is the hovered cell's. The items come from the row's own builders."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._items: list[QTableWidgetItem] = []
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def set_items(self, items: list[QTableWidgetItem]) -> None:
+        self._items = items
+        self.setAccessibleName(" ".join(it.text() for it in items))
+        self.updateGeometry()
+        self.update()
+
+    def texts(self) -> list[str]:
+        return [it.text() for it in self._items]
+
+    def _spans(self) -> list[tuple[QTableWidgetItem, int, int]]:
+        """(item, x, width) of each cell, `SPACE_L` apart."""
+        out, x = [], 0
+        for it in self._items:
+            w = QFontMetrics(it.font()).horizontalAdvance(it.text())
+            if not it.icon().isNull():
+                w += theme.ICON_PX + theme.SPACE_XS
+            out.append((it, x, w))
+            x += w + theme.SPACE_L
+        return out
+
+    def sizeHint(self) -> QSize:  # noqa: N802 — Qt's name
+        spans = self._spans()
+        h = max([theme.ICON_PX] + [QFontMetrics(it.font()).height() for it in self._items])
+        return QSize(spans[-1][1] + spans[-1][2] if spans else 0, h)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt's name
+        return self.sizeHint()
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.TextAntialiasing, True)
+        for it, x, w in self._spans():
+            if not it.icon().isNull():
+                top = (self.height() - theme.ICON_PX) // 2
+                it.icon().paint(p, QRect(x, top, theme.ICON_PX, theme.ICON_PX))
+                x += theme.ICON_PX + theme.SPACE_XS
+            fg = it.foreground()
+            p.setPen(fg.color() if fg.style() != Qt.NoBrush else QColor(C.text))
+            p.setFont(it.font())
+            p.drawText(QRect(x, 0, w, self.height()), Qt.AlignLeft | Qt.AlignVCenter, it.text())
+        p.end()
+
+    def event(self, ev):
+        if ev.type() == QEvent.ToolTip:
+            x = ev.pos().x()
+            tip = next((it.toolTip() for it, x0, w in self._spans() if x0 <= x < x0 + w), "")
+            if tip:
+                QToolTip.showText(ev.globalPos(), tip, self)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().event(ev)
+
+
+_GLUE = re.compile(r"(?<=\d) ")   # the space between a figure and its unit
+
+
+class FindingCard(QWidget):
+    """The debrief's first finding in the hero's left column (``HERO_LEADS_WITH_FINDING``): the
+    first ranked row's Corner, Time lost and Done it? cells, its How to find it sentence and its
+    Jump — the page's ``_go_button``, wired as a hero ring is (``_jump_to_corner``). It says nothing
+    the row does not: the page fills it from the row's own cell builders (``_sync_finding``).
+
+    THE SENTENCE WRAPS, IT IS NEVER ELIDED. A row's sentence can end in its caveat ("… level with
+    your best lap (within 0.07 s)", on a mirrored synthetic circuit's C7), and an ellipsis in a
+    212-px column cut exactly that qualifier off."""
+
+    def __init__(self, jump: QPushButton, parent=None):
+        super().__init__(parent)
+        self.cid: int | None = None
+        self.cells = _CellLine()
+        self.reason = WrapLabel("")
+        self.jump = jump
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(theme.SPACE_S)
+        lay.addWidget(self.cells)
+        lay.addWidget(self.reason)
+        lay.addWidget(jump, 0, Qt.AlignLeft)
+        self.setVisible(False)
+
+    def set_row(self, cid: int | None, cells: list[QTableWidgetItem], reason: str) -> None:
+        self.cid = cid
+        self.cells.set_items(cells)
+        # A figure keeps its unit on the line ("−1.9 km/h", "0.07 s"): a no-break space after a
+        # digit, and word joiners round a slash, where Qt's wrap breaks ("km/" | "h").
+        self.reason.setText(_GLUE.sub("\u00a0", reason).replace("/", "\u2060/\u2060"))
+        self.reason.setAccessibleName(reason)
+        self.jump.setToolTip(_jump_tip(cid) if cid is not None else "")
+        self.jump.setAccessibleName(f"Jump to C{cid}" if cid is not None else "")
+        self.layout().invalidate()
+
+    def has_row(self) -> bool:
+        return self.cid is not None
+
+    def min_width(self) -> int:
+        """The cells and the Jump are never cut; the sentence wraps."""
+        return max(self.cells.sizeHint().width(), self.jump.sizeHint().width())
+
+    def texts(self) -> tuple[list[str], str]:
+        """(the cells' texts, the sentence as shown, its glue undone) — for the tests."""
+        return self.cells.texts(), self.reason.text().replace("\u2060", "").replace("\u00a0", " ")
 
 
 # Human label per coaching.PHASE_* id, in track order (for the breakdown bar segments + tooltip).
@@ -1997,6 +2165,10 @@ class OpportunitiesPanel(QWidget):
         self.hero = DebriefHero()
         self.hero.corner_clicked.connect(self._jump_to_corner)
         self._hero_budgeting = False
+        # The hero's finding card (HERO_LEADS_WITH_FINDING): the row's Jump, from the row's factory.
+        self.finding = FindingCard(self._go_button(None, primary=True), self.hero)
+        self.finding.jump.clicked.connect(lambda: self._jump_to_corner(self.finding.cid))
+        self.hero.finding = self.finding
 
         # The page's content lives in one column the debrief caps at DEBRIEF_COLUMN_MAX_PX
         # (`_sync_column`); the stretch beside it takes a wider window's spare width. A MAXIMUM
@@ -2046,6 +2218,14 @@ class OpportunitiesPanel(QWidget):
         QWidget.setTabOrder(self.focus_line, self.jump_button)
         QWidget.setTabOrder(self.jump_button, self.compare_button)
         QWidget.setTabOrder(self.compare_button, self.table)
+        # The card's Jump is the page's top-left control, so its first stop: just before the page's
+        # first tab stop in the chain the lines above leave.
+        first = self.nextInFocusChain()
+        while first is not self and not (self.isAncestorOf(first) and first is not self.finding.jump
+                                         and first.focusPolicy() & Qt.TabFocus):
+            first = first.nextInFocusChain()
+        if first is not self:
+            QWidget.setTabOrder(first.previousInFocusChain(), self.finding.jump)
         # Return in the table is the pair's Jump (`eventFilter`); C already toggles compare.
         self.table.installEventFilter(self)
         self.refresh()
@@ -2618,6 +2798,28 @@ class OpportunitiesPanel(QWidget):
                            if self._debrief else None)
         self.hero.set_focus(self.focus_block.cids())
         self.hero.set_jumpable(o.cid for o in self._all_rows)
+        self._sync_finding()
+
+    def finding_opp(self) -> coaching.Opportunity | None:
+        """The row the hero's card repeats: the debrief's first RANKED row, the one the headline
+        and the theme's "Start with" name. None when nothing is ranked (too few laps, every corner
+        level or held back — the headline says which), and never a row whose count reads level."""
+        if not (HERO_LEADS_WITH_FINDING and self._debrief and self._shortlist):
+            return None
+        opp = self._shortlist[0]
+        return None if coaching.done_it_text(opp) == coaching.DONE_IT_LEVEL else opp
+
+    def _sync_finding(self) -> None:
+        """Fill the card from the row's own cell builders, then let the hero place it. The sentence
+        is the row's with the count left off, as the row prints it beside Done it? (JOURNEY-8)."""
+        opp = self.finding_opp()
+        if opp is None:
+            self.finding.set_row(None, [], "")
+        else:
+            self.finding.set_row(opp.cid, [_corner_cell(opp), _lost_cell(opp, self._num_font),
+                                           _reach_cell(opp, self._num_font, self._n_clean)],
+                                 _reason_cell(opp, {}, self._speed_unit, reach=False).text())
+        self.hero.place_finding()
 
     def _apply_hero_budget(self) -> None:
         """On the debrief, cap the table at its shortlist and give the hero the canvas left over.
