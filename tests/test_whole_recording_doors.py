@@ -19,7 +19,7 @@ verified and the debrief can land), through the REAL StudioWindow, jailed to a f
 holds one other, slower recording of the same circuit:
   1. File ▸ Open… of chapter 1, and the welcome's Open recording…, load every chapter;
   2. the command line: chapters given reversed and twice load once each, in chapter order; two
-     recordings open the first and count the other; one explicit chapter still loads alone; and a
+     recordings open the first and name the other; one explicit chapter still loads alone; and a
      row it stored reversed before the fix replays through Open Recent in chapter order;
   3. `Session.load`, the backstop for every other route, chains in chapter order whatever it is
      handed, and says so once in the log;
@@ -245,8 +245,9 @@ def test_the_command_line_opens_one_recording_in_chapter_order_once_each():
                 else:
                     assert got == [ch1], ("two recordings were chained onto one clock",
                                           [os.path.basename(p) for p in got])
-                    assert notice == ("Given 2 recordings — opened recording 9001. Open the "
-                                      "others one at a time."), notice
+                    # Said once the load lands, naming the other recording (wave 42's rule).
+                    assert notice == ("Opened recording 9001; set aside GX019002.MP4 (another "
+                                      "recording — open it separately)."), notice
             finally:
                 _close(win)
         # --full still chains the siblings of one named chapter
