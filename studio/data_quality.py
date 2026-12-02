@@ -616,23 +616,33 @@ class TimingQuality:
         (MEDIA_CLOCK_LAP_ERROR, "GPS quality low"), so the card cannot drift from the banner and
         the chip's hover. Empty when not degraded — and for the no-GPS state, whose row is a
         sentence of its own because there is no clock to qualify."""
+        reason, rest = self.cost_parts()
+        return reason + rest
+
+    def cost_parts(self) -> tuple[str, str]:
+        """`cost()` as (REASON, rest) on a true clock whose degradation is not the clock: the words
+        that name what is wrong ("GPS dropped out inside 5 of 6 laps", "GPS quality low"), which
+        the DATA TRUST card sets apart instead of the clock's name — the one thing there that is
+        fine. ("", cost()) everywhere else: on the video clock the clock IS the reason."""
         media, low = self.media_clock, self.low_gps_quality
         if self.no_gps:
-            return ""
+            return "", ""
         if low and not self._share_low:
             line = self._line_words(short=True)
-            return (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and " if media else "") + (
-                f"{line}, so lap times can't be trusted enough to judge a PB")
+            if not media:
+                return line, ", so lap times can't be trusted enough to judge a PB"
+            return "", (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and "
+                        f"{line}, so lap times can't be trusted enough to judge a PB")
         if media and low:
-            return (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and GPS quality is low, so the "
-                    "positions are less accurate too")
+            return "", (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, and GPS quality is low, so "
+                        "the positions are less accurate too")
         if media:
-            return (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, so treat the absolute times as "
-                    "approximate")
+            return "", (f"a lap may read {MEDIA_CLOCK_LAP_ERROR} off, so treat the absolute times "
+                        "as approximate")
         if low:
-            return ("GPS quality low, so the positions and the times derived from them may be "
-                    "less accurate")
-        return ""
+            return "GPS quality low", (", so the positions and the times derived from them may "
+                                       "be less accurate")
+        return "", ""
 
 
 def timing_word(quality) -> str:
@@ -1191,6 +1201,13 @@ def break_in_series(session) -> str | None:
     Duck-typed and getattr-guarded throughout, like every other export-facing read: a Session
     double that models neither field is a recording with no break, never a crash. The sentence is
     ASCII for the same reason `MARK_MEANING` is: it reaches laps.csv."""
+    parts = break_in_series_parts(session)
+    return parts[0] + parts[1] if parts else None
+
+
+def break_in_series_parts(session: Any) -> tuple[str, str] | None:
+    """`break_in_series` as (its opening COUNT, the rest) — "1 chapter" + " could not be read …" —
+    for the DATA TRUST card, which sets a ⚠ row's opening count apart. Joined, it is the sentence."""
     skipped = list(getattr(session, "skipped_chapters", None) or [])
     chapter_map = getattr(session, "chapters", None)
     ask: Callable[[], Iterable[object]] | None = getattr(chapter_map, "desynced_chapters", None)
@@ -1201,13 +1218,17 @@ def break_in_series(session) -> str | None:
     bits = []
     if skipped:
         n = len(skipped)
-        bits.append(f"{n} chapter{'' if n == 1 else 's'} could not be read and "
-                    f"{'was' if n == 1 else 'were'} left out, so the recording closes over the gap")
+        bits.append((f"{n} chapter{'' if n == 1 else 's'}",
+                     f" could not be read and {'was' if n == 1 else 'were'} left out, so the "
+                     "recording closes over the gap"))
     if desynced:
         n = len(desynced)
-        bits.append(f"{n} chapter{'' if n == 1 else 's'} carr{'ies' if n == 1 else 'y'} more or "
-                    "less telemetry than video, so the timing after it stops matching the picture")
-    return "; ".join(bits) if bits else None
+        bits.append((f"{n} chapter{'' if n == 1 else 's'}",
+                     f" carr{'ies' if n == 1 else 'y'} more or less telemetry than video, so the "
+                     "timing after it stops matching the picture"))
+    if not bits:
+        return None
+    return bits[0][0], bits[0][1] + "".join(f"; {c}{r}" for c, r in bits[1:])
 
 
 def session_marks(session) -> list[str]:

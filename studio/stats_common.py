@@ -56,7 +56,10 @@ ROW_HEIGHT = theme.GRID_ROW_DENSE_H
 RING_ROLE = NUM_ROLE + 1   # the map-ring corner cid stored on a straight row's label item
 # The absent-accelerometer sentence — used BOTH in the DATA TRUST card and under the SPEED · G
 # tiles, so the dashes and the trust card explain themselves in the same words.
-NO_GMETER_NOTE = ("g-meter: no accelerometer in this recording — lateral g, braking g and grip "
+# Its opening words are the DATA TRUST row's verdict (`stats_trust`), named so the card never
+# has to find them by splitting the sentence.
+NO_GMETER_VERDICT = "no accelerometer in this recording"
+NO_GMETER_NOTE = (f"g-meter: {NO_GMETER_VERDICT} — lateral g, braking g and grip "
                   "are unavailable.")
 
 # The COAST paragraph of the DRIVING tooltip (`stats_panel`'s ONE AXIS, THREE FILTERS block composes

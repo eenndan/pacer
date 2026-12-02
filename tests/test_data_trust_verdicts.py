@@ -48,6 +48,7 @@ from PySide6.QtGui import QTextDocument  # noqa: E402
 from studio import data_quality as dq  # noqa: E402
 from studio import stats_trust, theme  # noqa: E402
 from studio.media_clock import MediaClock  # noqa: E402
+from studio.stats_common import NO_GMETER_VERDICT  # noqa: E402
 from studio.stats_trust import BAD, CAUTION, GOOD, NEUTRAL, TrustSection, _TrustCard  # noqa: E402
 
 _SAMPLES = os.path.join(_REPO, "3rdparty", "gpmf-parser", "samples")
@@ -97,6 +98,16 @@ MAIN_TEXT = {
         'Video sync: this camera writes no GPS clock of its own, so the telemetry and the picture are already on one clock — there is nothing to convert, and nothing is shifted.\n'
         'GPS quality over time: GPS quality not graded over 24 s — this camera writes no per-sample GPS quality — the GPS5-era stream carries neither a fix type nor a DOP, so there is nothing to grade — the bar under the scrubber shows where\n'
         'g-meter: GPS lateral · GPS-derived longitudinal'),
+    # The #814 review's recording: 0.6 s holes at the line on laps 2-6, the receiver locked from
+    # the first second. The dropout ⚠ fires on 5 laps; every strip second keeps a fix.
+    'holes': (
+        'GPS dropout: at 5 of 6 laps — flagged ⚠ and left out of bests, σ, pace, g peaks, braking, coasting and grip envelope\n'
+        "Timing: GPS9 true clock · 0% of fixes inside your laps rejected, but GPS dropped out inside 5 of 6 laps, so lap times can't be trusted enough to judge a PB\n"
+        'Video sync: corrected — telemetry is lined up to the frame, in the app and in exports: the GPS ran 0.12 s late; that is removed\n'
+        'GPS quality over time: GPS quality good over all 6:09 of the footage — the bar under the scrubber shows where\n'
+        'g-meter: IMU lateral · GPS-derived longitudinal\n'
+        "IMU↔GPS cross-check: agree · the g-meter's cornering force matches the GPS path's within 16 %\n"
+        'Rotation cross-check: agrees · the gyro and the GPS path each count one full turn per lap, within 0.8 % over 6 closed laps, and match through the corners (this check uses the raw GPS clock)'),
 }
 
 _TMP = tempfile.TemporaryDirectory(prefix="trust_verdicts_")
@@ -128,16 +139,59 @@ def _session(state):
             paths = sg.generate(out, laps=laps).paths
         finally:
             sg.START_UTC, sg.RECORDING_NUMBER = saved
+    elif state == "holes":
+        paths = _write_holes(out, sg)
     else:
         paths = [os.path.join(_SAMPLES, "karma.mp4" if state == "no_gps_no_imu" else "hero6.mp4")]
     _SESSIONS[state] = Session.load(paths)
     return _SESSIONS[state]
 
 
+def _write_holes(out, sg):
+    """Six laps, a 0.6 s GPS hole at the line on laps 2-6, lead-in fixes as clean as the rest."""
+    import struct
+    gps_rows = sg._gps_rows
+
+    def rows_with_holes(truth, rng, gps_noise):
+        media, rows = gps_rows(truth, rng, gps_noise)
+        fixed = []
+        for r in rows:                       # a receiver already locked when the camera started
+            v = list(struct.unpack(">7i2H", r))
+            v[7], v[8] = 110, 3
+            fixed.append(struct.pack(">7i2H", *v))
+        line = truth.times_at(1.0)
+        centres = list(line[2:7]) if len(line) > 7 else list(line[1:-1])
+        tk = (np.asarray(media) - truth.gps_lag_s) / (1.0 + truth.media_ppm * 1e-6)
+        keep = np.ones(len(fixed), bool)
+        for c in centres:
+            keep &= ~((tk >= c - 0.3) & (tk <= c + 0.3))
+        return np.asarray(media)[keep], [r for r, k in zip(fixed, keep, strict=True) if k]
+
+    saved = (sg._gps_rows, sg.START_UTC, sg.RECORDING_NUMBER, sg.SLOW_LAP)
+    try:
+        sg._gps_rows = rows_with_holes
+        sg.START_UTC = sg.START_UTC.replace(hour=9, minute=17)
+        sg.RECORDING_NUMBER = 9377
+        sg.SLOW_LAP = 99
+        return sg.generate(out, seed=3, laps=6, chapters=1, origin=(46.0, -31.0)).paths
+    finally:
+        sg._gps_rows, sg.START_UTC, sg.RECORDING_NUMBER, sg.SLOW_LAP = saved
+
+
 def _card(session):
     sec = TrustSection()
     sec.refresh(session)
     return sec
+
+
+def _painted(value, verdict) -> str:
+    """What a row must PAINT: its value, with the verdict's drawn mark (if its tone has one) in
+    front of the verdict words — the one thing drawn that is not text."""
+    if verdict is None or verdict.tone not in theme.VERDICT_MARK:
+        return value
+    at = len(verdict.lead)
+    # toPlainText() gives the mark's no-break space back as a plain one.
+    return value[:at] + theme.VERDICT_MARK[verdict.tone] + " " + value[at:]
 
 
 def _drawn(label) -> str:
@@ -161,10 +215,12 @@ def test_every_state_reads_character_for_character_as_main():
     for state, text in MAIN_TEXT.items():
         sec = _card(_session(state))
         assert sec.card.text() == text, (state, sec.card.text())
-        # …and what each row DRAWS is its value, verdict run included.
-        for (term, value, _c), (_tw, value_w) in zip(sec.card.rows(), sec.card._widgets,
-                                                     strict=False):
-            assert _drawn(value_w) == value, (state, term, value_w.text())
+        # …and what each row DRAWS is its value, verdict run (and its mark) included, while what it
+        # ANNOUNCES is the value alone: the mark is drawn, not text.
+        for (term, value, _c), v, (_tw, value_w) in zip(
+                sec.card.rows(), sec.card.verdicts(), sec.card._widgets, strict=False):
+            assert _drawn(value_w) == _painted(value, v), (state, term, value_w.text())
+            assert value_w.accessibleName() in ("", value), (state, term)
         print(f"  {state}: {len(sec.card.rows())} rows identical, "
               f"{sum(v is not None for v in sec.card.verdicts())} with a verdict")
     print("test_every_state_reads_character_for_character_as_main OK")
@@ -199,21 +255,18 @@ def test_each_branch_maps_to_its_tone():
     assert demo["Rotation cross-check"] == ("agrees", GOOD), demo
 
     drop = _tones(_card(_session("dropout")))
-    assert drop["GPS dropout"] is None, drop                             # a count, no verdict
     # A lap contains a second below good: the named seconds now touch a time.
     assert drop["GPS quality over time"] == ("4 s no fix, 8 s poor, 7 s moderate", CAUTION), drop
 
     one = _tones(_card(_session("one_lap")))
     assert one["Start/finish line"] == ("auto-fitted, not confirmed", CAUTION), one
-    assert one["Track"] == ("unknown", NEUTRAL), one
 
     karma = _tones(_card(_session("no_gps_no_imu")))
     assert karma["Timing"] == ("no GPS fixes survived in this recording", BAD), karma
     assert karma["GPS quality over time"] == ("No GPS fix arrived", BAD), karma
-    assert karma["g-meter"] is None, karma
 
     hero6 = _tones(_card(_session("video_clock")))
-    assert hero6["Timing"] == ("video clock (estimated)", CAUTION), hero6
+    assert hero6["Timing"] == ("video clock (estimated)", CAUTION), hero6   # the clock IS it
     assert hero6[sync] is None, hero6                                    # one clock: a description
     assert hero6["GPS quality over time"] is None, hero6                 # not graded: no finding
 
@@ -230,23 +283,90 @@ def test_each_branch_maps_to_its_tone():
     assert flipped["Rotation cross-check"] == ("DISAGREES", BAD), flipped
 
     # Branches no recording here reaches, on the stand-in.
-    low = dq.TimingQuality(dropped_fraction=0.2)
-    assert _tones(_card(_stand_in(timing_quality=low)))["Timing"] == ("GPS9 true clock", CAUTION)
     good = _tones(_card(_stand_in(quality_timeline=_timeline([dq.GOOD] * 30))))
     assert good["GPS quality over time"] == ("GPS quality good", GOOD), good
     poor_lap = _tones(_card(_stand_in(quality_timeline=_timeline([dq.POOR] * 3 + [dq.GOOD] * 27),
                                       lap_quality=lambda lid: dq.POOR)))
     assert poor_lap["GPS quality over time"] == ("3 s poor", CAUTION), poor_lap  # calmer than bad
-    fitted = MediaClock(rate=1.0 + 26.73e-6, offset=0.0256)
-    for clock, expect in ((fitted, None), (MediaClock(), (
-            "the picture↔telemetry map could not be fitted on this recording", CAUTION))):
-        row = stats_trust._video_sync(SimpleNamespace(
-            media_clock=clock, timing_quality=dq.TimingQuality(), gps_lag_applied_s=None))
-        assert (None if row[3] is None else (row[3].words, row[3].tone)) == expect, row
-        assert stats_trust.video_sync_row(SimpleNamespace(
-            media_clock=clock, timing_quality=dq.TimingQuality(),
-            gps_lag_applied_s=None)) == row[:3]              # the public row keeps its shape
+    row = stats_trust._video_sync(SimpleNamespace(
+        media_clock=MediaClock(), timing_quality=dq.TimingQuality(), gps_lag_applied_s=None))
+    assert (row[3].words, row[3].tone) == (
+        "the picture↔telemetry map could not be fitted on this recording", CAUTION), row
+    assert stats_trust.video_sync_row(SimpleNamespace(
+        media_clock=MediaClock(), timing_quality=dq.TimingQuality(),
+        gps_lag_applied_s=None)) == row[:3]                  # the public row keeps its shape
     print("test_each_branch_maps_to_its_tone OK")
+
+
+def test_gps_quality_is_never_green_beside_a_dropout_or_a_degraded_clock():
+    """Ruling 1 (#814 review). The strip grades a second good while it holds ANY fix, so 0.6 s
+    holes at the line leave it "good" on a session whose laps wear the dropout ⚠ — and green made
+    that the loudest row on the card. GOOD needs no dropout lap AND an undegraded clock."""
+    holes = _tones(_card(_session("holes")))
+    assert holes["GPS quality over time"] is None, holes          # plain: no hue, no weight
+    low = dq.TimingQuality(dropped_fraction=0.2)
+    good_low = _tones(_card(_stand_in(quality_timeline=_timeline([dq.GOOD] * 30),
+                                      timing_quality=low)))
+    assert good_low["GPS quality over time"] is None, good_low
+    # …and a lap with a HOLE contains a problem: named seconds below good are CAUTION then.
+    holed = _tones(_card(_stand_in(
+        quality_timeline=_timeline([dq.MODERATE] * 3 + [dq.GOOD] * 27),
+        lap_quality=lambda lid: dq.GOOD, dropout_lap_ids=lambda: {0})))
+    assert holed["GPS quality over time"] == ("3 s moderate", CAUTION), holed
+    print("test_gps_quality_is_never_green_beside_a_dropout_or_a_degraded_clock OK")
+
+
+def test_degraded_timing_tones_the_reason_not_the_clock():
+    """Ruling 2: degraded by the lap vote or the rejected-fix share, the clock is the one thing
+    that is fine; the caution goes on the words naming the reason, and the clock is plain."""
+    holes = _tones(_card(_session("holes")))
+    assert holes["Timing"] == ("GPS dropped out inside 5 of 6 laps", CAUTION), holes
+    low = dq.TimingQuality(dropped_fraction=0.2)
+    assert _tones(_card(_stand_in(timing_quality=low)))["Timing"] == ("GPS quality low", CAUTION)
+    sec = _card(_session("holes"))
+    value_w = sec.card.row_widgets("Timing")[1]
+    assert value_w.text().startswith("GPS9 true clock · "), value_w.text()  # no weight, no hue
+    print("test_degraded_timing_tones_the_reason_not_the_clock OK")
+
+
+def test_a_flagged_row_is_never_quieter_than_a_clean_one():
+    """Ruling 3: every row whose label carries ⚠ leads with a CAUTION or BAD verdict — the ⚠
+    count rows with their opening count — on every card built here."""
+    assert _tones(_card(_session("dropout")))["GPS dropout"] == ("at 2 of 6 laps", CAUTION)
+    assert _tones(_card(_session("holes")))["GPS dropout"] == ("at 5 of 6 laps", CAUTION)
+    assert _tones(_card(_session("one_lap")))["Track"] == ("unknown", CAUTION)
+    assert _tones(_card(_session("no_gps_no_imu")))["g-meter"] == (NO_GMETER_VERDICT, CAUTION)
+    row = stats_trust._video_sync(SimpleNamespace(
+        media_clock=MediaClock(rate=1.0 + 26.73e-6, offset=0.0256),
+        timing_quality=dq.TimingQuality(), gps_lag_applied_s=None))
+    assert row[2] and (row[3].words, row[3].tone) == (
+        "GPS-timestamp lag could not be measured", CAUTION), row
+    for state in MAIN_TEXT:
+        sec = _card(_session(state))
+        for (t, _v, caveat), v in zip(sec.card.rows(), sec.card.verdicts(), strict=True):
+            if caveat:
+                assert v is not None and v.tone in (CAUTION, BAD), (state, t, v)
+    print("test_a_flagged_row_is_never_quieter_than_a_clean_one OK")
+
+
+def test_a_hedged_agreement_is_not_green():
+    """Ruling 6: "agree … (its scale could not be weighed: too little cornering)" is NEUTRAL. The
+    demo's real check with too little cornering, its verdict recomputed by the app's own rule."""
+    from studio import gmeter
+    s = _session("demo")
+    real_g = s.gmeter_cross
+    hedged = dataclasses.replace(real_g(), lat_rms_gps=0.10, lat_rms_accl=0.30, lat_corr=0.45)
+    hedged = dataclasses.replace(hedged, ok=gmeter._verdict(hedged.lat_corr, hedged.lat_rms_accl,
+                                                            hedged.lat_rms_gps))
+    try:
+        s.gmeter_cross = lambda: hedged
+        sec = _card(s)
+    finally:
+        del s.gmeter_cross
+    row = next(v for t, v, _c in sec.card.rows() if t == "IMU↔GPS cross-check")
+    assert "could not be weighed" in row, row
+    assert _tones(sec)["IMU↔GPS cross-check"] == ("agree", NEUTRAL), row
+    print("test_a_hedged_agreement_is_not_green OK")
 
 
 # ------------------------------------------------------------------- 3. never colour alone
@@ -289,6 +409,26 @@ def test_colour_is_never_the_only_cue():
     finally:
         theme.set_palette(theme.PALETTE_STANDARD)
     print("  worst contrast:", min(rows, key=lambda r: r[3]))
+    # BETWEEN TONES TOO (ruling 4): in the colour-blind palette caution's hue is 1.07:1 from the
+    # neutral text, so a warning must differ from a non-warning by something that is not colour.
+    # Read off the drawn run itself, in both palettes: (weight, the mark in front of the words).
+    import re
+    try:
+        for pal in (theme.PALETTE_STANDARD, theme.PALETTE_COLORBLIND):
+            theme.set_palette(pal)
+            cue = {}
+            for tone in (GOOD, CAUTION, BAD, NEUTRAL):
+                run = theme.verdict_html("words", tone)
+                weight = re.search(r"font-weight:(\d+)", run).group(1)
+                cue[tone] = (weight, run[run.index(">") + 1:run.index("words")])
+            assert cue[CAUTION][1] and cue[BAD][1], cue          # a warning carries a mark
+            for a, b in ((CAUTION, BAD), (CAUTION, GOOD), (CAUTION, NEUTRAL), (BAD, GOOD),
+                         (BAD, NEUTRAL)):
+                assert cue[a] != cue[b], (pal, a, b, cue)
+            # GOOD vs NEUTRAL is the one pair told apart by hue and words only: neither is a
+            # warning, and the ruling gives neither a mark (listed in the PR).
+    finally:
+        theme.set_palette(theme.PALETTE_STANDARD)
     print("test_colour_is_never_the_only_cue OK")
 
 

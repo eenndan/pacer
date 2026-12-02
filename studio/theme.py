@@ -368,11 +368,22 @@ def verdict_colour(tone: str) -> str:
     return hue() if hue is not None else C.text
 
 
+#: The MARK a caution / bad verdict is drawn behind, so tone is never carried by colour alone
+#: BETWEEN tones either: in the colour-blind palette caution's hue sits 1.07:1 from the neutral
+#: text. Two different marks, both in the UI face (tests/test_glyph_vocabulary.py's ledger): ⚠ is
+#: the app's flagged-lap mark; × is the failed-check cross. Good and neutral carry none. Drawn,
+#: never part of a row's text: the card's `text()` and accessible strings stay the words alone.
+VERDICT_MARK = {"caution": "⚠", "bad": "×"}
+
+
 def verdict_html(words: str, tone: str) -> str:
     """A verdict's words as the rich-text run a DATA TRUST row leads with: `verdict_colour` at
-    semibold. Escaped here, so a caller cannot forget; the words are the row's own, unchanged."""
+    semibold, behind its tone's `VERDICT_MARK` if it has one. Escaped here, so a caller cannot
+    forget; the words are the row's own, unchanged."""
+    mark = VERDICT_MARK.get(tone)
     return (f'<span style="color:{verdict_colour(tone)}; font-weight:600">'
-            f"{html.escape(words, quote=False)}</span>")
+            + (f"{mark} " if mark else "")
+            + f"{html.escape(words, quote=False)}</span>")
 
 
 # ---- heat shades: a cell background graded in the ahead / behind hue (CORNERS BY LAP). Opacity
