@@ -231,9 +231,69 @@ def test_a_copied_recording_keeps_the_original_whole():
     print("ok copied: the copy carries, the original keeps its sidecar byte for byte")
 
 
+def _other_recording(folder: str, hours: int, origin, seed: int) -> str:
+    """Another recording under the SAME file name (GX019001.MP4): its own seed and start clock."""
+    import datetime as dt
+
+    from studio.dev import synth_gopro as sg
+    keep_t, keep_n = sg.START_UTC, sg.RECORDING_NUMBER
+    sg.START_UTC, sg.RECORDING_NUMBER = keep_t + dt.timedelta(hours=hours), 9001
+    try:
+        return sg.generate(folder, seed, 6, chapters=1, origin=origin).paths[0]
+    finally:
+        sg.START_UTC, sg.RECORDING_NUMBER = keep_t, keep_n
+
+
+def _as_opened(path: str) -> tuple:
+    """(verified, best lap, a sidecar beside it, said "brought …") for one launch of `path`."""
+    from studio import sidecar
+    with _launch(path) as win:
+        said = "brought" in (win._session_notice() or "")
+        got = (win.session.timing_verified, round(_best(win), 5))
+    return (*got, os.path.exists(sidecar.sidecar_path(path)), said)
+
+
+def test_a_same_name_recording_gets_no_lines():
+    """The re-review's two reproductions: another recording with the same GoPro file name, hours
+    later the same day, in another folder. `library.identity` files both under one key (12 h), and
+    the carry handed it the first recording's hand-placed line: on an unknown circuit (A) it opened
+    verified on another recording's line and wrote a sidecar; on the demo circuit (B) that line
+    replaced the track's (+1.5 ms on the best lap). Now it opens exactly as with nothing to carry
+    (measured here in a fresh Library, which is main's behaviour): same verified flag, same best
+    lap, no sidecar written, nothing said."""
+    from studio import sidecar
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+
+    with tempfile.TemporaryDirectory(prefix="second_launch_") as folder:
+        os.makedirs(os.path.join(folder, "rec"))
+        a, _b = _two_recordings(os.path.join(folder, "rec"))
+        cases = (
+            ("A unknown circuit, +5 h",
+             _other_recording(os.path.join(folder, "x"), 0, sg.ORIGIN, 11),
+             _other_recording(os.path.join(folder, "y"), 5, sg.ORIGIN, 12), 0.0001),
+            ("B demo circuit, +5 h", a,
+             _other_recording(os.path.join(folder, "y1"), 5, md.DEMO_ORIGIN, 7), 0.0003),
+        )
+        for name, x, y, nudge in cases:
+            with _fresh_app_support():
+                alone = _as_opened(y)                  # nothing to carry from: main's behaviour
+            assert not alone[2], f"{name}: an untouched open wrote a sidecar"
+            with _fresh_app_support():
+                with _launch(x) as win:
+                    _place(win, nudge)
+                kept = _bytes(sidecar.sidecar_path(x))
+                after = _as_opened(y)
+                assert after == alone, f"{name}: opened {after}, alone {alone}"
+                assert not after[2] and not after[3], f"{name}: carried another recording's lines"
+                assert _bytes(sidecar.sidecar_path(x)) == kept
+            print(f"ok same name, other recording ({name}): {after} as alone")
+
+
 if __name__ == "__main__":
     test_a_renamed_recording_is_not_judged_against_itself()
     test_a_damaged_library_judges_no_personal_best()
     test_a_moved_recording_keeps_its_lines()
     test_a_copied_recording_keeps_the_original_whole()
+    test_a_same_name_recording_gets_no_lines()
     print("all second-launch tests passed")

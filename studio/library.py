@@ -676,6 +676,33 @@ def identity(entry: dict, index: dict) -> str:
     return key
 
 
+# Within how much two first-fix clocks are the same recording's, for `same_recording`: the clock is
+# the first fix's own UTC stamp, a property of the file, so a re-measurement reads it again to the
+# millisecond; 1 s covers a fix the cleaner keeps on one load and drops on another (10 Hz fixes).
+SAME_RECORDING_MS = 1000
+
+
+def same_recording(row: dict, entry: dict) -> bool:
+    """Whether Library `row` was measured on the very recording `entry` describes, from what the
+    row stores: the first fix's clock within ``SAME_RECORDING_MS``, AND the same valid-lap count
+    and best lap to the millisecond. `entry` must be measured with the lines the row was (the
+    caller applies the row's sidecar first). A row with no clock or no best proves nothing.
+
+    WHY BOTH (wave 36 re-review): ``identity`` takes two rows with one GoPro name as one outing
+    when their clocks are within 12 h, which is right for a Library key and wrong for timing lines:
+    a recording of 15:00 named like one of 10:00 got the 10:00 recording's hand-placed line. A
+    different recording would need a first fix in the same second AND, over the same lines, the
+    same lap count and a best lap within 0.5 ms; only a second camera on the same kart, the same
+    driving, comes near that."""
+    a, b = _start_ms(row), _start_ms(entry)
+    best_then, best_now = row.get("best"), entry.get("best")
+    if a is None or b is None or best_then is None or best_now is None:
+        return False
+    return (abs(a - b) <= SAME_RECORDING_MS
+            and int(row.get("lap_count") or -1) == int(entry.get("lap_count") or -2)
+            and abs(float(best_then) - float(best_now)) < 5e-4)
+
+
 def keyed(entry: dict, index: dict) -> dict:
     """`entry` with its ``fingerprint`` replaced by its ``identity`` in `index` (a copy)."""
     return {**entry, "fingerprint": identity(entry, index)}

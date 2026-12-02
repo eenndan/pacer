@@ -1537,7 +1537,7 @@ class StudioWindow(QMainWindow):
         """Apply the timing lines a moved or COPIED recording left beside where the Library last saw
         it, and return that sidecar's path; None when there is none, it cannot be read, or the
         revert guard rejects it (`Session.restore_saved_timing_lines`: the check every sidecar load
-        makes). The sidecar beside the opened file always wins: this runs only without one. The
+        makes), or the lines do not prove to be this recording's (`library.same_recording`). The sidecar beside the opened file always wins: this runs only without one. The
         old sidecar is only read; the lines are written beside the opened file once the view
         exists (`_save_carried_lines`), so the next launch needs no pointer.
 
@@ -1545,8 +1545,15 @@ class StudioWindow(QMainWindow):
         owner can reverse it). The sidecar sits next to the MP4, so a Finder move of the MP4 alone
         reopened the demo circuit on its track line and an unknown circuit as provisional, its
         Library row re-measured unverified and its best gone from the PB chart."""
-        left = self.library_ctl.sidecar_left_behind(paths)
-        if left is None or session.restore_saved_timing_lines(left) is not True:
+        found = self.library_ctl.sidecar_left_behind(paths)
+        if found is None:
+            return None
+        left, row = found
+        # THE SAME RECORDING, PROVEN (wave 36 re-review): over these lines this session must
+        # measure what the row measured over them, on the same first-fix clock
+        # (`library.same_recording`). Otherwise the lines go back and nothing is said.
+        if not session.restore_timing_lines_if(
+                left, lambda s: library.same_recording(row, s.library_entry(paths))):
             return None
         _log.info("carried the timing lines over from %s", left)
         return left

@@ -1351,10 +1351,12 @@ class LibraryController:
             _log.warning("marks: keyed on the file name (no library identity)", exc_info=True)
             return fingerprint
 
-    def sidecar_left_behind(self, paths: list[str]) -> str | None:
+    def sidecar_left_behind(self, paths: list[str]) -> tuple[str, dict] | None:
         """The timing-line sidecar beside where the Library last saw this recording (its own row, by
         `library.identity`), when that is another folder or name than `paths[0]`'s and the file is
-        there; else None. Read before this open's upsert points the row at the new path; the
+        there, with that row; else None. The row is what proves the lines are THIS recording's
+        (`library.same_recording`): identity alone joins two same-name recordings 12 h apart.
+        Read before this open's upsert points the row at the new path; the
         window asks only when no sidecar sits beside the opened file and carries the lines over
         (`StudioWindow._carry_lines_over`). Guarded: never raises into a load.
 
@@ -1376,7 +1378,7 @@ class LibraryController:
                                 row["stem"] + sidecar.SUFFIX)
             if os.path.abspath(left) == os.path.abspath(sidecar.sidecar_path(paths[0])):
                 return None
-            return left if os.path.isfile(left) else None
+            return (left, row) if os.path.isfile(left) else None
         except Exception:  # noqa: BLE001 — a hint must never break the load it annotates
             _log.warning("could not look for a sidecar left behind", exc_info=True)
             return None
