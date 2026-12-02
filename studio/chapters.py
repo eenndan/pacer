@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from . import media_clock as media_clock_mod
@@ -291,9 +291,11 @@ def skipped_notice(skipped: list[str], *, where: str = "", reasons: dict | None 
     elif PLACE_LEAD in placed and PLACE_TRAIL in placed:
         effect = f", so {subject} is missing its first and last minutes"
     elif PLACE_LEAD in placed and loaded_nums:
-        effect = f", so {subject} starts at chapter {loaded_nums[0]} and its first minutes are missing"
+        effect = (f", so {subject} starts at chapter {loaded_nums[0]} and its first minutes are "
+                  "missing")
     elif PLACE_TRAIL in placed and loaded_nums:
-        effect = f", so {subject} ends at chapter {loaded_nums[-1]} and its last minutes are missing"
+        effect = (f", so {subject} ends at chapter {loaded_nums[-1]} and its last minutes are "
+                  "missing")
     else:
         effect = f"; analysed the rest of {subject}"
     if one:
@@ -493,10 +495,10 @@ def _split_missing(missing: list[tuple[int, str]]):
     return missing[:lead], missing[lead:]
 
 
-def absent_chapters(paths: list[str], skipped: list[str] = ()) -> list[tuple[int, str]]:
+def absent_chapters(paths: list[str], skipped: Sequence[str] = ()) -> list[tuple[int, str]]:
     """`missing_chapters(paths)` with the chapters the load SKIPPED (`Session.skipped_chapters`)
-    counted as if they were not in the folder — a chapter the loader could not read leaves the same
-    hole in the chain as one that is not there, and is held to the same rules. Unchanged without
+    counted as if they were not in the folder — a chapter the loader could not read leaves the
+    same hole in the chain as one that is not there, and is held to the same rules. Unchanged without
     `skipped`. With it, only chapters before the last one LOADED are listed: past it nothing is
     chained, so nothing is jumped across, exactly as a missing last chapter invents no gap."""
     missing = missing_chapters(paths)
@@ -516,13 +518,13 @@ def absent_chapters(paths: list[str], skipped: list[str] = ()) -> list[tuple[int
     return sorted((n, p) for n, p in out.items() if n < top[1])
 
 
-def part_of_recording(paths: list[str], skipped: list[str] = ()) -> bool:
+def part_of_recording(paths: list[str], skipped: Sequence[str] = ()) -> bool:
     """Whether `paths` are provably PART of a recording, so its first open decides no verdict: a
     strict subset of its chapters on disk (`chapter_subset`) or a chapter missing BETWEEN two on
-    disk (a lap is timed across it) — or, with `skipped`, a chapter the load skipped between two it
-    chained (`absent_chapters`). A recording that only lacks its first chapters is whole for
-    this — truncated, and every lap in it timed right — so it is never locked out of a verdict; nor
-    is one whose LAST chapters were skipped, for the same reason."""
+    disk (a lap is timed across it) — or, with `skipped`, a chapter the load skipped between two
+    it chained (`absent_chapters`). A recording that only lacks its first chapters is whole for
+    this — truncated, and every lap in it timed right — so it is never locked out of a verdict;
+    nor is one whose LAST chapters were skipped, for the same reason."""
     return (chapter_subset(paths) is not None
             or bool(_split_missing(absent_chapters(paths, skipped))[1]))
 
@@ -567,7 +569,7 @@ def missing_notice(missing: list[tuple[int, str]]) -> str | None:
     return None
 
 
-def gap_wait(missing: list[tuple[int, str]], skipped: list[str] = ()) -> str:
+def gap_wait(missing: list[tuple[int, str]], skipped: Sequence[str] = ()) -> str:
     """The tail that says what ends a gap's wait for the PB and focus list: the gap's own chapters
     in this folder (with them back, missing FIRST chapters alone decide) — or, for a gap the load
     SKIPPED (`absent_chapters`), those chapters readable. "" without a gap."""

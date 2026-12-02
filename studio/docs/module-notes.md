@@ -339,8 +339,8 @@ not at a lap), so a lap can span a chapter boundary.
   or gone (`ingest.chapter_refusal`) — is skipped the same way, with that reason on
   `session.skip_reasons`, and held to the missing-chapter rules: one between two loaded chapters
   is a gap (`chapters.absent_chapters`: no verdict, its join lap never a clean lap), one at either
-  end leaves a recording that starts later or ends earlier. Discovery itself is left alone deliberately: `sidecar`/`library` key a recording
-  on `discover_siblings(...)[0]`'s stem, so filtering there would re-key the user's saved timing
+  end leaves a recording that starts later or ends earlier. Discovery itself is left alone
+  deliberately: `sidecar`/`library` key a recording on `discover_siblings(...)[0]`'s stem, so filtering there would re-key the user's saved timing
   lines onto the next chapter. Nothing loadable at all raises instead of returning an empty session.
 
 - **Chapter offset table (`chapters.ChapterMap`).** Per-chapter **video-track** durations give each

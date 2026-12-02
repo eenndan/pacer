@@ -1286,7 +1286,8 @@ def break_in_series_parts(session: Any) -> tuple[str, str] | None:
         loaded = [c.path for c in getattr(chapter_map, "chapters", None) or []]
     except (AttributeError, TypeError):
         loaded = []
-    ends = {p for p, at in chapters.skip_places(skipped, loaded).items() if at != chapters.PLACE_GAP}
+    ends = {p for p, at in chapters.skip_places(skipped, loaded).items()
+            if at != chapters.PLACE_GAP}
     skipped = [p for p in skipped if p not in ends]
     ask: Callable[[], Iterable[object]] | None = getattr(chapter_map, "desynced_chapters", None)
     try:

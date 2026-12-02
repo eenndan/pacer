@@ -1698,8 +1698,8 @@ class StudioWindow(QMainWindow):
             all (`Session.load` -> `chapters.split_non_mp4`) or could not be chained (gone, no
             permission, telemetry refused: `ingest.chapter_refusal`), with that reason and what
             the skip did to the recording (`chapters.skipped_notice`). Named, not counted, for the
-            same reason the multi-drop warning names the recordings it did not open: a chapter of the
-            user's own footage was ignored, and "some of it" is worse than silence. Read off the
+            same reason the multi-drop warning names the recordings it did not open: a chapter of
+            the user's own footage was ignored, and "some of it" is worse than silence. Read off the
             live session, so it survives a timing edit's re-decide like every other clause;
           * the same for the cross-recording REFERENCE, in its own clause — it is the recording
             every Δ on screen is measured against, and it was the one surface this rule skipped;
@@ -1790,8 +1790,8 @@ class StudioWindow(QMainWindow):
         # wait, so its clause says so and the subset clause promises nothing: Load full recording
         # would still leave the gap. Missing FIRST chapters alone hold nothing back.
         # A chapter the load SKIPPED between two it chained holds the verdict the same way
-        # (`chapters.absent_chapters`), and its wait ends when it can be read; the wait is said once,
-        # on the clause that names the gap.
+        # (`chapters.absent_chapters`), and its wait ends when it can be read; the wait is said
+        # once, on the clause that names the gap.
         missing_notice = chapters.missing_notice(missing)
         gap_wait = chapters.gap_wait(
             chapters.absent_chapters(getattr(self, "_paths", None) or [], skipped), skipped)

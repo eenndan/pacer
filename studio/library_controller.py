@@ -460,8 +460,8 @@ class LibraryController:
         (`chapters.part_of_recording`; missing FIRST chapters alone are whole for this), or that
         skipped a chapter between two it loaded (wave 42: a 0-byte chapter 2 of 3 stored a row and
         judged a PB of 0:45.53 from 2 of 6 laps; the lost chapter held 0:44.87), returns no
-        moment, sets no standing and is never a first open: its best lap and ranked corners are a sample of the outing. On
-        the owner's SD_19_09, chapter 1 announced "0:46.862, 0.05 s faster" for a true 0:46.808,
+        moment, sets no standing and is never a first open: its best lap and ranked corners are a
+        sample of the outing. On the owner's SD_19_09, chapter 1 announced "0:46.862, 0.05 s faster" for a true 0:46.808,
         0.10 s faster, and a focus list without the session's biggest loss. For a recording the
         index does NOT hold yet it also writes NO ROW, and that is what saves the verdict for the
         whole recording: a stored partial row makes the full load a re-open (no debrief), and
