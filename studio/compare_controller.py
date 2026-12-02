@@ -360,7 +360,9 @@ class CompareController:
         # Secondary g (the primary's g comes from the readout path). A no-op if the overlay is off.
         # Cross-recording: pane B's g comes from the REFERENCE session's own g(t) on its own clock.
         if self.video.is_gmeter_visible():
-            self.video.set_pane_g(1, self._session_b.g_at_time(t_b))
+            # Settled while paused, as the primary's (`CentralView._feed_gmeter`).
+            self.video.set_pane_g(1, self._session_b.g_at_time(t_b),
+                                  settle=not self.video.is_playing())
         # Each pane's speed at its own position, beside its Δ — the hero's own accessor and
         # formatter, so pane A's reading is the hero's number. Cross: pane B reads the reference.
         unit = self._speed_unit

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QWidget
 from . import data_quality, gmeter, media_clock, theme
 from ._signal import exclusion_summary, fmt_signed, plural
 from .lap_table import DROPOUT_MARK, EXCLUDED_MARK, too_brief_count, too_brief_note
-from .rotation import _LOOP_MAX  # the check's own ±10 % band, reused for the path
+from .rotation import _LOOP_MAX, PATH_OFF  # the check's own ±10 % band, reused for the path
 from .stats_common import NO_GMETER_NOTE, NO_GMETER_VERDICT, section_heading
 from .widgets import DASH, WrapLabel
 
@@ -813,12 +813,13 @@ class TrustSection:
             path_off = abs(rot.loop_ratio_path - rot.loop_exact) / exact * 100.0
             # Judged on the PRINTED figures (one decimal), so "10.0 %" is always inside and a
             # caution row always prints more. The gyro cannot print past the band while `ok`
-            # holds it there; a gyro outside fails `ok` and reads DISAGREES, as on main.
+            # holds it there; a gyro outside fails `ok` and reads DISAGREES, as on main. The
+            # judgement is `RotationCheck.path_out`, which the load log's bracket reads too.
             band = round((_LOOP_MAX - 1.0) * 100.0, 1)
-            path_out = rot.ok and round(path_off, 1) > band
+            path_out = rot.path_out
             raw = " (this check uses the raw GPS clock)" if rot.lag_clause else ""
             if path_out:
-                verdict, tone = "gyro agrees, path off", CAUTION
+                verdict, tone = PATH_OFF, CAUTION
                 rest = (f" · the gyro counts one full turn per lap within {max(gyro_off, 0.1):.1f}"
                         f" %, the GPS path only within {path_off:.1f} % (outside "
                         f"±{band:.0f} %) over "
@@ -832,7 +833,8 @@ class TrustSection:
             else:
                 rest = f" · {measured}"
             rows.append(_row("Rotation cross-check", not rot.ok or path_out, verdict, tone, rest))
-            tips.append(f"Rotation, measured: {measured}.")
+            # The row's word on the hover too: the load log brackets the same (`summary`).
+            tips.append(f"Rotation, measured ({verdict}): {measured}.")
             tips.append("A lap is a closed loop, so the heading change over one is exactly 2π — "
                         "the only quantity on this card with a ground truth rather than a second "
                         "estimate to agree with. That is why the headline here is the closed-lap "

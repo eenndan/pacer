@@ -1705,9 +1705,17 @@ class CentralView(QWidget):
         t = self._playback.applied_t
         if not on or t is None:
             return
-        self.video.set_g(self.session.g_at_time(t))
+        self._feed_gmeter(t)
         if self._comparing():
             self.compare.retick()       # pane B's dial, from its own lap position
+
+    def _feed_gmeter(self, t: float) -> None:
+        """The primary dial's one feed: the g at the playhead, SETTLED when the video is not
+        playing (`DialFilter.set_g`), so a paused dial's number is the playhead's |g|, not the
+        dot's ~0.1 s low-pass of where the playhead came from. `tick` re-feeds once on a pause."""
+        playing = getattr(self.video, "is_playing", lambda: False)()
+        self.video.set_g(self.session.g_at_time(t), settle=not playing)
+        self._gmeter_settled = not playing
 
     def _build_race(self):
         """The Lap Race (studio/race_controller.py): its card floats on the map's top-left, its
@@ -3252,6 +3260,12 @@ class CentralView(QWidget):
         if self._playback.latest_t != self._playback.applied_t:
             self._playback.applied_t = self._playback.latest_t
             self._apply_position(self._playback.applied_t)
+        elif (not getattr(self, "_gmeter_settled", True) and self.video.is_gmeter_visible()
+              and not self.video.is_playing() and self._playback.applied_t is not None):
+            # Just paused: the last feed was a playing one, so the dial still shows its low-pass.
+            self._feed_gmeter(self._playback.applied_t)
+            if self.compare.active:
+                self.compare.retick()
         # Compare mode: the secondary pane is video-only (no _on_position), so feed its g + update
         # both panes' Δ badges from its own current position here, every tick (O(1) np.interp).
         if self.compare.active:
@@ -3284,7 +3298,7 @@ class CentralView(QWidget):
         if not self._comparing():
             self.video.set_gmeter_lap(lap_id)
         if self.video.is_gmeter_visible():
-            self.video.set_g(self.session.g_at_time(t))
+            self._feed_gmeter(t)
 
     def _push_lap_ruler(self):
         """The video's lap ruler: each valid lap's start/end as ticks, and per lap its hover line and

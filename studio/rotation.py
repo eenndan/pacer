@@ -265,6 +265,9 @@ _CORR_MIN = 0.6
 # on the D24 recordings: mirrored AND at half scale, refused on either count on its own.
 _LOOP_MIN, _LOOP_MAX = 0.90, 1.10
 
+#: The Rotation row's word when `RotationCheck.path_out`; the load log says it upper-cased.
+PATH_OFF = "gyro agrees, path off"
+
 
 @dataclass
 class RotationCheck:
@@ -341,8 +344,19 @@ class RotationCheck:
         return (f"the GPS trace runs {abs(self.gps_lag_s):.2f} s {side} the gyroscope, "
                 f"and these figures are measured with that offset left in")
 
+    @property
+    def path_out(self) -> bool:
+        """Passed (`ok`: the gyro closes its laps inside ±10 %) while the GPS path's closed-lap
+        figure does not — DATA TRUST's "gyro agrees, path off". Judged on the PRINTED figure (one
+        decimal), so "10.0 %" is inside and a row saying path off always prints more. A word, not
+        a verdict: `ok` is unchanged by it. Here so the card and the load log read one judgement."""
+        band = round((_LOOP_MAX - 1.0) * 100.0, 1)
+        return self.ok and round(self.path_loop_error_pct, 1) > band
+
     def summary(self) -> str:
-        verdict = "AGREE" if self.ok else "DISAGREE"
+        # The card's word (`path_out`), so the load log (pacer.log, what a bug report carries) and
+        # DATA TRUST never name one recording two ways.
+        verdict = PATH_OFF.upper() if self.path_out else "AGREE" if self.ok else "DISAGREE"
         lag = (f"; {self.lag_clause} (r={self.lag_corr:+.2f} at that offset against "
                f"{self.lag_corr_at_zero:+.2f} with it left in)") if self.lag_clause else ""
         return (f"rotation cross-check [{verdict}] over {self.n} samples: "

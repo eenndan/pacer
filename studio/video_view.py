@@ -2785,17 +2785,18 @@ class VideoView(QWidget):
         per-tick g_at_time lookup entirely when nothing consumes it (the overlay is off by default)."""
         return self._gmeter_visible
 
-    def set_g(self, g):
+    def set_g(self, g, settle: bool = False):
         """Feed the current g to the PRIMARY pane's overlay (None blanks the dot). A no-op when the
         overlay is hidden, so the app can call it every tick. The SECONDARY pane's g is fed
-        separately by the app (set_pane_g) from its own lap position in compare mode."""
-        self.pane.set_g(g)
+        separately by the app (set_pane_g) from its own lap position in compare mode. `settle`:
+        see `DialFilter.set_g`."""
+        self.pane.set_g(g, settle)
 
-    def set_pane_g(self, side: int, g):
+    def set_pane_g(self, side: int, g, settle: bool = False):
         """Feed one pane's g overlay (compare mode: the app feeds the secondary its own-lap g)."""
         pane = self._pane_for(side)
         if pane is not None:
-            pane.set_g(g)
+            pane.set_g(g, settle)
 
     def set_gmeter_source(self, source: str, long_source: str | None = None,
                           refusal: str | None = None):
