@@ -4565,3 +4565,145 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     row, and the rest of section 42's open list as written there.
 
 ---
+
+## 47. Recorded at the 0.44.0 release, 2026-12-02
+
+- **v0.44.0 is a minor release**: 3 pull requests, #822, #823 and #824, Wave 41 of the campaign
+  section 8 records, whose lens was "what leaves the app says what the window says": whether a file
+  or card that leaves the app states the qualifiers the window states about the same numbers, and
+  whether it is written the way any other app's save would be. All three change what a user gets;
+  #823 also changes the permissions of files written outside the app's folder. This release's pull
+  request adds no fix.
+  - #822: the lap channels CSV gains three columns appended after every channel, `lap`, `flag` and
+    `quality`, holding the laps CSV's own cells for that lap (empty on a verified clean lap, `[p]`
+    on provisional timing, the trailer's `excluded-…` word for a ⊘ lap). "Inspect this number…"
+    ▸ Copy as CSV writes the re-derived value as a plain number (it printed `np.float64(…)`), and
+    two rows appended after `source`: `recording` (the first chapter's stem) and `timing` (the
+    `[p] provisional timing: …` sentence, empty on verified timing). The HTML report carries an
+    invisible `<meta name="generator" content="Pacer Studio x.y.z">`.
+  - #823: the lap times CSV, lap channels CSV and HTML report (`export_data.write_file`) were
+    created owner-only (0600); a new one now gets what a plain `open(path, "w")` gives under the
+    umask (0644 under 022), and a file already at the target keeps its own mode. A failed export
+    names the path the user chose and the system's reason (it named a hidden `.….part` temp), with
+    advice only where a look at the disk confirms the cause and "Nothing was written." only where
+    the writer knows it; the status line leads with the file name and reason. A legal name of about
+    250 characters exports (the temp's 19 extra characters made it fail).
+  - #824: the lap-strip card, the report (which embeds it) and the Lap race card said "1 other
+    start/finish crossing was too brief to count as a lap." on every recording measured, including
+    the demo, which leaves no lap out. It was the piece the core opens at the crossing that finishes
+    the last lap and never closes (2 samples, 0.000 s, 0 m on every recording measured).
+    `_signal.closed_lap_ids` is the one rule that leaves it out; real slivers between two crossings
+    are still counted, now exactly (a seeded jitter loop: 4, where it said 5), and the Laps tab says
+    the card's sentence too when no lap is left out.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) an exported file states every qualifier the window states about its numbers, by appended
+    columns or rows only.** The channels CSV carries the laps CSV's own `lap`/`flag`/`quality`
+    cells as its last three columns; Copy as CSV carries `recording` and `timing` as its last two
+    rows; no existing column or row moved, so a reader by name or by position is unaffected. A
+    reader that parses every cell of a channels row as a number now fails on the two text columns;
+    #822's docstring and this release's notes say so. To reverse: drop the three columns in
+    `write_channels_csv` and the two rows in `Provenance.to_csv`;
+  - **(b) exported CSV and HTML files take the user's umask default instead of owner-only.** This
+    changes files written OUTSIDE the app's own folder: on a default Mac setup they become
+    readable by other accounts on the Mac. Files already exported are untouched, and an export over
+    a file already at the target keeps that file's mode (make it 0600 once and re-exports stay
+    0600; a umask of 077 makes every new export 0600). The app's own stores keep their modes. To
+    reverse: `os.fchmod(fd, 0o600)` unconditionally after `write_file` opens its temp;
+  - **(c) PNG cards and the library backup keep main's write behaviour.** An atomic (rename) rewrite
+    of those was built in an earlier revision of #823 and measured to replace a symlinked target
+    (leaving the real file stale), fail in a read-only folder holding a writable file, let a backup
+    land on `library.json` outside the store lock, and make a new backup of a 0600 index 0644; it
+    was reverted before merge, and a guard test pins that both PNG savers and the backup still write
+    through a symlink. Left as it was: on a full disk a failed backup or PNG save can truncate an
+    existing file. To reverse: a PR of its own that designs symlinks, read-only folders, hard
+    links and the backup's privacy in;
+  - **(d) the open last piece is not a crossing: one shared count.** `closed_lap_ids(n)` (every
+    piece but the last) feeds `lap_table.too_brief_count`, and that one count feeds the card, the
+    report, the Laps strip and, when a lap is excluded, DATA TRUST's "Statistics use" row;
+    `Session.race_tracks` builds the race field from the same rule. To reverse: count
+    `range(lap_count())` again in `too_brief_count` and `race_tracks`, which brings back the
+    sentence on every recording;
+  - **(e) refused by the coordinator without a refusals-page section, because nothing was built**:
+    a time zone on the clock times exported files print, and moving the default export folder off
+    the recording's own folder (that one is the owner's call). Neither was measured; each reopens
+    with a request or a measurement.
+- **Baselines re-cut**: none. No golden figure moved (lap timing is untouched) and no pixel pin on
+  another page was re-pinned; #824 re-floored two Lap race fit tests by planting the sentence they
+  were measured with (`test_race_controller`).
+- **Process.** The release QA drove this tree offscreen: one real window, themed, at 1440×900, in
+  one process per recording, each in its own jailed store folder (the resolved path printed and
+  checked first), with every export through its real File ▸ Export action and the save panel,
+  name prompt and warning box patched to answer inside the lane folder; on a copy of the pinned
+  demo and on an unknown-track synthetic (14 laps, 1 chapter). The process umask was 022.
+  - **Modes**: laps CSV, channels CSV and report came out 0644 on both recordings; 0.43.0's tree,
+    the same run on the demo, wrote all three 0600. The lap-strip card (demo) 0644, as before.
+  - **The channels CSV**: on the demo (lap 13, 452 rows) its last three cells are `13`, empty,
+    empty on every row; on the unknown track (lap 13, 452 rows) `13`, empty, `[p]`; each equals the
+    laps CSV's `lap`/`flag`/`quality` for that lap. Its channel columns are 0.43.0's byte for byte,
+    and the demo's laps CSV is byte-identical to 0.43.0's.
+  - **A read-only folder** holding an older `x_laps.csv`: the box read "Could not write
+    <folder>/ro/x_laps.csv" / "Permission denied. Pacer Studio isn't allowed to write in the folder
+    “ro”. Choose another folder and export again. Nothing was written."; the status line "export
+    failed: x_laps.csv — Permission denied — in <folder>/ro"; the old file intact and no temp
+    left. 0.43.0's tree named `.x_laps.csv.<random>.part` in both.
+  - **The brief-crossing sentence**: on both recordings the lap-strip card's line, the Laps strip,
+    DATA TRUST's row and the Lap race card's line are empty, the race field leaves the open piece
+    out, and no report says "too brief"; on the demo 0.43.0's tree had the sentence on the card and
+    the race card, and the open piece (id 14) in the race field.
+  - **Combined, never checked before**: on the unknown track, the channels CSV exported provisional
+    (`[p]`), its mode set to 0640, then File ▸ Save as track (timing turns verified), then the
+    channels CSV exported again over the SAME file: same lap (13), same 452 rows and channel
+    columns, the markers now empty, the mode still 0640. Then "Inspect this number…" on lap 13's
+    Time cell through the table's own context-menu handler ▸ Copy as CSV: `recording` GX019001,
+    `timing` empty, `re-derived` a plain number, no `np.float64(` anywhere.
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync row
+    and Coaching's headline, theme, actions and rows is byte-identical to 0.43.0's release dump. Its
+    HTML report, exported through the menu by 0.43.0's tree and by this one, differs in exactly two
+    lines: the added generator tag, and the embedded lap-strip card, which is 0.43.0's published
+    `lapstrip.png` (f31324a3…) there and the re-captured one (49ecfebd…) here.
+- **Known gaps, not fixed.**
+  - On a full disk, a failed library backup or PNG card save can still truncate an existing file
+    (ruling (c)).
+  - A CSV or report export replaces a symlink at the target rather than writing through it, as
+    before.
+  - DATA TRUST says nothing about real brief crossings when no lap is excluded (its row exists only
+    beside an excluded lap); the card and the Laps tab do.
+  - An inspect panel already open when the start line is dragged copies its old numbers.
+  - No export guards against spreadsheet formula injection from a file name.
+  - The channels CSV's `g_long`/`g_lat` headers carry no unit or sign convention.
+  - Nothing exported visibly names the app version; the report's tag is invisible.
+  - The default export folder is the recording's own folder.
+  - Section 46's gaps that stand, as written there.
+- **The media.** The demo stills were captured at this pull request's version bump (c0ac47ef) from
+  a copy of the pinned demo (d769608b…); no demo was rendered and no export ran. **`lapstrip.png`
+  was re-captured** (f31324a3… → 49ecfebd…): 5,237 pixels differ, all in one band (x 72–733,
+  y 1195–1219 of 1080×1350), the legend's last line "1 other start/finish crossing was too brief to
+  count as a lap." gone, nothing else changed. `accuracy`, `debrief`, `hero`, `map`, `moments` and
+  `quickest` are byte-identical to the committed files and recorded at 0.44.0. `og.png` re-captures
+  as 0.41.0's to 0.43.0's did (c90a7b74…) and is kept untouched under a renewed waiver.
+  `report.png` could not be re-captured (the headless web view stopped on SIGTRAP again); its
+  waiver now names the two differing lines, the lap strip being below the picture's first screen.
+  Demo renders of the two real-footage Stats shots are byte-identical to 0.43.0's (`ideal-lap`
+  ed4513ac…, `data-trust` 2f8febc4…). **`data-trust.png`, from real footage, still shows "1 other
+  start/finish crossing was too brief to count as a lap."** in its "Statistics use" row; by #824's
+  measurement that is the open piece, so on that recording 0.44.0 most likely drops the sentence
+  (or names one fewer); unverified, kept under a waiver that says so. `overlay.jpg`, `best-lap.jpg`
+  and `best-lap.mp4` keep their waivers: no video-export code changed.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. The full gate, the soak and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **This release changes what Pacer writes outside its own folder** (ruling (b)): exported CSVs
+    and reports are no longer owner-only.
+  - **Rulings (a) to (e) are the orchestrator's defaults**, each reversible as written above; the
+    default export folder (e) is his call.
+  - **`data-trust.png`** still prints the sentence #824 removed; re-shooting it needs his recording.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+
+---
