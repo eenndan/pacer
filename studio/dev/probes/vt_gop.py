@@ -151,7 +151,7 @@ def _synthetic_session(work: str):
     from studio.session import Session
     rec = sg.generate(_out(work, "rec"), laps=2, chapters=1, video=_synthetic_picture,
                       frames_per_payload=60)
-    session = Session.load(chapters.discover_siblings(rec.paths[0]))
+    session = Session.load_whole(chapters.discover_siblings(rec.paths[0]))
     lap = session.best_lap_id()
     if lap is None:
         raise SystemExit("the synthetic recording segmented into no valid lap")
@@ -161,7 +161,7 @@ def _synthetic_session(work: str):
 def _mk_session(recording: str):
     from studio.session import Session
     paths = chapters.discover_siblings(recording)
-    return Session.load(paths), MK_LAP, paths
+    return Session.load_whole(paths), MK_LAP, paths
 
 
 # ------------------------------------------------------------------------------ the measurements

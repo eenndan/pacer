@@ -1610,8 +1610,11 @@ def test_real_media_pane_b_is_reference_at_lap_start():
         _APP.processEvents()
         time.sleep(0.01)
     assert win.view is not None, "primary recording load did not complete"
+    # Both recordings WHOLE: a footage check never measures what is left after a skipped chapter.
+    chapters.whole_or_raise(win.session, "the primary recording")
     reason = win.session.load_reference(ref)
     assert reason is None, f"reference refused: {reason}"
+    chapters.whole_or_raise(win.session.reference_session(), "the reference recording")
     win._update_reference_status()
     # The compare controller and the video panes live on the window's CentralView (`win.view`),
     # which F7 extracted on 2026-06-19. This check read them off the window itself until G2 ran it

@@ -102,7 +102,7 @@ def main(mode: str, recording: str | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="seek_stack_") as tmp:
         if recording is None:
             rec = sg.generate(os.path.join(tmp, "rec"), laps=3, chapters=2, frames_per_payload=60)
-            cmap = Session.load(rec.paths).chapters
+            cmap = Session.load_whole(rec.paths).chapters
             inputs: list[tuple[str, int, int]] = []
         else:
             cmap = _footage(recording)

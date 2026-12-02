@@ -33,7 +33,13 @@ class TelemetryUnreadable(RuntimeError):
     "corrupt" over an AttributeError in the bindings (EVAL-5).
 
     A RuntimeError subclass with the parser's own message ("Failed to open file: <path>"), so every
-    caller that caught or matched the untyped error still does."""
+    caller that caught or matched the untyped error still does. `path` is the file refused, so a
+    failure can name THAT file rather than the first one of the recording (wave 42: a truncated
+    chapter 3 was reported against an intact chapter 1)."""
+
+    def __init__(self, message: str, path: str | None = None):
+        super().__init__(message)
+        self.path = path
 
 
 # The cancel check installed for reads on THIS thread (see `cancellable`). Thread-local, so the check
@@ -109,12 +115,13 @@ def recording_carries_telemetry(paths: list[str]) -> str:
     """The same three answers for a whole RECORDING (its chapter list), which is the unit the app
     opens.
 
-    ANY chapter with telemetry makes the recording readable, because `Session.load` drops the
-    chapters it can't parse and loads the rest — `~/Desktop/D24/GX010060.MP4` is 2.4 MB of JSON and
-    recording 0060 still loads its other two chapters. So a recording is only `TELEMETRY_ABSENT`
-    when EVERY chapter was read and none of them had any, and `TELEMETRY_UNKNOWN` the moment one
-    chapter could not be read at all — the unreadable case propagates, so a locked or still-copying
-    file can never turn into "this isn't a recording"."""
+    ANY chapter with telemetry makes the recording readable, because `Session.load` skips the
+    chapters it cannot chain — a file that is not video (`chapters.split_non_mp4`), one it cannot
+    read or whose telemetry the opener refuses (`chapter_refusal`) — names each in the session
+    notice, and loads the rest. So a recording is only `TELEMETRY_ABSENT` when EVERY chapter was
+    read and none of them had any, and `TELEMETRY_UNKNOWN` the moment one chapter could not be read
+    at all — the unreadable case propagates, so a locked or still-copying file can never turn into
+    "this isn't a recording"."""
     verdicts = [carries_telemetry(p) for p in paths]
     if not verdicts or TELEMETRY_PRESENT in verdicts:
         return TELEMETRY_PRESENT if verdicts else TELEMETRY_UNKNOWN
@@ -128,7 +135,33 @@ def _open_source(path) -> pacer.GPMFSource:
     try:
         return pacer.GPMFSource(path)
     except RuntimeError as exc:
-        raise TelemetryUnreadable(str(exc)) from exc
+        raise TelemetryUnreadable(str(exc), path) from exc
+
+
+def chapter_refusal(path: str) -> str | None:
+    """Why the loader cannot chain `path` — a `chapters.SKIP_*` code — or None when it can.
+
+    Asked by `Session.load` of every chapter `chapters.split_non_mp4` kept, so a recording loses
+    only the chapter that cannot be read instead of the whole outing: `chain_sources` refuses the
+    chain at its first unopenable chapter, and a camera that dies mid-outing leaves exactly that —
+    a truncated last chapter behind intact earlier ones. The bytes first (gone / no permission /
+    unreadable), then the opener's own first gate, the same cheap moov read `carries_telemetry`
+    makes (which answers `TELEMETRY_ABSENT` for both cases below). A container it refuses is split
+    by its box layout (`chapters.mp4_shape`): CUT short — a GoPro writes the index last, so a copy
+    that stops early has none or a partial one — is an incomplete copy; COMPLETE is a video that
+    carries no GoPro telemetry (an edited or exported copy), which no re-copy turns into a
+    recording; a layout the walk cannot settle is said as only "couldn't be read"."""
+    why = chapters.unreadable_reason(path)
+    if why is not None:
+        return why
+    try:
+        pacer.GPMFSource(path)
+    except RuntimeError:
+        shape = chapters.mp4_shape(path)
+        return (chapters.SKIP_NO_TELEMETRY if shape == chapters.MP4_COMPLETE
+                else chapters.SKIP_INCOMPLETE if shape == chapters.MP4_CUT
+                else chapters.SKIP_UNREADABLE)
+    return None
 
 
 def chain_sources(paths):

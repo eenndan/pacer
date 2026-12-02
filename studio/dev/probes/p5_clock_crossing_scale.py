@@ -308,7 +308,7 @@ def probe_recording(key: str) -> None:
     kept, restore = _capture_read_recording()
     before = _d24_state(paths)
     try:
-        session = Session.load(paths)
+        session = Session.load_whole(paths)
     finally:
         restore()
     after = _d24_state(paths)

@@ -484,7 +484,7 @@ def extract(key: str) -> dict:
     before = _folder_state(root)
     paths = chapters.discover_siblings(os.path.join(root, first))
     t0 = time.time()
-    s = Session.load(paths)
+    s = Session.load_whole(paths)
     entry = s.library_entry(paths)
     # The STAMP map: the camera's own media stamp for each fix. The picture map would already
     # hold the installed GPS lag, and the audio's own lag is what `analyse` measures — against

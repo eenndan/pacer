@@ -203,7 +203,7 @@ def day_record(work: str, variant: str, noise: float, seed: int, day_no: int,
         path = _generate(work, noise, seed, day_no, None)
     finally:
         sg._gps_rows = _ORIG_GPS_ROWS
-    s = Session.load(chapters.discover_siblings(path))
+    s = Session.load_whole(chapters.discover_siblings(path))
     truth = sg.simulate(seed, 14, origin=make_demo.DEMO_ORIGIN)
     geom = s.corners.geometry()
     start, _ = s.timing_lines_latlon()

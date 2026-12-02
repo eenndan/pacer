@@ -186,17 +186,58 @@ def _legacy_stem(entry: dict) -> str | None:
     return stem if m is not None and m.group("stem") == stem else None
 
 
-def _chapters(entry: dict) -> frozenset[str]:
+def _chapters(entry: dict, never: frozenset[str] = frozenset()) -> frozenset[str]:
     """The chapter FILES a measurement covered, by name: ``paths`` are absolute, and a recording
-    whose folder moved between two opens still covers the same chapters."""
-    return frozenset(os.path.basename(p).casefold() for p in entry.get("paths") or [])
+    whose folder moved between two opens still covers the same chapters.
+
+    A row lists every chapter its load was handed (as every version wrote it), so the ones it did
+    NOT read come off: those its own ``unread`` names (wave 42), and `never` — the names the
+    measurement being compared with found are not video at all, which no version ever read. A row
+    with no ``unread`` makes no other claim, so the rest of its paths stand as read."""
+    unread = set(unread_of(entry))
+    return frozenset(name for name in (os.path.basename(p).casefold()
+                                       for p in entry.get("paths") or [])
+                     if name not in never and _chapter_no(name) not in unread)
 
 
-def _keeps(stored: dict, new: dict) -> bool:
+def never_read(entry: dict) -> frozenset[str]:
+    """The chapter names `entry`'s load found are NOT VIDEO (``Session.library_entry``'s transient
+    ``never_read``, never stored): files no version of the app ever read, so never coverage on
+    either side of ``_keeps``."""
+    raw = entry.get("never_read")
+    return frozenset(str(n).casefold() for n in raw) if isinstance(raw, list) else frozenset()
+
+
+def _covered_more(stored: dict, new: dict) -> bool:
+    """Whether `stored` shows, in what a row keeps, that it covered MORE of the outing than `new`.
+
+    The evidence, most stable first. A row stores no duration or end, so its first-fix clock
+    (`start_ms`) is the one span fact it has: earlier than this load's by more than
+    `_START_SLACK_MS` and it read a leading chapter this load did not. It cannot see a trailing
+    chapter, so the valid-lap count (`lap_count`) is the fallback: more laps stored than measured
+    now. A start-line or sector edit can move that count, so its residual: on a row v0.44.0 wrote
+    with the same stub, a line edit that LOWERS the valid-lap count is held back once (the next
+    open that measures at least as many laps replaces it)."""
+    a, b = _start_ms(stored), _start_ms(new)
+    if a is not None and b is not None and a < b - _START_SLACK_MS:
+        return True
+    return int(stored.get("lap_count") or 0) > int(new.get("lap_count") or 0)
+
+
+def _keeps(stored: dict, new: dict, never: frozenset[str] = frozenset()) -> bool:
     """True when `stored` must survive an upsert of `new` under the same fingerprint, i.e. `new`
-    measured LESS of that outing. Coverage decides, never the numbers measured — see ``upsert``."""
-    have, got = _chapters(stored), _chapters(new)
+    measured LESS of that outing. Coverage decides, never the numbers measured — see ``upsert``.
+
+    `never` (the chapters `new`'s load found are not video) exists only so that a row v0.44.0
+    wrote WITH THE SAME STUB — it lists every chapter it was handed and says nothing of which it
+    read — can still be updated. It never discounts a chapter the stored row actually read: when
+    it is the only reason `new` would win, `new` wins only if the stored row shows no sign of having
+    covered more (`_covered_more`). Wave 42 review: a whole recording filed first, then re-opened
+    with chapter 3 replaced by a 0-byte file, lost its 6-lap row and its 0:44.874 best to 4 laps."""
+    have, got = _chapters(stored, never), _chapters(new, never)
     if got >= have:
+        if never and not _chapters(new) >= _chapters(stored) and _covered_more(stored, new):
+            return True       # only the discount said "new wins", and the row read more
         return False          # the same chapters (a re-measurement) or more of them: new wins
     if got < have:
         return True           # a strict part of what is stored never displaces it
@@ -270,7 +311,59 @@ def _norm_entry(e: dict) -> dict:
         "degraded": bool(e.get("degraded", _TRUST_UNKNOWN["degraded"])),
         "dropout": bool(e.get("dropout", _TRUST_UNKNOWN["dropout"])),
         "paths": [str(p) for p in e.get("paths", [])],
+        # ADDITIVE, like `start_ms` (wave 42): the chapter numbers this row's load COULD NOT READ
+        # (`Session.skipped_chapters`), absent on a row that read every chapter it was handed. It
+        # is what makes every sentence about this row's best say it is the best among the laps that
+        # could be read (`unread_qualifier`), across re-opens and in the Library. A whole load later
+        # writes a row without it, which replaces this one (`_keeps`). A build from before it reads
+        # the row through this function too and simply drops the key: nothing else changes.
+        **({"unread": nums} if (nums := unread_of(e)) else {}),
     }
+
+
+def unread_of(e: dict) -> list[int]:
+    """A row's `unread` chapter numbers, validated (positive ints, ascending, once each); [] for a
+    row that read every chapter, or one whose value is not a list of chapter numbers."""
+    raw = e.get("unread")
+    if not isinstance(raw, list):
+        return []
+    return sorted({n for n in raw if isinstance(n, int) and not isinstance(n, bool) and n > 0})
+
+
+def unread_which(numbers) -> str:
+    """"chapter 3" / "chapters 1 and 3" / "chapters 1, 2 and 4"."""
+    nums = [str(n) for n in numbers]
+    if len(nums) == 1:
+        return f"chapter {nums[0]}"
+    return f"chapters {', '.join(nums[:-1])} and {nums[-1]}"
+
+
+def unread_qualifier(result: dict) -> str:
+    """", among the laps that could be read — chapter 3 could not be" for a PB moment, standing or
+    row carrying `unread` (`unread_of`), else "". THE QUALIFIER every personal-best sentence about a
+    session that could not read a chapter carries (the coordinator's ruling, wave 42, which the
+    owner can reverse): its row and verdict are kept — the laps read are real and a truncated
+    chapter can never be re-read — but the best is only the best of what was read. Measured: prior
+    PB 0:45.000, chapter 3 truncated, the app said "0.28 s off your personal best" while the unread
+    chapter held 0:44.874, a new one."""
+    nums = unread_of(result)
+    if not nums:
+        return ""
+    return f", among the laps that could be read — {unread_which(nums)} could not be"
+
+
+def unread_short(result: dict) -> str:
+    """"chapter 3 not read" for a result carrying `unread`, else "" — the qualifier's SHORT form,
+    for the surfaces that clip or have no room for a sentence (the status line, the share card's
+    PB mark, a Library row's tag)."""
+    nums = unread_of(result)
+    return f"{unread_which(nums)} not read" if nums else ""
+
+
+def _and_unread(sentence: str, result: dict) -> str:
+    """`sentence` with `unread_qualifier` before its full stop."""
+    tail = unread_qualifier(result)
+    return f"{sentence.removesuffix('.')}{tail}." if tail else sentence
 
 
 def _migrate(data: dict, from_version: int) -> dict:
@@ -606,10 +699,11 @@ def upsert(index: dict, entry: dict) -> dict:
     The cost is deliberate: a drag or Save as track on a partial open leaves a fuller stored row as
     it was, until the next open that covers at least its chapters rewrites it."""
     norm = _norm_entry(entry)
+    never = never_read(entry)       # transient: `_norm_entry` does not keep it
     entries = index.setdefault("entries", [])
     for i, e in enumerate(entries):
         if e.get("fingerprint") == norm["fingerprint"]:
-            if _keeps(e, norm):
+            if _keeps(e, norm, never):
                 _log.info("library: kept %s's %d-chapter row over a %d-chapter measurement",
                           norm["fingerprint"], len(_chapters(e)), len(_chapters(norm)))
             else:
@@ -1437,7 +1531,7 @@ def pb_moment_text(moment: dict, fmt_time) -> tuple[str, str]:
     """(title, body) for a ``pb_moment`` result (``_pb_moment_words``), the body carrying the
     previous session's clause when there is one (``previous_clause``)."""
     title, body = _pb_moment_words(moment, fmt_time)
-    return title, _and_previous(body, moment, fmt_time)
+    return title, _and_previous(_and_unread(body, moment), moment, fmt_time)
 
 
 def _pb_moment_words(moment: dict, fmt_time) -> tuple[str, str]:
@@ -1538,7 +1632,8 @@ def pb_standing_text(standing: dict, fmt_time) -> str:
     """The debrief's PB sentence (``_pb_standing_words``) with the previous session's clause
     when there is one (``previous_clause``): the one function the card, the debrief and the
     session notice all read it through."""
-    return _and_previous(_pb_standing_words(standing, fmt_time), standing, fmt_time)
+    return _and_previous(_and_unread(_pb_standing_words(standing, fmt_time), standing),
+                         standing, fmt_time)
 
 
 def _pb_standing_words(standing: dict, fmt_time) -> str:
@@ -1573,8 +1668,14 @@ def _pb_standing_words(standing: dict, fmt_time) -> str:
 # so it carries no full stop of its own.
 def pb_standing_notice(standing: dict, fmt_time) -> str:
     """The session notice's clause for a ``pb_standing_for`` result no debrief or card states:
-    ``pb_standing_text``'s sentence, without its full stop."""
-    return pb_standing_text(standing, fmt_time).rstrip(".")
+    ``pb_standing_text``'s sentence, without its full stop — with the SHORT qualifier right after
+    the figure (`unread_short`) on a session that could not read a chapter: the status line clips,
+    and the long one put "…chapter 3 could not be" past its edge at 1280 wide (wave 42 review)."""
+    short = unread_short(standing)
+    if not short:
+        return pb_standing_text(standing, fmt_time).rstrip(".")
+    words = _pb_standing_words(standing, fmt_time).removesuffix(".")
+    return _and_previous(f"{words} — {short}.", standing, fmt_time).rstrip(".")
 
 
 class Verdict(enum.Enum):
@@ -1873,6 +1974,12 @@ def track_text(entry: dict, both: set[str], *, missing: bool = False,
     trust = None if (missing or junk) else trust_label(entry)
     tag = ("  (no laps)" if junk else "  (file missing)" if missing
            else f"  · {trust}" if trust else "")
+    # A row whose load could not read a chapter says so beside its best, every time it is listed
+    # (wave 42): its best is the best of the chapters read (`unread_qualifier`). Not a trust tag —
+    # the row still counts toward the PB — so it is said after one, never instead.
+    short = "" if (missing or junk) else unread_short(entry)
+    if short:
+        tag += f"  · {short}"
     track = entry.get("track")
     way = ROTATION_WORDS.get(rotation_of(entry), "") if track in both else ""
     way = f", {way}" if way else ""

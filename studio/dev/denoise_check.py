@@ -288,7 +288,7 @@ def _render_notebook_reference(paths_in, out_dir, tag="notebook"):
     os.makedirs(out_dir, exist_ok=True)
     # Reuse the Session (same cs/segmentation) but apply the w=9 _smooth to the RAW per-lap trace
     # independently, reproducing the upstream notebook's reference render.
-    sess = Session.load(paths_in, smooth_window=1)  # raw trace, no studio smoothing
+    sess = Session.load_whole(paths_in, smooth_window=1)  # raw trace, no studio smoothing
     valid = sess.valid_lap_ids()
     if not valid:
         return []
@@ -344,7 +344,7 @@ def main(argv=None):
     paths = paths or [DEFAULT_SAMPLE]
 
     print(f"denoise_check: loading {paths} (smooth_window={'default' if w is None else w})")
-    session = Session.load(paths) if w is None else Session.load(paths, smooth_window=w)
+    session = Session.load_whole(paths) if w is None else Session.load_whole(paths, smooth_window=w)
     m = compute_metrics(session)
     print("METRICS", {k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()})
     out = _render(session, out_dir, tag)

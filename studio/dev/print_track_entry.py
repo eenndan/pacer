@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     paths = chapters.discover_siblings(args.path) if args.full else [args.path]
-    session = Session.load(paths)
+    session = Session.load_whole(paths)
     if session.point_count() == 0:
         print("no GPS points — cannot derive a track entry")
         return 1

@@ -926,7 +926,7 @@ def _re_measure_row(paths: list[str]) -> str:
         mod._app_support_dir = lambda: tmp          # hermetic, like the golden dump
     from studio.session import Session
 
-    s = Session.load(paths)
+    s = Session.load_whole(paths)
     # AS THE APP OPENS IT: `StudioWindow._on_session_loaded` applies the start line the owner saved
     # beside the recording before anything is drawn, through this same seam. Without it, SD_30_08
     # was measured on a line the owner never sees (T13). A recording with no saved line is

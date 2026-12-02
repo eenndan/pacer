@@ -1646,6 +1646,16 @@ class StudioWindow(QMainWindow):
         the export source label all read it."""
         return self._label_for(getattr(self, "session", None), getattr(self, "_paths", []))
 
+    @staticmethod
+    def _loaded_chapter_paths(session) -> list[str]:
+        """The chapters `session`'s load chained (its `ChapterMap`), [] without one — what a skip
+        notice places a skipped chapter against. Duck-typed: test doubles carry other objects."""
+        parts = getattr(getattr(session, "chapters", None), "chapters", None)
+        try:
+            return [c.path for c in parts or []]
+        except (AttributeError, TypeError):
+            return []
+
     def _chapter_subset(self) -> tuple[int, int] | None:
         """(chapters open, chapters on disk) when the loaded session is a STRICT SUBSET of its
         recording's chapters — else None (the whole recording, or a recording whose chapter set
@@ -1685,9 +1695,11 @@ class StudioWindow(QMainWindow):
             user's hand-placed start/finish line is being discarded, and the app then goes on to
             ask them to "drag it into place", i.e. to redo the work it just threw away (QA D2-04);
           * a SKIPPED CHAPTER — a file the load was handed and left out because it is not video at
-            all (`Session.load` -> `chapters.split_non_mp4`). Named, not counted, for the same
-            reason the multi-drop warning names the recordings it did not open: a chapter of the
-            user's own footage was ignored, and "some of it" is worse than silence. Read off the
+            all (`Session.load` -> `chapters.split_non_mp4`) or could not be chained (gone, no
+            permission, telemetry refused: `ingest.chapter_refusal`), with that reason and what
+            the skip did to the recording (`chapters.skipped_notice`). Named, not counted, for the
+            same reason the multi-drop warning names the recordings it did not open: a chapter of
+            the user's own footage was ignored, and "some of it" is worse than silence. Read off the
             live session, so it survives a timing edit's re-decide like every other clause;
           * the same for the cross-recording REFERENCE, in its own clause — it is the recording
             every Δ on screen is measured against, and it was the one surface this rule skipped;
@@ -1737,7 +1749,7 @@ class StudioWindow(QMainWindow):
         outside = quality.outside_laps() if hasattr(quality, "outside_laps") else ""
         # Where a first open's best lap stands against the PB, when no debrief or card said it.
         standing = self.library_ctl.standing_notice()
-        notice = " · ".join(p for p in (notice, verdict.clause, standing, outside) if p) or None
+        notice = " · ".join(p for p in (notice, verdict.clause, outside) if p) or None
         # Its OWN clause, not a branch of the chain above: a detected track keeps timing_verified
         # True, so a discarded sidecar would otherwise be stated nowhere at all on exactly the
         # recording whose saved lines the user cared enough to place by hand.
@@ -1746,14 +1758,43 @@ class StudioWindow(QMainWindow):
         carried = getattr(self, "_lines_carried_from", None)
         if carried and not sidecar_notice:
             sidecar_notice = lines_carried_notice(carried)
-        skipped_notice = chapters.skipped_notice(getattr(session, "skipped_chapters", []) or [])
+        # A chapter that is not in the folder at all: where the recording starts, or that it jumps
+        # across a gap. No menu item can fetch it, so this is only said, never offered. A GAP holds
+        # the verdict (a lap is timed across it), and only that chapter back in the folder ends the
+        # wait, so its clause says so and the subset clause promises nothing: Load full recording
+        # would still leave the gap. Missing FIRST chapters alone hold nothing back.
+        # A chapter the load SKIPPED between two it chained holds the verdict the same way
+        # (`chapters.absent_chapters`), and its wait ends when it can be read; the wait is said
+        # once, on the clause that names the gap.
+        skipped = list(getattr(session, "skipped_chapters", []) or [])
+        missing = chapters.missing_chapters(getattr(self, "_paths", None) or [])
+        missing_notice = chapters.missing_notice(missing)
+        gap_wait = chapters.gap_wait(
+            chapters.absent_chapters(getattr(self, "_paths", None) or [], skipped), skipped)
+        wait = gap_wait if gap_wait and self.library_ctl.waiting_for_whole else ""
+        if wait and missing_notice and chapters.gap_wait(missing):
+            missing_notice += wait
+            wait = ""
+        # Why each was skipped, and where it sat in the chain (a chapter skipped between two loaded
+        # ones is a gap, as one not in the folder is) — the SHORT clause, what waits on it first,
+        # and FIRST in the line (below): the bar clips, and the first version's 1901 px sentence
+        # lost "your PB and focus list wait…" off its end at 1440 wide (wave 42). The full sentence
+        # is DATA TRUST's (`data_quality.unread_end_parts` / `break_in_series_parts`). A file the
+        # missing-chapter clause already names as not in the folder is said there, once.
+        said = {os.path.abspath(p) for _n, p in missing}
+        skipped_notice = chapters.skipped_notice(
+            [p for p in skipped if os.path.abspath(p) not in said],
+            reasons=getattr(session, "skip_reasons", None),
+            loaded=self._loaded_chapter_paths(session), wait=wait.removeprefix("; "))
         # The cross-recording REFERENCE gets the same treatment. It is a second recording loaded
         # through the same door, every Δ on screen is measured against it, and it was the one
         # surface exempt from this rule — a reference that lost a chapter said so on the console
         # only. Its own clause, because the two recordings are different facts.
         ref_session = session.reference_session() if hasattr(session, "reference_session") else None
         ref_skipped_notice = chapters.skipped_notice(
-            getattr(ref_session, "skipped_chapters", []) or [], where="the reference recording")
+            getattr(ref_session, "skipped_chapters", []) or [], where="the reference",
+            reasons=getattr(ref_session, "skip_reasons", None),
+            loaded=self._loaded_chapter_paths(ref_session))
         # A chapter whose GPMF track does not cover its video: everything after it is telemetry the
         # picture no longer matches. Its own clause for the same reason the skipped-file one is —
         # nothing else on screen can say it, and the numbers still look perfectly plausible.
@@ -1761,16 +1802,6 @@ class StudioWindow(QMainWindow):
         subset = self._chapter_subset()
         chapter_notice = (f"{subset[0]} of {subset[1]} chapters — File ▸ Load full recording to "
                           "analyse the whole recording") if subset else None
-        # A chapter that is not in the folder at all: where the recording starts, or that it jumps
-        # across a gap. No menu item can fetch it, so this is only said, never offered. A GAP holds
-        # the verdict (a lap is timed across it), and only that chapter back in the folder ends the
-        # wait, so its clause says so and the subset clause promises nothing: Load full recording
-        # would still leave the gap. Missing FIRST chapters alone hold nothing back.
-        missing = chapters.missing_chapters(getattr(self, "_paths", None) or [])
-        missing_notice = chapters.missing_notice(missing)
-        gap_wait = chapters.gap_wait(missing)
-        if missing_notice and gap_wait and self.library_ctl.waiting_for_whole:
-            missing_notice += gap_wait
         # A partial FIRST open decides nothing (LibraryController.update_library), so this is the
         # one place that says the verdict is still to come — and what brings it.
         if chapter_notice and not gap_wait:
@@ -1787,7 +1818,13 @@ class StudioWindow(QMainWindow):
                                 if getattr(getattr(self, "view", None), "sidecar_write_failed",
                                            False) else None)
         drop_notice = getattr(self, "_drop_notice", None)
-        return " · ".join(p for p in (notice, sidecar_notice, skipped_notice, ref_skipped_notice,
+        # THE ORDER IS WHAT SURVIVES THE CLIP (wave 42 review): the PB standing first — its figure
+        # and, on a session that could not read a chapter, its short qualifier travel together —
+        # then the skip clause, its wait first; every later clause is detail DATA TRUST also says.
+        # With no standing (none decided, or a whole recording's), nothing moves: the standing
+        # only ever stood after clauses that are empty on a verified, named, undegraded session.
+        return " · ".join(p for p in (standing, skipped_notice, notice, sidecar_notice,
+                                      ref_skipped_notice,
                                       desync_notice, missing_notice, chapter_notice, tracks_notice,
                                       library_damaged_notice, library_notice, sidecar_write_notice,
                                       drop_notice) if p) or None
@@ -2044,7 +2081,7 @@ class StudioWindow(QMainWindow):
 
         The raw `type(exc).__name__: exc` is logged to the console and tucked behind the dialog's
         "Show details" — diagnostics for a bug report, not the user-facing message."""
-        offending = self._offending_path(paths) or "(no file)"
+        offending = self._offending_path(paths, exc) or "(no file)"
         detail = f"{type(exc).__name__}: {exc}"
         message = self._load_failure_message(paths, exc)
         internal = message == LOAD_INTERNAL_ERROR_MESSAGE
@@ -2104,9 +2141,15 @@ class StudioWindow(QMainWindow):
             self._show_welcome(error=VIEW_BUILD_FAILURE_MESSAGE, error_path=offending)
 
     @staticmethod
-    def _offending_path(paths: list[str]) -> str | None:
-        """The path a failed load actually CHOKED ON: the first one the loader was given, i.e. the
-        first that is not a proven not-a-container.
+    def _offending_path(paths: list[str], exc: Exception | None = None) -> str | None:
+        """The path a failed load actually CHOKED ON: the file the failure names (`exc.path`, set by
+        `ingest.TelemetryUnreadable`) when it is one of `paths`, else the first one the loader was
+        given, i.e. the first that is not a proven not-a-container.
+
+        The failure's own file first, because the loader no longer stops at the first chapter: it
+        skips the ones it cannot chain, so a failure is about the chapter it refused, and naming
+        the first one that looks like video blamed an intact chapter 1 for a truncated chapter 3
+        ("the copy is probably incomplete") — wave 42.
 
         `paths[0]` is the wrong answer once `Session.load` skips non-video siblings, because the
         skipped ones never reach the loader. On the owner's own D24 that is the live configuration
@@ -2114,6 +2157,9 @@ class StudioWindow(QMainWindow):
         would have been reported against a file the loader never opened, in both the dialog body
         and the welcome state's offending-path line. Falls back to `paths[0]` when every path was
         skipped (the all-junk load, which is a real failure ABOUT those files)."""
+        named = getattr(exc, "path", None)
+        if named and any(os.path.abspath(named) == os.path.abspath(p) for p in paths or ()):
+            return named
         for p in paths or ():
             if chapters.probe_mp4(p) != chapters.MP4_NOT_A_CONTAINER:
                 return p
@@ -2156,7 +2202,7 @@ class StudioWindow(QMainWindow):
         Pure + static: no Qt, no window state, so the whole table is unit-testable (tests/
         test_load_failure.py). A recording that OPENS but has zero GPS fixes does NOT raise — it
         loads as a 0-valid-lap session (see _session_notice), so it never reaches here."""
-        offending = StudioWindow._offending_path(paths)
+        offending = StudioWindow._offending_path(paths, exc)
         if offending is None:
             if isinstance(exc, ingest.TelemetryUnreadable):
                 return ("Couldn't read telemetry from this recording — it may be corrupt or "
@@ -2212,6 +2258,13 @@ class StudioWindow(QMainWindow):
         if isinstance(exc, ingest.TelemetryUnreadable):
             # An MP4 GPMFSource couldn't find a GPMF/GPS track in.
             if is_gopro_name:
+                # The reason the load gives the same file (`ingest.chapter_refusal`): a COMPLETE
+                # video the opener refuses carries no GoPro telemetry, and re-copying it cannot
+                # help (wave 42 review).
+                if ingest.chapter_refusal(offending) == chapters.SKIP_NO_TELEMETRY:
+                    return ("This is a complete video, but it carries no GoPro telemetry — it may "
+                            "be an edited or exported copy. Open the original .MP4 the camera "
+                            "wrote.")
                 return ("This is a GoPro file, but its telemetry track couldn't be read — the copy "
                         "is probably incomplete. Copy it off the SD card again.")
             return not_a_gopro
@@ -4821,11 +4874,12 @@ class StudioWindow(QMainWindow):
             ref, source_label=self._label_for(ref, paths))
         if reason is not None:
             _log.warning("reference not loaded — %s", reason)
-            self.statusBar().clearMessage()
+            self._end_reference_status()
             QMessageBox.information(self, f"{APP_NAME} — reference not loaded", reason)
             return
-        self.statusBar().clearMessage()
         self._apply_reference_change()
+        # After the change: the notice now carries what the reference load skipped, if anything.
+        self._end_reference_status()
         if pb_compare:
             self._enter_pb_compare()
 
@@ -4835,21 +4889,39 @@ class StudioWindow(QMainWindow):
         load_reference's own could-not-load message, just off-thread.
 
         The sentence is the main open's (`_load_failure_message`) — the same file fails for the same
-        reason whichever door it came through — followed by what stays the baseline, as every
-        guard refusal ends. It used to print the exception's class and text: "could not load the
-        reference recording (TelemetryUnreadable: Failed to open file: /…/GX019201.MP4)". Those
-        go to the log."""
+        reason whichever door it came through — then the name of THAT file, then what stays the
+        baseline, as every guard refusal ends. It used to print the exception's class and text:
+        "could not load the reference recording (TelemetryUnreadable: Failed to open file:
+        /…/GX019201.MP4)". Those go to the log."""
         if token != self._ref_load_token:
             return  # superseded by a newer reference load; drop this result
         self._pb_compare_token = None  # the compare that asked for it ends with it
         _log.warning("reference not loaded — %s: %s", type(exc).__name__, exc, exc_info=exc)
         reason = self._load_failure_message(paths, exc)
+        # The file it is about, by its NAME: a reason with no file behind it sends the user looking
+        # through every chapter of the reference (wave 42). The name only, never the folder: the
+        # path stays in the log, as the exception's text does.
+        offending = self._offending_path(paths, exc)
+        reason = f"{reason}\n\n{os.path.basename(offending)}\n\n" if offending else f"{reason} "
         session = getattr(self, "session", None)
         if session is not None:
             kept = session.reference_kept()
-            reason = f"{reason} {kept[:1].upper()}{kept[1:]}."
+            reason = f"{reason}{kept[:1].upper()}{kept[1:]}."
+        self._end_reference_status()
+        QMessageBox.information(self, f"{APP_NAME} — reference not loaded", reason.strip())
+
+    def _end_reference_status(self) -> None:
+        """Take "Loading reference…" down and put the session notice back. Clearing the bar alone
+        wiped the notice about the recording still on screen at the end of every reference load —
+        and with it the clause naming a chapter the REFERENCE load skipped, which the notice exists
+        to say (wave 42)."""
         self.statusBar().clearMessage()
-        QMessageBox.information(self, f"{APP_NAME} — reference not loaded", reason)
+        # Only over a MOUNTED session view: the notice describes the session on screen, and with no
+        # view (the loading card of a primary load, a welcome or recovery surface) there is none —
+        # the load that builds the view applies it then (`_on_session_loaded`). The same guard
+        # `_apply_reference_change` keeps on the view.
+        if getattr(self, "session", None) is not None and getattr(self, "view", None) is not None:
+            self._apply_session_notice()
 
     def _clear_reference(self):
         """Coaching ▸ "Clear reference": drop the cross-recording reference; everything reverts to the

@@ -77,7 +77,7 @@ def load(key: str) -> Rec:
 
     paths = [os.path.join(D24, n) for n in RECORDINGS[key]]
     before = _d24_state(paths)
-    s = Session.load(paths)
+    s = Session.load_whole(paths)
     after = _d24_state(paths)
     if after != before:
         moved = [os.path.basename(p) for p in paths if after[p] != before[p]]

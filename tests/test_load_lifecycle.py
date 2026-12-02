@@ -645,7 +645,9 @@ def test_a_reference_load_failure_is_said_in_the_main_opens_words():
             assert len(DIALOGS) == 1 and "reference not loaded" in DIALOGS[0][0], DIALOGS
             text = DIALOGS[0][1]
             assert text.startswith(lead), text
-            assert text == f"{win._load_failure_message(paths, exc)} Keeping the local best lap.", text
+            # …and names the file it is about, by its name only (wave 42): no folder reaches it.
+            assert text == (f"{win._load_failure_message(paths, exc)}\n\n"
+                            f"{os.path.basename(paths[0])}\n\nKeeping the local best lap."), text
             for leak in (type(exc).__name__, "Failed to open", folder, "/tmp/"):
                 assert leak not in text, f"{leak!r} reached the user: {text!r}"
     finally:
@@ -905,10 +907,13 @@ def test_a_stuck_read_is_cancelled_by_the_next_open_and_by_quit():
 
     The stuck read is the REAL pipeline — SessionLoadWorker, Session.load, load_recording,
     read_recording and its payload walk — over a head that never ends; only `chain_sources`, which
-    opens the file, hands that head over. The recording opened after it loads a stub session."""
+    opens the file, hands that head over, and `chapter_refusal`, which opens it first to ask whether
+    it can be chained (wave 42), answers that it can. The recording opened after it loads a stub
+    session."""
     stuck, after = "/tmp/pacer-lifecycle-stuck.MP4", "/tmp/pacer-lifecycle-after-stuck.MP4"
     heads = []
     real_chain, real_session = ingest.chain_sources, workers_mod.Session
+    real_refusal = ingest.chapter_refusal
 
     def chain(paths):
         if paths != [stuck]:
@@ -926,6 +931,7 @@ def test_a_stuck_read_is_cancelled_by_the_next_open_and_by_quit():
 
     win, _view = _window()
     ingest.chain_sources, workers_mod.Session = chain, _Route
+    ingest.chapter_refusal = lambda p: None if p == stuck else real_refusal(p)
     ended = []   # which stuck reads have finished — read off `finished`, not the released QThread
     try:
         with _SwapView(_StubView):
@@ -952,6 +958,7 @@ def test_a_stuck_read_is_cancelled_by_the_next_open_and_by_quit():
                 f"close() left the stuck read running: finished={ended}"
     finally:
         ingest.chain_sources, workers_mod.Session = real_chain, real_session
+        ingest.chapter_refusal = real_refusal
         win.close()                            # a no-op once closed; joins a leftover read
         _APP.processEvents()
         win.deleteLater()

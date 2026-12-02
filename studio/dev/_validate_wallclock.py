@@ -373,7 +373,7 @@ def run(recording: str, csv_path: str, race_start: dt.datetime,
               f"closes at CSV lap {pit_after_end} ({laps.get(pit_after_end, float('nan')):.1f} s)")
 
     # --- app valid laps on the shipping GPS9 true-clock axis (rate = 1.0, no calibration) ---
-    sess = Session.load(paths)
+    sess = Session.load_whole(paths)
     valid = sess.valid_lap_ids()
     app = np.array([sess.laps.lap_time(i) for i in valid])
     # Optional explicit rate probe: a lap inside one contiguous run scales linearly with the
@@ -474,7 +474,7 @@ def run_lock_only(recording: str, csv_path: str, dump: str | None = None) -> dic
     print(f"GPS9 UTC {_fmt_utc(first_ms)} .. {_fmt_utc(last_ms)}  ({total_dur:.1f} s of footage), "
           f"median DOP {dop:.2f}")
 
-    sess = Session.load(paths)
+    sess = Session.load_whole(paths)
     times = [float(sess.laps.lap_time(i)) for i in range(sess.laps.laps_count())]
     valid = set(sess.valid_lap_ids())
     result = {"recording": chapters.recording_label(paths), "gps9_utc_start": _fmt_utc(first_ms),

@@ -101,7 +101,7 @@ BUDGET_SHARE = 0.05               # the design pass's rule: no element may add 5
 
 # ─── recordings ─────────────────────────────────────────────────────────────────────────────────
 def _load(path: str) -> Session:
-    return Session.load(chapters.discover_siblings(path))
+    return Session.load_whole(chapters.discover_siblings(path))
 
 
 def _demo(work: str, noise: float | None = None):

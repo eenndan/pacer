@@ -76,7 +76,7 @@ def measure(key: str) -> dict:
     before = _folder_state(root)
     paths = chapters.discover_siblings(os.path.join(root, first))
     t0 = time.time()
-    s = Session.load(paths)
+    s = Session.load_whole(paths)
     entry = s.library_entry(paths)
     clean = [float(s.laps.lap_time(i)) for i in s.consistency_lap_ids()]
     sample = focus.sample_window(clean)

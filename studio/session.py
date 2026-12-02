@@ -37,6 +37,7 @@ from . import (
     focus,
     gapfill,
     gmeter,
+    ingest,
     lap_race,
     library,
     media_clock,
@@ -257,11 +258,13 @@ class Session:
         # Detected registry track name, or None for an unknown track (start line auto-fitted).
         # Persisted into the timing-line sidecar and used by the app's "unknown track" notice.
         self.track_name: str | None = None
-        # Chapter files this session was asked to load and LEFT OUT because they are not video
-        # (see Session.load / chapters.split_non_mp4). Empty for every ordinary load and for a
-        # Session built directly; the app names them in its one untimed status notice, so a load
-        # can never quietly analyse less footage than it was handed.
+        # Chapter files this session was asked to load and LEFT OUT because they are not video or
+        # the loader cannot chain them (see Session.load), and why, as `chapters.SKIP_*` codes.
+        # Empty for every ordinary load and for a Session built directly; the app names them in
+        # its one untimed status notice, so a load can never quietly analyse less footage than it
+        # was handed.
         self.skipped_chapters: list[str] = []
+        self.skip_reasons: dict[str, str] = {}
         # Timing-trust marker (see timing_verified): True once the USER has explicitly placed/
         # confirmed the start/finish line (a drag, or a restored sidecar that recorded the
         # confirmation). A detected track is trusted on its own (track_name), so this only matters
@@ -371,12 +374,17 @@ class Session:
         THE ONE PLACE this is decided: every route in (the window, a reference load, the golden
         dump, a dev script) comes through here.
 
-        A path that could not be READ is NOT skipped (see `chapters.split_non_mp4`): unreadable is
-        not a verdict on the contents, and dropping a locked / still-copying / moved chapter would
-        analyse a silent subset of the user's recording. Those go to the loader and fail loudly,
-        exactly as before. Skipping is never silent either — it is logged, and the app names the
-        file in its session notice. If NOTHING is loadable there is no session to build, so that
-        raises rather than returning a mysteriously empty one.
+        A chapter the loader cannot CHAIN is skipped the same way, with its own reason
+        (`ingest.chapter_refusal`, recorded on `session.skip_reasons`): gone, no permission, or an
+        MP4 whose telemetry the opener refuses. The C++ chain refuses everything at its first such
+        chapter, so a truncated chapter 3 — what a camera that dies mid-outing leaves — used to
+        refuse the whole outing, its intact chapters 1 and 2 unreachable through any door (wave
+        42). The rest loads, and is held to the rules of a chapter that is not in the folder: one
+        skipped between two loaded ones is a gap (`chapters.absent_chapters`), so the first open
+        decides no verdict and a lap timed across it is flagged (`chapter_gap_notes`). Skipping is
+        never silent: it is logged, and the app names the file and why in its session notice. If
+        NOTHING is loadable there is no session to build, so that raises — naming the FIRST chapter
+        refused (the `TelemetryUnreadable` the app classifies by that file), or every not-video one.
 
         The chapters are chained IN CHAPTER ORDER, each once (`chapters.load_order`), whatever
         order they arrive in. Every door builds that order already; this is the backstop for any
@@ -393,6 +401,17 @@ class Session:
         if skipped:
             _log.warning("skipping %d file(s) that are not readable video: %s", len(skipped),
                          ", ".join(os.path.basename(p) for p in skipped))
+        reasons = dict.fromkeys(skipped, chapters.SKIP_NOT_VIDEO)
+        refused = {p: why for p in paths if (why := ingest.chapter_refusal(p)) is not None}
+        if refused:
+            _log.warning("skipping %d chapter(s) the loader cannot open: %s", len(refused),
+                         ", ".join(f"{os.path.basename(p)} ({why})" for p, why in refused.items()))
+            reasons.update(refused)
+            paths = [p for p in paths if p not in refused]
+            skipped = [p for p in ordered if p in reasons]
+        if refused and not paths:
+            first = next(iter(refused))
+            raise ingest.TelemetryUnreadable(f"Failed to open file: {first}", first)
         if skipped and not paths:
             raise ValueError(
                 "none of these files is a readable video: "
@@ -401,6 +420,7 @@ class Session:
          timing_quality, quality_strip) = load_recording(paths, smooth_window)
         session = cls(laps, cs, video_path, chapter_map)
         session.skipped_chapters = skipped
+        session.skip_reasons = {p: reasons[p] for p in skipped}
         session.track_name = track_name
         session._timing_quality = timing_quality
         session._quality_timeline = quality_strip
@@ -418,6 +438,16 @@ class Session:
             # correction can only be installed once it exists.
             session._install_gps_lag()
         return session
+
+    @classmethod
+    def load_whole(cls, paths: list[str], what: str = "", **kw) -> Session:
+        """`load`, refusing (`chapters.IncompleteRecording`) exactly where `load` itself raised
+        before wave 42 — a chapter that looks like video but cannot be chained — and letting a
+        not-video chapter through, skipped as it always was (`chapters.whole_or_raise`, which the
+        window-driven callers use on `win.session`). The load every caller that re-measures a
+        PUBLISHED figure uses: the real-footage checks, the golden dump, the measurement tools."""
+        return chapters.whole_or_raise(cls.load(paths, **kw), what or ", ".join(
+            os.path.basename(p) for p in paths))
 
     def _build_gmeter(self, accl, grav, cori) -> None:
         """Precompute vehicle-frame g(t) from the already-read GoPro IMU (accl/grav/cori), aligned
@@ -2346,7 +2376,15 @@ class Session:
                     continue
                 hit = next((m for tj, m in at if float(t[0]) < tj < float(t[-1])), None)
                 if hit is not None:
-                    out[int(i)] = (f"Lap {lap_label(i)} was timed across a missing chapter "
+                    # A chapter in the folder that the load could not read is not "missing": the
+                    # sentence says which it was (wave 42). The kind, and every count of it, stays
+                    # the chapter gap (`data_quality.WARN_CHAPTER_GAP`).
+                    unread = {os.path.basename(p)
+                              for p in getattr(self, "skipped_chapters", None) or []}
+                    what = ("a chapter that could not be read"
+                            if all(os.path.basename(p) in unread for _n, p in hit)
+                            else "a missing chapter")
+                    out[int(i)] = (f"Lap {lap_label(i)} was timed across {what} "
                                    f"({chapters.missing_names(hit)}), so its time is wrong and "
                                    "it is kept out of the bests.")
         self._gap_notes_memo = (valid, out)
@@ -4071,6 +4109,19 @@ class Session:
             # False, since bests.best_candidate_ids already excludes dropout laps.
             "dropout": bool(best is not None and best_id in self.dropout_lap_ids()),
             "paths": [os.path.abspath(p) for p in paths],
+            # The chapter numbers this load could NOT read (`skipped_chapters`): every sentence
+            # about the row's best says it is the best among the laps read
+            # (`library.unread_qualifier`), and `library._keeps` takes them off the row's coverage,
+            # so the row never displaces one that read them. Absent when none was skipped, so a
+            # whole load's row is byte for byte what it always was; `paths` stays every chapter
+            # handed, as every version wrote it.
+            **({"unread": nums} if (nums := chapters.unread_numbers(
+                getattr(self, "skipped_chapters", None) or [])) else {}),
+            # Transient, read by `library.upsert` only (never stored): the chapters found NOT
+            # VIDEO, which no version ever read, so they are no coverage on either side.
+            **({"never_read": names} if (names := [
+                os.path.basename(p) for p, why in (getattr(self, "skip_reasons", None) or {}).items()
+                if why == chapters.SKIP_NOT_VIDEO]) else {}),
         }
 
     def _lap_time_dist(self, lap_id: int):

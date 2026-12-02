@@ -193,7 +193,7 @@ def build(key: str) -> dict | None:
     paths = chapters.discover_siblings(head)          # without this no lap crosses a chapter seam
     before = folder_state(root)
     t0 = time.time()
-    session = Session.load(paths)
+    session = Session.load_whole(paths)
     restored = session.restore_saved_timing_lines()
     data = _extract(session, key)
     after = folder_state(root)

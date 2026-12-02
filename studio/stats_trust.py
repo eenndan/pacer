@@ -559,6 +559,13 @@ class TrustSection:
             count, said = broke
             rows.append(_row("Break in series", True, count, CAUTION,
                              f"{said} — compare times across it with that in mind"))
+        # A chapter skipped at the START or END is no break — the laps either side are on one
+        # footing — but it is the recording's extent, and this card is the one surface that is
+        # still on screen after the load notice is gone: which chapter, and where (wave 42).
+        ends = data_quality.unread_end_parts(session)
+        if ends:
+            count, said = ends
+            rows.append(_row("Chapter not read", True, count, CAUTION, said))
         quality = getattr(session, "timing_quality", None)  # a Session @property
         if quality is not None and getattr(quality, "no_gps", False):
             # A THIRD clock state, and the row below could not say it: its label was a two-way

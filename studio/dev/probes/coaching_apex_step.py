@@ -145,7 +145,7 @@ def measure_day(work: str, noise: float, seed: int, day_no: int, laps: int, step
                 plant: float) -> dict:
     habit = _plant(seed, laps, plant)
     path = _generate(work, noise, seed, day_no, laps, habit)
-    s = Session.load(chapters.discover_siblings(path))
+    s = Session.load_whole(chapters.discover_siblings(path))
     truth = sg.simulate(seed, laps, origin=make_demo.DEMO_ORIGIN, habit=habit)
     best = s.best_lap_id()
     corner_list = s.corners.corner_list()

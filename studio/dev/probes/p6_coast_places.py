@@ -134,7 +134,7 @@ def probe_recording(name: str) -> None:
     print(f"\n{'=' * 78}\n{name}: {folder}/{', '.join(files)}\n{'=' * 78}")
     before = _folder_state(root)
     t0 = time.time()
-    session = Session.load(paths)
+    session = Session.load_whole(paths)
     restored = session.restore_saved_timing_lines() if saved else None
     if _folder_state(root) != before:
         raise SystemExit(f"REFUSING TO CONTINUE: a file in {root} changed during the load.")

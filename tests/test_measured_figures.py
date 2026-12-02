@@ -3937,7 +3937,7 @@ class _Footage:
         paths = self.paths(name)
         if paths is None:
             return None
-        s = Session.load(paths)
+        s = Session.load_whole(paths)
         if saved_line:
             assert s.restore_saved_timing_lines() is True, f"{name}: no saved start line to restore"
         return s
