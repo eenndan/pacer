@@ -6,6 +6,39 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-12-02
+
+### Highlights
+
+- **DATA TRUST leads each row with its verdict**: set in semibold and its tone's colour, a drawn ⚠
+  or × in front of a flagged one; not one word on the card changed (#815)
+- **The GPS-quality bar sees dropouts**: it paints each hole the GPS-dropout ⚠ flags; a hole under
+  a second long used to leave the bar green (#815)
+- **The GPS-quality sentence no longer says "good over all of the footage" beside a dropout**: it
+  names "N dropouts (T s)" and counts the laps that contain one (#815)
+- **A lap with a GPS dropout is no longer graded good** in DATA TRUST; no lap time, delta or stored
+  file changes (#815)
+- **The readout over the charts names its lap**: "lap 13 · Δideal +0.30 s", as the status line
+  does (#813)
+- **The demo's Library is one empty state** that says the demo saves nothing, and the Stats page no
+  longer flashes a sideways scrollbar for a frame after a resize (#813)
+
+### Changed
+
+- Stats ▸ DATA TRUST leads each row with its verdict: "agree", "corrected", "auto-fitted, not
+  confirmed" and the like are set in semibold, in their tone's colour; the words are the same (#815)
+- The readout over the charts names the lap it is about, as the status line does ("lap 4 · Δideal
+  +0.73 s"), so its whole-lap figure before the playhead moves is not read as another lap's (#813)
+- The empty Library is one state: no blank lines or empty progression chart under its card, and over
+  the demo it says the demo saves nothing (#813)
+
+### Fixed
+
+- The GPS-quality bar and its sentence no longer say "good over all of the footage" while laps wear
+  the GPS-dropout ⚠: the bar shows each dropout, the sentence names "N dropouts (M s)" (#815)
+- A lap with a flagged GPS dropout no longer counts as all-good in Stats ▸ DATA TRUST (#815)
+- Resizing the window no longer flashes a sideways scrollbar on the Stats page for a frame (#813)
+
 ## [0.40.0] — 2026-12-02
 
 ### Highlights
@@ -3458,7 +3491,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/eenndan/pacer/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/eenndan/pacer/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/eenndan/pacer/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/eenndan/pacer/compare/v0.37.0...v0.38.0
