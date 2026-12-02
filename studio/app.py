@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -692,6 +693,7 @@ class StudioWindow(QMainWindow):
         # rejected, whether the saved lines could not even be READ, whether the track database is
         # unreadable, and the last notice actually put on the bar (so a stale one can be retracted).
         self._drop_notice = None
+        self._open_plan = None   # a multi-item open still choosing what to open (_open_recordings)
         self._timing_restore_failed = False
         self._timing_restore_unreadable = False
         self._tracks_unreadable = False
@@ -771,15 +773,16 @@ class StudioWindow(QMainWindow):
         # 11 px up and repainting 16,604 px, at the moment the app is telling the user something
         # (QA D4-10). The welcome state also had no persistent place for a message at all.
         self.statusBar()
-        # The command line is a door like the others, so it goes through the same one: its paths are
-        # grouped by recording, put in chapter order once each, and when they span several
-        # recordings the first is opened and the rest counted, as a drop does. Handed over verbatim,
+        # The command line is a door like the others, so it goes through the same one: a folder is
+        # opened as the files inside it, its paths are grouped by recording, put in chapter order
+        # once each, and when they span several items the first that opens is opened and the rest
+        # named, as a drop does. Handed over verbatim,
         # `-- GX020067.MP4 GX010067.MP4` chained chapter 2 first (18 laps for 19) and overwrote the
         # owner's library row with it (QA NEW-2). What it does NOT do unasked is chain the chapters
         # on disk: one explicit path loads that chapter, and --full chains its siblings.
         # Launched with no recording -> the welcome empty state rather than a blank/auto-demo window.
         if paths:
-            self._open_recordings(paths, whole=full, gesture="Given")
+            self._open_recordings(paths, whole=full)
         elif demo_unavailable:
             # `--demo` was requested but the demo couldn't be resolved (no env var, no cache, and
             # the download failed — offline, or not the pinned file): show the welcome state
@@ -795,18 +798,17 @@ class StudioWindow(QMainWindow):
         """The local .mp4 paths in a drag's mime data, IN DROP ORDER; [] if the drag carries no MP4
         file URLs.
 
-        A dropped FOLDER is expanded one level to the .MP4 files directly inside it. A GoPro card
-        hands the user a folder of chapters, and the welcome copy invites "a GoPro recording" — yet
-        dropping that folder was a total silent no-op: the filter returned [], so dragEnterEvent
-        never accepted the drag and dropEvent never ran (QA L10-10). One level is deliberate: the
-        recording GROUPING is chapters.group_into_recordings' job (and discover_siblings still
-        chains the rest), so this only has to turn "the folder" into "the files in it". A folder
-        with no .MP4s inside still yields [] and is still refused — the drag cursor saying no is
-        the correct answer there.
+        A dropped FOLDER is expanded one level to the .MP4 files directly inside it
+        (`chapters.folder_mp4s`). A GoPro card hands the user a folder of chapters, and the welcome
+        copy invites "a GoPro recording" — yet dropping that folder was a total silent no-op: the
+        filter returned [], so dragEnterEvent never accepted the drag and dropEvent never ran (QA
+        L10-10). A folder with no .MP4s inside still yields [] and is still refused — the drag
+        cursor saying no is the correct answer there; the command line, which has no cursor, names
+        it instead (`_open_recordings`).
 
-        Order is preserved deliberately: _open_recordings opens the FIRST recording dropped, and
-        sorting here silently made that the ALPHABETICALLY first instead (QA L10-02). Nothing
-        downstream needs a sorted list — chapters.group_into_recordings orders each recording's
+        Order is preserved deliberately: _open_recordings opens the FIRST item dropped that can be
+        opened, and sorting here silently made that the ALPHABETICALLY first instead (QA L10-02).
+        Nothing downstream needs a sorted list — chapters.group_into_recordings orders each recording's
         chapters by chapter index, and _open_recordings re-orders the merged set again. The entries
         WITHIN one expanded folder are sorted, because os.listdir order is arbitrary and the user
         dropped no order for them.
@@ -819,12 +821,7 @@ class StudioWindow(QMainWindow):
             if not p:
                 continue
             if os.path.isdir(p):
-                try:
-                    names = sorted(os.listdir(p))
-                except OSError:  # unreadable folder: nothing to offer, same as an empty one
-                    continue
-                entries = [os.path.join(p, n) for n in names if n.lower().endswith(".mp4")]
-                out += [e for e in entries if os.path.isfile(e)]  # never a .MP4-named subfolder
+                out += chapters.folder_mp4s(p)  # the command line expands a folder the same way
             elif p.lower().endswith(".mp4"):
                 out.append(p)
         return out
@@ -878,15 +875,14 @@ class StudioWindow(QMainWindow):
 
         Files are first GROUPED into distinct recordings (chapters.group_into_recordings — same
         folder + GoPro recording id NNNN = one recording). Dropping the chapters of ONE recording
-        loads it exactly as before; dropping SEVERAL unrelated recordings must NOT fold them onto one
-        clock (which fabricates bogus laps), so we open only the FIRST and say so — the user opens
-        the rest one at a time.
+        loads it exactly as before; dropping SEVERAL items must NOT fold them onto one clock (which
+        fabricates bogus laps), so the first one that opens is opened and the notice names the rest
+        (`_open_recordings`) — the user opens the others one at a time.
 
         A BACKGROUND BATCH-IMPORT QUEUE WAS MEASURED AND REFUSED, and this line used to call it "a
         noted follow-up": on the owner's four footage folders it would have imported one real
         recording and four files with no telemetry, to save two drop gestures on rows the second
-        drop produces identically. The numbers are in `studio/docs/refused-2026-09.md` §7 — what
-        came out of measuring it is the offerable-recording count in `_open_recordings`."""
+        drop produces identically. The numbers are in `studio/docs/refused-2026-09.md` §7."""
         self._set_dragover(False)   # the drag is over either way; never leave the zone lit
         paths = self._dropped_mp4s(event.mimeData())
         if not paths:
@@ -894,65 +890,105 @@ class StudioWindow(QMainWindow):
         event.acceptProposedAction()
         self._open_recordings(paths)
 
-    def _open_recordings(self, paths: list[str], whole: bool = True, gesture: str = "Dropped"):
-        """Group `paths` into recordings and load the first, never merging unrelated recordings.
+    def _open_recordings(self, paths: list[str], whole: bool = True,
+                         remember_dir: str | None = None):
+        """Open the first of `paths` that CAN be opened, never merging unrelated recordings.
 
         THE ONE DOOR: a drop, File ▸ Open…, the welcome's Open a recording… and the command line all
-        open through here. `whole` expands the chosen recording to its full on-disk chapter set via
-        discover_siblings, so a dropped or picked chapter chains its siblings; the command line
-        passes it only with --full, because an explicit path there asks for exactly that chapter.
-        Either way the chapters load in chapter order, once each. On a multi-recording request it
-        surfaces a clear, non-modal status message saying what was opened, starting with `gesture`
-        ("Dropped", or "Given" on the command line).
+        open through here. A FOLDER is expanded to the .MP4 files directly inside it on every door
+        (`chapters.folder_mp4s`, the drop's rule): the command line used to refuse a folder the drop
+        opened. One with none is kept, so the load names it. The paths are grouped into recordings
+        in the order given; `whole` expands each to its full on-disk chapter set via
+        discover_siblings (the command line passes it only with --full, because an explicit path
+        there asks for exactly that chapter). Either way chapters load in chapter order, once each.
 
-        That warning is CARRIED THROUGH the load (drop_notice) rather than left to expire on its own:
-        it used to be a 6 s transient that _on_session_loaded overwrote after 2.5-3.6 s, so the one
-        message naming the recordings that were NOT opened was erased by the load it had just started
-        and nothing in the window mentioned them again (QA L10-02)."""
+        SEVERAL ITEMS: the first one that opens is the one opened. It used to be the first one
+        blindly — a junk file dropped before a good recording failed the drop and the recording was
+        never tried, and over an open session the status line said "Dropped 2 recordings — opened
+        recording 0002…" for 6 s while 0002 had FAILED (wave 42). Now:
+          * the loader's own gate is asked of every item first (`ingest.load_refusals`: an 8-byte
+            header read per file, and the opener's moov read, 0.4-5 ms, only on a real MP4) — a
+            100-file drop of junk measured 24 ms for the whole drop call against 18 ms for two
+            files — so a file the load would refuse at its gate is never loaded at all;
+          * the rest are tried IN TURN on the load worker (`_on_load_failed_async` moves to the
+            next on a failure, with no dialog in between), so no try blocks the UI thread;
+          * what was opened is said only once it HAS loaded — the notice is carried through the
+            load (`drop_notice`, QA L10-02) and there is no transient before it — with every other
+            item set aside and why, in the skip sentences' words (`chapters.opened_notice`);
+          * if none opens, one failure names each item and why (`chapters.none_opened_message`),
+            and the session on screen (or the welcome) is left as it was.
+        One item takes exactly the path it always took, failure dialog included.
+
+        `remember_dir` (File ▸ Open…'s folder) is written to prefs only once the open succeeds
+        (`_open_plan_loaded`): nothing is stored for an item that did not open."""
         # Absolute first: a relative command-line path is otherwise not recognised as a chapter of
         # the recording discover_siblings resolves, and the partial-recording predicate (and so
         # the notice and the verdict it gates) would read one chapter as the whole recording.
-        groups = chapters.group_into_recordings([os.path.abspath(p) for p in paths])
+        given = []
+        for p in (os.path.abspath(p) for p in paths):
+            given += (chapters.folder_mp4s(p) or [p]) if os.path.isdir(p) else [p]
+        groups = chapters.group_into_recordings(given)
         if not groups:
             return
-        first = groups[0]
-        # Expand the chosen recording's full chapter set. group_into_recordings only saw the given
-        # paths; discover_siblings finds the rest of THIS recording's chapters on disk. UNION the two
-        # (given chapters ∪ discovered siblings), ordered by chapter index and de-duped, so neither
-        # an explicitly-given chapter nor an on-disk sibling is ever lost — and dropping the two
-        # chapters of one recording loads exactly those two (the common case stays unchanged).
-        to_load = (chapters.order_chapters(first + chapters.discover_siblings(first[0]))
-                   if whole else first)
-        # COUNT ONLY WHAT THE APP COULD ACTUALLY OFFER TO OPEN. `group_into_recordings` parses
-        # filenames and nothing else, so every stray .MP4 beside the footage came back as its own
-        # "recording" — and the app's OWN exports live exactly there, because the export proposes
-        # a name next to the recording, `<stem>_lap{N}_overlay.mp4` (`export_controller.
-        # _overlay_name`). Measured on the owner's four footage folders: of the five recordings this
-        # message offered beyond the one it opened, FOUR were files with no telemetry that
-        # `Session.load` refuses in 0.00 s — two overlay clips Pacer rendered from the very
-        # recording it had just opened (`SD_30_08_26`), one more plus an 8.5 GB non-GoPro clip
-        # (`Sandown 3h 2026`). So on half the owner's folders this sentence over-counted his
-        # recordings and then sent him to open files the loader cannot open.
-        # The gate is the LOADER'S OWN, not a name heuristic — ~0.4-5.2 ms per candidate
-        # (`ingest.carries_telemetry`), so it is affordable right here on the drop. Only the
-        # recordings we are NOT opening are probed; the first one is opened either way and fails
-        # loudly on its own if it can't be read, exactly as before.
-        # TELEMETRY_UNKNOWN COUNTS AS OFFERABLE, deliberately: a file that could not be read says
-        # nothing about its contents (still copying, locked, a volume that went away), and dropping
-        # it from the count would silently under-report the user's own recordings. Only a positive
-        # "read it, no telemetry in it" is excluded.
-        offerable = [g for g in groups[1:]
-                     if ingest.recording_carries_telemetry(g) != ingest.TELEMETRY_ABSENT]
-        drop_notice = None
-        if offerable:
-            drop_notice = (
-                f"{gesture} {len(offerable) + 1} recordings — "
-                f"opened {chapters.recording_label(to_load)}. Open the others one at a time.")
-        self._load(to_load, drop_notice=drop_notice)
-        if drop_notice:
-            # Transient here so a FAILED load doesn't strand it; the post-load notice re-states it
-            # untimed (see _session_notice), so the fact stays on screen for the whole session.
-            self.statusBar().showMessage(drop_notice, STATUS_MS)
+
+        # UNION of the given chapters and the discovered siblings, ordered by chapter index and
+        # de-duped, so neither an explicitly-given chapter nor an on-disk sibling is ever lost — and
+        # dropping the two chapters of one recording loads exactly those two.
+        def expand(group):
+            return chapters.order_chapters(group + chapters.discover_siblings(group[0])) \
+                if whole else list(group)
+
+        if len(groups) == 1:   # one recording: no gate asked, its own load decides (unchanged)
+            candidates = [chapters.OpenCandidate(tuple(expand(groups[0])))]
+        else:
+            candidates = chapters.open_candidates(groups, expand, ingest.load_refusals)
+        self._open_plan = SimpleNamespace(
+            candidates=candidates, order=chapters.open_order(candidates), step=0, failed={},
+            token=None, remember_dir=remember_dir,
+            # The notice of the session on screen: `_load` overwrites it before the first try, and
+            # a plan that opens nothing gives it back (`_on_load_failed_async`).
+            prev_notice=getattr(self, "_drop_notice", None))
+        self._try_open_candidate(self._open_plan)
+
+    def _try_open_candidate(self, plan):
+        """Start the load of the plan's current candidate, carrying the notice that is true IF it
+        loads (`chapters.opened_notice`); the plan learns this load's token so only ITS result
+        moves it on."""
+        i = plan.order[plan.step]
+        notice = chapters.opened_notice(plan.candidates, i, plan.failed)
+        self._load(list(plan.candidates[i].paths), drop_notice=notice)
+        plan.token = getattr(self, "_load_token", None)  # guarded: bare-window harnesses
+
+    def _open_plan_failed(self, token: int) -> str | None:
+        """A load failed: if it was a try of the current multi-item open and another candidate is
+        left, start that one and answer "" (handled: no dialog). Otherwise answer the one failure
+        sentence for a multi-item open that opened nothing (None for a single item, whose own
+        failure message is the right one), and drop the plan."""
+        plan = getattr(self, "_open_plan", None)
+        if plan is None or plan.token != token:
+            return None
+        cand = plan.candidates[plan.order[plan.step]]
+        plan.failed[cand.paths] = cand.refused or chapters.ASIDE_FAILED
+        if plan.step + 1 < len(plan.order):
+            plan.step += 1
+            self._try_open_candidate(plan)
+            return ""
+        self._open_plan = None
+        if hasattr(self, "session"):
+            self._drop_notice = plan.prev_notice   # the session on screen keeps its own notice
+        if len(plan.candidates) < 2:
+            return None
+        return chapters.none_opened_message(plan.candidates, plan.failed)
+
+    def _open_plan_loaded(self, token: int):
+        """A load succeeded and its view is up: if it was the current open's, that open is done —
+        and only now is File ▸ Open…'s folder remembered."""
+        plan = getattr(self, "_open_plan", None)
+        if plan is None or plan.token != token:
+            return
+        self._open_plan = None
+        if plan.remember_dir:
+            prefs.set_last_dir(plan.remember_dir)
 
     def _show_welcome(self, error: str | None = None, error_path: str | None = None):
         """Install the no-recording welcome state (also the load-failure fallback).
@@ -1506,6 +1542,7 @@ class StudioWindow(QMainWindow):
             # follow-up) waits on loadFinished, and a load that ends in recovery has still ENDED.
             self.loadFinished.emit()
             return
+        self._open_plan_loaded(token)
         self._save_carried_lines()   # beside the opened file, before the notice states the write
         # Record this recording in the local session library (see
         # LibraryController.update_library) and, if this session's best lap beats the track's
@@ -1876,9 +1913,17 @@ class StudioWindow(QMainWindow):
         good session kept on a reload failure)."""
         if token != self._load_token:
             return  # superseded by a newer load; drop this result
+        # A try of a multi-item open with another candidate left moves on to it, on this same
+        # worker path and with no dialog: the user is told once, when the open has settled.
+        summary = self._open_plan_failed(token)
+        if summary == "":
+            return
         self._loading_token = None
         self._cancel_placeholder_timer()  # the failure beat the card: never blank the window now
-        self._on_load_failed(paths, exc)
+        if summary:
+            self._on_load_failed(paths, exc, summary=summary)
+        else:   # the two-argument call every other failure makes (and harnesses stub)
+            self._on_load_failed(paths, exc)
         self.loadFinished.emit()
 
     def _dispose_view(self):
@@ -2065,7 +2110,7 @@ class StudioWindow(QMainWindow):
             message = "Load cancelled."
         self.statusBar().showMessage(message, STATUS_MS)
 
-    def _on_load_failed(self, paths: list[str], exc: Exception):
+    def _on_load_failed(self, paths: list[str], exc: Exception, summary: str | None = None):
         """A session load failed (missing / not-a-GoPro / no-GPS file). Show a clear, non-fatal error
         in PLAIN LANGUAGE (never the raw Python class name as the headline — that reads as amateur)
         and keep the app open. On the very first load there is no UI yet, so install the welcome
@@ -2080,10 +2125,13 @@ class StudioWindow(QMainWindow):
         a fast failure never disturbs the view at all and this rebuild is skipped.
 
         The raw `type(exc).__name__: exc` is logged to the console and tucked behind the dialog's
-        "Show details" — diagnostics for a bug report, not the user-facing message."""
+        "Show details" — diagnostics for a bug report, not the user-facing message.
+
+        `summary` is a multi-item open that opened NOTHING (`_open_plan_failed`): one sentence
+        naming every item and why, said once, in place of the last try's own message and file."""
         offending = self._offending_path(paths, exc) or "(no file)"
         detail = f"{type(exc).__name__}: {exc}"
-        message = self._load_failure_message(paths, exc)
+        message = summary or self._load_failure_message(paths, exc)
         internal = message == LOAD_INTERNAL_ERROR_MESSAGE
         # With the worker's traceback: the exception object carries it across the thread. Pacer's
         # own failure is an ERROR in the log; a file that could not be read is a warning.
@@ -2117,9 +2165,10 @@ class StudioWindow(QMainWindow):
         # is actually being written: naming a file nothing went into would send the user looking.
         log = logsetup.active_log_path() if internal else None
         log_line = f"\n\n{LOAD_LOG_LINE}\n{logsetup.display_path(log)}" if log else ""
+        body = (f"{APP_NAME} couldn't open a recording.\n\n{message}" if summary else
+                f"{APP_NAME} couldn't open this recording.\n\n{message}\n\n{offending}")
         box = QMessageBox(QMessageBox.Critical, f"{APP_NAME} — could not load recording",
-                          f"{APP_NAME} couldn't open this recording.\n\n"
-                          f"{message}\n\n{offending}{tail}{log_line}", parent=self)
+                          f"{body}{tail}{log_line}", parent=self)
         if log_line:
             box.setTextInteractionFlags(Qt.TextSelectableByMouse)  # so the path can be copied
         # Raw exception text lives in the collapsible details, not the headline.
@@ -2132,7 +2181,7 @@ class StudioWindow(QMainWindow):
             # Seed _paths for the failed-first-load case (nothing else has set it, yet readers like
             # "Load full recording" stay reachable). A failed reload keeps the good _paths instead.
             self._paths = list(paths)
-            self._show_welcome(error=message, error_path=offending)
+            self._show_welcome(error=message, error_path=None if summary else offending)
         elif not restored:
             # The rebuild that hands the good session back is itself what raised: the dialog has
             # already (correctly) stopped promising the session is unchanged, and the welcome state
@@ -2209,6 +2258,11 @@ class StudioWindow(QMainWindow):
                         "unsupported. Try copying it off the SD card again.")
             return LOAD_INTERNAL_ERROR_MESSAGE
         if os.path.isdir(offending):
+            # Every door opens the .MP4 files directly inside a folder (`_open_recordings`), so a
+            # folder reaches a load only when it has none — a card's DCIM, say, one level up.
+            if not chapters.folder_mp4s(offending):
+                return ("That folder has no .MP4 files in it — open the folder that holds the "
+                        "recording's .MP4 files.")
             return "That's a folder, not a recording — open the .MP4 files inside it."
         if not os.path.exists(offending):
             return ("Couldn't find that file — it may have been moved, renamed or deleted. "
@@ -3722,14 +3776,15 @@ class StudioWindow(QMainWindow):
         (`LibraryController.update_library`), so the whole recording's first load still gets one.
 
         Starts the dialog in the persisted last-opened folder (a track-day user's footage lives in one
-        place), falling back to the current recording's folder and then nowhere. On a successful open
-        the picked file's folder is remembered for next time."""
+        place), falling back to the current recording's folder and then nowhere. Once the picked
+        recording HAS opened, its folder is remembered for next time (`_open_plan_loaded`): it used
+        to be written at the pick, so a file that then failed to open was remembered too, under a
+        docstring that said "on a successful open" (wave 42)."""
         start_dir = self._open_start_dir()
         path, _ = QFileDialog.getOpenFileName(
             self, "Open recording", start_dir, "GoPro recordings (*.MP4 *.mp4)")
         if path:
-            prefs.set_last_dir(os.path.dirname(path))
-            self._open_recordings([path])
+            self._open_recordings([path], remember_dir=os.path.dirname(path))
 
     def _open_start_dir(self) -> str:
         """The folder the Open / reference dialogs should start in: the persisted last-opened folder
