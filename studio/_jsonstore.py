@@ -102,11 +102,14 @@ def locked(path: str):
             os.close(fd)             # closing the descriptor releases the flock
 
 
-def _open_unique(directory: str, name: str) -> tuple[int, str]:
-    """``mkstemp``'s O_EXCL loop, with the permissions a plain ``open(path, "w")`` gets."""
+def open_unique(directory: str, name: str, suffix: str = ".tmp") -> tuple[int, str]:
+    """``mkstemp``'s O_EXCL loop, with the permissions a plain ``open(path, "w")`` gets: the file
+    is created 0o666 and the umask takes its bits off, where ``mkstemp`` forces 0o600. Also what
+    ``export_data.write_file`` creates an export's temp with, so a CSV saved to a shared folder is
+    as readable as anything else the user saves there."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
     for _ in range(100):
-        tmp = os.path.join(directory, f".{name}.{secrets.token_hex(6)}.tmp")
+        tmp = os.path.join(directory, f".{name}.{secrets.token_hex(6)}{suffix}")
         try:
             return os.open(tmp, flags, 0o666), tmp
         except FileExistsError:
@@ -124,7 +127,7 @@ def write_json(path: str, obj) -> os.stat_result:
     caller can recognise its own bytes on disk later (``library.load``'s cache) without a window
     in which another writer's file could be stat-ed in their place."""
     directory, name = os.path.split(os.path.abspath(path))
-    fd, tmp = _open_unique(directory, name)
+    fd, tmp = open_unique(directory, name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(obj, f, indent=2)

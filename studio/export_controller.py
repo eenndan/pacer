@@ -482,9 +482,14 @@ class ExportController:
         try:
             write()
         except OSError as exc:
+            # Both lines are built from the CHOSEN path and the system's reason, never `str(exc)`:
+            # a write's own error names its hidden temp (`.laps.csv.m9ec4nlf.part`), a file the
+            # user never chose and cannot find (export_data.write_failure_text).
+            _log.warning("export of %s failed (%r)", path, exc)
             QMessageBox.warning(self.win, "Export failed",
-                                f"Could not write {os.path.basename(path)}:\n{exc}")
-            self.win.statusBar().showMessage(f"export failed: {exc}", self._status_ms)
+                                export_data.write_failure_text(path, exc))
+            self.win.statusBar().showMessage(export_data.write_failure_status(path, exc),
+                                             self._status_ms)
             return False
         except Exception as exc:  # noqa: BLE001 — see the docstring: the alternative is a crash dialog
             _log.exception("export of %s failed", os.path.basename(path))

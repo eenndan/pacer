@@ -81,7 +81,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QImage, QPainter, QPen
 
-from . import data_quality, share_card, theme, units
+from . import data_quality, export_data, share_card, theme, units
 from ._signal import exclusion_summary, fmt_signed, lap_label, plural, too_brief_note
 from .lap_table import (
     TONE_BEHIND,
@@ -718,6 +718,7 @@ def lapstrip_to_png(image: QImage) -> bytes:
 
 
 def save_lapstrip_png(image: QImage, path: str) -> None:
-    """Write exactly `path`; OSError when Qt cannot (QImage.save returns False, never raises)."""
-    if not image.save(path, "PNG"):
-        raise OSError(f"could not write {path}")
+    """Write exactly `path`, through `export_data.write_file` like the lap card: encoded in
+    memory, then replaced into place, so a failed save never truncates a strip already there.
+    OSError (naming `path`) when it cannot."""
+    export_data.write_file(path, lambda f: f.write(lapstrip_to_png(image)), binary=True)

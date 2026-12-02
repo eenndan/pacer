@@ -23,7 +23,7 @@ ORDER STATISTIC rather than a measurement carries what it was taken over, in the
 lap's `ideal lap · N laps` and its full sample sentence, both read straight off
 `corner_model.IdealSample` (the same object the Stats tile caption reads), never re-composed here.
 
-EVERY WRITE IS ATOMIC (`_atomic_write`: temp file + `os.replace`), the same contract the four
+EVERY WRITE IS ATOMIC (`write_file`: temp file + `os.replace`), the same contract the four
 persistence stores hold. These were the app's last non-atomic writes: a writer that raised
 mid-file — an ENOSPC on a 60-lap channels CSV, an unreadable accessor a third of the way down the
 report — left a truncated file at the user's chosen path that looked like a finished export, and
@@ -36,14 +36,15 @@ from __future__ import annotations
 import base64
 import contextlib
 import csv
+import errno
 import html
 import os
-import tempfile
+import stat
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import NamedTuple, TextIO, cast
+from typing import NamedTuple, cast
 
-from . import APP_NAME, __version__, coaching, data_quality, story, units
+from . import APP_NAME, __version__, _jsonstore, coaching, data_quality, story, units
 from . import stats as stats_service
 from ._signal import (
     DASH,
@@ -199,38 +200,109 @@ _DISPLAY = _CellFormat(
     missing=DASH)
 
 
-def _atomic_write(path: str, body: Callable[[TextIO], object], *, newline: str | None = None) -> None:
-    """Write `path` by filling a sibling `.tmp` and `os.replace`-ing it into place — the SAME
+def write_file(path: str, body: Callable, *, newline: str | None = None,
+               binary: bool = False) -> None:
+    """Write `path` by filling a sibling temp and `os.replace`-ing it into place — the SAME
     contract prefs/library/track_db/sidecar hold, and for the same reason: a write that fails
-    part-way must not be able to damage what was already there.
+    part-way must not be able to damage what was already there. Every file the user chooses a
+    path for goes through here: the CSVs, the report, the PNG cards and the library backup.
 
-    `body(f)` does the actual writing into an open UTF-8 text handle; `newline` is passed to
-    `open` (the csv module requires `""`, the report wants the default). `os.replace` is atomic
-    within a filesystem, and the temp is created in the DESTINATION'S OWN DIRECTORY so it always is
-    one — a temp in $TMPDIR would degrade to a cross-device copy and lose the guarantee.
+    `body(f)` does the actual writing into an open handle — UTF-8 text, or bytes when `binary`;
+    `newline` is passed to `open` (the csv module requires `""`, the report wants the default).
+    `os.replace` is atomic within a filesystem, and the temp is created in the DESTINATION'S OWN
+    DIRECTORY so it always is one — a temp in $TMPDIR would degrade to a cross-device copy and
+    lose the guarantee.
 
-    THE TEMP NAME IS UNIQUE (`mkstemp`), NOT `path + ".tmp"`. This writes wherever the user
-    pointed a save dialog — so a fixed name would open, TRUNCATE and then delete (or worse,
-    `os.replace` away) a file of the user's called `laps.csv.tmp` that happened to be sitting
-    there. `mkstemp` also refuses to clobber, so two exports racing in one folder cannot interleave
-    into each other's file. (The persistence stores once argued a fixed `<file>.tmp` could only
-    collide with itself; a second writer of the same store is exactly that, and it wiped whole
-    stores — RISK-4. They now write through `_jsonstore.write_json` for this reason.)
+    THE TEMP NAME IS UNIQUE (`_jsonstore.open_unique`, mkstemp's O_EXCL loop), NOT
+    `path + ".tmp"`. This writes wherever the user pointed a save dialog — so a fixed name would
+    open, TRUNCATE and then delete (or worse, `os.replace` away) a file of the user's called
+    `laps.csv.tmp` that happened to be sitting there. O_EXCL also refuses to clobber, so two
+    exports racing in one folder cannot interleave into each other's file. (The persistence
+    stores once argued a fixed `<file>.tmp` could only collide with itself; a second writer of the
+    same store is exactly that, and it wiped whole stores — RISK-4.)
+
+    THE FILE GETS THE MODE A PLAIN `open(path, "w")` WOULD HAVE GIVEN IT. The temp was made with
+    `tempfile.mkstemp`, whose 0o600 `os.replace` carried onto the export: every CSV and report
+    came out owner-only (`-rw-------`) beside PNG cards at `-rw-r--r--`, so a report saved to a
+    shared folder or a web root could be read by nobody else. Now a NEW file is 0o666 less the
+    umask, and a file ALREADY at the path keeps its permission bits — as `open(path, "w")`
+    truncating it in place would have — which is also how a user keeps an export private: make
+    the file once with the mode they want, or set the umask. Keeping the mode is best-effort: a
+    filesystem that cannot `fchmod` (some network and FAT volumes) still gets the export.
+
+    A FAILURE NAMES THE PATH THE USER CHOSE. Errors from the temp carry the temp's hidden name
+    (`…/.laps.csv.m9ec4nlf.part`), which the user never chose and will never find; they are
+    re-raised as the same OSError subclass with the same errno and reason, naming `path`.
 
     On ANY exit that did not consume the temp (an exception from `body`, an ENOSPC in the flush on
     close, a KeyboardInterrupt) the partial file is removed, so a failed export leaves neither a
     truncated document at the user's chosen path nor litter beside it. Removal is itself guarded:
     failing to clean up must not replace the real error with a second one."""
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".",
-                               prefix=f".{os.path.basename(path)}.", suffix=".part")
+    directory, name = os.path.split(os.path.abspath(path))
     try:
-        with os.fdopen(fd, "w", newline=newline, encoding="utf-8") as f:
-            body(f)
+        fd, tmp = _jsonstore.open_unique(directory, name, suffix=".part")
+    except OSError as exc:
+        raise _naming(exc, path) from exc
+    try:
+        with contextlib.suppress(OSError):
+            st = os.stat(path)
+            if stat.S_ISREG(st.st_mode):
+                os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o777)
+        if binary:
+            with os.fdopen(fd, "wb") as f:
+                body(f)
+        else:
+            with os.fdopen(fd, "w", newline=newline, encoding="utf-8") as f:
+                body(f)
         os.replace(tmp, path)
+    except OSError as exc:
+        raise _naming(exc, path) from exc
     finally:
         if os.path.exists(tmp):  # only reachable when os.replace never ran
             with contextlib.suppress(OSError):
                 os.remove(tmp)
+
+
+def _naming(exc: OSError, path: str) -> OSError:
+    """`exc` as the user should hear it: the same errno and reason, about `path`. An OSError with
+    no errno (a writer's own message) passes through as it is — there is no temp name in it."""
+    if exc.errno is None or exc.filename == path:
+        return exc
+    return OSError(exc.errno, exc.strerror or os.strerror(exc.errno), path)
+
+
+# What to do about a failed write, by errno. Only the cases told apart reliably get a sentence of
+# their own; the rest say the system's reason and nothing they cannot back up.
+_NOT_ALLOWED = {errno.EACCES, errno.EPERM, errno.EROFS}
+_FULL = {errno.ENOSPC, errno.EDQUOT}
+
+
+def write_failure_text(path: str, exc: OSError) -> str:
+    """The warning box's text for a write to `path` that raised `exc`: the path the user chose,
+    the system's own reason, and a next action where one can be named. Never the temp's name —
+    it is built from `path` and `exc.strerror`, not from `str(exc)`. Ends saying nothing was
+    written, which `write_file` makes true: the temp is gone and a file already there is as it
+    was."""
+    reason = exc.strerror or str(exc) or type(exc).__name__
+    code = exc.errno
+    if code in _NOT_ALLOWED:
+        what = f"{APP_NAME} isn't allowed to write in that folder ({reason}). Choose another folder"
+    elif code == errno.EISDIR:
+        what = f"A folder already has that name ({reason}). Choose another name"
+    elif code in _FULL:
+        what = (f"The disk is full ({reason}). Free some space, or choose a folder on another "
+                f"disk,")
+    elif code in (errno.ENOENT, errno.ENOTDIR):
+        what = (f"That folder isn't there any more — it may have been moved, renamed or "
+                f"unmounted ({reason}). Choose another one")
+    else:
+        return f"Could not write {path}:\n{reason}.\n\nNothing was written."
+    return f"Could not write {path}.\n\n{what} and export again. Nothing was written."
+
+
+def write_failure_status(path: str, exc: OSError) -> str:
+    """The status bar's one line for the same failure: the chosen path and the reason."""
+    return f"export failed: could not write {path} ({exc.strerror or exc})"
 
 
 def _speed_column(unit: str | None):
@@ -533,7 +605,7 @@ def write_laps_csv(path: str, session) -> None:
         if broke:
             w.writerow([f"{SUMMARY_MARKER}: break in series", "", "", broke])
 
-    _atomic_write(path, body, newline="")
+    write_file(path, body, newline="")
 
 
 #: The channels CSV's appended columns, after every `lap_channels` key: the lap NUMBER, and that
@@ -594,7 +666,7 @@ def write_channels_csv(path: str, session, lap_id: int) -> None:
         for i in range(n):
             w.writerow([*(repr(float(a[i])) for a in arrays), *tail])
 
-    _atomic_write(path, body, newline="")
+    write_file(path, body, newline="")
 
 
 # ------------------------------------------------------------------- the stats summary
@@ -1621,4 +1693,4 @@ def write_report_html(path: str, session, source_label: str = "",
         *_laps_section(session, headers, rows, cue_lap),
         "</main></body></html>",
     ]
-    _atomic_write(path, lambda f: f.write("\n".join(out)))
+    write_file(path, lambda f: f.write("\n".join(out)))

@@ -53,10 +53,10 @@ so moving the code did not rename a single log line.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import os
-import shutil
 from dataclasses import dataclass
 
 # The Qt-object liveness probe (PySide6's own runtime): a Python wrapper outlives the C++ object a
@@ -65,7 +65,17 @@ import shiboken6
 from PySide6.QtCore import QObject, QPoint, QRect, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
-from . import chapters, data_quality, demo, focus, library, session_record, sidecar, track_db
+from . import (
+    chapters,
+    data_quality,
+    demo,
+    export_data,
+    focus,
+    library,
+    session_record,
+    sidecar,
+    track_db,
+)
 from . import marks as marks_model
 from .library_dialog import LibraryDialog
 from .overlays import PBToast
@@ -1234,10 +1244,16 @@ class LibraryController:
         self.win._reveal_in_finder(directory)
 
     def backup_library(self) -> None:
-        """Data portability: copy ``library.json`` to a user-chosen path (``QFileDialog`` →
-        ``shutil.copy2``, preserving mtime). No-op with a gentle notice when there's no library yet
-        (nothing analyzed) or the user cancels the dialog. Guarded — a failed copy just informs the
-        user via the status bar (a backup failure must never disrupt the app)."""
+        """Data portability: copy ``library.json`` to a user-chosen path. No-op with a gentle
+        notice when there's no library yet (nothing analyzed) or the user cancels the dialog.
+        Guarded — a failed copy just informs the user via the status bar (a backup failure must
+        never disrupt the app).
+
+        Written like every other file the user names (``export_data.write_file``), not with
+        ``shutil.copy2``: copy2 truncated a backup already at that path before the first byte (a
+        full disk left it half-written) and stamped the INDEX's permission bits onto it. Now the
+        old backup survives a failed copy, a new one gets the mode a plain save would, and one
+        already there keeps its own. The index's mtime is still carried over, as copy2 did."""
         src = library.library_path()
         if not os.path.exists(src):
             self.win.statusBar().showMessage(
@@ -1249,11 +1265,17 @@ class LibraryController:
         if not dest:
             return  # user cancelled
         try:
-            shutil.copy2(src, dest)
+            st = os.stat(src)
+            with open(src, "rb") as f:
+                data = f.read()
+            export_data.write_file(dest, lambda f: f.write(data), binary=True)
+            with contextlib.suppress(OSError):  # a backup that landed is a success without it
+                os.utime(dest, ns=(st.st_atime_ns, st.st_mtime_ns))
         except OSError as exc:
             _log.error("could not back up the library (%r)", exc)
-            self.win.statusBar().showMessage(f"could not back up the library: {exc}",
-                                             self._status_ms)
+            reason = exc.strerror or exc
+            self.win.statusBar().showMessage(
+                f"could not back up the library to {dest} ({reason})", self._status_ms)
             return
         self.win.statusBar().showMessage(f"library backed up to {dest}", self._status_ms)
 
