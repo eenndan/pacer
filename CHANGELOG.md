@@ -6,6 +6,29 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.42.0] — 2026-12-02
+
+### Highlights
+
+- **"agree" on the IMU↔GPS cross-check is earned**: green only when the two lateral signals track
+  each other (r ≥ 0.70) as well as match in size (#817)
+- **Below r = 0.70 the row says "loose fit"**, in plain ink, with r shown and no size claim: a weak
+  fit used to read green "within 1 %" (#817)
+- **The rotation cross-check reads "gyro agrees, path off"** when the GPS path's turn count is more
+  than 10 % out, flagged ⚠ with both numbers, where it read green "agrees" (#817)
+- **Display only**: the g-meter uses the same g source as before, and a clean recording's card
+  reads exactly as in 0.41.0 (#817)
+
+### Changed
+
+- DATA TRUST's IMU↔GPS row says "agree" only at lateral r ≥ 0.70; below it, "loose fit" with r shown
+  and no size claim, in plain ink, as does the load log. The meter still uses the IMU (#817)
+
+### Fixed
+
+- The rotation cross-check no longer reads green "agrees" when the GPS path misses one turn per lap
+  by more than 10 %: it says "gyro agrees, path off", flagged, with both numbers (#817)
+
 ## [0.41.0] — 2026-12-02
 
 ### Highlights
@@ -3491,7 +3514,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/eenndan/pacer/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/eenndan/pacer/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/eenndan/pacer/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/eenndan/pacer/compare/v0.38.0...v0.39.0
