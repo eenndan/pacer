@@ -20,7 +20,8 @@ The ruling's four guarantees, each a test here:
 The pinned strings come from main at the commit this landed on, through the REAL loader on the
 deterministic synthetic recordings below (the demo, a dropout session, one lap — whose drift is
 the uncertain "cannot be told from zero" form, `tests/test_drift_figure.py` — two laps) and two
-bundled samples (karma.mp4: no GPS, no IMU; hero6.mp4: the video clock).
+bundled samples (karma.mp4: no GPS, and an accelerometer with no gravity or orientation stream;
+hero6.mp4: the video clock).
 
 Run: python tests/test_data_trust_verdicts.py   (~30 s; the pixi env's ffmpeg for the video trak)
 """
@@ -91,7 +92,9 @@ MAIN_TEXT = {
     'no_gps_no_imu': (
         "Timing: no GPS fixes survived in this recording — nothing here can be lap-timed, and no time axis was built from satellite fixes. Check that the camera's GPS was switched on; some models carry no receiver at all.\n"
         'GPS quality over time: No GPS fix arrived in the whole 13 s of this recording — the camera wrote no usable GPS stream — the bar under the scrubber shows where\n'
-        'g-meter: no accelerometer in this recording — lateral g, braking g and grip are unavailable.'),
+        # Wave 42: karma.mp4 DOES carry an accelerometer (2,397 ACCL samples, no GRAV/CORI); main
+        # said "no accelerometer in this recording" because the loader dropped the IMU with the GPS.
+        'g-meter: the accelerometer was not used: it comes without the gravity and orientation streams needed to take gravity out of it, and there is no GPS trace to check it against or to tell its forward from its sideways axis — lateral g, braking g and grip are unavailable.'),
     'video_clock': (
         'Track: unknown — not in the track database, so the start/finish line could not be placed for you.\n'
         'Timing: video clock (estimated) · 0% of moving fixes rejected — a lap may read up to ~0.15 s off, so treat the absolute times as approximate\n'
@@ -344,7 +347,10 @@ def test_a_flagged_row_is_never_quieter_than_a_clean_one():
     assert _tones(_card(_session("dropout")))["GPS dropout"] == ("at 2 of 6 laps", CAUTION)
     assert _tones(_card(_session("holes")))["GPS dropout"] == ("at 5 of 6 laps", CAUTION)
     assert _tones(_card(_session("one_lap")))["Track"] == ("unknown", CAUTION)
-    assert _tones(_card(_session("no_gps_no_imu")))["g-meter"] == (NO_GMETER_VERDICT, CAUTION)
+    assert _tones(_card(_session("no_gps_no_imu")))["g-meter"] == (
+        "the accelerometer was not used", CAUTION)
+    # No accelerometer stream at all (a stand-in: every bundled clip carries one).
+    assert _tones(_card(_stand_in()))["g-meter"] == (NO_GMETER_VERDICT, CAUTION)
     row = stats_trust._video_sync(SimpleNamespace(
         media_clock=MediaClock(rate=1.0 + 26.73e-6, offset=0.0256),
         timing_quality=dq.TimingQuality(), gps_lag_applied_s=None))

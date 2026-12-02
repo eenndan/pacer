@@ -416,7 +416,9 @@ def load_recording(paths: list[str], smooth_window: int = SMOOTH_WINDOW):
       * `video_path` — first chapter path (None if no paths);
       * `chapter_map` — `chapters.ChapterMap` offset table (None if no paths);
       * `imu` — `(accl, grav, cori, gyro, device)` for `Session._build_gmeter` /
-        `Session._build_rotation` (None when the trace is empty);
+        `Session._build_rotation` (None only without paths). It is returned with an EMPTY trace
+        too, because whether the camera recorded an accelerometer is a fact about the file, not
+        about its GPS: `Session.load` builds nothing from it then, but says it is there;
       * `track_name` — detected registry track name (None for an unknown track);
       * `timing_quality` — `data_quality.TimingQuality`: the per-sample timing-clock provenance
         (GPS9 true clock vs media-clock fallback) + the gate's dropped-fix fraction. The data
@@ -483,7 +485,11 @@ def load_recording(paths: list[str], smooth_window: int = SMOOTH_WINDOW):
         # "Timing: GPS9 true clock · 0% of moving fixes rejected". No axis was built, so the
         # verdict has to say that rather than inherit the flattering default.
         quality = data_quality.TimingQuality(clock=data_quality.NO_GPS_TRACE)
-        return laps, empty, video_path, chapter_map, None, None, quality, strip
+        # The IMU rides along although nothing can be built from it: returning None here made
+        # DATA TRUST say "no accelerometer in this recording" of a recording that has one (wave 42,
+        # a synthetic GoPro whose receiver never locked). `Session.load` decides what it means.
+        return (laps, empty, video_path, chapter_map, (accl, grav, cori, gyro, device), None,
+                quality, strip)
 
     # Per-sample timing clock: GPS9 true-clock spacing when the stream carries it, else the
     # media-clock (packet-spread) fallback — the recording's headline timing-accuracy provenance.

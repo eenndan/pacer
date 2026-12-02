@@ -88,7 +88,7 @@ from .stats_corners import CornersSection
 from .stats_ideal import IdealSection
 from .stats_moments import MomentsSection
 from .stats_straights import StraightsSection
-from .stats_trust import TrustSection
+from .stats_trust import TrustSection, accl_without_gps_reason
 from .theme import C
 from .widgets import DASH, Tile, WrapLabel, budget_plot_gutters, pass_step_arrows
 
@@ -137,6 +137,13 @@ NO_LAPS_PROSE = data_quality.no_laps_body()
 NO_GMETER_CLAUSE = NO_GMETER_NOTE.partition(": ")[2].rstrip(".")
 
 
+def no_gps_accl_clause(session) -> str:
+    """The em-dashes on a recording that HAS an accelerometer but no GPS trace (wave 42), in DATA
+    TRUST's own reason (`stats_trust.accl_without_gps_reason`) — never "no accelerometer"."""
+    return (f"the accelerometer was not used: {accl_without_gps_reason(session)} — lateral g, "
+            "braking g and grip are unavailable")
+
+
 def gps_lateral_clause(session) -> str | None:
     """WHY this recording's lateral g is not the accelerometer's, or None when it is.
 
@@ -161,7 +168,12 @@ def gps_lateral_clause(session) -> str | None:
         return None
     axis = getattr(session, "gmeter_axis", lambda: None)()
     refusal = axis.refusal() if axis is not None else None
-    return (f"this recording's accelerometer was not used: {refusal}" if refusal
+    if refusal:
+        return f"this recording's accelerometer was not used: {refusal}"
+    # ...or a partial-GPS recording whose accelerometer is not shown for lack of GPS (wave 42).
+    coverage = getattr(session, "gmeter_coverage", lambda: None)()
+    not_shown = coverage.refusal() if coverage is not None else None
+    return (f"this recording's accelerometer is not shown: {not_shown}" if not_shown
             else "no usable accelerometer")
 
 
@@ -770,7 +782,7 @@ def peak_lat_tooltip_gps(why: str) -> str:
 # CIRCLE hide themselves), and all three now explain their em-dashes in NO_GMETER_NOTE's own words.
 
 
-def lap_table_tooltip_no_gmeter() -> str:
+def lap_table_tooltip_no_gmeter(why: str = NO_GMETER_CLAUSE) -> str:
     """LAP_TABLE_TOOLTIP where there is no g-meter at all: FOUR of its columns are em-dashes.
 
     The two-filters paragraph is not merely mis-sourced here, it describes columns that are
@@ -779,19 +791,19 @@ def lap_table_tooltip_no_gmeter() -> str:
             "speed; Avg is its distance over its time. ★ marks the session-best "
             f"lap.\n\n{stats_service.ODOMETER_NOTE}\n\n"
             f"LAT G, BRK G, BRAKE S AND COAST S ARE EM-DASHES ON THIS RECORDING: "
-            f"{NO_GMETER_CLAUSE}. Time, Vmax and Avg are measured from the GPS trace and are "
+            f"{why}. Time, Vmax and Avg are measured from the GPS trace and are "
             f"unaffected.")
 
 
-def peak_lat_tooltip_no_gmeter() -> str:
+def peak_lat_tooltip_no_gmeter(why: str = NO_GMETER_CLAUSE) -> str:
     """PEAK_LAT_TOOLTIP with no g-meter: there is no lateral g of any provenance to peak."""
-    return (f"Peak |lateral g| over the clean laps. Empty here: {NO_GMETER_CLAUSE} "
+    return (f"Peak |lateral g| over the clean laps. Empty here: {why} "
             f"(see DATA TRUST).")
 
 
-def peak_brake_tooltip_no_gmeter() -> str:
+def peak_brake_tooltip_no_gmeter(why: str = NO_GMETER_CLAUSE) -> str:
     """PEAK_BRAKE_TOOLTIP with no g-meter, for the reason its sibling above has one."""
-    return (f"Peak braking deceleration over the clean laps. Empty here: {NO_GMETER_CLAUSE} "
+    return (f"Peak braking deceleration over the clean laps. Empty here: {why} "
             f"(see DATA TRUST).")
 
 
@@ -2680,9 +2692,12 @@ class StatsView(QWidget):
         no_gmeter = not getattr(session, "has_gmeter", False)
         self.gg.setToolTip(GG_TOOLTIP if why is None else gg_tooltip_gps(why))
         if no_gmeter:
-            self.lap_table.setToolTip(lap_table_tooltip_no_gmeter())
-            self.t_peak_lat.setToolTip(peak_lat_tooltip_no_gmeter())
-            self.t_peak_brake.setToolTip(peak_brake_tooltip_no_gmeter())
+            absent = (no_gps_accl_clause(session)
+                      if getattr(session, "accelerometer_without_gps", lambda: False)()
+                      else NO_GMETER_CLAUSE)
+            self.lap_table.setToolTip(lap_table_tooltip_no_gmeter(absent))
+            self.t_peak_lat.setToolTip(peak_lat_tooltip_no_gmeter(absent))
+            self.t_peak_brake.setToolTip(peak_brake_tooltip_no_gmeter(absent))
         else:
             self.lap_table.setToolTip(
                 LAP_TABLE_TOOLTIP if why is None else lap_table_tooltip_gps(why))

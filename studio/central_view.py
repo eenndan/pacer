@@ -67,7 +67,7 @@ from .scrub_controller import ScrubController
 from .session import fmt_time
 from .stats import is_level, sector_col, sector_key, with_luck
 from .stats_panel import StatsView
-from .stats_trust import TIMING_TERM
+from .stats_trust import TIMING_TERM, accl_without_gps_reason
 from .video_view import VideoView
 from .widgets import (
     ActionChip,
@@ -1055,12 +1055,22 @@ class CentralView(QWidget):
         # refused.
         axis = getattr(self.session, "gmeter_axis", lambda: None)()
         refusal = axis.refusal() if axis is not None else None
-        self.video.set_gmeter_source(self.session.gmeter_source(),
-                                     self.session.gmeter_long_source(), refusal)
+
+        # ...and on a partial-GPS recording whose meter shows the GPS's g, the coverage reason
+        # (wave 42) in place of "No usable accelerometer", which is not true of it.
+        coverage = getattr(self.session, "gmeter_coverage", lambda: None)()
+        self.video.set_gmeter_source(
+            self.session.gmeter_source(), self.session.gmeter_long_source(),
+            refusal or (coverage.refusal() if coverage is not None else None))
         self.video.gmeter_btn.setEnabled(self.session.has_gmeter)
         if not self.session.has_gmeter:
+            # A recording whose GPS never made a trace still HAS its accelerometer (wave 42):
+            # the DATA TRUST card's reason, word for word (`stats_trust.accl_without_gps_reason`).
+            no_gps = getattr(self.session, "accelerometer_without_gps", lambda: False)()
             self.video.gmeter_btn.setToolTip(
                 f"This recording's accelerometer was not used: {refusal}" if refusal
+                else ("This recording's accelerometer was not used: "
+                      f"{accl_without_gps_reason(self.session)}") if no_gps
                 else "No accelerometer data in this recording")
         self.map = MapView(self.session)
         # Corner labels pushed from here so MapView stays a pure consumer of marker tuples.

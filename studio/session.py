@@ -297,6 +297,10 @@ class Session:
         # Vehicle-frame g from the GoPro ACCL+GRAV+CORI, cross-checked vs GPS-derived g. Built in
         # load(); empty until then, so a from-scratch Session() just has no g signal.
         self._gmeter: gmeter.GMeter = gmeter._empty()
+        # True when load() found an accelerometer and no GPS trace to build the g-meter on
+        # (`accelerometer_without_gps`): the meter stays empty, the sentence saying why does not.
+        self._accl_without_gps = False
+        self._accl_unorientable = False
         # Measured body yaw rate from the GoPro GYRO (studio/rotation.py) — the app's first
         # MEASURED rotation channel, and the only cross-check it has with an EXACT target (a lap is
         # a closed loop, so the integrated yaw over it is 2*pi). Built in load() alongside the
@@ -428,7 +432,17 @@ class Session:
         # both the standing way back from a bad edit (revert_timing_to_fitted) and — on a detected
         # track — the geometry `track_name` vouches for (timing_verified).
         session._record_fitted_lines()
-        if imu is not None:
+        if imu is not None and not len(session.tt):
+            # No GPS trace (`load_recording` still hands the IMU over): nothing is built — no
+            # forward/sideways split, no check, no laps to close — exactly as before. Only the
+            # FACT that an accelerometer was recorded is kept, for the sentence that says why.
+            accl, grav, cori = imu[0], imu[1], imu[2]
+            session._accl_without_gps = accl is not None and len(accl) > 0
+            # …and whether it could have been used even WITH GPS: the transform needs the gravity
+            # and orientation streams too (gmeter.compute's `have_imu`). karma.mp4 has neither.
+            session._accl_unorientable = (grav is None or len(grav) <= 4
+                                          or cori is None or len(cori) <= 4)
+        elif imu is not None:
             accl, grav, cori, gyro, device = imu
             session._build_gmeter(accl, grav, cori)
             # AFTER the g-meter, because the cross-check needs the SEGMENTED laps this Session
@@ -463,14 +477,27 @@ class Session:
                 chs = self.chapters.chapters
                 seg_bounds = [(c.offset, chs[i + 1].offset if i + 1 < len(chs) else c.offset + 1e9)
                               for i, c in enumerate(chs)]
+            # The share of the recording the RECEIVER had no fix in decides the partial-GPS path
+            # (gmeter.PARTIAL_GPS_MIN_SHARE) — not the trace's, which also lacks the stationary
+            # lead-in `_clean` trims from a locked receiver: 29 % of a one-lap synthetic.
+            # getattr: a bare Session (no __init__, the test path) has no strip — judged off the
+            # trace then, as `compute` does for any caller without one.
+            qt = getattr(self, "_quality_timeline", None)
+            no_fix = (float(np.mean(np.isin(qt.cls, (data_quality.NO_FIX, data_quality.POOR))))
+                      if qt is not None and len(qt) else None)
+            footage = qt.span_s if qt is not None and len(qt) else None
             self._gmeter = gmeter.compute(
                 accl, grav, cori,
                 gps_t=self.tt, gps_x=self.tx, gps_y=self.ty, gps_speed=self.tv / 3.6,
-                segment_bounds=seg_bounds)
+                segment_bounds=seg_bounds, no_fix_share=no_fix, footage_s=footage)
         except Exception:  # noqa: BLE001 — IMU is additive; never break a load over it
             _log.warning("g-meter build failed; g-meter disabled", exc_info=True)
             return
         gm = self._gmeter
+        if gm.coverage is not None:
+            # A partial-GPS recording: what the cross-check below could look at, or why it did not
+            # judge (gmeter.PARTIAL_GPS_MIN_SHARE / CROSS_CHECK_MIN_OVERLAP_S).
+            _log.info("%s", gm.coverage.summary())
         if gm.cross is not None:
             _log.info("%s", gm.cross.summary())
             if gm.source == "gps":
@@ -4781,6 +4808,28 @@ class Session:
         on stdout. getattr-guarded for the bare-Session (no-__init__) test path, like gmeter_cross."""
         gm = getattr(self, "_gmeter", None)
         return None if gm is None else gm.axis
+
+    def gmeter_coverage(self):
+        """`gmeter.GpsCoverage` when the g cross-check ran on the PARTIAL-GPS path — what it could
+        compare, and whether that was enough to judge — else None (every recording whose GPS
+        covers most of it, which is checked exactly as before). getattr-guarded like gmeter_axis."""
+        gm = getattr(self, "_gmeter", None)
+        return None if gm is None else getattr(gm, "coverage", None)
+
+    def accelerometer_without_gps(self) -> bool:
+        """True when the recording carries an accelerometer stream but no GPS trace survived, so
+        no g-meter was built from it. The g-meter needs the GPS path to tell the accelerometer's
+        forward from its sideways axis and to check it against, so there is nothing to show — but
+        "no accelerometer in this recording" would be false (wave 42: a synthetic GoPro whose
+        receiver never locked, and the bundled karma.mp4, which carries no GPS stream and an
+        accelerometer). getattr-guarded for the bare-Session test path, like gmeter_axis."""
+        return bool(getattr(self, "_accl_without_gps", False))
+
+    def accelerometer_unorientable(self) -> bool:
+        """With `accelerometer_without_gps`: True when the recording also lacks the gravity and
+        orientation streams the g-meter needs, so its accelerometer could not have been used even
+        with GPS (karma.mp4). getattr-guarded like its sibling."""
+        return bool(getattr(self, "_accl_unorientable", False))
 
     def rotation_cross(self):
         """The measured-rotation cross-check computed at load (`rotation.RotationCheck`), or None
