@@ -50,10 +50,11 @@ _TMP = tempfile.TemporaryDirectory(prefix="gps_holes_")
 _SESSIONS: dict = {}
 
 
-def _write_line_holes(out, half, number, minute):
+def _write_line_holes(out, half, number, minute, holes=None):
     """Six laps with a GPS hole of 2 × `half` seconds at the line on laps 2-6, the receiver locked
     from the first second (#814 review's recording at half=0.3, rebuilt as in
-    tests/test_data_trust_verdicts.py). Its own recording number and start clock."""
+    tests/test_data_trust_verdicts.py). Its own recording number and start clock. `holes(truth)`,
+    when given, returns the (t0, t1) truth-clock holes instead."""
     from studio.dev import synth_gopro as sg
     gps_rows = sg._gps_rows
 
@@ -66,10 +67,11 @@ def _write_line_holes(out, half, number, minute):
             fixed.append(struct.pack(">7i2H", *v))
         line = truth.times_at(1.0)
         centres = list(line[2:7]) if len(line) > 7 else list(line[1:-1])
+        spans = holes(truth) if holes else [(c - half, c + half) for c in centres]
         tk = (np.asarray(media) - truth.gps_lag_s) / (1.0 + truth.media_ppm * 1e-6)
         keep = np.ones(len(fixed), bool)
-        for c in centres:
-            keep &= ~((tk >= c - half) & (tk <= c + half))
+        for a, b in spans:
+            keep &= ~((tk >= a) & (tk <= b))
         return np.asarray(media)[keep], [r for r, k in zip(fixed, keep, strict=True) if k]
 
     saved = (sg._gps_rows, sg.START_UTC, sg.RECORDING_NUMBER, sg.SLOW_LAP)
@@ -81,6 +83,16 @@ def _write_line_holes(out, half, number, minute):
         return sg.generate(out, seed=3, laps=6, chapters=1, origin=(46.0, -31.0)).paths
     finally:
         sg._gps_rows, sg.START_UTC, sg.RECORDING_NUMBER, sg.SLOW_LAP = saved
+
+
+def _mixed_holes(truth):
+    """A 5 s hole in the out-lap (no valid lap: the ⚠ rule does not look there) and a 5 s hole
+    through C5 on flying lap 3."""
+    c5 = next(c for c in truth.circuit.corners if c.cid == 5)
+    apexes, line = truth.times_at(c5.apex_s), truth.times_at(1.0)
+    apex = float(apexes[apexes > line[2]][0])
+    out_lap = float(line[0]) - 15.0
+    return [(out_lap - 2.5, out_lap + 2.5), (apex - 2.5, apex + 2.5)]
 
 
 def _session(state):
@@ -98,6 +110,8 @@ def _session(state):
         paths = _write_line_holes(out, 0.1, 9378, 19)
     elif state == "dropout":
         paths, _holes = write_dropout_gopro(out)
+    elif state == "mixed":
+        paths = _write_line_holes(out, 0.0, 9379, 21, holes=_mixed_holes)
     elif state == "dropout_top_lap":
         paths, _holes = write_dropout_gopro(out, laps=(6,), recording_number=9103, minute=35)
     elif state == "demo":
@@ -173,20 +187,54 @@ def test_the_scrub_bar_paints_each_hole_and_its_hover_says_what_it_is():
     print("test_the_scrub_bar_paints_each_hole_and_its_hover_says_what_it_is OK")
 
 
-def test_no_fix_seconds_and_dropouts_are_both_named_and_neither_absorbs_the_other():
-    """The dropout fixture: two 3.2 s holes (3.35 s and 3.15 s as the ⚠ measures them) over the
-    lead-in's 8 poor and 7 moderate seconds. "4 s no fix" is the whole seconds inside the holes
-    that no fix reached — what it said before this fix; "2 dropouts (6 s)" is the two spans,
-    6.49 s summed. The bar paints 9 no-fix seconds (each hole's partly filled edge seconds too),
-    and the sentence does not count those as "no fix"."""
+def test_a_second_inside_a_dropout_is_reported_once_in_the_dropout_item():
+    """The dropout fixture: two 3.2 s holes, 3.35 s and 3.15 s as the ⚠ measures them (6.49 s,
+    "6 s"), over the lead-in's 8 poor and 7 moderate seconds. Its 4 whole seconds no fix reached
+    (170, 171, 215, 216) all lie inside those holes, so they are said once, in "2 dropouts (6 s)",
+    and the "no fix" item is absent: "2 dropouts (6 s), 4 s no fix" read as ~10 s missing where
+    6.5 s is. The bar still paints 9 no-fix seconds. Watched failing on 27baeb56, which said
+    "2 dropouts (6 s), 4 s no fix, 8 s poor, 7 s moderate"."""
     s = _session("dropout")
     tl = s.quality_timeline
     assert len(tl.holes_s) == 2 and 6.0 < sum(tl.holes_s) < 6.5, tl.holes_s
     assert tl.counts()[dq.NO_FIX] == 9, tl.counts()                 # painted
-    assert s._graded_timeline().counts()[dq.NO_FIX] == 4             # as the fixes graded it
-    assert tl.summary() == ("GPS quality over 6:09 of footage: 2 dropouts (6 s), 4 s no fix, "
+    assert s._graded_timeline().counts()[dq.NO_FIX] == 4             # all inside the holes
+    assert tl.summary() == ("GPS quality over 6:09 of footage: 2 dropouts (6 s), "
                             "8 s poor, 7 s moderate, the rest good"), tl.summary()
-    print("test_no_fix_seconds_and_dropouts_are_both_named_and_neither_absorbs_the_other OK")
+    print("test_a_second_inside_a_dropout_is_reported_once_in_the_dropout_item OK")
+
+
+def test_no_fix_seconds_outside_every_dropout_are_still_named():
+    """A 5 s hole in the out-lap (no valid lap, so no ⚠ span: its 4 whole seconds 29-32 are "no
+    fix") and a 5 s hole through C5 on lap 3 (one ⚠ span, 4.74 s, "1 dropout (5 s)"; its whole
+    seconds 169-171 are said there, not again). The lap count is the one ⚠ lap. Every second only
+    partly inside a span holds a fix (the spans run fix to fix), so none is a no-fix second.
+    Watched failing on 27baeb56, which said "1 dropout (5 s), 7 s no fix"."""
+    s = _session("mixed")
+    tl = s.quality_timeline
+    assert np.flatnonzero(s._graded_timeline().cls == dq.NO_FIX).tolist() == [
+        29, 30, 31, 32, 169, 170, 171]
+    assert len(tl.holes) == 1 and 4.5 < tl.holes_s[0] < 5.0, tl.holes
+    g = s._graded_timeline()
+    for a, b in tl.holes:                                            # the partly-covered edges
+        assert g.n[int(a)] > 0 and g.n[int(np.ceil(b)) - 1] > 0
+    assert tl.summary() == ("GPS quality over 6:09 of footage: 1 dropout (5 s), 4 s no fix, "
+                            "the rest good"), tl.summary()
+    print("test_no_fix_seconds_outside_every_dropout_are_still_named OK")
+
+
+def test_overlapping_spans_count_once_and_a_span_is_clipped_to_the_recording():
+    """Two spans that overlap are one hole, summed once; a span running past either end of the
+    recording counts only the part inside it."""
+    tl = dq.QualityTimeline(cell_s=1.0, cls=np.full(10, dq.GOOD, np.int8),
+                            n=np.full(10, 10, np.int32), dropped=np.zeros(10, np.int32),
+                            dop=np.ones(10), reports_quality=True)
+    both = tl.with_holes([(2.0, 4.0), (3.0, 5.0)])
+    assert both.holes == ((2.0, 5.0),) and both.verdict()[1] == "1 dropout (3 s)", both.holes
+    edges = tl.with_holes([(-3.0, 1.0), (8.0, 14.0)])
+    assert edges.holes == ((0.0, 1.0), (8.0, 10.0)), edges.holes
+    assert edges.verdict()[1] == "2 dropouts (3 s)"
+    print("test_overlapping_spans_count_once_and_a_span_is_clipped_to_the_recording OK")
 
 
 def test_the_dropout_item_counts_spans_and_rounds_their_length():
@@ -228,7 +276,7 @@ def test_a_lap_flagged_gps_dropout_is_never_graded_good():
     """The consistency the finding broke, over every synthetic fixture in this file (the population
     this is a claim about): a lap wearing the GPS-dropout ⚠ inherits a class below GOOD. Watched
     failing on the base: the holes recording's five ⚠ laps all GOOD."""
-    for state in ("holes", "short_gap", "dropout", "dropout_top_lap", "demo"):
+    for state in ("holes", "short_gap", "dropout", "dropout_top_lap", "mixed", "demo"):
         s = _session(state)
         good = sorted(lid for lid in s.dropout_lap_ids() if s.lap_quality(lid) == dq.GOOD)
         assert not good, f"{state}: ⚠ laps {good} graded GOOD"

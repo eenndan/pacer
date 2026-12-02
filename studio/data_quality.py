@@ -771,11 +771,16 @@ class QualityTimeline:
     dropped: np.ndarray
     dop: np.ndarray
     reports_quality: bool
-    #: The dropout holes put in by `with_holes`, as their lengths in seconds (one per span), and
-    #: the classes the fixes gave before that. The sentence counts the holes as an item of their
-    #: own: a 0.55 s hole straddling two seconds is not "2 s no fix".
-    holes_s: tuple[float, ...] = ()
+    #: The dropout holes put in by `with_holes` — (t0, t1) on this clock, clipped to the recording,
+    #: overlaps merged — and the classes the fixes gave before that. The sentence counts the holes
+    #: as an item of their own: a 0.55 s hole straddling two seconds is not "2 s no fix".
+    holes: tuple[tuple[float, float], ...] = ()
     graded: np.ndarray | None = None
+
+    @property
+    def holes_s(self) -> tuple[float, ...]:
+        """Each hole's length in seconds."""
+        return tuple(b - a for a, b in self.holes)
 
     def __len__(self) -> int:
         return int(len(self.cls))
@@ -885,7 +890,14 @@ class QualityTimeline:
                     f"{QUALITY_MEANING[UNREPORTED]}", TONE_NEUTRAL)
         # The seconds are counted as the FIXES graded them ("N s no fix" = whole seconds no fix
         # reached), and the ⚠'s holes are their own item, counted and timed as holes.
-        graded = self.cls if self.graded is None else self.graded
+        # A second that lies WITHIN a counted hole is reported once, in the dropout item: "N s no
+        # fix" counts only the no-fix seconds the ⚠ rule does not look at (lead-in, out-lap, after
+        # the last line). A second only partly inside a hole holds the fix that ends it (the ⚠'s
+        # spans run fix to fix), so it is never a no-fix second; it keeps its own grade here.
+        graded = (self.cls if self.graded is None else self.graded).copy()
+        starts = np.arange(len(graded)) * self.cell_s
+        for a, b in self.holes:
+            graded[(starts >= a) & (starts + self.cell_s <= b) & (graded == NO_FIX)] = GOOD
         vals, cnt = np.unique(graded, return_counts=True)
         counts = {int(v): int(c) for v, c in zip(vals.tolist(), cnt.tolist(), strict=True)}
         parts = [f"{counts[c] * self.cell_s:.0f} s {QUALITY_LABEL[c].lower()}"
@@ -928,16 +940,20 @@ class QualityTimeline:
         if not self.reports_quality or not len(self.cls):
             return self
         cls, holes = self.cls.copy(), []
-        for t0, t1 in spans:
-            if t1 < 0.0 or t0 >= self.span_s:
+        # Clipped to the recording, and overlapping spans merged, so no second is summed twice.
+        for t0, t1 in sorted((max(float(a), 0.0), min(float(b), self.span_s)) for a, b in spans):
+            if t1 <= t0:
                 continue
-            holes.append(float(t1 - t0))
+            if holes and t0 <= holes[-1][1]:
+                holes[-1] = (holes[-1][0], max(holes[-1][1], t1))
+            else:
+                holes.append((t0, t1))
             i0, i1 = self._bounds(t0, t1)
             cells = cls[i0:i1]
             cells[(cells == GOOD) | (cells == MODERATE)] = NO_FIX
         if not holes:
             return self
-        return replace(self, cls=cls, holes_s=tuple(holes), graded=self.cls)
+        return replace(self, cls=cls, holes=tuple(holes), graded=self.cls)
 
 
 #: What a hole cell means (`QualityTimeline.with_holes`): NO_FIX, yet fixes landed in the second.
