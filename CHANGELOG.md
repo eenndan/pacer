@@ -6,6 +6,45 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.44.0] — 2026-12-02
+
+### Highlights
+
+- **The lap-strip card, the report and the Lap race stop claiming a brief crossing**: "1 other
+  start/finish crossing was too brief" was the piece after the last lap, on every recording (#824)
+- **A real too-brief crossing is still counted, exactly, and the Laps tab now says it too**: it was
+  over-counted by one, and only the card said it when no lap was left out (#824)
+- **The lap channels CSV ends each row with its lap, `flag` and `quality`**: the laps CSV's own
+  cells, so a provisional lap reads `[p]`; the existing columns are unchanged (#822)
+- **Copy as CSV names the recording and its timing's footing**: plain numbers, a `recording` row
+  and a `timing` row that says `[p] provisional timing` when the line is unconfirmed (#822)
+- **Exported CSVs and reports take your Mac's usual permissions, not owner-only**: a file you
+  overwrite keeps its own, and a failed export names the file you chose and why (#823)
+
+### Added
+
+- The lap channels CSV ends each row with the lap number and that lap's `flag` and `quality` cells
+  from the laps CSV, so a provisional lap reads `[p]`; the existing columns are unchanged (#822)
+- The HTML report names the Pacer Studio version that wrote it, in an invisible generator tag (#822)
+
+### Changed
+
+- Exported CSVs and HTML reports get your Mac's usual file permissions (readable by others, like the
+  PNG cards) instead of owner-only; a file you overwrite keeps the permissions it had (#823)
+
+### Fixed
+
+- The lap-strip card, the report and the Lap race no longer say "1 other start/finish crossing was
+  too brief to count as a lap" on every recording: that piece is where the last lap ends (#824)
+- With a lap left out (⊘), the Laps tab's note and the DATA TRUST row drop that sentence too (#824)
+- A real start/finish crossing too brief to be a lap is now said on the Laps tab, as on the card,
+  even when no lap was left out (#824)
+- A failed CSV or report export names the file you chose and the system's reason, not a hidden
+  temporary file, and the status bar shows the file name and reason before the folder (#823)
+- A CSV or report with a long but legal file name no longer fails with "File name too long" (#823)
+- "Inspect this number…" ▸ Copy as CSV writes the re-derived value as a plain number, names the
+  recording, and says when its start/finish line is unconfirmed (provisional timing) (#822)
+
 ## [0.43.0] — 2026-12-02
 
 ### Highlights
@@ -3546,7 +3585,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/eenndan/pacer/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/eenndan/pacer/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/eenndan/pacer/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/eenndan/pacer/compare/v0.40.0...v0.41.0
