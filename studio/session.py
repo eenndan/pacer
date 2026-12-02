@@ -10,6 +10,7 @@ Coordinate ordering: the trace and timing lines live in LOCAL meters (cs.local),
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import enum
 import logging
@@ -2764,6 +2765,24 @@ class Session:
         (a, b), _sectors = self.timing_lines_latlon()
         return ((a[1], a[0]), (b[1], b[0]))
 
+    def _recording_stem(self) -> str:
+        """The recording's first chapter's file stem ("GX010060") — the name every export's
+        default file name starts with (`ExportController._export_default`), never a path. "" for
+        a Session that knows no file (the synthetic doubles)."""
+        chapter_map = getattr(self, "chapters", None)
+        paths = [c.path for c in chapter_map.chapters] if chapter_map is not None else []
+        first = paths[0] if paths else getattr(self, "video_path", None)
+        return os.path.splitext(os.path.basename(first))[0] if first else ""
+
+    def _stamped(self, prov):
+        """`prov` with what the arithmetic cannot know: the recording it came from and whether
+        the start/finish line is provisional (`timing_verified`) — so a pasted inspection says
+        both, as the laps CSV and the report do. None passes through (nothing to inspect)."""
+        if prov is None:
+            return None
+        return dataclasses.replace(prov, recording=self._recording_stem(),
+                                   provisional=not self.timing_verified)
+
     def lap_time_provenance(self, lap_id: int):
         """What produced this lap's time: the fixes, the two crossing chords, the arithmetic."""
         fixes = self._lap_fixes(lap_id, bracket=True)
@@ -2773,10 +2792,10 @@ class Session:
         # `fmt_time` is the lap table's own formatter, passed in rather than applied here, so the
         # panel's "re-derived" line is rounded by the SAME function that rounded the cell it was
         # opened from — otherwise "does it match on screen" would be a question about this module.
-        return provenance.lap_time(
+        return self._stamped(provenance.lap_time(
             lap_id=lap_id, value=float(self.lap_time(lap_id)), fmt=fmt_time,
             fixes=fixes, start_chord=(0, 2), finish_chord=(rows - 3, rows - 1),
-            line=self._start_line_lonlat(), clock=self.timing_quality.clock)
+            line=self._start_line_lonlat(), clock=self.timing_quality.clock))
 
     def sector_split_provenance(self, lap_id: int, sector: int):
         """What produced one sub-sector split of one lap. `sector` is 0-based (the S1 column is
@@ -2789,12 +2808,12 @@ class Session:
         # finish. Read from the ONE accessor that owns them, so a split and its window can never
         # be measured against different boundaries.
         edges = [0.0, *self.sector_boundary_distances(lap_id), float(fixes.dists[-1])]
-        return provenance.sector_split(
+        return self._stamped(provenance.sector_split(
             lap_id=lap_id, sector=sector, of=len(splits), value=float(splits[sector]),
             fmt="{:.2f}".format, fixes=fixes,          # the S-column's own 2 dp
             d0=float(edges[sector]), d1=float(edges[sector + 1]),
             clock=self.timing_quality.clock,
-            drift=(self._sector_drift(lap_id), self.sector_drift_status(lap_id)))
+            drift=(self._sector_drift(lap_id), self.sector_drift_status(lap_id))))
 
     def corner_best_provenance(self, cid: int):
         """What produced one corner's session-best time.
@@ -2839,12 +2858,12 @@ class Session:
         proj = corners_alg.project_boundaries(
             interior, total_ref, total_lap,
             alignment=self.corners.lap_alignment(donor, total_lap))
-        return provenance.corner_best(
+        return self._stamped(provenance.corner_best(
             cid=cid, label=corner_list[index].label, value=value,
             fmt="{:.2f}".format,                       # the CORNERS table's Best cell, 2 dp
             donor_lap=donor, fixes=fixes,
             d0=float(proj[2 * index]), d1=float(proj[2 * index + 1]),
-            per_lap=tuple(per_lap), clock=self.timing_quality.clock, left_out=left_out)
+            per_lap=tuple(per_lap), clock=self.timing_quality.clock, left_out=left_out))
 
     # ------------------------------------- session summaries: theoretical + rolling best (F1)
     # The "best" cluster (candidate set / headline best / session-best splits / theoretical /

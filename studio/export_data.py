@@ -43,7 +43,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple, TextIO, cast
 
-from . import APP_NAME, coaching, data_quality, story, units
+from . import APP_NAME, __version__, coaching, data_quality, story, units
 from . import stats as stats_service
 from ._signal import (
     DASH,
@@ -55,6 +55,10 @@ from ._signal import (
     fmt_time,
     lap_label,
 )
+
+#: The report's `<meta name="generator">`: the FORMAL name every exported file's header carries
+#: (studio/__init__.py's name convention) and the version that wrote it.
+REPORT_GENERATOR = f"{APP_NAME} {__version__}"
 
 # laps.csv `flag` column value mirroring the lap table's ⚠ low-confidence marker (a GPS
 # dropout in the lap or at its line — its time/distance are less reliable). Clean laps carry "".
@@ -532,22 +536,63 @@ def write_laps_csv(path: str, session) -> None:
     _atomic_write(path, body, newline="")
 
 
+#: The channels CSV's appended columns, after every `lap_channels` key: the lap NUMBER, and that
+#: lap's `flag` and `quality` cells spelled exactly as its laps.csv row (or trailer) spells them.
+CHANNELS_LAP_COLUMNS = ("lap", "flag", "quality")
+
+
+def lap_flag(session, lap_id: int) -> str:
+    """The laps.csv word for ONE lap: its `flag` cell (`DROPOUT_FLAG` / `OFF_LINE_FLAG` /
+    `GAP_FLAG` / "") for a lap the lap rows carry, and the trailer's kind (`excluded-stopped`,
+    `excluded-band`, `excluded-open`) for a lap they leave out under ⊘ — the same word, from the
+    same table, that the laps CSV prints for that lap. getattr-guarded like `excluded_trailer`."""
+    reasons = getattr(session, "excluded_lap_reasons", dict)() or {}
+    excluded = {r["idx"] for r in (getattr(session, "excluded_lap_rows", list)() or [])}
+    if lap_id in excluded:
+        return f"{EXCLUDED_KIND_PREFIX}{reasons.get(lap_id, 'unknown')}"
+    return _KIND_FLAG.get(data_quality.lap_warning_kinds(session).get(lap_id, ""), "")
+
+
 def write_channels_csv(path: str, session, lap_id: int) -> None:
     """Per-sample channel export for ONE lap: the column set and order are exactly
     `session.lap_channels(lap_id)`'s keys (t/elapsed/lat/lon/x/y/dist/speed m/s + km/h, plus
-    the kart-frame g_long/g_lat when the session has a g signal). Every value is written as
-    the float's `repr` — the shortest exact round-trip form — so re-parsing the file with
-    `float()` reproduces the Session arrays bit-for-bit."""
+    the kart-frame g_long/g_lat when the session has a g signal), followed by
+    `CHANNELS_LAP_COLUMNS`. Every channel value is written as the float's `repr` — the shortest
+    exact round-trip form — so re-parsing those columns with `float()` reproduces the Session
+    arrays bit-for-bit.
+
+    THE LAP'S QUALIFIERS TRAVEL WITH ITS SAMPLES. This file's `elapsed_s` and `dist_m` count from
+    the start/finish crossing, so on a provisional session (an auto-fitted line nobody confirmed)
+    every row is measured from an arbitrary point — and the file said so nowhere, while the laps
+    CSV from the same session marks every row `[p]` and the report leads with PROVISIONAL. It did
+    not even say which lap it was: only its file name did. So three columns are APPENDED, the
+    laps CSV's own (`laps_table`): `lap` (the 1-based lap number the window shows), `flag` (that
+    lap's laps.csv `flag`, or its ⊘ kind — `lap_flag`) and `quality` (its `quality` cell,
+    `data_quality.lap_marks`). One value per lap, repeated on every row so each row stands alone
+    under a filter or a join. A verified, clean lap writes "" in both marker columns, never a word.
+
+    APPENDED, NEVER INSERTED, for `SummaryRow`'s reason: every channel column keeps its name, its
+    position and its bytes, so a reader by header name or by index is unaffected. A reader that
+    parsed EVERY cell of a row as a float is not — `flag`/`quality` are text (and empty on a clean
+    lap) — which is stated rather than glossed; the channel columns still parse exactly as before.
+
+    NO KEY ROWS, unlike laps.csv's trailer. That trailer is a labelled section after a blank row in
+    a file whose rows are already mixed text; here every row is a sample, and a trailer would put
+    words under `t_telemetry_s` for every reader that loads the file as a numeric table (pandas,
+    numpy, a spreadsheet's column chart). The codes are the published Analysis Function symbols
+    the laps CSV and the report decode (`data_quality.MARK_MEANING`), and `flag` is a word."""
     cols = session.lap_channels(lap_id)
     names = list(cols)
     arrays = [cols[k] for k in names]
     n = min((len(a) for a in arrays), default=0)
+    tail = [lap_label(lap_id), lap_flag(session, lap_id),
+            " ".join(data_quality.lap_marks(session, lap_id))]
 
     def body(f):
         w = csv.writer(f)
-        w.writerow(names)
+        w.writerow([*names, *CHANNELS_LAP_COLUMNS])
         for i in range(n):
-            w.writerow([repr(float(a[i])) for a in arrays])
+            w.writerow([*(repr(float(a[i])) for a in arrays), *tail])
 
     _atomic_write(path, body, newline="")
 
@@ -1554,6 +1599,10 @@ def write_report_html(path: str, session, source_label: str = "",
         "<!DOCTYPE html>",
         '<html lang="en"><head><meta charset="utf-8"/>',
         '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
+        # WHICH Pacer wrote this page, for whoever holds the file later: the HTML generator
+        # convention, read by a browser's page info and by tools, and INVISIBLE on purpose — the
+        # page a person reads (and its published picture) must not change between versions.
+        f'<meta name="generator" content="{esc(REPORT_GENERATOR)}"/>',
         f"<title>{APP_NAME} — {esc(source_label) or 'session report'}</title>",
         f"<style>{report_css(tokens)}</style></head><body><main>",
         "<header>",

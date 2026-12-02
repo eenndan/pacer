@@ -117,6 +117,16 @@ RAW = "raw fix"
 CROSSING = "interpolated crossing"
 BRACKET = "brackets the boundary"
 
+# The provenance CSV's `timing` row on a provisional session: the laps CSV's code, then the lap
+# table's own words for the state ("Provisional timing"), then what it means for THIS number. True
+# of all three numbers: a lap time is cut at the line, and a split's or a corner's lap is a lap the
+# line cut (move it and the laps are re-cut and re-numbered). ASCII, like the code's own meaning in
+# `data_quality.MARK_MEANING`: this text is pasted into spreadsheets. Empty on verified timing —
+# the window says nothing there either.
+PROVISIONAL_TIMING = (f"{data_quality.MARK_PROVISIONAL} provisional timing: this recording's "
+                      "start/finish line was auto-fitted and not confirmed, and every lap is cut "
+                      "at it, so this number can change when the line is moved")
+
 # What the load pipeline's quality gate rejected before any of this ran — stated in the panel so
 # "every fix here is a 3D lock" reads as the gate's doing rather than as luck.
 GATE_NOTE = (f"Fixes with a known 2D-or-worse lock (fix < {MIN_FIX}) or a known DOP above "
@@ -284,6 +294,11 @@ class Provenance:
     reconstructed_formatted: str = ""
     notes: tuple[str, ...] = ()
     source: str = ""           # where in the code the number comes from, for the curious
+    # WHICH recording and ON WHAT FOOTING — stamped by `Session` (`_stamped`) after the builder
+    # runs, because neither is a property of the arithmetic: the file stem the other exports are
+    # named by, and whether the start/finish line every lap is cut at was ever confirmed.
+    recording: str = ""
+    provisional: bool = False
 
     @property
     def method(self) -> str:
@@ -348,7 +363,7 @@ class Provenance:
         rows = [
             ("pacer provenance", self.title),
             ("displayed", self.formatted),
-            ("value", repr(self.value)),
+            ("value", repr(float(self.value))),
             ("unit", self.unit),
             ("method_id", self.method_id),
             ("method", self.method),
@@ -360,9 +375,15 @@ class Provenance:
                 "" if v is None else repr(v)
                 for v in (self.quality.dop_min, self.quality.dop_median, self.quality.dop_max))),
             ("time axis", self.quality.clock),
-            ("re-derived", "" if self.reconstructed is None else repr(self.reconstructed)),
+            # `float()` first: the lap-time builder hands over a numpy double, whose repr is
+            # `np.float64(45.38…)` — a cell no spreadsheet parses. Same policy as `value`.
+            ("re-derived", "" if self.reconstructed is None else repr(float(self.reconstructed))),
             ("re-derivation", self.residual_note()),
             ("source", self.source),
+            # APPENDED after the rows a pasted copy already had, so a reader by position keeps
+            # reading the same cells.
+            ("recording", self.recording),
+            ("timing", PROVISIONAL_TIMING if self.provisional else ""),
         ]
         out = [",".join((_csv_cell(a), _csv_cell(b))) for a, b in rows]
         for step in self.steps:

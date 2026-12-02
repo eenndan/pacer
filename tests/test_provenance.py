@@ -21,6 +21,8 @@ Pure Python + the pacer bindings; no Qt, no telemetry file, sub-second. The pane
 these values is tested separately (tests/test_provenance_panel.py).
 Run: python tests/test_provenance.py
 """
+import csv
+import io
 import math
 import os
 import sys
@@ -480,6 +482,48 @@ def test_the_csv_quotes_a_field_that_contains_a_comma():
     assert line == '"has ""quotes"", and a comma"', line
     assert table.csv_lines()[0] == '"a, caption"'
     print("test_the_csv_quotes_a_field_that_contains_a_comma OK")
+
+
+def _csv_meta(p) -> dict[str, str]:
+    """The Copy-as-CSV metadata block (the key/value rows before the steps), parsed as a
+    spreadsheet would."""
+    rows = list(csv.reader(io.StringIO(p.to_csv())))
+    out = {}
+    for r in rows:
+        if not r or r[0].startswith(("step: ", "note")):
+            break
+        out[r[0]] = r[1] if len(r) > 1 else ""
+    return out
+
+
+def test_the_csv_says_which_recording_and_on_what_footing_and_parses():
+    """W41: on a provisional session the pasted inspection said only the generic "auto-fitted or
+    dragged" — never that THIS line is unconfirmed — named no recording, and wrote the re-derived
+    lap time as `np.float64(45.38…)`, a cell no spreadsheet parses. Each of the three inspectable
+    numbers now carries `recording` (the file stem, not a path) and `timing` (the laps CSV's `[p]`
+    in the lap table's words, empty when the line is verified), and `re-derived` is a plain
+    number at `value`'s full precision."""
+    s = _session()
+    s.video_path = os.path.join("somewhere", "deeper", "GX010060.MP4")
+    assert not s.timing_verified, "an unconfirmed auto line on no known track is provisional"
+    best = s.best_lap_id()
+    p = s.lap_time_provenance(best)
+    meta = _csv_meta(p)
+    assert float(meta["re-derived"]) == float(p.reconstructed), meta["re-derived"]
+    assert meta["re-derived"] == repr(float(p.reconstructed)), meta["re-derived"]
+    assert meta["recording"] == "GX010060", meta.get("recording")
+    assert meta["timing"] == provenance.PROVISIONAL_TIMING, meta.get("timing")
+    assert meta["timing"].startswith("[p] provisional timing:") and meta["timing"].isascii()
+
+    v = _with_sectors(_session())                 # the user confirmed the line: verified
+    v.video_path = os.path.join("x", "GX010061.MP4")
+    assert v.timing_verified
+    for q in (v.lap_time_provenance(v.best_lap_id()), v.sector_split_provenance(v.best_lap_id(), 0),
+              v.corner_best_provenance(v.corner_report()[0].cid)):
+        meta = _csv_meta(q)
+        assert meta["recording"] == "GX010061" and meta["timing"] == "", (q.title, meta)
+        assert not meta["re-derived"].startswith("np."), meta["re-derived"]
+    print("test_the_csv_says_which_recording_and_on_what_footing_and_parses OK")
 
 
 # ------------------------------------------------------------------------ degenerate inputs

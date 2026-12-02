@@ -568,11 +568,13 @@ def test_channels_csv_roundtrip_exact():
         with open(path, newline="", encoding="utf-8") as f:
             r = csv.reader(f)
             header = next(r)
-            data = [[float(v) for v in row] for row in r]
-    assert header == list(cols)
+            # The channel columns, then the lap's own appended text columns (lap / flag / quality).
+            k = len(cols)
+            data = [[float(v) for v in row[:k]] for row in r]
+    assert header == [*cols, "lap", "flag", "quality"], header
     parsed = np.asarray(data, dtype=float)
-    assert parsed.shape == (len(cols["t_telemetry_s"]), len(header))
-    for j, name in enumerate(header):  # float-repr round-trip: EXACT, not approximate
+    assert parsed.shape == (len(cols["t_telemetry_s"]), len(cols))
+    for j, name in enumerate(header[:k]):  # float-repr round-trip: EXACT, not approximate
         assert np.array_equal(parsed[:, j], cols[name]), f"column {name} not exact"
 
 
@@ -622,7 +624,8 @@ def test_channels_csv_without_g_signal():
         export_data.write_channels_csv(path, s, 1)
         with open(path, newline="", encoding="utf-8") as f:
             header = next(csv.reader(f))
-    assert header == list(cols) and header[-1] == "speed_kmh"
+    assert header == [*cols, "lap", "flag", "quality"], header
+    assert header[len(cols) - 1] == "speed_kmh" and "g_long" not in header
 
 
 def test_channels_csv_g_long_is_clean_gps_not_raw_imu():
