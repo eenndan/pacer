@@ -632,11 +632,24 @@ def upsert(index: dict, entry: dict) -> dict:
 # so the same recording re-opened in another timezone near midnight changes its date and must not
 # change its key. Two starts further apart than `_OTHER_OUTING_MS` are two outings; closer ones are
 # one — a chapter opened alone starts up to a whole recording later than chapter 1 (a three-hour
-# stint's last chapter), and a GoPro chain this side of half a day is still one recording. A legacy
+# stint's last chapter), and a GoPro chain this side of half a day is still one recording, unless
+# both start at the same chapter (`_SAME_START_MS`, below). A legacy
 # row has no start, so it falls back to its date, which a timezone moves by at most one day: two
 # days apart or more is another outing. A row or entry with neither is never told apart.
 _OTHER_OUTING_MS = 12 * 3600 * 1000
 _OTHER_OUTING_DAYS = 2
+
+# ONE ROW PER RECORDING (S1). The 12 h window exists only because a LATER chapter opened alone
+# starts later than the row's. When the new open's first kept fix lies in the very chapter file the
+# row's ``paths`` start with, that excuse is gone: the same recording reads its first fix again to
+# the millisecond (measured: re-opens, and chapters 1–2 then 1–3, agree exactly), so a row whose
+# first fix is not within `_SAME_START_MS` of this open's measured span — [first fix, last fix] —
+# is another recording that took the same GoPro name hours apart, and the open gets its own key.
+# The span, not the start alone, because a row's ``paths`` name what it was HANDED: a chapter 1 that
+# was not video then (skipped) or all stationary (trimmed) started its clock in chapter 2, inside
+# this open's span. 10 min absorbs a cleaner change that moves the first kept fix and a stationary
+# chapter's tail; two cameras on one heat overlap, so they stay one row (the app assumes one driver).
+_SAME_START_MS = 10 * 60 * 1000
 
 
 def _start_ms(e: dict) -> int | None:
@@ -652,7 +665,14 @@ def _other_outing(stored: dict, entry: dict) -> bool:
     """True only when `stored` and `entry`, under one fingerprint, are KNOWN to be two recordings."""
     a, b = _start_ms(stored), _start_ms(entry)
     if a is not None and b is not None:
-        return abs(a - b) > _OTHER_OUTING_MS
+        if abs(a - b) > _OTHER_OUTING_MS:
+            return True
+        first, end = entry.get("start_chapter"), _start_ms({"start_ms": entry.get("end_ms")})
+        paths = stored.get("paths") or []
+        if not first or end is None or not paths or (
+                os.path.basename(paths[0]).casefold() != str(first).casefold()):
+            return False      # a later chapter alone, or an entry that can't say: as before
+        return not b - _SAME_START_MS <= a <= end + _SAME_START_MS
     da, db = _iso_day(stored.get("date")), _iso_day(entry.get("date"))
     if da is None or db is None:
         return False
@@ -666,12 +686,18 @@ def _other_outing(stored: dict, entry: dict) -> bool:
 def identity(entry: dict, index: dict) -> str:
     """The key `entry` (built with its plain ``fingerprint``) is stored under in `index`: the key of
     the stored row that is the SAME outing, else the fingerprint itself while it is free, else
-    ``f"{fp}@{date}"`` (made unique). See ``_OTHER_OUTING_MS``. The one rule every caller that keys
-    on a recording — the load-time upsert, the refresh, the session record, focus and marks — goes
-    through, so all of them follow the second camera's recording to its own row."""
+    ``f"{fp}@{date}"`` (made unique). See ``_OTHER_OUTING_MS`` and ``_SAME_START_MS``. The one
+    rule every caller that keys on a recording — the load-time upsert, the refresh, the session
+    record, focus and marks — goes through, so all of them follow the second camera's recording to
+    its own row."""
     fp = str(entry.get("fingerprint") or "")
     rows = [e for e in index.get("entries", []) if isinstance(e.get("fingerprint"), str)
             and (e["fingerprint"] == fp or e["fingerprint"].startswith(fp + "@"))]
+    # Nearest clock first: two recordings split within 12 h (`_SAME_START_MS`) are both in reach
+    # of a later chapter opened alone, which belongs to the one it started closest to.
+    b = _start_ms(entry)
+    rows.sort(key=lambda e: math.inf if b is None or _start_ms(e) is None
+              else abs((_start_ms(e) or 0) - b))
     for e in rows:
         if not _other_outing(e, entry):
             return e["fingerprint"]
@@ -698,7 +724,8 @@ def same_recording(row: dict, entry: dict) -> bool:
     caller applies the row's sidecar first). A row with no clock or no best proves nothing.
 
     WHY BOTH (wave 36 re-review): ``identity`` takes two rows with one GoPro name as one outing
-    when their clocks are within 12 h, which is right for a Library key and wrong for timing lines:
+    when their clocks are within 12 h and it cannot tell they start at the same chapter, which is
+    right for a Library key and wrong for timing lines:
     a recording of 15:00 named like one of 10:00 got the 10:00 recording's hand-placed line. A
     different recording would need a first fix in the same second AND, over the same lines, the
     same lap count and a best lap within 0.5 ms; only a second camera on the same kart, the same
@@ -1799,7 +1826,8 @@ def missing_footage_text(entry: dict) -> str:
     """The one line a missing row gets (QA VIEW-6): which file, the folder Pacer last saw it in,
     and the way back. The way back is real: File ▸ Open… loads the whole recording from wherever it
     is now, and the same chapters are a re-measurement that replaces the row with its new paths
-    (``_keeps``, pinned by tests/test_library_truth.py)."""
+    (``_keeps``, pinned by tests/test_library_truth.py) — under the same name only: a renamed file
+    keys a row of its own, so the text promises no update to THIS row."""
     paths = entry.get("paths") or []
     if not paths:
         return "No footage is on record for this recording, so there is nothing to open."
@@ -1807,7 +1835,7 @@ def missing_footage_text(entry: dict) -> str:
     if folder == home or folder.startswith(home + os.sep):
         folder = "~" + folder[len(home):]
     return (f"{MISSING_FOOTAGE}: {os.path.basename(paths[0])} was in {folder}. Reconnect its "
-            "drive (or find where it went) and open it with File ▸ Open… — this row then updates.")
+            "drive (or find where it went) and open it with File ▸ Open…")
 
 
 def tracks_both_ways(index: dict) -> set[str]:

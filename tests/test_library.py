@@ -2921,20 +2921,25 @@ def test_second_camera_with_the_same_gopro_number_gets_its_own_row(monkeypatch):
 
 
 def test_identity_tells_outings_apart_only_on_a_tz_independent_discriminator():
-    """`library.identity`: two starts more than 12 h apart are two outings, closer ones one (a
-    chapter opened alone starts up to a recording later); a LEGACY row (no start_ms) falls back to
-    its date, which a timezone moves by at most one day — so the same recording whose date shifted
-    a day is the same key, and only two days apart or more is another outing. No discriminator on
-    either side never splits a row."""
+    """`library.identity`: two starts more than 12 h apart are two outings, closer ones one when
+    the open starts at a LATER chapter (a chapter opened alone starts up to a recording later; the
+    same chapter is held to its clock, tests/test_one_row_per_recording.py); a LEGACY row (no
+    start_ms) falls back to its date, which a timezone moves by at most one day — so the same
+    recording whose date shifted a day is the same key, and only two days apart or more is another
+    outing. No discriminator on either side never splits a row."""
     a = {**_entry("GX010064", date="2026-07-19"), "start_ms": _A_START}
     idx = {"version": library.VERSION, "entries": [library._norm_entry(a)]}
 
-    def key(date, start=None):
+    def key(date, start=None, chapter=None):
         e = _entry("GX010064", date=date)
+        if chapter:   # measured from a later chapter file, as `Session.library_entry` says
+            e = {**e, "paths": [f"/media/{chapter}"], "start_chapter": chapter,
+                 "end_ms": start + _H}
         return library.identity({**e, "start_ms": start} if start else e, idx)
 
-    assert key("2026-07-20", _A_START + 6 * _H) == "GX0064"          # TZ: local day moved
-    assert key("2026-07-19", _A_START + 11 * _H) == "GX0064"         # a long chain's last chapter
+    assert key("2026-07-20", _A_START + 6 * _H, "GX030064.MP4") == "GX0064"   # TZ: local day moved
+    assert key("2026-07-19", _A_START + 11 * _H, "GX070064.MP4") == "GX0064"  # a long chain's last chapter
+    assert key("2026-07-19", _A_START + 11 * _H, "GX010064.MP4") == "GX0064@2026-07-19"  # same chapter
     assert key("2026-07-19", _A_START + 13 * _H) == "GX0064@2026-07-19"   # another camera, same day
     assert key("2026-10-04", _B_START) == "GX0064@2026-10-04"
     # The legacy fallback: A's row written before start_ms existed.
@@ -2948,7 +2953,7 @@ def test_identity_tells_outings_apart_only_on_a_tz_independent_discriminator():
         {**_entry("GX010064", date="2026-10-04"), "fingerprint": "GX0064@2026-10-04",
          "start_ms": _B_START}))
     assert key("2026-10-04", _B_START + 13 * _H) == "GX0064@2026-10-04~2"
-    assert key("2026-10-04", _B_START + _H) == "GX0064@2026-10-04"
+    assert key("2026-10-04", _B_START + _H, "GX020064.MP4") == "GX0064@2026-10-04"
     print("ok identity: start_ms 12 h, legacy dates >= 2 days, TZ shift keeps the key")
 
 
