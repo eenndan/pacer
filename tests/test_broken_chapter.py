@@ -193,14 +193,16 @@ def test_nothing_loadable_raises_naming_the_file_it_refused():
     print("test_nothing_loadable_raises_naming_the_file_it_refused OK")
 
 
-def _main_row(entry: dict, paths: list[str], best: float) -> dict:
+def _main_row(entry: dict, paths: list[str], best: float, track: str | None = None) -> dict:
     """A Library row exactly as v0.44.0 (`origin/main`) writes one — the key set and order of its
     `library._norm_entry`, captured as a literal, not imported: EVERY chapter path it was handed
-    (a 0-byte one too, which its load skipped), and no `unread`."""
-    return {"fingerprint": entry["fingerprint"], "stem": entry["stem"], "track": None,
-            "date": entry["date"], "start_ms": 1780308025700, "rotation": -1, "lap_count": 4,
-            "best": best, "theoretical": None, "ideal_version": 2, "verified": True,
-            "degraded": False, "dropout": False, "paths": [os.path.abspath(p) for p in paths]}
+    (a 0-byte one too, which its load skipped), and no `unread`. Its clock and lap count are those
+    of the load `entry` measured, which is what v0.44.0 measured of the same files."""
+    return {"fingerprint": entry["fingerprint"], "stem": entry["stem"], "track": track,
+            "date": entry["date"], "start_ms": entry["start_ms"], "rotation": -1,
+            "lap_count": entry["lap_count"], "best": best, "theoretical": None,
+            "ideal_version": 2, "verified": True, "degraded": False, "dropout": False,
+            "paths": [os.path.abspath(p) for p in paths]}
 
 
 def _upsert(row: dict, entry: dict) -> dict:
@@ -246,6 +248,33 @@ def test_a_library_row_is_kept_back_only_for_chapters_it_read():
     whole = Session.load(whole_paths).library_entry(whole_paths)
     stored = _upsert(partial, dict(whole, fingerprint=partial["fingerprint"]))
     assert "unread" not in stored and stored["best"] == whole["best"], stored
+    # (v) THE DATA LOSS the third review found: the WHOLE recording filed, then re-opened with
+    # chapter 3 — or chapter 2 — replaced by a 0-byte file. `never_read` must not discount a
+    # chapter the stored row really read: the 6-lap row and its best are kept, the store's bytes
+    # do not change, the open is a re-open, and it claims no PB.
+    whole_paths = _copy("row_full", {})
+    whole = Session.load(whole_paths).library_entry(whole_paths)
+    filed = _main_row(whole, whole_paths, whole["best"], track="Atlantic Test")
+    for chapter in (3, 2):
+        paths = _copy(f"row_stub{chapter}", {chapter: "zero"})
+        entry = dict(Session.load(paths).library_entry(paths), track="Atlantic Test")
+        assert entry["never_read"] == [f"GX0{chapter}{_REC}.MP4"], entry
+        assert entry["lap_count"] < filed["lap_count"] and entry["best"] > filed["best"], entry
+        index = {"version": library.VERSION, "entries": [dict(filed)]}
+        before = json.dumps(index)
+        library.upsert(index, entry)
+        assert json.dumps(index) == before, f"chapter {chapter} stubbed displaced the whole row"
+        assert library.first_open_verdict(
+            demo=False, excluded=False, new=False,
+            partial=chapters.part_of_recording(paths, [paths[chapter - 1]]), verified=True,
+            track="Atlantic Test") in (library.Verdict.REOPEN, library.Verdict.PART_KNOWN)
+        assert library.pb_moment_for(True, index, "Atlantic Test", entry["best"],
+                                     fingerprint_key=entry["fingerprint"]) is None, chapter
+    # …and the transient key never reaches a stored file.
+    store = os.path.join(_ROOT, "never_read_store.json")
+    library.upsert_and_save(entry, store)
+    with open(store, encoding="utf-8") as f:
+        assert "never_read" not in f.read()
     print("test_a_library_row_is_kept_back_only_for_chapters_it_read OK")
 
 

@@ -208,13 +208,36 @@ def never_read(entry: dict) -> frozenset[str]:
     return frozenset(str(n).casefold() for n in raw) if isinstance(raw, list) else frozenset()
 
 
+def _covered_more(stored: dict, new: dict) -> bool:
+    """Whether `stored` shows, in what a row keeps, that it covered MORE of the outing than `new`.
+
+    The evidence, most stable first. A row stores no duration or end, so its first-fix clock
+    (`start_ms`) is the one span fact it has: earlier than this load's by more than
+    `_START_SLACK_MS` and it read a leading chapter this load did not. It cannot see a trailing
+    chapter, so the valid-lap count (`lap_count`) is the fallback: more laps stored than measured
+    now. A start-line or sector edit can move that count, so its residual: on a row v0.44.0 wrote
+    with the same stub, a line edit that LOWERS the valid-lap count is held back once (the next
+    open that measures at least as many laps replaces it)."""
+    a, b = _start_ms(stored), _start_ms(new)
+    if a is not None and b is not None and a < b - _START_SLACK_MS:
+        return True
+    return int(stored.get("lap_count") or 0) > int(new.get("lap_count") or 0)
+
+
 def _keeps(stored: dict, new: dict, never: frozenset[str] = frozenset()) -> bool:
     """True when `stored` must survive an upsert of `new` under the same fingerprint, i.e. `new`
     measured LESS of that outing. Coverage decides, never the numbers measured — see ``upsert``.
-    A stored row is kept back only when it DEMONSTRABLY read a chapter the new load did not
-    (`_chapters`): a 0-byte chapter a row written before wave 42 listed was never read by it."""
+
+    `never` (the chapters `new`'s load found are not video) exists only so that a row v0.44.0
+    wrote WITH THE SAME STUB — it lists every chapter it was handed and says nothing of which it
+    read — can still be updated. It never discounts a chapter the stored row actually read: when
+    it is the only reason `new` would win, `new` wins only if the stored row shows no sign of having
+    covered more (`_covered_more`). Wave 42 review: a whole recording filed first, then re-opened
+    with chapter 3 replaced by a 0-byte file, lost its 6-lap row and its 0:44.874 best to 4 laps."""
     have, got = _chapters(stored, never), _chapters(new, never)
     if got >= have:
+        if never and not _chapters(new) >= _chapters(stored) and _covered_more(stored, new):
+            return True       # only the discount said "new wins", and the row read more
         return False          # the same chapters (a re-measurement) or more of them: new wins
     if got < have:
         return True           # a strict part of what is stored never displaces it
