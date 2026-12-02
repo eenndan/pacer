@@ -14,6 +14,12 @@ Pinned here, on the real StudioWindow (offscreen, jailed, the stand-in player; o
 cursor on it, the Corners tab and the readout strip name it, the Laps table selects it and marks
 it ▶, and the hero is about it — and they stay there while the video plays on inside the lap.
 
+A jump into a lap the charts ALREADY DRAW keeps the user's pick (coordinator's ruling on #830): with
+laps 4 and 9 picked, a mark in lap 9 left the pick [4, 9] on main but its Corners tab and strip
+said lap 4, and the first cut of this fix replaced the pick with [9, best]. Pinned too: the pick
+and its order stay, the cursor is on the mark's lap, and the Corners tab, strip, hero, ▶ row and
+map highlight all name it — for a mark in lap 9 and for one in lap 4.
+
 Run: python tests/test_mark_jump_follows_the_playhead.py   (~10 s)
 """
 import os
@@ -25,7 +31,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_change_of_mind import _pick, _session_window  # noqa: E402
-from test_recut_follows_the_playhead import _hero_lap, _land, _table_current_lap  # noqa: E402
+from test_recut_follows_the_playhead import (  # noqa: E402
+    _hero_lap,
+    _land,
+    _map_highlight_is,
+    _table_current_lap,
+)
 
 from studio import theme  # noqa: E402
 
@@ -72,6 +83,44 @@ def test_a_mark_jump_into_another_lap_takes_the_charts_with_it():
         _land(win, t)
         got = _follows(win, target, "Marks row")
         print(f"ok Marks row: lap {picked + 1} picked -> mark in lap {target + 1}: {got}")
+
+        # A two-lap pick [4, 9]: a jump into either drawn lap keeps it.
+        four, nine = s.valid_lap_ids()[3], s.valid_lap_ids()[8]
+        inside = {}
+        for lap in (four, nine):
+            w = s.lap_window(lap)
+            a = marks_model.anchor_from_global(s.chapters, w[0] + 0.6 * (w[1] - w[0]))
+            m = marks_model.new_mark(a[0], a[1])
+            win._save_mark(m, "mark added")
+            inside[lap] = m["id"]
+        _pick(win, [four, nine])
+        _land(win, s.lap_window(four)[0] + theme.LAP_SEEK_NUDGE_S)
+        pick = (v.table.selected_lap_ids(), v.plots.selected_lap_ids())
+        assert sorted(pick[0]) == [four, nine] and sorted(pick[1]) == [four, nine], pick
+        for lap in (nine, four):
+            v.marks_panel.markActivated.emit(inside[lap])
+            t = win._mark_by_id(inside[lap])["t"]
+            _land(win, t)
+            got = _in_the_pick(win, lap, pick, f"two-lap pick, mark in lap {lap + 1}")
+            print(f"ok two-lap pick [{four + 1}, {nine + 1}] -> mark in lap {lap + 1}: {got}")
+
+
+def _in_the_pick(win, lap_id: int, pick, door: str) -> str:
+    """The user's pick and its order unchanged; every lap-naming surface on `lap_id`."""
+    v = win.view
+    want = lap_id + 1
+    now = (v.table.selected_lap_ids(), v.plots.selected_lap_ids())
+    assert now == pick, f"{door}: the pick went from {pick} to {now}"
+    assert v.plots.cur_speed.isVisible(), f"{door}: chart cursor hidden"
+    assert v.plots._lap_at_cursor() == lap_id, f"{door}: cursor not on lap {want}"
+    assert v.tab_bar.tabText(1) == f"Corners · L{want}", f"{door}: {v.tab_bar.tabText(1)!r}"
+    strip = v.plots.window_label.text()
+    assert strip.startswith(f"lap {want} "), f"{door}: readout strip {strip!r}"
+    assert _hero_lap(win) == want, f"{door}: hero {v.diff_box.lap_prefix()!r}"
+    assert _table_current_lap(win) == want, f"{door}: ▶ on lap {_table_current_lap(win)}"
+    assert _map_highlight_is(win, lap_id), f"{door}: map highlight is not lap {want}"
+    return (f"pick {[i + 1 for i in now[1]]}, cursor on {want}, {v.tab_bar.tabText(1)}, "
+            f"strip {strip[:7]!r}, hero {v.diff_box.lap_prefix()!r}, ▶ {want}, map {want}")
 
 
 def _settle_pick(win, lap_id: int) -> None:

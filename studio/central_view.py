@@ -3788,19 +3788,26 @@ class CentralView(QWidget):
         the surfaces that follow the playhead follow it there, exactly as playing across the
         boundary would.
 
-        The follow is seeded to `t`'s lap ONLY when the charts already draw that lap first — the
-        lap-pick doors' case, which is where the old seed was copied from (a pick put that lap on
-        the charts, and a follow edge would collapse a multi-lap pick). Anywhere else it is
-        cleared, so the next tick's lap-change edge re-points the charts, the Corners tab and the
-        table selection to the jump's lap. Seeding it unconditionally left them on the picked lap
-        with the cursor hidden while the hero, table mark and map named the jump's lap — and
-        playing on inside that lap never fixed it, since the edge had already been spent. Between
-        laps nothing changes: the charts hold, as they do when playing into an out-lap."""
+        A lap the charts ALREADY DRAW — anywhere in the pick, not only first — keeps the pick:
+        the follow is seeded to it (no lap-change edge, so an explicit two-lap pick [4, 9] is not
+        replaced by [9, best] on a jump into lap 9), and the Corners tab, the one lap-naming
+        surface that read the pick's FIRST lap, is pointed at it (the readout strip already names
+        the drawn lap the cursor is in). The pick's order is left as the user made it. A lap the
+        charts do not draw clears the follow, so the next tick's lap-change edge re-points the
+        charts, the Corners tab and the table selection to it. Seeding it unconditionally (the line
+        copied from the lap-pick doors) left them on the picked lap with the cursor hidden while
+        the hero, table mark and map named the jump's lap — and playing on inside that lap never
+        fixed it, since the edge had already been spent. Between laps nothing changes: the charts
+        hold, as they do when playing into an out-lap."""
         lap = self.session.lap_at_time(t)
         if lap is None:
             return
-        self._playback.followed_lap = (
-            lap if self.plots.selected_lap_ids()[:1] == [lap] else None)
+        if lap in self.plots.selected_lap_ids():
+            self._playback.followed_lap = lap
+            if not self._comparing():
+                self._set_corner_lap(lap)
+        else:
+            self._playback.followed_lap = None
 
     # ------------------------------------------------------------- driving channels (F5)
     # --------------------------------------------------------- Lap Race
