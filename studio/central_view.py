@@ -3290,11 +3290,12 @@ class CentralView(QWidget):
         self.plots.set_playhead_time(t)
         self._apply_readout(t)
 
-    def _apply_readout(self, t: float):
+    def _apply_readout(self, t: float, *, follow: bool = True):
         # Resolve the lap ONCE per tick and reuse below.
         lap_id = self.session.lap_at_time(t)   # F3: which lap is on the video
         self.map.set_playhead_time(t)          # F3: red marker, interpolated between samples
-        self._follow_current_lap(lap_id, t)  # charts auto-follow the playhead's lap (vs best)
+        if follow:
+            self._follow_current_lap(lap_id, t)  # charts auto-follow the playhead's lap (vs best)
         self.table.set_current_lap(lap_id)
         self.map.set_current_lap(lap_id)  # highlight the current lap's trace on the map
         sp = self.session.speed_at_time(t)  # F2: speed km/h at the nearest sample (compare's too)
@@ -3782,6 +3783,25 @@ class CentralView(QWidget):
         if not self._comparing():
             self.statusNotice.emit(compare_ended_notice(ids))
 
+    def follow_jump(self, t: float) -> None:
+        """A seek to `t` that is not a lap pick (a Marks row, the , / . mark keys) was just made:
+        the surfaces that follow the playhead follow it there, exactly as playing across the
+        boundary would.
+
+        The follow is seeded to `t`'s lap ONLY when the charts already draw that lap first — the
+        lap-pick doors' case, which is where the old seed was copied from (a pick put that lap on
+        the charts, and a follow edge would collapse a multi-lap pick). Anywhere else it is
+        cleared, so the next tick's lap-change edge re-points the charts, the Corners tab and the
+        table selection to the jump's lap. Seeding it unconditionally left them on the picked lap
+        with the cursor hidden while the hero, table mark and map named the jump's lap — and
+        playing on inside that lap never fixed it, since the edge had already been spent. Between
+        laps nothing changes: the charts hold, as they do when playing into an out-lap."""
+        lap = self.session.lap_at_time(t)
+        if lap is None:
+            return
+        self._playback.followed_lap = (
+            lap if self.plots.selected_lap_ids()[:1] == [lap] else None)
+
     # ------------------------------------------------------------- driving channels (F5)
     # --------------------------------------------------------- Lap Race
     def is_racing(self) -> bool:
@@ -3942,6 +3962,29 @@ class CentralView(QWidget):
         # the BANNER tier here: the table, the map cue and the stats page are the very surfaces this
         # method just rebuilt, so the full refresh_timing_trust() seam would redo all three.
         self._refresh_trust_banners()
+        self._reapply_playhead()
+
+    def _reapply_playhead(self) -> None:
+        """Re-derive every lap-relative surface from the playhead's own instant, once, after a
+        re-cut. The video does not move on an edit, so the tick's `latest_t != applied_t` gate never
+        fires, and every surface it drives kept what it last derived under the OLD cut: a start-line
+        drag that put the paused playhead in lap 5 left the hero on "lap 4 · Δideal +0.52 s" (lap 5
+        there reads +0.14 s) with the Laps table's current-lap mark and the map highlight on lap 4,
+        until the video moved; an Undo did the same the other way round. Here the hero, table mark,
+        map marker and highlight, chart cursors, readout strip, live readout and g-meter lap are
+        re-read at that same instant in this one pass.
+
+        Without the follow: WHICH laps the charts show is the rebuild's selection step's decision
+        (`_rebuild_keeping_pick`: a kept pick, or the two fastest after a start-line re-time,
+        DECISIONS §41 (a)); the next playhead move re-follows as it always has. Runs once per
+        rebuild, never on the tick. None before the first apply (the first rebuild runs inside
+        __init__, before the poster seek)."""
+        playback = getattr(self, "_playback", None)
+        t = None if playback is None else playback.applied_t
+        if t is None:
+            return
+        self.plots.set_playhead_time(t)
+        self._apply_readout(t, follow=False)
 
     def refresh_timing_trust(self):
         """Refresh EVERY surface keyed on the session's timing-trust flags, for the callers that
