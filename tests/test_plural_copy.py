@@ -286,8 +286,6 @@ ALLOWED = {
     ("rotation", "RotationCheck.summary", "self.loop_n", "laps"):
         "only ever written to the log (session.py)",
     # --- a count that cannot be 1, and why.
-    ("app", "StudioWindow._open_recordings", "len(offerable) + 1", "recordings — opened"):
-        "inside `if offerable:` — one more than a non-empty list",
     ("app", "StudioWindow._session_notice", "subset[1]", "chapters — File"):
         "`_chapter_subset` answers only for a STRICT subset of a recording's chapters",
     ("chapters", "missing_notice", "_files(missing)", "are not in"):

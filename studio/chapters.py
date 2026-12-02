@@ -843,6 +843,141 @@ def recording_label(paths: list[str]) -> str:
     return f"{rec} · {n} chapters" if n > 1 else rec
 
 
+# ------------------------------------------------ several items handed over at once: which opens
+def folder_mp4s(folder: str) -> list[str]:
+    """The .MP4 files DIRECTLY inside `folder`, sorted by name; [] when there are none or it cannot
+    be listed.
+
+    One level, the drop's rule since QA L10-10, and now every door's: a GoPro card hands the user a
+    folder of chapters, and grouping them into recordings is `group_into_recordings`' job, so this
+    only turns "the folder" into "the files in it". Sorted because a listing's order is arbitrary
+    and the user gave no order for these. Never a .MP4-named subfolder."""
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:  # an unreadable folder offers nothing, exactly as an empty one
+        return []
+    entries = [os.path.join(folder, n) for n in names if n.lower().endswith(".mp4")]
+    return [e for e in entries if os.path.isfile(e)]
+
+
+# Why an item handed over with others was SET ASIDE, beyond the loader's own `SKIP_*` codes: a
+# folder with no .MP4 in it, a recording whose load was tried and failed past the loader's gate,
+# and a recording that could be opened but is not the one that was (one recording opens at a time:
+# folding unrelated recordings onto one clock fabricates laps).
+ASIDE_EMPTY_FOLDER = "empty_folder"
+ASIDE_FAILED = "failed"
+ASIDE_ANOTHER = "another"
+_ASIDE_WORDS = {
+    ASIDE_EMPTY_FOLDER: "no .MP4 files in it",
+    ASIDE_FAILED: "couldn't be opened",
+    ASIDE_ANOTHER: "another recording — open it separately",
+}
+
+
+@dataclass(frozen=True)
+class OpenCandidate:
+    """One item of a multi-item open: what opening it would load (`paths`, the recording's chapters
+    in chapter order) and, when the loader's own gate refuses EVERY one of them, why (`refused`, a
+    `SKIP_*` code or `ASIDE_EMPTY_FOLDER`) — None when a load is worth trying.
+
+    `quiet`: an item the user did not name (swept in by expanding a folder) that is proven not a
+    recording — most often the app's OWN exports, which it saves beside the recording by default.
+    It is set aside like any refused item and never named: a sentence about files the app itself
+    wrote, on every open of that folder, is noise (the base's silence, QA F3)."""
+    paths: tuple[str, ...]
+    refused: str | None = None
+    quiet: bool = False
+
+
+def open_candidates(groups: list[list[str]], expand: Callable[[list[str]], list[str]],
+                    refusals: Callable[[list[str]], dict],
+                    quiet: Callable[[list[str]], bool] = lambda group: False,
+                    ) -> list[OpenCandidate]:
+    """`group_into_recordings`' groups, in the order given, each with what its load would chain
+    (`expand`: the app's sibling expansion, or none) and whether the loader would refuse all of it.
+
+    `refusals` is the loader's FIRST GATE asked ahead of the load (`ingest.load_refusals`, the
+    same split `Session.load` makes: not video, gone, no permission, unreadable, no telemetry or an
+    incomplete copy) — a cheap header read per file, never a decode, so asking it of a 100-file drop
+    on the UI thread is affordable where loading each in turn is not. A recording is refused only
+    when EVERY chapter is: the load skips the ones it cannot chain and opens the rest.
+
+    `quiet(group)` marks a REFUSED item that is not to be named (`OpenCandidate.quiet`); the app
+    decides it — it alone knows which items the user named."""
+    out = []
+    for group in groups:
+        if len(group) == 1 and os.path.isdir(group[0]):
+            out.append(OpenCandidate(tuple(group), ASIDE_EMPTY_FOLDER))
+            continue
+        paths = expand(group)
+        why = refusals(paths)
+        refused = None
+        if paths and len(why) == len(paths):
+            codes = set(why.values())
+            refused = codes.pop() if len(codes) == 1 else SKIP_UNREADABLE
+        out.append(OpenCandidate(tuple(paths), refused,
+                                 quiet=refused is not None and quiet(group)))
+    return out
+
+
+def open_order(candidates: list[OpenCandidate]) -> list[int]:
+    """The indices to TRY, in the order given: every candidate the gate did not refuse. When it
+    refused them all, the first alone, so the failure the user is shown is the loader's own."""
+    order = [i for i, c in enumerate(candidates) if c.refused is None]
+    return order or ([0] if candidates else [])
+
+
+def _aside_name(paths) -> str:
+    """How a set-aside item is named: the file for a single file (a folder with a trailing "/"),
+    `recording_label` for a recording of several chapters."""
+    if len(paths) == 1:
+        name = os.path.basename(os.path.normpath(paths[0]))
+        return name + "/" if os.path.isdir(paths[0]) else name
+    return recording_label(list(paths))
+
+
+def _aside_clause(items: list[tuple[str, str]]) -> str:
+    """`(name, why)` pairs as one clause, grouped by reason in first-appearance order, each group's
+    names capped like a skip sentence's (`_shown`): "a.MP4, b.MP4 (not video); recording 0002
+    (another recording — open it separately)"."""
+    by_why: dict[str, list[str]] = {}
+    for name, why in items:
+        by_why.setdefault(why, []).append(name)
+    return "; ".join(f"{_shown(names)} ({why})" for why, names in by_why.items())
+
+
+def _aside_why(candidate: OpenCandidate, failed: dict) -> str:
+    code = failed.get(candidate.paths) or candidate.refused or ASIDE_ANOTHER
+    return _ASIDE_WORDS.get(code) or _WHY_SHORT.get(code, _WHY_SHORT[SKIP_UNREADABLE])
+
+
+def opened_notice(candidates: list[OpenCandidate], opened: int, failed: dict,
+                  label: str | None = None) -> str | None:
+    """What the window says once `candidates[opened]` HAS LOADED: which recording it opened and,
+    in the same sentence, every other item set aside and why — refused by the gate (its `SKIP_*`
+    reason), tried and failed (`failed`, keyed by the candidate's `paths`), or another recording
+    to open separately. Quiet items are not named. None when nothing else is left to name.
+
+    `label` is what LOADED (the window title's label: a chapter the load skipped is not counted);
+    without one, the label of the paths handed over."""
+    items = [(_aside_name(c.paths), _aside_why(c, failed))
+             for i, c in enumerate(candidates) if i != opened and not c.quiet]
+    if not items:
+        return None
+    label = label or recording_label(list(candidates[opened].paths))
+    return (f"Opened {label}; "
+            f"set aside {_aside_clause(items)}.")
+
+
+def none_opened_message(candidates: list[OpenCandidate], failed: dict) -> str:
+    """The one sentence for a multi-item open where nothing opened, naming each item and why — the
+    quiet ones too when nothing else was handed over (a folder holding nothing but files that are
+    not recordings): silence there would leave the failure about nothing."""
+    named = [c for c in candidates if not c.quiet] or candidates
+    items = [(_aside_name(c.paths), _aside_why(c, failed)) for c in named]
+    return f"None of these could be opened: {_aside_clause(items)}."
+
+
 def format_chapter(index0: int, total: int) -> str:
     """The app's ONE phrasing for "which chapter am I in", e.g. ``"chapter 2 of 3"`` from the
     0-based index (displayed 1-based, the app-wide rule). Single-sourced because the video banner

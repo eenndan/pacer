@@ -164,6 +164,21 @@ def chapter_refusal(path: str) -> str | None:
     return None
 
 
+def load_refusals(paths: list[str]) -> dict[str, str]:
+    """`{path: SKIP_* code}` for every one of `paths` the loader's first gate refuses — the same
+    split `Session.load` makes before it chains anything (`chapters.split_non_mp4`, then
+    `chapter_refusal` of the rest), asked AHEAD of a load. When it refuses every path the load
+    raises at that gate; otherwise it skips exactly these and opens the rest.
+
+    Cheap: an 8-byte header read per file, and the opener's moov read only for a file that is an
+    MP4 container (`carries_telemetry` has the per-file timings), so `StudioWindow._open_recordings`
+    can ask it of every item of a multi-item drop on the UI thread."""
+    kept, skipped = chapters.split_non_mp4(list(paths))
+    out = dict.fromkeys(skipped, chapters.SKIP_NOT_VIDEO)
+    out.update({p: why for p in kept if (why := chapter_refusal(p)) is not None})
+    return out
+
+
 def chain_sources(paths):
     """Build the `SequentialGPSSource` chain over the GoPro chapters ->
     (head, owners, durations, meta_durations).

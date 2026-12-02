@@ -2,14 +2,16 @@
 
   1. The last-opened-folder preference round-trips through studio.prefs (LAST_DIR), guarded so a
      stale/missing directory reads as "" — and File ▸ Open starts the dialog in that folder and
-     records the picked file's folder on a successful open.
+     records the picked file's folder once the open SUCCEEDS (wave 42: it was written at the pick,
+     so a file that then failed to open was remembered too).
   2. A drag-drop of SEVERAL distinct recordings must NOT fold them onto one clock: _open_recordings
-     groups the paths (chapters.group_into_recordings), loads only the FIRST recording, and never
-     hands _load a merged path list. A single recording (any number of its chapters) loads unchanged.
-  3. That drop counts only the recordings the app could actually OFFER to open. `group_into_recordings`
-     parses filenames, so the app's own exports beside the footage came back as extra "recordings";
-     `ingest.carries_telemetry` is the loader's own gate and excludes them, while an UNREADABLE file
-     still counts (F3).
+     groups the paths (chapters.group_into_recordings), loads only ONE recording, and never hands
+     _load a merged path list. A single recording (any number of its chapters) loads unchanged.
+  3. That drop opens the first item the loader's own gate does not refuse (`ingest.load_refusals`)
+     and NAMES every other one the user handed over, with its reason, once the load has landed.
+     What a folder held that `ingest.recording_carries_telemetry` proves is not a recording (the
+     app's own exports beside the footage) is never offered as a recording and never named; an
+     export dropped BY NAME is named back; an UNREADABLE file is always named (F3, wave 42).
 
 The app-layer bits run against a StudioWindow built via __new__ + QMainWindow.__init__ (skipping the
 heavy __init__ that would trigger a real load), with _load / discover_siblings / getOpenFileName
@@ -82,14 +84,16 @@ def _bare_window():
     return w
 
 
-def test_open_dialog_starts_in_last_folder_and_records_it(monkeypatch):
+def test_open_dialog_starts_in_last_folder_and_records_it_once_opened(monkeypatch):
     with tempfile.TemporaryDirectory() as d:
         prefs_file = os.path.join(d, "prefs.json")
+        remembered = os.path.join(d, "remembered")
         footage = os.path.join(d, "footage")
         os.makedirs(footage)
+        os.makedirs(remembered)
         # Point prefs at our temp file via the seam the app reads (prefs.prefs_path()).
         monkeypatch.setattr(prefs, "prefs_path", lambda: prefs_file)
-        prefs.set_last_dir(footage, prefs_file)
+        prefs.set_last_dir(remembered, prefs_file)
 
         w = _bare_window()
         picked = os.path.join(footage, "GX010060.MP4")
@@ -108,15 +112,25 @@ def test_open_dialog_starts_in_last_folder_and_records_it(monkeypatch):
         monkeypatch.setattr(w, "_load", lambda paths, drop_notice=None:
                             loaded.setdefault("paths", paths))
 
+        w._load_token = 7   # what the stubbed _load leaves: the plan learns it
         w._open_file()
 
-        assert seen_start["dir"] == footage, seen_start  # started in the remembered folder
+        assert seen_start["dir"] == remembered, seen_start  # started in the remembered folder
         # The RECORDING the picked file belongs to, as a drop opens it (QA NEW-1) — on main this
         # was the one file, and every first-open verdict was decided on part of the session.
         assert loaded["paths"] == [picked, sibling], loaded
-        # The picked file's folder is now the remembered folder.
-        assert prefs.last_dir(prefs_file) == footage
-        print("test_open_dialog_starts_in_last_folder_and_records_it OK")
+        # NOT YET: the pick is not an open. On the base the folder was written here, and a file
+        # that then failed to open was remembered under a docstring promising "a successful open".
+        assert prefs.last_dir(prefs_file) == remembered, prefs.last_dir(prefs_file)
+        # The load FAILS: still nothing remembered (and a single item keeps its own message).
+        assert w._open_plan_failed(7) is None
+        assert prefs.last_dir(prefs_file) == remembered, prefs.last_dir(prefs_file)
+        # Picked again, and this time the load lands: now the folder is remembered.
+        loaded.clear()
+        w._open_file()
+        w._open_plan_loaded(7)
+        assert prefs.last_dir(prefs_file) == footage, prefs.last_dir(prefs_file)
+        print("test_open_dialog_starts_in_last_folder_and_records_it_once_opened OK")
 
 
 def test_open_dialog_falls_back_to_current_recording_folder(monkeypatch):
@@ -130,11 +144,18 @@ def test_open_dialog_falls_back_to_current_recording_folder(monkeypatch):
 
 
 # --------------------------------------------------- multi-recording drop never merges
+def _said(w):
+    """What the open says once its load LANDS (`_landed_notice`, for the bare window's token): the
+    sentence is held with the open, never handed to `_load` ahead of it (wave 42 review)."""
+    plan = getattr(w, "_open_plan", None)
+    return w._landed_notice(plan.token, None) if plan is not None else None
+
+
 def test_multi_recording_drop_loads_only_first_and_does_not_merge(monkeypatch):
     w = _bare_window()
     calls = []
     notices = []
-    # _load also takes the drop_notice carried THROUGH the load (QA L10-02).
+    # The notice is the one the open says when its load lands (QA L10-02), read after the call.
     monkeypatch.setattr(w, "_load", lambda paths, drop_notice=None: (
         calls.append(list(paths)), notices.append(drop_notice)))
     # Keep discovery deterministic + off-disk: a recording expands to just its dropped chapters.
@@ -142,6 +163,8 @@ def test_multi_recording_drop_loads_only_first_and_does_not_merge(monkeypatch):
         chapters, "discover_siblings",
         lambda p: [p] if not p.endswith("GX010060.MP4")
         else ["/foot/GX010060.MP4", "/foot/GX020060.MP4"])
+    # Off-disk paths: the loader's gate is asked, and here it refuses nothing.
+    monkeypatch.setattr(ingest, "load_refusals", lambda paths: {})
     messages = []
     monkeypatch.setattr(w, "statusBar", lambda: type("B", (), {
         "showMessage": lambda self, m, *_a: messages.append(m)})())
@@ -149,6 +172,8 @@ def test_multi_recording_drop_loads_only_first_and_does_not_merge(monkeypatch):
     # Three distinct recordings dropped at once (two different NNNN + a non-GoPro clip).
     dropped = ["/foot/GX010060.MP4", "/foot/GX010062.MP4", "/foot/hero6.mp4"]
     w._open_recordings(dropped)
+    assert notices == [None], notices     # nothing handed to the load ahead of it landing
+    notices = [_said(w)]
 
     # Exactly ONE load, and it is the FIRST recording's chapters — NOT the merged 3-path list.
     assert len(calls) == 1, calls
@@ -156,12 +181,12 @@ def test_multi_recording_drop_loads_only_first_and_does_not_merge(monkeypatch):
     # The merged/unrelated paths were never passed to _load.
     assert "/foot/GX010062.MP4" not in calls[0]
     assert "/foot/hero6.mp4" not in calls[0]
-    # A clear, non-modal message names how many recordings + what was opened.
-    assert messages and "3 recordings" in messages[0], messages
-    assert "one at a time" in messages[0].lower(), messages
-    # ... and the SAME warning is handed to the load, so _on_session_loaded restates it untimed
-    # instead of overwriting it mid-load (QA L10-02).
-    assert notices == [messages[0]], notices
+    # NOTHING is said before the load lands: the status line once said "opened" for 6 s about a
+    # recording that then failed (wave 42). The notice travels WITH the load (QA L10-02) and names
+    # what was opened and each recording set aside.
+    assert not messages, messages
+    assert notices == ["Opened recording 0060 · 2 chapters; set aside GX010062.MP4, hero6.mp4 "
+                       "(another recording — open it separately)."], notices
     print("test_multi_recording_drop_loads_only_first_and_does_not_merge OK")
 
 
@@ -239,18 +264,20 @@ def test_carries_telemetry_separates_no_telemetry_from_unreadable():
     print("test_carries_telemetry_separates_no_telemetry_from_unreadable OK")
 
 
-def _drop(monkeypatch, paths):
+def _drop(monkeypatch, paths, named=None):
     """Drive the REAL `_open_recordings` over `paths`; return (loaded_path_lists, status messages,
-    notices carried into the load). Only `_load` and the status bar are stubbed — the grouping,
+    the notice its load says when it lands). Only `_load` and the status bar are stubbed — the grouping,
     the sibling expansion and the telemetry gate all run for real against the files on disk."""
     w = _bare_window()
-    calls, notices, messages = [], [], []
+    calls, handed, messages = [], [], []
     monkeypatch.setattr(w, "_load", lambda p, drop_notice=None: (
-        calls.append(list(p)), notices.append(drop_notice)))
+        calls.append(list(p)), handed.append(drop_notice)))
     monkeypatch.setattr(w, "statusBar", lambda: type("B", (), {
         "showMessage": lambda self, m, *_a: messages.append(m)})())
-    w._open_recordings(paths)
-    return calls, messages, notices
+    w._open_recordings(paths, named=named)
+    assert handed == [None] * len(calls), handed   # nothing said ahead of the load landing
+    # What the load would say when it lands, one per load.
+    return calls, messages, [_said(w)] * len(calls)
 
 
 def test_drop_does_not_count_the_apps_own_exports_as_recordings(monkeypatch):
@@ -276,9 +303,10 @@ def test_drop_does_not_count_the_apps_own_exports_as_recordings(monkeypatch):
     print("test_drop_does_not_count_the_apps_own_exports_as_recordings OK")
 
 
-def test_drop_of_three_synthetic_recordings_still_counts_three(monkeypatch):
+def test_drop_of_three_synthetic_recordings_opens_the_first_and_names_two(monkeypatch):
     """The other direction, and the guard against fixing the over-count by under-counting: three
-    genuine recordings dropped at once still report three, and the window still opens the first."""
+    genuine recordings dropped at once open the first, and the other two are named as recordings
+    to open separately."""
     with tempfile.TemporaryDirectory() as d:
         first = _sample_copy(os.path.join(d, "GX010001.MP4"))
         second = _sample_copy(os.path.join(d, "GX010002.MP4"))
@@ -287,16 +315,16 @@ def test_drop_of_three_synthetic_recordings_still_counts_three(monkeypatch):
 
     assert len(calls) == 1, calls
     assert calls[0] == [first], calls[0]
-    assert messages and "3 recordings" in messages[0], messages
-    assert "one at a time" in messages[0].lower(), messages
-    assert notices == [messages[0]], notices
-    print("test_drop_of_three_synthetic_recordings_still_counts_three OK")
+    assert not messages, messages
+    assert notices == ["Opened recording 0001; set aside GX010002.MP4, GX010003.MP4 "
+                       "(another recording — open it separately)."], notices
+    print("test_drop_of_three_synthetic_recordings_opens_the_first_and_names_two OK")
 
 
-def test_drop_counts_an_unreadable_recording_rather_than_dropping_it(monkeypatch):
-    """A file whose bytes never arrived is still the user's recording. One real recording plus one
-    path that does not exist must report TWO — the telemetry gate excludes only a positive "read
-    it, no telemetry in it", never a file it could not read."""
+def test_drop_names_an_unreadable_recording_rather_than_dropping_it(monkeypatch):
+    """A file whose bytes never arrived is still named. One real recording plus one path that does
+    not exist opens the recording and says the other is not there any more — the reason the load
+    itself gives such a chapter — rather than leaving it out of the sentence (F3)."""
     with tempfile.TemporaryDirectory() as d:
         real = _sample_copy(os.path.join(d, "GX010001.MP4"))
         vanished = os.path.join(d, "GX010002.MP4")   # never written
@@ -304,9 +332,55 @@ def test_drop_counts_an_unreadable_recording_rather_than_dropping_it(monkeypatch
 
     assert len(calls) == 1, calls
     assert calls[0] == [real], calls[0]
-    assert messages and "2 recordings" in messages[0], messages
-    assert notices == [messages[0]], notices
-    print("test_drop_counts_an_unreadable_recording_rather_than_dropping_it OK")
+    assert not messages, messages
+    assert notices == ["Opened recording 0001; set aside GX010002.MP4 (not there any more)."], \
+        notices
+    print("test_drop_names_an_unreadable_recording_rather_than_dropping_it OK")
+
+
+def test_a_junk_file_dropped_first_does_not_stand_in_for_the_recording(monkeypatch):
+    """THE DEFECT (wave 42): the first group was opened blindly. A file that is not video dropped
+    BEFORE a real recording was the one loaded — it failed, and the recording dropped beside it was
+    never tried or mentioned. The loader's own gate is asked first now, so the recording opens and
+    junk, which the user dropped by name, is named back."""
+    with tempfile.TemporaryDirectory() as d:
+        junk = _write(os.path.join(d, "GX010002.MP4"), _NOT_A_CONTAINER)
+        real = _sample_copy(os.path.join(d, "GX010001.MP4"))
+        calls, messages, notices = _drop(monkeypatch, [junk, real], named={junk, real})
+
+    assert calls == [[real]], calls
+    assert not messages, messages
+    assert notices == ["Opened recording 0001; set aside GX010002.MP4 (not video)."], notices
+    print("test_a_junk_file_dropped_first_does_not_stand_in_for_the_recording OK")
+
+
+def _export_clip(dst: str) -> str:
+    """What the app's overlay export IS: a COMPLETE video with no GoPro telemetry in it (the
+    container stub above is a cut one, which the loader calls an incomplete copy). One second of
+    64x64 black from the env's ffmpeg, found as synth_gopro finds it."""
+    import subprocess
+    ff = (os.environ.get("PACER_FFMPEG") or shutil.which("ffmpeg")
+          or shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")))
+    subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "color=c=black:s=64x64:r=30", "-t", "1", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", dst], check=True)
+    return dst
+
+
+def test_an_own_export_dropped_by_name_is_named_once(monkeypatch):
+    """An export of the kind the folder test keeps quiet, dropped AS ITSELF beside a recording: the
+    user handed it over, so it is named back — once, with the loader's own reason for a real
+    export, "no GoPro telemetry" — and the recording opens."""
+    with tempfile.TemporaryDirectory() as d:
+        real = _sample_copy(os.path.join(d, "GX010001.MP4"))
+        overlay = _export_clip(os.path.join(d, "GX010001_lap22_overlay.mp4"))
+        calls, messages, notices = _drop(monkeypatch, [overlay, real], named={overlay, real})
+
+    assert calls == [[real]], calls
+    assert not messages, messages
+    assert notices == ["Opened recording 0001; set aside GX010001_lap22_overlay.mp4 "
+                       "(no GoPro telemetry)."], notices
+    print("test_an_own_export_dropped_by_name_is_named_once OK")
 
 
 def test_extracted_worker_and_overlay_modules_import_without_cycle():
