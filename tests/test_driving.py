@@ -1056,20 +1056,23 @@ def test_grip_envelope_uses_clean_not_raw_longitudinal():
     print(f"ok grip envelope: clean-axis divisor = {env:.2f} g (NOT the raw 1.8 g IMU long)")
 
 
-def test_the_lap_g_join_does_not_cross_the_media_clock():
-    """A MEASURED REFUSAL, pinned so the next reader does not re-open it.
+def test_the_lap_g_join_is_the_label_join_less_its_drift():
+    """A MEASURED REFUSAL (#303), AMENDED 2026-12-02 — what it pinned, and what it pins now.
 
-    `_lap_g_arrays` reads the g meter at the lap's own TELEMETRY times while the series is stamped
-    on the MEDIA clock, which reads like a bug and was filed as one. Measured on both D24
-    recordings it is not: `gm.lat_g` sits +0.011 s / -0.047 s from the path-derived lateral joined
-    BY LABEL and -0.399 s / -0.404 s joined through `Session.media_clock`'s PICTURE map (the one
-    carrying the GPS lag; the stamp map, `without_gps_lag()`, reads +0.072 / +0.040 s), and the
-    same probe run
-    reproduces the product's own `RotationCheck.gps_lag_s` off the gyro to four decimals. So this
-    test asserts the join stays label-based even when the session carries a real, non-identity
-    clock — and then shows the assertion has TEETH by crossing that clock itself and measuring how
-    far it moves the lateral (the defect this guards against is silent: the peak correlation is
-    the same either way, so only the LAG tells them apart)."""
+    IT PINNED, AND STILL DOES: `_lap_g_arrays` reads the g meter at the lap's own TELEMETRY times
+    BY LABEL and never consults `Session.media_clock`. Measured on both D24 recordings, `gm.lat_g`
+    sits +0.011 s / -0.047 s from the path-derived lateral joined BY LABEL and -0.399 s / -0.404 s
+    joined through the PICTURE map (the stamp map, `without_gps_lag()`, reads +0.072 / +0.040 s),
+    and the same probe run reproduces `RotationCheck.gps_lag_s` off the gyro to four decimals. So the
+    consumer stays label-based under a real clock, and the TEETH show crossing that clock slides the
+    lateral ~0.4 s (silently: the peak correlation is the same either way; only the LAG tells).
+
+    IT USED TO PIN "label join, ramp and all" too: the meter as `gmeter.compute` built it. It now
+    pins the source rule that replaced that, `gmeter.on_one_axis` (applied once in
+    `Session._build_gmeter`): the stamp map's DRIFT is taken out of the IMU content about the grid's
+    mean and the label join's ALIGNMENT is kept as that mean — an identity clock (zero drift)
+    returns the meter untouched, a load early in a 100-minute recording moves later and one late
+    moves earlier, each by drift x its distance from the anchor, and the shift averages to zero."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from _synthetic import reset_driving_caches
 
@@ -1107,8 +1110,33 @@ def test_the_lap_g_join_does_not_cross_the_media_clock():
     moved = centroid(crossed) - centroid(lat_flat)
     assert abs(moved - (-c)) < 0.05, (moved, -c)
     assert abs(moved) > 0.3, f"the clock join must move the load materially, moved {moved:.3f} s"
+
+    # THE SOURCE RULE. Zero drift: the meter itself, untouched.
+    gm0 = s._gmeter
+    assert gmeter.on_one_axis(gm0, 1.0) is gm0, "an identity clock must not touch the meter"
+    # No ramp: 100 minutes at 50 Hz, three narrow loads (early, middle, late), 27.1 ppm.
+    t = np.arange(0.0, 6000.0, 0.02)
+    lat_long = np.zeros(len(t))
+    at = (300.0, 3000.0, 5700.0)
+    for c in at:
+        lat_long[np.abs(t - c) < 0.05] = 1.0
+    long_gm = gmeter.GMeter(times=t, lat_g=lat_long, long_g=np.zeros(len(t)), cross=None,
+                            source="accl", long_g_gps=np.zeros(len(t)))
+    rate = 1.0 + 27.1e-6
+    one = gmeter.on_one_axis(long_gm, rate)
+    assert one.long_g_gps is long_gm.long_g_gps and one.times is long_gm.times
+    anchor = float(np.mean(t))
+    for c in at:
+        near = np.abs(t - c) < 1.0
+        got = float(np.sum(t[near] * one.lat_g[near]) / np.sum(one.lat_g[near])) - c
+        want = -(rate - 1.0) * (c - anchor)          # +0.073 s early, ~0 mid, -0.073 s late
+        assert abs(got - want) <= 0.011, (c, got, want)
+    shift = t - t[one.imu_index]
+    assert abs(float(shift.mean())) < 1e-3, f"the anchor must keep the mean, {shift.mean():+.4f} s"
     print(f"ok lap g join: label-joined under a live clock (identical arrays); crossing it would "
-          f"slide the lateral {moved:+.3f} s")
+          f"slide the lateral {moved:+.3f} s; the source removes the drift ({rate - 1:.1e}: "
+          f"{-(rate - 1) * (at[0] - anchor):+.3f} s early, {-(rate - 1) * (at[2] - anchor):+.3f} s "
+          f"late) about a zero-mean anchor")
 
 
 def test_session_brake_points_accessor_and_caching():

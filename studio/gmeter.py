@@ -433,12 +433,14 @@ class CrossCheck:
 
 @dataclass
 class GMeter:
-    """Precomputed vehicle-frame g time series on the MEDIA clock, plus the GPS cross-check.
+    """Precomputed vehicle-frame g time series, plus the GPS cross-check.
 
-    `times` is strictly increasing (seconds, global media clock — the ACCL sample stamps, NOT
-    the telemetry axis the lap columns and every lap time are on). `lat_g`/`long_g` are the
-    kart-frame lateral / longitudinal acceleration in g. `at_time` is the cheap per-tick lookup
-    the overlay uses. `source` records which sensor produced the live signal ("accl" by default;
+    `times` is strictly increasing, in seconds: the uniform grid `compute` lays over the ACCL
+    stamps. It is read as the TELEMETRY axis the lap windows are on — the GPS-derived `long_g_gps`
+    is laid on it by label, so it is exactly that axis for its content — and the IMU content
+    (`lat_g`/`long_g`, kart-frame g) is on it by label too, unless `on_one_axis` has removed the
+    clock drift from it (`imu_index` set; see there). `at_time` is the cheap per-tick lookup the
+    overlay uses. `source` records which sensor produced the live signal ("accl" by default;
     "gps" if the GPS fallback was selected)."""
     times: np.ndarray
     lat_g: np.ndarray
@@ -451,6 +453,9 @@ class GMeter:
     # The ACCL<->GRAV element-frame measurement (see AxisCheck). None when there was no IMU to
     # check. A failing one is WHY `source` is "gps" on a recording that had an IMU.
     axis: AxisCheck | None = None
+    # Which stamped sample each label's IMU content is, when `on_one_axis` moved it (else None):
+    # how the dial still finds the sample STAMPED at a media time.
+    imu_index: np.ndarray | None = None
 
     def __len__(self) -> int:
         return len(self.times)
@@ -461,24 +466,33 @@ class GMeter:
         available, else 'accl' (the raw IMU forward axis)."""
         return "gps" if self.long_g_gps is not None else self.source
 
-    def at_time(self, t: float) -> tuple[float, float, float] | None:
-        """(lateral_g, longitudinal_g, total_g) at media time `t` — this series' own clock, which
-        is not the telemetry axis Session states its times on; `Session.g_at_time` is the seam
-        where the two meet. Returns None if no g series.
-        Lateral is from the IMU (which it gets right); LONGITUDINAL is the GPS-derived signal
-        (long_g_gps) when present — the IMU forward axis is vibration-inflated. O(log n)
+    def at_time(self, t: float, long_t: float | None = None) -> tuple[float, float, float] | None:
+        """(lateral_g, longitudinal_g, total_g) for camera media stamp `t`, or None if no g series.
+        Lateral is from the IMU (which it gets right) and is read at the sample stamped `t`;
+        LONGITUDINAL is the GPS-derived signal (long_g_gps) when present — the IMU forward axis is
+        vibration-inflated — read at TELEMETRY time `long_t`, the clock its content is on (at `t`'s
+        label when `long_t` is None). `Session.g_at_time` is the seam that hands in both. O(log n)
         searchsorted + nearest pick; called at the 30 Hz tick."""
         n = len(self.times)
         if n == 0:
             return None
-        i = int(np.searchsorted(self.times, t))
-        i = min(max(i, 0), n - 1)
+        i = self._nearest(t)                    # the sample stamped nearest `t`…
+        if self.imu_index is not None:          # …at the label its content now sits on
+            i = min(int(np.searchsorted(self.imu_index, i)), n - 1)
+        lat = float(self.lat_g[i])
+        if self.long_g_gps is not None:
+            lon = float(self.long_g_gps[i if long_t is None else self._nearest(long_t)])
+        else:
+            lon = float(self.long_g[i])
+        return lat, lon, float(np.hypot(lat, lon))
+
+    def _nearest(self, t: float) -> int:
+        n = len(self.times)
+        i = min(max(int(np.searchsorted(self.times, t)), 0), n - 1)
         # nearest of the two bracketing samples (the series is dense, so this is plenty)
         if 0 < i < n and abs(self.times[i - 1] - t) < abs(self.times[i] - t):
             i -= 1
-        lat = float(self.lat_g[i])
-        lon = float(self.long_g_gps[i] if self.long_g_gps is not None else self.long_g[i])
-        return lat, lon, float(np.hypot(lat, lon))
+        return i
 
     @property
     def has_data(self) -> bool:
@@ -488,6 +502,45 @@ class GMeter:
 def _empty() -> GMeter:
     z = np.empty(0)
     return GMeter(times=z, lat_g=z.copy(), long_g=z.copy(), cross=None)
+
+
+# The ruling that re-opened #303's refusal on the ramp alone, a default the owner can reverse:
+# False restores the plain by-label join everywhere, the dial's longitudinal included.
+ONE_AXIS = True
+
+
+def on_one_axis(gm: GMeter, rate: float) -> GMeter:
+    """`gm` with its IMU content moved onto the telemetry axis its GPS content is on: the camera
+    clock's DRIFT taken out of the by-label join, its whole-recording ALIGNMENT kept.
+
+    `compute` joins the two families by label (see there). That join is off from the stamp map by
+    a constant plus drift × elapsed time, so it is right on average and WALKS across a long
+    recording (0.16 s over 100 minutes at 27 ppm), which moved per-corner grip and the envelope —
+    the figures that pair lateral and longitudinal on one grid — progressively through a session.
+    #303 measured the by-label join as the best whole-recording alignment on real footage, and
+    nothing here re-chooses that constant: the content stamped `m` moves to label
+    `anchor + (m - anchor) / rate`, which removes the drift (`rate`, the stamp map's applied, shrunk
+    rate) and leaves the mean shift over the grid at zero. The GPS-derived `long_g_gps`
+    and the grid itself do not move, so braking, thresholds and every GPS figure stay bit-identical.
+
+    Returns `gm` itself at zero drift (rate exactly 1: an identity clock) or for a GPS-only meter,
+    whose grid is already the telemetry axis."""
+    if not ONE_AXIS or rate == 1.0 or gm.source != "accl" or len(gm.times) < 2:
+        return gm
+    t = gm.times
+    # THE ANCHOR: the grid's mean, the one label the join does not move — so the shift averages to
+    # zero over the recording and #303's whole-recording alignment is preserved to the sample.
+    anchor = float(np.mean(t))
+    stamped = anchor + rate * (t - anchor)       # the media stamp whose content belongs at each label
+    # The NEAREST sample, not an interpolation: every value stays one the meter computed, so a
+    # lap's peak is the same number (interpolating at the shifted stamps shaved peaks by up to
+    # 0.004 g and moved 3 of the demo's 14 at the 0.01 g the table prints). The price is the
+    # grid's half sample (0.01 s at OUTPUT_HZ) of the drift left in, against a 0.16 s walk removed.
+    i = np.clip(np.searchsorted(t, stamped), 1, len(t) - 1)
+    i -= (stamped - t[i - 1]) < (t[i] - stamped)
+    return GMeter(times=t, lat_g=gm.lat_g[i], long_g=gm.long_g[i], cross=gm.cross,
+                  source=gm.source, long_g_gps=gm.long_g_gps, axis=gm.axis,
+                  imu_index=i)
 
 
 def _gps_derived_g(gt, gx, gy, gspeed):
@@ -540,6 +593,9 @@ def compute(accl, grav, cori, gps_t, gps_x, gps_y, gps_speed, segment_bounds=Non
     (`Session.media_clock`, which carries the GPS lag), so crossing that map here would misalign
     what is currently aligned (it would have moved a CORNERS
     grip cell by up to 38.8 points). The ACCL content arrives late WITH the GPS; the stamps do not.
+    The by-label join is right ON AVERAGE and walks with the clock drift across a recording;
+    `on_one_axis`, applied by `Session._build_gmeter`, takes that walk out of the result and keeps
+    this alignment as its mean (the mount fit and cross-check here keep the plain label join).
 
     Inputs:
       accl: (Na,4) [t, x, y, z]  accelerometer m/s^2 (native ACCL element order), MEDIA clock

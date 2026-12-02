@@ -3640,6 +3640,10 @@ repeated here — follow the pointer:
 - **The friction-circle brake-release channel** (#260, #264) —
   [`friction-circle-release-investigation.md`](friction-circle-release-investigation.md).
 - **Sideslip rate and wheel hop** (#299) — [`measured-channels-2026-09.md`](measured-channels-2026-09.md).
+- **Crossing the media clock in the lap g join** (#303) — [`gmeter-validation.md`](gmeter-validation.md),
+  "The analysis join". *Amended 2026-12-02:* the refusal stands for the absolute constant (the
+  label join's alignment, measured on real footage); the drift ramp the label join carried across
+  a recording is now removed (`gmeter.on_one_axis`), verified on synthetic recordings only.
 - **A weather API for the session record** (#258) — the rejection and its reason are in
   `studio/session_record.py`'s module docstring. Nothing leaves this Mac.
 - **Five of the nine UK Government Analysis Function table symbols** (`[x]`, `[z]`, `[r]`, `[f]`,

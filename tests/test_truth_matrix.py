@@ -111,7 +111,8 @@ class Row:
 
 MEASURED_ON = ("2026-09-29 on main 95694b9 (rows 1-7 first on 6301923, identical); row 2 on "
                "cool/sector-dedrift's tree (2026-11-21); row 6c 2026-09-30 on main cc725ac; row 6's Δ trace 2026-09-30 on "
-               "TRUTH-10's tree (main 696cb81)")
+               "TRUTH-10's tree (main 696cb81); row 9's gg.envelope on "
+               "cool/g-and-speed-on-one-clock's tree (2026-12-02)")
 G, R, S = "green", "known-red", "stated"
 _T9 = ("refused: the leave-one-window-out refit (TRUTH-9) cannot tell the stadium's two turns "
        "apart (studio/docs/refused-2026-09.md §21)")
@@ -266,8 +267,8 @@ ROWS: tuple[Row, ...] = (
     Row("bands.lat_g", 0.0, 1.42037, G, tol=2.1),
     Row("bands.lat_g", 2.0, 1.37467, G, tol=2.0),
     Row("bands.lat_g", 4.5, 1.35097, G, tol=2.0),
-    Row("gg.envelope", 0.0, 0.0660399, G, tol=0.099),
-    Row("gg.envelope", 2.0, 0.0748052, G, tol=0.112),
+    Row("gg.envelope", 0.0, 0.0658077, G, tol=0.098),
+    Row("gg.envelope", 2.0, 0.0729034, G, tol=0.109),
     Row("gg.envelope", 4.5, 0.071656, G, tol=0.107),
     Row("coast.per_lap", 0.0, 0.0, S, ceiling=0.0),
     Row("coast.per_lap", 2.0, 0.0997296, S, ceiling=0.149),
