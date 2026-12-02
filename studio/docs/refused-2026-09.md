@@ -3655,7 +3655,7 @@ compared on the same session.
 |---|---|---|
 | 12 min, 27 ppm (demo) | nothing moves: the shift stays under half a sample | +1.41 → +1.41 |
 | 100 min, 27 ppm, B | +4.0, +4.2, +5.1, +4.6, +5.1, +5.2, +5.5, +5.6, +5.6, +6.0 → +4.7 … +5.5, no trend | +5.08 → +5.06 |
-| 100 min, 27 ppm, A | −12.6 … −11.1 → −11.6 … −12.3, no trend | −11.77 → −11.93 |
+| 100 min, 27 ppm, A | −12.6 … −11.1 → −11.6 … −12.3, no trend | −11.76 → −11.93 |
 | 60 min, 100 ppm, B | +5.7, +6.0, +6.5, +6.1, +3.4, +0.8 → +6.7 … +7.6, no trend | **+4.83 → +7.10** |
 | 60 min, 100 ppm, A | −11.1 … −6.3 → −9.3 … −9.7 | −8.90 → −9.52 |
 
@@ -3670,8 +3670,9 @@ None of them pairs two contents on one grid, so none ever needed the move.
 
 **Why it is refused.** It removes the ramp but does not earn its place:
 - **The gain is small.** At 27 ppm over 100 minutes the corner-grip error goes from +4.0 → +6.0 to
-  +4.6 … +5.5. The synthetic recordings are ~8× more sensitive than real footage, so that is about
-  a quarter of a point on a real recording.
+  +4.6 … +5.5. On a real recording it would be smaller still, by an ESTIMATE, not a measurement:
+  the synthetics were judged ~8× more sensitive than real footage, which puts it near a quarter of
+  a point.
 - **It can be worse.** At a 100 ppm clock the recording-mean error gets WORSE (+4.83 → +7.10). The
   move keeps the mean ALIGNMENT (−0.6 ms over the laps), and grip is not linear in it.
 - **It costs more than it buys.** It re-opens #303's measured choice, and its sign on real footage

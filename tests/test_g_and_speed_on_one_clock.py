@@ -8,7 +8,9 @@ through a map its values are not on. It ran ahead of the playhead by the map's c
 rms against the same-instant value on the 12-minute demo, 0.172 g rms (0.72 g worst) in the last
 ten minutes of a 100-minute synthetic at 27 ppm. Now the longitudinal is read at the playhead's own
 telemetry instant (0.0065 / 0.0067 g, the nearest-sample pick) and the lateral is the very sample it
-was.
+was. The rule is that each column is read on the clock its CONTENT lives on, so a GPS-only meter
+(the IMU absent, refused or failing the cross-check: GPS content in both columns, on a telemetry
+grid) is read at the playhead's instant in both — through the stamp map both ran ahead.
 
 Not changed, on purpose: the analysis join. Every figure that reads the grid at lap times reads it
 by label, a measured choice (#303); moving the IMU content onto a drift-corrected axis was measured
@@ -44,14 +46,15 @@ OFFSET = 0.021                       # the stamp map's constant, as fitted on th
 _CLOCK = media_clock.MediaClock(rate=1.0 + DRIFT, offset=OFFSET, gps_lag=0.43)
 
 
-def _session(clock):
+def _session(clock, built=None):
     """A bare Session whose g meter `gmeter.compute` "builds", through the real `_build_gmeter`:
-    an IMU lateral on the media grid, and a GPS longitudinal laid on it by telemetry label (a 4 s
-    swing, so a 0.17 s slip reads ~0.26 g)."""
+    by default an IMU lateral on the media grid, and a GPS longitudinal laid on it by telemetry
+    label (a 4 s swing, so a 0.17 s slip reads ~0.26 g)."""
     t = np.arange(0.0, SPAN_S, 1.0 / gmeter.OUTPUT_HZ)
-    built = gmeter.GMeter(times=t, lat_g=0.8 * np.sin(2.0 * np.pi * t / 2.7),
-                          long_g=np.zeros(len(t)), cross=None, source="accl",
-                          long_g_gps=np.sin(2.0 * np.pi * t / 4.0))
+    if built is None:
+        built = gmeter.GMeter(times=t, lat_g=0.8 * np.sin(2.0 * np.pi * t / 2.7),
+                              long_g=np.zeros(len(t)), cross=None, source="accl",
+                              long_g_gps=np.sin(2.0 * np.pi * t / 4.0))
     s = bare_session()
     s.chapters = SimpleNamespace(media_clock=clock, chapters=[SimpleNamespace(offset=0.0)])
     s.tt = np.arange(0.0, SPAN_S, 0.1)
@@ -89,6 +92,26 @@ def test_the_dial_reads_the_playheads_instant_late_in_a_long_recording():
     """98 minutes in, the correction is +0.18 s; the longitudinal is still the same-instant value."""
     _check_dial((5800.003, 5850.511, 5901.27))
     print("ok dial late: longitudinal at the playhead's instant; lateral the same sample")
+
+
+def test_a_gps_only_meter_reads_both_columns_at_the_playheads_instant():
+    """When the IMU is absent, refused or fails the cross-check, the meter is `_resample_gps_only`:
+    GPS content in BOTH columns, on the TELEMETRY axis. Late in a drifting recording both must be
+    the same-instant values; through the stamp map both read +0.18 s ahead."""
+    gt = np.arange(0.0, SPAN_S, 0.1)
+    built = gmeter._resample_gps_only(gt, np.sin(2.0 * np.pi * gt / 4.0),
+                                      0.8 * np.sin(2.0 * np.pi * gt / 2.7))
+    assert built.source == "gps" and built.long_g_gps is None
+    s, _ = _session(_CLOCK, built)
+    assert s._gmeter is built
+    for t in (5800.003, 5850.511, 5901.27):
+        lat, lon, _tot = s.g_at_time(t)
+        want_lat = float(np.interp(t, built.times, built.lat_g))
+        want_lon = float(np.interp(t, built.times, built.long_g))
+        assert abs(lat - want_lat) < 0.02 and abs(lon - want_lon) < 0.02, (
+            f"a GPS-only meter at {t} s must read the playhead's instant: lateral {lat:+.3f} g vs "
+            f"{want_lat:+.3f} g, longitudinal {lon:+.3f} g vs {want_lon:+.3f} g")
+    print("ok GPS-only meter: both columns at the playhead's instant late on")
 
 
 def test_zero_drift_reads_what_it_read():
