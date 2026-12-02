@@ -1754,6 +1754,22 @@ class Session:
         return self.apply_timing_lines_latlon(data["start"], data["sectors"],
                                               confirmed=data["confirmed"])
 
+    def restore_timing_lines_if(self, path: str, accept) -> bool:
+        """`restore_saved_timing_lines(path)`, kept only when `accept(self)` says the result is the
+        recording the lines were saved for; otherwise the lines and the confirmation flag go back
+        exactly as they were, by the revert guard's own re-segmentation (`apply_timing_lines_latlon`).
+        True only when the lines were applied and kept. For lines carried from another folder
+        (`StudioWindow._carry_lines_over`), which must prove whose they are after applying them."""
+        start, sectors, confirmed = self.start_line, list(self.sector_lines), \
+            self.timing_user_confirmed
+        if self.restore_saved_timing_lines(path) is not True:
+            return False
+        if accept(self):
+            return True
+        self.set_timing_lines(start, sectors, user_confirm=False)
+        self._timing_user_confirmed = confirmed
+        return False
+
     # ------------------------------------------ the loader's placement (revert + track trust)
     # How far (m, at EITHER endpoint) a start line may sit from a reference line and still count as
     # THE SAME line. Sized well above the ~µm wobble of a local->lat/lon->local round trip and well

@@ -198,6 +198,11 @@ SIDECAR_UNREADABLE_NOTICE = ("saved timing lines couldn't be read — the .pacer
 # way to tell that from a genuinely new circuit (QA D2-16).
 TRACKS_UNREADABLE_NOTICE = ("your saved tracks couldn't be read — tracks.json is damaged, so no "
                             "circuit will be auto-detected")
+# Its twin for the Library (wave 36): a damaged library.json reads as empty, so the open that finds
+# it was judged against nothing, and said "First session logged" about a track's third session.
+# `LibraryController.update_library` now judges no PB on that open; this says why.
+LIBRARY_UNREADABLE_NOTICE = ("your Library couldn't be read — library.json is damaged, so no "
+                             "personal best was judged on this open")
 # THE TWO SILENT PERSIST FAILURES (§7.5). Both writes are deliberately best-effort — neither may
 # break a load or a drag — but "best-effort" had been implemented as a print to a console the user
 # does not have, so the failure was invisible ON EVERY SURFACE. Measured with the app-support dir
@@ -214,6 +219,15 @@ LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library —
 SIDECAR_UNWRITABLE_NOTICE = ("your timing lines couldn't be saved next to the recording — check "
                              "permissions on that folder; the placement holds for now but won't "
                              "be there next time")
+
+
+def lines_carried_notice(left: str) -> str:
+    """The session notice's clause for an open that carried a moved or copied recording's timing
+    lines over from the sidecar beside where the Library last saw it (`StudioWindow.
+    _carry_lines_over`). Said until the first timing edit; the old sidecar is never touched."""
+    return f"brought this recording's timing lines over from {os.path.dirname(left)}"
+
+
 # A recording that READ cleanly and whose view then refused to build. Deliberately blames the app,
 # not the file: Session.load already succeeded, so nothing about the user's footage is in question
 # and "copy it off the SD card again" would send them to fix the wrong thing. It names the one
@@ -681,6 +695,8 @@ class StudioWindow(QMainWindow):
         self._timing_restore_failed = False
         self._timing_restore_unreadable = False
         self._tracks_unreadable = False
+        self._library_unreadable = False
+        self._lines_carried_from: str | None = None
         self._notice = None
         # The loading card currently installed (see _show_loading_placeholder) and its two labels,
         # so a long UI-thread stage can NAME itself on the card that is already on screen instead of
@@ -1418,9 +1434,9 @@ class StudioWindow(QMainWindow):
         _log.info("%d points, %d laps, %d chapter(s).", self.session.point_count(),
                   self.session.lap_count(), n_ch)
 
-        # Restore the user's saved start/sector lines (written only on a user edit) before the UI
-        # is built, so every panel is constructed against the restored segmentation. Applied first
-        # so the segmentation is final before any notice below is decided.
+        # Restore the user's saved start/sector lines (written on a user edit, or by a carry below)
+        # before the UI is built, so every panel is constructed against the restored segmentation.
+        # Applied first so the segmentation is final before any notice below is decided.
         # Session.restore_saved_timing_lines is the SHARED seam (sidecar.load + the lat/lon apply):
         # a cross-recording reference restores through the very same call, so a recording pulled in
         # as a reference is segmented exactly as opening it would segment it (QA W9-01).
@@ -1440,6 +1456,10 @@ class StudioWindow(QMainWindow):
             self._timing_restore_unreadable = True
             _log.warning("could not read the saved timing lines in %s — keeping the fitted start "
                          "line", os.path.basename(self._sidecar_path))
+        # None beside the file: a moved or copied recording whose lines stayed behind (wave 36).
+        # Asked here, before this load's upsert points the Library row at the new folder.
+        self._lines_carried_from = self._carry_lines_over(session, paths) if restored is None \
+            else None
         # Whether the user's saved CIRCUITS are readable is a per-load fact too (the DB is read
         # during Session.load's track detection), cached here so _session_notice can be re-decided
         # on every timing edit without re-reading the file each time.
@@ -1486,6 +1506,7 @@ class StudioWindow(QMainWindow):
             # follow-up) waits on loadFinished, and a load that ends in recovery has still ENDED.
             self.loadFinished.emit()
             return
+        self._save_carried_lines()   # beside the opened file, before the notice states the write
         # Record this recording in the local session library (see
         # LibraryController.update_library) and, if this session's best lap beats the track's
         # prior PB on verified timing, celebrate it.
@@ -1511,6 +1532,42 @@ class StudioWindow(QMainWindow):
             alone = notice == self.library_ctl.standing_notice()
             _log.log(logging.INFO if alone else logging.WARNING, "session notice: %s", notice)
         self.loadFinished.emit()
+
+    def _carry_lines_over(self, session, paths: list[str]) -> str | None:
+        """Apply the timing lines a moved or COPIED recording left beside where the Library last saw
+        it, and return that sidecar's path; None when there is none, it cannot be read, or the
+        revert guard rejects it (`Session.restore_saved_timing_lines`: the check every sidecar load
+        makes), or the lines do not prove to be this recording's (`library.same_recording`). The sidecar beside the opened file always wins: this runs only without one. The
+        old sidecar is only read; the lines are written beside the opened file once the view
+        exists (`_save_carried_lines`), so the next launch needs no pointer.
+
+        A RECORDING KEEPS ITS TIMING LINES WHEN IT IS MOVED OR COPIED (CTO ruling, wave 36; the
+        owner can reverse it). The sidecar sits next to the MP4, so a Finder move of the MP4 alone
+        reopened the demo circuit on its track line and an unknown circuit as provisional, its
+        Library row re-measured unverified and its best gone from the PB chart."""
+        found = self.library_ctl.sidecar_left_behind(paths)
+        if found is None:
+            return None
+        left, row = found
+        # THE SAME RECORDING, PROVEN (wave 36 re-review): over these lines this session must
+        # measure what the row measured over them, on the same first-fix clock
+        # (`library.same_recording`). Otherwise the lines go back and nothing is said.
+        if not session.restore_timing_lines_if(
+                left, lambda s: library.same_recording(row, s.library_entry(paths))):
+            return None
+        _log.info("carried the timing lines over from %s", left)
+        return left
+
+    def _save_carried_lines(self) -> None:
+        """Write carried lines beside the opened file through the view's one sidecar writer; a
+        refused write keeps them for this open and sets the unwritable notice (`_save_sidecar`)."""
+        view = getattr(self, "view", None)
+        if getattr(self, "_lines_carried_from", None) and view is not None:
+            view._save_sidecar()
+
+    def _forget_carried_lines(self) -> None:
+        """The carry is said once: the first timing edit makes the lines the user's own here."""
+        self._lines_carried_from = None
 
     def _land_on_debrief(self) -> bool:
         """Land a recording's FIRST open on its debrief (board review PS-B1, R10); True if it did.
@@ -1686,6 +1743,9 @@ class StudioWindow(QMainWindow):
         # recording whose saved lines the user cared enough to place by hand.
         sidecar_notice = (SIDECAR_UNREADABLE_NOTICE
                           if getattr(self, "_timing_restore_unreadable", False) else None)
+        carried = getattr(self, "_lines_carried_from", None)
+        if carried and not sidecar_notice:
+            sidecar_notice = lines_carried_notice(carried)
         skipped_notice = chapters.skipped_notice(getattr(session, "skipped_chapters", []) or [])
         # The cross-recording REFERENCE gets the same treatment. It is a second recording loaded
         # through the same door, every Δ on screen is measured against it, and it was the one
@@ -1721,13 +1781,16 @@ class StudioWindow(QMainWindow):
         # of the two write paths ran last; the sidecar flag is owned by the view that does the write.
         library_notice = (LIBRARY_UNWRITABLE_NOTICE
                           if getattr(self, "_library_unwritable", False) else None)
+        library_damaged_notice = (LIBRARY_UNREADABLE_NOTICE
+                                  if getattr(self, "_library_unreadable", False) else None)
         sidecar_write_notice = (SIDECAR_UNWRITABLE_NOTICE
                                 if getattr(getattr(self, "view", None), "sidecar_write_failed",
                                            False) else None)
         drop_notice = getattr(self, "_drop_notice", None)
         return " · ".join(p for p in (notice, sidecar_notice, skipped_notice, ref_skipped_notice,
                                       desync_notice, missing_notice, chapter_notice, tracks_notice,
-                                      library_notice, sidecar_write_notice, drop_notice) if p) or None
+                                      library_damaged_notice, library_notice, sidecar_write_notice,
+                                      drop_notice) if p) or None
 
     def _retract_status(self, text: str) -> None:
         """Take `text` off the status bar if it is still what the bar shows: the view's sentence
@@ -2177,6 +2240,7 @@ class StudioWindow(QMainWindow):
         # Re-decide the untimed load notice from the same seam that rebuilds the derived views, so
         # placing the start/finish line retracts the "drag it into place" line instead of leaving it
         # asserting a state the drag just answered (QA MAP-06).
+        self.view.timingEdited.connect(self._forget_carried_lines)   # before the notice re-decides
         self.view.timingEdited.connect(self._apply_session_notice)
         # A drag re-times every lap AND confirms the start line, so the library's frozen-at-load row
         # (its `best`, and its provisional flag) is stale the moment the handle is released — the

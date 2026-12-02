@@ -491,6 +491,7 @@ class LibraryController:
         self.verdict, self.pb_standing, self.previous_pb = library.Verdict.EXCLUDED, None, None
         self.standing_unsaid = self.best_withheld = False
         self.demo_preview = self._is_demo(paths)
+        self.win._library_unreadable = False
         if self.demo_preview:
             self.verdict = library.first_open_verdict(
                 demo=True, excluded=not self.win.session.valid_lap_ids())
@@ -500,6 +501,12 @@ class LibraryController:
         moment = None
         verdict = library.Verdict.EXCLUDED
         try:
+            # A DAMAGED INDEX JUDGES NO PERSONAL BEST (wave 36): `load` reads it as empty, and that
+            # empty index made the third session at a track "First session logged" there. The
+            # row is still written (`save` copies the damaged file aside first); the session
+            # notice says why no standing was given (`StudioWindow._session_notice`).
+            damaged = library.unreadable()
+            self.win._library_unreadable = damaged
             prior_index = library.load()
             # Keyed against the index as it stands: another camera's recording with this GoPro
             # number is a first open under its own key, never a re-open of that row (LEFT-27).
@@ -515,7 +522,7 @@ class LibraryController:
                 self.verdict = verdict
                 return None
             standing = None
-            if verdict is not library.Verdict.PART_KNOWN:
+            if verdict is not library.Verdict.PART_KNOWN and not damaged:
                 moment, standing = self._pb_decision(entry, prior_index)
             library.upsert_and_save(entry)
             # Only once the row is WRITTEN: a recording whose row could not be saved would land on
@@ -1343,6 +1350,38 @@ class LibraryController:
         except Exception:  # noqa: BLE001 — a mark's key must never raise into a menu
             _log.warning("marks: keyed on the file name (no library identity)", exc_info=True)
             return fingerprint
+
+    def sidecar_left_behind(self, paths: list[str]) -> tuple[str, dict] | None:
+        """The timing-line sidecar beside where the Library last saw this recording (its own row, by
+        `library.identity`), when that is another folder or name than `paths[0]`'s and the file is
+        there, with that row; else None. The row is what proves the lines are THIS recording's
+        (`library.same_recording`): identity alone joins two same-name recordings 12 h apart.
+        Read before this open's upsert points the row at the new path; the
+        window asks only when no sidecar sits beside the opened file and carries the lines over
+        (`StudioWindow._carry_lines_over`). Guarded: never raises into a load.
+
+        WHY (wave 36, "the second launch"): the sidecar sits next to the MP4, so moving the MP4 alone
+        in Finder dropped the line the user placed by hand, in silence. On an unknown circuit the
+        reopened recording was provisional again ("unknown track — … drag it into place"), its
+        Library row was re-measured as unverified and its best left the PB chart, while the
+        provisional banner's hover says a placed line is "remembered for this recording"."""
+        if not paths or self._is_demo(paths):
+            return None
+        try:
+            index = library.load()
+            key = library.keyed(self.win.session.library_entry(paths), index)["fingerprint"]
+            row = next((e for e in index.get("entries", []) if e.get("fingerprint") == key), None)
+            then = (row or {}).get("paths") or []
+            if not then or not row.get("stem"):
+                return None
+            left = os.path.join(os.path.dirname(os.path.abspath(then[0])),
+                                row["stem"] + sidecar.SUFFIX)
+            if os.path.abspath(left) == os.path.abspath(sidecar.sidecar_path(paths[0])):
+                return None
+            return (left, row) if os.path.isfile(left) else None
+        except Exception:  # noqa: BLE001 — a hint must never break the load it annotates
+            _log.warning("could not look for a sidecar left behind", exc_info=True)
+            return None
 
     def _current_library_entry(self) -> dict | None:
         """The loaded recording's library entry — the identity a session record hangs off and the

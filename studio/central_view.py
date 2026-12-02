@@ -4038,7 +4038,9 @@ class CentralView(QWidget):
 
     def _save_sidecar(self):
         """Write the timing lines to the recording's sidecar JSON. Called only from _on_lines (a
-        genuine user edit) and undo_timing_lines, so an untouched session never creates the file.
+        genuine user edit) and undo_timing_lines, so an untouched session never creates the file —
+        with one exception: the first open of a moved or copied recording whose lines were carried
+        over from beside its earlier path (`StudioWindow._save_carried_lines`).
         Best-effort: an unwritable folder just logs.
 
         NEVER persists a placement that leaves no valid lap. Session.apply_timing_lines_latlon's
