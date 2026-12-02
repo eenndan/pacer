@@ -14,7 +14,9 @@ Pinned on the real window, jailed, one window for the file: a synthetic of the d
 circuit and planted habit), a one-lap synthetic of the same circuit and the bundled zero-lap
 hero6.mp4, each opened in turn, the Stats tab shown, and the window resized in place through its
 minimum, 1280x800, 1440x900, a tall narrow 1100x1300 and 2560x1400, with the lap column dragged
-to its narrowest at two of them. At every state: the page's horizontal scroll range is 0, every
+to its narrowest at two of them. At every state: the page's horizontal scroll range is 0 — read
+right after the resize too, before any event-loop round, since the frame a resize paints showed a
+7 px bar until the page finished its layout within the resize (`StatsView._finish_layout`) — every
 shown label lies inside the viewport's width, and every label that does not wrap is as wide as its
 words.
 
@@ -117,18 +119,23 @@ def _drained(win) -> None:
         _settle(0.01)
 
 
-def _apply(win, state) -> str:
+def _apply(win, state, first: list) -> str:
+    """Put the window in `state`; `first` collects the sideways range read IMMEDIATELY after each
+    resize and drag, before any event-loop round (the frame the resize itself paints)."""
     size, narrow = (state, False) if not (isinstance(state, tuple) and state[-1] == "narrow") \
         else (state[0], True)
     if size == "min":
         hint = win.minimumSizeHint().expandedTo(win.minimumSize())
         size = (hint.width(), hint.height())
+    hbar = win.view.stats_view._scroll.horizontalScrollBar()
     win.resize(*size)
+    first.append(hbar.maximum())
     _settle(0.3)
     _drained(win)
     if narrow:
         split = win.view._main_splitter
         split.setSizes([0, sum(split.sizes())])
+        first.append(hbar.maximum())
         _settle(0.3)
         _drained(win)
     return f"{size[0]}x{size[1]}{' narrowest column' if narrow else ''}"
@@ -158,7 +165,11 @@ def test_the_stats_page_never_scrolls_sideways():
                     _settle(0.3)
                     stats = win.view.stats_view
                     for state in STATES:
-                        where = f"{name} at {_apply(win, state)}"
+                        first = []
+                        where = f"{name} at {_apply(win, state, first)}"
+                        if any(first):
+                            failures.append((where, "a sideways range right after the resize",
+                                             first))
                         scroll = stats._scroll
                         hrange = scroll.horizontalScrollBar().maximum()
                         seen.append((where, hrange, scroll.viewport().width(),

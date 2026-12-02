@@ -1001,6 +1001,14 @@ def _band_tick_step(edges, preferred: float | None = None) -> float:
     return width * max(1, int(np.ceil((len(e) - 1) / BAND_MAX_TICKS)))
 
 
+def _depth(w) -> int:
+    """How many parents `w` has: StatsView._finish_layout activates the deepest layouts first."""
+    n = 0
+    while (w := w.parentWidget()) is not None:
+        n += 1
+    return n
+
+
 def _repen(item, logical_px: float = 1.0):
     """Re-issue `item`'s pen at the CURRENT device-pixel ratio, keeping its colour and dash style.
 
@@ -2003,6 +2011,39 @@ class StatsView(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._reflow_tiles()
+        self._finish_layout()
+
+    def _finish_layout(self) -> None:
+        """Apply the reflow's sizes within this resize, so no frame shows the old page.
+
+        Qt lays the scroll area out BEFORE this widget's resizeEvent, at the body's old minimum,
+        and the reflow then re-sizes the friction circle and re-deals the columns: the body's new
+        minimum reached the scroll area one or two event-loop rounds later, by posted layout
+        requests. Until then a painted frame showed a sideways scrollbar — measured jailed and
+        offscreen on a one-lap synthetic of the demo circuit: 7 px (body 503 in a 496 px viewport)
+        from 1440x900 to 1100x1300, 247 px from 2560x1400 to 1440x900 (163 on the demo), and 254 px
+        when the lap column was dragged to its narrowest.
+
+        So when the range is not 0 right after the reflow, the page's layouts are activated here,
+        deepest first, and the scroll area re-reads the body (cool/grid-polish). Measured on the
+        demo and the one-lap synthetic: those resizes' handler went from 1.4-4.9 ms to 7.5-24 ms,
+        the work the next rounds did anyway (the resize plus four rounds took 44-94 ms before and
+        43-90 ms after), and every other resize does not pay it (1.0-2.4 ms either way). The
+        settled page is what it was: only WHEN it lands moves."""
+        if (self._scroll is None or not self.isVisible()
+                or not self._scroll.horizontalScrollBar().maximum()):
+            return
+        body = self._scroll.widget()
+        # Deepest first: each activate re-lays its widget and invalidates its parent's layout
+        # (QLayout.activate ends in updateGeometry), so the new minimum climbs to the body in one
+        # sweep. An already-active layout returns at once.
+        held = [w for w in body.findChildren(QWidget) if w.layout() is not None]
+        for w in sorted(held, key=_depth, reverse=True):
+            w.layout().activate()
+        body.layout().activate()
+        # ...and the scroll area re-sizes the body to its new minimum now (QScrollArea re-reads
+        # it on a layout request), instead of on the request the body's change posted.
+        QApplication.sendEvent(self._scroll, QEvent(QEvent.LayoutRequest))
 
     def showEvent(self, event):
         """Pay any deferred render BEFORE the page is laid out or painted, then reflow once it is

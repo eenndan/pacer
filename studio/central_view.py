@@ -196,7 +196,8 @@ HERO_AT_REST_TAG = "whole lap"
 # corner's entry, and the slot says so ("Δbest +0.14 s     since C4 entry"), painted as the at-rest
 # tag is. In the speed's place so the line keeps the floor `_hero_min_width` sized: measured at the
 # hero face (re-measured 2026-11-29), "Δbest −10.14 s ▼     since C12 entry" paints 319.4 px in
-# the 332 px the 354 px floor leaves inside its padding and indent, the tag at its own 13 px.
+# the 332 px the 354 px floor left inside its padding and indent, the tag at its own 13 px (the
+# floor is 371 px since the hero names its lap, HERO_LAP_PREFIX; this line still has no lap).
 HERO_CORNER_TAG = "since {corner} entry"
 # The same readout during "Compare with my typical pass" (cool/typical-compare-one-delta): pane B
 # is the corner's typical pass, not the best lap, so the Δ the seam counts since the entry is a gap
@@ -207,6 +208,30 @@ HERO_CORNER_TAG = "since {corner} entry"
 # paints 344.9 px, 13 px over, while "Δtyp" paints 307.7 px (and "Δbest" 319.4 px). A pass with a
 # spin in it can be 10 s off its typical one. The hover spells it out (`_update_diff_box`).
 HERO_TYPICAL_NAME = "Δtyp"
+# THE HERO NAMES ITS LAP (cool/grid-polish). It follows the lap under the playhead, and before the
+# first move it reads that lap's whole-lap total, but only the status line under the chart said
+# which lap: with lap 4 picked and the playhead still in lap 13 it read "Δideal +0.30 s whole lap",
+# lap 13's total, under a chart drawing lap 4 (wave 37's sweep read that as a wrong number). The
+# lap leads the line in the status line's own words ("lap 4 · …"), painted as the tail tags are.
+#
+# NOT during a corner compare (the "since C4 entry" tail): there the seam's caption under the two
+# videos already names both laps ("lap 7 (2.34) vs typical lap 4 · C1"), and the lap before that
+# line would be the widest the hero paints: measured as painted, "lap 888 · Δbest −88.88 s ▼
+# since C88 entry" needs a 400 px box, which raises the charts header's need to 566 px, past the
+# toolbar's 553 that sets the column's floor, so it would cost every window 13 px of drag range.
+# The readout with the lap needs 371 px (the floor was 354; the header's need 537, was 520), and
+# the column's floor stays the toolbar's.
+HERO_LAP_PREFIX = "lap {lap} · "
+# The widest lap number the floor is sized for: three digits (a long multi-chapter session).
+_HERO_WIDEST_LAP_ID = 887
+
+
+def _hero_lap_prefix(lap_id: int | None, text: str) -> str:
+    """The lap the hero's `text` is read on, as painted before it, or "" (no lap, a corner tag)."""
+    tail = text.partition("     ")[2]
+    if lap_id is None or (_is_hero_tag(tail) and tail != HERO_AT_REST_TAG):
+        return ""
+    return HERO_LAP_PREFIX.format(lap=lap_label(lap_id))
 
 
 def _is_hero_tag(tail: str) -> bool:
@@ -409,6 +434,11 @@ def _hero_templates() -> tuple[str, ...]:
                 out.append(_name_hero_baseline(
                     theme.format_delta_speed(d, _HERO_WIDEST_SPEED_KMH, 0, unit)[0], ref))
                 out.append(_at_rest(out[-1]))
+    # A corner compare's line ("Δbest −10.14 s ▼     since C12 entry"): with the lap before it, it
+    # is the widest line the hero paints, so the floor holds it too (HERO_CORNER_TAG's note).
+    for d in (_HERO_WIDEST_DELTA_S, -_HERO_WIDEST_DELTA_S):
+        out.append(_name_hero_baseline(theme.format_delta_run(d), False) + "     "
+                   + HERO_CORNER_TAG.format(corner="C88"))
     return tuple(out)
 
 
@@ -448,16 +478,19 @@ def _hero_min_width(label: QLabel) -> int:
     `sizeHint`, not a text advance plus a counted pad: the layout gives the box
     max(sizeHint, minimum), so a floor below the widest sizeHint is a box that WIDENS when the
     number gets long. That is what shipped — an advance over the mono stack + 20 px made a 391 px
-    floor under a 400 px sizeHint, and the hero grew 9 px the moment Δideal reached 10 s."""
+    floor under a 400 px sizeHint, and the hero grew 9 px the moment Δideal reached 10 s. Every
+    template is measured with the widest lap before it (HERO_LAP_PREFIX)."""
     label.ensurePolished()          # the QSS padding is part of the answer
-    shown = label.text()
+    shown, prefix = label.text(), label.lap_prefix()
     try:
         widest = 0
         for text in _hero_templates():
             label.setText(text)
+            label.set_lap_prefix(_hero_lap_prefix(_HERO_WIDEST_LAP_ID, text))
             widest = max(widest, label.sizeHint().width())
     finally:
         label.setText(shown)
+        label.set_lap_prefix(prefix)
     return widest
 
 
@@ -485,15 +518,29 @@ class _HeroReadout(QLabel):
     read as a second value. It now paints a step down, on the Δ's baseline, and the Δ run alone
     keeps the hero face: the LIVE SPEED at ``theme.EMPHASIS``, regular, in ``C.text`` — still a
     glance while scrubbing (13 px dim was readable, measured in review, not glanceable) — and
-    "whole lap", a label about the Δ rather than a value, at ``theme.BODY`` in ``C.text_dim``. The
-    width floor still measures the whole line in the hero face (`_hero_min_width`), so the smaller
-    tail can only leave room, never clip."""
+    "whole lap", a label about the Δ rather than a value, at ``theme.BODY`` in ``C.text_dim``.
+
+    The lap the figure is about (HERO_LAP_PREFIX) leads the line as a tag does, and it is NOT part
+    of `text()`, so every reader of the readout (the fullscreen line, which names its lap on its
+    own, and the tests) still reads the Δ first. The size hints are what is PAINTED — the lap and
+    the tail at their own sizes — so the width floor (`_hero_min_width`) prices the line as drawn."""
 
     def __init__(self, text: str):
         super().__init__(text)
         self._delta_colour: str | None = None
+        self._lap_prefix = ""
         self._speed_font = theme.mono_font(theme.EMPHASIS, theme.W_REGULAR)
         self._label_font = theme.mono_font(theme.BODY, theme.W_REGULAR)
+
+    def lap_prefix(self) -> str:
+        """The lap the figure is about, as painted before the Δ ("lap 4 · "), or ""."""
+        return self._lap_prefix
+
+    def set_lap_prefix(self, prefix: str):
+        if prefix != self._lap_prefix:
+            self._lap_prefix = prefix
+            self.updateGeometry()
+            self.update()
 
     def tail_style(self, tail: str) -> tuple:
         """(font, colour) the run after the Δ paints in: a tag ("whole lap", "since C4 entry")
@@ -503,22 +550,38 @@ class _HeroReadout(QLabel):
         return self._speed_font, theme.C.text
 
     def sizeHint(self):  # noqa: N802 (Qt override)
-        """QLabel's hint, except with a corner compare's tag: QLabel prices the whole line in the
-        hero face, and "since C4 entry" there is 392 px of the 354 px floor, so the box grew 38 px
-        and shoved the charts header for as long as the compare held. Painted at its own size the
-        line fits the floor (HERO_CORNER_TAG's note), so the box keeps it. The at-rest tag keeps
-        QLabel's hint: `_hero_min_width` measures that one, and the floor must stay what it was."""
-        return self._keep_floor(super().sizeHint())
+        """QLabel's hint, re-priced as painted: QLabel prices the whole line in the hero face, and
+        a corner compare's "since C4 entry" there was 392 px of a 354 px floor, so the box grew
+        38 px and shoved the charts header for as long as the compare held."""
+        return self._as_painted(super().sizeHint())
 
     def minimumSizeHint(self):  # noqa: N802 (Qt override)
         """As sizeHint: the header's layout reads this one too (measured, 392 px without it)."""
-        return self._keep_floor(super().minimumSizeHint())
+        return self._as_painted(super().minimumSizeHint())
 
-    def _keep_floor(self, hint):
-        tail = self.text().partition("     ")[2]
-        if tail != HERO_AT_REST_TAG and _is_hero_tag(tail) and self.minimumWidth() > 0:
-            hint.setWidth(min(hint.width(), self.minimumWidth()))
+    def _as_painted(self, hint):
+        """`hint` as wide as `paintEvent` draws the line: the lap, the Δ run in the hero face and
+        the tail at its own size, inside QLabel's own box (QLabel's hint is never below the
+        minimum width, so it cannot simply be corrected by a difference)."""
+        head, sep, tail = self.text().partition("     ")
+        w = (QFontMetricsF(self._label_font).horizontalAdvance(self._lap_prefix)
+             + QFontMetricsF(self.font()).horizontalAdvance(head + sep))
+        if sep:
+            w += QFontMetricsF(self.tail_style(tail)[0]).horizontalAdvance(tail)
+        indent, m = self._text_inset()
+        box = self.width() - self.contentsRect().width() + 2 * m + indent
+        hint.setWidth(max(self.minimumWidth(), math.ceil(w) + box))
         return hint
+
+    def _text_inset(self) -> tuple[int, int]:
+        """(indent, margin) QLabel starts its text at inside the contents rect: its INDENT — which,
+        left at the default -1 on a framed label (the QSS box makes it one), is half an "x"
+        (QLabelPrivate::documentRect) — and its margin."""
+        indent = self.indent()
+        if indent < 0:
+            indent = (QFontMetrics(self.font()).horizontalAdvance("x") // 2
+                      if self.frameWidth() > 0 else 0)
+        return indent, self.margin()
 
     def delta_colour(self) -> str | None:
         """The colour the Δ run paints in, or None (all neutral)."""
@@ -531,31 +594,35 @@ class _HeroReadout(QLabel):
 
     def paintEvent(self, event):  # noqa: N802 (Qt override)
         head, sep, tail = self.text().partition("     ")
-        if not sep:
+        if not sep and not self._lap_prefix:
             super().paintEvent(event)
             return
-        fm = QFontMetrics(self.font())
         # Where QLabel itself would start the text: its contents rect, less its margin and its
-        # INDENT — which, left at the default -1 on a framed label (the QSS box makes it one), is
-        # half an "x" (QLabelPrivate::documentRect). Without it the run sits 6 px left of where
-        # the same text paints with no Δ colour.
-        indent = self.indent()
-        if indent < 0:
-            indent = fm.horizontalAdvance("x") // 2 if self.frameWidth() > 0 else 0
-        m = self.margin()
+        # indent (_text_inset). Without the indent the run sits 6 px left of where the same text
+        # paints with no Δ colour.
+        indent, m = self._text_inset()
         rect = self.contentsRect().adjusted(m + indent, m, -m, -m)
         p = QPainter(self)
+        hm = QFontMetricsF(self.font())
+        baseline = rect.top() + (rect.height() - hm.height()) / 2 + hm.ascent()
+        if self._lap_prefix:        # the lap, on the Δ's baseline, as a tag paints
+            p.setFont(self._label_font)
+            p.setPen(QColor(theme.C.text_dim))
+            p.drawText(QPointF(rect.left(), baseline), self._lap_prefix)
+            rect = QRectF(rect).adjusted(
+                QFontMetricsF(self._label_font).horizontalAdvance(self._lap_prefix), 0, 0, 0)
         p.setFont(self.font())
         align = self.alignment()
         p.setPen(QColor(self._delta_colour) if self._delta_colour
                  else self.palette().color(self.foregroundRole()))
         p.drawText(rect, align, head)
+        if not sep:
+            p.end()
+            return
         # The tail starts at the FRACTIONAL advance Qt itself lays the whole line out at, and sits
         # on the head's baseline (vertically centred as QLabel centres the head's own line).
-        hm = QFontMetricsF(self.font())
         rect = QRectF(rect)
         x = rect.left() + hm.horizontalAdvance(head + sep)
-        baseline = rect.top() + (rect.height() - hm.height()) / 2 + hm.ascent()
         font, colour = self.tail_style(tail)
         p.setFont(font)
         p.setPen(QColor(colour))
@@ -3537,6 +3604,8 @@ class CentralView(QWidget):
         if at_rest and not alone:   # no total to be at rest on: the note would claim one
             tip += _HERO_AT_REST_NOTE
         self.diff_box.setToolTip(tip)
+        # Whose figure it is: the lap it was read on (HERO_LAP_PREFIX), at rest and moving alike.
+        self.diff_box.set_lap_prefix(_hero_lap_prefix(lap_id, text))
 
         def paint(v):
             txt, col = (text, sem_colour) if v is lead else render(v)
