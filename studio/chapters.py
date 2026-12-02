@@ -878,13 +878,21 @@ _ASIDE_WORDS = {
 class OpenCandidate:
     """One item of a multi-item open: what opening it would load (`paths`, the recording's chapters
     in chapter order) and, when the loader's own gate refuses EVERY one of them, why (`refused`, a
-    `SKIP_*` code or `ASIDE_EMPTY_FOLDER`) — None when a load is worth trying."""
+    `SKIP_*` code or `ASIDE_EMPTY_FOLDER`) — None when a load is worth trying.
+
+    `quiet`: an item the user did not name (swept in by expanding a folder) that is proven not a
+    recording — most often the app's OWN exports, which it saves beside the recording by default.
+    It is set aside like any refused item and never named: a sentence about files the app itself
+    wrote, on every open of that folder, is noise (the base's silence, QA F3)."""
     paths: tuple[str, ...]
     refused: str | None = None
+    quiet: bool = False
 
 
 def open_candidates(groups: list[list[str]], expand: Callable[[list[str]], list[str]],
-                    refusals: Callable[[list[str]], dict]) -> list[OpenCandidate]:
+                    refusals: Callable[[list[str]], dict],
+                    quiet: Callable[[list[str]], bool] = lambda group: False,
+                    ) -> list[OpenCandidate]:
     """`group_into_recordings`' groups, in the order given, each with what its load would chain
     (`expand`: the app's sibling expansion, or none) and whether the loader would refuse all of it.
 
@@ -892,7 +900,10 @@ def open_candidates(groups: list[list[str]], expand: Callable[[list[str]], list[
     same split `Session.load` makes: not video, gone, no permission, unreadable, no telemetry or an
     incomplete copy) — a cheap header read per file, never a decode, so asking it of a 100-file drop
     on the UI thread is affordable where loading each in turn is not. A recording is refused only
-    when EVERY chapter is: the load skips the ones it cannot chain and opens the rest."""
+    when EVERY chapter is: the load skips the ones it cannot chain and opens the rest.
+
+    `quiet(group)` marks a REFUSED item that is not to be named (`OpenCandidate.quiet`); the app
+    decides it — it alone knows which items the user named."""
     out = []
     for group in groups:
         if len(group) == 1 and os.path.isdir(group[0]):
@@ -904,7 +915,8 @@ def open_candidates(groups: list[list[str]], expand: Callable[[list[str]], list[
         if paths and len(why) == len(paths):
             codes = set(why.values())
             refused = codes.pop() if len(codes) == 1 else SKIP_UNREADABLE
-        out.append(OpenCandidate(tuple(paths), refused))
+        out.append(OpenCandidate(tuple(paths), refused,
+                                 quiet=refused is not None and quiet(group)))
     return out
 
 
@@ -943,9 +955,9 @@ def opened_notice(candidates: list[OpenCandidate], opened: int, failed: dict) ->
     """What the window says once `candidates[opened]` HAS LOADED: which recording it opened and,
     in the same sentence, every other item set aside and why — refused by the gate (its `SKIP_*`
     reason), tried and failed (`failed`, keyed by the candidate's `paths`), or another recording
-    to open separately. None when nothing else was handed over."""
+    to open separately. Quiet items are not named. None when nothing else is left to name."""
     items = [(_aside_name(c.paths), _aside_why(c, failed))
-             for i, c in enumerate(candidates) if i != opened]
+             for i, c in enumerate(candidates) if i != opened and not c.quiet]
     if not items:
         return None
     return (f"Opened {recording_label(list(candidates[opened].paths))}; "
@@ -953,8 +965,11 @@ def opened_notice(candidates: list[OpenCandidate], opened: int, failed: dict) ->
 
 
 def none_opened_message(candidates: list[OpenCandidate], failed: dict) -> str:
-    """The one sentence for a multi-item open where nothing opened, naming each item and why."""
-    items = [(_aside_name(c.paths), _aside_why(c, failed)) for c in candidates]
+    """The one sentence for a multi-item open where nothing opened, naming each item and why — the
+    quiet ones too when nothing else was handed over (a folder holding nothing but files that are
+    not recordings): silence there would leave the failure about nothing."""
+    named = [c for c in candidates if not c.quiet] or candidates
+    items = [(_aside_name(c.paths), _aside_why(c, failed)) for c in named]
     return f"None of these could be opened: {_aside_clause(items)}."
 
 

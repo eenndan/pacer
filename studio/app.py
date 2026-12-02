@@ -782,7 +782,9 @@ class StudioWindow(QMainWindow):
         # on disk: one explicit path loads that chapter, and --full chains its siblings.
         # Launched with no recording -> the welcome empty state rather than a blank/auto-demo window.
         if paths:
-            self._open_recordings(paths, whole=full)
+            # Every path typed is one the user NAMED; a folder's contents are not.
+            self._open_recordings(paths, whole=full,
+                                  named={p for p in paths if not os.path.isdir(p)})
         elif demo_unavailable:
             # `--demo` was requested but the demo couldn't be resolved (no env var, no cache, and
             # the download failed — offline, or not the pinned file): show the welcome state
@@ -888,10 +890,11 @@ class StudioWindow(QMainWindow):
         if not paths:
             return
         event.acceptProposedAction()
-        self._open_recordings(paths)
+        # The files dropped as themselves are NAMED; what a dropped folder held is not.
+        self._open_recordings(paths, named={u.toLocalFile() for u in event.mimeData().urls()})
 
     def _open_recordings(self, paths: list[str], whole: bool = True,
-                         remember_dir: str | None = None):
+                         remember_dir: str | None = None, named: set[str] | None = None):
         """Open the first of `paths` that CAN be opened, never merging unrelated recordings.
 
         THE ONE DOOR: a drop, File ▸ Open…, the welcome's Open a recording… and the command line all
@@ -920,7 +923,15 @@ class StudioWindow(QMainWindow):
         One item takes exactly the path it always took, failure dialog included.
 
         `remember_dir` (File ▸ Open…'s folder) is written to prefs only once the open succeeds
-        (`_open_plan_loaded`): nothing is stored for an item that did not open."""
+        (`_open_plan_loaded`): nothing is stored for an item that did not open.
+
+        `named` holds the paths the user handed over AS THEMSELVES (the files dropped or typed, not
+        what a folder held). Every other item that the loader's own telemetry gate proves is not a
+        recording (`ingest.recording_carries_telemetry` == TELEMETRY_ABSENT — the base's
+        recognition, kept exactly) is set aside SILENTLY: the app saves its exports beside the
+        recording by default, so a footage folder ordinarily holds them, and a sentence about the
+        app's own files on every open is noise (QA F3). A file the user named is named back, whatever
+        it is. None (a caller that does not know) names nothing it need not — the base's silence."""
         # Absolute first: a relative command-line path is otherwise not recognised as a chapter of
         # the recording discover_siblings resolves, and the partial-recording predicate (and so
         # the notice and the verdict it gates) would read one chapter as the whole recording.
@@ -941,7 +952,13 @@ class StudioWindow(QMainWindow):
         if len(groups) == 1:   # one recording: no gate asked, its own load decides (unchanged)
             candidates = [chapters.OpenCandidate(tuple(expand(groups[0])))]
         else:
-            candidates = chapters.open_candidates(groups, expand, ingest.load_refusals)
+            named = {os.path.abspath(p) for p in named or ()}
+
+            def quiet(group):
+                return (not named.intersection(group)
+                        and ingest.recording_carries_telemetry(group) == ingest.TELEMETRY_ABSENT)
+
+            candidates = chapters.open_candidates(groups, expand, ingest.load_refusals, quiet)
         self._open_plan = SimpleNamespace(
             candidates=candidates, order=chapters.open_order(candidates), step=0, failed={},
             token=None, remember_dir=remember_dir,

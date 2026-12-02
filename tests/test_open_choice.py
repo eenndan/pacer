@@ -144,6 +144,31 @@ def test_the_words_name_every_item_set_aside_and_why():
     print("test_the_words_name_every_item_set_aside_and_why OK")
 
 
+def test_items_nobody_named_that_are_not_recordings_are_set_aside_quietly():
+    """What a FOLDER held that the gate proves is not a recording — ordinarily the app's own exports,
+    saved beside the recording by default — is set aside and NOT named; only a refused item can be
+    quiet; and when nothing opens and everything was quiet, they are named after all, or the
+    failure would be about nothing."""
+    C = chapters.OpenCandidate
+    cands = chapters.open_candidates(
+        [["/r/GX010001.MP4"], ["/r/GX010001_lap2_overlay.mp4"], ["/r/GX010009.MP4"]], list,
+        lambda paths: {p: chapters.SKIP_NO_TELEMETRY for p in paths if "overlay" in p},
+        quiet=lambda group: True)
+    assert [c.quiet for c in cands] == [False, True, False], cands   # never one that can open
+    assert chapters.opened_notice(cands, 0, {}) == (
+        "Opened recording 0001; set aside GX010009.MP4 (another recording — open it separately).")
+    assert chapters.opened_notice(cands[:2], 0, {}) is None
+    quiet = [C(("/r/a_overlay.mp4",), chapters.SKIP_NO_TELEMETRY, quiet=True),
+             C(("/r/notes.MP4",), chapters.SKIP_NOT_VIDEO, quiet=True)]
+    assert chapters.none_opened_message(quiet, {}) == (
+        "None of these could be opened: a_overlay.mp4 (no GoPro telemetry); notes.MP4 (not "
+        "video).")
+    mixed = [quiet[0], C(("/r/GX010002.MP4",), chapters.SKIP_GONE)]
+    assert chapters.none_opened_message(mixed, {}) == (
+        "None of these could be opened: GX010002.MP4 (not there any more).")
+    print("test_items_nobody_named_that_are_not_recordings_are_set_aside_quietly OK")
+
+
 def test_a_folder_opens_as_the_mp4_files_directly_inside_it():
     with tempfile.TemporaryDirectory(prefix="open_choice_") as d:
         for n in ("GX020001.MP4", "GX010001.MP4", "notes.txt", "clip.mp4"):
@@ -161,4 +186,5 @@ if __name__ == "__main__":
     test_the_gate_asked_ahead_is_the_loads_own()
     test_the_first_item_that_can_open_is_the_one_tried()
     test_the_words_name_every_item_set_aside_and_why()
+    test_items_nobody_named_that_are_not_recordings_are_set_aside_quietly()
     test_a_folder_opens_as_the_mp4_files_directly_inside_it()

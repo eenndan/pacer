@@ -8,9 +8,10 @@
      groups the paths (chapters.group_into_recordings), loads only ONE recording, and never hands
      _load a merged path list. A single recording (any number of its chapters) loads unchanged.
   3. That drop opens the first item the loader's own gate does not refuse (`ingest.load_refusals`)
-     and NAMES every other one with its reason, once the load has landed: the app's own exports
-     beside the footage are named for what they are (no GoPro telemetry), never offered as
-     recordings, and an UNREADABLE file is named, never dropped from the sentence (F3, wave 42).
+     and NAMES every other one the user handed over, with its reason, once the load has landed.
+     What a folder held that `ingest.recording_carries_telemetry` proves is not a recording (the
+     app's own exports beside the footage) is never offered as a recording and never named; an
+     export dropped BY NAME is named back; an UNREADABLE file is always named (F3, wave 42).
 
 The app-layer bits run against a StudioWindow built via __new__ + QMainWindow.__init__ (skipping the
 heavy __init__ that would trigger a real load), with _load / discover_siblings / getOpenFileName
@@ -254,7 +255,7 @@ def test_carries_telemetry_separates_no_telemetry_from_unreadable():
     print("test_carries_telemetry_separates_no_telemetry_from_unreadable OK")
 
 
-def _drop(monkeypatch, paths):
+def _drop(monkeypatch, paths, named=None):
     """Drive the REAL `_open_recordings` over `paths`; return (loaded_path_lists, status messages,
     notices carried into the load). Only `_load` and the status bar are stubbed — the grouping,
     the sibling expansion and the telemetry gate all run for real against the files on disk."""
@@ -264,20 +265,19 @@ def _drop(monkeypatch, paths):
         calls.append(list(p)), notices.append(drop_notice)))
     monkeypatch.setattr(w, "statusBar", lambda: type("B", (), {
         "showMessage": lambda self, m, *_a: messages.append(m)})())
-    w._open_recordings(paths)
+    w._open_recordings(paths, named=named)
     return calls, messages, notices
 
 
-def test_drop_names_the_apps_own_exports_for_what_they_are(monkeypatch):
-    """A folder holding one recording plus the overlay clips Pacer rendered from it opens the
-    recording, and never offers the clips as recordings.
+def test_drop_does_not_count_the_apps_own_exports_as_recordings(monkeypatch):
+    """THE REGRESSION. A folder holding one recording plus the overlay clips Pacer rendered from
+    it is ONE recording, and the drop must say nothing at all — exactly as if the user had dropped
+    the recording on its own.
 
     Before the offerable-recording count, this drop said "Dropped 3 recordings — opened recording
     0001. Open the others one at a time.", naming as recordings two files the app itself had
-    written beside the footage and which `Session.load` refuses in 0.00 s (measured on the owner's
-    own footage folders, where that is the live case). The count then said nothing about them at
-    all; since wave 42 every item set aside is named with the loader's own reason, so they are
-    named for what they are — once the recording has loaded, never before."""
+    written beside the footage and which `Session.load` refuses in 0.00 s. Measured on the owner's
+    own `~/Desktop/SD_30_08_26` and `~/Desktop/Sandown 3h 2026`, where that is the live case."""
     with tempfile.TemporaryDirectory() as d:
         real = _sample_copy(os.path.join(d, "GX010001.MP4"))
         overlay_a = _write(os.path.join(d, "GX010001_lap22_overlay.mp4"), _CONTAINER_NO_TELEMETRY)
@@ -287,11 +287,9 @@ def test_drop_names_the_apps_own_exports_for_what_they_are(monkeypatch):
 
     assert len(calls) == 1, calls
     assert calls[0] == [real], calls[0]          # the one real recording, and only it
-    assert not messages, messages                # nothing said before the load lands
-    assert notices == ["Opened recording 0001; set aside GX010001_lap22_overlay.mp4, "
-                       "GX010001_lap23_overlay.mp4 (incomplete copy)."], notices
-    assert "another recording" not in notices[0]
-    print("test_drop_names_the_apps_own_exports_for_what_they_are OK")
+    assert not messages, messages                # ... and NO "dropped N recordings" sentence
+    assert notices == [None], notices            # ... nothing carried into the load either
+    print("test_drop_does_not_count_the_apps_own_exports_as_recordings OK")
 
 
 def test_drop_of_three_synthetic_recordings_opens_the_first_and_names_two(monkeypatch):
@@ -333,16 +331,32 @@ def test_a_junk_file_dropped_first_does_not_stand_in_for_the_recording(monkeypat
     """THE DEFECT (wave 42): the first group was opened blindly. A file that is not video dropped
     BEFORE a real recording was the one loaded — it failed, and the recording dropped beside it was
     never tried or mentioned. The loader's own gate is asked first now, so the recording opens and
-    the junk is named."""
+    junk, which the user dropped by name, is named back."""
     with tempfile.TemporaryDirectory() as d:
         junk = _write(os.path.join(d, "GX010002.MP4"), _NOT_A_CONTAINER)
         real = _sample_copy(os.path.join(d, "GX010001.MP4"))
-        calls, messages, notices = _drop(monkeypatch, [junk, real])
+        calls, messages, notices = _drop(monkeypatch, [junk, real], named={junk, real})
 
     assert calls == [[real]], calls
     assert not messages, messages
     assert notices == ["Opened recording 0001; set aside GX010002.MP4 (not video)."], notices
     print("test_a_junk_file_dropped_first_does_not_stand_in_for_the_recording OK")
+
+
+def test_an_own_export_dropped_by_name_is_named_once(monkeypatch):
+    """The same export the folder test keeps quiet, dropped AS ITSELF beside a recording: the user
+    handed it over, so it is named back — once, with the loader's own reason — and the recording
+    opens."""
+    with tempfile.TemporaryDirectory() as d:
+        real = _sample_copy(os.path.join(d, "GX010001.MP4"))
+        overlay = _write(os.path.join(d, "GX010001_lap22_overlay.mp4"), _CONTAINER_NO_TELEMETRY)
+        calls, messages, notices = _drop(monkeypatch, [overlay, real], named={overlay, real})
+
+    assert calls == [[real]], calls
+    assert not messages, messages
+    assert notices == ["Opened recording 0001; set aside GX010001_lap22_overlay.mp4 "
+                       "(incomplete copy)."], notices
+    print("test_an_own_export_dropped_by_name_is_named_once OK")
 
 
 def test_extracted_worker_and_overlay_modules_import_without_cycle():

@@ -16,7 +16,12 @@ ONE offscreen window (one per process), synthetic files, a jailed app-support di
   * over the session, junk + recording dropped with the gate asked nothing (`load_refusals`
     patched to refuse nothing), so the junk is TRIED on the load worker first: it fails with no
     dialog, the next is tried, the recording opens and the junk is named "couldn't be opened";
-  * the command line's door (`_open_recordings`, whole=False) given a FOLDER opens what is in it;
+  * a FOLDER holding a recording, two of the app's own exports beside it (its default place for
+    them), a sidecar and a stray non-video file opens the recording and NAMES NOTHING — dropped,
+    and through the command line's door (`_open_recordings`, whole=False), which used to refuse a
+    folder ("That's a folder, not a recording");
+  * the same export dropped BY NAME beside the recording is named back, once; dropped alone it
+    gets the single-item failure message the base gave it, word for word;
   * File ▸ Open (patched dialog) on junk writes no store; on the recording, prefs.json's folder.
 
 Run: python tests/test_drop_opens_what_opens.py   (~10 s)
@@ -48,6 +53,19 @@ def _generate(out: str, rec: int) -> list[str]:
     finally:
         sg.RECORDING_NUMBER = saved
     return [os.path.join(out, f"GX{c:02d}{rec:04d}.MP4") for c in (1, 2)]
+
+
+def _export(path: str) -> str:
+    """A complete video with no GoPro telemetry under an export's name — what the app writes beside
+    a recording (`<stem>_lap{N}_overlay.mp4`). One second of 64x64 black."""
+    import subprocess
+    # synth_gopro's own lookup, so the same binary writes it.
+    ff = (os.environ.get("PACER_FFMPEG") or shutil.which("ffmpeg")
+          or shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")))
+    subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "color=c=black:s=64x64:r=30", "-t", "1", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", path], check=True)
+    return path
 
 
 def _junk(path: str) -> str:
@@ -124,6 +142,9 @@ def test_several_items_open_the_first_that_can_and_name_the_rest():
         shutil.copy(junk, folder)
         for p in good:
             shutil.copy(p, folder)
+        exports = [_export(os.path.join(folder, f"GX019421_lap{n}_overlay.mp4")) for n in (2, 3)]
+        with open(os.path.join(folder, "GX019421.pacer.json"), "w") as f:
+            f.write("{}")
         try:
             win = StudioWindow([])
             win.resize(1440, 900)
@@ -168,14 +189,36 @@ def test_several_items_open_the_first_that_can_and_name_the_rest():
             assert notice.endswith("Opened recording 9421 · 2 chapters; set aside GX010002.MP4 "
                                    "(couldn't be opened)."), notice
 
-            # THE COMMAND LINE'S DOOR, given a FOLDER: opened as the files inside it, as a drop
-            # opens it. On the base: "That's a folder, not a recording".
-            wait(lambda: win._open_recordings([folder], whole=False))
+            # A FOLDER, dropped: the recording opens, and the app's own exports beside it, the
+            # sidecar and the stray file are named NOWHERE — the user handed over the folder, not
+            # them (the base's silence, QA F3).
+            assert drop([folder]) == 1
             assert not boxes, boxes
             assert [os.path.dirname(p) for p in win._paths] == [folder, folder], win._paths
-            assert win.statusBar().currentMessage().endswith(
-                "Opened recording 9421 · 2 chapters; set aside GX010002.MP4 (not video)."), \
-                win.statusBar().currentMessage()
+            line = win.statusBar().currentMessage()
+            assert "set aside" not in line and "overlay" not in line and "Opened" not in line, line
+            # …and the COMMAND LINE'S DOOR, as `__init__` calls it (a folder names no path), the
+            # same. On the base: "That's a folder, not a recording".
+            wait(lambda: win._open_recordings([folder], whole=False, named=set()))
+            assert not boxes, boxes
+            assert [os.path.dirname(p) for p in win._paths] == [folder, folder], win._paths
+            line = win.statusBar().currentMessage()
+            assert "set aside" not in line and "overlay" not in line and "Opened" not in line, line
+
+            # The same export dropped BY NAME beside the recording: handed over, so named — once.
+            assert drop([exports[0], good[0]]) == 1
+            assert not boxes, boxes
+            line = win.statusBar().currentMessage()
+            assert line.endswith("Opened recording 9421 · 2 chapters; set aside "
+                                 "GX019421_lap2_overlay.mp4 (no GoPro telemetry)."), line
+            assert line.count("overlay") == 1, line
+            # …and alone: the single-item failure the base gave it, word for word.
+            assert drop([exports[0]]) == 1
+            assert boxes == [
+                "Pacer Studio couldn't open this recording.\n\nThis doesn't look like a GoPro "
+                "recording with GPS metadata — open the original .MP4 the camera wrote.\n\n"
+                f"{exports[0]}\n\nYour loaded session is unchanged."], boxes
+            boxes.clear()
             # No store was written by any of the above: an unknown circuit's first open decides
             # nothing, and nothing that failed wrote anything.
             assert _hashes(store) == before, (before, _hashes(store))
