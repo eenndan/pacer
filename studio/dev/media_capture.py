@@ -14,8 +14,9 @@ The POSITIONAL argument is the INPUT recording (chapter 1; siblings are discover
 `chapters.discover_siblings`). The OUTPUT directory is behind `--out`, and defaults to `docs/media`.
 That order matters: a previous agent destroyed 11.9 GB of the owner's only copy of a race recording
 by passing a path positionally to a tool whose `argv[1]` was its output. Never open `GX010060.MP4`
-— that file is the destroyed 2.4 MB JSON stub. `Session.load` skips it, and this tool then refuses
-the recording: a load that skipped any chapter is never shot (`chapters.whole_or_raise`).
+— that file is the destroyed 2.4 MB JSON stub (its intact siblings GX020060/GX030060 are fine;
+`Session.load` skips the stub and says so). A chapter that looks like video but cannot be read is
+refused instead, as it always was (`chapters.whole_or_raise`).
 
 The published set is that recording's — Sandown 3h, three hours at Sandown Park, the owner's
 primary recording since D24 left the machine. `accuracy` needs no recording (it is drawn from
@@ -168,9 +169,9 @@ _SETTLE_PUMPS = 8
 # ~/Desktop/D24/GX010060.MP4 is a 2.4 MB JSON stub that overwrote 11.9 GB of the owner's footage.
 # The ban used to cover EVERY `…060` chapter, because `discover_siblings` routes them all through
 # the stub and `GPMFSource` then failed the whole recording. `Session.load` now skips a sibling
-# that isn't an MP4 (chapters.split_non_mp4) — and `open_window` refuses any load that skipped a
-# chapter, since the stills quote the whole recording. The stub itself is refused here first:
-# opening it directly would still ask the media stack to play a JSON file.
+# that isn't an MP4 (chapters.split_non_mp4), so chapters 2+3 open fine; `open_window` refuses only
+# what the load itself refused before wave 42 (`chapters.whole_or_raise`). The stub itself is
+# refused here: opening it directly would still ask the media stack to play a JSON file.
 _BANNED_RE = re.compile(r"^G[XHLP]010060\.MP4$", re.IGNORECASE)
 
 # Which lap the shots describe, and where in it. The BEST lap is the one the app selects and stars,
@@ -313,8 +314,8 @@ def open_window(app: QApplication, recording: str, size=WINDOW) -> StudioWindow:
         time.sleep(0.005)
     if w.view is None:
         raise RuntimeError(f"session load did not complete within {_LOAD_TIMEOUT_S:.0f} s")
-    # The published stills quote the WHOLE recording: a load that skipped a chapter is refused,
-    # never shot (`chapters.whole_or_raise`, wave 42).
+    # The published stills quote the whole recording: a load that skipped a chapter it could not
+    # read is refused, as it was before wave 42 (`chapters.whole_or_raise`).
     chapters.whole_or_raise(w.session, recording)
     w.resize(int(size[0]), int(size[1]))
     w.show()

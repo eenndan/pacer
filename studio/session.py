@@ -441,11 +441,11 @@ class Session:
 
     @classmethod
     def load_whole(cls, paths: list[str], what: str = "", **kw) -> Session:
-        """`load`, refusing (`chapters.IncompleteRecording`) when the load skipped any chapter —
-        the load every caller that re-measures a PUBLISHED figure uses (the real-footage checks,
-        the golden dump, the measurement tools; `chapters.whole_or_raise`, which the window-driven
-        ones call on `win.session`). Before wave 42 an unreadable chapter failed the whole load and
-        so the check; now the app skips it, and a figure must never be measured on the rest."""
+        """`load`, refusing (`chapters.IncompleteRecording`) exactly where `load` itself raised
+        before wave 42 — a chapter that looks like video but cannot be chained — and letting a
+        not-video chapter through, skipped as it always was (`chapters.whole_or_raise`, which the
+        window-driven callers use on `win.session`). The load every caller that re-measures a
+        PUBLISHED figure uses: the real-footage checks, the golden dump, the measurement tools."""
         return chapters.whole_or_raise(cls.load(paths, **kw), what or ", ".join(
             os.path.basename(p) for p in paths))
 

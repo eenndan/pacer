@@ -311,6 +311,28 @@ def test_a_published_figure_is_never_measured_on_part_of_a_recording():
     assert raised and raised.startswith("the planted set: 1 chapter could not be read") \
         and f"GX03{_REC}.MP4" in raised, raised
     assert Session.load_whole(_copy("gate_whole", {})).skipped_chapters == []
+    # WHAT MAIN REFUSED, STILL REFUSES — and nothing more: a not-video chapter was skipped by the
+    # load before wave 42 and the gates measured the rest, so it passes, at any place.
+    for chapter in (1, 2, 3):
+        s = Session.load_whole(_copy(f"gate_zero{chapter}", {chapter: "zero"}))
+        assert _names(s.skipped_chapters) == [f"GX0{chapter}{_REC}.MP4"], s.skipped_chapters
+    # …and every kind main raised on is refused, naming the file.
+    locked = _copy("gate_locked", {})
+    os.chmod(locked[1], 0o000)
+    try:
+        cases = [(locked, f"GX02{_REC}.MP4")]
+        gone = _copy("gate_gone", {})
+        os.remove(gone[2])
+        cases.append((gone, f"GX03{_REC}.MP4"))
+        for paths_k, name in cases:
+            try:
+                Session.load_whole(paths_k)
+                refused = None
+            except chapters.IncompleteRecording as exc:
+                refused = str(exc)
+            assert refused and name in refused, (name, refused)
+    finally:
+        os.chmod(locked[1], 0o644)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     loaders = ["tests/test_measured_figures.py", "tests/test_ideal_sample_table.py",
                "tests/test_driving.py", "tests/test_rainbow_map.py", "tests/test_export_video.py",

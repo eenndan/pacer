@@ -424,16 +424,33 @@ class IncompleteRecording(RuntimeError):
     """A load skipped chapters where only the WHOLE recording will do (`whole_or_raise`)."""
 
 
+# The skip kinds a load RAISED on before wave 42 — a chapter that looks like video but cannot be
+# chained — and so the ones `whole_or_raise` refuses. NOT-VIDEO is not among them: `Session.load`
+# already skipped such a file (a 0-byte copy, a stub, a text file) before wave 42, and every gate
+# measured the rest.
+_REFUSED_BEFORE = frozenset({SKIP_INCOMPLETE, SKIP_NO_TELEMETRY, SKIP_NO_PERMISSION, SKIP_GONE,
+                             SKIP_UNREADABLE})
+
+
 def whole_or_raise(session, what: str = ""):
-    """`session`, or `IncompleteRecording` when its load skipped any chapter
-    (`Session.skipped_chapters`). THE ONE GATE for every caller that re-measures a published
-    figure or writes a published image off a recording — the real-footage checks, the golden dump,
-    the media captures and the measurement tools: they used to fail loudly on an unreadable
-    chapter, and since a load skips one (wave 42) they would otherwise measure part of a recording
-    in silence and call it the figure. Duck-typed, so a stand-in session with no such field passes."""
-    skipped = list(getattr(session, "skipped_chapters", None) or [])
+    """`session`, or `IncompleteRecording` when its load skipped a chapter of a kind the load
+    itself REFUSED before wave 42 (`_REFUSED_BEFORE`: incomplete, video without telemetry, no
+    permission, gone). THE ONE GATE for every caller that re-measures a published figure or writes
+    a published image off a recording — the real-footage checks, the golden dump, the media
+    captures and the measurement tools.
+
+    WHAT MAIN REFUSED, STILL REFUSES — NO STRICTER, NO LOOSER. Those callers used to fail loudly on
+    an unchainable chapter, and since a load skips one (wave 42) they would otherwise measure part
+    of a recording in silence and call it the figure. A NOT-VIDEO chapter was skipped silently
+    before wave 42 too, and the gates measured the rest; refusing it now would turn a check or a
+    capture that passed before red on a recording with such a file, so it passes as it did. A
+    skipped path with no recorded reason is that original case. Duck-typed: a stand-in session
+    with no such field passes."""
+    reasons = getattr(session, "skip_reasons", None) or {}
+    skipped = [p for p in getattr(session, "skipped_chapters", None) or []
+               if reasons.get(p, SKIP_NOT_VIDEO) in _REFUSED_BEFORE]
     if skipped:
-        said = unread_sentence(skipped, reasons=getattr(session, "skip_reasons", None))
+        said = unread_sentence(skipped, reasons=reasons)
         raise IncompleteRecording(f"{what + ': ' if what else ''}{said} A published figure is "
                                   "measured on the whole recording, so this refuses to measure.")
     return session
