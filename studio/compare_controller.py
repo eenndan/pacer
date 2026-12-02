@@ -231,6 +231,12 @@ class CompareController:
         self.video.set_speed_unit(unit)
         self._compare_last_t = None
 
+    def retick(self) -> None:
+        """Run the per-tick upkeep NOW even though neither pane moved (a dial just turned on while
+        paused has nothing to show until it does)."""
+        self._compare_last_t = None
+        self.tick()
+
     @property
     def session_b(self) -> Session:
         """The session pane B resolves against: self.session same-recording, the reference Session cross."""

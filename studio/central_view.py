@@ -1624,7 +1624,24 @@ class CentralView(QWidget):
         # own zoom, so its half of end_pass_zoom is a no-op) and the other goes back.
         self.plots.heldFrameTaken.connect(self.end_pass_zoom)
         self.map.passZoomTaken.connect(self.end_pass_zoom)
+        # Wired AFTER VideoView's own toggled→set_gmeter_visible, so the panes are on when it runs.
+        self.video.gmeter_btn.toggled.connect(self._feed_gmeter_now)
         self._build_race()
+
+    def _feed_gmeter_now(self, on: bool):
+        """Hand the dial the playhead's g the moment it is turned on.
+
+        The tick feeds it only when the playhead ADVANCES (`_on_position`'s latest ≠ applied gate,
+        and compare's own early-out), so a dial turned on while paused never got a sample: on the
+        real player (demo, paused at lap 6's start, g 0.05 there) it showed its rings with no dot
+        and no number — the face `GMeterOverlay` keeps for a recording with no g at all — until ▶
+        or a seek. Turned off and on again it showed the dot of wherever it was last fed."""
+        t = self._playback.applied_t
+        if not on or t is None:
+            return
+        self.video.set_g(self.session.g_at_time(t))
+        if self._comparing():
+            self.compare.retick()       # pane B's dial, from its own lap position
 
     def _build_race(self):
         """The Lap Race (studio/race_controller.py): its card floats on the map's top-left, its
