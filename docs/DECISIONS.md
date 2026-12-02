@@ -4041,3 +4041,122 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     re-pair, and export cancel not driven; and section 40's carried list as written there.
 
 ---
+
+## 43. Recorded at the 0.40.0 release, 2026-12-02
+
+- **v0.40.0 is a minor release**: 3 pull requests, #809 to #811, Wave 37 of the campaign section 8
+  records, whose lens was the first five minutes: what a stranger sees walking the demo
+  (`pixi run studio -- --demo`) from its landing through the grid, the charts, compare and the
+  g-meter. All three change what a user sees. This release's pull request adds no fix.
+  - #809: the Δ chart's hover readout and an unknown track's start-line cue are no longer cut off
+    by the edge of their plot (ruling (c)). Measured on the demo with lap 4 picked: the readout was
+    up to 30.3 px past the top and 86.4 px past the right at 1280×800, now 0; the cue on a
+    mirrored synthetic circuit was 23.5 px past the bottom, now 0.
+  - #810: the g-meter switched on while paused shows its dot and number at once, in compare's
+    second pane too (ruling (d)); it showed the rings of a recording with no g until ▶. The same
+    pull request measured, on the real player, that the chart hero's "Δideal +0.30 s" after a lap
+    pick is the hero at rest, not a defect (ruling (e)).
+  - #811: the debrief leads with its finding (rulings (a) and (b)). Reviewed once; the fix round
+    made one primary button on the page and added the compact form.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) the debrief leads with its finding.** The default: the hero's empty left column, under
+    BEST LAP and its speed key, repeats the page's first RANKED row as a card
+    (`coaching_panel.FindingCard`): its corner, time lost, count and sentence come from that row's
+    own builders (`_corner_cell`, `_lost_cell`, `_reach_cell`, `_reason_cell`), so it says no new
+    number or word, and its Jump does what the row's does. It never shows a level or unranked
+    corner (`finding_opp`), and it hides rather than overlap or clip anything: the full card needs
+    a hero of `FINDING_FULL_MIN_HERO_PX` (254 px on the demo circuit), the compact card (cells and
+    Jump, no sentence) `FINDING_COMPACT_MIN_HERO_PX` (230 px), and under that there is no card and
+    the page is as before. On the demo the finding is first read at 24.6 % of the page's height at
+    1280×800 (was 93.0 %) and 21.6 % at 1440×900 (was 93.8 %). This decides the question section
+    37 left open ("Where the finding sits on the debrief"). To reverse:
+    `coaching_panel.HERO_LEADS_WITH_FINDING = False`, which gives a page byte-identical to 0.39.0's;
+  - **(b) one primary button on the debrief.** The default: the card's Jump is the page's one
+    amber button while the card shows, and the first row's Jump is drawn as every other row's;
+    when the card does not show, row 0's Jump is the primary, as before (`_sync_primary`). To
+    reverse: let `_sync_primary` set row 0's Jump primary whatever the card does;
+  - **(c) a hover readout or cue is placed inside its plot.** The default: it keeps its usual
+    place (the Δ readout above and right of the sample, the start-line cue below the line) and
+    flips side only when that place does not fit (`PlotsView._keep_hover_label_inside`,
+    `MapView._clamp_provisional_label`). To reverse: drop those two calls;
+  - **(d) an instrument switched on while paused shows the current value at once.** The default:
+    the g-meter's toggle hands the dial the playhead's g (`CentralView._feed_gmeter_now`), and in
+    compare pane B's upkeep runs once (`CompareController.retick`). To reverse: drop
+    `_feed_gmeter_now`'s call on the toggle;
+  - **(e) measured, not changed.** The chart hero follows the lap under the playhead and reads
+    Δideal, while the Laps table reads Δbest and the hero does not name its lap: a wording question
+    left open (#810 measured the smallest honest change, the lap named in the hero's tail, which
+    needs its width floor re-measured). Ranked by the sweep and not done: DATA TRUST's small text,
+    the grid map's small track, the Library's two stacked empty states, and the shortcut glyph
+    sizes.
+- **Baselines re-cut**: none. No golden leaf moved, and no pixel pin on another page was re-pinned.
+- **Process.** The release QA drove the merged tree (main with #811's head, 57c2a5b9) offscreen:
+  the real window, themed, one process and one window at a time, each in its own jailed store
+  folder (the resolved path printed and checked first), the inert media stand-in, the demo from a
+  copy of the pinned file and synthetic recordings of its circuit.
+  - **The headline claims**: the demo lands with the full card at both 1280×800 and 1440×900
+    (card at x 16, y 175, 228×79 in the page; row 0 at 93.0 % and 93.8 %), its text equal to row 0,
+    one amber button, the card's (#811). The Δ readout at the curve's highest and last samples lies
+    inside its plot at both sizes (#809). The g-meter switched on while paused shows its dot and
+    number, the dot equal to the playhead's g (#810).
+  - **Combined, never checked before**: on the landing, the CARD's Jump emitted what row 0's does
+    (C1 at 101.4 m) and left the debrief for the grid on the Corners tab, with the best lap, lap 13,
+    under the playhead and a seek asked for C1's entry (607.163 s; the inert player does not move
+    the playhead). The Δ chart then reads lap 13 against the ideal, and its readout at the highest
+    (925 m) and last (961 m) samples is inside the plot. The g-meter on, paused: dot and "0.0 g"
+    (0.05 g). C: compare, pane B's dial fed (`seen` true); at 1440×900 it is on screen, at
+    1280×800 each video pane is too small for a dial, by design. Esc does not leave a whole-lap
+    compare (C does, as before); the docked Coaching page then has no card and one primary, "Jump
+    to C1". The demo opened again lands on the same card, equal to row 0, with one amber button.
+  - **Other landings at 1280×800**: two synthetic recordings of the demo circuit with three habits,
+    the second opened after the first: the first lands with the full card (hero 291 px), the
+    second, with the 3-corner focus list carried and "Mark both dry", with the compact card (hero
+    243 px, card 228×55). A one-lap recording does not land on the debrief, and a debrief forced on
+    it has no card.
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync
+    row and Coaching's headline, theme, actions and rows, from v0.39.0's `studio/` and from this
+    tree on the pinned demo, is byte-identical (7,603 bytes), and so is its HTML report (22,982
+    bytes). The card repeats row 0; the rows' text is unchanged.
+- **Known gaps, not fixed.**
+  - A second-session landing with a carried 3-corner focus list at 1366×768 still has no card
+    (hero 211 px, under the compact card's 230).
+  - While the card shows, the bottom row's Jump is plain: that row is told apart by its place and
+    its red time lost.
+  - The chart hero's Δideal beside the table's Δbest, and its unnamed lap (ruling (e)).
+  - One frame of a sideways scrollbar after some Stats resizes.
+  - Playback and the g-meter were checked with a software-decoded or inert player only.
+- **The media.** One capture run took the demo stills at this pull request's version bump
+  (4940ee15) from a copy of the pinned demo (d769608b…); no demo was rendered and no export ran.
+  `debrief.png` changed, as #811 said it would: it differs from 0.39.0's only in the card's region
+  under BEST LAP (logical x 16 to 229, y 213 to 289 of the 1092×856 crop) and in the first row's
+  Jump (x 870 to 956, y 800 to 838), now plain; it is committed and recorded at 0.40.0, and the
+  README's and FIRST_LAP's alt text now name the card. `accuracy.png`, `hero.png`, `map.png`,
+  `moments.png`, `og.png` and `quickest.png` came out byte-identical and are recorded at 0.40.0;
+  `og.png` is unchanged, so the social preview needs no re-upload. `lapstrip.png` came out as the
+  same capture as 0.33.0 to 0.39.0 (6ab69639…), with the same 442 pixels of axis-label
+  anti-aliasing, and the committed file is kept under a renewed waiver. `report.png` again could
+  not be drawn in the release agent's sandbox (SIGTRAP); the demo's HTML report is byte-identical
+  between v0.39.0's studio/ and this tree, so the 0.35.0 picture is kept under a renewed waiver. A
+  demo render of the two real-footage Stats shots from v0.39.0's studio/ and from this tree is
+  byte-identical for both (`data-trust` 95e9c346…, `ideal-lap` ed4513ac…), so their waivers are
+  renewed, and so are those of `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` on unchanged
+  export code.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. `report.png`'s re-capture needs the web
+  view outside the sandbox. The full gate, the soak and the smoke run after this pull request, on
+  its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **Rulings (a) to (d) are the orchestrator's defaults**, each reversible as written above; (a)
+    changes the first page the demo shows and its published picture.
+  - **Ruling (e)'s wording question**: whether the chart hero names its lap, and Δideal beside the
+    table's Δbest.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 42, untouched by 0.40.0's diff: a renamed recording is a second Library
+    row, and the rest of section 42's open list as written there.
+
+---

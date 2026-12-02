@@ -6,6 +6,35 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.40.0] — 2026-12-02
+
+### Highlights
+
+- **The debrief leads with its finding**: its first ranked corner now sits under the best lap,
+  read at 24.6 % of the page's height at 1280×800 instead of 93.0 % (#811)
+- **The card is that row, word for word**: the same figures, sentence and Jump, never a level
+  corner; a shorter window gets a compact card, a too-short one none (#811)
+- **One amber button on the debrief**: the card's Jump while the card shows, the first row's
+  otherwise (#811)
+- **The Δ chart's hover readout stays inside the chart**: on a slow lap it was cut off over most
+  of the lap (#809)
+- **The g-meter switched on while paused shows its dot and number at once**, in compare's second
+  pane too (#810)
+
+### Changed
+
+- The debrief's hero now repeats its first ranked corner under the best lap, with that row's
+  figures, sentence and Jump, so the finding is read second, not at the foot of the page (#811)
+
+### Fixed
+
+- **The g-meter turned on while paused shows its dot at once**: it used to show empty rings, as on a
+  recording with no g, until ▶ or a seek moved the playhead (#810)
+- The Δ chart's hover readout stays inside the chart, on a plate: near the top or right edge it was
+  cut off (on a slow lap, over most of the lap), so the Δ under the mouse was unreadable (#809)
+- On an unknown track the map's "drag to set start/finish" cue goes above the start line when
+  hanging below would leave the map; on a start line near the bottom its lower half was cut (#809)
+
 ## [0.39.0] — 2026-12-02
 
 ### Highlights
@@ -3429,7 +3458,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/eenndan/pacer/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/eenndan/pacer/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/eenndan/pacer/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/eenndan/pacer/compare/v0.36.0...v0.37.0
