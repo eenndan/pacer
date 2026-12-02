@@ -111,7 +111,7 @@ def _load(paths: list[str], drop: set[int] | None = None):
     if drop:
         S._band_lap_ids = lambda laps: [i for i in real(laps) if i not in drop]
     try:
-        s = S.Session.load(paths)
+        s = S.Session.load_whole(paths)
         s.restore_saved_timing_lines()
         s.valid_lap_ids()
     finally:

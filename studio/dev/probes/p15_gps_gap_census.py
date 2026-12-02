@@ -311,7 +311,7 @@ def main() -> None:
         undo = _instrument_load(seen)
         t0 = time.time()
         try:
-            s = Session.load(paths)
+            s = Session.load_whole(paths)
         finally:
             undo()
         print(f"\n{key}: {len(paths)} chapter(s) loaded in {time.time() - t0:.0f} s "

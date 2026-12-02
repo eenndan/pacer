@@ -330,7 +330,7 @@ def main() -> int:
             continue
         paths = chapters.discover_siblings(os.path.join(root, first))
         before = _folder_state(root)
-        s = Session.load(paths)
+        s = Session.load_whole(paths)
         per = collect(s)
         rows = measure(rec_i, per, coaching.MIN_BRAKE_LAPS)
         braking = {b.cid: b for b in s.brake_report()}

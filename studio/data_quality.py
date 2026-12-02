@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from . import chapters
 from ._signal import EXCLUDED_OPEN, MAX_DOP, SMOOTH_REACH_FIXES, exclusion_summary, fmt_hms, plural
 
 # Timing-clock provenance — which per-sample time axis the load path actually built.
@@ -1272,10 +1273,55 @@ def break_in_series(session) -> str | None:
     return parts[0] + parts[1] if parts else None
 
 
+def _skips(session: Any) -> tuple[list[str], dict, list[str]]:
+    """(skipped chapters, their `SKIP_*` reasons, the chapters the load chained) off `session`,
+    getattr-guarded like every export-facing read: a stand-in has none of them."""
+    skipped = list(getattr(session, "skipped_chapters", None) or [])
+    reasons = getattr(session, "skip_reasons", None)
+    try:
+        loaded = [c.path for c in getattr(getattr(session, "chapters", None), "chapters", None)
+                  or []]
+    except (AttributeError, TypeError):
+        loaded = []
+    return skipped, reasons if isinstance(reasons, dict) else {}, loaded
+
+
+def _split_skips(session: Any) -> tuple[list[str], list[str], dict, list[str]]:
+    """(the skips that break the series — between two loaded chapters, or unplaceable — , the ones
+    at either END, reasons, loaded). Only a chapter skipped BETWEEN two that loaded closes the clock
+    over a gap; one at either end leaves the laps continuous — the recording starts later or ends
+    earlier (wave 42: a camera that dies mid-outing leaves a truncated LAST chapter) — so it is no
+    break, though it is still said (`unread_end_parts`). A skip the chain cannot place keeps the
+    words this row always had for it."""
+    skipped, reasons, loaded = _skips(session)
+    ends = {p for p, at in chapters.skip_places(skipped, loaded).items()
+            if at != chapters.PLACE_GAP}
+    return [p for p in skipped if p not in ends], [p for p in skipped if p in ends], reasons, loaded
+
+
+def unread_line(session: Any) -> str | None:
+    """THE recording's extent caveat — every chapter its load skipped, which and where, in the one
+    sentence `chapters.unread_sentence` builds — or None when it skipped none. Read by every
+    written surface that states what the recording covers (the session report's header, the copied
+    stats summary), so a chapter that could not be read is never left out of what is saved."""
+    skipped, reasons, loaded = _skips(session)
+    return chapters.unread_sentence(skipped, reasons=reasons, loaded=loaded)
+
+
+def unread_end_parts(session: Any) -> tuple[str, str] | None:
+    """The DATA TRUST row's (count, rest) for chapters skipped at either END of the recording —
+    not a break in the series, but the recording's extent: "1 chapter" + " could not be read and
+    was left out (chapter 3, …), so the recording ends at chapter 2 and its last minutes are
+    missing". None when there is none."""
+    _breaks, ends, reasons, loaded = _split_skips(session)
+    return chapters.unread_parts(ends, reasons=reasons, loaded=loaded)
+
+
 def break_in_series_parts(session: Any) -> tuple[str, str] | None:
     """`break_in_series` as (its opening COUNT, the rest) — "1 chapter" + " could not be read …" —
-    for the DATA TRUST card, which sets a ⚠ row's opening count apart. Joined, it is the sentence."""
-    skipped = list(getattr(session, "skipped_chapters", None) or [])
+    for the DATA TRUST card, which sets a ⚠ row's opening count apart. Joined, it is the sentence.
+    A skipped chapter's words are `chapters.unread_parts`'s, so they say which and where."""
+    skipped, _ends, reasons, loaded = _split_skips(session)
     chapter_map = getattr(session, "chapters", None)
     ask: Callable[[], Iterable[object]] | None = getattr(chapter_map, "desynced_chapters", None)
     try:
@@ -1283,11 +1329,9 @@ def break_in_series_parts(session: Any) -> tuple[str, str] | None:
     except Exception:  # noqa: BLE001 — a stand-in chapter object must never fail an export
         desynced = []
     bits = []
-    if skipped:
-        n = len(skipped)
-        bits.append((f"{n} chapter{'' if n == 1 else 's'}",
-                     f" could not be read and {'was' if n == 1 else 'were'} left out, so the "
-                     "recording closes over the gap"))
+    unread = chapters.unread_parts(skipped, reasons=reasons, loaded=loaded)
+    if unread:
+        bits.append(unread)
     if desynced:
         n = len(desynced)
         bits.append((f"{n} chapter{'' if n == 1 else 's'}",

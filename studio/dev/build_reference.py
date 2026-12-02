@@ -79,7 +79,7 @@ def _best_clean_loop(paths: list[str]):
     selection reference fitting uses (fastest valid lap without a GPS dropout)."""
     from studio.session import Session  # deferred: pacer bindings only needed here
 
-    sess = Session.load(list(paths))
+    sess = Session.load_whole(list(paths))
     return sess._reference_fit_loop()
 
 

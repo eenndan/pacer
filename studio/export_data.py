@@ -1079,6 +1079,11 @@ def stats_summary_text(session, unit: str | None = None, *, title: str = "") -> 
     if bits:
         head.append(" · ".join(bits))
     head.append(f"Timing: {_timing_meta(session)}")
+    # What the recording covers, when its load could not read a chapter: the title above counts
+    # the chapters that LOADED, and the numbers below are of those alone (wave 42).
+    unread = data_quality.unread_line(session)
+    if unread:
+        head.append(f"Not read: {unread}")
     out = ["\n".join(head)]
     for sec in sections:
         block = [sec.title]
@@ -1689,6 +1694,9 @@ def write_report_html(path: str, session, source_label: str = "",
             best_txt = f"{best_txt} (lap {lap_label(best)})"
     meta = [
         ("Recording", source_label or DASH),
+        # The chapters the load could not read, which and where (`data_quality.unread_line`): the
+        # Recording row counts the ones that loaded, and every figure below is theirs (wave 42).
+        *([("Not read", unread)] if (unread := data_quality.unread_line(session)) else []),
         ("Track", session.track_name or "unknown"),
         ("Date", session.session_date() or DASH),
         ("Laps", str(len(rows))),

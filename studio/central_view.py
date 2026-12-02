@@ -2049,7 +2049,8 @@ class CentralView(QWidget):
         if getattr(self, "_seam_loading", False):
             return
         self.chapter_label.setText(
-            chapters.format_chapter(chapter_index, len(self.session.chapters))
+            chapters.chapter_chip([c.path for c in self.session.chapters.chapters], chapter_index,
+                                  getattr(self.session, "skipped_chapters", None) or [])
             if self.video.is_multi else "")
 
     def _on_seam_loading(self, loading: bool):

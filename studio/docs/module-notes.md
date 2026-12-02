@@ -326,8 +326,8 @@ not at a lap), so a lap can span a chapter boundary.
   command line goes through the same door without the sibling expansion (`--full`/`--chaptered`
   adds it), and `chapters.load_order` — also `Session.load`'s backstop — chains any list in
   chapter order, once each (QA NEW-2). Part of a recording (`chapters.part_of_recording`: a strict
-  subset of the chapters on disk, or a chapter missing between two on disk; a recording missing
-  only its first chapters is whole) decides no verdict; **File ▸ Load full recording** reloads the whole, and a missing
+  subset of the chapters on disk, or a chapter missing — or skipped — between two on disk; a
+  recording missing only its first chapters is whole) decides no verdict; **File ▸ Load full recording** reloads the whole, and a missing
   chapter is named in the notice.
 
 - **A sibling that isn't video (`chapters.split_non_mp4`).** Discovery groups on NAMES, so a file
@@ -335,8 +335,12 @@ not at a lap), so a lap can span a chapter boundary.
   and `GPMFSource` then fails the WHOLE recording (`Failed to open file`). `Session.load` drops
   such a path first — an 8-byte ISO-box-header probe, never a decode — loads the intact chapters,
   records the rest on `session.skipped_chapters`, and the window NAMES them in its one untimed
-  session notice. Discovery itself is left alone deliberately: `sidecar`/`library` key a recording
-  on `discover_siblings(...)[0]`'s stem, so filtering there would re-key the user's saved timing
+  session notice. A chapter it cannot CHAIN — truncated (the opener refuses its telemetry), locked
+  or gone (`ingest.chapter_refusal`) — is skipped the same way, with that reason on
+  `session.skip_reasons`, and held to the missing-chapter rules: one between two loaded chapters
+  is a gap (`chapters.absent_chapters`: no verdict, its join lap never a clean lap), one at either
+  end leaves a recording that starts later or ends earlier. Discovery itself is left alone
+  deliberately: `sidecar`/`library` key a recording on `discover_siblings(...)[0]`'s stem, so filtering there would re-key the user's saved timing
   lines onto the next chapter. Nothing loadable at all raises instead of returning an empty session.
 
 - **Chapter offset table (`chapters.ChapterMap`).** Per-chapter **video-track** durations give each

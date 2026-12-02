@@ -317,7 +317,7 @@ def _load(folder: str, first: str):
         return root, None, None
     before = _snap(root)
     paths = chapters.discover_siblings(os.path.join(root, first))
-    s = Session.load(paths)
+    s = Session.load_whole(paths)
     assert _snap(root) == before, f"TRIPWIRE: a file under {folder} changed"
     return root, paths, s
 

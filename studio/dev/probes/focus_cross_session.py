@@ -159,7 +159,7 @@ def true_median(day: dict, s0: float, s1: float) -> float | None:
 
 def _day(work: str, noise: float, seed: int, day: int, habit=None) -> dict:
     path = _generate(work, noise, seed, day, habit)
-    s = Session.load(chapters.discover_siblings(path))
+    s = Session.load_whole(chapters.discover_siblings(path))
     truth = sg.simulate(seed, 14, origin=make_demo.DEMO_ORIGIN, habit=habit)
     entry = s.library_entry([path])
     cids = [c.cid for c in s.corners.corner_list()]

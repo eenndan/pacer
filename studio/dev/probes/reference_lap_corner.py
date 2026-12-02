@@ -143,7 +143,7 @@ def _edges_on(align, frame: np.ndarray, total_frame: float, total_lap: float) ->
 
 def _day(work: str, noise: float, seed: int, day_no: int) -> dict:
     path = _generate(work, noise, seed, day_no, None)
-    s = Session.load(chapters.discover_siblings(path))
+    s = Session.load_whole(chapters.discover_siblings(path))
     truth = sg.simulate(seed, 14, origin=make_demo.DEMO_ORIGIN)
     d = {"s": s, "truth": truth, "path": path, "ids": s.consistency_lap_ids()}
     d["bounds"] = _lap_bounds(truth, s)

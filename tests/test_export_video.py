@@ -783,7 +783,7 @@ def test_real_render_smoke_if_ffmpeg_and_media():
     import tempfile
     real = _real_media("real_render_smoke")
     from studio.session import Session
-    s = Session.load([real])
+    s = Session.load_whole([real])
     best = s.best_lap_id()
     t0, _ = s.lap_window(best)
     with tempfile.TemporaryDirectory(prefix="pacer-f9-smoke-") as tmp:
@@ -815,7 +815,7 @@ def test_real_chaptered_non_first_chapter_render_if_media():
         raise _footage.FootageMissing(f"{real} is a single-chapter recording; this check needs a "
                                       "chaptered one")
     from studio.session import Session
-    s = Session.load(sibs)
+    s = Session.load_whole(sibs)
     cm = s.chapters
     assert cm is not None and cm.is_multi
     first_ch_end = cm.chapters[0].offset + cm.chapters[0].duration
@@ -1671,7 +1671,7 @@ def test_real_render_quality_levels_if_media():
     import tempfile
     real = _real_media("real_render_quality_levels")
     from studio.session import Session
-    s = Session.load(chapters.discover_siblings(real))
+    s = Session.load_whole(chapters.discover_siblings(real))
     best = s.best_lap_id()
     t0, _ = s.lap_window(best)
     tmp = tempfile.TemporaryDirectory(prefix="pacer-f9-quality-")

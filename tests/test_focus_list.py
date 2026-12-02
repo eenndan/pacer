@@ -714,7 +714,7 @@ def _focus_session(name: str):
             paths = sg.generate(os.path.join(tmp.name, name), seed, md.DEMO_LAPS, chapters=1,
                                 origin=md.DEMO_ORIGIN, mirror=name.startswith("m"),
                                 reverse=name.startswith("r"), layout=_layout(name)).paths
-        _FOCUS_SESSIONS[name] = Session.load(paths)
+        _FOCUS_SESSIONS[name] = Session.load_whole(paths)
     return _FOCUS_SESSIONS[name]
 
 
@@ -1843,6 +1843,9 @@ def _open_and_wait(win, path: str, timeout: float = 300.0) -> None:
         _APP.processEvents()
         time.sleep(0.01)
     assert done["v"], f"{path} did not finish loading within {timeout:.0f} s"
+    # A footage check measures the WHOLE recording, never what is left after a skipped chapter.
+    from studio import chapters
+    chapters.whole_or_raise(win.session, path)
     for _ in range(20):
         _APP.processEvents()
 

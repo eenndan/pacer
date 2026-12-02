@@ -75,7 +75,7 @@ def build(key: str) -> str:
     before = _d24_state(paths)
 
     t0 = time.time()
-    s = Session.load(paths)
+    s = Session.load_whole(paths)
     print(f"[{key}] Session.load {time.time() - t0:.1f}s  laps={s.lap_count()}")
 
     # One extra chain pass for the RAW streams: Session keeps only the derived 50 Hz g-meter and

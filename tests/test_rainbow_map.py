@@ -675,7 +675,7 @@ def test_pedal_mode_paints_the_chart_band():
                 for f in sorted(os.listdir(folder)) if not f.startswith(".")}
 
     before = state()
-    session = Session.load(files)
+    session = Session.load_whole(files)
     assert state() == before, f"a file in {folder} changed during the load"
     ids = session.valid_lap_ids()
     assert ids, "no valid laps"
