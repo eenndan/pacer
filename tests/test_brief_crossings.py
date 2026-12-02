@@ -120,10 +120,17 @@ def test_slivers_between_two_crossings_are_counted_exactly():
 # ------------------------------------------------------------------------------ one real widget
 def test_the_laps_tab_says_the_cards_sentence_with_no_lap_left_out():
     """The card states the slivers whether or not a lap was left out; the Laps strip used to speak
-    only beside an excluded lap, so on this session the file said what the window did not."""
-    from _qtapp import themed_app
+    only beside an excluded lap, so on this session the file said what the window did not.
 
-    from studio.lap_table import LapTable
+    Note-only, the strip is a sentence and nothing more: a tooltip true of brief crossings (the
+    excluded-laps one says laps were left out), the arrow cursor, and a click that changes nothing
+    — it used to flip the collapse, so the next session with excluded laps opened expanded."""
+    from _qtapp import themed_app
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from test_lap_closure import _mixed_session
+
+    from studio.lap_table import BRIEF_CROSSINGS_TOOLTIP, EXCLUDED_TOOLTIP, LapTable
     app = themed_app()
     s = _loop_session(50.0, jitter_lap=3)
     assert s.excluded_lap_ids() == [], "non-vacuous: no lap is left out here"
@@ -138,6 +145,23 @@ def test_the_laps_tab_says_the_cards_sentence_with_no_lap_left_out():
         assert table._excluded_note.isVisible() and table._excluded_note.text() == card, \
             table._excluded_note.text()
         assert not table._excluded_header_row.isVisible(), "an excluded-laps headline with none"
+        assert table._excluded_note.toolTip() == BRIEF_CROSSINGS_TOOLTIP, table._excluded_note.toolTip()
+        strip = table._excluded_strip
+        assert strip.cursor().shape() == Qt.ArrowCursor, strip.cursor().shape()
+        QTest.mouseClick(strip, Qt.LeftButton)
+        app.processEvents()
+        assert table._excluded_collapsed, "a click on a note with nothing to expand flipped it"
+        assert not table._excluded_scroll.isVisible() and table._excluded_note.text() == card
+        # A re-cut that leaves laps out (the hairpin's ten pieces, a real segmentation): the strip
+        # opens as it does on main — collapsed, the headline, the excluded-laps tooltip, a hand.
+        table.session = _mixed_session()
+        table.refresh()
+        app.processEvents()
+        assert table._excluded_header_row.isVisible(), "no headline over ten excluded laps"
+        assert table._excluded_collapsed and not table._excluded_scroll.isVisible(), \
+            "the strip opened expanded after a click on the note-only strip"
+        assert table._excluded_note.toolTip() == EXCLUDED_TOOLTIP
+        assert strip.cursor().shape() == Qt.PointingHandCursor, strip.cursor().shape()
     finally:
         table.close()
         table.deleteLater()

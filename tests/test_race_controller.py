@@ -599,11 +599,23 @@ def _race_at(win, est: bool, excluded: dict | None = None):
     return r
 
 
-# One lap not raced, for the fit tests: the card these floors were measured on carried one
-# not-raced line, which on the demo was the piece its last crossing leaves open — no lap and no
-# crossing (`_signal.closed_lap_ids`, wave 41), so the card no longer prints it and the line is
-# planted instead.
-_ONE_NOT_RACED = {3: lap_race.EXCLUDED_DROPOUT}
+# The not-raced line the fit tests' floors were measured with: on the demo it was the piece its
+# last crossing leaves open, which is no lap and no crossing (`_signal.closed_lap_ids`, wave 41),
+# so the card no longer prints it. The SAME sentence is planted instead — id 14, outside the
+# listed laps, reads as one crossing too brief to be a lap (its two rows at the card's width) —
+# and `_assert_note_as_tall` holds the planted line to that height, so no later edit can make
+# these fits easier in silence.
+_PLANTED_NOTE = {14: lap_race.EXCLUDED_NOT_CLEAN}
+
+
+def _assert_note_as_tall(card) -> None:
+    from studio.lap_table import too_brief_note
+    from studio.race_ladder import _PAD
+    inner = card.width() - 2 * _PAD
+    planted, measured = card.model.excluded, too_brief_note(1)
+    assert planted and card._wrapped_h(planted, inner) >= card._wrapped_h(measured, inner), \
+        (planted, card._wrapped_h(planted, inner), card._wrapped_h(measured, inner))
+    assert card._wrapped_h(planted, inner) > card._fm.lineSpacing() + 2, "the note is one row"
 
 
 def _inside(card, mapw) -> bool:
@@ -621,8 +633,9 @@ def test_the_card_fits_the_map_at_a_small_window():
         for est in (False, True):
             win.resize(1280, 800)
             _settle(0.3)
-            r = _race_at(win, est, _ONE_NOT_RACED)
+            r = _race_at(win, est, _PLANTED_NOTE)
             m = card.model
+            _assert_note_as_tall(card)
             assert len(m.rows) > 2 and m.excluded, "too few rows to overflow: tests nothing"
             assert _inside(card, mapw), (est, card.geometry(), mapw.height())
             lines = card.lines()
@@ -652,7 +665,9 @@ def test_a_long_not_raced_list_stays_two_rows_and_inside_the_map():
         s.excluded_lap_ids = lambda: not_clean + dropouts      # listed in the ⊘ strip
         big = {**{i: lap_race.EXCLUDED_NOT_CLEAN for i in not_clean},
                **{i: lap_race.EXCLUDED_DROPOUT for i in dropouts},
-               14: lap_race.EXCLUDED_NOT_CLEAN}                # a crossing too brief to be a lap
+               # An id planted for layout, read as a brief crossing: on the demo 14 is really the
+               # piece the last crossing leaves open, which the card no longer prints.
+               14: lap_race.EXCLUDED_NOT_CLEAN}
         v = win.view
         card, mapw = v.race_card, v.map.widget
         win.resize(1280, 800)
@@ -685,7 +700,8 @@ def test_a_very_short_map_drops_the_caption_then_the_bar():
         # The measured floors (the card's `_fit` docstring): ~120 px plain, ~136 px with the
         # estimated-clock line, against 153 px before.
         for est, heights in ((False, (150, 131, 120, 112)), (True, (150, 140, 131))):
-            _race_at(win, est, _ONE_NOT_RACED)
+            _race_at(win, est, _PLANTED_NOTE)
+            _assert_note_as_tall(card)
             for h in heights:
                 mapw.resize(mapw.width(), h)       # what a dragged splitter does to the map
                 _APP.processEvents()

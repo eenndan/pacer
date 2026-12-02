@@ -79,6 +79,8 @@ from . import chart_stats, data_quality, motion, prefs, provenance_panel, story,
 from . import stats as stats_service
 from ._signal import (
     DIST_DECIMALS,
+    MIN_LAP_SAMPLES,
+    MIN_LAP_TIME,
     PRINT_DECIMALS,
     SPEED_DECIMALS,
     closed_lap_ids,
@@ -193,6 +195,13 @@ EXCLUDED_TOOLTIP = (
     "so a lap is cut into pieces), its distance is off this session's median lap (usually a "
     "mis-segmented start/finish crossing, an out-lap, or an in-lap), or the kart stopped during "
     "it. If a real lap was dropped, drag the start/finish line on the map.")
+# The strip's tooltip when it holds ONLY the brief-crossing note (no lap was left out): the
+# excluded-laps tooltip above would tell the reader laps were dropped that were not. The gate is
+# `_signal`'s own (`_banded_out_lap_ids`), so the numbers are the ones that decided.
+BRIEF_CROSSINGS_TOOLTIP = (
+    "These start/finish crossings came too close together to be a lap (under "
+    f"{MIN_LAP_TIME:.0f} s or {MIN_LAP_SAMPLES} GPS fixes apart), as when the GPS fix jumps back "
+    "and forth across the line while the kart stands on it. They time nothing.")
 # How many excluded laps the expanded list shows AT ONCE. It is a VIEWPORT height, not a cap: the
 # list scrolls to the rest (QA L3-09 — the old hard cap listed 6 of 24 and spent its 7th line on a
 # dead "+18 more" naming rows no surface in the app would ever show, while the expansion still cost
@@ -1681,6 +1690,7 @@ class LapTable(QWidget):
         # Two orthogonal flags: the median band produced excluded laps AND the user hasn't hidden the
         # strip via the View menu. Default collapsed (the one-liner) + shown (when there are any).
         self._excluded_collapsed = True     # the "N excluded" one-liner (click to expand)
+        self._excluded_has_rows = False     # set by _refresh_excluded; a click needs a lap to list
         self._excluded_menu_visible = True  # the View ▸ Show excluded laps toggle
         strip.setVisible(False)
         return strip
@@ -1688,7 +1698,11 @@ class LapTable(QWidget):
     def _toggle_excluded_collapsed(self):
         """Header-click handler: flip the excluded strip between the collapsed one-liner and the
         full per-lap list, then re-render. A plain info-strip affordance — it never selects a lap
-        or touches the sortable table."""
+        or touches the sortable table. With no excluded lap (the strip is only the brief-crossing
+        note) there is nothing to expand: the click does nothing and changes no state, so a later
+        session with excluded laps still opens collapsed."""
+        if not self._excluded_has_rows:
+            return
         self._excluded_collapsed = not self._excluded_collapsed
         self._refresh_excluded()
 
@@ -1773,6 +1787,11 @@ class LapTable(QWidget):
         # too, here and nowhere new: what leaves the app says what the window says.
         self._excluded_strip.setVisible(bool(rows or unbanded) and self._excluded_menu_visible)
         self._excluded_header_row.setVisible(bool(rows))
+        # Note-only (brief crossings, no lap left out) is a plain sentence: its own true tooltip,
+        # the arrow cursor, and no click (`_toggle_excluded_collapsed`).
+        self._excluded_has_rows = bool(rows)
+        self._excluded_strip.setCursor(Qt.PointingHandCursor if rows else Qt.ArrowCursor)
+        self._excluded_note.setToolTip(EXCLUDED_TOOLTIP if rows else BRIEF_CROSSINGS_TOOLTIP)
         if not rows:
             self._excluded_header.setText("")
             note = too_brief_note(unbanded)
