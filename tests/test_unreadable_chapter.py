@@ -161,31 +161,35 @@ def test_split_non_mp4_partitions_and_keeps_order():
 
 def test_split_non_mp4_never_skips_a_file_it_could_not_read():
     """D2 — THE SILENT-SUBSET DEFECT. A chapter that is locked, still copying, on a volume that
-    went away, or simply MOVED is not junk: skipping it would analyse part of the user's recording
-    and label an absent file "not a readable video". Those paths are KEPT and go to the loader,
-    which fails loudly on them exactly as it did before any of this existed."""
+    went away, or simply MOVED is not junk: calling it "not a readable video" would be a verdict on
+    bytes nobody read, and analysing around it IN SILENCE would hide a subset of the user's
+    recording. `split_non_mp4` keeps such a path. `Session.load` then skips it (wave 42: refusing
+    the whole recording left its intact chapters unreachable) — but NAMED, with the reason that is
+    true of THAT file (no permission), never as not-video."""
     with tempfile.TemporaryDirectory() as root:
         paths = _recording(root, junk_chapter=1, real_chapters=(2, 3))
         restore = _unreadable(paths[2])          # chapter 3: intact footage, no read permission
         try:
             kept, skipped = chapters.split_non_mp4(paths)
             assert [os.path.basename(p) for p in skipped] == ["GX010099.MP4"], skipped
-            assert paths[2] in kept, "an unreadable chapter must reach the loader, not vanish"
-            # …and the load then FAILS, rather than quietly analysing chapter 2 alone.
-            try:
-                Session.load(paths)
-                raised = None
-            except Exception as exc:  # noqa: BLE001
-                raised = exc
-            assert raised is not None, "a locked chapter was silently dropped from the analysis"
+            assert paths[2] in kept, "an unreadable chapter was called not-video"
+            s = Session.load(paths)
+            assert s.skipped_chapters == [paths[0], paths[2]], s.skipped_chapters
+            assert s.skip_reasons == {paths[0]: chapters.SKIP_NOT_VIDEO,
+                                      paths[2]: chapters.SKIP_NO_PERMISSION}, s.skip_reasons
+            said = chapters.skipped_notice([paths[2]], reasons=s.skip_reasons,
+                                           loaded=[c.path for c in s.chapters.chapters])
+            assert "GX030099.MP4" in said and "no permission" in said, said
+            assert "not a readable video" not in said, said
         finally:
             restore()
 
-        # A path that is not there at all is likewise kept, so the app keeps saying
-        # "Couldn't find that file — it may have been moved, renamed or deleted."
+        # A path that is not there at all is likewise kept, and skipped as GONE, so the app says
+        # the file isn't there rather than that it isn't video.
         moved = os.path.join(root, "GX040099.MP4")
         kept, skipped = chapters.split_non_mp4([*paths, moved])
         assert moved in kept and moved not in skipped
+        assert ingest.chapter_refusal(moved) == chapters.SKIP_GONE
     print("test_split_non_mp4_never_skips_a_file_it_could_not_read OK")
 
 

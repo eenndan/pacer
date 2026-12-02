@@ -457,8 +457,10 @@ class LibraryController:
 
         PART OF A RECORDING DECIDES NOTHING (QA NEW-1). A load that is a strict subset of its
         recording's chapters on disk, or whose folder lacks a chapter between two it holds
-        (`chapters.part_of_recording`; missing FIRST chapters alone are whole for this), returns no moment, sets no standing
-        and is never a first open: its best lap and ranked corners are a sample of the outing. On
+        (`chapters.part_of_recording`; missing FIRST chapters alone are whole for this), or that
+        skipped a chapter between two it loaded (wave 42: a 0-byte chapter 2 of 3 stored a row and
+        judged a PB of 0:45.53 from 2 of 6 laps; the lost chapter held 0:44.87), returns no
+        moment, sets no standing and is never a first open: its best lap and ranked corners are a sample of the outing. On
         the owner's SD_19_09, chapter 1 announced "0:46.862, 0.05 s faster" for a true 0:46.808,
         0.10 s faster, and a focus list without the session's biggest loss. For a recording the
         index does NOT hold yet it also writes NO ROW, and that is what saves the verdict for the
@@ -515,7 +517,8 @@ class LibraryController:
             verdict = library.first_open_verdict(
                 demo=False, excluded=False,
                 new=not any(e.get("fingerprint") == key for e in prior_index.get("entries", [])),
-                partial=chapters.part_of_recording(paths),
+                partial=chapters.part_of_recording(
+                    paths, getattr(self.win.session, "skipped_chapters", None) or []),
                 verified=self.win.session.timing_verified,
                 degraded=bool(entry.get("degraded")), track=entry.get("track"))
             if verdict in (library.Verdict.WAIT_WHOLE, library.Verdict.WAIT_LINE):

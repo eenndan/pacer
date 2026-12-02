@@ -124,9 +124,10 @@ _ISO_BOX_TYPES = frozenset(
 # must lead to opposite behaviour. The first is permanent and local to one file — skip it, name it,
 # analyse the rest. The second is temporary and says nothing about the contents (a chmod, a still-
 # copying file, an unmounted volume, a path that has moved) — a chapter that might be perfectly
-# intact, so it goes to the loader to fail LOUDLY, exactly as it did before any of this existed.
-# Collapsing them was this module's own first bug: an unreadable-but-intact chapter got told its
-# contents "have been overwritten", and a moved one was dropped from the analysis in silence.
+# intact, so it is never called "not video": `Session.load` asks why it cannot be read
+# (`unreadable_reason`) and names it with that reason, never with this one. Collapsing them was
+# this module's own first bug: an unreadable-but-intact chapter got told its contents "have been
+# overwritten", and a moved one was dropped from the analysis in silence.
 MP4_CONTAINER = "mp4_container"
 MP4_NOT_A_CONTAINER = "not_a_container"
 MP4_UNREADABLE = "unreadable"
@@ -156,6 +157,35 @@ def probe_mp4(path: str) -> str:
             else MP4_NOT_A_CONTAINER)
 
 
+# WHY a load left a chapter out (`Session.skip_reasons`), one code per fact the app can state about
+# THAT file. `split_non_mp4` decides the first; `ingest.chapter_refusal` the rest. They are kept
+# apart because each says something different to the user: a file that is not video was replaced
+# (no copy fixes it), a GoPro chapter whose telemetry the opener refuses is an incomplete copy (a
+# camera that died mid-outing leaves its last chapter exactly so), a file with no read permission
+# is very probably intact footage, and a path with no file was moved or deleted.
+SKIP_NOT_VIDEO = "not_video"
+SKIP_INCOMPLETE = "incomplete"          # a GoPro chapter name; the telemetry opener refused it
+SKIP_NO_TELEMETRY = "no_telemetry"      # any other name; the same refusal
+SKIP_NO_PERMISSION = "no_permission"
+SKIP_GONE = "gone"
+SKIP_UNREADABLE = "unreadable"          # any other reason the bytes did not arrive
+
+
+def unreadable_reason(path: str) -> str | None:
+    """Why `path`'s bytes cannot be read — `SKIP_GONE` / `SKIP_NO_PERMISSION` / `SKIP_UNREADABLE`
+    — or None when they can. `probe_mp4`'s `MP4_UNREADABLE`, split by the one fact the user can
+    act on: whether the file is there at all."""
+    try:
+        with open(path, "rb"):
+            return None
+    except FileNotFoundError:
+        return SKIP_GONE
+    except PermissionError:
+        return SKIP_NO_PERMISSION
+    except OSError:
+        return SKIP_UNREADABLE
+
+
 def is_mp4_container(path: str) -> bool:
     """`probe_mp4(path) == MP4_CONTAINER` — the yes/no form, for callers that have already ruled
     out the unreadable case (the golden gate, which insists on the one file it was pointed at)."""
@@ -170,12 +200,11 @@ def split_non_mp4(paths: list[str]) -> tuple[list[str], list[str]]:
     NAME `skipped` (see `skipped_notice`) — a chapter that silently vanishes is the failure mode
     this replaces, not an improvement on it.
 
-    An UNREADABLE path is deliberately KEPT, not skipped. Skipping it would mean answering "this
-    chapter is not video" without having read a byte of it, and silently analysing a subset of a
-    recording because one file was locked, still copying, or on a volume that had gone away. Those
-    paths go to the loader, which fails on them exactly as it always has — loudly, naming the file,
-    with the app's existing "check it has finished copying / that you have permission" message.
-    Nothing is lost for the case this function exists for: the destroyed stub reads perfectly."""
+    An UNREADABLE path is deliberately KEPT, not skipped here: skipping it would answer "this
+    chapter is not video" without having read a byte of it. `Session.load` asks the next question
+    of every kept path (`ingest.chapter_refusal`: gone, no permission, or an MP4 whose telemetry the
+    opener refuses) and skips those with THAT reason, named in the same notice — so a locked or
+    moved chapter is never analysed around in silence, and never called overwritten."""
     kept, skipped = [], []
     for p in paths:
         (skipped if probe_mp4(p) == MP4_NOT_A_CONTAINER else kept).append(p)
@@ -187,12 +216,58 @@ def split_non_mp4(paths: list[str]) -> tuple[list[str], list[str]]:
 _MAX_NAMED_SKIPS = 3
 
 
-def skipped_notice(skipped: list[str], *, where: str = "") -> str | None:
+# What a skip notice says about the file(s), by `SKIP_*` reason: one file, then several sharing it.
+_SKIP_WHY = {
+    SKIP_NOT_VIDEO: ("not a readable video file", "that aren't readable video"),
+    SKIP_INCOMPLETE: ("its telemetry track couldn't be read (the copy is probably incomplete)",
+                      "whose telemetry tracks couldn't be read (the copies are probably "
+                      "incomplete)"),
+    SKIP_NO_TELEMETRY: ("no GoPro telemetry could be read from it",
+                        "with no GoPro telemetry Pacer could read"),
+    SKIP_NO_PERMISSION: ("Pacer has no permission to read it", "Pacer has no permission to read"),
+    SKIP_GONE: ("the file isn't there any more", "that aren't there any more"),
+    SKIP_UNREADABLE: ("it couldn't be read", "that couldn't be read"),
+}
+
+# Where a skipped chapter sat in the chain the load built (`skip_places`).
+PLACE_LEAD, PLACE_GAP, PLACE_TRAIL = "lead", "gap", "trail"
+
+
+def skip_places(skipped: list[str], loaded: list[str]) -> dict[str, str]:
+    """``{skipped path: PLACE_LEAD | PLACE_GAP | PLACE_TRAIL}`` against the chapters the load
+    chained (`loaded`, the `ChapterMap`'s paths). A GAP has a loaded chapter of the same recording
+    on both sides — the chain jumps across it, as across a chapter missing from the folder; a LEAD
+    only after it (the recording starts later), a TRAIL only before it (it ends earlier). A path
+    with no chapter number to place, or no loaded chapter of its recording, is left out: nothing is
+    claimed about where it sat."""
+    nums = [n for n in (_chapter_number(p) for p in loaded or []) if n is not None]
+    out: dict[str, str] = {}
+    for p in skipped or []:
+        me = _chapter_number(p)
+        if me is None:
+            continue
+        mine = [n for key, n in nums if key == me[0]]
+        before, after = any(n < me[1] for n in mine), any(n > me[1] for n in mine)
+        if before or after:
+            out[p] = PLACE_GAP if before and after else PLACE_LEAD if after else PLACE_TRAIL
+    return out
+
+
+def skipped_notice(skipped: list[str], *, where: str = "", reasons: dict | None = None,
+                   loaded: list[str] | None = None) -> str | None:
     """The one-line, user-visible fact that a load left a file out, or None when it left none out.
 
     NAMES the files, like the multi-recording drop notice names the recordings it did not open:
     the user's folder contains something the app refused, and "some of your footage was ignored"
-    without saying which is worse than silence.
+    without saying which is worse than silence. And says WHY, per file (`reasons`, the load's
+    `SKIP_*` codes; a path without one is the original case, not video): an incomplete copy, a file
+    Pacer may not read and one that is not there are three different things for the user to do.
+
+    With `loaded` (the chapters the load chained) it says what the skip did to the recording, in
+    the words `missing_notice` uses for a chapter that is not in the folder: a chapter skipped
+    between two loaded ones makes the recording jump across it (a lap timed across the gap is
+    wrong), a first one makes it start later, a last one end earlier. Without it, or for a file it
+    cannot place, it says only that the rest was analysed.
 
     `where` scopes the sentence to a recording other than the one on screen (the cross-recording
     REFERENCE is the only one today). Without it the app would hold a reference to a different
@@ -201,15 +276,32 @@ def skipped_notice(skipped: list[str], *, where: str = "") -> str | None:
     names = [os.path.basename(p) for p in skipped]
     if not names:
         return None
+    reasons = reasons or {}
     scope = f" from {where}" if where else ""
-    if len(names) == 1:
-        return (f"Skipped {names[0]}{scope} — not a readable video file; "
-                "analysed the rest of the recording")
+    subject = where or "the recording"
+    whys = {reasons.get(p, SKIP_NOT_VIDEO) for p in skipped}
+    why = next(iter(whys)) if len(whys) == 1 else SKIP_UNREADABLE
+    places = skip_places(skipped, loaded or [])
+    placed = set(places.values())
+    loaded_nums = sorted(n for _k, n in filter(None, (_chapter_number(p) for p in loaded or [])))
+    one = len(names) == 1
+    if PLACE_GAP in placed:
+        it = "it" if one else "a gap"
+        effect = f", so {subject} jumps across {it} and a lap timed across the gap is wrong"
+    elif PLACE_LEAD in placed and PLACE_TRAIL in placed:
+        effect = f", so {subject} is missing its first and last minutes"
+    elif PLACE_LEAD in placed and loaded_nums:
+        effect = f", so {subject} starts at chapter {loaded_nums[0]} and its first minutes are missing"
+    elif PLACE_TRAIL in placed and loaded_nums:
+        effect = f", so {subject} ends at chapter {loaded_nums[-1]} and its last minutes are missing"
+    else:
+        effect = f"; analysed the rest of {subject}"
+    if one:
+        return f"Skipped {names[0]}{scope} — {_SKIP_WHY[why][0]}{effect}"
     shown = ", ".join(names[:_MAX_NAMED_SKIPS])
     if len(names) > _MAX_NAMED_SKIPS:
         shown += f", +{len(names) - _MAX_NAMED_SKIPS} more"
-    return (f"Skipped {len(names)} files{scope} that aren't readable video ({shown}); "
-            "analysed the rest of the recording")
+    return f"Skipped {len(names)} files{scope} {_SKIP_WHY[why][1]} ({shown}){effect}"
 
 
 def desync_notice(chapter_map, *, where: str = "") -> str | None:
@@ -401,12 +493,38 @@ def _split_missing(missing: list[tuple[int, str]]):
     return missing[:lead], missing[lead:]
 
 
-def part_of_recording(paths: list[str]) -> bool:
+def absent_chapters(paths: list[str], skipped: list[str] = ()) -> list[tuple[int, str]]:
+    """`missing_chapters(paths)` with the chapters the load SKIPPED (`Session.skipped_chapters`)
+    counted as if they were not in the folder — a chapter the loader could not read leaves the same
+    hole in the chain as one that is not there, and is held to the same rules. Unchanged without
+    `skipped`. With it, only chapters before the last one LOADED are listed: past it nothing is
+    chained, so nothing is jumped across, exactly as a missing last chapter invents no gap."""
+    missing = missing_chapters(paths)
+    if not skipped:
+        return missing
+    gone = {os.path.abspath(p) for p in skipped}
+    loaded = [n for n in (_chapter_number(p) for p in paths or []
+                          if os.path.abspath(p) not in gone) if n is not None]
+    top = max(loaded, key=lambda n: n[1], default=None)
+    if top is None:
+        return missing
+    out = dict(missing)
+    for p in skipped:
+        me = _chapter_number(p)
+        if me is not None and me[0] == top[0]:
+            out[me[1]] = p
+    return sorted((n, p) for n, p in out.items() if n < top[1])
+
+
+def part_of_recording(paths: list[str], skipped: list[str] = ()) -> bool:
     """Whether `paths` are provably PART of a recording, so its first open decides no verdict: a
     strict subset of its chapters on disk (`chapter_subset`) or a chapter missing BETWEEN two on
-    disk (a lap is timed across it). A recording that only lacks its first chapters is whole for
-    this — truncated, and every lap in it timed right — so it is never locked out of a verdict."""
-    return chapter_subset(paths) is not None or bool(_split_missing(missing_chapters(paths))[1])
+    disk (a lap is timed across it) — or, with `skipped`, a chapter the load skipped between two it
+    chained (`absent_chapters`). A recording that only lacks its first chapters is whole for
+    this — truncated, and every lap in it timed right — so it is never locked out of a verdict; nor
+    is one whose LAST chapters were skipped, for the same reason."""
+    return (chapter_subset(paths) is not None
+            or bool(_split_missing(absent_chapters(paths, skipped))[1]))
 
 
 def _numbers(missing: list[tuple[int, str]]) -> str:
@@ -449,14 +567,19 @@ def missing_notice(missing: list[tuple[int, str]]) -> str | None:
     return None
 
 
-def gap_wait(missing: list[tuple[int, str]]) -> str:
+def gap_wait(missing: list[tuple[int, str]], skipped: list[str] = ()) -> str:
     """The tail that says what ends a gap's wait for the PB and focus list: the gap's own chapters
-    in this folder (with them back, missing FIRST chapters alone decide). "" without a gap."""
+    in this folder (with them back, missing FIRST chapters alone decide) — or, for a gap the load
+    SKIPPED (`absent_chapters`), those chapters readable. "" without a gap."""
     gaps = _split_missing(missing)[1]
     if not gaps:
         return ""
+    gone = {os.path.abspath(p) for p in skipped}
+    read = sum(os.path.abspath(p) in gone for _n, p in gaps)
     verb = "is" if len(gaps) == 1 else "are"
-    return f"; your PB and focus list wait until {_numbers(gaps)} {verb} in this folder"
+    state = ("can be read" if read == len(gaps) else f"{verb} in this folder" if not read
+             else f"{verb} in this folder and can be read")
+    return f"; your PB and focus list wait until {_numbers(gaps)} {state}"
 
 
 def group_into_recordings(paths: list[str]) -> list[list[str]]:

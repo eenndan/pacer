@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from . import chapters
 from ._signal import EXCLUDED_OPEN, MAX_DOP, SMOOTH_REACH_FIXES, exclusion_summary, fmt_hms, plural
 
 # Timing-clock provenance — which per-sample time axis the load path actually built.
@@ -1277,6 +1278,16 @@ def break_in_series_parts(session: Any) -> tuple[str, str] | None:
     for the DATA TRUST card, which sets a ⚠ row's opening count apart. Joined, it is the sentence."""
     skipped = list(getattr(session, "skipped_chapters", None) or [])
     chapter_map = getattr(session, "chapters", None)
+    # Only a chapter skipped BETWEEN two that loaded closes the clock over a gap. One skipped at
+    # either end leaves the laps continuous — the recording starts later or ends earlier (wave 42:
+    # a camera that dies mid-outing leaves a truncated LAST chapter, now skipped) — so it is no
+    # break. A skip the chain cannot place (no chapter number, a stand-in map) still counts.
+    try:
+        loaded = [c.path for c in getattr(chapter_map, "chapters", None) or []]
+    except (AttributeError, TypeError):
+        loaded = []
+    ends = {p for p, at in chapters.skip_places(skipped, loaded).items() if at != chapters.PLACE_GAP}
+    skipped = [p for p in skipped if p not in ends]
     ask: Callable[[], Iterable[object]] | None = getattr(chapter_map, "desynced_chapters", None)
     try:
         desynced = list(ask()) if callable(ask) else []
