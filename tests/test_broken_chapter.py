@@ -623,6 +623,36 @@ def test_the_chip_and_the_sentences_count_chapters_alike():
     print("test_the_chip_and_the_sentences_count_chapters_alike OK")
 
 
+def test_one_two_and_three_chapters_each_read_right():
+    """Every sentence this change added agrees with its count at one, two and three chapters —
+    the class `tests/test_plural_copy.py` guards, rendered here for the reasons that change with
+    it ("its telemetry track" / "their telemetry tracks", "read it" / "read them")."""
+    loaded = [f"/r/GX01{_REC}.MP4", f"/r/GX05{_REC}.MP4"]
+    for n, count, verb in ((1, "1 chapter", "was"), (2, "2 chapters", "were"),
+                           (3, "3 chapters", "were")):
+        skipped = [f"/r/GX0{c}{_REC}.MP4" for c in range(2, 2 + n)]
+        for code, one, many in ((chapters.SKIP_INCOMPLETE, "its telemetry track couldn't be read, "
+                                 "so the copy is", "their telemetry tracks couldn't be read, so "
+                                 "the copies are"),
+                                (chapters.SKIP_NO_PERMISSION, "Pacer has no permission to read it)",
+                                 "Pacer has no permission to read them)"),
+                                (chapters.SKIP_NOT_VIDEO, "not a readable video file)",
+                                 "not readable video files)")):
+            reasons = dict.fromkeys(skipped, code)
+            text = chapters.unread_sentence(skipped, reasons=reasons, loaded=loaded)
+            assert text.startswith(f"{count} could not be read and {verb} left out"), text
+            assert (one if n == 1 else many) in text, (n, code, text)
+            short = chapters.skipped_notice(skipped, reasons=reasons, loaded=loaded)
+            assert short.startswith("Skipped GX02" if n == 1 else f"Skipped {n} files"), short
+            if code == chapters.SKIP_NO_PERMISSION:
+                assert ("read it)" if n == 1 else "read them)") in short, short
+        nums = chapters.unread_numbers(skipped)
+        which = {1: "chapter 2", 2: "chapters 2 and 3", 3: "chapters 2, 3 and 4"}[n]
+        assert library.unread_short({"unread": nums}) == f"{which} not read"
+        assert library.unread_qualifier({"unread": nums}).endswith(f"{which} could not be")
+    print("test_one_two_and_three_chapters_each_read_right OK")
+
+
 if __name__ == "__main__":
     test_a_truncated_last_chapter_skips_itself_and_the_rest_loads()
     test_a_skipped_middle_chapter_is_the_missing_chapter_and_no_lap_is_timed_across_it()
@@ -637,3 +667,4 @@ if __name__ == "__main__":
     test_an_in_band_join_lap_is_never_counted()
     test_every_personal_best_sentence_says_a_chapter_could_not_be_read()
     test_the_chip_and_the_sentences_count_chapters_alike()
+    test_one_two_and_three_chapters_each_read_right()

@@ -229,6 +229,21 @@ _WHY_SHORT = {
     SKIP_GONE: "not there any more",
     SKIP_UNREADABLE: "unreadable",
 }
+# …and the full reason for SEVERAL files sharing it, so two or three read in the plural.
+_WHY_SHORT_MANY = {
+    SKIP_INCOMPLETE: "incomplete copies",
+    SKIP_NO_PERMISSION: "no permission to read them",
+}
+_WHY_FULL_MANY = {
+    SKIP_NOT_VIDEO: "not readable video files",
+    SKIP_INCOMPLETE: "their telemetry tracks couldn't be read, so the copies are probably "
+                     "incomplete",
+    SKIP_NO_TELEMETRY: ("videos with no GoPro telemetry in them, such as edited or exported "
+                        "copies"),
+    SKIP_NO_PERMISSION: "Pacer has no permission to read them",
+    SKIP_GONE: "the files aren't there any more",
+    SKIP_UNREADABLE: "they couldn't be read",
+}
 _WHY_FULL = {
     SKIP_NOT_VIDEO: "not a readable video file",
     SKIP_INCOMPLETE: "its telemetry track couldn't be read, so the copy is probably incomplete",
@@ -314,8 +329,10 @@ def skipped_notice(skipped: list[str], *, where: str = "", reasons: dict | None 
     if not names:
         return None
     scope = f" from {where}" if where else ""
-    subject = where or "the recording"
-    why = _WHY_SHORT[_why(skipped, reasons)]
+    subject_name = where or "the recording"
+    code = _why(skipped, reasons)
+    why = (_WHY_SHORT[code] if len(names) == 1
+           else _WHY_SHORT_MANY.get(code, _WHY_SHORT[code]))
     head = (f"Skipped {names[0]}{scope} ({why})" if len(names) == 1
             else f"Skipped {len(names)} files{scope} ({_shown(names)}; {why})")
     placed = set(skip_places(skipped, loaded or []).values())
@@ -326,20 +343,20 @@ def skipped_notice(skipped: list[str], *, where: str = "", reasons: dict | None 
         # the worst clause this can build (three files, the longest reason, a wait) measured
         # 1420 px with it against the 1251 px the bar leaves at 1280 wide.
         it = "it" if len(names) == 1 else "a gap"
-        effect = (f"{subject} jumps across {it}" if wait
-                  else f"{subject} jumps across {it}, so a lap timed across the gap is wrong")
+        effect = (f"{subject_name} jumps across {it}" if wait
+                  else f"{subject_name} jumps across {it}, so a lap timed across the gap is wrong")
     elif PLACE_LEAD in placed and PLACE_TRAIL in placed:
-        effect = f"{subject} is missing its first and last minutes"
+        effect = f"{subject_name} is missing its first and last minutes"
     elif PLACE_LEAD in placed and nums:
-        effect = f"{subject} starts at chapter {nums[0]}"
+        effect = f"{subject_name} starts at chapter {nums[0]}"
     elif PLACE_TRAIL in placed and nums:
-        effect = f"{subject} ends at chapter {nums[-1]}"
+        effect = f"{subject_name} ends at chapter {nums[-1]}"
     said = [p for p in (wait, effect) if p]
-    return f"{head}: {'; '.join(said)}" if said else f"{head}; analysed the rest of {subject}"
+    return f"{head}: {'; '.join(said)}" if said else f"{head}; analysed the rest of {subject_name}"
 
 
 def unread_parts(skipped: list[str], *, reasons: dict | None = None,
-                 loaded: list[str] | None = None, subject: str = "the recording"
+                 loaded: list[str] | None = None, subject_name: str = "the recording"
                  ) -> tuple[str, str] | None:
     """THE FULL SENTENCE about chapters a load could not read, as (its opening count, the rest) —
     "1 chapter" + " could not be read and was left out (chapter 3, GX039401.MP4: …), so the
@@ -364,18 +381,18 @@ def unread_parts(skipped: list[str], *, reasons: dict | None = None,
     loaded_nums = _loaded_numbers(loaded)
     if PLACE_GAP in placed:
         gaps = unread_numbers([p for p, at in places.items() if at == PLACE_GAP])
-        effect = (f"{subject} closes over the gap: a lap timed across it is wrong, and no "
+        effect = (f"{subject_name} closes over the gap: a lap timed across it is wrong, and no "
                   f"personal best is judged until {unread_which(gaps)} can be read")
     elif PLACE_LEAD in placed and PLACE_TRAIL in placed:
-        effect = f"{subject} is missing its first and last minutes"
+        effect = f"{subject_name} is missing its first and last minutes"
     elif PLACE_LEAD in placed and loaded_nums:
-        effect = (f"{subject} starts at chapter {loaded_nums[0]} and its first minutes are "
+        effect = (f"{subject_name} starts at chapter {loaded_nums[0]} and its first minutes are "
                   "missing")
     elif PLACE_TRAIL in placed and loaded_nums:
-        effect = (f"{subject} ends at chapter {loaded_nums[-1]} and its last minutes are "
+        effect = (f"{subject_name} ends at chapter {loaded_nums[-1]} and its last minutes are "
                   "missing")
     else:
-        effect = f"{subject} closes over the gap"
+        effect = f"{subject_name} closes over the gap"
     count = f"{len(names)} chapter{'' if one else 's'}"
     whys = {(reasons or {}).get(p, SKIP_NOT_VIDEO) for p in skipped}
     if len(whys) > 1:
@@ -387,7 +404,8 @@ def unread_parts(skipped: list[str], *, reasons: dict | None = None,
             return f"{label}: {_WHY_FULL[(reasons or {}).get(p, SKIP_NOT_VIDEO)]}"
         detail = "; ".join(one_file(p) for p in skipped)
     else:
-        detail = f"{which}: {_WHY_FULL[next(iter(whys))]}"
+        code = next(iter(whys))
+        detail = f"{which}: {_WHY_FULL[code] if one else _WHY_FULL_MANY[code]}"
     return count, (f" could not be read and {'was' if one else 'were'} left out ({detail}), "
                    f"so {effect}")
 

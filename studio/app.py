@@ -4916,7 +4916,11 @@ class StudioWindow(QMainWindow):
         and with it the clause naming a chapter the REFERENCE load skipped, which the notice exists
         to say (wave 42)."""
         self.statusBar().clearMessage()
-        if getattr(self, "session", None) is not None:
+        # Only over a MOUNTED session view: the notice describes the session on screen, and with no
+        # view (the loading card of a primary load, a welcome or recovery surface) there is none —
+        # the load that builds the view applies it then (`_on_session_loaded`). The same guard
+        # `_apply_reference_change` keeps on the view.
+        if getattr(self, "session", None) is not None and getattr(self, "view", None) is not None:
             self._apply_session_notice()
 
     def _clear_reference(self):
