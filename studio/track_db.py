@@ -433,7 +433,8 @@ def backup_pending(path: str | None = None) -> str | None:
     if not os.path.exists(path) or not _lossy_to_overwrite(path):
         return None
     # The file save will really write: a DB with no readable circuit goes to its own damaged slot.
-    return _jsonstore.damaged_target(path) if unreadable(path) else backup_path(path)
+    # (No damaged slot writable: keep_damaged falls back to .bak, so that is what is named.)
+    return (_jsonstore.damaged_target(path) if unreadable(path) else None) or backup_path(path)
 
 
 def backup_path(path: str | None = None) -> str:
@@ -466,8 +467,9 @@ def _copy_to_backup(path: str, what: str) -> bool:
 
 def _backup_unsafe(path: str) -> str | None:
     """Before ``save`` OVERWRITES an on-disk DB this build could not round-trip in full, copy it
-    aside (``<path>.bak``, or a damaged slot when it is ``unreadable``) so the user's original circuits are never silently lost; returns the
-    backup path written, else None. Mirrors ``library._backup_unsafe``, which the session index has
+    aside (``<path>.bak``, or a damaged slot when it is ``unreadable``, falling back to ``.bak``
+    when no slot can be written) so a save never drops the circuits with no copy; returns the
+    backup path written, else None (a failed copy, logged). Mirrors ``library._backup_unsafe``, which the session index has
     had since PR #55 — the track DB shipped without it, and one ordinary Save-as-track over a
     half-written file destroyed three circuits' start/finish lines with no copy and no warning.
 

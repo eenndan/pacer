@@ -611,11 +611,13 @@ def clear(path: str | None = None) -> dict:
     if path is None:
         path = marks_path()
     with _jsonstore.locked(path):
-        kept = _copy_to_backup(path, "the marks before clearing them") \
-            if os.path.exists(path) else True
+        existed = os.path.exists(path)
+        wrote = existed and _copy_to_backup(path, "the marks before clearing them")
         save(empty_store(), path)
-        if kept:
+        if wrote or not existed:
             _jsonstore.remove_quietly(delete_backup_path(path), "marks")
+        if wrote:
+            # Only once THIS Clear's .bak holds a copy: a damaged copy may be the only one left.
             _jsonstore.remove_damaged(path, "marks")
         return load(path)
 

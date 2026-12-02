@@ -98,8 +98,9 @@ Load self-heals WITHOUT destroying durable history:
   * only genuine FILE-level corruption (unreadable / not JSON / not a dict / missing-or-bad version /
     non-list ``entries``) falls back to an empty index — and even then, before any write would
     overwrite it, ``save`` first copies the damaged file to ``library.json.damaged.bak`` (numbered
-    slots, ``_jsonstore.keep_damaged``; never the ``.bak`` a Clear fills) and a NEWER file to
-    ``library.json.bak``, so nothing is ever silently lost.
+    slots, ``_jsonstore.keep_damaged``; the ``.bak`` a Clear fills only when no slot can be
+    written) and a NEWER file to ``library.json.bak``. A failed copy is logged, not fatal; and at
+    the third slot a newer damage replaces the previous newest copy (the oldest always stays).
 
 The DELIBERATE wipe is held to the same rule: ``clear`` copies the index to that same
 ``library.json.bak`` sidecar BEFORE emptying it, and ``restore`` puts the backup back (swapping the
@@ -810,11 +811,11 @@ def clear(path: str | None = None) -> None:
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
-        kept = _copy_to_backup(path, "the library index before clearing it") \
-            if os.path.exists(path) else True
+        wrote = os.path.exists(path) and _copy_to_backup(path, "the library index before clearing it")
         save(empty_index(), path)
-        if kept:
-            # A damaged copy can hold the very rows this wipes; the confirm names only the .bak.
+        if wrote:
+            # A damaged copy can hold the very rows this wipes; the confirm names only the .bak. But
+            # only once THIS Clear's .bak holds a copy: otherwise the damaged one may be the last.
             _jsonstore.remove_damaged(path, "library")
 
 

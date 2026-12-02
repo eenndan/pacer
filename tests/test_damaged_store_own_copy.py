@@ -250,6 +250,61 @@ def test_an_older_versions_bak_holding_damaged_bytes_is_left_alone():
     print("test_an_older_versions_bak_holding_damaged_bytes_is_left_alone OK")
 
 
+def test_when_no_damaged_slot_can_be_written_the_bytes_go_to_bak():
+    """Review of #804: a directory in the last slot (the first two full) or in all three made the
+    copy fail, and the save then overwrote the damaged file — its bytes in no file at all. Such a
+    save now keeps them in .bak, as before the slots existed, and ``backup_pending`` says so."""
+    with _own_stores():
+        path = marks.marks_path()
+        for case in ("slot 3 a directory", "all three directories"):
+            for p in glob.glob(path + "*"):
+                (os.rmdir if os.path.isdir(p) else os.remove)(p)
+            slots = _damaged_paths(path)
+            if case == "slot 3 a directory":
+                open(slots[0], "wb").write(b"{ old one")
+                open(slots[1], "wb").write(b"{ old two")
+                os.mkdir(slots[2])
+            else:
+                for s in slots:
+                    os.mkdir(s)
+            bad = b'{"version": 2, "recordings": {"GXPRECIOUS": {"marks": ['
+            open(path, "wb").write(bad)
+            marks.save(marks.empty_store(), path)
+            assert _bytes(marks.backup_path()) == bad, f"{case}: the damaged bytes are in no file"
+            if case == "slot 3 a directory":
+                assert [_bytes(s) for s in slots[:2]] == [b"{ old one", b"{ old two"]
+        # tracks: the warning names the file really written.
+        for s in _damaged_paths(track_db.db_path()):
+            os.mkdir(s)
+        open(track_db.db_path(), "wb").write(b"{ tracks")
+        assert track_db.backup_pending() == track_db.backup_path()
+        track_db.save_track(_track("Alpha", 52.0))
+        assert _bytes(track_db.backup_path()) == b"{ tracks"
+    print("test_when_no_damaged_slot_can_be_written_the_bytes_go_to_bak OK")
+
+
+def test_a_clear_that_wrote_no_copy_leaves_the_damaged_copies():
+    """Review of #804: with the live file gone, Clear writes no .bak, yet it removed the damaged
+    copies — the only place those bytes were. Now only a Clear whose own .bak was written does."""
+    with _own_stores() as d:
+        for p, write in ((marks.marks_path(), lambda: marks.save(marks.empty_store())),
+                         (session_record.records_path(),
+                          lambda: session_record.save(session_record.empty_store())),
+                         (library.library_path(), lambda: library.save(library.empty_index()))):
+            open(p, "wb").write(b"{ damaged")
+            write()
+            os.remove(p)                                       # gone by hand
+        before = _damaged(d)
+        assert len(before) == 3, before
+        _ctl()._clear_library()
+        assert _damaged(d) == before, f"a Clear with no copy of its own removed {before}"
+    print("test_a_clear_that_wrote_no_copy_leaves_the_damaged_copies OK")
+
+
+def _damaged_paths(path: str) -> list[str]:
+    return [path + ".damaged.bak", path + ".damaged.2.bak", path + ".damaged.3.bak"]
+
+
 def _run_all():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
