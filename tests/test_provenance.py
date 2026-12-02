@@ -22,6 +22,7 @@ these values is tested separately (tests/test_provenance_panel.py).
 Run: python tests/test_provenance.py
 """
 import csv
+import dataclasses
 import io
 import math
 import os
@@ -523,6 +524,12 @@ def test_the_csv_says_which_recording_and_on_what_footing_and_parses():
         meta = _csv_meta(q)
         assert meta["recording"] == "GX010061" and meta["timing"] == "", (q.title, meta)
         assert not meta["re-derived"].startswith("np."), meta["re-derived"]
+        # Nowhere in the copy — the re-derivation sentence included, which the panel shows too.
+        assert "np.float64(" not in q.to_csv(), (q.title, q.residual_note())
+        assert "np.float64(" not in q.residual_note(), q.residual_note()
+    assert "np.float64(" not in p.to_csv(), p.residual_note()
+    # A stem with a carriage return is quoted, so the pasted block still parses row by row.
+    assert _csv_meta(dataclasses.replace(p, recording="GX01\r0060"))["recording"] == "GX01\r0060"
     print("test_the_csv_says_which_recording_and_on_what_footing_and_parses OK")
 
 

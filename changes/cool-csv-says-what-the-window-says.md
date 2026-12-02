@@ -4,5 +4,5 @@
 - The HTML report names the Pacer Studio version that wrote it, in an invisible generator tag
 
 ### Fixed
-- Inspect ▸ Copy as CSV writes the re-derived value as a plain number, names the recording, and
-  says when this recording's start/finish line is unconfirmed (provisional timing)
+- "Inspect this number…" ▸ Copy as CSV writes the re-derived value as a plain number, names the
+  recording, and says when its start/finish line is unconfirmed (provisional timing)

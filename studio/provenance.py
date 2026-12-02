@@ -175,7 +175,8 @@ def _csv_cell(v) -> str:
     if isinstance(v, float):
         return repr(v)
     s = str(v)
-    if any(c in s for c in ',"\n'):
+    # `\r` too: csv.reader ends a record on a bare carriage return as on a newline.
+    if any(c in s for c in ',"\n\r'):
         return '"' + s.replace('"', '""') + '"'
     return s
 
@@ -348,7 +349,8 @@ class Provenance:
             return "not re-derivable from these rows alone"
         shown = f"re-derived from the rows above: {self.reconstructed_formatted}"
         if self.exact:
-            return f"{shown} — exact, bit for bit ({self.reconstructed!r})"
+            # `float()` for the reason `to_csv` gives: a numpy double reprs as `np.float64(…)`.
+            return f"{shown} — exact, bit for bit ({float(self.reconstructed)!r})"
         r = cast(float, self.residual)  # None only when `reconstructed` is, handled above
         clock = max(abs(self.window.hi), abs(self.value)) if self.window.kind == TIME \
             else abs(self.value)
