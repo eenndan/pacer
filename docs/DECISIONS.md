@@ -4435,3 +4435,133 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     row, and the rest of section 42's open list as written there.
 
 ---
+
+## 46. Recorded at the 0.43.0 release, 2026-12-02
+
+- **v0.43.0 is a minor release**: 2 pull requests, #819 and #820, Wave 40 of the campaign section 8
+  records, whose lens was "the dial says the data": whether the g-meter's number, and the line the
+  load log writes beside a card, state what the data under them says at the playhead. Both change
+  what a user sees; #820 also changes what an exported video's dial shows. This release's pull
+  request adds no fix.
+  - #819: the dial's number is the radius of its dot, total g through a per-feed low-pass (α 0.3,
+    about 0.1 s at the 30 Hz tick), and a paused playhead gets one feed. So a dial sought within a
+    lap or paused after playing kept part of where it had been: on a synthetic lap "0.5 g" over a
+    playhead at 1.561 g, "1.2 g" over 0.323 g; on the demo "0.3 g" over 1.066 g. Paused, it now
+    reads the playhead's own sample; playing, it is the low-pass it was, and the g-meter toggle's
+    tooltip says so. The rotation check's load-log line says `[GYRO AGREES, PATH OFF]` where the
+    card says "gyro agrees, path off", and the card's hover names the row's word.
+  - #820: `Session.g_at_time` read the dial's braking/acceleration g, the GPS speed derivative laid
+    on the g grid by telemetry label, through the stamp map that places the accelerometer's
+    lateral, so it ran ahead of the playhead by that map's correction. Against the same-instant
+    value: 0.035 → 0.0065 g rms on the 12-minute demo, 0.172 g rms (0.718 g worst) → 0.0067 g rms
+    in the last ten minutes of a 100-minute synthetic at 27 ppm. A GPS-only meter, GPS content in
+    both columns, read both through the same map: at 5800 s of that synthetic the longitudinal
+    read +0.279 g against +0.005 g at that instant and the lateral +0.777 g against +0.644 g; both
+    are now read at the playhead's instant.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) a paused dial shows the playhead's own g, unsmoothed.** The default: when the video is not
+    playing, the feed re-seeds the dial's low-pass on the playhead's sample (`DialFilter.set_g(…,
+    settle=True)`), in the main pane and compare's pane B, and the tick re-feeds once on a pause.
+    Playing, the dial is the low-pass it always was, and the toggle's tooltip says "smoothed over
+    about 0.1 s while the video plays, the playhead's own value when paused". The exporter feeds
+    without `settle`, so no exported pixel changes by this ruling. To reverse: pass
+    `settle=False` in `CentralView._feed_gmeter` and in compare's pane-B feed;
+  - **(b) each g column is read on the clock its content lives on.** The rule: the accelerometer's
+    lateral is IMU content on its media stamps and is read through the stamp map
+    (`without_gps_lag().to_media`), the very sample it was; GPS-derived content (the
+    longitudinal on an IMU meter, both columns on a GPS-only meter) is read at the playhead's
+    telemetry time. This moves the dial's longitudinal live and burned into exported video. To
+    reverse: have `Session.g_at_time` read both columns at the stamp map's sample again (drop
+    `long_t` and the GPS-only branch), which brings back the run-ahead measured above;
+  - **(c) the golden baseline was re-cut for `g_at_time`'s longitudinal and total leaves only.** 800
+    leaves moved, all `g_at_time[][1]` and `g_at_time[][2]`, 400 in `gopro` and 400 in
+    `gopro_sectors`; the largest move is 0.151 g (`root.gopro.g_at_time[75][1]`). No lateral leaf
+    and no other family moved: lap corner grip, the g-g envelope, grip utilisation, the corner
+    report's grip median, the g-g cloud and the lateral bands are the previous baseline's values,
+    and the truth matrix is unchanged. To reverse: with (b), re-cut the baseline back;
+  - **(d) one drift-corrected axis for the g series and the lap windows: measured and refused**
+    (`studio/docs/refused-2026-09.md` §48). Moving the IMU content onto the stamp map's axis removes
+    the label join's ramp (≤ 0.02 s over 12 minutes, 0.16 s over 100 minutes at 27 ppm), but at
+    27 ppm over 100 minutes it moved the per-corner grip error only from +4.0 … +6.0 to
+    +4.6 … +5.5 points, made the recording mean worse at 100 ppm (+4.83 → +7.10), and would move
+    seven golden leaf families and re-open #303's measured choice. What reopens it: a real long
+    recording where per-corner grip visibly walks across the session, measured against the path
+    (`rotation.measure_lag` on early against late laps), by more than the corner grip's own
+    lap-to-lap spread;
+  - **(e) exported video's dial changes with this release, and the published export stills were
+    not re-rendered or checked.** The burned dial's longitudinal (and the total built from it) now
+    reads the GPS speed derivative at the frame's own telemetry instant. On `overlay.jpg`,
+    `best-lap.jpg` and `best-lap.mp4`, from real footage, a fresh export would read it one stamp-
+    map correction earlier: about 0.02 s plus 1.6 ms per minute of recording at 27 ppm, derived
+    from the synthetics' fitted constant and the camera's rate, not measured on that recording.
+    The difference in g is the speed derivative's change over that span: small on a straight,
+    larger at a braking onset late in a long recording. The lateral is the same sample. No export
+    ran and nothing was re-rendered; the three keep their waivers, which now say this. To reverse:
+    as (b).
+- **Baselines re-cut**: the golden baseline's 800 `g_at_time` longitudinal and total leaves, in #820
+  (ruling (c)). No pixel pin on another page was re-pinned.
+- **Process.** The release QA drove this tree offscreen: one real window, themed, at 1440×900, in one
+  process, in a jailed store folder (the resolved path printed and checked first), with the inert
+  media stand-in made to report each seek's position, on a copy of the pinned demo; then one
+  window-less load of a synthetic recording.
+  - **Paused**: at three playheads of lap 13 (614.56, 628.05 and 641.53 s) the dial's dot equals
+    `g_at_time` exactly and its number is that |g| at one decimal ("0.1 g", "0.1 g", "1.8 g").
+  - **Playing**: 30 ticks at 30 Hz into a braking onset (612.38 s, −0.47 g): every feed was the
+    playing (unsettled) one, and its longitudinal against the same-instant GPS speed derivative
+    is 0.0075 g rms (0.027 g at most, the nearest-sample pick) over that second, where the
+    stamp map's read is 0.062 g rms (the map's correction there is 0.039 s). The playing dial read
+    "1.7 g" over a series at 1.729 g.
+  - **Combined, never checked before**: paused at that onset, the dial reads the playhead's g
+    exactly; compare on (lap 13 against lap 12, each pane sought to its lap's start): pane A's dial
+    equals `g_at_time` at its playhead (603.34 s) and pane B's at its own (558.17 s), two different
+    values; compare off: the dial equals `g_at_time` at the playhead again.
+  - **The rotation line**: the path-off synthetic (its GPS path reference ×1.3) logs `rotation
+    cross-check [GYRO AGREES, PATH OFF] …` with both closed-lap figures ("0.7% vs 30.9%").
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync row
+    and Coaching's headline, theme, actions and rows from this tree is byte-identical to 0.42.0's
+    release dump (7,603 bytes), and so is the HTML report (22,982 bytes).
+- **Known gaps, not fixed.**
+  - The IMU lateral still leads the GPS path by a small constant on the stamp map (+0.072 / +0.040 s
+    on the two real recordings in `media_clock`'s table); this release moved only GPS content.
+  - The playing dial is smoothed (about 0.1 s) and trails at corner entries.
+  - No test pins the exported dial's longitudinal on a real session: every export test drives a
+    stand-in session or a constant g.
+  - Synthetic recordings carry no accelerometer content delay, so they cannot check the lateral's
+    alignment.
+  - Section 45's gaps that stand: the IMU row's "within N %" against a low-reading GPS lateral;
+    most ⚠ rows show the mark twice; green differs from plain bold by colour and words only; the
+    grid map's track fills 27–28 % of its pane; a painted GPS hole one cell early on a synthetic
+    recording; a second-session landing with a carried 3-corner focus list at 1366×768 has no card.
+  - `og.png`, the social preview, still shows 0.40.0's hero without its lap prefix (below).
+- **The media.** The demo stills were captured at this pull request's version bump (60dd554f) from a
+  copy of the pinned demo (d769608b…); no demo was rendered and no export ran. Every demo still is
+  byte-identical to the committed file: `accuracy`, `debrief`, `hero`, `map`, `moments` and
+  `quickest` are recorded at 0.43.0, and so is `lapstrip.png`: in a run that took only the shots
+  needing no recording, its capture is the committed file byte for byte (f31324a3…), where the
+  captures from 0.33.0 to 0.42.0 came out 6ab69639…, 442 pixels of axis-label anti-aliasing away;
+  its waiver is dropped (why those runs differed was not checked). `og.png` re-captures as 0.41.0's and 0.42.0's re-captures did (c90a7b74…), still
+  differing from the published card only in the hero's lap prefix, and is kept untouched under a
+  renewed waiver. `report.png` was not re-captured; the demo's HTML report is byte-identical to
+  0.42.0's, so the 0.35.0 picture is kept. Demo renders of the two real-footage Stats shots are
+  byte-identical to 0.42.0's (`ideal-lap` ed4513ac…, `data-trust` 2f8febc4…). `overlay.jpg`,
+  `best-lap.jpg` and `best-lap.mp4` keep their waivers under ruling (e): their dial's longitudinal
+  would differ in a fresh export, unmeasured.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display, and playback was a stand-in player. The
+  full gate, the soak and the smoke run after this pull request, on its CI and once locally by the
+  coordinator.
+- **Open for the owner** (most important first).
+  - **This release changes what the dial shows, live and in exported video** (rulings (a), (b),
+    (e)), checked on synthetic recordings only.
+  - **Rulings (a) to (e) are the orchestrator's defaults**, each reversible as written above.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 42, untouched by 0.43.0's diff: a renamed recording is a second Library
+    row, and the rest of section 42's open list as written there.
+
+---

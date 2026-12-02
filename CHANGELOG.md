@@ -6,6 +6,38 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.43.0] — 2026-12-02
+
+### Highlights
+
+- **A paused g dial reads the playhead's own g**: after a seek or a pause it no longer shows a blend
+  of where the video came from, up to 1.1 g off on a synthetic lap (#819)
+- **The dial's braking/acceleration g reads the playhead's instant**: 0.035 → 0.0065 g rms on the
+  demo, 0.172 → 0.0067 g rms late in a 100-minute synthetic, in the app and in exports (#820)
+- **A GPS-only g dial reads both its numbers at the playhead**: without a usable accelerometer, both
+  used to run ahead of the picture the same way (#820)
+- **The g-meter toggle says what the number is**: total g, smoothed ~0.1 s while playing, the
+  playhead's own value when paused (#819)
+- **The rotation line in the load log says the card's word**: "gyro agrees, path off" where DATA
+  TRUST says it, not AGREE (#819)
+
+### Changed
+
+- The g-meter toggle's tooltip says what the number is: total g, smoothed ~0.1 s while playing.
+  (#819)
+
+### Fixed
+
+- The g dial's and the export overlay's braking/acceleration g now read the playhead's own instant;
+  late in a long recording they ran up to ~0.2 s ahead of it. (#820)
+- With GPS-only g (no usable accelerometer) both of the dial's g readings now match the playhead
+  too; both used to run ahead of it the same way. (#820)
+- Paused, the g-meter's dot and number are the playhead's g: a seek inside a lap or a pause no
+  longer leaves them part-way to where the video was before (up to 1.1 g off on a synthetic lap).
+  (#819)
+- The rotation line in the load log says "gyro agrees, path off" where DATA TRUST does, not AGREE.
+  (#819)
+
 ## [0.42.0] — 2026-12-02
 
 ### Highlights
@@ -3514,7 +3546,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/eenndan/pacer/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/eenndan/pacer/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/eenndan/pacer/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/eenndan/pacer/compare/v0.39.0...v0.40.0
