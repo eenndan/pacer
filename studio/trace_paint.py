@@ -225,7 +225,13 @@ def paint_speed_key(p: QPainter, x: float, base: float, lo: str, hi: str, font,
     p.drawRoundedRect(ramp, ramp_h / 2, ramp_h / 2)
     p.setPen(QColor(C.text_muted))
     p.drawText(QPointF(x0 + ramp_px + gap, base), hi)
-    return x0 - x + ramp_px + gap + fm.horizontalAdvance(hi)
+    return speed_key_width(lo, hi, font, ramp_px, gap)
+
+
+def speed_key_width(lo: str, hi: str, font, ramp_px: float, gap: float = theme.SPACE_S) -> float:
+    """The width `paint_speed_key` draws, without drawing it."""
+    fm = QFontMetrics(font)
+    return fm.horizontalAdvance(lo) + gap + ramp_px + gap + fm.horizontalAdvance(hi)
 
 
 def label_rect(c: QPointF, ang: float, tw: float, th: float, placed: list[QRectF], box: QRectF,
