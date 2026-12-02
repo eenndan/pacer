@@ -3019,6 +3019,14 @@ class Session:
         return (int(self.laps.get_point(0).point.timestamp_ms),
                 int(self.laps.get_point(n - 1).point.timestamp_ms))
 
+    def _first_kept_chapter(self) -> str | None:
+        """The file name of the chapter the first kept GPS fix lies in, or None when it can't be
+        read (no fixes, no chapter map: every synthetic test double)."""
+        cmap = getattr(self, "chapters", None)
+        if cmap is None or not hasattr(self.laps, "point_count") or self.laps.point_count() == 0:
+            return None
+        return os.path.basename(cmap.chapters[cmap.chapter_at(self.laps.get_point(0).time)].path)
+
     def session_date(self) -> str | None:
         """The recording's LOCAL calendar date ("YYYY-MM-DD") — the day the driver actually drove —
         from the first kept GPS fix's wall-clock timestamp (epoch ms — see pacer's ParseGPS9 /
@@ -4016,6 +4024,12 @@ class Session:
             # The first fix's UTC clock (0 = none, dropped on store): what tells another camera's
             # recording with this GoPro number apart without trusting a local date (library.identity).
             "start_ms": int(self._wall_clock_ms()[0]),
+            # Read by library.identity only, never stored (`_norm_entry` drops them): where this
+            # open's measurement ENDS and which chapter file its first kept fix is in — what it
+            # MEASURED, not what it was handed (a not-video chapter 1 is skipped, a stationary one
+            # trimmed), so a row that starts at that same chapter can be held to its own clock.
+            "end_ms": int(self._wall_clock_ms()[1]),
+            "start_chapter": self._first_kept_chapter(),
             # Which way round the laps ran (0 = can't tell, dropped on store): a PB is compared
             # only with sessions run the same way round (library "THE OTHER WAY ROUND").
             "rotation": self._lap_rotation(),
