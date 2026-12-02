@@ -2204,6 +2204,13 @@ class MapView(QWidget):
                 and event.type() in (QEvent.Show, QEvent.Hide, QEvent.Resize, QEvent.Move)):
             self._on_race_card_moved()
             return super().eventFilter(obj, event)
+        # The key is pinned to the CANVAS's corner, and the canvas changes height inside a panel
+        # that does not: the speed legend under it hides while there is no current lap and comes
+        # back with one. MapView.resizeEvent never sees that, so a tail-and-back left the key 25 px
+        # high, and a re-fit made in between (a start-line move whose first drop leaves no lap)
+        # left it 25 px off the bottom edge once the legend returned.
+        if event.type() == QEvent.Resize and obj is self.widget.viewport():
+            self._reposition_key()
         if (event.type() == QEvent.MouseButtonDblClick and obj is self.widget.viewport()
                 and event.button() == Qt.LeftButton):
             self._fit_by_user()     # a no-op under Follow, which owns the view

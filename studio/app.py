@@ -3979,7 +3979,7 @@ class StudioWindow(QMainWindow):
             return
         view.leave_compare_for_seek(float(mark["t"]))
         view.video.seek(float(mark["t"]))
-        view._playback.followed_lap = self.session.lap_at_time(float(mark["t"]))
+        view.follow_jump(float(mark["t"]))     # the charts follow it into the mark's lap
 
     def _on_mark_edit(self, mark_id: str) -> None:
         mark = self._mark_by_id(mark_id)
@@ -4055,7 +4055,7 @@ class StudioWindow(QMainWindow):
         was_comparing = view._comparing()
         view.leave_compare_for_seek(float(target["t"]))
         view.video.seek(float(target["t"]))
-        view._playback.followed_lap = self.session.lap_at_time(float(target["t"]))
+        view.follow_jump(float(target["t"]))   # the charts follow it into the mark's lap
         panel = getattr(view, "marks_panel", None)
         if panel is not None:
             panel.select_mark(target["id"])
