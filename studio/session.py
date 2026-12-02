@@ -70,6 +70,7 @@ from ._signal import (
     _band_lap_ids,
     _excluded_laps,
     _lap_closure,
+    closed_lap_ids,
     exclusion_detail,
     fmt_time,  # noqa: F401  (re-export for call sites; lives in _signal now)
     lap_label,
@@ -5063,7 +5064,9 @@ class Session:
         clean = self.valid_lap_ids()
         if lap_ids is None:
             n = self.lap_count() if getattr(self, "laps", None) is not None else 0
-            ids = tuple(sorted(set(range(n)) | set(clean)))
+            # The closed pieces only: the last one never closes (`closed_lap_ids`), so it is no
+            # lap left unraced and no crossing too brief to be one.
+            ids = tuple(sorted(set(closed_lap_ids(n)) | set(clean)))
         else:
             ids = tuple(lap_ids)
         best = self.best_lap_id()

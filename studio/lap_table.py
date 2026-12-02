@@ -79,8 +79,11 @@ from . import chart_stats, data_quality, motion, prefs, provenance_panel, story,
 from . import stats as stats_service
 from ._signal import (
     DIST_DECIMALS,
+    MIN_LAP_SAMPLES,
+    MIN_LAP_TIME,
     PRINT_DECIMALS,
     SPEED_DECIMALS,
+    closed_lap_ids,
     fmt_signed,
     fmt_time,
     is_best_at_print,
@@ -192,6 +195,13 @@ EXCLUDED_TOOLTIP = (
     "so a lap is cut into pieces), its distance is off this session's median lap (usually a "
     "mis-segmented start/finish crossing, an out-lap, or an in-lap), or the kart stopped during "
     "it. If a real lap was dropped, drag the start/finish line on the map.")
+# The strip's tooltip when it holds ONLY the brief-crossing note (no lap was left out): the
+# excluded-laps tooltip above would tell the reader laps were dropped that were not. The gate is
+# `_signal`'s own (`_banded_out_lap_ids`), so the numbers are the ones that decided.
+BRIEF_CROSSINGS_TOOLTIP = (
+    "These start/finish crossings came too close together to be a lap (under "
+    f"{MIN_LAP_TIME:.0f} s or {MIN_LAP_SAMPLES} GPS fixes apart), as when the GPS fix jumps back "
+    "and forth across the line while the kart stands on it. They time nothing.")
 # How many excluded laps the expanded list shows AT ONCE. It is a VIEWPORT height, not a cap: the
 # list scrolls to the rest (QA L3-09 — the old hard cap listed 6 of 24 and spent its 7th line on a
 # dead "+18 more" naming rows no surface in the app would ever show, while the expansion still cost
@@ -303,11 +313,14 @@ def note_trust_lines(note, verified: bool, degraded: bool, estimated_note: str) 
 def too_brief_count(session, laps: int) -> int:
     """Start/finish crossings the segmenter cut that are in NEITHER lap list — slivers the coarse
     gate rejected (`_signal._banded_out_lap_ids`: under MIN_LAP_SAMPLES points or MIN_LAP_TIME).
-    `laps` is valid + excluded, "the laps found"; the remainder of `lap_count()` is not a lap, and
-    both the Laps tab's strip and the DATA TRUST card name it as a crossing (LOOK-6). 0 on a
-    session double with no lap_count()."""
+    `laps` is valid + excluded, "the laps found"; the remainder of the CLOSED pieces
+    (`_signal.closed_lap_ids`) is not a lap, and the Laps tab's strip, the DATA TRUST card and the
+    lap-strip card name it as a crossing (LOOK-6). The last piece of `lap_count()` is not one: it
+    is opened by the crossing that finishes the last lap and never closes, and counting it made
+    every recording that crosses the line report one brief crossing it never had. 0 on a session
+    double with no lap_count()."""
     lap_count = getattr(session, "lap_count", None)
-    return max(0, lap_count() - laps) if callable(lap_count) else 0
+    return max(0, len(closed_lap_ids(lap_count())) - laps) if callable(lap_count) else 0
 
 
 # L3: the most laps that can be overlaid on the speed/Δ charts at once. Beyond this the speed-plot
@@ -1669,6 +1682,7 @@ class LapTable(QWidget):
         self._excluded_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._excluded_scroll.setSizeAdjustPolicy(QAbstractScrollArea.AdjustToContents)
         self._excluded_scroll.viewport().setAutoFillBackground(False)
+        self._excluded_header_row = header_row
         box.addWidget(header_row)
         box.addWidget(self._excluded_note)
         box.addWidget(self._excluded_scroll)
@@ -1676,6 +1690,7 @@ class LapTable(QWidget):
         # Two orthogonal flags: the median band produced excluded laps AND the user hasn't hidden the
         # strip via the View menu. Default collapsed (the one-liner) + shown (when there are any).
         self._excluded_collapsed = True     # the "N excluded" one-liner (click to expand)
+        self._excluded_has_rows = False     # set by _refresh_excluded; a click needs a lap to list
         self._excluded_menu_visible = True  # the View ▸ Show excluded laps toggle
         strip.setVisible(False)
         return strip
@@ -1683,7 +1698,11 @@ class LapTable(QWidget):
     def _toggle_excluded_collapsed(self):
         """Header-click handler: flip the excluded strip between the collapsed one-liner and the
         full per-lap list, then re-render. A plain info-strip affordance — it never selects a lap
-        or touches the sortable table."""
+        or touches the sortable table. With no excluded lap (the strip is only the brief-crossing
+        note) there is nothing to expand: the click does nothing and changes no state, so a later
+        session with excluded laps still opens collapsed."""
+        if not self._excluded_has_rows:
+            return
         self._excluded_collapsed = not self._excluded_collapsed
         self._refresh_excluded()
 
@@ -1754,21 +1773,33 @@ class LapTable(QWidget):
         default) shows just the "N excluded of M laps found" one-liner; EXPANDED adds one line per
         excluded lap ("Lap 47 — 0:59.091 · 921 m") in a scroll viewport EXCLUDED_MAX_SHOWN lines
         tall. Past the warning tier (EXCLUDED_WARN_MIN + EXCLUDED_WARN_RATIO) the header switches
-        to the warning voice and the note below it becomes visible in BOTH states. The whole strip hides when there are none OR when the
-        View-menu toggle hid it. `kept` is refresh()'s already-fetched valid-lap rows (the ratio's
+        to the warning voice and the note below it becomes visible in BOTH states. With no excluded
+        lap but crossings too brief to be laps, the strip is that one note, headline hidden. The
+        whole strip hides when there are neither OR when the View-menu toggle hid it. `kept` is refresh()'s already-fetched valid-lap rows (the ratio's
         denominator); None re-reads them."""
         rows = getattr(self.session, "excluded_lap_rows", lambda: [])()
-        # Shown only when there ARE excluded laps AND the user hasn't hidden the strip via the menu.
-        self._excluded_strip.setVisible(bool(rows) and self._excluded_menu_visible)
-        if not rows:
-            self._excluded_header.setText("")
-            self._excluded_note.setVisible(False)
-            self._excluded_body.clear()
-            self._excluded_scroll.setVisible(False)
-            return
         kept = self.session.lap_rows() if kept is None else kept
         banded = len(kept) + len(rows)
         unbanded = self._unbanded_count(banded)
+        # Shown only when there ARE excluded laps, or crossings too brief to be laps, AND the user
+        # hasn't hidden the strip via the menu. The lap-strip card states the brief crossings
+        # whether or not a lap was left out (`share_lapstrip.lapstrip_data`), so the window does
+        # too, here and nowhere new: what leaves the app says what the window says.
+        self._excluded_strip.setVisible(bool(rows or unbanded) and self._excluded_menu_visible)
+        self._excluded_header_row.setVisible(bool(rows))
+        # Note-only (brief crossings, no lap left out) is a plain sentence: its own true tooltip,
+        # the arrow cursor, and no click (`_toggle_excluded_collapsed`).
+        self._excluded_has_rows = bool(rows)
+        self._excluded_strip.setCursor(Qt.PointingHandCursor if rows else Qt.ArrowCursor)
+        self._excluded_note.setToolTip(EXCLUDED_TOOLTIP if rows else BRIEF_CROSSINGS_TOOLTIP)
+        if not rows:
+            self._excluded_header.setText("")
+            note = too_brief_note(unbanded)
+            self._excluded_note.setText(note)
+            self._excluded_note.setVisible(bool(note))
+            self._excluded_body.clear()
+            self._excluded_scroll.setVisible(False)
+            return
         # The laps FOUND are the laps — kept + excluded — and the DATA TRUST card divides by the
         # same count (see _excluded_headline). The brief crossings are NOT laps and are named as
         # crossings in the note below (LOOK-6, QA 2026-09-26: "2 excluded of 22 laps found" over
