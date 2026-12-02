@@ -441,6 +441,16 @@ def _spin(seconds: float):
         time.sleep(0.005)
 
 
+def _spin_until(done, cap: float):
+    """Turn the event loop until `done()` is true, at most `cap` seconds; returns at once if it is."""
+    import time
+
+    end = time.time() + cap
+    while not done() and time.time() < end:
+        _APP.processEvents()
+        time.sleep(0.005)
+
+
 class _PaintLog(QObject):
     """Every position the card was PAINTED at, in the order it was painted there.
 
@@ -501,7 +511,11 @@ def test_the_toast_lands_in_the_lap_panel_on_the_apps_own_load_path():
     # Installed the instant the block returns, which is still before Qt has run a single paint:
     # nothing here spins the event loop, and show() only schedules one.
     log = _PaintLog(toast)
+    # 0.4 s covers the 120 ms re-placement timer and the paints either side of it; then keep turning
+    # until the FIRST paint has arrived, which under CI's four parallel tests can come later than
+    # 0.4 s ("the card was never painted"). Waiting for it can only add paints to judge, never hide one.
     _spin(0.4)
+    _spin_until(lambda: bool(log.seen), cap=10.0)
     view = win.view
     body = QRect(view.table_stack.mapTo(win, QPoint(0, 0)), view.table_stack.size())
     charts = QRect(view._plots_panel.mapTo(win, QPoint(0, 0)), view._plots_panel.size())
