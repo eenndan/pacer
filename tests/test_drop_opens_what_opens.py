@@ -22,7 +22,13 @@ ONE offscreen window (one per process), synthetic files, a jailed app-support di
     folder ("That's a folder, not a recording");
   * the same export dropped BY NAME beside the recording is named back, once; dropped alone it
     gets the single-item failure message the base gave it, word for word;
-  * File ▸ Open (patched dialog) on junk writes no store; on the recording, prefs.json's folder.
+  * File ▸ Open (patched dialog) on junk writes no store; on the recording, prefs.json's folder;
+  * NOTHING AN OPEN SAYS EXISTS BEFORE ITS LOAD LANDS (wave 42 review). With a several-item open's
+    load held on a `threading.Event`, a second open that FAILS (File ▸ Open on junk; a second drop
+    with nothing openable) and a Cancel each leave the session on screen with its OWN notice — the
+    held "Opened recording 9422 …" sentence appears nowhere, not even on a later notice update;
+  * the sentence names what LOADED: junk + a 3-chapter recording whose chapter 2 is cut says
+    "Opened recording 9423 · 2 chapters", as the window title does.
 
 Run: python tests/test_drop_opens_what_opens.py   (~10 s)
 """
@@ -31,6 +37,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -44,15 +51,19 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
 _NOT_VIDEO = "These are my notes from the track day.\n" * 50
 
 
-def _generate(out: str, rec: int) -> list[str]:
+def _generate(out: str, rec: int, n: int = 2, laps: int = 4) -> list[str]:
+    """A synthetic recording with its OWN number and start clock, so two never read as one."""
+    import datetime as dt
+
     from studio.dev import synth_gopro as sg
-    saved = sg.RECORDING_NUMBER
+    saved = sg.RECORDING_NUMBER, sg.START_UTC
     sg.RECORDING_NUMBER = rec
+    sg.START_UTC = saved[1] + dt.timedelta(hours=rec - 9420)
     try:
-        sg.generate(out, laps=4, chapters=2)
+        sg.generate(out, laps=laps, chapters=n)
     finally:
-        sg.RECORDING_NUMBER = saved
-    return [os.path.join(out, f"GX{c:02d}{rec:04d}.MP4") for c in (1, 2)]
+        sg.RECORDING_NUMBER, sg.START_UTC = saved
+    return [os.path.join(out, f"GX{c:02d}{rec:04d}.MP4") for c in range(1, n + 1)]
 
 
 def _export(path: str) -> str:
@@ -234,6 +245,89 @@ def test_several_items_open_the_first_that_can_and_name_the_rest():
             assert set(_hashes(store)) - set(before) == {"prefs.json"}, _hashes(store)
             from studio import prefs
             assert prefs.last_dir() == os.path.dirname(good[0]), prefs.last_dir()
+            boxes.clear()
+
+            # ---- NOTHING AN OPEN SAYS EXISTS BEFORE ITS LOAD LANDS. Recording 9422's load waits
+            # on `gate` (an Event, released by the test), so a second gesture lands while it is
+            # still loading. On the PR's first head, each case below left "Opened recording 9422 …"
+            # over 9421 — the sentence was written into the window AHEAD of the load.
+            from studio import workers
+            other = _generate(os.path.join(root, "rec2"), 9422)
+            real_session = workers.Session
+
+            class _Held:
+                gate = threading.Event()
+
+                @staticmethod
+                def load(paths, *a, **k):
+                    if any("9422" in os.path.basename(p) for p in paths):
+                        _Held.gate.wait(20)
+                    return real_session.load(paths, *a, **k)
+
+            workers.Session = _Held
+            try:
+                on_screen = win.session
+                own = win._session_notice()
+                assert own and "Opened" not in own, own
+
+                def held_then(second):
+                    """Drop 9422 + junk (held), then `second` while it loads, then release it."""
+                    _Held.gate.clear()
+                    win.dropEvent(_Drop([other[0], notes]))
+                    second()
+                    _Held.gate.set()
+
+                def still_own(case):
+                    assert win.session is on_screen, f"{case}: the session was replaced"
+                    for said in (win.statusBar().currentMessage(), win._session_notice()):
+                        assert "9422" not in (said or "") and "Opened" not in (said or ""), \
+                            f"{case}: {said!r}"
+                    win._apply_session_notice()     # a later notice update says it again?
+                    assert win.statusBar().currentMessage() == own, \
+                        f"{case}: {win.statusBar().currentMessage()!r}"
+
+                # (a) File ▸ Open on junk while 9422 loads: that open fails.
+                QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (notes, ""))
+                wait(lambda: held_then(win._open_file))
+                assert len(boxes) == 1 and boxes[0].endswith("Your loaded session is unchanged."), \
+                    boxes
+                still_own("a failing File > Open")
+                boxes.clear()
+                # (b) a second drop with nothing that opens, while 9422 loads.
+                wait(lambda: held_then(lambda: win.dropEvent(_Drop([junk, notes]))))
+                assert len(boxes) == 1 and "None of these could be opened" in boxes[0], boxes
+                still_own("a second drop that opens nothing")
+                boxes.clear()
+                # (c) CANCEL on the loading card while 9422 loads.
+                _Held.gate.clear()
+                win.dropEvent(_Drop([other[0], notes]))
+                worker = win._load_worker
+                win._cancel_load(win._load_token)
+                _Held.gate.set()
+                deadline = time.time() + 30
+                while worker.isRunning() and time.time() < deadline:
+                    app.processEvents()
+                    time.sleep(0.01)
+                for _ in range(30):
+                    app.processEvents()
+                assert not boxes, boxes
+                assert win._open_plan is None, "the cancelled open is still pending"
+                still_own("a cancelled open")
+            finally:
+                workers.Session = real_session
+                _Held.gate.set()
+
+            # ---- THE SENTENCE NAMES WHAT LOADED: chapter 2 of 3 is cut, so 2 chapters opened.
+            three = _generate(os.path.join(root, "rec3"), 9423, n=3, laps=6)
+            with open(three[1], "r+b") as f:
+                f.truncate(os.path.getsize(three[1]) // 2)
+            assert drop([junk, three[0]]) == 1
+            assert not boxes, boxes
+            title = win.windowTitle()
+            assert title.endswith("recording 9423 · 2 chapters"), title
+            line = win.statusBar().currentMessage()
+            assert "Opened recording 9423 · 2 chapters; set aside GX010002.MP4 (not video)." \
+                in line, line
         finally:
             QMessageBox.exec, QFileDialog.getOpenFileName = saved[:2]
             if saved[2] is not None:

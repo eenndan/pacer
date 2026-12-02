@@ -236,7 +236,10 @@ def test_the_command_line_opens_one_recording_in_chapter_order_once_each():
             win = StudioWindow(paths)
             try:
                 assert len(seen) == 1, (label, seen)
-                got, notice = seen[0]
+                got, handed = seen[0]
+                assert handed is None, handed   # said when the load lands, not ahead of it
+                plan = win._open_plan
+                notice = win._landed_notice(plan.token, None) if plan is not None else None
                 if label == "reversed + twice":
                     assert got == [ch1, ch2], (label, [os.path.basename(p) for p in got])
                     assert notice is None, notice

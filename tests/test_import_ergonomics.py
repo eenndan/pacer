@@ -144,11 +144,18 @@ def test_open_dialog_falls_back_to_current_recording_folder(monkeypatch):
 
 
 # --------------------------------------------------- multi-recording drop never merges
+def _said(w):
+    """What the open says once its load LANDS (`_landed_notice`, for the bare window's token): the
+    sentence is held with the open, never handed to `_load` ahead of it (wave 42 review)."""
+    plan = getattr(w, "_open_plan", None)
+    return w._landed_notice(plan.token, None) if plan is not None else None
+
+
 def test_multi_recording_drop_loads_only_first_and_does_not_merge(monkeypatch):
     w = _bare_window()
     calls = []
     notices = []
-    # _load also takes the drop_notice carried THROUGH the load (QA L10-02).
+    # The notice is the one the open says when its load lands (QA L10-02), read after the call.
     monkeypatch.setattr(w, "_load", lambda paths, drop_notice=None: (
         calls.append(list(paths)), notices.append(drop_notice)))
     # Keep discovery deterministic + off-disk: a recording expands to just its dropped chapters.
@@ -165,6 +172,8 @@ def test_multi_recording_drop_loads_only_first_and_does_not_merge(monkeypatch):
     # Three distinct recordings dropped at once (two different NNNN + a non-GoPro clip).
     dropped = ["/foot/GX010060.MP4", "/foot/GX010062.MP4", "/foot/hero6.mp4"]
     w._open_recordings(dropped)
+    assert notices == [None], notices     # nothing handed to the load ahead of it landing
+    notices = [_said(w)]
 
     # Exactly ONE load, and it is the FIRST recording's chapters — NOT the merged 3-path list.
     assert len(calls) == 1, calls
@@ -257,16 +266,18 @@ def test_carries_telemetry_separates_no_telemetry_from_unreadable():
 
 def _drop(monkeypatch, paths, named=None):
     """Drive the REAL `_open_recordings` over `paths`; return (loaded_path_lists, status messages,
-    notices carried into the load). Only `_load` and the status bar are stubbed — the grouping,
+    the notice its load says when it lands). Only `_load` and the status bar are stubbed — the grouping,
     the sibling expansion and the telemetry gate all run for real against the files on disk."""
     w = _bare_window()
-    calls, notices, messages = [], [], []
+    calls, handed, messages = [], [], []
     monkeypatch.setattr(w, "_load", lambda p, drop_notice=None: (
-        calls.append(list(p)), notices.append(drop_notice)))
+        calls.append(list(p)), handed.append(drop_notice)))
     monkeypatch.setattr(w, "statusBar", lambda: type("B", (), {
         "showMessage": lambda self, m, *_a: messages.append(m)})())
     w._open_recordings(paths, named=named)
-    return calls, messages, notices
+    assert handed == [None] * len(calls), handed   # nothing said ahead of the load landing
+    # What the load would say when it lands, one per load.
+    return calls, messages, [_said(w)] * len(calls)
 
 
 def test_drop_does_not_count_the_apps_own_exports_as_recordings(monkeypatch):
@@ -343,19 +354,32 @@ def test_a_junk_file_dropped_first_does_not_stand_in_for_the_recording(monkeypat
     print("test_a_junk_file_dropped_first_does_not_stand_in_for_the_recording OK")
 
 
+def _export_clip(dst: str) -> str:
+    """What the app's overlay export IS: a COMPLETE video with no GoPro telemetry in it (the
+    container stub above is a cut one, which the loader calls an incomplete copy). One second of
+    64x64 black from the env's ffmpeg, found as synth_gopro finds it."""
+    import subprocess
+    ff = (os.environ.get("PACER_FFMPEG") or shutil.which("ffmpeg")
+          or shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")))
+    subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "color=c=black:s=64x64:r=30", "-t", "1", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", dst], check=True)
+    return dst
+
+
 def test_an_own_export_dropped_by_name_is_named_once(monkeypatch):
-    """The same export the folder test keeps quiet, dropped AS ITSELF beside a recording: the user
-    handed it over, so it is named back — once, with the loader's own reason — and the recording
-    opens."""
+    """An export of the kind the folder test keeps quiet, dropped AS ITSELF beside a recording: the
+    user handed it over, so it is named back — once, with the loader's own reason for a real
+    export, "no GoPro telemetry" — and the recording opens."""
     with tempfile.TemporaryDirectory() as d:
         real = _sample_copy(os.path.join(d, "GX010001.MP4"))
-        overlay = _write(os.path.join(d, "GX010001_lap22_overlay.mp4"), _CONTAINER_NO_TELEMETRY)
+        overlay = _export_clip(os.path.join(d, "GX010001_lap22_overlay.mp4"))
         calls, messages, notices = _drop(monkeypatch, [overlay, real], named={overlay, real})
 
     assert calls == [[real]], calls
     assert not messages, messages
     assert notices == ["Opened recording 0001; set aside GX010001_lap22_overlay.mp4 "
-                       "(incomplete copy)."], notices
+                       "(no GoPro telemetry)."], notices
     print("test_an_own_export_dropped_by_name_is_named_once OK")
 
 

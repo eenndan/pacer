@@ -951,16 +951,21 @@ def _aside_why(candidate: OpenCandidate, failed: dict) -> str:
     return _ASIDE_WORDS.get(code) or _WHY_SHORT.get(code, _WHY_SHORT[SKIP_UNREADABLE])
 
 
-def opened_notice(candidates: list[OpenCandidate], opened: int, failed: dict) -> str | None:
+def opened_notice(candidates: list[OpenCandidate], opened: int, failed: dict,
+                  label: str | None = None) -> str | None:
     """What the window says once `candidates[opened]` HAS LOADED: which recording it opened and,
     in the same sentence, every other item set aside and why — refused by the gate (its `SKIP_*`
     reason), tried and failed (`failed`, keyed by the candidate's `paths`), or another recording
-    to open separately. Quiet items are not named. None when nothing else is left to name."""
+    to open separately. Quiet items are not named. None when nothing else is left to name.
+
+    `label` is what LOADED (the window title's label: a chapter the load skipped is not counted);
+    without one, the label of the paths handed over."""
     items = [(_aside_name(c.paths), _aside_why(c, failed))
              for i, c in enumerate(candidates) if i != opened and not c.quiet]
     if not items:
         return None
-    return (f"Opened {recording_label(list(candidates[opened].paths))}; "
+    label = label or recording_label(list(candidates[opened].paths))
+    return (f"Opened {label}; "
             f"set aside {_aside_clause(items)}.")
 
 

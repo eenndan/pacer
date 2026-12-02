@@ -694,6 +694,7 @@ class StudioWindow(QMainWindow):
         # unreadable, and the last notice actually put on the bar (so a stale one can be retracted).
         self._drop_notice = None
         self._open_plan = None   # a multi-item open still choosing what to open (_open_recordings)
+        self._pending_notice = None  # (token, notice) a load says only once it lands (_load)
         self._timing_restore_failed = False
         self._timing_restore_unreadable = False
         self._tracks_unreadable = False
@@ -961,19 +962,15 @@ class StudioWindow(QMainWindow):
             candidates = chapters.open_candidates(groups, expand, ingest.load_refusals, quiet)
         self._open_plan = SimpleNamespace(
             candidates=candidates, order=chapters.open_order(candidates), step=0, failed={},
-            token=None, remember_dir=remember_dir,
-            # The notice of the session on screen: `_load` overwrites it before the first try, and
-            # a plan that opens nothing gives it back (`_on_load_failed_async`).
-            prev_notice=getattr(self, "_drop_notice", None))
+            token=None, remember_dir=remember_dir)
         self._try_open_candidate(self._open_plan)
 
     def _try_open_candidate(self, plan):
-        """Start the load of the plan's current candidate, carrying the notice that is true IF it
-        loads (`chapters.opened_notice`); the plan learns this load's token so only ITS result
-        moves it on."""
+        """Start the load of the plan's current candidate; the plan learns this load's token so
+        only ITS result moves it on. What the open SAYS is decided when it lands
+        (`_landed_notice`), from what loaded."""
         i = plan.order[plan.step]
-        notice = chapters.opened_notice(plan.candidates, i, plan.failed)
-        self._load(list(plan.candidates[i].paths), drop_notice=notice)
+        self._load(list(plan.candidates[i].paths))
         plan.token = getattr(self, "_load_token", None)  # guarded: bare-window harnesses
 
     def _open_plan_failed(self, token: int) -> str | None:
@@ -991,11 +988,21 @@ class StudioWindow(QMainWindow):
             self._try_open_candidate(plan)
             return ""
         self._open_plan = None
-        if hasattr(self, "session"):
-            self._drop_notice = plan.prev_notice   # the session on screen keeps its own notice
         if len(plan.candidates) < 2:
             return None
         return chapters.none_opened_message(plan.candidates, plan.failed)
+
+    def _landed_notice(self, token: int, label: str) -> str | None:
+        """The drop notice of the load `token`, which has just LANDED: for a multi-item open, which
+        one opened — `label`, the loaded session's own (the window title's: a chapter the load
+        skipped is not counted) — and every item set aside; else what `_load` was handed with that
+        token. Nothing a load says is window state before this (`_load`)."""
+        plan = getattr(self, "_open_plan", None)
+        if plan is not None and plan.token == token:
+            return chapters.opened_notice(plan.candidates, plan.order[plan.step], plan.failed,
+                                          label=label)
+        held = getattr(self, "_pending_notice", None)
+        return held[1] if held is not None and held[0] == token else None
 
     def _open_plan_loaded(self, token: int):
         """A load succeeded and its view is up: if it was the current open's, that open is done —
@@ -1193,9 +1200,11 @@ class StudioWindow(QMainWindow):
         build a fresh CentralView and swap it in. The window keeps the load orchestration +
         `session`/`_paths`; each panel captures `session` at construction.
 
-        `drop_notice` is a one-line fact about HOW this load was requested (today: the
-        multi-recording drop warning) that must outlive the load rather than be overwritten by it —
-        see _session_notice. Every other caller passes none, which clears any previous one.
+        `drop_notice` is a one-line fact about HOW this load was requested that must outlive the
+        load rather than be overwritten by it — see _session_notice. It is HELD with this load's
+        token and becomes the window's only when the load lands (`_landed_notice`); written ahead,
+        a failed or cancelled load left a sentence about a recording that never opened over the
+        session still on screen (wave 42 review). A load that lands without one clears it.
 
         Session.load is a ~1.4–4 s synchronous call, so it runs on a worker QThread: the placeholder
         shows immediately and the window stays responsive. SINGLE-FLIGHT: only ONE load runs at a
@@ -1213,11 +1222,11 @@ class StudioWindow(QMainWindow):
         # predicate — describe the session that actually loads.
         paths = chapters.load_order(list(paths))
         self._end_session_transients()
-        self._drop_notice = drop_notice
         # Bump the token: any in-flight worker started by a previous _load is now stale and its
         # result will be ignored when it finishes.
         self._load_token += 1
         token = self._load_token
+        self._pending_notice = (token, drop_notice)
         self._loading_token = token  # cleared by whichever completion slot applies this result
         # Show the placeholder so the window isn't a black void during the load (the load no longer
         # blocks the event loop, so the placeholder also stays live/paintable throughout) — but not
@@ -1533,6 +1542,8 @@ class StudioWindow(QMainWindow):
         # The chapters that LOADED, not the ones asked for — see _loaded_label. Identical on every
         # clean load (the chapter map is exactly `paths`); it only differs when one was skipped.
         label = self._loaded_label()
+        # Only now, with the session committed, does what this open SAYS become window state.
+        self._drop_notice = self._landed_notice(token, label)
         self.setWindowTitle(f"{APP_NAME} — {label}" if label else APP_NAME)
         # NAME THE SECOND STAGE BEFORE IT BLOCKS. Session.load is off-thread as documented, but
         # everything below this line is not: building the CentralView costs 647-674 ms warm and
@@ -2102,6 +2113,9 @@ class StudioWindow(QMainWindow):
         self._load_token += 1        # the in-flight result is now stale and will be dropped
         self._loading_token = None
         self._pending_load = None    # and nothing queued behind it starts either
+        # A several-item open waiting on this load is over too: nothing it would have said is said,
+        # and the notice of the session handed back is its own (`_load` never overwrote it).
+        self._open_plan = None
         if self._load_worker is not None:
             self._load_worker.cancel()
         self._cancel_placeholder_timer()
@@ -2513,9 +2527,9 @@ class StudioWindow(QMainWindow):
         .pacer.json next to this recording is damaged", re-derived forever because the line is derived
         state, not a message. The window TITLE is the same class of bug one attribute over.
 
-        `_drop_notice` is snapshotted for completeness but cannot be RESTORED here — `_load` overwrote
-        it before the worker even started, so what this captures is already the failed load's value.
-        The rollback clears it instead; see _recover_from_build_failure."""
+        `_drop_notice` is restored like the rest: a load's own notice becomes window state only once
+        it lands (`_landed_notice`, after this snapshot), so what this captures is the notice of the
+        session on screen."""
         state = {k: getattr(self, k, None) for k in self._LOAD_COMMIT_FLAGS}
         state["session"] = getattr(self, "session", None)
         state["paths"] = list(getattr(self, "_paths", []) or [])
@@ -2541,10 +2555,8 @@ class StudioWindow(QMainWindow):
         word and it was not free: restoring only session/paths/sidecar left the good session titled
         after the recording that failed, under that recording's sticky sidecar notice.
 
-        `_drop_notice` is CLEARED rather than restored. It describes how the load that just failed
-        was requested ("Dropped 2 recordings — opened <the doomed one>"), and `_load` overwrote the
-        previous session's value before the worker started, so there is nothing to put back — the
-        choice is a false statement or none, and none is right.
+        `_drop_notice` is RESTORED with the rest: the failed load's own sentence ("Opened <the doomed
+        one>…") was only ever held with its token (`_load`), never written over the session's.
 
         With nothing to go back to (a first load), or if the rollback build raises too, the welcome
         empty state is what is left, and the half-committed session is dropped so every
@@ -2563,7 +2575,6 @@ class StudioWindow(QMainWindow):
             self.setWindowTitle(prev_commit["title"])
             for flag in self._LOAD_COMMIT_FLAGS:
                 setattr(self, flag, prev_commit[flag])
-            self._drop_notice = None  # see the docstring: the failed load's, and unrestorable
             restored = self._build_ui_guarded("restoring the previous session") is None
         if restored:
             self._apply_session_notice()
