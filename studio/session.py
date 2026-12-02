@@ -442,14 +442,26 @@ class Session:
                 chs = self.chapters.chapters
                 seg_bounds = [(c.offset, chs[i + 1].offset if i + 1 < len(chs) else c.offset + 1e9)
                               for i, c in enumerate(chs)]
+            # The share of the recording the RECEIVER had no fix in decides the partial-GPS path
+            # (gmeter.PARTIAL_GPS_MIN_SHARE) — not the trace's, which also lacks the stationary
+            # lead-in `_clean` trims from a locked receiver: 29 % of a one-lap synthetic.
+            # getattr: a bare Session (no __init__, the test path) has no strip — judged off the
+            # trace then, as `compute` does for any caller without one.
+            qt = getattr(self, "_quality_timeline", None)
+            no_fix = (float(np.mean(np.isin(qt.cls, (data_quality.NO_FIX, data_quality.POOR))))
+                      if qt is not None and len(qt) else None)
             self._gmeter = gmeter.compute(
                 accl, grav, cori,
                 gps_t=self.tt, gps_x=self.tx, gps_y=self.ty, gps_speed=self.tv / 3.6,
-                segment_bounds=seg_bounds)
+                segment_bounds=seg_bounds, no_fix_share=no_fix)
         except Exception:  # noqa: BLE001 — IMU is additive; never break a load over it
             _log.warning("g-meter build failed; g-meter disabled", exc_info=True)
             return
         gm = self._gmeter
+        if gm.coverage is not None:
+            # A partial-GPS recording: what the cross-check below could look at, or why it did not
+            # judge (gmeter.PARTIAL_GPS_MIN_SHARE / CROSS_CHECK_MIN_OVERLAP_S).
+            _log.info("%s", gm.coverage.summary())
         if gm.cross is not None:
             _log.info("%s", gm.cross.summary())
             if gm.source == "gps":
@@ -4739,6 +4751,13 @@ class Session:
         on stdout. getattr-guarded for the bare-Session (no-__init__) test path, like gmeter_cross."""
         gm = getattr(self, "_gmeter", None)
         return None if gm is None else gm.axis
+
+    def gmeter_coverage(self):
+        """`gmeter.GpsCoverage` when the g cross-check ran on the PARTIAL-GPS path — what it could
+        compare, and whether that was enough to judge — else None (every recording whose GPS
+        covers most of it, which is checked exactly as before). getattr-guarded like gmeter_axis."""
+        gm = getattr(self, "_gmeter", None)
+        return None if gm is None else getattr(gm, "coverage", None)
 
     def accelerometer_without_gps(self) -> bool:
         """True when the recording carries an accelerometer stream but no GPS trace survived, so

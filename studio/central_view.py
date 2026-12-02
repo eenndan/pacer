@@ -1055,6 +1055,9 @@ class CentralView(QWidget):
         # refused.
         axis = getattr(self.session, "gmeter_axis", lambda: None)()
         refusal = axis.refusal() if axis is not None else None
+        # ...or too little GPS to check it against on a partial-GPS recording (wave 42).
+        coverage = getattr(self.session, "gmeter_coverage", lambda: None)()
+        refusal = refusal or (coverage.refusal() if coverage is not None else None)
         self.video.set_gmeter_source(self.session.gmeter_source(),
                                      self.session.gmeter_long_source(), refusal)
         self.video.gmeter_btn.setEnabled(self.session.has_gmeter)

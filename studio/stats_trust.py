@@ -711,6 +711,13 @@ class TrustSection:
         refusal = axis.refusal() if axis is not None else None
         if refusal:
             tips.append(axis.summary())
+        # A PARTIAL-GPS recording (wave 42, `gmeter.PARTIAL_GPS_MIN_SHARE`): the cross-check looked
+        # only where both instruments exist, and below `CROSS_CHECK_MIN_OVERLAP_S` it did not
+        # judge — that is a reason the accelerometer was not used, stated where an axis refusal is.
+        coverage = getattr(session, "gmeter_coverage", lambda: None)()
+        if coverage is not None:
+            refusal = refusal or coverage.refusal()
+            tips.append(coverage.summary())
         if getattr(session, "has_gmeter", False):
             src = {"accl": "IMU", "gps": "GPS"}
             lat_src = src.get(session.gmeter_source(), session.gmeter_source())
@@ -779,6 +786,9 @@ class TrustSection:
                 verdict = "agree"
                 rest = (" · the g-meter's cornering follows the GPS path's (its scale "
                         "could not be weighed: too little cornering)")
+            if coverage is not None:
+                # Checked only where GPS exists: the verdict says over how much of the recording.
+                rest += f" ({coverage.checked_over()})"
             rows.append(_row("IMU↔GPS cross-check", not cross.ok, verdict, tone, rest))
             tips.append(f"IMU↔GPS, measured: {measured}.")
             tips.append(cross.summary())        # its bracketed word follows `loose_fit` too

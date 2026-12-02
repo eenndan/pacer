@@ -221,51 +221,71 @@ For this recording the recommendation is **ACCL** — it agrees with GPS and giv
 (200 Hz) signal than the GPS derivative. If a future recording is a helmet cam, prefer the GPS
 fallback.
 
-### 2026-12-02: partial GPS (measured; one sentence fixed, the cross-check left as it is)
+### 2026-12-02: partial GPS (measured; checked only where both exist, when much of it has none)
 
 **No GPS trace at all.** The loader used to drop the IMU together with the GPS, so a recording that
 carries an accelerometer and no usable fix read "no accelerometer in this recording". Every bundled
 sample carries an ACCL stream, `karma.mp4` included (2,397 samples, no GRAV/CORI, no GPS). Nothing
 is built from it, as before: the yaw fit and the forward/lateral split come from the GPS heading
-and the cross-check is against the GPS path. DATA TRUST and the g-meter button now say "the
-accelerometer was not used: there is no GPS trace to check it against or to tell its forward from
-its sideways axis".
+and the cross-check is against the GPS path. DATA TRUST, the g-meter button and the Stats tooltips
+now say "the accelerometer was not used: there is no GPS trace to check it against or to tell its
+forward from its sideways axis".
 
 **GPS over only part of the recording.** The final cross-check (`_cross_check`, after the drift
-correction) runs over every IMU sample of the chapter, and outside the GPS trace `np.interp` holds
+correction) ran over every IMU sample of the chapter, and outside the GPS trace `np.interp` holds
 the GPS reference and the `moving` flag flat at the trace's edge values. The per-chapter fit and the
 yaw-drift windows are evaluated at GPS times and do not have this problem, and neither does the
-rotation cross-check, which reads the gyro only at lap-trace samples. Synthetic GoPros (6 laps, 2
-chapters, except as named) through the real loader, main against a cross-check cut to the GPS trace's
-span; the "hand" column is the IMU-path lateral against the GPS-derived lateral computed directly on
-that span:
+rotation cross-check, which reads the gyro only at lap-trace samples.
 
-| GPS shape | main: n · r · gain · verdict · source | cut to the trace span | hand, on the span |
-|---|---|---|---|
-| fix only in the last 20 % (4 laps) | 27,800 · +0.48 · ×2.12 · DISAGREE · gps | 7,973 · +0.89 · ×1.14 · AGREE · accl | 7,973 · +0.890 · ×1.141 |
-| fix only in the first 20 % | 37,400 · +0.61 · ×1.65 · DISAGREE · gps | 9,771 · +0.89 · ×1.13 · AGREE · accl | 9,771 · +0.890 · ×1.129 |
-| two islands (10-35 %, 60-85 %) | 74,800 · +0.68 · ×1.41 · DISAGREE · gps | 55,922 · +0.72 · ×1.36 · DISAGREE · gps | 55,922 · +0.722 · ×1.358 |
-| mid-recording dropouts (`write_dropout_gopro`) | 73,600 · +0.82 · ×1.11 · AGREE · accl | 65,193 · +0.82 · ×1.11 · AGREE · accl | 65,193 · +0.820 · ×1.108 |
-| full GPS, 2 chapters | 74,800 · +0.885 · ×1.1445 · AGREE · accl | 66,334 · +0.883 · ×1.1445 · AGREE · accl | 66,334 · +0.883 · ×1.1445 |
-| full GPS, the demo | 147,800 · +0.884 · ×1.1481 · AGREE · accl | 139,401 · +0.883 · ×1.1480 · AGREE · accl | 139,401 · +0.883 · ×1.148 |
+Every full-GPS synthetic has some of it too — 8.4 s with no 3D lock, the stationary lead-in `_clean`
+trims, a tail — and cutting those moved the golden gate's `gmeter_cross` leaves (n 147,000 →
+138,582 and lateral r 0.88374 → 0.88307 in its `gopro` and `gopro_sectors` phases) and the figures
+published for real recordings. So the cut is CONDITIONAL (coordinator's default, wave 42; the owner
+can reverse it by setting `PARTIAL_GPS_MIN_SHARE` to 1.0):
 
-The islands stay DISAGREE on the span because the 93 s hole between them is inside it; excluding
-the samples more than 1 s from a fix gives 37,643 · +0.87 · ×1.13 · AGREE.
+- `PARTIAL_GPS_MIN_SHARE` = 0.25, read off the loader's quality strip: the share of the recording's
+  seconds in which the RECEIVER had no usable fix (no fix, or every fix rejected). Read off the
+  trace instead, a one-lap full-GPS synthetic is 29 % "without GPS", because `_clean` trims the
+  stationary lead-in of a receiver that was locked all along. Above the threshold the verdict, n,
+  r and gain come from the samples with GPS only — inside the trace's span and within
+  `PARTIAL_GPS_MAX_GAP_S` = 1 s of a fix; at or below it the cross-check is main's, bit for bit.
+- `CROSS_CHECK_MIN_OVERLAP_S` = 35 s of moving overlap on that path, or no verdict: the meter shows
+  the GPS-derived g (a mount yaw fitted on a few seconds does not know the accelerometer's forward
+  from its sideways axis; the GPS-derived g exists exactly where the GPS does) and DATA TRUST says
+  "the accelerometer was not used: it could not be checked, because only 0:15 of driving in this
+  4:38 recording has GPS (a check needs 0:35)".
 
-**Why it is not changed yet.** A full-GPS synthetic also has IMU samples outside its trace: 8.4 s
-with no 3D lock at the start, then a stationary lead-in that `_clean` trims, and a tail. On the demo
-that is 8,399 of 147,800 samples; the moving flag, held at the first kept fix, counts them all as
-moving. Cutting them out leaves every verdict, source and g value as it was, but it moves the
-golden gate's `gmeter_cross` leaves (n, both r, all four RMS values) in its `gopro` and
-`gopro_sectors` phases: n 147,000 → 138,582, lateral r 0.88374 → 0.88307. That needs a reviewed
-baseline re-cut, so it is left for that decision.
+Synthetic GoPros (6 laps, 2 chapters, except as named) through the real loader. "Hand" is the
+IMU-path lateral against the GPS-derived lateral computed directly on the samples with GPS:
 
-**The minimum overlap.** The only floor is 10 samples (10 moving fixes in `_fit_segment`, 10 IMU
-samples in `_cross_check`). On the last-20 % recording, its trace cut to k fixes from three starting
-points: below 10 fixes there is no cross-check and the IMU g is still shown, its mount yaw
-fitted to nothing. Cut to the span, 1-15 s of fixes read DISAGREE on this good accelerometer in 10 of 15
-cells and once passed as a loose fit at gain ×4.0 (not weighed: too little cornering); from 20 s
-all three read AGREE (×1.13-1.23). So a span cut would need a floor well above 10 samples.
+| GPS shape | no fix | main: n · r · gain · verdict · source | this rule | hand |
+|---|---|---|---|---|
+| the demo (14 laps, 1 chapter) | 1.1 % | 147,800 · +0.884 · ×1.1481 · AGREE · accl | main's, bit for bit | — |
+| full GPS | 2.1 % | 74,800 · +0.885 · ×1.1445 · AGREE · accl | main's, bit for bit | — |
+| mid-recording dropouts (`write_dropout_gopro`, 1 chapter) | 3.3 % | 73,600 · +0.822 · ×1.1081 · AGREE · accl | main's, bit for bit | — |
+| two islands (10-35 %, 60-85 %) | 49.6 % | 74,800 · +0.68 · ×1.41 · DISAGREE · gps | 37,643 · +0.875 · ×1.127 · AGREE · accl | 37,643 · +0.874 · ×1.127 |
+| fix only in the last 20 % (4 laps) | 79.6 % | 27,800 · +0.48 · ×2.12 · DISAGREE · gps | 7,973 · +0.890 · ×1.141 · AGREE · accl | 7,973 · +0.890 · ×1.141 |
+| fix only in the first 20 % | 81.9 % | 37,400 · +0.61 · ×1.65 · DISAGREE · gps | 9,771 · +0.890 · ×1.129 · AGREE · accl | 9,771 · +0.890 · ×1.129 |
+
+The one- and two-lap full-GPS synthetics read 5.6 % and 4.3 %, so the threshold sits ×4.5 above
+the worst full-GPS synthetic and ×1.98 below the two-islands case.
+DATA TRUST on the last-20 % recording: "agree · the g-meter's cornering force matches the GPS path's
+within 14 % (checked over the 0:40 with GPS of 4:38)".
+
+**At the threshold the figures jump and the verdict does not.** A synthetic locking at 26 % of its
+length has 25.9 % without a fix: main's path reads n 74,800, r +0.797, gain ×1.203, AGREE ("within
+20 %"); the restricted path n 52,068, r +0.853, gain ×1.134, AGREE ("within 13 %", checked over the
+4:21 with GPS of 6:14). Main's path drifts toward the band's edge as the share grows (×1.240 at
+29.9 %), which is what the switch takes it off.
+
+**The floor.** Before, the only floor was 10 samples (10 moving fixes in `_fit_segment`, 10 IMU
+samples in `_cross_check`); below 10 fixes the IMU g was shown with no cross-check and its mount yaw
+fitted to nothing. With the cross-check cut to the samples with GPS, three synthetics' traces were
+cut to k seconds of fixes at several starting points (a correct accelerometer every time): 1-15 s
+read DISAGREE in 10 of 15 cells and once passed as a loose fit at gain ×4.0 (not weighed); at 20-30 s
+the last-20 % recording still read DISAGREE in 4 of its 9 cells (gain ×1.258-1.269, just past the
+band's ×1.25); all 26 cells at 35 s or more read AGREE. The last-20 % recording has 39.9 s, so it
+clears the 35 s floor by 4.9 s — a thin margin, stated rather than hidden.
 
 ## Where the provenance is STATED (and where it is not)
 
