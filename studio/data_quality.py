@@ -771,6 +771,11 @@ class QualityTimeline:
     dropped: np.ndarray
     dop: np.ndarray
     reports_quality: bool
+    #: The dropout holes put in by `with_holes`, as their lengths in seconds (one per span), and
+    #: the classes the fixes gave before that. The sentence counts the holes as an item of their
+    #: own: a 0.55 s hole straddling two seconds is not "2 s no fix".
+    holes_s: tuple[float, ...] = ()
+    graded: np.ndarray | None = None
 
     def __len__(self) -> int:
         return int(len(self.cls))
@@ -878,9 +883,16 @@ class QualityTimeline:
             # No verdict: "not measured" is not a finding (see the UNREPORTED note above).
             return ("", "", f"GPS quality not graded over {self.span_s:.0f} s — "
                     f"{QUALITY_MEANING[UNREPORTED]}", TONE_NEUTRAL)
-        counts = self.counts()
+        # The seconds are counted as the FIXES graded them ("N s no fix" = whole seconds no fix
+        # reached), and the ⚠'s holes are their own item, counted and timed as holes.
+        graded = self.cls if self.graded is None else self.graded
+        vals, cnt = np.unique(graded, return_counts=True)
+        counts = {int(v): int(c) for v, c in zip(vals.tolist(), cnt.tolist(), strict=True)}
         parts = [f"{counts[c] * self.cell_s:.0f} s {QUALITY_LABEL[c].lower()}"
                  for c in CONCERN_CLASSES if counts.get(c)]
+        if self.holes_s:
+            n, secs = len(self.holes_s), int(sum(self.holes_s) + 0.5)   # half up, not to even
+            parts.insert(0, f"{plural(n, 'dropout')} ({f'{secs} s' if secs else 'under 1 s'})")
         # "OF FOOTAGE", in m:ss (LOOK-5, QA 2026-09-26). This timeline spans the MEDIA — every
         # second of footage, fix or no fix — while the Stats page's duration tile is the kept GPS
         # trace's span: "2684 s of recording" sat under "41:34 recorded" on MK_18_09, two lengths
@@ -905,6 +917,9 @@ class QualityTimeline:
         laps wore the dropout ⚠ while every second read good — "GPS quality good over all 6:09 of
         the footage". The holes come in from the ⚠'s own detector instead
         (`Session.lap_dropout_spans`), so the strip and the ⚠ use one definition of a hole.
+        The bar PAINTS each second a hole touches as NO_FIX; the sentence names the holes as
+        "N dropouts (M s)", from their own lengths, and keeps counting seconds as their fixes
+        graded them (`graded`) — two straddled seconds are not "2 s no fix".
 
         POOR stays POOR — every fix there arrived and was rejected, which its own words already
         say — and UNREPORTED stays ungraded: a stream that grades nothing gets no grade from a
@@ -912,14 +927,17 @@ class QualityTimeline:
         the strip's hover tells it from a second no fix reached (`DROPOUT_HOLE_MEANING`)."""
         if not self.reports_quality or not len(self.cls):
             return self
-        cls = self.cls.copy()
+        cls, holes = self.cls.copy(), []
         for t0, t1 in spans:
             if t1 < 0.0 or t0 >= self.span_s:
                 continue
+            holes.append(float(t1 - t0))
             i0, i1 = self._bounds(t0, t1)
             cells = cls[i0:i1]
             cells[(cells == GOOD) | (cells == MODERATE)] = NO_FIX
-        return replace(self, cls=cls)
+        if not holes:
+            return self
+        return replace(self, cls=cls, holes_s=tuple(holes), graded=self.cls)
 
 
 #: What a hole cell means (`QualityTimeline.with_holes`): NO_FIX, yet fixes landed in the second.

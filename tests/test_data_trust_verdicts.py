@@ -66,7 +66,7 @@ MAIN_TEXT = {
         'GPS dropout: at 2 of 6 laps — flagged ⚠ and left out of bests, σ, pace, g peaks, braking, coasting and grip envelope\n'
         'Timing: GPS9 true clock · 0% of fixes inside your laps rejected\n'
         'Video sync: corrected — telemetry is lined up to the frame, in the app and in exports: the GPS ran 0.43 s late and its clock drifted 480 ± 80 ppm (0.18 s across this recording); the lag is removed, and 0.06 s of the drift\n'
-        'GPS quality over time: GPS quality over 6:09 of footage: 9 s no fix, 8 s poor, 7 s moderate, the rest good · 2 of 6 laps contain a second below good — the bar under the scrubber shows where\n'
+        'GPS quality over time: GPS quality over 6:09 of footage: 2 dropouts (6 s), 4 s no fix, 8 s poor, 7 s moderate, the rest good · 2 of 6 laps contain a dropout or a second below good — the bar under the scrubber shows where\n'
         'g-meter: IMU lateral · GPS-derived longitudinal\n'
         "IMU↔GPS cross-check: agree · the g-meter's cornering force matches the GPS path's within 11 %\n"
         'Rotation cross-check: agrees · the gyro and the GPS path each count one full turn per lap, within 0.8 % over 6 closed laps, and match through the corners (this check uses the raw GPS clock)'),
@@ -99,14 +99,15 @@ MAIN_TEXT = {
         'GPS quality over time: GPS quality not graded over 24 s — this camera writes no per-sample GPS quality — the GPS5-era stream carries neither a fix type nor a DOP, so there is nothing to grade — the bar under the scrubber shows where\n'
         'g-meter: GPS lateral · GPS-derived longitudinal'),
     # The #814 review's recording: 0.6 s holes at the line on laps 2-6, the receiver locked from
-    # the first second. The dropout ⚠ fires on 5 laps; every strip second keeps a fix, and the
-    # strip grades the seconds those holes touch "no fix" (cool/gps-quality-sees-holes; the
-    # dropout state's "4 s no fix" became "9 s" for the same reason: its holes' edge seconds).
+    # the first second. The dropout ⚠ fires on 5 laps; every strip second keeps a fix, so the
+    # sentence names the ⚠'s holes as their own item, "5 dropouts (3 s)" (cool/gps-quality-sees-
+    # holes; the dropout state gained "2 dropouts (6 s)" beside its unchanged "4 s no fix", and
+    # both states' lap counts now say "a dropout or a second below good").
     'holes': (
         'GPS dropout: at 5 of 6 laps — flagged ⚠ and left out of bests, σ, pace, g peaks, braking, coasting and grip envelope\n'
         "Timing: GPS9 true clock · 0% of fixes inside your laps rejected, but GPS dropped out inside 5 of 6 laps, so lap times can't be trusted enough to judge a PB\n"
         'Video sync: corrected — telemetry is lined up to the frame, in the app and in exports: the GPS ran 0.12 s late; that is removed\n'
-        'GPS quality over time: GPS quality over 6:09 of footage: 10 s no fix, the rest good · 5 of 6 laps contain a second below good — the bar under the scrubber shows where\n'
+        'GPS quality over time: GPS quality over 6:09 of footage: 5 dropouts (3 s), the rest good · 5 of 6 laps contain a dropout or a second below good — the bar under the scrubber shows where\n'
         'g-meter: IMU lateral · GPS-derived longitudinal\n'
         "IMU↔GPS cross-check: agree · the g-meter's cornering force matches the GPS path's within 16 %\n"
         'Rotation cross-check: agrees · the gyro and the GPS path each count one full turn per lap, within 0.8 % over 6 closed laps, and match through the corners (this check uses the raw GPS clock)'),
@@ -258,7 +259,7 @@ def test_each_branch_maps_to_its_tone():
 
     drop = _tones(_card(_session("dropout")))
     # A lap contains a second below good: the named seconds now touch a time.
-    assert drop["GPS quality over time"] == ("9 s no fix, 8 s poor, 7 s moderate", CAUTION), drop
+    assert drop["GPS quality over time"] == ("2 dropouts (6 s), 4 s no fix, 8 s poor, 7 s moderate", CAUTION), drop
 
     one = _tones(_card(_session("one_lap")))
     assert one["Start/finish line"] == ("auto-fitted, not confirmed", CAUTION), one
@@ -304,11 +305,11 @@ def test_gps_quality_is_never_green_beside_a_dropout_or_a_degraded_clock():
     """Ruling 1 (#814 review). The strip grades a second good while it holds ANY fix, so 0.6 s
     holes at the line leave it "good" on a session whose laps wear the dropout ⚠ — and green made
     that the loudest row on the card. GOOD needs no dropout lap AND an undegraded clock."""
-    # The strip now grades the holes "no fix" (cool/gps-quality-sees-holes), so the holes
-    # recording names them and is CAUTION; the plain branch stays for a strip that cannot see a
-    # hole (a POOR second under it, or nothing graded), held on the stand-in below.
+    # The strip now sees the ⚠'s holes (cool/gps-quality-sees-holes), so the holes recording
+    # names them and is CAUTION; the plain branch stays for a strip that cannot see a hole (a
+    # stand-in with no `with_holes` layer, or nothing graded), held on the stand-in below.
     holes = _tones(_card(_session("holes")))
-    assert holes["GPS quality over time"] == ("10 s no fix", CAUTION), holes
+    assert holes["GPS quality over time"] == ("5 dropouts (3 s)", CAUTION), holes
     blind = _tones(_card(_stand_in(quality_timeline=_timeline([dq.GOOD] * 30),
                                    lap_quality=lambda lid: dq.GOOD, dropout_lap_ids=lambda: {0})))
     assert blind["GPS quality over time"] is None, blind          # plain: no hue, no weight

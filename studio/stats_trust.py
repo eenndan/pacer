@@ -653,8 +653,12 @@ class TrustSection:
             degraded = [q for q in lap_cls if q < data_quality.GOOD]
             holed = [q for q in degraded if q <= data_quality.POOR]
             # The noun agrees with the laps found, the verb with the degraded ones (K2).
+            # A lap holding a ⚠ hole inherits NO_FIX from the painted strip, so when the strip
+            # has holes the count names both kinds of thing it counts.
+            what = ("a dropout or a second below good" if getattr(strip, "holes_s", ())
+                    else "a second below good")
             note = (f" · {len(degraded)} of {plural(len(valid), 'lap')} "
-                    f"contain{'s' if len(degraded) == 1 else ''} a second below good"
+                    f"contain{'s' if len(degraded) == 1 else ''} {what}"
                     if degraded and valid else "")
             # The verdict and its tone are the summary's own, chosen beside its branches
             # (`QualityTimeline.verdict`); a summary with none (nothing graded) stays plain.

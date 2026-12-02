@@ -9,9 +9,11 @@ over all 6:09 of the footage" — a claim about every second that the app's own 
 scrub bar painted all of it green, and its tooltip said the same sentence.
 
 The ruling (cool/gps-quality-sees-holes): ONE definition of a hole, the ⚠'s own
-(`Session.lap_dropout_spans`, no second threshold). A GOOD or MODERATE second that such a span
-touches is graded NO_FIX, the strip's existing class, so the sentence's own grammar says "N s no
-fix" and a lap with a hole is no longer GOOD. A gap the ⚠ does not flag stays as it was.
+(`Session.lap_dropout_spans`, no second threshold). The bar paints a GOOD or MODERATE second that
+such a span touches as NO_FIX, and a lap with a hole is no longer GOOD. The sentence must not
+overstate: a 0.55 s hole straddling two seconds is not "2 s no fix", so "N s no fix" keeps meaning
+whole seconds no fix reached, and the holes are their own item, "N dropouts (M s)" — counted as
+spans, timed by their summed length. A gap the ⚠ does not flag stays as it was.
 
 What is pinned, each through the real loader on deterministic synthetic recordings:
   1. the holes recording: the class of every second, the sentence, `lap_quality`, and what the
@@ -140,7 +142,9 @@ def test_the_holes_recording_grades_its_holes_no_fix():
     expected = [dq.NO_FIX if i in holes else dq.GOOD for i in range(len(tl))]
     assert tl.cls.tolist() == expected, (tl.counts(), sorted(holes))
     assert tl.counts() == {dq.NO_FIX: 10, dq.GOOD: 359}, tl.counts()
-    assert tl.summary() == "GPS quality over 6:09 of footage: 10 s no fix, the rest good", \
+    # The sentence counts the holes as holes: 5 spans, 3.10 s in all — never "10 s no fix".
+    assert len(tl.holes_s) == 5 and abs(sum(tl.holes_s) - 3.1) < 0.1, tl.holes_s
+    assert tl.summary() == "GPS quality over 6:09 of footage: 5 dropouts (3 s), the rest good", \
         tl.summary()
     assert {lid: s.lap_quality(lid) for lid in s.valid_lap_ids()} == {
         lid: dq.NO_FIX if lid in flagged else dq.GOOD for lid in s.valid_lap_ids()}
@@ -167,6 +171,34 @@ def test_the_scrub_bar_paints_each_hole_and_its_hover_says_what_it_is():
     assert strip.toolTip().endswith(s.quality_timeline.summary()), strip.toolTip()
     strip.deleteLater()
     print("test_the_scrub_bar_paints_each_hole_and_its_hover_says_what_it_is OK")
+
+
+def test_no_fix_seconds_and_dropouts_are_both_named_and_neither_absorbs_the_other():
+    """The dropout fixture: two 3.2 s holes (3.35 s and 3.15 s as the ⚠ measures them) over the
+    lead-in's 8 poor and 7 moderate seconds. "4 s no fix" is the whole seconds inside the holes
+    that no fix reached — what it said before this fix; "2 dropouts (6 s)" is the two spans,
+    6.49 s summed. The bar paints 9 no-fix seconds (each hole's partly filled edge seconds too),
+    and the sentence does not count those as "no fix"."""
+    s = _session("dropout")
+    tl = s.quality_timeline
+    assert len(tl.holes_s) == 2 and 6.0 < sum(tl.holes_s) < 6.5, tl.holes_s
+    assert tl.counts()[dq.NO_FIX] == 9, tl.counts()                 # painted
+    assert s._graded_timeline().counts()[dq.NO_FIX] == 4             # as the fixes graded it
+    assert tl.summary() == ("GPS quality over 6:09 of footage: 2 dropouts (6 s), 4 s no fix, "
+                            "8 s poor, 7 s moderate, the rest good"), tl.summary()
+    print("test_no_fix_seconds_and_dropouts_are_both_named_and_neither_absorbs_the_other OK")
+
+
+def test_the_dropout_item_counts_spans_and_rounds_their_length():
+    """One span reads "1 dropout"; a summed length that rounds to 0 reads "under 1 s"; a half
+    rounds up (2.5 s → "3 s", never to even)."""
+    tl = dq.QualityTimeline(cell_s=1.0, cls=np.full(10, dq.GOOD, np.int8),
+                            n=np.full(10, 10, np.int32), dropped=np.zeros(10, np.int32),
+                            dop=np.ones(10), reports_quality=True)
+    assert tl.with_holes([(2.1, 2.5)]).verdict()[1] == "1 dropout (under 1 s)"
+    assert tl.with_holes([(1.0, 2.0), (5.0, 6.5)]).verdict()[1] == "2 dropouts (3 s)"
+    assert tl.with_holes([]) is tl and tl.verdict()[1] == "GPS quality good"
+    print("test_the_dropout_item_counts_spans_and_rounds_their_length OK")
 
 
 def test_a_gap_the_dropout_rule_does_not_flag_changes_nothing():
