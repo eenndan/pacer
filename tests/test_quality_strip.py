@@ -42,7 +42,7 @@ _APP = QApplication.instance() or QApplication([])
 
 import test_contrast as cc  # noqa: E402  (the CIE76 / Machado deuteranopia maths, one copy)
 
-from studio import data_quality, theme, video_view  # noqa: E402
+from studio import data_quality, rotation, theme, video_view  # noqa: E402
 from studio._signal import MAX_DOP, MIN_FIX, _quality_ok  # noqa: E402
 
 
@@ -391,6 +391,10 @@ class _Check:
     @property
     def loop_error_pct(self):
         return abs(self.loop_ratio_gyro - self.loop_exact) * 100.0
+
+    # The card's "path off" judgement is RotationCheck's own (the load log reads it too).
+    path_loop_error_pct = rotation.RotationCheck.path_loop_error_pct
+    path_out = rotation.RotationCheck.path_out
 
 
 def _trust_rows(cross, device="HERO13 Black", timeline=None, lap_cls=None, quality=None,

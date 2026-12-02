@@ -241,6 +241,11 @@ def source_label(lat_source: str, long_source: str | None = None) -> str:
 #     (r ~ +0.36). See studio/docs/gmeter-validation.md.
 _CONVENTION_SENTENCE = ("The dot is the force you feel: braking pushes it up, accelerating down, "
                         "and a right-hand corner throws it left.")
+# What the one number IS. Unlabelled, "1.4 g" under a dial over a series reading 1.64 g there
+# read as wrong (QA, 0.42.0): it is total g, not Stats' lateral, and smoothed while playing.
+READOUT_SENTENCE = ("The number is the dot's distance from the centre: cornering and braking or "
+                    "acceleration combined, smoothed over about 0.1 s while the video plays, "
+                    "the playhead's own value when paused.")
 _PROVENANCE = {
     "IMU lat · GPS long": "Cornering g comes from the IMU; braking and acceleration from the GPS "
                           "speed derivative, which the vibration-inflated IMU forward axis is not "
@@ -267,7 +272,7 @@ def source_sentence(lat_source: str, long_source: str | None = None,
                 "from the GPS trajectory instead.")
     elif tail is None:                    # an unrecognised pairing still names itself honestly
         tail = f"Axis sources: {label}."
-    return f"{_CONVENTION_SENTENCE}\n{tail}"
+    return f"{_CONVENTION_SENTENCE} {READOUT_SENTENCE}\n{tail}"
 
 
 @dataclass
@@ -342,11 +347,17 @@ class DialFilter:
         self.version = 0
 
     # ------------------------------------------------------------------ data in
-    def set_g(self, g: tuple[float, float, float] | None) -> bool:
+    def set_g(self, g: tuple[float, float, float] | None, settle: bool = False) -> bool:
         """Push the current kart-frame (lateral_g, longitudinal_g, total_g). None — or a sample
         that is not finite — blanks the live dot (keeps the template + the accumulated envelope).
         Applies the felt-force convention and the shake low-pass, and grows the envelope + robust
         cardinal peaks. Returns True when the painted dial changed.
+
+        `settle` re-seeds the low-pass on this sample, so the dot and the number ARE it. The live
+        view passes it whenever the video is not playing: the EMA is per tick, and a paused
+        playhead gets one feed, so a dial paused mid-corner, sought within a lap or switched on
+        there kept 70 % of wherever it was before (1.1 g off on a synthetic lap). The exporter
+        never settles: its frames are continuous, and its burned pixels stay as they were.
 
         A NON-FINITE SAMPLE IS REJECTED HERE, AT THE DOOR, and that placement is the fix rather
         than a nicety. The EMA below is `self.fx += a * (fx - self.fx)`, so ONE NaN does not make
@@ -379,7 +390,7 @@ class DialFilter:
         # Felt-force convention (see module doc): felt x = +lateral, felt y = +longitudinal.
         fx, fy = lat, lon
         # Shake low-pass (EMA) so the dot tracks vehicle g, not head/mount jitter.
-        if not self.ema_init:
+        if not self.ema_init or settle:
             self.fx, self.fy, self.ema_init = fx, fy, True
         else:
             a = _DOT_EMA_ALPHA
@@ -932,10 +943,10 @@ class GMeterOverlay(QWidget):
         self._static_key: tuple | None = None
 
     # ------------------------------------------------------------------ data in
-    def set_g(self, g: tuple[float, float, float] | None) -> None:
+    def set_g(self, g: tuple[float, float, float] | None, settle: bool = False) -> None:
         """Push the current kart-frame (lateral_g, longitudinal_g, total_g) and repaint if the
-        dial changed. See `DialFilter.set_g`."""
-        if self._filter.set_g(g):
+        dial changed. See `DialFilter.set_g` (and its `settle`)."""
+        if self._filter.set_g(g, settle):
             self.update()
 
     def set_lap(self, lap_id: int | None) -> None:

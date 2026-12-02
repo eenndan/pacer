@@ -139,7 +139,7 @@ class _FakeVideo:
     def is_gmeter_visible(self):
         return self._gmeter_visible
 
-    def set_pane_g(self, side, g):
+    def set_pane_g(self, side, g, settle=False):   # settle: re-seed the dial while paused
         self.pane_g.append((side, g))
 
     def set_g(self, g):

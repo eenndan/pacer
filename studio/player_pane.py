@@ -980,13 +980,13 @@ class PlayerPane(QWidget):
             self.live_readout.show()
             self.live_readout.raise_()
 
-    def set_g(self, g):
+    def set_g(self, g, settle: bool = False):
         """Feed (lat_g, long_g, total_g) to the overlay (None blanks the dot); no-op cost when
         hidden so call every tick. Also re-pins from this ~30 Hz tick (a top-level overlay does not
-        track app-window drags)."""
+        track app-window drags). `settle`: see `DialFilter.set_g`."""
         if self._gmeter_on:
             self._position_gmeter()
-            self.gmeter.set_g(g)
+            self.gmeter.set_g(g, settle)
 
     # (No `set_gmeter_source` here any more. The dial's axis provenance was a tag on its face; it
     # is now one sentence on the g-meter toggle's tooltip, which VideoView owns — so the fact never
