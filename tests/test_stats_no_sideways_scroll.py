@@ -92,6 +92,31 @@ def _sessions(folder: str) -> list[tuple[str, str]]:
     return [("demo", demo), ("one lap", one), ("zero laps", HERO6)]
 
 
+DRAIN_ROUNDS, DRAIN_CAP = 4, 100
+
+
+def _drained(win) -> None:
+    """Let the relayout a resize sets off finish, counted in EVENT-LOOP ROUNDS, not wall time.
+
+    A resize is not laid out in one round. The page re-sizes its friction circle in its own
+    resizeEvent, AFTER the scroll area has already sized the body at the old minimum, so the
+    body's new minimum lands one round later and the scroll area applies it one round after that.
+    Measured jailed and offscreen, one lap from 1440x900 to 1100x1300: a 7 px sideways range
+    (body 503 in a 496 viewport) right after the resize and after one round, 0 from the second
+    round on, and 0 after a 300 ms spin in every one of the 21 states. `_settle(0.3)` alone is a
+    wall-clock wait: on a loaded CI runner (four tests at once) one round can take the whole
+    0.3 s, the second never runs, and the test reads the transient — the CI red
+    `('one lap at 1100x1300', 'scrolls sideways', 7, 496, 503)`. So after the time-based settle,
+    DRAIN_ROUNDS more rounds always run, and further rounds while the page still has a sideways
+    range, up to DRAIN_CAP. The cap only bounds a failing run: a page that really is wider than
+    its pane stays so after any number of rounds, and the assertion below still reads it."""
+    hbar = win.view.stats_view._scroll.horizontalScrollBar()
+    for done in range(DRAIN_CAP):
+        if done >= DRAIN_ROUNDS and not hbar.maximum():
+            return
+        _settle(0.01)
+
+
 def _apply(win, state) -> str:
     size, narrow = (state, False) if not (isinstance(state, tuple) and state[-1] == "narrow") \
         else (state[0], True)
@@ -100,10 +125,12 @@ def _apply(win, state) -> str:
         size = (hint.width(), hint.height())
     win.resize(*size)
     _settle(0.3)
+    _drained(win)
     if narrow:
         split = win.view._main_splitter
         split.setSizes([0, sum(split.sizes())])
         _settle(0.3)
+        _drained(win)
     return f"{size[0]}x{size[1]}{' narrowest column' if narrow else ''}"
 
 
