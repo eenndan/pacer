@@ -281,6 +281,37 @@ def test_a_measured_open_names_the_chapter_its_first_kept_fix_is_in():
     print("ok measured: whole / chapter 2 alone / chapter 1 not video: one row")
 
 
+# The first kept fix of the seeded synthetic recording (`synth_gopro`, default seed, one chapter),
+# measured from its first WRITTEN fix (`START_UTC`): the stationary lead-in `load._clean` trims.
+FIRST_KEPT_OFFSET_MS = 25700
+FIRST_KEPT_DRIFT_MS = 5000
+
+
+def test_the_first_kept_fix_does_not_move():
+    """`library._START_SLACK_MS` (60 s) holds a re-open of a row's chapter to the row's first kept
+    fix, so the cleaner (`load._clean`, `_gate_quality`) is part of Library identity: moving that fix
+    more than 60 s later would split every stored row from its own recording on its next re-open
+    (simulated at 61 s: two rows). Pinned here on a fixed synthetic recording."""
+    try:
+        import pacer  # noqa: F401
+    except ImportError:
+        print("skip test_the_first_kept_fix_does_not_move (no pacer)")
+        return
+    from studio.dev import synth_gopro as sg
+    from studio.session import Session
+
+    with tempfile.TemporaryDirectory(prefix="pacer-one-row-fix-") as tmp:
+        rec = sg.generate(os.path.join(tmp, "rec"), chapters=1)
+        e = Session.load(rec.paths).library_entry(rec.paths)
+    offset = e["start_ms"] - int(sg.START_UTC.timestamp() * 1000)
+    assert abs(offset - FIRST_KEPT_OFFSET_MS) <= FIRST_KEPT_DRIFT_MS, (
+        f"the first kept fix moved: {offset} ms after the first written fix, pinned at "
+        f"{FIRST_KEPT_OFFSET_MS} ms. It is every Library row's start_ms: a move this size needs a "
+        "Library migration or a wider library._START_SLACK_MS, or re-opens split rows (see "
+        "load._clean); re-pin only once one of those is in.")
+    print(f"ok first kept fix: {offset} ms after the first written fix")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

@@ -327,7 +327,15 @@ def _heuristic_start_base(xs, ys, speeds):
 def _clean(samples, spans, naive):
     """Trim the stationary lead-in/cool-down (where GPS spikes cluster), then drop lone
     teleport glitches (a fix far from BOTH neighbours while they stay close to each other).
-    Returns cleaned (samples, spans, naive). See studio/dev/diagnose.py for the evidence."""
+    Returns cleaned (samples, spans, naive). See studio/dev/diagnose.py for the evidence.
+
+    THE FIRST KEPT FIX IS A LIBRARY IDENTITY. Its wall clock is a row's ``start_ms``, and
+    ``library.identity`` holds a re-open of the same chapter to it within
+    ``library._START_SLACK_MS`` (60 s). A change here, or in ``_gate_quality``, that moves the first
+    kept fix later by more than that splits EVERY stored row from its own recording on the next
+    re-open: a second row, its best counted twice, marks and session record left on the old key.
+    Such a change needs a Library migration or a wider slack; tests/test_one_row_per_recording.py
+    pins the offset on a seeded synthetic recording."""
     n = len(samples)
     if n < 10:
         return samples, spans, naive
