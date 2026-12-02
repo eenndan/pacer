@@ -818,6 +818,8 @@ class QualityTimeline:
         finite = dop[np.isfinite(dop)]
         return {
             "cls": int(self.cls[i0:i1].min()),
+            # a NO_FIX cell that fixes landed in: a dropout hole (`with_holes`), not an empty second
+            "hole": bool(((self.cls[i0:i1] == NO_FIX) & (self.n[i0:i1] > 0)).any()),
             "t0": float(i0 * self.cell_s),
             "t1": float(i1 * self.cell_s),
             "n": int(self.n[i0:i1].sum()),
@@ -891,6 +893,37 @@ class QualityTimeline:
         # poor"), so it cannot read good — and the row's own ⚠ (a lap holed) is what escalates.
         return (f"GPS quality over {span} of footage: ", ", ".join(parts), ", the rest good",
                 TONE_CAUTION)
+
+    def with_holes(self, spans) -> QualityTimeline:
+        """This timeline with every GOOD or MODERATE cell that a hole in `spans` touches graded
+        NO_FIX. `spans` are MEDIA-clock (t0, t1) seconds of the GPS dropouts the lap ⚠ flags.
+
+        WHY: a cell is graded by the fixes that LANDED in it, so a hole the receiver never filled
+        is invisible to it. The strip is binned on the naive media clock, which spreads each GPMF
+        payload's fixes evenly over its second: a 0.6 s hole on the GPS9 clock shows up there as
+        steps of 0.17-0.25 s, so no gap in these bins could ever find it (#814 review). Five of six
+        laps wore the dropout ⚠ while every second read good — "GPS quality good over all 6:09 of
+        the footage". The holes come in from the ⚠'s own detector instead
+        (`Session.lap_dropout_spans`), so the strip and the ⚠ use one definition of a hole.
+
+        POOR stays POOR — every fix there arrived and was rejected, which its own words already
+        say — and UNREPORTED stays ungraded: a stream that grades nothing gets no grade from a
+        hole either. A cell that is NO_FIX while fixes landed in it is a hole cell; that is how
+        the strip's hover tells it from a second no fix reached (`DROPOUT_HOLE_MEANING`)."""
+        if not self.reports_quality or not len(self.cls):
+            return self
+        cls = self.cls.copy()
+        for t0, t1 in spans:
+            if t1 < 0.0 or t0 >= self.span_s:
+                continue
+            i0, i1 = self._bounds(t0, t1)
+            cells = cls[i0:i1]
+            cells[(cells == GOOD) | (cells == MODERATE)] = NO_FIX
+        return replace(self, cls=cls)
+
+
+#: What a hole cell means (`QualityTimeline.with_holes`): NO_FIX, yet fixes landed in the second.
+DROPOUT_HOLE_MEANING = "a GPS dropout runs through here — no usable fix across it"
 
 
 def empty_timeline() -> QualityTimeline:

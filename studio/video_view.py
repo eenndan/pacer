@@ -648,10 +648,13 @@ class _QualityStrip(QWidget):
         if st is None:
             return ""
         cls = st["cls"]
+        hole = cls == data_quality.NO_FIX and st["hole"]
+        meaning = data_quality.DROPOUT_HOLE_MEANING if hole else data_quality.QUALITY_MEANING[cls]
         head = (f"{fmt_hms(st['t0'])}–{fmt_hms(st['t1'])} · {data_quality.QUALITY_LABEL[cls]}"
-                f" — {data_quality.QUALITY_MEANING[cls]}")
+                f" — {meaning}")
         if cls == data_quality.NO_FIX:
-            return head
+            # A dropout hole still says what landed around it: "no fix arrived" would be false.
+            return f"{head} ({plural(st['n'], 'fix', 'fixes')} around it)" if hole else head
         # A hover over one second (CELL_S) of degraded GPS can count a single fix — the very case
         # this hover exists for.
         fixes = plural(st["n"], "fix", "fixes")

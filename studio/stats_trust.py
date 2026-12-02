@@ -659,10 +659,9 @@ class TrustSection:
             # The verdict and its tone are the summary's own, chosen beside its branches
             # (`QualityTimeline.verdict`); a summary with none (nothing graded) stays plain.
             lead, words, said, tone = strip.verdict()
-            # THE STRIP IS BLIND TO SHORT HOLES: a second keeps its grade while it holds any fix,
-            # so a 0.6 s gap the receiver never filled is not counted, and a session whose laps
-            # wear the dropout ⚠ can still read "GPS quality good" (#814 review). So a lap that
-            # contains a problem is one with a second below good OR a dropout ⚠.
+            # The strip grades the ⚠'s own holes NO_FIX (`Session.quality_timeline`), so a dropout
+            # lap is a degraded lap here. `dropouts` still counts on its own: a hole whose seconds
+            # were already POOR, or a stream that grades nothing, adds no NO_FIX cell.
             lap_problem = bool(degraded or dropouts)
             if tone == GOOD and (dropouts or (quality is not None and quality.degraded)):
                 # GOOD only on a session with no dropout lap and an undegraded clock (ruling 1);

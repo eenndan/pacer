@@ -597,8 +597,12 @@ CROSSINGS = {
              "telemetry axis (the p6 probe's seam rule), to find the lap timed across a gap"),
     ("studio/session.py", "Session.chapter_gap_notes", "to_telemetry"):
         (_S, "the call on that map"),
-    ("studio/stats_trust.py", "video_sync_row", "without_gps_lag"):
+    ("studio/stats_trust.py", "_video_sync", "without_gps_lag"):
         (_S, "states the rate fit on its own, apart from the lag"),
+    # --- grading a sub-second window by the quality strip, which is binned on the naive stamps
+    ("studio/session.py", "Session.quality_timeline", "without_gps_lag"):
+        (_S, "the ⚠'s dropout holes onto the strip's cells (Session.quality_timeline's rule)"),
+    ("studio/session.py", "Session.quality_timeline", "to_media"): (_S, "the call on that map"),
     # --- dev probes: two streams, two maps (`studio/dev/probes/_align.py`)
     ("studio/dev/probes/_align.py", "to_gyro_clock", "to_media"):
         (_S, "the stamp map, then the lag subtracted: the gyro's picture map, spelled out"),
