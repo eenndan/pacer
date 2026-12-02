@@ -439,6 +439,16 @@ class Session:
             session._install_gps_lag()
         return session
 
+    @classmethod
+    def load_whole(cls, paths: list[str], what: str = "", **kw) -> Session:
+        """`load`, refusing (`chapters.IncompleteRecording`) when the load skipped any chapter —
+        the load every caller that re-measures a PUBLISHED figure uses (the real-footage checks,
+        the golden dump, the measurement tools; `chapters.whole_or_raise`, which the window-driven
+        ones call on `win.session`). Before wave 42 an unreadable chapter failed the whole load and
+        so the check; now the app skips it, and a figure must never be measured on the rest."""
+        return chapters.whole_or_raise(cls.load(paths, **kw), what or ", ".join(
+            os.path.basename(p) for p in paths))
+
     def _build_gmeter(self, accl, grav, cori) -> None:
         """Precompute vehicle-frame g(t) from the already-read GoPro IMU (accl/grav/cori), aligned
         to the session's smoothed GPS trace. The trace is on the TELEMETRY axis and the IMU on the
@@ -2366,7 +2376,15 @@ class Session:
                     continue
                 hit = next((m for tj, m in at if float(t[0]) < tj < float(t[-1])), None)
                 if hit is not None:
-                    out[int(i)] = (f"Lap {lap_label(i)} was timed across a missing chapter "
+                    # A chapter in the folder that the load could not read is not "missing": the
+                    # sentence says which it was (wave 42). The kind, and every count of it, stays
+                    # the chapter gap (`data_quality.WARN_CHAPTER_GAP`).
+                    unread = {os.path.basename(p)
+                              for p in getattr(self, "skipped_chapters", None) or []}
+                    what = ("a chapter that could not be read"
+                            if all(os.path.basename(p) in unread for _n, p in hit)
+                            else "a missing chapter")
+                    out[int(i)] = (f"Lap {lap_label(i)} was timed across {what} "
                                    f"({chapters.missing_names(hit)}), so its time is wrong and "
                                    "it is kept out of the bests.")
         self._gap_notes_memo = (valid, out)
@@ -4096,6 +4114,11 @@ class Session:
             "paths": [a for a in map(os.path.abspath, paths)
                       if a not in {os.path.abspath(s)
                                    for s in getattr(self, "skipped_chapters", None) or []}],
+            # …and the chapter numbers it could NOT read, so every sentence about this row's best
+            # says it is the best among the laps read (`library.unread_qualifier`); absent when
+            # none was skipped, so a whole load's row is byte for byte what it always was.
+            **({"unread": nums} if (nums := chapters.unread_numbers(
+                getattr(self, "skipped_chapters", None) or [])) else {}),
         }
 
     def _lap_time_dist(self, lap_id: int):

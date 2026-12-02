@@ -12,6 +12,13 @@ what a user sees, in ONE window (one per process), on damaged copies of syntheti
     truncated middle chapter opens the rest, and the notice names THAT chapter, its reason, the gap
     and what the PB waits for; with a 0-byte middle chapter and a confirmed start line no Library
     row is written (on main one was, with a best from 2 of 6 laps);
+  * THE CONSEQUENCE IS READABLE (wave 42 review): the first version's gap notice was 1901 px and
+    lost "your PB and focus list wait…" off its end at 1440 wide. The skip clause comes first now,
+    short, what waits on it before what the skip did, and it — and the worst clause
+    `skipped_notice` can build — fits the bar at 1280 x 800, measured in the bar's own font;
+  * a truncated LAST chapter at a named circuit with a prior PB keeps its verdict (the
+    coordinator's ruling), and the debrief's PB line, the notice and the Library row all say it is
+    the best among the laps that could be read (`library.unread_qualifier`, the row's `unread`);
   * a recording with NO chapter it can chain fails as before, naming the first chapter refused
     with its own reason, and writes no store (Library, sidecar) for the failed open.
 
@@ -72,11 +79,19 @@ def _hashes(folder: str) -> dict[str, str]:
     return out
 
 
+def _message_room(bar) -> int:
+    """The width the status bar leaves its message: the bar less its visible permanent widgets and
+    the margins Qt keeps around the message."""
+    from PySide6.QtWidgets import QWidget
+    perm = sum(c.width() for c in bar.findChildren(QWidget) if c.parent() is bar and c.isVisible())
+    return bar.width() - perm - 12
+
+
 def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
     from _qtapp import themed_app
     from test_debrief_landing import _fresh_app_support
 
-    from studio import library
+    from studio import chapters, library, track_db
     from studio.app import StudioWindow
     from studio.overlays import WelcomeView
     from studio.session import Session
@@ -118,6 +133,8 @@ def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
         open(mid_zero[1], "wb").close()
         with open(os.path.join(root, "mid_zero", "GX019303.pacer.json"), "w") as f:
             json.dump(_CONFIRMED_LINE, f)
+        last_trunc = _copy(three, os.path.join(root, "last_trunc"))
+        _truncate(last_trunc[2])
         all_bad = _copy(two, os.path.join(root, "all_bad"))
         _truncate(all_bad[0])
         os.chmod(all_bad[1], 0o000)
@@ -134,8 +151,8 @@ def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
             wait(rows[0].click)
             assert not boxes, boxes
             notice = win.statusBar().currentMessage()
-            assert ("Skipped GX029302.MP4 — the file isn't there any more, so the recording ends at "
-                    "chapter 1 and its last minutes are missing") in notice, notice
+            assert notice.startswith("Skipped GX029302.MP4 (not there any more): the recording "
+                                     "ends at chapter 1"), notice
             rows_after = library.load()["entries"]
             assert [os.path.basename(p) for p in rows_after[0]["paths"]] == [
                 "GX019302.MP4", "GX029302.MP4"], "the row that read both chapters was displaced"
@@ -146,20 +163,63 @@ def test_every_door_opens_the_readable_chapters_and_names_the_one_it_skipped():
             assert [os.path.basename(c.path) for c in win.session.chapters.chapters] == [
                 "GX019303.MP4", "GX039303.MP4"]
             notice = win.statusBar().currentMessage()
-            assert ("Skipped GX029303.MP4 — its telemetry track couldn't be read (the copy is "
-                    "probably incomplete), so the recording jumps across it and a lap timed across "
-                    "the gap is wrong") in notice, notice
+            clause = ("Skipped GX029303.MP4 (incomplete copy): your PB and focus list wait until "
+                      "chapter 2 can be read; the recording jumps across it")
+            assert notice.startswith(clause), notice
             assert "GX019303" not in notice, notice
+            # THE CONSEQUENCE IS READABLE: the clause comes first and fits the bar at 1280 x 800,
+            # measured in the bar's own font against the room its permanent widgets leave — as is
+            # the worst case `skipped_notice` can say (three files, its longest reason, a wait).
+            win.resize(1280, 800)
+            for _ in range(20):
+                app.processEvents()
+            room = _message_room(win.statusBar())
+            worst = chapters.skipped_notice(
+                [f"/r/GX0{c}9303.MP4" for c in (2, 3, 4)],
+                reasons=dict.fromkeys([f"/r/GX0{c}9303.MP4" for c in (2, 3, 4)],
+                                      chapters.SKIP_NO_PERMISSION),
+                loaded=["/r/GX019303.MP4", "/r/GX059303.MP4"],
+                wait="your PB and focus list wait until chapters 2, 3 and 4 can be read")
+            for text in (clause, worst):
+                used = win.statusBar().fontMetrics().horizontalAdvance(text)
+                assert used <= room, f"{used} px of {room} px: {text}"
+            print(f"widths at 1280: clause {win.statusBar().fontMetrics().horizontalAdvance(clause)}"
+                  f" px, worst {win.statusBar().fontMetrics().horizontalAdvance(worst)} px, "
+                  f"room {room} px")
+            win.resize(1440, 900)
 
             # …a 0-byte one with a confirmed line: a first open, partial, so NO row and no verdict.
             open_file(mid_zero[0])
             assert win.session.timing_verified, "the case has no teeth: the line is not trusted"
             notice = win.statusBar().currentMessage()
-            assert notice.startswith("Skipped GX029303.MP4 — not a readable video file, so the "
-                                     "recording jumps across it"), notice
-            assert notice.endswith("; your PB and focus list wait until chapter 2 can be read"), notice
+            assert notice.startswith("Skipped GX029303.MP4 (not video): your PB and focus list "
+                                     "wait until chapter 2 can be read; the recording jumps across "
+                                     "it"), notice
             stems = [e["stem"] for e in library.load()["entries"]]
             assert stems == ["GX019302"], f"a row was written from 2 of 6 laps: {stems}"
+
+            # A TRUNCATED LAST CHAPTER at a NAMED circuit with a prior PB: the verdict is kept (the
+            # coordinator's ruling), and every PB sentence says what it is the best of.
+            with open(os.path.join(store, "tracks.json"), "w") as f:
+                json.dump({"version": track_db.VERSION, "tracks": [track_db.make_entry(
+                    "Atlantic Test", (47.0, -32.0), _CONFIRMED_LINE["start"], [],
+                    bbox=[46.99, -32.01, 47.01, -31.99])]}, f)
+            library.upsert_and_save({
+                "fingerprint": "GX9999", "stem": "GX019999", "track": "Atlantic Test",
+                "date": "2026-05-01", "lap_count": 6, "best": 45.0, "theoretical": None,
+                "verified": True, "degraded": False, "dropout": False,
+                "paths": ["/nowhere/GX019999.MP4"]})
+            open_file(last_trunc[0])
+            assert win.session.track_name == "Atlantic Test", win.session.track_name
+            tail = ", among the laps that could be read — chapter 3 could not be"
+            line = win.library_ctl.debrief_pb_line() or ""
+            assert tail in line, line
+            notice = win.statusBar().currentMessage()
+            assert notice.startswith("Skipped GX039303.MP4 (incomplete copy): the recording ends at "
+                                     "chapter 2"), notice
+            assert tail in notice or win.view.is_debrief(), notice
+            row = next(e for e in library.load()["entries"] if e["stem"] == "GX019303")
+            assert row["unread"] == [3] and len(row["paths"]) == 2, row
 
             # NOTHING CHAINABLE: the failure names the first chapter refused, with its reason, and
             # the failed open writes no store.

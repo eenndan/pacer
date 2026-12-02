@@ -1843,6 +1843,9 @@ def _open_and_wait(win, path: str, timeout: float = 300.0) -> None:
         _APP.processEvents()
         time.sleep(0.01)
     assert done["v"], f"{path} did not finish loading within {timeout:.0f} s"
+    # A footage check measures the WHOLE recording, never what is left after a skipped chapter.
+    from studio import chapters
+    chapters.whole_or_raise(win.session, path)
     for _ in range(20):
         _APP.processEvents()
 

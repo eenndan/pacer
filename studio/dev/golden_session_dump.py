@@ -661,7 +661,7 @@ def main():
     os.environ[app_support.DIR_ENV] = tmp  # a patch stops at the process boundary; this does not
 
     from studio.session import Session
-    s = Session.load([REAL])
+    s = Session.load_whole([REAL])
 
     result: dict = {}
     result["base"] = fingerprint(s)
@@ -680,7 +680,7 @@ def main():
     # real state — another recording of the same track, driven identically — and it is deliberately
     # THE SAME FILE so every number this phase dumps is unchanged: same pipeline, same arrays, same
     # best lap, hence a byte-identical fingerprint to the self-reference it replaces.
-    ref = Session.load([REAL])
+    ref = Session.load_whole([REAL])
     ref.video_path = None          # a distinct recording's provenance, not this one's
     ref.chapters = None
     reason = s.set_reference_session(ref, source_label="self-ref")
@@ -704,7 +704,7 @@ def main():
         centroid, bbox = s.track_location()
         start, sectors = s.timing_lines_latlon()
         track_db.save_track(track_db.make_entry("golden-seed", centroid, start, sectors, bbox=bbox))
-        s2 = Session.load([REAL])
+        s2 = Session.load_whole([REAL])
         result["detected_track_name"] = s2.track_name
         result["detected_timing_verified"] = bool(s2.timing_verified)
         result["detected"] = fingerprint(s2)

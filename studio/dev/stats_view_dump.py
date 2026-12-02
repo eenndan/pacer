@@ -225,7 +225,7 @@ def main():
     theme.register_fonts()
     theme.apply_theme(app)
     paths = chapters.discover_siblings(REAL)
-    session = Session.load(paths)
+    session = Session.load_whole(paths)
 
     def settle():
         for _ in range(8):

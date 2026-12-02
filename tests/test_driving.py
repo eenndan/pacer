@@ -629,7 +629,7 @@ def test_pedal_band_holds_each_braking_zone_whole():
                 for f in sorted(os.listdir(folder)) if not f.startswith(".")}
 
     before = state()
-    session = Session.load(files)
+    session = Session.load_whole(files)
     assert state() == before, f"a file in {folder} changed during the load"
     ids = session.valid_lap_ids()
     assert ids, "no valid laps"

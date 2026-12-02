@@ -270,7 +270,51 @@ def _norm_entry(e: dict) -> dict:
         "degraded": bool(e.get("degraded", _TRUST_UNKNOWN["degraded"])),
         "dropout": bool(e.get("dropout", _TRUST_UNKNOWN["dropout"])),
         "paths": [str(p) for p in e.get("paths", [])],
+        # ADDITIVE, like `start_ms` (wave 42): the chapter numbers this row's load COULD NOT READ
+        # (`Session.skipped_chapters`), absent on a row that read every chapter it was handed. It
+        # is what makes every sentence about this row's best say it is the best among the laps that
+        # could be read (`unread_qualifier`), across re-opens and in the Library. A whole load later
+        # writes a row without it, which replaces this one (`_keeps`). A build from before it reads
+        # the row through this function too and simply drops the key: nothing else changes.
+        **({"unread": nums} if (nums := unread_of(e)) else {}),
     }
+
+
+def unread_of(e: dict) -> list[int]:
+    """A row's `unread` chapter numbers, validated (positive ints, ascending, once each); [] for a
+    row that read every chapter, or one whose value is not a list of chapter numbers."""
+    raw = e.get("unread")
+    if not isinstance(raw, list):
+        return []
+    return sorted({n for n in raw if isinstance(n, int) and not isinstance(n, bool) and n > 0})
+
+
+def unread_which(numbers) -> str:
+    """"chapter 3" / "chapters 1 and 3" / "chapters 1, 2 and 4"."""
+    nums = [str(n) for n in numbers]
+    if len(nums) == 1:
+        return f"chapter {nums[0]}"
+    return f"chapters {', '.join(nums[:-1])} and {nums[-1]}"
+
+
+def unread_qualifier(result: dict) -> str:
+    """", among the laps that could be read — chapter 3 could not be" for a PB moment, standing or
+    row carrying `unread` (`unread_of`), else "". THE QUALIFIER every personal-best sentence about a
+    session that could not read a chapter carries (the coordinator's ruling, wave 42, which the
+    owner can reverse): its row and verdict are kept — the laps read are real and a truncated
+    chapter can never be re-read — but the best is only the best of what was read. Measured: prior
+    PB 0:45.000, chapter 3 truncated, the app said "0.28 s off your personal best" while the unread
+    chapter held 0:44.874, a new one."""
+    nums = unread_of(result)
+    if not nums:
+        return ""
+    return f", among the laps that could be read — {unread_which(nums)} could not be"
+
+
+def _and_unread(sentence: str, result: dict) -> str:
+    """`sentence` with `unread_qualifier` before its full stop."""
+    tail = unread_qualifier(result)
+    return f"{sentence.removesuffix('.')}{tail}." if tail else sentence
 
 
 def _migrate(data: dict, from_version: int) -> dict:
@@ -1437,7 +1481,7 @@ def pb_moment_text(moment: dict, fmt_time) -> tuple[str, str]:
     """(title, body) for a ``pb_moment`` result (``_pb_moment_words``), the body carrying the
     previous session's clause when there is one (``previous_clause``)."""
     title, body = _pb_moment_words(moment, fmt_time)
-    return title, _and_previous(body, moment, fmt_time)
+    return title, _and_previous(_and_unread(body, moment), moment, fmt_time)
 
 
 def _pb_moment_words(moment: dict, fmt_time) -> tuple[str, str]:
@@ -1538,7 +1582,8 @@ def pb_standing_text(standing: dict, fmt_time) -> str:
     """The debrief's PB sentence (``_pb_standing_words``) with the previous session's clause
     when there is one (``previous_clause``): the one function the card, the debrief and the
     session notice all read it through."""
-    return _and_previous(_pb_standing_words(standing, fmt_time), standing, fmt_time)
+    return _and_previous(_and_unread(_pb_standing_words(standing, fmt_time), standing),
+                         standing, fmt_time)
 
 
 def _pb_standing_words(standing: dict, fmt_time) -> str:
@@ -1873,6 +1918,12 @@ def track_text(entry: dict, both: set[str], *, missing: bool = False,
     trust = None if (missing or junk) else trust_label(entry)
     tag = ("  (no laps)" if junk else "  (file missing)" if missing
            else f"  · {trust}" if trust else "")
+    # A row whose load could not read a chapter says so beside its best, every time it is listed
+    # (wave 42): its best is the best of the chapters read (`unread_qualifier`). Not a trust tag —
+    # the row still counts toward the PB — so it is said after one, never instead.
+    nums = [] if (missing or junk) else unread_of(entry)
+    if nums:
+        tag += f"  · {unread_which(nums)} not read"
     track = entry.get("track")
     way = ROTATION_WORDS.get(rotation_of(entry), "") if track in both else ""
     way = f", {way}" if way else ""

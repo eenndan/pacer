@@ -78,9 +78,9 @@ def test_a_reference_skips_the_chapter_it_cannot_read_and_says_so():
             assert win.session.has_reference(), "the reference was not adopted"
             notice = win.statusBar().currentMessage()
             assert notice.startswith(own), (own, notice)
-            assert ("Skipped GX029305.MP4 from the reference recording — its telemetry track "
-                    "couldn't be read (the copy is probably incomplete), so the reference recording "
-                    "jumps across it and a lap timed across the gap is wrong") in notice, notice
+            assert ("Skipped GX029305.MP4 from the reference recording (incomplete copy): the "
+                    "reference recording jumps across it, so a lap timed across the gap is wrong"
+                    ) in notice, notice
 
             # Nothing loadable: refused naming THAT file, and the session notice is not wiped.
             win.session.clear_reference()

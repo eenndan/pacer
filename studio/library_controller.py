@@ -458,8 +458,9 @@ class LibraryController:
         PART OF A RECORDING DECIDES NOTHING (QA NEW-1). A load that is a strict subset of its
         recording's chapters on disk, or whose folder lacks a chapter between two it holds
         (`chapters.part_of_recording`; missing FIRST chapters alone are whole for this), or that
-        skipped a chapter between two it loaded (wave 42: a 0-byte chapter 2 of 3 stored a row and
-        judged a PB of 0:45.53 from 2 of 6 laps; the lost chapter held 0:44.87), returns no
+        skipped a chapter between two it loaded (wave 42: with a 0-byte chapter 2 of 3, a first
+        open at an unnamed circuit stored a row with a best of 0:45.53 from 2 of 6 laps while its
+        verdict waited for the name — the lost chapter held 0:44.87), returns no
         moment, sets no standing and is never a first open: its best lap and ranked corners are a
         sample of the outing. On the owner's SD_19_09, chapter 1 announced "0:46.862, 0.05 s faster" for a true 0:46.808,
         0.10 s faster, and a focus list without the session's biggest loss. For a recording the
@@ -589,6 +590,14 @@ class LibraryController:
         standing = library.pb_standing_for(*trust, degraded=degraded, fingerprint_key=key, **when)
         if (moment or {}).get("kind") == "beat":
             self.previous_pb = library.previous_pb(index, entry.get("track"), key, **when)
+        # A session that could not read a chapter keeps its verdict (the coordinator's ruling, wave
+        # 42 — the owner can reverse it): the laps read are real. But its best is the best of what
+        # was read, so the moment and the standing carry `unread`, and every sentence made of
+        # them — the toast, the debrief's PB line, the session notice — says so
+        # (`library.unread_qualifier`).
+        if entry.get("unread"):
+            moment = {**moment, "unread": entry["unread"]} if moment else moment
+            standing = {**standing, "unread": entry["unread"]} if standing else standing
         return moment, standing
 
     def _best_not_counted(self, entry: dict) -> bool:

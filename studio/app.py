@@ -1758,16 +1758,34 @@ class StudioWindow(QMainWindow):
         carried = getattr(self, "_lines_carried_from", None)
         if carried and not sidecar_notice:
             sidecar_notice = lines_carried_notice(carried)
-        # Why each was skipped, and where it sat in the chain (a chapter skipped between two loaded
-        # ones is a gap, as one not in the folder is). A file the missing-chapter clause below
-        # already names as not in the folder is said there, once.
+        # A chapter that is not in the folder at all: where the recording starts, or that it jumps
+        # across a gap. No menu item can fetch it, so this is only said, never offered. A GAP holds
+        # the verdict (a lap is timed across it), and only that chapter back in the folder ends the
+        # wait, so its clause says so and the subset clause promises nothing: Load full recording
+        # would still leave the gap. Missing FIRST chapters alone hold nothing back.
+        # A chapter the load SKIPPED between two it chained holds the verdict the same way
+        # (`chapters.absent_chapters`), and its wait ends when it can be read; the wait is said
+        # once, on the clause that names the gap.
         skipped = list(getattr(session, "skipped_chapters", []) or [])
         missing = chapters.missing_chapters(getattr(self, "_paths", None) or [])
+        missing_notice = chapters.missing_notice(missing)
+        gap_wait = chapters.gap_wait(
+            chapters.absent_chapters(getattr(self, "_paths", None) or [], skipped), skipped)
+        wait = gap_wait if gap_wait and self.library_ctl.waiting_for_whole else ""
+        if wait and missing_notice and chapters.gap_wait(missing):
+            missing_notice += wait
+            wait = ""
+        # Why each was skipped, and where it sat in the chain (a chapter skipped between two loaded
+        # ones is a gap, as one not in the folder is) — the SHORT clause, what waits on it first,
+        # and FIRST in the line (below): the bar clips, and the first version's 1901 px sentence
+        # lost "your PB and focus list wait…" off its end at 1440 wide (wave 42). The full sentence
+        # is DATA TRUST's (`data_quality.unread_end_parts` / `break_in_series_parts`). A file the
+        # missing-chapter clause already names as not in the folder is said there, once.
         said = {os.path.abspath(p) for _n, p in missing}
         skipped_notice = chapters.skipped_notice(
             [p for p in skipped if os.path.abspath(p) not in said],
             reasons=getattr(session, "skip_reasons", None),
-            loaded=self._loaded_chapter_paths(session))
+            loaded=self._loaded_chapter_paths(session), wait=wait.removeprefix("; "))
         # The cross-recording REFERENCE gets the same treatment. It is a second recording loaded
         # through the same door, every Δ on screen is measured against it, and it was the one
         # surface exempt from this rule — a reference that lost a chapter said so on the console
@@ -1784,22 +1802,6 @@ class StudioWindow(QMainWindow):
         subset = self._chapter_subset()
         chapter_notice = (f"{subset[0]} of {subset[1]} chapters — File ▸ Load full recording to "
                           "analyse the whole recording") if subset else None
-        # A chapter that is not in the folder at all: where the recording starts, or that it jumps
-        # across a gap. No menu item can fetch it, so this is only said, never offered. A GAP holds
-        # the verdict (a lap is timed across it), and only that chapter back in the folder ends the
-        # wait, so its clause says so and the subset clause promises nothing: Load full recording
-        # would still leave the gap. Missing FIRST chapters alone hold nothing back.
-        # A chapter the load SKIPPED between two it chained holds the verdict the same way
-        # (`chapters.absent_chapters`), and its wait ends when it can be read; the wait is said
-        # once, on the clause that names the gap.
-        missing_notice = chapters.missing_notice(missing)
-        gap_wait = chapters.gap_wait(
-            chapters.absent_chapters(getattr(self, "_paths", None) or [], skipped), skipped)
-        if gap_wait and self.library_ctl.waiting_for_whole:
-            if missing_notice and chapters.gap_wait(missing):
-                missing_notice += gap_wait
-            elif skipped_notice:
-                skipped_notice += gap_wait
         # A partial FIRST open decides nothing (LibraryController.update_library), so this is the
         # one place that says the verdict is still to come — and what brings it.
         if chapter_notice and not gap_wait:
@@ -1816,7 +1818,7 @@ class StudioWindow(QMainWindow):
                                 if getattr(getattr(self, "view", None), "sidecar_write_failed",
                                            False) else None)
         drop_notice = getattr(self, "_drop_notice", None)
-        return " · ".join(p for p in (notice, sidecar_notice, skipped_notice, ref_skipped_notice,
+        return " · ".join(p for p in (skipped_notice, notice, sidecar_notice, ref_skipped_notice,
                                       desync_notice, missing_notice, chapter_notice, tracks_notice,
                                       library_damaged_notice, library_notice, sidecar_write_notice,
                                       drop_notice) if p) or None
