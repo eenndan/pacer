@@ -16,19 +16,17 @@ jailed app-support folder shared by two processes, on synthetic recordings of th
      the track said "First session logged at Synthetic demo circuit: best lap 0:44.949, the time to
      beat next time." about its third session there. No PB is judged on that open now, and the
      session notice says the Library could not be read (tracks.json already had that notice).
-  3. MOVED OR COPIED: the timing lines live beside the MP4, so moving the MP4 alone reopened it on
-     the track's line (the dragged start line and a sector line gone), and on an unknown circuit
-     as provisional again, its Library row re-measured unverified. Under the CTO's ruling (the
-     owner can reverse it) the open now carries the lines over from beside the Library row's
-     earlier path, writes them beside the opened file, says so once, and never touches the old
-     sidecar; a copy leaves the original's sidecar byte-identical, the sidecar beside the opened
-     file always wins, and an open with nothing to carry still writes nothing.
+  3. MOVED OR COPIED: the timing lines live beside the MP4; a moved or copied recording now
+     carries them over (`tests/test_second_launch_carry.py`, split out to keep each file well under
+     the ctest limit). Pinned HERE: only onto THE SAME recording. `library.identity` files two
+     recordings with one GoPro name and first fixes within 12 h under one key, and the carry handed
+     one's hand-placed line to the other; the lines are now kept only when, applied, this session
+     measures what the row stored for them (`library.same_recording`).
 
-Run: python tests/test_second_launch.py   (~2 min)
+Run: python tests/test_second_launch.py   (~16 s)
 """
 import contextlib
 import os
-import shutil
 import sys
 import tempfile
 
@@ -163,77 +161,6 @@ def _place(win, nudge: float):
     return _lines(win)
 
 
-def test_a_moved_recording_keeps_its_lines():
-    """Defect 1 as the review reproduced it, under the ruling: the lines are carried over (and
-    written beside the moved file), and once the driver drags a new line here, nothing more is
-    said about the old folder."""
-    from studio import app, sidecar
-
-    with tempfile.TemporaryDirectory(prefix="second_launch_") as folder, _fresh_app_support():
-        a, _b = _two_recordings(folder)
-        with _launch(a) as win:
-            placed, best = _place(win, 0.0003), _best(win)
-        left = sidecar.sidecar_path(a)
-        kept = _bytes(left)
-        moved = os.path.join(folder, "sorted", os.path.basename(a))
-        os.makedirs(os.path.dirname(moved))
-        os.rename(a, moved)                            # the MP4 alone, as a Finder drag moves it
-        with _launch(moved) as win:
-            assert _same(_lines(win), placed), "the moved recording lost its placed lines"
-            carried_best = _best(win)
-            assert abs(carried_best - best) < 5e-4, (carried_best, best)
-            notice = win._session_notice() or ""
-            assert app.lines_carried_notice(left) in notice, notice
-            assert "move " not in notice, f"still advises a move: {notice!r}"
-            beside = sidecar.sidecar_path(moved)
-            assert os.path.isfile(beside), "the carried lines were not written beside the file"
-            again = _place(win, 0.0006)
-            notice = win._session_notice() or ""
-            assert os.path.dirname(left) not in notice, f"still points at the old folder: {notice!r}"
-        assert _bytes(left) == kept, "the old sidecar was modified"
-        with _launch(moved) as win:                    # its own sidecar now: the latest drag
-            assert _same(_lines(win), again), "the drag made after the carry was not kept"
-            assert os.path.dirname(left) not in (win._session_notice() or "")
-    print(f"ok moved: lines carried (best {best:.4f} s before the move, {carried_best:.4f} s after) "
-          "and written beside it; a new drag ends the clause")
-
-
-def test_a_copied_recording_keeps_the_original_whole():
-    """Defect 2 as the review reproduced it: a COPY carries the lines, the original's sidecar stays
-    byte-identical and the original reopens on it, silently; where both folders hold different
-    lines, the one beside the opened file wins; a recording with no earlier sidecar gets none."""
-    from studio import sidecar
-
-    with tempfile.TemporaryDirectory(prefix="second_launch_") as folder, _fresh_app_support():
-        a, b = _two_recordings(folder)
-        with _launch(a) as win:
-            placed = _place(win, 0.0003)
-        original = sidecar.sidecar_path(a)
-        kept = _bytes(original)
-        copy = os.path.join(folder, "copies", os.path.basename(a))
-        os.makedirs(os.path.dirname(copy))
-        shutil.copyfile(a, copy)
-        with _launch(copy) as win:
-            assert _same(_lines(win), placed), "the copy did not carry the lines"
-            mine = _place(win, -0.0003)                # the copy gets lines of its own
-        assert _bytes(original) == kept, "the original's sidecar was modified"
-        with _launch(a) as win:
-            assert _same(_lines(win), placed), "the original lost its own lines"
-            assert "brought" not in (win._session_notice() or ""), win._session_notice()
-        with _launch(copy) as win:
-            assert _same(_lines(win), mine), "the copy's own sidecar did not win"
-            assert "brought" not in (win._session_notice() or ""), win._session_notice()
-        # The guard still holds where there is nothing to carry: an untouched open writes nothing.
-        b_copy = os.path.join(folder, "copies", os.path.basename(b))
-        shutil.copyfile(b, b_copy)
-        for path in (b, b_copy):
-            with _launch(path) as win:
-                pass
-        assert not os.path.exists(sidecar.sidecar_path(b)), "an untouched open wrote a sidecar"
-        assert not os.path.exists(sidecar.sidecar_path(b_copy)), "an untouched copy wrote one"
-    print("ok copied: the copy carries, the original keeps its sidecar byte for byte")
-
-
 def _other_recording(folder: str, hours: int, origin, seed: int) -> str:
     """Another recording under the SAME file name (GX019001.MP4): its own seed and start clock."""
     import datetime as dt
@@ -242,7 +169,7 @@ def _other_recording(folder: str, hours: int, origin, seed: int) -> str:
     keep_t, keep_n = sg.START_UTC, sg.RECORDING_NUMBER
     sg.START_UTC, sg.RECORDING_NUMBER = keep_t + dt.timedelta(hours=hours), 9001
     try:
-        return sg.generate(folder, seed, 6, chapters=1, origin=origin).paths[0]
+        return sg.generate(folder, seed, 4, chapters=1, origin=origin).paths[0]
     finally:
         sg.START_UTC, sg.RECORDING_NUMBER = keep_t, keep_n
 
@@ -296,7 +223,5 @@ def test_a_same_name_recording_gets_no_lines():
 if __name__ == "__main__":
     test_a_renamed_recording_is_not_judged_against_itself()
     test_a_damaged_library_judges_no_personal_best()
-    test_a_moved_recording_keeps_its_lines()
-    test_a_copied_recording_keeps_the_original_whole()
     test_a_same_name_recording_gets_no_lines()
     print("all second-launch tests passed")
