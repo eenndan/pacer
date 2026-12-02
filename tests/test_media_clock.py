@@ -588,7 +588,9 @@ CROSSINGS = {
     # --- indexing a series stamped on the camera's clock whose content carries the GPS delay
     ("studio/session.py", "Session.g_at_time", "without_gps_lag"):
         (_S, "ACCL content: +0.072 / +0.040 s stamp vs -0.409 / -0.418 s picture (#309, T9)"),
-    ("studio/session.py", "Session.g_at_time", "to_media"): (_S, "the call on that map"),
+    ("studio/session.py", "Session.g_at_time", "to_media"):
+        (_S, "the call on that map, for the IMU lateral only; GPS content (the longitudinal, and "
+             "both columns of a GPS-only meter) is on the telemetry axis and is read at t itself"),
     ("studio/session.py", "Session._build_rotation", "without_gps_lag"):
         (_S, "the lag is measured on the map it is not yet in, or it measures itself"),
     ("studio/rotation.py", "_cross_check", "to_media"): (_S, "the map `_build_rotation` hands in"),

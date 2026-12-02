@@ -1,6 +1,6 @@
 # Features measured and refused — 2026-09
 
-Forty-seven features were built far enough to **measure**, and the measurement said not to ship
+Forty-eight features were built far enough to **measure**, and the measurement said not to ship
 them. The work was real; the evidence lived only in a pull-request body, where nobody re-proposing
 the idea would ever look. It is written down here so the next person to suggest one of these starts
 from the numbers instead of from the idea.
@@ -3631,6 +3631,59 @@ consistent amount over a few recordings, that would size the reference's bias on
 and a correction could be calibrated against it.
 
 ---
+
+## 48. Put the g series and the lap windows on one drift-corrected axis — refused (cool/g-and-speed-on-one-clock)
+
+**The idea.** `gmeter.compute` puts the accelerometer's content on its grid by MEDIA stamp, and
+every analysis figure reads that grid at TELEMETRY lap times, by label. #303 measured that label
+join as the best whole-recording alignment on two real recordings
+([`gmeter-validation.md`](gmeter-validation.md), "The analysis join"), and that stands. But the
+label join is off from the stamp map by a constant plus drift × elapsed time, so it is right on
+AVERAGE and ramps across a recording: ≤ 0.02 s over 12 minutes, 0.16 s over 100 minutes at 27 ppm,
+~0.29 s over 3 hours. The proposal moved the IMU content by the stamp map's applied rate about the
+grid's mean, once, at `Session._build_gmeter`. It used the nearest sample, because interpolating
+shaved lap peaks by up to 0.004 g and moved 3 of the demo's 14 at the printed 0.01 g. That keeps the
+label join as the mean alignment and removes the ramp.
+
+**How it was measured.** Synthetic GoPros through the real loader, with the generator's truth for
+the instant each IMU sample describes. Model B plants the 0.40 s content delay measured on the real
+camera, so the label join is near right on average as it is on real footage. Model A has no delay.
+Each recording was loaded once, and the label-join meter, the moved meter and the truth meter were
+compared on the same session.
+
+| recording | per-corner grip error vs truth, pts, by 10-min slice: label → moved | recording mean |
+|---|---|---|
+| 12 min, 27 ppm (demo) | nothing moves: the shift stays under half a sample | +1.41 → +1.41 |
+| 100 min, 27 ppm, B | +4.0, +4.2, +5.1, +4.6, +5.1, +5.2, +5.5, +5.6, +5.6, +6.0 → +4.7 … +5.5, no trend | +5.08 → +5.06 |
+| 100 min, 27 ppm, A | −12.6 … −11.1 → −11.6 … −12.3, no trend | −11.76 → −11.93 |
+| 60 min, 100 ppm, B | +5.7, +6.0, +6.5, +6.1, +3.4, +0.8 → +6.7 … +7.6, no trend | **+4.83 → +7.10** |
+| 60 min, 100 ppm, A | −11.1 … −6.3 → −9.3 … −9.7 | −8.90 → −9.52 |
+
+Some figures did not move at all: per-lap peak lateral and braking g on 0 of 222 laps, braking and
+coasting time, the brake threshold, the DRIVING medians, the longest coast, and every lap time.
+None of them pairs two contents on one grid, so none ever needed the move.
+- **Envelope** (label → moved, truth beside each): 1.6603 → 1.6587 (truth 1.7390) and 1.6460 →
+  1.6335 (truth 1.7396) in model B. Both moved slightly away from truth.
+- **The golden gate:** the move shifted seven analysis leaf families: `lap_corner_grip`,
+  `grip_utilization_best`, `corner_report.grip_median`, `gg_cloud.lat`, `gg_envelope` and the two
+  lateral-band families. That needed a baseline re-cut.
+
+**Why it is refused.** It removes the ramp but does not earn its place:
+- **The gain is small.** At 27 ppm over 100 minutes the corner-grip error goes from +4.0 → +6.0 to
+  +4.6 … +5.5. On a real recording it would be smaller still, by an ESTIMATE, not a measurement:
+  the synthetics were judged ~8× more sensitive than real footage, which puts it near a quarter of
+  a point.
+- **It can be worse.** At a 100 ppm clock the recording-mean error gets WORSE (+4.83 → +7.10). The
+  move keeps the mean ALIGNMENT (−0.6 ms over the laps), and grip is not linear in it.
+- **It costs more than it buys.** It re-opens #303's measured choice, and its sign on real footage
+  is unknown.
+
+The one real defect the study found beside it is fixed instead: `g_at_time` read the GPS-derived
+longitudinal through the stamp map although its values are on telemetry time.
+
+**What would be new evidence:** a real long recording where per-corner grip visibly walks across
+the session, measured against the path (`rotation.measure_lag` on early vs late laps), with the
+walk larger than the corner grip's own lap-to-lap spread.
 
 ## Related refusals that already live in the tree
 

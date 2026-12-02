@@ -4653,11 +4653,27 @@ class Session:
         residual is the ~0.07 s by which the ACCL content's own delay differs from the GPS
         timestamps' own; it is not zero and is not claimed to be.
 
+        ALL OF THAT IS THE LATERAL'S (IMU content). The LONGITUDINAL is the GPS speed derivative,
+        laid on the same grid by TELEMETRY label (`gmeter.compute`), so it is read at `t` itself:
+        through the stamp map it ran ahead of the playhead by that map's correction — 0.035 →
+        0.0065 g rms against the same-instant value on the 12-minute demo, 0.172 → 0.0067 g rms
+        late in a 100-minute synthetic at 27 ppm.
+
+        THE RULE: each column is read on the clock its CONTENT lives on. A GPS-ONLY meter
+        (`source == "gps"`: the IMU absent, refused by its axis check, or failing the cross-check)
+        is GPS content in BOTH columns on a TELEMETRY grid (`gmeter._resample_gps_only`), so both
+        are read at `t` and no map is crossed; through the stamp map both ran ahead of the playhead
+        exactly as the longitudinal did.
+
         `media_clock` is the getattr-guarded property, so a bare Session (no `chapters`) still
         converts by identity — the synthetic golden gate caught that the first time this accessor
         grew a clock dependency, and a missing one DELETES a fingerprint leaf rather than moving
         it."""
-        return self._gmeter.at_time(self.media_clock.without_gps_lag().to_media(float(t)))
+        t = float(t)
+        gm = self._gmeter
+        if gm.source == "gps":          # GPS content in both columns, on the telemetry axis
+            return gm.at_time(t)
+        return gm.at_time(self.media_clock.without_gps_lag().to_media(t), long_t=t)
 
     @property
     def has_gmeter(self) -> bool:

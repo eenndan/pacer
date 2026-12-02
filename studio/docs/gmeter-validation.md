@@ -355,6 +355,14 @@ is too weak to settle it (r≈0.50), so GRAV/CORI are ruled out as the delay and
 join is made (0.963 / 0.971) — a misaligned join is invisible to r and shows only in the lag. Read
 the lag. The guard is `tests/test_driving.py::test_the_lap_g_join_does_not_cross_the_media_clock`.
 
+**A ramp under the average (noted 2026-12-02).** The figures above are whole-recording means. The
+label join is off from the stamp map by a constant plus drift × elapsed time, so across a recording
+it ramps around them: those means with each recording's fitted drift imply +0.049 → −0.031 s over
+49 minutes (0060) and +0.021 → −0.115 s over 84 (0062). These are DERIVED, not measured per span.
+Taking that ramp out was measured on synthetic recordings and refused
+([`refused-2026-09.md`](refused-2026-09.md) §48): the gain is small and its sign on real footage
+is unknown.
+
 ## The picture↔trace seam, which the measurement above opened — and which is now closed
 
 `Session.g_at_time` answers "what was the g at this frame", so it must cross a clock. WHICH clock
@@ -386,6 +394,12 @@ and is corrected, while the GPS lag is NOT undone, because the g series carries 
 residual (~0.07 s) is the amount by which the ACCL content's own delay differs from the GPS
 timestamps' own — it is not zero and is not claimed to be. The move is worth a mean 0.286 g /
 0.282 g on the dial's lateral, p95 0.950 / 0.908 g.
+
+(Since 2026-12-02 the dial's LONGITUDINAL no longer crosses this map: it is the GPS speed
+derivative, laid on the grid by telemetry label, so `g_at_time` reads it at the playhead's own
+telemetry instant. Through the stamp map it had run ahead by the map's correction — on a 100-minute
+synthetic at 27 ppm, 0.03 s early and 0.17 s late, 0.17 g rms (0.72 g worst) against the
+same-instant value late on; now 0.007 g, the nearest-sample pick. The lateral keeps this map.)
 
 Note the shape of the trap, because it is the same one twice: the longitudinal row above improves
 its correlation-at-zero from 0.454 to 0.812 while the PEAK correlation does not move at all. Read

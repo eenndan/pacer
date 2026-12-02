@@ -461,24 +461,33 @@ class GMeter:
         available, else 'accl' (the raw IMU forward axis)."""
         return "gps" if self.long_g_gps is not None else self.source
 
-    def at_time(self, t: float) -> tuple[float, float, float] | None:
-        """(lateral_g, longitudinal_g, total_g) at media time `t` — this series' own clock, which
-        is not the telemetry axis Session states its times on; `Session.g_at_time` is the seam
-        where the two meet. Returns None if no g series.
-        Lateral is from the IMU (which it gets right); LONGITUDINAL is the GPS-derived signal
-        (long_g_gps) when present — the IMU forward axis is vibration-inflated. O(log n)
-        searchsorted + nearest pick; called at the 30 Hz tick."""
+    def at_time(self, t: float, long_t: float | None = None) -> tuple[float, float, float] | None:
+        """(lateral_g, longitudinal_g, total_g) at grid time `t`, or None if no g series. Which
+        clock `t` is on depends on the column's CONTENT, and `Session.g_at_time` is the seam that
+        chooses: on an IMU meter (`source == "accl"`) the lateral is accelerometer content on its
+        MEDIA stamps, and LONGITUDINAL is the GPS-derived signal (long_g_gps; the IMU forward axis
+        is vibration-inflated), GPS content laid on the grid by TELEMETRY label, so it is read at
+        telemetry time `long_t` when given (at `t`'s sample otherwise). On a GPS-only meter
+        (`source == "gps"`) both columns are GPS content on a telemetry grid and `t` is telemetry
+        time. O(log n) searchsorted + nearest pick; called at the 30 Hz tick."""
         n = len(self.times)
         if n == 0:
             return None
-        i = int(np.searchsorted(self.times, t))
-        i = min(max(i, 0), n - 1)
+        i = self._nearest(t)
+        lat = float(self.lat_g[i])
+        if self.long_g_gps is not None:
+            lon = float(self.long_g_gps[i if long_t is None else self._nearest(long_t)])
+        else:
+            lon = float(self.long_g[i])
+        return lat, lon, float(np.hypot(lat, lon))
+
+    def _nearest(self, t: float) -> int:
+        n = len(self.times)
+        i = min(max(int(np.searchsorted(self.times, t)), 0), n - 1)
         # nearest of the two bracketing samples (the series is dense, so this is plenty)
         if 0 < i < n and abs(self.times[i - 1] - t) < abs(self.times[i] - t):
             i -= 1
-        lat = float(self.lat_g[i])
-        lon = float(self.long_g_gps[i] if self.long_g_gps is not None else self.long_g[i])
-        return lat, lon, float(np.hypot(lat, lon))
+        return i
 
     @property
     def has_data(self) -> bool:

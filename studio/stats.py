@@ -1625,7 +1625,7 @@ def peak_g(lat_g, long_g) -> tuple[float | None, float | None]:
 
 
 def in_windows_mask(times, windows) -> np.ndarray:
-    """Boolean mask: which of `times` fall inside ANY of the (t0, t1) media-clock `windows`
+    """Boolean mask: which of `times` fall inside ANY of the (t0, t1) telemetry-clock `windows`
     (t0 inclusive, t1 exclusive — a lap's end instant belongs to the next lap, matching
     lap_window's (start, start + lap_time) convention)."""
     t = np.asarray(times, float)
@@ -2078,7 +2078,7 @@ def split_stints(lap_ids, starts, ends, gap_s: float) -> list[list[int]]:
     """Split analysed laps into RUNS ON TRACK: a break wherever `gap_s` or more seconds of the
     recording between two of them was not analysed as a lap.
 
-    `starts[k]` / `ends[k]` are lap `lap_ids[k]`'s media-clock window (Session.lap_window). The
+    `starts[k]` / `ends[k]` are lap `lap_ids[k]`'s telemetry-clock window (Session.lap_window). The
     gap measured is `starts[k] - ends[k-1]`, so what it counts is precisely the time the excluded
     and dropout laps between them took — the pit stop, the spin, the dropout — and nothing else.
     Adjacent laps give exactly 0.0 and never break."""
@@ -2898,7 +2898,7 @@ class SessionStats:
     # ------------------------------------------------------------------ lap level
     def lap_stats(self) -> list[LapStat]:
         """One LapStat per VALID lap, in session order; cached per segmentation. Speed stats
-        come from the lap's own arrays; g peaks slice the g-meter by the lap's media window;
+        come from the lap's own arrays; g peaks slice the g-meter by the lap's telemetry window;
         brake/coast reduce the driving-channel event lists. `brake_s` is the channel's own time on
         the brakes (`brake_time`), never Σ event.duration: an event is held open through its
         lift-off tail, so that sum booked 26.0 s a lap on MK 0067 where 17.8 s was braking.
@@ -3229,7 +3229,7 @@ class SessionStats:
 
     def gg_cloud(self, max_points: int = 4000) -> tuple[np.ndarray, np.ndarray] | None:
         """The friction-circle scatter: (lat_g, long_g) samples restricted to the VALID laps'
-        media windows (no pit/out-lap noise), evenly strided down to ≤ `max_points` so the
+        telemetry windows (no pit/out-lap noise), evenly strided down to ≤ `max_points` so the
         view never draws an unbounded cloud. Longitudinal is the validated GPS-derived signal
         when present (the same axis convention as the dial / grip envelope). None when there
         is no g signal or no valid lap. Cached per segmentation."""
