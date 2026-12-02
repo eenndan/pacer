@@ -264,7 +264,7 @@ be worse than the house style.
 ## How the November work was run
 
 From 14 November 2026 the app changed in waves of agent pull requests, most waves ending in a
-release. [DECISIONS.md](DECISIONS.md) records each one, sections 8 to 44. The rules:
+release. [DECISIONS.md](DECISIONS.md) records each one, sections 8 to 45. The rules:
 
 - **One focused change per pull request**, each through CI's full suite, the synthetic golden gate
   among it.

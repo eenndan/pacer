@@ -4304,3 +4304,134 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     row, and the rest of section 42's open list as written there.
 
 ---
+
+## 45. Recorded at the 0.42.0 release, 2026-12-02
+
+- **v0.42.0 is a minor release**: 1 pull request, #817, Wave 39 of the campaign section 8 records,
+  whose lens was "agree must be earned": whether the two cross-check rows of Stats ▸ DATA TRUST
+  say "agree" only where the measurement earns the word. It changes what a user reads, not what
+  the app computes. This release's pull request adds no fix.
+  - #817: on synthetic recordings with a fault added inside `synth_gopro`'s own IMU, run through
+    the real `Session.load` and the real card, an IMU reading 48 % of the true cornering plus
+    0.55 g of 0.3–3 Hz sway read green "agree · the g-meter's cornering force matches the GPS
+    path's within 1 %" at r = 0.48, an IMU 1.65 s late read green "within 10 %" at r = 0.46, and a
+    GPS path reference 31 % off read green "agrees · … within 30.9 %". They now read "loose fit ·
+    the g-meter's cornering follows the GPS path's only loosely (r = 0.48), so their sizes were not
+    compared" (plain), the same at r = 0.46, and "gyro agrees, path off · the gyro counts one full
+    turn per lap within 0.7 %, the GPS path only within 30.9 % (outside ±10 %) …" (amber, ⚠). A
+    clean recording's two rows are character for character what 0.41.0 said.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) "agree" on the IMU↔GPS row needs fit as well as size.** The rule: the row says "agree"
+    only when the check passes (`CrossCheck.ok`, unchanged) AND the lateral correlation is at least
+    `gmeter.AGREE_MIN_CORR`. The default applied: 0.7 (r² ≈ 0.5). The evidence: every clean
+    synthetic fixture measured has r ≥ 0.82; the validation doc's real kart figures are 0.89–0.97;
+    every measured cell where noise faked the size had r ≤ 0.70. Unknown: where real recordings
+    fall between 0.4 and 0.7 (a helmet camera, a flexible mount, a sway-prone camera), and how
+    often. Below 0.7 the row makes no size claim — no "same size", no "within N %" — because there
+    the RMS size counts noise as cornering; it states the loose fit, r, and that the sizes were
+    not compared, in plain bold (no hue), weighed or not. To reverse: set `gmeter.AGREE_MIN_CORR`
+    back to the old floor, 0.4 (`gmeter._LAT_CORR_MIN`);
+  - **(b) "agrees" on the Rotation row needs both turn counts inside ±10 %.** The rule: green
+    "agrees" only when the gyro's AND the GPS path's per-lap closed-lap figures are within the
+    check's existing band (`rotation._LOOP_MIN` / `_LOOP_MAX`, ±10 %, reused by name: no new
+    threshold). The default applied: since `ok` already holds the gyro to that band, only the path
+    can be out while `ok` is true; then the row reads "gyro agrees, path off", amber with ⚠ and
+    the row's caveat, naming both numbers — caution rather than plain because the path-derived rate
+    is the app's own turning model. To reverse: drop the `path_out` branch in
+    `TrustSection.refresh`;
+  - **(c) display only.** The rule: neither ruling changes what the app computes or uses. The
+    default applied: the 0.4 floor still decides whether the meter uses IMU g (`ok` and
+    `gmeter_source()` are unchanged: in the loose band the meter still draws IMU lateral g), the
+    rotation check's pass / fail is unchanged, and every computed number is unchanged. To reverse:
+    nothing to undo; making the meter refuse a loose fit would be a new ruling, and would change
+    which g source a recording uses;
+  - **(d) a boundary is judged on the printed figure.** The rule: a row never contradicts its own
+    number. The default applied: the IMU row's r is compared at two decimals (no "loose fit
+    (r = 0.70)"), the path's error at one decimal (a printed "10.0 %" is inside; a caution row
+    always prints more than 10.0 %). To reverse: compare the raw values in `CrossCheck.loose_fit`
+    and `TrustSection.refresh`;
+  - **(e) the log says what the card says.** The rule: the load log (`pacer.log`, what a bug report
+    carries) and the card name a recording with the same word. The default applied: the IMU
+    cross-check's log line and the card's hover say `[LOOSE FIT · IMU g used]` in the loose band,
+    where they said `[AGREE]`; "IMU g used" keeps `ok`'s meaning on the line. Not covered: the
+    rotation log line still says `[AGREE]` when the card says "gyro agrees, path off" (it states
+    both closed-lap figures, "0.7% vs 30.9% off"); found at the release QA and listed below. To
+    reverse: return `CrossCheck.summary()`'s old word;
+  - **(f) measured, not changed.** The IMU row's "within N %" is the RMS ratio's distance from 1
+    against a GPS-derived lateral that itself reads low: an exact mount reads "within 14 %", a
+    mount 10 % low "within 3 %". Gating the size on the regression slope r × gain recovered the
+    true scale within ~1.5 % in every synthetic cell, but it would change which g source the meter
+    uses and re-anchor a band measured on real footage, so it needs footage. "match through the
+    corners" is said down to a corner r of 0.6, the rotation check's own floor.
+- **Baselines re-cut**: none. No golden leaf moved, and no pixel pin on another page was re-pinned.
+- **Process.** The release QA drove the merged tree (main with #817's head, 8ea57703) offscreen:
+  the real window, themed, at 1440×900, one process and one window at a time, each in its own
+  jailed store folder (the resolved path printed and checked first), the inert media stand-in, the
+  demo from a copy of the pinned file and synthetic recordings only.
+  - **The demo**: DATA TRUST's words and tones are 0.41.0's, and the card's grab is pixel for pixel
+    0.41.0's ("agree … within 15 %" and "agrees … within 0.6 %" green). The text dump of the Stats
+    summary, the laps summary and table, the Video sync row and Coaching's headline, theme, actions
+    and rows from this tree is byte-identical to 0.41.0's release dump (7,603 bytes), and so is
+    the HTML report (22,982 bytes).
+  - **A faulty IMU** (#817's cell: 48 % of the true cornering plus 0.55 g of sway): the row reads
+    "loose fit · … only loosely (r = 0.48), so their sizes were not compared", plain bold;
+    `ok` true, `gmeter_source()` "accl", the g-meter toggle's tooltip still says cornering g comes
+    from the IMU, and the dial, played into a mid-lap instant of lap 4 at 30 Hz and paused, reads
+    "1.4 g" (the series there: 1.64 g). The hover and the load log both say `[LOOSE FIT · IMU g
+    used]`. The only flagged rows are the start/finish line and the track, which every
+    `synth_gopro` recording raises (its circuit is in no track database).
+  - **A GPS path 31 % off** (the path reference × 1.3): the rotation row reads "gyro agrees, path
+    off · … the GPS path only within 30.9 % (outside ±10 %) …", amber with ⚠; besides the two
+    `synth_gopro` rows it is the only flagged row, and the IMU row stays green "agree … within
+    14 %". In the colour-blind palette the card keeps its ⚠ marks. The rotation log line says
+    `[AGREE]` with both figures (ruling (e)).
+  - **Combined, never checked before**: the faulty IMU on `write_dropout_gopro`'s recording (laps 3
+    and 4 holed for 3.2 s at C5), composed in a few lines because the fixture keeps `synth_gopro`'s
+    IMU. The card tells one story: "⚠ at 2 of 6 laps" (GPS dropout, amber), "⚠ 2 dropouts (6 s),
+    8 s poor, 7 s moderate … · 2 of 6 laps contain a dropout or a second below good" (GPS quality,
+    amber), "loose fit … (r = 0.48)" plain, rotation green "agrees … within 0.8 % over 6 closed
+    laps"; the Video sync row is the dropout fixture's own, as in 0.41.0. `ok` true, the meter on
+    IMU g.
+- **Known gaps, not fixed.**
+  - The rotation log line says `[AGREE]` where the card says "gyro agrees, path off" (ruling (e)).
+  - The items of ruling (f); where real recordings fall between r = 0.4 and 0.7.
+  - Most ⚠ rows show the mark twice, before the term and before the verdict.
+  - Green differs from plain bold by colour and words only.
+  - Section 44's ruling (f) items that stand: the grid map's track fills 27–28 % of its pane, and a
+    painted GPS hole sat one cell early on a synthetic recording (unverified on real footage).
+  - `og.png`, the social preview, still shows 0.40.0's hero without its lap prefix (below).
+  - A second-session landing with a carried 3-corner focus list at 1366×768 still has no card.
+- **The media.** The demo stills were captured at this pull request's version bump (7267b025) from
+  a copy of the pinned demo (d769608b…); no demo was rendered and no export ran. Every demo still
+  is byte-identical to the committed file: `accuracy`, `debrief`, `hero`, `map`, `moments` and
+  `quickest` are recorded at 0.42.0. `lapstrip.png` came out as the same 6ab69639… capture and the
+  committed file is kept under a renewed waiver. `og.png` re-captures as 0.41.0's re-capture did
+  (c90a7b74…), still differing from the published card only in the hero's lap prefix, and is kept
+  untouched under a renewed waiver. `report.png` was not re-captured; the demo's HTML report is
+  byte-identical to 0.41.0's, so the 0.35.0 picture is kept. Demo renders of the two real-footage
+  Stats shots are byte-identical to 0.41.0's (`ideal-lap` ed4513ac…, `data-trust` 2f8febc4…).
+  The `data-trust.png` still's caption gives lateral r = 0.96 and a rotation agreement within
+  2.7 %, so both rows' words there are unchanged by this release, unverified on the recording
+  itself; its waiver says so. `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` keep their waivers
+  on unchanged export code. A capture run that took `ideal` and `trust` before `map` and `hero` in
+  one process moved the map key to the other corner and narrowed the Δ chart's axis gutter; the
+  stills above come from runs without them, as at 0.41.0.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. The full gate, the soak and the smoke
+  run after this pull request, on its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **This release changes what the app STATES about its two cross-checks** (rulings (a), (b)),
+    checked on synthetic recordings only; whether real recordings land in the loose band is
+    unmeasured.
+  - **Rulings (a) to (e) are the orchestrator's defaults**, each reversible as written above.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 42, untouched by 0.42.0's diff: a renamed recording is a second Library
+    row, and the rest of section 42's open list as written there.
+
+---
