@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QWidget
 from . import data_quality, media_clock, theme
 from ._signal import exclusion_summary, fmt_signed, plural
 from .lap_table import DROPOUT_MARK, EXCLUDED_MARK, too_brief_count, too_brief_note
+from .rotation import _LOOP_MAX, _LOOP_MIN  # the check's own ±10 % band, reused for the path
 from .stats_common import NO_GMETER_NOTE, NO_GMETER_VERDICT, section_heading
 from .widgets import DASH, WrapLabel
 
@@ -63,6 +64,17 @@ VERDICT_FIRST = True
 
 GOOD, CAUTION, BAD, NEUTRAL = (data_quality.TONE_GOOD, data_quality.TONE_CAUTION,
                                data_quality.TONE_BAD, data_quality.TONE_NEUTRAL)
+
+#: THE WORD "agree" IS EARNED (CTO ruling, wave 39; the owner can reverse it by setting this to
+#: `gmeter._LAT_CORR_MIN`). The IMU↔GPS check passes (`CrossCheck.ok`, which also picks the
+#: meter's g source) from lateral r = 0.4 — a floor for USING the IMU, never a claim that the two
+#: instruments agree. Its size test weighs RMS, and RMS counts noise: on synthetic recordings an
+#: IMU reading 48 % of the true cornering plus noise printed "matches … within 1 %" at r = 0.48,
+#: and an IMU 1.65 s late passed at r = 0.46. Every measured cell where noise faked the size had
+#: r ≤ 0.70; every clean one ≥ 0.82 (synthetic), 0.89–0.97 on the validation doc's real karts.
+#: 0.7 is r² ≈ 0.5, 0.12 under the worst clean fixture. Below it the row says what was measured —
+#: a loose fit, r printed — in plain ink. DISPLAY ONLY: `ok` and every number are unchanged.
+AGREE_MIN_CORR = 0.7
 
 
 class Verdict(NamedTuple):
@@ -725,7 +737,9 @@ class TrustSection:
                                  value[len(NO_GMETER_VERDICT):]))
         cross = session.gmeter_cross() if hasattr(session, "gmeter_cross") else None
         if cross is not None:
-            verdict = "agree" if cross.ok else "DISAGREE"
+            # Used (`ok`) but tracking loosely: never "agree" (AGREE_MIN_CORR). On the PRINTED r,
+            # so a row never says "loose fit (r = 0.70)".
+            loose = cross.ok and round(cross.lat_corr, 2) < AGREE_MIN_CORR
             gain = getattr(cross, "lat_gain", None)
             gain_bit = f" · lateral gain ×{gain:.2f}" if gain is not None else ""
             # Grouped: the cross-check's sample count is the only six-figure number the app
@@ -737,18 +751,31 @@ class TrustSection:
             weighed = gain is not None and getattr(cross, "gain_measurable", True)
             # GOOD / BAD on `cross.ok`, the flag that picks the word — except a HEDGED agreement
             # ("its scale could not be weighed"), which is NEUTRAL: not green (ruling 6, #814).
-            tone = BAD if not cross.ok else GOOD if weighed else NEUTRAL
+            # A loose fit is NEUTRAL too: what was measured, said plainly, never green.
+            tone = BAD if not cross.ok else GOOD if weighed and not loose else NEUTRAL
+            within = f"{max(abs(gain - 1.0) * 100.0, 1.0):.0f} %" if weighed else ""
+            fit = f"r = {cross.lat_corr:.2f}"
             if not cross.ok:
-                rest = f" · {measured}"
+                verdict, rest = "DISAGREE", f" · {measured}"
+            elif loose and weighed:
+                verdict = "same size, loose fit"
+                rest = (f" · the g-meter's cornering force is within {within} of the GPS "
+                        f"path's, but follows it only loosely ({fit})")
+            elif loose:
+                verdict = "loose fit"
+                rest = (f" · the g-meter's cornering follows the GPS path's only loosely ({fit}; "
+                        "its scale could not be weighed: too little cornering)")
             elif weighed:
-                rest = (f" · the g-meter's cornering force matches the GPS path's "
-                        f"within {max(abs(gain - 1.0) * 100.0, 1.0):.0f} %")
+                verdict = "agree"
+                rest = f" · the g-meter's cornering force matches the GPS path's within {within}"
             else:
+                verdict = "agree"
                 rest = (" · the g-meter's cornering follows the GPS path's (its scale "
                         "could not be weighed: too little cornering)")
             rows.append(_row("IMU↔GPS cross-check", not cross.ok, verdict, tone, rest))
             tips.append(f"IMU↔GPS, measured: {measured}.")
-            tips.append(cross.summary())
+            # The hover must not say AGREE under a row that does not.
+            tips.append(cross.summary(verdict="LOOSE FIT" if loose else None))
             tips.append("Lateral gain is the IMU's lateral magnitude over the GPS-derived one: "
                         "×1 means the g you read is scaled right. The correlation beside it "
                         "cannot tell you that — Pearson r is unchanged by a scale error, so a "
@@ -788,17 +815,31 @@ class TrustSection:
             # ran 0.43 s late … removed" it read as a contradiction ("… measured with that offset
             # left in"). Both are true — this check compares the channels as RECORDED — so the face
             # says that, and the offset with both correlations is on the hover (below).
-            if rot.ok:
-                exact = abs(rot.loop_exact) or 1.0
-                off = max(abs(rot.loop_ratio_gyro - rot.loop_exact),
-                          abs(rot.loop_ratio_path - rot.loop_exact)) / exact * 100.0
-                raw = " (this check uses the raw GPS clock)" if rot.lag_clause else ""
+            # THE PATH IS HELD TO THE GYRO'S BAND. `ok` weighs only the gyro's closed-lap ratio, so
+            # a path reference 31 % off still read green "agrees … within 30.9 %" (synthetic).
+            # The path-derived rate is the app's own turning model, so a path that cannot close a
+            # lap inside the band the gyro is held to is a flagged condition: CAUTION, and the
+            # words name which of the two is out, with both numbers. Display only: `ok` is kept.
+            exact = abs(rot.loop_exact) or 1.0
+            gyro_off = abs(rot.loop_ratio_gyro - rot.loop_exact) / exact * 100.0
+            path_off = abs(rot.loop_ratio_path - rot.loop_exact) / exact * 100.0
+            path_out = rot.ok and not (_LOOP_MIN <= abs(rot.loop_ratio_path) / exact <= _LOOP_MAX)
+            raw = " (this check uses the raw GPS clock)" if rot.lag_clause else ""
+            if path_out:
+                verdict, tone = "gyro agrees, path off", CAUTION
+                rest = (f" · the gyro counts one full turn per lap within {max(gyro_off, 0.1):.1f}"
+                        f" %, the GPS path only within {path_off:.1f} % (outside "
+                        f"±{(_LOOP_MAX - 1.0) * 100.0:.0f} %) over "
+                        f"{plural(rot.loop_n, 'closed lap')}; the two match through the "
+                        f"corners{raw}")
+            elif rot.ok:
+                off = max(gyro_off, path_off)
                 rest = (f" · the gyro and the GPS path each count one full turn per "
                         f"lap, within {max(off, 0.1):.1f} % over "
                         f"{plural(rot.loop_n, 'closed lap')}, and match through the corners{raw}")
             else:
                 rest = f" · {measured}"
-            rows.append(_row("Rotation cross-check", not rot.ok, verdict, tone, rest))
+            rows.append(_row("Rotation cross-check", not rot.ok or path_out, verdict, tone, rest))
             tips.append(f"Rotation, measured: {measured}.")
             tips.append("A lap is a closed loop, so the heading change over one is exactly 2π — "
                         "the only quantity on this card with a ground truth rather than a second "

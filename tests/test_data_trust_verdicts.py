@@ -360,11 +360,13 @@ def test_a_flagged_row_is_never_quieter_than_a_clean_one():
 
 def test_a_hedged_agreement_is_not_green():
     """Ruling 6: "agree … (its scale could not be weighed: too little cornering)" is NEUTRAL. The
-    demo's real check with too little cornering, its verdict recomputed by the app's own rule."""
+    demo's real check with too little cornering, its verdict recomputed by the app's own rule. At
+    r = 0.75: under `stats_trust.AGREE_MIN_CORR` the row says "loose fit" instead (that branch,
+    and r = 0.45, are `tests/test_agree_is_earned.py`'s)."""
     from studio import gmeter
     s = _session("demo")
     real_g = s.gmeter_cross
-    hedged = dataclasses.replace(real_g(), lat_rms_gps=0.10, lat_rms_accl=0.30, lat_corr=0.45)
+    hedged = dataclasses.replace(real_g(), lat_rms_gps=0.10, lat_rms_accl=0.30, lat_corr=0.75)
     hedged = dataclasses.replace(hedged, ok=gmeter._verdict(hedged.lat_corr, hedged.lat_rms_accl,
                                                             hedged.lat_rms_gps))
     try:

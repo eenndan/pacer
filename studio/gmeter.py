@@ -399,8 +399,12 @@ class CrossCheck:
         is then reported for information and is NOT part of the verdict."""
         return self.lat_rms_gps >= _GAIN_MIN_LAT_RMS
 
-    def summary(self) -> str:
-        verdict = "AGREE" if self.ok else "DISAGREE (ACCL may be mount/vibration-dominated)"
+    def summary(self, verdict: str | None = None) -> str:
+        """The check in one line. `verdict` replaces the bracketed word only — the DATA TRUST
+        hover passes "LOOSE FIT" where its row does not say "agree" (`stats_trust.AGREE_MIN_CORR`);
+        `ok` and every figure are untouched."""
+        if verdict is None:
+            verdict = "AGREE" if self.ok else "DISAGREE (ACCL may be mount/vibration-dominated)"
         gain = (f"gain x{self.lat_gain:.2f}" if self.gain_measurable
                 else f"gain x{self.lat_gain:.2f}, not weighed — too little cornering")
         return (f"g cross-check [{verdict}] over {self.n} moving samples: "
