@@ -236,10 +236,19 @@ AGREE_MIN_CORR = 0.7
 # five full-GPS synthetics (the demo, one, two and six laps, mid-recording dropouts) against
 # 49.6-81.9 % on the partial ones — 0.25 is x4.5 above the first and x1.98 below the second. Below
 # it the cross-check is main's, bit for bit.
-# THE SWITCH MOVES NUMBERS, NOT (measured) A VERDICT: a synthetic locking at 26 % of its length
-# (25.9 % without a fix) reads AGREE either side, n 74,800 -> 52,068, r +0.797 -> +0.853, gain
-# x1.203 -> x1.134 — main's path holds a flat reference over a quarter of it and drifts toward the
-# gain band's edge as that share grows (x1.240 at 29.9 %), which is what the switch takes it off.
+# AT THE SWITCH THE FIGURES MOVE, AND THE VERDICT CAN TOO. A synthetic locking at 26 % of its
+# length (25.9 % without a fix) reads AGREE either side: n 74,800 -> 52,068, r +0.797 -> +0.853,
+# gain x1.203 -> x1.1335. But a recording that keeps its lock and has 90 s of fixes rejected
+# mid-way (25.9 % too) reads DISAGREE on main's path (r +0.741, x1.339) and AGREE restricted
+# (x1.128): main's path interpolates the reference straight across the hole. The restricted
+# verdict is the one computed where both instruments exist.
+#
+# THE VERDICT IS NOT THE SOURCE (coordinator's ruling, wave 42 review; reversible). On this path
+# the restricted cross-check only changes what the app SAYS about the accelerometer. Which g the
+# meter SHOWS is still decided by main's whole-recording check, so no recording gets another g
+# series than main gave it: outside the GPS the accelerometer's lateral would be split along a
+# heading frozen at the trace's edge (measured: r = -0.52 against the truth before a 60 s late
+# lock), so an accelerometer that agrees where GPS exists is still not oriented where it does not.
 PARTIAL_GPS_MIN_SHARE = 0.25
 # A sample counts as HAVING GPS when it lies inside the trace's span AND within this many seconds
 # of a fix — so a long hole inside the span (the two-islands case: 93 s between two stints of GPS)
@@ -252,10 +261,8 @@ PARTIAL_GPS_MAX_GAP_S = 1.0
 #: x4.0; at 20-30 s the late-20 % recording still read DISAGREE in 4 of its 9 cells (gain x1.258-
 #: x1.269, just past the band's x1.25); every one of the 26 cells at 35 s or more read AGREE. The
 #: late-20 % recording itself has 39.9 s, 4.9 s above the floor — the margin is that thin, and it
-#: is stated. Below the floor the app does not judge: it says the accelerometer could not be
-#: checked, and the meter shows the GPS-derived g — a mount yaw fitted on too little does not
-#: know the accelerometer's forward from its sideways axis, and the GPS-derived g exists exactly
-#: where the GPS does.
+#: is stated. Below the floor the app gives no verdict and says the accelerometer could not be
+#: checked; the g it shows is main's, as above.
 CROSS_CHECK_MIN_OVERLAP_S = 35.0
 
 
@@ -269,47 +276,66 @@ def _gps_covered(ta, gps_t) -> np.ndarray:
     return (ta >= gps_t[0]) & (ta <= gps_t[-1]) & (near <= PARTIAL_GPS_MAX_GAP_S)
 
 
-def fmt_span(seconds: float) -> str:
-    """m:ss — the clock face the DATA TRUST card and the load log state a stretch of recording in."""
-    s = max(int(round(float(seconds))), 0)
+def fmt_span(seconds: float, floor: bool = False) -> str:
+    """m:ss — the clock face the DATA TRUST card and the load log state a stretch of recording in.
+    `floor` for a MEASURED amount set against a threshold, so 34.6 s can never print as the 0:35
+    it falls short of."""
+    x = max(float(seconds), 0.0)
+    s = int(x) if floor else int(round(x))
     return f"{s // 60}:{s % 60:02d}"
+
+
+def _pct(share: float) -> str:
+    return f"{share * 100:.0f} %"
 
 
 @dataclass
 class GpsCoverage:
-    """How much of a PARTIAL-GPS recording the IMU<->GPS cross-check could look at. Present on a
-    GMeter only when the restricted path ran (`PARTIAL_GPS_MIN_SHARE`); None on every other
-    recording, whose cross-check is unchanged."""
-    total_s: float       # the IMU's span, the recording
-    covered_s: float     # the part of it with GPS (`_gps_covered`)
-    moving_s: float      # the MOVING part with GPS: what the cross-check compared
-    judged: bool         # False below CROSS_CHECK_MIN_OVERLAP_S: no verdict, GPS-derived g shown
+    """What the IMU<->GPS cross-check could look at on a PARTIAL-GPS recording. Present on a GMeter
+    only when that path ran (`PARTIAL_GPS_MIN_SHARE`); None on every other recording, whose
+    cross-check is unchanged. Each figure is on one named base:
+      * `no_fix_share` — the share of the FOOTAGE in which the receiver had no usable fix (the
+        loader's quality strip, the figure that chose this path);
+      * `footage_s` — the length that share is of (the strip's span: the video);
+      * `moving_s` — the driving with GPS the cross-check compared (its sample count over the
+        IMU rate), floored when printed against CROSS_CHECK_MIN_OVERLAP_S."""
+    footage_s: float
+    no_fix_share: float
+    moving_s: float
+    judged: bool              # False below CROSS_CHECK_MIN_OVERLAP_S: no verdict
+    # True when the meter shows GPS-derived g on this recording and the accelerometer was not
+    # found wanting where GPS exists (judged AGREE, or not judged): the source row then says why
+    # the accelerometer is not shown — not that it disagrees.
+    explains_source: bool = False
 
-    @property
-    def share_without(self) -> float:
-        return 1.0 - self.covered_s / max(self.total_s, 1e-9)
+    def _footage(self) -> str:
+        return (f"{_pct(self.no_fix_share)} of the {fmt_span(self.footage_s)} of footage had no "
+                f"usable GPS fix")
 
     def checked_over(self) -> str:
         """The clause a verdict on this recording carries: what it was checked over."""
-        return f"checked over the {fmt_span(self.covered_s)} with GPS of {fmt_span(self.total_s)}"
+        return (f"checked over the {fmt_span(self.moving_s, floor=True)} of driving with GPS; "
+                f"{self._footage()}")
+
+    def not_checked(self) -> str:
+        """Why there is no verdict (below CROSS_CHECK_MIN_OVERLAP_S)."""
+        return (f"only {fmt_span(self.moving_s, floor=True)} of driving has GPS, and a check needs "
+                f"{fmt_span(CROSS_CHECK_MIN_OVERLAP_S)}; {self._footage()}")
 
     def refusal(self) -> str | None:
-        """Why the accelerometer was not used — a clause a surface finishes its own sentence with,
-        as `AxisCheck.refusal` is — or None when it was judged."""
-        if self.judged:
+        """Why the accelerometer is not what the meter shows — a clause a surface finishes its own
+        sentence with, as `AxisCheck.refusal` is — or None when that is not this object's to say."""
+        if not self.explains_source:
             return None
-        return (f"it could not be checked, because only {fmt_span(self.moving_s)} of driving in "
-                f"this {fmt_span(self.total_s)} recording has GPS (a check needs "
-                f"{fmt_span(CROSS_CHECK_MIN_OVERLAP_S)})")
+        return (f"{self._footage()}, and without GPS its forward and sideways axes cannot be "
+                f"found")
 
     def summary(self) -> str:
-        head = ("g cross-check on PARTIAL GPS" if self.judged
-                else "g cross-check NOT RUN on partial GPS")
-        return (f"{head}: {self.share_without:.0%} of the IMU samples have no GPS, so it compared "
-                f"only the {fmt_span(self.covered_s)} with GPS of {fmt_span(self.total_s)} "
-                f"({fmt_span(self.moving_s)} of it moving; a verdict needs "
-                f"{fmt_span(CROSS_CHECK_MIN_OVERLAP_S)})"
-                + ("." if self.judged else "; using GPS-derived g."))
+        what = "compared" if self.judged else "could not judge"
+        return (f"g cross-check on PARTIAL GPS: {self._footage()} (the switch is at "
+                f"{_pct(PARTIAL_GPS_MIN_SHARE)}), so it {what} only the "
+                f"{fmt_span(self.moving_s, floor=True)} of driving with GPS (a verdict needs "
+                f"{fmt_span(CROSS_CHECK_MIN_OVERLAP_S)}).")
 
 
 def _lat_gain(lat_rms_accl: float, lat_rms_gps: float) -> float:
@@ -635,7 +661,7 @@ def _gps_derived_g(gt, gx, gy, gspeed):
 
 
 def compute(accl, grav, cori, gps_t, gps_x, gps_y, gps_speed, segment_bounds=None,
-            no_fix_share=None):
+            no_fix_share=None, footage_s=None):
     """Build the vehicle-frame g series from the raw IMU + GPS trajectory.
 
     THE TWO INPUT FAMILIES ARE NOT ON ONE CLOCK, and this function joins them BY LABEL. The IMU
@@ -661,6 +687,7 @@ def compute(accl, grav, cori, gps_t, gps_x, gps_y, gps_speed, segment_bounds=Non
         loader's quality strip: seconds with no fix or every fix rejected) — what decides the
         partial-GPS path (PARTIAL_GPS_MIN_SHARE). None = judge it off the trace given here, for a
         caller with no strip (a test handing in arrays).
+      footage_s: the length `no_fix_share` is a share of (the strip's span); None = the IMU's.
 
     Returns a GMeter. If the IMU is missing, its axes do not line up (`axis_check`), or the
     cross-check shows the ACCL is unusable, the GPS-derived g is used instead (source/axis/cross
@@ -715,8 +742,12 @@ def compute(accl, grav, cori, gps_t, gps_x, gps_y, gps_speed, segment_bounds=Non
     lat_g = np.zeros_like(ta)
     crosses = []
     # PARTIAL GPS (see PARTIAL_GPS_MIN_SHARE): decided once for the recording. `covered` is None
-    # on every other recording, and then nothing below differs from what it always did.
+    # on every other recording, and then nothing below differs from what it always did. On the
+    # partial path `said` collects the cross-check computed only where both instruments exist;
+    # `crosses` stays main's, and main's alone decides which g the meter shows.
     covered = None
+    said = []
+    share = 0.0
     if long_gps is not None and len(ta) > 1:
         cov = _gps_covered(ta, gps_t)
         share = 1.0 - float(np.mean(cov)) if no_fix_share is None else float(no_fix_share)
@@ -773,42 +804,44 @@ def compute(accl, grav, cori, gps_t, gps_x, gps_y, gps_speed, segment_bounds=Non
         # its reported rms described a signal nobody ever sees.
         if (cross is not None and fwd_a is not None and long_gps is not None
                 and lat_gps is not None and moving is not None):
+            ref_long = np.interp(ta[seg], gps_t, long_gps)
+            ref_lat = np.interp(ta[seg], gps_t, lat_gps)
             mv = np.interp(ta[seg], gps_t, moving.astype(float)) > 0.5
+            fixed = _cross_check(long_g[seg], lat_g[seg], ref_long, ref_lat, mv,
+                                 cross.align_yaw_deg, reflect)
             if covered is not None:
-                mv = mv & covered[seg]      # only where BOTH instruments exist
-            fixed = _cross_check(
-                long_g[seg], lat_g[seg],
-                np.interp(ta[seg], gps_t, long_gps), np.interp(ta[seg], gps_t, lat_gps),
-                mv, cross.align_yaw_deg, reflect)
-            # On the partial path a chapter with under 10 overlapping samples contributes nothing:
-            # its fit-time cross counts GPS fixes, not IMU samples, and would mix the two units.
-            cross = fixed if fixed is not None or covered is not None else cross
+                # Only where BOTH instruments exist. A chapter with under 10 such samples says
+                # nothing (its fit-time cross counts GPS fixes, not IMU samples).
+                here = _cross_check(long_g[seg], lat_g[seg], ref_long, ref_lat,
+                                    mv & covered[seg], cross.align_yaw_deg, reflect)
+                if here is not None:
+                    said.append(here)
+            cross = fixed if fixed is not None else cross
         if cross is not None:
             crosses.append(cross)
 
     cross = _merge_crosses(crosses)
     times, lat_g, long_g = _resample(ta, lat_g, long_g)
 
-    coverage = None
-    if covered is not None:
-        rate = (len(ta) - 1) / max(float(ta[-1] - ta[0]), 1e-9)
-        moving_s = (cross.n if cross is not None else 0) / rate
-        coverage = GpsCoverage(total_s=float(ta[-1] - ta[0]),
-                               covered_s=float(np.count_nonzero(covered)) / rate,
-                               moving_s=float(moving_s),
-                               judged=moving_s >= CROSS_CHECK_MIN_OVERLAP_S)
-        if not coverage.judged and long_gps is not None and lat_gps is not None:
-            # Too little overlap to judge: no verdict, and no IMU g either — its mount yaw was
-            # fitted on too little to know its forward from its sideways axis.
-            gm = _resample_gps_only(gps_t, long_gps, lat_gps)
-            gm.axis = axis
-            gm.coverage = coverage
-            return gm
-
+    # WHICH g IS SHOWN is main's decision, on main's whole-recording cross-check, on every path.
     use_gps = cross is not None and not cross.ok and long_gps is not None
+    shown, coverage = cross, None
+    if covered is not None:
+        # WHAT IS SAID about the accelerometer: the check where both exist, or none at all below
+        # the floor (CROSS_CHECK_MIN_OVERLAP_S).
+        rate = (len(ta) - 1) / max(float(ta[-1] - ta[0]), 1e-9)
+        here = _merge_crosses(said)
+        moving_s = (here.n if here is not None else 0) / rate
+        judged = moving_s >= CROSS_CHECK_MIN_OVERLAP_S
+        shown = here if judged else None
+        coverage = GpsCoverage(
+            footage_s=float(footage_s) if footage_s else float(ta[-1] - ta[0]),
+            no_fix_share=share, moving_s=float(moving_s), judged=judged,
+            explains_source=bool(use_gps and (shown is None or shown.ok)))
+
     if use_gps:
         gm = _resample_gps_only(gps_t, long_gps, lat_gps)
-        gm.cross = cross
+        gm.cross = shown
         gm.source = "gps"
         gm.axis = axis
         gm.coverage = coverage
@@ -820,7 +853,7 @@ def compute(accl, grav, cori, gps_t, gps_x, gps_y, gps_speed, segment_bounds=Non
         spd_kmh = np.interp(times, gps_t, np.asarray(gps_speed, float) * 3.6)
         w = max(int(round(LONG_SMOOTH_S * OUTPUT_HZ)), 1)
         long_g_gps = boxcar(speed_long_g(spd_kmh, times), w)
-    return GMeter(times=times, lat_g=lat_g, long_g=long_g, cross=cross, source="accl",
+    return GMeter(times=times, lat_g=lat_g, long_g=long_g, cross=shown, source="accl",
                   long_g_gps=long_g_gps, axis=axis, coverage=coverage)
 
 

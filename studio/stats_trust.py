@@ -78,6 +78,17 @@ NO_GPS_FOR_ACCL = ("there is no GPS trace to check it against or to tell its for
                    "sideways axis")
 NO_GPS_FOR_ACCL_CLAUSE = (f": {NO_GPS_FOR_ACCL} — lateral g, braking g and grip are "
                           "unavailable.")
+#: ...and the reason that holds even WITH GPS, for a camera that writes no GRAV/CORI (karma.mp4):
+#: the transform takes gravity out with GRAV and turns the camera into the world frame with CORI.
+NO_GRAV_CORI = "it comes without the gravity and orientation streams needed to take gravity out of it"
+
+
+def accl_without_gps_reason(session) -> str:
+    """Why an accelerometer a no-GPS recording DOES carry was not used: every reason that holds for
+    it, as one clause (no leading colon). One function for every surface that states it."""
+    if getattr(session, "accelerometer_unorientable", lambda: False)():
+        return f"{NO_GRAV_CORI}, and {NO_GPS_FOR_ACCL}"
+    return NO_GPS_FOR_ACCL
 
 
 class Verdict(NamedTuple):
@@ -712,11 +723,14 @@ class TrustSection:
         if refusal:
             tips.append(axis.summary())
         # A PARTIAL-GPS recording (wave 42, `gmeter.PARTIAL_GPS_MIN_SHARE`): the cross-check looked
-        # only where both instruments exist, and below `CROSS_CHECK_MIN_OVERLAP_S` it did not
-        # judge — that is a reason the accelerometer was not used, stated where an axis refusal is.
+        # only where both instruments exist. What it says is about the accelerometer; which g is
+        # SHOWN is main's decision, and when that is the GPS-derived g on a recording whose
+        # accelerometer was not found wanting, the source row says why — GPS coverage — as a
+        # DESCRIPTION (no verdict, no ⚠): nothing about the g shown changed, and nothing measured
+        # is wrong with the accelerometer.
         coverage = getattr(session, "gmeter_coverage", lambda: None)()
+        not_shown = coverage.refusal() if coverage is not None else None
         if coverage is not None:
-            refusal = refusal or coverage.refusal()
             tips.append(coverage.summary())
         if getattr(session, "has_gmeter", False):
             src = {"accl": "IMU", "gps": "GPS"}
@@ -727,6 +741,9 @@ class TrustSection:
                 # CAUTION on the refusal's own words (a ⚠ row is never quieter than a clean one).
                 rows.append(_row("g-meter", True, "the accelerometer was not used", CAUTION,
                                  f": {refusal}", lead=f"{value} — "))
+            elif not_shown:
+                rows.append(("g-meter", f"{value} — the accelerometer is not shown: {not_shown}",
+                             False))
             else:
                 rows.append(("g-meter", value, False))      # a description: no verdict
         else:
@@ -747,7 +764,8 @@ class TrustSection:
                 # file, but the g-meter splits it into forward and sideways along the GPS path and
                 # checks it against that path, and there is none.
                 rows.append(_row(term, True, "the accelerometer was not used", CAUTION,
-                                 NO_GPS_FOR_ACCL_CLAUSE))
+                                 f": {accl_without_gps_reason(session)} — lateral g, braking g "
+                                 "and grip are unavailable."))
             else:
                 # CAUTION: every g figure on the page is a dash (ruling 3, #814).
                 rows.append(_row(term, True, NO_GMETER_VERDICT, CAUTION,
@@ -787,7 +805,9 @@ class TrustSection:
                 rest = (" · the g-meter's cornering follows the GPS path's (its scale "
                         "could not be weighed: too little cornering)")
             if coverage is not None:
-                # Checked only where GPS exists: the verdict says over how much of the recording.
+                # Checked only where GPS exists: the verdict says over how much of the recording,
+                # and it is about the ACCELEROMETER — the g-meter may be showing the GPS's g.
+                rest = rest.replace("the g-meter's cornering", "the accelerometer's cornering")
                 rest += f" ({coverage.checked_over()})"
             rows.append(_row("IMU↔GPS cross-check", not cross.ok, verdict, tone, rest))
             tips.append(f"IMU↔GPS, measured: {measured}.")
@@ -796,6 +816,11 @@ class TrustSection:
                         "×1 means the g you read is scaled right. The correlation beside it "
                         "cannot tell you that — Pearson r is unchanged by a scale error, so a "
                         "channel reading half would still correlate perfectly.")
+        elif coverage is not None:
+            # Too little driving with GPS to judge (gmeter.CROSS_CHECK_MIN_OVERLAP_S): CAUTION —
+            # a check that could not be run, which blames neither instrument.
+            rows.append(_row("IMU↔GPS cross-check", True, "not checked", CAUTION,
+                             f" · {coverage.not_checked()}"))
         # The THIRD cross-check row, and the strongest of the three, because it is the only one on
         # this card whose target is EXACT. The two above compare one estimate against another, so
         # their r and gain describe agreement and nothing more; a lap is a closed loop, so the yaw

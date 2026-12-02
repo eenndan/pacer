@@ -88,6 +88,9 @@ def test_session_knows_the_accelerometer_is_there_and_builds_nothing():
     assert not s.has_rotation and s.rotation_cross() is None
     karma = Session.load([_KARMA])
     assert karma.accelerometer_without_gps(), "karma.mp4 carries an ACCL stream and no GPS"
+    # …and no GRAV/CORI, so it could not be used even with GPS; the synthetic has both.
+    assert karma.accelerometer_unorientable()
+    assert not Session.load(_no_fix_recording()).accelerometer_unorientable()
     assert not karma.has_gmeter and not karma.has_rotation
     print("ok  accelerometer present without GPS: said, nothing built (synthetic and karma.mp4)")
 
@@ -115,7 +118,10 @@ def test_data_trust_says_the_accelerometer_was_not_used_and_why():
                      "are unavailable."), value
     assert verdict.words == "the accelerometer was not used", verdict
     value, _verdict = g_row(Session.load([_KARMA]))
-    assert value.startswith("the accelerometer was not used: there is no GPS trace"), value
+    # Both reasons hold for karma.mp4, so both are given (wave 42 review).
+    assert value == ('the accelerometer was not used: it comes without the gravity and orientation streams neede'
+                     'd to take gravity out of it, and there is no GPS trace to check it against or to tell its '
+                     'forward from its sideways axis — lateral g, braking g and grip are unavailable.'), value
     # A recording with no accelerometer stream keeps main's sentence, word for word. No real clip
     # is one, so the read surface of `TrustSection.refresh` stands in.
     from types import SimpleNamespace

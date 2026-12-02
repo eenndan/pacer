@@ -88,7 +88,7 @@ from .stats_corners import CornersSection
 from .stats_ideal import IdealSection
 from .stats_moments import MomentsSection
 from .stats_straights import StraightsSection
-from .stats_trust import NO_GPS_FOR_ACCL_CLAUSE, TrustSection
+from .stats_trust import TrustSection, accl_without_gps_reason
 from .theme import C
 from .widgets import DASH, Tile, WrapLabel, budget_plot_gutters, pass_step_arrows
 
@@ -135,9 +135,13 @@ NO_LAPS_PROSE = data_quality.no_laps_body()
 #: said "no accelerometer in this recording" while the grid beside it said "Lat g is the
 #: accelerometer". (The DATA TRUST row partitions the same constant the same way.)
 NO_GMETER_CLAUSE = NO_GMETER_NOTE.partition(": ")[2].rstrip(".")
-#: ...and the same em-dashes on a recording that HAS an accelerometer but no GPS trace (wave 42):
-#: DATA TRUST's own reason (`stats_trust.NO_GPS_FOR_ACCL_CLAUSE`), never "no accelerometer".
-NO_GPS_ACCL_CLAUSE = "the accelerometer was not used" + NO_GPS_FOR_ACCL_CLAUSE.rstrip(".")
+
+
+def no_gps_accl_clause(session) -> str:
+    """The em-dashes on a recording that HAS an accelerometer but no GPS trace (wave 42), in DATA
+    TRUST's own reason (`stats_trust.accl_without_gps_reason`) — never "no accelerometer"."""
+    return (f"the accelerometer was not used: {accl_without_gps_reason(session)} — lateral g, "
+            "braking g and grip are unavailable")
 
 
 def gps_lateral_clause(session) -> str | None:
@@ -164,10 +168,12 @@ def gps_lateral_clause(session) -> str | None:
         return None
     axis = getattr(session, "gmeter_axis", lambda: None)()
     refusal = axis.refusal() if axis is not None else None
-    # ...or a partial-GPS recording with too little GPS to check it against (wave 42).
+    if refusal:
+        return f"this recording's accelerometer was not used: {refusal}"
+    # ...or a partial-GPS recording whose accelerometer is not shown for lack of GPS (wave 42).
     coverage = getattr(session, "gmeter_coverage", lambda: None)()
-    refusal = refusal or (coverage.refusal() if coverage is not None else None)
-    return (f"this recording's accelerometer was not used: {refusal}" if refusal
+    not_shown = coverage.refusal() if coverage is not None else None
+    return (f"this recording's accelerometer is not shown: {not_shown}" if not_shown
             else "no usable accelerometer")
 
 
@@ -2686,7 +2692,7 @@ class StatsView(QWidget):
         no_gmeter = not getattr(session, "has_gmeter", False)
         self.gg.setToolTip(GG_TOOLTIP if why is None else gg_tooltip_gps(why))
         if no_gmeter:
-            absent = (NO_GPS_ACCL_CLAUSE
+            absent = (no_gps_accl_clause(session)
                       if getattr(session, "accelerometer_without_gps", lambda: False)()
                       else NO_GMETER_CLAUSE)
             self.lap_table.setToolTip(lap_table_tooltip_no_gmeter(absent))

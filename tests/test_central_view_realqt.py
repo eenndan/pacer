@@ -1716,7 +1716,7 @@ def test_karmas_absent_g_meter_is_not_described_as_an_accelerometer_page():
     """
     from studio import gmeter
     from studio.session import Session
-    from studio.stats_panel import LAP_TABLE_TOOLTIP, NO_GPS_ACCL_CLAUSE, PEAK_LAT_TOOLTIP
+    from studio.stats_panel import LAP_TABLE_TOOLTIP, PEAK_LAT_TOOLTIP, no_gps_accl_clause
     path = _samples.require("karma.mp4")
     s = Session.load([path])
     assert not s.has_gmeter, "karma.mp4 is the no-g-meter fixture; it grew a g-meter"
@@ -1735,7 +1735,8 @@ def test_karmas_absent_g_meter_is_not_described_as_an_accelerometer_page():
             assert window not in tip, tip
             # karma.mp4 carries an accelerometer and no GPS (wave 42): the em-dashes are explained
             # in DATA TRUST's no-GPS reason, never "no accelerometer in this recording".
-            assert NO_GPS_ACCL_CLAUSE in tip and "no accelerometer" not in tip, tip
+            assert no_gps_accl_clause(s) in tip and "no accelerometer" not in tip, tip
+            assert "gravity and orientation streams" in tip, tip   # karma has neither
     finally:
         view.deleteLater()
         _APP.processEvents()

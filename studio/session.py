@@ -297,6 +297,7 @@ class Session:
         # True when load() found an accelerometer and no GPS trace to build the g-meter on
         # (`accelerometer_without_gps`): the meter stays empty, the sentence saying why does not.
         self._accl_without_gps = False
+        self._accl_unorientable = False
         # Measured body yaw rate from the GoPro GYRO (studio/rotation.py) — the app's first
         # MEASURED rotation channel, and the only cross-check it has with an EXACT target (a lap is
         # a closed loop, so the integrated yaw over it is 2*pi). Built in load() alongside the
@@ -415,8 +416,12 @@ class Session:
             # No GPS trace (`load_recording` still hands the IMU over): nothing is built — no
             # forward/sideways split, no check, no laps to close — exactly as before. Only the
             # FACT that an accelerometer was recorded is kept, for the sentence that says why.
-            accl = imu[0]
+            accl, grav, cori = imu[0], imu[1], imu[2]
             session._accl_without_gps = accl is not None and len(accl) > 0
+            # …and whether it could have been used even WITH GPS: the transform needs the gravity
+            # and orientation streams too (gmeter.compute's `have_imu`). karma.mp4 has neither.
+            session._accl_unorientable = (grav is None or len(grav) <= 4
+                                          or cori is None or len(cori) <= 4)
         elif imu is not None:
             accl, grav, cori, gyro, device = imu
             session._build_gmeter(accl, grav, cori)
@@ -450,10 +455,11 @@ class Session:
             qt = getattr(self, "_quality_timeline", None)
             no_fix = (float(np.mean(np.isin(qt.cls, (data_quality.NO_FIX, data_quality.POOR))))
                       if qt is not None and len(qt) else None)
+            footage = qt.span_s if qt is not None and len(qt) else None
             self._gmeter = gmeter.compute(
                 accl, grav, cori,
                 gps_t=self.tt, gps_x=self.tx, gps_y=self.ty, gps_speed=self.tv / 3.6,
-                segment_bounds=seg_bounds, no_fix_share=no_fix)
+                segment_bounds=seg_bounds, no_fix_share=no_fix, footage_s=footage)
         except Exception:  # noqa: BLE001 — IMU is additive; never break a load over it
             _log.warning("g-meter build failed; g-meter disabled", exc_info=True)
             return
@@ -4767,6 +4773,12 @@ class Session:
         receiver never locked, and the bundled karma.mp4, which carries no GPS stream and an
         accelerometer). getattr-guarded for the bare-Session test path, like gmeter_axis."""
         return bool(getattr(self, "_accl_without_gps", False))
+
+    def accelerometer_unorientable(self) -> bool:
+        """With `accelerometer_without_gps`: True when the recording also lacks the gravity and
+        orientation streams the g-meter needs, so its accelerometer could not have been used even
+        with GPS (karma.mp4). getattr-guarded like its sibling."""
+        return bool(getattr(self, "_accl_unorientable", False))
 
     def rotation_cross(self):
         """The measured-rotation cross-check computed at load (`rotation.RotationCheck`), or None
