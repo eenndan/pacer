@@ -93,8 +93,9 @@ existed only in the driver's head.
   * a single malformed mark is dropped (count logged) and the rest are kept, so one bad row cannot
     cost a season of notes;
   * only genuine FILE-level corruption falls back to an empty store — and before any write would
-    overwrite bytes this build could not round-trip, `save` copies them to a `marks.json.bak`
-    sidecar (`_backup_unsafe`);
+    overwrite bytes this build could not round-trip, `save` copies them aside (`_backup_unsafe`):
+    a damaged file to `marks.json.damaged.bak` (`_jsonstore.keep_damaged`), a newer one to
+    `marks.json.bak`;
   * every write is atomic (temp file + `os.replace`);
   * the destructive acts reachable from the UI take a copy FIRST, and `restore` puts it back as a
     reversible SWAP: clearing the store copies to that `.bak` (the slot Library ▸ Restore…
@@ -475,13 +476,13 @@ def _backup_unsafe(path: str) -> None:
     if not os.path.exists(path):
         return
     ok, data = _jsonstore.read_object(path)
-    if not ok or data is None:
-        _copy_to_backup(path, "an unreadable marks store")
-        return
-    version = data.get("version")
-    if (not isinstance(version, int) or isinstance(version, bool) or version > VERSION
+    version = data.get("version") if ok and data is not None else None
+    if (data is None or not isinstance(version, int) or isinstance(version, bool)
             or not isinstance(data.get("recordings"), dict)):
-        _copy_to_backup(path, "a marks store this build could not read back")
+        # What `load` reads as EMPTY: its own slot, never the .bak a Clear filled.
+        _jsonstore.keep_damaged(path, "marks")
+    elif version > VERSION:
+        _copy_to_backup(path, "a marks store newer than this build")
 
 
 def save(store: dict, path: str | None = None) -> None:
@@ -604,16 +605,20 @@ def clear(path: str | None = None) -> dict:
     first (``restore`` puts it back). Returns the fresh empty store. The copy is best-effort like
     every other backup here — a failed copy logs and the wipe still proceeds.
 
-    Once that copy is safely written, the single-delete copy (``delete_backup_path``) goes too: a
-    Clear says it wipes every mark, and a mark deleted or forgotten earlier must not outlive it."""
+    Once that copy is safely written, the single-delete copy (``delete_backup_path``) and every
+    damaged copy (``_jsonstore.remove_damaged``) go too: a Clear says it wipes every mark, and a
+    mark deleted, forgotten or kept in damaged bytes earlier must not outlive it."""
     if path is None:
         path = marks_path()
     with _jsonstore.locked(path):
-        kept = _copy_to_backup(path, "the marks before clearing them") \
-            if os.path.exists(path) else True
+        existed = os.path.exists(path)
+        wrote = existed and _copy_to_backup(path, "the marks before clearing them")
         save(empty_store(), path)
-        if kept:
+        if wrote or not existed:
             _jsonstore.remove_quietly(delete_backup_path(path), "marks")
+        if wrote:
+            # Only once THIS Clear's .bak holds a copy: a damaged copy may be the only one left.
+            _jsonstore.remove_damaged(path, "marks")
         return load(path)
 
 

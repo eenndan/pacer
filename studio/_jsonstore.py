@@ -38,6 +38,8 @@ import json
 import logging
 import os
 import secrets
+import shutil
+import stat
 import threading
 
 _log = logging.getLogger(__name__)
@@ -147,6 +149,102 @@ def remove_quietly(path: str, store: str) -> None:
         pass
     except OSError as exc:
         _log.warning("%s: could not remove %s (%r)", store, path, exc)
+
+
+# How many damaged copies one store keeps: `<file>.damaged.bak`, `.damaged.2.bak`, `.damaged.3.bak`.
+DAMAGED_SLOTS = 3
+
+
+def damaged_paths(path: str) -> list[str]:
+    """Every slot a damaged copy of the store at `path` may sit in, oldest first."""
+    return [f"{path}.damaged.bak"] + [f"{path}.damaged.{n}.bak"
+                                      for n in range(2, DAMAGED_SLOTS + 1)]
+
+
+def _slot_state(slot: str) -> str:
+    """"absent", "file" (a regular file, not a link) or "other" (a directory, a link, unreadable):
+    only the first two may ever be written."""
+    try:
+        mode = os.lstat(slot).st_mode
+    except FileNotFoundError:
+        return "absent"
+    except OSError:
+        return "other"
+    return "file" if stat.S_ISREG(mode) else "other"
+
+
+def damaged_target(path: str) -> str | None:
+    """The slot ``keep_damaged`` would leave `path`'s bytes in: a slot already holding those exact
+    bytes, else the first absent one, else the last if it is a regular file (the first, oldest copy
+    is never overwritten). None when no slot can take them — ``keep_damaged`` then uses ``.bak``."""
+    slots = damaged_paths(path)
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        data = None
+    free = None
+    for slot in slots:
+        state = _slot_state(slot)
+        if state == "absent":
+            free = free or slot
+        elif state == "file" and data is not None:
+            try:
+                with open(slot, "rb") as f:
+                    if f.read() == data:
+                        return slot
+            except OSError:
+                continue
+    if free is not None:
+        return free
+    return slots[-1] if _slot_state(slots[-1]) == "file" else None
+
+
+def keep_damaged(path: str, store: str) -> str | None:
+    """Copy a store file that cannot be read as that store at all to its own numbered slot
+    (``damaged_target``), never to the ``<file>.bak`` a Clear fills and Restore… reads: damaged
+    bytes there overwrote the Clear's good copy, and a damaged Library's rows then sat only in a
+    ``.bak`` Restore… refuses. Best-effort like every backup: a failure logs and never raises.
+
+    When no damaged slot can be written (a directory in its place, a full slot set ending in one,
+    a failed copy), the bytes go to ``<file>.bak`` as before this slot existed, so the save that
+    follows never leaves them in no file. Returns the file holding the bytes, or None when even
+    that copy failed."""
+    target = damaged_target(path)
+    if target is not None:
+        try:
+            if os.path.exists(target) and _same_bytes(path, target):
+                _log.warning("%s: %s already holds these damaged bytes", store,
+                             os.path.basename(target))
+                return target
+            shutil.copy2(path, target)
+            _log.warning("%s: kept the damaged %s as %s", store, os.path.basename(path),
+                         os.path.basename(target))
+            return target
+        except OSError as exc:
+            _log.warning("%s: could not keep the damaged %s as %s (%r)", store, path,
+                         os.path.basename(target), exc)
+    bak = path + ".bak"
+    try:
+        shutil.copy2(path, bak)
+    except OSError as exc:
+        _log.warning("%s: could not back up the damaged %s at all (%r)", store, path, exc)
+        return None
+    _log.warning("%s: no damaged slot could be written; kept the damaged %s as %s", store,
+                 os.path.basename(path), os.path.basename(bak))
+    return bak
+
+
+def _same_bytes(a: str, b: str) -> bool:
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        return fa.read() == fb.read()
+
+
+def remove_damaged(path: str, store: str) -> None:
+    """Remove every ``keep_damaged`` slot of `path` (``remove_quietly``): a Clear's job, once its own
+    copy is written, because a damaged copy can hold the very records the Clear wipes."""
+    for slot in damaged_paths(path):
+        remove_quietly(slot, store)
 
 
 def report_unreadable(path: str, reason: str) -> None:

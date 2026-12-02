@@ -16,7 +16,8 @@ one ordinary ``Save as track…`` over a half-written file emptied a three-circu
     is kept), NOT treated as corruption — a file from a newer build survives a downgrade;
   * before ``save`` overwrites a file this build could not round-trip in full — unreadable, a
     different schema version, or holding an entry that failed validation — the original bytes are
-    copied to ``tracks.json.bak`` (``_backup_unsafe``), so nothing is ever silently lost. Ask
+    copied aside (``_backup_unsafe``): to ``tracks.json.damaged.bak`` when not one circuit can be
+    read (``unreadable``, ``_jsonstore.keep_damaged``), else to ``tracks.json.bak``. Ask
     ``backup_pending()`` BEFORE the write to also TELL the user it happened.
 
 The two DELIBERATE destructive acts — ``rename_track`` and ``remove_track``, the editing half of
@@ -418,7 +419,8 @@ def _lossy_to_overwrite(path: str) -> bool:
 
 
 def backup_pending(path: str | None = None) -> str | None:
-    """The ``<path>.bak`` the next ``save`` would leave behind, or None when the stored DB
+    """The copy the next ``save`` would leave behind (``<path>.bak``, or a ``<path>.damaged*.bak``
+    slot when no circuit can be read: ``_backup_unsafe``), or None when the stored DB
     round-trips cleanly. The pre-save question a UI asks — the same idiom as ``replaces`` — so it
     can TELL the user that some of their saved circuits could not be read and name where the
     rescued copy went. `path` defaults to ``db_path()``.
@@ -428,12 +430,16 @@ def backup_pending(path: str | None = None) -> str | None:
     caller that never asks still cannot destroy anything irrecoverably."""
     if path is None:
         path = db_path()
-    return path + ".bak" if os.path.exists(path) and _lossy_to_overwrite(path) else None
+    if not os.path.exists(path) or not _lossy_to_overwrite(path):
+        return None
+    # The file save will really write: a DB with no readable circuit goes to its own damaged slot.
+    # (No damaged slot writable: keep_damaged falls back to .bak, so that is what is named.)
+    return (_jsonstore.damaged_target(path) if unreadable(path) else None) or backup_path(path)
 
 
 def backup_path(path: str | None = None) -> str:
-    """Absolute path of the DB's backup sidecar (``tracks.json.bak``) — the ONE slot every backup
-    here writes and ``restore`` reads, so "where the copy went" is stated in one place. `path`
+    """Absolute path of the DB's backup sidecar (``tracks.json.bak``) — the slot ``restore``
+    reads and every backup here writes, except a damaged file's own copy (``_backup_unsafe``). `path`
     defaults to ``db_path()``. Same shape as ``library.backup_path`` /
     ``session_record.backup_path``."""
     if path is None:
@@ -460,9 +466,10 @@ def _copy_to_backup(path: str, what: str) -> bool:
 
 
 def _backup_unsafe(path: str) -> str | None:
-    """Before ``save`` OVERWRITES an on-disk DB this build could not round-trip in full, copy it to
-    a ``<path>.bak`` sidecar so the user's original circuits are never silently lost; returns the
-    backup path written, else None. Mirrors ``library._backup_unsafe``, which the session index has
+    """Before ``save`` OVERWRITES an on-disk DB this build could not round-trip in full, copy it
+    aside (``<path>.bak``, or a damaged slot when it is ``unreadable``, falling back to ``.bak``
+    when no slot can be written) so a save never drops the circuits with no copy; returns the
+    backup path written, else None (a failed copy, logged). Mirrors ``library._backup_unsafe``, which the session index has
     had since PR #55 — the track DB shipped without it, and one ordinary Save-as-track over a
     half-written file destroyed three circuits' start/finish lines with no copy and no warning.
 
@@ -473,6 +480,10 @@ def _backup_unsafe(path: str) -> str | None:
     later save."""
     if not os.path.exists(path) or not _lossy_to_overwrite(path):
         return None
+    if unreadable(path):
+        # Not one circuit readable: its own slot, never the .bak a delete/rename filled and
+        # Restore… reads. A newer file or one bad entry is good bytes and stays restorable there.
+        return _jsonstore.keep_damaged(path, "track_db")
     if not _copy_to_backup(path, f"{os.path.basename(path)} (could not be read in full)"):
         return None
     return backup_path(path)

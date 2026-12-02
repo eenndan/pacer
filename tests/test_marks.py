@@ -176,8 +176,13 @@ def test_genuine_corruption_falls_back_to_empty_and_the_bytes_are_backed_up_verb
                 assert marks.load(path) == marks.empty_store(), \
                     f"{corrupt!r} did not read as empty"
             marks.save(marks.put(marks.empty_store(), "GX0062", _mark()), path)
-            assert open(marks.backup_path(path), "rb").read() == corrupt, \
-                f"the .bak for {corrupt!r} is not the original bytes"
+            # Damaged bytes keep a slot of their own; only the NEWER (good) file takes the .bak a
+            # Clear fills and Restore… reads (tests/test_damaged_store_own_copy.py says why).
+            kept, other = ((marks.backup_path(path), path + ".damaged.bak") if b"99" in corrupt
+                           else (path + ".damaged.bak", marks.backup_path(path)))
+            assert open(kept, "rb").read() == corrupt, \
+                f"the copy of {corrupt!r} is not the original bytes"
+            assert not os.path.exists(other), f"{corrupt!r} was also copied to {other}"
             assert len(marks.get(marks.load(path), "GX0062")) == 1, "the new mark was not written"
     print("test_genuine_corruption_falls_back_to_empty_and_the_bytes_are_backed_up_verbatim OK")
 

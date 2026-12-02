@@ -471,8 +471,11 @@ def test_unparseable_file_is_backed_up_before_overwrite():
             f.write(corrupt)
         assert library.load(p) == {"version": library.VERSION, "entries": []}  # corruption -> empty
         library.upsert_and_save(_entry("GX010060"), p)           # the heal write
-        bak = p + ".bak"
+        # In a slot of its own, never the .bak Clear fills and Restore… reads
+        # (tests/test_damaged_store_own_copy.py).
+        bak = p + ".damaged.bak"
         assert os.path.exists(bak)
+        assert not os.path.exists(p + ".bak"), "the damaged bytes took Restore…'s .bak"
         with open(bak, "rb") as f:
             assert f.read() == corrupt  # the corrupt original is preserved verbatim
 

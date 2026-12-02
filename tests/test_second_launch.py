@@ -127,7 +127,10 @@ def test_a_damaged_library_judges_no_personal_best():
             assert standing is None, f"judged a PB against a damaged Library: {standing}, {line!r}"
             notice = win._session_notice() or ""
             assert app.LIBRARY_UNREADABLE_NOTICE in notice, notice
-        assert os.path.exists(library.backup_path(path)), "the damaged index was not kept"
+        # Kept in a file of its own, never the .bak Restore… reads (test_damaged_store_own_copy).
+        with open(path + ".damaged.bak", "rb") as fh:
+            assert fh.read() == raw[: len(raw) // 2], "the damaged index was not kept"
+        assert not os.path.exists(library.backup_path(path)), "the damaged index took the .bak"
     print("ok damaged library: no 'First session logged', and the notice says why")
 
 
