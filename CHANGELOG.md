@@ -6,6 +6,52 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.45.0] — 2026-12-02
+
+### Highlights
+
+- **A chapter Pacer can't read takes only itself out of the recording**: a truncated, locked or
+  deleted chapter no longer refuses the rest; the status line names that file and why (#826)
+- **A skipped middle chapter holds the personal-best verdict, as a missing one does**: no Library
+  row on a first open, and a lap timed across the gap is never a best (#826)
+- **A best from a recording missing its first or last chapter says so everywhere**: PB sentences,
+  the share card, DATA TRUST, the report and the Library row say which chapter was not read (#826)
+- **The IMU↔GPS cross-check on partial GPS compares only where both exist and says so**: the g the
+  meter shows is unchanged; under 35 s of driving with GPS it says "not checked" (#827)
+- **A recording with no GPS no longer reads "no accelerometer in this recording"**: DATA TRUST, the
+  g-meter button and Stats say the accelerometer was not used, and why (#827)
+- **Several files or a folder handed over at once open the first that can be opened**: the notice
+  names what was set aside and why, and if nothing opens, one message names each (#828)
+
+### Fixed
+
+- Dropping or giving several files at once opens the first one that can be opened, not just the
+  first one; once it has, the notice names each file you handed over that was set aside, and why.
+  (#828)
+- When nothing handed over can be opened, one message names each file and why, and the session on
+  screen is left as it was — the status line no longer says a recording opened that failed. (#828)
+- A folder on the command line opens the recordings inside it, as dropping it on the window does.
+  (#828)
+- File ▸ Open remembers the picked folder only once the recording has opened. (#828)
+- On a recording with GPS over only part of it, the IMU↔GPS cross-check compares the two only where
+  both exist, says what it covered, and no longer calls a good accelerometer faulty. (#827)
+- With under 35 s of driving on GPS the accelerometer is not judged, and DATA TRUST says why; the g
+  the meter shows is unchanged. (#827)
+- A recording with an accelerometer and no GPS trace no longer reads "no accelerometer in this
+  recording": DATA TRUST, the g-meter button and Stats say it was not used, and why. (#827)
+- A chapter Pacer can't read (truncated, locked or deleted) no longer refuses the whole recording:
+  the rest opens, and the status line names that chapter, why, and what its loss means. (#826)
+- A recording with a chapter skipped between two it read no longer judges a personal best or writes
+  a Library row from the laps either side, exactly as when that chapter is missing. (#826)
+- DATA TRUST, the session report and the copied summary say which chapter could not be read and
+  whether the recording starts later, ends earlier or jumps across it. (#826)
+- A personal best from a recording missing an unreadable chapter says it is the best among the laps
+  read; its Library row records it in a new `unread` field, which older versions drop on saving.
+  (#826)
+- A complete video with no GoPro telemetry is no longer called an incomplete copy. (#826)
+- A reference recording that can't be loaded now names its file, and loading a reference no longer
+  wipes the status line about the recording on screen. (#826)
+
 ## [0.44.0] — 2026-12-02
 
 ### Highlights
@@ -3585,7 +3631,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/eenndan/pacer/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/eenndan/pacer/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/eenndan/pacer/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/eenndan/pacer/compare/v0.41.0...v0.42.0
