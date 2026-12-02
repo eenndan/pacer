@@ -147,8 +147,10 @@ CORNER_LABEL_HALO.setAlpha(190)
 CORNER_LABEL_BOX_PX = (22.0, 16.0)
 # Provisional start-line callout: anchored on the start segment's midpoint, text below it. The X
 # anchor is a STARTING point, not a constant — _clamp_provisional_label slides it so the caption
-# never paints off the canvas (MAP-05). The Y anchor is fixed (the caption hangs under the line).
+# never paints off the canvas (MAP-05). The caption hangs under the line, and goes above it (the
+# mirror anchor) only when under would leave the canvas's bottom (wave 37).
 PROVISIONAL_ANCHOR = (0.5, -0.25)
+PROVISIONAL_ANCHOR_ABOVE = 1.25
 PROVISIONAL_EDGE_PAD_PX = 6.0   # px of air kept between the caption's box and the plot's edge
 # On-canvas action notice (see MapView._post_notice): how long it stays up, and how wide it may
 # grow. NOTICE_MS matches app.STATUS_MS so the map's confirmations and the window's read alike.
@@ -3061,8 +3063,16 @@ class MapView(QWidget):
         ax = max(ax, 1.0 - (scene.right() - pad - x) / w)   # pull the right edge in…
         ax = min(ax, (x - scene.left() - pad) / w)          # …then the left, which wins if the
         ax = min(max(ax, 0.0), 1.0)                         # caption is wider than the panel
-        if abs(ax - label.anchor.x()) > 1e-3:
-            label.setAnchor((ax, PROVISIONAL_ANCHOR[1]))
+        # Vertically: under the line, unless that runs past the bottom (wave 37: a start line on
+        # the map's bottom straight lost the cue's lower half, 23.5 px of it at 1280x800); then
+        # above it, the same gap away. View y grows UP, scene y DOWN.
+        y = scene.top() + (view.bottom() - label.pos().y()) / view.height() * scene.height()
+        h = label.boundingRect().height()
+        ay = PROVISIONAL_ANCHOR[1]
+        if y - ay * h + h > scene.bottom() - pad:
+            ay = PROVISIONAL_ANCHOR_ABOVE
+        if abs(ax - label.anchor.x()) > 1e-3 or abs(ay - label.anchor.y()) > 1e-3:
+            label.setAnchor((ax, ay))
 
     def _snap_to_trace(self, x: float, y: float) -> tuple[float, float] | None:
         """Snap hook for the timing lines: None when the toggle is off, else the nearest trace

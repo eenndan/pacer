@@ -847,8 +847,9 @@ class PlotsView(QWidget):
         self.hover_dot = pg.ScatterPlotItem(size=9, brush=HOVER_DOT_BRUSH, pen=hover_dot_pen())
         self.hover_dot.setZValue(20)
         self.hover_dot.setVisible(False)
-        self.hover_label = pg.TextItem(color=C.accent, anchor=(0, 1))
-        self.hover_label.setZValue(21)
+        # On the legends' plate: a label kept inside the plot can land on a curve (wave 37).
+        self.hover_label = pg.TextItem(color=C.accent, anchor=(0, 1), fill=LEGEND_BRUSH)
+        self.hover_label.setZValue(19)          # under the dot, so its plate never hides it
         self.hover_label.setVisible(False)
         self.p_delta.addItem(self.hover_dot)
         self.p_delta.addItem(self.hover_label)
@@ -2644,8 +2645,25 @@ class PlotsView(QWidget):
         self.hover_label.setText(f"lap {lap_label(lid)}  Δ {fmt_signed(yi, 3, 's')}\n"
                                  f"@ {xi:.0f} {unit}")
         self.hover_label.setPos(xi, yi)
+        self._keep_hover_label_inside(vb, xi, yi)
         self.hover_dot.setVisible(True)
         self.hover_label.setVisible(True)
+
+    def _keep_hover_label_inside(self, vb, xi: float, yi: float):
+        """Put the readout on the side of the sample that keeps it inside the Δ plot.
+
+        Its home is above and to the right of the dot. But a lap's Δ climbs to the top of its own
+        autoranged plot and holds there, so over most of a slow lap "above" was past the top edge
+        and the view box clipped it — the Δ line gone, half of "@ 600 m" left — and past ~800 m it
+        also ran off the right edge (wave 37, tests/test_first_five_minutes.py). It flips below
+        and/or left only when the home side does not fit; a TextItem ignores the view transform,
+        so its bounding rect is pixels and compares straight against the scene."""
+        box = vb.sceneBoundingRect()
+        at = vb.mapViewToScene(pg.Point(xi, yi))
+        size = self.hover_label.boundingRect()
+        left = at.x() + size.width() > box.right()
+        below = at.y() - size.height() < box.top()
+        self.hover_label.setAnchor((1 if left else 0, 0 if below else 1))
 
     def leaveEvent(self, event):  # noqa: N802 (Qt override)
         # The widget lost the mouse — hide the hover dot (sigMouseMoved may not fire on exit).
