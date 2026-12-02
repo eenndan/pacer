@@ -68,6 +68,17 @@ GOOD, CAUTION, BAD, NEUTRAL = (data_quality.TONE_GOOD, data_quality.TONE_CAUTION
 #: "agree" needs lateral r >= AGREE_MIN_CORR (`gmeter`, where the load log reads it too).
 AGREE_MIN_CORR = gmeter.AGREE_MIN_CORR
 
+#: WHY an accelerometer the recording DOES carry was not used when no GPS trace survived
+#: (`Session.accelerometer_without_gps`), as a clause both surfaces that state it finish their own
+#: sentence with — this card's g-meter row and the g-meter toggle's tooltip (`central_view`) — so
+#: the two never give different reasons. Both halves are what `gmeter.compute` needs the GPS path
+#: for: the mount yaw and the forward/lateral split come from its heading, and the cross-check is
+#: against it.
+NO_GPS_FOR_ACCL = ("there is no GPS trace to check it against or to tell its forward from its "
+                   "sideways axis")
+NO_GPS_FOR_ACCL_CLAUSE = (f": {NO_GPS_FOR_ACCL} — lateral g, braking g and grip are "
+                          "unavailable.")
+
 
 class Verdict(NamedTuple):
     """The verdict a row's value opens with: its `words`, their `tone`, and any `lead` before
@@ -723,6 +734,13 @@ class TrustSection:
                 rows.append(_row(term, True, "the accelerometer was not used", CAUTION,
                                  f": {refusal}, and there is no GPS trajectory to derive g from "
                                  "— lateral g, braking g and grip are unavailable."))
+            elif getattr(session, "accelerometer_without_gps", lambda: False)():
+                # ...and so does a recording whose GPS never produced a trace (wave 42: the bundled
+                # karma.mp4 carries 2,397 ACCL samples and read "no accelerometer"). It is in the
+                # file, but the g-meter splits it into forward and sideways along the GPS path and
+                # checks it against that path, and there is none.
+                rows.append(_row(term, True, "the accelerometer was not used", CAUTION,
+                                 NO_GPS_FOR_ACCL_CLAUSE))
             else:
                 # CAUTION: every g figure on the page is a dash (ruling 3, #814).
                 rows.append(_row(term, True, NO_GMETER_VERDICT, CAUTION,

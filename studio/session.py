@@ -294,6 +294,9 @@ class Session:
         # Vehicle-frame g from the GoPro ACCL+GRAV+CORI, cross-checked vs GPS-derived g. Built in
         # load(); empty until then, so a from-scratch Session() just has no g signal.
         self._gmeter: gmeter.GMeter = gmeter._empty()
+        # True when load() found an accelerometer and no GPS trace to build the g-meter on
+        # (`accelerometer_without_gps`): the meter stays empty, the sentence saying why does not.
+        self._accl_without_gps = False
         # Measured body yaw rate from the GoPro GYRO (studio/rotation.py) — the app's first
         # MEASURED rotation channel, and the only cross-check it has with an EXACT target (a lap is
         # a closed loop, so the integrated yaw over it is 2*pi). Built in load() alongside the
@@ -408,7 +411,13 @@ class Session:
         # both the standing way back from a bad edit (revert_timing_to_fitted) and — on a detected
         # track — the geometry `track_name` vouches for (timing_verified).
         session._record_fitted_lines()
-        if imu is not None:
+        if imu is not None and not len(session.tt):
+            # No GPS trace (`load_recording` still hands the IMU over): nothing is built — no
+            # forward/sideways split, no check, no laps to close — exactly as before. Only the
+            # FACT that an accelerometer was recorded is kept, for the sentence that says why.
+            accl = imu[0]
+            session._accl_without_gps = accl is not None and len(accl) > 0
+        elif imu is not None:
             accl, grav, cori, gyro, device = imu
             session._build_gmeter(accl, grav, cori)
             # AFTER the g-meter, because the cross-check needs the SEGMENTED laps this Session
@@ -4730,6 +4739,15 @@ class Session:
         on stdout. getattr-guarded for the bare-Session (no-__init__) test path, like gmeter_cross."""
         gm = getattr(self, "_gmeter", None)
         return None if gm is None else gm.axis
+
+    def accelerometer_without_gps(self) -> bool:
+        """True when the recording carries an accelerometer stream but no GPS trace survived, so
+        no g-meter was built from it. The g-meter needs the GPS path to tell the accelerometer's
+        forward from its sideways axis and to check it against, so there is nothing to show — but
+        "no accelerometer in this recording" would be false (wave 42: a synthetic GoPro whose
+        receiver never locked, and the bundled karma.mp4, which carries no GPS stream and an
+        accelerometer). getattr-guarded for the bare-Session test path, like gmeter_axis."""
+        return bool(getattr(self, "_accl_without_gps", False))
 
     def rotation_cross(self):
         """The measured-rotation cross-check computed at load (`rotation.RotationCheck`), or None

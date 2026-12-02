@@ -67,7 +67,7 @@ from .scrub_controller import ScrubController
 from .session import fmt_time
 from .stats import is_level, sector_col, sector_key, with_luck
 from .stats_panel import StatsView
-from .stats_trust import TIMING_TERM
+from .stats_trust import NO_GPS_FOR_ACCL, TIMING_TERM
 from .video_view import VideoView
 from .widgets import (
     ActionChip,
@@ -1059,8 +1059,12 @@ class CentralView(QWidget):
                                      self.session.gmeter_long_source(), refusal)
         self.video.gmeter_btn.setEnabled(self.session.has_gmeter)
         if not self.session.has_gmeter:
+            # A recording whose GPS never made a trace still HAS its accelerometer (wave 42):
+            # the DATA TRUST card's reason, word for word (`stats_trust.NO_GPS_FOR_ACCL`).
+            no_gps = getattr(self.session, "accelerometer_without_gps", lambda: False)()
             self.video.gmeter_btn.setToolTip(
                 f"This recording's accelerometer was not used: {refusal}" if refusal
+                else f"This recording's accelerometer was not used: {NO_GPS_FOR_ACCL}" if no_gps
                 else "No accelerometer data in this recording")
         self.map = MapView(self.session)
         # Corner labels pushed from here so MapView stays a pure consumer of marker tuples.

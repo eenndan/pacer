@@ -221,6 +221,52 @@ For this recording the recommendation is **ACCL** — it agrees with GPS and giv
 (200 Hz) signal than the GPS derivative. If a future recording is a helmet cam, prefer the GPS
 fallback.
 
+### 2026-12-02: partial GPS (measured; one sentence fixed, the cross-check left as it is)
+
+**No GPS trace at all.** The loader used to drop the IMU together with the GPS, so a recording that
+carries an accelerometer and no usable fix read "no accelerometer in this recording". Every bundled
+sample carries an ACCL stream, `karma.mp4` included (2,397 samples, no GRAV/CORI, no GPS). Nothing
+is built from it, as before: the yaw fit and the forward/lateral split come from the GPS heading
+and the cross-check is against the GPS path. DATA TRUST and the g-meter button now say "the
+accelerometer was not used: there is no GPS trace to check it against or to tell its forward from
+its sideways axis".
+
+**GPS over only part of the recording.** The final cross-check (`_cross_check`, after the drift
+correction) runs over every IMU sample of the chapter, and outside the GPS trace `np.interp` holds
+the GPS reference and the `moving` flag flat at the trace's edge values. The per-chapter fit and the
+yaw-drift windows are evaluated at GPS times and do not have this problem, and neither does the
+rotation cross-check, which reads the gyro only at lap-trace samples. Synthetic GoPros (6 laps, 2
+chapters, except as named) through the real loader, main against a cross-check cut to the GPS trace's
+span; the "hand" column is the IMU-path lateral against the GPS-derived lateral computed directly on
+that span:
+
+| GPS shape | main: n · r · gain · verdict · source | cut to the trace span | hand, on the span |
+|---|---|---|---|
+| fix only in the last 20 % (4 laps) | 27,800 · +0.48 · ×2.12 · DISAGREE · gps | 7,973 · +0.89 · ×1.14 · AGREE · accl | 7,973 · +0.890 · ×1.141 |
+| fix only in the first 20 % | 37,400 · +0.61 · ×1.65 · DISAGREE · gps | 9,771 · +0.89 · ×1.13 · AGREE · accl | 9,771 · +0.890 · ×1.129 |
+| two islands (10-35 %, 60-85 %) | 74,800 · +0.68 · ×1.41 · DISAGREE · gps | 55,922 · +0.72 · ×1.36 · DISAGREE · gps | 55,922 · +0.722 · ×1.358 |
+| mid-recording dropouts (`write_dropout_gopro`) | 73,600 · +0.82 · ×1.11 · AGREE · accl | 65,193 · +0.82 · ×1.11 · AGREE · accl | 65,193 · +0.820 · ×1.108 |
+| full GPS, 2 chapters | 74,800 · +0.885 · ×1.1445 · AGREE · accl | 66,334 · +0.883 · ×1.1445 · AGREE · accl | 66,334 · +0.883 · ×1.1445 |
+| full GPS, the demo | 147,800 · +0.884 · ×1.1481 · AGREE · accl | 139,401 · +0.883 · ×1.1480 · AGREE · accl | 139,401 · +0.883 · ×1.148 |
+
+The islands stay DISAGREE on the span because the 93 s hole between them is inside it; excluding
+the samples more than 1 s from a fix gives 37,643 · +0.87 · ×1.13 · AGREE.
+
+**Why it is not changed yet.** A full-GPS synthetic also has IMU samples outside its trace: 8.4 s
+with no 3D lock at the start, then a stationary lead-in that `_clean` trims, and a tail. On the demo
+that is 8,399 of 147,800 samples; the moving flag, held at the first kept fix, counts them all as
+moving. Cutting them out leaves every verdict, source and g value as it was, but it moves the
+golden gate's `gmeter_cross` leaves (n, both r, all four RMS values) in its `gopro` and
+`gopro_sectors` phases: n 147,000 → 138,582, lateral r 0.88374 → 0.88307. That needs a reviewed
+baseline re-cut, so it is left for that decision.
+
+**The minimum overlap.** The only floor is 10 samples (10 moving fixes in `_fit_segment`, 10 IMU
+samples in `_cross_check`). On the last-20 % recording, its trace cut to k fixes from three starting
+points: below 10 fixes there is no cross-check and the IMU g is still shown, its mount yaw
+fitted to nothing. Cut to the span, 1-15 s of fixes read DISAGREE on this good accelerometer in 10 of 15
+cells and once passed as a loose fit at gain ×4.0 (not weighed: too little cornering); from 20 s
+all three read AGREE (×1.13-1.23). So a span cut would need a floor well above 10 samples.
+
 ## Where the provenance is STATED (and where it is not)
 
 The dial mixes sensors — that is the direct consequence of the table above. Its **lateral** axis is
