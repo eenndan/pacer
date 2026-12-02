@@ -4707,3 +4707,184 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
 
 ---
+
+## 48. Recorded at the 0.45.0 release, 2026-12-02
+
+- **v0.45.0 is a minor release**: 3 pull requests, #826, #827 and #828, Wave 42 of the campaign
+  section 8 records, whose lens was "the file that goes wrong": what the app opens, says and writes
+  when a recording is damaged, has GPS over only part of it, or arrives beside things that are not
+  recordings. All three change what a user gets; #826 also adds a field to the Library store and
+  opens recordings 0.44.0 refused. This release's pull request adds no fix.
+  - #826: a chapter `Session.load` cannot chain (cut short, no permission, gone, a complete video
+    with no GoPro telemetry) is skipped with its own reason (`ingest.chapter_refusal`,
+    `session.skip_reasons`) and the rest loads; before, the whole recording was refused and the
+    dialog blamed the intact chapter 1. A skipped chapter follows the missing-chapter rules: between
+    two that loaded it is a gap (`chapters.absent_chapters`), so no first-open verdict, no Library
+    row and the wait clause; at either end the recording starts later or ends earlier. DATA TRUST
+    ("Chapter not read", or "Break in series" for a gap), the report header ("Not read") and the
+    copied summary ("Not read:") say which chapter and where; every PB sentence, the share card's
+    mark, and the Library and welcome rows carry "chapter N not read"; the Library row records
+    `"unread": [n]`. The video chip names the recording's own chapter number when a chapter was
+    skipped. Every real-footage check and probe loads through `Session.load_whole`
+    (`chapters.whole_or_raise`), which refuses exactly the kinds `Session.load` refused before.
+  - #827: on a recording where more than 25 % of the footage had no usable GPS fix, the IMU↔GPS
+    cross-check is computed only where both exist and says what it covered; with under 35 s of
+    driving on GPS it says "not checked"; a recording with no GPS trace says its accelerometer was
+    not used, and why, where it said "no accelerometer in this recording". Which g is shown, its
+    series, `g_at_time` and every export are unchanged on every recording measured (synthetic).
+  - #828: several items handed over at once (a drop, several command-line files, a folder) open the
+    first that can be opened, in the order given after grouping into recordings; the notice says
+    which it opened only once the load has landed, and names what was set aside and why; if nothing
+    opens, one message names each. A folder on the command line opens as when dropped. File ▸ Open
+    writes its last folder only after a successful open.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) a chapter that cannot be read is skipped, not fatal.** The recording opens without it and
+    the status line, DATA TRUST, the report and the summary name the file and its reason. When no
+    chapter can be chained the load still fails, naming the first chapter refused with that file's
+    own reason. To reverse: in `Session.load`, raise on the first `ingest.chapter_refusal` instead
+    of adding it to `skip_reasons` (0.44.0's behaviour; not-video chapters were skipped then too);
+  - **(b) a skipped middle chapter withholds the verdict as a missing chapter does; a skipped first
+    or last chapter keeps it, with the qualifier.** The middle case is the existing missing-chapter
+    rule (`chapters.absent_chapters` → `part_of_recording`): no first-open verdict, no PB moment,
+    no Library row. At either end every lap is timed right, so the verdict stands, and every PB
+    sentence carries "— chapter N not read" (short form) or ", among the laps that could be read —
+    chapter N could not be" (long form). The owner has never ruled on a missing LAST chapter. To
+    reverse for it (withhold the verdict instead): one line in `chapters.absent_chapters`, which
+    now leaves a skipped chapter past the last one loaded out of the chapters it counts as absent;
+  - **(c) the Library store gains a field, `"unread": [n]`**, the chapter numbers a load could not
+    read. It is written only when a chapter was skipped, so a whole recording's row is byte for
+    byte unchanged. 0.44.0 and older read such a row, keep every other field and drop `unread` on
+    their next save of the Library (any upsert); its PB sentences then carry no qualifier until a
+    build with #826 opens the recording again. A stored row is kept back from a load that read
+    less only when it shows it covered more: its first-fix clock (`start_ms`) earlier by more than
+    `library._START_SLACK_MS` (60 s), then more valid laps stored than measured now
+    (`library._covered_more`). Residual: on a row 0.44.0 wrote with the same 0-byte chapter, a
+    start-line edit that lowers the valid-lap count is held back once; the next open that measures
+    at least as many laps replaces it. To reverse: stop writing the key in `Session.library_entry`
+    (a row that holds it keeps it until it is rewritten);
+  - **(d) the cross-check on partial GPS: the verdict comes from the overlap, the SOURCE does not
+    move.** Above `gmeter.PARTIAL_GPS_MIN_SHARE` (0.25 of the footage with no usable fix) the
+    verdict, n, r and gain use only samples inside the GPS trace and within
+    `PARTIAL_GPS_MAX_GAP_S` (1.0 s) of a fix; under `CROSS_CHECK_MIN_OVERLAP_S` (35 s) of moving
+    overlap there is no verdict. Which g is shown is still decided by 0.44.0's whole-recording
+    check. The three constants were measured on synthetic recordings only. Cutting the span on
+    every recording, not only above the threshold, was measured and not done: it moves 14 leaves of
+    the golden gate's `gmeter_cross` (7 families, in its `gopro` and `gopro_sectors` phases; n
+    147,000 → 138,582, lateral r 0.88374 → 0.88307; re-measured at this release with the threshold
+    set to 0) and the demo's published cross-check figures (n 147,800 → 139,401). To reverse:
+    `PARTIAL_GPS_MIN_SHARE = 1.0`;
+  - **(e) several items at once: the first that opens wins, the others are named.** Every item the
+    user named (dropped or typed) that was set aside is named with its reason; items a folder
+    held that `ingest.recording_carries_telemetry` proves are not recordings (ordinarily the app's
+    own exports beside a recording, and stray non-video files) stay unmentioned, unless nothing
+    opens. To reverse: drop the `quiet` test in `StudioWindow._open_recordings`, so a folder's
+    every item is named;
+  - **(f) refused by the coordinator without a refusals-page section, because nothing was built**:
+    repairing a truncated chapter; admitting `.360`, `.MOV` or `.LRV` files; a GPS-clock
+    continuity check between chapters of two different outings that share a GoPro number. Each
+    reopens with a request or a measurement.
+- **Baselines re-cut**: none. No golden figure moved; no pixel pin on another page was re-pinned.
+  #827 re-pinned the rows of one bundled clip with no GPS (`karma.mp4`) in
+  `test_data_trust_verdicts`, `test_accelerometer_without_gps` and `test_central_view_realqt`, each
+  with its reason; #828 changed the expected notices in `test_import_ergonomics` and
+  `test_whole_recording_doors`, listed in its body.
+- **Process.** The release QA drove this tree offscreen: one real window, themed, in one process
+  per case, each with its own store folder (the resolved path checked first), every open through a
+  real door (File ▸ Open with the file dialog patched, a drop through `dropEvent` with real mime
+  data, or the command line), on synthetic recordings of at most 6 laps and 3 chapters, inert media.
+  - **A truncated last chapter** (3 chapters, 6 laps, at a named circuit with a prior best of
+    0:45.000): it opens chapters 1 and 2, no dialog; the notice "Best lap 0:45.278 at Atlantic Test,
+    0.28 s off your personal best there (0:45.000) — chapter 3 not read · Skipped GX039301.MP4
+    (incomplete copy): the recording ends at chapter 2" (1,100 px, inside the bar's 1,251 px at
+    1280×800); DATA TRUST "Chapter not read" and the report's "Not read" row "1 chapter could not
+    be read and was left out (chapter 3, GX039301.MP4: its telemetry track couldn't be read, so the
+    copy is probably incomplete), so the recording ends at chapter 2 and its last minutes are
+    missing"; the debrief's line ends ", among the laps that could be read — chapter 3 could not
+    be."; the Library row 4 laps, best 45.278, `"unread": [3]`, labelled "· chapter 3 not read".
+    The whole chapter put back and re-opened: the row is replaced (6 laps, best 44.874), the field
+    and the qualifier gone.
+  - **A truncated middle chapter** at the named circuit, timing verified: it opens chapters 1 and 3;
+    no Library row; the notice "Skipped GX029301.MP4 (incomplete copy): your PB and focus list wait
+    until chapter 2 can be read; the recording jumps across it", its wait clause ending at 602 px
+    of 1,251 at 1280×800.
+  - **A filed whole recording, then chapter 3 replaced by a 0-byte file** and re-opened: "Skipped
+    GX039301.MP4 (not video): the recording ends at chapter 2", 4 valid laps; the 6-lap row and its
+    best 44.874 are kept and `library.json` is byte-identical.
+  - **GPS only in the last 20 %** (2 chapters, 4:39): DATA TRUST "IMU↔GPS cross-check: agree · the
+    accelerometer's cornering force matches the GPS path's within 14 % (checked over the 0:39 of
+    driving with GPS; 80 % of the 4:39 of footage had no usable GPS fix)" and "g-meter: GPS lateral
+    · GPS-derived longitudinal — the accelerometer is not shown: 80 % of the 4:39 of footage had no
+    usable GPS fix, and without GPS its forward and sideways axes cannot be found". The g series
+    and `g_at_time` hash as 0.44.0's (a `git archive v0.44.0` copy run on the same file): source
+    gps, times 243c4858…, lateral 1edba25a…, longitudinal 528eca17…, `g_at_time` 2de8e021….
+  - **No GPS at all**: "g-meter: the accelerometer was not used: there is no GPS trace to check it
+    against or to tell its forward from its sideways axis — lateral g, braking g and grip are
+    unavailable."; the g-meter button is disabled with the same reason; the only g figure on the
+    Stats page is the coasting method's fixed 0.03 g band in two help tooltips.
+  - **Several items**: junk + a recording dropped on the welcome: the recording opens, no dialog,
+    the notice ending "Opened recording 9301 · 3 chapters; set aside GX010002.MP4 (not video)."; the
+    same over that session with another recording: "… Opened recording 9302 · 3 chapters; set
+    aside notes.MP4 (not video)."; junk + junk over a session: one dialog "Pacer Studio couldn't
+    open a recording. / None of these could be opened: GX010002.MP4, notes.MP4 (not video). / Your
+    loaded session is unchanged.", the same session object, lap pick and playhead.
+  - **Combined, never checked before**: a FOLDER dropped on the welcome holding a 3-chapter
+    recording whose chapter 3 is cut short and whose GPS starts at 40 % of its length, a complete
+    video with no telemetry named as the app names its exports, and a text file named `notes.MP4`.
+    It opened chapters 1 and 2, no dialog; the notice "Skipped GX039302.MP4 (incomplete copy): the
+    recording ends at chapter 2 · unknown track — start/finish line was auto-fitted; drag it into
+    place to fix lap timing; your PB and debrief wait for it" (1,175 px, whole at 1280×800), naming
+    neither the export nor the text file (ruling (e)); DATA TRUST "Chapter not read" as above for
+    GX039302.MP4, "IMU↔GPS cross-check: agree · … within 14 % (checked over the 1:39 of driving
+    with GPS; 60 % of the 4:10 of footage had no usable GPS fix)", "g-meter: GPS lateral ·
+    GPS-derived longitudinal — the accelerometer is not shown: 60 % of the 4:10 of footage had no
+    usable GPS fix, …"; no Library row (an unknown track's first open waits). Every sentence is
+    true of that file: 149 s of the 250 s loaded had no fix (59.6 %), and the g shown hashes as
+    0.44.0's on chapters 1 and 2. 0.44.0 refused that recording outright.
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync row
+    and Coaching's headline, theme, actions and rows is byte-identical to 0.44.0's, as are its laps
+    CSV and its Library row, exported and stored through the window. Its HTML report, exported
+    through the menu by 0.44.0's tree and by this one, differs only in the generator line.
+- **Known gaps, not fixed.**
+  - The lap across a skipped middle chapter is excluded from bests, but the recording is timed as
+    if the gap were not there.
+  - The Library's PB chart and its "N PBs" line do not mark a partial row.
+  - The share card's mark overruns with four skipped chapters or two-digit chapter numbers.
+  - A GPS-derived dial sits frozen at its edge value outside the GPS span. On a recording whose own
+    whole-recording check still trusts the accelerometer (a synthetic locking 60 s in, 32 % without
+    a fix), the accelerometer dial before the lock is split along a held heading, as before.
+  - With several clauses, a status line can still clip its later ones at 1280×800: the skip and PB
+    clauses come first and stay visible; the unknown-track clause and "Opened …; set aside …" come
+    after them.
+  - A recording that loads with no laps counts as an open and stops a multi-item open.
+  - Chapters of two different outings sharing a GoPro number are still joined in silence.
+  - `.360`, `.MOV` and `.LRV` files are refused without a word.
+  - Section 47's gaps that stand, as written there.
+- **The media.** The demo stills were captured at this pull request's version bump (2a4df21f)
+  from a copy of the pinned demo (d769608b…); no export ran. Every demo still is byte-identical to
+  the committed file and recorded at 0.45.0: `accuracy`, `debrief`, `hero`, `lapstrip`, `map`,
+  `moments`, `quickest`. `og.png` re-captures as 0.41.0's to 0.44.0's did (c90a7b74…) and is kept
+  untouched under a renewed waiver. `report.png` could not be re-captured (SIGTRAP in the headless
+  web view again); the report differs from 0.44.0's only in the generator line. Demo renders of
+  the two real-footage Stats shots are byte-identical to 0.44.0's (`ideal-lap` ed4513ac…,
+  `data-trust` 2f8febc4…); on the demo, which has full GPS, the IMU row's words are unchanged.
+  `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` keep their waivers: no video-export code changed.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. The full gate, the soak and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **This release changes what Pacer opens and what it writes to its Library** (rulings (a) to
+    (c)): a recording with a chapter that cannot be read opens where it was refused, and its row
+    carries `unread`, which older versions drop.
+  - **Rulings (a) to (f) are the orchestrator's defaults**, each reversible as written above; a
+    missing LAST chapter (b) is his call.
+  - **The partial-GPS threshold and floor (d) rest on synthetic recordings only.**
+  - **`data-trust.png`** still prints the sentence #824 removed; re-shooting it needs his recording.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+
+---
