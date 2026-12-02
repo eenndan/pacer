@@ -412,25 +412,32 @@ def test_save_backs_up_a_db_it_could_not_read():
         with open(p, "w") as f:
             f.write(good + "}")
         assert track_db.load(p) == track_db.empty_db()       # the read fallback, unchanged
+        # Damaged bytes keep a slot of their own, never the .bak a delete/rename filled and
+        # Saved tracks ▸ Restore… reads (tests/test_damaged_store_own_copy.py).
+        assert track_db.backup_pending(p) == p + ".damaged.bak"
         track_db.save_track(_entry("Daytona Milton Keynes", centroid=(52.0403, -0.7847)), p)
-        assert os.path.exists(p + ".bak"), "an unreadable DB was overwritten with no backup"
-        rescued = open(p + ".bak").read()
-        assert rescued == good + "}", "the .bak is not the original bytes"
+        assert os.path.exists(p + ".damaged.bak"), "an unreadable DB was overwritten with no backup"
+        assert not os.path.exists(p + ".bak"), "the damaged bytes took Restore…'s .bak"
+        rescued = open(p + ".damaged.bak").read()
+        assert rescued == good + "}", "the copy is not the original bytes"
         for name in ("Sandown Park", "Buckmore Park", "Whilton Mill"):
             assert name in rescued, f"{name} is not recoverable"
         # The file is healthy again, so later saves neither churn nor clobber that rescue.
         assert track_db.backup_pending(p) is None
         track_db.save_track(_entry("Croft", centroid=(54.45, -1.55)), p)
-        assert open(p + ".bak").read() == rescued
+        assert open(p + ".damaged.bak").read() == rescued
 
         # A TRUNCATION (the crash-mid-write shape the sweep measured) keeps whatever survived it —
-        # the save can no longer take the rest away, and the UI is told BEFORE the write.
+        # the save can no longer take the rest away, and the UI is told BEFORE the write. A second
+        # damage takes the next numbered slot; the first copy stays.
         half = good[: len(good) // 2]
         with open(p, "w") as f:
             f.write(half)
-        assert track_db.backup_pending(p) == p + ".bak"
+        assert track_db.backup_pending(p) == p + ".damaged.2.bak"
         track_db.save_track(_entry("Croft", centroid=(54.45, -1.55)), p)
-        assert open(p + ".bak").read() == half
+        assert open(p + ".damaged.2.bak").read() == half
+        assert open(p + ".damaged.bak").read() == rescued
+        assert not os.path.exists(p + ".bak")
         assert "Sandown Park" in half
 
 

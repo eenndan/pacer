@@ -97,8 +97,9 @@ Load self-heals WITHOUT destroying durable history:
     row) is copied to ``library.json.bak`` before the first save rewrites it;
   * only genuine FILE-level corruption (unreadable / not JSON / not a dict / missing-or-bad version /
     non-list ``entries``) falls back to an empty index — and even then, before any write would
-    overwrite the unparseable/newer file, ``save`` first copies it to a ``library.json.bak`` sidecar
-    so nothing is ever silently lost.
+    overwrite it, ``save`` first copies the damaged file to ``library.json.damaged.bak`` (numbered
+    slots, ``_jsonstore.keep_damaged``; never the ``.bak`` a Clear fills) and a NEWER file to
+    ``library.json.bak``, so nothing is ever silently lost.
 
 The DELIBERATE wipe is held to the same rule: ``clear`` copies the index to that same
 ``library.json.bak`` sidecar BEFORE emptying it, and ``restore`` puts the backup back (swapping the
@@ -486,8 +487,8 @@ def _parse(path: str) -> tuple[dict, bool]:
 
 
 def backup_path(path: str | None = None) -> str:
-    """Absolute path of the index's backup sidecar (``<library.json>.bak``) — the ONE slot every
-    backup here writes and ``restore`` reads, so "where the copy went" is stated in one place.
+    """Absolute path of the index's backup sidecar (``<library.json>.bak``) — the slot
+    ``restore`` reads and every backup here writes, except a damaged file's own copy.
     `path` defaults to ``library_path()``."""
     if path is None:
         path = library_path()
@@ -497,7 +498,8 @@ def backup_path(path: str | None = None) -> str:
 def _backup_unsafe(path: str) -> None:
     """Before ``save`` would OVERWRITE an existing on-disk library it could not safely round-trip
     (genuine corruption, a NEWER un-migratable file, or an OLDER one whose migration re-keys or
-    merges rows), copy it to a ``<path>.bak`` sidecar so the user's original bytes are never
+    merges rows), copy it aside — to ``<path>.bak``, or, when no row can be read (``unreadable``),
+    to its own ``_jsonstore.keep_damaged`` slot — so the user's original bytes are never
     silently lost. Called only for the un-round-trippable cases: a healthy current file, or an older
     one ``load`` migrated without touching a row, is rewritten normally (no backup churn — the one
     slot may be holding a cleared library), and a healthy file being WIPED is ``clear``'s business,
@@ -516,7 +518,13 @@ def _backup_unsafe(path: str) -> None:
     if kept is not None and kept[2] and kept[0] == _identity(path):
         return
     reason = _unsafe_reason(*_jsonstore.read_object(path))
-    if reason is not None:
+    if reason is None:
+        return
+    # A file no row can be read from goes to its own slot, never to the .bak a Clear filled and
+    # Restore… reads; a newer or row-merging older one is good bytes and stays restorable there.
+    if unreadable(path):
+        _jsonstore.keep_damaged(path, "library")
+    else:
         _copy_to_backup(path, reason)
 
 
@@ -802,9 +810,12 @@ def clear(path: str | None = None) -> None:
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
-        if os.path.exists(path):
-            _copy_to_backup(path, "the library index before clearing it")
+        kept = _copy_to_backup(path, "the library index before clearing it") \
+            if os.path.exists(path) else True
         save(empty_index(), path)
+        if kept:
+            # A damaged copy can hold the very rows this wipes; the confirm names only the .bak.
+            _jsonstore.remove_damaged(path, "library")
 
 
 def backup_summary(path: str | None = None) -> dict | None:

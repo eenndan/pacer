@@ -136,7 +136,7 @@ def test_an_empty_record_is_never_stored_and_an_emptied_one_is_removed():
 def test_a_corrupt_file_reads_as_empty_and_its_bytes_survive_the_first_write():
     """THE PREFS DEFECT (#222), asserted here so it cannot be repeated on data that matters more.
     Unreadable bytes read as an empty store — there is nothing else they could read as — but the
-    first write that overwrites them copies them to the ``.bak`` VERBATIM first, and a later write
+    first write that overwrites them copies them to ``.damaged.bak`` VERBATIM first, and a later write
     over the now-healthy file churns no backup."""
     with tempfile.TemporaryDirectory() as tmp:
         path = _tmp_store(tmp)
@@ -145,8 +145,9 @@ def test_a_corrupt_file_reads_as_empty_and_its_bytes_survive_the_first_write():
         open(path, "w").write(garbage)
         assert sr.load() == sr.empty_store(), "corrupt bytes must not crash the store"
         sr.put_and_save("GX0063", _record())
-        bak = sr.backup_path(path)
+        bak = path + ".damaged.bak"          # its own slot (tests/test_damaged_store_own_copy.py)
         assert os.path.exists(bak), "the unreadable bytes were overwritten with no copy kept"
+        assert not os.path.exists(sr.backup_path(path)), "the damaged bytes took Restore…'s .bak"
         assert open(bak).read() == garbage, "the .bak must hold the ORIGINAL bytes, verbatim"
         # The file healed; the next write leaves the sidecar alone (no churn over a good file).
         stamp = os.path.getmtime(bak)
@@ -823,8 +824,9 @@ def test_a_valid_json_store_that_load_cannot_read_is_still_backed_up():
 
             sr.save(sr.empty_store(), path)
 
-            bak = path + ".bak"
+            bak = path + ".damaged.bak"      # its own slot (tests/test_damaged_store_own_copy.py)
             assert os.path.exists(bak), f"no backup taken for {why}"
+            assert not os.path.exists(path + ".bak"), f"{why} took Restore…'s .bak"
             with open(bak, encoding="utf-8") as f:
                 assert f.read() == raw, f"backup is not the original bytes for {why}"
             # and the healthy store really did land

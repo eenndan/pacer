@@ -194,8 +194,8 @@ SIDECAR_UNREADABLE_NOTICE = ("saved timing lines couldn't be read — the .pacer
                              "recording is damaged; place the start/finish line again to rewrite it")
 # The track database is every circuit the user has saved. When the FILE is corrupt, track_db.load
 # returns an empty DB — correct, and it keeps a save from wiping the original (it is copied to
-# .bak first) — but nothing said so at load, so every recording opened as "unknown track" with no
-# way to tell that from a genuinely new circuit (QA D2-16).
+# tracks.json.damaged.bak first) — but nothing said so at load, so every recording opened as
+# "unknown track" with no way to tell that from a genuinely new circuit (QA D2-16).
 TRACKS_UNREADABLE_NOTICE = ("your saved tracks couldn't be read — tracks.json is damaged, so no "
                             "circuit will be auto-detected")
 # Its twin for the Library (wave 36): a damaged library.json reads as empty, so the open that finds
@@ -4309,7 +4309,8 @@ class StudioWindow(QMainWindow):
         """Tell the user their track database could not be read in full, and where the copy went.
 
         PR #165 made this survivable: a save that is about to rewrite a `tracks.json` this build
-        could not fully parse copies the original bytes to `tracks.json.bak` first. That makes the
+        could not fully parse copies the original bytes aside first (`tracks.json.bak`, or a
+        `tracks.json.damaged*.bak` slot when no circuit could be read at all). That makes the
         loss RECOVERABLE. It does not make it VISIBLE — and a rescue nobody is told about is one
         the user will never act on, because from the outside a healed track DB and a wiped one look
         the same: the save reports success and the circuit list is shorter.

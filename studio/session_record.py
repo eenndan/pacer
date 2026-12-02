@@ -75,8 +75,9 @@ were on the kart. So:
     cannot lose the whole notebook to one bad row;
   * only genuine FILE-level corruption (unreadable / not JSON / not an object / bad version /
     non-object ``records``) falls back to an empty store — and before any write would overwrite
-    bytes that could not be round-tripped, ``save`` copies them to a ``session_records.json.bak``
-    sidecar (``_backup_unsafe``);
+    bytes that could not be round-tripped, ``save`` copies them aside (``_backup_unsafe``): a
+    damaged file to ``session_records.json.damaged.bak`` (``_jsonstore.keep_damaged``), a newer one
+    to ``session_records.json.bak``;
   * every write is atomic (temp file + ``os.replace``), so a crash mid-write cannot truncate it;
   * the destructive acts reachable from the UI take a copy FIRST, and ``restore`` puts it back as
     a reversible SWAP (the store it replaces becomes the new backup): clearing the whole store
@@ -434,7 +435,7 @@ def _backup_unsafe(path: str) -> None:
         return
     ok, data = _jsonstore.read_object(path)
     if not ok or data is None:
-        _copy_to_backup(path, "an unreadable session-record store")
+        _jsonstore.keep_damaged(path, "session records")
         return
     # ENUMERATE AGAINST `load`'s OWN FALL-BACKS, not a shorter list. `load` returns `empty_store()`
     # for a non-int/bool `version` and for a non-object `records` — and BOTH of those parse as
@@ -442,10 +443,14 @@ def _backup_unsafe(path: str) -> None:
     # The file then got overwritten with no backup at all, silently losing a notebook that cannot
     # be rebuilt from the footage. The docstring on `load` already promised this backup; only the
     # predicate was short.
+    # What `load` reads as EMPTY goes to its own slot, never the .bak a Clear filled; a NEWER file
+    # is good bytes and stays restorable there.
     version = data.get("version")
-    if (isinstance(version, bool) or not isinstance(version, int) or version > VERSION
+    if (isinstance(version, bool) or not isinstance(version, int)
             or not isinstance(data.get("records"), dict)):
-        _copy_to_backup(path, "an unreadable/newer session-record store")
+        _jsonstore.keep_damaged(path, "session records")
+    elif version > VERSION:
+        _copy_to_backup(path, "a session-record store newer than this build")
 
 
 def save(store: dict, path: str | None = None) -> None:
@@ -611,8 +616,9 @@ def clear(path: str | None = None) -> dict:
     ``.bak`` sidecar first (``restore`` puts it back). Returns the fresh empty store. The copy is
     best-effort like every other backup here — a failed copy logs and the wipe still proceeds.
 
-    Once that copy is safely written, the single-delete copy (``delete_backup_path``) goes too: a
-    Clear says it wipes every record, and one deleted or forgotten earlier must not outlive it."""
+    Once that copy is safely written, the single-delete copy (``delete_backup_path``) and every
+    damaged copy (``_jsonstore.remove_damaged``) go too: a Clear says it wipes every record, and
+    one deleted, forgotten or kept in damaged bytes earlier must not outlive it."""
     if path is None:
         path = records_path()
     with _jsonstore.locked(path):
@@ -621,6 +627,7 @@ def clear(path: str | None = None) -> dict:
         save(empty_store(), path)
         if kept:
             _jsonstore.remove_quietly(delete_backup_path(path), "session records")
+            _jsonstore.remove_damaged(path, "session records")
         return load(path)
 
 

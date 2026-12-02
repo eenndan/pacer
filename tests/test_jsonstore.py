@@ -93,6 +93,19 @@ STORES = {
               lambda p, tag: focus.save_for_track(tag, [_FOCUS_ITEM], p),
               lambda p: {e["track"] for e in focus.load(p)["lists"]}),
 }
+# The four stores whose .bak a user gesture also fills (Clear, a track delete/rename) and Restore…
+# reads keep damaged bytes in a slot of their own (tests/test_damaged_store_own_copy.py); the rest
+# keep them in .bak, which nothing else writes.
+_OWN_DAMAGED_SLOT = {"library", "marks", "session_record", "track_db"}
+
+
+def _damaged_slot(name: str, path: str) -> tuple[str, str | None]:
+    """(where store `name` keeps damaged bytes, the .bak it must leave alone or None)."""
+    if name in _OWN_DAMAGED_SLOT:
+        return path + ".damaged.bak", path + ".bak"
+    return path + ".bak", None
+
+
 SIDECAR = "GX010001.pacer.json"
 
 
@@ -271,7 +284,7 @@ def test_an_unreadable_store_is_logged_once_and_its_bytes_kept_as_bak():
     """The review's other half of RISK-4: a corrupt index used to show as an empty Library with no
     line anywhere saying why. Each app-support store's file is replaced by bytes that do not parse;
     reading it (three times, as the window does) must name the file in the log exactly ONCE, and
-    the first write must first copy those exact bytes to ``.bak``."""
+    the first write must first copy those exact bytes aside (``_damaged_slot``)."""
     garbage = b'{"version": 1, "entries": [{"fingerprint": "GX00'   # a writer cut off mid-row
     problems = []
     for name, (fn, write, keys) in STORES.items():
@@ -287,10 +300,13 @@ def test_an_unreadable_store_is_logged_once_and_its_bytes_kept_as_bak():
                 problems.append(f"{name}: reading an unreadable file 3 times logged {len(named)} "
                                 f"line(s) naming it, not 1: {logged}")
             write(path, "after")
-            kept = _read_or_none(path + ".bak")
+            slot, spared = _damaged_slot(name, path)
+            kept = _read_or_none(slot)
             if kept != garbage:
-                problems.append(f"{name}: the unreadable bytes were not kept as .bak "
-                                f"({'no .bak' if kept is None else 'a different .bak'})")
+                problems.append(f"{name}: the unreadable bytes were not kept as {slot} "
+                                f"({'no copy' if kept is None else 'a different copy'})")
+            if spared is not None and os.path.exists(spared):
+                problems.append(f"{name}: the unreadable bytes also took {spared}")
             if "after" not in keys(path):
                 problems.append(f"{name}: the write after the corruption did not land")
     assert not problems, "\n".join(problems)
@@ -319,10 +335,13 @@ def test_a_valid_json_file_load_reads_as_empty_is_kept_as_bak_too():
                 json.dump(payload, f)
             with _captured() as logged:
                 write(path, "after")
-            if not os.path.exists(path + ".bak"):
-                problems.append(f"{name} {payload!r:.60}: overwritten with no .bak")
-            elif json.load(open(path + ".bak", encoding="utf-8")) != payload:
-                problems.append(f"{name} {payload!r:.60}: the .bak is not the original")
+            slot, spared = _damaged_slot(name, path)
+            if not os.path.exists(slot):
+                problems.append(f"{name} {payload!r:.60}: overwritten with no copy")
+            elif json.load(open(slot, encoding="utf-8")) != payload:
+                problems.append(f"{name} {payload!r:.60}: the copy is not the original")
+            if spared is not None and os.path.exists(spared):
+                problems.append(f"{name} {payload!r:.60}: the damaged bytes took {spared}")
             if not any(path in m for m in logged):
                 problems.append(f"{name} {payload!r:.60}: read as empty without a log line")
     assert not problems, "\n".join(problems)
