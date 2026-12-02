@@ -12,9 +12,15 @@ The rule pinned here: a NEW export gets what a plain `open(path, "w")` would giv
 the umask — checked under two umasks, 022 and 077); a file ALREADY at the target keeps its mode
 (also how a user keeps an export private); a failed write leaves the old file byte-identical and
 no `.part` beside it; and the failure names the path the user chose, with the system's reason.
-The app's own stores are not touched by any of this (test_jsonstore pins their mode).
+The words must be TRUE for what happened: advice only where a look at the disk confirms the cause
+(a read-only folder is not a locked file in a writable one), "Nothing was written." only where the
+writer knows the old file is intact.
 
-Qt-free except the PNG-card and real-window checks at the end, which run offscreen.
+The app's own stores are not touched by any of this (test_jsonstore pins their mode). Nor are the
+PNG cards and the library backup, which write in place on purpose: the last tests guard that they
+still write THROUGH a symlink and that a backup onto the index itself is refused.
+
+Qt-free except the PNG/backup guard and the real-window check at the end, which run offscreen.
 Run: QT_QPA_PLATFORM=offscreen python tests/test_export_permissions.py
 """
 import contextlib
@@ -187,98 +193,184 @@ def test_each_failure_names_the_chosen_path_and_leaves_nothing_behind():
     print("test_each_failure_names_the_chosen_path_and_leaves_nothing_behind OK")
 
 
-def test_the_failure_sentences_name_the_chosen_path_and_the_reason():
-    """The warning box and status bar are built from the chosen path and `strerror`, never from
-    `str(exc)` — so even an error that still carried a temp's name could not show it."""
-    chosen = "/srv/share/report.html"
-    cases = {
-        errno.EACCES: "isn't allowed to write in that folder",
-        errno.EISDIR: "A folder already has that name",
-        errno.ENOSPC: "The disk is full",
-        errno.ENOENT: "isn't there any more",
-        errno.EIO: "Input/output error",
-    }
-    for code, words in cases.items():
-        exc = OSError(code, os.strerror(code), "/srv/share/.report.html.abc123.part")
-        box = export_data.write_failure_text(chosen, exc)
-        line = export_data.write_failure_status(chosen, exc)
-        for text in (box, line):
-            assert chosen in text and ".part" not in text, text
-            assert os.strerror(code) in text, (code, text)
-        assert words in box, (code, box)
-        assert "Nothing was written." in box, box
-    print("test_the_failure_sentences_name_the_chosen_path_and_the_reason OK")
+def _texts(path, exc):
+    return export_data.write_failure_text(path, exc), export_data.write_failure_status(path, exc)
 
 
-# ============================================================ the PNG cards and the backup (Qt)
+def test_the_failure_sentences_say_only_what_is_known():
+    """Through the real writer, one row per cause. Each box names the chosen path and the system's
+    reason; the advice appears only where the disk confirms the cause; "Nothing was written." only
+    where the writer knows the old file is intact. A LOCKED file in a writable folder must not be
+    told it is in a read-only folder, and a path through a FILE must not be told its folder moved.
+    The status line leads with the file name and reason (a status bar clips its end)."""
+    s = make_session()
+    write = _writers(s)[0][1]
+    rows = []
+
+    def add(case, chosen, exc, advice):
+        # The texts are taken AT the failure, as the app takes them: the box looks at the disk.
+        rows.append((case, chosen, exc, advice, _texts(chosen, exc)))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        locked = os.path.join(tmp, "locked.csv")
+        with open(locked, "w", encoding="utf-8") as f:
+            f.write("an older export\n")
+        os.chflags(locked, stat.UF_IMMUTABLE)
+        try:
+            exc = _failure(write, locked)
+            add("locked file", locked, exc, "The file already there is locked")
+            assert open(locked, encoding="utf-8").read() == "an older export\n"
+        finally:
+            os.chflags(locked, 0)
+
+        ro = os.path.join(tmp, "ro")
+        os.mkdir(ro)
+        os.chmod(ro, 0o555)
+        try:
+            chosen = os.path.join(ro, "x.csv")
+            add("read-only folder", chosen, _failure(write, chosen),
+                "isn't allowed to write in the folder “ro”")
+            assert os.listdir(ro) == [], os.listdir(ro)
+        finally:
+            os.chmod(ro, 0o755)
+
+        folder = os.path.join(tmp, "is_a_folder.csv")
+        os.mkdir(folder)
+        add("folder at the target", folder, _failure(write, folder),
+            "A folder already has that name")
+
+        full = os.path.join(tmp, "full.csv")
+        write(full)
+        good = open(full, "rb").read()
+        real = os.fdopen
+        os.fdopen = _fail_with(errno.ENOSPC)
+        try:
+            add("full disk", full, _failure(write, full), "Free some space")
+        finally:
+            os.fdopen = real
+        assert open(full, "rb").read() == good
+
+        gone = os.path.join(tmp, "unplugged", "x.csv")
+        add("vanished folder", gone, _failure(write, gone),
+            "The folder “unplugged” isn't there")
+
+        through_a_file = os.path.join(full, "x.csv")      # full.csv is a FILE
+        add("path through a file", through_a_file, _failure(write, through_a_file), None)
+
+        for case, chosen, exc, advice, (box, line) in rows:
+            reason = os.strerror(exc.errno)
+            assert box.startswith(f"Could not write {chosen}\n"), (case, box)
+            assert reason in box and ".part" not in box, (case, box)
+            if advice:
+                assert advice in box, (case, box)
+            else:
+                assert "Choose" not in box, (case, box)
+            assert "moved" not in box, (case, box)
+            if case == "locked file":
+                assert "folder" not in box, (case, box)
+            assert box.endswith("Nothing was written."), (case, box)
+            name = os.path.basename(chosen)
+            assert line.startswith(f"export failed: {name} — {reason}"), (case, line)
+            assert ".part" not in line, (case, line)
+        assert sorted(os.listdir(tmp)) == ["full.csv", "is_a_folder.csv", "locked.csv", "ro"], \
+            os.listdir(tmp)
+
+    # Not from the writer: no knowledge that nothing was written, and no advice it cannot back up.
+    box, _ = _texts("/srv/share/r.html", OSError(errno.EIO, os.strerror(errno.EIO), "/x/.t.part"))
+    assert box == f"Could not write /srv/share/r.html\n\n{os.strerror(errno.EIO)}.", box
+    # A writer's own errno-less sentence (the PNG savers') reads exactly as on main.
+    own = OSError("could not write /srv/share/card.png")
+    assert export_data.write_failure_text("/srv/share/card.png", own) == \
+        "Could not write card.png:\ncould not write /srv/share/card.png"
+    assert export_data.write_failure_status("/srv/share/card.png", own) == \
+        "export failed: could not write /srv/share/card.png"
+    print("test_the_failure_sentences_say_only_what_is_known OK")
+
+
+def test_a_legal_name_near_the_limit_is_not_refused_for_the_temps_sake():
+    """The temp adds 19 characters to the name. A 250-character name is legal (the limit is 255),
+    so the export must land; ON MAIN mkstemp's temp name is too long and it fails with "File name
+    too long" about a file the user never named. A name that is itself too long is reported as
+    one, about the chosen path."""
+    s = make_session()
+    with tempfile.TemporaryDirectory() as tmp:
+        name = "a" * 246 + ".csv"
+        path = os.path.join(tmp, name)
+        export_data.write_laps_csv(path, s)
+        assert os.listdir(tmp) == [name], os.listdir(tmp)
+        too_long = os.path.join(tmp, "b" * 300 + ".csv")
+        exc = _failure(lambda p: export_data.write_laps_csv(p, s), too_long)
+        assert exc.errno == errno.ENAMETOOLONG and exc.filename == too_long, exc
+        assert os.listdir(tmp) == [name], os.listdir(tmp)
+    print("test_a_legal_name_near_the_limit_is_not_refused_for_the_temps_sake OK")
+
+
+# ===================================================== PNG cards and the backup: unchanged (Qt)
 def _app():
     from PySide6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
 
 
-def test_png_cards_and_the_library_backup_follow_the_same_rule():
-    """The lap-strip PNG and the library backup: a new file gets the umask default, an existing one
-    keeps its mode, and a failed write leaves it byte-identical. ON MAIN the backup (shutil.copy2)
-    stamps the INDEX's mode onto a 0o600 backup already there, and truncates it before a failure."""
+def test_png_cards_and_the_backup_still_write_through_a_symlink_and_refuse_the_index():
+    """GUARD for a later attempt at making these atomic (it passes on main). A rename-based
+    writer replaced a symlinked target with a regular file — the real file went stale while the
+    status bar said "saved" — and let a backup land on library.json itself, outside the store lock,
+    where `shutil.copy2` refuses (SameFileError)."""
     _app()
     from PySide6.QtGui import QColor, QImage
+    from PySide6.QtWidgets import QFileDialog
 
     from studio import library, share_lapstrip
+    from studio.app import StudioWindow
     from studio.library_controller import LibraryController
 
     img = QImage(40, 20, QImage.Format_ARGB32)
     img.fill(QColor("#3366cc"))
-    with _umask(0o022), tempfile.TemporaryDirectory() as tmp:
-        png = os.path.join(tmp, "strip.png")
-        share_lapstrip.save_lapstrip_png(img, png)
-        assert _mode(png) == 0o644, oct(_mode(png))
-        os.chmod(png, 0o600)
-        share_lapstrip.save_lapstrip_png(img, png)
-        assert _mode(png) == 0o600 and QImage(png).size() == img.size(), oct(_mode(png))
-        assert os.listdir(tmp) == ["strip.png"], os.listdir(tmp)
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, save in enumerate((share_lapstrip.save_lapstrip_png, StudioWindow._save_card_png)):
+            real, link = os.path.join(tmp, f"real{i}.png"), os.path.join(tmp, f"link{i}.png")
+            with open(real, "wb") as f:
+                f.write(b"old")
+            os.symlink(real, link)
+            save(img, link)
+            assert os.path.islink(link), f"{save.__name__} replaced the symlink"
+            assert QImage(real).size() == img.size(), f"{save.__name__} left the real file stale"
 
         store = os.path.join(tmp, "support")
         os.mkdir(store)
-        orig_dir = library._app_support_dir
+        orig_dir, orig_dialog = library._app_support_dir, QFileDialog.getSaveFileName
         library._app_support_dir = lambda: store
-        dest = os.path.join(tmp, "backup.json")
         messages = []
         win = SimpleNamespace(statusBar=lambda: SimpleNamespace(
             showMessage=lambda m, *_a: messages.append(m)))
-        from PySide6.QtWidgets import QFileDialog
-        orig_dialog = QFileDialog.getSaveFileName
-        QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (dest, ""))
         try:
             library.save({"version": library.VERSION, "entries": []})
-            os.chmod(library.library_path(), 0o644)
-            with open(dest, "w", encoding="utf-8") as f:
+            index = library.library_path()
+            before = open(index, "rb").read()
+            real, link = os.path.join(tmp, "real.json"), os.path.join(tmp, "backup.json")
+            with open(real, "w", encoding="utf-8") as f:
                 f.write("an older backup\n")
-            os.chmod(dest, 0o600)
+            os.symlink(real, link)
             ctl = LibraryController(win, 1000)
+            QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (link, ""))
             ctl.backup_library()
-            assert _mode(dest) == 0o600, f"the backup became {oct(_mode(dest))}"
-            good = open(dest, "rb").read()
-            assert good == open(library.library_path(), "rb").read()
+            assert os.path.islink(link) and open(real, "rb").read() == before, messages
 
-            real = os.fdopen
-            os.fdopen = _fail_with(errno.ENOSPC)
-            try:
-                ctl.backup_library()
-            finally:
-                os.fdopen = real
-            assert open(dest, "rb").read() == good, "a failed backup damaged the older one"
-            assert dest in messages[-1] and "No space left on device" in messages[-1], messages
-            assert sorted(os.listdir(tmp)) == ["backup.json", "strip.png", "support"], os.listdir(tmp)
+            QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (index, ""))
+            ctl.backup_library()
+            assert messages[-1].startswith("could not back up the library"), messages
+            assert open(index, "rb").read() == before
         finally:
             QFileDialog.getSaveFileName = orig_dialog
             library._app_support_dir = orig_dir
-    print("test_png_cards_and_the_library_backup_follow_the_same_rule OK")
+    print("test_png_cards_and_the_backup_still_write_through_a_symlink_and_refuse_the_index OK")
 
 
 def test_the_real_export_action_into_a_read_only_folder_says_where_and_why():
     """File ▸ Export ▸ Lap times (CSV) on a window, the save dialog pointed into a read-only folder:
-    the warning and the status bar name the file the user chose and say "Permission denied", and
-    the folder is still empty. ON MAIN both read "Permission denied: '…/ro/.x.csv.<random>.part'"."""
+    the warning names the file the user chose and says "Permission denied", the status bar leads
+    with the file name and the reason, and the folder is still empty. ON MAIN both read
+    "Permission denied: '…/ro/.x.csv.<random>.part'"."""
     _app()
     from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox
 
@@ -294,8 +386,8 @@ def test_the_real_export_action_into_a_read_only_folder_says_where_and_why():
     warnings = []
     orig_dialog, orig_warning = QFileDialog.getSaveFileName, QMessageBox.warning
     with tempfile.TemporaryDirectory() as tmp:
-        ro = os.path.join(tmp, "ro")
-        os.mkdir(ro)
+        ro = os.path.join(tmp, "a folder with a long enough name to be elided", "ro")
+        os.makedirs(ro)
         chosen = os.path.join(ro, "x.csv")
         os.chmod(ro, 0o555)
         QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (chosen, ""))
@@ -312,9 +404,9 @@ def test_the_real_export_action_into_a_read_only_folder_says_where_and_why():
             w.hide()           # a bare window: its closeEvent expects the full __init__
     assert len(warnings) == 1, warnings
     text = warnings[0][1]
-    for said in (text, status):
-        assert chosen in said and "Permission denied" in said, said
-        assert ".part" not in said, f"names the hidden temp: {said!r}"
+    assert chosen in text and "Permission denied" in text and ".part" not in text, text
+    assert status.startswith("export failed: x.csv — Permission denied — in "), status
+    assert ".part" not in status, status
     assert left == [], f"left {left} in the read-only folder"
     print("test_the_real_export_action_into_a_read_only_folder_says_where_and_why OK")
 
@@ -323,7 +415,8 @@ if __name__ == "__main__":
     test_a_new_export_gets_what_a_plain_open_would_give_it()
     test_an_existing_target_keeps_its_own_mode()
     test_each_failure_names_the_chosen_path_and_leaves_nothing_behind()
-    test_the_failure_sentences_name_the_chosen_path_and_the_reason()
-    test_png_cards_and_the_library_backup_follow_the_same_rule()
+    test_the_failure_sentences_say_only_what_is_known()
+    test_a_legal_name_near_the_limit_is_not_refused_for_the_temps_sake()
+    test_png_cards_and_the_backup_still_write_through_a_symlink_and_refuse_the_index()
     test_the_real_export_action_into_a_read_only_folder_says_where_and_why()
     print("ALL OK")

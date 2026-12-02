@@ -42,7 +42,7 @@ import os
 import stat
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import NamedTuple, cast
+from typing import NamedTuple, TextIO, cast
 
 from . import APP_NAME, __version__, _jsonstore, coaching, data_quality, story, units
 from . import stats as stats_service
@@ -200,26 +200,30 @@ _DISPLAY = _CellFormat(
     missing=DASH)
 
 
-def write_file(path: str, body: Callable, *, newline: str | None = None,
-               binary: bool = False) -> None:
+def write_file(path: str, body: Callable[[TextIO], object], *,
+               newline: str | None = None) -> None:
     """Write `path` by filling a sibling temp and `os.replace`-ing it into place — the SAME
     contract prefs/library/track_db/sidecar hold, and for the same reason: a write that fails
-    part-way must not be able to damage what was already there. Every file the user chooses a
-    path for goes through here: the CSVs, the report, the PNG cards and the library backup.
+    part-way must not be able to damage what was already there. The laps CSV, the channels CSV
+    and the HTML report write through here. (The PNG cards and the library backup do NOT: they
+    write in place, which keeps a symlinked or hard-linked target, a read-only folder holding a
+    writable file, extended attributes, and copy2's refusal to back the index up onto itself.)
 
-    `body(f)` does the actual writing into an open handle — UTF-8 text, or bytes when `binary`;
-    `newline` is passed to `open` (the csv module requires `""`, the report wants the default).
-    `os.replace` is atomic within a filesystem, and the temp is created in the DESTINATION'S OWN
-    DIRECTORY so it always is one — a temp in $TMPDIR would degrade to a cross-device copy and
-    lose the guarantee.
+    `body(f)` does the actual writing into an open UTF-8 text handle; `newline` is passed to
+    `open` (the csv module requires `""`, the report wants the default). `os.replace` is atomic
+    within a filesystem, and the temp is created in the DESTINATION'S OWN DIRECTORY so it always
+    is one — a temp in $TMPDIR would degrade to a cross-device copy and lose the guarantee. Being
+    a rename, it also replaces a SYMLINK at `path` with the export rather than writing through
+    it, as this writer always has.
 
     THE TEMP NAME IS UNIQUE (`_jsonstore.open_unique`, mkstemp's O_EXCL loop), NOT
     `path + ".tmp"`. This writes wherever the user pointed a save dialog — so a fixed name would
     open, TRUNCATE and then delete (or worse, `os.replace` away) a file of the user's called
     `laps.csv.tmp` that happened to be sitting there. O_EXCL also refuses to clobber, so two
-    exports racing in one folder cannot interleave into each other's file. (The persistence
-    stores once argued a fixed `<file>.tmp` could only collide with itself; a second writer of the
-    same store is exactly that, and it wiped whole stores — RISK-4.)
+    exports racing in one folder cannot interleave into each other's file. The temp adds 19
+    characters to the name, so a legal name near the filesystem's limit (255) would fail with
+    "File name too long" about a file the user never named: then the temp is retried on a short
+    prefix of the name, and only a name that is itself too long is reported as one.
 
     THE FILE GETS THE MODE A PLAIN `open(path, "w")` WOULD HAVE GIVEN IT. The temp was made with
     `tempfile.mkstemp`, whose 0o600 `os.replace` carried onto the export: every CSV and report
@@ -232,7 +236,9 @@ def write_file(path: str, body: Callable, *, newline: str | None = None,
 
     A FAILURE NAMES THE PATH THE USER CHOSE. Errors from the temp carry the temp's hidden name
     (`…/.laps.csv.m9ec4nlf.part`), which the user never chose and will never find; they are
-    re-raised as the same OSError subclass with the same errno and reason, naming `path`.
+    re-raised as the same OSError subclass with the same errno and reason, naming `path`, and
+    carrying `nothing_written`: True when the temp is gone too, which (the replace never having
+    happened) leaves `path` exactly as it was — what `write_failure_text` may then say.
 
     On ANY exit that did not consume the temp (an exception from `body`, an ENOSPC in the flush on
     close, a KeyboardInterrupt) the partial file is removed, so a failed export leaves neither a
@@ -240,69 +246,111 @@ def write_file(path: str, body: Callable, *, newline: str | None = None,
     failing to clean up must not replace the real error with a second one."""
     directory, name = os.path.split(os.path.abspath(path))
     try:
-        fd, tmp = _jsonstore.open_unique(directory, name, suffix=".part")
+        try:
+            fd, tmp = _jsonstore.open_unique(directory, name, suffix=".part")
+        except OSError as exc:
+            if exc.errno != errno.ENAMETOOLONG:
+                raise
+            fd, tmp = _jsonstore.open_unique(directory, name[:_SHORT_TEMP_STEM], suffix=".part")
     except OSError as exc:
-        raise _naming(exc, path) from exc
+        raise _about(exc, path, nothing_written=True) from exc
     try:
         with contextlib.suppress(OSError):
             st = os.stat(path)
             if stat.S_ISREG(st.st_mode):
                 os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o777)
-        if binary:
-            with os.fdopen(fd, "wb") as f:
-                body(f)
-        else:
-            with os.fdopen(fd, "w", newline=newline, encoding="utf-8") as f:
-                body(f)
+        with os.fdopen(fd, "w", newline=newline, encoding="utf-8") as f:
+            body(f)
         os.replace(tmp, path)
-    except OSError as exc:
-        raise _naming(exc, path) from exc
-    finally:
+    except BaseException as exc:
         if os.path.exists(tmp):  # only reachable when os.replace never ran
             with contextlib.suppress(OSError):
                 os.remove(tmp)
+        if isinstance(exc, OSError):
+            raise _about(exc, path, nothing_written=not os.path.exists(tmp)) from exc
+        raise
 
 
-def _naming(exc: OSError, path: str) -> OSError:
-    """`exc` as the user should hear it: the same errno and reason, about `path`. An OSError with
-    no errno (a writer's own message) passes through as it is — there is no temp name in it."""
-    if exc.errno is None or exc.filename == path:
-        return exc
-    return OSError(exc.errno, exc.strerror or os.strerror(exc.errno), path)
+#: The temp's name prefix when the whole name would push it past the filesystem's limit.
+_SHORT_TEMP_STEM = 32
 
 
-# What to do about a failed write, by errno. Only the cases told apart reliably get a sentence of
-# their own; the rest say the system's reason and nothing they cannot back up.
-_NOT_ALLOWED = {errno.EACCES, errno.EPERM, errno.EROFS}
-_FULL = {errno.ENOSPC, errno.EDQUOT}
+def _about(exc: OSError, path: str, *, nothing_written: bool) -> OSError:
+    """`exc` as the user should hear it: the same errno and reason, about `path`, and whether
+    `path` is certainly as it was. An OSError with no errno (a writer's own message) keeps its
+    words — there is no temp name in it."""
+    out = exc
+    if exc.errno is not None and exc.filename != path:
+        out = OSError(exc.errno, exc.strerror or os.strerror(exc.errno), path)
+    out.nothing_written = nothing_written  # type: ignore[attr-defined]
+    return out
+
+
+def _locked(path: str) -> bool:
+    """True when the file at `path` carries the user or system immutable flag (Finder's
+    "Locked"): the one way a file in a writable folder refuses an export's rename."""
+    try:
+        flags = os.stat(path).st_flags
+    except (OSError, AttributeError):
+        return False
+    return bool(flags & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE))
+
+
+def _next_step(path: str, exc: OSError) -> str | None:
+    """A next action, only where looking at the disk NOW confirms the cause; None otherwise. The
+    errno alone is not a diagnosis: EPERM is a read-only folder OR a locked file in a writable
+    one, and ENOTDIR is part of the path being a file, not a folder that moved."""
+    folder = os.path.dirname(os.path.abspath(path))
+    code = exc.errno
+    if code in (errno.EACCES, errno.EPERM, errno.EROFS):
+        if os.path.isdir(folder) and not os.access(folder, os.W_OK):
+            return (f"{APP_NAME} isn't allowed to write in the folder "
+                    f"“{os.path.basename(folder) or folder}”. Choose another folder and export "
+                    f"again.")
+        if _locked(path):
+            return ("The file already there is locked. Unlock it (Finder ▸ Get Info), or choose "
+                    "another name, and export again.")
+        return None
+    if code == errno.EISDIR and os.path.isdir(path):
+        return "A folder already has that name. Choose another name and export again."
+    if code == errno.ENOSPC:
+        return "Free some space, or choose a folder on another disk, and export again."
+    if code == errno.ENOENT and not os.path.isdir(folder):
+        return (f"The folder “{os.path.basename(folder) or folder}” isn't there. Choose another "
+                f"folder and export again.")
+    return None
 
 
 def write_failure_text(path: str, exc: OSError) -> str:
     """The warning box's text for a write to `path` that raised `exc`: the path the user chose,
-    the system's own reason, and a next action where one can be named. Never the temp's name —
-    it is built from `path` and `exc.strerror`, not from `str(exc)`. Ends saying nothing was
-    written, which `write_file` makes true: the temp is gone and a file already there is as it
-    was."""
-    reason = exc.strerror or str(exc) or type(exc).__name__
-    code = exc.errno
-    if code in _NOT_ALLOWED:
-        what = f"{APP_NAME} isn't allowed to write in that folder ({reason}). Choose another folder"
-    elif code == errno.EISDIR:
-        what = f"A folder already has that name ({reason}). Choose another name"
-    elif code in _FULL:
-        what = (f"The disk is full ({reason}). Free some space, or choose a folder on another "
-                f"disk,")
-    elif code in (errno.ENOENT, errno.ENOTDIR):
-        what = (f"That folder isn't there any more — it may have been moved, renamed or "
-                f"unmounted ({reason}). Choose another one")
-    else:
-        return f"Could not write {path}:\n{reason}.\n\nNothing was written."
-    return f"Could not write {path}.\n\n{what} and export again. Nothing was written."
+    the system's own reason, a next action only where `_next_step` confirmed the cause, and
+    "Nothing was written." only where `write_file` knows it (`exc.nothing_written`). Never the
+    temp's name — it is built from `path` and `exc.strerror`, not from `str(exc)`.
+
+    An OSError with no errno is a writer's own sentence (the PNG savers' "could not write …",
+    which already names the path) and is shown as it always was."""
+    if exc.errno is None:
+        return f"Could not write {os.path.basename(path)}:\n{exc}"
+    words = [f"{exc.strerror or os.strerror(exc.errno)}."]
+    step = _next_step(path, exc)
+    if step:
+        words.append(step)
+    if getattr(exc, "nothing_written", False):
+        words.append("Nothing was written.")
+    return f"Could not write {path}\n\n" + " ".join(words)
 
 
-def write_failure_status(path: str, exc: OSError) -> str:
-    """The status bar's one line for the same failure: the chosen path and the reason."""
-    return f"export failed: could not write {path} ({exc.strerror or exc})"
+def write_failure_status(path: str, exc: OSError,
+                         elide: Callable[[str], str] = lambda folder: folder) -> str:
+    """The status bar's one line for the same failure. The file NAME and the reason come first,
+    because a status bar clips its end: a long folder put first cut both off. `elide` shortens
+    the folder (the controller passes a middle-elide fitted to the bar). Without an errno, the
+    writer's own sentence as it always was."""
+    if exc.errno is None:
+        return f"export failed: {exc}"
+    folder = os.path.dirname(os.path.abspath(path))
+    reason = exc.strerror or os.strerror(exc.errno)
+    return f"export failed: {os.path.basename(path)} — {reason} — in {elide(folder)}"
 
 
 def _speed_column(unit: str | None):

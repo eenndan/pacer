@@ -899,8 +899,8 @@ def test_dialog_without_portability_callbacks_hides_those_buttons():
 
 
 def test_app_backup_library_copies_index_to_chosen_path(monkeypatch):
-    """The app's backup_library copies library.json to the QFileDialog-chosen path
-    (export_data.write_file). Drives the method on a stub window with the save dialog + library path stubbed."""
+    """The app's backup_library copies library.json to the QFileDialog-chosen path via shutil.copy2.
+    Drives the method on a stub window with the save dialog + library path stubbed."""
     from studio import app as studio_app
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setattr(library, "_app_support_dir", lambda: d)

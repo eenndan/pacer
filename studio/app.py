@@ -59,7 +59,6 @@ from . import (
     chapters,
     data_quality,
     demo,
-    export_data,
     ingest,
     library,
     logsetup,
@@ -4626,11 +4625,10 @@ class StudioWindow(QMainWindow):
 
     @staticmethod
     def _save_card_png(image, path: str) -> None:
-        """Write the card QImage to `path` as PNG through `export_data.write_file`, as every file
-        the user names is written: encoded in memory, then a temp beside `path` replaced into
-        place — so a failed save never truncates a card already there — with the mode a plain
-        save would give it. An OSError names `path`; _run_export shows the standard warning."""
-        export_data.write_file(path, lambda f: f.write(share_card.card_to_png(image)), binary=True)
+        """Write the card QImage to `path` as PNG; raise OSError on failure so _run_export shows
+        the standard warning (QImage.save returns False rather than raising)."""
+        if not image.save(path, "PNG"):
+            raise OSError(f"could not write {path}")
 
     def _copy_share_card(self):
         """File ▸ Export ▸ "Copy lap card": render the card and put it on the clipboard, so the

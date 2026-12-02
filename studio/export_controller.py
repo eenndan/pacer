@@ -488,8 +488,14 @@ class ExportController:
             _log.warning("export of %s failed (%r)", path, exc)
             QMessageBox.warning(self.win, "Export failed",
                                 export_data.write_failure_text(path, exc))
-            self.win.statusBar().showMessage(export_data.write_failure_status(path, exc),
-                                             self._status_ms)
+            bar = self.win.statusBar()
+            head = export_data.write_failure_status(path, exc, elide=lambda _f: "")
+            room = max(bar.width() - bar.fontMetrics().horizontalAdvance(head) - 24, 60)
+            # The name and reason lead; the folder, last, elides in the MIDDLE to the room left
+            # (the welcome card's error line does the same for a file name) so its end survives.
+            bar.showMessage(export_data.write_failure_status(
+                path, exc, elide=lambda f: bar.fontMetrics().elidedText(f, Qt.ElideMiddle, room)),
+                self._status_ms)
             return False
         except Exception as exc:  # noqa: BLE001 — see the docstring: the alternative is a crash dialog
             _log.exception("export of %s failed", os.path.basename(path))

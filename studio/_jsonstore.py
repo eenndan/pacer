@@ -102,7 +102,7 @@ def locked(path: str):
             os.close(fd)             # closing the descriptor releases the flock
 
 
-def open_unique(directory: str, name: str, suffix: str = ".tmp") -> tuple[int, str]:
+def _open_unique(directory: str, name: str, suffix: str = ".tmp") -> tuple[int, str]:
     """``mkstemp``'s O_EXCL loop, with the permissions a plain ``open(path, "w")`` gets: the file
     is created 0o666 and the umask takes its bits off, where ``mkstemp`` forces 0o600. Also what
     ``export_data.write_file`` creates an export's temp with, so a CSV saved to a shared folder is
@@ -117,6 +117,10 @@ def open_unique(directory: str, name: str, suffix: str = ".tmp") -> tuple[int, s
     raise FileExistsError(errno.EEXIST, "no free temporary file name", directory)
 
 
+#: The same loop for a writer outside the stores (``export_data.write_file``), by a public name.
+open_unique = _open_unique
+
+
 def write_json(path: str, obj) -> os.stat_result:
     """Replace `path` with `obj` as JSON — ``indent=2`` and a trailing newline, byte for byte what
     every store wrote before — atomically: a unique temp beside it, ``fsync``-ed, then
@@ -127,7 +131,7 @@ def write_json(path: str, obj) -> os.stat_result:
     caller can recognise its own bytes on disk later (``library.load``'s cache) without a window
     in which another writer's file could be stat-ed in their place."""
     directory, name = os.path.split(os.path.abspath(path))
-    fd, tmp = open_unique(directory, name)
+    fd, tmp = _open_unique(directory, name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(obj, f, indent=2)
