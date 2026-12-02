@@ -304,6 +304,20 @@ def plural(n: int, noun: str, many: str | None = None) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {many or noun + 's'}"
 
 
+def closed_lap_ids(lap_count: int) -> range:
+    """The segmenter's pieces that END at a crossing: every id of `lap_count` but the last.
+
+    `pacer::Laps::Update` opens a piece at EVERY start/finish crossing and closes the one before it
+    there, so the crossing that finishes the last lap also opens a piece that never closes: 2
+    samples, 0.000 s, 0 m, whatever the trace does after it. Measured on the demo, the 1- and
+    2-chapter 14-lap synthetics, a one-lap synthetic, and the 1-chapter one cut 0.5 s and 3 s past
+    the line, 0.3 s short of it and halfway round a lap: that piece, and only that piece, every
+    time. It is no crossing of its own — its crossing is already counted, as the last lap's finish
+    — so no surface may count it as one ("1 other start/finish crossing was too brief…" was on the
+    lap-strip card of every recording that crosses the line)."""
+    return range(max(0, lap_count - 1))
+
+
 def too_brief_note(n: int) -> str:
     """The sentence that accounts for detected laps in NEITHER the valid nor the excluded list —
     crossings the coarse gate rejected as slivers. "" for none, so it drops out of the join. Here,

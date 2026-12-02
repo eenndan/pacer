@@ -43,7 +43,9 @@ NOGPS = data_quality.TimingQuality(clock=data_quality.NO_GPS_TRACE)
 
 class FakeSession:
     """`times` {lap_id: s} are the table's rows; `excluded` {lap_id: reason} its ⊘ strip;
-    `crossings` start/finish crossings too brief to be laps (in neither list)."""
+    `crossings` start/finish crossings too brief to be laps (in neither list). `lap_count` also
+    carries the piece the last crossing opens and never closes, as every real one does
+    (`_signal.closed_lap_ids`)."""
 
     def __init__(self, times, *, dropouts=(), excluded=None, crossings=0, verified=True,
                  quality=CLEAN, track="Daytona MK", date="2026-06-29"):
@@ -92,7 +94,7 @@ class FakeSession:
         return dict(self.excluded)
 
     def lap_count(self):
-        return len(self.times) + len(self.excluded) + self.crossings
+        return len(self.times) + len(self.excluded) + self.crossings + 1
 
 
 def long_session():

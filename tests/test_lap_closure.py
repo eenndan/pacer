@@ -279,11 +279,12 @@ def test_every_surface_names_the_same_reason():
 
     card = dict((t, v) for t, v, _c in StatsView(s).trust.card.rows())
     assert "10 ⊘ excluded: 10 don't end where they started" in card["Statistics use"], card
-    # ...and the card adds up the way the strip does: 2 + 10 = 12 laps, plus 1 crossing that is
-    # not a lap (it said "2 of the 13 laps found" — LOOK-6, QA 2026-09-26).
+    # ...and the card adds up the way the strip does: 2 + 10 = 12 laps (it said "2 of the 13 laps
+    # found" — LOOK-6, QA 2026-09-26). The 13th piece is the one the last crossing opens and never
+    # closes (`_signal.closed_lap_ids`): no crossing of its own, so neither surface names it.
     assert card["Statistics use"].startswith("2 of the 12 laps found"), card["Statistics use"]
-    assert ("1 other start/finish crossing was too brief to count as a lap"
-            in card["Statistics use"]), card["Statistics use"]
+    assert "too brief" not in card["Statistics use"], card["Statistics use"]
+    assert "too brief" not in table._excluded_note.text(), table._excluded_note.text()
 
     laps_row = dict(next(sec for sec in export_data.stats_summary(s) if sec.title == "SESSION").rows)
     assert laps_row["laps"] == "2 valid · 10 excluded (10 don't end where they started)", laps_row

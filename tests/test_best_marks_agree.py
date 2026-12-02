@@ -350,7 +350,9 @@ def test_both_surfaces_count_the_excluded_laps_out_of_the_same_total():
     Both then divided by `lap_count()`, which counts the crossings too brief to be a lap: "19 of
     the 22 laps found — 2 excluded" on MK_18_09, where 19 + 2 = 21 (LOOK-6, QA 2026-09-26). The
     shared count is now the LAPS, valid + excluded, and the leftover crossings are named as
-    crossings on the strip (the card says the same sentence: test_lap_closure)."""
+    crossings on the strip (the card says the same sentence: test_lap_closure) — all but the last
+    piece, which the final crossing opens and never closes (`_signal.closed_lap_ids`): MK_18_09's
+    22nd was that piece."""
     sess = _FakeExcludedSession()
     table = LapTable(sess)
     table.resize(900, 320)
@@ -364,7 +366,7 @@ def test_both_surfaces_count_the_excluded_laps_out_of_the_same_total():
     assert f"of {laps} laps found" in headline, (
         f"the Laps strip says {headline!r}; the DATA TRUST card says "
         f"'{sess.N_VALID} of the {laps} laps found'")
-    brief = sess.N_FOUND - laps
+    brief = sess.N_FOUND - 1 - laps
     note = table._excluded_note.text()
     assert f"{brief} other start/finish crossings were too brief" in note, note
     print("test_both_surfaces_count_the_excluded_laps_out_of_the_same_total OK")

@@ -599,6 +599,13 @@ def _race_at(win, est: bool, excluded: dict | None = None):
     return r
 
 
+# One lap not raced, for the fit tests: the card these floors were measured on carried one
+# not-raced line, which on the demo was the piece its last crossing leaves open — no lap and no
+# crossing (`_signal.closed_lap_ids`, wave 41), so the card no longer prints it and the line is
+# planted instead.
+_ONE_NOT_RACED = {3: lap_race.EXCLUDED_DROPOUT}
+
+
 def _inside(card, mapw) -> bool:
     return card.geometry().bottom() < mapw.height()
 
@@ -614,7 +621,7 @@ def test_the_card_fits_the_map_at_a_small_window():
         for est in (False, True):
             win.resize(1280, 800)
             _settle(0.3)
-            r = _race_at(win, est)
+            r = _race_at(win, est, _ONE_NOT_RACED)
             m = card.model
             assert len(m.rows) > 2 and m.excluded, "too few rows to overflow: tests nothing"
             assert _inside(card, mapw), (est, card.geometry(), mapw.height())
@@ -645,7 +652,7 @@ def test_a_long_not_raced_list_stays_two_rows_and_inside_the_map():
         s.excluded_lap_ids = lambda: not_clean + dropouts      # listed in the ⊘ strip
         big = {**{i: lap_race.EXCLUDED_NOT_CLEAN for i in not_clean},
                **{i: lap_race.EXCLUDED_DROPOUT for i in dropouts},
-               14: lap_race.EXCLUDED_NOT_CLEAN}                # the demo's brief crossing
+               14: lap_race.EXCLUDED_NOT_CLEAN}                # a crossing too brief to be a lap
         v = win.view
         card, mapw = v.race_card, v.map.widget
         win.resize(1280, 800)
@@ -678,7 +685,7 @@ def test_a_very_short_map_drops_the_caption_then_the_bar():
         # The measured floors (the card's `_fit` docstring): ~120 px plain, ~136 px with the
         # estimated-clock line, against 153 px before.
         for est, heights in ((False, (150, 131, 120, 112)), (True, (150, 140, 131))):
-            _race_at(win, est)
+            _race_at(win, est, _ONE_NOT_RACED)
             for h in heights:
                 mapw.resize(mapw.width(), h)       # what a dragged splitter does to the map
                 _APP.processEvents()
@@ -744,13 +751,12 @@ def test_r_races_whenever_the_map_is_on_screen_and_says_why_when_not():
             press_r()
             assert v.is_racing(), "R did not race after Esc left the debrief"
             assert bar.currentMessage() == "", "the refusal outlived the race it refused"
-            # QA EVAL-3: the demo's 15th "lap" is a crossing too brief to be one; the card says
-            # it in the Laps strip's / DATA TRUST card's sentence, not as a lap not raced.
-            from studio.lap_table import too_brief_count, too_brief_note
+            # QA EVAL-3: the demo's 15th "lap" was read as a lap not raced, then as a crossing too
+            # brief to be one. It is neither: the piece the last crossing opens and never closes
+            # (`_signal.closed_lap_ids`), so the card says nothing about it (wave 41).
             s = win.session
-            brief = too_brief_count(s, len(s.valid_lap_ids()) + len(s.excluded_lap_ids()))
-            assert brief == 1, "the demo's brief crossing is gone: this check tests nothing"
-            assert v.race_card.model.excluded == too_brief_note(brief), v.race_card.model.excluded
+            assert s.lap_count() == len(s.valid_lap_ids()) + 1, "the demo's open piece is gone"
+            assert v.race_card.model.excluded is None, v.race_card.model.excluded
             # Maximise during the race (it ends), restore: R races again.
             v._toggle_panel_maximized(v._plots_panel)
             _settle(0.2)

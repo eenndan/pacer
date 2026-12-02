@@ -68,7 +68,9 @@ def _shown(widget, w=457, h=400):
 class _FakeLapSession:
     """The LapTable read surface, with the three lap populations independently settable: the VALID
     rows the grid draws, the EXCLUDED rows the strip lists, and `lap_count` — which on a real
-    recording is larger than both put together (the coarse gate drops brief slivers)."""
+    recording is larger than both put together: by the piece the last crossing opens and never
+    closes (`_signal.closed_lap_ids`), plus any brief sliver the coarse gate drops. `detected`
+    defaults to the two lists alone, so a test that needs those pieces says so."""
 
     timing_verified = True
     timing_quality = data_quality.TimingQuality()
@@ -368,13 +370,16 @@ def test_excluded_counts_reconcile_with_the_detected_lap_count():
     lap_count() is 50, so its two visible numbers did not add up to the third and the 50th lap was
     unexplained. Every detected lap is now accounted for — and against the SAME total the Stats
     page's DATA TRUST card divides by, which is what makes the two pages agree. That total is the
-    LAPS (25 + 24 = 49): the 50th is a crossing too brief to be a lap and is named as one (LOOK-6)."""
-    lt = LT.LapTable(_FakeLapSession(valid=25, excluded=24, detected=50))
+    LAPS (25 + 24 = 49). The 50th is the piece the last crossing opens and never closes
+    (`_signal.closed_lap_ids`): no crossing of its own, so nothing is said about it. A 51st, a
+    sliver BETWEEN two crossings, is a crossing too brief to be a lap and is named as one (LOOK-6)."""
+    lt = LT.LapTable(_FakeLapSession(valid=25, excluded=24, detected=51))
     assert "24 excluded of 49 laps found" in lt._excluded_header.text(), lt._excluded_header.text()
     assert "1 other start/finish crossing was too brief" in lt._excluded_note.text(), \
         lt._excluded_note.text()
-    # Nothing left over -> no phantom sentence.
-    exact = LT.LapTable(_FakeLapSession(valid=25, excluded=24, detected=49))
+    # Only the open piece left over (the L3-06 recording itself) -> no phantom sentence.
+    exact = LT.LapTable(_FakeLapSession(valid=25, excluded=24, detected=50))
+    assert "24 excluded of 49 laps found" in exact._excluded_header.text()
     assert "too brief" not in exact._excluded_note.text(), exact._excluded_note.text()
     print("test_excluded_counts_reconcile_with_the_detected_lap_count OK")
 
