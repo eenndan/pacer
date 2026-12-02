@@ -954,8 +954,12 @@ class LibraryDialog(QDialog):
                  show_privacy: Callable[[], None] | None = None,
                  use_as_reference: Callable[[dict], None] | None = None,
                  reference_refusal: Callable[[dict], str | None] | None = None,
-                 ideal_updater=None):
+                 ideal_updater=None, empty_lead: str | None = None):
         super().__init__(parent)
+        # A sentence the EMPTY library's state leads its body with: the demo's (it saves nothing,
+        # `library_controller.DEMO_DEBRIEF_LINE`), so "No recordings analysed yet." over the demo
+        # that was just analysed says why. The app owns the wording; the dialog only places it.
+        self._empty_lead = empty_lead
         self.setWindowTitle(f"{APP_NAME} — session library")
         self._index = index
         self._open_recording = open_recording
@@ -1245,6 +1249,7 @@ class LibraryDialog(QDialog):
         self._pb_empty.setVisible(False)
         vb.sigResized.connect(lambda *_: self._centre_pb_empty())
         root.addWidget(self.pb_plot, 2)
+        self._sync_chart_area()
 
         # ----- privacy disclosure (calm, factual: it's all local/offline)
         # A WrapLabel, not a wrapped QLabel: this paragraph is the tallest thing in the dialog that
@@ -1671,8 +1676,9 @@ class LibraryDialog(QDialog):
         if not self._entries:
             self._empty_note.set_state(
                 "No recordings analysed yet.",
-                "Drop a GoPro .MP4 on the main window and it is remembered here — track, date and "
-                "best lap.")
+                (f"{self._empty_lead} " if self._empty_lead else "")
+                + "Drop a GoPro .MP4 on the main window and it is remembered here — track, date "
+                "and best lap.")
             show = True
         else:
             # `chosen`/`reset` are whichever FILTER COMBO is narrowing the table (track, or
@@ -1693,6 +1699,19 @@ class LibraryDialog(QDialog):
         self._empty_note.set_icon_visible(not self._entries)
         self._empty_note.setVisible(show)
         self.table.setVisible(not show)
+        self._sync_chart_area()
+
+    def _sync_chart_area(self) -> None:
+        """An EMPTY library is one state, not two (cool/grid-polish). Under the card the three
+        per-row lines (summary, record, comparability) stood empty, 74 px of gap with their
+        spacing, over the chart's own empty state ("Analyse two sessions…") with its axis: two
+        empty states stacked. With no rows they and the chart are hidden and the card takes the
+        room; with any row nothing here changes (each is only touched when it must flip)."""
+        rows = bool(self._entries)
+        for w in (getattr(self, n, None) for n in ("_summary", "_record_line", "_compare_line",
+                                                    "_pb_title", "pb_plot")):
+            if w is not None and w.isHidden() == rows:
+                w.setVisible(rows)
 
     def _reselect_visible(self):
         """Select the first VISIBLE, non-disabled row; clear the selection (→ empty chart/summary)

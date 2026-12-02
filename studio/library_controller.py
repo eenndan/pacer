@@ -1029,7 +1029,10 @@ class LibraryController:
                             reference_refusal=lambda e: no_gps or library.reference_refusal(
                                 e, open_entry),
                             # Update: the rows an older ideal lap measured, re-measured in place.
-                            ideal_updater=self.ideal_updater())
+                            ideal_updater=self.ideal_updater(),
+                            # Over the demo the empty Library says why it is empty (it saves
+                            # nothing), in the debrief's own sentence.
+                            empty_lead=DEMO_DEBRIEF_LINE if self._demo_loaded() else None)
         dlg.exec()
         # Nothing below reads the dialog. Parented to the window and held alive by its own
         # lambdas, it was never freed: every open left ~113 widgets (7 menus among them) behind.

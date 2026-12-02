@@ -946,7 +946,9 @@ def test_hero_readout_tail_is_secondary():
 
     try:
         assert box.font().pixelSize() == T.HERO or box.font().pointSize() == T.HERO, box.font()
-        # Digits against digits (no Δ, no "/", no ascender), so the two inks compare like for like.
+        # Digits against digits (no Δ, no "/", no ascender), so the two inks compare like for like
+        # — and no lap before them (HERO_LAP_PREFIX), whose dim ink would sit left of the split.
+        box.set_lap_prefix("")
         for tail, colour in (("95", T.C.text), (HERO_AT_REST_TAG, T.C.text_dim)):
             head = "0.37"
             box.setText(f"{head}     {tail}")
@@ -1072,7 +1074,10 @@ def _hero_ink(view):
     box = view.diff_box
     img = box.grab().toImage()
     head, sep, _tail = box.text().partition("     ")
-    split = box.contentsRect().left() + QFontMetricsF(box.font()).horizontalAdvance(head + sep) - 4
+    # After the lap the hero names before its Δ (central_view.HERO_LAP_PREFIX), painted dim.
+    lead = QFontMetricsF(box._label_font).horizontalAdvance(box.lap_prefix())
+    split = (box.contentsRect().left() + lead
+             + QFontMetricsF(box.font()).horizontalAdvance(head + sep) - 4)
     cands = {"behind": theme.behind_colour(), "ahead": theme.ahead_colour(), "text": theme.C.text,
              "dim": theme.C.text_dim}   # "whole lap"'s tone since cool/delta-readout-level
     runs = ({}, {})
