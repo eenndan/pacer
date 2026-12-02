@@ -4160,3 +4160,147 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     row, and the rest of section 42's open list as written there.
 
 ---
+
+## 44. Recorded at the 0.41.0 release, 2026-12-02
+
+- **v0.41.0 is a minor release**: 2 pull requests, #813 and #815 (#815 carries #814 whole: #814's
+  CI was red on one declaration #815 fixes, so the two went in as one), Wave 38 of the campaign
+  section 8 records, whose lens was the grid and its honesty at a glance: what the four-panel
+  window and the Stats page tell a reader before they read a sentence. All of them change what a
+  user sees. This release's pull request adds no fix.
+  - #813: the chart hero names its lap (ruling (a)), the Library's empty state is one state
+    (ruling (b)), and the Stats page shows no frame of a sideways scrollbar after a resize (ruling
+    (c)). Measured before it: a 7 px sideways range right after 1440×900 → 1100×1300, 163 px
+    (demo) and 247 px (one lap) after 2560×1400 → 1440×900, 170 / 254 px with the lap column at
+    its narrowest.
+  - #815 (with #814): DATA TRUST leads each row with its verdict (ruling (d)), and the GPS-quality
+    strip sees the dropouts the ⚠ flags (ruling (e)). On a synthetic recording with 0.6 s holes at
+    the line on 5 of 6 laps, DATA TRUST said "GPS dropout: at 5 of 6 laps" and, two rows below,
+    "GPS quality good over all 6:09 of the footage"; it now says "GPS quality over 6:09 of footage:
+    5 dropouts (3 s), the rest good · 5 of 6 laps contain a dropout or a second below good". No lap
+    time, delta, Session number or stored file moves: the change reads the ⚠'s spans and writes
+    nothing.
+- **Rulings this wave** (the orchestrator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) the chart hero names its lap.** The default: the readout over the charts leads with the
+    lap it reads, in the status line's words, "lap 13 · Δideal +0.30 s   whole lap", painted in the
+    tags' dim ink and kept out of its `text()`, so every reader of the readout still reads the Δ
+    first. The hero's floor goes from 354 to 371 px and the charts header's need from 520 to 537
+    px, under the toolbar's 553, so the charts column's floor and the window's minimum do not
+    move. Not during a corner compare: there the line would need a 400 px box, the header 566 px,
+    and every window would lose 13 px of drag range, while the seam caption under the videos
+    already names both laps. The hero stays on Δideal by design: the "vs ideal" chip governs it
+    (ON = Δ to the ideal lap, OFF = Δ to the best lap), which decides section 43's ruling (e)
+    question about the lap; whether Δideal beside the table's Δbest needs words stays open. To
+    reverse: make `central_view._hero_lap_prefix` return ""; to name the lap in a corner compare
+    too, drop its corner-tag test there (the column floor then rises to 566 px);
+  - **(b) the Library's empty state is one state.** The default: with no rows, the three empty
+    per-row lines and the progression chart (title and plot) are hidden and the empty card takes
+    the room; over the demo the card leads with the debrief's own sentence (`DEMO_DEBRIEF_LINE`).
+    With rows, the dialog is unchanged (grabs at 1 and 3 rows byte-identical). To reverse: show
+    those parts again in `LibraryDialog` and stop passing `empty_lead`;
+  - **(c) the Stats page shows no frame of a sideways scrollbar.** The default: when the range is
+    not 0 right after the reflow, `StatsView._finish_layout` finishes the layout inside the resize
+    (deepest layouts first), so the first read is 0. It costs those resizes 7.5–24 ms in the
+    handler (was 1.4–4.9 ms); the resize and four event-loop rounds take 43–90 ms (was 43–94 ms),
+    so the work moved rather than grew. To reverse: remove its one call in `resizeEvent`;
+  - **(d) DATA TRUST leads with its verdict.** The default: each row's verdict words are set in
+    semibold and a tone, the rest of the sentence in the dim note ink, and not one word changes
+    (`text()`, the tooltip and the accessible strings are main's). The tone map as merged: green
+    only for a weighed "agree" / "agrees" and for "GPS quality good" on a session with no dropout
+    lap and a clean clock; plain (bold, no hue) for a clean clock ("GPS9 true clock"),
+    "corrected" and a hedged agreement (scale not weighed); amber with a drawn ⚠ for every flagged
+    row's count and each caution reason; red with a drawn × for no GPS and for DISAGREE. Colour is
+    never the only cue between tones: the words are the verdict, and ⚠ / × are drawn, never text
+    (in the colour-blind palette caution's hue sits 1.07:1 from the plain text, so the mark carries
+    it). To reverse: `stats_trust.VERDICT_FIRST = False`, which draws the card pixel for pixel as
+    0.40.0 did;
+  - **(e) the GPS-quality strip sees dropouts, by the dropout rule's own definition.** The default:
+    one definition of a hole, the ⚠'s (`Session.lap_dropout_spans` over the valid laps, no second
+    threshold), crossed onto the strip's clock with `media_clock.without_gps_lag().to_media`; a
+    GOOD or MODERATE second such a span touches becomes "no fix" on the bar, POOR stays POOR, and a
+    lap with a hole is no longer graded good. The sentence must not overstate: a second covered by
+    a counted dropout is reported once, as "N dropouts (T s)" (N spans, T their summed length),
+    and "N s no fix" counts only no-fix seconds outside them. The marks band reads the graded strip,
+    so a hole is a dropout mark and never also a degraded run. To reverse: have
+    `Session.quality_timeline` return the graded strip (`_graded_timeline`);
+  - **(f) measured, not changed.** The grid map's track fills 27–28 % of its pane at 1280×800,
+    limited by height (a 764×192 canvas); it would fill 36 % if the toolbar and the colour bar
+    moved out. "agree … within 1 %" can read green at a weak correlation (r = 0.41): whether
+    "agree" is the right word there is open. On one synthetic recording a painted hole sat one
+    cell early on the bar, probably an artefact of the fixture's even spread of fixes over a
+    payload; not checked on real footage.
+- **Baselines re-cut**: none. No golden leaf moved, and no pixel pin on another page was re-pinned.
+- **Process.** The release QA drove the merged tree (main with #815's head, 42f356db) offscreen:
+  the real window, themed, one process and one window at a time, each in its own jailed store
+  folder (the resolved path printed and checked first), the inert media stand-in, the demo from a
+  copy of the pinned file and synthetic recordings only.
+  - **The headline claims**, on the demo at 1280×800 and 1440×900: the hero reads "lap 13 · Δideal
+    +0.30 s whole lap" after the debrief, "lap 4 · …" with the playhead in lap 4 and "lap 13 · …"
+    in lap 13, always the lap under the playhead (#813). The Library over the demo is one card
+    whose body leads with the demo sentence, the progression chart hidden (#813). DATA TRUST keeps
+    its words; "agree" and "agrees" are green, "GPS9 true clock", "corrected" and "8 s poor, 7 s
+    moderate" plain bold (#815). The Stats page's sideways range read at once after 1280×800 or
+    1440×900 → 1100×1300 and back is 0 (#813).
+  - **Combined, never checked before**, at 1440×900 on `write_dropout_gopro`'s recording (laps 3
+    and 4 holed for 3.2 s at C5): DATA TRUST has two amber rows, "⚠ at 2 of 6 laps" (GPS dropout)
+    and "⚠ 2 dropouts (6 s), 8 s poor, 7 s moderate" (GPS quality, "· 2 of 6 laps contain a
+    dropout or a second below good"), the cross-checks green, the rest plain: flagged at one
+    glance. The bar paints two holes (7 and 6 px of its 499) under the two dropout marks, its
+    tooltip ending in the same sentence. The hero names lap 3 and lap 5 with the playhead in each.
+    A start line moved programmatically to C5's apex, where the holes' straight chords miss it,
+    merges the two holed laps into one lap left out of the statistics: the ⚠ rows go (0 dropout
+    laps), the sentence becomes "4 s no fix, 8 s poor, 7 s moderate, the rest good" with no lap
+    count and a plain verdict, and the bar keeps only the 4 whole no-fix seconds (two 2 px holes),
+    all in the same rebuild; Undo restores all three. Resized to 1100×1300 the sideways range read
+    at once is 0. In the colour-blind palette the card keeps its ⚠ marks; its caution words are
+    near the plain ink, as ruling (d) says.
+  - **The demo**: the text dump of the Stats summary, the laps summary and table, the Video sync
+    row and Coaching's headline, theme, actions and rows, from v0.40.0's `studio/` and from this
+    tree on the pinned demo, is byte-identical (7,603 bytes), and so is its HTML report (22,982
+    bytes).
+- **Known gaps, not fixed.**
+  - Most ⚠ rows show the mark twice, before the term and before the verdict.
+  - Green differs from plain bold by colour and words only.
+  - The items of ruling (f).
+  - `og.png`, the social preview, still shows 0.40.0's unnamed hero (below).
+  - A second-session landing with a carried 3-corner focus list at 1366×768 still has no card:
+    the debrief's code is untouched since 0.40.0, where it measured 211 px under the 230 needed.
+- **The media.** One capture run took the demo stills at this pull request's version bump
+  (e19772f4) from a copy of the pinned demo (d769608b…); no demo was rendered and no export ran.
+  `hero.png` and `quickest.png` changed, as #813 said they would: each differs from 0.40.0's only
+  in the chart hero's line (logical x 659 to 949, y 362 to 382), now "lap 13 · Δideal +0.04 s";
+  both are committed and recorded at 0.41.0, and the hero's alt text on the README and the landing
+  page names the lap. `og.png`, composed from the hero, would differ the same way (4,937 pixels at
+  the card's right edge), but it is also the repository's social preview, which this release does
+  not re-upload, so the published 0.40.0 card is kept under a waiver that says exactly that.
+  `accuracy.png`, `debrief.png`, `map.png` and `moments.png` came out byte-identical and are
+  recorded at 0.41.0. `lapstrip.png` came out as the same capture as 0.33.0 to 0.40.0
+  (6ab69639…), and the committed file is kept under a renewed waiver. `report.png` again could not
+  be drawn in the release agent's sandbox (SIGTRAP); the demo's HTML report is byte-identical
+  between v0.40.0's studio/ and this tree, so the 0.35.0 picture is kept. A demo render of the two
+  real-footage Stats shots: `ideal-lap` is byte-identical (ed4513ac…), `data-trust` changes
+  (95e9c346… to 2f8febc4…, 56,547 pixels, all in the verdict runs); the real-footage still cannot
+  be re-taken here, so its waiver now says its verdict emphasis, and possibly its GPS-quality
+  sentence, differ from today's card, unverified on that recording; its captions now say the app
+  sets each verdict in bold and colour. `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` keep
+  their waivers on unchanged export code.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display. `report.png`'s re-capture needs the web
+  view outside the sandbox. The full gate, the soak and the smoke run after this pull request, on
+  its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **This release changes what the app STATES about GPS quality on a recording with dropouts**
+    (rulings (d) and (e)), checked on synthetic recordings only.
+  - **Rulings (a) to (e) are the orchestrator's defaults**, each reversible as written above.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **Ruling (f)'s word question**: "agree" at r = 0.41.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+  - Carried from section 42, untouched by 0.41.0's diff: a renamed recording is a second Library
+    row, and the rest of section 42's open list as written there.
+
+---
