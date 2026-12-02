@@ -102,7 +102,7 @@ lowers the ideal too, so part of the gap is timing luck.*
   recording's first open, once its timing is trusted, lands on it as a **debrief** and puts its top
   corners on the track's **focus list**, for the next session there to re-measure.
 
-<img src="docs/media/debrief.png" width="880" alt="The synthetic demo's first open, on its debrief: the Coaching page full-window, led by the best lap's time, large, beside its speed-coloured line with its focus corner ringed; under it a first line saying nothing is saved, C1, the one corner Pacer put on the focus list, with its baseline and a Remove, and the one ranked corner with its reason, a Jump to the video and a Compare of your typical pass with your best lap's there">
+<img src="docs/media/debrief.png" width="880" alt="The synthetic demo's first open, on its debrief: the Coaching page full-window, led by the best lap's time, large, with the first ranked corner, C1, its reason and a Jump under it, beside its speed-coloured line with its focus corner ringed; under it a first line saying nothing is saved, C1, the one corner Pacer put on the focus list, with its baseline and a Remove, and the one ranked corner with its reason, a Jump to the video and a Compare of your typical pass with your best lap's there">
 
 - **Your quickest pass through each corner, one click from the video.** Corners ▸ **Quickest
   passes** lists each corner's quickest time and the lap it was on; a click plays that pass from
@@ -172,7 +172,7 @@ One desktop app on a small C++ core, with the correctness moved out of code revi
   `StudioWindow` offscreen on real footage, so a UI finding arrives as a measurement rather than an
   opinion. A companion guard proves the app never writes into its own source tree, from a tripwire
   on every write path Python and Qt expose.
-- **240+ CTest registrations** — Catch2 over the C++ core, plus offscreen Qt suites that build real
+- **260+ CTest registrations** — Catch2 over the C++ core, plus offscreen Qt suites that build real
   widgets and measure them. CI runs all of it on every pull request, four tests at a time, plus an
   end-to-end offscreen smoke. It skips what its runner cannot run: the 40+ `footage.*` checks,
   which need a real recording, and one crash soak that runs on every push to `main` instead. CTest
