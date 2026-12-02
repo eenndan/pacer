@@ -28,6 +28,7 @@ Run:  python tests/test_export_disclosures.py
 """
 import csv
 import dataclasses
+import io
 import os
 import sys
 import tempfile
@@ -686,6 +687,101 @@ def test_a_break_in_series_is_named_not_just_coded_on_both_writers():
     print("test_a_break_in_series_is_named_not_just_coded_on_both_writers OK")
 
 
+# ------------------------------------------------- the channels CSV carries its lap's markers
+def _channels(session, lap_id):
+    """(header, rows, raw lines) of a written channels CSV for `lap_id`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "channels.csv")
+        export_data.write_channels_csv(path, session, lap_id)
+        with open(path, newline="", encoding="utf-8") as f:
+            raw = f.read()
+    rows = list(csv.reader(raw.splitlines()))
+    return rows[0], rows[1:], raw.split("\r\n")
+
+
+def _v043_channels_lines(session, lap_id):
+    """What v0.43.0's `write_channels_csv` wrote for this lap, line by line — its body verbatim
+    (header = the `lap_channels` keys, every value `repr(float(.))`), so the appended columns can
+    be held to leaving every byte of the old ones where it was."""
+    cols = session.lap_channels(lap_id)
+    names = list(cols)
+    arrays = [cols[k] for k in names]
+    n = min((len(a) for a in arrays), default=0)
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf)
+    w.writerow(names)
+    for i in range(n):
+        w.writerow([repr(float(a[i])) for a in arrays])
+    return buf.getvalue().split("\r\n")
+
+
+def test_the_channels_csv_states_its_lap_and_the_laps_csvs_markers_for_it():
+    """W41: a provisional session's laps CSV marks every row `[p]` and its report leads with
+    PROVISIONAL, but `<stem>_lapN_channels.csv` — whose `elapsed_s` and `dist_m` count from that
+    same unconfirmed line — said nothing, and did not even carry its own lap number. Now each row
+    ends in the laps CSV's own `lap`, `flag` and `quality` cells for that lap, and every byte
+    before them is what v0.43.0 wrote."""
+    s = make_session()
+    s.track_name = None                       # the real provisional condition
+    assert not s.timing_verified
+    lheader, laps, _trail = _csv_rows(s)
+    by_lap = {r[0]: r for r in laps}
+    for lap_id in (0, 1, 2):
+        header, rows, lines = _channels(s, lap_id)
+        k = len(s.lap_channels(lap_id))
+        assert header[k:] == ["lap", "flag", "quality"], header
+        row = by_lap[str(lap_id + 1)]
+        want = [row[lheader.index(c)] for c in ("lap", "flag", "quality")]
+        assert rows and all(r[k:] == want for r in rows), (lap_id, rows[0][k:], want)
+        assert all("[p]" in r[k + 2] for r in rows), rows[0][k:]
+        # The old columns, byte for byte: each line is v0.43.0's line plus the appended cells.
+        old = _v043_channels_lines(s, lap_id)
+        assert len(lines) == len(old), (len(lines), len(old))
+        for new_line, old_line in zip(lines, old, strict=True):
+            if old_line:
+                assert new_line.startswith(old_line + ","), (new_line[:80], old_line[:80])
+    # The dropout lap carries both marks and the laps CSV's word for its ⚠.
+    _h, rows, _l = _channels(s, 2)
+    assert rows[0][-2:] == [export_data.DROPOUT_FLAG, "[p] [u]"], rows[0][-3:]
+    print("test_the_channels_csv_states_its_lap_and_the_laps_csvs_markers_for_it OK")
+
+
+def test_a_verified_clean_lap_writes_empty_markers_not_a_word():
+    """The common case stays quiet: a verified session's clean lap writes "" in both marker
+    columns (the laps CSV's own empty cells), and only its lap number."""
+    s = make_session()
+    assert s.timing_verified, "fixture must start verified (it carries a track name)"
+    _h, rows, _l = _channels(s, 1)
+    assert rows[0][-3:] == ["2", "", ""], rows[0][-3:]
+    assert len({tuple(r[-3:]) for r in rows}) == 1
+    print("test_a_verified_clean_lap_writes_empty_markers_not_a_word OK")
+
+
+def test_an_excluded_laps_channels_carry_the_laps_csvs_word_for_it():
+    """A lap the laps CSV leaves out under ⊘ is named in its trailer as `excluded-<reason>`;
+    exported on its own, its channels say the same word in `flag`."""
+    s = make_session()
+    s.excluded_lap_reasons = lambda: {2: "stopped"}
+    s.excluded_lap_rows = lambda: [{"idx": 2, "time": 12.0, "dist": 500.0, "entry": 10.0}]
+    trailer = export_data.excluded_trailer(s)
+    assert trailer and trailer[0][2].startswith("excluded-stopped:"), trailer
+    _h, rows, _l = _channels(s, 2)
+    assert rows[0][-2] == "excluded-stopped", rows[0][-3:]
+    print("test_an_excluded_laps_channels_carry_the_laps_csvs_word_for_it OK")
+
+
+def test_the_report_says_which_version_wrote_it_invisibly():
+    """The exported page names the Pacer that wrote it, in the HTML generator meta tag — and ONLY
+    there, so the page a person reads does not change."""
+    from studio import APP_NAME, __version__
+    doc = _write_report(make_stitched_session())
+    tag = f'<meta name="generator" content="{APP_NAME} {__version__}"/>'
+    assert tag in doc, doc[:600]
+    head, body = doc.split("<body>", 1)
+    assert tag in head and __version__ not in body, "the version must not be visible"
+    print("test_the_report_says_which_version_wrote_it_invisibly OK")
+
+
 def test_a_burned_frame_gets_words_and_never_a_code():
     """THE THIRD SURFACE FAMILY. #272 adopted `[e]`/`[p]`/`[u]`/`[b]` for the tables that leave the
     app, and named the burned-in overlay export as the one leaving-the-app surface still carrying
@@ -754,5 +850,9 @@ if __name__ == "__main__":
     test_every_code_a_file_emits_is_decoded_by_its_key_in_both_writers()
     test_a_clean_session_gains_no_key_to_read_past()
     test_a_break_in_series_is_named_not_just_coded_on_both_writers()
+    test_the_channels_csv_states_its_lap_and_the_laps_csvs_markers_for_it()
+    test_a_verified_clean_lap_writes_empty_markers_not_a_word()
+    test_an_excluded_laps_channels_carry_the_laps_csvs_word_for_it()
+    test_the_report_says_which_version_wrote_it_invisibly()
     test_a_burned_frame_gets_words_and_never_a_code()
     print("\nALL EXPORT-DISCLOSURE TESTS PASSED")
