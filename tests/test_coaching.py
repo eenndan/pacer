@@ -3186,6 +3186,8 @@ def _wait_hero_rendered(hero, timeout_s: float = 20.0) -> None:
 def _check_hero_landing(win):
     """The hero on a landed debrief: shown, the lap table's time, the focus list ringed, one
     primary Jump, and nothing of the page below its fold or shed for it."""
+    from PySide6.QtWidgets import QPushButton
+
     from studio.coaching_panel import _PANEL_COL_GO, HERO_MIN_PX
     view, panel = win.view, win.view.opportunities
     hero = panel.hero
@@ -3203,10 +3205,18 @@ def _check_hero_landing(win):
     cids = panel.focus_block.cids()
     assert cids and hero.focus_cids() == cids, (hero.focus_cids(), cids)
     assert [c for c, _p in hero.target_points()] == cids, hero.target_points()
-    # One primary Jump: the top row's.
+    # One primary Jump on the page: the hero's finding card's while it shows (the table then has
+    # none), else the top row's (`_sync_primary`).
     t = panel.table
     variants = [t.cellWidget(r, _PANEL_COL_GO).jump.property("variant") for r in range(t.rowCount())]
-    assert variants[0] == "primary" and variants.count("primary") == 1, variants
+    card_on = panel.finding.isVisibleTo(panel)
+    if card_on:
+        assert "primary" not in variants, variants
+        assert panel.finding.jump.property("variant") == "primary"
+    else:
+        assert variants[0] == "primary" and variants.count("primary") == 1, variants
+    assert sum(b.isVisibleTo(panel) and b.property("variant") == "primary"
+               for b in panel.findChildren(QPushButton)) == 1, "not one primary on the page"
     # Nothing below the fold, nothing shed: every shortlist row whole inside the table's viewport,
     # the hero inside the page, and the lead, the focus list and the theme each whole.
     for r in range(t.rowCount()):

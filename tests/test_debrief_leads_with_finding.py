@@ -74,7 +74,24 @@ def _row_matches_card(panel) -> None:
         assert got.toolTip() == want.toolTip(), got.text()
     jump = card.jump
     assert jump.property("variant") == "primary" and jump.text() == "Jump"
-    assert jump.accessibleName() == f"Jump to C{opp.cid}" and jump.toolTip() == CP._jump_tip(opp.cid)
+    assert jump.accessibleName() == f"Jump to C{opp.cid}" and jump.accessibleDescription() == sentence
+    assert jump.toolTip() == (f"{sentence}\n{CP._jump_tip(opp.cid)}" if card.is_compact()
+                              else CP._jump_tip(opp.cid))
+
+
+def _primaries(panel) -> list:
+    """The amber buttons on the page (visible ones)."""
+    from PySide6.QtWidgets import QPushButton
+    return [b for b in panel.findChildren(QPushButton)
+            if b.isVisibleTo(panel) and b.property("variant") == "primary"]
+
+
+def _one_primary(panel) -> None:
+    """ONE PRIMARY: the card's Jump while the card shows, else the first ranked row's."""
+    row_jump = panel.table.cellWidget(0, CP._PANEL_COL_GO).jump
+    want = panel.finding.jump if panel.finding.isVisibleTo(panel) else row_jump
+    assert _primaries(panel) == [want], ([b.text() for b in _primaries(panel)],
+                                         panel.finding.isVisibleTo(panel))
 
 
 def _others(win, card) -> dict:
@@ -111,6 +128,8 @@ def test_the_card_is_the_first_ranked_row_and_moves_nothing_at_the_tuned_sizes()
                     assert win.view.is_debrief() and hero.shows_picture(), size
                     assert not card.isHidden(), ("no card on the landing", size)
                     _row_matches_card(panel)
+                    assert card.form() == "full", size
+                    _one_primary(panel)
                     # Keyboard: a tab stop, and the page's first — before the row's own Jump.
                     from PySide6.QtCore import Qt
                     assert card.jump.focusPolicy() & Qt.TabFocus
@@ -134,14 +153,19 @@ def test_the_card_is_the_first_ranked_row_and_moves_nothing_at_the_tuned_sizes()
                     # The finding now sits in the page's top third (it sat at 93-94 %).
                     assert card.mapTo(panel, QPoint(0, 0)).y() < panel.height() / 3, size
                     # NOTHING ELSE MOVES: geometry and pixels with the card on vs off.
-                    at = card.mapTo(win, QPoint(0, 0))
-                    mask = QRect(at.x(), at.y(), card.width(), card.height())
+                    # The card, and the first row's Jump, which is amber exactly while the card is
+                    # not there (one primary), are the only pixels that change.
+                    masks = []
+                    for w_ in (card, panel.table.cellWidget(0, CP._PANEL_COL_GO).jump):
+                        at = w_.mapTo(win, QPoint(0, 0))
+                        masks.append(QRect(at.x(), at.y(), w_.width(), w_.height()))
                     on_geo, on_px = _others(win, card), _pixels(win)
                     CP.HERO_LEADS_WITH_FINDING = False
                     try:
                         panel._sync_finding()
                         _settle(0.2)
                         assert card.isHidden() and card.cid is None, size
+                        _one_primary(panel)
                         off_geo, off_px = _others(win, card), _pixels(win)
                     finally:
                         CP.HERO_LEADS_WITH_FINDING = True
@@ -149,10 +173,23 @@ def test_the_card_is_the_first_ranked_row_and_moves_nothing_at_the_tuned_sizes()
                         _settle(0.2)
                     assert on_geo == off_geo, ("a widget moved with the card", size)
                     keep = np.ones(on_px.shape[:2], bool)
-                    keep[mask.top():mask.bottom() + 1, mask.left():mask.right() + 1] = False
+                    for mask in masks:
+                        keep[mask.top():mask.bottom() + 1, mask.left():mask.right() + 1] = False
                     assert (on_px[keep] == off_px[keep]).all(), ("pixels changed off the card", size)
                     assert (on_px[~keep] != off_px[~keep]).any(), "the card painted nothing"
                     assert not card.isHidden(), "the card did not come back"
+                    _one_primary(panel)
+                    # The two forms' thresholds, as FINDING_*_MIN_HERO_PX state them (demo circuit,
+                    # one-line cells and sentence).
+                    room = hero.finding_room(theme.SPACE_L)
+                    top = room.top()
+                    needs = {}
+                    for compact in (False, True):
+                        card.set_compact(compact)
+                        needs[compact] = top + card.heightForWidth(room.width()) + theme.SPACE_L
+                    hero.place_finding()
+                    assert (needs[False], needs[True]) == (CP.FINDING_FULL_MIN_HERO_PX,
+                                                           CP.FINDING_COMPACT_MIN_HERO_PX), needs
                 finally:
                     _close(win)
     print("ok the card is row 0 in its own words; nothing else moves at 1100x900/1280x800/1440x900")
@@ -287,34 +324,82 @@ def test_no_card_when_nothing_is_ranked_on_one_lap_on_no_laps_or_off_the_debrief
     print(f"ok no card: {', '.join(cases)}, and off the debrief")
 
 
-def test_the_card_shows_exactly_while_the_hero_has_room_for_it():
-    """The threshold is the hero's: under the speed key by SPACE_2XL, the card's height, and the
-    hero's padding (270 px for the demo's one-line sentence; on the demo circuit at 1280 wide a
-    window 683 px tall)."""
+def _expected_form(hero, card) -> str:
+    """The first of FINDING_FORMS whose card fits whole in its room, measured independently."""
+    keep = card.is_compact()
+    try:
+        for compact, gap in CP.FINDING_FORMS:
+            room = hero.finding_room(gap)
+            if room is None or card.min_width() > room.width():
+                return "none"
+            card.set_compact(compact)
+            if card.heightForWidth(room.width()) <= room.height():
+                return "compact" if compact else "full"
+        return "none"
+    finally:
+        card.set_compact(keep)
+
+
+def test_the_card_degrades_to_compact_then_hides_and_one_primary_follows_it_both_ways():
+    """The hero tries the full card SPACE_2XL under the key, then SPACE_L under it, then the compact
+    card (cells and Jump, the sentence on the Jump's hover), then none; at every height exactly one
+    Jump on the page is amber — the card's while it shows, else the first row's — and the same
+    holds swept back up and after a refresh."""
     s, _o = _session([0.30, 0.20, 0.10])
-    panel = _debrief_panel(s, (1280, 760))
+    panel = _debrief_panel(s, (1280, 740))
     try:
         hero, card = panel.hero, panel.finding
-        seen = set()
-        for h in range(760, 559, -20):          # 11 heights
+        seen = []
+        for h in range(740, 450, -10):          # 29 heights
             panel.resize(1280, h)
-            _settle(0.15)
-            if hero.isHidden():
-                assert card.isHidden(), h
-                continue
-            room = hero.finding_room()
-            need = card.heightForWidth(room.width())
-            shown = not card.isHidden()
-            seen.add(shown)
-            assert shown == (need <= room.height()), (h, hero.height(), need, room)
-            if shown:
+            _settle(0.1)
+            form = card.form() if card.isVisibleTo(panel) else "none"
+            if not hero.isHidden():
+                assert form == _expected_form(hero, card), (h, hero.height(), form)
+            if form != "none":
                 assert card.geometry().bottom() <= hero.height() - theme.SPACE_L, (h, card.geometry())
-        assert seen == {True, False}, ("the sweep never crossed the threshold", seen)
+                _row_matches_card(panel)
+            _one_primary(panel)
+            if not seen or seen[-1] != form:
+                seen.append(form)
+        assert seen == ["full", "compact", "none"], seen
+        panel.resize(1280, 740)          # ...and back up
+        _settle(0.2)
+        assert card.isVisibleTo(panel) and card.form() == "full"
+        _one_primary(panel)
+        panel.refresh()
+        _settle(0.2)
+        assert card.isVisibleTo(panel) and card.form() == "full"
+        _one_primary(panel)
     finally:
         panel.close()
         panel.deleteLater()
         _APP.processEvents()
-    print("ok the card shows exactly while the hero has room for all of it")
+    print(f"ok the card goes {' -> '.join(seen)} as the window shortens; one primary throughout")
+
+
+def test_cells_too_wide_for_one_line_wrap_rather_than_hide_the_card():
+    """An endurance-length session: "C14  +12.34 s  38 of 120 laps" is wider than the column, so
+    the count drops to the next line — the card does not vanish."""
+    plan = [0.0] * 13 + [12.34]
+    s, _o = _session(plan, at_best=38, slow=82)
+    panel = _debrief_panel(s)
+    try:
+        card = panel.finding
+        assert card.isVisibleTo(panel), ("no card", panel.hero.height())
+        cells, _sentence = card.texts()
+        assert cells == ["C14", "+12.34 s", "38 of 120 laps"], cells
+        _row_matches_card(panel)
+        line = card.cells.sizeHint()
+        assert line.width() > card.width(), ("the cells fit one line: nothing to wrap", line)
+        assert card.cells.height() > line.height(), "the cells did not wrap"
+        assert card.geometry().right() <= panel.hero.finding_room().right()
+        _one_primary(panel)
+    finally:
+        panel.close()
+        panel.deleteLater()
+        _APP.processEvents()
+    print("ok a 120-lap row's cells wrap in the column and the card stays")
 
 
 if __name__ == "__main__":

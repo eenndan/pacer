@@ -929,6 +929,7 @@ class DebriefHero(QWidget):
     live map's start/finish mark and its arrow at the lap's crossing."""
 
     corner_clicked = Signal(int)
+    finding_shown = Signal(bool)   # the finding card came or went (`place_finding`)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -959,33 +960,40 @@ class DebriefHero(QWidget):
         self.update()
         self.place_finding()
 
-    def finding_room(self) -> QRect | None:
-        """The left column's empty foot: under the speed key by the gap the map keeps from the
-        column, as wide as the column's widest line, down to the hero's padding. None with no
-        picture. The card in it never reaches the map, whose box starts `SPACE_2XL` right of it."""
+    def finding_room(self, gap: int = theme.SPACE_2XL) -> QRect | None:
+        """The left column's empty foot: `gap` under the speed key, as wide as the column's widest
+        line, down to the hero's padding. None with no picture. The card in it never reaches the
+        map, whose box starts `SPACE_2XL` right of the column."""
         d = self._data
         if d is None or self.height() < HERO_MIN_PX:
             return None
         pad = theme.SPACE_L
         w, foot = self._paint_text(None, d, pad, self.height())
-        top = math.ceil(foot) + theme.SPACE_2XL
+        top = math.ceil(foot) + gap
         return QRect(pad, top, w, self.height() - pad - top)
 
     def place_finding(self) -> None:
-        """Show the finding card in `finding_room` where all of it fits, its sentence wrapped to the
-        column; otherwise hide it (a window too short, a column too narrow for the cells or the
-        Jump) and the hero is exactly the picture it was."""
+        """Show the finding card in the first of `FINDING_FORMS` that fits whole in `finding_room`
+        (cells and sentence wrapped to the column); otherwise hide it (a hero too short even for
+        the compact card, a column too narrow for one cell or the Jump) and the hero is exactly
+        the picture it was. Says so (`finding_shown`) when that changes."""
         card = self.finding
         if card is None:
             return
-        room = self.finding_room()
-        fits = card.has_row() and room is not None and card.min_width() <= room.width()
-        h = card.heightForWidth(room.width()) if fits else 0
-        fits = fits and 0 < h <= room.height()
-        if fits:
-            card.setGeometry(room.x(), room.y(), room.width(), h)
+        fits = False
+        for compact, gap in FINDING_FORMS if card.has_row() else ():
+            room = self.finding_room(gap)
+            if room is None or card.min_width() > room.width():
+                break
+            card.set_compact(compact)
+            h = card.heightForWidth(room.width())
+            if 0 < h <= room.height():
+                card.setGeometry(room.x(), room.y(), room.width(), h)
+                fits = True
+                break
         if card.isHidden() == fits:
             card.setVisible(fits)
+            self.finding_shown.emit(fits)
 
     def data(self) -> HeroData | None:
         return self._data
@@ -1195,16 +1203,31 @@ class DebriefHero(QWidget):
 # same functions from the same values, and a Jump that does what the row's does. Nothing else on
 # the page moves (the card is a child of the hero, outside every layout); the row stays.
 HERO_LEADS_WITH_FINDING = True
+# THE CARD DEGRADES BEFORE IT VANISHES (#811 review). A second session's landing carries the focus
+# list's verdict lines, and at 1280x800 that leaves the hero 243 px: the full card under the key by
+# SPACE_2XL needs 270 (demo, one-line sentence). So the hero tries, in order: the full card
+# SPACE_2XL under the key (every tuned size, as before), the full card SPACE_L under it, then the
+# COMPACT card — its cells and its Jump, no sentence (the row below prints it, and the Jump carries
+# it on its hover) — SPACE_L under it; and hides the card only when even that does not fit.
+# Measured on the demo circuit (the key's foot at 143 px, one-line cells): the full card needs a
+# hero of FINDING_FULL_MIN_HERO_PX with its one-line sentence, the compact one
+# FINDING_COMPACT_MIN_HERO_PX (pinned in tests/test_debrief_leads_with_finding.py).
+FINDING_FORMS = ((False, theme.SPACE_2XL), (False, theme.SPACE_L), (True, theme.SPACE_L))
+FINDING_FULL_MIN_HERO_PX = 254
+FINDING_COMPACT_MIN_HERO_PX = 230
 
 
 class _CellLine(QWidget):
     """Table cells painted in a line as the row paints them: each item's icon, text, font and
-    foreground; its hover is the hovered cell's. The items come from the row's own builders."""
+    foreground; its hover is the hovered cell's. The items come from the row's own builders. A cell
+    that does not fit on the line starts the next one ("C14  +12.34 s" over "38 of 120 laps")."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._items: list[QTableWidgetItem] = []
-        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        policy = QSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
 
     def set_items(self, items: list[QTableWidgetItem]) -> None:
         self._items = items
@@ -1215,43 +1238,61 @@ class _CellLine(QWidget):
     def texts(self) -> list[str]:
         return [it.text() for it in self._items]
 
-    def _spans(self) -> list[tuple[QTableWidgetItem, int, int]]:
-        """(item, x, width) of each cell, `SPACE_L` apart."""
-        out, x = [], 0
+    def _line_px(self) -> int:
+        return max([theme.ICON_PX] + [QFontMetrics(it.font()).height() for it in self._items])
+
+    def _spans(self, width: int | None = None) -> list[tuple[QTableWidgetItem, int, int, int]]:
+        """(item, x, y, width) of each cell, `SPACE_L` apart, wrapping at `width` (default: the
+        widget's), `SPACE_XS` between lines."""
+        width = self.width() if width is None else width
+        out, x, y = [], 0, 0
         for it in self._items:
             w = QFontMetrics(it.font()).horizontalAdvance(it.text())
             if not it.icon().isNull():
                 w += theme.ICON_PX + theme.SPACE_XS
-            out.append((it, x, w))
+            if x and x + w > width:
+                x, y = 0, y + self._line_px() + theme.SPACE_XS
+            out.append((it, x, y, w))
             x += w + theme.SPACE_L
         return out
 
+    def min_width(self) -> int:
+        return max([s[3] for s in self._spans(1 << 20)], default=0)
+
     def sizeHint(self) -> QSize:  # noqa: N802 — Qt's name
-        spans = self._spans()
-        h = max([theme.ICON_PX] + [QFontMetrics(it.font()).height() for it in self._items])
-        return QSize(spans[-1][1] + spans[-1][2] if spans else 0, h)
+        spans = self._spans(1 << 20)
+        return QSize(spans[-1][1] + spans[-1][3] if spans else 0, self._line_px())
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt's name
-        return self.sizeHint()
+        return QSize(self.min_width(), self._line_px())
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 — Qt's name
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 — Qt's name
+        spans = self._spans(width)
+        return (spans[-1][2] if spans else 0) + self._line_px()
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.TextAntialiasing, True)
-        for it, x, w in self._spans():
+        lh = self._line_px()
+        for it, x, y, w in self._spans():
             if not it.icon().isNull():
-                top = (self.height() - theme.ICON_PX) // 2
-                it.icon().paint(p, QRect(x, top, theme.ICON_PX, theme.ICON_PX))
+                it.icon().paint(p, QRect(x, y + (lh - theme.ICON_PX) // 2, theme.ICON_PX,
+                                         theme.ICON_PX))
                 x += theme.ICON_PX + theme.SPACE_XS
             fg = it.foreground()
             p.setPen(fg.color() if fg.style() != Qt.NoBrush else QColor(C.text))
             p.setFont(it.font())
-            p.drawText(QRect(x, 0, w, self.height()), Qt.AlignLeft | Qt.AlignVCenter, it.text())
+            p.drawText(QRect(x, y, w, lh), Qt.AlignLeft | Qt.AlignVCenter, it.text())
         p.end()
 
     def event(self, ev):
         if ev.type() == QEvent.ToolTip:
-            x = ev.pos().x()
-            tip = next((it.toolTip() for it, x0, w in self._spans() if x0 <= x < x0 + w), "")
+            pt = ev.pos()
+            tip = next((it.toolTip() for it, x0, y0, w in self._spans()
+                        if x0 <= pt.x() < x0 + w and y0 <= pt.y() < y0 + self._line_px()), "")
             if tip:
                 QToolTip.showText(ev.globalPos(), tip, self)
             else:
@@ -1276,6 +1317,7 @@ class FindingCard(QWidget):
     def __init__(self, jump: QPushButton, parent=None):
         super().__init__(parent)
         self.cid: int | None = None
+        self._sentence = ""
         self.cells = _CellLine()
         self.reason = WrapLabel("")
         self.jump = jump
@@ -1294,16 +1336,32 @@ class FindingCard(QWidget):
         # digit, and word joiners round a slash, where Qt's wrap breaks ("km/" | "h").
         self.reason.setText(_GLUE.sub("\u00a0", reason).replace("/", "\u2060/\u2060"))
         self.reason.setAccessibleName(reason)
-        self.jump.setToolTip(_jump_tip(cid) if cid is not None else "")
+        self._sentence = reason
         self.jump.setAccessibleName(f"Jump to C{cid}" if cid is not None else "")
+        self.jump.setAccessibleDescription(reason)
+        self.set_compact(self.is_compact(), force=True)
+
+    def set_compact(self, on: bool, force: bool = False) -> None:
+        """The compact card: no sentence; the Jump's hover carries it above the Jump's own."""
+        if on == self.is_compact() and not force:
+            return
+        self.reason.setVisible(not on)
+        tip = _jump_tip(self.cid) if self.cid is not None else ""
+        self.jump.setToolTip(f"{self._sentence}\n{tip}" if on and self.cid is not None else tip)
         self.layout().invalidate()
+
+    def is_compact(self) -> bool:
+        return self.reason.isHidden()
+
+    def form(self) -> str:
+        return "compact" if self.is_compact() else "full"
 
     def has_row(self) -> bool:
         return self.cid is not None
 
     def min_width(self) -> int:
-        """The cells and the Jump are never cut; the sentence wraps."""
-        return max(self.cells.sizeHint().width(), self.jump.sizeHint().width())
+        """No cell and no Jump is ever cut; the cells and the sentence wrap."""
+        return max(self.cells.min_width(), self.jump.sizeHint().width())
 
     def texts(self) -> tuple[list[str], str]:
         """(the cells' texts, the sentence as shown, its glue undone) — for the tests."""
@@ -1756,6 +1814,16 @@ STACKED_ROW_PX = 2 * STACKED_BUTTON_MIN_PX + 2 * theme.SPACE_XS + 1
 ROW_TEXT_CHROME_PX = 2
 
 
+def _set_primary(btn: QPushButton, on: bool) -> None:
+    """Draw a Jump as the page's amber primary or as the app's ordinary button (`_go_button`)."""
+    if (btn.property("variant") == "primary") == on:
+        return
+    btn.setProperty("variant", "primary" if on else None)
+    btn.setIcon(theme.icon("ph.arrow-right", color=C.on_accent if on else C.text))
+    btn.style().unpolish(btn)
+    btn.style().polish(btn)
+
+
 class ActionCell(QWidget):
     """A row's Jump cell: the Jump, and — while the page has no room for the Compare column — the
     row's Compare stacked under it (cool/compare-at-corner). The Compare column costs 124 px, and a
@@ -2169,6 +2237,7 @@ class OpportunitiesPanel(QWidget):
         self.finding = FindingCard(self._go_button(None, primary=True), self.hero)
         self.finding.jump.clicked.connect(lambda: self._jump_to_corner(self.finding.cid))
         self.hero.finding = self.finding
+        self.hero.finding_shown.connect(lambda _on: self._sync_primary())
 
         # The page's content lives in one column the debrief caps at DEBRIEF_COLUMN_MAX_PX
         # (`_sync_column`); the stretch beside it takes a wider window's spare width. A MAXIMUM
@@ -2399,6 +2468,7 @@ class OpportunitiesPanel(QWidget):
         _fit_reason_rows(self.table, _PANEL_COL_REASON)
         self.body.setCurrentIndex(0)
         self._sync_pair()   # a refresh or a shrunk table can change the row the pair aims at
+        self._sync_primary()
         if prior is not None and self._selected_cid() != prior:
             # The selection went (dropped, or its corner fell off the end): say so once, so the
             # map's ring, the focus block's Add and the pair all agree there is none.
@@ -2499,10 +2569,12 @@ class OpportunitiesPanel(QWidget):
         """One row's Jump: emits ``jump_requested(cid, entry_dist)``. With no row it is the template
         the column budget measures before any row exists.
 
-        ONE PRIMARY. Only the top row's Jump is the amber CTA; the rest are the app's ordinary
-        button. Six identical amber buttons in one column said every corner was the first thing to
-        do, and the page's first thing is the corner it ranks first (cool/debrief-hero). The two
-        variants share padding and border, so the column's width does not depend on which."""
+        ONE PRIMARY. One Jump on the page is the amber CTA: the top ranked row's, or — while the
+        debrief hero's finding card is on screen — the card's, the row's then drawn as the rest are
+        (`_sync_primary`). Six identical amber buttons in one column said every corner was the
+        first thing to do, and the page's first thing is the corner it ranks first
+        (cool/debrief-hero). The two variants share padding and border, so the column's width does
+        not depend on which."""
         # Phosphor arrow icon + "Jump" (the Unicode arrow didn't render).
         btn = QPushButton(theme.icon("ph.arrow-right", color=C.on_accent if primary else C.text),
                           "Jump")
@@ -2567,7 +2639,7 @@ class OpportunitiesPanel(QWidget):
         """One row's Compare: emits ``compare_requested(TypicalPass, lost)`` — the corner's typical
         pass against the best lap's, at the corner, with the row's own Time lost string. Disabled,
         saying why, where the corner has no typical pass (`compare_tooltip`). The app's ordinary
-        button, as every Jump but the first is: one primary per page. With no row it is the
+        button, as every Jump but the page's one primary is (`_go_button`). With no row it is the
         template the column budget measures.
 
         `compact` is the one stacked under Jump (`ActionCell`): no glyph, because "Compare" with its
@@ -2847,6 +2919,19 @@ class OpportunitiesPanel(QWidget):
                 self.hero.setVisible(want)
         finally:
             self._hero_budgeting = False
+        self._sync_primary()
+
+    def _sync_primary(self) -> None:
+        """ONE PRIMARY (#811 review): the first ranked row's Jump is the amber one, except while the
+        hero's finding card is on screen — then the card's Jump is, and the row's is drawn as every
+        other row's. Follows the card both ways (the height threshold, a refresh)."""
+        t = self.table
+        card_on = self.finding.isVisibleTo(self)
+        for r in range(t.rowCount()):
+            cell = t.cellWidget(r, _PANEL_COL_GO)
+            if isinstance(cell, ActionCell):
+                ranked = r < len(self._all_rows) and self._all_rows[r].evidence.ranked
+                _set_primary(cell.jump, r == 0 and ranked and not card_on)
 
     def _jump_to_corner(self, cid: int) -> None:
         """A ring the hero offers as a target does what its row's Jump does (the same signal, the

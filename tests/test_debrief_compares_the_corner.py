@@ -68,8 +68,10 @@ def test_each_ranked_row_offers_compare_beside_jump_and_it_fits():
                 assert cmp_.isVisible() and cmp_.isEnabled() and cmp_.text() == "Compare", r
                 assert cmp_.accessibleName() == f"Compare at C{opp.cid}"
                 assert cmp_.property("variant") is None, "Compare is the plain button"
-                assert (cell.jump.property("variant") == "primary") == (r == 0), (
-                    "only the first ranked row's Jump is the primary", r)
+                # One primary: the hero card's Jump while it shows, else the first row's.
+                first = r == 0 and not page.finding.isVisibleTo(page)
+                assert (cell.jump.property("variant") == "primary") == first, (
+                    "only the page's one primary Jump is amber", r)
                 jx = cell.jump.mapTo(win, cell.jump.rect().topRight()).x()
                 assert cmp_.mapTo(win, cmp_.rect().topLeft()).x() > jx, "Compare after Jump"
             # The layout gains no scrollbar and cuts no row at 1280x800.
