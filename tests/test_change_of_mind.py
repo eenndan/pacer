@@ -15,7 +15,8 @@ Pinned here, on the real StudioWindow (offscreen, jailed):
      picked in the Laps table and drawn on the charts;
   2. a multi-lap pick survives a sector edit the same way;
   3. a START-line drag, which re-times every lap, still re-selects the default pair (lap ids can
-     shift under it, so a kept pick could name a different lap).
+     shift under it, so a kept pick could name a different lap) — shown as such while the
+     playhead is in no lap; inside one, the charts follow it (wave 43).
 
 Run: python tests/test_change_of_mind.py   (~15 s)
 """
@@ -137,9 +138,17 @@ def test_a_start_line_drag_still_reselects_the_default_pair():
     seed_line = next(e["start"] for e in track_db.SEED if e["name"] == _DEMO_CIRCUIT)
     with _session_window() as win:
         _pick(win, [4])
+        # The playhead in the out-lap, so nothing follows it (wave 43: with the playhead paused
+        # INSIDE a lap the charts follow that lap in the same pass — test_recut_follows_the_playhead).
+        # Before, the playhead was wherever the poster left it, and the pick read the two fastest
+        # only because that lap happened to be one of them.
+        out = win.session.lap_window(win.session.valid_lap_ids()[0])[0] - 8.0
+        win.view._on_position(out)
+        _settle(0.25)
+        assert win.session.lap_at_time(out) is None
         _drag_start_line(win, [(lat, lon + 0.0003) for lat, lon in seed_line])
         assert win.view.table.selected_lap_ids() == _fastest_two(win), _picked(win)
-    print("ok drag: a re-timed lap set re-selects the two fastest laps")
+    print("ok drag: a re-timed lap set re-selects the two fastest laps (playhead in no lap)")
 
 
 if __name__ == "__main__":

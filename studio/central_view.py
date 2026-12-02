@@ -3962,9 +3962,9 @@ class CentralView(QWidget):
         # the BANNER tier here: the table, the map cue and the stats page are the very surfaces this
         # method just rebuilt, so the full refresh_timing_trust() seam would redo all three.
         self._refresh_trust_banners()
-        self._reapply_playhead()
+        self._reapply_playhead(follow=reselect)
 
-    def _reapply_playhead(self) -> None:
+    def _reapply_playhead(self, *, follow: bool) -> None:
         """Re-derive every lap-relative surface from the playhead's own instant, once, after a
         re-cut. The video does not move on an edit, so the tick's `latest_t != applied_t` gate never
         fires, and every surface it drives kept what it last derived under the OLD cut: a start-line
@@ -3974,17 +3974,20 @@ class CentralView(QWidget):
         map marker and highlight, chart cursors, readout strip, live readout and g-meter lap are
         re-read at that same instant in this one pass.
 
-        Without the follow: WHICH laps the charts show is the rebuild's selection step's decision
-        (`_rebuild_keeping_pick`: a kept pick, or the two fastest after a start-line re-time,
-        DECISIONS §41 (a)); the next playhead move re-follows as it always has. Runs once per
-        rebuild, never on the tick. None before the first apply (the first rebuild runs inside
-        __init__, before the poster seek)."""
+        `follow` is the rebuild's `reselect`. When the selection step re-picked (the two fastest
+        after a start-line re-time, DECISIONS §41 (a)), the charts, Corners tab, strip and table
+        selection then follow the playhead's lap in this same pass — what the first play or seek
+        after the edit made them do anyway; until then they drew two laps the paused playhead was
+        not in, cursor hidden (wave 43 amends §41 (a)'s visible outcome). Outside every lap the
+        follow holds, as in the out-lap. A kept pick (a sector edit, §41 (a)) is not followed away
+        from. Runs once per rebuild, never on the tick; nothing before the first apply (the first
+        rebuild runs inside __init__, before the poster seek)."""
         playback = getattr(self, "_playback", None)
         t = None if playback is None else playback.applied_t
         if t is None:
             return
         self.plots.set_playhead_time(t)
-        self._apply_readout(t, follow=False)
+        self._apply_readout(t, follow=follow)
 
     def refresh_timing_trust(self):
         """Refresh EVERY surface keyed on the session's timing-trust flags, for the callers that
