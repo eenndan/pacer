@@ -102,16 +102,23 @@ def locked(path: str):
             os.close(fd)             # closing the descriptor releases the flock
 
 
-def _open_unique(directory: str, name: str) -> tuple[int, str]:
-    """``mkstemp``'s O_EXCL loop, with the permissions a plain ``open(path, "w")`` gets."""
+def _open_unique(directory: str, name: str, suffix: str = ".tmp") -> tuple[int, str]:
+    """``mkstemp``'s O_EXCL loop, with the permissions a plain ``open(path, "w")`` gets: the file
+    is created 0o666 and the umask takes its bits off, where ``mkstemp`` forces 0o600. Also what
+    ``export_data.write_file`` creates an export's temp with, so a CSV saved to a shared folder is
+    as readable as anything else the user saves there."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
     for _ in range(100):
-        tmp = os.path.join(directory, f".{name}.{secrets.token_hex(6)}.tmp")
+        tmp = os.path.join(directory, f".{name}.{secrets.token_hex(6)}{suffix}")
         try:
             return os.open(tmp, flags, 0o666), tmp
         except FileExistsError:
             continue
     raise FileExistsError(errno.EEXIST, "no free temporary file name", directory)
+
+
+#: The same loop for a writer outside the stores (``export_data.write_file``), by a public name.
+open_unique = _open_unique
 
 
 def write_json(path: str, obj) -> os.stat_result:

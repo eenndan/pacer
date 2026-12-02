@@ -508,9 +508,9 @@ class _FailingHandle:
 def _failing_fdopen(allow: int):
     """A drop-in `os.fdopen` whose handles die after `allow` chunks.
 
-    `os.fdopen`, not `builtins.open`, because `_atomic_write` creates its temp with
-    `tempfile.mkstemp` (a unique name, so an export can never clobber a user's own `<file>.tmp` in
-    the folder they picked) and adopts the returned descriptor. Patching `open` stopped
+    `os.fdopen`, not `builtins.open`, because `export_data.write_file` creates its temp with
+    `_jsonstore.open_unique` (a unique name, so an export can never clobber a user's own
+    `<file>.tmp` in the folder they picked) and adopts the returned descriptor. Patching `open` stopped
     intercepting anything the moment that changed — and the test said so, which is the point of
     driving the failure through the real code path rather than a stub."""
     real = os.fdopen
