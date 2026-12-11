@@ -13,7 +13,8 @@ WHY. Measured on the real window (offscreen, PACER_NO_MEDIA's player made to rep
     Space at lap A's parked end rewound to the same place.
 Now a drag step lands on the pass of the pointer's spot nearest in time to the marker
 (`Timeline.drag_time`), and a seek aimed inside a compare's lap window never lands before its
-start (`PlayerPane._kept_in_window`). Pinned here, one window, asserting what the surfaces SAY:
+start (`PlayerPane._kept_in_window`; since wave 45 every seek's rule, `media_clock.landing_ms`).
+Pinned here, one window, asserting what the surfaces SAY:
 after the drag past the finish the video is in the next lap within 0.2 s of the aim and the
 hero, ▶ and map name it; after the out-lap drag it is in the out-lap and nothing names a lap; the
 Marks row and Space leave pane A at or after lap A's start and every surface on lap A; in the

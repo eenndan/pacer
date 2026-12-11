@@ -304,6 +304,46 @@ def clock_of(obj) -> MediaClock:
     return clock if isinstance(clock, MediaClock) else IDENTITY
 
 
+def landing_ms(aim: float, local: float, reads, *, local_end: float | None = None,
+               end: float | None = None) -> int:
+    """The whole millisecond a seek aimed at TELEMETRY `aim` hands the player — the first one at or
+    after the aim as the pane will report it, never one before it. `local` is the aim's
+    chapter-local media seconds; `reads(ms)` is the telemetry time the pane reports for local `ms`
+    (`PlayerPane._on_position`'s own map, so "at or after" is judged on the very number every
+    surface is given).
+
+    A SEEK LANDS AT OR AFTER THE INSTANT IT WAS AIMED AT. The player takes whole milliseconds, and
+    this used to be the aim truncated: an aim exactly on a lap's first instant landed 0.2-0.97 ms
+    BEFORE it, in the lap before (half-open lap windows: `Timeline.lap_at_time`), and the hero, the
+    Laps table's ▶ row and the map named the previous lap. An instant that begins something — a
+    lap, a pass, a clip, a mark, a chapter — is now inside it on every surface. The step is under a
+    millisecond: at 29.97 fps (33.4 ms a frame) it changes the frame shown only when a frame starts
+    inside that millisecond, about 1 aim in 33 (1 in 17 at 59.94 fps) — to the aim's own frame
+    where truncation showed the one before it, or to one starting under 1 ms after the aim, a
+    picture inside what the aim begins. A frame step aims mid-frame and never changes frame.
+
+    THE UPPER ENDS STAY WHERE THEY ARE. Rounding up never carries a seek out of the window it was
+    aimed into: not to or past `local_end` (the chapter file's end, local seconds — past it the
+    player would sit at its end-of-media and auto-advance), and not to or past `end` (a compare's
+    lap window end, telemetry) for an aim inside it. There the seek keeps the last millisecond
+    inside, the truncation it always had: a compare's lap-end park (`LAP_END_INSIDE_S`) reports
+    itself inside lap A anyway (`_on_position`), and nothing begins at a window's last instant."""
+    floor = max(int(local * 1000), 0)
+    ms = floor
+    # Three steps reach the aim from its floor at any clock this module accepts (a rate within
+    # MAX_RATE_DEVIATION of 1); the third absorbs a round trip's last-bit float error.
+    while ms < floor + 3 and reads(ms) < aim:
+        ms += 1
+
+    def outside(m: int) -> bool:
+        return ((local_end is not None and local_end > 0 and m / 1000.0 >= local_end)
+                or (end is not None and aim < end <= reads(m)))
+
+    while ms > floor and outside(ms):
+        ms -= 1
+    return ms
+
+
 def fit(telemetry, media) -> MediaClock:
     """Least-squares affine fit of `media` against `telemetry`, or IDENTITY when it is refused.
 

@@ -344,9 +344,18 @@ def test_a_whole_lap_compare_pause_shows_the_same_place_too():
 # own clip in real time and parks at its own end; once both have parked, both go back to their
 # own clip starts and play, in the same tick. The same pair repeats (not a reel, refused §31).
 
+def _start_ms(pane, start):
+    """The millisecond the pane's player is sent for a seek to `start`: the first at or after it
+    (`media_clock.landing_ms`, through the pane's own `_landing`). It was the start truncated, up to
+    1 ms before the clip's first instant; this helper mirrored that, and moved with it."""
+    index, local = pane._chapters.to_local(pane._clock().to_media(start))
+    chapter = pane._chapters.chapters[index]
+    return int(pane._landing(start, chapter.offset, local, chapter.duration) * 1000)
+
+
 def _restarts(pane, start):
     """How many times the pane has been sought to its clip start (as its player saw the seek)."""
-    ms = int(pane._clock().to_media(start) * 1000)   # the pane truncates, as here
+    ms = _start_ms(pane, start)
     return sum(1 for m in _seeks(pane) if m == ms)
 
 
@@ -373,8 +382,9 @@ def test_l_loops_both_panes_three_times_restarting_together_with_no_drift():
             if after != counts:
                 # both restarted inside this one tick, never one without the other
                 assert after[0] == after[1] == counts[0] + 1 == counts[1] + 1, (counts, after)
-                assert abs(a.current_global_time() - s_a) < 0.002   # the seek's ms
-                assert abs(b.current_global_time() - s_b) < 0.002
+                # the seek's ms, at or after each clip's first instant: inside the pass
+                assert 0.0 <= a.current_global_time() - s_a < 0.002, a.current_global_time() - s_a
+                assert 0.0 <= b.current_global_time() - s_b < 0.002, b.current_global_time() - s_b
                 assert a.is_playing() and b.is_playing()
                 seen.append(after[0])
             assert compare.pass_anchor() == f"C{cid}", "the anchor held throughout"
@@ -383,7 +393,7 @@ def test_l_loops_both_panes_three_times_restarting_together_with_no_drift():
         assert seen == [1, 2, 3], seen
         # no drift: every restart sought exactly the same two clip starts, nothing in between
         for pane, start in ((a, s_a), (b, s_b)):
-            ms = int(pane._clock().to_media(start) * 1000)   # the pane truncates, as here
+            ms = _start_ms(pane, start)
             assert _seeks(pane)[-1] == ms, (_seeks(pane)[-3:], ms)
         win.toggle_pass_loop()                         # L again: off, the pair plays out
         assert not compare.pair_looping() and not video.loop_btn.isChecked()
