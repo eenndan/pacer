@@ -42,7 +42,7 @@ from .map_render import (
 )
 from .session import Seg
 from .theme import CHART_SERIES, MAP_RAINBOW_N, C, icon, rainbow_colors
-from .timeline import TRACE_TAIL_S, trace_point_at, trace_tail
+from .timeline import LAP_END_INSIDE_S, TRACE_TAIL_S, trace_point_at, trace_tail
 from .widgets import EmptyState, ToggleButton
 
 # The very QPainterPaths pyqtgraph fills for a ScatterPlotItem symbol, in a unit box centred on the
@@ -1915,9 +1915,8 @@ class MapView(QWidget):
         self._suppress_marker = False
         self._current_lap: int | None = None  # the lap highlighted (and a compare's drag lap)
         # Latest pending marker-drag seek time; the 30 Hz tick drains one per tick via
-        # take_marker_seek(). None = none pending. `_marker_point` is where it was dragged to.
+        # take_marker_seek(). None = none pending.
         self._marker_seek_target: float | None = None
-        self._marker_point: tuple[float, float] | None = None
         # The instant the marker shows (set_playhead_time), and the last instant a pointer drag
         # of it picked: the "from" of the next drag step (Timeline.drag_time).
         self._playhead_t: float | None = None
@@ -3193,17 +3192,20 @@ class MapView(QWidget):
         if t is not None:
             # Coalesce: stash the time; the tick drains one seek (take_marker_seek).
             self._marker_seek_target = t
-            self._marker_point = (x, y)
 
     def take_marker_seek(self, lap: int | None = None) -> float | None:
         """Return + consume the latest pending marker-drag seek time (None if none); polled per
         tick so a drag fires at most one seek per tick. `lap`: a compare's lap A, which the drag
-        stays inside — the pointer's nearest point of that lap (`nearest_time_in_lap`), as before
-        the drag became continuous."""
+        stays inside — the same continuous pick, CLAMPED to lap A's window: past its end it holds
+        a hair inside the end (`LAP_END_INSIDE_S`, where a compare played to the end parks), back
+        past its start it holds the start. It used to take lap A's nearest point to the pointer,
+        which past the finish is lap A's own first metres: the drag wrapped 45 s back (wave 43)."""
         t, self._marker_seek_target = self._marker_seek_target, None
-        if t is not None and lap is not None and self._marker_point is not None:
-            inside = self.session.nearest_time_in_lap(lap, *self._marker_point)
-            t = t if inside is None else inside
+        window = self.session.lap_window(lap) if t is not None and lap is not None else None
+        if t is not None and window is not None:
+            t = min(max(t, window[0]), window[1] - LAP_END_INSIDE_S)
+            if self._drag_t is not None:
+                self._drag_t = t    # the drag goes on from where the video is held
         return t
 
     def set_marker_index(self, i: int | None):

@@ -92,8 +92,8 @@ class ScrubController:
         and paused nothing put B back — 171 m apart on the demo under a seam saying the two pictures
         were at the same place. One fan-out per drained seek, so per tick, never per mouse-move."""
         compare = self.compare if self.compare is not None and self.compare.active else None
-        # In a compare the drag stays inside lap A (the map's nearest point of it); outside one it
-        # moves on along the drive, out-lap and next lap included (`Timeline.drag_time`).
+        # The drag moves along the drive (`Timeline.drag_time`): outside a compare on into the next
+        # lap, the out-lap and the tail; in one clamped to lap A, stopping at its end and start.
         marker_t = (self.map.take_marker_seek() if compare is None
                     else self.map.take_marker_seek(lap=compare.lap_a))
         if marker_t is not None:

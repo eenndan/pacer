@@ -16,8 +16,9 @@ Now a drag step lands on the pass of the pointer's spot nearest in time to the m
 start (`PlayerPane._kept_in_window`). Pinned here, one window, asserting what the surfaces SAY:
 after the drag past the finish the video is in the next lap within 0.2 s of the aim and the
 hero, ▶ and map name it; after the out-lap drag it is in the out-lap and nothing names a lap; the
-Marks row and Space leave pane A at or after lap A's start and every surface on lap A. One seek
-per tick.
+Marks row and Space leave pane A at or after lap A's start and every surface on lap A; in the
+compare a drag past lap A's end holds at its end and one back past its start at its start, pane B
+paired, where it wrapped 48 s to the other end of lap A. One seek per tick.
 
 Run: python tests/test_the_marker_stays_in_its_lap.py   (~10 s)
 """
@@ -32,7 +33,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 import pyqtgraph as pg  # noqa: E402
 from test_change_of_mind import _pick, _session_window  # noqa: E402
-from test_compare_follows_the_playhead import _add_mark, _stateful_null_player  # noqa: E402
+from test_compare_follows_the_playhead import (  # noqa: E402
+    _add_mark,
+    _paired,
+    _stateful_null_player,
+)
 from test_debrief_landing import _settle  # noqa: E402
 from test_recut_follows_the_playhead import (  # noqa: E402
     _hero_lap,
@@ -40,7 +45,7 @@ from test_recut_follows_the_playhead import (  # noqa: E402
     _table_current_lap,
 )
 
-from studio.timeline import trace_point_at  # noqa: E402
+from studio.timeline import LAP_END_INSIDE_S, trace_point_at  # noqa: E402
 
 _stateful_null_player()
 NEAR_AIM_S = 0.2
@@ -144,6 +149,26 @@ def test_a_drag_moves_on_along_the_drive_and_a_lap_start_seek_lands_in_the_lap()
               f"{_surfaces(win, lap_a, 'Space at the end')}")
         win.toggle_playback()
         _settle(0.2)
+
+        # In the compare the drag stays in lap A: past its end it holds at the end (where a
+        # compare played to the end parks), back past its start at the start — it never wraps,
+        # and pane B stays paired. It wrapped to lap A's start / end, 48.4 s from the aim.
+        _park(win, w[1] - 3.0)
+        per_tick = _drag(win, list(np.linspace(w[1] - 3.0, w[1] + 3.0, 16)[1:]))
+        t = v.video.current_pane_time(0)
+        assert abs(t - (w[1] - LAP_END_INSIDE_S)) < 0.002, (
+            f"dragged past lap A's end, pane A is {t - w[1]:+.3f} s from it (the wrap: −48 s)")
+        assert max(per_tick) == 1, f"seeks per tick: {per_tick}"
+        print(f"ok compare, past lap A's end: {1e3 * (t - w[1]):+.3f} ms, "
+              f"{_paired(win, 'past the end')}, {_surfaces(win, lap_a, 'compare past the end')}")
+        _park(win, w[0] + 3.0)
+        _drag(win, list(np.linspace(w[0] + 3.0, w[0] - 3.0, 16)[1:]))
+        t = v.video.current_pane_time(0)
+        assert w[0] <= t < w[0] + 0.002, (
+            f"dragged back past lap A's start, pane A is {t - w[0]:+.3f} s from it (the wrap: +48 s)")
+        print(f"ok compare, back past lap A's start: {1e3 * (t - w[0]):+.3f} ms, "
+              f"{_paired(win, 'back past the start')}, "
+              f"{_surfaces(win, lap_a, 'compare back past the start')}")
 
 
 if __name__ == "__main__":
