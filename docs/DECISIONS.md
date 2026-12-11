@@ -4888,3 +4888,179 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
 
 ---
+
+## 49. Recorded at the 0.46.0 release, 2026-12-11
+
+- **v0.46.0 is a minor release**: 3 pull requests, #830, #831 and #832, Wave 43 of the campaign
+  section 8 records, whose lens was "one playhead, every surface": after an edit, a jump or a
+  marker drag, whether every surface that names a lap or an instant names the one the video is at.
+  None changes a number, a stored file or anything the app writes; all three change what the
+  window shows. This release's pull request adds no fix.
+  - #830: after a re-cut (a start-line or sector edit, its Undo, clear sectors, revert, a reference
+    load or clear) `CentralView.rebuild_derived_views` ends with `_reapply_playhead`, which re-reads
+    the hero, the Laps table's ▶ row, the map highlight and marker, the chart cursors, the readout
+    strip, the live readout and the g-meter lap at the playhead's instant in the same pass. On the
+    two-chapter synthetic the hero said "lap 4 · Δideal +0.52 s" with the paused playhead in the new
+    lap 5, and now says "lap 5 · Δideal +0.15 s". After a start-line re-time the charts, Corners tab
+    and strip follow a playhead paused inside a lap at once (ruling (b)). A mark jump (`.`, `,`, a
+    Marks row) into another lap takes the charts there (`CentralView.follow_jump`); into a lap the
+    charts already draw it keeps the pick (ruling (c)). The map key is re-placed when the map
+    canvas itself resizes (the speed legend under it hiding or coming back), not only the panel.
+  - #831: in a compare, paused, a map-marker drag, a mark jump into lap A and, in a cross compare,
+    a Coaching or Stats MOMENTS Jump move pane B by the slider's pairing rule
+    (`CompareController.fanout_seek_b`); on the demo circuit the panes had been 171, 297 and 53 m
+    apart on track after the marker drag, `.` and a Marks row, and are now within 0.01 m. A compare
+    played to lap A's end holds pane A 1 µs inside the lap's end (`timeline.LAP_END_INSIDE_S`), so
+    the hero, the ▶ row and the map name lap A there (they named the next lap, "lap 7 · Δbest 0.00
+    s" under lap 6's charts), and C off at that point stays on lap A.
+  - #832: a map-marker drag lands on `Timeline.drag_time`: anywhere in the piece of driving it is
+    in at once, and only the nearby part of the adjacent piece. Dragged across a finish line it
+    continues into the next lap (it jumped back to the same lap's start, −46 s on the demo); in the
+    out-lap and the tail it stays there (it teleported into a racing lap up to 644 s away); in a
+    compare it stops at lap A's end and start. A seek aimed inside a compare's lap window lands
+    inside it (`PlayerPane._kept_in_window`; it landed up to 1 ms before lap A's start, the hero
+    naming the lap before). The shortcut card lists the marker drag, ↑/↓ and PageUp/PageDown in the
+    Laps table; Home/End were measured not to move the pick and are not listed.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) the video's instant is the truth.** An edit never moves the video, and after any re-cut
+    every surface re-derives from the playhead's instant in the same pass as the re-cut. Cost: one
+    re-apply per drop or Undo (none per drag step, none at idle); a start-line drop that follows the
+    playhead redraws the charts twice, +7 % on one drop (0.134 → 0.144 s, median of 5, on the
+    demo). To reverse: drop the `_reapply_playhead` call at the end of
+    `CentralView.rebuild_derived_views` (the surfaces then keep the old cut's lap until the video
+    moves, as at 0.45.0);
+  - **(b) AMENDMENT of section 41's ruling (a).** That ruling was a coordinator's default, not an
+    owner ruling, and this amendment changes what the user sees. The selection after a start-line
+    re-time is still the two fastest laps; but when the playhead is paused inside a lap, the charts,
+    the Corners tab, the readout strip and the table selection follow it at once in the same pass:
+    its lap plus the comparison lap the auto-follow pairs it with, the cursor on it. That is what
+    the first play or seek after the edit already did. In the out-lap, the tail or with no laps the
+    two fastest stay drawn, cursor hidden, as before; a sector edit's kept pick is unchanged. To
+    reverse: pass `follow=False` to `_reapply_playhead` in `rebuild_derived_views` (the readouts are
+    still re-read; the charts stay on the two fastest until the next play or seek);
+  - **(c) a jump into a lap the charts already draw keeps the pick.** A mark jump into any lap of
+    the pick, not only its first, seeds the follow with that lap and points the Corners tab at it,
+    leaving the pick and its order as the user made them (a pick of laps 4 and 9 stays so on a
+    jump into lap 9; the PR's first version replaced it with lap 9 and the best). A jump into a lap
+    not drawn clears the follow, so the charts go there as playing across the boundary does. To
+    reverse: in `CentralView.follow_jump`, clear `_playback.followed_lap` on every jump;
+  - **(d) a paused compare pairs pane B through every door by the slider's rule; a playing one
+    does not.** A marker drag, a mark jump into lap A and a cross compare's Coaching and Stats
+    Jumps call `fanout_seek_b`, once per drained seek (one per tick, never per mouse-move). While
+    playing nothing changed: the panes run on lap time, and the live distance lock stays refused
+    (section 34, refused-2026-09: a dual seek measured 765 ms). Lap A's end belongs to lap A: pane A
+    parks `timeline.LAP_END_INSIDE_S` (1 µs) inside the window's end, read by
+    `PlayerPane._on_position`'s clamp and the compare scrub's right edge; outside compare nothing
+    reads it, and a lap's end instant still names the next lap. To reverse: remove the four
+    `fanout_seek_b` calls (`ScrubController.drain_marker_seek`, `CentralView.follow_jump`,
+    `StudioWindow._jump_to_opportunity`, `CentralView._on_stats_moment_jump`), and
+    `LAP_END_INSIDE_S = 0` puts the parked end back on the next lap;
+  - **(e) the marker drag goes where the pointer is, along the drive** (`Timeline.drag_time`). The
+    candidates are the whole piece of driving the marker is in (a lap, the out-lap, a gap, the
+    tail) and, of the pieces next to it, the part within `timeline.DRAG_SPAN_S` = 10 s of the
+    marker's instant. Inside the piece the pick is the plain nearest point (inside a lap exactly
+    `nearest_time_in_lap`'s answer); between two pieces whose nearest points are within
+    `timeline.DRAG_PASS_TOL_M` = 5 m of the same distance from the pointer, the one nearer in time
+    wins; a neighbour's point wins outright only when more than 5 m nearer. A drag's memory lives
+    from the press to the release. In a compare the same pick is clamped to lap A's window. Both
+    constants were measured on synthetic recordings only (the demo, the two-chapter synthetic, a
+    dropout synthetic, and figure-8, hairpin and circle shapes): 10 s crosses a line continuously
+    (a one-move drag past a finish steps 6 s) and is under a quarter of the demo's shortest lap
+    (44.95 s); 5 m is about half a track's width, well above the ~1 m lap-to-lap GPS scatter. Cost:
+    a drag step 5 → 17–19 µs. To reverse in part: `DRAG_SPAN_S = 0` keeps every drag inside the
+    piece it started in; whole: `MapView.take_marker_seek` back to `nearest_time_in_lap`;
+  - **(f) seek rounding changed ONLY inside a compare's lap window.** A seek aimed inside the window
+    that truncation to the millisecond would land before its start moves up to the window's first
+    millisecond (`PlayerPane._kept_in_window`); every other seek still truncates, as before.
+    Rounding every seek up was measured to move `test_compare_pass_clips`' pinned loop-restart
+    millisecond and was not done, so outside a compare a mark placed exactly on a lap's start still
+    lands up to ~0.9 ms early (measured: −0.892 ms), the hero naming the previous lap. To reverse:
+    return `local` unchanged from `_kept_in_window`.
+- **Baselines re-cut**: none. No golden figure moved; no pixel pin on another page was re-pinned.
+  #830 changed `test_change_of_mind`'s start-line test to park the playhead in the out-lap first
+  (ruling (b)) and the landing pages' "260+" to "280+ CTest registrations"; #831 changed
+  `test_compare`'s two lap-window expectations by `LAP_END_INSIDE_S`; #832 the help card's row
+  count (54 → 57) and declared `PlayerPane._kept_in_window` in `test_media_clock`'s crossings.
+- **Process.** The release QA drove this tree offscreen: one real window, themed, in one process per
+  case, each with its own store folder (the resolved path checked first), on a demo generated
+  locally by `studio/dev/make_demo.py` (byte-identical to the pinned one, d769608b…) and a default
+  two-chapter synthetic, with the stand-in player made to report each seek back, advance when
+  played and load a chapter it is switched to; marker drags went through pyqtgraph's own
+  `TargetItem.mouseDragEvent`; ⌘Z, `.`, `,` and C were driven through the handlers their keys call.
+  After each step every surface was read as displayed (the playhead's lap, the hero, the ▶ row, the
+  table selection, the map highlight and marker, the charts and cursor, the Corners tab, the
+  strip; in a compare both panes' times, laps and track positions, the badges and the seam).
+  - **A start-line edit that renumbers the playhead's lap** (demo, lap 4 picked, paused 30 % in,
+    the line put half a lap on): every surface on lap 3, the hero "lap 3 · Δideal +0.86 s" (re-read
+    at that instant: +0.860), charts laps 3 and 12, cursor on; ⌘Z: every surface on lap 4, "lap 4 ·
+    Δideal +0.57 s", charts laps 4 and 13. On the two-chapter synthetic no line placement tried
+    renumbered the lap at 30 %; every surface agreed after each.
+  - **Mark jumps** (demo): lap 2 picked, `.` to a mark in lap 13: every surface on lap 13, charts
+    lap 13 with the cursor; a pick of laps 4 and 9, a Marks row into lap 9: every surface on lap 9,
+    the pick kept as laps 4 and 9.
+  - **Marker drags** (demo and the two-chapter synthetic): across lap 5's finish in 15 moves, lap 6,
+    +0.009 s / +0.006 s from the aim; 6 s along the out-lap and 4 s along the tail, staying there
+    (0.05 s from the aim at most), no lap named; two and three drags in a row in laps 3 and 9, each
+    within 0.05 s of its aim, on the lap aimed at.
+  - **Compare** (demo, lap 6 against lap 13): a marker drag, `.` into lap A, played to lap A's end
+    (pane A −1 µs from it), a drag past lap A's end (held there) and back past its start (+0.28 ms
+    inside it): pane B within 0.01 m of pane A on track after each, badges equal and opposite, every
+    surface on lap 6.
+  - **Combined, never checked before** (demo): laps 4 and 8 picked, paused 30 % into lap 4; the
+    start line moved half a lap (the playhead's lap renumbered 4 → 3: every surface on lap 3,
+    charts laps 3 and 12); C on without moving the playhead (lap 3 against lap 12; pane A put at
+    lap 3's start, as entering a compare does; both panes 0.17 m in); the marker dragged past lap
+    A's end (held 1 µs inside it, both panes at 960.99 m); a mark placed in lap A: `.` said "no
+    more marks ahead" (the mark was behind the playhead) and `,` went to it (473.87 / 473.85 m);
+    played to lap A's end (pane A −1 µs from it); C off (every surface on lap 3, "Δideal +0.95 s");
+    ⌘Z the line edit (the playhead's instant is in lap 4 again: every surface on lap 4, "Δideal
+    +0.65 s"). After each step every surface named the same lap, and in compare the two panes were
+    at the same place on track (0.02 m apart at most).
+  - **The demo**: the text of the Laps, Stats and Coaching pages (every label, button, table cell
+    and tooltip), its laps CSV and its Library row, written and stored through the window, are
+    byte-identical to 0.45.0's (a `git archive v0.45.0` copy run on the same generated demo); its
+    HTML report differs only in the generator line.
+- **Known gaps, not fixed.**
+  - A single mouse-move covering about 10 s or more of driving across a finish line still jumps to
+    the same lap's start, as before (in a compare, to lap A's start).
+  - From early in a lap, pointing just before the line lands on the previous lap's end.
+  - With the pointer resting on the start line, the lap number can flicker between two laps while
+    the video moves 0.1–0.2 s.
+  - Outside a compare, a mark placed exactly on a lap's start lands just under a millisecond early
+    and the hero names the previous lap (ruling (f)).
+  - A start-line drop is ~7 % slower (ruling (a)); a drag step costs 17–19 µs (ruling (e)).
+  - In a compare while PLAYING the panes still run on lap time, as stated on screen (ruling (d)).
+  - Nothing in this wave ran with a real media player except the study's two runs: pane B's real
+    frame timing during a marker drag and a real player's report at lap A's end are unverified. The
+    study's unexplained observation (a real player, a slider click back across a chapter seam
+    landing at chapter 1's start, 2 of 2 tries) was not re-run.
+  - Section 48's gaps that stand, as written there.
+- **The media.** The demo stills were captured at this pull request's version bump (b9b53ba4) from
+  the locally generated demo, byte-identical to the pinned one (d769608b…), so they are the stills
+  the published demo gives; no export ran. Every demo still is byte-identical to the committed file
+  and recorded at 0.46.0: `accuracy`, `debrief`, `hero`, `lapstrip`, `map`, `moments`, `quickest`.
+  No published still shows the shortcut card. `og.png` re-captures as 0.41.0's to 0.45.0's did
+  (c90a7b74…) and is kept untouched under a renewed waiver. `report.png` could not be re-captured
+  (SIGTRAP in the headless web view again); the report differs from 0.45.0's only in the generator
+  line. Demo renders of the two real-footage Stats shots are byte-identical to 0.45.0's
+  (`ideal-lap` ed4513ac…, `data-trust` 2f8febc4…). `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4`
+  keep their waivers: no video-export code changed.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display or with a real media player. The full
+  gate, the soak and the smoke run after this pull request, on its CI and once locally by the
+  coordinator.
+- **Open for the owner** (most important first).
+  - **Ruling (b) amends section 41 (a)'s visible outcome**: after a start-line drag the charts show
+    the playhead's lap, not the two fastest, when the playhead is paused inside a lap.
+  - **Rulings (a) to (f) are the coordinator's defaults**, each reversible as written above.
+  - **The drag constants (e) rest on synthetic recordings and shapes only.**
+  - **`data-trust.png`** still prints the sentence #824 removed; re-shooting it needs his recording.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+
+---
