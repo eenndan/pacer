@@ -29,6 +29,7 @@ from _synthetic import bare_session, odometer, seed_lap  # noqa: E402
 
 from studio import theme  # noqa: E402
 from studio.player_pane import PlayerPane  # noqa: E402
+from studio.timeline import LAP_END_INSIDE_S  # noqa: E402
 
 
 def make_two_lap_session(best_is_b=True):
@@ -183,16 +184,18 @@ def test_lap_window_stops_and_clamps_at_end():
         pane._on_position(ms)
     assert pane.player.pause_calls == 0, pane.player.pause_calls
     assert abs(emitted[-1] - 19.990) < 1e-6, emitted[-1]
-    # Step to/just past the end: pause once, emit the clamped end (exactly 20.0).
+    # Step to/just past the end: pause once, emit the clamped end — LAP_END_INSIDE_S inside it,
+    # so the half-open lap_at_time still names this lap, not the next (wave 43).
+    end = 20.0 - LAP_END_INSIDE_S
     pane._on_position(20_005)  # 20.005 s — a frame past the 20.0 end
     assert pane.player.pause_calls == 1
-    assert abs(emitted[-1] - 20.0) < 1e-9, emitted[-1]
-    assert abs(pane.current_global_time() - 20.0) < 1e-9
+    assert abs(emitted[-1] - end) < 1e-9 and emitted[-1] < 20.0, emitted[-1]
+    assert abs(pane.current_global_time() - end) < 1e-9
     # A stray late position after the stop re-clamps and doesn't re-pause (idempotent).
     pane.player.playing = False
     pane._on_position(20_100)
     assert pane.player.pause_calls == 1
-    assert abs(emitted[-1] - 20.0) < 1e-9
+    assert abs(emitted[-1] - end) < 1e-9
     print("test_lap_window_stops_and_clamps_at_end OK")
 
 
@@ -203,7 +206,7 @@ def test_lap_window_tolerance_catches_sub_ms_short_fall():
     pane.set_lap_window(0.0, 5.0)
     pane._on_position(4_999)  # 4.999 s — within the 2 ms tolerance of 5.0
     assert pane.player.pause_calls == 1
-    assert abs(emitted[-1] - 5.0) < 1e-9
+    assert abs(emitted[-1] - (5.0 - LAP_END_INSIDE_S)) < 1e-9
     print("test_lap_window_tolerance_catches_sub_ms_short_fall OK")
 
 
