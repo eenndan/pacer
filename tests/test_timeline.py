@@ -259,75 +259,107 @@ def test_a_drag_in_the_out_lap_stays_in_the_out_lap():
     print("test_a_drag_in_the_out_lap_stays_in_the_out_lap OK")
 
 
+def _hairpin(sep, straight=100.0):
+    """Out along y=0, round a hairpin, back along y=`sep`, round again: two straights `sep` apart."""
+    r = sep / 2
+    arc = np.pi * r
+    total = 2 * straight + 2 * arc
+
+    def f(ph):
+        s = ph * total
+        if s < straight:
+            return s, 0.0
+        if s < straight + arc:
+            a = (s - straight) / arc * np.pi
+            return straight + r * np.sin(a), r - r * np.cos(a)
+        if s < 2 * straight + arc:
+            return straight - (s - straight - arc), sep
+        a = (s - 2 * straight - arc) / arc * np.pi
+        return -r * np.sin(a), r + r * np.cos(a)
+    return f
+
+
+def _eight(ph):
+    return 40.0 * np.sin(2 * np.pi * ph), 20.0 * np.sin(4 * np.pi * ph)
+
+
 def test_a_drag_inside_a_lap_is_the_lap_scoped_nearest_point():
-    """One pass of the pointer's spot in reach: the answer is `nearest_time_in_lap`'s, exactly —
-    the drag inside a lap is what it was."""
-    tl, w = _drive(_circle(), laps=3)
+    """Within the piece of driving the marker is in, the pick is the pure nearest point — the
+    lap-scoped nearest point of the drag before wave 43, exactly — on every shape, wherever the
+    pointer goes: a circle, a figure-8 (crossing itself, the pointer wobbling across the crossing),
+    and hairpins whose straights run 3 m and 4 m apart on a 25 s lap. So pointing at the OTHER
+    straight picks it, and dragging along it moves the marker along it; a rule that preferred the
+    pass nearer in time among passes within 5 m of the nearest one could do neither (review of
+    #832). The instant is mid-lap, more than DRAG_SPAN_S from both ends, so no neighbour is in
+    reach (the boundary cases are the tests above and below)."""
+    from studio.timeline import DRAG_SPAN_S
     rng = np.random.default_rng(7)
-    for ph in np.linspace(0.05, 0.95, 19):
-        x, y = _circle(50.0 + rng.uniform(-6, 6))(ph)
-        t_from = w[1][0] + ph * 10.0 + rng.uniform(-1.5, 1.5)
-        assert tl.drag_time(x, y, t_from) == tl.nearest_time_in_lap(1, x, y), ph
+    for name, shape, lap_s in (("circle", _circle(), 45.0), ("figure-8", _eight, 25.0),
+                               ("hairpin 4 m", _hairpin(4.0), 25.0),
+                               ("hairpin 3 m", _hairpin(3.0), 25.0)):
+        tl, w = _drive(shape, lap_s=lap_s, laps=3)
+        lo, hi = w[1][0] + DRAG_SPAN_S, w[1][1] - DRAG_SPAN_S
+        for _ in range(60):
+            px, py = shape(rng.uniform(0.0, 1.0))
+            x, y = px + rng.uniform(-2.0, 2.0), py + rng.uniform(-2.0, 2.0)
+            t_from = rng.uniform(lo, hi)
+            assert tl.drag_time(x, y, t_from) == tl.nearest_time_in_lap(1, x, y), (name, x, y)
+    # pointing at the other straight 3 m away picks it, and dragging along it runs along it
+    tl, w = _drive(_hairpin(3.0), lap_s=25.0, laps=3)
+    t = w[1][0] + 11.0                                  # out along y=0
+    t_other = tl.drag_time(40.0, 3.0, t)
+    assert abs(_hairpin(3.0)((t_other - w[1][0]) / 25.0)[1] - 3.0) < 1e-6, t_other - t
+    steps = []
+    for xp in np.linspace(40.0, 20.0, 9):               # along y=3 the way it is driven: −x
+        nxt = tl.drag_time(xp, 3.0, t_other)
+        steps.append(nxt - t_other)
+        t_other = nxt
+    assert all(s >= 0.0 for s in steps), steps
+    # ...and so it does with the previous lap in reach: 5 s into the lap, the pointer 0-6 m off
+    # the other straight. The previous lap's same straight lies just past the span's cut; its
+    # nearest point there is the cut, no pass, and must not win on time.
+    for sep in (3.0, 4.0):
+        tl, w = _drive(_hairpin(sep), lap_s=25.0, laps=3)
+        for dy in (0.0, 1.0, 3.0, 6.0):
+            got = tl.drag_time(43.0, sep + dy, w[1][0] + 5.0)
+            assert got == tl.nearest_time_in_lap(1, 43.0, sep + dy), (sep, dy, got - w[1][0])
     print("test_a_drag_inside_a_lap_is_the_lap_scoped_nearest_point OK")
 
 
-def test_a_drag_through_a_crossing_stays_on_its_branch():
-    """A figure-8 lap crosses itself half a lap apart. With the pointer at the crossing, 0.5 m up
-    the OTHER branch, the lap-scoped nearest point hopped there (5 s away); the drag stays on the
-    branch it came along, and a drag through the crossing with the pointer wobbling ±2 m between
-    the branches moves forward, step by step, never across."""
-    eight = lambda ph: (60.0 * np.sin(2 * np.pi * ph), 30.0 * np.sin(4 * np.pi * ph))  # noqa: E731
-    tl, w = _drive(eight, lap_s=10.0, laps=3)
-    t_cross = w[1][0] + 5.0                     # phase 0.5: the crossing, heading (-60, 60)
-    other = np.array([60.0, 60.0]) / np.hypot(60.0, 60.0)   # the branch through it at phase 0
-    x, y = 0.5 * other
-    old = tl.nearest_time_in_lap(1, x, y)
-    assert abs(old - t_cross) > 4.0, f"the old rule stayed on the branch ({old - t_cross:+.2f} s)"
-    assert abs(tl.drag_time(x, y, t_cross - 0.3) - t_cross) < 1e-9
-    t = t_cross - 1.0
-    for k, s in enumerate(np.linspace(-1.0, 1.0, 21)):
-        bx, by = eight(0.5 + s / 10.0)
-        wob = 2.0 * (1 if k % 2 else -1)
-        nxt = tl.drag_time(bx + wob * other[0], by + wob * other[1], t)
-        assert -0.05 <= nxt - t <= 0.35, f"step {k}: {nxt - t:+.2f} s"
-        t = nxt
-    assert abs(t - (t_cross + 1.0)) < 0.15, t - t_cross
-    print("test_a_drag_through_a_crossing_stays_on_its_branch OK")
+def test_a_fast_drag_ends_under_the_pointer():
+    """Qt merges mouse-moves when the GUI thread is busy, so one move can cover half a lap. The
+    marker goes where the pointer is: half a lap of a 45 s circle in 1, 2, 3, 5 or 30 moves ends
+    within 1 m of the pointer (the samples are 1.5 m apart, so ≤ 0.75 m is the nearest sample), in
+    the lap pointed at — as the lap-scoped rule did at once. Searching only 10 s from the marker's
+    instant stopped a one-move flick 32.6 s short, 205.6 m from the pointer (review of #832)."""
+    r = 110.0
+    tl, w = _drive(_circle(r), lap_s=45.0, laps=4)
+    t0 = w[1][0] + 5.0
+    for n in (1, 2, 3, 5, 30):
+        aims = np.linspace(t0, t0 + 22.5, n + 1)[1:]
+        t = t0
+        for a in aims:
+            x, y = _circle(r)(((a - w[0][0]) / 45.0) % 1.0)
+            t = tl.drag_time(x, y, t)
+        px, py = _circle(r)(((t - w[0][0]) / 45.0) % 1.0)
+        miss = float(np.hypot(px - x, py - y))
+        assert miss <= 1.0 and tl.lap_at_time(t) == 1, (n, miss, t - aims[-1])
+    # A one-move flick from mid-lap to the lap's first metres: the CURRENT lap's start wins (the
+    # next lap is more than DRAG_SPAN_S away), as before; from 3 s before the finish, the next lap.
+    x, y = _circle(r)(0.02)
+    assert tl.lap_at_time(tl.drag_time(x, y, w[1][0] + 22.5)) == 1
+    assert tl.lap_at_time(tl.drag_time(x, y, w[1][1] - 3.0)) == 2
+    print("test_a_fast_drag_ends_under_the_pointer OK")
 
 
-def test_a_drag_between_side_by_side_straights_keeps_its_straight():
-    """A hairpin: two straights 8 m apart, x = 70 m on them 4.5 s of driving apart. The pointer
-    midway between (a hair nearer the other straight) keeps the marker on its own, where the
-    lap-scoped nearest point hopped; on the other straight for real (more than DRAG_PASS_TOL_M
-    nearer) it goes there — the 4.5 s on, inside the span, not a lap away."""
-    def hairpin(ph):                                # out along y=0, round, back along y=8
-        s = ph * 260.0
-        if s < 100.0:
-            return s, 0.0
-        if s < 130.0:
-            a = (s - 100.0) / 30.0 * np.pi
-            return 100.0 + 4.0 * np.sin(a), 4.0 - 4.0 * np.cos(a)
-        if s < 230.0:
-            return 100.0 - (s - 130.0), 8.0
-        a = (s - 230.0) / 30.0 * np.pi
-        return -4.0 * np.sin(a), 4.0 + 4.0 * np.cos(a)
-    tl, w = _drive(hairpin, lap_s=13.0, laps=2)
-    t_from = w[1][0] + 3.5                          # on the y=0 straight at x=70
-    old = tl.nearest_time_in_lap(1, 70.0, 4.1)
-    assert abs(old - (t_from + 4.5)) < 0.15, f"the old rule stayed on its straight ({old})"
-    t = tl.drag_time(70.0, 4.1, t_from)
-    assert abs(t - t_from) < 0.15, t - t_from
-    t = tl.drag_time(70.0, 7.5, t_from)             # on the other straight
-    assert abs(t - (t_from + 4.5)) < 0.15, t - t_from
-    print("test_a_drag_between_side_by_side_straights_keeps_its_straight OK")
-
-
-def test_a_drag_with_nothing_near_in_time_is_none():
-    """No drive within the span of `t_from` (before the trace, a dropout longer than it): None,
-    and the map falls back to the nearest sample."""
-    tl, _w = _drive(_circle(), laps=1, tail_s=0.0)
-    assert tl.drag_time(0.0, 0.0, -100.0) is None
-    print("test_a_drag_with_nothing_near_in_time_is_none OK")
+def test_a_drag_with_no_trace_is_none():
+    """An empty trace: None, and the map falls back to the nearest sample (there is none)."""
+    tl = Timeline(lap_time_dist=lambda lid: None, lap_trace_xyt=lambda lid: None,
+                  valid_lap_ids=lambda: [], lap_window=lambda lid: None,
+                  trace_times=lambda: np.empty(0), trace_xs=lambda: np.empty(0),
+                  trace_ys=lambda: np.empty(0))
+    assert tl.drag_time(0.0, 0.0, 0.0) is None
+    print("test_a_drag_with_no_trace_is_none OK")
 
 
 if __name__ == "__main__":

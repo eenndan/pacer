@@ -18,7 +18,12 @@ after the drag past the finish the video is in the next lap within 0.2 s of the 
 hero, ▶ and map name it; after the out-lap drag it is in the out-lap and nothing names a lap; the
 Marks row and Space leave pane A at or after lap A's start and every surface on lap A; in the
 compare a drag past lap A's end holds at its end and one back past its start at its start, pane B
-paired, where it wrapped 48 s to the other end of lap A. One seek per tick.
+paired, where it wrapped 48 s to the other end of lap A. Every drag goes through pyqtgraph's own
+`TargetItem.mouseDragEvent` (press, moves, release), and a new drag never starts from the last
+one: after a seek, after play, in two drags in a row and after compare on, it lands at its aim
+(review of #832: a drag's memory outlived its release, and a drag after a seek to lap 10 landed in
+the last drag's lap, 233 s away). Half a lap in ONE mouse-move ends under the pointer. One seek
+per tick.
 
 Run: python tests/test_the_marker_stays_in_its_lap.py   (~10 s)
 """
@@ -31,7 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import numpy as np  # noqa: E402
-import pyqtgraph as pg  # noqa: E402
+from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from test_change_of_mind import _pick, _session_window  # noqa: E402
 from test_compare_follows_the_playhead import (  # noqa: E402
     _add_mark,
@@ -63,22 +68,68 @@ def _park(win, t: float) -> None:
     _settle(0.1)
 
 
+class _DragEvent:
+    """The slice of pyqtgraph's MouseDragEvent that `TargetItem.mouseDragEvent` reads, so a drag
+    goes through the item's OWN handler — which sets `marker.moving` from press to release, as a
+    pointer does, and emits `sigPositionChangeFinished` at the release. A `setPos` sets neither."""
+
+    def __init__(self, marker, down, xy, start=False, finish=False):
+        self._down = marker.mapFromView(QPointF(*down))
+        self._pos = marker.mapFromView(QPointF(*xy))
+        self._start, self._finish = start, finish
+
+    def isStart(self):
+        return self._start
+
+    def isFinish(self):
+        return self._finish
+
+    def button(self):
+        return Qt.MouseButton.LeftButton
+
+    def accept(self):
+        pass
+
+    def buttonDownPos(self):
+        return self._down
+
+    def pos(self):
+        return self._pos
+
+
+def _point(win, t: float) -> tuple[float, float]:
+    s = win.session
+    x, y, _ = trace_point_at(np.asarray(s.tt), np.asarray(s.tx), np.asarray(s.ty), t)
+    return float(x), float(y)
+
+
 def _drag(win, aims) -> list[int]:
-    """The user's drag of the marker through the drive's positions at `aims`, one mouse-move per
-    30 Hz tick; returns the primary pane's seeks per tick."""
-    s, v = win.session, win.view
-    tt, tx, ty = np.asarray(s.tt), np.asarray(s.tx), np.asarray(s.ty)
+    """The user's drag of the marker: a press on it, one mouse-move per 30 Hz tick to the drive's
+    position at each of `aims`, the release on the last; returns the primary pane's seeks per
+    tick."""
+    v = win.view
+    m = v.map.marker
+    down = (float(m.pos().x()), float(m.pos().y()))
+    m.mouseDragEvent(_DragEvent(m, down, down, start=True))
+    v.tick()
     per_tick = []
-    for aim in aims:
-        x, y, _ = trace_point_at(tt, tx, ty, aim)
-        v.map.marker.setPos(pg.Point(x, y))
+    for k, aim in enumerate(aims):
         before = _seeks(win)
+        m.mouseDragEvent(_DragEvent(m, down, _point(win, aim), finish=k == len(aims) - 1))
         v.tick()
         per_tick.append(_seeks(win) - before)
+    assert not m.moving, "the drag did not release"
     _settle(1.2)            # the drag's in-flight seek is released (no frame comes headless)
     v.tick()
     _settle(0.2)
     return per_tick
+
+
+def _lands(win, aim: float, lap_id: int | None, where: str) -> str:
+    """The video within NEAR_AIM_S of the aim, in `lap_id`, and every surface naming it."""
+    t = win.view._playback.applied_t
+    assert abs(t - aim) < NEAR_AIM_S, f"{where}: landed {t - aim:+.2f} s from the aim"
+    return f"{t - aim:+.3f} s from the aim, {_surfaces(win, lap_id, where)}"
 
 
 def _surfaces(win, lap_id: int | None, where: str) -> str:
@@ -116,9 +167,42 @@ def test_a_drag_moves_on_along_the_drive_and_a_lap_start_seek_lands_in_the_lap()
         _park(win, out)
         aims = list(np.linspace(out, out + 6.0, 16)[1:])
         _drag(win, aims)
+        print(f"ok out-lap: {_lands(win, aims[-1], None, 'out-lap')}")
+
+        # A NEW drag starts from the playhead, never from the last drag: the drag in the out-lap
+        # just released, the slider takes the video to lap 10, and a 0.9 s drag stays in lap 10.
+        # (It landed in the last drag's lap when the drag's memory outlived its release.)
+        t10 = s.lap_window(valid[9])[0] + 20.0
+        _park(win, t10)
+        _drag(win, [t10 + 0.3, t10 + 0.6, t10 + 0.9])
+        print(f"ok seek, then a new drag: {_lands(win, t10 + 0.9, valid[9], 'after a seek')}")
+        # ...two drags in a row in different laps (the second pressed where the first left off,
+        # then carried two laps on by the slider)...
+        t3 = s.lap_window(valid[2])[0] + 10.0
+        _park(win, t3)
+        _drag(win, [t3 + 0.5, t3 + 1.0])
+        _drag(win, [t3 + 1.5, t3 + 2.0])
+        print(f"ok two drags in a row: {_lands(win, t3 + 2.0, valid[2], 'two drags')}")
+        # ...drag, play 2 s, drag.
+        win.toggle_playback()
+        for _ in range(20):
+            p = v.video.pane
+            p._on_position(int(round(p._clock().to_media(p.current_global_time() + 0.1) * 1000)))
+            v.tick()
+        win.toggle_playback()
+        _settle(0.2)
+        v.tick()
         t = v._playback.applied_t
-        assert abs(t - aims[-1]) < NEAR_AIM_S, f"the out-lap drag landed {t - aims[-1]:+.2f} s away"
-        print(f"ok out-lap: {t - aims[-1]:+.3f} s from the aim, {_surfaces(win, None, 'out-lap')}")
+        _drag(win, [t + 0.4, t + 0.8])
+        print(f"ok drag, play 2 s, drag: {_lands(win, t + 0.8, valid[2], 'after play')}")
+
+        # One mouse-move across half a lap (Qt merges moves on a busy GUI thread): the marker ends
+        # under the pointer, in this lap, as the lap-scoped drag did at once.
+        a7, b7 = s.lap_window(valid[6])
+        _park(win, a7 + 5.0)
+        _drag(win, [a7 + 5.0 + 0.5 * (b7 - a7)])
+        print(f"ok half a lap in one move: "
+              f"{_lands(win, a7 + 5.0 + 0.5 * (b7 - a7), valid[6], 'one-move flick')}")
 
         # A Marks row exactly on lap A's start, in a compare: pane A at or after it, on lap A.
         lap_a = valid[5]
@@ -127,6 +211,13 @@ def test_a_drag_moves_on_along_the_drive_and_a_lap_start_seek_lands_in_the_lap()
         _settle(0.4)
         assert v.compare.active and v.compare.lap_a == lap_a, (v.compare.lap_a, lap_a)
         w = s.lap_window(lap_a)
+
+        # Drag (the flick above, in lap 7), compare on, drag: the compare's drag starts in lap A.
+        tm = w[0] + 20.0
+        _park(win, tm)
+        _drag(win, [tm + 0.3, tm + 0.6, tm + 0.9])
+        print(f"ok compare on, then a drag: {_lands(win, tm + 0.9, lap_a, 'compare drag')}, "
+              f"{_paired(win, 'compare drag')}")
         _park(win, w[0] + 0.5 * (w[1] - w[0]))
         mark = _add_mark(win, w[0])
         v.marks_panel.markActivated.emit(mark)

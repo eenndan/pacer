@@ -371,7 +371,11 @@ def test_every_door_that_moves_the_pick_or_the_playhead_is_on_the_card():
     card listed ⇧↓ / ⇧↑ and ⌘Space beside them. So every plain navigation key is PRESSED on a real
     Laps grid here, and each one that moved the pick must be on the card (Home / End do not move
     it on this row-select grid, and need no row). And the map marker is a movable item, not a key:
-    the README's layout listed "drag the marker → video seeks" and the card did not."""
+    the README's layout listed "drag the marker → video seeks" and the card did not.
+
+    IT COVERS ONLY THE EIGHT KEYS LISTED BELOW, unmodified. The grid's key handling is Qt's own
+    (QAbstractItemView.moveCursor; LapTable adds none for the grid), so there is no table in the
+    code to derive the list from: a key outside it that moved the pick would not be caught here."""
     from PySide6.QtTest import QTest
     from test_lap_table_affordances import _FakeLapSession
 
