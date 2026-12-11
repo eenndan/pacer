@@ -562,6 +562,8 @@ CROSSINGS = {
     # --- seeking and painting the picture
     # `seek`'s body, which a loop's own rewind to the pass's start also runs (cool/pass-loop-slowmo)
     ("studio/player_pane.py", "PlayerPane._seek_to", "to_media"): (_P, "a seek lands on a frame"),
+    ("studio/player_pane.py", "PlayerPane._kept_in_window", "to_telemetry"):
+        (_P, "a seek's millisecond -> the time the pane will report, as _on_position's map"),
     ("studio/player_pane.py", "PlayerPane._media_end", "to_telemetry"):
         (_P, "the recording's last frame -> where a pass clip must end"),
     ("studio/player_pane.py", "PlayerPane._on_position", "to_telemetry"):

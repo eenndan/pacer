@@ -180,8 +180,9 @@ def test_every_group_shares_one_key_column():
     # (cool/buttons-press-from-the-keyboard); 51: + View ▸ Colour-blind-safe cues, no key
     # (cool/shortcuts-name-the-colour-blind-cues); 52: + ⌫ · ⌦, forget the selected Library row
     # (cool/library-forget-from-the-keyboard); 53-54: + ⌥⇧→ and ⌥⇧←, one video frame
-    # (cool/step-one-frame)
-    assert len(want) == 54, len(want)
+    # (cool/step-one-frame); 55-57: + drag the map marker, ↓ · ↑ and ⇟ · ⇞ on the Laps grid
+    # (cool/the-marker-stays-in-its-lap)
+    assert len(want) == 57, len(want)
     for size in (None, "minimum"):
         d = _shown(ShortcutsDialog())
         if size:
@@ -360,6 +361,52 @@ def test_every_qshortcut_in_the_source_is_on_the_card():
     assert sites >= 2, f"the QShortcut sweep found only {sites} construction sites"
     print(f"test_every_qshortcut_in_the_source_is_on_the_card OK "
           f"({sites} construction sites across studio/)")
+
+
+def test_every_door_that_moves_the_pick_or_the_playhead_is_on_the_card():
+    """The two sweeps above see BINDINGS; two doors that move the pick and the playhead are none.
+
+    The Laps grid's plain navigation keys are Qt's own: ↓ / ↑ walk the pick a lap and a page key
+    a page of laps, and a pick takes the video to that lap's start — documented nowhere, while the
+    card listed ⇧↓ / ⇧↑ and ⌘Space beside them. So every plain navigation key is PRESSED on a real
+    Laps grid here, and each one that moved the pick must be on the card (Home / End do not move
+    it on this row-select grid, and need no row). And the map marker is a movable item, not a key:
+    the README's layout listed "drag the marker → video seeks" and the card did not."""
+    from PySide6.QtTest import QTest
+    from test_lap_table_affordances import _FakeLapSession
+
+    from studio.lap_table import LapTable
+    table = LapTable(_FakeLapSession())
+    table.resize(420, 320)
+    table.show()
+    grid = table.table
+    picks = []
+    table.laps_selected.connect(picks.append)
+    movers = set()
+    for key in (Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End,
+                Qt.Key_PageUp, Qt.Key_PageDown):
+        table.select([1])
+        grid.setCurrentCell(grid.currentRow(), 0)
+        grid.setFocus()
+        _APP.processEvents()
+        picks.clear()
+        QTest.keyClick(grid, key)
+        _APP.processEvents()
+        if picks and picks[-1] != [1]:
+            movers.add(QKeySequence(key).toString(QKeySequence.NativeText))
+    table.close()
+    table.deleteLater()
+    native = {QKeySequence(k).toString(QKeySequence.NativeText) for k in ("Up", "Down")}
+    assert native <= movers, f"the sweep found {sorted(movers)}: ↑ / ↓ no longer move the pick?"
+    documented = _documented()
+    missing = sorted(movers - documented)
+    assert not missing, f"Laps-grid keys that move the pick, with no row on the card: {missing}"
+    src = open(os.path.join(_STUDIO, "map_view.py"), encoding="utf-8").read()
+    assert "self.marker = pg.TargetItem(" in src and "movable=True" in src, "the marker moved"
+    drags = [desc for _g, rows in SHORTCUT_GROUPS for key, desc in rows if key == "Drag"]
+    assert any("marker" in d for d in drags), f"no Drag row names the map marker: {drags}"
+    print(f"test_every_door_that_moves_the_pick_or_the_playhead_is_on_the_card OK "
+          f"(grid keys that move the pick: {sorted(movers)})")
 
 
 def test_card_glyphs_match_the_live_bindings():

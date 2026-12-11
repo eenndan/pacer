@@ -32,6 +32,18 @@ from .gapfill import GAP_TIME_S
 # edge (`ScrubController.on_moved`) both read it; outside compare nothing does.
 LAP_END_INSIDE_S = 1e-6
 
+# The map-marker drag (`Timeline.drag_time`): how far in time from the marker's instant a drag step
+# may land, and how much nearer another pass of the same spot must be before the marker leaves the
+# pass it is on. Measured on the demo circuit and a two-chapter synthetic (wave 43): the largest
+# step of a drag past a finish in 5 steps moved the aim 1.2 s, and every case landed the same with
+# any span from 2 s to 20 s; the shortest lap is 45.0 s and the drive comes back within 50 m of a
+# spot no sooner than 39.9 s. 10 s is 8x the step and under a quarter of the lap, so the same
+# lap's start (a lap away at its finish) and a racing lap (from the out-lap) are out of reach.
+# 5 m is half a kart track's width, far above the 1 m lap-to-lap GPS scatter: a pointer that much
+# nearer another pass is on it.
+DRAG_SPAN_S = 10.0
+DRAG_PASS_TOL_M = 5.0
+
 
 def nearest_sample(times, t: float) -> int | None:
     """The index of the sample of `times` (ascending) NEAREST to `t`, clamped to the trace; None
@@ -140,10 +152,13 @@ class Timeline:
         # [start, end) windows on the GLOBAL clock for the O(log n) lap_at_time binary search;
         # cleared on re-segment via invalidate() (driven by Session.set_timing_lines).
         self._lap_windows: tuple[np.ndarray, np.ndarray, list[int]] | None = None
+        # (times, xs, ys) of the whole drive for the marker drag (`drag_time`); same lifetime.
+        self._drive: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
 
     def invalidate(self) -> None:
-        """Drop the cached lap-window table (a re-segment shifted the lap ids/times)."""
+        """Drop the cached lap-window table and drive (a re-segment shifted the lap ids/times)."""
         self._lap_windows = None
+        self._drive = None
 
     # ----------------------------------------- cursor scrub: plot-x <-> telemetry time
     # Speed + delta share one x-linked axis:
@@ -304,3 +319,74 @@ class Timeline:
         # not None: nearest_index_in_lap just found a point in this same (cached) lap
         _, _, ts = cast(tuple, self._lap_xy_t(lap_id))
         return float(min(max(ts[i], ts[0]), ts[-1]))
+
+    # ------------------------------------------------- the marker drag: a gesture along the drive
+    def _drive_xyt(self):
+        """(times, xs, ys) of the WHOLE drive in time order: each valid lap's own points (the
+        arrays `nearest_time_in_lap` searches, its interpolated start and finish included) and
+        the trace samples between and around them (the out-lap, the gaps, the tail). Cached until
+        a re-segment (`invalidate`)."""
+        if self._drive is None:
+            tt = np.asarray(self._trace_times(), float)
+            tx = np.asarray(self._trace_xs(), float)
+            ty = np.asarray(self._trace_ys(), float)
+            starts, ends, ids = self._lap_window_table()
+            parts_t, parts_x, parts_y = [], [], []
+            prev = -np.inf
+            for start, end, lid in zip(starts, ends, ids, strict=True):
+                got = self._lap_xy_t(lid)
+                if got is None:
+                    continue
+                outside = (tt > prev) & (tt < start)
+                parts_t.append(tt[outside])
+                parts_x.append(tx[outside])
+                parts_y.append(ty[outside])
+                xs, ys, ts = got
+                parts_t.append(np.asarray(ts, float))
+                parts_x.append(np.asarray(xs, float))
+                parts_y.append(np.asarray(ys, float))
+                prev = end
+            after = tt > prev
+            parts_t.append(tt[after])
+            parts_x.append(tx[after])
+            parts_y.append(ty[after])
+            self._drive = (np.concatenate(parts_t), np.concatenate(parts_x),
+                           np.concatenate(parts_y))
+        return self._drive
+
+    def drag_time(self, x: float, y: float, t_from: float,
+                  span_s: float | None = None, tol_m: float | None = None) -> float | None:
+        """The TELEMETRY time a drag of the map marker to (x, y) lands on, from the instant
+        `t_from` the marker is at — a CONTINUOUS gesture along the drive (wave 43).
+
+        Near in time: only the drive within `span_s` of `t_from` (DRAG_SPAN_S) is searched, so a
+        drag never lands on a far-away moment that passes the same spot — the same lap's start at
+        its finish, a racing lap from the out-lap. Inside that span the points within `tol_m`
+        (DRAG_PASS_TOL_M) of the nearest approach fall into runs, one per PASS of the pointer's
+        spot; the pass nearest in time to `t_from` wins, at its own nearest point. So where two
+        parts of the drive run side by side, or cross, the marker stays on the branch it is on
+        until the pointer is clearly nearer the other one; with one pass the answer is the
+        nearest point, which inside a lap is `nearest_time_in_lap`'s, sample for sample. None for
+        an empty trace or nothing within the span (a dropout longer than it)."""
+        span = DRAG_SPAN_S if span_s is None else span_s
+        tol = DRAG_PASS_TOL_M if tol_m is None else tol_m
+        ts, xs, ys = self._drive_xyt()
+        lo = int(np.searchsorted(ts, t_from - span, side="left"))
+        hi = int(np.searchsorted(ts, t_from + span, side="right"))
+        if hi <= lo:
+            return None
+        d = np.hypot(xs[lo:hi] - x, ys[lo:hi] - y)
+        near = d <= float(d.min()) + tol
+        # runs of consecutive near points = the passes; each one's nearest point represents it
+        edges = np.flatnonzero(np.diff(near.astype(np.int8)))
+        bounds = np.concatenate(([0], edges + 1, [len(near)]))
+        best, best_gap = None, np.inf
+        for a, b in zip(bounds[:-1], bounds[1:], strict=True):
+            if not near[a]:
+                continue
+            k = a + int(np.argmin(d[a:b]))
+            t0, t1 = ts[lo + a], ts[lo + b - 1]
+            gap = 0.0 if t0 <= t_from <= t1 else min(abs(t0 - t_from), abs(t1 - t_from))
+            if gap < best_gap:
+                best, best_gap = k, gap
+        return float(ts[lo + cast(int, best)])

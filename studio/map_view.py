@@ -1913,10 +1913,15 @@ class MapView(QWidget):
         # Only the "speed" rainbow legend end-labels use it — the bucket COLOURS are km/h-invariant.
         self._speed_unit = units.DEFAULT_UNIT
         self._suppress_marker = False
-        self._current_lap: int | None = None  # F3: scope the marker drag to this lap
+        self._current_lap: int | None = None  # the lap highlighted (and a compare's drag lap)
         # Latest pending marker-drag seek time; the 30 Hz tick drains one per tick via
-        # take_marker_seek(). None = none pending.
+        # take_marker_seek(). None = none pending. `_marker_point` is where it was dragged to.
         self._marker_seek_target: float | None = None
+        self._marker_point: tuple[float, float] | None = None
+        # The instant the marker shows (set_playhead_time), and the last instant a pointer drag
+        # of it picked: the "from" of the next drag step (Timeline.drag_time).
+        self._playhead_t: float | None = None
+        self._drag_t: float | None = None
 
         self.widget = pg.PlotWidget()
         self.plot = self.widget.getPlotItem()
@@ -3168,25 +3173,37 @@ class MapView(QWidget):
         # per-tick programmatic setPos (set_marker_index) as well as for a user drag, so this one
         # call covers both paths. O(n corners) float compares; no re-layout. See avoid_point.
         self._corner_markers.avoid_point(p.x(), p.y())
-        # Constrain the seek to the current lap (nearest_time_in_lap) so spatially-overlapping laps
-        # don't snap; fall back to whole-trace nearest in the lead-in.
         if self._suppress_marker:
             return
         self._reset_tail()      # a hand-dragged marker is a jump: its old tail would trail nothing
-        t = None
-        if self._current_lap is not None:
-            t = self.session.nearest_time_in_lap(self._current_lap, p.x(), p.y())
-        if t is None:
-            i = self.session.nearest_index(p.x(), p.y())
+        # A DRAG IS A GESTURE ALONG THE DRIVE (wave 43): each step lands on the pass of the
+        # pointer's spot nearest in time to where the marker is (`Timeline.drag_time`). Searching
+        # the current lap alone wrapped a drag past the finish back to the SAME lap's start (−46 s
+        # on the demo), and with no lap (the out-lap, the tail) the whole trace's nearest sample
+        # landed in a racing lap up to 645 s away. A pointer drag chains from its own last step
+        # (pyqtgraph's `moving`); anything else steps from the instant the marker shows.
+        x, y = float(p.x()), float(p.y())
+        moving = bool(getattr(self.marker, "moving", False))
+        t_from = self._drag_t if moving and self._drag_t is not None else self._playhead_t
+        t = self.session.drag_time(x, y, t_from) if t_from is not None else None
+        if t is None:   # no instant yet, or a dropout longer than the span: the nearest sample
+            i = self.session.nearest_index(x, y)
             t = float(self.session.tt[i]) if i is not None else None
+        self._drag_t = t if moving else None
         if t is not None:
             # Coalesce: stash the time; the tick drains one seek (take_marker_seek).
             self._marker_seek_target = t
+            self._marker_point = (x, y)
 
-    def take_marker_seek(self) -> float | None:
+    def take_marker_seek(self, lap: int | None = None) -> float | None:
         """Return + consume the latest pending marker-drag seek time (None if none); polled per
-        tick so a drag fires at most one seek per tick."""
+        tick so a drag fires at most one seek per tick. `lap`: a compare's lap A, which the drag
+        stays inside — the pointer's nearest point of that lap (`nearest_time_in_lap`), as before
+        the drag became continuous."""
         t, self._marker_seek_target = self._marker_seek_target, None
+        if t is not None and lap is not None and self._marker_point is not None:
+            inside = self.session.nearest_time_in_lap(lap, *self._marker_point)
+            t = t if inside is None else inside
         return t
 
     def set_marker_index(self, i: int | None):
@@ -3209,6 +3226,7 @@ class MapView(QWidget):
         59.94 fps frames) and then jumped: on MK_18_09_26's best lap (67.5 s) it moved 674 times in
         2,025 ticks, 1.5 m a step (2.4 m at most); now 2,024 times, 0.5 m (0.8 m) (HEALTH-2,
         2026-09-25)."""
+        self._playhead_t = float(t)
         p = trace_point_at(self.session.tt, self.session.tx, self.session.ty, t)
         if p is None:
             return
