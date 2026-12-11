@@ -16,9 +16,10 @@ The words must be TRUE for what happened: advice only where a look at the disk c
 (a read-only folder is not a locked file in a writable one), "Nothing was written." only where the
 writer knows the old file is intact.
 
-The app's own stores are not touched by any of this (test_jsonstore pins their mode). Nor are the
-PNG cards and the library backup, which write in place on purpose: the last tests guard that they
-still write THROUGH a symlink and that a backup onto the index itself is refused.
+The app's own stores are not touched by any of this (test_jsonstore pins their mode). The PNG cards
+and the library backup now share the exports' writer (wave 45, test_a_failed_write_loses_nothing);
+the last tests still guard that they write THROUGH a symlink and that a backup onto the index
+itself is refused.
 
 Qt-free except the PNG/backup guard and the real-window check at the end, which run offscreen.
 Run: QT_QPA_PLATFORM=offscreen python tests/test_export_permissions.py

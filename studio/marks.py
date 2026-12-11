@@ -113,12 +113,14 @@ import datetime
 import logging
 import math
 import os
-import shutil
 import uuid
 
 from . import _jsonstore, app_support, data_quality
 
 _log = logging.getLogger(__name__)
+
+#: The store as a sentence about a refused act names it (`_jsonstore.BackupFailed`).
+NOUN = "your marks"
 
 VERSION = 1
 
@@ -441,22 +443,19 @@ def delete_backup_path(path: str | None = None) -> str:
     return path + ".delete.bak"
 
 
-def _copy_to_backup(path: str, what: str, bak: str | None = None) -> bool:
-    """Copy `path` to the backup sidecar `bak` (default ``backup_path``), best-effort; True on
-    success. Shared by every reason a backup is taken — an un-round-trippable file about to be
-    overwritten (``_backup_unsafe``), a deliberate wipe (``clear``) and a single delete
-    (``remove_and_save`` / ``forget_and_save``, into ``delete_backup_path``) — with the same
-    guarantees: ``shutil.copy2`` (mtime preserved), each slot overwritten rather than accumulating,
-    and ANY failure logged instead of raised (a backup must never be the reason a write the user
-    asked for doesn't happen)."""
-    bak = bak or backup_path(path)
-    try:
-        shutil.copy2(path, bak)
-        _log.warning("marks: backed up %s to %s", what, os.path.basename(bak))
-        return True
-    except OSError as exc:
-        _log.warning("marks: could not back up %s before overwrite (%r)", path, exc)
-        return False
+def _copy_to_backup(path: str, what: str, action: str, bak: str | None = None) -> None:
+    """Copy `path` to the backup sidecar `bak` (default ``backup_path``) before an act that cannot be
+    undone without it. Shared by every reason a backup is taken — an un-round-trippable file about
+    to be overwritten (``_backup_unsafe``), a deliberate wipe (``clear``) and a single delete
+    (into ``delete_backup_path``) — with the same guarantees: the bytes, mode and mtime
+    ``shutil.copy2`` gave, each slot overwritten rather than accumulating.
+
+    RAISES ``_jsonstore.BackupFailed`` WHEN THE COPY CANNOT BE WRITTEN, and the act stops there
+    (wave 45). It used to log and let the act go ahead, with the copy written in place, so a disk
+    filling part-way turned the previous copy into a stump AND the notes it was guarding went: the
+    one copy of hand-typed data lost by the act of renewing it. ``_jsonstore.copy_file`` keeps the
+    old copy whole unless the new one is complete."""
+    _jsonstore.back_up(path, bak or backup_path(path), "marks", what, NOUN, action)
 
 
 def _backup_unsafe(path: str) -> None:
@@ -482,7 +481,7 @@ def _backup_unsafe(path: str) -> None:
         # What `load` reads as EMPTY: its own slot, never the .bak a Clear filled.
         _jsonstore.keep_damaged(path, "marks")
     elif version > VERSION:
-        _copy_to_backup(path, "a marks store newer than this build")
+        _copy_to_backup(path, "a marks store newer than this build", "rewritten")
 
 
 def save(store: dict, path: str | None = None) -> None:
@@ -576,7 +575,8 @@ def remove_and_save(fingerprint: str, mark_id: str, path: str | None = None) -> 
         if not any(m.get("id") == mark_id for m in get(store, fingerprint)):
             return store
         if os.path.exists(path):
-            _copy_to_backup(path, "the marks before deleting one", delete_backup_path(path))
+            _copy_to_backup(path, "the marks before deleting one", "deleted",
+                            delete_backup_path(path))
         remove(store, fingerprint, mark_id)
         save(store, path)
     return store
@@ -593,7 +593,7 @@ def forget_and_save(fingerprint: str, path: str | None = None) -> dict:
         if not get(store, fingerprint):
             return store
         if os.path.exists(path):
-            _copy_to_backup(path, "the marks before forgetting one recording",
+            _copy_to_backup(path, "the marks before forgetting one recording", "deleted",
                             delete_backup_path(path))
         store.get("recordings", {}).pop(fingerprint, None)
         save(store, path)
@@ -602,8 +602,8 @@ def forget_and_save(fingerprint: str, path: str | None = None) -> dict:
 
 def clear(path: str | None = None) -> dict:
     """Wipe every mark and write the store back atomically, KEEPING A COPY in the ``.bak`` sidecar
-    first (``restore`` puts it back). Returns the fresh empty store. The copy is best-effort like
-    every other backup here — a failed copy logs and the wipe still proceeds.
+    first (``restore`` puts it back). Returns the fresh empty store. A copy that cannot be written
+    raises ``_jsonstore.BackupFailed`` and nothing is wiped (``_copy_to_backup``).
 
     Once that copy is safely written, the single-delete copy (``delete_backup_path``) and every
     damaged copy (``_jsonstore.remove_damaged``) go too: a Clear says it wipes every mark, and a
@@ -612,11 +612,12 @@ def clear(path: str | None = None) -> dict:
         path = marks_path()
     with _jsonstore.locked(path):
         existed = os.path.exists(path)
-        wrote = existed and _copy_to_backup(path, "the marks before clearing them")
+        if existed:
+            _copy_to_backup(path, "the marks before clearing them", "cleared")
         save(empty_store(), path)
-        if wrote or not existed:
-            _jsonstore.remove_quietly(delete_backup_path(path), "marks")
-        if wrote:
+        # Reached only with THIS Clear's copy written (a failed one raised above), or no store.
+        _jsonstore.remove_quietly(delete_backup_path(path), "marks")
+        if existed:
             # Only once THIS Clear's .bak holds a copy: a damaged copy may be the only one left.
             _jsonstore.remove_damaged(path, "marks")
         return load(path)
@@ -655,7 +656,9 @@ def restore(path: str | None = None, bak: str | None = None) -> dict:
     reversible. REFUSES to act — returns the current store unchanged — when the backup is missing,
     unreadable or holds no marks: replacing live notes with nothing would be the very data loss this
     exists to undo. `path` defaults to ``marks_path()``; raises OSError on an unwritable
-    destination (the swap half is best-effort and only logs)."""
+    destination. The copy of what it replaces is taken FIRST, and a copy that cannot
+    be written stops the restore (``_jsonstore.BackupFailed``); moving it into the backup slot
+    afterwards only logs."""
     if path is None:
         path = marks_path()
     bak = bak or backup_path(path)
@@ -664,14 +667,18 @@ def restore(path: str | None = None, bak: str | None = None) -> dict:
         if not count(store):
             return load(path)
         swap = path + ".swap"
-        kept = False
-        if os.path.exists(path):
-            try:
-                shutil.copy2(path, swap)
-                kept = True
-            except OSError as exc:
-                _log.warning("marks: could not keep the replaced store before restoring (%r)", exc)
-        save(store, path)
+        kept = os.path.exists(path)
+        if kept:
+            # The copy that makes this reversible: when it cannot be written the restore does
+            # not go ahead (it used to, and the store it replaced was gone for good).
+            _jsonstore.back_up(path, swap, "marks", "the replaced store before restoring",
+                               NOUN, "restored")
+        try:
+            save(store, path)
+        except BaseException:
+            if kept:
+                _jsonstore.remove_quietly(swap, "marks")
+            raise
         if kept:
             try:
                 os.replace(swap, bak)

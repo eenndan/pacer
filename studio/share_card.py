@@ -41,7 +41,7 @@ import numpy as np
 from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPixmap
 
-from . import coaching, data_quality, export_data, library, theme, trace_paint, units
+from . import _jsonstore, coaching, data_quality, export_data, library, theme, trace_paint, units
 from ._signal import fmt_signed, fmt_time
 
 # The card is a portrait-ish social image. 1080×1350 is Instagram's 4:5 portrait — the most
@@ -686,6 +686,24 @@ def card_to_png(image: QImage) -> bytes:
     buf.open(QIODevice.WriteOnly)
     image.save(buf, "PNG")
     return bytes(buf.data())
+
+
+def save_card_png(image: QImage, path: str) -> None:
+    """Write a card QImage to `path` as PNG — the lap card's and the lap-strip card's one save.
+
+    Encoded in memory first (the writer `QImage.save(path, "PNG")` used, so the same bytes), then
+    put in place by `_jsonstore.write_bytes`: a disk filling part-way used to leave a 4,096-byte
+    stump over the previous card, because `QImage.save(path)` opens the file truncated before it
+    encodes. The writer keeps what the in-place save gave — a symlink written through, a read-only
+    folder holding a writable card still saved, the file's own mode — and reports a failure with
+    the path, the system's reason and whether the old card is intact (`export_data.
+    write_failure_text`). An encode that fails (`QImage.save` returns False, never raises) raises
+    the savers' own errno-less "could not write …" before any file is touched."""
+    buf = QBuffer()
+    buf.open(QIODevice.WriteOnly)
+    if not image.save(buf, "PNG"):
+        raise OSError(f"could not write {path}")
+    _jsonstore.write_bytes(path, bytes(buf.data()))
 
 
 # The thumbnail is drawn at the size the plate shows it (never resampled), inside this margin. It is

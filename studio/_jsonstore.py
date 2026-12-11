@@ -28,6 +28,10 @@ itself what to do next — its schema, migrations and ``.bak`` rules stay in its
 Deliberately NOT a single-instance guard, which would stop a second app window but not a dev tool
 or harness writing the same store; and not ``F_FULLFSYNC``, whose full barrier costs tens of ms a
 write for a power-loss window a laptop's battery already covers. Stdlib only, no Qt, no pacer.
+
+It also holds the one writer for a file that must never be left worse than it was found
+(``write_bytes`` / ``copy_file``): the exports, the PNG cards and every library backup copy go
+through it — its contract is the block above it.
 """
 from __future__ import annotations
 
@@ -144,6 +148,189 @@ def write_json(path: str, obj) -> os.stat_result:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+# ------------------------------------------------------------- a file written where the user said
+# THE ONE WRITER FOR A FILE THAT MUST NOT BE LEFT WORSE THAN IT WAS FOUND: the CSV and HTML
+# exports (`export_data.write_file`), the PNG cards (`share_card.save_card_png`) and every library
+# backup copy (`copy_file`: the `.bak` Clear fills, the `.delete.bak` a single delete fills, the
+# `.swap` a restore keeps, and Library ▸ Back up…). Measured on 0.47.0 with a write failing
+# part-way (RLIMIT_FSIZE): a card or a backup written in place was left a 4,096-byte stump over
+# the good file, and Clear library went on to wipe the index whose only copy had just been
+# destroyed. Each of these writes now fills a sibling temp and `os.replace`s it in — and keeps the
+# four things an in-place write gave for free, which an earlier attempt at this (#823's first
+# revision) lost:
+#
+#   * A SYMLINK IS WRITTEN THROUGH: the temp goes beside the link's TARGET and replaces that, so
+#     the link survives and the real file is the one updated (`open(path, "wb")` follows it too).
+#     A hard-linked file (st_nlink > 1) is written in place, so every name sees the new bytes.
+#   * A READ-ONLY FOLDER HOLDING A WRITABLE FILE still saves: when no sibling temp can be created
+#     there, the file itself is rewritten in place — with the new bytes complete in memory first,
+#     the old bytes read first, and put back if the write fails, so even this path never leaves a
+#     stump it can avoid. Only when putting them back ALSO fails is the file left changed, and the
+#     error then says so (`nothing_written` False) rather than claiming nothing happened.
+#   * THE MODE IS WHAT AN IN-PLACE WRITE WOULD HAVE LEFT: a file already there keeps its own
+#     permission bits, a new one gets 0o666 less the umask; and a COPY (`like=src`) gets the
+#     source's mode and times (`shutil.copystat`), exactly as `shutil.copy2` gave it — so a backup
+#     of a 0o600 store stays 0o600 whatever the umask.
+#   * A COPY ONTO ITS OWN SOURCE is refused before anything is opened (`shutil.SameFileError`, as
+#     `copy2` raised), so a backup can never truncate the very file it is copying.
+#
+# No fsync: none of these writes had one, and a power cut is not what they were losing to. Every
+# error is re-raised as the same OSError subclass with the same errno and reason, naming the path
+# the CALLER gave (never the hidden temp), and carrying `nothing_written`: True when the file at
+# that path is certainly as it was.
+
+#: How long a temp name may get before it is retried on a short prefix (`write_bytes`).
+_SHORT_TEMP_STEM = 32
+
+
+def _about(exc: OSError, path: str, *, nothing_written: bool) -> OSError:
+    """`exc` as the user should hear it: the same errno and reason, about `path`, and whether
+    `path` is certainly as it was. An OSError with no errno (a writer's own message) keeps its
+    words — there is no temp name in it."""
+    out = exc
+    if exc.errno is not None and exc.filename != path:
+        out = OSError(exc.errno, exc.strerror or os.strerror(exc.errno), path)
+    out.nothing_written = nothing_written  # type: ignore[attr-defined]
+    return out
+
+
+def _open_temp(directory: str, name: str, suffix: str) -> tuple[int, str]:
+    """A unique sibling temp; the temp adds 19 characters to the name, so a legal name near the
+    filesystem's limit (255) is retried on a short prefix rather than failing with "File name too
+    long" about a file the user never named."""
+    try:
+        return _open_unique(directory, name, suffix=suffix)
+    except OSError as exc:
+        if exc.errno != errno.ENAMETOOLONG:
+            raise
+        return _open_unique(directory, name[:_SHORT_TEMP_STEM], suffix=suffix)
+
+
+def write_bytes(path: str, data: bytes, *, like: str | None = None,
+                suffix: str = ".part") -> None:
+    """Make the file at `path` hold exactly `data`, or leave it exactly as it was — the contract in
+    the block above. `like`: a file whose mode and times the result takes (a copy's source)."""
+    target = os.path.realpath(path)
+    directory, name = os.path.split(target)
+    try:
+        st = os.stat(target)
+    except FileNotFoundError:
+        st = None
+    except OSError as exc:
+        raise _about(exc, path, nothing_written=True) from exc
+    if st is not None and stat.S_ISDIR(st.st_mode):
+        raise _about(IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), path), path,
+                     nothing_written=True)
+    if st is not None and st.st_nlink > 1:
+        _write_in_place(target, data, path, like)
+        return
+    try:
+        fd, tmp = _open_temp(directory, name, suffix)
+    except OSError as exc:
+        if (st is not None and exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS)
+                and os.access(target, os.W_OK)):
+            _write_in_place(target, data, path, like)
+            return
+        raise _about(exc, path, nothing_written=True) from exc
+    try:
+        if like is None and st is not None and stat.S_ISREG(st.st_mode):
+            with contextlib.suppress(OSError):   # a volume that cannot fchmod still gets the file
+                os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o777)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        if like is not None:
+            shutil.copystat(like, tmp)
+        os.replace(tmp, target)
+    except BaseException as exc:
+        if os.path.exists(tmp):          # only reachable when os.replace never ran
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+        if isinstance(exc, OSError):
+            raise _about(exc, path, nothing_written=not os.path.exists(tmp)) from exc
+        raise
+
+
+def _write_in_place(target: str, data: bytes, path: str, like: str | None) -> None:
+    """`write_bytes`'s path for a file no sibling temp can replace (a read-only folder, a hard
+    link): rewrite it where it is, and on a failure put the old bytes back."""
+    try:
+        with open(target, "rb") as f:
+            old: bytes | None = f.read()
+    except OSError:
+        old = None
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CLOEXEC)
+    except OSError as exc:
+        raise _about(exc, path, nothing_written=True) from exc
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.truncate()
+    except BaseException as exc:
+        intact = old is not None and _put_back(target, old)
+        if isinstance(exc, OSError):
+            raise _about(exc, path, nothing_written=intact) from exc
+        raise
+    if like is not None:
+        with contextlib.suppress(OSError):
+            shutil.copystat(like, target)
+
+
+def _put_back(target: str, old: bytes) -> bool:
+    """Rewrite `old` over a failed in-place write; True when the file holds it again."""
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CLOEXEC)
+        with os.fdopen(fd, "wb") as f:
+            f.write(old)
+            f.truncate()
+    except OSError as exc:
+        _log.warning("could not put the previous %s back after a failed write (%r)", target, exc)
+    try:                                 # what the file holds decides, not whether a call raised
+        with open(target, "rb") as f:
+            return f.read() == old
+    except OSError:
+        return False
+
+
+def copy_file(src: str, dst: str) -> None:
+    """`shutil.copy2(src, dst)` as `write_bytes` writes: the same bytes, mode and times, written
+    through a symlink — but never a stump over what `dst` held, and never onto `src` itself."""
+    if os.path.exists(dst) and os.path.samefile(src, dst):
+        raise shutil.SameFileError(f"cannot copy {src!r} onto itself ({dst!r})")
+    with open(src, "rb") as f:
+        data = f.read()
+    write_bytes(dst, data, like=src, suffix=".tmp")
+
+
+class BackupFailed(OSError):
+    """A destructive store action refused because the copy it takes FIRST could not be written.
+    An OSError, so every caller that already guards the action's write reports this as a failure
+    and claims no success. `sentence` is the plain words for it — what happened, and that nothing
+    was changed: "a copy of your marks could not be written first (No space left on device), so
+    nothing was deleted"."""
+
+    def __init__(self, cause: OSError, bak: str, noun: str, action: str):
+        # copy2's own SameFileError text is two full paths; the user needs what it means.
+        reason = ("its backup slot is the file itself" if isinstance(cause, shutil.SameFileError)
+                  else cause.strerror or str(cause))
+        super().__init__(cause.errno, reason, bak)
+        self.noun, self.action, self.reason = noun, action, reason
+        self.sentence = (f"a copy of {noun} could not be written first ({reason}), so nothing was "
+                         f"{action}")
+
+
+def back_up(src: str, bak: str, store: str, what: str, noun: str, action: str) -> None:
+    """The copy a destructive store action takes first, written by `copy_file`; raises
+    `BackupFailed` (about `noun`, the store as the user calls it, and the `action` that did not
+    happen) when it cannot be, so the action stops before it touches the store."""
+    try:
+        copy_file(src, bak)
+    except OSError as exc:
+        _log.warning("%s: could not back up %s (%r); not going ahead", store, what, exc)
+        raise BackupFailed(exc, bak, noun, action) from exc
+    _log.warning("%s: backed up %s to %s", store, what, os.path.basename(bak))
 
 
 def remove_quietly(path: str, store: str) -> None:

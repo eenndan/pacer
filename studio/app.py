@@ -57,6 +57,7 @@ from PySide6.QtWidgets import (
 
 from . import (
     APP_NAME,
+    _jsonstore,
     chapters,
     data_quality,
     demo,
@@ -4031,8 +4032,11 @@ class StudioWindow(QMainWindow):
             store = marks_model.remove_and_save(self._marks_key(), mark_id)
         except OSError as exc:
             _log.error("could not delete the mark (%r)", exc)
-            self.statusBar().showMessage("could not delete the mark — check permissions on "
-                                         "~/Library/Application Support/pacer", STATUS_MS)
+            self.statusBar().showMessage(
+                f"could not delete the mark: {exc.sentence}"
+                if isinstance(exc, _jsonstore.BackupFailed) else
+                "could not delete the mark — check permissions on "
+                "~/Library/Application Support/pacer", STATUS_MS)
             return
         self._refresh_marks(store)
         self.statusBar().showMessage("mark deleted — the marks file was backed up first", STATUS_MS)
@@ -4765,10 +4769,9 @@ class StudioWindow(QMainWindow):
 
     @staticmethod
     def _save_card_png(image, path: str) -> None:
-        """Write the card QImage to `path` as PNG; raise OSError on failure so _run_export shows
-        the standard warning (QImage.save returns False rather than raising)."""
-        if not image.save(path, "PNG"):
-            raise OSError(f"could not write {path}")
+        """Write the card QImage to `path` as PNG (`share_card.save_card_png`, never a stump over
+        the previous file); raise OSError on failure so _run_export shows the standard warning."""
+        share_card.save_card_png(image, path)
 
     def _copy_share_card(self):
         """File ▸ Export ▸ "Copy lap card": render the card and put it on the clipboard, so the

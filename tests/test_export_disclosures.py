@@ -571,12 +571,13 @@ def test_writers_are_atomic_and_leave_no_partial_file():
     These three were the app's only non-atomic writes. Straight to the user's chosen path meant an
     export over a good previous one destroyed it the instant anything raised — `open(path, "w")`
     truncates before the first byte is written — and a first-time export left a partial document
-    that looked finished. `allow` is chosen per writer to land the failure MID-file where the
-    writer emits many chunks (the CSVs, one row each) and at chunk 0 for the report, which emits
-    its whole page in one `write` and so can only fail before it."""
+    that looked finished. Every writer now builds its document in memory and hands the file ONE
+    `write` (wave 45, `_jsonstore.write_bytes`), so the failure lands at chunk 0 for all three —
+    still inside the write, after the target's temp is open (a failure part-way through that one
+    write: test_a_failed_write_loses_nothing)."""
     s = make_stitched_session()
-    _assert_atomic("laps.csv", lambda p: export_data.write_laps_csv(p, s), allow=2)
-    _assert_atomic("channels.csv", lambda p: export_data.write_channels_csv(p, s, 0), allow=3)
+    _assert_atomic("laps.csv", lambda p: export_data.write_laps_csv(p, s), allow=0)
+    _assert_atomic("channels.csv", lambda p: export_data.write_channels_csv(p, s, 0), allow=0)
     _assert_atomic("report.html",
                    lambda p: export_data.write_report_html(p, s, images=[("m", PNG_1PX)]), allow=0)
     print("test_writers_are_atomic_and_leave_no_partial_file OK (all three writers)")

@@ -718,6 +718,6 @@ def lapstrip_to_png(image: QImage) -> bytes:
 
 
 def save_lapstrip_png(image: QImage, path: str) -> None:
-    """Write exactly `path`; OSError when Qt cannot (QImage.save returns False, never raises)."""
-    if not image.save(path, "PNG"):
-        raise OSError(f"could not write {path}")
+    """Write exactly `path` (`share_card.save_card_png`: never a stump over the previous file);
+    OSError when it cannot be written."""
+    share_card.save_card_png(image, path)

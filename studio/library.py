@@ -99,8 +99,8 @@ Load self-heals WITHOUT destroying durable history:
     non-list ``entries``) falls back to an empty index — and even then, before any write would
     overwrite it, ``save`` first copies the damaged file to ``library.json.damaged.bak`` (numbered
     slots, ``_jsonstore.keep_damaged``; the ``.bak`` a Clear fills only when no slot can be
-    written) and a NEWER file to ``library.json.bak``. A failed copy is logged, not fatal; and at
-    the third slot a newer damage replaces the previous newest copy (the oldest always stays).
+    written) and a NEWER file to ``library.json.bak``. A failed damaged copy is logged, not fatal;
+    a failed ``.bak`` copy stops the save (``_copy_to_backup``); and at the third slot a newer damage replaces the previous newest copy (the oldest always stays).
 
 The DELIBERATE wipe is held to the same rule: ``clear`` copies the index to that same
 ``library.json.bak`` sidecar BEFORE emptying it, and ``restore`` puts the backup back (swapping the
@@ -117,11 +117,13 @@ import logging
 import math
 import os
 import re
-import shutil
 
 from . import _jsonstore, app_support
 
 _log = logging.getLogger(__name__)
+
+#: The store as a sentence about a refused act names it (`_jsonstore.BackupFailed`).
+NOUN = "the library index"
 
 VERSION = 4
 
@@ -598,7 +600,8 @@ def _backup_unsafe(path: str) -> None:
     one ``load`` migrated without touching a row, is rewritten normally (no backup churn — the one
     slot may be holding a cleared library), and a healthy file being WIPED is ``clear``'s business,
     not this hook's. An older file is backed up at most once: the save it precedes re-stamps it. The
-    copy itself (best-effort, same slot, never blocking the write) is ``_copy_to_backup``.
+    ``.bak`` copy is ``_copy_to_backup``, which stops the save when it cannot be written (the newer
+    file or the rows a merge would drop stay on disk); the damaged copy stays best-effort.
 
     "Unreadable" is everything ``load`` reads as EMPTY, not only what fails to parse: a string
     ``version`` or a non-list ``entries`` is valid JSON too, and such a file used to be overwritten
@@ -619,24 +622,24 @@ def _backup_unsafe(path: str) -> None:
     if unreadable(path):
         _jsonstore.keep_damaged(path, "library")
     else:
-        _copy_to_backup(path, reason)
+        _copy_to_backup(path, reason, "rewritten")
 
 
-def _copy_to_backup(path: str, what: str) -> bool:
-    """Copy `path` to its ``.bak`` sidecar, best-effort. Returns True on success. Shared by the two
-    reasons a backup is taken — an un-round-trippable file about to be overwritten
+def _copy_to_backup(path: str, what: str, action: str) -> None:
+    """Copy `path` to its ``.bak`` sidecar before an act that cannot be undone without it. Shared by
+    the two reasons a backup is taken — an un-round-trippable file about to be overwritten
     (``_backup_unsafe``) and a deliberate wipe (``clear``) — so both land in the same slot with the
-    same guarantees: ``shutil.copy2`` (mtime preserved), the ``.bak`` overwritten rather than
-    accumulating, and ANY failure logged instead of raised (a backup must never be the reason a
-    write the user asked for doesn't happen)."""
-    try:
-        shutil.copy2(path, backup_path(path))
-        _log.warning("library: backed up %s to %s", what,
-                     os.path.basename(backup_path(path)))
-        return True
-    except OSError as exc:
-        _log.warning("library: could not back up %s before overwrite (%r)", path, exc)
-        return False
+    same guarantees: the bytes, mode and mtime ``shutil.copy2`` gave, the ``.bak`` overwritten rather
+    than accumulating.
+
+    IT RAISES ``_jsonstore.BackupFailed`` WHEN THE COPY CANNOT BE WRITTEN, and the act stops there.
+    It used to log and let the act go ahead ("a backup must never be the reason a write the user
+    asked for doesn't happen"), and the copy was written in place: measured on 0.47.0 with the disk
+    filling part-way, the existing ``.bak`` (the copy of a library cleared earlier) went to a stump,
+    Restore… disappeared, and Clear library still wiped the index — the user's only undo lost by
+    the act of renewing it. Now the copy goes through ``_jsonstore.copy_file`` (the old ``.bak``
+    stays whole unless the new one is complete) and a failed copy leaves the store untouched."""
+    _jsonstore.back_up(path, backup_path(path), "library", what, NOUN, action)
 
 
 def save(index: dict, path: str | None = None) -> None:
@@ -942,19 +945,44 @@ def clear(path: str | None = None) -> None:
     one write path with NO copy — ``save``'s backup hook (``_backup_unsafe``) fires only for an
     unparseable or newer-version file, which a deliberate wipe of a perfectly healthy index is not.
     So the index is copied to its ``library.json.bak`` sidecar FIRST: a mis-clicked "Clear library"
-    is recoverable, by ``restore`` or by hand from the folder "Reveal in Finder" opens. The copy is
-    best-effort like every other backup here — a failed copy logs and the wipe still proceeds (the
-    ``.bak`` sits in the same directory as the index, so a slot too unwritable to copy into is one
-    the wipe itself is about to fail on; refusing to clear would be the worse failure)."""
+    is recoverable, by ``restore`` or by hand from the folder "Reveal in Finder" opens. A copy that
+    cannot be written raises ``_jsonstore.BackupFailed`` and the index is NOT wiped (wave 45): the
+    old reasoning — "a slot too unwritable to copy into is one the wipe itself is about to fail on"
+    — did not hold, because the wipe writes an empty index a few bytes long where the copy needs
+    the whole file, and a failed copy onto the index itself (a ``.bak`` linked to it) left the wipe
+    nothing to fail on at all."""
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
-        wrote = os.path.exists(path) and _copy_to_backup(path, "the library index before clearing it")
+        wrote = os.path.exists(path)
+        if wrote:
+            _copy_to_backup(path, "the library index before clearing it", "cleared")
         save(empty_index(), path)
         if wrote:
             # A damaged copy can hold the very rows this wipes; the confirm names only the .bak. But
             # only once THIS Clear's .bak holds a copy: otherwise the damaged one may be the last.
             _jsonstore.remove_damaged(path, "library")
+
+
+def backup_refused_text(act: str, exc: _jsonstore.BackupFailed, done: list[str],
+                        left: list[str]) -> str:
+    """The status line for a Library gesture over several stores (`act`: "Clear library",
+    "Restore library") that stopped because one store's copy could not be written first
+    (`_jsonstore.BackupFailed`). `done`: the stores (their ``NOUN``) it had already changed, each
+    with its own copy kept first; `left`: the stores it did not reach, the refused one first. Plain:
+    what happened, and what was and was not changed — nothing is lost either way."""
+    if not done:
+        return f"{act} stopped: {exc.sentence}."
+
+    def _were(nouns: list[str]) -> str:
+        text = nouns[0] if len(nouns) == 1 else ", ".join(nouns[:-1]) + " and " + nouns[-1]
+        # "the library index was"; "your session records were", "your marks were".
+        return f"{text} {'was' if nouns == [NOUN] else 'were'}"
+
+    first = _were(done)
+    return (f"{act} stopped: a copy of {exc.noun} could not be written first ({exc.reason}). "
+            f"{first[0].upper()}{first[1:]} {exc.action}, with a copy kept first; "
+            f"{_were(left)} not.")
 
 
 def backup_summary(path: str | None = None) -> dict | None:
@@ -995,7 +1023,9 @@ def restore(path: str | None = None) -> dict:
     holds no entries: replacing a live library with nothing would be the very data loss this
     function exists to undo. Callers show ``backup_summary`` in their confirm so the user sees both
     counts first. `path` defaults to ``library_path()``; raises OSError on an unwritable
-    destination (the swap half is best-effort and only logs)."""
+    destination. The copy of what it replaces is taken FIRST, and a copy that cannot be written
+    stops the restore (``_jsonstore.BackupFailed``); moving it into the backup slot afterwards only
+    logs."""
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
@@ -1005,15 +1035,18 @@ def restore(path: str | None = None) -> dict:
         # Keep the index we are about to replace, so the swap can put it back. Copied BEFORE the
         # write and moved into the .bak slot after it, so a crash mid-restore leaves the backup.
         swap = path + ".swap"
-        kept = False
-        if os.path.exists(path):
-            try:
-                shutil.copy2(path, swap)
-                kept = True
-            except OSError as exc:
-                _log.warning("library: could not keep the replaced index before restoring (%r)",
-                             exc)
-        save(index, path)
+        kept = os.path.exists(path)
+        if kept:
+            # The copy that makes this reversible: when it cannot be written the restore does
+            # not go ahead (it used to, and the index it replaced was gone for good).
+            _jsonstore.back_up(path, swap, "library", "the replaced index before restoring",
+                               NOUN, "restored")
+        try:
+            save(index, path)
+        except BaseException:
+            if kept:
+                _jsonstore.remove_quietly(swap, "library")
+            raise
         if kept:
             try:
                 os.replace(swap, backup_path(path))

@@ -95,12 +95,14 @@ import datetime
 import logging
 import math
 import os
-import shutil
 from typing import Any
 
 from . import _jsonstore, app_support
 
 _log = logging.getLogger(__name__)
+
+#: The store as a sentence about a refused act names it (`_jsonstore.BackupFailed`).
+NOUN = "your session records"
 
 # v2 (2026-09-24) added `kart_no`. v1 records carry no kart number, and `_norm_record` reads its
 # absence as "" (not recorded) — so every v1 record is already a valid v2 one (see `_migrate`).
@@ -408,22 +410,19 @@ def delete_backup_path(path: str | None = None) -> str:
     return path + ".delete.bak"
 
 
-def _copy_to_backup(path: str, what: str, bak: str | None = None) -> bool:
-    """Copy `path` to the backup sidecar `bak` (default ``backup_path``), best-effort; True on
-    success. Shared by every reason a backup is taken — an un-round-trippable file about to be
-    overwritten (``_backup_unsafe``), a deliberate wipe (``clear``) and a single delete
-    (``remove_and_save``, into ``delete_backup_path``) — with the same guarantees:
-    ``shutil.copy2`` (mtime preserved), each slot overwritten rather than accumulating, and ANY
-    failure logged instead of raised (a backup must never be the reason a write the user asked for
-    doesn't happen)."""
-    bak = bak or backup_path(path)
-    try:
-        shutil.copy2(path, bak)
-        _log.warning("session records: backed up %s to %s", what, os.path.basename(bak))
-        return True
-    except OSError as exc:
-        _log.warning("session records: could not back up %s before overwrite (%r)", path, exc)
-        return False
+def _copy_to_backup(path: str, what: str, action: str, bak: str | None = None) -> None:
+    """Copy `path` to the backup sidecar `bak` (default ``backup_path``) before an act that cannot be
+    undone without it. Shared by every reason a backup is taken — an un-round-trippable file about
+    to be overwritten (``_backup_unsafe``), a deliberate wipe (``clear``) and a single delete
+    (into ``delete_backup_path``) — with the same guarantees: the bytes, mode and mtime
+    ``shutil.copy2`` gave, each slot overwritten rather than accumulating.
+
+    RAISES ``_jsonstore.BackupFailed`` WHEN THE COPY CANNOT BE WRITTEN, and the act stops there
+    (wave 45). It used to log and let the act go ahead, with the copy written in place, so a disk
+    filling part-way turned the previous copy into a stump AND the notebook it was guarding went: the
+    one copy of hand-typed data lost by the act of renewing it. ``_jsonstore.copy_file`` keeps the
+    old copy whole unless the new one is complete."""
+    _jsonstore.back_up(path, bak or backup_path(path), "session records", what, NOUN, action)
 
 
 def _backup_unsafe(path: str) -> None:
@@ -450,7 +449,7 @@ def _backup_unsafe(path: str) -> None:
             or not isinstance(data.get("records"), dict)):
         _jsonstore.keep_damaged(path, "session records")
     elif version > VERSION:
-        _copy_to_backup(path, "a session-record store newer than this build")
+        _copy_to_backup(path, "a session-record store newer than this build", "rewritten")
 
 
 def save(store: dict, path: str | None = None) -> None:
@@ -604,7 +603,7 @@ def remove_and_save(fingerprint: str, path: str | None = None) -> dict:
         if fingerprint not in store.get("records", {}):
             return store
         if os.path.exists(path):
-            _copy_to_backup(path, "the session records before deleting one",
+            _copy_to_backup(path, "the session records before deleting one", "deleted",
                             delete_backup_path(path))
         remove(store, fingerprint)
         save(store, path)
@@ -613,8 +612,8 @@ def remove_and_save(fingerprint: str, path: str | None = None) -> dict:
 
 def clear(path: str | None = None) -> dict:
     """Wipe every session record and write the store back atomically, KEEPING A COPY in the
-    ``.bak`` sidecar first (``restore`` puts it back). Returns the fresh empty store. The copy is
-    best-effort like every other backup here — a failed copy logs and the wipe still proceeds.
+    ``.bak`` sidecar first (``restore`` puts it back). Returns the fresh empty store. A copy that
+    cannot be written raises ``_jsonstore.BackupFailed`` and nothing is wiped (``_copy_to_backup``).
 
     Once that copy is safely written, the single-delete copy (``delete_backup_path``) and every
     damaged copy (``_jsonstore.remove_damaged``) go too: a Clear says it wipes every record, and
@@ -623,11 +622,12 @@ def clear(path: str | None = None) -> dict:
         path = records_path()
     with _jsonstore.locked(path):
         existed = os.path.exists(path)
-        wrote = existed and _copy_to_backup(path, "the session records before clearing them")
+        if existed:
+            _copy_to_backup(path, "the session records before clearing them", "cleared")
         save(empty_store(), path)
-        if wrote or not existed:
-            _jsonstore.remove_quietly(delete_backup_path(path), "session records")
-        if wrote:
+        # Reached only with THIS Clear's copy written (a failed one raised above), or no store.
+        _jsonstore.remove_quietly(delete_backup_path(path), "session records")
+        if existed:
             # Only once THIS Clear's .bak holds a copy: a damaged copy may be the only one left.
             _jsonstore.remove_damaged(path, "session records")
         return load(path)
@@ -661,7 +661,9 @@ def restore(path: str | None = None, bak: str | None = None) -> dict:
     reversible. REFUSES to act — returns the current store unchanged — when the backup is missing,
     unreadable or holds no records: replacing a live notebook with nothing would be the very data
     loss this exists to undo. `path` defaults to ``records_path()``; raises OSError on an
-    unwritable destination (the swap half is best-effort and only logs)."""
+    unwritable destination. The copy of what it replaces is taken FIRST, and a copy that cannot
+    be written stops the restore (``_jsonstore.BackupFailed``); moving it into the backup slot
+    afterwards only logs."""
     if path is None:
         path = records_path()
     bak = bak or backup_path(path)
@@ -670,15 +672,18 @@ def restore(path: str | None = None, bak: str | None = None) -> dict:
         if not store["records"]:
             return load(path)
         swap = path + ".swap"
-        kept = False
-        if os.path.exists(path):
-            try:
-                shutil.copy2(path, swap)
-                kept = True
-            except OSError as exc:
-                _log.warning("session records: could not keep the replaced store before restoring "
-                             "(%r)", exc)
-        save(store, path)
+        kept = os.path.exists(path)
+        if kept:
+            # The copy that makes this reversible: when it cannot be written the restore does
+            # not go ahead (it used to, and the store it replaced was gone for good).
+            _jsonstore.back_up(path, swap, "session records", "the replaced store before restoring",
+                               NOUN, "restored")
+        try:
+            save(store, path)
+        except BaseException:
+            if kept:
+                _jsonstore.remove_quietly(swap, "session records")
+            raise
         if kept:
             try:
                 os.replace(swap, bak)
