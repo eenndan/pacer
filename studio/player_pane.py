@@ -743,10 +743,13 @@ class PlayerPane(QWidget):
             self.cancel_frame_step()    # any other seek of the pane wins over a frame step's rest
             self._fs_heading = None
         if self._chapters is None:
-            self.player.setPosition(int(self._kept_in_window(seconds, 0.0, seconds) * 1000))
+            ms = getattr(self.player, "duration", lambda: 0)()
+            self.player.setPosition(int(self._landing(seconds, 0.0, seconds,
+                                                      ms / 1000.0 if ms > 0 else None) * 1000))
             return
         index, local = self._chapters.to_local(self._clock().to_media(seconds))
-        local = self._kept_in_window(seconds, self._chapters.chapters[index].offset, local)
+        chapter = self._chapters.chapters[index]
+        local = self._landing(seconds, chapter.offset, local, chapter.duration)
         if index == self._current_chapter:
             if self._switching or self._pending is not None or self._media_loading():
                 # switch to THIS chapter still in flight, or its media still loading: fold the new
@@ -767,26 +770,26 @@ class PlayerPane(QWidget):
             self._pending = (index, local, self.is_playing())
             self._set_source(index)
 
-    def _kept_in_window(self, seconds: float, offset: float, local: float) -> float:
-        """The chapter-local seconds a seek to TELEMETRY `seconds` sends (as whole ms, truncated,
-        as ever) — moved up to the first millisecond of a compare's lap window when the seek is
-        aimed inside the window and truncation would land it before the window's start, as
-        `_on_position` reads the landing back. Truncated, a seek aimed at lap A's first instant
-        landed up to 1 ms before it, in the lap before: a Marks row on lap A's start put pane A
-        0.97 ms early, and Space at lap A's parked end rewound there, the hero naming the lap
-        before under the seam's "lap A vs …" (wave 43). The window's END needs nothing: truncation
-        lands a seek aimed a hair inside it (`LAP_END_INSIDE_S`) inside it already."""
+    def _landing(self, seconds: float, offset: float, local: float,
+                 local_end: float | None) -> float:
+        """The chapter-local seconds a seek to TELEMETRY `seconds` sends: its whole millisecond is
+        `media_clock.landing_ms`'s — at or after the aim as `_on_position` will read it back, never
+        before it, and never out past the chapter's end (`local_end`) or, in a compare, past the
+        lap window's end. Every door's seek comes through here (`_seek_to`), and so does every
+        deferred one (`_pending`, applied by `_apply_pending`).
+
+        It replaces #832's `_kept_in_window`, which lifted only a seek aimed inside a compare's
+        lap window to the window's first millisecond: lap A's start is one more instant that
+        begins something, and the general rule lands it there."""
         win = self._lap_window
-        if win is None or not win[0] - LAP_END_INSIDE_S <= seconds < win[1]:
-            return local
         clock = self._clock()
-        ms = max(int(local * 1000), 0)
-        for _ in range(3):          # the window's first millisecond, as the pane reads it back
-            if float(clock.to_telemetry(offset + ms / 1000.0)) >= win[0]:
-                break
-            ms += 1
-        # Mid-millisecond, so `int(local * 1000)` (here and in `_apply_pending`) reads `ms` back.
-        return local if ms == max(int(local * 1000), 0) else (ms + 0.5) / 1000.0
+        floor = max(int(local * 1000), 0)
+        ms = media_clock.landing_ms(
+            seconds, local, lambda m: clock.to_telemetry(offset + m / 1000.0),
+            local_end=local_end, end=None if win is None else win[1])
+        # Mid-millisecond, so `int(local * 1000)` (here and in `_apply_pending`) reads `ms` back; an
+        # aim already landing at its own floor is sent as it was (a deferred seek keeps its value).
+        return local if ms == floor else (ms + 0.5) / 1000.0
 
     def seek_dragged(self, seconds: float):
         """A DRAG's seek (the chart scrub, the map-dot drag): at most ONE in flight, the latest

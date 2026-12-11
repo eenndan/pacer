@@ -271,7 +271,12 @@ def test_player_seek_converts_to_media_time():
     assert pane._pending is not None
     index, local, _resume = pane._pending
     assert index == 2
-    assert abs(local - expected) < 1e-9
+    # The deferred seek carries the millisecond it will send: the first the pane reads back at or
+    # after the lap's start (`media_clock.landing_ms`, wave 45), under 1 ms past the media time.
+    ms, off = int(local * 1000), cmap.chapters[2].offset
+    assert 0.0 <= ms / 1000.0 - expected < 1e-3, ms / 1000.0 - expected
+    back = cmap.media_clock.to_telemetry
+    assert back(off + ms / 1000.0) >= 4704.2956 > back(off + (ms - 1) / 1000.0)
     assert local - (4704.2956 - cmap.chapters[2].offset) > 0.12   # ~0.13 s later than before
 
 
@@ -321,8 +326,12 @@ def test_player_same_chapter_seek_lands_on_the_media_time():
     pane, cmap = _pane()
     seen = _record_positions(pane)
     pane.seek(1700.0)
-    assert seen == [int(cmap.media_clock.to_media(1700.0) * 1000)]
-    assert seen[0] > 1_700_000                       # later than the telemetry time, by ~46 ms
+    # The FIRST millisecond the pane reads back at or after 1700.0 s (`media_clock.landing_ms`):
+    # the media time truncated landed before it (wave 45).
+    (ms,) = seen
+    back = cmap.media_clock.to_telemetry
+    assert back(ms / 1000.0) >= 1700.0 > back((ms - 1) / 1000.0), ms
+    assert seen[0] > 1_700_000                      # later than the telemetry time, by ~46 ms
 
 
 def test_cross_recording_pane_uses_its_own_recordings_clock():
@@ -562,7 +571,8 @@ CROSSINGS = {
     # --- seeking and painting the picture
     # `seek`'s body, which a loop's own rewind to the pass's start also runs (cool/pass-loop-slowmo)
     ("studio/player_pane.py", "PlayerPane._seek_to", "to_media"): (_P, "a seek lands on a frame"),
-    ("studio/player_pane.py", "PlayerPane._kept_in_window", "to_telemetry"):
+    # every seek's millisecond is chosen on the time it will report (media_clock.landing_ms)
+    ("studio/player_pane.py", "PlayerPane._landing", "to_telemetry"):
         (_P, "a seek's millisecond -> the time the pane will report, as _on_position's map"),
     ("studio/player_pane.py", "PlayerPane._media_end", "to_telemetry"):
         (_P, "the recording's last frame -> where a pass clip must end"),
@@ -727,6 +737,47 @@ def test_every_clock_crossing_is_declared_with_the_map_it_takes():
                 disagree.append((key, f"line {call.lineno} is chained through without_gps_lag()"))
     assert not disagree, f"a declaration contradicts its own call: {disagree}"
     print(f"ok {len(found)} clock crossings, each declared with its map")
+
+
+def test_a_seek_lands_at_or_after_its_aim_and_never_out_of_its_window():
+    """`media_clock.landing_ms`, the one rounding every seek's millisecond goes through (wave 45).
+    The player takes whole milliseconds; truncated, an aim exactly on a lap's first instant landed
+    up to 1 ms before it, in the lap before. Judged on the time the pane reads back, through a
+    fitted clock (27 ppm, an offset, the GPS lag) as `PlayerPane._landing` hands it in."""
+    clock = media_clock.MediaClock(rate=1 + 27e-6, offset=0.123, gps_lag=0.46)
+    offset = 0.0
+
+    def reads(ms):
+        return clock.to_telemetry(offset + ms / 1000.0)
+
+    def lands(aim, **kw):
+        return media_clock.landing_ms(aim, float(clock.to_media(aim)) - offset, reads, **kw)
+
+    on = reads(500123)                      # an aim the pane reads back exactly at one ms
+    assert lands(on) == 500123, lands(on)
+    assert lands(on - 1e-7) == 500123       # just before a boundary: that boundary, not the one before
+    assert lands(on + 1e-7) == 500124       # just after: the next one, never the one before
+    truncated = int(float(clock.to_media(on - 1e-7)) * 1000)
+    assert truncated == 500122 and reads(truncated) < on - 1e-7, truncated   # the old landing
+    for k in range(30):                     # spread over a recording: the FIRST ms at or after
+        aim = 3.7 + k * 24.681357
+        ms = lands(aim)
+        assert reads(ms) >= aim > reads(ms - 1), (aim, ms)
+
+    # A compare's lap end: an aim a hair inside it (`LAP_END_INSIDE_S`) keeps the last ms inside,
+    # whether the end falls inside a millisecond or exactly on one.
+    for end in (reads(600000) - 0.0003, reads(600000)):
+        ms = lands(end - 1e-6, end=end)
+        assert ms == 599999 and reads(ms) < end, (end, ms)
+        assert lands(end - 0.0105, end=end) == lands(end - 0.0105)   # far from it: no effect
+    # The chapter file's end (local seconds): never sent to or past it, nor past it from beyond.
+    assert media_clock.landing_ms(10.0003, 10.0003, lambda m: m / 1000.0, local_end=10.0005) == 10000
+    assert media_clock.landing_ms(10.0009, 10.0005, lambda m: m / 1000.0, local_end=10.0005) == 10000
+    assert media_clock.landing_ms(9.9995, 9.9995, lambda m: m / 1000.0, local_end=10.0) == 9999
+    assert media_clock.landing_ms(9.9985, 9.9985, lambda m: m / 1000.0, local_end=10.0) == 9999
+    # The recording's start: 0 stays 0, and a target before it is the file's first ms.
+    assert media_clock.landing_ms(0.0, 0.0, lambda m: m / 1000.0) == 0
+    assert media_clock.landing_ms(-0.3, -0.3, lambda m: m / 1000.0) == 0
 
 
 class _NO_ROTATION:   # noqa: N801 — a sentinel, not a class anyone instantiates
