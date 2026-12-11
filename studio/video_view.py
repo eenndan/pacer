@@ -1793,9 +1793,13 @@ class VideoView(QWidget):
         else:
             self.play()
 
-    def seek(self, seconds: float):
-        """Seek to global session time via the primary pane's chapter-aware seek."""
-        self.pane.seek(seconds)
+    def seek(self, seconds: float, end: float | None = None):
+        """Seek to global session time via the primary pane's chapter-aware seek; `end`, the end
+        of the window it is aimed into, which it lands before (PlayerPane.seek)."""
+        if end is None:
+            self.pane.seek(seconds)
+        else:
+            self.pane.seek(seconds, end)
 
     def play_clip(self, start: float, end: float):
         """Play GLOBAL [start, end] on the primary pane and pause at `end` (PlayerPane.set_clip_end):
@@ -1934,9 +1938,12 @@ class VideoView(QWidget):
         if pane is not None:
             pane.seek(seconds)
 
-    def seek_dragged(self, seconds: float):
+    def seek_dragged(self, seconds: float, end: float | None = None):
         """A drag's seek on the PRIMARY pane: one in flight, the latest wins (PlayerPane.seek_dragged)."""
-        self.pane.seek_dragged(seconds)
+        if end is None:
+            self.pane.seek_dragged(seconds)
+        else:
+            self.pane.seek_dragged(seconds, end)
 
     def seek_pane_dragged(self, side: int, seconds: float):
         """A drag's seek on ONE pane (the distance-locked scrub's pane B) — see seek_dragged."""
