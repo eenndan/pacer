@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 import tempfile
 import time
@@ -46,13 +47,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.pop("PACER_NO_MEDIA", None)          # these tests are about the media player
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QObject, QSize, QUrl, Signal  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, QSize, Qt, QUrl, Signal  # noqa: E402
 from PySide6.QtMultimedia import (  # noqa: E402
     QMediaPlayer,
     QVideoFrame,
     QVideoFrameFormat,
 )
-from PySide6.QtWidgets import QApplication, QSlider  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication,
+    QProxyStyle,
+    QSlider,
+    QStyle,
+    QStyleFactory,
+)
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -76,6 +84,9 @@ class _FFmpegLikePlayer(QObject):
     durationChanged = Signal("qlonglong")
     PlaybackState = QMediaPlayer.PlaybackState      # player_pane names its enums through the class
     MediaStatus = QMediaPlayer.MediaStatus
+    # The real player reports position 0 from INSIDE setSource (wave 44, logged call order). Off by
+    # default so every test written before it keeps its double; `_ffmpeg_like_backend(echo=True)`.
+    ECHO_ZERO_IN_SET_SOURCE = False
 
     def __init__(self):
         super().__init__()
@@ -135,6 +146,8 @@ class _FFmpegLikePlayer(QObject):
         if self._sink is not None:
             self._sink.setVideoFrame(QVideoFrame())  # the old picture goes: the black VIEW saw
         self._set_status(_S.LoadingMedia)            # none at all if the old source was loading
+        if self.ECHO_ZERO_IN_SET_SOURCE:
+            self.positionChanged.emit(0)             # still inside setSource, as the real one
 
     def finish_load(self):
         assert self._status == _S.LoadingMedia, "nothing is loading"
@@ -185,10 +198,15 @@ class _FFmpegLikePlayer(QObject):
         return frame.startTime() // 1000 if frame.isValid() else None
 
 
+class _EchoingPlayer(_FFmpegLikePlayer):
+    ECHO_ZERO_IN_SET_SOURCE = True
+
+
 @contextlib.contextmanager
-def _ffmpeg_like_backend():
+def _ffmpeg_like_backend(echo: bool = False):
     real = player_pane.QMediaPlayer, player_pane.QAudioOutput
-    player_pane.QMediaPlayer, player_pane.QAudioOutput = _FFmpegLikePlayer, player_pane._NullAudioOutput
+    player_pane.QMediaPlayer = _EchoingPlayer if echo else _FFmpegLikePlayer
+    player_pane.QAudioOutput = player_pane._NullAudioOutput
     try:
         yield
     finally:
@@ -408,6 +426,221 @@ def test_a_slider_handle_drag_keeps_one_seek_in_flight_per_pane_and_its_release_
     print("test_a_slider_handle_drag_keeps_one_seek_in_flight_per_pane_and_its_release_lands_the_last OK")
 
 
+# ================================================================== a groove click across a chapter seam
+# WAVE 44 (A1), measured with a real software-decode player on a 2-chapter recording: a click on the
+# slider's groove at a point in the OTHER chapter lost its target, 5 of 5, both directions, paused
+# and playing — back across the seam it landed at chapter 1's start (0.399 s, the out-lap: hero "no
+# lap"), forward on the seam, 30-70 s short. QSlider's click branch sends TWO move actions in one
+# press. The first seek switched the source, the player reported position 0 from inside setSource,
+# the pane turned that into 0.399 s and the view wrote it into the slider (the handle is not down
+# yet); the second action read 0.399 s back from the slider and the pane folded it into the pending
+# seek, replacing the click's target. The same echo flashed "no lap" on the readouts for 29 ms after
+# a cross-chapter Marks-row jump. A position reported while a chapter switch is in flight now
+# reaches nothing (`PlayerPane._reopening`).
+_ONE_FRAME_S = 1 / 59.94 + 1e-3     # the synthetic GoPro's frame, and a millisecond of truncation
+
+
+class _MacSliderClicks(QProxyStyle):
+    """The macOS style's slider hint on the offscreen Fusion style: a LEFT click on the groove jumps
+    the handle to the click (SH_Slider_AbsoluteSetButtons = Left|Middle, as QStyleFactory's "macOS"
+    reports; Fusion sets it for the middle button only). The macOS style cannot draw offscreen."""
+
+    def styleHint(self, hint, opt=None, widget=None, ret=None):  # noqa: N802 (Qt override)
+        if hint == QStyle.StyleHint.SH_Slider_AbsoluteSetButtons:
+            return int(Qt.MouseButton.LeftButton.value | Qt.MouseButton.MiddleButton.value)
+        if hint == QStyle.StyleHint.SH_Slider_PageSetButtons:
+            return 0
+        return super().styleHint(hint, opt, widget, ret)
+
+
+def _mac_clicks(view) -> None:
+    style = _MacSliderClicks(QStyleFactory.create("Fusion"))
+    view._test_slider_style = style          # Python owns the proxy: keep it alive with the view
+    view.video.slider.setStyle(style)
+    hint = view.video.slider.style().styleHint(QStyle.StyleHint.SH_Slider_AbsoluteSetButtons)
+    assert hint & Qt.MouseButton.LeftButton.value, f"the slider's click hint is {hint}, not macOS's"
+
+
+def _groove_click(slider, ms: float) -> None:
+    """A LEFT click on the groove at `ms` (press and release, as a hand makes it)."""
+    pos = QPoint(slider._x_for(int(ms)), slider._groove_rect().center().y())
+    QTest.mousePress(slider, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pos)
+    QTest.mouseRelease(slider, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pos)
+
+
+def _sent(pane) -> list[float]:
+    """Every seek the pane is asked for from now on (its own `seek`, logged; `del pane.seek` ends it)."""
+    log: list[float] = []
+    real = pane.seek
+    pane.seek = lambda t: (log.append(float(t)), real(t))[1]
+    return log
+
+
+def _lap_inside_chapter(s, index: int) -> int:
+    ch = s.chapters.chapters[index]
+    lo = float(s.media_clock.to_telemetry(ch.offset))
+    hi = float(s.media_clock.to_telemetry(ch.offset + ch.duration))
+    laps = [i for i in s.valid_lap_ids() if lo < s.lap_window(i)[0] and s.lap_window(i)[1] < hi]
+    assert laps, f"the synthetic recording has no lap wholly inside chapter {index + 1}"
+    return laps[0]
+
+
+def _mid(s, lap_id: int, frac: float = 0.5) -> float:
+    w = s.lap_window(lap_id)
+    return w[0] + frac * (w[1] - w[0])
+
+
+def _laps_named(view) -> dict:
+    """The lap each surface names (1-based; None for none): the hero, the Laps table's ▶ row and
+    the map's current-lap highlight."""
+    from studio.lap_table import CURRENT_PREFIX
+    m = re.match(r"lap (\d+)", view.diff_box.lap_prefix())
+    tv = view.table.table
+    rows = [tv.item(r, 0).text() for r in range(tv.rowCount()) if tv.item(r, 0) is not None]
+    marked = [t for t in rows if t.startswith(CURRENT_PREFIX)]
+    items = view.map._current_overlay._items
+    on_map = None
+    if items:
+        xs, ys = items[0].getData()
+        for lap_id in view.session.valid_lap_ids():
+            segs = list(view.session.lap_trace_segments(lap_id))
+            if segs and abs(xs[0] - segs[0].xs[0]) < 1e-6 and abs(ys[0] - segs[0].ys[0]) < 1e-6:
+                on_map = lap_id + 1
+    return {"hero": int(m.group(1)) if m else None,
+            "table": int(re.search(r"\d+", marked[0]).group(0)) if marked else None,
+            "map": on_map}
+
+
+def _drive(view) -> None:
+    """Let the fake players finish what is on its way — each load lands, each frame presents — and
+    the view tick, as the event loop would."""
+    for _ in range(40):
+        busy = False
+        for pane in view.video._panes():
+            if pane.player.mediaStatus() == _S.LoadingMedia:
+                pane.player.finish_load()
+                busy = True
+            busy = pane.player.present() or busy
+        _APP.processEvents()
+        view.tick()
+        if not busy:
+            return
+    raise AssertionError("the panes never settled")
+
+
+@contextlib.contextmanager
+def _echoing_view():
+    """CentralView over the 2-chapter synthetic GoPro, its panes the FFmpeg-like double that reports
+    position 0 inside setSource as the real player does, the slider taking macOS's left click."""
+    from studio.central_view import CentralView
+    fx = _real_fixture()
+    with _ffmpeg_like_backend(echo=True):
+        view = CentralView(fx["session"], fx["paths"], sidecar_path=None)
+    view.resize(1280, 800)
+    view.show()
+    try:
+        _drive(view)
+        _mac_clicks(view)
+        applied: list[float] = []
+        real_apply = view._apply_position
+        view._apply_position = lambda t: (applied.append(float(t)), real_apply(t))[1]
+        yield view, applied
+    finally:
+        view.video.stop_all()
+        view.deleteLater()
+        _APP.processEvents()
+
+
+def test_a_groove_click_across_the_seam_lands_where_it_was_put():
+    """A1 on the double: back and forward across the seam, paused and playing — the pane lands on
+    the clicked instant, every surface names its lap, and no tick on the way names another."""
+    with _echoing_view() as (view, applied):
+        s = view.session
+        pane, slider = view.video.pane, view.video.slider
+        in_1, in_2 = _lap_inside_chapter(s, 0), _lap_inside_chapter(s, 1)
+        lost = []
+        for playing in (False, True):
+            for park, aim in ((_mid(s, in_2), _mid(s, in_1, 0.4)), (_mid(s, in_1), _mid(s, in_2, 0.6))):
+                view.video.seek(park)
+                _drive(view)
+                if playing:
+                    view.video.play()
+                    _drive(view)
+                sent = _sent(pane)
+                writes = len(pane.player.landed)
+                applied.clear()
+                _groove_click(slider, aim * 1000)
+                _drive(view)
+                del pane.seek
+                clicked = sent[0]
+                want = s.lap_at_time(clicked) + 1
+                got = pane.current_global_time()
+                how = (f"{'playing' if playing else 'paused'}, chapter {2 if park > aim else 1} -> "
+                       f"{1 if park > aim else 2}: clicked {clicked:.3f} s (lap {want})")
+                if abs(got - clicked) > _ONE_FRAME_S:
+                    lost.append(f"{how}, landed at {got:.3f} s; seeks {[round(t, 3) for t in sent]}")
+                named = _laps_named(view)
+                if set(named.values()) != {want}:
+                    lost.append(f"{how}: the surfaces name {named}")
+                stray = sorted({s.lap_at_time(t) for t in applied} - {want - 1}, key=str)
+                if stray:
+                    lost.append(f"{how}: a tick named lap(s) {stray} on the way, at "
+                                f"{[round(t, 3) for t in applied]}")
+                print(f"  {how}: landed {got:.3f} s, {len(sent)} pane seeks, "
+                      f"{len(pane.player.landed) - writes} player seek(s), "
+                      f"{'playing' if view.video.is_playing() else 'paused'} after")
+                if playing != view.video.is_playing():
+                    lost.append(f"{how}: {'paused' if playing else 'playing'} after the click")
+                if view.video.is_playing():
+                    view.video.pause()
+                    _drive(view)
+        assert not lost, "a groove click across the seam lost its target (wave 44, A1):\n  " + (
+            "\n  ".join(lost))
+    print("test_a_groove_click_across_the_seam_lands_where_it_was_put OK")
+
+
+def test_a_marks_row_jump_across_the_seam_names_no_other_lap_on_the_way():
+    """A1's other face: a Marks-row jump into the other chapter (the seek + `follow_jump`, as
+    StudioWindow._on_mark_activated makes it), a tick landing while the chapter loads. The readouts
+    flashed "0.399 s · no lap" for one tick on the real player."""
+    with _echoing_view() as (view, applied):
+        s = view.session
+        pane = view.video.pane
+        in_1, in_2 = _lap_inside_chapter(s, 0), _lap_inside_chapter(s, 1)
+        view.video.seek(_mid(s, in_2))
+        _drive(view)
+        applied.clear()
+        t = _mid(s, in_1, 0.3)
+        view.video.seek(t)
+        view.follow_jump(t)
+        view.tick()                          # a tick while chapter 1 is still loading
+        _drive(view)
+        stray = [round(a, 3) for a in applied if s.lap_at_time(a) != in_1]
+        assert not stray, (
+            f"a Marks-row jump to {t:.3f} s (lap {in_1 + 1}) put {stray} on the readouts on the way: "
+            f"laps {[s.lap_at_time(a) for a in applied]} (wave 44, A1)")
+        assert abs(pane.current_global_time() - t) <= _ONE_FRAME_S
+        assert set(_laps_named(view).values()) == {in_1 + 1}, _laps_named(view)
+    print("test_a_marks_row_jump_across_the_seam_names_no_other_lap_on_the_way OK")
+
+
+def test_a_switch_whose_load_never_comes_reopens_on_the_watchdog():
+    """The reopen gate shuts for a chapter switch's load; a load that never comes must not leave it
+    shut: the seam watchdog applies the seek, and the pane reports again from there."""
+    pane, fake = _pane()
+    fake.finish_load()
+    fake.pause()
+    pane.seek(150.0)                         # chapter 2: the switch's load never lands
+    assert pane._reopening
+    fake.positionChanged.emit(0)             # anything reported meanwhile reaches nothing
+    assert pane.current_global_time() == 0.0
+    pane._seam_watchdog.timeout.emit()       # the 8 s bound
+    assert not pane._reopening and pane._pending is None
+    fake.finish_load()
+    fake.positionChanged.emit(50_000)
+    assert pane.current_global_time() == 150.0, pane.current_global_time()
+    print("test_a_switch_whose_load_never_comes_reopens_on_the_watchdog OK")
+
 # ================================================================== the real player (synthetic GoPro)
 _REAL: dict = {}
 _FRAME_TOL_S = 0.05          # one 59.94 fps frame is 16.7 ms; the frame shown for a seek starts at/before it
@@ -597,6 +830,44 @@ def test_real_player_fresh_pane_seeks_land_in_either_chapter():
     print("test_real_player_fresh_pane_seeks_land_in_either_chapter OK")
 
 
+def test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put():
+    """A1 on a real software-decode player: parked in chapter 2, a LEFT click on the groove at a
+    point in chapter 1 (macOS's click hint) lands on the clicked instant — not chapter 1's start.
+    Waits on the settled state (no deferred seek, the clicked frame on the sink), never a sleep."""
+    from studio.central_view import CentralView
+    fx = _real_fixture()
+    s = fx["session"]
+    view = CentralView(s, fx["paths"], sidecar_path=None)
+    view.resize(1280, 800)
+    view.show()
+    try:
+        pane = view.video.pane
+        picture = _Picture(pane)
+        _mac_clicks(view)
+        ch1, ch2 = s.chapters.chapters
+        m_park = ch2.offset + 0.5 * ch2.duration
+        view.video.seek(float(s.media_clock.to_telemetry(m_park)))
+        assert _pump_until(lambda: pane._pending is None and picture.shows(m_park), 20.0), (
+            f"never parked in chapter 2 (media {m_park:.3f} s): frames {picture.frames[-3:]}")
+        aim = float(s.media_clock.to_telemetry(ch1.offset + 0.6 * ch1.duration))
+        sent = _sent(pane)
+        _groove_click(view.video.slider, aim * 1000)
+        clicked = sent[0]
+        m_clicked = _media(s, clicked)
+        landed = _pump_until(lambda: pane._pending is None and picture.shows(m_clicked), 20.0)
+        del pane.seek
+        got = pane.current_global_time()
+        assert landed and abs(got - clicked) <= _ONE_FRAME_S, (
+            f"a groove click at {clicked:.3f} s (chapter 1) from chapter 2 landed at {got:.3f} s; "
+            f"seeks {[round(t, 3) for t in sent]}, last frames {picture.frames[-3:]} (wave 44, A1)")
+        print(f"  real player: clicked {clicked:.3f} s, landed {got:.3f} s, {len(sent)} pane seeks")
+    finally:
+        view.video.stop_all()
+        view.deleteLater()
+        _APP.processEvents()
+    print("test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put OK")
+
+
 if __name__ == "__main__":
     test_a_seek_made_while_the_source_loads_lands_on_the_load_and_is_shown()
     test_play_after_the_open_starts_at_the_poster_not_at_zero()
@@ -606,6 +877,10 @@ if __name__ == "__main__":
     test_a_seek_on_a_loaded_never_played_pane_shows_its_frame()
     test_a_drag_keeps_one_seek_in_flight_and_the_latest_target_wins()
     test_a_slider_handle_drag_keeps_one_seek_in_flight_per_pane_and_its_release_lands_the_last()
+    test_a_groove_click_across_the_seam_lands_where_it_was_put()
+    test_a_marks_row_jump_across_the_seam_names_no_other_lap_on_the_way()
+    test_a_switch_whose_load_never_comes_reopens_on_the_watchdog()
     test_real_player_open_shows_the_best_lap_and_play_starts_there()
     test_real_player_fresh_pane_seeks_land_in_either_chapter()
+    test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put()
     print("test_player_seek_present: all OK")

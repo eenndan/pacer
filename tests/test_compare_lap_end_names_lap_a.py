@@ -125,6 +125,89 @@ def test_lap_a_end_names_lap_a_and_the_boundary_rule_outside_compare_holds():
         print(f"ok no compare: {s.lap_time(lap_a):.2f} s lap's end instant names lap {nxt + 1}")
 
 
+def _key(win, key, mods=None) -> None:
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    mods = Qt.KeyboardModifier.NoModifier if mods is None else mods
+    for typ in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        QApplication.sendEvent(win, QKeyEvent(typ, key, mods))
+
+
+def test_lap_a_start_is_the_lowest_place_every_slider_door_goes():
+    """Wave 44 (A2). The slider's range in a compare is lap A's window FLOORED to whole
+    milliseconds, and the slider doors clamped to it: ← near lap A's start and the handle dragged
+    past its left end sent pane A up to 1 ms before lap A's start — measured on the real player,
+    1.08 ms early: the hero "lap 1 · Δbest +0.64 s ▼", ▶ and the map on the lap before, under a seam
+    saying "lap 2 vs lap 5". Every slider door now stops at lap A's exact start (`VideoView.
+    _slider_ends`), pane B paired with it; the right end stays #831's, a hair inside lap A's end."""
+    from PySide6.QtCore import Qt
+    from test_compare_follows_the_playhead import _paired
+    with _session_window() as win:
+        s, v = win.session, win.view
+        best = s.best_lap_id()
+        lap_a = max((i for i in s.valid_lap_ids() if i != best), key=s.lap_time)
+        _pick(win, [lap_a])
+        v.video.compare_btn.click()
+        _settle(0.4)
+        assert v.compare.active and v.compare.lap_a == lap_a
+        w = s.lap_window(lap_a)
+        video, sl = v.video, v.video.slider
+        pane = video.pane
+
+        def from_(t: float) -> None:
+            video._on_slider_moved(int(t * 1000))
+            _settle(0.15)
+
+        def drag_to(ms: int) -> None:
+            sl.setSliderDown(True)
+            sl.setSliderPosition((sl.minimum() + sl.maximum()) // 2)
+            sl.setSliderPosition(ms)
+            sl.setSliderDown(False)
+            _settle(0.2)
+
+        def frame_back() -> None:
+            pane.frame_period_s = lambda: 1 / 59.94      # the inert player knows no frame rate
+            try:
+                video.step_frame(-1)
+            finally:
+                del pane.frame_period_s
+            _settle(0.15)
+
+        doors = (
+            ("← 0.4 s after lap A's start", lambda: (from_(w[0] + 0.4), _key(win, Qt.Key.Key_Left))),
+            ("⇧← 2 s after lap A's start", lambda: (from_(w[0] + 2.0),
+                                                     _key(win, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier))),
+            ("the handle dragged past the left end", lambda: drag_to(sl.minimum())),
+            ("a frame step back at lap A's start", lambda: (video.seek(w[0]), frame_back())),
+        )
+        wrong = []
+        for door, act in doors:
+            act()
+            v.tick()
+            t_a = video.current_pane_time(0)
+            if not w[0] <= t_a < w[0] + 0.002:
+                wrong.append(f"{door}: pane A at {t_a:.6f} s, lap A starts at {w[0]:.6f} s "
+                             f"({1e3 * (t_a - w[0]):+.3f} ms)")
+                continue
+            try:
+                named = _names(win, lap_a, door, True)
+                print(f"ok {door}: pane A {1e3 * (t_a - w[0]):+.3f} ms from lap A's start, {named}, "
+                      f"{_paired(win, door)}")
+            except AssertionError as e:
+                wrong.append(f"{door}: {e}")
+        assert not wrong, "a slider door sent pane A out of lap A's start (wave 44, A2):\n  " + (
+            "\n  ".join(wrong))
+
+        # The right end is #831's: a hair inside lap A's end, named lap A.
+        drag_to(sl.maximum())
+        v.tick()
+        t_a = video.current_pane_time(0)
+        assert w[1] - 0.002 <= t_a < w[1], (t_a, w[1])
+        print(f"ok the handle dragged past the right end: pane A {1e3 * (t_a - w[1]):+.4f} ms from "
+              f"lap A's end, {_names(win, lap_a, 'right end', True)}")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
