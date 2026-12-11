@@ -26,6 +26,12 @@ import numpy as np
 
 from .gapfill import GAP_TIME_S
 
+# How far inside a lap's end a compare holds pane A's time when it reaches that end: one
+# microsecond, so `Timeline.lap_at_time`'s half-open rule still names the lap (its end instant is
+# the NEXT lap's start). The lap-end park (`PlayerPane._on_position`) and the chart scrub's right
+# edge (`ScrubController.on_moved`) both read it; outside compare nothing does.
+LAP_END_INSIDE_S = 1e-6
+
 
 def nearest_sample(times, t: float) -> int | None:
     """The index of the sample of `times` (ascending) NEAREST to `t`, clamped to the trace; None

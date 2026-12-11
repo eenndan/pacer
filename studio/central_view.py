@@ -2229,6 +2229,10 @@ class CentralView(QWidget):
         self._on_laps_selected([lap_id], seek=entry is None)
         if entry is not None:
             self.video.seek(entry)
+            # Still comparing only when `lap_id` is a cross compare's lap A: pane B to the same
+            # place by the slider's rule (`CompareController.fanout_seek_b`).
+            if self._comparing():
+                self.compare.fanout_seek_b(entry)
             self._playback.followed_lap = self.session.lap_at_time(entry)
         if cid is not None:
             self._pin_owned_ring(cid)
@@ -3798,10 +3802,17 @@ class CentralView(QWidget):
         copied from the lap-pick doors) left them on the picked lap with the cursor hidden while
         the hero, table mark and map named the jump's lap — and playing on inside that lap never
         fixed it, since the edge had already been spent. Between laps nothing changes: the charts
-        hold, as they do when playing into an out-lap."""
+        hold, as they do when playing into an out-lap.
+
+        In compare the jump is inside lap A (`leave_compare_for_seek` ended compare for any other
+        lap): pane B goes to pane A's new place on track by the slider's rule
+        (`CompareController.fanout_seek_b`), as ←/→ does. It moved pane A alone, 297 m from pane
+        B on the demo with the seam still saying the two pictures were at the same place."""
         lap = self.session.lap_at_time(t)
         if lap is None:
             return
+        if self._comparing() and lap == self.compare.lap_a:
+            self.compare.fanout_seek_b(t)
         if lap in self.plots.selected_lap_ids():
             self._playback.followed_lap = lap
             if not self._comparing():

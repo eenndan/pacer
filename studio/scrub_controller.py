@@ -15,6 +15,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 
+from .timeline import LAP_END_INSIDE_S
+
 if TYPE_CHECKING:  # injected collaborators — typed for readers, not imported at runtime
     from .compare_controller import CompareController
     from .map_view import MapView
@@ -83,10 +85,18 @@ class ScrubController:
     def drain_marker_seek(self) -> None:
         """Drain a coalesced MAP MARKER-DRAG seek (one per tick, not per mouse-move): the marker
         stashes its latest dragged time and the resulting seek drives the normal playback→tick sync
-        that re-places the marker/cursor/readout."""
+        that re-places the marker/cursor/readout.
+
+        In compare the drag moves pane B too, by the slider's own rule and path
+        (`CompareController.fanout_seek_b`, through B's drag seek): the marker moved pane A alone,
+        and paused nothing put B back — 171 m apart on the demo under a seam saying the two pictures
+        were at the same place. One fan-out per drained seek, so per tick, never per mouse-move."""
         marker_t = self.map.take_marker_seek()
         if marker_t is not None:
             self.video.seek_dragged(marker_t)
+            compare = self.compare
+            if compare is not None and compare.active:
+                compare.fanout_seek_b(marker_t, dragged=True)
 
     # --- per-tick scrub apply (the `_scrub_target is not None` branch of `_tick`) ---
     def apply_tick(self) -> None:
@@ -139,6 +149,13 @@ class ScrubController:
         t = self.session.media_time_at_plot_x(lap, x, mode, best_distance=best_d)
         if t is None:
             return
+        if self._is_comparing:
+            # The right edge is lap A's end instant, which `lap_at_time` gives to the NEXT lap: the
+            # hero, ▶ row and map named it while the drag was held there. Held a hair inside, as
+            # the lap-end park holds pane A.
+            window = self.session.lap_window(lap)
+            if window is not None:
+                t = min(t, window[1] - LAP_END_INSIDE_S)
         self._scrub_target = t
         self._scrub_pending = True
         # The primary pane's lap position drives the cursor/marker/readout; apply it in the tick.

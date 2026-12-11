@@ -4132,6 +4132,10 @@ class StudioWindow(QMainWindow):
         target = self.session.corners.corner_entry_media_time(best, cid)
         if target is not None:
             view.video.seek(target)
+            # Still comparing only when the best lap is a cross compare's lap A: pane B to the same
+            # place by the slider's rule (`CompareController.fanout_seek_b`).
+            if view._comparing():
+                view.compare.fanout_seek_b(target)
             # Seed auto-follow to the seek's lap so the post-seek tick isn't a lap-change edge.
             view._playback.followed_lap = self.session.lap_at_time(target)
 

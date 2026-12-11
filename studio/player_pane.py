@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from . import chapters, media_clock, theme
 from .gmeter_overlay import GMeterOverlay
+from .timeline import LAP_END_INSIDE_S
 
 # The g-meter overlay sits in the TOP-RIGHT corner of the video, sized as a FRACTION of the
 # video widget (not a fixed size) so it scales with the window and never dominates the frame.
@@ -47,6 +48,14 @@ _OVERLAY_PAD = 12           # px inset from the video corner
 # Lap-end stop tolerance (s): position is ms-quantized and frames ~16 ms apart, so clamp within this
 # sub-frame of the window end (else it can step from just-before to just-after without reporting it).
 _WINDOW_STOP_TOL_S = 0.002
+# A pane parked at its lap window's end REPORTS itself `LAP_END_INSIDE_S` inside the window, not on
+# its end. Lap windows are half-open (`Timeline.lap_at_time`: consecutive laps share the boundary
+# instant, which belongs to the NEXT lap), so a compare played to lap A's end reported the next
+# lap's first instant: the hero, the Laps table's ▶ row and the map highlight named lap 7 with
+# "Δbest 0.00 s" while the badges, the seam, the charts and the Corners tab still said lap 6 at
+# +6.18 s — and C off left the window there. Inside by 1 µs the pane is at lap A's finish for every
+# reader of its time (the Δ moves by far less than its 0.01 s print); outside compare there is no
+# window and nothing changes.
 
 # Budget after a cross-chapter switch before the watchdog force-applies the deferred seek+resume, so
 # a disk/recording hiccup at a seam can never leave the player hung.
@@ -1164,7 +1173,8 @@ class PlayerPane(QWidget):
         """Local media position -> global session time ON THE TELEMETRY CLOCK (so all telemetry
         sync sees one clock — the same one `seek` accepts, and the one every Session series is
         indexed by). Compare mode: at the window end (within tolerance) pause and clamp the emitted
-        position to the end so the pane parks on the lap's last frame; cross-chapter auto-advance is
+        position to the end (a hair inside it: `LAP_END_INSIDE_S`) so the pane parks on the
+        lap's last frame and still reports a time in its lap; cross-chapter auto-advance is
         untouched (it carries a seam-straddling lap up to that end)."""
         global_s = self._clock().to_telemetry(self._offset() + ms / 1000.0)
         clip = self.__pass
@@ -1183,10 +1193,10 @@ class PlayerPane(QWidget):
                 self.player.pause()
         win = self._lap_window
         if win is not None and global_s >= win[1] - _WINDOW_STOP_TOL_S:
-            # reached the lap end: pause and report the clamped end (idempotent).
+            # reached the lap end: pause and report the clamped end (idempotent), inside the lap.
             if self.is_playing():
                 self.player.pause()
-            global_s = win[1]
+            global_s = win[1] - LAP_END_INSIDE_S
         self._latest_global = global_s
         self.positionChanged.emit(global_s)
 

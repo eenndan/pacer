@@ -1,0 +1,232 @@
+"""In a compare, every door that moves pane A inside lap A moves pane B to the same place on track
+(wave 43, "one playhead, every surface").
+
+WHY. The slider, ←/→, the frame step and the chart-cursor drag seek pane B to pane A's place on
+track (`CompareController.fanout_seek_b`: pane A's time → the shared distance axis → pane B's
+time), and a pause seeks it there once (`keep_pair_together`). Three doors moved pane A alone, and
+paused nothing put pane B back, while the seam's tooltip said the two pictures were at the same
+place. Measured on the real window, paused, lap 6 against lap 13 of the demo circuit:
+  * a map-marker drag (`ScrubController.drain_marker_seek`): 171 m apart on track, the badges
+    +4.26 / −0.85 s;
+  * the `.` mark key and a Marks-row click into lap A (`CentralView.follow_jump`): 297 m / 53 m;
+  * in a cross compare on the best lap (the one compare a Coaching Jump or a Stats MOMENTS Jump
+    stays in), the Jump moved pane A to the corner and left the reference pane at the line:
+    359 m and 585 m.
+
+Pinned here, on the real StudioWindow (offscreen, jailed, one window), with PACER_NO_MEDIA's
+player made just stateful enough to play, pause and report each seek: after each door pane B is
+within 0.05 m of pane A on track and the two badges print the same gap; a marker drag sends pane
+B at most one drag seek per tick (the slider sends one per mouse-move), and 2 s of play send pane
+B no seek at all — playing stays real time (refused-2026-09: no distance lock while playing).
+
+Run: python tests/test_compare_follows_the_playhead.py   (~25 s)
+"""
+import contextlib
+import os
+import re
+import sys
+
+os.environ["PACER_NO_MEDIA"] = "1"
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import pyqtgraph as pg  # noqa: E402
+from PySide6.QtMultimedia import QMediaPlayer  # noqa: E402
+from test_debrief_landing import (  # noqa: E402
+    _APP,
+    _fresh_app_support,
+    _open,
+    _settle,
+    _two_recordings,
+)
+
+_PLAYING = QMediaPlayer.PlaybackState.PlayingState
+_PAUSED = QMediaPlayer.PlaybackState.PausedState
+_STOPPED = QMediaPlayer.PlaybackState.StoppedState
+SAME_PLACE_M = 0.05
+
+
+def _stateful_null_player():
+    """PACER_NO_MEDIA's player, made to hold a play state and report each seek as a real
+    QMediaPlayer does (positionChanged after setPosition), counting them. Every pane of the
+    process gets it, pane B included."""
+    from studio import player_pane
+    null = player_pane._NullMediaPlayer
+
+    def set_position(self, ms):
+        self.__dict__.setdefault("seeks", []).append(int(ms))
+        self.positionChanged.emit(int(ms))
+    null.setPosition = set_position
+    null.play = lambda self: setattr(self, "_state", _PLAYING)
+    null.pause = lambda self: setattr(self, "_state", _PAUSED)
+    null.playbackState = lambda self: getattr(self, "_state", _STOPPED)
+
+
+_stateful_null_player()
+
+
+@contextlib.contextmanager
+def _window():
+    """The real window on one recording of the demo circuit; the other is its reference."""
+    import tempfile
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from studio.app import StudioWindow
+    boxes = {k: getattr(QMessageBox, k) for k in ("critical", "warning", "information", "question")}
+    for k in boxes:
+        setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
+    with tempfile.TemporaryDirectory(prefix="compare_follows_") as folder, _fresh_app_support():
+        a, b = _two_recordings(folder)
+        win = StudioWindow([])
+        win.resize(1440, 900)
+        win.show()
+        try:
+            _open(win, a)
+            win._escape_out()
+            _settle(0.3)
+            yield win, b
+        finally:
+            win.close()
+            win.deleteLater()
+            _APP.processEvents()
+            for k, fn in boxes.items():
+                setattr(QMessageBox, k, fn)
+
+
+def _seeks_b(win) -> int:
+    return len(win.view.video.secondary.player.__dict__.get("seeks", []))
+
+
+def _badge_s(text: str) -> float:
+    m = re.search(r"([+−-]?)(\d+\.\d+) s", text)
+    assert m, text
+    return float(m.group(2)) * (-1.0 if m.group(1) in ("−", "-") else 1.0)
+
+
+def _paired(win, door: str) -> str:
+    """Pane B within SAME_PLACE_M of pane A on track, and the badges and seam saying so."""
+    s, v = win.session, win.view
+    c, video = v.compare, v.video
+    assert c.active, f"{door}: compare ended"
+    t_a, t_b = video.current_pane_time(0), video.current_pane_time(1)
+    best_d = s.best_lap_total_distance()
+    x_a = s.plot_x_at_media_time(c.lap_a, t_a, "distance", best_distance=best_d)
+    x_b = c.session_b.plot_x_at_media_time(c.lap_b, t_b, "distance", best_distance=best_d)
+    assert s.lap_at_time(t_a) == c.lap_a, f"{door}: pane A left lap A"
+    assert abs(x_a - x_b) <= SAME_PLACE_M, (
+        f"{door}: pane A at {x_a:.2f} m, pane B at {x_b:.2f} m on track "
+        f"({x_a - x_b:+.2f} m apart, paused)")
+    badge_a, badge_b = video._cell_a.badge.text(), video._cell_b.badge.text()
+    if c.cross:     # the reference here is this lap's own telemetry: its badges say "same lap"
+        return f"A {x_a:.2f} m, B {x_b:.2f} m (reference)"
+    assert abs(_badge_s(badge_a) + _badge_s(badge_b)) < 0.015, (door, badge_a, badge_b)
+    assert video.seam._text.split()[1] == badge_a.split()[1], (door, video.seam._text, badge_a)
+    return f"A {x_a:.2f} m, B {x_b:.2f} m, badges {badge_a!r} / {badge_b!r}"
+
+
+def _drag_marker(win, fracs) -> list[int]:
+    """The user's marker drag, two mouse-moves per 30 Hz tick; pane B's drag seeks per tick."""
+    s, v = win.session, win.view
+    w = s.lap_window(v.compare.lap_a)
+    pane_b = v.video.secondary
+    sent = []
+    real = pane_b.seek_dragged
+    pane_b.seek_dragged = lambda t: (sent.append(t), real(t))[1]
+    per_tick = []
+    try:
+        for k, f in enumerate(fracs):
+            i = s.index_at_time(w[0] + f * (w[1] - w[0]))
+            v.map.marker.setPos(pg.Point(float(s.tx[i]), float(s.ty[i])))
+            if k % 2:
+                before = len(sent)
+                v.tick()
+                per_tick.append(len(sent) - before)
+    finally:
+        del pane_b.seek_dragged
+    _settle(1.2)            # the drag's in-flight seek is released (no frame comes headless)
+    v.tick()
+    _settle(0.2)
+    return per_tick
+
+
+def _add_mark(win, t: float) -> str:
+    from studio import marks as marks_model
+    anchor = marks_model.anchor_from_global(win.session.chapters, t)
+    mark = marks_model.new_mark(anchor[0], anchor[1])
+    win._save_mark(mark, "mark added")
+    _settle(0.2)
+    return mark["id"]
+
+
+def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
+    from test_change_of_mind import _pick
+    with _window() as (win, ref):
+        s, v = win.session, win.view
+        lap_a = s.valid_lap_ids()[5]
+        _pick(win, [lap_a])
+        v.video.compare_btn.click()
+        _settle(0.4)
+        assert v.compare.active and v.compare.lap_a == lap_a, (v.compare.lap_a, lap_a)
+        w = s.lap_window(lap_a)
+
+        per_tick = _drag_marker(win, (0.55, 0.58, 0.61, 0.64, 0.67, 0.70))
+        assert per_tick and max(per_tick) <= 1, f"pane B drag seeks per tick: {per_tick}"
+        print(f"ok marker drag: {_paired(win, 'marker drag')}; pane B drag seeks/tick {per_tick}")
+
+        mark_far = _add_mark(win, w[0] + 0.85 * (w[1] - w[0]))
+        win._jump_to_mark(+1)
+        _settle(0.3)
+        print(f"ok '.' into lap A: {_paired(win, 'the . mark key')}")
+
+        v.video.step(-3.0)                       # ←: paired, by the slider's own path
+        _settle(0.3)
+        v.marks_panel.markActivated.emit(mark_far)
+        _settle(0.3)
+        print(f"ok Marks row into lap A: {_paired(win, 'a Marks row')}")
+
+        # Playing is real time, as it was: 2 s of play seek pane B nowhere.
+        before = _seeks_b(win)
+        win.toggle_playback()
+        assert v.video.pane.is_playing() and v.video.secondary.is_playing()
+        for _ in range(20):
+            for pane in (v.video.pane, v.video.secondary):
+                t = pane.current_global_time() + 0.1
+                pane._on_position(int(round(pane._clock().to_media(t) * 1000)))
+            v.tick()
+        assert _seeks_b(win) == before, f"{_seeks_b(win) - before} pane-B seeks in 2 s of play"
+        win.toggle_playback()
+        _settle(0.3)
+        print("ok 2 s of play: no pane-B seek")
+
+        # A cross compare on the best lap: the Coaching Jump and a Stats MOMENTS Jump keep it.
+        v.video.compare_btn.click()
+        _settle(0.3)
+        win._start_reference_load([ref])
+        for _ in range(30):
+            if s.reference_session() is not None:
+                break
+            _settle(0.2)
+        assert s.reference_session() is not None, "the reference did not load"
+        _settle(0.3)
+        best = s.best_lap_id()
+        win._enter_pb_compare()                  # "Compare with your previous PB"
+        assert v.compare.active and v.compare.cross and v.compare.lap_a == best
+        _settle(0.3)
+        cids = list(v.corner_table._cids)
+        win._jump_to_opportunity(cids[2], 0.0)
+        _settle(0.3)
+        assert v.compare.active and v.compare.cross, "the Jump left the cross compare"
+        print(f"ok Coaching Jump C{cids[2]}: {_paired(win, 'a Coaching Jump')}")
+        v._on_stats_moment_jump(best, cids[4])
+        _settle(0.3)
+        assert v.compare.active and v.compare.cross, "the moment Jump left the cross compare"
+        print(f"ok Stats moment Jump C{cids[4]}: {_paired(win, 'a Stats moment Jump')}")
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    for t in tests:
+        t()
+    print(f"\nALL {len(tests)} COMPARE-FOLLOWS TESTS PASSED")
