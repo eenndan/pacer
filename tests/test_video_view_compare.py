@@ -44,6 +44,7 @@ from PySide6.QtCore import Qt  # noqa: E402
 
 from studio import chapters, compare_layout, theme  # noqa: E402
 from studio.player_pane import PlayerPane  # noqa: E402
+from studio.timeline import LAP_END_INSIDE_S  # noqa: E402
 from studio.video_view import PaneSpec, VideoView, _MarksBand, _QualityStrip  # noqa: E402
 
 
@@ -455,8 +456,8 @@ def test_d1_slider_move_fans_out_to_pane_b_in_compare():
     assert fanned == [7.0], fanned
     # The slider value is clamped to lap A's window before the fan-out (so pane B gets the clamped t).
     fanned.clear()
-    view._on_slider_moved(99_000)  # past lap A's end -> clamps to 9.0 s
-    assert fanned == [9.0], fanned
+    view._on_slider_moved(99_000)  # past lap A's end -> clamps a hair inside 9.0 s (#831, wave 44)
+    assert fanned == [9.0 - LAP_END_INSIDE_S], fanned
     print(f"test_d1_slider_move_fans_out_to_pane_b_in_compare OK: fanned {fanned}")
 
 

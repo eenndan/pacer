@@ -320,6 +320,14 @@ class PlayerPane(QWidget):
         # True only inside our own player.setSource(): the backend re-emits the OLD source's
         # statuses from within that call, so nothing arriving then is the new source's load.
         self._in_set_source = False
+        # THE REOPEN GATE: a chapter switch is in flight, from our setSource until its deferred
+        # seek is applied (_apply_pending: the genuine load, or the watchdog if it never comes). A
+        # position the player reports meanwhile is not a place the user or the playback went: the
+        # real player reports 0 from INSIDE setSource, which read as the new chapter's first
+        # instant (0.399 s, the out-lap) and went into the slider, the readouts and — through the
+        # slider's second groove-click action — the pending seek's target (wave 44, A1). Wider than
+        # _switching, which opens at LoadingMedia, before the target is applied.
+        self._reopening = False
         # A drag's seek still on its way to the screen, and the newest target waiting behind it
         # (seek_dragged: one in flight, the latest wins).
         self._drag_inflight = False
@@ -500,6 +508,10 @@ class PlayerPane(QWidget):
         index = min(max(index, 0), len(self._chapters) - 1)
         self._current_chapter = index
         self._switching = switching   # arm the gate before setSource (replacement only)
+        # ...and the reopen gate, only for a switch whose deferred seek the watchdog below arms
+        # for: _apply_pending reopens it however the load ends, so it can never stay shut.
+        if switching and self._pending is not None:
+            self._reopening = True
         path = self._chapters.chapters[index].path
         self._in_set_source = True    # the OLD source's statuses re-emitted in here are not our load
         try:
@@ -1197,7 +1209,12 @@ class PlayerPane(QWidget):
         indexed by). Compare mode: at the window end (within tolerance) pause and clamp the emitted
         position to the end (a hair inside it: `LAP_END_INSIDE_S`) so the pane parks on the
         lap's last frame and still reports a time in its lap; cross-chapter auto-advance is
-        untouched (it carries a seam-straddling lap up to that end)."""
+        untouched (it carries a seam-straddling lap up to that end).
+
+        Nothing is reported while a chapter switch is in flight (`_reopening`): the pane's last
+        position stands until the switch's own seek lands."""
+        if self._reopening:
+            return
         global_s = self._clock().to_telemetry(self._offset() + ms / 1000.0)
         clip = self.__pass
         if self._loop and clip is not None:
@@ -1269,6 +1286,7 @@ class PlayerPane(QWidget):
         resume is identical however it's triggered."""
         self._pending = None
         self._switching = False
+        self._reopening = False   # BEFORE the seek: its own report is where the pane went
         self._seam_watchdog.stop()
         self.player.setPosition(int(local * 1000))
         # Re-apply the rate onto the freshly-loaded media (see _rate): a cross-chapter seam is a

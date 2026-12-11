@@ -74,6 +74,7 @@ from . import chapters, compare_layout, data_quality, gmeter_overlay, theme
 from . import marks as marks_model
 from ._signal import fmt_hms, plural
 from .player_pane import _WINDOW_STOP_TOL_S, PlayerPane, ReadoutLines
+from .timeline import LAP_END_INSIDE_S
 from .widgets import PanelToolbar, ToggleButton, icon_button
 
 # The g-meter toggle's own line. The dial's two SENTENCES — the felt-force convention and the axis
@@ -1888,8 +1889,9 @@ class VideoView(QWidget):
         to land (see _on_pane_position)."""
         if self.slider.isSliderDown():
             return
-        ms = int((self.pane.current_global_time() + seconds) * 1000)
-        self._on_slider_moved(min(max(ms, self.slider.minimum()), self.slider.maximum()))
+        lo, hi = self._slider_ends()
+        t = int((self.pane.current_global_time() + seconds) * 1000) / 1000.0
+        self._slider_seek(min(max(t, lo), hi))
 
     def step_frame(self, frames: int) -> bool:
         """Step `frames` (±1) video frames of pane A's own clip — its media's frame rate, not an
@@ -1907,7 +1909,7 @@ class VideoView(QWidget):
         Not while the handle is held, for `step`'s reason."""
         if self.slider.isSliderDown():
             return False
-        lo, hi = self.slider.minimum() / 1000.0, self.slider.maximum() / 1000.0
+        lo, hi = self._slider_ends()
         clip = (self._compare_step_clip() if self.secondary is not None
                 and self._compare_step_clip is not None else None)
         if clip is not None:
@@ -2890,14 +2892,31 @@ class VideoView(QWidget):
         drag path while the handle is dragged. None disables it (single-video mode)."""
         self._compare_seek_fanout = fn
 
+    def _slider_ends(self) -> tuple[float, float]:
+        """THE SLIDER'S ENDS, in telemetry seconds: the lowest and highest place any slider door —
+        a groove click, a handle drag, ←/→ and ⇧←/→, the frame step — can send pane A.
+
+        In a compare they ARE lap A's ends: its exact start, and a hair inside its end
+        (`LAP_END_INSIDE_S`, where a compare played to the end parks, #831). Not the slider's
+        integer range, which is lap A's window FLOORED to whole milliseconds: its minimum sits up to
+        1 ms before lap A's start, in the lap before, and a ← near the start or a drag past the left
+        end sent pane A there — the hero and the map on the lap before, under a seam saying "lap A
+        vs …" (wave 44, A2). Outside a compare, the slider's own range."""
+        win = self._lap_window
+        if win is not None:
+            return win[0], max(win[1] - LAP_END_INSIDE_S, win[0])
+        return self.slider.minimum() / 1000.0, self.slider.maximum() / 1000.0
+
     def _on_slider_moved(self, ms: int):
         # The slider value is GLOBAL ms — route it through the PRIMARY pane's chapter-aware seek.
-        # In compare mode clamp to lap A's window so a drag can't escape the lap or step the primary
-        # past it.
+        self._slider_seek(ms / 1000.0)
+
+    def _slider_seek(self, t: float):
+        """A slider door's seek to telemetry `t`, then fanned out to pane B. In compare mode held
+        to `_slider_ends` — lap A — so a drag can't escape the lap or step the primary past it."""
         if self._lap_window is not None:
-            lo, hi = self._lap_window
-            ms = min(max(ms, int(lo * 1000)), int(hi * 1000))
-        t = ms / 1000.0
+            lo, hi = self._slider_ends()
+            t = min(max(t, lo), hi)
         # A HANDLE drag takes the drag path the chart scrub has had since #417: one seek in flight
         # per pane, the newest target held behind it (PlayerPane.seek_dragged). A seek per move was
         # superseded before its frame existed, so the picture sat still for the whole drag: 0 frames
