@@ -103,7 +103,7 @@ class _FakeVideo:
         self.pane_times = {0: 0.0, 1: 0.0}
 
     # scrub side
-    def seek(self, t):
+    def seek(self, t, end=None):
         self.seeks.append(t)
 
     def seek_pane(self, side, t):
@@ -111,7 +111,7 @@ class _FakeVideo:
 
     # The drag paths (the tick's scrub seek, the marker drain) seek through these; the pane's
     # one-in-flight gating behind them is tests/test_player_seek_present.py's, so they record alike.
-    def seek_dragged(self, t):
+    def seek_dragged(self, t, end=None):
         self.seeks.append(t)
 
     def seek_pane_dragged(self, side, t):

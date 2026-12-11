@@ -52,6 +52,7 @@ class ScrubController:
         # --- scrub state (owned here) ---
         self._scrub_lap: int | None = None       # the lap captured at grab; the drag is scoped to it
         self._scrub_target: float | None = None   # latest requested telemetry time (coalesced)
+        self._scrub_end: float | None = None      # the scrubbed lap's end: the seek lands before it
         self._scrub_pending = False               # a new target awaits the next tick's seek
         self._scrub_view_t: float | None = None    # latest dragged time for the view refresh (coalesced)
         self._scrub_view_pending = False           # a view refresh (cursor/marker/readout) awaits the tick
@@ -108,7 +109,7 @@ class ScrubController:
         if self._scrub_pending:
             self._scrub_pending = False
             # pending is only ever set together with a target (on_moved), never alone
-            self.video.seek_dragged(cast(float, self._scrub_target))
+            self.video.seek_dragged(cast(float, self._scrub_target), end=self._scrub_end)
         # fan the coalesced seek to the secondary pane (compare distance-lock)
         if self._is_comparing and self._scrub_pending_b:
             self._scrub_pending_b = False
@@ -152,13 +153,16 @@ class ScrubController:
         t = self.session.media_time_at_plot_x(lap, x, mode, best_distance=best_d)
         if t is None:
             return
-        if self._is_comparing:
-            # The right edge is lap A's end instant, which `lap_at_time` gives to the NEXT lap: the
-            # hero, ▶ row and map named it while the drag was held there. Held a hair inside, as
-            # the lap-end park holds pane A.
-            window = self.session.lap_window(lap)
-            if window is not None:
-                t = min(t, window[1] - LAP_END_INSIDE_S)
+        # The right edge is the lap's END instant, which `lap_at_time` gives to the NEXT lap: the
+        # hero, ▶ row and map named it while the drag was held there (#831, in a compare). The
+        # scrubbed lap's chart stays in that lap: the target is held a hair inside its end, as the
+        # lap-end park holds pane A, and the seek lands before the end (`PlayerPane.seek`'s `end`)
+        # where rounding up to the player's millisecond would carry it over (wave 45).
+        # In a compare pane A holds its own lap window's end already (`PlayerPane._landing`).
+        window = self.session.lap_window(lap)
+        self._scrub_end = None if window is None or self._is_comparing else window[1]
+        if window is not None:
+            t = min(t, window[1] - LAP_END_INSIDE_S)
         self._scrub_target = t
         self._scrub_pending = True
         # The primary pane's lap position drives the cursor/marker/readout; apply it in the tick.
@@ -191,7 +195,7 @@ class ScrubController:
             self.map.set_playhead_time(view_t)
             self._apply_readout(view_t)
         if target is not None:
-            self.video.seek(target)
+            self.video.seek(target, end=self._scrub_end)
             self.playback.applied_t = target  # keep current-lap/readout consistent until the seek lands
         if self._is_comparing and target_b is not None:
             self.video.seek_pane(1, target_b)  # secondary pane (final distance-locked park)

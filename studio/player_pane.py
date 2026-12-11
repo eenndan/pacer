@@ -332,6 +332,7 @@ class PlayerPane(QWidget):
         # (seek_dragged: one in flight, the latest wins).
         self._drag_inflight = False
         self._drag_held: float | None = None
+        self._drag_held_end: float | None = None   # the held target's window end (`seek`'s `end`)
         # user paused mid-reopen: makes _apply_pending skip the resume so a deliberate pause survives
         # the seam (the deferred resume captured the pre-pause state).
         self._user_paused_during_reopen = False
@@ -714,7 +715,7 @@ class PlayerPane(QWidget):
         the primary's). IDENTITY when there is no map or no fitted clock."""
         return media_clock.clock_of(self._chapters)
 
-    def seek(self, seconds: float):
+    def seek(self, seconds: float, end: float | None = None):
         """Seek to a GLOBAL session time ON THE TELEMETRY CLOCK. Maps to (chapter, local); if that's
         the current source seek directly, else switch source and apply the local seek once the new
         media has loaded (preserving the current play/pause state).
@@ -732,12 +733,16 @@ class PlayerPane(QWidget):
         open's poster seek and compare pane B's lap-start seek both are — so such a seek waits in
         _pending for the load, exactly as a chapter switch's does. And a seek in StoppedState moves
         the position but presents no frame (every fresh source is Stopped), so a seek that does not
-        resume play ends paused: _present_paused."""
+        resume play ends paused: _present_paused.
+
+        `end` (telemetry), when given, is the end of the window the seek is aimed into — a lap's
+        chart scrubbed to its right edge — and the seek lands before it (`_landing`), as it does
+        before a compare's lap window end."""
         self._drag_held = None   # a deliberate seek drops a drag target still waiting its turn
         self._end_pass()         # ...and the pass, its clip end and its loop: he went elsewhere
-        self._seek_to(seconds)
+        self._seek_to(seconds, end)
 
-    def _seek_to(self, seconds: float):
+    def _seek_to(self, seconds: float, end: float | None = None):
         """`seek`'s body without its "the driver went somewhere else": the loop's own rewind."""
         if not self._fs_sending:
             self.cancel_frame_step()    # any other seek of the pane wins over a frame step's rest
@@ -745,11 +750,11 @@ class PlayerPane(QWidget):
         if self._chapters is None:
             ms = getattr(self.player, "duration", lambda: 0)()
             self.player.setPosition(int(self._landing(seconds, 0.0, seconds,
-                                                      ms / 1000.0 if ms > 0 else None) * 1000))
+                                                      ms / 1000.0 if ms > 0 else None, end) * 1000))
             return
         index, local = self._chapters.to_local(self._clock().to_media(seconds))
         chapter = self._chapters.chapters[index]
-        local = self._landing(seconds, chapter.offset, local, chapter.duration)
+        local = self._landing(seconds, chapter.offset, local, chapter.duration, end)
         if index == self._current_chapter:
             if self._switching or self._pending is not None or self._media_loading():
                 # switch to THIS chapter still in flight, or its media still loading: fold the new
@@ -771,39 +776,40 @@ class PlayerPane(QWidget):
             self._set_source(index)
 
     def _landing(self, seconds: float, offset: float, local: float,
-                 local_end: float | None) -> float:
+                 local_end: float | None, end: float | None = None) -> float:
         """The chapter-local seconds a seek to TELEMETRY `seconds` sends: its whole millisecond is
         `media_clock.landing_ms`'s — at or after the aim as `_on_position` will read it back, never
         before it, and never out past the chapter's end (`local_end`) or, in a compare, past the
-        lap window's end. Every door's seek comes through here (`_seek_to`), and so does every
+        lap window's end or the caller's own window `end` (`seek`). Every door's seek comes through here (`_seek_to`), and so does every
         deferred one (`_pending`, applied by `_apply_pending`).
 
         It replaces #832's `_kept_in_window`, which lifted only a seek aimed inside a compare's
         lap window to the window's first millisecond: lap A's start is one more instant that
         begins something, and the general rule lands it there."""
         win = self._lap_window
+        ends = [e for e in (end, None if win is None else win[1]) if e is not None]
         clock = self._clock()
         floor = max(int(local * 1000), 0)
         ms = media_clock.landing_ms(
             seconds, local, lambda m: clock.to_telemetry(offset + m / 1000.0),
-            local_end=local_end, end=None if win is None else win[1])
+            local_end=local_end, end=min(ends) if ends else None)
         # Mid-millisecond, so `int(local * 1000)` (here and in `_apply_pending`) reads `ms` back; an
         # aim already landing at its own floor is sent as it was (a deferred seek keeps its value).
         return local if ms == floor else (ms + 0.5) / 1000.0
 
-    def seek_dragged(self, seconds: float):
+    def seek_dragged(self, seconds: float, end: float | None = None):
         """A DRAG's seek (the chart scrub, the map-dot drag): at most ONE in flight, the latest
         target wins. A paused seek on 4K HEVC takes 136-410 ms to reach the screen, and the drag used
         to re-seek every ~33 ms tick — each seek superseded before its frame existed, so a 1 s drag
         showed ONE frame (QA VIEW-4). Newer targets now wait for the in-flight seek's frame (or
         _DRAG_SEEK_RELEASE_MS) and only the newest is sent, so the picture follows the drag."""
         if self._drag_inflight:
-            self._drag_held = float(seconds)
+            self._drag_held, self._drag_held_end = float(seconds), end
             return
         self._drag_inflight = True
         self._watch_frames(True)
         self._drag_release.start()
-        self.seek(seconds)
+        self._seek_within(seconds, end)
 
     def finish_drag(self):
         """The drag is over (the transport handle let go): a target still held behind the in-flight
@@ -811,7 +817,14 @@ class PlayerPane(QWidget):
         final picture a whole extra seek late, for a frame it would only replace. Nothing held: the
         in-flight seek IS the final one, and is left to land."""
         if self._drag_held is not None:
-            self.seek(self._drag_held)
+            self._seek_within(self._drag_held, self._drag_held_end)
+
+    def _seek_within(self, seconds: float, end: float | None) -> None:
+        """`seek`, passing `end` only when there is one (a drag's seek of a chart scrub)."""
+        if end is None:
+            self.seek(seconds)
+        else:
+            self.seek(seconds, end)
 
     def _media_loading(self) -> bool:
         """True while the current source has not loaded yet — when the FFmpeg backend drops a
@@ -1359,6 +1372,9 @@ class PlayerPane(QWidget):
         self._drag_inflight = False
         held, self._drag_held = self._drag_held, None
         if held is not None:
-            self.seek_dragged(held)
+            if self._drag_held_end is None:
+                self.seek_dragged(held)
+            else:
+                self.seek_dragged(held, self._drag_held_end)
         else:
             self._watch_frames(False)   # the drag is over: back off the present path
