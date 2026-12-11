@@ -178,6 +178,9 @@ COMMANDS: list[Command] = [
     Command("Navigation", "Drag", "Drag the chart cursor: scrub through the current lap"),
     Command("Navigation", "Drag",
             "Drag the start/finish line on the map: fix lap timing (key for unknown tracks)"),
+    # The map marker (MapView.marker, movable): the README's layout always listed it, the card
+    # did not. A gesture along the drive — past a finish it goes on into the next lap.
+    Command("Navigation", "Drag", "Drag the marker on the map: move the video along the drive"),
     Command("Analysis", "G", "Toggle the g-meter overlay", run="toggle_gmeter"),
     Command("Analysis", "C", "Toggle compare mode (two laps side by side)", run="toggle_compare"),
     # The Laps table's own multi-select keys (Qt's, on the focused grid — so no `run`): the one way
@@ -189,6 +192,15 @@ COMMANDS: list[Command] = [
     Command("Analysis", "  ·  ".join(QKeySequence(k).toString(QKeySequence.NativeText)
                                      for k in ("Shift+Down", "Shift+Up")),
             "Laps table: extend the selection to the next / previous lap"),
+    # The Laps grid's plain navigation keys (Qt's own, so no binding either sweep sees): each
+    # moves the pick, and a pick takes the video to that lap's start. Home / End do not — on this
+    # grid they move along the row (tests/test_help_dialog.py presses every one).
+    Command("Analysis", "  ·  ".join(QKeySequence(k).toString(QKeySequence.NativeText)
+                                     for k in ("Down", "Up")),
+            "Laps table: the next / previous lap — the video goes to its start"),
+    Command("Analysis", "  ·  ".join(QKeySequence(k).toString(QKeySequence.NativeText)
+                                     for k in ("PgDown", "PgUp")),
+            "Laps table: a page of laps down / up — the video goes to that lap's start"),
     # The charts' two instrument gestures. Both are named commands rather than lambdas for the same
     # reason every row here is: the palette has to be able to invoke what the key binds.
     Command("Analysis", "D",

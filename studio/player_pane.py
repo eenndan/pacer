@@ -731,9 +731,10 @@ class PlayerPane(QWidget):
             self.cancel_frame_step()    # any other seek of the pane wins over a frame step's rest
             self._fs_heading = None
         if self._chapters is None:
-            self.player.setPosition(int(seconds * 1000))
+            self.player.setPosition(int(self._kept_in_window(seconds, 0.0, seconds) * 1000))
             return
         index, local = self._chapters.to_local(self._clock().to_media(seconds))
+        local = self._kept_in_window(seconds, self._chapters.chapters[index].offset, local)
         if index == self._current_chapter:
             if self._switching or self._pending is not None or self._media_loading():
                 # switch to THIS chapter still in flight, or its media still loading: fold the new
@@ -753,6 +754,27 @@ class PlayerPane(QWidget):
             self.seamLoading.emit(True)
             self._pending = (index, local, self.is_playing())
             self._set_source(index)
+
+    def _kept_in_window(self, seconds: float, offset: float, local: float) -> float:
+        """The chapter-local seconds a seek to TELEMETRY `seconds` sends (as whole ms, truncated,
+        as ever) — moved up to the first millisecond of a compare's lap window when the seek is
+        aimed inside the window and truncation would land it before the window's start, as
+        `_on_position` reads the landing back. Truncated, a seek aimed at lap A's first instant
+        landed up to 1 ms before it, in the lap before: a Marks row on lap A's start put pane A
+        0.97 ms early, and Space at lap A's parked end rewound there, the hero naming the lap
+        before under the seam's "lap A vs …" (wave 43). The window's END needs nothing: truncation
+        lands a seek aimed a hair inside it (`LAP_END_INSIDE_S`) inside it already."""
+        win = self._lap_window
+        if win is None or not win[0] - LAP_END_INSIDE_S <= seconds < win[1]:
+            return local
+        clock = self._clock()
+        ms = max(int(local * 1000), 0)
+        for _ in range(3):          # the window's first millisecond, as the pane reads it back
+            if float(clock.to_telemetry(offset + ms / 1000.0)) >= win[0]:
+                break
+            ms += 1
+        # Mid-millisecond, so `int(local * 1000)` (here and in `_apply_pending`) reads `ms` back.
+        return local if ms == max(int(local * 1000), 0) else (ms + 0.5) / 1000.0
 
     def seek_dragged(self, seconds: float):
         """A DRAG's seek (the chart scrub, the map-dot drag): at most ONE in flight, the latest

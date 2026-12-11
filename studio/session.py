@@ -5234,5 +5234,11 @@ class Session:
 
     def nearest_time_in_lap(self, lap_id: int, x: float, y: float) -> float | None:
         """Media-clock time (s) of the point within `lap_id` nearest (x, y), clamped to the lap
-        window — the map marker's drag-to-scrub target. Delegates to session.timeline."""
+        window — the map marker's drag-to-scrub target in a compare. Delegates to session.timeline."""
         return self.timeline.nearest_time_in_lap(lap_id, x, y)
+
+    def drag_time(self, x: float, y: float, t_from: float) -> float | None:
+        """Telemetry time a map-marker drag to (x, y) lands on from the instant `t_from`: the
+        nearest pass of the drive NEAR IN TIME, so the drag moves continuously along the drive.
+        Delegates to session.timeline (`Timeline.drag_time`, the rule)."""
+        return self.timeline.drag_time(x, y, t_from)

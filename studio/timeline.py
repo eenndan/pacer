@@ -32,6 +32,15 @@ from .gapfill import GAP_TIME_S
 # edge (`ScrubController.on_moved`) both read it; outside compare nothing does.
 LAP_END_INSIDE_S = 1e-6
 
+# The map-marker drag (`Timeline.drag_time`). DRAG_SPAN_S: how far in time from the marker's instant
+# the drag reaches into the piece of driving NEXT TO the one it is in — enough to pass a lap's line
+# continuously, never enough to reach another lap's middle (the demo's shortest lap is 45.0 s; a
+# drag past a finish in 5 moves stepped 1.2 s). DRAG_PASS_TOL_M: two nearest points closer to the
+# pointer than this to each other's distance are THE SAME PLACE on two pieces (a lap's first metres
+# and the next lap's): ~1 m lap-to-lap GPS scatter, half a kart track's width.
+DRAG_SPAN_S = 10.0
+DRAG_PASS_TOL_M = 5.0
+
 
 def nearest_sample(times, t: float) -> int | None:
     """The index of the sample of `times` (ascending) NEAREST to `t`, clamped to the trace; None
@@ -140,10 +149,13 @@ class Timeline:
         # [start, end) windows on the GLOBAL clock for the O(log n) lap_at_time binary search;
         # cleared on re-segment via invalidate() (driven by Session.set_timing_lines).
         self._lap_windows: tuple[np.ndarray, np.ndarray, list[int]] | None = None
+        # (times, xs, ys) of the whole drive for the marker drag (`drag_time`); same lifetime.
+        self._drive: list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None = None
 
     def invalidate(self) -> None:
-        """Drop the cached lap-window table (a re-segment shifted the lap ids/times)."""
+        """Drop the cached lap-window table and drive (a re-segment shifted the lap ids/times)."""
         self._lap_windows = None
+        self._drive = None
 
     # ----------------------------------------- cursor scrub: plot-x <-> telemetry time
     # Speed + delta share one x-linked axis:
@@ -304,3 +316,86 @@ class Timeline:
         # not None: nearest_index_in_lap just found a point in this same (cached) lap
         _, _, ts = cast(tuple, self._lap_xy_t(lap_id))
         return float(min(max(ts[i], ts[0]), ts[-1]))
+
+    # ------------------------------------------------- the marker drag: a gesture along the drive
+    def _pieces(self):
+        """The drive as PIECES of driving in time order, each (times, xs, ys): every valid lap's
+        own points (the arrays `nearest_time_in_lap` searches, its interpolated start and finish
+        included) and the trace between and around them — the out-lap, a gap between laps, the
+        tail. Empty pieces are left out. Cached until a re-segment (`invalidate`)."""
+        if self._drive is None:
+            tt = np.asarray(self._trace_times(), float)
+            tx = np.asarray(self._trace_xs(), float)
+            ty = np.asarray(self._trace_ys(), float)
+            starts, ends, ids = self._lap_window_table()
+            pieces = []
+
+            def trace_piece(mask):
+                if mask.any():
+                    pieces.append((tt[mask], tx[mask], ty[mask]))
+
+            prev = -np.inf
+            for start, end, lid in zip(starts, ends, ids, strict=True):
+                got = self._lap_xy_t(lid)
+                if got is None:
+                    continue
+                trace_piece((tt > prev) & (tt < start))
+                xs, ys, ts = got
+                pieces.append((np.asarray(ts, float), np.asarray(xs, float),
+                               np.asarray(ys, float)))
+                prev = end
+            trace_piece(tt > prev)
+            self._drive = pieces
+        return self._drive
+
+    def drag_time(self, x: float, y: float, t_from: float,
+                  span_s: float | None = None, tol_m: float | None = None) -> float | None:
+        """The TELEMETRY time a drag of the map marker to (x, y) lands on, from the instant
+        `t_from` the marker is at (wave 43). THE MARKER GOES WHERE THE POINTER IS:
+
+          * the candidates are the WHOLE piece of driving `t_from` is in — the lap, the out-lap,
+            a gap between laps, the tail: main's reach, at once, however far one mouse-move goes
+            — and, of the pieces next to it, only the part within `span_s` (DRAG_SPAN_S) of
+            `t_from`, so the drag passes a boundary continuously but never reaches a far-away lap;
+          * within the current piece the pick is the pure nearest point — inside a lap,
+            `nearest_time_in_lap`'s answer, sample for sample;
+          * the time preference is used ONLY to choose between the same place on DIFFERENT pieces
+            (nearest points within `tol_m`, DRAG_PASS_TOL_M, of each other's distance: this lap's
+            start vs the next lap's start, this lap's end vs the previous lap's end): the one
+            nearer in time to `t_from` wins. That is what removes the wrap to the same lap's start
+            at its finish. A neighbour's point nearer the pointer by more than that wins outright.
+
+        None for an empty trace."""
+        span = DRAG_SPAN_S if span_s is None else span_s
+        tol = DRAG_PASS_TOL_M if tol_m is None else tol_m
+        pieces = self._pieces()
+        if not pieces:
+            return None
+        k = int(np.searchsorted([p[0][0] for p in pieces], t_from, side="right")) - 1
+        k = min(max(k, 0), len(pieces) - 1)
+
+        def nearest(piece, lo: float, hi: float) -> tuple[float, float] | None:
+            """The nearest point of `piece` in [lo, hi] — None when there is none, or when it is
+            the point where the span CUTS the piece: that is no pass of the pointer's spot, only
+            the drive still heading towards one beyond reach (it took a 3 m hairpin's other
+            straight from the previous lap, 10 s back, over this lap's own, 14 s on)."""
+            ts, xs, ys = piece
+            m = np.flatnonzero((ts >= lo) & (ts <= hi))
+            if not len(m):
+                return None
+            d = np.hypot(xs[m] - x, ys[m] - y)
+            i = int(np.argmin(d))
+            if (i == 0 and m[0] > 0) or (i == len(m) - 1 and m[-1] < len(ts) - 1):
+                return None
+            return float(d[i]), float(ts[m[i]])
+
+        best = cast("tuple[float, float]", nearest(pieces[k], -np.inf, np.inf))
+        for j, lo, hi in ((k - 1, t_from - span, np.inf), (k + 1, -np.inf, t_from + span)):
+            got = nearest(pieces[j], lo, hi) if 0 <= j < len(pieces) else None
+            if got is None:
+                continue
+            same_place = abs(got[0] - best[0]) <= tol
+            if got[0] < best[0] - tol or (
+                    same_place and abs(got[1] - t_from) < abs(best[1] - t_from)):
+                best = got
+        return best[1]

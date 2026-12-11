@@ -42,7 +42,7 @@ from .map_render import (
 )
 from .session import Seg
 from .theme import CHART_SERIES, MAP_RAINBOW_N, C, icon, rainbow_colors
-from .timeline import TRACE_TAIL_S, trace_point_at, trace_tail
+from .timeline import LAP_END_INSIDE_S, TRACE_TAIL_S, trace_point_at, trace_tail
 from .widgets import EmptyState, ToggleButton
 
 # The very QPainterPaths pyqtgraph fills for a ScatterPlotItem symbol, in a unit box centred on the
@@ -247,6 +247,20 @@ FINISH_DARK = C.canvas
 FINISH_CLEAR_PX = 20.0
 # How near (px) the pointer must come to a timing line's handle or segment to reveal the handles.
 TIMING_REVEAL_PX = 28.0
+
+
+class _DragMarker(pg.TargetItem):
+    """The playhead marker: pyqtgraph's TargetItem, announcing the PRESS of a drag. A drag's memory
+    (MapView._drag_t) must start empty at every press, and pyqtgraph says nothing at the start —
+    only `moving` (which a drag that never got its release leaves True: the pointer grab lost to
+    an app switch or a modal) and `sigPositionChangeFinished` (which then never comes)."""
+
+    sigDragStarted = Signal()
+
+    def mouseDragEvent(self, ev):
+        if self.movable and ev.isStart() and ev.button() == Qt.MouseButton.LeftButton:
+            self.sigDragStarted.emit()
+        super().mouseDragEvent(ev)
 
 
 class _TimingLine:
@@ -1913,10 +1927,17 @@ class MapView(QWidget):
         # Only the "speed" rainbow legend end-labels use it — the bucket COLOURS are km/h-invariant.
         self._speed_unit = units.DEFAULT_UNIT
         self._suppress_marker = False
-        self._current_lap: int | None = None  # F3: scope the marker drag to this lap
+        self._current_lap: int | None = None  # the lap highlighted (and a compare's drag lap)
         # Latest pending marker-drag seek time; the 30 Hz tick drains one per tick via
         # take_marker_seek(). None = none pending.
         self._marker_seek_target: float | None = None
+        # The instant the marker shows (set_playhead_time), and the drag's memory: the last instant
+        # a pointer drag picked, alive exactly from press to release (`_marker_dragged`,
+        # `_drag_released`) and dropped by any placement of the playhead outside a drag.
+        # of it picked: the "from" of the next drag step (Timeline.drag_time).
+        self._playhead_t: float | None = None
+        self._drag_t: float | None = None
+        self._dragging = False
 
         self.widget = pg.PlotWidget()
         self.plot = self.widget.getPlotItem()
@@ -1967,7 +1988,7 @@ class MapView(QWidget):
         # which lags the widget's own resizeEvent — while our fit still stands.
         self.plot.getViewBox().sigResized.connect(lambda *_: self._refit_on_resize())
 
-        self.marker = pg.TargetItem(
+        self.marker = _DragMarker(
             (session.tx[0] if len(session.tx) else 0, session.ty[0] if len(session.ty) else 0),
             size=15, movable=True, pen=pg.mkPen(MARKER_COLOR, width=theme.line_width(2)),
             brush=pg.mkBrush(_MARKER_RGB.red(), _MARKER_RGB.green(), _MARKER_RGB.blue(), 110),
@@ -1988,6 +2009,8 @@ class MapView(QWidget):
         # Wired AFTER the overlays exist: _marker_dragged also keeps the corner labels clear of the
         # marker, so _corner_markers must be constructed before the first emission can reach it.
         self.marker.sigPositionChanged.connect(self._marker_dragged)
+        self.marker.sigPositionChangeFinished.connect(self._drag_released)
+        self.marker.sigDragStarted.connect(self._drag_pressed)
 
         # Compare ghost (lap B's kart position); created lazily on first compare tick, removed on exit.
         # ghost_updates counts placements for the per-tick perf-invariant tests.
@@ -3168,25 +3191,55 @@ class MapView(QWidget):
         # per-tick programmatic setPos (set_marker_index) as well as for a user drag, so this one
         # call covers both paths. O(n corners) float compares; no re-layout. See avoid_point.
         self._corner_markers.avoid_point(p.x(), p.y())
-        # Constrain the seek to the current lap (nearest_time_in_lap) so spatially-overlapping laps
-        # don't snap; fall back to whole-trace nearest in the lead-in.
         if self._suppress_marker:
             return
         self._reset_tail()      # a hand-dragged marker is a jump: its old tail would trail nothing
-        t = None
-        if self._current_lap is not None:
-            t = self.session.nearest_time_in_lap(self._current_lap, p.x(), p.y())
-        if t is None:
-            i = self.session.nearest_index(p.x(), p.y())
+        # A DRAG IS A GESTURE ALONG THE DRIVE (wave 43): the marker goes where the pointer is,
+        # within the piece of driving it is in, and passes a lap's line into the next piece rather
+        # than wrapping (`Timeline.drag_time`). Searching the current lap alone wrapped a drag past
+        # the finish back to the SAME lap's start (−46 s on the demo), and with no lap (the
+        # out-lap, the tail) the whole trace's nearest sample landed in a racing lap up to 645 s
+        # away. A pointer drag (pyqtgraph's `moving`) starts from the playhead at its press and
+        # chains from its own last step until its release; anything else starts from the playhead.
+        x, y = float(p.x()), float(p.y())
+        moving = bool(getattr(self.marker, "moving", False))
+        if moving and not self._dragging:   # a drag begun without its press (a label drag)
+            self._drag_pressed()
+        t_from = self._drag_t if moving and self._drag_t is not None else self._playhead_t
+        t = self.session.drag_time(x, y, t_from) if t_from is not None else None
+        if t is None:   # no instant yet or an empty trace: the nearest sample, as before
+            i = self.session.nearest_index(x, y)
             t = float(self.session.tt[i]) if i is not None else None
+        self._drag_t = t if moving else None
         if t is not None:
             # Coalesce: stash the time; the tick drains one seek (take_marker_seek).
             self._marker_seek_target = t
 
-    def take_marker_seek(self) -> float | None:
+    def _drag_pressed(self):
+        """The press: this drag's memory starts empty, so its first step is from the playhead —
+        even after a drag whose release never came (its memory sent the next drag, after a seek to
+        lap 12, back to the lap it was in: −227 s, review of #832)."""
+        self._dragging, self._drag_t = True, None
+
+    def _drag_released(self, *_):
+        """The release (or a right-click cancel): the drag's memory is gone. A drag that kept it
+        started the NEXT drag from the last one's instant — wherever the video had gone since, a
+        seek to lap 10 then a 0.9 s drag landed back in lap 5, 233 s away (review of #832)."""
+        self._dragging, self._drag_t = False, None
+
+    def take_marker_seek(self, lap: int | None = None) -> float | None:
         """Return + consume the latest pending marker-drag seek time (None if none); polled per
-        tick so a drag fires at most one seek per tick."""
+        tick so a drag fires at most one seek per tick. `lap`: a compare's lap A, which the drag
+        stays inside — the same continuous pick, CLAMPED to lap A's window: past its end it holds
+        a hair inside the end (`LAP_END_INSIDE_S`, where a compare played to the end parks), back
+        past its start it holds the start. It used to take lap A's nearest point to the pointer,
+        which past the finish is lap A's own first metres: the drag wrapped 45 s back (wave 43)."""
         t, self._marker_seek_target = self._marker_seek_target, None
+        window = self.session.lap_window(lap) if t is not None and lap is not None else None
+        if t is not None and window is not None:
+            t = min(max(t, window[0]), window[1] - LAP_END_INSIDE_S)
+            if self._dragging and self._drag_t is not None:
+                self._drag_t = t    # the drag goes on from where the video is held
         return t
 
     def set_marker_index(self, i: int | None):
@@ -3209,6 +3262,9 @@ class MapView(QWidget):
         59.94 fps frames) and then jumped: on MK_18_09_26's best lap (67.5 s) it moved 674 times in
         2,025 ticks, 1.5 m a step (2.4 m at most); now 2,024 times, 0.5 m (0.8 m) (HEALTH-2,
         2026-09-25)."""
+        self._playhead_t = float(t)
+        if not self._dragging:
+            self._drag_t = None     # the playhead moved outside a drag: no drag memory survives it
         p = trace_point_at(self.session.tt, self.session.tx, self.session.ty, t)
         if p is None:
             return

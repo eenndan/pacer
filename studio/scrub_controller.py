@@ -91,11 +91,14 @@ class ScrubController:
         (`CompareController.fanout_seek_b`, through B's drag seek): the marker moved pane A alone,
         and paused nothing put B back — 171 m apart on the demo under a seam saying the two pictures
         were at the same place. One fan-out per drained seek, so per tick, never per mouse-move."""
-        marker_t = self.map.take_marker_seek()
+        compare = self.compare if self.compare is not None and self.compare.active else None
+        # The drag moves along the drive (`Timeline.drag_time`): outside a compare on into the next
+        # lap, the out-lap and the tail; in one clamped to lap A, stopping at its end and start.
+        marker_t = (self.map.take_marker_seek() if compare is None
+                    else self.map.take_marker_seek(lap=compare.lap_a))
         if marker_t is not None:
             self.video.seek_dragged(marker_t)
-            compare = self.compare
-            if compare is not None and compare.active:
+            if compare is not None:
                 compare.fanout_seek_b(marker_t, dragged=True)
 
     # --- per-tick scrub apply (the `_scrub_target is not None` branch of `_tick`) ---
