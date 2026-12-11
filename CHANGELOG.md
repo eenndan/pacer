@@ -6,6 +6,45 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.46.0] — 2026-12-11
+
+### Highlights
+
+- **After a start-line edit or ⌘Z, every surface names the playhead's lap at once**: the hero, the
+  ▶ row and the map no longer keep the old lap number until the video moves (#830)
+- **Paused inside a lap, the charts follow it after a start-line re-time**, where they showed the
+  two fastest laps until the next play or seek (#830)
+- **A jump to a mark in another lap takes the charts there**; a jump into a lap already drawn keeps
+  your two-lap pick (#830)
+- **In a compare, every paused door moves both pictures to the same place on track**: the map
+  marker, a mark jump into lap A, and a Coaching or Stats Jump pair pane B as the slider does (#831)
+- **A compare played to lap A's end still names lap A** on the hero, the ▶ row and the map, and C
+  off there stays on it (#831)
+- **Dragging the map marker across a finish line continues into the next lap**; in the out-lap or
+  the tail it stays there, and in a compare it stops at lap A's end and start (#832)
+
+### Fixed
+
+- Dragging the map marker across a lap's finish line continues into the next lap; it jumped back to
+  the same lap's start. Dragged in the out-lap or the tail it stays there, not in a racing lap.
+  (#832)
+- In a compare, the map marker dragged across lap A's end or start line stops there, pane B paired;
+  it jumped to the other end of lap A. (#832)
+- In a compare, a Marks row on lap A's start and Space at its parked end land in lap A; they landed
+  a millisecond early, and the hero, ▶ row and map named the lap before. (#832)
+- The shortcut card lists the map-marker drag and the Laps table's ↓ / ↑ and page keys. (#832)
+- In a compare, a map-marker drag, a mark jump into lap A and (cross compare) a Coaching or Stats
+  Jump move pane B to the same place on track, as the slider does; they moved pane A alone. (#831)
+- A compare played to lap A's end, or scrubbed to the chart's right edge, keeps the hero, the Laps
+  table's ▶ row and the map on lap A, and C off there stays on it; they named the next lap. (#831)
+- A start-line drag or ⌘Z while paused re-reads the hero, the Laps table's ▶ row and the map
+  highlight at the playhead: they no longer stay on the old lap number until the video moves. (#830)
+- After a start-line drag with the playhead paused in a lap, the charts, Corners tab and readout
+  strip show that lap at once, instead of the two fastest laps until the next play or seek. (#830)
+- A jump to a mark in another lap (`.`, `,` or a Marks row) takes the charts and the Corners tab to
+  that lap, as playing across the boundary does; they stayed on the picked lap. (#830)
+- The map key stays in its corner when the speed legend under the map hides or comes back. (#830)
+
 ## [0.45.0] — 2026-12-02
 
 ### Highlights
@@ -3631,7 +3670,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/eenndan/pacer/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/eenndan/pacer/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/eenndan/pacer/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/eenndan/pacer/compare/v0.42.0...v0.43.0
