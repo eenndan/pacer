@@ -6,6 +6,23 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.47.0] — 2026-12-11
+
+### Highlights
+
+- **A click on the slider in the other chapter lands where you clicked**: it landed at chapter 1's
+  start or at the seam, paused or playing, with the hero and the map on the wrong lap (#834)
+- **In a compare, the slider's left end is lap A's start for every key and drag**: ←, ⇧← and a
+  drag past it landed a millisecond early, in the lap before (#834)
+- **The playhead, compare and marker-drag behaviour of 0.42–0.46 was re-checked with a real video
+  player**, and a real-player test now holds the chapter-seam click in CI (#834)
+
+### Fixed
+
+- A click on the slider at a point in the other chapter lands there, not at the chapter's start
+  (#834)
+- In a compare, ←, ⇧← and a drag past the slider's left end stop at lap A's start, in lap A (#834)
+
 ## [0.46.0] — 2026-12-11
 
 ### Highlights
@@ -3670,7 +3687,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/eenndan/pacer/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/eenndan/pacer/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/eenndan/pacer/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/eenndan/pacer/compare/v0.43.0...v0.44.0

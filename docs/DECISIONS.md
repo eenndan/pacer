@@ -5064,3 +5064,132 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
 
 ---
+
+## 50. Recorded at the 0.47.0 release, 2026-12-11
+
+- **v0.47.0 is a minor release, and a verification release**: one pull request, #834, and a
+  measure-only study before it, Wave 44 of the campaign section 8 records, whose lens was "what only
+  a real player shows". Waves 39 to 43 had checked the playhead, compare and marker-drag behaviour
+  of 0.42.0 to 0.46.0 with a stand-in for the video player; the study re-ran it with a real
+  software-decode `QMediaPlayer`, offscreen, and found two defects the stand-in could not show. No
+  number, stored file or anything the app writes changes. This release's pull request adds no fix.
+  - **The study** (no pull request; offscreen, the H.264 demo at 960×540 and 29.97 fps and a
+    two-chapter synthetic, six windows). Every way of moving the playhead left the readouts within
+    one frame (33.4 ms) of the picture once settled; paused, picture against readouts, median
+    −11.5 ms, worst −31 ms, n = 33. A compare played to lap A's end auto-paused 5 of 5 times with
+    pane A 1 µs inside the end and every surface on lap A. After a paused marker drag pane B
+    settled within 0.36 m of pane A on track (single-tick spikes up to 10.2 m during the drag). The
+    paused g dial matched the playhead exactly. An open shows the poster first (1.00 s and 0.87 s
+    to the first frame), and ▶ starts 27–32 ms after it. It confirmed, 5 of 5, that a mark placed
+    exactly on a lap's start lands 0.2–0.9 ms early and names the previous lap (left open, (d)).
+  - **#834**: a click on the slider's groove across a chapter seam lands on the clicked instant. On
+    0.46.0 it landed at chapter 1's start (0.396 s) going back, or at the seam (116.511 s instead of
+    163.961 s) going forward, paused and playing: the real player reports position 0 from inside
+    its source switch, that report reached the slider, and the click's second slider action read
+    it back as the new target (ruling (a)). In a compare no slider door sends pane A before lap A's
+    start: ← landed 0.970 ms before it, naming the lap before, and now lands 0.030 ms inside it
+    (ruling (b)). A real-player test now holds the seam click in CI's software-decode world.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) a position the player reports during a source switch is not a place.** From
+    `PlayerPane._set_source` for a chapter switch that defers a seek, until that seek is applied in
+    `_apply_pending`, `PlayerPane._reopening` drops every position report: none reaches the slider,
+    the readouts or a pending seek's target, and the pane's last position stands. It reopens before
+    the switch's own `setPosition`, so that seek's report goes through; `_apply_pending` runs on the
+    genuine load, or on the seam watchdog (`_SEAM_RESUME_WATCHDOG_MS`, 8 s) if the load never
+    comes, so a stuck load reopens it after 8 s at most. `durationChanged` is not gated. To
+    reverse: delete the `if self._reopening: return` at the top of `PlayerPane._on_position` (a
+    groove click across a seam then lands at chapter 1's start or at the seam again, as at 0.46.0);
+  - **(b) in a compare, the slider's ends are lap A's ends, for every door.**
+    `VideoView._slider_ends` returns lap A's exact start and its end less
+    `timeline.LAP_END_INSIDE_S` (section 49 (d)), not the slider's integer range, which is lap A's
+    window floored to whole milliseconds and starts up to 1 ms inside the lap before. A groove
+    click, a handle drag, ← → ⇧← ⇧→ and the frame step all clamp to it; outside a compare it is
+    the slider's own range, as before. The slider's integer range is unchanged. To reverse: return
+    the slider's range from `_slider_ends` in a compare too;
+  - **(c) the stand-in results of waves 39 to 43 hold on a real player.** Re-measured with a real
+    software-decode player, offscreen, on small H.264 files: the readouts within one frame
+    (33.4 ms) of the picture once settled after every way of moving the playhead (paused: median
+    −11.5 ms, worst −31 ms, n = 33); lap A's end in a compare (section 49 (d): auto-paused 5 of 5,
+    pane A 1 µs inside the end, every surface on lap A); pane B's pairing after a paused marker
+    drag (section 49 (d) and (e): within 0.36 m once settled); the paused g dial at the playhead;
+    the open's poster before ▶ (1.00 s and 0.87 s to the first frame, ▶ 27–32 ms after it). This
+    does NOT cover VideoToolbox decoding, 4K HEVC footage (where the player's own notes put a
+    paused seek at 136–410 ms to the screen; the real-player seeks measured here took 12–62 ms), a
+    real display, or the macOS style's own drawing of the slider (its left-click rule was emulated
+    on Fusion). To reverse: nothing to undo; a later measurement of those cases replaces this
+    ruling;
+  - **(d) left open, by decision.** Seek rounding outside a compare (section 49 (f)): a mark placed
+    exactly on a lap's start still lands just under a millisecond early and the hero names the
+    previous lap. A groove click inside one chapter still sends two player seeks, the second the
+    first one's own report read back 1 ms earlier (47–62 ms to land while playing); removing it
+    means restructuring `VideoView._on_slider_action`. A key pressed while the player is switching
+    files steps from the old position, since the pane's last position stands during the switch
+    (ruling (a)). To reverse: each is a fix of its own, not a change to this release.
+- **Baselines re-cut**: none. No golden figure moved; no pixel pin on another page was re-pinned.
+  #834 changed one expectation, `test_video_view_compare`'s slider move past lap A's end, which now
+  fans out to lap A's end less `LAP_END_INSIDE_S` (ruling (b)).
+- **Process.** The release QA used three real-player launches, software decode
+  (`QT_FFMPEG_DECODING_HW_DEVICE_TYPES=none`), offscreen, one window per process, each with its own
+  store folder (the resolved path checked first), on the demo generated locally by
+  `studio/dev/make_demo.py` (byte-identical to the pinned one, d769608b…) and a two-chapter
+  synthetic whose lap 2 straddles the seam; the harness was `tests/test_player_seek_present.py`'s:
+  the picture read from each pane's video sink, waits on the settled state with a timeout, the
+  slider given macOS's left-click rule by a proxy style. After each step: both panes' positions,
+  the hero, the ▶ row, the map highlight, the charts, the Corners tab and, in a compare, the seam.
+  - **Seam clicks** (synthetic, from chapter 2): paused, back to lap 1's middle 0.15 ms before the
+    click, forward to lap 3 0.55 ms before it, settled in 17 and 26 ms; playing, the first frame
+    after the click 6.4 ms and 3.5 ms before the target, settled in 25 ms each; every surface on the
+    clicked lap each time.
+  - **Compare** (demo, lap 6 against lap 13): ← from 0.4 s into lap A put pane A 0.28 ms inside lap
+    A's start; the handle dragged past the right end held pane A 1 µs inside lap A's end, past the
+    left end 0.28 ms inside its start; pane B within 0.01 m of pane A on track each time, every
+    surface on lap 6.
+  - **Combined, never checked before** (synthetic, lap 2 across the seam against lap 3): C on (both
+    panes 0.25 m in); a groove click inside lap A from chapter 1 to chapter 2 (0.39 ms before the
+    click, 744.65 / 744.66 m) and back (0.27 ms before it); ← to lap A's start (0.42 ms inside it,
+    0.01 / 0.01 m); played from 2 s before the seam, across it, to lap A's end (auto-paused, pane A
+    1 µs inside the end, 960.47 / 960.47 m); C off (every surface on lap 2); a groove click across
+    the seam outside compare (lap 1, 0.15 ms before the click). After every step every surface
+    named the playhead's lap, and in compare the panes were within 0.01 m on track. The one
+    same-chapter click in it sent two seeks and landed 1.3 ms before the click (ruling (d)).
+  - **The demo** (stand-in): the text of the Laps, Stats and Coaching pages, its laps CSV and its
+    Library row are byte-identical to 0.46.0's (a `git archive v0.46.0` copy run on the same
+    generated demo); its HTML report differs only in the generator line.
+- **Known gaps, not fixed.**
+  - Everything real-player here is software decode on small H.264 files, offscreen: VideoToolbox,
+    4K HEVC and a real display are unverified (ruling (c)).
+  - A mark placed exactly on a lap's start lands just under a millisecond early and the hero names
+    the previous lap (ruling (d)).
+  - A key pressed while the player is switching files starts from the old position (ruling (d)).
+  - A groove click inside one chapter still sends two player seeks (ruling (d)).
+  - Section 49's marker-drag gaps (a single move of about 10 s or more of driving across a line;
+    the lap number flickering on the start line) and its compare-while-playing gap stand.
+  - Closed by the study and no longer listed: pane B's frame timing during a marker drag, a real
+    player's report at lap A's end, and section 49's unexplained seam observation (it was the
+    defect ruling (a) fixes).
+  - Section 48's gaps that stand, as written there.
+- **The media.** The demo stills were captured at this pull request's version bump (c58545b4) from
+  the locally generated demo, byte-identical to the pinned one (d769608b…); no export ran. Every
+  demo still is byte-identical to the committed file and recorded at 0.47.0: `accuracy`, `debrief`,
+  `hero`, `lapstrip`, `map`, `moments`, `quickest`. `og.png` re-captures as 0.41.0's to 0.46.0's
+  did (c90a7b74…) and is kept untouched under a renewed waiver. `report.png` could not be
+  re-captured (SIGTRAP in the headless web view again); the report differs from 0.46.0's only in the
+  generator line. Demo renders of the two real-footage Stats shots are byte-identical to 0.46.0's
+  (`ideal-lap` ed4513ac…, `data-trust` 2f8febc4…). `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4`
+  keep their waivers: no video-export code changed.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display or with VideoToolbox. The full gate, the
+  soak and the smoke run after this pull request, on its CI and once locally by the coordinator.
+- **Open for the owner** (most important first).
+  - **Rulings (a) to (d) are the coordinator's defaults**, each reversible as written above.
+  - **Section 49's rulings, (b)'s amendment of section 41 (a) among them, still await his word.**
+  - **`data-trust.png`** still prints the sentence #824 removed; re-shooting it needs his recording.
+  - **The social preview**: re-capture `og.png` with `--only og` and re-upload it, or keep 0.40.0's.
+  - **The reach gate of 0.30.0 still awaits his word**, reversible by one constant,
+    `coaching.SECOND_PASS_STEP_S = None`, with a golden re-cut back (sections 33 and 35).
+  - **The coaching figures of three real recordings have never run in their per-recording
+    checks.**
+  - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
+
+---

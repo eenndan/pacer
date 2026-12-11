@@ -38,7 +38,9 @@ registrations that kill every one of the 34 core defects the 2026-09-28 review p
 build a real `QMediaPlayer` in CI's software-decode world
 (`QT_FFMPEG_DECODING_HW_DEVICE_TYPES=none`): 8–9 s wall (2026-09-29, load 19–20). It catches a
 race, so one green run proves little, and it emulates neither CI's missing audio device nor its
-encoder. `test_parallel_suite` holds both lists to real registrations; why each is built so:
+encoder. Since 0.47.0 one of them, `test_player_seek_present`, also clicks the slider's groove back
+across the two-chapter synthetic's seam with macOS's click rule and holds the landing to one frame
+(#834). `test_parallel_suite` holds both lists to real registrations; why each is built so:
 [pyproject.toml](../pyproject.toml).
 
 **Adding a test.** A fix's test extends the existing test file of the surface it fixes. A new
