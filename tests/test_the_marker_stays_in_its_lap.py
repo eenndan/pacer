@@ -20,7 +20,8 @@ Marks row and Space leave pane A at or after lap A's start and every surface on 
 compare a drag past lap A's end holds at its end and one back past its start at its start, pane B
 paired, where it wrapped 48 s to the other end of lap A. Every drag goes through pyqtgraph's own
 `TargetItem.mouseDragEvent` (press, moves, release), and a new drag never starts from the last
-one: after a seek, after play, in two drags in a row and after compare on, it lands at its aim
+one: after a seek, after play, in two drags in a row, after compare on and after a drag whose
+release never came (the grab lost mid-drag), it lands at its aim
 (review of #832: a drag's memory outlived its release, and a drag after a seek to lap 10 landed in
 the last drag's lap, 233 s away). Half a lap in ONE mouse-move ends under the pointer. One seek
 per tick.
@@ -103,10 +104,10 @@ def _point(win, t: float) -> tuple[float, float]:
     return float(x), float(y)
 
 
-def _drag(win, aims) -> list[int]:
+def _drag(win, aims, release: bool = True) -> list[int]:
     """The user's drag of the marker: a press on it, one mouse-move per 30 Hz tick to the drive's
-    position at each of `aims`, the release on the last; returns the primary pane's seeks per
-    tick."""
+    position at each of `aims`, the release on the last (none when `release` is False: the
+    pointer grab lost to an app switch or a modal); returns the primary pane's seeks per tick."""
     v = win.view
     m = v.map.marker
     down = (float(m.pos().x()), float(m.pos().y()))
@@ -115,10 +116,11 @@ def _drag(win, aims) -> list[int]:
     per_tick = []
     for k, aim in enumerate(aims):
         before = _seeks(win)
-        m.mouseDragEvent(_DragEvent(m, down, _point(win, aim), finish=k == len(aims) - 1))
+        last = release and k == len(aims) - 1
+        m.mouseDragEvent(_DragEvent(m, down, _point(win, aim), finish=last))
         v.tick()
         per_tick.append(_seeks(win) - before)
-    assert not m.moving, "the drag did not release"
+    assert m.moving != release, "the drag's release is not what was asked"
     _settle(1.2)            # the drag's in-flight seek is released (no frame comes headless)
     v.tick()
     _settle(0.2)
@@ -195,6 +197,14 @@ def test_a_drag_moves_on_along_the_drive_and_a_lap_start_seek_lands_in_the_lap()
         t = v._playback.applied_t
         _drag(win, [t + 0.4, t + 0.8])
         print(f"ok drag, play 2 s, drag: {_lands(win, t + 0.8, valid[2], 'after play')}")
+        # A drag whose release never comes (the grab lost mid-drag), a seek to lap 12, a new drag:
+        # the press starts it from the playhead. (The lost drag's memory sent it back to lap 3.)
+        _drag(win, [t + 1.2, t + 1.6], release=False)
+        t12 = s.lap_window(valid[11])[0] + 20.0
+        _park(win, t12)
+        _drag(win, [t12 + 0.3, t12 + 0.6, t12 + 0.9])
+        print(f"ok a lost release, a seek, a new drag: "
+              f"{_lands(win, t12 + 0.9, valid[11], 'after a lost release')}")
 
         # One mouse-move across half a lap (Qt merges moves on a busy GUI thread): the marker ends
         # under the pointer, in this lap, as the lap-scoped drag did at once.

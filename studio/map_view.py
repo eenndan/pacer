@@ -249,6 +249,20 @@ FINISH_CLEAR_PX = 20.0
 TIMING_REVEAL_PX = 28.0
 
 
+class _DragMarker(pg.TargetItem):
+    """The playhead marker: pyqtgraph's TargetItem, announcing the PRESS of a drag. A drag's memory
+    (MapView._drag_t) must start empty at every press, and pyqtgraph says nothing at the start —
+    only `moving` (which a drag that never got its release leaves True: the pointer grab lost to
+    an app switch or a modal) and `sigPositionChangeFinished` (which then never comes)."""
+
+    sigDragStarted = Signal()
+
+    def mouseDragEvent(self, ev):
+        if self.movable and ev.isStart() and ev.button() == Qt.MouseButton.LeftButton:
+            self.sigDragStarted.emit()
+        super().mouseDragEvent(ev)
+
+
 class _TimingLine:
     """Two draggable handles + a connecting segment, all in data (local-meter) coords."""
 
@@ -1974,7 +1988,7 @@ class MapView(QWidget):
         # which lags the widget's own resizeEvent — while our fit still stands.
         self.plot.getViewBox().sigResized.connect(lambda *_: self._refit_on_resize())
 
-        self.marker = pg.TargetItem(
+        self.marker = _DragMarker(
             (session.tx[0] if len(session.tx) else 0, session.ty[0] if len(session.ty) else 0),
             size=15, movable=True, pen=pg.mkPen(MARKER_COLOR, width=theme.line_width(2)),
             brush=pg.mkBrush(_MARKER_RGB.red(), _MARKER_RGB.green(), _MARKER_RGB.blue(), 110),
@@ -1996,6 +2010,7 @@ class MapView(QWidget):
         # marker, so _corner_markers must be constructed before the first emission can reach it.
         self.marker.sigPositionChanged.connect(self._marker_dragged)
         self.marker.sigPositionChangeFinished.connect(self._drag_released)
+        self.marker.sigDragStarted.connect(self._drag_pressed)
 
         # Compare ghost (lap B's kart position); created lazily on first compare tick, removed on exit.
         # ghost_updates counts placements for the per-tick perf-invariant tests.
@@ -3188,8 +3203,8 @@ class MapView(QWidget):
         # chains from its own last step until its release; anything else starts from the playhead.
         x, y = float(p.x()), float(p.y())
         moving = bool(getattr(self.marker, "moving", False))
-        if moving and not self._dragging:   # the press: this drag's memory starts empty
-            self._dragging, self._drag_t = True, None
+        if moving and not self._dragging:   # a drag begun without its press (a label drag)
+            self._drag_pressed()
         t_from = self._drag_t if moving and self._drag_t is not None else self._playhead_t
         t = self.session.drag_time(x, y, t_from) if t_from is not None else None
         if t is None:   # no instant yet or an empty trace: the nearest sample, as before
@@ -3199,6 +3214,12 @@ class MapView(QWidget):
         if t is not None:
             # Coalesce: stash the time; the tick drains one seek (take_marker_seek).
             self._marker_seek_target = t
+
+    def _drag_pressed(self):
+        """The press: this drag's memory starts empty, so its first step is from the playhead —
+        even after a drag whose release never came (its memory sent the next drag, after a seek to
+        lap 12, back to the lap it was in: −227 s, review of #832)."""
+        self._dragging, self._drag_t = True, None
 
     def _drag_released(self, *_):
         """The release (or a right-click cancel): the drag's memory is gone. A drag that kept it

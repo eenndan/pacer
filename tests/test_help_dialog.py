@@ -406,7 +406,8 @@ def test_every_door_that_moves_the_pick_or_the_playhead_is_on_the_card():
     missing = sorted(movers - documented)
     assert not missing, f"Laps-grid keys that move the pick, with no row on the card: {missing}"
     src = open(os.path.join(_STUDIO, "map_view.py"), encoding="utf-8").read()
-    assert "self.marker = pg.TargetItem(" in src and "movable=True" in src, "the marker moved"
+    assert ("class _DragMarker(pg.TargetItem):" in src and "self.marker = _DragMarker(" in src
+            and "movable=True" in src), "the marker moved"
     drags = [desc for _g, rows in SHORTCUT_GROUPS for key, desc in rows if key == "Drag"]
     assert any("marker" in d for d in drags), f"no Drag row names the map marker: {drags}"
     print(f"test_every_door_that_moves_the_pick_or_the_playhead_is_on_the_card OK "
