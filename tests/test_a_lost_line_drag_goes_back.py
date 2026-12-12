@@ -9,11 +9,14 @@ to it: dragging the start line's OTHER end moved the abandoned end to under the 
 end the user grabbed where it was, and committed that — laps re-timed on a line nobody released.
 "Add sector" in that state committed the abandoned position too (it reads the handles). A modal
 opening mid-drag deactivates the window, and offscreen Qt then still delivered the release, which
-committed. A second button pressed mid-drag (pyqtgraph's own cancel) committed as well.
+committed; a popup (a menu, a combobox list) deactivates it too. A second button pressed mid-drag
+(pyqtgraph's own cancel) committed as well.
 
 Now each of those puts the handle back on the session's line at once: nothing is emitted, so
 nothing is re-timed, pushed on the undo stack or written, and the next drag moves the handle under
 the pointer and commits only its own change. A normal press-move-release commits exactly as before.
+The second-button cancel swallows its whole gesture (it used to become a right-drag zoom), and the
+roads in from elsewhere are pinned: an undo's rebuild mid-drag, Clear sectors, WindowBlocked alone.
 
 THE COMMIT. `MapView.timing_lines_changed` is the only way a line edit leaves the map; the app's
 `CentralView._on_lines` is its one listener (undo snapshot, re-segmentation, sidecar). `_App` below
@@ -22,7 +25,7 @@ stands in for it with the same three effects on a bare session, so "no emission"
 Not covered here: a real mouse and a real ⌘Tab (offscreen has neither; the app-switch path is the
 WindowDeactivate the probe measured, and the filter also listens for ApplicationDeactivate).
 
-Run: python tests/test_a_lost_line_drag_goes_back.py   (~3 s)
+Run: python tests/test_a_lost_line_drag_goes_back.py   (~4 s)
 """
 import math
 import os
@@ -38,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QWidget  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -210,12 +213,24 @@ def _second_button(mv, end):
     QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, end)
 
 
+def _popup(mv, end):
+    """A menu popped up over the map (a combobox's list is the same kind of window)."""
+    menu = QMenu(mv)
+    menu.addAction("x")
+    menu.popup(mv.widget.viewport().mapToGlobal(end))
+    _APP.processEvents()
+    menu.close()
+    menu.deleteLater()
+    mv.activateWindow()
+    _APP.processEvents()
+
+
 def _nothing(mv, end):
     """No event at all: the release just never comes. Only the NEXT press can tell."""
 
 
 LOST = {"Esc": _esc, "window deactivated": _deactivate, "a modal opened": _modal,
-        "map hidden": _hide, "a second button": _second_button}
+        "map hidden": _hide, "a second button": _second_button, "a popup opened": _popup}
 
 
 def _other(kind):
@@ -379,6 +394,98 @@ def test_esc_during_a_drag_is_the_drags_own():
         QTest.mouseRelease(mv.widget.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(1, 1))
         _close(mv)
     print("test_esc_during_a_drag_is_the_drags_own OK")
+
+
+def test_a_second_button_then_a_move_neither_zooms_nor_pans_the_map():
+    """The cancel by a second button swallows that whole gesture until every button is up: with
+    both held, a 45 px move used to become pyqtgraph's right-drag ZOOM (x +-214 m -> -794..248 m),
+    the cancel having cleared the scene's drag so the right press read as a fresh one."""
+    mv, s, app = _map()
+    try:
+        vb = mv.plot.getViewBox()
+        before = [list(r) for r in vb.viewRange()]
+        h = mv._sectors[0].h1
+        end = _press_move(mv, h)
+        vp = mv.widget.viewport()
+        QTest.mousePress(vp, Qt.RightButton, Qt.NoModifier, end)
+        for k in (1, 2, 3):
+            time.sleep(MOVE_GAP_S)
+            QTest.mouseMove(vp, end + QPoint(15 * k, -15 * k))
+            _APP.processEvents()
+        QTest.mouseRelease(vp, Qt.RightButton, Qt.NoModifier, end + QPoint(45, -45))
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, end + QPoint(45, -45))
+        _APP.processEvents()
+        after = [list(r) for r in vb.viewRange()]
+        assert after == before, f"the cancelled gesture moved the view: {before} -> {after}"
+        assert not app.writes and _lines(mv) == (s.start_line, s.sector_lines)
+        _drag(mv, mv._start.h2)                    # ...and the gesture after it is a drag again
+        assert len(app.writes) == 1, "the gesture after the swallowed one did not commit"
+    finally:
+        _close(mv)
+    print("test_a_second_button_then_a_move_neither_zooms_nor_pans_the_map OK")
+
+
+def test_an_undo_mid_drag_leaves_the_handles_on_the_sessions_line():
+    """reload_timing_lines (Edit > Undo / a revert) while a handle is held: the handles are rebuilt
+    on the session's line and the held drag, moved on and released, commits nothing — and no
+    pyqtgraph traceback is printed for a handle removed under the pointer."""
+    import io
+    mv, s, app = _map()
+    err, hook = io.StringIO(), sys.excepthook
+    seen = []
+    sys.excepthook = lambda *a: seen.append(a)
+    old_err, sys.stderr = sys.stderr, err
+    try:
+        end = _press_move(mv, mv._start.h1)
+        mv.reload_timing_lines()
+        vp = mv.widget.viewport()
+        for k in (1, 2):
+            time.sleep(MOVE_GAP_S)
+            QTest.mouseMove(vp, end + QPoint(0, 10 * k))
+            _APP.processEvents()
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, end + QPoint(0, 20))
+        _APP.processEvents()
+    finally:
+        sys.stderr, sys.excepthook = old_err, hook
+    try:
+        assert not seen and "Traceback" not in err.getvalue(), (
+            f"a traceback was printed: {seen or err.getvalue()[-600:]}")
+        assert not app.writes, f"the drag held through the rebuild committed: {app.writes}"
+        assert _lines(mv) == (s.start_line, s.sector_lines) and not mv._drag_filter_on
+    finally:
+        _close(mv)
+    print("test_an_undo_mid_drag_leaves_the_handles_on_the_sessions_line OK")
+
+
+def test_clear_sectors_after_a_lost_drag_commits_the_sessions_start_line():
+    """Clear sectors in a lost start-line drag: the commit carries the session's start line."""
+    mv, s, app = _map()
+    try:
+        start = s.start_line
+        _press_move(mv, mv._start.h1)
+        mv._reset_sectors()
+        _APP.processEvents()
+        assert app.writes == [(start, [])], (
+            f"Clear sectors committed {app.writes}, expected the session's start line {start}")
+    finally:
+        mv._notice_timer.stop()
+        _close(mv)
+    print("test_clear_sectors_after_a_lost_drag_commits_the_sessions_start_line OK")
+
+
+def test_a_window_blocked_alone_puts_the_handle_back():
+    """WindowBlocked on its own (a modal over an INACTIVE window sends no WindowDeactivate)."""
+    mv, s, app = _map()
+    try:
+        _press_move(mv, mv._sectors[0].h2)
+        QApplication.sendEvent(mv.widget.viewport(), QEvent(QEvent.Type.WindowBlocked))
+        _APP.processEvents()
+        assert _lines(mv) == (s.start_line, s.sector_lines), "WindowBlocked left the drag on"
+        assert not app.writes and not mv._drag_filter_on
+    finally:
+        QTest.mouseRelease(mv.widget.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(1, 1))
+        _close(mv)
+    print("test_a_window_blocked_alone_puts_the_handle_back OK")
 
 
 def _run_all():

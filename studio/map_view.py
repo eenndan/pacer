@@ -2109,6 +2109,7 @@ class MapView(QWidget):
         # one is in flight (see _LineHandle, _line_drag_started).
         self._drag_cancel_filter = _DragCancelFilter(self._cancel_line_drags, self)
         self._drag_filter_on = False
+        self._swallow_gesture = False   # a second button cancelled a drag: eat it till all are up
         # The (reference label, ring-missing) state the "no reference line" notice was last posted
         # for — declared before _rebuild/_refresh_best, which consult it. See _note_missing_reference.
         self._ref_note_key: tuple | None = None
@@ -2310,12 +2311,22 @@ class MapView(QWidget):
             self._reposition_key()
         # A drag that ends without its release is not an edit (_LineHandle): a new press (the old
         # release was lost — or a second button, pyqtgraph's own cancel), the window deactivated
-        # (an app switch) or blocked (a modal opening over it, even on an inactive window), or the
-        # canvas hidden put a dragged handle back. The press then goes on to its own gesture.
-        if (obj is self.widget.viewport() and event.type() in (
-                QEvent.MouseButtonPress, QEvent.WindowDeactivate, QEvent.WindowBlocked, QEvent.Hide)
-                and getattr(self, "_start", None) is not None):
-            self._cancel_line_drags()
+        # (an app switch, a popup or modal opening over it) or blocked (a modal over an inactive
+        # window), or the canvas hidden put a dragged handle back. A fresh press after a lost
+        # release goes on to its own gesture.
+        if obj is self.widget.viewport() and getattr(self, "_start", None) is not None:
+            if self._swallow_gesture:
+                return self._swallow(event)
+            if (event.type() in (QEvent.MouseButtonPress, QEvent.WindowDeactivate,
+                                 QEvent.WindowBlocked, QEvent.Hide)
+                    and self._cancel_line_drags() and event.type() == QEvent.MouseButtonPress
+                    and event.buttons() & ~event.button()):
+                # A SECOND button with the first still held: the cancel gesture. The scene's drag
+                # was just forgotten, so it would read this press as a fresh one and a move with
+                # both held became pyqtgraph's right-drag zoom (x ±214 m -> -794..248 m). The
+                # whole gesture is the cancel's: swallowed until every button is up.
+                self._swallow_gesture = True
+                return True
         if (event.type() == QEvent.MouseButtonDblClick and obj is self.widget.viewport()
                 and event.button() == Qt.LeftButton):
             self._fit_by_user()     # a no-op under Follow, which owns the view
@@ -3214,6 +3225,21 @@ class MapView(QWidget):
                 h.dragging() for tl in [self._start, *self._sectors] if tl for h in tl.handles()):
             QApplication.instance().removeEventFilter(self._drag_cancel_filter)
             self._drag_filter_on = False
+
+    def _swallow(self, event) -> bool:
+        """The canvas's mouse input while a second-button cancel's gesture is still down: none of
+        it reaches pyqtgraph (no zoom, no pan, no click, no menu) until the last button is up."""
+        t = event.type()
+        if t in (QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonDblClick,
+                 QEvent.ContextMenu):
+            return True
+        if t == QEvent.MouseButtonRelease:
+            if not event.buttons():
+                self._swallow_gesture = False
+            return True
+        if t in (QEvent.WindowDeactivate, QEvent.WindowBlocked, QEvent.Hide):
+            self._swallow_gesture = False   # the gesture's release may never come here now
+        return False
 
     def _cancel_line_drags(self) -> bool:
         """End every timing-handle drag in flight WITHOUT an edit: each handle goes back to the
