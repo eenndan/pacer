@@ -331,19 +331,21 @@ def _leave_without_destroying(running: list) -> None:
     ``app.exec()`` has returned — so the close (and ``aboutToQuit``) has already persisted
     everything it persists — when a worker is still running past its grace. Returning from ``main``
     instead would let interpreter shutdown destroy that QThread, and Qt answers that with
-    ``qFatal`` ("QThread: Destroyed while thread is still running"): an abort, exit 134, which on a
-    Mac is a crash report. ``os._exit`` skips the destructors, so nothing is destroyed mid-run; the
-    log is flushed first because ``os._exit`` skips that too. The line names worker KINDS only.
+    ``qFatal`` ("QThread: Destroyed while thread is still running"): the process ended by SIGABRT,
+    exit 134. ``os._exit`` skips the destructors, so nothing is destroyed mid-run; the log is
+    flushed and the UI temp dir removed first, because ``os._exit`` skips those too. The line
+    names worker KINDS only.
 
     An abandoned export leaves its hidden ``.part`` temp beside the destination: it is not removed
     here, because only the worker knows its name, and a render that went IN PLACE (a folder that
-    refuses a replace) has the destination itself as its "temp". The earlier file at the
-    destination is untouched either way (the temp never replaced it); the next export of the same
-    file sweeps a temp over an hour old (``_jsonstore.stage_render``)."""
+    refuses a replace) has the destination itself as its "temp". A staged render never replaced
+    the earlier file, so it is untouched; an in-place one was writing the destination itself. The
+    next export of the same file sweeps a temp over an hour old (``_jsonstore.stage_render``)."""
     kinds = ", ".join(sorted({type(w).__name__ for w in running}))
     code = 0 if all(isinstance(w, _READER_WORKERS) for w in running) else EXIT_LEFT_A_WRITER
     _log.warning("quit: %s still running when its wait ended; leaving without stopping it "
                  "(exit %d)", kinds, code)
+    theme.remove_temp_files()
     logging.shutdown()
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -1511,9 +1513,9 @@ class StudioWindow(QMainWindow):
         was the whole 800x800 display while ``normalGeometry()`` still read 1200x800.
 
         Called from ``closeEvent`` AND from ``QApplication.aboutToQuit`` (wired in ``main``), because
-        those are different paths: measured on this Qt, ``QApplication.quit()`` delivered ZERO close
-        events to a shown window where an explicit ``close()`` delivered one, so a save that lived
-        only in ``closeEvent`` would keep nothing on a quit that ends that way. Writing the same
+        those may be different paths: ``QApplication.quit()`` may deliver no close event (measured
+        zero on an earlier Qt; PySide6 6.11.2 offscreen delivered one), so a save that lived only
+        in ``closeEvent`` would keep nothing on a quit that ends that way. Writing the same
         rect twice is harmless. No-op unless ``restore_window_geometry`` armed it, and guarded end
         to end — remembering a window size must never be the reason quitting fails, and at
         ``aboutToQuit`` the C++ window may already be gone (RuntimeError, not OSError)."""
@@ -1548,8 +1550,8 @@ class StudioWindow(QMainWindow):
     def stop_workers_for_quit(self) -> list:
         """Ask every worker to stop and wait for each its per-kind grace (`_quit_grace_s`); returns
         the ones still running after it (and remembers that it ran). The close's teardown, and also
-        ``main``'s, after ``app.exec()``, for a quit that delivered no close event
-        (``QApplication.quit()``). Everything a quit persists is written BEFORE this waits:
+        ``main``'s, after ``app.exec()``, as a backstop for a quit that delivered no close event
+        (``QApplication.quit()`` may not send one). Everything a quit persists is written BEFORE this waits:
         closeEvent's geometry and grid-layout writes come first, every other store is written at
         the moment of the change, atomically (``_jsonstore``)."""
         self._quit_drained = True
@@ -1606,7 +1608,8 @@ class StudioWindow(QMainWindow):
 
     def workers_left_at_quit(self) -> list:
         """``main``'s last question before it returns: which workers are still running? Runs the
-        stop-and-wait first if no close event did (``QApplication.quit()`` sends none)."""
+        stop-and-wait first if no close event did (``QApplication.quit()`` may not send one) —
+        and never a second time when one did: a second wait would double the quit's grace."""
         if not getattr(self, "_quit_drained", False):
             self.stop_workers_for_quit()
         return [w for w in list(self._load_workers) if w.isRunning()]
@@ -5446,7 +5449,7 @@ def main(argv: list[str] | None = None) -> int:
     # The user's own window size and place, BEFORE the first frame — and armed to be saved again on
     # the way out. Both endings are wired because they are different code paths: closeEvent (⌘W, the
     # red button, the Quit that closes every window) and aboutToQuit, since QApplication.quit()
-    # delivers no close event at all (measured: 0 for quit(), 1 for close()). This is the one place
+    # may deliver no close event (measured 0 on an earlier Qt; 1 on PySide6 6.11.2). The one place
     # geometry persistence is turned on — a harness that builds its own StudioWindow neither moves
     # its window nor writes to the user's prefs.
     window.restore_window_geometry()
