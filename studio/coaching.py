@@ -138,7 +138,7 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 #
 # MEASURED (T16b, 2026-09-23) on the two working-set recordings that stand where D24's 0060 and
 # 0062 stood: 0068 is SD_19_09_26 (GX010068 + GX020068) and 0064 is Sandown 3h 2026 (GX010064 +
-# GX020064 + GX030064), both read-only on the owner's Desktop (0068: 36 clean laps, 7 corners, 6 rows
+# GX020064 + GX030064), both read-only on the owner's Desktop (0068: 36 clean laps, 8 corners, 7 rows
 # above the panel's display resolution; 0064: 62 clean laps, 7 corners, 6 rows). Rank is by time
 # lost, before the gate sinks the abstained rows. "reached" is how many laps matched the best lap's
 # own time through the corner, over the laps whose time through it counts — since C5, the ones
@@ -149,13 +149,22 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 # library cut them on the loader's own line, which sat at C1's turn-in, about 100 m from the real
 # start/finish, and every figure below moved when it went.
 #
+# ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+# 0064 rows. The corner detector then cut Sandown Park's old C1 into a sweeper (C1) and a hairpin
+# (C2), so the track has 8 corners and the old C2…C7 are C3…C8. 0068's rows were re-measured on
+# the 8-corner partition in that PR (cool/a-sweeper-and-a-hairpin-are-two-corners, 2026-12-12);
+# 0064's still number 7 corners and were cut on the old partition, and their footage checks refuse
+# to compare them (tests/_stale.PRE_SPLIT). The bullets below are this table's arithmetic over all
+# its rows, 0064's pre-split ones included.
+#
 #   rec   corner  rank  lost s  sigma s  IQR s  reached  gate
-#   0068  C1         1   0.147    0.464  0.200     4/36  ranked
-#   0068  C5         2   0.093    0.064  0.065     3/35  ranked
-#   0068  C7         3   0.078    0.081  0.102     4/36  ranked
-#   0068  C4         4   0.072    0.163  0.171    10/35  spread
-#   0068  C2         5   0.060    0.136  0.096     5/35  level
-#   0068  C3         6   0.049    0.117  0.091     9/36  level
+#   0068  C6         1   0.093    0.064  0.065     3/35  ranked
+#   0068  C8         2   0.078    0.081  0.102     4/36  ranked
+#   0068  C2         5   0.066    0.151  0.088     4/36  ranked
+#   0068  C1         3   0.072    0.376  0.147     6/36  spread
+#   0068  C5         4   0.072    0.163  0.171    10/35  spread
+#   0068  C3         6   0.060    0.136  0.096     5/35  level
+#   0068  C4         7   0.049    0.117  0.091     9/36  level
 #   0064  C1         1   0.229    1.278  0.309     3/61  ranked
 #   0064  C4         2   0.193    1.051  0.231     5/61  ranked
 #   0064  C7         3   0.178    0.659  0.305     4/62  ranked
@@ -166,12 +175,13 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 # cool/level-is-level (2026-11-30) re-labelled 0064's C3 from spread to level, off its printed cells
 # alone: its 0.010 s prints under the 0.07 s step, which is now checked before the spread test. No
 # other row moves: 0068's C2 and C3 already read level, and every other loss is 0.072 s or more
-# (0068's C4 prints "0.07", at the step, so stays spread). Not re-measured off the footage.
+# (0068's C4 prints "0.07", at the step, so stays spread). Not re-measured off the footage. (0068's
+# corners in this paragraph are the 7-corner numbering of the time: the C1 split re-measured them.)
 #
 # (tests/test_measured_figures.py derives every figure below from this table, and re-measures the
 # table itself when pointed at the footage — which CI does not have.)
 #
-#   * σ ≥ time_lost on 11 of those 12 rows. The worst: 0064 C3 lost 0.010 s against σ 0.815 s
+#   * σ ≥ time_lost on 12 of those 13 rows. The worst: 0064 C3 lost 0.010 s against σ 0.815 s
 #     (81.5x), 0064 C1 lost 0.229 s against σ 1.278 s (5.6x). Without the gates below, the first of
 #     those would carry a live Jump button beside a number under a tenth of the corner's own
 #     scatter.
@@ -180,17 +190,18 @@ _NO_PHASES = PhaseLoss(entry=0.0, apex=0.0, exit=0.0)
 #     put σ at three quarters of it — because a handful of slow laps drag the second moment and a
 #     quartile does not. The gate below reads the IQR, and so does the line row's sentence.
 #   * the reach rate (how many counted laps already matched the corner's target) runs 5 %..42 % and
-#     splits at 1 lap in 10 — 7 of the 12 rows are corners the driver reaches routinely, 5 are
+#     splits at 1 lap in 10 — 8 of the 13 rows are corners the driver reaches routinely, 5 are
 #     corners reached only a few times a session. The split is not a clean one: REACH_REPEAT_FRAC's
 #     note below says how close to the line the rows sit.
 #
 # WHAT THE BRIEFED PREMISE GOT WRONG, and it is worth writing down: the target the ranking uses is
 # the BEST LAP's time through the corner, and that is almost never a lone outlier. `z > 1.5` (the
-# other laps' mean minus the target, over their σ) fires on none of the 12 rows, and every row has
+# other laps' mean minus the target, over their σ) fires on none of the 13 rows, and every row has
 # at least two OTHER laps strictly beating it (2..25 of them). (On the loader's line, before Q2, it
 # fired on one, 0068 C5 at z 1.61, which one lap beat.) Nor is
-# it "your optimal line": on both recordings the best lap's corner time was slower than that
-# corner's own best instance at all 7 of 7 corners (by 0.02..0.21 s on 0068, 0.06..0.34 s on 0064).
+# it "your optimal line": the best lap's corner time was slower than that corner's own best instance
+# at every corner of each recording — on 0068 at all 8 of 8 (by 0.02..0.21 s), and on 0064, pre-split
+# and in its 7-corner numbering, at all 7 of 7 (by 0.06..0.34 s; not re-measured since).
 # So ABSTAIN_ONE_OFF below has not fired on either full recording, and a 3-lap session can
 # trivially produce it. It fired on all five single chapters before cool/coaching-reach-within-the-
 # step let a one-lap target rank when the typical pass loses the step against the next-quickest pass
@@ -222,9 +233,9 @@ MIN_REACH_LAPS = 2
 # UNVERIFIED (T16b). The line was put in a gap in the evidence table's reach rates. On D24 it sat in
 # the widest gap before #300 and the second-widest after it, and #339 re-measured the rows after #335
 # changed corner matching and found it in only the 4th-widest. On the working-set table above, the
-# 12 real rows' reach rates sort as 4.9 6.5 6.5 8.2 8.6 | 11.1 11.1 14.3 22.6 25.0 28.6 41.9 % —
-# the gap across 10 % runs from 8.6 to 11.1 %, 2.54 points, the 5th-widest of 11 (against 13.36 for
-# 28.6 → 41.9 %), and three of the twelve rows sit within one lap of the line: one lap more or fewer
+# 13 real rows' reach rates sort as 4.9 6.5 6.5 8.2 8.6 | 11.1 11.1 14.3 16.7 22.6 25.0 28.6 41.9 % —
+# the gap across 10 % runs from 8.6 to 11.1 %, 2.54 points, the 5th-widest of 12 (against 13.36 for
+# 28.6 → 41.9 %), and three of the thirteen rows sit within one lap of the line: one lap more or fewer
 # through the target moves each of them between execution and pace work. So no measurement puts the
 # line at 10 % rather than somewhere else, on D24 or on the working set. The value is NOT moved here:
 # re-deciding a behaviour constant is the owner's call, and T16b's pull request carries the
@@ -244,9 +255,9 @@ def reach_line(n_laps: int) -> int:
 # A claim must clear half the corner's own INTERQUARTILE spread to be aimable. Not a significance
 # test — with 36-62 laps the standard error of a median is ~0.03 s and almost nothing would abstain
 # — but an ACTIONABILITY test: a driver cannot aim at 0.03 s inside a band whose middle half is
-# 0.20 s wide, however real the 0.03 s is. Measured: 2 of the 12 real rows abstain here, and the
-# highest-ranked is fourth on 0068 and fifth on 0064 (0068 C4, 0.072 s on offer against a 0.171 s
-# interquartile band; 0064 C2, 0.096 s against 0.216 s); a third, 0064 C3 (0.010 s), reads level
+# 0.20 s wide, however real the 0.03 s is. Measured: 3 of the 13 real rows abstain here, and the
+# highest-ranked is third on 0068 and fifth on 0064 (0068 C1, 0.072 s on offer against a 0.147 s
+# interquartile band; 0064 C2, 0.096 s against 0.216 s); a fourth, 0064 C3 (0.010 s), reads level
 # first since cool/level-is-level. The margin's case is the actionability
 # argument above, not those counts.
 SPREAD_MARGIN = 0.5
@@ -493,7 +504,7 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
 # string of brake blips with no sustained brake is not a brake event), over the rows whose hint the
 # coaching panel would have shown had it still read the best lap (L7 has since taken the hint off
 # every row): a row that RANKED while the hint lived (ranked, or since #740's timing step held back
-# as level: 0068's C2, 0.060 s, kept as what the hint printed) whose best lap has a matched brake
+# as level: 0068's C3, 0.060 s, kept as what the hint printed) whose best lap has a matched brake
 # application, at least
 # BRAKE_HINT_MIN_M of metres, and an optimum no more than one brake zone (BRAKE_APPROACH_M) past
 # the turn-in, the gate that hint applied. "best lap" is that lap's single `metres_later`,
@@ -504,20 +515,27 @@ def corner_evidence(times, target: float, time_lost: float) -> Evidence:
 # Sandown Park line, the owner's own (Q2). tests/test_measured_figures.py derives the prose below
 # from these cells and, given the footage, re-measures every one:
 #
+# ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+# two 0064 rows (their C4 and C7 are today's C5 and C8). 0068's rows are on the 8-corner partition.
+#
 #   rec   corner  rank  best lap m  habit m   laps
-#   0068  C5         2        20.5     17.5  35/36
-#   0068  C7         3        19.1     15.2  36/36
-#   0068  C2         5        12.8     16.6  34/36
+#   0068  C6         1        20.2     17.1  35/36
+#   0068  C8         2        19.0     15.0  36/36
+#   0068  C2         5        14.3     13.5  35/36
+#   0068  C3         6        12.6     16.5  34/36
 #   0064  C4         2       -14.2      6.3  53/62
 #   0064  C7         3         6.8     12.4  58/62
 #
-# The two answers sit 3.8 m apart at the median on 0068 (worst 3.9 m, C7) and 13.0 m apart on 0064
+# The two answers sit 3.4 m apart at the median on 0068 (worst 4.0 m, C8) and 13.0 m apart on 0064
 # (worst 20.4 m, C4).
 #
-# cool/footage-checks-per-set (2026-11-29) re-measured 0068's three rows off the footage, cell for
+# cool/footage-checks-per-set (2026-11-29) re-measured 0068's rows off the footage, cell for
 # cell, counting the rows the hint read: a ranked row, or one #740's timing step now holds back as
-# level (0068's C2, 0.060 s), which ranked while the hint lived. 0064's rows (0.193 s and 0.178 s
+# level (0068's C3, 0.060 s), which ranked while the hint lived. 0064's rows (0.193 s and 0.178 s
 # in the evidence table, above the step, so #740 cannot move them) were last re-measured at T16b.
+# The C1 split (2026-12-12) re-measured 0068's again on 8 corners: the hairpin, its own corner now,
+# ranks fifth and joins the table (C2); the rest moved one number up and by at most 0.4 m (old C5
+# 20.5 / 17.5 m, C7 19.1 / 15.2 m, C2 12.8 / 16.6 m).
 #
 # 0064's C4 is the one that shows what the split cost: the best lap braked 14.2 m past its own
 # optimum, so coaching printed "~14 m earlier", while the driver's HABIT over 53 laps was 6.3 m
@@ -583,13 +601,18 @@ MIN_BRAKE_LAPS = 3
 # the only rows that print it. tests/test_measured_figures.py derives the prose below from these
 # cells and, given the footage, re-measures every one and that no other corner fires:
 #
+# ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+# 0064 row (its C6 is today's C7) and the 0064 and 0065 counts. 0068 was re-measured on 8 corners
+# in that PR (cool/a-sweeper-and-a-hairpin-are-two-corners) and still fires on none; 0067 is the
+# 12-corner MK track, which the split does not touch.
+#
 #   rec   corner  laps       ρ        p   p Holm   line    row
 #   0064  C6        57  -0.419   0.0019   0.0133   later   ranked
 #   0067  C8        17  -0.740   0.0011   0.0132   later   ranked
 #
-# The line fires at 2 of the 33 corners — 0 of 7 on 0068, 1 of 7 on 0064, 0 of 7 on 0065 and 1 of
-# 12 on 0067 — every one "later"; no corner separates "earlier". Every one sits on a ranked row, so
-# every one is printed.
+# The line fires at 2 of the 34 corners — 0 of 8 on 0068, 1 of 7 on 0064 and 0 of 7 on 0065 (both
+# pre-split, in the 7-corner numbering) and 1 of 12 on 0067 — every one "later"; no corner
+# separates "earlier". Every one sits on a ranked row, so every one is printed.
 BRAKE_DIRECTION_ALPHA = 0.05
 # Shuffles per corner; the house figure (`stats.COAST_SIGNFLIP_DRAWS`). 10,000 resolve a p down to
 # 1/10,001, well under α/12, the first threshold Holm sets on the 12-corner track.
@@ -744,15 +767,24 @@ class Opportunity:
 # row of these lap sets carries the measured line signature (LINE_APEX_DELTA_KMH) — and nothing
 # else moved:
 #
-# AS THE ROWS STAND (2026-11-29): 0068's three were re-measured at 0dc14c48 under the next-pass step
-# (`SECOND_PASS_STEP_S`, #750); 0064's four are as measured before it, as are the figures quoted
-# below for 0065 and 0067. The history under the table says which rule each row last saw.
+# AS THE ROWS STAND (2026-12-12): 0068's three were re-measured on the 8-corner partition after the
+# C1 split (cool/a-sweeper-and-a-hairpin-are-two-corners); 0064's four are as measured before the
+# next-pass step (`SECOND_PASS_STEP_S`, #750) and before the split, as are the figures quoted below
+# for 0065 and 0067. The history under the table says which rule each row last saw, in the corner
+# numbering of its time.
+#
+# ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+# four 0064 rows. Their footage checks refuse to compare them (tests/_stale.PRE_SPLIT). The split
+# moved 0068's whole recording from 0.318 s ranked / 0.180 s abstained (71 % execution) to 0.237 /
+# 0.253 s (61 %): the old C1 (0.147 s, ranked) became a spread sweeper (0.072 s) and a ranked
+# hairpin (0.066 s). Chapter 1 moved only its abstained seconds (0.122 to 0.125 s); chapter 2 went
+# from 0.206 s ranked, 57 % execution and braking 43 % to 0.159 s, 44 % and braking 100 %.
 #
 #   lap set           laps  ranked  ranked s  abstained s  execution   pace  top cause
-#   0068                36       3     0.318        0.180       71 %   29 %  consistency 71 %
+#   0068                36       3     0.237        0.253       61 %   39 %  consistency 61 %
 #   0064                62       4     0.768        0.106        0 %  100 %  consistency 100 %
-#   0068 chapter 1      26       3     0.304        0.122     59.9 % 40.1 %  consistency 71 %
-#   0068 chapter 2       9       2     0.206        0.229       57 %   43 %  braking 43 %
+#   0068 chapter 1      26       3     0.304        0.125     59.9 % 40.1 %  consistency 71 %
+#   0068 chapter 2       9       2     0.159        0.257       44 %   56 %  braking 100 %
 #   0064 chapter 1      17       0     0.000        3.738        0 %    0 %  none 0 %
 #   0064 chapter 2      31       2     0.345        0.518        0 %  100 %  consistency 100 %
 #   0064 chapter 3      16       1     0.121        0.444      100 %    0 %  braking 100 %
@@ -793,18 +825,20 @@ class Opportunity:
 # SPLIT), top cause none to braking 43 %. The three 0064 chapter rows were not re-measured and
 # stand as measured before the rule; their footage check will say.
 #
-# 0068 splits 71 % execution / 29 % pace and 0064 splits 0 % / 100 % — the same track two months
+# 0068 splits 61 % execution / 39 % pace and 0064 splits 0 % / 100 % — the same track two months
 # apart, and the theme comes out opposite, as it did on D24. That is the finding that justifies the
 # feature. The cause axis names the same top cause on the two full recordings — consistency holds
-# 71 % of 0068's ranked time and 100 % of 0064's, a theme on each — and that is the absence of a
+# 61 % of 0068's ranked time and 100 % of 0064's, a theme on each — and that is the absence of a
 # lever: since the levers are the laps' habit (ADV-1), consistency is the reason on 12 of the 13
 # ranked rows of the four working-set recordings (14 of 15 before the timing step held back two of
-# 0068's; 0065's and 0067's not re-verified), none of them carries a measured line difference,
+# 0068's; 0065's and 0067's not re-verified, and 0064's and 0065's pre-split; 0068's re-measured
+# after the C1 split still has consistency on 2 of its 3), none of them carries a measured line difference,
 # and the row says so with the spread it reads. The axis
-# still does not survive every smaller lap set: of the five single chapters, two name no single
-# cause on the rows above: 0068's chapter 2 (re-measured 2026-11-29; its braking holds 43 %) and
-# 0064's chapter 1, which ranks nothing, as measured before the next-pass step. (Three until 0068's
-# chapter 1 ranked its one-off.) 0064's three chapter rows are not re-measured, so the count holds
+# still does not survive every smaller lap set: of the five single chapters, one names no single
+# cause on the rows above: 0064's chapter 1, which ranks nothing, as measured before the next-pass
+# step and the C1 split. (Three until 0068's chapter 1 ranked its one-off; two until the C1 split,
+# after which 0068's chapter 2 ranks a braking hairpin and braking holds 100 % of it, not 43 %.)
+# 0064's three chapter rows are not re-measured, so the count holds
 # only if they still stand. Either way the cause line is conditional and can read "no single cause
 # dominates".
 #
@@ -820,11 +854,11 @@ class Opportunity:
 # moved 0064 to execution.) Corners cluster near the 1-in-10 reach line, so a different lap set
 # moves several of them across it at once. The sentence therefore always states its own share, and
 # THEME_SPLIT exists so a balanced session is not forced to pick a side. At least two of the THEME
-# table's seven lap sets land on a SPLIT, 0068's chapter 1 (59.9 % execution) and chapter 2 (57 %),
+# table's seven lap sets land on a SPLIT, 0068's chapter 1 (59.9 % execution) and chapter 2 (44 %),
 # since their one-offs ranked (re-measured 2026-11-29; before, none did; 0064's chapter rows not
-# re-measured since the next-pass step). Of the full recordings 0068 comes closest, at 71 %
+# re-measured since the next-pass step). Of the full recordings 0068 comes closest, at 61 %
 # execution. Its Theme.kind stays execution, but
-# since COACHING-4 the page PRINTS the split form for it and names the corner: its C1 sits on the
+# since COACHING-4 the page PRINTS the split form for it and names the corner: its C8 sits on the
 # reach line, and one lap the other way through it would make it pace (`theme_tipping_row`; the note
 # above THEME_SHARE has the numbers).
 THEME_EXECUTION = "execution"  # most of the ranked time is in corners already driven at this pace
@@ -833,11 +867,12 @@ THEME_SPLIT = "split"          # neither side holds a clear majority — say so,
 THEME_NONE = "none"            # nothing ranked (every row abstained, or there are no rows)
 
 # The share one side must hold before it is called the session's theme. 0.60 is a clear majority
-# with room to spare; measured on the THEME table above, 0068 lands at 0.71 and 0064 at 1.00. One
-# corner tips 0068:
-# 0068 would fall to a SPLIT if its C7 (reached on 4 of 36 laps; the line is 4) tipped the other
-# way, and to pace if its C1 did (it was C1 that made the SPLIT until the timing step held back its
-# C2 and C3). No single corner tips 0064, whose every ranked corner is pace work; it would take two. Since
+# with room to spare; measured on the THEME table above, 0068 lands at 0.61 and 0064 at 1.00. One
+# corner tips 0068, and straight past a SPLIT:
+# 0068 would turn to pace if its C8 (reached on 4 of 36 laps; the line is 4) tipped the other way,
+# and so would it if its C2 (reached on 4 of 36 laps; the line is 4) did. (Before the C1 split its
+# C7, now C8, made a SPLIT and the old C1 pace.) No single corner tips 0064, whose every ranked
+# corner is pace work; it would take two (0064 pre-split, in its 7-corner numbering). Since
 # COACHING-4 the sentence says so when one corner tips it (`theme_tipping_row`).
 THEME_SHARE = 0.60
 
@@ -1076,8 +1111,13 @@ _SIGMA_HALF_S = 0.15   # s lap-to-lap σ; below ~0.05 the line is repeatable
 # difference to find: every counted lap other than the best, taken in turn as a pseudo-best against
 # the same laps, its signature's size the SMALLER of its two halves (apex slowdown, exit gain):
 #
+# ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+# 0064 and 0065 rows and the pooled one, pooled before the C1 split, with 0068's 7 corners and 242
+# cells (P95 0.777 km/h then). 0068's row was re-measured on 8 corners; the pool cannot be without
+# the other recordings, so its 1117 cells, its P95 and the 37 cells under it are the old pool's.
+#
 #   recording  corners  null cells  null P95 km/h
-#   0068             7         242          0.777
+#   0068             8         277          0.636
 #   0064             7         425          0.998
 #   0065             7         250          0.671
 #   0067            12         200          0.329
@@ -2121,10 +2161,10 @@ def theme_sentence(theme: Theme, rows: list[Opportunity] | None = None) -> str:
                 "in corners you have rarely been quick through.")
     # SPLIT: state both halves rather than crowning the larger one — this is the honest answer
     # when no side clears THEME_SHARE, and it is a real state: D24's 0060 chapter 2 landed here, and
-    # on the working set 0068's chapters 1 (59.9 % execution) and 2 (57 %), each loaded alone, land
+    # on the working set 0068's chapters 1 (59.9 % execution) and 2 (44 %), each loaded alone, land
     # here (the THEME table above coaching.THEME_SHARE, over every ranked row). Of the full
-    # recordings 0068 comes closest, at 71 % execution. Its kind stays
-    # execution, yet since COACHING-4 this was the form its page printed, naming C1, the corner on
+    # recordings 0068 comes closest, at 61 % execution. Its kind stays
+    # execution, yet since COACHING-4 this was the form its page printed, naming C8, the corner on
     # the reach line that decides it (over its top 3 alone, not re-measured: `headline_theme`).
     return _split_sentence(theme, None, rows)
 

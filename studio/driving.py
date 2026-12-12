@@ -148,9 +148,13 @@ MERGE_ACCEL_G = 0.50      # g; SAFETY only: a clear, hard re-throttle (smoothed 
 #                           on purpose: a low value wrongly blocks valid same-corner merges.
 MERGE_GATE_S = 0.30       # s; boxcar for the merge gate's signed g (wider than the detector's SMOOTH_S)
 # The merge DOES join applications with the kart back on power between them (3.0-12.5 % of events on
-# the working set, most at Sandown's two-part C1). Splitting them there was measured and refused:
-# `lap_brake_points` then hands close corners the next corner's brake, and every matching repair
-# tried drops corners' own brake points (refused-2026-09.md §20).
+# the working set, most at what was Sandown's two-part C1, a sweeper tightening into a hairpin).
+# Splitting them there was measured and refused: `lap_brake_points` then hands close corners the
+# next corner's brake, and every matching repair tried drops corners' own brake points
+# (refused-2026-09.md §20). Since the corner detector's valley split (v0.52.0) that sweeper and
+# hairpin are C1 and C2, each with its own window, and on SD_19_09 the hairpin's brake-onset spread
+# went from 42.2 m (as part of the old C1) to 4.1 m, the sweeper's to 6.0 m once one onset serves
+# one corner (corner_onsets; the note under §20).
 CORNER_LEAD_M = 40.0      # m; widen corner windows upstream (braking starts before the geometry)
 GRIP_ENV_PCT = 98.0       # percentile of combined |g| over the session = the grip "limit" (robust max)
 GRIP_ENV_FLOOR = 0.3      # g; a session that never loaded the tyres can't make a tiny divisor
@@ -244,6 +248,31 @@ def estimate_a_max(peak_decels, *, floor_g: float = AMAX_FLOOR_G) -> float:
 # it stays off until such a recording confirms it improves the hint rather than adding noise. The
 # DEFAULT path (flag off, gradient_rad=0) is byte-identical to the original flat-ground physics.
 HILL_COMPENSATE_BRAKING = False
+
+
+def corner_onsets(windows, apexes, onsets) -> list[list[int]]:
+    """For each corner, the indices of the brake onsets (lap odometer m) it may take as its brake
+    point: those inside its `windows[i]` = (lo, hi) — ONE onset belongs to at most one corner.
+    Where two neighbouring windows overlap (the later one's lead reaches back over the earlier
+    corner — always so where two corners abut, as Sandown's sweeper and hairpin do since the valley
+    split), an onset inside both belongs to the LATER corner when it lies past the earlier corner's
+    apex (`apexes[i]`, lap odometer m) — braking after an apex is braking for what comes next — and
+    to the earlier one otherwise. Before this rule the sweeper took the hairpin's brake at ~211 m
+    on 3 laps of SD_19_09 0068 and its onset spread read σ 26.0 m over a 113.6 m span."""
+    n = len(windows)
+    out: list[list[int]] = []
+    for i, (lo, hi) in enumerate(windows):
+        mine = []
+        for j, x in enumerate(onsets):
+            if not lo <= x <= hi:
+                continue
+            if i + 1 < n and windows[i + 1][0] <= x <= windows[i + 1][1] and x > apexes[i]:
+                continue  # past this apex and in the next corner's window: the next corner's
+            if i > 0 and windows[i - 1][0] <= x <= windows[i - 1][1] and x <= apexes[i - 1]:
+                continue  # not yet past the previous apex: still the previous corner's brake
+            mine.append(j)
+        out.append(mine)
+    return out
 
 
 def optimal_brake_distance(v_entry: float, v_apex: float, a_max: float,

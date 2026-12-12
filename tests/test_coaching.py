@@ -1919,7 +1919,7 @@ def test_a_claim_inside_the_corners_own_spread_abstains():
     of printing a lever.
 
     Measured on the two working-set recordings (coaching.py's evidence table, T16b): sigma >=
-    time_lost on 11 of the 12 shown rows (worst 81.5x), and this test's shape is the smallest
+    time_lost on 12 of the 13 shown rows (worst 81.5x), and this test's shape is the smallest
     reproduction of it."""
     target = 5.0
     times = [target, target, target, target + 0.4, target + 0.4, target + 0.4]
@@ -1947,7 +1947,7 @@ def test_an_unreplicated_target_and_a_thin_corner_both_abstain():
     """The other two evidence tests, and the honest note about one of them.
 
     ONE_OFF — nothing but the baseline itself ever reached the target — is the test the brief was
-    built around, and it fired on 0 of the 12 rows across both working-set recordings: the ranking's
+    built around, and it fired on 0 of the 13 rows across both working-set recordings: the ranking's
     baseline is the BEST LAP's time through the corner, and on both recordings at least one OTHER
     lap beats it on every shown row — at least two OTHER laps on every one of them (2..25 of
     them). It fired on all five single chapters before the next-pass step, and on neither of
@@ -2373,7 +2373,7 @@ def test_the_session_theme_is_one_line_and_refuses_to_invent_one():
     """Part 3: cluster to ONE theme, on SHARE OF RANKED TIME (the ranking's own unit), and say
     "no single theme" rather than crowning a plurality.
 
-    Measured on the real recordings the two working-set recordings come out OPPOSITE — 0068 is 71 %
+    Measured on the real recordings the two working-set recordings come out OPPOSITE — 0068 is 61 %
     execution and 0064 is 100 % pace — which is what makes the axis worth stating at all."""
     execution = K.session_theme(_themed([K.REACH_REPEAT] * 3 + [K.REACH_RARE]))
     assert execution.kind == K.THEME_EXECUTION and execution.share == 0.75, execution
@@ -2401,11 +2401,11 @@ def test_the_theme_names_at_most_two_actions_and_no_cause_it_cannot_measure():
     """Compression is the point: one theme, then AT MOST two actions — and when no cause holds a
     majority the action says exactly that instead of naming one.
 
-    Measured, the cause axis does not generalize to every lap set: consistency holds 71 % of
-    0068's ranked time and 100 % of 0064's (a theme on each), but two of the five single chapters
-    name no single cause on coaching.py's THEME table — 0068's chapter 2 (re-measured 2026-11-29)
-    and 0064's chapter 1, as measured before the next-pass step; 0064's three chapter rows are not
-    re-measured, so the count holds only if they still stand. Either way the "no single cause"
+    Measured, the cause axis does not generalize to every lap set: consistency holds 61 % of
+    0068's ranked time and 100 % of 0064's (a theme on each), but one of the five single chapters
+    names no single cause on coaching.py's THEME table — 0064's chapter 1, as measured before the
+    next-pass step and the corner split (0068's chapter 2 did until that split); 0064's three
+    chapter rows are not re-measured, so the count holds only if they still stand. Either way the "no single cause"
     branch is a real case on real recordings and is asserted here as a first-class output, not as a
     fallback."""
     # DISTINCT losses on purpose: four IDENTICAL ones are a tie by construction, and a tied lead is

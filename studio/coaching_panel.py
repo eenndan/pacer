@@ -358,7 +358,9 @@ class FocusBlock(QWidget):
 
     # The corner the driver wants added to / dropped from the focus list (a corner cid).
     add_requested = Signal(int)
-    remove_requested = Signal(int)
+    # …and the ITEM a Remove drops (a focus.FocusItem, found again by its stretch): never its saved
+    # id, which two items of a list saved before the corner split can share.
+    remove_requested = Signal(object)
     # The recordings (library fingerprints) the driver just marked Dry — exactly the ones the
     # button named, so the app writes what was offered and nothing more.
     mark_dry_requested = Signal(list)
@@ -370,7 +372,10 @@ class FocusBlock(QWidget):
         self._lines: list[str] = []
         self._headline = ""
         self._empty = False             # the one-line invitation (an active track, no corners yet)
-        self._cids: list[int] = []      # cids currently on the list, in list order
+        self._cids: list[int] = []      # cids currently on the list as SAVED, in list order
+        self._items: list = []          # …the items themselves: what a Remove sends back
+        self._labels: list[str] = []    # …and what each is called today (`focus.Outcome.label`)
+        self._covered: list[int] = []   # today's corners the list's stretches are over
         self._n_verdicts = 0            # verdicts the report carries (`line_text`)
         self._remeasured = False        # any corner re-measured here, verdict or refusal
         self._selected: int | None = None
@@ -451,7 +456,15 @@ class FocusBlock(QWidget):
         is the invitation (one quiet line and a button — not a nag); a report with outcomes is the
         loop itself."""
         outcomes = list(report.outcomes) if report is not None else []
+        # A Remove sends back the ITEM, found again by its stretch — never the saved id, which two
+        # items can share after the corner split; every word on the block names TODAY'S corners
+        # over the item's stretch (a C1 saved before v0.52.0 is today's C1–C2), and "already on the
+        # list?" asks those.
         self._cids = [o.item.cid for o in outcomes]
+        self._items = [o.item for o in outcomes]
+        self._labels = [o.label for o in outcomes]
+        self._covered = list(dict.fromkeys(
+            c for o in outcomes for c in (o.today if o.today is not None else (o.item.cid,))))
         self.now_day = report.now_day if report is not None else focus.THIS_SESSION
         # What a re-measure said, for the one line (`line_text`): how many verdicts, and whether
         # any corner was re-measured at all (a refusal is news too; a list set today is not).
@@ -501,16 +514,21 @@ class FocusBlock(QWidget):
                                     tips + [""] * focus.MAX_ITEMS, strict=False):
             label.setText(text)
             label.setToolTip(tip)
-        for button, cid in zip(self.drop_buttons, self._cids + [None] * focus.MAX_ITEMS,
-                               strict=False):
-            button.setText(f"Remove C{cid}" if cid is not None else "")
-            button.setToolTip(f"Take C{cid} off your focus list" if cid is not None else "")
+        for button, label in zip(self.drop_buttons, self._labels + [None] * focus.MAX_ITEMS,
+                                 strict=False):
+            button.setText(f"Remove {label}" if label is not None else "")
+            button.setToolTip(f"Take {label} off your focus list" if label is not None else "")
         self._sync_buttons()
         self._apply(len(self._lines), bool(self._headline))
 
     def cids(self) -> list[int]:
-        """The corners on the list, in list order."""
+        """The corners on the list as saved, in list order."""
         return list(self._cids)
+
+    def covered_cids(self) -> list[int]:
+        """Today's corners the list's stretches are over, in list order — what the picture rings and
+        what "already on the list?" asks (`focus.covered`)."""
+        return list(self._covered)
 
     def set_selected_corner(self, cid: int | None) -> None:
         """The table's selected corner — what the Add button would promote."""
@@ -529,7 +547,7 @@ class FocusBlock(QWidget):
         no list: the empty list's invitation and a dormant page get no line."""
         if not self._cids:
             return ""
-        return f"Focus list: {' · '.join(f'C{c}' for c in self._cids)}{self._line_status()}"
+        return f"Focus list: {' · '.join(self._labels)}{self._line_status()}"
 
     def _line_status(self) -> str:
         """The line's tail: the question waiting on the driver, else what the re-measure said, in
@@ -557,7 +575,7 @@ class FocusBlock(QWidget):
         would add, because "Add to focus list" beside a table with a selection elsewhere is an
         instruction with no object."""
         cid, full = self._selected, len(self._cids) >= focus.MAX_ITEMS
-        on_list = cid is not None and cid in self._cids
+        on_list = cid is not None and cid in self._covered
         if self._refusal:            # no corner of this session can be a baseline (QA REG-2)
             self.add_button.setText("Add to focus list")
             self.add_button.setEnabled(False)
@@ -595,8 +613,8 @@ class FocusBlock(QWidget):
         """The corner `button` stands for — by its place in the list, never by the table's
         selection (see the class note)."""
         i = self.drop_buttons.index(button)
-        if i < len(self._cids):
-            self.remove_requested.emit(int(self._cids[i]))
+        if i < len(self._items):
+            self.remove_requested.emit(self._items[i])
 
     def _emit_mark(self):
         if self._mark_fps:
@@ -1695,8 +1713,8 @@ def _reach_cell(opp: coaching.Opportunity, num_font, of: int | None = None) -> Q
 
     THIS REPLACED THE ±σ COLUMN, deliberately. σ was the raw dispersion printed for the reader to
     interpret, and on the real recordings interpreting it was the whole job: σ ≥ the row's own
-    "Time lost" on 11 of the 12 shown rows across the two working-set recordings (worst 81.5x;
-    coaching.py's evidence table, T16b), so the column
+    "Time lost" on 12 of the 13 shown rows across the two working-set recordings (worst 81.5x;
+    coaching.py's evidence table, T16b; 0064's rows pre-split), so the column
     that mattered most was the one asking for arithmetic. This states the conclusion instead —
     and states it as a COUNT OVER ITS DENOMINATOR, so it stays checkable. σ itself is not lost: the
     Stats ▸ CORNERS table has a σ column, and the Consistency panel ranks on it. (The spread
@@ -2035,7 +2053,7 @@ class OpportunitiesPanel(QWidget):
     # The focus list's two gestures, forwarded from the block: the app owns the store, so this page
     # asks rather than writes (the same split `CentralView.set_session_record` uses).
     focus_add_requested = Signal(int)
-    focus_remove_requested = Signal(int)
+    focus_remove_requested = Signal(object)  # the focus.FocusItem
     focus_mark_dry_requested = Signal(list)
     focus_replace_requested = Signal(list)
     # A row's Jump: (cid, the corner's entry odometer on the best lap). The app selects the corner
@@ -2305,7 +2323,7 @@ class OpportunitiesPanel(QWidget):
         never calling this at all leaves the page exactly as it was before the feature."""
         self.focus_block.set_report(report, self.shortlist_cids())
         self.focus_block.set_selected_corner(self._selected_cid())
-        self.hero.set_focus(self.focus_block.cids())   # a Remove re-rings the picture too
+        self.hero.set_focus(self.focus_block.covered_cids())   # a Remove re-rings the picture too
         self._sync_debrief_lead()
         self._relayout()
         self._refresh_summary_label()
@@ -2315,7 +2333,7 @@ class OpportunitiesPanel(QWidget):
         not leave it saying Pacer put a corner there that is gone."""
         if self._debrief:
             pb_line, promoted, compare, saved = self._debrief_lead
-            kept = [c for c in promoted if c in self.focus_block.cids()]
+            kept = [c for c in promoted if c in self.focus_block.covered_cids()]
             note = debrief_note(kept, saved, self.focus_block.now_day, len(self.shortlist_cids()))
             self.debrief_block.set_lines(pb_line, note, compare)
 
@@ -2868,7 +2886,7 @@ class OpportunitiesPanel(QWidget):
         n_clean = self._n_clean if self._all_rows else None
         self.hero.set_data(debrief_hero_data(self.session, n_clean, self._speed_unit)
                            if self._debrief else None)
-        self.hero.set_focus(self.focus_block.cids())
+        self.hero.set_focus(self.focus_block.covered_cids())
         self.hero.set_jumpable(o.cid for o in self._all_rows)
         self._sync_finding()
 

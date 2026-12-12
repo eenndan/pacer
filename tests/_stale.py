@@ -55,6 +55,31 @@ _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # `SD_19_09_26`, `SD_30_08_26` and `MK_18_09_26`, since 2026-09-23) is all still here.
 GONE = ("D24", "Sandown_09_05_2026")
 
+# THE CORNER SPLIT (cool/a-sweeper-and-a-hairpin-are-two-corners, v0.52.0). The detector cut Sandown
+# Park's old C1 into a sweeper (C1) and a hairpin (C2), so the track has 8 corners and the old
+# C2…C7 are C3…C8. Every row measured on a Sandown recording before it names corners by the old
+# numbering and was cut on the old partition. SD_19_09_26 (0068) was re-measured in that PR and is
+# current; these folders' rows were NOT re-measured there. A table with a row on one of them
+# carries PRE_SPLIT_MARK in the paragraph that publishes it, and a footage check asked to compare
+# one of those rows FAILS before it loads anything (`refuse_pre_split`): stale expectations are
+# never compared, so they can neither pass nor fail as if they were current. Absent, the check is
+# still reported skipped by name. A folder leaves this list in the PR that re-measures its rows.
+PRE_SPLIT = ("Sandown 3h 2026", "SD_30_08_26")
+PRE_SPLIT_MARK = re.compile(r"⚠ PRE-SPLIT — measured before the C1 split of v0\.52\.0 \(7-corner "
+                            r"numbering\); not re-measured")
+
+
+def refuse_pre_split(folders, what: str) -> None:
+    """Raise AssertionError when any of `folders` is `PRE_SPLIT`: `what`'s expected rows there
+    predate the corner split, so the check must not compare them."""
+    stale = sorted(set(folders) & set(PRE_SPLIT))
+    if stale:
+        raise AssertionError(
+            f"{what}: the expected rows for {' and '.join(stale)} predate the corner split of v0.52.0 "
+            f"(Sandown Park 7 -> 8 corners, old C2..C7 now C3..C8): re-measure them on that recording "
+            f"and re-cut the table, then drop the folder from tests/_stale.PRE_SPLIT. They are not "
+            f"compared — a stale row can neither pass nor fail as if it were current")
+
 STALE = "STALE"
 UNVERIFIED = "UNVERIFIED"
 # Re-measured on the working set by its footage check (T16b). Not a mark: the status of a table
@@ -65,8 +90,10 @@ CURRENT = "CURRENT"
 # decoration around it (a comment's `#`, markdown's `>` or `**`) is ignored.
 TABLE_MARK = re.compile(r"⚠ (STALE|UNVERIFIED) — NOT RE-MEASURABLE \(T16\)")
 
-# What a presented sentence quoting a marked table has to carry: it dates itself to before #335.
-QUOTE_MARK = re.compile(r"before #335|before a September 2026 change to corner matching", re.I)
+# What a presented sentence quoting a marked table has to carry: it dates itself to before #335,
+# or, quoting a PRE_SPLIT row, to before the corner split.
+QUOTE_MARK = re.compile(r"before #335|before a September 2026 change to corner matching|"
+                        r"before a December 2026 change to corner detection|before the corner split", re.I)
 
 # The docs a reader meets without the table beside them. CHANGELOG.md is history, and
 # studio/docs/ holds dated design records, one of which is a marked table itself. The pacer/ and

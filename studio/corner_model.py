@@ -52,7 +52,12 @@ _UNSET: Final = _Unset.TOKEN
 # A recording with no missing fix measures the same ideal as under 1, to the bit (the real-recording
 # golden is equivalent); one with a hole can move — the demo's moved 19 ms, toward its truth — and a
 # stored row cannot say which it was, so every row measured under 1 reads as older until reopened.
-IDEAL_VERSION = 2
+# 3: the detector cuts a span at a pronounced same-direction valley (`corners.VALLEY_RATIO`), so a
+# track with a sweeper running into a hairpin has one more corner and the partition one more
+# segment: Sandown Park's 7 corners become 8 and SD_19_09's ideal moves 46.196 -> 46.143 s. A
+# track with no such span measures the same ideal as under 2, to the bit (the golden is
+# equivalent), but a stored row cannot say which track it was measured on.
+IDEAL_VERSION = 3
 
 # The clip a Quickest-passes row plays (`CornerModel.pass_clip`): a lead-in long enough to see the
 # approach (2 s at the demo's 75-95 km/h is 40-55 m; its brake points sit 0-0.2 s before the entry
@@ -236,12 +241,15 @@ class IdealSample(NamedTuple):
     measured, on D24 before #300, and changed nothing about the shape. Holding the partition is what
     makes the fall a theorem rather than a trend: same pieces, more candidates.)
 
+    ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured:
+    the three ‡ rows (the paragraph after next says what that changes).
+
     | recording             | 5 laps | 10 | 20 | 40 | all | per doubling of N |
     |-----------------------|--------|----|----|----|-----|-------------------|
-    | Sandown 3h 1 chapter  | 47.892 | 46.914 | — | — | 46.582 (17) | 0.742 s |
-    | Sandown 3h 3 chapters | 46.801 | 46.465 | 46.198 | 45.963 | 45.809 (62) | 0.273 s |
-    | SD_19_09 2 chapters   | 46.652 | 46.464 | 46.316 | — | 46.196 (36) | 0.160 s |
-    | SD_30_08 2 chapters   | 46.731 | 46.523 | 46.352 | — | 46.218 (37) | 0.178 s |
+    | Sandown 3h 1 chapter ‡  | 47.892 | 46.914 | — | — | 46.582 (17) | 0.742 s |
+    | Sandown 3h 3 chapters ‡ | 46.801 | 46.465 | 46.198 | 45.963 | 45.809 (62) | 0.273 s |
+    | SD_19_09 2 chapters   | 46.624 | 46.436 | 46.280 | — | 46.143 (36) | 0.169 s |
+    | SD_30_08 2 chapters ‡   | 46.731 | 46.523 | 46.352 | — | 46.218 (37) | 0.178 s |
     | MK_18_09 2 chapters   | 66.947 | 66.412 | — | — | 66.004 (19) | 0.490 s |
 
     WHICH RECORDINGS, AND AS WHAT (T16b, 2026-09-23). The recordings this table used to be measured
@@ -250,7 +258,8 @@ class IdealSample(NamedTuple):
     chapter files are `tests/test_ideal_sample_table.ROW_RECORDINGS`: Sandown 3h is
     `Sandown 3h 2026/GX010064.MP4` alone and with `GX020064` + `GX030064`, SD_19_09 is `GX010068` +
     `GX020068`, SD_30_08 is `GX010065` + `GX020065`, MK_18_09 is `GX010067` + `GX020067`. The first
-    three are Sandown Park, clockwise, 7 corners. MK_18_09 is Daytona Milton Keynes, anticlockwise,
+    three are Sandown Park, clockwise, 8 corners since the C1 split (v0.52.0; 7 before it, and the
+    three ‡ rows were measured on those 7). MK_18_09 is Daytona Milton Keynes, anticlockwise,
     12 corners — the only track here that turns the other way. Each is measured AS THE APP OPENS IT
     ON A FRESH LIBRARY: `Session.load`, then the start line saved beside the recording, which
     `StudioWindow` applies before anything is drawn (SD_30_08 has one). Every row is timed on a
@@ -262,7 +271,13 @@ class IdealSample(NamedTuple):
     and 46.176 over 36 there; on his line his app read what the table reads now. Every cell, gap,
     decrement and rate here is what tests/test_ideal_sample_table.py prints from its fixed seed when
     pointed at that footage, so re-running it reproduces them rather than approximating them. A row
-    that has not been re-measured against the current app carries a ‡; none does.
+    that has not been re-measured against the current app carries a ‡; three do.
+
+    ‡ ROWS ARE NOT RE-MEASURED: the two Sandown 3h rows and SD_30_08's, and every figure below
+    read off them (the Sandown 3h decrements and gaps, and their best-lap rates). The split cut
+    Sandown Park's old C1 into a sweeper and a hairpin, one more partition piece, so their `all`
+    cells would fall. SD_19_09 was re-measured on the 8 pieces' partition in that PR: its ideal moved
+    46.196 → 46.143 s and every rung fell by 0.028 … 0.036 s; its best-lap rate did not move.
 
     THE RATE COLUMN IS THE WHOLE MEASURED RANGE — (5-lap cell − `all` cell) ÷ log2(laps ÷ 5) — so
     it is recomputable from the row's own two ends, and tests/test_ideal_sample_table.py recomputes
@@ -283,14 +298,14 @@ class IdealSample(NamedTuple):
     THE BEST LAP HAS THE SAME PROPERTY, WHICH IS WHY THE DISCLOSURE IS PER RECORDING AND NOT PER
     COLUMN. The best lap is also a minimum over the session's laps: measured the same way, row for
     row, it falls 0.785 / 0.093 / 0.087 / 0.082 / 0.194 s per doubling on those five, against the
-    ideal's 0.742 / 0.273 / 0.160 / 0.178 / 0.490 — LESS than the ideal on four of the five over the
+    ideal's 0.742 / 0.273 / 0.169 / 0.178 / 0.490 — LESS than the ideal on four of the five over the
     whole range, and MORE on Sandown 3h 1 chapter. That row is the first hour of a 3-hour session: 7 of its
     17 clean laps run 69.6 to 90.4 s against a 47.5 s best, so the best of five laps is often a slow
     lap and the best of seventeen never is. Until T16b this paragraph said the best lap falls less than
     the ideal on every recording; it did on all five of the record's rows, and it does not here. It
     was never the argument, which the new row only sharpens: the best lap is not a column a ranking
     can trust either, because it falls 0.08 … 0.79 s per doubling across these rows against the
-    ideal's 0.16 … 0.74 — the same order of magnitude, and on one row the larger. Suppressing the
+    ideal's 0.17 … 0.74 — the same order of magnitude, and on one row the larger. Suppressing the
     ideal's ranking while leaving the best lap's alone would advertise a distinction the numbers do
     not support; naming the sample fixes both. See studio/library_dialog.py's Laps column.
 
@@ -569,21 +584,28 @@ class SegmentBests:
         loader's own line, and on those four rows the table read 14 segments, r −0.158 / −0.505 /
         −0.516 / −0.284 and p 0.689 / 0.093 / 0.055 / 0.253 — none of the seven under 0.05.
 
+        ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured:
+        the Sandown 3h and SD_30_08 rows, cut on 15 segments. The split gave Sandown Park one more
+        corner and so one more segment; SD_19_09's two rows were re-measured on 16 in
+        that PR (cool/a-sweeper-and-a-hairpin-are-two-corners): 2 ch went from r −0.577, Spearman
+        −0.554, p 0.035 to the row below, and 1 ch from −0.384 / −0.436 / 0.104. The MK_18_09 rows
+        are on its 12-corner track, which the split does not change.
+
         | recording       | n  | r      | Spearman | permutation p |
         |-----------------|----|--------|----------|---------------|
         | Sandown 3h 1 ch | 15 | −0.094 | −0.041   | 0.883 |
         | Sandown 3h 3 ch | 15 | −0.493 | −0.506   | 0.057 |
-        | SD_19_09 1 ch   | 15 | −0.384 | −0.436   | 0.104 |
-        | SD_19_09 2 ch   | 15 | −0.577 | −0.554   | 0.035 |
+        | SD_19_09 1 ch   | 16 | −0.422 | −0.368   | 0.162 |
+        | SD_19_09 2 ch   | 16 | −0.634 | −0.496   | 0.053 |
         | SD_30_08 †      | 15 | −0.297 | −0.335   | 0.218 |
         | MK_18_09 1 ch   | 23 | −0.281 | −0.198   | 0.364 |
         | MK_18_09 2 ch   | 23 | +0.196 | +0.250   | 0.248 |
 
-        One of the seven is distinguishable from chance at p < 0.05, and the strongest r
-        (SD_19_09 2 ch) explains 33 % of the variance in beat rate — against D24, where none of five
-        was and the strongest explained 11 %. One row in seven at p = 0.035, beside three more
-        between 0.05 and 0.11, is a hint of a coupling on SD_19_09, not an established one: seven
-        tests at 0.05 expect a third of a false positive. The table before that (#213, before #300, on the
+        None of the seven is distinguishable from chance at p < 0.05, and the strongest r
+        (SD_19_09 2 ch) explains 40 % of the variance in beat rate — against D24, where none of five
+        was and the strongest explained 11 %. SD_19_09 2 ch at p = 0.053 (0.035 before the C1
+        split) and Sandown 3h 3 ch at 0.057 (pre-split) are a hint of a coupling, not an established
+        one: seven tests at 0.05 expect a third of a false positive. The table before that (#213, before #300, on the
         loader's start lines) found one of five under 0.05, and was not measured the way it said:
         every row kept one POINT segment (a zero-width edge segment of the reference lap that reads
         0 s on some laps and a sliver on others), its Spearman broke tied beat rates in sort order,
@@ -1394,7 +1416,8 @@ class CornerModel:
         nowhere near anything anybody drove — and following the donor cut that to −0.159 s.
         Re-measured on the working set (T16b, again once Q2 made Sandown Park a built-in, and by
         TRUTH-10 once the lap side is read on its on-track warp), the worst excursion is
-        **−0.050 s**, on SD_19_09 1 chapter (1.17 % of samples on SD_30_08 are negative, 0.54 % on
+        **−0.022 s**, on SD_30_08 as measured before the corner split (SD_19_09, re-measured after
+        it, reaches −0.017 s; 1.17 % of samples on SD_30_08 are negative, 0.11 % on
         SD_19_09 2 chapters and 0.14 % on Sandown 3h 3 chapters — the per-recording table is in
         `theme.format_ideal_run`'s note; −0.255 s and 8.32 % on SD_30_08 before the warp), which is
         then a real "you were up on the ideal through here" rather than an artefact of the

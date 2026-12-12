@@ -1665,11 +1665,20 @@ class LibraryController:
         held = self._demo_focus
         return list(held[1]) if held is not None and held[0] is self.win.session else []
 
-    def _save_focus(self, track: str, items: list[focus.FocusItem]) -> None:
+    def _save_focus(self, track: str, items: list[focus.FocusItem]) -> list[focus.FocusItem]:
+        """Write `track`'s list and return it as written: each item under TODAY'S corner id where
+        its stretch is exactly one corner of today's (`focus.today_ids`), so an id saved before the
+        corner split does not outlive the next edit. Today's corners unreadable: as given."""
+        try:
+            items = focus.today_ids(items, self.win.session.focus_context(self._focus_entry(), track))
+        except Exception:  # noqa: BLE001 — a label refresh must never cost the save itself
+            _log.warning("focus list saved under its loaded ids", exc_info=True)
+            items = list(items)
         if self._demo_loaded():
             self._demo_focus = (self.win.session, list(items))
         else:
             focus.save_for_track(track, items)
+        return items
 
     def gesture_subject(self, entry: dict | None = None) -> str:
         """`loop_subject` for the LOADED recording (its focus `entry`, built if not given), or
@@ -1749,13 +1758,16 @@ class LibraryController:
             if why:
                 self._focus_failed(why)
                 return
-            if any(i.cid == int(cid) for i in items) or len(items) >= focus.MAX_ITEMS:
+            # "Already on the list?" of today's corner, by the stretches (`focus.covered`): a C1
+            # saved before the corner split is over today's C1 and C2, and C3 is its old C2.
+            corners = self.win.session.focus_context(entry, track).get("corners")
+            if int(cid) in focus.covered(items, corners) or len(items) >= focus.MAX_ITEMS:
                 return
             added = self.win.session.focus_items([int(cid)], entry)
             if not added:
                 self._focus_failed(f"C{cid} could not be measured on this session's clean laps")
                 return
-            self._save_focus(track, items + added)
+            saved = self._save_focus(track, items + added)
         except OSError as exc:
             self._focus_failed(f"the focus list could not be saved ({exc.strerror or exc})",
                                logging.ERROR)
@@ -1764,7 +1776,7 @@ class LibraryController:
             _log.exception("focus list not updated")
             self._focus_failed(f"the focus list could not be updated ({exc!r})", logging.ERROR)
             return
-        self._log_focus_edit(entry, f"added C{int(cid)}", items + added)
+        self._log_focus_edit(entry, f"added C{int(cid)}", saved)
         self.update_focus_list()
 
     def pre_promote_focus(self, cids: list[int]) -> list[int]:
@@ -1793,10 +1805,11 @@ class LibraryController:
             items = self._focus_items(track)
             if self._baseline_refusal(entry, track, items):
                 return []           # a default says nothing: the page's own line says why
-            today = int(self.win.session.focus_context(entry, track).get("rotation") or 0)
+            ctx = self.win.session.focus_context(entry, track)
+            today = int(ctx.get("rotation") or 0)
             if today and any(i.rotation and i.rotation != today for i in items):
                 return []           # the other way round: the page's verdict line says so
-            taken = {i.cid for i in items}
+            taken = focus.covered(items, ctx.get("corners"))   # by stretch, as `focus_add` asks
             free = focus.MAX_ITEMS - len(items)
             wanted = [int(c) for c in cids if int(c) not in taken][:max(free, 0)]
             added = self.win.session.focus_items(wanted, entry) if wanted else []
@@ -1831,7 +1844,7 @@ class LibraryController:
             if not items:
                 self._focus_failed("this session's corners could not be measured on its clean laps")
                 return
-            self._save_focus(track, items)
+            items = self._save_focus(track, items)
         except OSError as exc:
             self._focus_failed(f"the focus list could not be saved ({exc.strerror or exc})",
                                logging.ERROR)
@@ -1847,15 +1860,25 @@ class LibraryController:
         self.win.statusBar().showMessage(
             f"focus list replaced: {who}, with baselines from this session", self._status_ms)
 
-    def focus_remove(self, cid: int) -> None:
-        """Drop corner `cid` from this track's focus list (and the row entirely when it empties)."""
+    def focus_remove(self, which) -> None:
+        """Drop ONE item from this track's focus list (and the row entirely when it empties).
+        `which` is the item itself — what the block's Remove sends, matched by its stretch — or a
+        corner of today's (`focus.find_item`). Never by the saved id: a list saved before the corner
+        split can hold an old C3 (today's C4) beside a C3 added today, and filtering on the id
+        removed both with one click (adversarial review of #856)."""
         entry = self._focus_entry()
         track = entry.get("track")
         if not track:
             return
         try:
-            items = [i for i in self._focus_items(track) if i.cid != int(cid)]
-            self._save_focus(track, items)
+            items = self._focus_items(track)
+            corners = self.win.session.focus_context(entry, track).get("corners")
+            k = focus.find_item(items, which, corners)
+            if k is None:
+                return
+            gone = items[k]
+            label = focus.stretch_label(gone, focus.corners_over(gone, corners))
+            items = self._save_focus(track, items[:k] + items[k + 1:])
         except OSError as exc:
             self._focus_failed(f"the focus list could not be saved ({exc.strerror or exc})",
                                logging.ERROR)
@@ -1864,7 +1887,7 @@ class LibraryController:
             _log.exception("focus list not updated")
             self._focus_failed(f"the focus list could not be updated ({exc!r})", logging.ERROR)
             return
-        self._log_focus_edit(entry, f"removed C{int(cid)}", items)
+        self._log_focus_edit(entry, f"removed {label}", items)
         self.update_focus_list()
 
     def _focus_failed(self, why: str, level: int = logging.WARNING) -> None:

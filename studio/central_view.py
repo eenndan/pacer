@@ -267,10 +267,15 @@ _IDEAL_CHIP_TIP = (
 # APPENDED to _IDEAL_CHIP_TIP, never replacing it — same contract as the two unavailable-state
 # reasons below, and tests/test_central_view_realqt.py pins the constant's own honesty words
 # ("stitched together", "not a single") on this tooltip.
+# The rate a warning quotes is the RANGE, rounded, never the smallest rate: corner_model.IdealSample's five rows
+# fall 0.169 (SD_19_09) and 0.490 (MK_18_09) s per doubling, both re-measured on the current
+# detector, and 0.178 (SD_30_08), 0.273 (Sandown 3h 3 chapters) and 0.742 (Sandown 3h 1 chapter),
+# the three ‡ rows measured before the C1 split of v0.52.0 and not re-measured. A warning that
+# quoted 0.17 alone understated the effect by up to 4x.
 _IDEAL_CHIP_SAMPLE = (
     "\n\nOn this recording it is stitched from {donors} of your {laps} clean laps across "
     "{corners}. It is a minimum over those laps, so it falls as you record more of them "
-    "(0.16–0.74 s per doubling of lap count on the owner's recordings) and moves when dragging "
+    "(roughly 0.2 to 0.7 s per doubling of lap count on the recordings measured) and moves when dragging "
     "the start/finish line changes which corners Pacer finds. The Stats page prints both counts "
     "under it.")
 

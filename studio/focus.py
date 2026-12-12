@@ -37,6 +37,13 @@ LOOK-10 the CORNERS table's own instrument, ``METHOD_MATCHED``: 0064's C4 is 61 
 applies. tests/test_measured_figures.py derives the prose from these
 cells and, given the footage, re-measures every one:
 
+⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: both
+tables below. Every row is one of 0064's corners in the numbering of the time, and the second table's
+0068 windows are 0068's own old partition; the corner detector has since cut Sandown Park's old C1
+into a sweeper (C1) and a hairpin (C2), so their old C2…C7 are today's C3…C8, and their footage check
+refuses to compare them while 0064 is pre-split (tests/_stale.PRE_SPLIT). How a saved item reads
+under today's numbering is ``item_label``.
+
   corner  promoted for  0064 median  IQR    0068 median  IQR    change  bar    verdict
   C1      +0.229 s      10.341 s     0.309  10.312 s     0.200  −0.029  0.155  unchanged
   C4      +0.193 s      5.286 s      0.231  5.116 s      0.171  −0.170  0.115  improved
@@ -75,7 +82,8 @@ of it is the detector drawing a longer window; over the stored window it is −0
 item stores its window as a FRACTION of the lap odometer and both sides are measured by the same
 function over that fraction; the corner id is a label on it, never the identity. A fraction is the
 same stretch of track only when the two odometers start in the same place, and since Q2 they do:
-both recordings are timed on the built-in Sandown Park line, and across the seven corners 0068's apex
+both recordings are timed on the built-in Sandown Park line, and across the seven corners of the
+7-corner numbering (pre-split, like the tables) 0068's apex
 sits −1.0..+0.4 m from 0064's (scaled by the two lap totals). Before Q2 each was cut on the loader's
 own line, the two lines sat about 10 m apart, and every apex was offset by −11.2..−8.5 m — the reason
 the gate refuses a comparison when either line is provisional. Over the stored windows the seven
@@ -95,7 +103,7 @@ import logging
 import math
 import os
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -336,6 +344,112 @@ def item_from_dict(d: dict) -> FocusItem:
         start_ms=int(d.get("start_ms", 0)),
         # No rotation stored says nothing about which way round the laps ran: not checked.
         rotation=int(d.get("rotation", 0)))
+
+
+# ------------------------------------------------------------- today's number for a saved stretch
+# THE CORNER SPLIT (v0.52.0, cool/a-sweeper-and-a-hairpin-are-two-corners). The detector began
+# cutting a span at a pronounced same-direction valley, and Sandown Park's old C1 — a sweeper that
+# tightens into a hairpin — became C1 and C2, so every corner after it moved one number up. An item
+# keeps the id it was SAVED under (`FocusItem.cid`, the label of its day), but its identity was always
+# the stretch (`enter_frac`..`exit_frac`), and the stretch is still measured exactly as before: the
+# verdict maths reads the window and never the id. What changed is only what the item is CALLED:
+# every surface names it by TODAY'S corner(s) over that stretch, read when the report is built
+# (`corners_over`), so an old C1 item reads "C1–C2" and an old C3 item "C4" on the 8-corner basis.
+# Nothing on disk is rewritten by opening: `focus.json` keeps the saved id until a later explicit
+# save (an Add, a Remove, a Replace, the debrief's default) writes the list again, and that save
+# writes each kept item under TODAY'S id wherever its stretch is exactly one corner of today's on
+# the same layout (`today_ids`) — a stale id does not outlive the next edit — and a stretch over two
+# corners or none as it was loaded. Until then two items can carry one saved id (an old C3, today's
+# C4, beside a C3 added today), so no gesture ever finds an item by its id: Remove sends the item
+# itself, matched by its stretch (adversarial review of #856: one click removed both). A today's corner counts as over the stretch when at least COVER_SHARE of it lies inside
+# the stretch, or the overlap is at least COVER_SHARE of the stretch: a neighbour that shares an edge
+# or a few metres of it is not named. A stretch over no corner of today's is never given a number it
+# does not have: it reads by its saved id marked as old (`OLD_NUMBERING`).
+COVER_SHARE = 0.5
+OLD_NUMBERING = "{label} (old numbering)"
+
+
+def corners_over(item: FocusItem, corners) -> tuple[int, ...] | None:
+    """Today's corner ids (1-based, track order) over `item`'s stored stretch, or None when today's
+    corners are not known (`corners` None: the label stays the saved one). `corners`: today's
+    (enter_frac, exit_frac, direction) per corner, in track order, as `layout_check` reads them."""
+    if corners is None:
+        return None
+    span = item.exit_frac - item.enter_frac
+    out = []
+    for k, (f0, f1, _hand) in enumerate(corners, 1):
+        f0, f1 = float(f0), float(f1)
+        overlap = min(f1, item.exit_frac) - max(f0, item.enter_frac)
+        if overlap > 0 and (overlap >= COVER_SHARE * (f1 - f0) or overlap >= COVER_SHARE * span):
+            out.append(k)
+    return tuple(out)
+
+
+def stretch_label(item: FocusItem, today: tuple[int, ...] | None) -> str:
+    """What a surface calls `item`: today's corners over its stretch ("C4", "C1–C2", a run of three
+    "C1–C3", two apart "C2, C4"), its saved label when today's corners are not known, and that label
+    marked as old ("C1 (old numbering)") when no corner of today's is over the stretch."""
+    if today is None:
+        return item.label
+    if not today:
+        return OLD_NUMBERING.format(label=item.label)
+    runs: list[list[int]] = []
+    for c in sorted(today):
+        if runs and c == runs[-1][-1] + 1:
+            runs[-1].append(c)
+        else:
+            runs.append([c])
+    return ", ".join(f"C{r[0]}" if len(r) == 1 else f"C{r[0]}–C{r[-1]}" for r in runs)
+
+
+def today_ids(items: list[FocusItem], now_ctx: dict) -> list[FocusItem]:
+    """`items` as an explicit save writes them: each under today's corner id where its stretch is
+    exactly ONE corner of today's (`corners_over`), the rest — over two corners or none — as loaded.
+    Only where today's numbers are about the same lap: the list's own track, a lap length within
+    MAX_LAP_TOTAL_DRIFT and a layout `layout_check` passes; otherwise every item as loaded."""
+    corners = now_ctx.get("corners")
+    if not corners or (now_ctx.get("track") or None) != (now_ctx.get("list_track") or None):
+        return list(items)
+    rotation = int(now_ctx.get("rotation") or 0)
+    now_total = float(now_ctx.get("lap_total") or 0.0)
+    out = []
+    for item in items:
+        then_total = float(item.lap_total or 0.0)
+        drifted = (then_total > 0 and now_total > 0
+                   and abs(now_total / then_total - 1.0) > MAX_LAP_TOTAL_DRIFT)
+        today = None if drifted or layout_check(item, corners, rotation) else corners_over(item, corners)
+        out.append(replace(item, cid=today[0]) if today is not None and len(today) == 1 else item)
+    return out
+
+
+def find_item(items: list[FocusItem], which, corners=None) -> int | None:
+    """The position in `items` of the ONE item a gesture means, or None. `which` is the item itself
+    (what the block's Remove sends: matched whole, else by its stretch) or a corner of TODAY'S (the
+    one item whose stretch is exactly that corner, `corners_over`; by its saved id only when today's
+    corners are not known). Never every item saved under one id: a list saved before the corner
+    split can hold two of them."""
+    if isinstance(which, FocusItem):
+        for match in (lambda i: i == which,
+                      lambda i: (i.enter_frac, i.exit_frac) == (which.enter_frac, which.exit_frac)):
+            hit = next((k for k, i in enumerate(items) if match(i)), None)
+            if hit is not None:
+                return hit
+        return None
+    cid = int(which)
+    if corners is None:
+        return next((k for k, i in enumerate(items) if i.cid == cid), None)
+    return next((k for k, i in enumerate(items) if corners_over(i, corners) == (cid,)), None)
+
+
+def covered(items: list[FocusItem], corners) -> set[int]:
+    """Today's corner ids the list's stretches are over — what "already on the list?" asks of a
+    corner of today's (the Add button, the debrief's default, the Replace offer, the picture's
+    rings). An item whose stretch today's corners do not tell (None) counts by its saved id."""
+    out: set[int] = set()
+    for item in items:
+        today = corners_over(item, corners)
+        out.update(today if today is not None else (item.cid,))
+    return out
 
 
 def _finite(v) -> bool:
@@ -639,6 +753,13 @@ class Outcome:
     now_day: str = THIS_SESSION     # the open session's name in the line (`open_day`)
     then: str = ""                  # the baseline's session in a verdict line, in place of its
                                     #   day: "your 11:00 session" on that day (`_then_name`)
+    today: tuple[int, ...] | None = None  # today's corners over the item's stretch (`corners_over`;
+                                    #   None: not known, so the saved label stands)
+
+    @property
+    def label(self) -> str:
+        """What every line calls this corner: today's number(s) over its stretch (`stretch_label`)."""
+        return stretch_label(self.item, self.today)
 
     @property
     def has_verdict(self) -> bool:
@@ -1039,6 +1160,14 @@ def verdict(items: list[FocusItem], now_ctx: dict, samples: list[CornerSample | 
     unrecorded = dict(zip(unrecorded, _year_apart([(label, dates.get(fp))
                                                    for fp, label in unrecorded.items()]),
                           strict=True))
+    # Each line names its corner by TODAY'S corners over the stored stretch (`corners_over`): a
+    # label only — every gate and every number above read the stretch, never the id. A line refused
+    # as another layout (BLOCK_LAYOUT) gets no number of today's — they belong to a different lap —
+    # and reads as a stretch today's corners do not name: "C3 (old numbering)", never a bare "C3"
+    # that today is a different corner.
+    corners = now_ctx.get("corners")
+    outcomes = [replace(o, today=() if o.blocker == BLOCK_LAYOUT else corners_over(o.item, corners))
+                for o in outcomes]
     return Report(track=now_ctx.get("list_track") or now_ctx.get("track"), outcomes=outcomes,
                   unrecorded=tuple(unrecorded.items()),
                   baseline_refusal=baseline_refusal(now_ctx, items), now_fingerprint=now_fp,
@@ -1151,7 +1280,7 @@ def outcome_sentence(o: Outcome) -> str:
     """One focused corner's line — the whole feature in a sentence, and never a number the gate
     did not allow. A refusal SAYS what it would need, because "we can't compare these" is a fact
     the driver can act on (write the conditions down) and a silent row is not."""
-    label = o.item.label
+    label = o.label
     when = _when(o.item.date)
     if o.kind == OUTCOME_SET_HERE:
         return (f"{label} — on your focus list from this session ({o.item.median_s:.2f} s over "
@@ -1230,11 +1359,19 @@ def mark_dry_prompt(report: Report | None) -> tuple[str, str, str] | None:
 
 
 def _corner_list(outcomes: list[Outcome]) -> str:
-    """"C12, C4 and C2" — the corners a shared line speaks for."""
-    labels = [o.item.label for o in outcomes]
+    """"C12, C4 and C2" — the corners a shared line speaks for, by today's numbers; corners all
+    named by their old numbering say so once ("C2 and C4 (old numbering)")."""
+    labels = [o.label for o in outcomes]
     if len(labels) == 1:
         return labels[0]
-    return ", ".join(labels[:-1]) + f" and {labels[-1]}"
+    old = OLD_NUMBERING.format(label="")
+    if all(lab.endswith(old) for lab in labels):
+        return _corner_list_of([lab[:-len(old)] for lab in labels]) + old
+    return _corner_list_of(labels)
+
+
+def _corner_list_of(labels: list[str]) -> str:
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + f" and {labels[-1]}"
 
 
 def report_lines(report: Report) -> list[str]:
@@ -1326,7 +1463,12 @@ def replace_offer(report: Report | None, shortlist: list[int]) -> list[int] | No
     baselines under the next check.
 
     NOR FROM A SESSION WHOSE CORNERS CAN BE NO BASELINE (QA REG-2, `baseline_refusal`): the click
-    was refused, so the button was an offer nothing could answer."""
+    was refused, so the button was an offer nothing could answer.
+
+    "Already the list" is asked of the STRETCHES (the corner split, v0.52.0): the list is today's
+    shortlist when its stretches are over exactly the shortlist's corners of today (`Outcome.today`),
+    so an item saved as C1 before the split, over today's C1 and C2, is the shortlist C1 + C2. An
+    outcome whose today's corners are not known counts by its saved id, as before."""
     cids = [int(c) for c in shortlist or []]
     if report is None or not report.active or not cids or report.unrecorded \
             or report.baseline_refusal:
@@ -1335,7 +1477,10 @@ def replace_offer(report: Report | None, shortlist: list[int]) -> list[int] | No
         return None
     if any(o.blocker == BLOCK_OLDER for o in report.outcomes):
         return None
-    if sorted(o.item.cid for o in report.outcomes) == sorted(cids):
+    on_list: set[int] = set()
+    for o in report.outcomes:
+        on_list.update(o.today if o.today is not None else (o.item.cid,))
+    if on_list == set(cids):
         return None
     return cids[:MAX_ITEMS]
 
