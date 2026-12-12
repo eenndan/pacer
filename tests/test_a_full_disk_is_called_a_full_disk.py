@@ -68,7 +68,8 @@ ENTRY = {"fingerprint": library.fingerprint("GX010001"), "stem": "GX010001", "tr
          "ideal_version": IDEAL_VERSION, "verified": True, "degraded": False,
          "dropout": False, "paths": PATHS}
 FP = ENTRY["fingerprint"]
-WHERE = "~/Library/Application Support/pacer"
+# The stores folder as the sites name it: the app's own constant, never typed here.
+WHERE = _jsonstore.STORES_SHOWN
 
 
 # ================================================================ the helper (Qt-free)
@@ -100,8 +101,21 @@ def test_the_helper_names_only_the_cause_the_errno_gives():
         == "could not back it up — no space left on the disk"
     assert _jsonstore.with_reason("could not save track", ValueError("a name is taken")) == \
         "could not save track (a name is taken)"
-    assert _jsonstore.shown(os.path.join(os.path.expanduser("~"), "Backups")) == "~/Backups"
-    assert _jsonstore.shown("/Volumes/X/b") == "/Volumes/X/b"
+    # `shown` against a HOME of this test's own: a folder inside it is written from "~", one
+    # outside it is left whole.
+    with tempfile.TemporaryDirectory(prefix="fulldisk_home_") as home, \
+            tempfile.TemporaryDirectory(prefix="fulldisk_elsewhere_") as elsewhere:
+        real_home = os.environ.get("HOME")
+        os.environ["HOME"] = home
+        try:
+            assert _jsonstore.shown(os.path.join(home, "Backups")) == os.path.join("~", "Backups")
+            assert _jsonstore.shown(home) == "~"
+            assert _jsonstore.shown(os.path.join(elsewhere, "b")) == os.path.join(elsewhere, "b")
+        finally:
+            if real_home is None:
+                del os.environ["HOME"]
+            else:
+                os.environ["HOME"] = real_home
     print("ok the helper's table")
 
 
