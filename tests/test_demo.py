@@ -11,10 +11,12 @@ runs this same fetch rather than a copy of its URL. The demo itself (synthetic, 
 tests/test_demo_session.py. Run:  python tests/test_demo.py
 """
 import hashlib
+import http.client
 import io
 import logging
 import os
 import re
+import socket
 import sys
 import tempfile
 import threading
@@ -225,6 +227,11 @@ def test_the_session_log_never_carries_a_mirrors_credentials():
 # socket, no port, nothing fetched. On main each one fails on the `cancel=` / `stall_s=` argument
 # the fetch did not take: there was nothing a caller could hand it to stop it.
 
+# The longest a stand-in read or open blocks: well past every bound these tests expect, short enough
+# that a fetch which never gives up fails its timing assertion by name within seconds.
+_BLOCK_S = 3.0
+
+
 class _Chunks:
     """A urlopen() stand-in serving `n` chunks of 64 KiB, counting reads; `on_read(i)` runs before
     the i-th read returns (the test's hook to cancel mid-download, with no timer)."""
@@ -248,8 +255,10 @@ class _Chunks:
 
 
 class _Blocked:
-    """A urlopen() stand-in whose read never returns until `release` is set (a stalled connection
-    the socket timeout has not noticed yet). `entered` says the read is in progress."""
+    """A urlopen() stand-in whose read does not return until `release` is set (a stalled connection
+    the socket timeout has not noticed yet) — or `_BLOCK_S` passes, so a fetch that fails to give up
+    on it ends a test with a named assertion instead of hanging it. `entered` says the read is in
+    progress."""
 
     def __init__(self, release, entered, on_enter=None):
         self.release, self.entered, self.on_enter = release, entered, on_enter
@@ -264,7 +273,7 @@ class _Blocked:
         self.entered.set()
         if self.on_enter is not None:
             self.on_enter()
-        self.release.wait()
+        self.release.wait(_BLOCK_S)
         return b""
 
 
@@ -310,7 +319,15 @@ def test_a_cancel_reaches_a_read_that_is_blocked():
     poll, the temp is gone — and the reader, released later, never brings it back or renames
     anything into the cache."""
     cancel, release, entered = threading.Event(), threading.Event(), threading.Event()
-    resp = _Blocked(release, entered, on_enter=cancel.set)
+    daemon = []
+
+    def on_enter():
+        # The reader MUST be a daemon thread: a stopped reader may still be stuck in a read like
+        # this one when the app quits, and a non-daemon thread would hold the exit until it ends.
+        daemon.append(threading.current_thread().daemon)
+        cancel.set()
+
+    resp = _Blocked(release, entered, on_enter=on_enter)
     with tempfile.TemporaryDirectory() as d:
         dest = os.path.join(d, "demo", "clip.mp4")
         t0 = time.monotonic()
@@ -322,6 +339,7 @@ def test_a_cancel_reaches_a_read_that_is_blocked():
         finally:
             release.set()
         assert entered.is_set() and ok is False
+        assert daemon == [True], f"the reader thread is not a daemon: {daemon}"
         assert took < 1.0, f"a blocked read held the cancelled fetch for {took:.2f} s"
         assert _reader_gone(), "the released reader did not end"
         assert os.listdir(os.path.dirname(dest)) == [], os.listdir(os.path.dirname(dest))
@@ -348,7 +366,7 @@ def test_a_stalled_fetch_ends_at_the_stall_bound_with_its_reason_logged():
 
             def opener(url, timeout=None, where=where, resp=resp, release=release):
                 if where == "urlopen":
-                    release.wait()
+                    release.wait(_BLOCK_S)
                 return resp
 
             with tempfile.TemporaryDirectory() as d:
@@ -370,6 +388,90 @@ def test_a_stalled_fetch_ends_at_the_stall_bound_with_its_reason_logged():
         demo._log.removeHandler(grab)
     assert demo._DEMO_TIMEOUT_S == 15.0, demo._DEMO_TIMEOUT_S
     print("ok demo stall: no byte for the bound -> failed as a stall, in the read and before it")
+
+
+def _trickling_opener(body, piece, gap_s, stop_after=None):
+    """A urlopen() stand-in answering with a REAL http.client.HTTPResponse over an AF_UNIX
+    socketpair (no port, no network): the headers, then `body` in `piece`-byte sends `gap_s` apart
+    — or only the first `stop_after` pieces, then silence with the connection held open (until
+    `_BLOCK_S`). A real response matters: `HTTPResponse.read(n)` waits for all n bytes, which an
+    in-memory stand-in never does. Returns (opener, release) — set `release` to end the server."""
+    release = threading.Event()
+
+    def opener(url, timeout=None):
+        a, b = socket.socketpair()
+        a.settimeout(timeout)
+
+        def serve():
+            try:
+                b.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body))
+                for n, i in enumerate(range(0, len(body), piece)):
+                    if stop_after is not None and n >= stop_after:
+                        release.wait(_BLOCK_S)
+                        break
+                    if release.wait(gap_s):
+                        break
+                    b.sendall(body[i:i + piece])
+            except OSError:
+                pass
+            finally:
+                b.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        resp = http.client.HTTPResponse(a)
+        resp.begin()
+        return resp
+
+    return opener, release
+
+
+def test_a_slow_download_that_keeps_receiving_is_never_cut_off():
+    """A slow but LIVE connection: 2 KiB every 0.1 s, so no gap comes near the 1 s stall bound,
+    while one 64 KiB read would take longer than it (the whole 28 KiB body takes 1.4 s). It must be
+    kept and verified. The PR's first version read whole 64 KiB chunks and called this "no data
+    for 1 s" (the reviewer's socketpair probe); main, bounded per receive, kept it. Then the same
+    trickle STOPPING for the bound ends as a stall."""
+    body = os.urandom(28 * 1024)
+    want = hashlib.sha256(body).hexdigest()
+    records = []
+
+    class _Grab(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    grab = _Grab()
+    demo._log.addHandler(grab)
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            dest = os.path.join(d, "demo", "clip.mp4")
+            opener, release = _trickling_opener(body, 2048, 0.1)
+            t0 = time.monotonic()
+            try:
+                ok = _with_urlopen(opener, lambda: demo._try_download_demo(
+                    dest, url="http://stand-in/x.mp4", sha256=want, stall_s=1.0))
+            finally:
+                release.set()
+            took = time.monotonic() - t0
+            assert ok is True, f"a live trickle was cut off after {took:.2f} s: {records}"
+            with open(dest, "rb") as f:
+                assert f.read() == body
+            os.remove(dest)
+
+            opener, release = _trickling_opener(body, 2048, 0.05, stop_after=3)
+            t1 = time.monotonic()
+            try:
+                ok = _with_urlopen(opener, lambda: demo._try_download_demo(
+                    dest, url="http://stand-in/x.mp4", sha256=want, stall_s=0.5))
+            finally:
+                release.set()
+            stalled = time.monotonic() - t1
+            assert ok is False and 0.5 <= stalled < 2.5, (ok, stalled)
+            assert any("stalled: no data for 0.5 s" in m for m in records), records
+            assert os.listdir(os.path.dirname(dest)) == [], os.listdir(os.path.dirname(dest))
+    finally:
+        demo._log.removeHandler(grab)
+    print(f"ok demo: a live 2 KiB/0.1 s trickle kept in {took:.2f} s (bound 1 s); "
+          f"stopped, it ends as a stall in {stalled:.2f} s")
 
 
 def test_a_stoppable_fetch_keeps_a_complete_file_byte_for_byte_and_refuses_a_truncated_one():
@@ -415,6 +517,7 @@ if __name__ == "__main__":
     test_a_cancel_between_chunks_stops_the_download_and_leaves_nothing()
     test_a_cancel_reaches_a_read_that_is_blocked()
     test_a_stalled_fetch_ends_at_the_stall_bound_with_its_reason_logged()
+    test_a_slow_download_that_keeps_receiving_is_never_cut_off()
     test_a_stoppable_fetch_keeps_a_complete_file_byte_for_byte_and_refuses_a_truncated_one()
     test_ci_checks_the_fetch_the_app_makes()
-    print("\n10 demo tests passed")
+    print("\n11 demo tests passed")

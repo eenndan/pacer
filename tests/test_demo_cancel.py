@@ -13,12 +13,16 @@ stand-ins (no socket, no port, nothing fetched; the cache is diverted to a temp 
     partial file and no cache entry are left, and the words say so;
   * closing the window mid-fetch (a read that is stuck) closes in under 2 s with no worker running
     and no partial file;
-  * the demo button after a Cancel starts a clean fetch that is kept and opened, byte for byte.
+  * the demo button after a Cancel starts a clean fetch that is kept and opened, byte for byte —
+    and a click while the cancelled fetch is still stopping waits for it instead of being refused;
+  * a download that completed in the very moment of Cancel is said to be ready, not "cancelled";
+  * the whole quit, in a child process: a reader stuck in a long read does not hold the exit (0).
 The fetch function's own cases (between chunks, a blocked read, the stall bound, the sha) are
 tests/test_demo.py. Run: QT_QPA_PLATFORM=offscreen python tests/test_demo_cancel.py
 """
 import hashlib
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -46,7 +50,7 @@ os.environ.pop("PACER_DEMO_URL", None)
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 from studio.app import StudioWindow  # noqa: E402
-from studio.overlays import WelcomeView  # noqa: E402
+from studio.overlays import DEMO_LABEL, WelcomeView  # noqa: E402
 
 _APP = QApplication.instance() or QApplication(sys.argv)
 
@@ -84,8 +88,8 @@ class _Stuck:
     """A connection that sends nothing: the read blocks until `release` (at most 4 s, so the
     unfixed tree, which waits it out, still ends)."""
 
-    def __init__(self, release, entered):
-        self.release, self.entered = release, entered
+    def __init__(self, release, entered, block_s=4.0):
+        self.release, self.entered, self.block_s = release, entered, block_s
 
     def __enter__(self):
         return self
@@ -95,7 +99,7 @@ class _Stuck:
 
     def read(self, _size=-1):
         self.entered.set()
-        self.release.wait(4.0)
+        self.release.wait(self.block_s)
         return b""
 
 
@@ -247,9 +251,121 @@ def test_the_demo_button_after_a_cancel_starts_a_clean_fetch():
     print("test_the_demo_button_after_a_cancel_starts_a_clean_fetch OK")
 
 
+def test_the_demo_finished_as_you_cancelled_says_so():
+    """The download completes in the very moment of Cancel (its result is already on its way to
+    the window when the click lands): the verified demo IS in the cache, so the status must not
+    say "cancelled" — it says the demo is ready, and the button now opens it rather than download
+    it."""
+    body = b"".join(bytes([i]) * 65536 for i in range(1, 4)) + b"end"
+    saved_sha = demo._DEMO_SHA256
+    demo._DEMO_SHA256 = hashlib.sha256(body).hexdigest()
+    win = StudioWindow([])
+    loaded = []
+    win._load = lambda paths, **kw: loaded.append(list(paths))
+    try:
+        with _serving(lambda url, timeout=None: _Body(body)):
+            win.centralWidget().demo_btn.click()
+            worker = win._demo_worker
+            # Join the fetch WITHOUT processing events: its `resolved` is queued, not delivered —
+            # the Cancel below lands between the two, as a click at the last moment does.
+            assert worker.wait(3000), "the stand-in fetch never finished"
+            win._cancel_demo(win._load_token)       # what the card's Cancel calls
+            assert _pump(2.0, lambda: win._demo_worker is None)
+        assert loaded == [], "a cancelled fetch must not open the demo by itself"
+        assert os.path.isfile(demo.demo_cache_path())
+        status = win.statusBar().currentMessage()
+        assert "cancelled" not in status.lower() and "ready to open" in status, status
+        assert win.centralWidget().demo_btn.text() == DEMO_LABEL, win.centralWidget().demo_btn.text()
+    finally:
+        demo._DEMO_SHA256 = saved_sha
+        try:
+            os.remove(demo.demo_cache_path())
+        except OSError:
+            pass
+        _close(win)
+    print(f"test_the_demo_finished_as_you_cancelled_says_so OK ({status!r})")
+
+
+def test_a_click_right_after_cancel_is_not_refused():
+    """The demo button pressed while the cancelled fetch is still stopping (here held at 1 s by a
+    slower poll, opt-in to this test): no "Still fetching the demo clip…" a moment after
+    "Demo download cancelled." — the click waits for the stopped worker's `finished` and then
+    starts a clean fetch, which is kept and opened."""
+    release, entered = threading.Event(), threading.Event()
+    stuck = _Stuck(release, entered)
+    body = b"".join(bytes([i]) * 65536 for i in range(1, 4)) + b"end"
+    saved_sha, saved_poll = demo._DEMO_SHA256, demo._DEMO_POLL_S
+    demo._DEMO_SHA256 = hashlib.sha256(body).hexdigest()
+    demo._DEMO_POLL_S = 1.0
+    win = StudioWindow([])
+    loaded = []
+    win._load = lambda paths, **kw: loaded.append(list(paths))
+    try:
+        with _serving(lambda url, timeout=None: stuck):
+            win.centralWidget().demo_btn.click()
+            first = win._demo_worker
+            assert _pump(3.0, entered.is_set), "the stand-in read never started"
+            _cancel_on_the_card(win)
+        with _serving(lambda url, timeout=None: _Body(body)):
+            assert first.isRunning(), "the cancelled fetch stopped before the click could test it"
+            win.centralWidget().demo_btn.click()
+            assert win.statusBar().currentMessage() == "Demo download cancelled.", (
+                win.statusBar().currentMessage())
+            assert _pump(4.0, lambda: bool(loaded)), "the queued click never started a fetch"
+        assert first not in win._load_workers, "the new fetch started before the stopped one ended"
+        assert loaded == [[demo.demo_cache_path()]], loaded
+    finally:
+        release.set()
+        demo._DEMO_SHA256, demo._DEMO_POLL_S = saved_sha, saved_poll
+        try:
+            os.remove(demo.demo_cache_path())
+        except OSError:
+            pass
+        _close(win)
+    print("test_a_click_right_after_cancel_is_not_refused OK")
+
+
+def _child_quit_mid_fetch():
+    """The CHILD of test_quitting_mid_fetch_exits_the_process: a window, a demo fetch whose read
+    is stuck for 60 s, the window closed, the interpreter left."""
+    never = threading.Event()
+    win = StudioWindow([])
+    with _serving(lambda url, timeout=None: _Stuck(never, threading.Event(), 60.0)):
+        win.centralWidget().demo_btn.click()
+        _pump(0.5, lambda: False)
+        win.close()
+    _APP.processEvents()
+    print("child: window closed, leaving", flush=True)
+
+
+def test_quitting_mid_fetch_exits_the_process():
+    """The whole quit, in a child process: a reader stuck in a long read must not hold the exit
+    (it is a daemon thread; a non-daemon one would keep the process alive for the read's 60 s),
+    and the process exits 0 — on main it waited, then aborted (exit 134)."""
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PACER_APP_SUPPORT_JAIL="1",
+               PACER_NO_MEDIA="1")
+    t0 = time.monotonic()
+    try:
+        done = subprocess.run([sys.executable, os.path.abspath(__file__), "--child-quit"],
+                              env=env, capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("the process did not exit within 20 s of closing mid-fetch") from None
+    took = time.monotonic() - t0
+    assert done.returncode == 0, (done.returncode, done.stderr[-800:])
+    assert "child: window closed, leaving" in done.stdout, done.stdout[-400:]
+    assert took < 10.0, f"the process took {took:.1f} s to exit after closing mid-fetch"
+    print(f"test_quitting_mid_fetch_exits_the_process OK (child exited 0 in {took:.2f} s)")
+
+
 if __name__ == "__main__":
+    if "--child-quit" in sys.argv:
+        _child_quit_mid_fetch()
+        sys.exit(0)
     t0 = time.monotonic()
     test_cancel_on_the_card_stops_the_download()
     test_closing_the_window_mid_fetch_stops_it()
     test_the_demo_button_after_a_cancel_starts_a_clean_fetch()
-    print(f"\n3 demo-cancel tests passed in {time.monotonic() - t0:.1f} s")
+    test_the_demo_finished_as_you_cancelled_says_so()
+    test_a_click_right_after_cancel_is_not_refused()
+    test_quitting_mid_fetch_exits_the_process()
+    print(f"\n6 demo-cancel tests passed in {time.monotonic() - t0:.1f} s")

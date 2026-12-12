@@ -61,9 +61,10 @@ _DEMO_FILENAME = "pacer-synthetic-demo.mp4"
 # thread forever (urlretrieve took no timeout; urlopen does). Applies per connect/read, not total.
 # It is ALSO the stall bound of the fetch as a whole (`_try_download_demo`): 15 s in which no byte
 # arrives — before the first one (name lookup, which ignores socket timeouts, connect, TLS, the
-# release's redirect) or between two — ends the fetch as failed. One number for both, because it is
-# the same promise: no wait of more than 15 s with nothing coming in. A slow download that keeps
-# delivering is never cut off.
+# release's redirect) or between two receives — ends the fetch as failed. One number for both,
+# because it is the same promise: no wait of more than 15 s with nothing coming in. A slow download
+# that keeps delivering is never cut off: the clock is reset by every receive, however small
+# (`read1`), not by a whole 64 KiB chunk — which on a connection under ~35 kbit/s takes longer.
 _DEMO_TIMEOUT_S = 15.0
 # How often the fetch's caller looks at its cancel event and the stall clock while the read runs.
 _DEMO_POLL_S = 0.1
@@ -190,8 +191,12 @@ def _try_download_demo(dest: str, url: str | None = None, sha256: str | None = N
             # urlopen (unlike urlretrieve) takes a timeout, so each socket op of a stalled
             # connection fails instead of blocking forever.
             with out, urllib.request.urlopen(url, timeout=_DEMO_TIMEOUT_S) as resp:  # noqa: S310
+                # read1, not read: HTTPResponse.read(n) waits for all n bytes (or the end), so a
+                # slow but live connection would look silent for as long as a chunk takes to fill
+                # and be cut off as a stall. read1 returns what has arrived, one receive at a time.
+                receive = getattr(resp, "read1", None) or resp.read
                 while not stopped():
-                    chunk = resp.read(1 << 16)
+                    chunk = receive(1 << 16)
                     if not chunk:
                         break
                     digest.update(chunk)

@@ -292,6 +292,9 @@ class DemoResolveWorker(QThread):
         """Stop the fetch part-way (thread-safe; a no-op once it has resolved)."""
         self._cancel.set()
 
+    def cancelled(self) -> bool:
+        return self._cancel.is_set()
+
     def run(self):
         try:
             path = demo.resolve_demo_recording(cancel=self._cancel)
