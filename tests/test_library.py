@@ -3084,7 +3084,8 @@ def _save_track_window(monkeypatch, upserts):
     monkeypatch.setattr(studio_app.track_db, "make_entry",
                         lambda name, *a, **k: {"name": name})
     monkeypatch.setattr(studio_app.track_db, "replaces", lambda entry: None)
-    monkeypatch.setattr(studio_app.track_db, "save_track", lambda entry, replace=False: None)
+    monkeypatch.setattr(studio_app.track_db, "save_track",
+                        lambda entry, replace=False, rescued=None: None)
     monkeypatch.setattr(studio_app.QInputDialog, "getText",
                         staticmethod(lambda *a, **k: ("Sandown Park", True)))
 

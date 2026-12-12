@@ -267,8 +267,11 @@ class TrackManagerDialog(QDialog):
 
     def _failed(self, title: str, exc: Exception):
         """Show a refusal or a write failure in the store's own words. The store writes these
-        messages for a human, so nothing is re-worded here."""
-        QMessageBox.warning(self, title, str(exc))
+        messages for a human, so nothing is re-worded here — and an act refused because its copy
+        could not be written first carries its words in `sentence` (``_jsonstore.BackupFailed``:
+        "a copy of your saved tracks could not be written first (…), so nothing was deleted"),
+        where `str()` would give an errno and a path."""
+        QMessageBox.warning(self, title, str(getattr(exc, "sentence", None) or exc))
 
     # ------------------------------------------------------------------ the three acts
     def _rename_selected(self):

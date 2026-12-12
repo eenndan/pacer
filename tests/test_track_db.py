@@ -24,6 +24,7 @@ Covered:
 
 Run: python tests/test_track_db.py   (pacer + Qt halves self-skip if unavailable)
 """
+import errno
 import json
 import math
 import os
@@ -485,19 +486,29 @@ def test_healing_a_malformed_entry_keeps_the_original():
         assert [e["name"] for e in original["tracks"]] == ["A", "Bad", "B"]
 
 
-def test_backup_is_best_effort_and_never_blocks_the_save(monkeypatch):
-    """An unwritable backup slot must not cost the user their new track: the copy fails, the save
-    still lands (a save that keeps the app usable beats refusing to save)."""
-    def _boom(*a, **k):
-        raise OSError("read-only backup slot")
+def test_a_backup_that_cannot_be_written_blocks_the_save(monkeypatch):
+    """When no copy of an unreadable DB can be written anywhere (every damaged slot and the
+    ``.bak`` refuse), the save is REFUSED and the file is left as it was. Until wave 45 this test
+    held the opposite — "an unwritable backup slot must not cost the user their new track" — and
+    so held that the circuits in the unreadable file were written over with their bytes in no file
+    at all, while the rescue warning said they were kept beside it. One new track is not worth
+    every circuit the file held; the refusal says why (``BackupFailed.sentence``)."""
+    def _boom(src, dst):
+        raise OSError(errno.EACCES, "Permission denied", dst)
 
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "tracks.json")
         with open(p, "w") as f:
             f.write("{ not json")
-        monkeypatch.setattr(track_db.shutil, "copy2", _boom)
-        track_db.save_track(_entry("A", centroid=(52.0, -0.78)), p)
-        assert {e["name"] for e in track_db.load(p)["tracks"]} == {"A"}
+        monkeypatch.setattr(track_db._jsonstore, "copy_file", _boom)
+        try:
+            track_db.save_track(_entry("A", centroid=(52.0, -0.78)), p)
+        except track_db._jsonstore.BackupFailed as exc:
+            assert "so the track was not saved" in exc.sentence, exc.sentence
+            assert exc.sentence.endswith("and try again."), exc.sentence
+        else:
+            raise AssertionError("saved over an unreadable DB with no copy of it anywhere")
+        assert open(p).read() == "{ not json"
         assert not os.path.exists(p + ".bak")
 
 
