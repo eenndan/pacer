@@ -947,6 +947,7 @@ class LibraryDialog(QDialog):
                  backup_library: Callable[[], None] | None = None,
                  restore_library: Callable[[], dict] | None = None,
                  backup_info: Callable[[], dict | None] | None = None,
+                 act_notice: Callable[[], str | None] | None = None,
                  records: dict | None = None,
                  edit_record: Callable[[dict], dict] | None = None,
                  reload_records: Callable[[], dict] | None = None,
@@ -992,6 +993,10 @@ class LibraryDialog(QDialog):
         # file-op-free, which is also what keeps it hermetic in tests.
         self._restore_library = restore_library
         self._backup_info = backup_info
+        # What the last Clear, Restore… or Forget ended on when it did not do all it said (None
+        # when it did): the app's status bar carries it too, but behind this modal; shown here in
+        # the line under the list (`_show_act_notice`).
+        self._act_notice = act_notice
         # SAVED TRACKS — a different store from this index (tracks.json, the circuits pacer
         # auto-detects), reached from here because this dialog is already where the app answers
         # "what has pacer remembered about my driving?". The note below names that file, and the
@@ -2374,6 +2379,22 @@ class LibraryDialog(QDialog):
         self._index = self._forget_recording(entry)
         self._reload_records_guarded()
         self._rerender()
+        self._show_act_notice()
+
+    def _show_act_notice(self) -> None:
+        """After a Clear, Restore… or Forget: the sentence it ended on when it stopped short, in
+        the line under the list — the one this dialog already uses to say something about what it
+        shows — until the selection moves. Nothing when the act did all it said."""
+        if self._act_notice is None:
+            return
+        try:
+            text = self._act_notice()
+        except Exception:  # noqa: BLE001 — a notice query must never break the library
+            _log.warning("library act notice not readable", exc_info=True)
+            return
+        if text:
+            self.missing_line.setText(text)
+            self.missing_line.setVisible(True)
 
     def _reload_records_guarded(self) -> None:
         """Re-read the session-record store after a mutation this dialog did not make (a clear, a
@@ -2450,6 +2471,7 @@ class LibraryDialog(QDialog):
         self._backup = self._read_backup_info()   # the wipe just created one
         self._reload_records_guarded()            # …and it wiped the session records too
         self._rerender()
+        self._show_act_notice()
 
     def _on_restore_library(self):
         """Confirm, then put the automatic backup back via the injected callback and re-render. The
@@ -2475,6 +2497,7 @@ class LibraryDialog(QDialog):
         self._backup = self._read_backup_info()   # the swap replaced it with what we just left
         self._reload_records_guarded()            # …and the records were swapped back with it
         self._rerender()
+        self._show_act_notice()
 
     def _rerender(self, keep_place: bool = False):
         """Rebuild the table + chart from ``self._index`` after a forget/clear. Rebuilds rather than

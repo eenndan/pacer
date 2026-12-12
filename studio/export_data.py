@@ -233,7 +233,7 @@ def write_file(path: str, body: Callable[[TextIO], object], *,
     text.flush()
     data = buf.getvalue()
     text.detach()
-    _jsonstore.write_bytes(path, data)
+    _jsonstore.write_bytes(path, data, replace_read_only=True)
 
 
 def _locked(path: str) -> bool:

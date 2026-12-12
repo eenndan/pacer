@@ -218,6 +218,16 @@ LIBRARY_UNREADABLE_NOTICE = ("your Library couldn't be read — library.json is 
 LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library — check permissions on "
                              "~/Library/Application Support/pacer; the Library and PB history "
                              "won't include it")
+
+
+def library_refused_notice(sentence: str) -> str:
+    """LIBRARY_UNWRITABLE_NOTICE when the write was refused because the copy it takes first could
+    not be made (`_jsonstore.BackupFailed.sentence`): the folder is not the cause, so the notice
+    says what is."""
+    return (f"this session couldn't be added to your library: {sentence}; the Library and PB "
+            "history won't include it")
+
+
 SIDECAR_UNWRITABLE_NOTICE = ("your timing lines couldn't be saved next to the recording — check "
                              "permissions on that folder; the placement holds for now but won't "
                              "be there next time")
@@ -1876,8 +1886,9 @@ class StudioWindow(QMainWindow):
                          if getattr(self, "_tracks_unreadable", False) else None)
         # The two writes that used to fail into a print (§7.5). The library flag is set by whichever
         # of the two write paths ran last; the sidecar flag is owned by the view that does the write.
-        library_notice = (LIBRARY_UNWRITABLE_NOTICE
-                          if getattr(self, "_library_unwritable", False) else None)
+        unwritable = getattr(self, "_library_unwritable", False)
+        library_notice = (library_refused_notice(unwritable) if isinstance(unwritable, str)
+                          else LIBRARY_UNWRITABLE_NOTICE if unwritable else None)
         library_damaged_notice = (LIBRARY_UNREADABLE_NOTICE
                                   if getattr(self, "_library_unreadable", False) else None)
         sidecar_write_notice = (SIDECAR_UNWRITABLE_NOTICE
@@ -3958,9 +3969,11 @@ class StudioWindow(QMainWindow):
         believing a note was kept."""
         try:
             store = marks_model.put_and_save(self._marks_key(), mark)
-        except OSError:
+        except OSError as exc:
             _log.exception("mark not saved")
             self.statusBar().showMessage(
+                f"could not save the mark: {exc.sentence}"
+                if isinstance(exc, _jsonstore.BackupFailed) else
                 "could not save the mark — check permissions on "
                 "~/Library/Application Support/pacer", STATUS_MS)
             return

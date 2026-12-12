@@ -23,12 +23,19 @@ backup keeps its source's mode whatever the umask, and an export keeps W41's uma
 its own source is refused before anything is opened. And a successful write is byte-identical to
 what main wrote.
 
+The review of #837 added: a read-only `.bak` stays refused as `copy2` refused it on main (an export
+over a read-only file is still replaced, as on main); Clear's three stores are one act, and a
+rename that fails after another succeeded puts back what it had changed — or names what it could
+not; a save refused because its copy failed says the file was written by a newer version, not
+"check permissions".
+
 Qt-free. Every store points at its own temp folder (the modules' `_app_support_dir` seam).
 Run: python tests/test_a_failed_write_loses_nothing.py
 """
 import contextlib
 import errno
 import io
+import json
 import os
 import shutil
 import stat
@@ -43,19 +50,20 @@ from test_data_safety import _entry  # noqa: E402
 from test_export_data import PNG_1PX, make_session  # noqa: E402
 from test_marks import _mark  # noqa: E402
 
-from studio import export_data, library, marks, session_record  # noqa: E402
+from studio import _jsonstore, export_data, library, marks, session_record  # noqa: E402
 
 OLD = b'{"an older copy": true}\n'
 
 
 # ------------------------------------------------------------------ the injected failure
 @contextlib.contextmanager
-def _disk_fills_after(n: int, times: int | None = None):
+def _disk_fills_after(n: int, times: int | None = None, text: bool = False):
     """Every BINARY write handle (`os.fdopen(fd, "wb")`, what the writer uses) and `shutil`'s
     kernel copy (`_fastcopy_fcopyfile`, what `copy2` used) writes `n` bytes and then fails with
     ENOSPC, as a disk that fills mid-write does. Text handles — the stores' own atomic saves — are
     untouched, so what this measures is the backup failing while the act after it could succeed.
-    `times`: only that many binary handles fail (None: every one)."""
+    `times`: only that many handles fail (None: every one). `text`: text write handles fail too
+    (`os.fdopen(fd, "w")`, what main's exports wrote through), so a guard bites both writers."""
     real_fdopen, real_fcopy = os.fdopen, getattr(shutil, "_fastcopy_fcopyfile", None)
     left = [times]
 
@@ -79,7 +87,7 @@ def _disk_fills_after(n: int, times: int | None = None):
 
     def fdopen(fd, mode="r", *a, **kw):
         f = real_fdopen(fd, mode, *a, **kw)
-        if mode != "wb" or left[0] == 0:
+        if mode not in (("wb", "w") if text else ("wb",)) or left[0] == 0:
             return f
         if left[0] is not None:
             left[0] -= 1
@@ -319,7 +327,7 @@ def test_an_export_that_fails_part_way_leaves_the_previous_one_whole():
         for name, write in _writers(s):
             path = os.path.join(tmp, name)
             _write(path, OLD)
-            with _disk_fills_after(16):
+            with _disk_fills_after(16, text=True):
                 exc = _raises(write, path)
             assert exc is not None and exc.errno == errno.ENOSPC and exc.filename == path, exc
             assert getattr(exc, "nothing_written", None) is True, (name, exc)
@@ -466,6 +474,125 @@ def test_an_export_whose_body_fails_touches_nothing():
     print("test_an_export_whose_body_fails_touches_nothing OK")
 
 
+def test_a_read_only_backup_stays_refused_and_a_read_only_export_is_still_replaced():
+    """A `.bak` its owner made read-only (0444) in a writable folder: Clear, and a single delete,
+    refuse as `copy2` refused on main (EACCES) — the store and the `.bak` untouched. An export over
+    a read-only file is replaced, as #823's rename always did on main. ON THE FIRST HEAD OF #837
+    the `.bak` was replaced without a word."""
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = _seed(tmp)
+        for store, path in paths.items():
+            bak = path + ".bak"
+            _write(bak, OLD)
+            os.chmod(bak, 0o444)
+            live = _read(path)
+            exc = _raises(_clear, store, path)
+            assert exc is not None and exc.errno == errno.EACCES, (store, exc)
+            assert _read(path) == live and _read(bak) == OLD and _mode(bak) == 0o444, store
+        dele = session_record.delete_backup_path(paths["session records"])
+        _write(dele, OLD)
+        os.chmod(dele, 0o444)
+        exc = _raises(session_record.remove_and_save, "GX00000", paths["session records"])
+        assert exc is not None and exc.errno == errno.EACCES, exc
+        assert session_record.load(paths["session records"])["records"].get("GX00000")
+        assert _litter(tmp) == [], _litter(tmp)
+        s = make_session()
+        for name, write in _writers(s):
+            path = os.path.join(tmp, name)
+            _write(path, OLD)
+            os.chmod(path, 0o444)
+            write(path)
+            assert _read(path) != OLD, f"{name}: a read-only export was refused (main replaced it)"
+    print("test_a_read_only_backup_stays_refused_and_a_read_only_export_is_still_replaced OK")
+
+
+def _three_clears(folder: str):
+    """The Library's Clear as `_run_stores` writes it: the three stores' plans, as one act."""
+    writes, afters = [], []
+    for mod, fname in _STORES.values():
+        w, after = mod.clear_plan(os.path.join(folder, fname))
+        writes += w
+        afters.append(after)
+    return writes, afters
+
+
+def test_a_clear_whose_last_rename_fails_puts_back_what_it_had_changed():
+    """THE ONE STEP LEFT THAT CAN FAIL after another has succeeded is a rename (it allocates
+    nothing, so a full disk does not fail it). The marks store's rename fails after the index's and
+    the records' files (and every `.bak`) were renamed in: each is put back — bytes, mode and mtime
+    — and the sentence says nothing was cleared. If a put-back fails too (the residual window), the
+    sentence names the file left changed instead of claiming nothing was."""
+    for put_back_fails in (False, True):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = _seed(tmp)
+            for path in paths.values():
+                _clear_bak = path + ".bak"
+                _write(_clear_bak, OLD)
+                os.chmod(_clear_bak, 0o640)
+            before = {f: (_read(os.path.join(tmp, f)), _mode(os.path.join(tmp, f)),
+                          os.stat(os.path.join(tmp, f)).st_mtime_ns)
+                      for f in os.listdir(tmp) if f.endswith((".json", ".bak"))}
+            real, calls = os.replace, []
+
+            def replace(src, dst, _real=real, _calls=calls, _fails=put_back_fails):
+                name = os.path.basename(dst)
+                _calls.append(name)
+                if name == "marks.json" and _calls.count(name) == 1:
+                    raise OSError(errno.EBUSY, os.strerror(errno.EBUSY), dst)
+                if _fails and name == "library.json" and _calls.count(name) == 2:
+                    raise OSError(errno.EROFS, os.strerror(errno.EROFS), dst)
+                return _real(src, dst)
+            writes, _afters = _three_clears(tmp)
+            os.replace = replace
+            try:
+                exc = _raises(_jsonstore.replace_all, writes, "cleared")
+            finally:
+                os.replace = real
+            assert isinstance(exc, _jsonstore.ActRefused), exc
+            after = {f: (_read(os.path.join(tmp, f)), _mode(os.path.join(tmp, f)),
+                         os.stat(os.path.join(tmp, f)).st_mtime_ns)
+                     for f in os.listdir(tmp) if f.endswith((".json", ".bak"))}
+            changed = sorted(f for f in before if after.get(f) != before[f])
+            if not put_back_fails:
+                assert changed == [], changed
+                assert exc.sentence == ("your marks could not be put in place (Resource busy); "
+                                        "everything already changed was put back, so nothing "
+                                        "was cleared"), exc.sentence
+            else:
+                assert changed == ["library.json"], changed
+                assert exc.sentence == ("your marks could not be put in place (Resource busy), "
+                                        "and the library index could not be put back as it "
+                                        "was"), exc.sentence
+            assert _litter(tmp) == [], _litter(tmp)
+    print("test_a_clear_whose_last_rename_fails_puts_back_what_it_had_changed OK")
+
+
+def test_a_save_refused_for_its_copy_says_what_the_file_is():
+    """A store file written by a NEWER version must be copied before this build saves over it;
+    when that copy cannot be made the save is refused, and the sentence every notice shows says
+    so — not "check permissions" (the folder is writable, the file is fine). ON THE FIRST HEAD OF
+    #837: "a copy of your marks could not be written first (…), so nothing was rewritten"."""
+    with tempfile.TemporaryDirectory() as tmp:
+        cases = (("library.json", library, {"version": library.VERSION + 1, "entries": []},
+                  lambda p: library.save(library.empty_index(), p)),
+                 ("session_records.json", session_record,
+                  {"version": session_record.VERSION + 1, "records": {}},
+                  lambda p: session_record.save(session_record.empty_store(), p)),
+                 ("marks.json", marks, {"version": marks.VERSION + 1, "recordings": {}},
+                  lambda p: marks.save(marks.empty_store(), p)))
+        for fname, _mod, newer, save in cases:
+            path = os.path.join(tmp, fname)
+            _write(path, (json.dumps(newer) + "\n").encode())
+            os.mkdir(path + ".bak")                  # where the copy goes, a folder: it fails
+            exc = _raises(save, path)
+            assert isinstance(exc, _jsonstore.BackupFailed), (fname, exc)
+            assert exc.sentence == (f"{fname} there was written by a newer version of Pacer, and "
+                                    "a copy of it could not be made first (Is a directory), so "
+                                    "nothing was saved over it"), exc.sentence
+            assert json.loads(_read(path)) == newer, fname
+    print("test_a_save_refused_for_its_copy_says_what_the_file_is OK")
+
+
 if __name__ == "__main__":
     test_a_clear_whose_backup_fails_keeps_the_old_backup_and_wipes_nothing()
     test_a_single_delete_whose_backup_fails_deletes_nothing()
@@ -480,4 +607,7 @@ if __name__ == "__main__":
     test_an_export_over_a_hard_linked_file_reaches_every_name()
     test_a_successful_export_is_byte_identical_to_a_plain_file_write()
     test_an_export_whose_body_fails_touches_nothing()
+    test_a_read_only_backup_stays_refused_and_a_read_only_export_is_still_replaced()
+    test_a_clear_whose_last_rename_fails_puts_back_what_it_had_changed()
+    test_a_save_refused_for_its_copy_says_what_the_file_is()
     print("ALL OK")

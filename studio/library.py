@@ -117,6 +117,7 @@ import logging
 import math
 import os
 import re
+from collections.abc import Callable
 
 from . import _jsonstore, app_support
 
@@ -622,10 +623,16 @@ def _backup_unsafe(path: str) -> None:
     if unreadable(path):
         _jsonstore.keep_damaged(path, "library")
     else:
-        _copy_to_backup(path, reason, "rewritten")
+        # What a refused save says (wave 45 review): the file is fine and the folder may be too —
+        # it is the copy that failed, of a file this build must not overwrite without one.
+        why = ("was written by a newer version of Pacer" if reason.startswith("an unreadable")
+               else "was written by an older version and needs its rows merged")
+        _copy_to_backup(path, reason, "rewritten",
+                        f"{os.path.basename(path)} there {why}, and a copy of it could not be "
+                        "made first ({reason}), so nothing was saved over it")
 
 
-def _copy_to_backup(path: str, what: str, action: str) -> None:
+def _copy_to_backup(path: str, what: str, action: str, sentence: str | None = None) -> None:
     """Copy `path` to its ``.bak`` sidecar before an act that cannot be undone without it. Shared by
     the two reasons a backup is taken — an un-round-trippable file about to be overwritten
     (``_backup_unsafe``) and a deliberate wipe (``clear``) — so both land in the same slot with the
@@ -639,7 +646,12 @@ def _copy_to_backup(path: str, what: str, action: str) -> None:
     Restore… disappeared, and Clear library still wiped the index — the user's only undo lost by
     the act of renewing it. Now the copy goes through ``_jsonstore.copy_file`` (the old ``.bak``
     stays whole unless the new one is complete) and a failed copy leaves the store untouched."""
-    _jsonstore.back_up(path, backup_path(path), "library", what, NOUN, action)
+    _jsonstore.back_up(path, backup_path(path), "library", what, NOUN, action, sentence)
+
+
+def _out(index: dict) -> dict:
+    """What ``save`` writes for `index`: only the schema fields, in canonical shape and order."""
+    return {"version": VERSION, "entries": [_norm_entry(e) for e in index.get("entries", [])]}
 
 
 def save(index: dict, path: str | None = None) -> None:
@@ -658,7 +670,7 @@ def save(index: dict, path: str | None = None) -> None:
     with _jsonstore.locked(path):
         _backup_unsafe(path)
         # Re-normalize on the way out: store only the schema fields, in canonical shape/order.
-        out = {"version": VERSION, "entries": [_norm_entry(e) for e in index.get("entries", [])]}
+        out = _out(index)
         st = _jsonstore.write_json(path, out)
         # What a `load` of these bytes returns, under the identity of the inode WE wrote (fstat of
         # our own descriptor, so another writer landing after the replace cannot be mistaken for
@@ -945,44 +957,61 @@ def clear(path: str | None = None) -> None:
     one write path with NO copy — ``save``'s backup hook (``_backup_unsafe``) fires only for an
     unparseable or newer-version file, which a deliberate wipe of a perfectly healthy index is not.
     So the index is copied to its ``library.json.bak`` sidecar FIRST: a mis-clicked "Clear library"
-    is recoverable, by ``restore`` or by hand from the folder "Reveal in Finder" opens. A copy that
-    cannot be written raises ``_jsonstore.BackupFailed`` and the index is NOT wiped (wave 45): the
-    old reasoning — "a slot too unwritable to copy into is one the wipe itself is about to fail on"
-    — did not hold, because the wipe writes an empty index a few bytes long where the copy needs
+    is recoverable, by ``restore`` or by hand from the folder "Reveal in Finder" opens. The copy and
+    the empty index are written as one act (``clear_plan``, ``_jsonstore.replace_all``): when either
+    cannot be, neither changes and it raises ``_jsonstore.ActRefused`` (wave 45). The old reason
+    for wiping anyway — "a slot too unwritable to copy into is one the wipe itself is about to
+    fail on" — did not hold, because the wipe writes an empty index a few bytes long where the copy needs
     the whole file, and a failed copy onto the index itself (a ``.bak`` linked to it) left the wipe
     nothing to fail on at all."""
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
-        wrote = os.path.exists(path)
-        if wrote:
-            _copy_to_backup(path, "the library index before clearing it", "cleared")
-        save(empty_index(), path)
-        if wrote:
-            # A damaged copy can hold the very rows this wipes; the confirm names only the .bak. But
-            # only once THIS Clear's .bak holds a copy: otherwise the damaged one may be the last.
+        writes, after = clear_plan(path)
+        _jsonstore.replace_all(writes, "cleared")
+        after()
+
+
+def _read_bytes(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def clear_plan(path: str) -> tuple[list[_jsonstore.Write], Callable[[], None]]:
+    """The index's half of a Clear as files to write (`_jsonstore.replace_all`), and what to tidy
+    once they are all written: the copy (``.bak``, the index's bytes, mode and mtime) and the
+    empty index. Call under the store lock. Shared by ``clear`` and the Library's Clear, which
+    writes the three stores' halves as one act — all of them or none."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    existed = os.path.exists(path)
+    writes = []
+    if existed:
+        writes.append(_jsonstore.Write(backup_path(path), _read_bytes(path), path,
+                                       f"a copy of {NOUN}"))
+    writes.append(_jsonstore.Write(path, _jsonstore.json_bytes(_out(empty_index())), None, NOUN))
+
+    def after() -> None:
+        if existed:
+            # A damaged copy can hold the very rows this wipes; the confirm names only the .bak.
+            # Only once THIS Clear's .bak holds a copy (it does: every write above landed).
             _jsonstore.remove_damaged(path, "library")
+    return writes, after
 
 
-def backup_refused_text(act: str, exc: _jsonstore.BackupFailed, done: list[str],
-                        left: list[str]) -> str:
-    """The status line for a Library gesture over several stores (`act`: "Clear library",
-    "Restore library") that stopped because one store's copy could not be written first
-    (`_jsonstore.BackupFailed`). `done`: the stores (their ``NOUN``) it had already changed, each
-    with its own copy kept first; `left`: the stores it did not reach, the refused one first. Plain:
-    what happened, and what was and was not changed — nothing is lost either way."""
-    if not done:
-        return f"{act} stopped: {exc.sentence}."
-
-    def _were(nouns: list[str]) -> str:
-        text = nouns[0] if len(nouns) == 1 else ", ".join(nouns[:-1]) + " and " + nouns[-1]
-        # "the library index was"; "your session records were", "your marks were".
-        return f"{text} {'was' if nouns == [NOUN] else 'were'}"
-
-    first = _were(done)
-    return (f"{act} stopped: a copy of {exc.noun} could not be written first ({exc.reason}). "
-            f"{first[0].upper()}{first[1:]} {exc.action}, with a copy kept first; "
-            f"{_were(left)} not.")
+def restore_plan(path: str) -> tuple[list[_jsonstore.Write], Callable[[], None]]:
+    """The index's half of a Restore… as files to write: the ``.bak``'s rows as the live index, and
+    the index they replace as the new ``.bak`` (the swap). No writes when the backup is missing,
+    unreadable or holds no entries — a restore must never replace a library with nothing. Call
+    under the store lock."""
+    index = load(backup_path(path))
+    if not index["entries"]:
+        return [], lambda: None
+    writes = []
+    if os.path.exists(path):
+        writes.append(_jsonstore.Write(backup_path(path), _read_bytes(path), path,
+                                       f"a copy of {NOUN}"))
+    writes.append(_jsonstore.Write(path, _jsonstore.json_bytes(_out(index)), None, NOUN))
+    return writes, lambda: None
 
 
 def backup_summary(path: str | None = None) -> dict | None:
@@ -1023,35 +1052,16 @@ def restore(path: str | None = None) -> dict:
     holds no entries: replacing a live library with nothing would be the very data loss this
     function exists to undo. Callers show ``backup_summary`` in their confirm so the user sees both
     counts first. `path` defaults to ``library_path()``; raises OSError on an unwritable
-    destination. The copy of what it replaces is taken FIRST, and a copy that cannot be written
-    stops the restore (``_jsonstore.BackupFailed``); moving it into the backup slot afterwards only
-    logs."""
+    destination. The swap's two files (the live index, the new backup) are written as one act
+    (``_jsonstore.replace_all``): when either cannot be, neither changes and it raises
+    ``_jsonstore.ActRefused``."""
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
-        index = load(backup_path(path))
-        if not index["entries"]:
-            return load(path)
-        # Keep the index we are about to replace, so the swap can put it back. Copied BEFORE the
-        # write and moved into the .bak slot after it, so a crash mid-restore leaves the backup.
-        swap = path + ".swap"
-        kept = os.path.exists(path)
-        if kept:
-            # The copy that makes this reversible: when it cannot be written the restore does
-            # not go ahead (it used to, and the index it replaced was gone for good).
-            _jsonstore.back_up(path, swap, "library", "the replaced index before restoring",
-                               NOUN, "restored")
-        try:
-            save(index, path)
-        except BaseException:
-            if kept:
-                _jsonstore.remove_quietly(swap, "library")
-            raise
-        if kept:
-            try:
-                os.replace(swap, backup_path(path))
-            except OSError as exc:
-                _log.warning("library: restored the index but could not swap the backup (%r)", exc)
+        writes, after = restore_plan(path)
+        if writes:
+            _jsonstore.replace_all(writes, "restored")
+            after()
         return load(path)
 
 
