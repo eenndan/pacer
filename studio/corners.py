@@ -769,22 +769,29 @@ MIN_TURN_DEG = 30.0       # min integrated turn for a real corner (kinks <=17°,
 # valley minimum when ALL of these hold, deepest ratio first, and each side is then searched again:
 #   * ratio <= VALLEY_RATIO. Sandown's valley is 0.41 on the session's median profile and 0.12-0.49
 #     on each of its 36 clean laps' own profiles; every other corner's deepest valley that passes
-#     the next two gates is ≥ 0.89 on those laps (one, at 0.893) and has none at all on the median;
+#     the next gate is ≥ 0.89 on those laps (one, at 0.893) and has none at all on the median.
+#     0.6, NOT the 0.7 first chosen (adversarial review of #856): a synthetic 180° hairpin driven
+#     with a consistent double apex — a valley of 0.6× its apex, R 11 m — was split into two ~95° /
+#     ~107° corners in 14 of 15 eight-lap noisy pools at 0.7. No real corner has shown that, but
+#     where the evidence is thin the detector keeps main's answer, one corner; at 0.6 Sandown still
+#     reads 8 on its median, on all 36 laps, and on 30 of 30 eight-lap and 30 of 30 two-lap subsets.
+#     THE LIMIT THAT REMAINS: a double-apex corner whose valley falls to 0.6 of its lower apex or
+#     below, with ≥ MIN_SPLIT_TURN_DEG on each side, WILL read as two corners;
 #   * each side turns >= MIN_SPLIT_TURN_DEG and spans >= MIN_SPAN_M on its own — Sandown's sides
 #     turn 164° and 201° (the smaller ≥ 157° on every lap). Higher than MIN_TURN_DEG on purpose: a
 #     part that shares its span with a bigger apex must be unmistakably a corner, not a kink in
 #     MIN_TURN_DEG's ambiguous 17-44° band. The stored MK centerline (studio/mk_centerline.json) has
 #     exactly that case — its C11 hairpin runs out through a 42° kink after a valley of ratio 0.26,
-#     deeper than Sandown's — and MK keeps its 12 corners because 42° < 90°;
-#   * the two apexes are >= MIN_APEX_SEP_M apart — Sandown's are 76 m apart on the median, ≥ 59 m on
-#     every lap. On every profile measured the turn gate already decides, so this one never has: it
-#     is the floor below which two maxima are one apex blurred by the smoothing, whatever they turn;
+#     deeper than Sandown's — and MK keeps its 12 corners because 42° < 90°. (An apex-separation
+#     floor, 16 m, stood here too; at these constants it decided no case on any profile measured —
+#     it only ever did with another constant pushed outside its band — so it was removed rather
+#     than kept as a rule that rules nothing;)
 #   * the valley lies INSIDE one sign/hysteresis part, never in a gap MERGE_GAP_M re-merged: that
 #     gap is the merge's own ruling (jitter, not a straight), and this rule does not overturn it.
 #     (So a valley that dips under the hysteresis floor for < MERGE_GAP_M stays one corner while a
 #     shallower one can split; no profile measured here has a merge gap this rule would have cut.)
 # THE BANDS, each the range over which the corner set of every profile measured is what it should
-# be — Sandown 8, everything else exactly as before this rule — the other two constants held: the
+# be — Sandown 8, everything else exactly as before this rule — the other constant held: the
 # Sandown median profile, each of its 36 laps' own profiles, its first chapter alone (26 laps), the
 # start line at six positions; the MK centerline with its seam at four places; the synthetic circuit,
 # mirrored and reversed, as truth, as 12 noisy laps and as their median.
@@ -793,10 +800,10 @@ MIN_TURN_DEG = 30.0       # min integrated turn for a real corner (kinks <=17°,
 # passed by construction (its turn gate is the stricter), so a split never drops a piece and the
 # two sides tile the span exactly — they SHARE the cut sample, the first's exit is the second's
 # enter, and the zero-length straight between them is a POINT to corner_model (POINT_SPAN_M).
-VALLEY_RATIO = 0.7        # valley/lower-apex |kappa| at or below which a span splits; band [0.50,0.85]
+VALLEY_RATIO = 0.6        # valley/lower-apex |kappa| at or below which a span splits; Sandown band
+#                            [0.50,0.85], set low in it (a double-apex hairpin at 0.6x split at 0.7)
 MIN_SPLIT_TURN_DEG = 90.0  # each side of a split turns at least this; band [45,155], (61.5,105.9] with
 #                            the start line inside the sweeper or the hairpin (the seam cuts a side)
-MIN_APEX_SEP_M = 2.0 * KAPPA_SMOOTH_M  # two smoothing supports; band [0,59] (never the deciding gate)
 
 
 @dataclass(frozen=True)
@@ -1073,10 +1080,6 @@ def _valley_split(dists: np.ndarray, kappa: np.ndarray, a: np.ndarray, in_part: 
 
     for i in minima[np.argsort(ratio[minima], kind="stable")]:
         cut = j0 + int(i)
-        apex_l = j0 + int(np.argmax(seg[:i]))
-        apex_r = cut + int(np.argmax(seg[i:]))
-        if dists[apex_r] - dists[apex_l] < MIN_APEX_SEP_M:
-            continue
         if corner_on_its_own(j0, cut) and corner_on_its_own(cut, j1):
             return (_valley_split(dists, kappa, a, in_part, j0, cut)
                     + _valley_split(dists, kappa, a, in_part, cut, j1))

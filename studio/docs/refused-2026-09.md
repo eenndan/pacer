@@ -1737,11 +1737,16 @@ hairpin together). The detector now cuts the two apart (`corners.VALLEY_RATIO`):
 corners, the hairpin is C2 and the old C2…C7 are C3…C8. The split itself, the merge untouched, was
 measured on SD_19_09 (0068) only — the other three recordings are not re-measured: brake events
 251 → 258, the 7 new ones the hairpin's brake leaving a fused kink event on 7 laps; the hairpin's
-BRAKING onset σ 4.1 m and span 16.7 m (35 laps) where old C1 read 42.2 / 128.6 m; the sweeper's row
-σ 26.0 m, span 113.6 m (36 laps), because on 3 laps its last onset is a brake starting at the cut
-(209-212 m), on 2 of them the hairpin's own; every other corner's brake point identical on every lap; the hairpin
-has no brake point on 1 lap, one whose old C1 brake point was the kink's. The refusal stands as
-written for the merge itself.
+BRAKING onset σ 4.1 m and span 16.7 m (35 laps) where old C1 read 42.2 / 128.6 m; the hairpin has
+no brake point on 1 lap, one whose old C1 brake point was the kink's. The sweeper's row first read
+σ 26.0 m, span 113.6 m (36 laps), because the two windows overlap and on 3 laps its last onset was
+a brake starting at the cut (208-211 m), on 2 of them the hairpin's own. So one onset now serves at
+most one corner (`driving.corner_onsets`: inside two neighbouring windows, past the earlier
+corner's apex, it is the later corner's): the sweeper reads σ 6.0 m, span 37.1 m (36 laps, onsets
+97-135 m), the hairpin is unchanged, and the one other row it moves is C7's, which loses lap 36's
+onset at 645 m — past C7's apex, inside C8's window: n 9 → 8, σ 7.7 → 2.9 m, span 24.8 → 9.9 m.
+Every other corner's brake onset is identical on every lap. The refusal stands as written for the
+merge itself.
 
 ---
 

@@ -357,8 +357,11 @@ def item_from_dict(d: dict) -> FocusItem:
 # (`corners_over`), so an old C1 item reads "C1–C2" and an old C3 item "C4" on the 8-corner basis.
 # Nothing on disk is rewritten by opening: `focus.json` keeps the saved id until a later explicit
 # save (an Add, a Remove, a Replace, the debrief's default) writes the list again, and that save
-# writes each kept item as it was loaded, its saved id included; only a newly measured item carries
-# today's id. A today's corner counts as over the stretch when at least COVER_SHARE of it lies inside
+# writes each kept item under TODAY'S id wherever its stretch is exactly one corner of today's on
+# the same layout (`today_ids`) — a stale id does not outlive the next edit — and a stretch over two
+# corners or none as it was loaded. Until then two items can carry one saved id (an old C3, today's
+# C4, beside a C3 added today), so no gesture ever finds an item by its id: Remove sends the item
+# itself, matched by its stretch (adversarial review of #856: one click removed both). A today's corner counts as over the stretch when at least COVER_SHARE of it lies inside
 # the stretch, or the overlap is at least COVER_SHARE of the stretch: a neighbour that shares an edge
 # or a few metres of it is not named. A stretch over no corner of today's is never given a number it
 # does not have: it reads by its saved id marked as old (`OLD_NUMBERING`).
@@ -397,6 +400,45 @@ def stretch_label(item: FocusItem, today: tuple[int, ...] | None) -> str:
         else:
             runs.append([c])
     return ", ".join(f"C{r[0]}" if len(r) == 1 else f"C{r[0]}–C{r[-1]}" for r in runs)
+
+
+def today_ids(items: list[FocusItem], now_ctx: dict) -> list[FocusItem]:
+    """`items` as an explicit save writes them: each under today's corner id where its stretch is
+    exactly ONE corner of today's (`corners_over`), the rest — over two corners or none — as loaded.
+    Only where today's numbers are about the same lap: the list's own track, a lap length within
+    MAX_LAP_TOTAL_DRIFT and a layout `layout_check` passes; otherwise every item as loaded."""
+    corners = now_ctx.get("corners")
+    if not corners or (now_ctx.get("track") or None) != (now_ctx.get("list_track") or None):
+        return list(items)
+    rotation = int(now_ctx.get("rotation") or 0)
+    now_total = float(now_ctx.get("lap_total") or 0.0)
+    out = []
+    for item in items:
+        then_total = float(item.lap_total or 0.0)
+        drifted = (then_total > 0 and now_total > 0
+                   and abs(now_total / then_total - 1.0) > MAX_LAP_TOTAL_DRIFT)
+        today = None if drifted or layout_check(item, corners, rotation) else corners_over(item, corners)
+        out.append(replace(item, cid=today[0]) if today is not None and len(today) == 1 else item)
+    return out
+
+
+def find_item(items: list[FocusItem], which, corners=None) -> int | None:
+    """The position in `items` of the ONE item a gesture means, or None. `which` is the item itself
+    (what the block's Remove sends: matched whole, else by its stretch) or a corner of TODAY'S (the
+    one item whose stretch is exactly that corner, `corners_over`; by its saved id only when today's
+    corners are not known). Never every item saved under one id: a list saved before the corner
+    split can hold two of them."""
+    if isinstance(which, FocusItem):
+        for match in (lambda i: i == which,
+                      lambda i: (i.enter_frac, i.exit_frac) == (which.enter_frac, which.exit_frac)):
+            hit = next((k for k, i in enumerate(items) if match(i)), None)
+            if hit is not None:
+                return hit
+        return None
+    cid = int(which)
+    if corners is None:
+        return next((k for k, i in enumerate(items) if i.cid == cid), None)
+    return next((k for k, i in enumerate(items) if corners_over(i, corners) == (cid,)), None)
 
 
 def covered(items: list[FocusItem], corners) -> set[int]:
@@ -1119,11 +1161,12 @@ def verdict(items: list[FocusItem], now_ctx: dict, samples: list[CornerSample | 
                                                    for fp, label in unrecorded.items()]),
                           strict=True))
     # Each line names its corner by TODAY'S corners over the stored stretch (`corners_over`): a
-    # label only — every gate and every number above read the stretch, never the id. Not on a line
-    # refused as another layout (BLOCK_LAYOUT): today's numbers there belong to a different lap,
-    # and the line is about the corner as it was saved.
+    # label only — every gate and every number above read the stretch, never the id. A line refused
+    # as another layout (BLOCK_LAYOUT) gets no number of today's — they belong to a different lap —
+    # and reads as a stretch today's corners do not name: "C3 (old numbering)", never a bare "C3"
+    # that today is a different corner.
     corners = now_ctx.get("corners")
-    outcomes = [o if o.blocker == BLOCK_LAYOUT else replace(o, today=corners_over(o.item, corners))
+    outcomes = [replace(o, today=() if o.blocker == BLOCK_LAYOUT else corners_over(o.item, corners))
                 for o in outcomes]
     return Report(track=now_ctx.get("list_track") or now_ctx.get("track"), outcomes=outcomes,
                   unrecorded=tuple(unrecorded.items()),
@@ -1316,11 +1359,19 @@ def mark_dry_prompt(report: Report | None) -> tuple[str, str, str] | None:
 
 
 def _corner_list(outcomes: list[Outcome]) -> str:
-    """"C12, C4 and C2" — the corners a shared line speaks for, by today's numbers."""
+    """"C12, C4 and C2" — the corners a shared line speaks for, by today's numbers; corners all
+    named by their old numbering say so once ("C2 and C4 (old numbering)")."""
     labels = [o.label for o in outcomes]
     if len(labels) == 1:
         return labels[0]
-    return ", ".join(labels[:-1]) + f" and {labels[-1]}"
+    old = OLD_NUMBERING.format(label="")
+    if all(lab.endswith(old) for lab in labels):
+        return _corner_list_of([lab[:-len(old)] for lab in labels]) + old
+    return _corner_list_of(labels)
+
+
+def _corner_list_of(labels: list[str]) -> str:
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + f" and {labels[-1]}"
 
 
 def report_lines(report: Report) -> list[str]:

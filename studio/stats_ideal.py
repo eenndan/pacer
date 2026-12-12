@@ -55,9 +55,14 @@ IDEAL_NOISE_SENTENCE = (
     "side of it and slow on the other. A minimum keeps the quick side, so the ideal tends to read "
     "too fast and the gap too large, more so on a noisier recording, by an amount no single "
     "recording can measure.")
+# The rate a warning quotes is the RANGE, rounded, never the smallest rate: IdealSample's five rows
+# fall 0.169 (SD_19_09) and 0.490 (MK_18_09) s per doubling, both re-measured on the current
+# detector, and 0.178 (SD_30_08), 0.273 (Sandown 3h 3 chapters) and 0.742 (Sandown 3h 1 chapter),
+# the three ‡ rows measured before the C1 split of v0.52.0 and not re-measured. A warning that
+# quoted 0.17 alone understated the effect by up to 4x.
 IDEAL_SAMPLE_TOOLTIP = (
     "\n\nIt is a MINIMUM over the clean laps counted under the tiles, so it is partly a measure "
-    "of how many laps you recorded: measured on one Sandown Park recording, it falls about 0.17 s "
+    "of how many laps you recorded: on the recordings measured it falls roughly 0.2 to 0.7 s "
     "per doubling of lap count and keeps falling — there is no floor it settles on. It also "
     "moves when the corners are re-detected, which happens every time you drag the start/finish "
     f"line. {IDEAL_NOISE_SENTENCE} Compare it with another session only when the two have a "

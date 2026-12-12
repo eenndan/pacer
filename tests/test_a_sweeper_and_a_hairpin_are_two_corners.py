@@ -15,13 +15,19 @@ it exactly, cut within a few metres of its valley minimum, and stays split under
 scaled 0.8x / 1.25x and the valley moved ±20 %; and the shapes the rule must leave alone — a
 constant-radius carousel, a decreasing-radius corner, a shallow double apex (ratio 0.8), a noisy
 single apex, a hairpin running out through a 42° kink (the stored MK centerline's C11 shape), a
-valley the jitter re-merge already ruled on — next to the ones it must cut (two hairpins joined by
-a brief easing; a valley exactly at the ratio).
+valley the jitter re-merge already ruled on, a 180° hairpin driven with a double apex at 0.65× —
+next to the ones it must cut (two hairpins joined by a brief easing; a valley exactly at the
+ratio). The tracks without footage count as on main: the stored MK centerline 12 / 13 / 13 at
+1000 / 1300 / 1600 m, the synthetic circuit 7. And one brake onset is one corner's brake point
+where the sweeper and the hairpin abut (`driving.corner_onsets`).
 
 And the focus list across the split (`focus.corners_over`): an item saved on the 7-corner basis
 keeps its stretch and reads by today's corners over it ("C1–C2", "C4"), with the same verdict on
 either basis; the Replace offer and "already on the list?" compare stretches; a stretch over no
-corner of today's is never given a number ("C9 (old numbering)").
+corner of today's, or refused as another layout, is never given a number ("C9 (old numbering)").
+No gesture finds an item by its saved id — two items saved as C3 (an old C3, today's C4, and a C3
+added today) lose one per Remove, not both — and an explicit save writes today's id wherever a
+stretch is exactly one corner of today's.
 
 ON MAIN the split cases fail on their count (one corner where two are expected); the leave-alone
 cases pass there by design — they are the guards against the rule over-reaching.
@@ -261,6 +267,102 @@ def test_a_valley_the_jitter_merge_ruled_on_stays_one_corner():
     print("ok a valley inside a re-merged jitter gap: 1 corner")
 
 
+def _pieces(segs, lead=150.0, tail=150.0, smooth=4.0):
+    """A right-hand |kappa| profile of (length m, |kappa| start, |kappa| end) linear pieces between
+    straights, boxcar-smoothed over `smooth` m (the adversarial review's shape builder)."""
+    s, k, pos = [0.0, lead], [0.0, 0.0], lead
+    for length, a, b in segs:
+        s += [pos + 1e-6, pos + length]
+        k += [a, b]
+        pos += length
+    s += [pos + 1e-6, pos + tail]
+    k += [0.0, 0.0]
+    d = _grid(pos + tail)
+    w = max(int(round(smooth / STEP)), 1)
+    return d, -np.convolve(np.interp(d, s, k), np.ones(w) / w, mode="same")
+
+
+def test_a_double_apex_hairpin_at_0_65_is_one_corner():
+    """A 180° hairpin, R 11 m, driven with a consistent double apex whose 4 m mid-corner valley is
+    0.65× the apex: ONE corner. VALLEY_RATIO is 0.6, not the 0.7 first chosen, because at 0.7 the
+    review's 0.6× version of this hairpin split into two ~95°/~107° corners in 14 of 15 noisy
+    pools — and this 0.65× one splits at 0.7 too, so the case pins the constant's side."""
+    half = np.pi / 2 * 11.0
+    d, k = _pieces([(half, 1 / 11, 1 / 11), (4.0, 0.65 / 11, 0.65 / 11), (half, 1 / 11, 1 / 11)])
+    got = corners.detect_corners(d, k)
+    assert len(got) == 1 and got[0].turn_deg > 170, got
+    keep = corners.VALLEY_RATIO
+    corners.VALLEY_RATIO = 0.7
+    try:
+        at_07 = corners.detect_corners(d, k)
+    finally:
+        corners.VALLEY_RATIO = keep
+    assert len(at_07) == 2, ("the shape no longer bites at the old 0.7", at_07)
+    print(f"ok a double-apex hairpin at 0.65: 1 corner of {got[0].turn_deg:.0f}° (2 at the old 0.7)")
+
+
+def _loop(xy, length):
+    """The pooled profile of one closed polyline scaled to `length` m."""
+    xy = np.vstack([xy, xy[:1]])
+    xy = xy * (length / np.hypot(*np.diff(xy, axis=0).T).sum())
+    cum = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))))
+    return corners.pooled_curvature([(xy[:, 0], xy[:, 1], cum)], cum[-1])
+
+
+def test_the_mk_centreline_and_the_synthetic_circuit_count_as_on_main():
+    """What the PR claims of the tracks without footage, pinned. The stored MK centreline
+    (studio/mk_centerline.json) scaled to 1000, 1300 and 1600 m counts 12, 13 and 13 corners — the
+    13 is main's too (the scale moves the profile, not this rule): at every scale the count equals
+    the detector's with the valley split switched off. The synthetic GoPro's circuit, plain, mirrored
+    and reversed, is 7 corners, as without the split."""
+    import json
+
+    from studio.dev import synth_gopro
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "studio", "mk_centerline.json")) as fh:
+        mk = np.array(json.load(fh)["points_norm"], float)
+    got = {}
+    for length, want in ((1000.0, 12), (1300.0, 13), (1600.0, 13)):
+        d, k = _loop(mk, length)
+        n = len(corners.detect_corners(d, k))
+        with _without_the_split():
+            before = len(corners.detect_corners(d, k))
+        assert n == before == want, (length, n, before, want)
+        got[length] = n
+    for kw in ({}, {"mirror": True}, {"reverse": True}):
+        c = synth_gopro.build_circuit(**kw)
+        g = np.linspace(0, c.s[-1], max(int(round(c.s[-1] / corners.GRID_STEP_M)), 16))
+        kk = np.interp(g, c.s, c.kappa[:len(c.s)])
+        n = len(corners.detect_corners(g, kk))
+        with _without_the_split():
+            before = len(corners.detect_corners(g, kk))
+        assert n == before == 7, (kw, n, before)
+    print(f"ok MK centreline {got} as on main; synthetic circuit 7 (plain, mirrored, reversed)")
+
+
+def test_one_brake_onset_serves_one_of_two_abutting_corners():
+    """Two abutting right-handers shaped like Sandown's split (sweeper 97.6-210.2 m, apex 160 m;
+    hairpin 210.2-277.1 m, apex 248 m), each window opening driving.BRAKE_MATCH_LEAD_M before its
+    corner, so they overlap over 180-210 m. A brake begun at 208 m, near the cut and past the
+    sweeper's apex, is the hairpin's only; the sweeper keeps its own at 115 m. Before the rule each
+    window took its LAST onset on its own and the 208 m brake was both corners' brake point."""
+    from studio import driving
+    lead = driving.BRAKE_MATCH_LEAD_M
+    windows = [(97.6 - lead, 210.2), (210.2 - lead, 277.1)]
+    apexes = [160.0, 248.0]
+    onsets = [115.0, 208.0]
+    owned = driving.corner_onsets(windows, apexes, onsets)
+    assert owned == [[0], [1]], owned
+    every = [j for mine in owned for j in mine]
+    assert len(every) == len(set(every)), "an onset owned twice"
+    # Inside both windows but NOT yet past the earlier apex: still the earlier corner's brake.
+    assert driving.corner_onsets([(0.0, 100.0), (80.0, 200.0)], [95.0, 150.0], [90.0]) == [[0], []]
+    # Outside any overlap nothing changes: each window keeps all its onsets.
+    assert driving.corner_onsets([(0.0, 50.0), (80.0, 200.0)], [30.0, 150.0],
+                                 [10.0, 45.0, 120.0]) == [[0, 1], [2]]
+    print("ok one brake onset, one corner: the 208 m brake is the hairpin's only")
+
+
 # ─── the focus list across the split: a saved stretch read under today's numbering ─────────────
 # Qt-free and synthetic: a 1000 m lap whose 7-corner basis has C1 over 10-28 % (the sweeper and the
 # hairpin as one) and whose 8-corner basis cuts it at 21 %, every later corner one number up.
@@ -269,11 +371,11 @@ _SEVEN = [(0.10, 0.28, -1), (0.35, 0.42, 1), (0.50, 0.58, -1), (0.62, 0.66, -1),
 _EIGHT = [(0.10, 0.21, -1), (0.21, 0.28, -1), *_SEVEN[1:]]
 
 
-def _saved(cid, enter, exit_, median=5.00):
+def _saved(cid, enter, exit_, median=5.00, hand=-1, fingerprint="GX0064", date="2026-07-19"):
     from studio import coaching, focus
-    return focus.FocusItem(cid=cid, direction=-1, enter_frac=enter, exit_frac=exit_, median_s=median,
+    return focus.FocusItem(cid=cid, direction=hand, enter_frac=enter, exit_frac=exit_, median_s=median,
                            iqr_s=0.10, n_laps=30, time_lost=0.2, reason=coaching.REASON_BRAKING,
-                           reach=coaching.REACH_REPEAT, fingerprint="GX0064", date="2026-07-19",
+                           reach=coaching.REACH_REPEAT, fingerprint=fingerprint, date=date,
                            lap_total=1000.0, verified=True, degraded=False)
 
 
@@ -282,7 +384,7 @@ def _check(items, corners, medians):
     both sessions recorded dry so the gate lets every comparison through."""
     from studio import focus, session_record
     store = session_record.empty_store()
-    for fp in ("GX0064", "GX0068"):
+    for fp in ("GX0064", "GX0065", "GX0068"):
         session_record.put(store, fp, {**session_record.blank_record(), "conditions": "dry"})
     now = {"list_track": "Sandown Park", "track": "Sandown Park", "fingerprint": "GX0068",
            "date": "2026-09-19", "lap_total": 1004.0, "verified": True, "degraded": False,
@@ -308,8 +410,9 @@ def test_a_focus_item_saved_on_seven_corners_reads_today_s_numbers():
     assert verdicts["eight"][0][0] == focus.OUTCOME_IMPROVED, verdicts
     lines = focus.report_lines(reports["eight"])
     assert lines[0].startswith("C1–C2 — 0.30 s faster than") and lines[1].startswith("C4 — "), lines
-    # Opening rewrites nothing: the item keeps its saved id, and so does the dict a later save writes.
-    assert focus.item_to_dict(reports["eight"].outcomes[0].item)["cid"] == 1
+    # Opening rewrites nothing: the item keeps its saved id (what a later save writes:
+    # test_what_a_save_writes).
+    assert focus.item_to_dict(reports["eight"].outcomes[1].item)["cid"] == 3
     print(f"ok saved on 7 corners, read on 8: {labels['eight']}; verdicts identical ({verdicts['eight']})")
 
 
@@ -345,11 +448,11 @@ def test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number():
     assert focus.corners_over(edge, _EIGHT) == (2,)
     nowhere = _saved(9, 0.92, 0.97)                # a straight today
     assert focus.corners_over(nowhere, _EIGHT) == ()
-    # With its hand stored, the layout check refuses it ("no corner was picked out there"), and
-    # that line is about the corner as it was saved: today's numbers belong to another lap.
+    # With its hand stored, the layout check refuses it ("no corner was picked out there"): today's
+    # numbers belong to another lap, so it reads as unmatched, never a bare "C9".
     report = _check([nowhere], _EIGHT, [5.02])
-    assert report.outcomes[0].blocker == focus.BLOCK_LAYOUT and report.outcomes[0].label == "C9", (
-        report.outcomes[0])
+    assert report.outcomes[0].blocker == focus.BLOCK_LAYOUT, report.outcomes[0]
+    assert report.outcomes[0].label == "C9 (old numbering)", report.outcomes[0].label
     # An item stored before its hand was kept is not layout-checked: it is compared, and named by
     # its saved id marked as old.
     from dataclasses import replace
@@ -357,6 +460,107 @@ def test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number():
     assert report.outcomes[0].label == "C9 (old numbering)", report.outcomes[0].label
     assert focus.report_lines(report)[0].startswith("C9 (old numbering) — "), focus.report_lines(report)
     print("ok two corners C5–C6, a run C1–C3, a sliver and an edge not named, no corner: C9 (old numbering)")
+
+
+def _today(cid):
+    """Corner `cid` of the 8-corner basis as a session would measure it today (its own hand)."""
+    f0, f1, hand = _EIGHT[cid - 1]
+    return _saved(cid, f0, f1, hand=hand, fingerprint="GX0068", date="2026-09-19")
+
+
+def _controller(stored):
+    """The real LibraryController gestures over an in-memory list (its demo path: nothing reaches
+    focus.json) on a session whose corners are the 8-corner basis. Returns (ctl, the held list)."""
+    from types import SimpleNamespace
+
+    from studio.library_controller import LibraryController
+    session = SimpleNamespace(
+        focus_context=lambda _entry, track: {"track": "Sandown Park", "list_track": track,
+                                             "corners": _EIGHT, "rotation": 0, "lap_total": 1004.0},
+        focus_items=lambda cids, _entry: [_today(int(c)) for c in cids])
+    win = SimpleNamespace(session=session, statusBar=lambda: SimpleNamespace(showMessage=lambda *_a: None))
+    ctl = LibraryController(win, 0)
+    ctl._demo_loaded = lambda: True
+    ctl._demo_focus = (session, list(stored))
+    ctl._focus_entry = lambda: {"fingerprint": "GX0068", "track": "Sandown Park"}
+    ctl._baseline_refusal = lambda *_a: ""
+    ctl.update_focus_list = lambda: None
+    return ctl, (lambda: list(ctl._demo_focus[1]))
+
+
+def test_removing_one_of_two_items_saved_as_c3_keeps_the_other():
+    """THE LOST ITEM (adversarial review of #856). A list saved before the split holds old C3 —
+    today's C4 — and Add accepts today's C3, so two items are both stored as cid 3. Remove used to
+    send the stored id and keep `i.cid != 3`: one click removed BOTH. Now the block sends the item
+    and the controller finds it by its stretch: one goes, the other stays — either way round, and by
+    today's number too (`focus.find_item`)."""
+    old_c3, new_c3 = _saved(3, 0.50, 0.58), _today(3)
+    assert old_c3.cid == new_c3.cid == 3
+    for gone, kept in ((old_c3, new_c3), (new_c3, old_c3)):
+        ctl, held = _controller([old_c3, new_c3])
+        ctl.focus_remove(gone)
+        left = held()
+        assert len(left) == 1 and (left[0].enter_frac, left[0].exit_frac) == (kept.enter_frac, kept.exit_frac), left
+    ctl, held = _controller([old_c3, new_c3])
+    ctl.focus_remove(4)                                 # today's C4: the old C3's stretch
+    assert [(i.enter_frac, i.cid) for i in held()] == [(new_c3.enter_frac, 3)], held()
+    ctl.focus_remove(4)                                 # no item is exactly today's C4 any more
+    assert len(held()) == 1, held()
+    print("ok two items saved as C3: Remove takes the one clicked, the other stays")
+
+
+def test_the_debrief_default_beside_an_old_c3_saves_two_distinct_ids():
+    """The debrief's pre-fill makes the same pair: a list holding old C3 (today's C4) and the
+    shortlist C3, C4 — C4 is already on the list by its stretch, C3 is not, so C3 is added. The save
+    writes the old item under TODAY'S id, 4, so the two no longer share one; and a Remove still
+    takes exactly one."""
+    from studio import focus
+    ctl, held = _controller([_saved(3, 0.50, 0.58)])
+    assert ctl.pre_promote_focus([3, 4]) == [3]
+    saved = held()
+    assert [(i.cid, i.enter_frac) for i in saved] == [(4, 0.50), (3, 0.35)], saved
+    assert [focus.item_to_dict(i)["cid"] for i in saved] == [4, 3]
+    ctl.focus_remove(saved[1])
+    assert [(i.cid, i.enter_frac) for i in held()] == [(4, 0.50)], held()
+    print("ok the debrief default beside an old C3: saved as C4 and C3, Remove takes one")
+
+
+def test_replace_over_a_list_with_duplicate_saved_ids():
+    """Two items saved as cid 3 (old C3 = today's C4, and today's C3): the offer asks the
+    stretches, so the shortlist C3, C4 IS the list and is not offered, while C3, C5 is; and Replace
+    writes exactly today's measured items, whatever the old ids were."""
+    from studio import focus
+    stored = [_saved(3, 0.50, 0.58), _today(3)]
+    report = _check(stored, _EIGHT, [4.02, 4.10])
+    assert [o.label for o in report.outcomes] == ["C4", "C3"], [o.label for o in report.outcomes]
+    assert focus.replace_offer(report, [3, 4]) is None
+    assert focus.replace_offer(report, [3, 5]) == [3, 5]
+    ctl, held = _controller(stored)
+    ctl.focus_replace([3, 5])
+    assert [(i.cid, i.enter_frac) for i in held()] == [(3, 0.35), (5, 0.62)], held()
+    print("ok Replace over two items saved as C3: offered by stretch, writes today's items")
+
+
+def test_what_a_save_writes():
+    """An explicit save writes each kept item under today's id where its stretch is exactly one
+    corner of today's on the same layout, and the rest as loaded: an old C1 over today's C1–C2
+    keeps 1, an old C3 becomes 4, an old C7 (today's C8) becomes 8 — and an item whose corner today
+    turns the other way (another layout) keeps its id and reads "C3 (old numbering)", not a bare C3
+    that today is a different corner. Opening writes nothing; the save is the Remove of one item."""
+    from studio import focus
+    sweeper, c3, c7 = _saved(1, 0.10, 0.28), _saved(3, 0.50, 0.58), _saved(7, 0.86, 0.90)
+    flipped = _saved(3, 0.50, 0.58, hand=1, fingerprint="GX0065")
+    nowhere = _saved(9, 0.92, 0.97, hand=0)
+    ctl, held = _controller([sweeper, c3, c7, flipped, nowhere])
+    ctl.focus_remove(nowhere)
+    assert [i.cid for i in held()] == [1, 4, 8, 3], held()
+    report = _check([flipped], _EIGHT, [4.02])
+    assert report.outcomes[0].blocker == focus.BLOCK_LAYOUT
+    assert report.outcomes[0].label == "C3 (old numbering)", report.outcomes[0].label
+    assert focus.report_lines(report)[0].startswith("C3 (old numbering) — can't say"), focus.report_lines(report)
+    # Today's corners not known: nothing is renumbered.
+    assert [i.cid for i in focus.today_ids([c3, c7], {"track": "T", "list_track": "T", "corners": None})] == [3, 7]
+    print("ok a save writes today's ids for one-corner stretches: [1, 4, 8, 3]")
 
 
 if __name__ == "__main__":
@@ -371,7 +575,14 @@ if __name__ == "__main__":
     test_a_noisy_single_apex_is_one_corner()
     test_a_hairpin_running_out_through_a_kink_is_one_corner()
     test_a_valley_the_jitter_merge_ruled_on_stays_one_corner()
+    test_a_double_apex_hairpin_at_0_65_is_one_corner()
+    test_the_mk_centreline_and_the_synthetic_circuit_count_as_on_main()
+    test_one_brake_onset_serves_one_of_two_abutting_corners()
     test_a_focus_item_saved_on_seven_corners_reads_today_s_numbers()
     test_the_replace_offer_and_already_on_the_list_ask_the_stretch()
     test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number()
+    test_removing_one_of_two_items_saved_as_c3_keeps_the_other()
+    test_the_debrief_default_beside_an_old_c3_saves_two_distinct_ids()
+    test_replace_over_a_list_with_duplicate_saved_ids()
+    test_what_a_save_writes()
     print("ALL OK")

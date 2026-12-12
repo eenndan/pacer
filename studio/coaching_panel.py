@@ -358,7 +358,9 @@ class FocusBlock(QWidget):
 
     # The corner the driver wants added to / dropped from the focus list (a corner cid).
     add_requested = Signal(int)
-    remove_requested = Signal(int)
+    # …and the ITEM a Remove drops (a focus.FocusItem, found again by its stretch): never its saved
+    # id, which two items of a list saved before the corner split can share.
+    remove_requested = Signal(object)
     # The recordings (library fingerprints) the driver just marked Dry — exactly the ones the
     # button named, so the app writes what was offered and nothing more.
     mark_dry_requested = Signal(list)
@@ -371,6 +373,7 @@ class FocusBlock(QWidget):
         self._headline = ""
         self._empty = False             # the one-line invitation (an active track, no corners yet)
         self._cids: list[int] = []      # cids currently on the list as SAVED, in list order
+        self._items: list = []          # …the items themselves: what a Remove sends back
         self._labels: list[str] = []    # …and what each is called today (`focus.Outcome.label`)
         self._covered: list[int] = []   # today's corners the list's stretches are over
         self._n_verdicts = 0            # verdicts the report carries (`line_text`)
@@ -453,10 +456,12 @@ class FocusBlock(QWidget):
         is the invitation (one quiet line and a button — not a nag); a report with outcomes is the
         loop itself."""
         outcomes = list(report.outcomes) if report is not None else []
-        # The saved id is what a Remove sends back (the store's key for the item); every word on
-        # the block names TODAY'S corners over the item's stretch instead (the corner split: a C1
-        # saved before v0.52.0 is today's C1–C2), and "already on the list?" asks those.
+        # A Remove sends back the ITEM, found again by its stretch — never the saved id, which two
+        # items can share after the corner split; every word on the block names TODAY'S corners
+        # over the item's stretch (a C1 saved before v0.52.0 is today's C1–C2), and "already on the
+        # list?" asks those.
         self._cids = [o.item.cid for o in outcomes]
+        self._items = [o.item for o in outcomes]
         self._labels = [o.label for o in outcomes]
         self._covered = list(dict.fromkeys(
             c for o in outcomes for c in (o.today if o.today is not None else (o.item.cid,))))
@@ -608,8 +613,8 @@ class FocusBlock(QWidget):
         """The corner `button` stands for — by its place in the list, never by the table's
         selection (see the class note)."""
         i = self.drop_buttons.index(button)
-        if i < len(self._cids):
-            self.remove_requested.emit(int(self._cids[i]))
+        if i < len(self._items):
+            self.remove_requested.emit(self._items[i])
 
     def _emit_mark(self):
         if self._mark_fps:
@@ -2048,7 +2053,7 @@ class OpportunitiesPanel(QWidget):
     # The focus list's two gestures, forwarded from the block: the app owns the store, so this page
     # asks rather than writes (the same split `CentralView.set_session_record` uses).
     focus_add_requested = Signal(int)
-    focus_remove_requested = Signal(int)
+    focus_remove_requested = Signal(object)  # the focus.FocusItem
     focus_mark_dry_requested = Signal(list)
     focus_replace_requested = Signal(list)
     # A row's Jump: (cid, the corner's entry odometer on the best lap). The app selects the corner

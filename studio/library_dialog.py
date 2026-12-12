@@ -173,10 +173,15 @@ _BEST_HEADER_TIP = (
     "A minimum over the session's laps, so it falls as the session gets longer: measured over "
     "random subsets of the owner's recordings, 0.08–0.79 s per doubling of lap count. The Laps "
     "column is the sample it was taken over.")
+# The rate a warning quotes is the RANGE, rounded, never the smallest rate: corner_model.IdealSample's five rows
+# fall 0.169 (SD_19_09) and 0.490 (MK_18_09) s per doubling, both re-measured on the current
+# detector, and 0.178 (SD_30_08), 0.273 (Sandown 3h 3 chapters) and 0.742 (Sandown 3h 1 chapter),
+# the three ‡ rows measured before the C1 split of v0.52.0 and not re-measured. A warning that
+# quoted 0.17 alone understated the effect by up to 4x.
 _THEO_HEADER_TIP = (
     "Ideal lap — the quickest time through each corner and each straight, stitched into one lap.\n"
     "A sum of per-segment minima, so it falls as a session gets longer, usually faster than the "
-    "best lap does: about 0.17 s per doubling of lap count on one Sandown Park recording, with no "
+    "best lap does: roughly 0.2 to 0.7 s per doubling of lap count on the recordings measured, with no "
     "plateau. Two rows are comparable on this number only if their Laps are comparable — the "
     "same driving on one Sandown Park recording reads 46.624 s over 5 laps and 46.143 s over 36.")
 _COND_HEADER_TIP = (
