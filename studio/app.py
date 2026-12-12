@@ -1486,6 +1486,12 @@ class StudioWindow(QMainWindow):
         # per frame, so it lands in about a frame instead of holding the close for the minutes a full
         # render takes — and the drain below then joins it exactly like a load worker, so no running
         # QThread is destroyed. Cancelled, not abandoned: the worker drops its partial MP4 itself.
+        # And the BATCH is stopped first, as the Cancel button stops it: cancelling the worker
+        # alone ended the file in flight while the batch went on to start the next one on a
+        # closing window (`ExportController.stop_for_close`).
+        exports = getattr(self, "exports", None)
+        if exports is not None:
+            exports.stop_for_close()
         video_worker = getattr(self, "_video_worker", None)
         if video_worker is not None:
             video_worker.cancel()
