@@ -307,6 +307,10 @@ foreach(_pacer_test IN LISTS _pacer_registered_tests)
     set_property(TEST ${_pacer_test} APPEND PROPERTY ENVIRONMENT "PACER_HANG_DUMP=${_secs}")
     set_property(TEST ${_pacer_test} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                  "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}/_site")
+    # The synthetic-recording cache (studio/dev/synth_cache.py): each deterministic generation is
+    # written once per build and copied after that, by every registration and its children.
+    set_property(TEST ${_pacer_test} APPEND PROPERTY ENVIRONMENT
+                 "PACER_TEST_CACHE=${CMAKE_BINARY_DIR}/test-cache")
 endforeach()
 
 # KEEP THIS LAST. Every registration above runs with PACER_APP_SUPPORT_JAIL=1: the first store path

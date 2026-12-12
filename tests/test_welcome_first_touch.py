@@ -92,6 +92,7 @@ def _offline(test):
     return run
 
 from _qtapp import themed_app  # noqa: E402
+from _qtwait import settle as _qtwait_settle  # noqa: E402
 
 _APP = themed_app()            # module scope, BEFORE any widget: measure the SHIPPING font stack
 
@@ -123,13 +124,11 @@ with open(_CLIP, "wb") as _f:
 
 
 def _settle(seconds=0.5):
-    """Pump until the event queue has settled. HALF A SECOND, not one processEvents() pass: a
-    single pump leaves the stylesheet/layout mid-flight and manufactures false findings — the
-    harness trap this review's own ground rules name."""
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.01)
+    """Pump until the event queue has settled: up to HALF A SECOND, never one processEvents()
+    pass — a single pump leaves the stylesheet/layout mid-flight and manufactures false findings,
+    the harness trap this review's own ground rules name. It ends early only once nothing the
+    half second would have run is still due (tests/_qtwait.py)."""
+    _qtwait_settle(seconds)
 
 
 def _env_state():

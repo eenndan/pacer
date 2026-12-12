@@ -46,6 +46,7 @@ from studio.dev._jail import divert_app_support  # noqa: E402
 _JAIL = divert_app_support("pacer-test-one-gap-at-the-flag-")
 
 from _qtapp import themed_app  # noqa: E402
+from _qtwait import settle as _qtwait_settle  # noqa: E402
 
 _APP = themed_app()
 
@@ -249,10 +250,9 @@ def test_synthetic_negative_gaps_against_a_later_best_print_one_number():
 
 # ---------------------------------------------------------------- the demo, one real window
 def _settle(seconds: float) -> None:
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.005)
+    # What a fixed wait this long would have run, and no longer (tests/_qtwait.py): a deferred
+    # pass or debounce due inside it still fires; nothing due after it is waited for.
+    _qtwait_settle(seconds)
 
 
 @contextlib.contextmanager

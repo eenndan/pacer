@@ -1,0 +1,235 @@
+"""A cross-process cache of `synth_gopro.generate`'s output, for the test suite.
+
+WHY. The suite generated the same synthetic GoPro hundreds of times a run: one file alone
+(tests/test_lap_column_width.py) wrote the same recordings 24 times, 54 s of a 181 s profile, 41 s
+of it ffmpeg encoding a flat placeholder picture. Each generation is deterministic in its
+arguments, so it is done once per build and copied after that.
+
+OFF unless `PACER_TEST_CACHE` names a directory. tests/CMakeLists.txt sets it for every Python
+registration (`<build>/test-cache`, never the tracked tree, app support or the shared temp root)
+and tests/conftest.py does the same for a by-hand pytest run; `pixi run verify`, make_demo and any
+other caller generate afresh, as before. `synth_gopro.fresh()` turns it off for a block: a test of
+the generator itself, or one whose claim is "two independent generations", says so with it.
+
+THE KEY is everything the bytes depend on, or the call is not cached at all:
+  * the generator's version: the source of synth_gopro.py and of this file, the Python and numpy
+    versions (the RNG streams and float rounding), and the ffmpeg binary (path, size, mtime);
+  * every argument `generate` was given, by value (dataclasses field by field, arrays by bytes);
+  * every module-level DATA global of synth_gopro, read at call time: tests re-point
+    `RECORDING_NUMBER`, `START_UTC` and `SLOW_LAP` around a call;
+  * a `video=` callable by its module file's content and its qualified name, when it is a plain
+    module-level function (a closure or a lambda is not cached), plus the files its module names in
+    `CACHE_INPUTS` (make_demo's fonts);
+  * and if any module-level FUNCTION of synth_gopro is not the one it was imported with (tests
+    replace `_gps_rows`, `simulate`, `_driver`, `_imu` to plant a defect), nothing is cached.
+
+SAFE UNDER FOUR PARALLEL PROCESSES. An entry is filled in a private `tempfile.mkdtemp` beside it
+and renamed into place in one step; a directory rename onto an existing one fails, so the first
+writer wins and a later one throws its copy away. A reader only ever sees a complete entry, and
+copies its files into the caller's directory (a test may rewrite or delete them; the entry is
+never handed out). Any failure to read an entry falls back to generating afresh. When the
+generator's version changes, the entries of other versions are removed.
+"""
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import enum
+import hashlib
+import inspect
+import json
+import os
+import pickle
+import shutil
+import sys
+import tempfile
+import types
+
+ENV = "PACER_TEST_CACHE"
+_PREFIX = "v-"
+_HERE = os.path.abspath(__file__)
+_FILE_HASHES: dict[str, str] = {}
+
+
+class Uncacheable(Exception):
+    """A value the key cannot fingerprint by value: the call is generated afresh."""
+
+
+def root() -> str | None:
+    return os.environ.get(ENV) or None
+
+
+def _file_hash(path: str) -> str:
+    path = os.path.abspath(path)
+    if path not in _FILE_HASHES:
+        h = hashlib.sha256()
+        if os.path.isdir(path):
+            for dirpath, dirs, files in os.walk(path):
+                dirs.sort()
+                for name in sorted(files):
+                    p = os.path.join(dirpath, name)
+                    h.update(os.path.relpath(p, path).encode() + b"\0")
+                    with open(p, "rb") as f:
+                        h.update(f.read())
+        else:
+            with open(path, "rb") as f:
+                h.update(f.read())
+        _FILE_HASHES[path] = h.hexdigest()
+    return _FILE_HASHES[path]
+
+
+def _feed(h, obj) -> None:
+    """Fingerprint `obj` BY VALUE into `h`, or raise Uncacheable."""
+    import numpy as np
+    if obj is None or isinstance(obj, (bool, int, float, str, bytes, complex)):
+        h.update(f"{type(obj).__name__}:{obj!r};".encode())
+    elif isinstance(obj, (dt.datetime, dt.date, dt.timedelta)):
+        h.update(f"{type(obj).__name__}:{obj!r};".encode())
+    elif isinstance(obj, enum.Enum):
+        h.update(f"enum:{type(obj).__qualname__}.{obj.name};".encode())
+    elif isinstance(obj, np.ndarray):
+        h.update(f"nd:{obj.dtype.str}:{obj.shape};".encode())
+        h.update(np.ascontiguousarray(obj).tobytes())
+    elif isinstance(obj, np.generic):
+        h.update(f"np:{obj.dtype.str}:{obj!r};".encode())
+    elif isinstance(obj, (tuple, list)):
+        h.update(f"{type(obj).__name__}[{len(obj)}](".encode())
+        for v in obj:
+            _feed(h, v)
+        h.update(b");")
+    elif isinstance(obj, (dict, types.MappingProxyType)):
+        h.update(f"dict[{len(obj)}](".encode())
+        for k in sorted(obj, key=repr):
+            _feed(h, k)
+            _feed(h, obj[k])
+        h.update(b");")
+    elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        h.update(f"dc:{type(obj).__module__}.{type(obj).__qualname__}(".encode())
+        for f in dataclasses.fields(obj):
+            h.update(f.name.encode() + b"=")
+            _feed(h, getattr(obj, f.name))
+        h.update(b");")
+    else:
+        raise Uncacheable(f"{type(obj).__qualname__} is not fingerprinted by value")
+
+
+def _callable_key(fn) -> str:
+    """A module-level function by the content of its module's file (and the files that module
+    names in CACHE_INPUTS) and its qualified name; anything else is Uncacheable."""
+    if not isinstance(fn, types.FunctionType) or "<" in fn.__qualname__ or fn.__closure__:
+        raise Uncacheable(f"{fn!r} is not a plain module-level function")
+    path = inspect.getsourcefile(fn)
+    if not path or not os.path.isfile(path):
+        raise Uncacheable(f"{fn!r} has no source file")
+    parts = [fn.__qualname__, _file_hash(path)]
+    mod = sys.modules.get(fn.__module__)
+    for extra in getattr(mod, "CACHE_INPUTS", ()):
+        parts.append(_file_hash(extra))
+    return ":".join(parts)
+
+
+def version(sg, ffmpeg: str) -> str:
+    """What every entry of this generator depends on, whatever the arguments."""
+    import numpy as np
+    st = os.stat(ffmpeg)
+    h = hashlib.sha256()
+    for part in (_file_hash(sg.__file__), _file_hash(_HERE), sys.version, np.__version__,
+                 os.path.realpath(ffmpeg), str(st.st_size), str(st.st_mtime_ns)):
+        h.update(part.encode() + b"\0")
+    return h.hexdigest()[:20]
+
+
+def key(sg, ffmpeg: str, args: dict) -> str:
+    """The entry name for `generate(**args)` under synth_gopro module `sg`, or Uncacheable."""
+    originals = getattr(sg, "_ORIGINAL_FUNCTIONS", None)
+    if originals is None:
+        raise Uncacheable("synth_gopro did not record its functions")
+    h = hashlib.sha256()
+    for name, value in sorted(vars(sg).items()):
+        if name.startswith("__") or isinstance(value, (types.ModuleType, type)) or \
+                name in sg.CACHE_UNKEYED:
+            continue
+        if callable(value):
+            if originals.get(name) is not value:
+                raise Uncacheable(f"synth_gopro.{name} is not the module's own")
+            continue
+        if name in sg.CACHE_UNKEYED:
+            continue            # bookkeeping that never reaches the bytes (`_PLACEHOLDER_CACHE`)
+        h.update(name.encode() + b"=")
+        _feed(h, value)
+    for name in sorted(args):
+        h.update(f"arg {name}=".encode())
+        value = args[name]
+        if callable(value):
+            h.update(_callable_key(value).encode() + b";")
+        else:
+            _feed(h, value)
+    return h.hexdigest()[:32]
+
+
+def _drop_other_versions(base: str, keep: str) -> None:
+    for name in os.listdir(base):
+        if name.startswith(_PREFIX) and name != keep:
+            shutil.rmtree(os.path.join(base, name), ignore_errors=True)
+
+
+def _copy_out(entry: str, names: list[str], out_dir: str) -> list[str]:
+    paths = []
+    for name in names:
+        dst = os.path.join(out_dir, name)
+        with open(os.path.join(entry, name), "rb") as fin, open(dst, "xb") as fout:
+            shutil.copyfileobj(fin, fout)
+        paths.append(dst)
+    return paths
+
+
+def fetch(base: str, ver: str, k: str, out_dir: str):
+    """(paths, truth) copied out of a complete entry into `out_dir`, or None (no entry, or one
+    that cannot be read: the caller then generates afresh)."""
+    entry = os.path.join(base, _PREFIX + ver, k)
+    try:
+        with open(os.path.join(entry, "manifest.json")) as f:
+            names = json.load(f)["files"]
+        with open(os.path.join(entry, "truth.pickle"), "rb") as f:
+            truth = pickle.load(f)
+    except (OSError, ValueError, KeyError, pickle.UnpicklingError, EOFError, AttributeError):
+        return None
+    try:
+        return _copy_out(entry, names, out_dir), truth
+    except OSError:
+        for name in os.listdir(out_dir):       # a half copy: leave the directory as it was
+            os.remove(os.path.join(out_dir, name))
+        return None
+
+
+def store(base: str, ver: str, k: str, paths: list[str], truth) -> bool:
+    """Put a fresh generation's files and truth in the cache; whether THIS call's copy is the one
+    kept (False: another process filled the entry first, or the cache could not be written)."""
+    vdir = os.path.join(base, _PREFIX + ver)
+    tmp = None
+    try:
+        if not os.path.isdir(vdir):
+            os.makedirs(vdir, exist_ok=True)
+            _drop_other_versions(base, _PREFIX + ver)
+        final = os.path.join(vdir, k)
+        if os.path.isdir(final):
+            return False
+        tmp = tempfile.mkdtemp(prefix=".fill-", dir=vdir)
+        names = [os.path.basename(p) for p in paths]
+        for p, name in zip(paths, names, strict=True):
+            shutil.copyfile(p, os.path.join(tmp, name))
+        with open(os.path.join(tmp, "truth.pickle"), "wb") as f:
+            pickle.dump(truth, f, protocol=pickle.HIGHEST_PROTOCOL)
+        with open(os.path.join(tmp, "manifest.json"), "w") as f:       # written last
+            json.dump({"files": names}, f)
+        try:
+            os.rename(tmp, final)                # atomic; fails if another process got there first
+        except OSError:
+            return False
+        tmp = None
+        return True
+    except OSError:
+        return False
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)

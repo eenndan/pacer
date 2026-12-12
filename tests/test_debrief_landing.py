@@ -49,6 +49,7 @@ sys.path.insert(0, _REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _qtapp import themed_app  # noqa: E402
+from _qtwait import pump_until, settle  # noqa: E402
 
 from studio import coaching, library  # noqa: E402
 from studio._signal import fmt_time  # noqa: E402
@@ -431,20 +432,17 @@ def _open(win, path: str) -> None:
     done = {"v": False}
     conn = win.loadFinished.connect(lambda: done.__setitem__("v", True))
     win._open_recordings([path])
-    deadline = time.time() + 120
-    while not done["v"] and time.time() < deadline:
-        _APP.processEvents()
-        time.sleep(0.01)
-    win.loadFinished.disconnect(conn)
-    assert done["v"], f"{path} did not load"
+    try:
+        pump_until(lambda: done["v"], 120, f"{path} to load")
+    finally:
+        win.loadFinished.disconnect(conn)
     _settle(0.4)     # past the view's first show and its deferred grid restores (0 and 120 ms)
 
 
 def _settle(seconds: float) -> None:
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.01)
+    """What a fixed `seconds` wait would have run, and no longer (tests/_qtwait.py): a deferred
+    pass or debounce due inside it still fires; nothing due after it is waited for."""
+    settle(seconds)
 
 
 def _visible(buttons, prefix):
