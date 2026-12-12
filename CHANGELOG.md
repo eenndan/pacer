@@ -6,6 +6,50 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.48.0] — 2026-12-12
+
+### Highlights
+
+- **A save that fails part-way leaves the earlier file whole**: a full disk no longer turns a lap
+  card, a lap-strip card or a Library backup into a half-written stump (#837)
+- **Clear library and Restore… change all three stores or none**: when a copy cannot be written
+  first, nothing is cleared or restored, and the Library dialog says which copy stopped it (#837)
+- **Deleting a mark, a session record or a saved track stops when its backup copy fails**, where it
+  went ahead with no copy anywhere; the refusal names the file and the way out (#837, #839)
+- **A jump to a mark on a lap's start lands in that lap**: it landed up to 1 ms early, and the hero,
+  the ▶ row and the map named the lap before (#836)
+- **DATA TRUST names start/finish crossings too brief to be laps whenever a session has them**, on
+  a plain row, as the Laps tab and the lap-strip card already did (#838)
+- **The saved-tracks rescue warning says when its copy replaced an earlier one**, where it always
+  said "Nothing was thrown away" (#839)
+- **CSV and HTML exports write through a symlink**, and save over a writable file in a read-only
+  folder (#837)
+
+### Fixed
+
+- Deleting, renaming or restoring a saved track stops when its copy can't be written first, and
+  names the file to fix; the earlier copy is never left half-written. (#839)
+- Saving a track over a damaged track file is refused, in a box naming the file, when no copy of it
+  can be kept. Restore… still works out of a damaged track file. (#839)
+- The saved-tracks rescue warning says when its copy replaced an earlier one, rather than "Nothing
+  was thrown away". (#839)
+- A damaged file's copy in any store never leaves a half-written file over an earlier copy. (#839)
+- DATA TRUST names start/finish crossings too brief to be laps when no lap is excluded, on a plain
+  row (they time nothing), as the Laps tab and the lap-strip card already did. (#838)
+- Clear library and Restore… change every store or none when a backup copy cannot be written, and
+  say so in the Library; the backups already there stay whole. (#837)
+- Forget keeps a recording's session record and marks when their copy cannot be written, and says
+  so; its library row and timing-line sidecar are still removed. (#837)
+- A lap card or lap-strip card that fails to save (a full disk) leaves the previous file whole.
+  (#837)
+- Library ▸ Back up… that fails part-way leaves a backup already at that path whole. (#837)
+- CSV and HTML exports write through a symlink, and save over a writable file in a read-only folder.
+  (#837)
+- A save refused because its copy could not be made says why, not "check permissions". (#837)
+- A jump to a mark on a lap's start lands in that lap: a "lap left out" mark (Marks list, `,` / `.`)
+  or one placed there landed up to 1 ms early, and the hero, ▶ row and map named the lap before.
+  (#836)
+
 ## [0.47.0] — 2026-12-11
 
 ### Highlights
@@ -3687,7 +3731,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/eenndan/pacer/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/eenndan/pacer/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/eenndan/pacer/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/eenndan/pacer/compare/v0.44.0...v0.45.0
