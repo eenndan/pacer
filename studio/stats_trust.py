@@ -2,7 +2,8 @@
 
 One labelled FACT per row: the trust-breaking caveats first (an unconfirmed start line, an unknown
 track, laps left out of every statistic, in-lap GPS dropouts, a break in the series), then the
-provenance — the timing clock, the video sync, GPS quality over time, the g source, and the
+provenance — start/finish crossings too brief to be laps (on their own row only when no lap was
+left out; else they end the excluded-laps row), the timing clock, the video sync, GPS quality over time, the g source, and the
 IMU↔GPS and rotation cross-checks. The lap panel's data-quality chip lands on the `TIMING_TERM` row
 (`StatsView.reveal_trust`). A section of `stats_panel.StatsView`: build, refresh and copy here; the
 page places it (see `stats_common`).
@@ -545,14 +546,6 @@ class TrustSection:
                              f" — {len(excluded)} {EXCLUDED_MARK} excluded"
                              + (f": {why}" if why else "") + " (see the Laps tab)."
                              + (f" {too_brief_note(brief)}" if brief else "")))
-        elif brief:
-            # No lap left out, so there is no "Statistics use" row to carry the sentence: it gets
-            # its own, in the same words and count (`too_brief_note`). A ⚠ count row like the one
-            # it rides on when a lap IS excluded, so the caveats still lead the card and the
-            # sentence is no quieter here than there.
-            note = too_brief_note(brief)
-            count = note[:note.index(" was " if brief == 1 else " were ")]  # the verdict: the count
-            rows.append(_row(BRIEF_CROSSINGS_TERM, True, count, CAUTION, note[len(count):]))
         # In-lap GPS dropouts: the ⚠ rule made visible — the count AND what it means for the
         # statistics on this page (those laps feed no number `LEFT_OUT` names). It moved UP here,
         # with the other three caveats: it is one, and it was the only one printed among the
@@ -603,7 +596,16 @@ class TrustSection:
         if ends:
             count, said = ends
             rows.append(_row("Chapter not read", True, count, CAUTION, said))
-        quality = getattr(session, "timing_quality", None)  # a Session @property
+        if brief and not excluded:
+            # No lap left out, so there is no "Statistics use" row to carry the sentence: it gets
+            # its own, in the same words and count (`too_brief_note`). NOT a ⚠ row: a crossing too
+            # brief to be a lap times nothing and touches no lap (the Laps tab's tooltip says so),
+            # and ⚠ is for the trust-breaking facts above. So it is NEUTRAL, like the clean Timing
+            # and Video sync rows, and it opens the provenance rather than leading the caveats.
+            note = too_brief_note(brief)
+            count = note[:note.index(" was " if brief == 1 else " were ")]  # the verdict: the count
+            rows.append(_row(BRIEF_CROSSINGS_TERM, False, count, NEUTRAL, note[len(count):]))
+        quality =getattr(session, "timing_quality", None)  # a Session @property
         if quality is not None and getattr(quality, "no_gps", False):
             # A THIRD clock state, and the row below could not say it: its label was a two-way
             # choice — the media-clock fallback, else "GPS9 true clock" — so a verdict that was

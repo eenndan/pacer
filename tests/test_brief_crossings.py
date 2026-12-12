@@ -20,8 +20,8 @@ the count every surface shares (`lap_table.too_brief_count`) and of the Lap race
   * One real card widget (wave 45): DATA TRUST counted the slivers only inside its `if excluded:`
     branch, so with no ⊘ lap it was the one surface silent about them. On all four combinations
     (excluded lap yes/no × brief crossings yes/no) it now says the card's sentence exactly when
-    there are slivers — ending "Statistics use" as before, else on a ⚠ row of its own — and no
-    other row moves.
+    there are slivers — ending "Statistics use" as before, else on a NEUTRAL row of its own (no ⚠:
+    a sliver times nothing) that opens the provenance — and no other row moves.
   * One real window: on the demo and on a synthetic with a lap the kart stopped on (⊘ excluded),
     the card's sentence, the Laps strip's note and the DATA TRUST row agree, and none says "too
     brief"; on the demo the Lap race's card no longer lists the open piece either.
@@ -192,7 +192,7 @@ def test_data_trust_names_the_brief_crossings_whether_or_not_a_lap_is_excluded()
     what the card shows with the slivers taken away (the same session, `lap_count` cut to the laps)."""
     from _qtapp import themed_app
 
-    from studio.stats_trust import BRIEF_CROSSINGS_TERM, TrustSection
+    from studio.stats_trust import BRIEF_CROSSINGS_TERM, NEUTRAL, TIMING_TERM, TrustSection
     themed_app()
     four = {"neither": {}, "brief only": dict(jitter_lap=3), "excluded only": dict(stop_lap=2),
             "both": dict(jitter_lap=3, stop_lap=1)}
@@ -223,14 +223,24 @@ def test_data_trust_names_the_brief_crossings_whether_or_not_a_lap_is_excluded()
             assert rows == expect, (name, rows, expect)
             assert BRIEF_CROSSINGS_TERM not in {t for t, _v, _c in rows}, (name, rows)
         else:
-            # No lap left out: its own ⚠ row, where the excluded-laps row would sit, and the rest
-            # unchanged and in order. On main this session's card had no such row.
+            # No lap left out: its own row, and the rest unchanged and in order. On main this
+            # session's card had no such row. NEUTRAL, not ⚠ (coordinator's ruling): a crossing
+            # too brief to be a lap times nothing, so the row is no caveat and leads none — it
+            # opens the provenance, right after the caveats and before the Timing row.
             own = [r for r in rows if r[0] == BRIEF_CROSSINGS_TERM]
-            assert own == ([(BRIEF_CROSSINGS_TERM, sentence, True)] if sentence else []), \
+            assert own == ([(BRIEF_CROSSINGS_TERM, sentence, False)] if sentence else []), \
                 (name, rows)
             assert [r for r in rows if r[0] != BRIEF_CROSSINGS_TERM] == bare.card.rows(), name
-            if own:     # among the leading caveats: nothing calmer sorts above it
-                assert all(c for _t, _v, c in rows[:rows.index(own[0])]), (name, rows)
+            if own:
+                at = rows.index(own[0])
+                assert all(c for _t, _v, c in rows[:at]), (name, "a caveat below it", rows)
+                assert rows[at + 1][0] == TIMING_TERM, (name, rows)
+                verdict = trust.card.verdicts()[at]
+                assert verdict is not None and verdict.tone == NEUTRAL, (name, verdict)
+                # As the widget draws it: no ⚠ on the term, the sentence intact in the value.
+                term_w, value_w = trust.card.row_widgets(BRIEF_CROSSINGS_TERM)
+                assert term_w.text() == BRIEF_CROSSINGS_TERM, term_w.text()
+                assert value_w.accessibleName() == sentence, value_w.accessibleName()
     print("test_data_trust_names_the_brief_crossings_whether_or_not_a_lap_is_excluded OK")
 
 
