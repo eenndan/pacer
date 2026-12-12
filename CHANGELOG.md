@@ -6,6 +6,45 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.50.0] — 2026-12-12
+
+### Highlights
+
+- **Cancel on the demo download stops it**: the partial file is removed, and closing the window
+  mid-download closes at once instead of waiting up to 60 s and then crashing (#845)
+- **A demo download that receives nothing for 15 s ends** with the "check the connection" message,
+  wherever it stalls (#845)
+- **A batch export stopped part-way says what happened**: which files finished and were kept, and
+  how many were not started, not just "exported lap 1" (#846)
+- **A batch whose file fails says which file of how many** stopped it, and the status line says
+  where (#846)
+- **Cancel before an export begins says nothing was replaced**: "video export not started", not
+  "video export cancelled" (#846)
+- **A timing-line drag that ends without a release puts the line back** and edits nothing; the next
+  drag no longer moves the abandoned handle and re-times the laps (#847)
+- **Closing the window during a video export stops it as Cancel does**: no further file is
+  rendered and no box appears after the close (#848)
+
+### Fixed
+
+- A window that closes while a video export runs stops the export: nothing more is rendered and no
+  box appears after the close. (#848)
+- A timing-line drag that ends without a release (Esc, switching apps, a dialog opening) puts the
+  line back and edits nothing; the next drag used to move the abandoned handle and re-time the laps.
+  (#847)
+- An All-laps export cancelled while a file was being written says the batch stopped, not "exported
+  lap 1", and every stopped batch says how many files were not started. (#846)
+- A batch whose file fails says which file of how many, the finished files it kept and the rest not
+  started; the status line says where it stopped. (#846)
+- Cancel at the Replace question or at the provisional-timing question says the export was not
+  started and nothing was replaced, no longer "video export cancelled". (#846)
+- Cancel on the demo download now stops it and removes the partial file; it used to stop only the
+  waiting, while the download ran on to its end. (#845)
+- Closing the window during the demo download closes at once; it used to wait for the download, up
+  to 60 s, and then quit with a crash. (#845)
+- A demo download that receives nothing for 15 s now ends with the "check the connection" message,
+  wherever it stalls; one stuck looking up the server had no time limit of its own. (#845)
+
 ## [0.49.0] — 2026-12-12
 
 ### Highlights
@@ -3772,7 +3811,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/eenndan/pacer/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/eenndan/pacer/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/eenndan/pacer/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/eenndan/pacer/compare/v0.46.0...v0.47.0
