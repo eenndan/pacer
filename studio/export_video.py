@@ -47,7 +47,7 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (
     QFont,
     QFontMetricsF,
@@ -2731,7 +2731,8 @@ def export_delta_colour(d: float | None, palette: str | None = None) -> str:
 
 def _draw_text(p: QPainter, pos, text: str, font: QFont, colour: str,
                *, halo: float = 2.2, halo_alpha: int = 235,
-               shadow: tuple[float, float] | None = (1.5, 1.5)) -> None:
+               shadow: tuple[float, float] | None = (1.5, 1.5),
+               under: tuple[QPoint, list[QImage]] | None = None) -> None:
     """Draw `text` at baseline `pos` (a QPointF) with a dark OUTLINE (and an optional offset drop
     SHADOW) under a bright fill, so it reads over BOTH a bright and a dark background — the single
     biggest legibility win for a burned overlay (the roadmap's headline ask).
@@ -2740,28 +2741,91 @@ def _draw_text(p: QPainter, pos, text: str, font: QFont, colour: str,
     (the halo) before filling it with `colour`. Stroking the path (vs re-drawing the text offset in
     N directions) gives a clean even outline at any size and is cheap (a handful of glyphs/frame).
     `halo` is the outline half-width in px; `shadow`, if given, lays a soft dark copy down-right
-    first so the text also lifts off a busy mid-tone background."""
+    first so the text also lifts off a busy mid-tone background.
+
+    `under` (`_PrerenderedRun.layers`): a run drawn just before this one, as one pre-rendered
+    layer per pass, each blitted right before this text's own pass — so the passes keep the order
+    one `_draw_text` of both strings would give them, and the frame is byte-identical to it."""
     path = QPainterPath()
     path.addText(pos, font, text)
     p.save()
     p.setRenderHint(QPainter.Antialiasing, True)
+    layers = iter(under[1]) if under is not None else None
     if shadow is not None:
+        if layers is not None:
+            p.drawImage(under[0], next(layers))
         sp = QPainterPath()
         sp.addText(QPointF(pos.x() + shadow[0], pos.y() + shadow[1]), font, text)
         p.setPen(Qt.NoPen)
         p.setBrush(_c(EXPORT.halo, 150))
         p.drawPath(sp)
     if halo > 0:
+        if layers is not None:
+            p.drawImage(under[0], next(layers))
         pen = QPen(_c(EXPORT.halo, halo_alpha), halo * 2.0)
         pen.setJoinStyle(Qt.RoundJoin)
         pen.setCapStyle(Qt.RoundCap)
         p.setPen(pen)
         p.setBrush(Qt.NoBrush)
         p.drawPath(path)
+    if layers is not None:
+        p.drawImage(under[0], next(layers))
     p.setPen(Qt.NoPen)
     p.setBrush(_c(colour))
     p.drawPath(path)
     p.restore()
+
+
+class _PrerenderedRun:
+    """A run of outlined text that is the SAME on every frame of a clip, rasterised once.
+
+    The Classic strip's Δ names its baseline ("Δbest +0.67"): the name's five glyphs are the same
+    on every frame of an export, and drawn as outlined, shadowed vector text they cost the strip
+    ~0.6 ms a frame at 1080p (the reviewer's probe: the strip draw 2.05 → 2.64 ms). Here each of
+    `_draw_text`'s three passes (shadow, halo, fill) of the name is painted ONCE into its own
+    premultiplied layer, the text at the same sub-pixel position shifted by a whole-pixel offset,
+    and each layer is blitted at that offset just before the number's own pass (`under`). A pass
+    painted onto a transparent premultiplied layer stores exactly the source-over contribution the
+    direct draw would have blended, so the blit blends it the same: the frame is byte-identical to
+    one `_draw_text` of the whole string (tests/test_export_track_date.py holds that, frame by
+    frame, composited and overlay-only)."""
+
+    def __init__(self):
+        self._cache: dict = {}
+
+    def layers(self, text: str, font: QFont, pos: QPointF, colour: str, *, halo: float,
+               halo_alpha: int = 235, shadow: tuple[float, float] = (1.5, 1.5)
+               ) -> tuple[QPoint, list[QImage]]:
+        key = (text, font.key(), pos.x(), pos.y(), colour, halo, halo_alpha, shadow)
+        hit = self._cache.get(key)
+        if hit is not None:
+            return hit
+        path = QPainterPath()
+        path.addText(pos, font, text)
+        sp = QPainterPath()
+        sp.addText(QPointF(pos.x() + shadow[0], pos.y() + shadow[1]), font, text)
+        reach = halo + 2.0                      # the halo's half-width plus the antialiased fringe
+        br = path.boundingRect().united(sp.boundingRect()).adjusted(-reach, -reach, reach, reach)
+        ox, oy = math.floor(br.x()), math.floor(br.y())
+        w, h = math.ceil(br.right()) - ox + 1, math.ceil(br.bottom()) - oy + 1
+        pen = QPen(_c(EXPORT.halo, halo_alpha), halo * 2.0)
+        pen.setJoinStyle(Qt.RoundJoin)
+        pen.setCapStyle(Qt.RoundCap)
+        imgs = []
+        for stroke, brush, pth in ((Qt.NoPen, _c(EXPORT.halo, 150), sp), (pen, Qt.NoBrush, path),
+                                   (Qt.NoPen, _c(colour), path)):
+            img = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+            img.fill(0)
+            q = QPainter(img)
+            q.setRenderHint(QPainter.Antialiasing, True)
+            q.translate(-ox, -oy)
+            q.setPen(stroke)
+            q.setBrush(brush)
+            q.drawPath(pth)
+            q.end()
+            imgs.append(img)
+        hit = self._cache[key] = (QPoint(ox, oy), imgs)
+        return hit
 
 
 def _text_at(p: QPainter, rect: QRectF, flags, text: str, font: QFont, colour: str,
@@ -3442,7 +3506,8 @@ def _paint_readout(p: QPainter, box: QRectF, vals: OverlayValues,
 
 def _paint_strip(p: QPainter, box: QRectF, session, vals: OverlayValues, t0: float,
                  palette: str | None = None, is_best: bool = False,
-                 pass_spec: ExportSpec | None = None, spec: ExportSpec | None = None) -> None:
+                 pass_spec: ExportSpec | None = None, spec: ExportSpec | None = None,
+                 name: str = "", name_run: _PrerenderedRun | None = None) -> None:
     """Lap/sector strip (top-left): "LAP n   m:ss.mmm" then the Δ, over a vivid amber time-progress
     fill, on the same slim dark pill as the readout (fitted to its text — `strip_pill_width`).
 
@@ -3454,7 +3519,10 @@ def _paint_strip(p: QPainter, box: QRectF, session, vals: OverlayValues, t0: flo
     tail — because the pill budget has to ask the same question and get the same answer. `t0` is
     the LAP's start, used only when the session cannot supply a lap window. `pass_spec`: a pass
     clip's spec, whose runs are `_pass_strip_runs`'. `spec` (the renderer's): the runs are then
-    `_frame_strip_runs`', the ones the pill budget measured, the ⚠ lap's tag and neutral Δ included."""
+    `_frame_strip_runs`', the ones the pill budget measured, the ⚠ lap's tag and neutral Δ included.
+    `name` + `name_run` (the painter's): the Δ's baseline name ("Δbest"), the same on every frame,
+    is blitted pre-rendered (`_PrerenderedRun`) and only the number after it drawn — the same
+    pixels for a fraction of the cost."""
     k = box.height() / 44.0
     p.setBrush(_c(EXPORT.halo, 165))
     p.setPen(QPen(_c(EXPORT.text, 55), 1.0 * k))
@@ -3493,8 +3561,18 @@ def _paint_strip(p: QPainter, box: QRectF, session, vals: OverlayValues, t0: flo
     _text_at(p, inner, Qt.AlignVCenter | Qt.AlignLeft, label, font, EXPORT.text, halo=2.2 * k)
     if not tail:
         return
-    _text_at(p, QRectF(tail_x, inner.y(), max(1.0, inner.right() - tail_x), inner.height()),
-             Qt.AlignVCenter | Qt.AlignLeft, tail, font, colour, halo=2.2 * k)
+    tail_rect = QRectF(tail_x, inner.y(), max(1.0, inner.right() - tail_x), inner.height())
+    if name_run is None or not name or not tail.startswith(name + " "):
+        _text_at(p, tail_rect, Qt.AlignVCenter | Qt.AlignLeft, tail, font, colour, halo=2.2 * k)
+        return
+    # `_text_at`'s placement of the WHOLE tail, then the name pre-rendered at that point and the
+    # number at the name's advance: the glyphs land where one draw of the whole string puts them.
+    fm = QFontMetricsF(font)
+    y = tail_rect.y() + (tail_rect.height() + fm.ascent() - fm.descent()) / 2.0
+    at = QPointF(tail_rect.x() - fm.boundingRect(tail).x(), y)
+    under = name_run.layers(name, font, at, colour, halo=2.2 * k)
+    _draw_text(p, QPointF(at.x() + fm.horizontalAdvance(name), y), tail[len(name):], font, colour,
+               halo=2.2 * k, under=under)
 
 
 class OverlayPainter:
@@ -3564,6 +3642,9 @@ class OverlayPainter:
         # and never per frame (a pill that breathed as the speed gained a digit would be worse than
         # one that is too wide). See `_burned_runs` and the HUD pill geometry block.
         speeds, labels, tails = _burned_runs(session, spec, self._fps)
+        # The Δ's baseline name, resolved once, and its glyphs rasterised once (`_paint_strip`).
+        self._delta_name = delta_name(session)
+        self._name_run = _PrerenderedRun()
         # readout: BOTTOM-LEFT.
         rh = max(cfg.readout_h_frac * self._u, _MIN_READOUT_H_PX)
         self._readout_rect = QRectF(
@@ -3721,7 +3802,7 @@ class OverlayPainter:
             _paint_strip(p, self._strip_rect, self._session, vals, self._spec.lap_t0,
                          self._spec.config.palette, self._spec.is_best_at(vals.lap_id),
                          pass_spec=self._spec if self._spec.pass_subject is not None else None,
-                         spec=self._spec)
+                         spec=self._spec, name=self._delta_name, name_run=self._name_run)
         # ...and the honesty stamp under it, on EVERY frame including the lead-in and the run-off:
         # what it qualifies is the recording, not a moment in it, and a caveat that came and went
         # would be a caveat a single-frame grab or a re-cut could drop.

@@ -737,7 +737,7 @@ def test_the_dialog_offers_the_ghost_off_by_default_and_says_where_it_cannot_app
     best_name = f"Lap {f['best'] + 1} is your best lap"
     assert f"No ghost in 1 file of {n}:" in again["all"] and best_name in again["all"], again["all"]
     assert "No ghost in this export" in again["hint"], again["hint"]
-    assert "ghost" not in choice.config.elements, "a disabled ghost still reached the render"
+    assert choice.config.elements == ("track_date",), "a disabled ghost still reached the render"
     # Use defaults puts it back off — only offered when the dialog opens on Source.
     prefs.set("export_res_idx", 3)
 

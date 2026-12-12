@@ -1106,10 +1106,9 @@ def _open_dialog(lap, act):
 
 
 def _ticks(rows):
-    """The per-style extras' ticks (ghost, corner cards): the Track and date box beside them is
-    one tick for both styles, held by its own test below."""
-    return tuple(b.isChecked() for b in rows["Extras"].findChildren(QCheckBox)
-                 if b.text() != "Track and date")
+    """Every Extras tick: (ghost, corner cards, Track and date). The last is one tick for both
+    styles, on by default for footage (its own test below)."""
+    return tuple(b.isChecked() for b in rows["Extras"].findChildren(QCheckBox))
 
 
 def test_the_style_row_turns_the_extras_on_in_broadcast_only():
@@ -1117,7 +1116,8 @@ def test_the_style_row_turns_the_extras_on_in_broadcast_only():
     lap = f["lap"]
     data = prefs.load()
     for key in ("export_style_idx", "export_ghost", "export_corner_cards",
-                "export_broadcast_ghost", "export_broadcast_corner_cards", "export_scope_idx"):
+                "export_broadcast_ghost", "export_broadcast_corner_cards", "export_scope_idx",
+                "export_track_date"):
         data.pop(key, None)
     prefs.save(data)
     seen = {}
@@ -1136,10 +1136,11 @@ def test_the_style_row_turns_the_extras_on_in_broadcast_only():
         return QDialog.Accepted
 
     choice = _open_dialog(lap, first)
-    assert seen["opened"] == ("Classic", (False, False)), seen["opened"]
-    assert seen["broadcast"] == (True, True), seen["broadcast"]
-    assert seen["back"] == (False, False), f"Broadcast's ticks leaked into Classic: {seen['back']}"
-    assert seen["again"] == (False, True), seen["again"]
+    assert seen["opened"] == ("Classic", (False, False, True)), seen["opened"]
+    assert seen["broadcast"] == (True, True, True), seen["broadcast"]
+    assert seen["back"] == (False, False, True), \
+        f"Broadcast's ticks leaked into Classic: {seen['back']}"
+    assert seen["again"] == (False, True, True), seen["again"]
     assert choice.config.elements == ("broadcast", "broadcast_map", "track_date",
                                       "corner_cards"), choice.config.elements
     assert choice.config.map_h_frac == layout.MAP_H_FRAC
@@ -1156,8 +1157,8 @@ def test_the_style_row_turns_the_extras_on_in_broadcast_only():
         return QDialog.Accepted
 
     choice = _open_dialog(lap, second)
-    assert again["opened"][0].startswith("Broadcast") and again["opened"][1] == (False, True)
-    assert again["classic"] == (False, False)
+    assert again["opened"][0].startswith("Broadcast") and again["opened"][1] == (False, True, True)
+    assert again["classic"] == (False, False, True)
     assert choice.config.elements == ("track_date",) and choice.config.map_h_frac == 0.22, \
         choice.config
     assert prefs.get("export_broadcast_ghost") is False, "a Classic export rewrote Broadcast's ticks"
@@ -1241,6 +1242,7 @@ def test_the_track_and_date_box_is_on_for_footage_off_for_an_overlay_track_and_r
     def first(dlg, rows):
         b = box(rows)
         seen["opened"] = (b.isChecked(), b.isEnabled(), desc(dlg))
+        seen["tip classic"] = b.toolTip()
         for i in (1, 2):                                 # ProRes alpha, PNG frames
             rows["Contents"].setCurrentIndex(i)
             seen[f"alpha{i}"] = (b.isChecked(), b.isEnabled(), desc(dlg))
@@ -1251,12 +1253,13 @@ def test_the_track_and_date_box_is_on_for_footage_off_for_an_overlay_track_and_r
         return QDialog.Accepted
     choice = _open_dialog(lap, first)
     assert seen["opened"][:2] == (True, True), seen["opened"]
-    assert seen["opened"][2].endswith(f"Every frame also names the track and the date: “{line}”."), \
-        seen["opened"][2]
+    # It names WHAT the frames carry, never quoting the words: a narrow frame cuts the name.
+    note = " Every frame also names the track and the date."
+    assert seen["opened"][2].endswith(note) and line not in seen["opened"][2], seen["opened"][2]
     for i in (1, 2):
         assert seen[f"alpha{i}"][:2] == (False, True), seen[f"alpha{i}"]
-        assert line not in seen[f"alpha{i}"][2], seen[f"alpha{i}"]
-    assert seen["back"] is True and line not in seen["off"], seen
+        assert note not in seen[f"alpha{i}"][2], seen[f"alpha{i}"]
+    assert seen["back"] is True and note not in seen["off"], seen
     assert "track_date" not in choice.config.elements, choice.config.elements
     assert prefs.get("export_track_date") is False
 
@@ -1266,9 +1269,15 @@ def test_the_track_and_date_box_is_on_for_footage_off_for_an_overlay_track_and_r
         b.setChecked(True)
         rows["Style"].setCurrentIndex(1)                 # Broadcast: the same one tick
         seen["broadcast"] = b.isChecked()
+        seen["tip broadcast"] = b.toolTip()
         return QDialog.Accepted
     choice = _open_dialog(lap, second)
     assert seen["reopened"] is False and seen["broadcast"] is True, seen
+    # The tooltip is true in either style: the line is under the lap time (Classic's strip,
+    # Broadcast's tower), and it promises no words a narrow frame would cut.
+    for style in ("classic", "broadcast"):
+        tip = seen[f"tip {style}"]
+        assert "under the lap time" in tip and "strip" not in tip and "tower" not in tip, tip
     els = choice.config.elements
     assert els[:3] == ("broadcast", "broadcast_map", "track_date"), els   # before the cards
     assert prefs.get("export_track_date") is True

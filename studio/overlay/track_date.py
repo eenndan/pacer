@@ -115,13 +115,14 @@ class TrackDateElement:
         w = fm.horizontalAdvance(text) + 2 * pad_h
         self.rect = QRectF(box.x(), box.y(), w, h)
         self.text = text
+        self.drawn = export_data.track_date_drawn(text, date)   # left to right, whatever script
         # Once: the line as an image (the halo and shadow reach past the advance), blitted per frame.
         reach = math.ceil(2.2 * k + 2.0)
         img, p = _image(w + 2 * reach, h + 2 * reach)
         if styled:
             _plate(p, QRectF(1 + reach, 1 + reach, w, h), k)
-        ev._draw_text(p, QPointF(1 + reach + pad_h, 1 + reach + pad_v + fm.ascent()), text, font,
-                      EXPORT.text, halo=2.2 * k)
+        ev._draw_text(p, QPointF(1 + reach + pad_h, 1 + reach + pad_v + fm.ascent()), self.drawn,
+                      font, EXPORT.text, halo=2.2 * k)
         p.end()
         self._img = img
         self._at = QPointF(box.x() - 1 - reach, box.y() - 1 - reach)

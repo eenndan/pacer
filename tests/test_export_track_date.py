@@ -26,7 +26,11 @@ WHAT IS CHECKED:
     of the strip / tower / Δ bar, the stamp, the g-meter, the readout / big speed, the minimap and
     the corner card, its face at least the pill's own; at 1920x1080, 1080x1920 and 1080x1080 a
     72-character name fits inside its row (elided where it must) and the pill stays in the frame;
-  * nothing else moves: with the line on, every pixel outside it is the line-off frame's.
+  * nothing else moves: with the line on, every pixel outside it is the line-off frame's;
+  * its place: the same rect with the ghost / corner cards / mph / overlay-only / a reference /
+    another lap as with none; the honesty stamp moves it by one pinned rule;
+  * a Hebrew or Arabic name: the date still drawn last, right of the name, digits in order;
+  * the name's glyphs pre-rendered once per clip draw the very pixels of the direct draw.
 
 THE FIXTURE is the demo's telemetry (`make_demo`'s seed and origin: the built-in "Synthetic demo
 circuit", verified timing) for four laps under a flat 640x360 picture.
@@ -412,6 +416,180 @@ def test_nothing_else_in_the_frame_moves():
     print("ok nothing else moves: outside the line, the line-off frame")
 
 
+# --------------------------------------------------------- its place, whatever else is ticked
+PLACE_FRAMES = ((1920, 1080), (1080, 1920), (1080, 1080), (1280, 720))
+
+
+def _line_rect(s, spec, w, h):
+    p = ev.OverlayPainter(s, spec, w, h, 30000 / 1001)
+    el = _element(p)
+    assert el is not None, p.notes
+    return p, (el.rect.x(), el.rect.y(), el.rect.width(), el.rect.height())
+
+
+def test_the_line_keeps_its_place_whatever_else_is_ticked():
+    """The line's rect is the same with the ghost, the corner cards, mph, an overlay-only track, a
+    reference loaded and on another lap (a level or a coloured Δ, the best lap's ★) as with none,
+    per style and frame. One rule moves it on purpose — the honesty stamp, which hangs under the
+    strip: the line then starts a gap below the stamp — and that rule is pinned exactly. (A line
+    shifted 3 px when the corner cards were on passed every other test.)"""
+    f = _fixture()
+    s, lap, best = f["s"], f["lap"], f["best"]
+    real_stamp = data_quality.burned_timing_stamp
+    n = 0
+    for style in (broadcast.STYLE_CLASSIC, broadcast.STYLE_BROADCAST):
+        for w, h in PLACE_FRAMES:
+            what = f"{style} {w}x{h}"
+            _p, base = _line_rect(s, _spec(s, lap, style=style), w, h)
+            variants = {
+                "ghost": _spec(s, lap, style=style, extras=("track_date", "ghost")),
+                "cards": _spec(s, lap, style=style, extras=("track_date", "corner_cards")),
+                "both": _spec(s, lap, style=style, extras=("track_date", "ghost", "corner_cards")),
+                "mph": _spec(s, lap, style=style, speed_unit="mph"),
+                "overlay only": _spec(s, lap, style=style, overlay_only=True),
+                "best lap": _spec(s, best, style=style),
+                "another lap": _spec(s, next(i for i in s.valid_lap_ids() if i not in (lap, best)),
+                                     style=style),
+            }
+            for name, spec in variants.items():
+                assert _line_rect(s, spec, w, h)[1] == base, (what, name, base)
+                n += 1
+            s.has_reference = lambda: True
+            try:
+                assert _line_rect(s, _spec(s, lap, style=style), w, h)[1] == base, (what, "ref")
+            finally:
+                del s.has_reference
+            # THE STAMP'S RULE: the line starts one gap below the lowest plate of the top-left
+            # block it hangs under (the strip or tower, the stamp, a portrait Δ bar), the same
+            # x, width and height — and the same again with the extras ticked.
+            data_quality.burned_timing_stamp = lambda _s: list(STAMP_LINES)
+            try:
+                p, stamped = _line_rect(s, _spec(s, lap, style=style), w, h)
+                for extras in (("track_date", "ghost", "corner_cards"),):
+                    assert _line_rect(s, _spec(s, lap, style=style, extras=extras), w, h)[1] \
+                        == stamped, (what, "stamp + extras")
+            finally:
+                data_quality.burned_timing_stamp = real_stamp
+            assert stamped[0] == base[0] and stamped[2:] == base[2:], (what, base, stamped)
+            u = min(w, h)
+            if style == broadcast.STYLE_BROADCAST:
+                b = _element(p, "broadcast")
+                block = [b.tower, p._stamp_rect] + ([b.dbar] if b.dbar.bottom() <= stamped[1]
+                                                    and b.dbar.x() <= stamped[0] else [])
+                gap = layout.GAP * u
+            else:
+                block = [p._strip_rect, p._stamp_rect]
+                gap = max(p._spec.config.strip_h_frac * u, ev._MIN_STRIP_H_PX) * ev._STAMP_GAP_FRAC
+            want = max(q.bottom() for q in block if not q.isEmpty()) + gap
+            assert abs(stamped[1] - want) < 1e-9, (what, stamped[1], want)
+            if p._stamp_rect.bottom() >= max(q.bottom() for q in block):   # the lowest plate
+                assert stamped[1] > base[1], (what, "the stamp did not push the line down")
+            else:                       # a portrait Δ bar under the stamp already held it down
+                assert stamped[1] == base[1], (what, base, stamped)
+            n += 1
+    print(f"ok the line keeps its place over {n} option sets; the stamp moves it by its rule")
+
+
+# ------------------------------------------------------------------ a right-to-left name
+def _glyph_order(text, font):
+    """[(x, glyph, same face as `font`)] of `text` laid out as `QPainterPath.addText` lays it."""
+    from PySide6.QtGui import QRawFont, QTextLayout
+    lay = QTextLayout(text, font)
+    lay.beginLayout()
+    line = lay.createLine()
+    line.setLineWidth(1e6)
+    lay.endLayout()
+    family = QRawFont.fromFont(font).familyName()
+    out = []
+    for run in lay.glyphRuns():
+        same = run.rawFont().familyName() == family
+        out += [(pt.x(), g, same) for g, pt in zip(run.glyphIndexes(), run.positions(),
+                                                   strict=True)]
+    return sorted(out, key=lambda t: t[0])
+
+
+def test_a_right_to_left_name_keeps_the_date_last_and_its_digits_in_order():
+    """A Hebrew or Arabic name made the whole line right-to-left: the date drawn first, on the left,
+    its digits reordered ("01-06-2026"; a day of 12 or less reads as a month). The line is drawn
+    "name · date" left to right whatever the name's script: the date's glyphs are the last ones,
+    right of every glyph of the name, in the order a Latin-named line draws them."""
+    f = _fixture()
+    s, lap = f["s"], f["lap"]
+    date = s.session_date()
+    track = s.track_name
+    seen = {}
+    try:
+        for name in ("מסלול הכרמל", "حلبة دبي"):
+            s.track_name = name
+            p = ev.OverlayPainter(s, _spec(s, lap), 1920, 1080, 30000 / 1001)
+            el = _element(p)
+            assert el.text == f"{name} · {date}", el.text
+            font = ev._font(el.px, bold=True)
+            assert QFontMetricsF(font).horizontalAdvance(el.drawn) == \
+                QFontMetricsF(font).horizontalAdvance(el.text), "the controls take room"
+            ref = [g for _x, g, _f in _glyph_order(f"Lydd · {date}", font)][-len(date):]
+            got = _glyph_order(el.drawn, font)
+            tail = got[-len(date):]
+            assert [g for _x, g, _f in tail] == ref, (name, "the date's glyphs out of order")
+            name_x = [x for x, _g, same in got if not same]       # the name's (fallback) face
+            assert name_x and max(name_x) < tail[0][0], (name, "the date is not right of the name")
+            # and plain, the bug: the date does not come last
+            plain = _glyph_order(el.text, font)
+            seen[name] = [g for _x, g, _f in plain[-len(date):]] != ref
+    finally:
+        s.track_name = track
+    print(f"ok a right-to-left name: the date last, its digits in order (plain text broke: {seen})")
+
+
+# --------------------------------------------------- the name, rasterised once, the same pixels
+def test_the_pre_rendered_name_draws_the_same_pixels():
+    """The Classic Δ's name is blitted from layers rendered once per clip (`_PrerenderedRun`), so
+    the strip costs what it did before it had a name. Every frame is byte-identical to the direct
+    draw of the whole string, composited and overlay-only, at every shape, a coloured Δ, a level
+    one and with a reference (Δref)."""
+    f = _fixture()
+    s, lap = f["s"], f["lap"]
+    rng = np.random.default_rng(1046)
+    n = 0
+    for ref in (False, True):
+        if ref:
+            s.has_reference = lambda: True
+        try:
+            for w, h in PLACE_FRAMES:
+                for overlay_only in (False, True):
+                    spec = _spec(s, lap, extras=(), overlay_only=overlay_only)
+                    p = ev.OverlayPainter(s, spec, w, h, 30000 / 1001)
+                    bg = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
+                    for off in (1.0, 3.0, 20.0, 40.0):
+                        vals = ev.overlay_values_at(s, spec.lap_t0 + off, spec)
+                        dial = p.advance_and_snapshot(vals)      # one state, painted twice
+                        frames = []
+                        for cached in (True, False):
+                            run = p._name_run
+                            if not cached:
+                                p._name_run = None
+                            try:
+                                if overlay_only:
+                                    img = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+                                    img.fill(0)
+                                    keep = None
+                                else:
+                                    keep = bytearray(bg.tobytes())
+                                    img = QImage(keep, w, h, 3 * w, QImage.Format_RGB888)
+                                p.paint_frame_with_state(img, vals, dial)
+                                frames.append(bytes(keep) if keep is not None
+                                              else bytes(img.constBits()))
+                            finally:
+                                p._name_run = run
+                        assert frames[0] == frames[1], (w, h, overlay_only, ref, off)
+                        n += 1
+                    assert p._name_run._cache, "the name was never pre-rendered"
+        finally:
+            if ref:
+                del s.has_reference
+    print(f"ok the pre-rendered name: {n} frames byte-identical to the direct draw")
+
+
 def _run_all():
     for fn in (test_the_line_names_the_lap_cards_track_and_date_and_invents_nothing,
                test_a_long_name_is_cut_at_its_end_and_the_date_never,
@@ -420,7 +598,10 @@ def _run_all():
                test_the_line_lands_clear_of_every_plate_at_every_frame_the_dialog_offers,
                test_a_long_name_stays_in_its_row_and_the_pill_in_the_frame,
                test_a_frame_too_small_for_the_line_leaves_it_out_and_says_so,
-               test_nothing_else_in_the_frame_moves):
+               test_nothing_else_in_the_frame_moves,
+               test_the_line_keeps_its_place_whatever_else_is_ticked,
+               test_a_right_to_left_name_keeps_the_date_last_and_its_digits_in_order,
+               test_the_pre_rendered_name_draws_the_same_pixels):
         fn()
     print("test_export_track_date: all ok")
 

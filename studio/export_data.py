@@ -1052,6 +1052,24 @@ def fit_track_date(track: str, date: str, avail: float, advance: Callable[[str],
     return date if date and advance(date) <= avail else ""
 
 
+# Unicode bidi controls: LEFT-TO-RIGHT MARK, FIRST STRONG ISOLATE, POP DIRECTIONAL ISOLATE.
+_LRM, _FSI, _PDI = "‎", "⁨", "⁩"
+
+
+def track_date_drawn(line: str, date: str) -> str:
+    """`line` (`fit_track_date`'s) as the frame draws it: "name · date" left to right, WHATEVER
+    SCRIPT THE NAME IS IN. Drawn plain, a Hebrew or Arabic name made the whole line right-to-left:
+    the date landed on the left, its digits reordered to "01-06-2026" — a day of 12 or less reads
+    as a month. So the line opens with a left-to-right mark (its order) and the name sits in an
+    isolate (its own direction, read inside its own run, no further): the date after it keeps its
+    place and its digits' order. The controls draw nothing and have no advance."""
+    if not line or line == date:
+        return line
+    tail = TRACK_DATE_SEP + date if date else ""
+    name = line[: len(line) - len(tail)] if tail and line.endswith(tail) else line
+    return _LRM + _FSI + name + _PDI + (tail if name != line else "")
+
+
 def stats_summary_text(session, unit: str | None = None, *, title: str = "") -> str:
     """`stats_summary` as pasteable plain text — the "Copy stats summary" clipboard payload.
 

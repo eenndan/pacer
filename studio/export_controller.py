@@ -712,11 +712,13 @@ class ExportController:
     # as Contents itself is not.
     _PREF_EXPORT_TRACK_DATE = "export_track_date"
     _TRACK_DATE_LABEL = "Track and date"
-    _TRACK_DATE_TIP = ("One line under the lap strip naming the track and the day the recording was "
-                       "made, as the lap card prints them — the same on every frame. A track the "
-                       "app did not detect and you did not name prints the date alone. On by "
-                       "default for footage; off for an overlay-only track, which an editor titles "
-                       "itself.")
+    # Style-neutral: the line sits under the lap time in both styles (Classic's strip, Broadcast's
+    # tower), and a narrow frame cuts a long name at its end — so neither is promised here.
+    _TRACK_DATE_TIP = ("One line under the lap time naming the track and the day the recording was "
+                       "made, as the lap card prints them — the same on every frame; a long name is "
+                       "cut short on a narrow frame. A track the app did not detect and you did not "
+                       "name prints the date alone. On by default for footage; off for an "
+                       "overlay-only track, which an editor titles itself.")
     _TRACK_DATE_NONE = "this recording has no track name and no date to print."
     # Added to the tooltip while the start/finish line is unconfirmed: the cards keep their Δ (a
     # corner time does not depend on the line), but WHICH lap is the best is a lap-time verdict.
@@ -793,9 +795,10 @@ class ExportController:
 
     @staticmethod
     def _track_date_note(session) -> str:
-        """What the description line adds while the track/date line is on: the very line the
-        frames will carry (`export_data.track_date_line`), "" when the session has nothing to
-        print. A caption never blocks the export it describes."""
+        """What the description line adds while the track/date line is on: WHAT the frames will
+        name, "" when the session has nothing to print. Not the words: a narrow frame carries the
+        name cut short (`export_data.fit_track_date`), and the dialog must not quote a line the
+        file will not carry. A caption never blocks the export it describes."""
         try:
             track, date = export_data.track_date_parts(session) if session is not None else ("", "")
         except Exception:  # noqa: BLE001
@@ -803,8 +806,7 @@ class ExportController:
         if not (track or date):
             return ""
         what = "the track and the date" if track and date else ("the date" if date else "the track")
-        return (f" Every frame also names {what}: "
-                f"“{export_data.TRACK_DATE_SEP.join(b for b in (track, date) if b)}”.")
+        return f" Every frame also names {what}."
 
     def _ghost_reason(self, scope: str, lap: int) -> str | None:
         """Why this scope can draw no ghost (the checkbox's disabled tooltip), or None. All laps
