@@ -118,9 +118,10 @@ def ffmpeg_available() -> bool:
 # left the export on "Preparing…" for good, Cancel hid the dialog and stopped nothing, and closing
 # the window waited out its 60 s drain and aborted. `VideoExportWorker` now runs inside
 # `export_probes`: each ask is polled every `_PROBE_POLL_S`, killed and reaped the moment the
-# worker is cancelled (raising `CancelledError`, which every ask lets through), and the frame and
-# duration asks run under `HINT_PROBE_TIMEOUT_S`. Outside a worker (the picker's warm-up, tests,
-# a headless render) nothing is bound and every ask is the plain `subprocess.run` it always was.
+# worker is cancelled (raising `CancelledError`, which every ask lets through), and every ask of
+# the source has a limit: `HINT_PROBE_TIMEOUT_S` in the free-space check, which may shrug, and
+# `RENDER_PROBE_TIMEOUT_S` in the renderer, which cannot. Outside a worker (the picker's warm-up,
+# tests, a headless render) nothing is bound and every ask is the plain `subprocess.run` it was.
 _PROBE_CANCEL: contextvars.ContextVar[Callable[[], bool] | None] = contextvars.ContextVar(
     "_PROBE_CANCEL", default=None)
 #: How often a running ask looks at the cancel flag: a Cancel kills it within this, plus the reap.
@@ -128,17 +129,63 @@ _PROBE_CANCEL: contextvars.ContextVar[Callable[[], bool] | None] = contextvars.C
 _PROBE_POLL_S = 0.05
 
 
+#: The longest `_run_probe` waits for a child to die after killing it. SIGKILL ends a live process
+#: at once; one stuck in uninterruptible I/O (a dead network share) the kernel will not let die,
+#: and waiting on it would hold the Cancel or the window's close for as long as the share is gone.
+#: Past this the child is left to the OS, our ends of its pipes closed, and the ask ends anyway.
+_PROBE_KILL_WAIT_S = 2.0
+#: The ffmpeg listing asks (`-encoders`, `-hwaccels`): a fixed capability of the binary, answered
+#: in tens of milliseconds; the limit they always had.
+_LISTING_TIMEOUT_S = 20
+#: The renderer's own asks of the source — its frame, duration, clock and time base — inside an
+#: export run. Far more generous than the free-space check's `HINT_PROBE_TIMEOUT_S`, because the
+#: two can afford different things: the check may shrug (an unknown frame refuses nothing), the
+#: render cannot (it has no frame to size without an answer), and a slow-but-alive source that
+#: answers in 35 s rendered on 0.50.0, so failing it at 30 s would be a regression. A long wait is
+#: no longer a trap: Cancel and the window's close end it at once (`export_probes`).
+RENDER_PROBE_TIMEOUT_S = 120.0
+
+
+class ProbeTimeoutError(subprocess.TimeoutExpired):
+    """An ask of the source that did not answer within its limit (`_run_probe` inside an export
+    run). A `TimeoutExpired`, so every handler that already takes one still does; its text starts
+    with `PROBE_TIMEOUT_MARKER`, which is what reaches the export's failure box
+    (`is_probe_timeout`): the encoder never started, so "the encoder stopped" would be untrue."""
+
+    def __str__(self) -> str:
+        return f"{PROBE_TIMEOUT_MARKER} {super().__str__()}"
+
+
+PROBE_TIMEOUT_MARKER = "The video file did not answer in time."
+
+
+def is_probe_timeout(message: str) -> bool:
+    """True when an export failure is an ask of the source that timed out (`ProbeTimeoutError`)."""
+    return (message or "").startswith(PROBE_TIMEOUT_MARKER)
+
+
 @contextlib.contextmanager
 def export_probes(cancel: Callable[[], bool]):
-    """Bind `cancel` and the frame/duration asks' time limit for the asks made inside (on THIS
-    thread): the export worker wraps its whole run in it (the block above)."""
+    """Bind `cancel` and the renderer's time limit (`RENDER_PROBE_TIMEOUT_S`) for the asks made
+    inside (on THIS thread): the export worker wraps its whole run in it (the block above). The
+    free-space check narrows the limit to `HINT_PROBE_TIMEOUT_S` around its own asks."""
     cancel_token = _PROBE_CANCEL.set(cancel)
-    timeout_token = _PROBE_TIMEOUT.set(HINT_PROBE_TIMEOUT_S)
+    timeout_token = _PROBE_TIMEOUT.set(RENDER_PROBE_TIMEOUT_S)
     try:
         yield
     finally:
         _PROBE_TIMEOUT.reset(timeout_token)
         _PROBE_CANCEL.reset(cancel_token)
+
+
+def _in_export_run() -> bool:
+    return _PROBE_CANCEL.get() is not None
+
+
+def _source_ask_limit(outside: float | None) -> float | None:
+    """The limit of an ask of the source: the run's (`export_probes`, or the check's narrower one)
+    inside an export run, `outside` — what it always had — anywhere else."""
+    return _PROBE_TIMEOUT.get() if _in_export_run() else outside
 
 
 def _raise_if_cancelled() -> None:
@@ -150,28 +197,38 @@ def _raise_if_cancelled() -> None:
 def _run_probe(argv: list[str], *, timeout: float | None, text: bool = False,
                check: bool = False) -> subprocess.CompletedProcess:
     """`subprocess.run(argv, capture_output=True, …)`, and inside `export_probes` the same ask
-    polled for a cancel: killed and reaped, then `CancelledError`. A timeout raises
-    `subprocess.TimeoutExpired` after the same kill and reap, as `subprocess.run` does."""
-    cancel = _PROBE_CANCEL.get()
-    if cancel is None:
+    polled for a cancel: killed, then `CancelledError`. A timeout raises `ProbeTimeoutError` (a
+    `TimeoutExpired`) after the same kill. The wait for a killed child is bounded
+    (`_PROBE_KILL_WAIT_S`), and so is everything after it: no context manager's unbounded wait."""
+    if not _in_export_run():
         return subprocess.run(argv, capture_output=True, text=text, timeout=timeout, check=check)
     _raise_if_cancelled()
     deadline = None if timeout is None else time.monotonic() + timeout
-    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          text=text) as proc:
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text)
+    try:
+        while True:
+            try:
+                out, err = proc.communicate(timeout=_PROBE_POLL_S)
+                break
+            except subprocess.TimeoutExpired:
+                _raise_if_cancelled()
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise ProbeTimeoutError(argv, timeout) from None
+    except BaseException:
+        proc.kill()
         try:
-            while True:
+            proc.wait(timeout=_PROBE_KILL_WAIT_S)   # reaped: no zombie outlives the ask
+        except subprocess.TimeoutExpired:
+            _log.warning("a killed %s (pid %d) has not exited after %.0f s; left to the system",
+                         os.path.basename(str(argv[0])), proc.pid, _PROBE_KILL_WAIT_S)
+        raise
+    finally:
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
                 try:
-                    out, err = proc.communicate(timeout=_PROBE_POLL_S)
-                    break
-                except subprocess.TimeoutExpired:
-                    _raise_if_cancelled()
-                    if deadline is not None and time.monotonic() >= deadline:
-                        raise subprocess.TimeoutExpired(argv, timeout) from None
-        except BaseException:
-            proc.kill()
-            proc.wait()          # reaped: no zombie outlives a cancelled or timed-out ask
-            raise
+                    pipe.close()
+                except OSError:
+                    pass
     if check and proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, argv, out, err)
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)
@@ -226,7 +283,8 @@ def videotoolbox_encoder_available() -> bool:
     ok = False
     if shutil.which(FFMPEG) is not None:
         try:
-            out = _run_probe([FFMPEG, "-hide_banner", "-encoders"], text=True, timeout=20).stdout
+            out = _run_probe([FFMPEG, "-hide_banner", "-encoders"], text=True,
+                             timeout=_LISTING_TIMEOUT_S).stdout
             ok = VT_H264 in out
         except (OSError, subprocess.SubprocessError):
             ok = False
@@ -301,7 +359,8 @@ def videotoolbox_decode_available() -> bool:
     ok = False
     if shutil.which(FFMPEG) is not None:
         try:
-            out = _run_probe([FFMPEG, "-hide_banner", "-hwaccels"], text=True, timeout=20).stdout
+            out = _run_probe([FFMPEG, "-hide_banner", "-hwaccels"], text=True,
+                             timeout=_LISTING_TIMEOUT_S).stdout
             ok = "videotoolbox" in out
         except (OSError, subprocess.SubprocessError):
             ok = False
@@ -1103,7 +1162,7 @@ def probe_source_clock(path: str) -> SourceClock | None:
         out = _run_probe(
             [FFPROBE, "-v", "error", "-show_entries",
              "stream=codec_type,r_frame_rate:stream_tags=timecode", "-of", "json", path],
-            text=True, timeout=20, check=True).stdout
+            text=True, timeout=_source_ask_limit(20), check=True).stdout
         streams = json.loads(out).get("streams", [])
         video = [st for st in streams if st.get("codec_type") == "video"]
         if video:
@@ -1451,7 +1510,7 @@ def source_tick(path: str | None) -> float | None:
             out = _run_probe(
                 [FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries",
                  "stream=time_base", "-of", "default=noprint_wrappers=1:nokey=1", path],
-                text=True, timeout=30).stdout.strip()
+                text=True, timeout=_source_ask_limit(30)).stdout.strip()
             tick = float(Fraction(out)) if out else None
         except (OSError, ValueError, ZeroDivisionError, subprocess.SubprocessError):
             tick = None
@@ -2163,15 +2222,15 @@ _VIDEO_SIZE_CACHE: dict[tuple[str, int, int], tuple[int, int, float] | None] = {
 #: wedged process) left the hint "Measuring…" for as long as the dialog stayed open; past this it
 #: is killed and remembered like an unreadable file, so the hint states its estimate. Generous on
 #: purpose: on a loaded Mac the first ask of a session took 13.7 s (REG-4) and still answered.
-#: The export's own asks of the same source — its frame (the free-space check's and the
-#: renderer's) and its duration — run under it too (`export_probes`): the same ffprobe on the same
-#: file, which on 0.50.0 had no limit at all. Past it the check counts the frame as unknown and
-#: refuses nothing; the renderer, which cannot render without it, fails as an unreadable source.
+#: The export's free-space check asks the same file the same question under it (it had no limit
+#: on 0.50.0): past it the frame is unknown and the check refuses nothing. The renderer, which
+#: cannot shrug, waits `RENDER_PROBE_TIMEOUT_S`.
 HINT_PROBE_TIMEOUT_S = 30.0
-# The ffprobe timeout `probe_video_size` and `probe_source_duration` run under: set only around
-# the picker's ask (`remember_video_size`) and an export worker's run (`export_probes`), so a
-# headless render keeps no limit and a test's one-argument stand-in for `probe_video_size` still
-# fits the call.
+# The ffprobe timeout `probe_video_size` and `probe_source_duration` run under (and, inside an
+# export run, `probe_source_clock` and `source_tick`): set only around the picker's ask
+# (`remember_video_size`), an export worker's run (`export_probes`) and the check's asks in it,
+# so a headless render keeps no limit and a test's one-argument stand-in for `probe_video_size`
+# still fits the call.
 _PROBE_TIMEOUT: contextvars.ContextVar[float | None] = contextvars.ContextVar(
     "_PROBE_TIMEOUT", default=None)
 
@@ -2697,14 +2756,38 @@ def guard_free_space(specs, probe=None) -> None:
 
     Raises `InsufficientSpaceError` with a sentence naming how much is needed, how much is free,
     and where."""
-    cache: dict[str, tuple[int, int, float]] = {}
+    # EACH SOURCE IS ASKED ONCE PER CHECK, AND A FAILURE IS KEPT TOO. Keeping only answers asked
+    # a source that timed out again for every spec on it: an All-laps batch of 20 sat 20 × 30 s
+    # on "Preparing…" before its first frame. A source that could not answer is unknown for the
+    # whole queue, and an unknown refuses nothing.
+    cache: dict[str, tuple[int, int, float] | Exception] = {}
     ask = probe or probe_video_size
 
     def cached(path: str):
         if path not in cache:
-            cache[path] = ask(path)
-        return cache[path]
+            try:
+                cache[path] = ask(path)
+            except CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — kept, and raised to `_spec_plan` again
+                cache[path] = exc
+        got = cache[path]
+        if isinstance(got, Exception):
+            raise got
+        return got
 
+    # Inside an export run the check's asks get the check's limit, not the renderer's: the check
+    # may shrug (`RENDER_PROBE_TIMEOUT_S`).
+    limit = _PROBE_TIMEOUT.set(HINT_PROBE_TIMEOUT_S) if _in_export_run() else None
+    try:
+        _guard_free_space(specs, cached)
+    finally:
+        if limit is not None:
+            _PROBE_TIMEOUT.reset(limit)
+
+
+def _guard_free_space(specs, cached) -> None:
+    """`guard_free_space`'s arithmetic over the queue, the source frames asked through `cached`."""
     groups: dict[str, dict] = {}
     for spec in specs:
         plan = _spec_plan(spec, cached)
