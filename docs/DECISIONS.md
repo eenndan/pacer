@@ -5501,3 +5501,169 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     it replaced (#841; it was not on the list).
 
 ---
+
+## 53. Recorded at the 0.50.0 release, 2026-12-12
+
+- **v0.50.0 is a minor release**: 4 pull requests, #845, #846, #847 and #848, Wave 47 of the
+  campaign section 8 records, whose lens was "what happens when you stop it part-way": a download,
+  a batch export, a drag and a window, each stopped before it ends. No lap time, golden figure or
+  published number changes, and nothing a still on the page shows. What changes is what a stop
+  does, and the words a stopped or failed export says. This release's pull request adds no fix.
+  - **#845**: Cancel on the demo download stops the download. On 0.49.0 it stopped only the
+    window's waiting: the download ran on to its end, and closing the window then waited it out in
+    the close's 60 s drain and aborted the process ("QThread: Destroyed while thread is still
+    running").
+  - **#846**: a video batch that ends early says what finished, what was kept and how many files
+    were not started. On 0.49.0 a Cancel while file 1 of 3 was being written said "exported lap 1",
+    and a failure box named only the failed file.
+  - **#847**: a timing-line drag that ends without its release is not an edit. On 0.49.0 the handle
+    was left where the pointer let go, and pyqtgraph's scene still held it, so the next drag
+    anywhere on the map moved the abandoned handle and its release re-timed the laps.
+  - **#848**: a window that closes while a video export runs stops it as Cancel does. On 0.49.0 the
+    close cancelled the worker but not the batch, so the next file was started and the end of the
+    queue raised a box over the closing window.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) cancelling the demo download stops it (#845).** The fetch reads on a background daemon
+    thread (`demo-fetch`), one receive at a time (`read1`, 64 KiB at most), and checks the stop flag
+    after every receive; the calling thread polls every 0.1 s (`demo._DEMO_POLL_S`) for Cancel and
+    for the stall clock. A stall is 15 s with no byte (`_DEMO_TIMEOUT_S`, the per-socket-op bound
+    it already had), wherever it stalls (name lookup, connect, TLS, redirect, between chunks), and
+    the clock resets on every receive, so a download that keeps delivering bytes is never cut off;
+    a stall ends with the existing "check the connection" message and one log line. A stopped
+    fetch removes its partial file and can never put a file in the cache (the stop flag is set
+    under the lock the reader takes before the rename). Closing the window during the download
+    closes at once (0.02–0.10 s against the drain's 60 s and an abort). A download that completes
+    at the moment of Cancel says it finished just before Cancel and is ready to open, and the
+    welcome is rebuilt to open it. A click right after Cancel is held until the old worker has
+    ended (about 0.1 s), then fetches; it is never refused. To reverse: drop the `cancel=` the
+    worker passes to `_try_download_demo`. **Carried, not changed**: a demo file already in the
+    cache is not checksummed on reuse; a fetch superseded by opening a recording still runs to its
+    end and fills the cache;
+  - **(b) a batch export that ends early says what happened (#846).** The words follow the outcome
+    (`studio/export_outcome.py`, Qt-free): a Cancel that reaches a finished file that is not the
+    last is a stopped batch ("stopped the export after 1 of 3 files. The finished file was kept"),
+    not "exported lap 1"; every stopped or failed batch names the finished files (at most 3, then
+    "… and K more", where it listed 5), says which file of how many it stopped at, and counts the
+    files not started, adding that the earlier files under those names are unchanged where there
+    were any. One box says one noun: "file", or "frame folder" for a PNG batch. A note a finished
+    file's render raised (a hidden copy that could not be removed, an extra that sat out) is carried
+    once into the stopped and the failure boxes, where it was dropped. A Cancel during file 1 raises
+    no box, as before; its status line gains the not-started count. Cancel at the Replace question
+    and No at the provisional-timing question say "video export not started — nothing was
+    replaced", not "video export cancelled". A Cancel that arrives while the LAST file is being
+    written still reports the finished export. Single-file words are byte-for-byte 0.49.0's
+    (pinned). Nothing written to disk changes. To reverse: the words are one table in
+    `export_outcome.py`. **Carried, not changed**: the Replace question counts a frames folder
+    holding only `.DS_Store` as an earlier export; a cancelled or failed in-place render (a
+    read-only folder holding a writable earlier file) leaves a small broken file at the path, which
+    the box does not mention;
+  - **(c) a timing-line drag that ends without a release is not an edit (#847).** The ways a drag
+    loses its release, each measured offscreen on 0.49.0: Esc, the window deactivated (the
+    app-switch path), a modal opening, the map hidden, a popup opening, a second button pressed,
+    and the release simply lost (the next press). On each the handle goes back to the session's
+    line at once: nothing is committed, nothing re-timed, no undo entry, no store write, no status
+    line. pyqtgraph's scene forgets the abandoned drag, so the next drag moves only the handle under
+    the pointer. Esc cancels a drag and is consumed only then (an application filter installed only
+    while a handle drag is in flight); with no drag, Esc travels as before (pinned). Add sector,
+    Clear sectors and a rebuild of the lines (an undo) cancel a drag in flight before they read or
+    replace the handles.
+    **Behaviour changes against 0.49.0**, flagged for the owner: a modal, a second button, or a
+    popup opening mid-drag now revert where they committed; and a second-button gesture is ignored
+    (no zoom, pan or menu) until all buttons are up. The popup revert and a real ⌘Tab are
+    unverified on a real Mac. The scene reset touches pyqtgraph 0.14 internals (`dragItem`,
+    `dragButtons`, `clickEvents`, `lastDrag`), pinned only by `pixi.lock` (`pyproject.toml` says
+    `>=0.13`): a rename would fail the tests by behaviour, not by name. To reverse: remove the
+    cancel paths from `map_view.py`'s viewport filter (the abandoned-handle defect returns with
+    them);
+  - **(d) a window that closes while a video export runs stops it as Cancel does (#848).**
+    `ExportController.stop_for_close` sets the batch's cancelled flag and a closing flag, then
+    cancels the worker as the Cancel button does; `closeEvent` calls it before the drain. The file
+    in flight ends as Cancel ends it, no further file is started, and nothing modal and no status
+    line follow the close: one session-log line ("video export stopped by closing the window"),
+    naming no path. Closed during a file's final write, that file is allowed to finish, as with
+    Cancel. **Not verified**: whether a red-button, ⌘W or ⌘Q close reaches a window blocked by the
+    window-modal progress dialog on macOS; Cancel then close is reachable for certain and is
+    tested. How long real encoders take to shut down was not measured (the code bounds the mux wait
+    at 30 s and the drain at 60 s). No quit prompt exists and none was added;
+  - **(e) not ruled, awaiting the owner**: everything the standing list below carries, unchanged,
+    and one new question: whether closing the window with an export running should ask first (a
+    quit prompt for multi-file batches or long renders). Nothing was added;
+  - **(f) found, not fixed** (each small, each true on 0.50.0):
+    - other workers a quit can wait on (#845's table, from reading the code): the export's
+      pre-render size probe runs ffprobe with no timeout; an encoder's shutdown after a cancel
+      (about 40 s, bounded); a session load on a stalled volume (the open is not cancellable); the
+      Library's re-measure, the same load per row;
+    - offscreen, a Cancel followed by a close before the export's worker ended left the app running
+      with no window until a 20 s safety quit, on 0.49.0 and on #848's branch alike; the cause is
+      not identified, and it may happen only offscreen;
+    - nothing in the code refuses a second export while one runs; only the window-modal progress
+      dialog stands in the way, and whether the macOS menu bar reaches the export actions under it
+      was not verified;
+    - a demo file already in the cache is not checksummed on reuse (ruling (a));
+    - the Replace question counts a `.DS_Store`-only frames folder as an earlier export (ruling
+      (b));
+    - a failed or cancelled in-place render leaves a small broken file the box does not mention
+      (ruling (b)).
+- **Baselines re-cut**: none. No golden figure moved and no pixel pin was re-pinned. Expectations
+  changed: #846 `test_export_polish` (Replace answered Cancel) and `test_export_gates` (provisional
+  declined) now expect "video export not started — nothing was replaced"; #845 changed only
+  stand-ins to the new call shape (`test_studio_features`, `test_load_affordances`,
+  `test_welcome_first_touch`, `test_first_run_path`). New test files: `test_demo_cancel`,
+  `test_a_lost_line_drag_goes_back`, `test_closing_the_window_stops_the_export`. CTest registers 302
+  tests at 0.50.0 (5 Catch2 executables, 246 Python files, 44 footage checks, 6 VideoToolbox checks
+  and 1 soak), 3 more than at 0.49.0.
+- **Process.** Each pull request measured 0.49.0 and its branch on synthetic sessions and stand-ins,
+  each in its own temp folder: #845 with in-memory `urlopen` stand-ins and a real
+  `http.client.HTTPResponse` over a socket pair (no port, no network); #846 and #848 with the real
+  dialog, the real `VideoExportWorker` and a stand-in renderer (one real libx264 clip in #846's
+  study, none in #848); #847 with an offscreen real `MapView` and real QTest events. The release
+  itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.50.0; every still is kept under a waiver renewed at 0.50.0.
+  No pull request of this wave changed what a still shows (no still shows an export box, and
+  `map_view.py` changed no paint code), so the three known stale at 0.49.0 stay stale for the same
+  reasons and no new one is added: `lapstrip.png` (the old footer words), and `overlay.jpg`,
+  `best-lap.jpg` and `best-lap.mp4` (no `Δbest` label and no track · date line). `og.png` is
+  untouched.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked with a real mouse, a real ⌘Tab or ⌘Q, real encoders'
+  shutdown time or a real slow network. The full gate, the soak and the smoke run after this pull
+  request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 51 (f)).
+  1. Real footage, VideoToolbox, 4K HEVC and a real display were not run in these waves (every
+     `footage.*` check skipped by name).
+  2. Figures only real recordings can settle: IMU "within N %", the 0.04–0.07 s lead, the 25 % /
+     35 s partial-GPS thresholds, r 0.4–0.7.
+  3. Three recordings' coaching figures have never been run.
+  4. The reach rule (`coaching.SECOND_PASS_STEP_S = None` undoes it, amending COACHING-4 (1),
+     sections 33 and 35) awaits his word.
+  5. Library keys: should a renamed recording keep its row and notes (`library.same_recording`
+     already recognises it); should same-name recordings starting close together stay one row.
+  6. Backup policy (section 51 (d), measured in #837 and #839): when no damaged-copy slot is usable
+     a damaged file replaces the last good `.bak` (in the Library that loses Clear's undo); a
+     saved-tracks `.bak` holding a deleted circuit is overwritten by the next rescue; from the 4th
+     damaged file the newest earlier copy is the one replaced. The app now says so; which copy
+     should survive is his call.
+  7. GoPro numbering after a card format; pictures that need real footage or an upload (`og.png` and
+     the social preview are never replaced by the coordinator).
+  8. Small and still true: a seek aimed inside the last part-millisecond of a chapter lands up to
+     0.7 ms early; a hard crash in the few milliseconds between Clear's renames can leave some
+     stores cleared; replacing a file (a video too, since #841) drops its Finder tags and creation
+     date; a restore or save whose final write fails after `.bak` was already replaced only logs it;
+     emoji in a track name draw as gaps on the clip; a 9:16 export from 540p footage is 304×540 (no
+     upscale); export test files are order-dependent in one pytest process. New at 0.50.0: the
+     other workers a quit can wait on (ruling (f)); a Cancel then close that left the app running
+     windowless offscreen, cause unknown; a second export while one runs, not refused in code; a
+     cached demo file not checksummed on reuse; a `.DS_Store`-only folder counted at the Replace
+     question; a small broken file after a failed in-place render.
+  9. The overlay style default (Broadcast, or a larger Classic) awaits his word (section 52 (d)).
+  10. The Track · date line defaults ON for footage exports, reversible by unticking; it awaits his
+      word (section 52 (c)).
+  11. Whether closing the window with an export running should ask first (a quit prompt for
+      multi-file batches or long renders) awaits his word (ruling (e)).
+  - **Closed this release**: the batch cancel and failure wording (an all-laps export cancelled
+    after file 1 saying only "exported lap 1", a batch's failure box naming only the failed file),
+    by #846; and, not on the list, the demo download that Cancel did not stop (#845), the abandoned
+    timing-line handle (#847) and the batch a closing window kept running (#848).
+
+---
