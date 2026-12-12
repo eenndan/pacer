@@ -2,7 +2,8 @@
 
 One labelled FACT per row: the trust-breaking caveats first (an unconfirmed start line, an unknown
 track, laps left out of every statistic, in-lap GPS dropouts, a break in the series), then the
-provenance — the timing clock, the video sync, GPS quality over time, the g source, and the
+provenance — start/finish crossings too brief to be laps (on their own row only when no lap was
+left out; else they end the excluded-laps row), the timing clock, the video sync, GPS quality over time, the g source, and the
 IMU↔GPS and rotation cross-checks. The lap panel's data-quality chip lands on the `TIMING_TERM` row
 (`StatsView.reveal_trust`). A section of `stats_panel.StatsView`: build, refresh and copy here; the
 page places it (see `stats_common`).
@@ -40,6 +41,10 @@ VIDEO_SYNC_TERM = "Video sync"
 #: (ESTIMATED / GPS LOW / NO GPS) opens. Named once so the row, the chip's destination and their
 #: test cannot disagree about which row that is.
 TIMING_TERM = "Timing"
+
+#: The DATA TRUST term for the start/finish crossings too brief to be laps, on a session that left
+#: no lap out (with one excluded, the sentence ends the "Statistics use" row instead).
+BRIEF_CROSSINGS_TERM = "Crossings"
 
 #: WHAT NO CORRECTION REMOVES, stated once beside the row that states what the corrections did.
 #: `studio/media_clock.py` measures it: a GPMF payload spans 1.001 s and carries 9, 10 or 11 fixes
@@ -517,6 +522,10 @@ class TrustSection:
                              " — not in the track database, so the start/finish line could not "
                              "be placed for you."))
         excluded = getattr(session, "excluded_lap_ids", list)() or []
+        # Counted whether or not a lap was left out: the Laps strip and the lap-strip card both
+        # state the brief crossings with no lap excluded, and this card used to compute them only
+        # inside the branch below, so on such a session it was the one surface that said nothing.
+        brief = too_brief_count(session, len(valid) + len(excluded))
         if excluded:
             # "LAPS FOUND" = THE LAPS, valid + excluded, and the crossings too brief to be a lap
             # are named as crossings (LOOK-6, QA 2026-09-26). The denominator used to be
@@ -526,7 +535,6 @@ class TrustSection:
             # (lap_table.too_brief_count), so the two pages still state one fact with one
             # denominator — the reason this once moved to `lap_count()`.
             total = len(valid) + len(excluded)
-            brief = too_brief_count(session, total)
             # WHY, per reason — it used to say "their distance off the session median" for every
             # excluded lap, which was already false for a lap with a stop and is false again for a
             # piece that does not end where it started. getattr-guarded for the lighter doubles.
@@ -588,7 +596,16 @@ class TrustSection:
         if ends:
             count, said = ends
             rows.append(_row("Chapter not read", True, count, CAUTION, said))
-        quality = getattr(session, "timing_quality", None)  # a Session @property
+        if brief and not excluded:
+            # No lap left out, so there is no "Statistics use" row to carry the sentence: it gets
+            # its own, in the same words and count (`too_brief_note`). NOT a ⚠ row: a crossing too
+            # brief to be a lap times nothing and touches no lap (the Laps tab's tooltip says so),
+            # and ⚠ is for the trust-breaking facts above. So it is NEUTRAL, like the clean Timing
+            # and Video sync rows, and it opens the provenance rather than leading the caveats.
+            note = too_brief_note(brief)
+            count = note[:note.index(" was " if brief == 1 else " were ")]  # the verdict: the count
+            rows.append(_row(BRIEF_CROSSINGS_TERM, False, count, NEUTRAL, note[len(count):]))
+        quality =getattr(session, "timing_quality", None)  # a Session @property
         if quality is not None and getattr(quality, "no_gps", False):
             # A THIRD clock state, and the row below could not say it: its label was a two-way
             # choice — the media-clock fallback, else "GPS9 true clock" — so a verdict that was

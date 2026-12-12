@@ -17,6 +17,11 @@ the count every surface shares (`lap_table.too_brief_count`) and of the Lap race
     jitters across it four times cuts four genuine slivers, and the card names exactly four.
   * One real widget: on that jittering session the Laps tab's strip says the card's sentence, word
     for word, though no lap was left out.
+  * One real card widget (wave 45): DATA TRUST counted the slivers only inside its `if excluded:`
+    branch, so with no ⊘ lap it was the one surface silent about them. On all four combinations
+    (excluded lap yes/no × brief crossings yes/no) it now says the card's sentence exactly when
+    there are slivers — ending "Statistics use" as before, else on a NEUTRAL row of its own (no ⚠:
+    a sliver times nothing) that opens the provenance — and no other row moves.
   * One real window: on the demo and on a synthetic with a lap the kart stopped on (⊘ excluded),
     the card's sentence, the Laps strip's note and the DATA TRUST row agree, and none says "too
     brief"; on the demo the Lap race's card no longer lists the open piece either.
@@ -55,12 +60,15 @@ def _gps(x, y):
                            altitude=0.0, full_speed=_V, ground_speed=_V)
 
 
-def _loop_session(tail_m: float, jitter_lap: int | None = None) -> Session:
+def _loop_session(tail_m: float, jitter_lap: int | None = None,
+                  stop_lap: int | None = None) -> Session:
     """A real Session over a real `pacer.Laps`: `_LAPS` laps of the circle from 30 m before the
     line, then `tail_m` metres more. On `jitter_lap` the kart stands on the line while its fix
-    jumps 2 m either side of it four times, 0.5 s apart — a stop on the line under GPS noise."""
+    jumps 2 m either side of it four times, 0.5 s apart — a stop on the line under GPS noise. On
+    `stop_lap` it stands 6 s halfway round (speed 0): a lap the validity rule leaves out ⊘."""
     laps = pacer.Laps()
     t, s = 0.0, -30.0
+    stopped = False
     while s <= _LAPS * _CIRC + tail_m:
         x, y = _R * math.sin(s / _R), _R - _R * math.cos(s / _R)    # heading +x through (0, 0)
         laps.add_point(_gps(x, y), t)
@@ -69,6 +77,13 @@ def _loop_session(tail_m: float, jitter_lap: int | None = None) -> Session:
             for dx in (2.0, -2.0, 2.0, -2.0):
                 t += 0.5
                 laps.add_point(_gps(x + dx, y), t)
+        if lap == stop_lap and not stopped and s - lap * _CIRC > _CIRC / 2:
+            stopped = True
+            for _ in range(60):
+                t += 0.1
+                still = _gps(x, y)
+                still.full_speed = still.ground_speed = 0.0
+                laps.add_point(still, t)
         t += 0.1
         s += _V * 0.1
     mn, mx = laps.min_max()
@@ -167,6 +182,66 @@ def test_the_laps_tab_says_the_cards_sentence_with_no_lap_left_out():
         table.deleteLater()
         app.processEvents()
     print("test_the_laps_tab_says_the_cards_sentence_with_no_lap_left_out OK")
+
+
+def test_data_trust_names_the_brief_crossings_whether_or_not_a_lap_is_excluded():
+    """DATA TRUST computed the brief crossings only inside its `if excluded:` branch, so a session
+    with slivers and no ⊘ lap was the one surface silent about them while the Laps strip and the
+    card said them. All four combinations, read back from the real card widget: the sentence is
+    there exactly when the session has brief crossings, in the card's words, and every OTHER row is
+    what the card shows with the slivers taken away (the same session, `lap_count` cut to the laps)."""
+    from _qtapp import themed_app
+
+    from studio.stats_trust import BRIEF_CROSSINGS_TERM, NEUTRAL, TIMING_TERM, TrustSection
+    themed_app()
+    four = {"neither": {}, "brief only": dict(jitter_lap=3), "excluded only": dict(stop_lap=2),
+            "both": dict(jitter_lap=3, stop_lap=1)}
+    for name, kw in four.items():
+        s = _loop_session(50.0, **kw)
+        # Non-vacuous: the combination is the one named.
+        assert bool(s.excluded_lap_ids()) == ("stop_lap" in kw), (name, s.excluded_lap_reasons())
+        assert (_brief(s) > 0) == ("jitter_lap" in kw), (name, _brief(s))
+        sentence = share_lapstrip.lapstrip_data(s).too_brief
+        trust = TrustSection()
+        trust.refresh(s)
+        rows = trust.card.rows()
+        said = [v for _t, v, _c in rows if "too brief" in v]
+        if sentence:
+            assert len(said) == 1 and said[0].endswith(sentence), (name, rows)
+        else:
+            assert said == [], (name, rows)
+        # Nothing else on the card moves: the rows of the same session with no sliver counted.
+        cut = s.lap_count() - _brief(s)
+        s.lap_count = lambda cut=cut: cut
+        assert _brief(s) == 0
+        bare = TrustSection()
+        bare.refresh(s)
+        if s.excluded_lap_ids():
+            # The sentence ends the "Statistics use" row, as on main; that row is otherwise the same.
+            expect = [(t, v + (f" {sentence}" if sentence and t == "Statistics use" else ""), c)
+                      for t, v, c in bare.card.rows()]
+            assert rows == expect, (name, rows, expect)
+            assert BRIEF_CROSSINGS_TERM not in {t for t, _v, _c in rows}, (name, rows)
+        else:
+            # No lap left out: its own row, and the rest unchanged and in order. On main this
+            # session's card had no such row. NEUTRAL, not ⚠ (coordinator's ruling): a crossing
+            # too brief to be a lap times nothing, so the row is no caveat and leads none — it
+            # opens the provenance, right after the caveats and before the Timing row.
+            own = [r for r in rows if r[0] == BRIEF_CROSSINGS_TERM]
+            assert own == ([(BRIEF_CROSSINGS_TERM, sentence, False)] if sentence else []), \
+                (name, rows)
+            assert [r for r in rows if r[0] != BRIEF_CROSSINGS_TERM] == bare.card.rows(), name
+            if own:
+                at = rows.index(own[0])
+                assert all(c for _t, _v, c in rows[:at]), (name, "a caveat below it", rows)
+                assert rows[at + 1][0] == TIMING_TERM, (name, rows)
+                verdict = trust.card.verdicts()[at]
+                assert verdict is not None and verdict.tone == NEUTRAL, (name, verdict)
+                # As the widget draws it: no ⚠ on the term, the sentence intact in the value.
+                term_w, value_w = trust.card.row_widgets(BRIEF_CROSSINGS_TERM)
+                assert term_w.text() == BRIEF_CROSSINGS_TERM, term_w.text()
+                assert value_w.accessibleName() == sentence, value_w.accessibleName()
+    print("test_data_trust_names_the_brief_crossings_whether_or_not_a_lap_is_excluded OK")
 
 
 # ------------------------------------------------------------------------------ one real window
@@ -286,4 +361,5 @@ if __name__ == "__main__":
     test_the_piece_a_recording_ends_on_is_no_crossing_however_it_ends()
     test_slivers_between_two_crossings_are_counted_exactly()
     test_the_laps_tab_says_the_cards_sentence_with_no_lap_left_out()
+    test_data_trust_names_the_brief_crossings_whether_or_not_a_lap_is_excluded()
     test_the_card_and_the_window_agree_on_the_real_window()
