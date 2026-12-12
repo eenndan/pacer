@@ -6,6 +6,48 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.51.0] — 2026-12-12
+
+### Highlights
+
+- **One video export at a time**: while one runs, every other way to start one says so and changes
+  nothing, and the two video items in File and ⌘K are greyed until it ends (#850)
+- **Cancel stops an export stuck on "Preparing…"** within a twentieth of a second, where it used to
+  wait out a video file that did not answer (#851)
+- **A video file that does not answer no longer holds an export forever**: the box says the file did
+  not answer in time (#851)
+- **Quitting while a load or a Library update is stuck no longer aborts**: the window goes at once
+  and the app exits cleanly within about 2 s, not after a minute and a crash (#852)
+- **An export still writing when you quit gets its full minute**, then the app exits without
+  aborting; a panel resize made just before quitting is remembered (#852)
+- **A failed save says why**: no space left on the disk, a read-only disk, or permission denied, and
+  no longer "check permissions" every time (#853)
+- **A failed save no longer shows raw system text with a full file path** in Save as track, the
+  saved-tracks box and Library ▸ Back up… (#853)
+
+### Fixed
+
+- A failed save now says why: no space left on the disk, a read-only disk, or permission denied —
+  not "check permissions" every time (Library, timing lines, marks, session records, tracks). (#853)
+- A re-open whose Library write fails no longer says the Library "won't include it": its earlier row
+  is still there, as last saved, and the notice now says so. (#853)
+- Save as track, the saved-tracks Rename/Delete box and Library ▸ Back up… no longer show a failed
+  write's raw error and full file path: the cause, or the system's reason alone. (#853)
+- Quitting while a load, Library update or demo download is stuck no longer waits a minute and then
+  aborts: the window goes at once and the app exits cleanly within about 2 s. (#852)
+- An export still writing its file when you quit is given the full minute, then the app exits
+  without aborting; a file it was replacing is kept unless the folder made it write in place. (#852)
+- A panel resize made just before quitting is remembered. (#852)
+- Cancel, or closing the window, stops an export on "Preparing…" at once while its look at the video
+  file is stuck; a stuck look that will not stop is left to macOS after 2 s. (#851)
+- A video file that does not answer no longer holds an export forever: the space check gives up
+  after 30 s, the render after 2 min, and the box says the file did not answer in time. (#851)
+- One video export at a time: while one runs, every way to start another says so in the status bar
+  and changes nothing. The two video items in File and ⌘K grey until it ends, however it ends.
+  (#850)
+- A second export can no longer take over the first one's progress, so a close can't leave the first
+  one rendering until the app aborts, whether or not macOS lets the menu through the sheet. (#850)
+
 ## [0.50.0] — 2026-12-12
 
 ### Highlights
@@ -3811,7 +3853,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/eenndan/pacer/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/eenndan/pacer/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/eenndan/pacer/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/eenndan/pacer/compare/v0.47.0...v0.48.0
