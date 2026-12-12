@@ -6,6 +6,47 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.49.0] — 2026-12-12
+
+### Highlights
+
+- **A video export that fails or is cancelled keeps the earlier file**: it was deleted; only a
+  complete render replaces it now, and the box or status line says the earlier file was kept (#841)
+- **A PNG sequence keeps its earlier frames until the new one is complete**, and a read-only earlier
+  video is refused without being removed (#841)
+- **Exported clips can name the track and the date** in one static line under the lap strip: on by
+  default for footage exports, off for an overlay-only track (Extras: "Track and date") (#843)
+- **The Classic overlay's Δ names its baseline**: "Δbest +6.18" (or "Δref"), in Broadcast's and the
+  app's words, not a bare "Δ +6.18" (#843)
+- **The lap card names its lap** beside the time ("★ lap 13"), in the lap-strip card's words (#842)
+- **Both cards' footer says "timed on the camera's GPS clock"**, not "GPS9 true clock" (#842)
+- **A lap card with no coaching opportunity or no ideal-lap gap gives the room to the map**, not to
+  empty canvas, and its opportunity line is set at 28 px where it fits (#842)
+
+### Added
+
+- Exported clips can name the track and the date in one static line under the lap strip — on by
+  default for footage, off for an overlay-only track (Extras: "Track and date"). (#843)
+
+### Changed
+
+- The Classic overlay's Δ names its baseline as Broadcast and the app do: "Δbest +6.18" (or "Δref"
+  with a reference loaded), not a bare "Δ +6.18". (#843)
+- The lap card names its lap beside the time ("★ lap 13"), in the lap-strip card's words. (#842)
+- The lap card's and lap-strip card's footer says "timed on the camera's GPS clock", not "GPS9 true
+  clock". (#842)
+- The lap card's opportunity baseline is set at 28 px, the heading's size, where it fits. (#842)
+- A lap card with no coaching opportunity or no ideal-lap gap gives the room to the map, not to
+  empty canvas; the corner is named bare ("C1"), without an unexplained ⟳ mark. (#842)
+
+### Fixed
+
+- A video export that fails or is cancelled no longer deletes the earlier file it was replacing;
+  only a complete render replaces it, and the box or status line says the earlier file was kept.
+  (#841)
+- A PNG sequence's earlier frames stay until the new sequence is complete, and a read-only earlier
+  video is refused without being removed. (#841)
+
 ## [0.48.0] — 2026-12-12
 
 ### Highlights
@@ -3731,7 +3772,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/eenndan/pacer/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/eenndan/pacer/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/eenndan/pacer/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/eenndan/pacer/compare/v0.45.0...v0.46.0

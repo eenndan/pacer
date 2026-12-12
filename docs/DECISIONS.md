@@ -5361,3 +5361,143 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     junk-plus-junk background load and the cosmetic lines.
 
 ---
+
+## 52. Recorded at the 0.49.0 release, 2026-12-12
+
+- **v0.49.0 is a minor release**: 3 pull requests, #841, #842 and #843, Wave 46 of the campaign
+  section 8 records, whose lens was "what you show someone else": the video export, the lap card
+  and the exported clip, looked at as the person who receives them sees them, with no app around
+  them. No lap time, golden figure or published number changes. Every Classic export's Δ pill
+  changes (it now names its baseline, so it is wider), and a footage export gains one static line
+  by default. This release's pull request adds no fix.
+  - **#841**: a video export that fails or is cancelled leaves the earlier file as it was. On
+    0.48.0 the overlay export handed ffmpeg the chosen path and its clean-up removed the output on
+    a failure or a cancel, so exporting over the previous export of a lap and failing left the
+    folder empty, and an earlier 0444 file was refused by ffmpeg and then removed by the same
+    clean-up.
+  - **#842**: the lap card names its lap (`★ lap N`), says its clock in plain words, gives the
+    height of a row it does not have to the map, and sets its opportunity line at the heading's
+    size where it fits.
+  - **#843**: the clip says what its Δ is measured against and, by default on footage exports,
+    where and when it was recorded.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) a video export replaces the earlier file only with a complete render (#841).** Every
+    video door renders to a hidden sibling temp (`_jsonstore.stage_render`: `.<name>.<12
+    hex>.part<ext>`, in the destination's own folder, keeping the extension ffmpeg picks its muxer
+    from) and swaps it in on success; a failure, a cancel or any exception discards the temp. A PNG
+    sequence stages its frames in a hidden folder and no longer deletes the earlier frames at the
+    Replace question. A 0444 earlier file is refused before a frame, with main's box, and kept
+    (main deleted it). A read-only folder holding a writable file, a hard-linked destination, or a
+    folder that forbids replacing render IN PLACE, as before: there, and only there, a failure still
+    loses the earlier file, and the app does not claim it was kept (`_jsonstore.renders_in_place`).
+    When the final swap is refused for permission the finished render is written in place, and if
+    that fails too the box names the hidden file holding it. **Behaviour change**: a re-export now
+    needs room for the old and the new file together, and is refused up front ("Nothing was
+    written") when the disk cannot hold both; the space guard counts the earlier file as freed only
+    where it renders in place. A replaced video no longer keeps its Finder tags or creation date
+    (the same trade #837 made for every other file). A temp of the same destination untouched for
+    an hour or more (`STALE_RENDER_S`) is swept when that destination is staged again. To reverse:
+    hand the renderer the destination itself in `VideoExportWorker.run` (the loss on failure comes
+    back with it);
+  - **(b) the lap card names its lap and says its clock plainly (#842).** The lap card prints
+    `★ lap N` beside its time, through `share_card.best_lap_tag`, which the lap-strip card now
+    shares, so the two cards cannot word one lap differently. Both cards' footer says "timed on the
+    camera's GPS clock" in place of "GPS9 true clock" (`share_card.card_footer`), on the same
+    condition as before (clean timing). The turn-direction glyph (⟳/⟲) is removed from the card: it
+    is not in the card's font, and the map does not mark direction either, a small accepted loss
+    (`lap_table.CORNER_DIR_GLYPH` is gone with it). A row the card lacks gives its height to the map
+    (`share_card.map_room`). The opportunity baseline is 28 px (from 24) beside a single corner; a
+    tie's wider heading stays at 24. The ideal-lap sublabel stays 24 px: at 28 it clips (937 px on
+    the demo in a 936 px box). To reverse: the footer's words are one string in `card_footer`;
+  - **(c) the clip names its Δ's baseline and, by default, its track and date (#843).** The Classic
+    overlay's Δ uses Broadcast's label, `Δbest` or `Δref` (`export_video.delta_name`, which is
+    `overlay.broadcast.baseline_name`), and its pill is still fitted once per clip to the widest
+    string the clip burns, now including the name, so it does not jitter. A static `Track · date`
+    line (`studio/overlay/track_date.py`, the lap card's own track and date, nothing invented
+    where either is missing) is an export option, Extras ▸ "Track and date": default ON for
+    footage exports, remembered (`export_track_date`); OFF for overlay-only exports and PNG
+    sequences, where a tick lasts for that export only. The honesty stamp moves the line down by
+    rule. The disclosure says the frame names the track and the date without quoting them (a narrow
+    frame carries the name cut short). The app's live Δ and the clip agree digit for digit at 24
+    instants, so the mid-lap neutral `+0.01` under the 0.07 s step is consistent with the app, and
+    NO threshold moved. **This changes every Classic export's pill (wider) and adds a line to
+    footage exports by default**: a default the owner may reverse by unticking the line (the choice
+    is remembered), and awaiting his word. To reverse the default: `export_track_date` defaults to
+    off; the pill's name goes with `delta_name`;
+  - **(d) not ruled, awaiting the owner**: whether Broadcast becomes the default overlay style or
+    Classic's sizes grow. The wave's study measured Classic's capitals at about 2 % of the frame's
+    height, about 4 pt on a phone held upright, against Broadcast's speed at about 6 %. Nothing was
+    changed;
+  - **(e) found, not fixed** (each small, each true on 0.49.0):
+    - cancelling an all-laps export after file 1 finished says only "exported lap 1"; nothing says
+      the rest were cancelled;
+    - a batch's failure box names only the failed file;
+    - emoji in a track name draw as blank gaps on the clip;
+    - several export test files fail when they share ONE pytest process (order-dependence that
+      exists before this wave); CTest runs each file alone, so the gate is not affected;
+    - a 9:16 export from 540p footage is 304×540, because the export never upscales;
+    - the lap card's fine print other than the baseline line is unchanged in size;
+  - **(f) process facts.** #841's test helper clicked Cancel in every test and raced on the CI
+    runner; #843 fixed it to click Cancel only where a render is meant to be cancelled. #843's first
+    new test file (`test_export_track_date`) exceeded CTest's 60 s limit on the runner (24 s
+    locally) and was cut to 9 s without loosening a pin. An implementer overran its encode budget:
+    about 39 small encodes against the 3 it was given.
+- **Baselines re-cut**: none. No golden figure moved and no pixel pin on another page was re-pinned.
+  Expectations changed: #842 `test_share_card` (the lap tag, the footer words, the map's room) and
+  `test_glyph_vocabulary` (the ⟲/⟳ exemption removed with the constant); #843 the Classic strip's
+  Δ text and pill width in `test_export_broadcast`, `test_export_pill_budget`, `test_export_polish`,
+  `test_export_level_gap` and their neighbours. New test files:
+  `test_a_failed_export_keeps_the_earlier_video`, `test_export_overwrite_window`,
+  `test_lap_card_layout`, `test_export_track_date`.
+  CTest registers 299 tests at 0.49.0 (5 Catch2 executables, 243 Python files, 44 footage checks,
+  6 VideoToolbox checks and 1 soak), 4 more than at 0.48.0.
+- **Process.** Each pull request measured 0.48.0 and its branch on the demo or synthetic
+  recordings, each in its own temp folder: #841 with a write made to fail part-way (`RLIMIT_FSIZE`)
+  and real small libx264 encodes; #842 by rendering six cards to PNG before and after and logging
+  every text rect; #843 by rendering frames of each door and reading the app's live Δ against the
+  clip's. The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.49.0; every still is kept under a waiver renewed at 0.49.0.
+  Three are now known stale and say so in their waivers: `lapstrip.png` shows the old footer words
+  ("GPS9 true clock", now "timed on the camera's GPS clock", #842), and `overlay.jpg`,
+  `best-lap.jpg` and `best-lap.mp4` show the Classic overlay without the `Δbest` label and without
+  the track · date line (#843). The other demo stills (`accuracy`, `debrief`, `hero`, `map`,
+  `moments`, `quickest`) are kept at their 0.47.0 capture (c58545b4): no layout or drawing code of
+  those shots changed. `data-trust.png`, `ideal-lap.png` and `report.png` keep their waivers,
+  renewed with this release's reason. `og.png` is untouched.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked with VideoToolbox, at 4K, with ProRes at size, on a real
+  phone or display, on a really full disk or on a network volume. The full gate, the soak and the
+  smoke run after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 51 (f)).
+  1. Real footage, VideoToolbox, 4K HEVC and a real display were not run in these waves (every
+     `footage.*` check skipped by name).
+  2. Figures only real recordings can settle: IMU "within N %", the 0.04–0.07 s lead, the 25 % /
+     35 s partial-GPS thresholds, r 0.4–0.7.
+  3. Three recordings' coaching figures have never been run.
+  4. The reach rule (`coaching.SECOND_PASS_STEP_S = None` undoes it, amending COACHING-4 (1),
+     sections 33 and 35) awaits his word.
+  5. Library keys: should a renamed recording keep its row and notes (`library.same_recording`
+     already recognises it); should same-name recordings starting close together stay one row.
+  6. Backup policy (section 51 (d), measured in #837 and #839): when no damaged-copy slot is usable
+     a damaged file replaces the last good `.bak` (in the Library that loses Clear's undo); a
+     saved-tracks `.bak` holding a deleted circuit is overwritten by the next rescue; from the 4th
+     damaged file the newest earlier copy is the one replaced. The app now says so; which copy
+     should survive is his call.
+  7. GoPro numbering after a card format; pictures that need real footage or an upload (`og.png` and
+     the social preview are never replaced by the coordinator).
+  8. Small and still true: a seek aimed inside the last part-millisecond of a chapter lands up to
+     0.7 ms early; a hard crash in the few milliseconds between Clear's renames can leave some
+     stores cleared; replacing a file (a video too, since #841) drops its Finder tags and creation
+     date; a restore or save whose final write fails after `.bak` was already replaced only logs it;
+     an all-laps export cancelled after file 1 says only "exported lap 1", and a batch's failure box
+     names only the failed file; emoji in a track name draw as gaps on the clip; a 9:16 export from
+     540p footage is 304×540 (no upscale); export test files are order-dependent in one pytest
+     process.
+  9. The overlay style default (Broadcast, or a larger Classic) awaits his word (ruling (d)).
+  10. The Track · date line defaults ON for footage exports, reversible by unticking; it awaits his
+      word (ruling (c)).
+  - **Closed this release**: a video export that failed or was cancelled deleting the earlier file
+    it replaced (#841; it was not on the list).
+
+---
