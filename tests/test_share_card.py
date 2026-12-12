@@ -97,7 +97,7 @@ class FakeSession:
 def test_card_data_carries_the_expected_fields():
     """card_data reads the headline display values off Session accessors: track, date, best lap
     (formatted), the Δ-to-ideal gap (best − ideal ≥ 0), the unit, and the #1 opportunity as a
-    display row (corner label + glyph, time lost, reason sentence)."""
+    display row (corner label, time lost, reason sentence)."""
     d = share_card.card_data(FakeSession(), unit="kmh")
     assert d.track == "Daytona MK"
     assert d.date == "2026-06-29"
@@ -346,8 +346,11 @@ def test_the_no_opportunity_line_says_what_the_coaching_page_says_for_its_state(
     finally:
         p.end()
     assert txt == longest, f"the headline was elided on the card: {txt!r}"
-    opp_top = 512 + share_card.MAP_PLATE_H_MAX + 56     # no map: the plate is at its max height
     for data in (none_ranked, dataclasses.replace(none_ranked, no_opp=longest)):
+        # No map: the plate is its whole room, which since W46 includes the opportunity block's
+        # (`map_room`), so the line sits under it there.
+        top, room = share_card.map_room(data)
+        opp_top = top + room + 56
         img = share_card.render_card(data, None, palette=theme.PALETTE_STANDARD)
         ink = _row_ink(img, opp_top - 26, opp_top + 8, theme.C.text_muted)
         assert ink and min(ink) >= pad and max(ink) <= right, (min(ink, default=None),
@@ -441,7 +444,7 @@ def test_a_tie_the_page_will_not_rank_is_not_crowned_on_the_card():
         "MK_18_09_26": (TIE, "C5 · C2 · C8", "+0.13 to +0.06 s"),
         "SD_30_08_26": (TIE, "C7 · C5", "+0.10 to +0.08 s"),
         "Sandown 3h 2026": (TIE, "C1 · C4 · C7 · C6", "+0.23 to +0.17 s"),
-        "SD_19_09_26": ("BIGGEST OPPORTUNITY", "C1 ⟲", "+0.15 s"),
+        "SD_19_09_26": ("BIGGEST OPPORTUNITY", "C1", "+0.15 s"),   # bare since W46
         "six-corner tie": (TIE, "C3 · C1 · C4 · 3 more", "+0.40 to +0.38 s"),
     }
     for name, (heading, label, loss) in expect.items():
@@ -605,12 +608,17 @@ def test_the_opportunity_baseline_is_drawn_over_its_figure_and_fits():
                                              share_card._OPP_BASE_PX_STEPS)
         finally:
             p.end()
-        assert txt == share_card.opp_baseline() and font.pixelSize() == 24, (txt, avail)
+        # W46: the heading's own 28 px where it fits (one corner); a tie's wider heading leaves
+        # room for 24, the size every baseline had before.
+        want = 24 if data.top_opp.tied_low_s is not None else 28
+        assert txt == share_card.opp_baseline() and font.pixelSize() == want, (txt, avail)
     # No ranked corner: no figure, no baseline — the one muted line, from `pad`, ends well left.
+    # Since W46 the rows it does not have give the map their room, so it sits `_OPP_DETAIL_H` lower.
     none = share_card.render_card(dataclasses.replace(lead, top_opp=None,
                                                       no_opp=share_card.NO_OPP_FEW_LAPS), None,
                                   palette=theme.PALETTE_STANDARD)
-    ink = _row_ink(none, *heading_band, theme.C.text_muted)
+    ink = _row_ink(none, *(y + share_card._OPP_DETAIL_H for y in heading_band),
+                   theme.C.text_muted)
     assert ink and max(ink) < share_card.CARD_W // 2 + 200, max(ink)
     print("test_the_opportunity_baseline_is_drawn_over_its_figure_and_fits OK")
 
@@ -1437,7 +1445,10 @@ def test_the_provenance_line_is_the_reports_own_timing_wording():
         share_card.render_card(d, None)
     finally:
         share_card._draw_text = real
-    assert d.provenance in drawn, drawn
+    # Drawn in the card's own words for the clock (`card_footer`, W46): the report's claim, and
+    # no GPMF stream name on an image a stranger reads.
+    assert share_card.card_footer(d.provenance) in drawn, drawn
+    assert not any("GPS9" in t for t in drawn), drawn
     states = {
         "media clock": data_quality.TimingQuality(clock=data_quality.MEDIA_CLOCK_FALLBACK),
         "GPS LOW": data_quality.TimingQuality(
@@ -1597,6 +1608,67 @@ def test_pb_toast_hides_share_button_when_no_callback():
     print("test_pb_toast_hides_share_button_when_no_callback OK")
 
 
+# --------------------------------------------------------------------- W46: what a stranger reads
+def test_the_lap_card_names_its_lap_in_the_lap_tables_words():
+    """W46: the card printed "BEST LAP 0:44.950" and never said WHICH lap, while the lap-strip card
+    says "★ lap 13" and the report "(lap 13)", so a friend sent the card and the video of lap 13 had
+    nothing to match them by. The words are the table's: its ★ and its 1-based lap number."""
+    assert share_card.best_lap_tag(12) == "★ lap 13"
+    assert share_card.best_lap_tag(0) == "★ lap 1"      # a one-lap session's lap: the table stars it
+    assert share_card.best_lap_tag(122) == "★ lap 123"
+    print("test_the_lap_card_names_its_lap_in_the_lap_tables_words OK")
+
+
+def test_the_footer_names_the_clock_in_words_a_stranger_can_read():
+    """W46: the footer said "verified start line · GPS9 true clock". GPS9 is the camera's GPMF
+    stream name; outside the app it means nothing. The card keeps the report's CLAIM (a line only
+    for clean timing, `provenance_line`) and says its clock plainly; the report keeps its row."""
+    from studio import data_quality, export_data
+    s = FakeSession()
+    s.timing_quality = data_quality.TimingQuality()
+    d = share_card.card_data(s, unit="kmh")
+    assert d.provenance == export_data.timing_meta(s)          # the claim is still the report's
+    foot = share_card.card_footer(d.provenance)
+    assert foot == "verified start line · timed on the camera's GPS clock", foot
+    assert "GPS9" not in foot and "true clock" not in foot, foot
+    assert share_card.card_footer("") == "race telemetry"      # no clean claim: the tagline
+    print("test_the_footer_names_the_clock_in_words_a_stranger_can_read OK")
+
+
+def test_the_opportunity_corner_is_named_bare_as_the_map_rings_it():
+    """W46: "C1 ⟳" — the lap table's turn-sense codepoints, which nothing on the card explained and
+    which Inter does not draw (a thin fallback face, read as a reload mark). The card names the
+    corner as its map's ring does; the table keeps its icon. Both turn senses."""
+    for direction in (1, -1):
+        opps = coaching.Opportunities(enough=True, n_laps=5, median_lap_id=3,
+                                      rows=[_apex_opp(direction=direction)])
+        top = share_card.card_data(FakeSession(opps=opps), unit="kmh").top_opp
+        assert top is not None and top.corner_label == "C4", (direction, top)
+    print("test_the_opportunity_corner_is_named_bare_as_the_map_rings_it OK")
+
+
+def test_a_row_the_card_does_not_have_gives_the_map_its_room():
+    """W46: the rows sat at fixed y, so a card with no opportunity block left ~170 px of canvas
+    under its one stand-in line and a card with no Δ-to-ideal ~120 px under the time. `map_room`
+    gives each absent row's height to the map; a card with every row is laid out as before."""
+    import dataclasses
+    full = share_card.card_data(FakeSession(), unit="kmh")
+    assert full.delta_to_ideal_s is not None and full.top_opp is not None
+    no_opp = dataclasses.replace(full, top_opp=None, no_opp=share_card.NO_OPP_FEW_LAPS)
+    no_ideal = dataclasses.replace(full, delta_to_ideal_s=None, ideal_laps=None)
+    neither = dataclasses.replace(no_opp, delta_to_ideal_s=None, ideal_laps=None)
+    top, h = share_card.MAP_TOP, share_card.MAP_PLATE_H_MAX
+    ideal, opp = share_card._IDEAL_BLOCK_H, share_card._OPP_DETAIL_H
+    assert share_card.map_room(full) == (top, h)
+    assert share_card.map_room(no_opp) == (top, h + opp)
+    assert share_card.map_room(no_ideal) == (top - ideal, h + ideal)
+    assert share_card.map_room(neither) == (top - ideal, h + ideal + opp)
+    # The plate hugs its thumbnail within that room, never past it (L5).
+    assert share_card.map_plate_height(900, 900, h + opp) == h + opp
+    assert share_card.map_plate_height(900, 900) == h
+    print("test_a_row_the_card_does_not_have_gives_the_map_its_room OK")
+
+
 if __name__ == "__main__":
     test_card_data_carries_the_expected_fields()
     test_card_data_unit_flips_reason_to_mph()
@@ -1644,4 +1716,8 @@ if __name__ == "__main__":
     test_the_card_and_the_debrief_hero_call_one_trace_painter()
     test_pb_toast_share_button_routes_to_on_share()
     test_pb_toast_hides_share_button_when_no_callback()
+    test_the_lap_card_names_its_lap_in_the_lap_tables_words()
+    test_the_footer_names_the_clock_in_words_a_stranger_can_read()
+    test_the_opportunity_corner_is_named_bare_as_the_map_rings_it()
+    test_a_row_the_card_does_not_have_gives_the_map_its_room()
     print("\nAll shareable-lap-card tests passed.")

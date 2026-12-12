@@ -42,7 +42,7 @@ from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPixmap
 
 from . import _jsonstore, coaching, data_quality, export_data, library, theme, trace_paint, units
-from ._signal import fmt_signed, fmt_time
+from ._signal import fmt_signed, fmt_time, lap_label
 
 # The card is a portrait-ish social image. 1080×1350 is Instagram's 4:5 portrait — the most
 # forgiving crop across feeds/stories/chat, and big enough for a legible hero number.
@@ -145,7 +145,7 @@ class TopOpp:
     when the measurement cannot rank the top corners apart (`coaching.lead_ties`) — the tied set,
     which is what the Coaching page's "Start with C5, C2 or C8" names."""
 
-    corner_label: str    # "C4 ⟳" — corner id + turn-direction glyph; a tie: "C5 · C2 · C8"
+    corner_label: str    # "C4" — the corner, as the map's ring names it; a tie: "C5 · C2 · C8"
     time_lost_s: float   # median s lost vs the best lap's same corner (> 0) — vs the second-
     #                      quickest pass on a corner only the best lap reached (`sized`); a
     #                      tie: the lead's
@@ -257,6 +257,38 @@ def provenance_line(session) -> str:
         return ""
 
 
+def best_lap_tag(lap_id: int) -> str:
+    """"★ lap 13": which lap the best time is, in the lap table's words (its ★ and its 1-based
+    `lap_label`). Both cards print it beside the time — the lap-strip card first, and the lap card
+    since W46, which printed "BEST LAP 0:44.950" and never said which lap, so a friend sent the card
+    and the video of lap 13 could not match the two. One function, so the two cards cannot word the
+    same lap two ways. A one-lap session's only lap wears it too: the table stars it."""
+    return f"★ lap {lap_label(lap_id)}"
+
+
+# The footer's words for the clean clock. The report's `Timing` row says "GPS9 true clock" — the
+# app's name for the per-fix GPS timestamps the camera's receiver writes (Inspect's "Time axis",
+# `provenance.py`; `media_clock.py`'s module doc). Inside the app that sits beside a DATA TRUST
+# card and an Inspect panel; on an image in a group chat "GPS9" is a GPMF stream name nobody
+# outside the app can read. The same fact in plain words: the times come off the camera's GPS clock
+# (not the video's frame clock, which the degraded state's "estimated timing" stamp covers).
+_REPORT_CLOCK = "GPS9 true clock"
+CARD_CLOCK = "timed on the camera's GPS clock"
+
+
+def card_footer(provenance: str) -> str:
+    """The lap card's footer: `provenance` (the report's own `Timing` row, `provenance_line`) with
+    its clock named in words a stranger can read (`CARD_CLOCK`), or the tagline when there is no
+    clean provenance to state. The CLAIM is the report's — only clean timing gets a line at all —
+    so the card still says nothing the app does not; it is the wording that is the card's.
+
+    The lap-strip card prints the report's string as it is (`LapStripData.provenance`): this is the
+    lap card's footer only."""
+    if not provenance:
+        return "race telemetry"
+    return provenance.replace(_REPORT_CLOCK, CARD_CLOCK)
+
+
 def best_warning(session, best_id: int | None) -> str:
     """The ⚠ cue for a best lap that is itself a ⚠ lap — "⚠ GPS dropout — not counted in your
     bests", the export dialogs' own line (`data_quality.not_counted_line`) — or "". The bests fall
@@ -309,11 +341,10 @@ def _sized(row) -> bool:
 def _top_opportunity(session, unit: str, opps=None) -> TopOpp | None:
     """The biggest coaching opportunity as a display row — or the corners tied with it — or None
     when the session has too few clean laps or no corner is losing time. Reuses the CANONICAL
-    coaching model, sentence and tie rule (no new analysis) and the lap table's direction glyph,
-    so the card can't drift from the panel. Fully guarded — a card must never be broken by a
-    coaching hiccup. `opps` is the caller's read of the model (None: read it here)."""
+    coaching model, sentence and tie rule (no new analysis), so the card can't drift from the
+    panel. Fully guarded — a card must never be broken by a coaching hiccup. `opps` is the
+    caller's read of the model (None: read it here)."""
     try:
-        from .lap_table import CORNER_DIR_GLYPH
         opps = opps if opps is not None else session.coaching_opportunities()
         if not opps.enough:
             return None
@@ -342,8 +373,12 @@ def _top_opportunity(session, unit: str, opps=None) -> TopOpp | None:
                           tied_low_s=float(tied[-1].time_lost),
                           cids=tuple(int(r.cid) for r in named),
                           sized=any(_sized(r) for r in tied))
-        glyph = CORNER_DIR_GLYPH.get(opp.direction, "")
-        label = f"C{opp.cid} {glyph}".strip()
+        # The bare corner, as the map's ring labels it (W46). It used to carry the lap table's
+        # ⟲/⟳ turn-sense codepoints, which nothing on the card explained, and which Inter does not
+        # contain: the card drew them in a fallback face, thin and small, where they read as a
+        # "reload" mark beside the corner (tests/test_glyph_vocabulary.py's ledger). The ringed
+        # corner on the map already shows which way it turns; the app's tables keep their icon.
+        label = f"C{opp.cid}"
         # The lever alone (QA JOURNEY-7): the "4 of 36 laps matched your best lap here" count was
         # the tail the card's one line cut mid-word ("4 of 36 laps match…"), and a shared image is
         # read by people for whom the lever is the news.
@@ -443,13 +478,17 @@ _TITLE_PX_STEPS = (58, 50, 44)
 # still elides rather than smearing off the edge. This is the artifact a user SENDS to someone.
 _REASON_PX_STEPS = (30, 27, 24)
 # ...and for the opportunity's corner line, which shares its row with the right-aligned loss. One
-# corner ("C12 ⟲", 125 px at 46 px) is nowhere near the loss; a TIE's names can be. Measured
-# (Inter semibold, 46 px): the widest a real track makes, 12 corners' "C12 · C10 · C11 · 9 more",
+# corner ("C12", under the 125 px its "C12 ⟲" took at 46 px) is nowhere near the loss; a TIE's
+# names can be. Measured (Inter semibold, 46 px): the widest a real track makes, 12 corners' "C12 · C10 · C11 · 9 more",
 # is 507 px beside the widest span "+9.99 to +9.99 s" at 368 px — 899 of 936 px with the gap, so
 # it draws whole at 46. A pathological "C99 · C99 · C99 · 99 more" (576 px) takes the second step.
 _OPP_PX_STEPS = (46, 40, 34)
 _OPP_GAP = 24     # the least clear space between the corner line and the loss figure
-_OPP_BASE_PX_STEPS = (24, 22, 20)  # the figure's baseline on the heading row (`opp_baseline`)
+# The figure's baseline on the heading row (`opp_baseline`). 28 first, the heading's own size and
+# the smallest the card sets any other secondary line in (W46: at 24 it read at ~8.7 pt on a phone).
+# Measured (Inter): beside "BIGGEST OPPORTUNITY" the widest, "… vs your second-quickest pass", is
+# 565 of the 579 px left at 28; beside the tie heading 374 px are left, so a tie takes 24 as before.
+_OPP_BASE_PX_STEPS = (28, 24, 22, 20)
 # ...and for the line in the opportunity's place (`no_opportunity_line`). The two short lines keep
 # the 28 px they always had; the Coaching headline, measured (Inter, regular), is 1101 px at 28 and
 # 944 at 24 with "median of 4 clean laps", 887 at 22 with a three-digit count — so it draws whole
@@ -470,19 +509,41 @@ MAP_PLATE_W = CARD_W - 2 * 72     # plate width == the card content width (pad =
 MAP_PLATE_H_MAX = 512
 MAP_PLATE_H_MIN = 300
 MAP_PLATE_INNER = 24              # inner margin between the thumbnail and the plate edge
+MAP_TOP = 512                     # the plate's top under the full hero (best lap + Δ-to-ideal)
+
+# THE ROOM AN ABSENT ROW LEAVES GOES TO THE MAP (W46). The card's rows sit at fixed y, so a card
+# with no Δ-to-ideal (one lap, or one lap winning every segment) left a ~120 px hole under the time,
+# and one with no ranked opportunity (one lap; a session whose only other lap is excluded) printed
+# its one stand-in line where the heading goes and left ~170 px of canvas under it, against 58 px on
+# a card with the full block. Each height is what that row takes on a card that has it: the Δ line
+# and its sublabel move the plate from 438 to 512; the corner row and the reason sit 110 px under
+# the opportunity's heading. A compact (height-bound) track then draws bigger; a wide one is
+# width-bound and keeps its size, its plate hugging it as before (L5).
+_IDEAL_BLOCK_H = 74
+_OPP_DETAIL_H = 110
 
 
-def map_plate_height(thumb_w: int, thumb_h: int) -> int:
+def map_room(data: CardData) -> tuple[int, int]:
+    """(plate top, the plate's MAXIMUM height) for this card: `MAP_TOP` and `MAP_PLATE_H_MAX` on a
+    card with every row, plus the room of each row it does not have (see `_IDEAL_BLOCK_H`). The app
+    asks it for the thumbnail's height (`lap_map_png(plate_h_max=…)`), the renderer for the plate."""
+    top = MAP_TOP if data.delta_to_ideal_s is not None else MAP_TOP - _IDEAL_BLOCK_H
+    h_max = MAP_PLATE_H_MAX + (MAP_TOP - top) + (0 if data.top_opp is not None else _OPP_DETAIL_H)
+    return top, h_max
+
+
+def map_plate_height(thumb_w: int, thumb_h: int, h_max: int = MAP_PLATE_H_MAX) -> int:
     """L5: the map plate's height for a thumbnail of native size (thumb_w × thumb_h). The thumbnail
     is fit to the plate WIDTH (aspect-preserved); the plate is then made just tall enough to hug it
-    (plus the inner margin), clamped to [MIN, MAX]. A wide landscape map → a short plate (little dead
-    space); a near-square/portrait map → the full-height plate. Pure, so the geometry is testable."""
+    (plus the inner margin), clamped to [MIN, h_max]. A wide landscape map → a short plate (little
+    dead space); a near-square/portrait map → the full-height plate. `h_max` is the card's room
+    (`map_room`). Pure, so the geometry is testable."""
     if thumb_w <= 0 or thumb_h <= 0:
-        return MAP_PLATE_H_MAX
+        return h_max
     avail_w = MAP_PLATE_W - MAP_PLATE_INNER
     scaled_h = thumb_h * (avail_w / thumb_w)
-    scaled_h = min(scaled_h, MAP_PLATE_H_MAX - MAP_PLATE_INNER)  # never taller than the max plate
-    return int(min(MAP_PLATE_H_MAX, max(MAP_PLATE_H_MIN, scaled_h + MAP_PLATE_INNER)))
+    scaled_h = min(scaled_h, h_max - MAP_PLATE_INNER)  # never taller than the max plate
+    return int(min(h_max, max(MAP_PLATE_H_MIN, scaled_h + MAP_PLATE_INNER)))
 
 
 def _fit_line(p: QPainter, text: str, avail: int, steps: tuple[int, ...],
@@ -584,7 +645,16 @@ def _paint(data: CardData, map_png: bytes | None) -> QImage:
     if data.pb:     # the PB standing, on the label row of the time it is about (JOURNEY-7)
         _draw_text(p, 0, 240, data.pb, _font(28, theme.W_SEMIBOLD), theme.ahead_colour(),
                    align_right_at=right)
-    _draw_text(p, pad, 360, data.best_time, _font(132, theme.W_SEMIBOLD), theme.C.text)
+    time_font = _font(132, theme.W_SEMIBOLD)
+    _draw_text(p, pad, 360, data.best_time, time_font, theme.C.text)
+    if data.best_lap_id is not None:
+        # WHICH lap, on the time's own baseline in the best-lap hue — the lap-strip card's layout
+        # and words (`best_lap_tag`). Measured (Inter): a >10-minute time and a 3-digit lap,
+        # "10:44.950" + "★ lap 123", end at x 915 of the 1008 content edge; the fit is a guard.
+        x = pad + QFontMetrics(time_font).horizontalAdvance(data.best_time) + 24
+        tag, tag_font = _fit_line(p, best_lap_tag(data.best_lap_id), right - x, (38, 28),
+                                  theme.W_SEMIBOLD)
+        _draw_text(p, x, 360, tag, tag_font, theme.best_lap_colour())
 
     # --- Δ-to-ideal: how far off the achievable envelope, honestly labelled ---
     if data.delta_to_ideal_s is not None:
@@ -602,16 +672,20 @@ def _paint(data: CardData, map_png: bytes | None) -> QImage:
     # letterboxed the thumbnail with ~40% vertical dead space. Instead size the plate to the scaled
     # thumbnail (map_plate_height): scale to the plate width first, then make the plate exactly as
     # tall as that scaled map needs so the rainbow line fills the plate top-to-bottom.
-    map_top = 512
-    map_h = MAP_PLATE_H_MAX
+    map_top, map_h = map_room(data)   # a row the card does not have gives the map its room
+    plate_max = map_h
     scaled: QPixmap | None = None
     if map_png:
         pm = QPixmap()
         if pm.loadFromData(map_png, "PNG") and not pm.isNull():
-            map_h = map_plate_height(pm.width(), pm.height())
+            map_h = map_plate_height(pm.width(), pm.height(), plate_max)
             # Fit to the (now plate-hugging) rect, preserving aspect.
             scaled = pm.scaled(MAP_PLATE_W - MAP_PLATE_INNER, map_h - MAP_PLATE_INNER,
                                Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    # A track the given room cannot grow (width-bound) leaves part of it unused: split that part
+    # above and below the plate, so it does not all pool under the last row again. Only the room
+    # the card GAVE (`map_room`); a card with every row lays out exactly as before.
+    map_top += min(plate_max - map_h, plate_max - MAP_PLATE_H_MAX) // 2
     map_rect = QRectF(pad, map_top, MAP_PLATE_W, map_h)
     p.setPen(QColor(theme.C.border))
     p.setBrush(QColor(theme.C.surface))
@@ -672,7 +746,7 @@ def _paint(data: CardData, map_png: bytes | None) -> QImage:
     # and keeps the tagline when there is nothing clean to say.
     p.setFont(mark_font)
     foot_avail = right - pad - p.fontMetrics().horizontalAdvance(wordmark) - _OPP_GAP
-    foot, foot_font = _fit_line(p, data.provenance or "race telemetry", foot_avail, (28, 24, 22))
+    foot, foot_font = _fit_line(p, card_footer(data.provenance), foot_avail, (28, 24, 22))
     _draw_text(p, 0, CARD_H - 56, foot, foot_font, theme.C.text_muted, align_right_at=right)
 
     p.end()
@@ -727,7 +801,8 @@ _OUTWARD_SAMPLES = 8
 
 
 def lap_map_png(session, lap_id: int | None, *, unit: str | None = None,
-                focus: tuple[int, ...] | None = None) -> bytes | None:
+                focus: tuple[int, ...] | None = None,
+                plate_h_max: int = MAP_PLATE_H_MAX) -> bytes | None:
     """The card's map: `lap_id`'s own trace, speed-coloured on the live map's speed ramp, as PNG
     bytes sized for the plate. None when the lap has no drawable trace (the card then has no map).
 
@@ -749,7 +824,8 @@ def lap_map_png(session, lap_id: int | None, *, unit: str | None = None,
     no C1 — and every other corner is named small and muted; the speed key reads the ramp's two
     measured ends in the active unit. `focus` is the corners to ring; None takes the card's own
     opportunity (`_top_opportunity`, the very rows `card_data` reads). Corners are drawn only on
-    the session's best lap, the lap their apexes are measured on."""
+    the session's best lap, the lap their apexes are measured on. `plate_h_max` is the plate's room
+    on this card (`map_room`): a card without a Δ-to-ideal or an opportunity block gives it more."""
     try:
         tr = trace_paint.lap_trace(session, lap_id, unit)
     except Exception:  # noqa: BLE001 — a card without its map beats no card
@@ -758,7 +834,7 @@ def lap_map_png(session, lap_id: int | None, *, unit: str | None = None,
         return None
     x0, x1, y0, y1 = trace_paint.bounds(tr.xs, tr.ys)
     w = MAP_PLATE_W - MAP_PLATE_INNER
-    h_max, h_min = MAP_PLATE_H_MAX - MAP_PLATE_INNER, MAP_PLATE_H_MIN - MAP_PLATE_INNER
+    h_max, h_min = plate_h_max - MAP_PLATE_INNER, MAP_PLATE_H_MIN - MAP_PLATE_INNER
     scale = min((w - 2 * _MAP_THUMB_PAD) / ((x1 - x0) or 1.0),
                 (h_max - 2 * _MAP_THUMB_PAD) / ((y1 - y0) or 1.0))
     h = int(min(h_max, max(h_min, (y1 - y0) * scale + 2 * _MAP_THUMB_PAD)))

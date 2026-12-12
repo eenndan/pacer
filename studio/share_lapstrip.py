@@ -474,7 +474,7 @@ def _paint(data: LapStripData) -> QImage:
     p.setFont(_font(96, theme.W_SEMIBOLD))
     time_w = p.fontMetrics().horizontalAdvance(data.best_time)
     if data.best_lap_id is not None:
-        _draw_text(p, PAD + time_w + 24, 348, f"★ lap {lap_label(data.best_lap_id)}",
+        _draw_text(p, PAD + time_w + 24, 348, share_card.best_lap_tag(data.best_lap_id),
                    _font(34, theme.W_SEMIBOLD), best_hue)
     if data.median_gap_s is not None:
         fig = median_figure(data.median_gap_s)
