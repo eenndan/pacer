@@ -2241,7 +2241,12 @@ def test_an_export_that_fits_or_cannot_be_measured_is_not_refused():
         with tempfile.TemporaryDirectory() as td:
             seen = _e1_export(win, td, free=free)
             assert seen.asked == [td], f"free={free}: the disk was never asked: {seen.asked}"
-            assert seen.built == [seen.out], f"free={free}: the render did not run: {seen.built}"
+            # The render is handed a hidden temp beside the output, which replaces it once the
+            # render is complete (test_a_failed_export_keeps_the_earlier_video).
+            assert len(seen.built) == 1 and os.path.basename(seen.built[0]).startswith(
+                f".{os.path.basename(seen.out)}."), f"free={free}: the render did not run: {seen.built}"
+            assert sorted(os.listdir(td)) == sorted(
+                ["GX010099.MP4", os.path.basename(seen.out)]), os.listdir(td)
             assert len(seen.modals) == 1 and seen.modals[0]["icon"] == QMessageBox.Information, \
                 (free, seen.modals)
             assert "exported" in win.statusBar().currentMessage(), win.statusBar().currentMessage()

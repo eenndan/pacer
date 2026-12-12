@@ -1116,6 +1116,10 @@ def test_gui_worker_drives_render_to_completion_if_ffmpeg():
     d, t = result["last"]
     assert t > 0 and d == t, f"progress did not reach 100%: {d}/{t}"
     assert os.path.getsize(out) > 0
+    # The render went to a hidden temp beside `out`; the result names the file that exists now.
+    assert worker.result.out_path == out, worker.result.out_path
+    assert not any(n.startswith(f".{os.path.basename(out)}.") for n in os.listdir(tmp)), \
+        os.listdir(tmp)
     w, h, _ = ev.probe_video_size(out)
     assert h == 360 and w == 640
     for p in (src, out):
@@ -2123,30 +2127,39 @@ def test_the_guard_refuses_below_its_floor_and_nothing_at_or_above_it():
             assert f"about {EV.fmt_bytes(est)}" in text and td in text, text
             assert f"({EV.fmt_bytes(need)})" in text or f"{need / 1e6:,.0f} MB" in text, text
 
-            # Re-exporting over a previous export: ffmpeg's -y truncates it, so it only has to
-            # find the DIFFERENCE. Without this the re-export a user tries first on a full disk
-            # is refused.
+            # Re-exporting over a previous export: the render goes to a temp beside it and
+            # replaces it only once complete (so a failure keeps it), and both share the disk
+            # until then — the full floor is needed. Only an in-place render (a writable file in a
+            # folder that refuses a new one) frees the earlier file as it writes, and only there is
+            # the DIFFERENCE enough.
             with open(spec.out_path, "wb") as f:
                 f.write(b"\0" * 5_000_000)
-            _guard([spec], need - 5_000_000)
+            _guard([spec], need)
             try:
-                _guard([spec], need - 5_000_001)
-                raise AssertionError(f"{codec}: the reclaim was counted twice")
+                _guard([spec], need - 1)
+                raise AssertionError(f"{codec}: the earlier file was counted as freed")
             except EV.InsufficientSpaceError:
                 pass
+            os.chmod(td, 0o555)
+            try:
+                _guard([spec], need - 5_000_000)
+                try:
+                    _guard([spec], need - 5_000_001)
+                    raise AssertionError(f"{codec}: the in-place reclaim was counted twice")
+                except EV.InsufficientSpaceError:
+                    pass
+            finally:
+                os.chmod(td, 0o755)
 
-    # A PNG sequence reclaims the frames of an earlier sequence it will overwrite (its own
-    # numbering, overlay_000001.png..N) and nothing else in that folder.
+    # A PNG sequence's earlier frames stay until the new sequence is complete: nothing is freed.
     with _tempfile.TemporaryDirectory() as td:
         seq = _space_spec(td, t1=1.0, overlay_only=True, alpha_codec=EV.ALPHA_PNG)
         n = EV.frame_count(0.0, 1.0, 30.0)
         for i in (1, n, n + 1):
             with open(os.path.join(td, f"overlay_{i:06d}.png"), "wb") as f:
                 f.write(b"\0" * 1000)
-        with open(os.path.join(td, "notes.png"), "wb") as f:
-            f.write(b"\0" * 1000)
-        assert EV._reclaimable_bytes(seq, n) == 2000, EV._reclaimable_bytes(seq, n)
-    print("ok guard: refuses one byte under its floor, runs at it, reclaims only what it replaces")
+        assert EV._reclaimable_bytes(seq, n) == 0, EV._reclaimable_bytes(seq, n)
+    print("ok guard: refuses one byte under its floor, runs at it, reclaims only in place")
 
 
 def test_the_export_failure_dialog_speaks_english_not_ffmpeg():

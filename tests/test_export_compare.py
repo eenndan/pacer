@@ -408,10 +408,17 @@ def test_the_worker_drives_the_renderer_it_was_handed():
         def run(self, progress=None, cancel=None):
             seen["ran"] = True
 
-    _s, spec = _spec_pair()
-    worker = VideoExportWorker("SESSION", spec, lambda se, sp: _Fake(se, sp))
-    worker.run()
-    assert seen.get("ran") and seen["built"] == ("SESSION", spec)
+    import dataclasses
+    with tempfile.TemporaryDirectory() as td:
+        _s, spec = _spec_pair(out=os.path.join(td, "compare.mp4"))
+        worker = VideoExportWorker("SESSION", spec, lambda se, sp: _Fake(se, sp))
+        worker.run()
+    # The spec it builds the renderer from is the compare's own, writing to a hidden temp beside
+    # the output (test_a_failed_export_keeps_the_earlier_video) — every other field the same.
+    session, built = seen["built"]
+    assert seen.get("ran") and session == "SESSION" and type(built) is type(spec)
+    assert os.path.basename(built.out_path).startswith(".compare.mp4."), built.out_path
+    assert dataclasses.replace(built, out_path=spec.out_path) == spec
     # the default is still the single-lap renderer, untouched
     assert VideoExportWorker("S", spec)._make_renderer is ev.Renderer
 

@@ -198,8 +198,11 @@ def test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away():
         assert renders == [] and len(os.listdir(sub)) == 3, "Cancel must leave the folder as it was"
         _p, boxes, renders = _drive(win, SCOPE["this"], CONTENT["png"], td, replace=True)
         assert renders == [[sub]], renders
-        # The old export's frames are gone before the new one writes; nothing else is touched.
-        assert os.listdir(sub) == ["notes.txt"], os.listdir(sub)
+        # Replace no longer takes the old frames out at the question: they go only once the new
+        # sequence is complete (test_a_failed_export_keeps_the_earlier_video), so a render that
+        # fails or is cancelled keeps them.
+        assert sorted(os.listdir(sub)) == ["notes.txt", "overlay_000001.png",
+                                           "overlay_002025.png"], os.listdir(sub)
         win.hide()
     _clear_export_preset()
 
@@ -210,13 +213,13 @@ def test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away():
                              config=ev.OverlayConfig(overlay_only=True, alpha_codec=ev.ALPHA_PNG))
 
         class _CancelledMidway:
-            def __init__(self, _session, _spec):
-                pass
+            def __init__(self, _session, spec):
+                self._out = spec.out_path         # the folder the worker hands it, as a real one
 
             def run(self, progress=None, cancel=None):
-                os.makedirs(out)
+                os.makedirs(self._out, exist_ok=True)
                 for i in range(1, 6):
-                    open(os.path.join(out, f"overlay_{i:06d}.png"), "wb").close()
+                    open(os.path.join(self._out, f"overlay_{i:06d}.png"), "wb").close()
                 raise ev.CancelledError("cancelled")
 
         ended = []
@@ -225,7 +228,7 @@ def test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away():
         worker.run()                          # on this thread: the signal is delivered directly
         assert ended == [(False, "cancelled")], ended
         assert not os.path.exists(out), f"a cancelled sequence left {os.listdir(out)}"
-    print("ok EXP-5: a PNG sequence replaces its frames, and a cancel removes what it wrote")
+    print("ok EXP-5: a PNG sequence asks before replacing, and a cancel removes what it wrote")
 
 
 # ===================================== EXP-9 — a cancelled batch names the files it kept
@@ -328,8 +331,8 @@ def test_an_export_logs_one_line_when_it_starts_and_one_when_it_ends():
             out = os.path.join(td, "GX010067_lap3_overlay.mp4")
 
             class _Renders:
-                def __init__(self, _session, _spec):
-                    pass
+                def __init__(self, _session, spec):
+                    self._out = spec.out_path     # the temp the worker hands it, as a real one
 
                 def describe(self):
                     return "burned-in, lap 3, 1920x1080@30 fps, encoder libx264"
@@ -338,7 +341,7 @@ def test_an_export_logs_one_line_when_it_starts_and_one_when_it_ends():
                     return 5, 20
 
                 def run(self, progress=None, cancel=None):
-                    with open(out, "wb") as fh:
+                    with open(self._out, "wb") as fh:
                         fh.write(b"\0" * 2_000_000)
                     return SimpleNamespace(frames=20)
 
