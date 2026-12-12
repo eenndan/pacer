@@ -5667,3 +5667,180 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     timing-line handle (#847) and the batch a closing window kept running (#848).
 
 ---
+
+## 54. Recorded at the 0.51.0 release, 2026-12-12
+
+- **v0.51.0 is a minor release**: 4 pull requests, #850, #851, #852 and #853, Wave 48 of the
+  campaign section 8 records, whose lens was "what happens when something the app depends on is
+  slow, gone or damaged": a second export, a video file that does not answer, a worker that cannot
+  stop at quit, and a disk that refuses a write. No lap time, golden figure or published number
+  changes, and nothing a still on the page shows. What changes is when an export may start, how
+  long the app waits on what does not answer, how a quit ends, and the words a failed save says.
+  This release's pull request adds no fix.
+  - **#850**: one video export at a time. On 0.50.0 a second export started through
+    `_run_video_export` under the first one's progress dialog began at once, replaced the first in
+    `_video_batch` and `_video_worker`, and a close then cancelled only the second: the first
+    rendered on through the 60 s drain and the process aborted (exit 134).
+  - **#851**: the export's asks before its first frame obey Cancel. On 0.50.0 Cancel on
+    "Preparing…" hid the dialog but the export ended only when a stand-in ffprobe gave up by itself
+    (20.02 s); an ffprobe that never answers never ended it. On the branch: 0.04 s.
+  - **#852**: a quit never ends in an abort. On 0.50.0 a close with a worker that could not stop
+    (a load stuck in one read, an export past its last frame) took 60 s with the window on screen,
+    then aborted (SIGABRT, exit 134). On the branch a stuck reader is left after 2.0 s, exit 0.
+  - **#853**: a failed save names its true cause. On 0.50.0 six message sites said "check
+    permissions on …" for a full disk, a read-only disk, a refused folder and an I/O error alike,
+    and three more showed the raw system text with an absolute path.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) one video export at a time (#850).** The hold is taken at the door: from a video door's
+    click, through its picker, save panel and Replace question, and from `_run_video_export` until
+    the batch's last `on_done` has ended it, a Cancel still winding down included. It is released
+    at one place, `_end_video_export`, which the door's `finally` and the batch's `on_done`
+    `finally` both pass through (and `_run_video_export` when its first file cannot start). A
+    worker whose thread ends without its `finished_export` signal counts as a failure: the
+    `QThread.finished` backstop ends that file through the same `on_done` (once per file) and
+    releases the hold, with the existing failure box. Export overlay video… and Export comparison
+    video… (and their ⌘K rows) are greyed with a reason, "… — another video export is open", on
+    every menu sync, a predicate and not a latch. A refused door changes nothing and says one of
+    three sentences by stage: choosing, "a video export is already being set up — finish or cancel
+    that first"; running, "a video export is already running — wait for it or cancel it first";
+    stopping, "the last video export is still stopping — wait a moment"
+    (`export_outcome.busy_status`, Qt-free). The data exports (CSV, report, cards, Save as track,
+    Library) stay open beside it. A pass's right-click and its ⌘K row refuse but are not greyed.
+    **Not verified**: whether the macOS menu bar keeps the video items live under the window-modal
+    progress sheet; the doors refuse either way. To reverse: drop `refuse_second_video_export`'s
+    calls;
+  - **(b) every ask before an export's first frame obeys Cancel and is bounded (#851).** Inside a
+    worker (`export_video.export_probes(cancel)`) each ffprobe and ffmpeg ask is polled every
+    50 ms (`_PROBE_POLL_S`) and, at Cancel or the window's close, killed and reaped; a child that
+    will not die is waited for at most 2 s (`_PROBE_KILL_WAIT_S`), then left to the OS with one log
+    line. The free-space check asks each source at most once per run, gives up at 30 s
+    (`HINT_PROBE_TIMEOUT_S`) and then refuses nothing (an unknown frame refuses nothing, the
+    existing rule). The renderer's own asks get 120 s (`RENDER_PROBE_TIMEOUT_S`): a source that
+    answered in 35 s rendered on 0.50.0 and still does. A timed-out ask has its own true sentence,
+    "The video file did not answer in time — the disk or network share holding it may be slow or
+    disconnected. Nothing was changed.", in place of "The encoder stopped partway through." The
+    H.264 / ProRes encoder capability probes are not killed, since their cached answer is shared
+    with the dialog's warm-up and the next export; only the wait for them ends at Cancel. Outside
+    a worker every ask is the plain `subprocess.run` it was, and the healthy path is unchanged
+    (same argv and values; `guard_free_space` on `hero6.mp4` about 650 ms on both trees). Worst
+    case before a failure box with a hung source and no Cancel: 150 s, where 0.50.0 had no limit.
+    To reverse: run `VideoExportWorker.run` outside `export_probes`;
+  - **(c) a quit never ends in an abort (#852).** Each worker kind has its own grace after it is
+    asked to stop: readers (a session load, the Library's re-measure, the demo fetch) 2 s
+    (`QUIT_GRACE_READER_S`); the export and any unknown kind 60 s (`QUIT_GRACE_WRITER_S`, treated
+    as a writer). The window hides at once when a close finds a worker still running. The hard
+    exit happens only in `main()`, after `app.exec()` has returned and everything is saved (window
+    geometry, the grid layout, every store already written at its change), via
+    `_leave_without_destroying`: one log line naming the worker kinds, `logging.shutdown()`, then
+    `os._exit`, 0 when only readers were left and 1 when a writer was. The UI temp folder
+    (`pacer-ui-*`) is removed first. A grid-layout drag still in its 400 ms debounce is flushed on
+    close (`CentralView.flush_grid_save`): a behaviour change on every close, which used to lose
+    it. An abandoned export's hidden `.part` temp is left for the existing stale sweep; a file it
+    was replacing is untouched unless the folder made it write in place. Measured, production
+    graces: a stuck load, re-measure or demo fetch 60.0 s and SIGABRT → 2.03–2.04 s, exit 0; an
+    export at the write 60.04 s and SIGABRT → 60.03 s, exit 1. **Not done**: a "finishing the
+    export" state (during the 60 s wait the window is hidden and says nothing); an export stuck in
+    its pre-render preflight still gets the writer's 60 s (it now ends with exit 1, not an abort);
+    both need a stage flag in the export worker. To reverse: set both graces to 60 and drop the
+    `_leave_without_destroying` call;
+  - **(d) a failed save names its true cause, from the errno only (#853).**
+    `_jsonstore.why_not_written` (Qt-free): ENOSPC and EDQUOT say "no space left on the disk";
+    EROFS "the disk is read-only"; EACCES and EPERM "permission denied on <folder>" (or just
+    "permission denied"); any other errno, or none, claims no cause, and the system's words stay in
+    the session log. The tail says what is on disk: "the Library and PB history won't include it"
+    only when the index truly has no row for the recording, otherwise "the Library keeps it as last
+    saved". The raw system text with a path (`str(exc)`) is no longer shown at three sites (Save as
+    track, the saved-tracks Rename/Delete/Restore box, Library ▸ Back up…): the cause, or the
+    system's reason alone in brackets, with no filename. No message is wider than 0.50.0's in the
+    status bar's font (Save as track excepted: it now names the folder, and still fits at 1280).
+    The `BackupFailed` sentences are unchanged (section 51 (b)). A structural guard (an AST scan
+    of every string literal in `studio/`) fails any new message that hard-codes "permission"
+    outside the helper and a 6-entry allow-list. To reverse: the words are one table in
+    `_jsonstore.py`;
+  - **(e) not ruled, awaiting the owner**: everything the standing list below carries, unchanged.
+    Nothing was added;
+  - **(f) found, not fixed** (each true on 0.51.0, from the pull requests' reading and
+    measurements):
+    - after the first frame a Cancel or a close can wait up to about 80 s at the write (the mux:
+      writer drain, reader close, encoder and decoder waits, by reading), past the 60 s close
+      deadline; a quit then ends with exit 1, not an abort;
+    - the window is hidden and silent during an export's 60 s close wait (ruling (c));
+    - `free_bytes` and `os.stat` on a volume that does not answer are system calls no Cancel can
+      reach;
+    - an encoder capability probe's ffmpeg outlives the app until its own 20 s timeout when the
+      window closes while the renderer waits on it; a hung encoder child outlives the app after
+      the hard exit, as it did after 0.50.0's abort;
+    - a load stuck in its post-ingest compute for longer than 2 s is now left at 2 s with exit 0,
+      where 0.50.0 waited for it;
+    - when the Library and the timing lines both fail, the cause is said twice and the status bar
+      elides the second clause; "the disk" does not say which disk;
+    - "could not open <folder>" (revealing a folder in Finder) still prints a full path; it is
+      not a save.
+- **Baselines re-cut**: none. No golden figure moved and no pixel pin was re-pinned. Expectations
+  changed: #853 `test_studio_features` (a Library write failure: `_library_unwritable` is a
+  `LibraryRefused` tuple, the notice the EACCES words) and `test_debrief_lands_right` (the ENOSPC
+  words). New test files: `test_one_video_export_at_a_time`, `test_the_export_check_obeys_cancel`,
+  `test_a_quit_never_ends_in_a_crash`, `test_a_full_disk_is_called_a_full_disk`. CTest registers
+  306 tests at 0.51.0 (5 Catch2 executables, 250 Python files, 44 footage checks, 6 VideoToolbox
+  checks and 1 soak), 4 more than at 0.50.0.
+- **Process.** Each pull request measured 0.50.0 and its branch on synthetic sessions and
+  stand-ins, each in its own temp folder: #850 with stand-in renders through the real
+  `_run_video_export`; #851 with a stand-in ffprobe that only sleeps, a stand-in child that
+  ignores SIGKILL, and the real dialog and renderer; #852 with the real `main()` on the bundled
+  sample in a child process, stand-in workers blocked on an event; #853 with the store writer made
+  to raise ENOSPC, EROFS, EACCES and EIO at its fsync and rename in one real offscreen window. No
+  disk was filled, nothing was mounted, and no real share hung. The release itself ran no QA
+  window and no capture.
+- **The media.** No capture ran at 0.51.0; every still is kept under a waiver renewed at 0.51.0.
+  No pull request of this wave changed what a still shows (`studio/overlay/`, `map_view.py`,
+  `share_card.py` and the Stats page are untouched; `central_view.py` gained only a close-time
+  flush and an errno field), so the three known stale at 0.49.0 stay stale for the same reasons
+  and no new one is added: `lapstrip.png` (the old footer words), and `overlay.jpg`,
+  `best-lap.jpg` and `best-lap.mp4` (no `Δbest` label and no track · date line). `og.png` is
+  untouched.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked with a real ⌘Q on a real Mac, a real hung network share or
+  a really full disk. The full gate, the soak and the smoke run after this pull request, on its CI
+  and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 51 (f)).
+  1. Real footage, VideoToolbox, 4K HEVC and a real display were not run in these waves (every
+     `footage.*` check skipped by name).
+  2. Figures only real recordings can settle: IMU "within N %", the 0.04–0.07 s lead, the 25 % /
+     35 s partial-GPS thresholds, r 0.4–0.7.
+  3. Three recordings' coaching figures have never been run.
+  4. The reach rule (`coaching.SECOND_PASS_STEP_S = None` undoes it, amending COACHING-4 (1),
+     sections 33 and 35) awaits his word.
+  5. Library keys: should a renamed recording keep its row and notes (`library.same_recording`
+     already recognises it); should same-name recordings starting close together stay one row.
+  6. Backup policy (section 51 (d), measured in #837 and #839): when no damaged-copy slot is usable
+     a damaged file replaces the last good `.bak` (in the Library that loses Clear's undo); a
+     saved-tracks `.bak` holding a deleted circuit is overwritten by the next rescue; from the 4th
+     damaged file the newest earlier copy is the one replaced. The app now says so; which copy
+     should survive is his call.
+  7. GoPro numbering after a card format; pictures that need real footage or an upload (`og.png` and
+     the social preview are never replaced by the coordinator).
+  8. Small and still true: a seek aimed inside the last part-millisecond of a chapter lands up to
+     0.7 ms early; a hard crash in the few milliseconds between Clear's renames can leave some
+     stores cleared; replacing a file (a video too, since #841) drops its Finder tags and creation
+     date; a restore or save whose final write fails after `.bak` was already replaced only logs it;
+     emoji in a track name draw as gaps on the clip; a 9:16 export from 540p footage is 304×540 (no
+     upscale); export test files are order-dependent in one pytest process. From 0.50.0: an
+     encoder's shutdown after a stop, a session load on a stalled volume and the Library's
+     re-measure are workers a quit can still wait on (now 2 s for the readers, ruling (c)); a
+     Cancel then close that left the app running windowless offscreen, cause unknown; a cached demo
+     file not checksummed on reuse, and a damaged one is a dead end; a `.DS_Store`-only folder
+     counted at the Replace question; a small broken file left after a failed in-place render. New
+     at 0.51.0: the items of ruling (f); the Library on a stalled volume stats on the GUI thread; a
+     sidecar written by a newer version is called "damaged"; pyqtgraph is pinned only by the lock.
+  9. The overlay style default (Broadcast, or a larger Classic) awaits his word (section 52 (d)).
+  10. The Track · date line defaults ON for footage exports, reversible by unticking; it awaits his
+      word (section 52 (c)).
+  11. Whether closing the window with an export running should ask first (a quit prompt for
+      multi-file batches or long renders) awaits his word (section 53 (e)).
+  - **Closed this release**: from line 8, the export's pre-render size probe that ran with no
+    timeout and ignored Cancel (#851), and the second export nothing refused (#850); and, not on
+    the list, a close that could end in an abort with exit 134 (#852) and a full disk called a
+    permissions problem (#853).
+
+---
