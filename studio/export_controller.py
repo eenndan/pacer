@@ -22,6 +22,7 @@ TWO DELIBERATE SHAPES, both to keep the import one-way (app -> controller, never
 """
 from __future__ import annotations
 
+import contextlib
 import gc
 import logging
 import math
@@ -190,6 +191,13 @@ class ExportController:
         # The running video export's batch state (`_run_video_export`), or None: what
         # `stop_for_close` stops.
         self._video_batch = None
+        # True while a video export DOOR is open (`export_overlay_video`, `export_compare_video`):
+        # from the click through its picker, save panel and Replace question to the hand-off to
+        # `_run_video_export`. With `_video_batch` it is what `video_export_running` reads.
+        self._video_door_open = False
+        # Whether the last `sync_menu` greyed the video items for a running export: the ending
+        # re-syncs only then (`_end_video_export`).
+        self._video_doors_greyed = False
 
     # ----------------------------------------------------------- data export (F11)
     # File ▸ Export Qt side (the writers are Qt-free in export_data.py).
@@ -218,6 +226,11 @@ class ExportController:
                           "here, with its track, date and best lap.")
     _NO_COMPARE_REASON = ("Nothing is being compared — press C (or the ⧉ Compare button over the "
                           "video) and pick the two laps, then export the pair.")
+    # "Another", not "A": `reason_head` keeps a leading "A " capitalised, as it would an acronym.
+    _VIDEO_RUNNING_REASON = ("Another video export is running — wait for it to finish, or cancel "
+                             "it first.")
+    # What a video door says when it is used while one runs (`refuse_second_video_export`).
+    VIDEO_RUNNING_STATUS = "a video export is already running — wait for it or cancel it first"
     def sync_menu(self):
         """Gate every export action on what IT needs. Connected to the File menu's aboutToShow
         (synced as the menu opens), so neither _load nor the failed-load path needs to reach into
@@ -257,6 +270,14 @@ class ExportController:
         if compare_action is not None:
             self.win._gate_action(compare_action, has_laps and self.compare_pair() is not None,
                                   no_laps if not has_laps else self._NO_COMPARE_REASON)
+        # ONE VIDEO EXPORT AT A TIME, gated last so it has the final word on both video items.
+        # A predicate read on every sync, not a latch: whichever way the export ended, the next
+        # menu open (or ⌘K, which primes this) sees the truth.
+        self._video_doors_greyed = self.video_export_running()
+        if self._video_doors_greyed:
+            for action in (self.win._export_video_action, compare_action):
+                if action is not None:
+                    self.win._gate_action(action, False, self._VIDEO_RUNNING_REASON)
         # The lap card also needs the timing to be TRUSTED. With a lap in hand the only thing
         # card_data can still be blocked on is the provisional start line, so the reason is exact.
         card_ok = has_laps and not self.win._share_card_blocked()
@@ -1701,7 +1722,17 @@ class ExportController:
         the signal's arguments whenever it has positional room for them, so `triggered(bool)` landed
         `checked=False` in `pass_` and the File menu and ⌘K row raised a TypeError instead of
         opening the picker (0.17.0 – 0.18.0). A keyword-only parameter is never filled from a
-        signal (measured on PySide 6.11); tests/test_export_menu_entry.py fires the real action."""
+        signal (measured on PySide 6.11); tests/test_export_menu_entry.py fires the real action.
+
+        Refused, before anything opens, while a video export runs (`refuse_second_video_export`).
+        Every overlay door comes through here: the File menu, its ⌘K row, a pass's "Export this
+        pass…" and ⌘K's "Export the C3 pass…" (`export_pass_video`)."""
+        with self._video_door() as admitted:
+            if admitted:
+                self._overlay_door(pass_, preset_pass)
+
+    def _overlay_door(self, pass_, preset_pass: bool) -> None:
+        """`export_overlay_video`'s body, run with the door held."""
         if self._no_laps_to_export():
             return
         if not export_video.ffmpeg_available():
@@ -1966,7 +1997,15 @@ class ExportController:
         it — with two pane pickers, against the lap table, possibly against a whole second
         recording — and a dialog that asked "which two laps?" a second time would be a dialog that
         can disagree with what is on screen. The action is disabled when nothing is being compared,
-        which is the honest way to say the same thing."""
+        which is the honest way to say the same thing.
+
+        Refused, before anything opens, while a video export runs (`refuse_second_video_export`)."""
+        with self._video_door() as admitted:
+            if admitted:
+                self._compare_door()
+
+    def _compare_door(self) -> None:
+        """`export_compare_video`'s body, run with the door held."""
         pair = self.compare_pair()
         if pair is None:
             self.win.statusBar().showMessage(
@@ -2088,6 +2127,18 @@ class ExportController:
             return head
         seconds = left * elapsed / rendered
         return f"{head} · about {fmt_hms(seconds)} left"
+    @staticmethod
+    def _free_spec_sources(specs) -> None:
+        """Free any temp concat-list file the chapter resolution wrote. A spec that owns MORE than
+        one source (the compare export's two panes) says so with its own `cleanup`; reaching for
+        `spec.source` alone would leak pane B's list file on every compare."""
+        for spec in specs:
+            own = getattr(spec, "cleanup", None)
+            if callable(own):
+                own()
+            else:
+                spec.source.cleanup()
+
     def _run_video_export(self, specs, lap: int | None = None, make_renderer=None,
                           scope_text: str = ""):
         """Run `specs` on a worker QThread behind ONE cancellable modal dialog, in order. Starts
@@ -2129,6 +2180,12 @@ class ExportController:
         specs = list(specs) if isinstance(specs, (list, tuple)) else [specs]
         if not specs:
             return
+        if self._video_batch is not None:
+            # A second batch while one runs, reached without a door: refused as a door refuses
+            # (`refuse_second_video_export`), its temp list files freed, the running batch untouched.
+            self.win.statusBar().showMessage(self.VIDEO_RUNNING_STATUS, self._status_ms)
+            self._free_spec_sources(specs)
+            return
         total_files = len(specs)
         done_paths: list[str] = []
         done_syncs: list = []      # each finished file's `SourceSync` (None for a composite)
@@ -2136,7 +2193,6 @@ class ExportController:
         # "closing": the window is closing (`stop_for_close`), so the batch is cancelled AND says
         # nothing when it ends.
         state = {"index": 0, "worker": None, "cancelled": False, "closing": False}
-        self._video_batch = state
 
         def _title(i: int) -> str:
             of = f" ({i + 1} of {total_files})" if total_files > 1 else ""
@@ -2152,15 +2208,7 @@ class ExportController:
         dlg.setValue(0)  # with max=0 too, Qt renders an indeterminate "busy" bar
 
         def _cleanup_all():
-            # Free any temp concat-list file the chapter resolution wrote. A spec that owns MORE
-            # than one source (the compare export's two panes) says so with its own `cleanup`;
-            # reaching for `spec.source` alone would leak pane B's list file on every compare.
-            for spec in specs:
-                own = getattr(spec, "cleanup", None)
-                if callable(own):
-                    own()
-                else:
-                    spec.source.cleanup()
+            self._free_spec_sources(specs)
 
         def _start(i: int):
             spec = specs[i]
@@ -2213,6 +2261,17 @@ class ExportController:
                         done, count, done - clock["done0"], time.monotonic() - clock["t0"]))
 
             def on_done(ok: bool, message: str):
+                # Every ending of the batch passes through this `finally`, an exception in the
+                # handling included, so nothing is left greyed or held (`_end_video_export`); a
+                # hand-off to the next file is not an ending.
+                handed_on = False
+                try:
+                    handed_on = bool(_file_done(ok, message))
+                finally:
+                    if not handed_on:
+                        self._end_video_export(state)
+
+            def _file_done(ok: bool, message: str):
                 # The render is over, so the button can no longer mean "cancel" for THIS worker:
                 # drop the connection before anything else. (On the cancel path the dialog is
                 # already hidden — QProgressDialog::cancel() force-hides regardless of autoClose.)
@@ -2229,7 +2288,7 @@ class ExportController:
                             done_notes.append(note)
                     if i + 1 < total_files and not state["cancelled"]:
                         _start(i + 1)     # next file, same dialog
-                        return
+                        return True
                 # The queue is over, so the progress modal comes down for good — and is freed.
                 # Parented to the window and only dropped, it outlived its export: one
                 # QProgressDialog and its 3 children per export, for the rest of the session
@@ -2240,8 +2299,6 @@ class ExportController:
                 dlg.hide()
                 dlg.deleteLater()
                 _cleanup_all()
-                if self._video_batch is state:
-                    self._video_batch = None
                 if state["closing"]:
                     # THE WINDOW IS CLOSING: what is on disk is what Cancel leaves (the file in
                     # flight dropped, or kept when it was already being written), and NOTHING is
@@ -2332,8 +2389,73 @@ class ExportController:
             state["cancelled"] = True
 
         dlg.canceled.connect(on_cancel)
-        _start(0)
+        # The batch runs from here until `on_done` ends it (`_end_video_export`); a first file that
+        # cannot even start ends it here, so nothing is left greyed or held.
+        self._video_batch = state
+        try:
+            _start(0)
+        except BaseException:
+            dlg.deleteLater()
+            self._end_video_export(state)
+            raise
+        # The video items grey now, not only at the next menu open: ⌘K and the menu bar read them.
+        try:
+            self.sync_menu()
+        except Exception:  # noqa: BLE001 — a menu sync must never stop the export it gates for
+            _log.exception("export menu sync at a video export's start failed")
         dlg.exec()
+
+    # ------------------------------------------------------- one video export at a time
+    # WHY. On 0.50.0 nothing refused a second video export while one ran. Started under the first
+    # one's progress dialog (File ▸ Export overlay video… may stay live in the macOS menu bar under
+    # a window-modal sheet; not verified on a real Mac), the second batch took `_video_batch` and
+    # `_video_worker` from the first: both rendered at once, and a window close then cancelled only
+    # the second, while the first rendered on through the close's drain until the process aborted
+    # with a QThread destroyed while still running. So every video door asks first.
+
+    def video_export_running(self) -> bool:
+        """True from the moment a video door is used (its picker, save panel and Replace question
+        included) until the batch's last `on_done` has ended it (`_end_video_export`) — a Cancel
+        that is still winding down counts as running."""
+        return self._video_door_open or self._video_batch is not None
+
+    def refuse_second_video_export(self) -> bool:
+        """True (with the status line) when a video export is running, so a door must do nothing:
+        no dialog opened, nothing written, no pref remembered, the running export untouched."""
+        if not self.video_export_running():
+            return False
+        self.win.statusBar().showMessage(self.VIDEO_RUNNING_STATUS, self._status_ms)
+        return True
+
+    @contextlib.contextmanager
+    def _video_door(self):
+        """Hold the video door for one door's run, or yield False when a video export is running.
+        Released on the way out however the door ends; the batch it hands to `_run_video_export`
+        then holds the running state by itself."""
+        if self.refuse_second_video_export():
+            yield False
+            return
+        self._video_door_open = True
+        try:
+            yield True
+        finally:
+            self._video_door_open = False
+            self._end_video_export()
+
+    def _end_video_export(self, state=None) -> None:
+        """THE ONE PLACE A VIDEO EXPORT ENDS: the door's exit and the batch's end (finished,
+        failed, cancelled, refused for space, stopped by the window closing, or an exception in
+        its completion) all come here. Drops the batch `state` if it is still the running one,
+        then re-gates the menu once nothing runs, if a sync greyed it for the run (so a door that
+        ended in its picker re-gates nothing). A menu sync must never raise into an ending."""
+        if state is not None and self._video_batch is state:
+            self._video_batch = None
+        if self.video_export_running() or not self._video_doors_greyed:
+            return
+        try:
+            self.sync_menu()
+        except Exception:  # noqa: BLE001 — the next menu open re-gates from the predicate
+            _log.exception("export menu re-sync after a video export failed")
 
     def stop_for_close(self) -> None:
         """The window is closing, which is a stop: the running video export ends exactly as its
