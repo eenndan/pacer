@@ -104,7 +104,7 @@ from .race_controller import NO_RACE_REASON
 from .stats import is_level, with_luck
 from .video_view import PLAYBACK_RATES
 from .widgets import KeyboardPress, chip, set_tone
-from .workers import DemoResolveWorker, SessionLoadWorker, start_worker
+from .workers import DemoResolveWorker, RemeasureWorker, SessionLoadWorker, start_worker
 
 # Help ▸ Report a problem… opens this GitHub new-issue page (the only support channel; no crash
 # reporting / telemetry — nothing is sent without the user opening this).
@@ -301,6 +301,57 @@ _log = logging.getLogger("studio.app")
 # The crash dialog's pointer to the session log (studio.logsetup), followed on the next line by the
 # log's path. The SHORT product name, because it is a sentence (studio/__init__.py's convention).
 CRASH_LOG_LINE = "Pacer's log of this session has the details — attach it to your report:"
+
+# ------------------------------------------------------------------ what a quit waits for
+# A closing window asks every worker to stop and then waits for it, per KIND, this long. The
+# readers lose nothing when abandoned — a load or Library ▸ Update's re-measure is a read whose
+# result the closing window would drop anyway, and the demo fetch's partial file is a cache entry
+# the next fetch truncates — so they get a short grace: a read stuck where its cancel check cannot
+# reach (inside one blocked read) held the quit for the full minute below, with the window on
+# screen and silent, and then aborted it. Anything else is given the long wait, because the only
+# other worker is the video export and the one that outlives its cancel is the one past its last
+# frame, WRITING the user's file, where finishing it is the point (an unknown future worker is
+# treated as a writer too: the safe default). Read at call time, so a test can shorten them.
+QUIT_GRACE_READER_S = 2.0
+QUIT_GRACE_WRITER_S = 60.0
+_READER_WORKERS = (SessionLoadWorker, RemeasureWorker, DemoResolveWorker)
+# The exit code of a quit that had to leave a WRITER running: no existing code convention in the
+# app, so 1, the plain "did not finish cleanly". A quit that abandoned only readers exits 0 — the
+# user asked to quit and nothing of theirs was lost.
+EXIT_LEFT_A_WRITER = 1
+
+
+def _quit_grace_s(worker) -> float:
+    """How long a closing window waits for `worker` after asking it to stop (see above)."""
+    return QUIT_GRACE_READER_S if isinstance(worker, _READER_WORKERS) else QUIT_GRACE_WRITER_S
+
+
+def _leave_without_destroying(running: list) -> None:
+    """END THE PROCESS WITHOUT DESTROYING A RUNNING QThread. Called by ``main`` only, after
+    ``app.exec()`` has returned — so the close (and ``aboutToQuit``) has already persisted
+    everything it persists — when a worker is still running past its grace. Returning from ``main``
+    instead would let interpreter shutdown destroy that QThread, and Qt answers that with
+    ``qFatal`` ("QThread: Destroyed while thread is still running"): an abort, exit 134, which on a
+    Mac is a crash report. ``os._exit`` skips the destructors, so nothing is destroyed mid-run; the
+    log is flushed first because ``os._exit`` skips that too. The line names worker KINDS only.
+
+    An abandoned export leaves its hidden ``.part`` temp beside the destination: it is not removed
+    here, because only the worker knows its name, and a render that went IN PLACE (a folder that
+    refuses a replace) has the destination itself as its "temp". The earlier file at the
+    destination is untouched either way (the temp never replaced it); the next export of the same
+    file sweeps a temp over an hour old (``_jsonstore.stage_render``)."""
+    kinds = ", ".join(sorted({type(w).__name__ for w in running}))
+    code = 0 if all(isinstance(w, _READER_WORKERS) for w in running) else EXIT_LEFT_A_WRITER
+    _log.warning("quit: %s still running when its wait ended; leaving without stopping it "
+                 "(exit %d)", kinds, code)
+    logging.shutdown()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.flush()
+        except Exception:  # noqa: BLE001 — a closed stream must not stop the exit
+            pass
+    os._exit(code)
 
 
 def _show_error_report(exc_type, exc, tb):
@@ -1390,27 +1441,36 @@ class StudioWindow(QMainWindow):
             if token == self._load_token:  # still the latest request — run it now
                 self._start_load_worker(token, paths)
 
-    def _drain_load_workers(self, deadline_s: float = 60.0):
+    def _drain_load_workers(self, deadline_s: float = 60.0,
+                            grace_for: Callable[[Any], float] | None = None) -> list:
         """Let every in-flight worker held in `_load_workers` — the primary load, the reference load,
         the demo fetch and (since it too is a QThread that outlives its caller) the video export —
         finish before teardown, bounded so this can never hang on a stuck worker. Pump the event loop
         in short slices (so the workers' queued completion signals — incl. _on_worker_finished
         launching a still-pending load — can drain) and wait briefly per worker, giving up after
-        `deadline_s`. The token is bumped past every in-flight worker, so whatever they emit is
-        ignored regardless.
+        `deadline_s` — or, with `grace_for`, giving up on EACH worker after its own `grace_for(w)`
+        seconds (the quit's per-kind grace, `_quit_grace_s`). The token is bumped past every
+        in-flight worker, so whatever they emit is ignored regardless. Returns the workers still
+        running when it gave up (empty when all finished).
 
         This waits; it does not cancel. A render can take minutes, so closeEvent cancels that one
         FIRST and this joins the stopped thread."""
         app = QApplication.instance()
         start = time.monotonic()
-        while any(w.isRunning() for w in list(self._load_workers)):
+        while True:
+            running = [w for w in list(self._load_workers) if w.isRunning()]
+            if not running:
+                return []
+            waited = time.monotonic() - start
+            waiting = [w for w in running
+                       if waited <= (grace_for(w) if grace_for is not None else deadline_s)]
+            if not waiting:
+                return running
             if app is not None:
                 app.processEvents()
-            for w in list(self._load_workers):
+            for w in waiting:
                 if w.isRunning():
-                    w.wait(20)  # short slices, bounded by the deadline below (never an unbounded wait)
-            if time.monotonic() - start > deadline_s:
-                break
+                    w.wait(20)  # short slices, bounded by the deadline above (never an unbounded wait)
 
     # --------------------------------------------------- the window's own size and place
     def restore_window_geometry(self) -> None:
@@ -1476,8 +1536,23 @@ class StudioWindow(QMainWindow):
         # window that may already be on its way out.
         self.persist_window_geometry()
         view = getattr(self, "view", None)
+        # ...and the grid layout a drag of the last 400 ms has not yet written (the view debounces
+        # it): on main it was lost on every close that came that soon, since the timer never fired.
+        if view is not None and hasattr(view, "flush_grid_save"):
+            view.flush_grid_save()
         if view is not None and getattr(view, "is_racing", lambda: False)():
             view.end_lap_race()    # a closing window leaves no race (and no race state) behind
+        self.stop_workers_for_quit()
+        super().closeEvent(event)
+
+    def stop_workers_for_quit(self) -> list:
+        """Ask every worker to stop and wait for each its per-kind grace (`_quit_grace_s`); returns
+        the ones still running after it (and remembers that it ran). The close's teardown, and also
+        ``main``'s, after ``app.exec()``, for a quit that delivered no close event
+        (``QApplication.quit()``). Everything a quit persists is written BEFORE this waits:
+        closeEvent's geometry and grid-layout writes come first, every other store is written at
+        the moment of the change, atomically (``_jsonstore``)."""
+        self._quit_drained = True
         self._pending_load = None  # don't start a queued load during teardown
         self._pending_reference_load = None  # nor a queued reference load
         self._cancel_placeholder_timer()  # no loading card can appear mid-teardown
@@ -1521,8 +1596,20 @@ class StudioWindow(QMainWindow):
             demo_worker.cancel()
         self._demo_retry = False     # and a click queued behind a Cancel never starts mid-teardown
         self._demo_cancelled_token = None   # nor does a late "finished downloading" rebuild a page
-        self._drain_load_workers()
-        super().closeEvent(event)
+        # A worker still running now may hold the quit for its grace: take the window off the
+        # screen at once — the user asked it to go away, and on main it sat there showing its
+        # last state, saying nothing, for the drain's full minute. Hidden, not destroyed, and
+        # never for longer than the grace: past it ``main`` ends the process.
+        if any(w.isRunning() for w in list(self._load_workers)):
+            self.hide()
+        return self._drain_load_workers(grace_for=_quit_grace_s)
+
+    def workers_left_at_quit(self) -> list:
+        """``main``'s last question before it returns: which workers are still running? Runs the
+        stop-and-wait first if no close event did (``QApplication.quit()`` sends none)."""
+        if not getattr(self, "_quit_drained", False):
+            self.stop_workers_for_quit()
+        return [w for w in list(self._load_workers) if w.isRunning()]
 
     def _on_session_loaded(self, token: int, paths: list[str], session):
         """Successful load completion (on the UI thread, via a queued signal): commit the session and
@@ -5365,4 +5452,12 @@ def main(argv: list[str] | None = None) -> int:
     window.restore_window_geometry()
     app.aboutToQuit.connect(window.persist_window_geometry)
     window.show()
-    return app.exec()
+    code = app.exec()
+    # A worker that outlived its grace must not be destroyed by the interpreter's shutdown (an
+    # abort, exit 134): leave without destroying it. HERE and only here — after the close and
+    # aboutToQuit have persisted everything — so a harness that builds and closes its own window
+    # in-process can never be ended by it.
+    left = window.workers_left_at_quit()
+    if left:
+        _leave_without_destroying(left)
+    return code

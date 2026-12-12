@@ -879,6 +879,14 @@ class CentralView(QWidget):
         return stats
 
     # ------------------------------------------------------------------ lifecycle
+    def flush_grid_save(self) -> None:
+        """Emit a drag's debounced `gridSizesChanged` NOW if its 400 ms timer is still pending —
+        the window calls this as it closes, when the timer would otherwise never fire."""
+        timer = getattr(self, "_grid_save_timer", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
+            self._emit_grid_sizes()
+
     def showEvent(self, event):
         """First show: restore the persisted grid-splitter sizes — SYNCHRONOUSLY here, and then
         twice more on timers.
@@ -1581,9 +1589,9 @@ class CentralView(QWidget):
         self._grid_save_timer = QTimer(self)
         self._grid_save_timer.setSingleShot(True)
         self._grid_save_timer.setInterval(400)
-        self._grid_save_timer.timeout.connect(
-            lambda: self.gridSizesChanged.emit(
-                [main.sizes(), left.sizes(), right.sizes()]))
+        self._emit_grid_sizes = lambda: self.gridSizesChanged.emit(
+            [main.sizes(), left.sizes(), right.sizes()])
+        self._grid_save_timer.timeout.connect(self._emit_grid_sizes)
         for splitter in (main, left, right):
             splitter.splitterMoved.connect(
                 lambda *_a: self._grid_save_timer.start())
