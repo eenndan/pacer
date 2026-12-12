@@ -282,8 +282,8 @@ def card_footer(provenance: str) -> str:
     clean provenance to state. The CLAIM is the report's — only clean timing gets a line at all —
     so the card still says nothing the app does not; it is the wording that is the card's.
 
-    The lap-strip card prints the report's string as it is (`LapStripData.provenance`): this is the
-    lap card's footer only."""
+    Both cards' footer: the lap-strip card carries the same `provenance` and draws it through this
+    function, so the two images say one sentence."""
     if not provenance:
         return "race telemetry"
     return provenance.replace(_REPORT_CLOCK, CARD_CLOCK)

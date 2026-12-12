@@ -152,7 +152,8 @@ class LapStripData:
     excluded_note: str           # "1 off the session median, …" or ""
     too_brief: str               # too_brief_note(...) or ""
     stamp: str                   # the lap card's own honesty stamp ("estimated timing") or ""
-    provenance: str              # the lap card's footer provenance, when it has one, or ""
+    provenance: str              # the lap card's provenance (the report's words), or ""; drawn
+    #                              through `share_card.card_footer`, as the lap card draws it
     blocked: bool                # the lap card's verdict: no shareable image at all
     best_warning: str = ""       # the lap card's ⚠ cue when the best lap is itself a ⚠ lap, or ""
 
@@ -649,7 +650,11 @@ def _paint(data: LapStripData) -> QImage:
     _draw_text(p, PAD, FOOTER_Y, wordmark, mark_font, theme.C.accent)
     p.setFont(mark_font)
     foot_avail = RIGHT - PAD - p.fontMetrics().horizontalAdvance(wordmark) - 24
-    foot, foot_font = _fit_line(p, data.provenance or "race telemetry", foot_avail, (28, 24, 22))
+    # The lap card's own footer sentence (`share_card.card_footer`, W46): the report's claim, its
+    # clock in words a stranger reads ("timed on the camera's GPS clock", not "GPS9 true clock").
+    # Measured (Inter): 684 px at 28, of the 801 px beside the wordmark.
+    foot, foot_font = _fit_line(p, share_card.card_footer(data.provenance), foot_avail,
+                                (28, 24, 22))
     _draw_text(p, 0, FOOTER_Y, foot, foot_font, theme.C.text_muted, align_right_at=RIGHT)
     p.end()
     return img

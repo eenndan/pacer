@@ -1267,6 +1267,47 @@ def test_the_card_map_is_the_best_lap_drawn_from_data_not_a_grab_of_the_live_map
     assert len(colours) >= 8, f"one flat colour, not the speed ramp: {len(colours)}"
     # A lap with no trace gives no thumbnail, and the card still renders without one.
     assert share_card.lap_map_png(FakeSession(), 3) is None
+
+    # W46, THE APP'S HALF OF THE BIGGER MAP: the window asks `lap_map_png` for the card's room
+    # (`map_room`), so a card with no opportunity block gets a TALLER thumbnail, and a full card
+    # keeps the height it always had. The layout tests render with no map, so only a card built
+    # through the window catches the app dropping `plate_h_max`.
+    def built_thumb_h(session) -> int:
+        seen = []
+        real_render = share_card.render_card
+        share_card.render_card = lambda data, png, **k: (seen.append(png),
+                                                         real_render(data, png, **k))[1]
+        try:
+            ww = _bare_window(session)
+            assert ww._build_share_card() is not None
+        finally:
+            share_card.render_card = real_render
+        return QImage.fromData(seen[0]).height()
+
+    few = coaching.Opportunities(enough=False, n_laps=1, median_lap_id=None, rows=[])
+    full_h, roomy_h = built_thumb_h(_TracedSession()), built_thumb_h(_TracedSession(opps=few))
+    assert full_h == share_card.MAP_PLATE_H_MAX - share_card.MAP_PLATE_INNER, full_h
+    assert roomy_h > full_h, (roomy_h, full_h)
+
+    # W46, THE CARD SHOWS THE BEST LAP, NOT THE SELECTED ONE: with lap 6 selected in the table
+    # and the charts, the card still draws the best lap's (lap 4's) time and its "★ lap 4".
+    class _Timed(_TracedSession):
+        def lap_time(self, lap_id):
+            return 60.0 + lap_id            # every lap its own time: a wrong lap shows
+
+    ww = _bare_window(_Timed())
+    picked = SimpleNamespace(selected_lap_ids=lambda: [5])
+    ww.view = SimpleNamespace(map=QWidget(), table=picked, plots=picked)
+    drawn = []
+    real = share_card._draw_text
+    share_card._draw_text = lambda p, x, y, text, *a, **k: (drawn.append(text),
+                                                             real(p, x, y, text, *a, **k))
+    try:
+        assert ww._build_share_card() is not None
+    finally:
+        share_card._draw_text = real
+    assert "1:03.000" in drawn and "★ lap 4" in drawn, drawn
+    assert "1:05.000" not in drawn and "★ lap 6" not in drawn, drawn
     print("test_the_card_map_is_the_best_lap_drawn_from_data_not_a_grab_of_the_live_map OK")
 
 
