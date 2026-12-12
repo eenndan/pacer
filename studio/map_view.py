@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -24,6 +24,7 @@ from PySide6.QtGui import (
     QTransform,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QGraphicsRectItem,
     QHBoxLayout,
@@ -263,6 +264,72 @@ class _DragMarker(pg.TargetItem):
         super().mouseDragEvent(ev)
 
 
+class _LineHandle(pg.TargetItem):
+    """A timing line's draggable end: pyqtgraph's TargetItem, remembering where its drag began.
+
+    A DRAG THAT ENDS WITHOUT A RELEASE IS NOT AN EDIT (wave 47). pyqtgraph commits a handle only at
+    the release (`sigPositionChangeFinished`), and a drag can end without one: Esc, the window
+    deactivated (an app switch, a modal opening over it), the map hidden. Measured offscreen on
+    v0.49.0, none of those reached the handle — it stayed `moving` where the pointer left it, the
+    map drew a line the laps were not timed on, and the NEXT gesture anywhere on the map was routed
+    to this stale handle (pyqtgraph's scene still held it as the drag item): a drag of another
+    handle moved THIS one under the pointer and committed it. `cancel_drag` puts it back where the
+    drag began — the committed line, since every release commits — and forgets the scene's drag."""
+
+    sigDragStarted = Signal(object)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.drag_from: pg.Point | None = None   # where the drag in flight began; None = no drag
+
+    def mouseDragEvent(self, ev):
+        if self.movable and ev.button() == Qt.MouseButton.LeftButton:
+            if ev.isStart():
+                self.drag_from = pg.Point(self.pos())
+                self.sigDragStarted.emit(self)
+            if ev.isFinish():
+                self.drag_from = None   # the release: from here on it is an edit
+        super().mouseDragEvent(ev)
+
+    def dragging(self) -> bool:
+        return self.moving and self.drag_from is not None
+
+    def cancel_drag(self) -> bool:
+        """End the drag in flight without an edit: back to where it began, no commit (setPos
+        fires sigPositionChanged — the segment redraw — never ...ChangeFinished). True if one was."""
+        if not self.dragging():
+            return False
+        back, self.drag_from = self.drag_from, None
+        self.moving = False     # a release that does still come is ignored (TargetItem's guard)
+        self.setPos(back)
+        # pyqtgraph's scene keeps routing moves to its drag item until it sees a release; a lost
+        # release left it routing the next press's drag here. Forget it (pyqtgraph 0.14 names).
+        scene = self.scene()
+        if scene is not None and getattr(scene, "dragItem", None) is self:
+            scene.dragItem, scene.lastDrag = None, None
+            scene.dragButtons, scene.clickEvents = [], []
+        return True
+
+
+class _DragCancelFilter(QObject):
+    """Installed on the application only while a timing handle is being dragged: Esc (wherever the
+    keyboard focus is) and the application going inactive end the drag without an edit. Esc is
+    consumed — the drag is the innermost thing it can back out of. A child of the map, so a map
+    destroyed mid-drag takes its filter off the application with it."""
+
+    def __init__(self, cancel, parent):
+        super().__init__(parent)
+        self._cancel = cancel
+
+    def eventFilter(self, obj, event):
+        t = event.type()
+        if t == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            return self._cancel()
+        if t == QEvent.Type.ApplicationDeactivate:
+            self._cancel()
+        return False
+
+
 class _TimingLine:
     """Two draggable handles + a connecting segment, all in data (local-meter) coords."""
 
@@ -276,8 +343,8 @@ class _TimingLine:
         self.segment_at_rest = segment_at_rest
         pen = pg.mkPen(color, width=theme.line_width(2))
         self.line = pg.PlotDataItem([seg.x1, seg.x2], [seg.y1, seg.y2], pen=pen)
-        self.h1 = pg.TargetItem((seg.x1, seg.y1), size=11, movable=True, pen=pen)
-        self.h2 = pg.TargetItem((seg.x2, seg.y2), size=11, movable=True, pen=pen)
+        self.h1 = _LineHandle((seg.x1, seg.y1), size=11, movable=True, pen=pen)
+        self.h2 = _LineHandle((seg.x2, seg.y2), size=11, movable=True, pen=pen)
         for h in (self.h1, self.h2):
             h.setCursor(Qt.OpenHandCursor)   # the grab affordance, now that the handles hide
         plot.addItem(self.line)
@@ -308,6 +375,9 @@ class _TimingLine:
     def seg(self) -> Seg:
         p1, p2 = self.h1.pos(), self.h2.pos()
         return Seg(p1.x(), p1.y(), p2.x(), p2.y())
+
+    def handles(self):
+        return (self.h1, self.h2)
 
     def chrome_items(self):
         """The interaction chrome items (the segment line + both draggable handles) — the pieces a
@@ -2035,6 +2105,11 @@ class MapView(QWidget):
         self._provisional_label: pg.TextItem | None = None
         self._start: _TimingLine | None = None
         self._sectors: list[_TimingLine] = []
+        # Esc / the app going inactive end a handle drag without an edit; on the app only while
+        # one is in flight (see _LineHandle, _line_drag_started).
+        self._drag_cancel_filter = _DragCancelFilter(self._cancel_line_drags, self)
+        self._drag_filter_on = False
+        self._swallow_gesture = False   # a second button cancelled a drag: eat it till all are up
         # The (reference label, ring-missing) state the "no reference line" notice was last posted
         # for — declared before _rebuild/_refresh_best, which consult it. See _note_missing_reference.
         self._ref_note_key: tuple | None = None
@@ -2234,6 +2309,24 @@ class MapView(QWidget):
         # left it 25 px off the bottom edge once the legend returned.
         if event.type() == QEvent.Resize and obj is self.widget.viewport():
             self._reposition_key()
+        # A drag that ends without its release is not an edit (_LineHandle): a new press (the old
+        # release was lost — or a second button, pyqtgraph's own cancel), the window deactivated
+        # (an app switch, a popup or modal opening over it) or blocked (a modal over an inactive
+        # window), or the canvas hidden put a dragged handle back. A fresh press after a lost
+        # release goes on to its own gesture.
+        if obj is self.widget.viewport() and getattr(self, "_start", None) is not None:
+            if self._swallow_gesture:
+                return self._swallow(event)
+            if (event.type() in (QEvent.MouseButtonPress, QEvent.WindowDeactivate,
+                                 QEvent.WindowBlocked, QEvent.Hide)
+                    and self._cancel_line_drags() and event.type() == QEvent.MouseButtonPress
+                    and event.buttons() & ~event.button()):
+                # A SECOND button with the first still held: the cancel gesture. The scene's drag
+                # was just forgotten, so it would read this press as a fresh one and a move with
+                # both held became pyqtgraph's right-drag zoom (x ±214 m -> -794..248 m). The
+                # whole gesture is the cancel's: swallowed until every button is up.
+                self._swallow_gesture = True
+                return True
         if (event.type() == QEvent.MouseButtonDblClick and obj is self.widget.viewport()
                 and event.button() == Qt.LeftButton):
             self._fit_by_user()     # a no-op under Follow, which owns the view
@@ -2939,6 +3032,7 @@ class MapView(QWidget):
         self._refresh_best()
 
     def _rebuild(self, start: Seg, sectors: list[Seg]):
+        self._cancel_line_drags()         # a handle about to be removed must not stay the drag item
         for tl in [self._start, *self._sectors]:
             if tl:
                 tl.remove()
@@ -2946,6 +3040,10 @@ class MapView(QWidget):
                                   segment_at_rest=False)
         self._sectors = [_TimingLine(self.plot, s, SECTOR_COLOR, self._emit, self._snap_to_trace)
                          for s in sectors]
+        for tl in [self._start, *self._sectors]:
+            for h in tl.handles():
+                h.sigDragStarted.connect(self._line_drag_started)
+                h.sigPositionChangeFinished.connect(self._line_drag_ended)
         self._finish_mark.update(self.session.tx, self.session.ty, start)
         # Re-pin the provisional cue (or remove it if the track is known); it also settles whether
         # the fresh handles rest hidden (_sync_timing_chrome).
@@ -3117,6 +3215,45 @@ class MapView(QWidget):
     def _current(self) -> tuple[Seg, list[Seg]]:
         return self._start.seg(), [s.seg() for s in self._sectors]
 
+    def _line_drag_started(self, _handle=None):
+        if not self._drag_filter_on:
+            QApplication.instance().installEventFilter(self._drag_cancel_filter)
+            self._drag_filter_on = True
+
+    def _line_drag_ended(self, _handle=None):
+        if self._drag_filter_on and not any(
+                h.dragging() for tl in [self._start, *self._sectors] if tl for h in tl.handles()):
+            QApplication.instance().removeEventFilter(self._drag_cancel_filter)
+            self._drag_filter_on = False
+
+    def _swallow(self, event) -> bool:
+        """The canvas's mouse input while a second-button cancel's gesture is still down: none of
+        it reaches pyqtgraph (no zoom, no pan, no click, no menu) until the last button is up."""
+        t = event.type()
+        if t in (QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.MouseButtonDblClick,
+                 QEvent.ContextMenu):
+            return True
+        if t == QEvent.MouseButtonRelease:
+            if not event.buttons():
+                self._swallow_gesture = False
+            return True
+        if t in (QEvent.WindowDeactivate, QEvent.WindowBlocked, QEvent.Hide):
+            self._swallow_gesture = False   # the gesture's release may never come here now
+        return False
+
+    def _cancel_line_drags(self) -> bool:
+        """End every timing-handle drag in flight WITHOUT an edit: each handle goes back to the
+        line the laps are timed on, nothing is emitted (so nothing is re-timed, pushed on the undo
+        stack or written). It says nothing either: the line going back is the whole answer, and no
+        message was posted for the drag to take back. True if a drag was in flight."""
+        cancelled = False
+        for tl in [self._start, *self._sectors]:
+            if tl is not None:
+                for h in tl.handles():
+                    cancelled = h.cancel_drag() or cancelled
+        self._line_drag_ended()
+        return cancelled
+
     def _emit(self):
         start, sectors = self._current()
         self._finish_mark.update(self.session.tx, self.session.ty, start)
@@ -3135,6 +3272,7 @@ class MapView(QWidget):
         leave the user's placements alone."""
         if self._refuse_line_edit():
             return
+        self._cancel_line_drags()         # a drag that lost its release is not part of this edit
         start, sectors = self._current()
         n = len(sectors)
         if _segs_equal(sectors, self.session.suggest_sectors(n)):
@@ -3172,6 +3310,7 @@ class MapView(QWidget):
         different scale from clearing annotations on the session in front of you."""
         if self._refuse_line_edit():
             return
+        self._cancel_line_drags()         # a drag that lost its release is not part of this edit
         start, sectors = self._current()
         if not sectors:  # nothing to clear: say so rather than re-segmenting for no reason
             self._post_notice("No sector lines to clear.")
