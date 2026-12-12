@@ -774,13 +774,19 @@ def test_restore_is_guarded_and_always_returns_an_index():
     """`_restore_library` mirrors `_clear_library`: an OSError must never reach the dialog, and the
     caller must always get an index to re-render."""
     win = _stub_window()
-    real = library.restore
-    library.restore = lambda *a, **k: (_ for _ in ()).throw(OSError("read-only volume"))
+    from PySide6.QtWidgets import QApplication, QMainWindow
+    _app = QApplication.instance() or QApplication([])
+    QMainWindow.__init__(win)       # a refused Restore… now says so on the status bar (wave 45)
+    real = library.restore_plan     # the index's half of the one act `_run_stores` writes (wave 45)
+    library.restore_plan = lambda *a, **k: (_ for _ in ()).throw(OSError("read-only volume"))
     try:
         got = _stub_ctl(win)._restore_library()
     finally:
-        library.restore = real
+        library.restore_plan = real
     assert isinstance(got, dict) and "entries" in got, got
+    said = win.statusBar().currentMessage()
+    assert said == "Restore library stopped: read-only volume, so nothing was restored.", said
+    win.hide()
 
 
 def test_the_privacy_note_names_the_file_holding_your_circuits():

@@ -34,10 +34,10 @@ it was and nothing new behind.
 from __future__ import annotations
 
 import base64
-import contextlib
 import csv
 import errno
 import html
+import io
 import os
 import stat
 from collections.abc import Callable, Mapping, Sequence
@@ -202,88 +202,38 @@ _DISPLAY = _CellFormat(
 
 def write_file(path: str, body: Callable[[TextIO], object], *,
                newline: str | None = None) -> None:
-    """Write `path` by filling a sibling temp and `os.replace`-ing it into place — the SAME
-    contract prefs/library/track_db/sidecar hold, and for the same reason: a write that fails
-    part-way must not be able to damage what was already there. The laps CSV, the channels CSV
-    and the HTML report write through here. (The PNG cards and the library backup do NOT: they
-    write in place, which keeps a symlinked or hard-linked target, a read-only folder holding a
-    writable file, extended attributes, and copy2's refusal to back the index up onto itself.)
+    """Write `path` so that a write failing part-way cannot damage what was already there: the
+    laps CSV, the channels CSV and the HTML report write through here. `body(f)` does the actual
+    writing into a UTF-8 text handle; `newline` is what `open` would take (the csv module requires
+    `""`, the report wants the default).
 
-    `body(f)` does the actual writing into an open UTF-8 text handle; `newline` is passed to
-    `open` (the csv module requires `""`, the report wants the default). `os.replace` is atomic
-    within a filesystem, and the temp is created in the DESTINATION'S OWN DIRECTORY so it always
-    is one — a temp in $TMPDIR would degrade to a cross-device copy and lose the guarantee. Being
-    a rename, it also replaces a SYMLINK at `path` with the export rather than writing through
-    it, as this writer always has.
+    THE DOCUMENT IS BUILT IN MEMORY FIRST, through the same UTF-8 encoder and newline rule a file
+    handle applies, so its bytes are what writing it straight to a file gave — and anything `body`
+    raises (a reduction that fails on this recording) happens before any file is touched. Then
+    `_jsonstore.write_bytes` puts it in place: a unique sibling temp `os.replace`-d over the file
+    (#823's contract, its temp name, its mode rule — a NEW file gets 0o666 less the umask, a file
+    already there keeps its permission bits, W41 ruling (b)), and since wave 45 the cases a rename
+    used to get wrong: a SYMLINK at `path` is written through to its target (it was replaced by a
+    regular file, leaving the real one stale), and a read-only folder holding a writable file is
+    saved in place (it failed). The temp in the DESTINATION'S OWN DIRECTORY keeps `os.replace` a
+    rename; a temp in $TMPDIR would degrade to a cross-device copy.
 
     THE TEMP NAME IS UNIQUE (`_jsonstore.open_unique`, mkstemp's O_EXCL loop), NOT
-    `path + ".tmp"`. This writes wherever the user pointed a save dialog — so a fixed name would
-    open, TRUNCATE and then delete (or worse, `os.replace` away) a file of the user's called
-    `laps.csv.tmp` that happened to be sitting there. O_EXCL also refuses to clobber, so two
-    exports racing in one folder cannot interleave into each other's file. The temp adds 19
-    characters to the name, so a legal name near the filesystem's limit (255) would fail with
-    "File name too long" about a file the user never named: then the temp is retried on a short
-    prefix of the name, and only a name that is itself too long is reported as one.
+    `path + ".tmp"`: a fixed name would truncate and then delete a file of the user's called
+    `laps.csv.tmp`, and two exports racing in one folder could interleave. A legal name near the
+    255-character limit is retried on a short temp prefix; only a name itself too long fails.
 
-    THE FILE GETS THE MODE A PLAIN `open(path, "w")` WOULD HAVE GIVEN IT. The temp was made with
-    `tempfile.mkstemp`, whose 0o600 `os.replace` carried onto the export: every CSV and report
-    came out owner-only (`-rw-------`) beside PNG cards at `-rw-r--r--`, so a report saved to a
-    shared folder or a web root could be read by nobody else. Now a NEW file is 0o666 less the
-    umask, and a file ALREADY at the path keeps its permission bits — as `open(path, "w")`
-    truncating it in place would have — which is also how a user keeps an export private: make
-    the file once with the mode they want, or set the umask. Keeping the mode is best-effort: a
-    filesystem that cannot `fchmod` (some network and FAT volumes) still gets the export.
-
-    A FAILURE NAMES THE PATH THE USER CHOSE. Errors from the temp carry the temp's hidden name
-    (`…/.laps.csv.m9ec4nlf.part`), which the user never chose and will never find; they are
-    re-raised as the same OSError subclass with the same errno and reason, naming `path`, and
-    carrying `nothing_written`: True when the temp is gone too, which (the replace never having
-    happened) leaves `path` exactly as it was — what `write_failure_text` may then say.
-
-    On ANY exit that did not consume the temp (an exception from `body`, an ENOSPC in the flush on
-    close, a KeyboardInterrupt) the partial file is removed, so a failed export leaves neither a
-    truncated document at the user's chosen path nor litter beside it. Removal is itself guarded:
-    failing to clean up must not replace the real error with a second one."""
-    directory, name = os.path.split(os.path.abspath(path))
-    try:
-        try:
-            fd, tmp = _jsonstore.open_unique(directory, name, suffix=".part")
-        except OSError as exc:
-            if exc.errno != errno.ENAMETOOLONG:
-                raise
-            fd, tmp = _jsonstore.open_unique(directory, name[:_SHORT_TEMP_STEM], suffix=".part")
-    except OSError as exc:
-        raise _about(exc, path, nothing_written=True) from exc
-    try:
-        with contextlib.suppress(OSError):
-            st = os.stat(path)
-            if stat.S_ISREG(st.st_mode):
-                os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o777)
-        with os.fdopen(fd, "w", newline=newline, encoding="utf-8") as f:
-            body(f)
-        os.replace(tmp, path)
-    except BaseException as exc:
-        if os.path.exists(tmp):  # only reachable when os.replace never ran
-            with contextlib.suppress(OSError):
-                os.remove(tmp)
-        if isinstance(exc, OSError):
-            raise _about(exc, path, nothing_written=not os.path.exists(tmp)) from exc
-        raise
-
-
-#: The temp's name prefix when the whole name would push it past the filesystem's limit.
-_SHORT_TEMP_STEM = 32
-
-
-def _about(exc: OSError, path: str, *, nothing_written: bool) -> OSError:
-    """`exc` as the user should hear it: the same errno and reason, about `path`, and whether
-    `path` is certainly as it was. An OSError with no errno (a writer's own message) keeps its
-    words — there is no temp name in it."""
-    out = exc
-    if exc.errno is not None and exc.filename != path:
-        out = OSError(exc.errno, exc.strerror or os.strerror(exc.errno), path)
-    out.nothing_written = nothing_written  # type: ignore[attr-defined]
-    return out
+    A FAILURE NAMES THE PATH THE USER CHOSE, never the hidden `.….part` temp: the same OSError
+    subclass, errno and reason, about `path`, carrying `nothing_written` — True when `path` is
+    certainly as it was, which is what `write_failure_text` may then say. No temp is left beside
+    it on any exit."""
+    buf = io.BytesIO()
+    text = io.TextIOWrapper(buf, encoding="utf-8", newline=newline, write_through=True)
+    body(text)
+    text.flush()
+    data = buf.getvalue()
+    text.detach()
+    _jsonstore.write_bytes(path, data, replace_read_only=True)
 
 
 def _locked(path: str) -> bool:

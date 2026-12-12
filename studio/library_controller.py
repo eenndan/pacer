@@ -56,7 +56,6 @@ from __future__ import annotations
 import logging
 import math
 import os
-import shutil
 from dataclasses import dataclass
 
 # The Qt-object liveness probe (PySide6's own runtime): a Python wrapper outlives the C++ object a
@@ -65,7 +64,17 @@ import shiboken6
 from PySide6.QtCore import QObject, QPoint, QRect, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
-from . import chapters, data_quality, demo, focus, library, session_record, sidecar, track_db
+from . import (
+    _jsonstore,
+    chapters,
+    data_quality,
+    demo,
+    focus,
+    library,
+    session_record,
+    sidecar,
+    track_db,
+)
 from . import marks as marks_model
 from .library_dialog import LibraryDialog
 from .overlays import PBToast
@@ -90,6 +99,13 @@ DEMO_DEBRIEF_LINE = ("This is the synthetic demo, so nothing is saved: no Librar
 # reason after "Not available: " (`library_dialog.USE_AS_REFERENCE_REFUSED`).
 _NO_GPS_ROW_REASON = (data_quality.NO_GPS_NO_REFERENCE[:1].lower()
                       + data_quality.NO_GPS_NO_REFERENCE[1:].rstrip("."))
+
+
+def _refusal(exc: OSError) -> bool | str:
+    """The window's `_library_unwritable` for a failed library write: the sentence when the write
+    was refused because its copy could not be made first (the folder is not the cause), else
+    True — the folder said no, and the notice says to check it."""
+    return exc.sentence if isinstance(exc, _jsonstore.BackupFailed) else True
 
 
 # THE VERDICT'S WORDING AND ITS LANDING, decided here and only shown by the window (QA r4 CODE-3,
@@ -286,7 +302,8 @@ class IdealUpdater(QObject):
             written = library.remeasure_and_save(fingerprint, entry)
         except OSError as exc:
             _log.exception("library update: %s not written", fingerprint)
-            self._failed.append((row, f"the library could not be written ({exc.strerror or exc})"))
+            self._failed.append((row, exc.sentence if isinstance(exc, _jsonstore.BackupFailed)
+                                 else f"the library could not be written ({exc.strerror or exc})"))
             return
         if isinstance(written, str):
             if written == library.REMEASURE_OTHER:
@@ -533,7 +550,7 @@ class LibraryController:
             # the debrief again on every open.
             self.verdict, self.pb_standing = verdict, standing
             self.win._library_unwritable = False
-        except OSError:
+        except OSError as exc:
             # The DISK said no. That is the one library failure the user can act on, so it is the
             # one that earns a notice; the traceback goes to the logger rather than a print. A first
             # open keeps its verdict as WRITE_FAILED (QA r4 CODE-6): with no row, the next open
@@ -544,7 +561,7 @@ class LibraryController:
                             else verdict)
             if self.verdict is library.Verdict.WRITE_FAILED:
                 moment = None     # shown with its row, by the retry that writes it (QA W4 REG-2)
-            self.win._library_unwritable = True
+            self.win._library_unwritable = _refusal(exc)
             _log.exception("session library not updated")
         except Exception:  # noqa: BLE001 — the index is additive; never break a load
             # ANYTHING ELSE IS OUR BUG, and must not be reported as theirs. The notice tells the
@@ -840,8 +857,8 @@ class LibraryController:
                 self.win._library_unwritable = False
                 if self.waiting_for_name and entry.get("track"):
                     named = entry
-        except OSError:
-            self.win._library_unwritable = True
+        except OSError as exc:
+            self.win._library_unwritable = _refusal(exc)
             _log.exception("session library entry not refreshed")
             # this path runs on a drag, long after the load notice
             self.win._apply_session_notice()
@@ -1021,6 +1038,9 @@ class LibraryController:
                             # both sides of the swap before it happens.
                             restore_library=self._restore_library,
                             backup_info=library.backup_summary,
+                            # What a Clear, Restore… or Forget that stopped short says, shown in
+                            # the dialog itself: the status bar is behind the modal.
+                            act_notice=self.last_act_notice,
                             # The session records, joined to the index on the fingerprint: DATA in
                             # (the two comparability columns + the conditions filter read it), the
                             # EDITOR as a callback (the app owns every write), and a re-read for
@@ -1110,25 +1130,13 @@ class LibraryController:
         `library.restore` refuses a missing, unreadable or empty backup by returning the current
         index unchanged — so a refusal here is silent by design, and the dialog only offers the
         button when `backup_summary` reports something restorable."""
-        try:
-            library.restore()
-        except OSError as exc:
-            _log.error("could not restore the library index (%r)", exc)
         # The records' own backup is swapped back with it — the same gesture undid the same wipe,
-        # so it has to undo both halves or "Restore…" would put the rows back without the notes.
-        # session_record.restore refuses an empty/missing backup the same way library.restore does,
-        # so a library with records that were never backed up is left alone rather than emptied.
-        try:
-            session_record.restore()
-        except OSError as exc:
-            _log.error("could not restore the session records (%r)", exc)
-        # The marks' backup comes back with them — one gesture, one undo. `marks.restore` refuses an
-        # empty/missing backup the same way the other two do, so a library whose marks were never
-        # backed up is left alone rather than emptied.
-        try:
-            marks_model.restore()
-        except OSError as exc:
-            _log.error("could not restore the marks (%r)", exc)
+        # so it has to undo both halves or "Restore…" would put the rows back without the notes;
+        # and the marks' with them — one gesture, one undo. Each `restore` refuses an empty/missing
+        # backup the same way, so a store that was never backed up is left alone rather than
+        # emptied; and each keeps what it replaces as the new backup — all three stores' files
+        # written as one act, or none of them (`_run_stores`).
+        self._run_stores("Restore library", "restore_plan", "restored")
         if getattr(self.win, "view", None) is not None:
             self.win._refresh_marks()
         self._records_changed()
@@ -1164,8 +1172,13 @@ class LibraryController:
         # user just asked to be rid of, in a file the Library no longer shows a row for.
         # remove_and_save copies the store to its .delete.bak FIRST (a single delete's slot, never
         # the .bak a Clear left) — this is the one forgotten thing the footage cannot give back.
+        self._act_notice = None
+        refused = []
         try:
             session_record.remove_and_save(entry.get("fingerprint") or "")
+        except _jsonstore.BackupFailed as exc:
+            _log.error("the session record was kept (%r)", exc)
+            refused.append(f"the session record was kept: {exc.sentence}")
         except OSError as exc:
             _log.error("could not forget the session record (%r)", exc)
         except Exception:  # noqa: BLE001 — forgetting a record must never break the forget
@@ -1176,10 +1189,18 @@ class LibraryController:
         # been told the truth. The derived marks need no forgetting: they were never written.
         try:
             marks_model.forget_and_save(entry.get("fingerprint") or "")
+        except _jsonstore.BackupFailed as exc:
+            _log.error("the marks were kept (%r)", exc)
+            refused.append(f"its marks were kept: {exc.sentence}")
         except OSError as exc:
             _log.error("could not forget the marks (%r)", exc)
         except Exception:  # noqa: BLE001 — forgetting marks must never break the forget
             _log.exception("marks not forgotten")
+        if refused:
+            # A store whose copy could not be written kept that recording's part; say which, in the
+            # status bar the forget's other outcomes use.
+            self._act_notice = "Recording forgotten, but " + "; ".join(refused) + "."
+            self.win.statusBar().showMessage(self._act_notice, self._status_ms)
         if getattr(self.win, "view", None) is not None:
             self.win._refresh_marks()
         self._records_changed()
@@ -1206,28 +1227,50 @@ class LibraryController:
         what/where you recorded). The media files + their `.pacer.json` sidecars are left untouched.
         Returns the fresh (empty) index for the dialog to re-render. Guarded — a failed write logs
         and returns the current index unchanged."""
-        try:
-            library.clear()
-        except OSError as exc:
-            _log.error("could not clear the library index (%r)", exc)
         # The session records go with it: they ARE the personal history this control wipes, and a
-        # user clearing the library for privacy would not expect their setup notes to survive it.
-        # Backed up to session_records.json.bak first (session_record.clear), so Restore… below can
-        # put both halves back — the dialog's confirm names both files.
-        try:
-            session_record.clear()
-        except OSError as exc:
-            _log.error("could not clear the session records (%r)", exc)
-        # …and the marks, on the same argument and with the same marks.json.bak copy first. The
-        # dialog's confirm names all three files and the Restore… beside it puts all three back.
-        try:
-            marks_model.clear()
-        except OSError as exc:
-            _log.error("could not clear the marks (%r)", exc)
+        # user clearing the library for privacy would not expect their setup notes to survive it;
+        # and the marks, on the same argument. Each is copied to its own .bak first
+        # (library.json.bak, session_records.json.bak, marks.json.bak — the dialog's confirm names
+        # all three, and the Restore… beside it puts all three back). All three stores' copies
+        # and wipes are written as one act, or none of them (`_run_stores`).
+        self._run_stores("Clear library", "clear_plan", "cleared")
         if getattr(self.win, "view", None) is not None:
             self.win._refresh_marks()
         self._records_changed()
         return library.load()
+
+    def _run_stores(self, act: str, plan: str, action: str) -> None:
+        """Run one Library gesture over the three stores (library, session records, marks) AS ONE
+        ACT: every store's files (its fresh ``.bak`` and the store itself) are written, or none is.
+
+        Each store's `plan` (``clear_plan`` / ``restore_plan``) names its files under its own lock;
+        `_jsonstore.replace_all` stages all of them before it commits any, so a copy that cannot
+        be written at the third store leaves the first two — and the ``.bak`` set an earlier Clear
+        left — exactly as they were (wave 45: run store by store, it left the index cleared and
+        the notes not, and the next Restore… swapped those notes for an OLDER Clear's copies). The
+        sentence for a stop goes to the status bar and to the dialog (`last_act_notice`)."""
+        self._act_notice = None
+        try:
+            # Always this order (`replace_stores` locks in it): no two gestures wait on each other.
+            _jsonstore.replace_stores(
+                [(library.library_path(), getattr(library, plan)),
+                 (session_record.records_path(), getattr(session_record, plan)),
+                 (marks_model.marks_path(), getattr(marks_model, plan))], action)
+        except _jsonstore.ActRefused as exc:
+            self._refused(act, exc.sentence, exc)
+        except OSError as exc:       # a store that could not even be read: nothing was written
+            self._refused(act, f"{_jsonstore.reason_of(exc)}, so nothing was {action}", exc)
+
+    def _refused(self, act: str, sentence: str, exc: OSError) -> None:
+        _log.error("%s stopped (%r)", act, exc)
+        self._act_notice = f"{act} stopped: {sentence}."
+        self.win.statusBar().showMessage(self._act_notice, self._status_ms)
+
+    def last_act_notice(self) -> str | None:
+        """The sentence the last Clear, Restore… or Forget ended on when it did not do all it said
+        (None when it did), for the Library dialog to show in itself: the status bar that also
+        carries it sits behind the modal."""
+        return getattr(self, "_act_notice", None)
 
     # ------------------------------------------------------- data portability: reveal / back up
     def reveal_library(self) -> None:
@@ -1247,8 +1290,8 @@ class LibraryController:
 
     def backup_library(self) -> None:
         """Data portability: copy ``library.json`` to a user-chosen path (``QFileDialog`` →
-        ``shutil.copy2``, preserving mtime). No-op with a gentle notice when there's no library yet
-        (nothing analyzed) or the user cancels the dialog. Guarded — a failed copy just informs the
+        ``_jsonstore.copy_file``, preserving mtime). No-op with a gentle notice when there's no
+        library yet (nothing analyzed) or the user cancels the dialog. Guarded — a failed copy just informs the
         user via the status bar (a backup failure must never disrupt the app)."""
         src = library.library_path()
         if not os.path.exists(src):
@@ -1261,7 +1304,9 @@ class LibraryController:
         if not dest:
             return  # user cancelled
         try:
-            shutil.copy2(src, dest)
+            # Written the way every backup is (`_jsonstore.copy_file`): copy2's bytes, mode and
+            # mtime, through a symlink, and never a stump over a backup already at `dest`.
+            _jsonstore.copy_file(src, dest)
         except OSError as exc:
             _log.error("could not back up the library (%r)", exc)
             self.win.statusBar().showMessage(f"could not back up the library: {exc}",
@@ -1458,9 +1503,11 @@ class LibraryController:
             else:
                 store = session_record.put_and_save(fp, result)
                 self.win.statusBar().showMessage("session record saved", self._status_ms)
-        except OSError:
+        except OSError as exc:
             _log.exception("session record not saved")
             self.win.statusBar().showMessage(
+                f"could not save the session record: {exc.sentence}"
+                if isinstance(exc, _jsonstore.BackupFailed) else
                 "could not save the session record — check permissions on "
                 "~/Library/Application Support/pacer", self._status_ms)
             return self._load_records()
@@ -1488,9 +1535,11 @@ class LibraryController:
             dry = {**session_record.blank_record(), "conditions": "dry"}
             store, written = session_record.put_if_blank_and_save(
                 {fp: session_record.stamp_context(dry, rows.get(fp)) for fp in fps})
-        except OSError:
+        except OSError as exc:
             _log.exception("session records not saved")
             self.win.statusBar().showMessage(
+                f"could not save the session records: {exc.sentence}"
+                if isinstance(exc, _jsonstore.BackupFailed) else
                 "could not save the session records — check permissions on "
                 "~/Library/Application Support/pacer", self._status_ms)
             return

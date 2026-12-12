@@ -57,6 +57,7 @@ from PySide6.QtWidgets import (
 
 from . import (
     APP_NAME,
+    _jsonstore,
     chapters,
     data_quality,
     demo,
@@ -217,6 +218,16 @@ LIBRARY_UNREADABLE_NOTICE = ("your Library couldn't be read — library.json is 
 LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library — check permissions on "
                              "~/Library/Application Support/pacer; the Library and PB history "
                              "won't include it")
+
+
+def library_refused_notice(sentence: str) -> str:
+    """LIBRARY_UNWRITABLE_NOTICE when the write was refused because the copy it takes first could
+    not be made (`_jsonstore.BackupFailed.sentence`): the folder is not the cause, so the notice
+    says what is."""
+    return (f"this session couldn't be added to your library: {sentence}; the Library and PB "
+            "history won't include it")
+
+
 SIDECAR_UNWRITABLE_NOTICE = ("your timing lines couldn't be saved next to the recording — check "
                              "permissions on that folder; the placement holds for now but won't "
                              "be there next time")
@@ -1875,8 +1886,9 @@ class StudioWindow(QMainWindow):
                          if getattr(self, "_tracks_unreadable", False) else None)
         # The two writes that used to fail into a print (§7.5). The library flag is set by whichever
         # of the two write paths ran last; the sidecar flag is owned by the view that does the write.
-        library_notice = (LIBRARY_UNWRITABLE_NOTICE
-                          if getattr(self, "_library_unwritable", False) else None)
+        unwritable = getattr(self, "_library_unwritable", False)
+        library_notice = (library_refused_notice(unwritable) if isinstance(unwritable, str)
+                          else LIBRARY_UNWRITABLE_NOTICE if unwritable else None)
         library_damaged_notice = (LIBRARY_UNREADABLE_NOTICE
                                   if getattr(self, "_library_unreadable", False) else None)
         sidecar_write_notice = (SIDECAR_UNWRITABLE_NOTICE
@@ -3957,9 +3969,11 @@ class StudioWindow(QMainWindow):
         believing a note was kept."""
         try:
             store = marks_model.put_and_save(self._marks_key(), mark)
-        except OSError:
+        except OSError as exc:
             _log.exception("mark not saved")
             self.statusBar().showMessage(
+                f"could not save the mark: {exc.sentence}"
+                if isinstance(exc, _jsonstore.BackupFailed) else
                 "could not save the mark — check permissions on "
                 "~/Library/Application Support/pacer", STATUS_MS)
             return
@@ -4031,8 +4045,11 @@ class StudioWindow(QMainWindow):
             store = marks_model.remove_and_save(self._marks_key(), mark_id)
         except OSError as exc:
             _log.error("could not delete the mark (%r)", exc)
-            self.statusBar().showMessage("could not delete the mark — check permissions on "
-                                         "~/Library/Application Support/pacer", STATUS_MS)
+            self.statusBar().showMessage(
+                f"could not delete the mark: {exc.sentence}"
+                if isinstance(exc, _jsonstore.BackupFailed) else
+                "could not delete the mark — check permissions on "
+                "~/Library/Application Support/pacer", STATUS_MS)
             return
         self._refresh_marks(store)
         self.statusBar().showMessage("mark deleted — the marks file was backed up first", STATUS_MS)
@@ -4765,10 +4782,9 @@ class StudioWindow(QMainWindow):
 
     @staticmethod
     def _save_card_png(image, path: str) -> None:
-        """Write the card QImage to `path` as PNG; raise OSError on failure so _run_export shows
-        the standard warning (QImage.save returns False rather than raising)."""
-        if not image.save(path, "PNG"):
-            raise OSError(f"could not write {path}")
+        """Write the card QImage to `path` as PNG (`share_card.save_card_png`, never a stump over
+        the previous file); raise OSError on failure so _run_export shows the standard warning."""
+        share_card.save_card_png(image, path)
 
     def _copy_share_card(self):
         """File ▸ Export ▸ "Copy lap card": render the card and put it on the clipboard, so the
