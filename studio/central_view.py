@@ -776,6 +776,8 @@ class CentralView(QWidget):
     #: §7.5 — True when the last sidecar write FAILED, read by StudioWindow._session_notice so a
     #: placement that could not be persisted says so instead of looking saved.
     sidecar_write_failed = False
+    #: The errno that failed write raised (None: none, or no failure) — the cause the notice names.
+    sidecar_write_errno: int | None = None
 
     timingEdited = Signal()
     # Emitted when the user switches the lap panel's tab (Laps/Corners/Stats/Coaching), so the
@@ -4238,16 +4240,16 @@ class CentralView(QWidget):
         try:
             sidecar.save(path, self.session.track_name, start, sectors,
                          confirmed=self.session.timing_user_confirmed)
-        except OSError:
+        except OSError as exc:
             # §7.5: this used to be a print, and a print is not a surface. The drag stands on
             # screen either way, so a failed write is INDISTINGUISHABLE from a good one until the
             # user reopens the recording and finds their line gone. The flag is read by
             # `StudioWindow._session_notice` (which is already re-decided on every `timingEdited`),
             # so the fact stays on the status bar for as long as it is true.
-            self.sidecar_write_failed = True
+            self.sidecar_write_failed, self.sidecar_write_errno = True, exc.errno
             _log.exception("could not write timing-line sidecar %s", path)
             return
-        self.sidecar_write_failed = False
+        self.sidecar_write_failed, self.sidecar_write_errno = False, None
         _log.info("timing lines saved to %s", os.path.basename(path))
 
     def undo_timing_lines(self) -> UndoOutcome | None:

@@ -87,6 +87,7 @@ from .help_dialog import COLOURBLIND_MENU_ITEM, AboutDialog, PrivacyDialog, Shor
 from .lap_table import SLOW_FINDER_NONE
 from .library_controller import (
     LibraryController,
+    LibraryRefused,
     corner_list_text,
     loop_subject,
     missing_footage,
@@ -215,22 +216,42 @@ LIBRARY_UNREADABLE_NOTICE = ("your Library couldn't be read — library.json is 
 # so every session silently never happened, and the next PB toast compares against an index that
 # is missing everything. These are session-scoped FACTS ("this is still not being saved"), not
 # events, which is why they are `_session_notice` clauses (untimed) rather than transient messages.
-LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library — check permissions on "
-                             "~/Library/Application Support/pacer; the Library and PB history "
-                             "won't include it")
+#
+# THE CAUSE IS THE ERRNO'S (wave 48): both notices said "check permissions" for every failure, a
+# full disk included. Each now names the cause the disk gave (`_jsonstore.why_not_written`) and
+# none when its errno names none — that bare form is the constant. And a RE-OPEN whose write fails
+# keeps the row an earlier open wrote (the refused write leaves the index byte-identical), so it
+# no longer says the Library "won't include it": it says the row stays as last saved.
+LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library; the Library and PB "
+                             "history won't include it")
 
 
-def library_refused_notice(sentence: str) -> str:
-    """LIBRARY_UNWRITABLE_NOTICE when the write was refused because the copy it takes first could
-    not be made (`_jsonstore.BackupFailed.sentence`): the folder is not the cause, so the notice
-    says what is."""
-    return (f"this session couldn't be added to your library: {sentence}; the Library and PB "
-            "history won't include it")
+def library_unwritable_notice(refused) -> str:
+    """The library clause for a refused write (`library_controller.LibraryRefused`): the cause its
+    errno names — or the copy-first refusal's own sentence (`_jsonstore.BackupFailed`), which says
+    what the cause is — and what the index holds now: no row for this session, or the row an
+    earlier open wrote, left as it was."""
+    if refused.sentence:
+        head = (f"this session's Library row couldn't be updated: {refused.sentence}" if refused.kept
+                else f"this session couldn't be added to your library: {refused.sentence}")
+    else:
+        head = _jsonstore.not_written(
+            "this session's Library row couldn't be updated" if refused.kept
+            else "this session couldn't be added to your library",
+            refused.errno, _jsonstore.STORES_SHOWN)
+    return head + ("; the Library keeps it as last saved" if refused.kept
+                   else "; the Library and PB history won't include it")
 
 
-SIDECAR_UNWRITABLE_NOTICE = ("your timing lines couldn't be saved next to the recording — check "
-                             "permissions on that folder; the placement holds for now but won't "
-                             "be there next time")
+SIDECAR_UNWRITABLE_NOTICE = ("your timing lines couldn't be saved next to the recording; the "
+                             "placement holds for now but won't be there next time")
+
+
+def sidecar_unwritable_notice(code: int | None) -> str:
+    """SIDECAR_UNWRITABLE_NOTICE with the cause the failed write's errno `code` names, if any."""
+    return (_jsonstore.not_written("your timing lines couldn't be saved next to the recording",
+                                   code, "that folder")
+            + "; the placement holds for now but won't be there next time")
 
 
 def lines_carried_notice(left: str) -> str:
@@ -1927,13 +1948,14 @@ class StudioWindow(QMainWindow):
         # The two writes that used to fail into a print (§7.5). The library flag is set by whichever
         # of the two write paths ran last; the sidecar flag is owned by the view that does the write.
         unwritable = getattr(self, "_library_unwritable", False)
-        library_notice = (library_refused_notice(unwritable) if isinstance(unwritable, str)
+        library_notice = (library_unwritable_notice(unwritable)
+                          if isinstance(unwritable, LibraryRefused)
                           else LIBRARY_UNWRITABLE_NOTICE if unwritable else None)
         library_damaged_notice = (LIBRARY_UNREADABLE_NOTICE
                                   if getattr(self, "_library_unreadable", False) else None)
-        sidecar_write_notice = (SIDECAR_UNWRITABLE_NOTICE
-                                if getattr(getattr(self, "view", None), "sidecar_write_failed",
-                                           False) else None)
+        view = getattr(self, "view", None)
+        sidecar_write_notice = (sidecar_unwritable_notice(getattr(view, "sidecar_write_errno", None))
+                                if getattr(view, "sidecar_write_failed", False) else None)
         drop_notice = getattr(self, "_drop_notice", None)
         # THE ORDER IS WHAT SURVIVES THE CLIP (wave 42 review): the PB standing first — its figure
         # and, on a session that could not read a chapter, its short qualifier travel together —
@@ -4014,8 +4036,8 @@ class StudioWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"could not save the mark: {exc.sentence}"
                 if isinstance(exc, _jsonstore.BackupFailed) else
-                "could not save the mark — check permissions on "
-                "~/Library/Application Support/pacer", STATUS_MS)
+                _jsonstore.not_written("could not save the mark", exc, _jsonstore.STORES_SHOWN),
+                STATUS_MS)
             return
         self._refresh_marks(store)
         self.statusBar().showMessage(ok_message, STATUS_MS)
@@ -4088,8 +4110,8 @@ class StudioWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"could not delete the mark: {exc.sentence}"
                 if isinstance(exc, _jsonstore.BackupFailed) else
-                "could not delete the mark — check permissions on "
-                "~/Library/Application Support/pacer", STATUS_MS)
+                _jsonstore.not_written("could not delete the mark", exc, _jsonstore.STORES_SHOWN),
+                STATUS_MS)
             return
         self._refresh_marks(store)
         self.statusBar().showMessage("mark deleted — the marks file was backed up first", STATUS_MS)
@@ -4458,7 +4480,13 @@ class StudioWindow(QMainWindow):
             # line that fades is not where that belongs (`_jsonstore.BackupFailed`).
             refused = isinstance(exc, _jsonstore.BackupFailed)
             said = exc.sentence if refused else exc
-            self.statusBar().showMessage(f"could not save track: {said}", STATUS_MS)
+            # A plain write failure names the cause its errno gives (the disk is full …), not the
+            # raw "[Errno 28] …", and no longer than that was; one whose errno names no cause
+            # keeps the system's words.
+            why = (None if refused or not isinstance(exc, OSError)
+                   else _jsonstore.why_not_written(exc))
+            self.statusBar().showMessage(f"could not save track — {why}" if why
+                                         else f"could not save track: {said}", STATUS_MS)
             if refused:
                 box = QMessageBox(QMessageBox.Warning, f"{APP_NAME} — track not saved",
                                   str(said), parent=self)
