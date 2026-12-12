@@ -339,7 +339,7 @@ def test_the_mp4_export_obeys_the_same_trust_verdict_as_the_lap_card():
         assert len(cancelled.trust) == 1, cancelled.seen
         text = cancelled.trust[0]
         assert "auto-fitted" in text and "Save it as a track" in text, text
-        assert "video export cancelled" in win.statusBar().currentMessage()
+        assert win.statusBar().currentMessage() == "video export not started — nothing was replaced"
 
         # Confirmed: the driver may still have their provisional clip.
         confirmed = _Warnings(QMessageBox.Yes)
