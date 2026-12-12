@@ -33,6 +33,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import threading
+import time
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from . import app_support
@@ -57,7 +59,14 @@ _DEMO_BYTES = 11_130_046
 _DEMO_FILENAME = "pacer-synthetic-demo.mp4"
 # Bound every socket op of the demo fetch so a stalled/half-open TCP connection can't hang the UI
 # thread forever (urlretrieve took no timeout; urlopen does). Applies per connect/read, not total.
+# It is ALSO the stall bound of the fetch as a whole (`_try_download_demo`): 15 s in which no byte
+# arrives — before the first one (name lookup, which ignores socket timeouts, connect, TLS, the
+# release's redirect) or between two — ends the fetch as failed. One number for both, because it is
+# the same promise: no wait of more than 15 s with nothing coming in. A slow download that keeps
+# delivering is never cut off.
 _DEMO_TIMEOUT_S = 15.0
+# How often the fetch's caller looks at its cancel event and the stall clock while the read runs.
+_DEMO_POLL_S = 0.1
 
 
 def download_mb() -> int:
@@ -121,40 +130,114 @@ def demo_cache_path() -> str:
     return os.path.join(_app_support_dir(), "demo", _DEMO_TAG, _DEMO_FILENAME)
 
 
-def _try_download_demo(dest: str, url: str | None = None, sha256: str | None = None) -> bool:
+def _try_download_demo(dest: str, url: str | None = None, sha256: str | None = None,
+                       cancel: threading.Event | None = None,
+                       stall_s: float = _DEMO_TIMEOUT_S) -> bool:
     """Best-effort download of the demo recording to `dest`: network/IO failures are swallowed and
     return False. Writes to a temp sibling then renames so a half-download never looks like a valid
-    cache hit — and renames only a file whose sha256 is `sha256` (default: the pinned asset's)."""
+    cache hit — and renames only a file whose sha256 is `sha256` (default: the pinned asset's).
+
+    STOPPABLE. Setting `cancel` (the welcome card's Cancel, a closing window) ends the fetch within
+    `_DEMO_POLL_S`: its temp is removed, nothing reaches `dest`, and it returns False. So does
+    `stall_s` without a byte arriving (`_DEMO_TIMEOUT_S`). It used to be one loop of blocking reads
+    on the caller's thread with nothing to look at between them: Cancel only stopped the window
+    WAITING for it, and a closing window waited the drain's full 60 s for a slow download, then
+    destroyed its still-running QThread (exit 134).
+
+    WHY THE READ RUNS ON A THREAD OF ITS OWN rather than with a short socket timeout to poll on: a
+    timed-out read cannot be resumed — the socket's file object refuses every later read ("cannot
+    read from timed out object") — so a timeout short enough to notice a Cancel promptly would end
+    any download whose bytes paused for that long. And name lookup is not bounded by a socket
+    timeout at all. So a daemon thread reads (still checking the stop flag between chunks, still
+    bounded per socket op by `_DEMO_TIMEOUT_S`), and this caller polls. A stopped reader can
+    outlive this call by at most one blocked op, writing into a temp that is already unlinked, and
+    can never rename it into the cache: the rename and the stop are taken under one lock, and the
+    temp is removed only here, before this returns — so the next fetch, which can start only once
+    this one has returned, opens a fresh file at the same name."""
     import urllib.request
 
     url = url or download_url()
     want = sha256 or _DEMO_SHA256
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    folder = os.path.dirname(dest)
+    os.makedirs(folder, exist_ok=True)
+    # A first `--demo` blocks here before any window exists, so say what is happening and how
+    # much of it there is — and this is the app's one network fetch, so the session log
+    # records where it went (and never a mirror's credentials: `shown_url`).
+    _log.info("downloading the synthetic demo session, once (%s MB) from %s …",
+              download_mb(), shown_url(url) or "a malformed URL")
+    # Opened HERE, not by the reader: a reader that is stopped before it gets that far must not
+    # create the file after this call has removed it.
     tmp = dest + ".part"
     try:
-        # A first `--demo` blocks here before any window exists, so say what is happening and how
-        # much of it there is — and this is the app's one network fetch, so the session log
-        # records where it went (and never a mirror's credentials: `shown_url`).
-        _log.info("downloading the synthetic demo session, once (%s MB) from %s …",
-                  download_mb(), shown_url(url) or "a malformed URL")
-        # urlopen (unlike urlretrieve) takes a timeout, so a stalled connection fails instead of
-        # hanging the UI thread; stream to a temp sibling then rename so a partial/failed download
-        # never looks like a valid cache hit.
-        digest = hashlib.sha256()
-        with urllib.request.urlopen(url, timeout=_DEMO_TIMEOUT_S) as resp, open(tmp, "wb") as out:  # noqa: S310
-            for chunk in iter(lambda: resp.read(1 << 16), b""):
-                digest.update(chunk)
-                out.write(chunk)
-        if digest.hexdigest() != want:
-            raise ValueError(f"not the published demo (sha256 {digest.hexdigest()}, expected {want})")
-        os.replace(tmp, dest)
-    except Exception as exc:  # network / IO / timeout — degrade gracefully to the empty welcome state
-        _log.warning("demo download failed (%s); launching the empty welcome state",
-                     _unsecret(str(exc), url))
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        out = open(tmp, "wb")  # noqa: SIM115 — closed by the reader's `with`
+    except OSError as exc:
+        _log.warning("demo download failed (%s); launching the empty welcome state", exc)
         return False
-    return os.path.isfile(dest)
+    stop = threading.Event()        # set by THIS caller only, when it gives up on the reader
+    done = threading.Event()
+    rename = threading.Lock()       # "not stopped, so rename" vs "stop": never both
+    seen = {"at": time.monotonic(), "error": None, "kept": False}
+
+    def cancelled() -> bool:
+        return cancel is not None and cancel.is_set()
+
+    def stopped() -> bool:
+        return stop.is_set() or cancelled()
+
+    def read():
+        try:
+            digest = hashlib.sha256()
+            # urlopen (unlike urlretrieve) takes a timeout, so each socket op of a stalled
+            # connection fails instead of blocking forever.
+            with out, urllib.request.urlopen(url, timeout=_DEMO_TIMEOUT_S) as resp:  # noqa: S310
+                while not stopped():
+                    chunk = resp.read(1 << 16)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                    out.write(chunk)
+                    seen["at"] = time.monotonic()
+            if stopped():
+                return
+            if digest.hexdigest() != want:
+                raise ValueError(f"not the published demo (sha256 {digest.hexdigest()}, "
+                                 f"expected {want})")
+            with rename:
+                if not stopped():
+                    os.replace(tmp, dest)
+                    seen["kept"] = True
+        except Exception as exc:  # noqa: BLE001 — network / IO / timeout: reported below
+            seen["error"] = exc
+        finally:
+            done.set()
+
+    threading.Thread(target=read, name="demo-fetch", daemon=True).start()
+    why = None
+    while not done.wait(_DEMO_POLL_S):
+        if cancelled():
+            why = "cancelled"
+        elif time.monotonic() - seen["at"] > stall_s:
+            why = f"stalled: no data for {stall_s:g} s"
+        else:
+            continue
+        with rename:
+            if not seen["kept"]:
+                stop.set()
+        break
+    if seen["kept"]:
+        return os.path.isfile(dest)
+    if why is None and cancelled():     # the reader saw the cancel first, between two chunks
+        why = "cancelled"
+    if why is not None:
+        _log.warning("demo download %s; launching the empty welcome state", why)
+    else:   # network / IO / timeout / not the pinned file — degrade to the empty welcome state
+        _log.warning("demo download failed (%s); launching the empty welcome state",
+                     _unsecret(str(seen["error"]), url))
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    return False
 
 
 def _resolve_local() -> str | None:
@@ -172,16 +255,17 @@ def _resolve_local() -> str | None:
     return cached if os.path.isfile(cached) else None
 
 
-def resolve_demo_recording(allow_download: bool = True) -> str | None:
+def resolve_demo_recording(allow_download: bool = True,
+                           cancel: threading.Event | None = None) -> str | None:
     """Resolve a demo recording PATH for `--demo`, or None if unavailable (then the caller opens
     the normal empty state). Order: PACER_DEMO_MP4 env -> the local cache -> a one-time download
     (when `allow_download`). `allow_download=False` makes this a pure, offline path lookup (the test
-    path)."""
+    path). Setting `cancel` stops the download part-way (`_try_download_demo`): None comes back."""
     local = _resolve_local()
     if local is not None:
         return local
     cached = demo_cache_path()
-    if allow_download and _try_download_demo(cached):
+    if allow_download and _try_download_demo(cached, cancel=cancel):
         return cached
     return None
 

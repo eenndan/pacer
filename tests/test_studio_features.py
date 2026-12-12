@@ -1665,7 +1665,7 @@ def test_welcome_state_when_no_recording():
         w._load = lambda paths: loaded.append(list(paths))
 
         # Demo RESOLVES: "Open demo" loads exactly that path through the guarded _load.
-        app_mod.demo.resolve_demo_recording = lambda: "/demo/pacer-demo-lap.mp4"
+        app_mod.demo.resolve_demo_recording = lambda **_k: "/demo/pacer-demo-lap.mp4"
         cw.demo_btn.click()
         assert _await_demo(w, lambda: bool(loaded)), "the demo resolve never settled"
         assert loaded == [["/demo/pacer-demo-lap.mp4"]], loaded
@@ -1673,7 +1673,7 @@ def test_welcome_state_when_no_recording():
         # Demo UNAVAILABLE (the clip went away under it): no load, and the welcome state is
         # re-shown with an honest message — NOT a silent fall back to the lapless bundled sample.
         loaded.clear()
-        app_mod.demo.resolve_demo_recording = lambda: None
+        app_mod.demo.resolve_demo_recording = lambda **_k: None
         w._open_demo()
         assert _await_demo(w, lambda: w.centralWidget() is not cw), "the demo resolve never settled"
         assert loaded == [], "must not load anything when the demo can't be resolved"

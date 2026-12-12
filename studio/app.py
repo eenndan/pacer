@@ -1106,10 +1106,10 @@ class StudioWindow(QMainWindow):
         broken. Instead keep the welcome screen and say so honestly, so they can retry or open their
         own footage."""
         if self._demo_worker is not None and self._demo_worker.isRunning():
-            # Already fetching — never start a second one. SAY so rather than swallowing the click:
-            # the fetch is cancellable now (_cancel_demo), and after a cancel the welcome button is
-            # live again while the abandoned download is still running, so a silent no-op here
-            # would read as a dead button (QA D2-13).
+            # Already fetching — never start a second one. SAY so rather than swallowing the click,
+            # so a silent no-op here can never read as a dead button (QA D2-13). After a Cancel
+            # this holds only for the moment the stopped fetch takes to remove its partial file
+            # (demo._DEMO_POLL_S), so the next fetch never shares that file with it.
             self.statusBar().showMessage("Still fetching the demo clip…", STATUS_MS)
             return
         token = self._load_token
@@ -1166,14 +1166,17 @@ class StudioWindow(QMainWindow):
                                            on_cancel=lambda: self._cancel_demo(token))
 
     def _cancel_demo(self, token: int):
-        """Cancel on the demo card: stop WAITING for the fetch and hand the welcome screen back.
+        """Cancel on the demo card: STOP the download and hand the welcome screen back.
 
-        The download is not interrupted — DemoResolveWorker runs one uninterruptible call, exactly
-        like Session.load — so the worker runs to completion and its result is DROPPED by the same
-        token guard _on_demo_resolved already applies to a superseded fetch. Ignores a stale click
-        (the fetch already settled or was superseded)."""
+        It used to stop only the waiting: the worker ran the whole download anyway, so "Demo
+        download cancelled." was not true, and closing the window then waited it out. The worker's
+        cancel() ends the fetch part-way and removes its partial file (demo._try_download_demo);
+        whatever it still emits is DROPPED by the token guard _on_demo_resolved applies to a
+        superseded fetch. Ignores a stale click (the fetch already settled or was superseded)."""
         if token != self._load_token:
             return
+        if self._demo_worker is not None:
+            self._demo_worker.cancel()
         self._load_token += 1        # the in-flight resolve is now stale and will be dropped
         self._cancel_placeholder_timer()
         self._show_welcome()
@@ -1481,6 +1484,11 @@ class StudioWindow(QMainWindow):
         library_ctl = getattr(self, "library_ctl", None)
         if library_ctl is not None:
             library_ctl.cancel_ideal_update()
+        # ...and the demo download, which a slow or stalled first-run connection kept going for
+        # the drain's full 60 s and then the same abort. Stopped, it removes its partial file.
+        demo_worker = getattr(self, "_demo_worker", None)
+        if demo_worker is not None:
+            demo_worker.cancel()
         self._drain_load_workers()
         super().closeEvent(event)
 
