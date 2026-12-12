@@ -1283,6 +1283,16 @@ def _caret_down_asset() -> str | None:
     return path
 
 
+def remove_temp_files() -> None:
+    """Remove the per-process temp dir now — for an exit that skips the interpreter's own cleanup
+    (`app._leave_without_destroying`'s ``os._exit``). Best effort: an exit must never fail here."""
+    if _caret_tmp_dir is not None:
+        try:
+            _caret_tmp_dir.cleanup()
+        except Exception as exc:  # noqa: BLE001
+            _log.warning("could not remove the UI temp dir (%r)", exc)
+
+
 # ====================================================================== palette
 def _palette() -> QPalette:
     """A dark QPalette so framework-drawn chrome (native dialogs, default widget bits not covered
