@@ -992,6 +992,7 @@ def clear_plan(path: str) -> tuple[list[_jsonstore.Write], Callable[[], None]]:
 
     def after() -> None:
         if existed:
+            _jsonstore.log_backed_up("library", "the library index before clearing it", backup_path(path))
             # A damaged copy can hold the very rows this wipes; the confirm names only the .bak.
             # Only once THIS Clear's .bak holds a copy (it does: every write above landed).
             _jsonstore.remove_damaged(path, "library")

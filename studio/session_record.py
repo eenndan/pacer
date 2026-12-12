@@ -657,10 +657,12 @@ def clear_plan(path: str) -> tuple[list[_jsonstore.Write], Callable[[], None]]:
     if existed:
         writes.append(_jsonstore.Write(backup_path(path), _read_bytes(path), path,
                                        f"a copy of {NOUN}"))
-    writes.append(_jsonstore.Write(path, _jsonstore.json_bytes(_out(empty_store())), None, NOUN))
+    writes.append(_jsonstore.Write(path, _jsonstore.json_bytes(_out(empty_store())), None, NOUN, plural=True))
 
     def after() -> None:
         # Reached only once THIS Clear's copy is written (every write landed), or with no store.
+        if existed:
+            _jsonstore.log_backed_up("session records", "the session records before clearing them", backup_path(path))
         _jsonstore.remove_quietly(delete_backup_path(path), "session records")
         if existed:
             # Only once THIS Clear's .bak holds a copy: a damaged copy may be the only one left.
@@ -681,7 +683,7 @@ def restore_plan(path: str, bak: str | None = None) -> tuple[list[_jsonstore.Wri
     writes = []
     if os.path.exists(path):
         writes.append(_jsonstore.Write(bak, _read_bytes(path), path, f"a copy of {NOUN}"))
-    writes.append(_jsonstore.Write(path, _jsonstore.json_bytes(_out(store)), None, NOUN))
+    writes.append(_jsonstore.Write(path, _jsonstore.json_bytes(_out(store)), None, NOUN, plural=True))
     return writes, lambda: None
 
 

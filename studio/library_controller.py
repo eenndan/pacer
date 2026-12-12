@@ -53,7 +53,6 @@ so moving the code did not rename a single log line.
 """
 from __future__ import annotations
 
-import contextlib
 import logging
 import math
 import os
@@ -1251,20 +1250,12 @@ class LibraryController:
         the notes not, and the next Restore… swapped those notes for an OLDER Clear's copies). The
         sentence for a stop goes to the status bar and to the dialog (`last_act_notice`)."""
         self._act_notice = None
-        mods = (library, session_record, marks_model)
-        paths = (library.library_path(), session_record.records_path(), marks_model.marks_path())
         try:
-            with contextlib.ExitStack() as locks:
-                for path in paths:      # always this order: no two gestures can wait on each other
-                    locks.enter_context(_jsonstore.locked(path))
-                writes, afters = [], []
-                for mod, path in zip(mods, paths, strict=True):
-                    w, after = getattr(mod, plan)(path)
-                    writes += w
-                    afters.append(after)
-                _jsonstore.replace_all(writes, action)
-                for after in afters:
-                    after()
+            # Always this order (`replace_stores` locks in it): no two gestures wait on each other.
+            _jsonstore.replace_stores(
+                [(library.library_path(), getattr(library, plan)),
+                 (session_record.records_path(), getattr(session_record, plan)),
+                 (marks_model.marks_path(), getattr(marks_model, plan))], action)
         except _jsonstore.ActRefused as exc:
             self._refused(act, exc.sentence, exc)
         except OSError as exc:       # a store that could not even be read: nothing was written

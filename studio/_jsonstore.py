@@ -164,7 +164,9 @@ def write_json(path: str, obj) -> os.stat_result:
 #
 #   * A SYMLINK IS WRITTEN THROUGH: the temp goes beside the link's TARGET and replaces that, so
 #     the link survives and the real file is the one updated (`open(path, "wb")` follows it too).
-#     A hard-linked file (st_nlink > 1) is written in place, so every name sees the new bytes.
+#     A hard-linked file (st_nlink > 1) is written in place by `write_bytes`, so every name
+#     sees the new bytes. (Not by `replace_all` below: its rename splits a hard-linked store
+#     or `.bak` from its other name, which keeps the old bytes.)
 #   * A READ-ONLY FOLDER HOLDING A WRITABLE FILE still saves: when no sibling temp can be created
 #     there, the file itself is rewritten in place — with the new bytes complete in memory first,
 #     the old bytes read first, and put back if the write fails, so even this path never leaves a
@@ -397,16 +399,24 @@ def back_up(src: str, bak: str, store: str, what: str, noun: str, action: str,
 #      locked or a folder made read-only between the two can). Then every file already replaced
 #      is put back from the bytes read in step 1 (`write_bytes`), and the error says whether
 #      that worked. That put-back is itself a write, so on a disk that filled in those
-#      milliseconds it can fail: the residual window, said in words when it happens.
+#      milliseconds it can fail: the residual window, said in words when it happens. Any other
+#      exception between two renames (an interrupt) is put back the same way, then re-raised.
+#      Only a hard crash of the process in those milliseconds is not: some stores are then
+#      cleared with their fresh copies in place and the others not, and hidden temps may remain.
+#
+# Every file is renamed into place, so a hard-linked store or `.bak` is split from its other name
+# (which keeps the old bytes), a symlinked one is written through (its target replaced), and each
+# keeps its own mode.
 
 class Write(NamedTuple):
     """One file of a multi-file act: put `data` at `path`; `like`: the file whose mode and times
     it takes (a copy's source, else None); `what`: the file as a sentence names it ("a copy of your
-    marks", "your marks")."""
+    marks", "your marks"); `plural`: whether `what` takes "they were" ("your marks")."""
     path: str
     data: bytes
     like: str | None
     what: str
+    plural: bool = False
 
 
 class ActRefused(OSError):
@@ -456,25 +466,57 @@ def replace_all(writes: list[Write], action: str) -> None:
     for i, (w, target, tmp, previous) in enumerate(staged):
         try:
             os.replace(tmp, target)
-        except OSError as exc:
+        except BaseException as exc:
+            # ANY exception between two renames, not only the OSError a rename raises: an
+            # interrupt (KeyboardInterrupt, a signal handler's exception) landing here would
+            # otherwise leave the renames already made with no put-back and the rest's temps
+            # hidden beside the stores. Put back, clean up, then re-raise as it came.
             for _w, _target, later, _prev in staged[i:]:
                 with contextlib.suppress(OSError):
                     os.remove(later)
             stuck = _put_all_back(done)
+            _log.error("%s stopped at %s (%r); not put back: %s", action, target, exc,
+                       [x.what for x in stuck])
+            if not isinstance(exc, OSError):
+                raise
             if not stuck:
                 said = (f"{w.what} could not be put in place ({reason_of(exc)}); everything "
                         f"already changed was put back, so nothing was {action}")
             else:
-                was = "it was" if len(stuck) == 1 else "they were"
+                was = "it was" if len(stuck) == 1 and not stuck[0].plural else "they were"
                 said = (f"{w.what} could not be put in place ({reason_of(exc)}), and "
-                        f"{_and(stuck)} could not be put back as {was}")
-            _log.error("%s stopped at %s (%r); not put back: %s", action, target, exc, stuck)
+                        f"{_and([x.what for x in stuck])} could not be put back as {was}")
             raise ActRefused(exc, w, said) from exc
         done.append((w, target, previous))
 
 
-def _put_all_back(done) -> list[str]:
-    """Undo the renames already made, newest first; the `what` of every file that could not be."""
+def replace_stores(stores, action: str) -> None:
+    """Several stores' halves of one act as ONE act (`replace_all`), each store LOCKED while its
+    files are planned and written. `stores`: (path, plan) pairs, where ``plan(path)`` returns the
+    store's `Write`s and what to tidy once every write landed (``clear_plan`` / ``restore_plan``).
+    The locks are taken in the order given — every caller gives the same one — so two such acts
+    cannot each wait on a lock the other holds; and held until the tidying is done, so no other
+    writer lands between a store's plan (read under its lock) and its write."""
+    with contextlib.ExitStack() as locks:
+        for path, _plan in stores:
+            locks.enter_context(locked(path))
+        writes, afters = [], []
+        for path, plan in stores:
+            w, after = plan(path)
+            writes += w
+            afters.append(after)
+        replace_all(writes, action)
+        for after in afters:
+            after()
+
+
+def log_backed_up(store: str, what: str, bak: str) -> None:
+    """The line `back_up` logs once a copy is written, for a copy an act wrote (`replace_all`)."""
+    _log.warning("%s: backed up %s to %s", store, what, os.path.basename(bak))
+
+
+def _put_all_back(done) -> list[Write]:
+    """Undo the renames already made, newest first; every file (its `Write`) that could not be."""
     stuck = []
     for w, target, previous in reversed(done):
         try:
@@ -488,7 +530,7 @@ def _put_all_back(done) -> list[str]:
                     os.utime(target, ns=(st.st_atime_ns, st.st_mtime_ns))
         except OSError as exc:
             _log.error("could not put %s back (%r)", target, exc)
-            stuck.append(w.what)
+            stuck.append(w)
     return stuck
 
 

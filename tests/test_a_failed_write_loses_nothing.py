@@ -36,6 +36,7 @@ import contextlib
 import errno
 import io
 import json
+import logging
 import os
 import shutil
 import stat
@@ -593,6 +594,121 @@ def test_a_save_refused_for_its_copy_says_what_the_file_is():
     print("test_a_save_refused_for_its_copy_says_what_the_file_is OK")
 
 
+def _three_stores(folder: str):
+    """The (path, plan) pairs the Library's Clear hands `replace_stores`, in its order."""
+    return [(os.path.join(folder, fname), mod.clear_plan) for mod, fname in _STORES.values()]
+
+
+def _snapshot(folder: str) -> dict:
+    return {f: (_read(os.path.join(folder, f)), _mode(os.path.join(folder, f)),
+                os.stat(os.path.join(folder, f)).st_mtime_ns)
+            for f in os.listdir(folder) if f.endswith((".json", ".bak"))}
+
+
+def test_the_three_stores_are_locked_in_order_while_the_act_writes():
+    """`replace_stores` (what Library ▸ Clear and Restore… run) takes the three store locks in the
+    order given and holds every one while `replace_all` stages and commits — so no other writer
+    (another window's mark save, a record form) lands between a store's plan and its write. Without
+    the locks the act still passes every other test here; this one sees them from inside."""
+    with tempfile.TemporaryDirectory() as tmp:
+        _seed(tmp)
+        stores = _three_stores(tmp)
+        locks = [_jsonstore.lock_path(path) for path, _plan in stores]
+        acquired, held = [], []
+        real_acquire, real_replace_all = _jsonstore._acquire, _jsonstore.replace_all
+
+        def acquire(lock):
+            acquired.append(lock)
+            return real_acquire(lock)
+
+        def replace_all(writes, action):
+            held.append(set(_jsonstore._held.__dict__.get("locks", set())))
+            return real_replace_all(writes, action)
+        lines = []
+        handler = logging.Handler(logging.WARNING)
+        handler.emit = lambda record: lines.append(record.getMessage())
+        _jsonstore._log.addHandler(handler)
+        _jsonstore._acquire, _jsonstore.replace_all = acquire, replace_all
+        try:
+            _jsonstore.replace_stores(stores, "cleared")
+        finally:
+            _jsonstore._acquire, _jsonstore.replace_all = real_acquire, real_replace_all
+            _jsonstore._log.removeHandler(handler)
+        # …and a successful Clear logs each copy as main's did, at WARNING.
+        for line in ("library: backed up the library index before clearing it to library.json.bak",
+                     "session records: backed up the session records before clearing them to "
+                     "session_records.json.bak",
+                     "marks: backed up the marks before clearing them to marks.json.bak"):
+            assert line in lines, (line, lines)
+        assert acquired == locks, acquired
+        assert len(held) == 1 and set(locks) <= held[0], held
+        assert not _jsonstore._held.__dict__.get("locks"), "a lock outlived the act"
+        assert library.load(stores[0][0])["entries"] == [], "the act did not run"
+    print("test_the_three_stores_are_locked_in_order_while_the_act_writes OK")
+
+
+def test_an_interrupt_between_two_renames_puts_back_what_it_had_changed():
+    """An interrupt (here KeyboardInterrupt) lands before the k-th of Clear's six renames, k = 1..5:
+    the interrupt propagates, and every store and `.bak` is as it was (bytes, mode, mtime) with no
+    temp left beside them. Only a hard crash of the process in that window is not covered."""
+    for k in range(1, 6):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = _seed(tmp)
+            for path in paths.values():
+                _write(path + ".bak", OLD)
+            before = _snapshot(tmp)
+            real, calls = os.replace, [0]
+
+            def replace(src, dst, _real=real, _calls=calls, _k=k):
+                _calls[0] += 1
+                if _calls[0] == _k:
+                    raise KeyboardInterrupt
+                return _real(src, dst)
+            os.replace = replace
+            try:
+                _jsonstore.replace_stores(_three_stores(tmp), "cleared")
+            except KeyboardInterrupt:
+                interrupted = True
+            else:
+                interrupted = False
+            finally:
+                os.replace = real
+            assert interrupted, f"rename {k}: the interrupt was swallowed"
+            after = _snapshot(tmp)
+            changed = sorted(f for f in before if after.get(f) != before[f])
+            assert changed == [], f"interrupt before rename {k}: {changed} left changed"
+            assert _litter(tmp) == [], f"interrupt before rename {k}: {_litter(tmp)}"
+    print("test_an_interrupt_between_two_renames_puts_back_what_it_had_changed OK")
+
+
+def test_a_put_back_that_fails_says_they_were_for_a_plural_store():
+    """The residual sentence agrees with the store it names: "your session records could not be
+    put back as they were", never "as it was"."""
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = _seed(tmp)
+        real, calls = os.replace, []
+
+        def replace(src, dst, _real=real, _calls=calls):
+            name = os.path.basename(dst)
+            _calls.append(name)
+            if name == "marks.json" and _calls.count(name) == 1:
+                raise OSError(errno.EBUSY, os.strerror(errno.EBUSY), dst)
+            if name == "session_records.json" and _calls.count(name) == 2:
+                raise OSError(errno.EROFS, os.strerror(errno.EROFS), dst)
+            return _real(src, dst)
+        os.replace = replace
+        try:
+            exc = _raises(_jsonstore.replace_stores, _three_stores(tmp), "cleared")
+        finally:
+            os.replace = real
+        assert isinstance(exc, _jsonstore.ActRefused), exc
+        assert exc.sentence == ("your marks could not be put in place (Resource busy), and your "
+                                "session records could not be put back as they were"), exc.sentence
+        assert session_record.load(paths["session records"])["records"] == {}, \
+            "the records were not left changed: the residual case did not happen"
+    print("test_a_put_back_that_fails_says_they_were_for_a_plural_store OK")
+
+
 if __name__ == "__main__":
     test_a_clear_whose_backup_fails_keeps_the_old_backup_and_wipes_nothing()
     test_a_single_delete_whose_backup_fails_deletes_nothing()
@@ -610,4 +726,7 @@ if __name__ == "__main__":
     test_a_read_only_backup_stays_refused_and_a_read_only_export_is_still_replaced()
     test_a_clear_whose_last_rename_fails_puts_back_what_it_had_changed()
     test_a_save_refused_for_its_copy_says_what_the_file_is()
+    test_the_three_stores_are_locked_in_order_while_the_act_writes()
+    test_an_interrupt_between_two_renames_puts_back_what_it_had_changed()
+    test_a_put_back_that_fails_says_they_were_for_a_plural_store()
     print("ALL OK")
