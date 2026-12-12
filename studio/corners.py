@@ -7,7 +7,8 @@ external centerline.
 
 Pipeline: per-lap curvature kappa(s) → median profile on the best-lap grid (averages out line
 choice + GPS noise) → log-domain Otsu threshold (no magic constant) → hysteresis spans split at
-sign changes, merged across jitter, filtered by arc length + turn angle → enter/exit/apex
+sign changes, merged across jitter, cut at a pronounced same-direction valley between two apexes,
+filtered by arc length + turn angle → enter/exit/apex
 (|kappa|-weighted centroid, stable on flat-topped sweepers) + direction, in best-lap odometer.
 
 Projection (lap_corner_stats / segment_times): corner windows are fractions of the best lap's
@@ -755,6 +756,47 @@ HYSTERESIS_RATIO = 0.8    # span extends while |kappa| >= ratio×threshold; Schm
 MERGE_GAP_M = 10.0        # m; re-merge adjacent same-direction jitter fragments; band [6,15]
 MIN_SPAN_M = KAPPA_SMOOTH_M  # shorter than the smoothing support is unresolvable; band [5,12]
 MIN_TURN_DEG = 30.0       # min integrated turn for a real corner (kinks <=17°, corners >=44°); band [20,40]
+# --- one span, two corners: the valley split -------------------------------------------
+# WHAT IT FIXES. Sandown Park's first corner is a long right-hand sweeper (|kappa| peaks 0.037,
+# R ≈ 27 m) that eases to R ≈ 66 m and then tightens into a right-hand hairpin (|kappa| 0.092,
+# R ≈ 11 m). The easing is 4x the Otsu threshold, so the hysteresis span never ends there, and
+# both turn the same way, so the sign split cannot help: the detector drew ONE 179.5 m corner
+# turning 364.7° — a full circle — and the track had 7 corners where it has 8.
+#
+# THE RULE. Inside one merged span, the valley between two apexes is the lowest |kappa| between
+# them, and its RATIO is that minimum over the LOWER of the highest |kappa| on either side (a
+# topographic prominence: it is 1.0 on a flat-topped or monotone span). The span is cut at the
+# valley minimum when ALL of these hold, deepest ratio first, and each side is then searched again:
+#   * ratio <= VALLEY_RATIO. Sandown's valley is 0.41 on the session's median profile and 0.12-0.49
+#     on each of its 36 clean laps' own profiles; every other corner's deepest valley that passes
+#     the next two gates is ≥ 0.89 on those laps (one, at 0.893) and has none at all on the median;
+#   * each side turns >= MIN_SPLIT_TURN_DEG and spans >= MIN_SPAN_M on its own — Sandown's sides
+#     turn 164° and 201° (the smaller ≥ 157° on every lap). Higher than MIN_TURN_DEG on purpose: a
+#     part that shares its span with a bigger apex must be unmistakably a corner, not a kink in
+#     MIN_TURN_DEG's ambiguous 17-44° band. The stored MK centerline (studio/mk_centerline.json) has
+#     exactly that case — its C11 hairpin runs out through a 42° kink after a valley of ratio 0.26,
+#     deeper than Sandown's — and MK keeps its 12 corners because 42° < 90°;
+#   * the two apexes are >= MIN_APEX_SEP_M apart — Sandown's are 76 m apart on the median, ≥ 59 m on
+#     every lap. On every profile measured the turn gate already decides, so this one never has: it
+#     is the floor below which two maxima are one apex blurred by the smoothing, whatever they turn;
+#   * the valley lies INSIDE one sign/hysteresis part, never in a gap MERGE_GAP_M re-merged: that
+#     gap is the merge's own ruling (jitter, not a straight), and this rule does not overturn it.
+#     (So a valley that dips under the hysteresis floor for < MERGE_GAP_M stays one corner while a
+#     shallower one can split; no profile measured here has a merge gap this rule would have cut.)
+# THE BANDS, each the range over which the corner set of every profile measured is what it should
+# be — Sandown 8, everything else exactly as before this rule — the other two constants held: the
+# Sandown median profile, each of its 36 laps' own profiles, its first chapter alone (26 laps), the
+# start line at six positions; the MK centerline with its seam at four places; the synthetic circuit,
+# mirrored and reversed, as truth, as 12 noisy laps and as their median.
+# ORDER: hysteresis -> sign split -> jitter re-merge -> VALLEY SPLIT -> filters. After the merge,
+# so the merge can never re-fuse what this splits; before the filters, which each side has already
+# passed by construction (its turn gate is the stricter), so a split never drops a piece and the
+# two sides tile the span exactly — they SHARE the cut sample, the first's exit is the second's
+# enter, and the zero-length straight between them is a POINT to corner_model (POINT_SPAN_M).
+VALLEY_RATIO = 0.7        # valley/lower-apex |kappa| at or below which a span splits; band [0.50,0.85]
+MIN_SPLIT_TURN_DEG = 90.0  # each side of a split turns at least this; band [45,155], (61.5,105.9] with
+#                            the start line inside the sweeper or the hairpin (the seam cuts a side)
+MIN_APEX_SEP_M = 2.0 * KAPPA_SMOOTH_M  # two smoothing supports; band [0,59] (never the deciding gate)
 
 
 @dataclass(frozen=True)
@@ -925,8 +967,10 @@ def detect_corners(dists, kappa, threshold: float | None = None) -> list[Corner]
     Pipeline: hysteresis spans on |kappa| (enter at `threshold`, extend while >= ratio x
     threshold), split at kappa sign changes so an S-complex yields one corner per direction,
     keep only parts that actually reach the threshold, re-merge adjacent same-direction
-    parts within MERGE_GAP_M (jitter fragments, not real straights), then drop spans
-    shorter than MIN_SPAN_M or turning less than MIN_TURN_DEG (sub-corner kinks).
+    parts within MERGE_GAP_M (jitter fragments, not real straights), cut a span at a pronounced
+    valley between two apexes that are each a corner on their own (a sweeper running into a
+    hairpin the same way; VALLEY_RATIO), then drop spans shorter than MIN_SPAN_M or turning less
+    than MIN_TURN_DEG (sub-corner kinks).
 
     A lap is treated LINEARLY [0, total]: the timing line is conventionally on a straight,
     so a corner is not expected to straddle the start/finish seam; if the line does sit in
@@ -983,7 +1027,14 @@ def detect_corners(dists, kappa, threshold: float | None = None) -> list[Corner]
         else:
             merged.append(p)
 
-    # 4. length + turn-angle filters, apex/direction extraction.
+    # 4. split a span at a pronounced valley between two apexes (see VALLEY_RATIO's block).
+    in_part = np.zeros(n, bool)
+    for j0, j1 in parts:
+        in_part[j0:j1 + 1] = True
+    merged = [piece for j0, j1 in merged
+              for piece in _valley_split(dists, kappa, a, in_part, j0, j1)]
+
+    # 5. length + turn-angle filters, apex/direction extraction.
     out: list[Corner] = []
     for j0, j1 in merged:
         dd = dists[j0:j1 + 1]
@@ -998,6 +1049,38 @@ def detect_corners(dists, kappa, threshold: float | None = None) -> list[Corner]
         out.append(Corner(cid=len(out) + 1, enter=float(dd[0]), exit=float(dd[-1]),
                           apex=apex, direction=_dir(j0, j1), turn_deg=turn))
     return out
+
+
+def _valley_split(dists: np.ndarray, kappa: np.ndarray, a: np.ndarray, in_part: np.ndarray,
+                  j0: int, j1: int) -> list[tuple[int, int]]:
+    """Span [j0, j1] as the index-inclusive pieces the valley rule cuts it into (VALLEY_RATIO's
+    block): the deepest qualifying valley first, then each side searched again. Neighbouring
+    pieces share their cut sample. One piece — the span itself — when no valley qualifies."""
+    seg = a[j0:j1 + 1]
+    if len(seg) < 3:
+        return [(j0, j1)]
+    left = np.maximum.accumulate(seg)                 # highest |kappa| from the span's start
+    right = np.maximum.accumulate(seg[::-1])[::-1]    # …and to its end
+    ratio = seg / np.maximum(np.minimum(left, right), 1e-12)
+    inner = np.arange(1, len(seg) - 1)
+    minima = inner[(seg[inner] <= seg[inner - 1]) & (seg[inner] <= seg[inner + 1])
+                   & (ratio[inner] <= VALLEY_RATIO) & in_part[j0 + inner]]
+
+    def corner_on_its_own(k0: int, k1: int) -> bool:
+        dd = dists[k0:k1 + 1]
+        turn = float(np.degrees(abs(np.trapezoid(kappa[k0:k1 + 1], dd))))
+        return dd[-1] - dd[0] >= MIN_SPAN_M and turn >= MIN_SPLIT_TURN_DEG
+
+    for i in minima[np.argsort(ratio[minima], kind="stable")]:
+        cut = j0 + int(i)
+        apex_l = j0 + int(np.argmax(seg[:i]))
+        apex_r = cut + int(np.argmax(seg[i:]))
+        if dists[apex_r] - dists[apex_l] < MIN_APEX_SEP_M:
+            continue
+        if corner_on_its_own(j0, cut) and corner_on_its_own(cut, j1):
+            return (_valley_split(dists, kappa, a, in_part, j0, cut)
+                    + _valley_split(dists, kappa, a, in_part, cut, j1))
+    return [(j0, j1)]
 
 
 # ---------------------------------------------------------------------- projection

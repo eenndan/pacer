@@ -52,7 +52,12 @@ _UNSET: Final = _Unset.TOKEN
 # A recording with no missing fix measures the same ideal as under 1, to the bit (the real-recording
 # golden is equivalent); one with a hole can move — the demo's moved 19 ms, toward its truth — and a
 # stored row cannot say which it was, so every row measured under 1 reads as older until reopened.
-IDEAL_VERSION = 2
+# 3: the detector cuts a span at a pronounced same-direction valley (`corners.VALLEY_RATIO`), so a
+# track with a sweeper running into a hairpin has one more corner and the partition one more
+# segment: Sandown Park's 7 corners become 8 and SD_19_09's ideal moves 46.196 -> 46.143 s. A
+# track with no such span measures the same ideal as under 2, to the bit (the golden is
+# equivalent), but a stored row cannot say which track it was measured on.
+IDEAL_VERSION = 3
 
 # The clip a Quickest-passes row plays (`CornerModel.pass_clip`): a lead-in long enough to see the
 # approach (2 s at the demo's 75-95 km/h is 40-55 m; its brake points sit 0-0.2 s before the entry

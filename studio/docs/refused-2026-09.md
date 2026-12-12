@@ -1725,6 +1725,18 @@ points instead:
 corner and, on these four recordings, moves no corner's brake point onto another corner's brake and
 drops none.
 
+**Note, 2026-12-12 (cool/a-sweeper-and-a-hairpin-are-two-corners).** Every figure above predates
+that corner model and names Sandown's corners by the OLD numbering (7 corners; C1 the sweeper and
+hairpin together). The detector now cuts the two apart (`corners.VALLEY_RATIO`): Sandown Park has 8
+corners, the hairpin is C2 and the old C2…C7 are C3…C8. The split itself, the merge untouched, was
+measured on SD_19_09 (0068) only — the other three recordings are not re-measured: brake events
+251 → 258, the 7 new ones the hairpin's brake leaving a fused kink event on 7 laps; the hairpin's
+BRAKING onset σ 4.1 m and span 16.7 m (35 laps) where old C1 read 42.2 / 128.6 m; the sweeper's row
+σ 26.0 m, span 113.6 m (36 laps), because on 3 laps its last onset is a brake starting at the cut
+(209-212 m), on 2 of them the hairpin's own; every other corner's brake point identical on every lap; the hairpin
+has no brake point on 1 lap, one whose old C1 brake point was the kink's. The refusal stands as
+written for the merge itself.
+
 ---
 
 ## 21. A leave-one-window-out refit of the de-drift's receiver shift — refused (TRUTH-9)

@@ -245,6 +245,12 @@ _IDEAL_GOLDEN = {
         "drift_median": 35.90774898123084, "drift_noise": 35.90774898123084,
         "gopro": 44.68307288382565, "gopro_sectors": 44.68307288325263,
         "ref": 32.79511092416341, "ref_cleared": 32.79511092416341},
+    # The valley split (corners.VALLEY_RATIO): no synthetic track has a span it cuts, so the leaves
+    # are 2's — a bump owed by hand, for the recordings whose corner count it moves (Sandown Park).
+    3: {"base": 32.79511092416341, "drift_band": 35.90774898123084,
+        "drift_median": 35.90774898123084, "drift_noise": 35.90774898123084,
+        "gopro": 44.68307288382565, "gopro_sectors": 44.68307288325263,
+        "ref": 32.79511092416341, "ref_cleared": 32.79511092416341},
 }
 
 

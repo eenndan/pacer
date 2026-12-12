@@ -1,0 +1,271 @@
+"""A sweeper that runs into a hairpin the same way is two corners, not one full circle.
+
+WHY THESE TESTS. Sandown Park's first corner is a long right-hand sweeper (|kappa| peaks 0.0371,
+R ≈ 27 m, at ≈ 173 m) that eases to |kappa| 0.0151 (R ≈ 66 m) at ≈ 210 m and then tightens into a
+right-hand hairpin (|kappa| 0.0917, R ≈ 11 m, at ≈ 249 m). Measured on the median curvature of
+SD_19_09's 36 clean laps, the detector drew it as ONE corner 179.5 m long turning 364.7°: the easing
+sits 4x above the Otsu threshold (0.0038), so the hysteresis span never ends there, and both parts
+turn right, so the sign split cannot cut it. The owner counted 8 corners where Pacer showed 7.
+`corners.detect_corners` now cuts a span at a pronounced valley between two apexes that are each a
+corner on their own (`corners.VALLEY_RATIO` and its block).
+
+What is pinned, all on SYNTHETIC curvature profiles (no footage, no Qt): a profile shaped like the
+measured Sandown C1 — from the numbers above, not the recording — splits into two corners that tile
+it exactly, cut within a few metres of its valley minimum, and stays split under the threshold
+scaled 0.8x / 1.25x and the valley moved ±20 %; and the shapes the rule must leave alone — a
+constant-radius carousel, a decreasing-radius corner, a shallow double apex (ratio 0.8), a noisy
+single apex, a hairpin running out through a 42° kink (the stored MK centerline's C11 shape), a
+valley the jitter re-merge already ruled on — next to the ones it must cut (two hairpins joined by
+a brief easing; a valley exactly at the ratio).
+
+ON MAIN the split cases fail on their count (one corner where two are expected); the leave-alone
+cases pass there by design — they are the guards against the rule over-reaching.
+
+Run: python tests/test_a_sweeper_and_a_hairpin_are_two_corners.py
+"""
+import contextlib
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from studio import corners  # noqa: E402
+
+STEP = 0.75                       # corners.GRID_STEP_M: the pooled profile's grid
+SANDOWN_HI = 0.0038               # the Otsu threshold measured on the Sandown median profile
+# On main these constants do not exist; the defaults let a split case fail on its COUNT there.
+RATIO = getattr(corners, "VALLEY_RATIO", 0.7)
+
+
+def _grid(length: float) -> np.ndarray:
+    return np.arange(int(round(length / STEP)) + 1) * STEP
+
+
+def _knots(*pts, lead: float = 60.0, tail: float = 60.0, sign: float = -1.0):
+    """A piecewise-linear |kappa| profile through (s, |kappa|) knots, placed `lead` m into a
+    straight and followed by `tail` m of straight; `sign` -1 = a right-hander. Knots sit on the
+    0.75 m grid so a knot's value is a sample's value exactly."""
+    s = np.array([p[0] for p in pts], float) + lead
+    k = np.array([p[1] for p in pts], float)
+    d = _grid(float(s[-1]) + tail)
+    return d, sign * np.interp(d, s, k, left=0.0, right=0.0)
+
+
+def _gauss(d, centre, peak, sigma_l, sigma_r):
+    """An asymmetric Gaussian |kappa| bump."""
+    sig = np.where(d < centre, sigma_l, sigma_r)
+    return peak * np.exp(-0.5 * ((d - centre) / sig) ** 2)
+
+
+def _sandown_c1(valley_scale: float = 1.0):
+    """A profile shaped like the measured Sandown C1 complex: a right-hand sweeper peaking 0.0371
+    at 173 m, falling faster after its apex than before it, then a right-hand hairpin peaking
+    0.0917 at 249 m, the valley between them ≈ 0.0143 at ≈ 210 m (measured 0.0151). The lap is
+    straight from 0 to ~90 m and after ~290 m. `valley_scale` moves the valley's depth: the
+    sweeper's exit flank and the hairpin's entry flank are scaled near 210 m only."""
+    d = _grid(400.0)
+    sweep = _gauss(d, 173.0, 0.0371, 40.0, 25.0)
+    hair = _gauss(d, 249.0, 0.0917, 14.0, 14.0)
+    a = sweep + hair
+    if valley_scale != 1.0:
+        w = np.exp(-0.5 * ((d - 210.0) / 8.0) ** 2)          # a local reshaping of the valley only
+        a = a * (1.0 + (valley_scale - 1.0) * w)
+    a[a < 1e-4] = 0.0
+    return d, -a
+
+
+def _turn(d, k, j0, j1) -> float:
+    return float(np.degrees(abs(np.trapezoid(k[j0:j1 + 1], d[j0:j1 + 1]))))
+
+
+def _valley_min(d, k, lo_m, hi_m) -> float:
+    m = (d >= lo_m) & (d <= hi_m)
+    return float(d[m][int(np.argmin(np.abs(k[m])))])
+
+
+@contextlib.contextmanager
+def _without_the_split():
+    """The detector as it was before the valley split: a ratio no valley can reach."""
+    keep = getattr(corners, "VALLEY_RATIO", None)
+    corners.VALLEY_RATIO = -1.0
+    try:
+        yield
+    finally:
+        if keep is None:
+            del corners.VALLEY_RATIO
+        else:
+            corners.VALLEY_RATIO = keep
+
+
+def _count(d, k, threshold=SANDOWN_HI) -> int:
+    return len(corners.detect_corners(d, k, threshold))
+
+
+# ----------------------------------------------------------------- the case the owner reported
+def test_a_profile_shaped_like_sandown_c1_is_two_corners_that_tile_it():
+    """Two corners, both right-handers, the first's exit the second's enter (they tile the span the
+    old detector drew as one, to the sample), cut within 3 m of the valley minimum near 210 m; each
+    part turns like the measured ones (sweeper ≈ 165°, hairpin ≈ 200°) and has its own apex."""
+    d, k = _sandown_c1()
+    with _without_the_split():
+        (whole,) = corners.detect_corners(d, k, SANDOWN_HI)
+    assert whole.turn_deg > 330, f"the fixture must be the full-circle span main drew: {whole}"
+    got = corners.detect_corners(d, k, SANDOWN_HI)
+    assert len(got) == 2, f"Sandown's C1 complex is a sweeper and a hairpin, got {len(got)}: {got}"
+    sweeper, hairpin = got
+    assert (sweeper.enter, hairpin.exit) == (whole.enter, whole.exit), (sweeper, hairpin, whole)
+    assert sweeper.exit == hairpin.enter, "the two parts must share the cut sample"
+    valley = _valley_min(d, k, 180.0, 245.0)
+    assert abs(sweeper.exit - valley) <= 3.0 and 200.0 <= sweeper.exit <= 220.0, (sweeper.exit, valley)
+    assert sweeper.direction == hairpin.direction == -1
+    assert 140 <= sweeper.turn_deg <= 200 and 160 <= hairpin.turn_deg <= 220, (sweeper, hairpin)
+    assert sweeper.apex < valley < hairpin.apex
+    assert abs((sweeper.turn_deg + hairpin.turn_deg) - whole.turn_deg) < 1e-6
+    print(f"ok Sandown C1 shape: {whole.turn_deg:.0f}° -> {sweeper.turn_deg:.0f}° + "
+          f"{hairpin.turn_deg:.0f}°, cut at {sweeper.exit:.1f} m (valley {valley:.1f} m)")
+
+
+def test_the_cut_holds_under_the_threshold_scale_and_the_valley_depth():
+    """The detector's documented insensitivity (threshold 0.8x..1.25x) holds for the split, and the
+    valley moved ±20 % still splits — at the same place to within 3 m."""
+    d, k = _sandown_c1()
+    base = corners.detect_corners(d, k, SANDOWN_HI)[0].exit
+    for scale in (0.8, 1.0, 1.25):
+        got = corners.detect_corners(d, k, SANDOWN_HI * scale)
+        assert len(got) == 2 and abs(got[0].exit - base) <= 3.0, (scale, got)
+    for depth in (0.8, 1.2):
+        dv, kv = _sandown_c1(depth)
+        got = corners.detect_corners(dv, kv, SANDOWN_HI)
+        assert len(got) == 2 and abs(got[0].exit - base) <= 3.0, (depth, got)
+    print(f"ok the cut holds at {base:.1f} m over threshold x0.8..1.25 and the valley ±20 %")
+
+
+def test_a_sandown_shaped_lap_has_one_more_corner_and_the_rest_do_not_move():
+    """A lap with the C1 complex, an S after it and three more corners, on the DERIVED threshold:
+    one corner more than without the split, and every other corner's enter/exit/apex/turn exact."""
+    d = _grid(737.0)
+    a = -(_gauss(d, 173.0, 0.0371, 40.0, 25.0) + _gauss(d, 249.0, 0.0917, 14.0, 14.0))
+    a += _gauss(d, 302.0, 0.075, 11.0, 11.0)       # the left-hander straight after (C3)
+    a += _gauss(d, 426.0, 0.06, 18.0, 14.0)        # a long left (C4)
+    a -= _gauss(d, 595.0, 0.07, 10.0, 11.0)        # a right (C6)
+    a -= _gauss(d, 686.0, 0.065, 12.0, 11.0)       # the last right (C8)
+    a[np.abs(a) < 1e-4] = 0.0
+    with _without_the_split():
+        before = corners.detect_corners(d, a)
+    after = corners.detect_corners(d, a)
+    assert len(after) == len(before) + 1, (before, after)
+    assert after[0].exit == after[1].enter and (after[0].enter, after[1].exit) == (before[0].enter, before[0].exit)
+    for b, n in zip(before[1:], after[2:], strict=True):
+        assert (b.enter, b.exit, b.apex, b.direction, b.turn_deg) == (n.enter, n.exit, n.apex, n.direction, n.turn_deg)
+        assert n.cid == b.cid + 1
+    print(f"ok a Sandown-shaped lap: {len(before)} -> {len(after)} corners, the rest exact")
+
+
+# --------------------------------------------------------------- shapes the rule must cut
+def test_two_hairpins_joined_by_a_brief_easing_are_two_corners():
+    """Two 0.09 hairpins with an 8 m easing to 0.02 between them (ratio 0.22, still far above the
+    hysteresis floor, so one span): two corners."""
+    d, k = _knots((0, 0), (9, 0.09), (30, 0.09), (37.5, 0.02), (45, 0.09), (66, 0.09), (75, 0))
+    assert _count(d, k) == 2, corners.detect_corners(d, k, SANDOWN_HI)
+    print("ok two hairpins joined by a brief easing: 2 corners")
+
+
+def test_a_valley_exactly_at_the_ratio_splits_and_one_just_above_does_not():
+    """`ratio <= VALLEY_RATIO` splits, inclusive; one step above it does not. Each side turns
+    ≥ 170°, so the ratio is the only gate deciding."""
+    peak = 0.06
+    v = RATIO * peak
+    while v / peak > RATIO:          # the float quotient must read AT the ratio, not one ulp over
+        v = float(np.nextafter(v, 0.0))
+    shape = lambda val: _knots((0, 0), (15, peak), (45, peak), (60, val), (75, peak), (105, peak), (120, 0))  # noqa: E731
+    d, k = shape(v)
+    i = int(np.argmin(np.abs(np.abs(k) - v)))
+    assert abs(k[i]) == v, "the valley knot must be a sample"
+    assert _count(d, k) == 2, f"a valley AT {RATIO} x the lower apex splits"
+    d, k = shape((RATIO + 0.01) * peak)
+    assert _count(d, k) == 1, f"a valley at {RATIO + 0.01:.2f} x the lower apex does not"
+    print(f"ok a valley at {RATIO} splits, at {RATIO + 0.01:.2f} it does not")
+
+
+# ---------------------------------------------------------- shapes the rule must leave alone
+def test_a_constant_radius_carousel_is_one_corner():
+    """A 360° carousel at R = 25 m (157 m of constant curvature): no valley at all."""
+    r = 25.0
+    arc = 2 * np.pi * r
+    d, k = _knots((0, 0), (9, 1 / r), (9 + arc, 1 / r), (18 + arc, 0))
+    got = corners.detect_corners(d, k, SANDOWN_HI)
+    assert len(got) == 1 and got[0].turn_deg > 350, got
+    print(f"ok a {got[0].turn_deg:.0f}° carousel: 1 corner")
+
+
+def test_a_decreasing_radius_corner_is_one_corner():
+    """|kappa| climbing 0.02 -> 0.08 over 60 m, then unwinding: one apex, monotone into it."""
+    d, k = _knots((0, 0), (6, 0.02), (66, 0.08), (75, 0))
+    got = corners.detect_corners(d, k, SANDOWN_HI)
+    assert len(got) == 1 and got[0].turn_deg > 150, got
+    print(f"ok a decreasing-radius corner ({got[0].turn_deg:.0f}°): 1 corner")
+
+
+def test_a_shallow_double_apex_is_one_corner():
+    """Two equal apexes with a valley at 0.8 of them — each side turning ≥ 170°, so only the ratio
+    stops it: one corner."""
+    d, k = _knots((0, 0), (15, 0.06), (45, 0.06), (60, 0.048), (75, 0.06), (105, 0.06), (120, 0))
+    assert _count(d, k) == 1, corners.detect_corners(d, k, SANDOWN_HI)
+    print("ok a shallow double apex (ratio 0.8): 1 corner")
+
+
+def test_a_noisy_single_apex_is_one_corner():
+    """A 215° single-apex corner with ±3 % per-sample curvature noise (ten seeds): the noise makes
+    dozens of local minima, none a valley."""
+    d = _grid(320.0)
+    clean = _gauss(d, 160.0, 0.06, 25.0, 25.0)
+    for seed in range(10):
+        rng = np.random.default_rng(seed)
+        k = -clean * (1.0 + rng.uniform(-0.03, 0.03, len(d)))
+        k[np.abs(k) < 1e-4] = 0.0
+        got = corners.detect_corners(d, k, SANDOWN_HI)
+        assert len(got) == 1, (seed, got)
+    print("ok a noisy single apex: 1 corner on 10 seeds")
+
+
+def test_a_hairpin_running_out_through_a_kink_is_one_corner():
+    """The stored MK centerline's C11 shape: a 0.13 hairpin, a valley at 0.0093 (ratio 0.26 —
+    deeper than Sandown's), then a 0.036 kink turning ~42°. The kink is in MIN_TURN_DEG's ambiguous
+    band, so the span stays one corner; the same kink drawn out to turn ≥ 90° does split."""
+    hair = ((0, 0), (9, 0.13), (18, 0.13), (36, 0.0093))
+    d, k = _knots(*hair, (51, 0.036), (72, 0.0))
+    assert _count(d, k) == 1, ("a 42° kink after a hairpin is not a corner of its own: "
+                               f"{corners.detect_corners(d, k, SANDOWN_HI)}")
+    j = int(round((36 + 60) / STEP))          # the valley knot (60 m of lead straight)
+    kink_turn = _turn(d, k, j, len(d) - 1)
+    assert 25 <= kink_turn <= 60, kink_turn
+    d, k = _knots(*hair, (51, 0.036), (96, 0.036), (111, 0.0))
+    assert _count(d, k) == 2, "a kink that turns ≥ 90° on its own is a corner"
+    print(f"ok a hairpin + {kink_turn:.0f}° kink: 1 corner; the kink drawn out past 90°: 2")
+
+
+def test_a_valley_the_jitter_merge_ruled_on_stays_one_corner():
+    """Two hairpins whose easing dips UNDER the hysteresis floor for 6 m: the jitter re-merge joins
+    them (gap < MERGE_GAP_M) and the valley split does not overturn that ruling."""
+    lo = SANDOWN_HI * corners.HYSTERESIS_RATIO
+    d, k = _knots((0, 0), (9, 0.09), (30, 0.09), (36, 0.5 * lo), (42, 0.5 * lo), (48, 0.09),
+                  (69, 0.09), (78, 0))
+    assert _count(d, k) == 1, corners.detect_corners(d, k, SANDOWN_HI)
+    print("ok a valley inside a re-merged jitter gap: 1 corner")
+
+
+if __name__ == "__main__":
+    test_a_profile_shaped_like_sandown_c1_is_two_corners_that_tile_it()
+    test_the_cut_holds_under_the_threshold_scale_and_the_valley_depth()
+    test_a_sandown_shaped_lap_has_one_more_corner_and_the_rest_do_not_move()
+    test_two_hairpins_joined_by_a_brief_easing_are_two_corners()
+    test_a_valley_exactly_at_the_ratio_splits_and_one_just_above_does_not()
+    test_a_constant_radius_carousel_is_one_corner()
+    test_a_decreasing_radius_corner_is_one_corner()
+    test_a_shallow_double_apex_is_one_corner()
+    test_a_noisy_single_apex_is_one_corner()
+    test_a_hairpin_running_out_through_a_kink_is_one_corner()
+    test_a_valley_the_jitter_merge_ruled_on_stays_one_corner()
+    print("ALL OK")
