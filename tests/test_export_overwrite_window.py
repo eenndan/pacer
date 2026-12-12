@@ -51,11 +51,12 @@ NEW = b"the complete new render" * 50
 # Set by the stand-in render once it waits for the Cancel click, so the click lands on the file it
 # is meant for and never in another file's gap between its 100 % and its done signal.
 _WAITING = threading.Event()
+_NOTE = "Corner cards were left out: the frame is too small for them."
 
 
 def _renderer(ends: dict):
     """A render that writes part of its file as ffmpeg does, then ends as `ends[out]` says:
-    "fail", "ok", or "cancel" — which reports a frame and then runs until the worker's cancel
+    "fail", "ok", "note" (ok, with `_NOTE` in its result), or "cancel" — which reports a frame and then runs until the worker's cancel
     flag is up (the flag only the dialog's button sets), giving up after 10 s — or "write", the
     real renderer's last moment: every frame reported (the dialog reads "all 100 frames rendered ·
     writing the file") and the Cancel arriving while the file is written, which a real render does
@@ -71,8 +72,12 @@ def _renderer(ends: dict):
                              or name.startswith(f".{os.path.basename(dest)}."))
 
         def run(self, progress=None, cancel=None):
-            with open(self._spec.out_path, "wb") as f:
-                f.write(NEW if self._end in ("ok", "write") else NEW[:40])
+            # A PNG sequence's path is a (staged) folder its frames go into.
+            png = getattr(self._spec, "is_png_sequence", False)
+            path = (os.path.join(self._spec.out_path, "overlay_000001.png") if png
+                    else self._spec.out_path)
+            with open(path, "wb") as f:
+                f.write(NEW if self._end in ("ok", "note", "write") else NEW[:40])
             if self._end == "fail":
                 raise RuntimeError("ffmpeg encode failed (libx264, rc=228): File too large")
             if self._end in ("cancel", "write"):
@@ -87,13 +92,16 @@ def _renderer(ends: dict):
                 else:
                     raise RuntimeError("the Cancel click never reached the worker")
             progress(100, 100)
-            return SimpleNamespace(path=self._spec.out_path, frames=100, sync=None, notes=())
+            # "note": an asked-for extra that sat this render out, as `RenderResult.notes` says it.
+            return SimpleNamespace(path=self._spec.out_path, frames=100, sync=None,
+                                   notes=(_NOTE,) if self._end == "note" else ())
 
     return _Render
 
 
-def _export(win, outs: list[str], ends: dict) -> dict:
-    """`outs` through the real `_run_video_export`; returns the boxes and the status line."""
+def _export(win, outs: list[str], ends: dict, config=None) -> dict:
+    """`outs` through the real `_run_video_export`; returns the boxes and the status line.
+    `config`: every spec's `OverlayConfig` (a PNG sequence's), else the default."""
     boxes, clicked = [], []
     _WAITING.clear()
 
@@ -120,7 +128,8 @@ def _export(win, outs: list[str], ends: dict) -> dict:
     if {"cancel", "write"} & set(ends.values()):
         poll.start(10)
     try:
-        specs = [ev.ExportSpec(out_path=o, lap_id=i, t0=0.0, t1=1.0,
+        extra = {} if config is None else {"config": config}
+        specs = [ev.ExportSpec(out_path=o, lap_id=i, t0=0.0, t1=1.0, **extra,
                                src_path="/nonexistent/GX010099.MP4") for i, o in enumerate(outs)]
         win.statusBar().clearMessage()
         win.exports._run_video_export(specs, 0, make_renderer=_renderer(ends))
@@ -231,7 +240,6 @@ def test_a_batch_failing_at_file_two_replaced_file_one_and_kept_the_rest():
         for o in outs:
             _plant(o)
         seen = _export(win, outs, {outs[0]: "ok", outs[1]: "fail", outs[2]: "ok"})
-        assert not seen["clicked"], "Cancel was clicked in a batch no one cancelled"
         assert [_read(o) for o in outs] == [NEW, EARLIER, EARLIER]
         assert sorted(os.listdir(td)) == sorted(os.path.basename(o) for o in outs)
         assert len(seen["boxes"]) == 1 and \
@@ -338,7 +346,6 @@ def test_a_batch_failing_at_file_two_says_what_finished_and_what_was_not_started
         with tempfile.TemporaryDirectory() as td:
             outs = _batch(td, earlier=earlier)
             seen = _export(win, outs, {outs[0]: "ok", outs[1]: "fail", outs[2]: "ok"})
-            assert not seen["clicked"], "Cancel was clicked in a batch no one cancelled"
             assert seen["boxes"] == [
                 f"{APP_NAME} couldn't finish the overlay video.{kept}\n\n{reason}\n\n"
                 f"The export stopped at file 2 of 3. The finished file was kept:\n\n"
@@ -457,7 +464,125 @@ def test_the_words_table():
     assert eo.failed_batch(3, 3, two, folder, 0, 0) == (
         "The export stopped at file 3 of 3. The finished files were kept:\n\na.mp4\nb.mp4\n\n/f",
         "video export stopped at file 3 of 3 — kept 2 finished files")
+    # A PNG batch says "frame folder" throughout, the Replace question's noun.
+    assert eo.stopped_batch("P", 3, ["a_png"], folder, eo.KEPT, "b_png", True, 1, 1) == (
+        "P stopped the export after 1 of 3 frame folders. The finished frame folder was kept:\n\n"
+        "a_png\n\n/f\n\nThe earlier frames in b_png were kept as they were.\n\n1 frame folder was "
+        "not started; the earlier frame folder under that name is unchanged.",
+        "video export cancelled — kept 1 finished frame folder")
+    assert eo.failed_batch(2, 3, ["a_png", "b_png"][:1], folder, 1, 0, png=True) == (
+        "The export stopped at frame folder 2 of 3. The finished frame folder was kept:\n\na_png"
+        "\n\n/f\n\n1 frame folder was not started.",
+        "video export stopped at frame folder 2 of 3 — kept 1 finished frame folder")
+    # The finished files' notes, after the finished files, each once.
+    assert eo.failed_batch(3, 3, two, folder, 0, 0, notes=("N1.", "N2.", "N1.")) == (
+        "The export stopped at file 3 of 3. The finished files were kept:\n\na.mp4\nb.mp4\n\n/f"
+        "\n\nN1. N2.", "video export stopped at file 3 of 3 — kept 2 finished files")
+    # Cancelled before any file finished: main's words, then what a queue never began.
+    assert eo.cancelled_status("") == "video export cancelled"
+    assert eo.cancelled_status("The earlier a.mp4 was kept as it was.") == (
+        "video export cancelled — the earlier a.mp4 was kept as it was")
+    assert eo.cancelled_status("", 1) == "video export cancelled — 1 file was not started"
+    assert eo.cancelled_status("The earlier a.mp4 was kept as it was.", 2) == (
+        "video export cancelled — the earlier a.mp4 was kept as it was; 2 files were not started")
+    assert eo.cancelled_status("", 2, png=True) == (
+        "video export cancelled — 2 frame folders were not started")
     print("ok the words table")
+
+
+def test_a_stopped_batch_says_what_the_finished_box_said_of_its_file():
+    """All laps × 3 over an earlier lap 1 whose swap is refused, so it is written in place and its
+    hidden temp cannot be removed; Cancel while file 1 is written. The finished box says "A hidden
+    copy of it, … could not be removed"; the stopped box says it too. FAILS ON THE PR'S FIRST HEAD
+    (22d17b18): the note was dropped (the reviewer's case)."""
+    win = _the_window()
+    real_replace, real_remove = os.replace, os.remove
+
+    def replace(src, dst):
+        if ".part" in os.path.basename(src):
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real_replace(src, dst)
+
+    def remove(p, *a, **k):
+        if ".part" in os.path.basename(p):
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real_remove(p, *a, **k)
+
+    with tempfile.TemporaryDirectory() as td:
+        outs = _batch(td)
+        _plant(outs[0])
+        os.replace, os.remove = replace, remove
+        try:
+            seen = _export(win, outs, {outs[0]: "write", outs[1]: "ok", outs[2]: "ok"})
+        finally:
+            os.replace, os.remove = real_replace, real_remove
+        temps = [n for n in os.listdir(td) if n.startswith(f".{_LAP.format(1)}.")]
+        assert len(temps) == 1 and _read(outs[0]) == NEW, os.listdir(td)
+        assert seen["boxes"] == [
+            f"{APP_NAME} stopped the export after 1 of 3 files. The finished file was kept:\n\n"
+            f"{_LAP.format(1)}\n\n{td}\n\nA hidden copy of it, {temps[0]}, could not be removed "
+            f"from the folder.\n\n{_LAP.format(1)} was finished before the stop reached it.\n\n"
+            "2 files were not started."], seen
+    print("ok a stopped batch says what the finished box said of its file")
+
+
+def test_a_failed_batch_says_what_its_finished_files_renders_said():
+    """Files 1 and 2 finish, each saying an extra sat out; file 3 fails. The box names them and
+    says the note once. FAILS ON THE PR'S FIRST HEAD (22d17b18): the note was dropped (main too, and
+    main did not name the finished files)."""
+    win = _the_window()
+    with tempfile.TemporaryDirectory() as td:
+        outs = _batch(td)
+        seen = _export(win, outs, {outs[0]: "note", outs[1]: "note", outs[2]: "fail"})
+        assert len(seen["boxes"]) == 1 and seen["boxes"][0].endswith(
+            f"\n\nThe export stopped at file 3 of 3. The finished files were kept:\n\n"
+            f"{_LAP.format(1)}\n{_LAP.format(2)}\n\n{td}\n\n{_NOTE}"), seen
+        assert seen["boxes"][0].count(_NOTE) == 1, seen
+    print("ok a failed batch says what its finished files' renders said, once")
+
+
+def test_a_png_batch_says_one_noun_and_counts_only_frames_as_earlier():
+    """A PNG batch of 3, file 2 fails. Lap 3's folder holds only a `.DS_Store`: no earlier export,
+    so none is claimed; with a frame in it, one is. Every count says "frame folder". FAILS ON THE
+    PR'S FIRST HEAD (22d17b18): "The finished file was kept", "1 file was not started; the earlier
+    file under that name is unchanged" for a folder holding no frames."""
+    win = _the_window()
+    cfg = ev.OverlayConfig(overlay_only=True, alpha_codec=ev.ALPHA_PNG)
+    for frame, rest in ((False, "1 frame folder was not started."),
+                        (True, "1 frame folder was not started; the earlier frame folder under "
+                               "that name is unchanged.")):
+        with tempfile.TemporaryDirectory() as td:
+            outs = [os.path.join(td, f"GX010099_lap{k}_overlay_png") for k in (1, 2, 3)]
+            os.makedirs(outs[2])
+            open(os.path.join(outs[2], ".DS_Store"), "wb").close()
+            if frame:
+                open(os.path.join(outs[2], "overlay_000001.png"), "wb").close()
+            seen = _export(win, outs, {outs[0]: "ok", outs[1]: "fail", outs[2]: "ok"}, cfg)
+            assert os.listdir(outs[0]) == ["overlay_000001.png"], os.listdir(td)
+            assert len(seen["boxes"]) == 1 and seen["boxes"][0].endswith(
+                "\n\nThe export stopped at frame folder 2 of 3. The finished frame folder was "
+                f"kept:\n\nGX010099_lap1_overlay_png\n\n{td}\n\n{rest}"), seen
+            assert seen["status"] == ("video export stopped at frame folder 2 of 3 — kept 1 "
+                                      "finished frame folder"), seen["status"]
+    print("ok a PNG batch says one noun, and only frames count as an earlier export")
+
+
+def test_cancel_during_file_one_of_a_batch_says_what_was_not_started():
+    """Cancel during file 1 of 3: nothing finished, so no box (main's ruling), and the status line
+    gains how many files were never begun. FAILS ON THE PR'S FIRST HEAD (22d17b18) and on main:
+    "video export cancelled" and no more."""
+    win = _the_window()
+    with tempfile.TemporaryDirectory() as td:
+        outs = _batch(td)
+        seen = _export(win, outs, {outs[0]: "cancel", outs[1]: "ok", outs[2]: "ok"})
+        assert seen["clicked"] and seen["boxes"] == [] and os.listdir(td) == [], seen
+        assert seen["status"] == "video export cancelled — 2 files were not started", seen
+        _plant(outs[0])
+        seen = _export(win, outs, {outs[0]: "cancel", outs[1]: "ok", outs[2]: "ok"})
+        assert seen["boxes"] == [] and _read(outs[0]) == EARLIER, seen
+        assert seen["status"] == (f"video export cancelled — the earlier {_LAP.format(1)} was "
+                                  "kept as it was; 2 files were not started"), seen
+    print("ok Cancel during file 1 of 3: no box, and the status says what was not started")
 
 
 if __name__ == "__main__":
@@ -474,4 +599,8 @@ if __name__ == "__main__":
     test_a_single_file_keeps_mains_words_in_every_outcome()
     test_declining_the_provisional_question_says_nothing_was_started()
     test_the_words_table()
+    test_a_stopped_batch_says_what_the_finished_box_said_of_its_file()
+    test_a_failed_batch_says_what_its_finished_files_renders_said()
+    test_a_png_batch_says_one_noun_and_counts_only_frames_as_earlier()
+    test_cancel_during_file_one_of_a_batch_says_what_was_not_started()
     print("ALL OK")

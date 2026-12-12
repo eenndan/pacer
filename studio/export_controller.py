@@ -1673,8 +1673,8 @@ class ExportController:
     @staticmethod
     def _holds_earlier(spec, png: bool) -> bool:
         """Whether an export already sits at `spec`'s path: a file, or for a PNG sequence a folder
-        holding something. Asked before a render (the Replace question) and after a queue ends early
-        (the files it never began, `_batch_stopped`)."""
+        holding something: the Replace question's test (a queue that ended early asks
+        `_has_earlier_export` instead)."""
         out = spec.out_path
         if png:
             try:
@@ -2243,7 +2243,7 @@ class ExportController:
                     # "exported lap 1 as an overlay video", with the files after it unmentioned.
                     # A Cancel at the LAST file's write is simply too late: everything asked for
                     # exists, and the finished box below is the truth.
-                    self._batch_stopped(done_paths, specs, i, export_outcome.FINISHED)
+                    self._batch_stopped(done_paths, specs, i, export_outcome.FINISHED, done_notes)
                     return
                 if ok:
                     self._video_export_finished(done_paths, specs[0], lap, done_syncs,
@@ -2256,12 +2256,12 @@ class ExportController:
                 if message == "cancelled":
                     if done_paths:
                         self._batch_stopped(done_paths, specs, i, export_outcome.KEPT if keeps
-                                            else export_outcome.NOTHING)
+                                            else export_outcome.NOTHING, done_notes)
                         return
-                    status = "video export cancelled"
-                    if kept:
-                        status += f" — {kept[0].lower()}{kept[1:].rstrip('.')}"
-                    self.win.statusBar().showMessage(status, self._status_ms)
+                    # Nothing finished, so no box (main's status line); a queue adds how many of
+                    # its files were never begun, which a single file never has.
+                    self.win.statusBar().showMessage(export_outcome.cancelled_status(
+                        kept, total_files - i - 1, self._is_png(spec)), self._status_ms)
                     return
                 # PLAIN LANGUAGE FIRST, the encoder's own words behind Details — the same shape as
                 # the load-failure table and the crash report. `message` is an ffmpeg stderr TAIL:
@@ -2292,7 +2292,8 @@ class ExportController:
                     tail, status = export_outcome.failed_batch(
                         i + 1, total_files, [os.path.basename(p) for p in done_paths],
                         os.path.dirname(os.path.abspath(spec.out_path)), len(rest),
-                        sum(self._holds_earlier(s, self._is_png(s)) for s in rest))
+                        sum(self._has_earlier_export(s) for s in rest), self._is_png(spec),
+                        done_notes)
                     box.setText(f"{box.text()}\n\n{tail}")
                 box.addButton(QMessageBox.Close)
                 box.exec()
@@ -2326,7 +2327,17 @@ class ExportController:
         return export_outcome.kept_earlier_sentence(
             os.path.basename(os.path.normpath(spec.out_path)), self._is_png(spec))
 
-    def _batch_stopped(self, kept: list[str], specs, index: int, outcome: str) -> None:
+    def _has_earlier_export(self, spec) -> bool:
+        """Whether an earlier EXPORT sits at a never-started file's path, by the test the "kept"
+        sentence uses (`_jsonstore.stage_render`'s `existed`): a file, or for a PNG sequence a
+        folder holding frames. A frames folder holding only a `.DS_Store` holds no earlier export,
+        though the Replace question (`_holds_earlier`) still counts it."""
+        if self._is_png(spec):
+            return bool(export_video.png_frame_files(spec.out_path))
+        return os.path.isfile(spec.out_path)
+
+    def _batch_stopped(self, kept: list[str], specs, index: int, outcome: str,
+                       notes=()) -> None:
         """A batch stopped by Cancel after some of its files had FINISHED says which ones it kept
         (EXP-9), what became of the file it was on, and what it never began.
 
@@ -2336,13 +2347,15 @@ class ExportController:
         was written" while something was. `specs[index]` is the file in flight and `outcome`
         (`export_outcome.FINISHED` / `KEPT` / `NOTHING`) what became of it; the files after it were
         never started, and those with an earlier export at their path are said to be unchanged
-        (an All-laps export over an earlier one leaves those files under the new names)."""
+        (an All-laps export over an earlier one leaves those files under the new names). `notes`:
+        what the finished files' renders said (`RenderResult.notes`), which the finished box would
+        have said."""
         folder = os.path.dirname(os.path.abspath(kept[0]))
         rest = specs[index + 1:]
         body, status = export_outcome.stopped_batch(
             APP_NAME, len(specs), [os.path.basename(p) for p in kept], folder, outcome,
             os.path.basename(os.path.normpath(specs[index].out_path)), self._is_png(specs[index]),
-            len(rest), sum(self._holds_earlier(s, self._is_png(s)) for s in rest))
+            len(rest), sum(self._has_earlier_export(s) for s in rest), notes)
         box = QMessageBox(QMessageBox.Information, f"{APP_NAME} — export cancelled", body,
                           parent=self.win)
         reveal_btn = box.addButton("Reveal in Finder", QMessageBox.ActionRole)
