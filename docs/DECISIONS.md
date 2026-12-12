@@ -5193,3 +5193,171 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
   - **Nothing was re-measured on real footage**, and nothing was verified on a real display.
 
 ---
+
+## 51. Recorded at the 0.48.0 release, 2026-12-12
+
+- **v0.48.0 is a minor release**: 4 pull requests, #836, #837, #838 and #839, Wave 45 of the
+  campaign section 8 records, whose lens was "what we keep carrying": the gaps the last releases
+  re-listed each time, closed where a fix was small and true, and re-decided where it was not. No
+  lap time, golden figure or published number changes. What the app writes changes in how it reaches
+  the disk (one atomic writer), and four Library and saved-tracks acts now stop when the copy they
+  take first cannot be written. This release's pull request adds no fix.
+  - **#836**: a seek lands at or after the instant it was aimed at. A mark exactly on a lap's start
+    (the automatic "lap left out" mark, or a hand mark) landed 0.2–0.9 ms early and the hero, the ▶
+    row and the map named the lap before (section 50 (d)); it now lands inside the lap (+0.783 ms
+    and +0.344 ms in #836's read-backs). A chart cursor scrubbed to its right edge stays in the
+    scrubbed lap.
+  - **#837**: one atomic writer for exports, PNG cards, Library ▸ Back up… and every store copy. A
+    write that fails part-way (a full disk, measured with an injected failure) leaves the earlier
+    file whole, where a card or a backup was left a 4,096-byte or 16-byte stump. Clear library and
+    Restore… are one act over the three stores; Forget, deleting a mark or a session record, and a
+    save over a newer file stop (in part, for Forget) when their copy fails, and say so.
+  - **#838**: DATA TRUST names start/finish crossings too brief to be laps whenever the session has
+    them; with no excluded lap it said nothing, while the Laps tab and the lap-strip card did.
+  - **#839**: the saved-tracks store takes its copies through #837's writer; delete, rename, restore
+    and a save over a damaged file stop when the copy fails, naming the file and the way out; the
+    rescue warning says what it replaced.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; the owner can reverse each):
+  - **(a) a seek lands at or after its aim, on every door, never past its window (#836).**
+    `media_clock.landing_ms` picks the first millisecond the pane reads back at or after the aim,
+    judged through `PlayerPane._on_position`'s own map; `PlayerPane._landing` hands it the clock and
+    the ends: the chapter file's end, and in a compare lap A's window end less
+    `timeline.LAP_END_INSIDE_S` (section 49 (d)); at an end it keeps the last millisecond inside.
+    Every door goes through it (the slider, the frame step, the lap-row click, the corner, coaching
+    and Stats Jumps, pass clips and their loops, marks, pane B's fan-out, the chart scrub, the
+    marker drag, a reload's restored place and a chapter switch's deferred seek); about 1 aim in 33
+    changes the frame shown at 29.97 fps. `PlayerPane._kept_in_window` (#832, section 49 (f)) is
+    removed as redundant: its tests pass on the general rule. A chart scrub stays in the scrubbed
+    lap: its right edge is the lap's last instant less `LAP_END_INSIDE_S`, now outside a compare too
+    (on the PR's first head it landed up to 0.84 ms into the next lap; now −0.161 ms and −0.904 ms,
+    inside). A mark exactly on a lap's END belongs to the next lap: lap windows are half-open.
+    `theme.LAP_SEEK_NUDGE_S` (+10 ms on the lap-row click, the poster's best-lap seek and the
+    compare lap-start seek) existed to dodge the old truncation; it is left in place, since removing
+    it moves those landings by 10 ms and their pins. This closes section 49 (f) and the
+    seek-rounding half of section 50 (d). To reverse: return the truncated millisecond from
+    `media_clock.landing_ms` (a mark on a lap's start then names the lap before again);
+  - **(b) one atomic writer for everything the app writes outside a store save (#837).**
+    `_jsonstore.write_bytes` / `copy_file` serve the CSV and HTML exports, the lap and lap-strip
+    cards, Library ▸ Back up…, and every library, session-record and marks copy
+    (`_jsonstore.back_up`). **This AMENDS section 47 (c)**, which kept PNG cards and the library
+    backup on main's in-place write deliberately unchanged, and does what (c) asked for: a pull
+    request of its own that designs symlinks, read-only folders, hard links and the backup's privacy
+    in. The rules: a failed write leaves the destination intact or complete (a sibling temp of the
+    symlink's target, then `os.replace`); a write goes through a symlink and keeps the link; a
+    writable file in a read-only folder, or a hard-linked one, is saved in place with its old bytes
+    read first and put back if the write fails; a new file gets section 47 (b)'s umask mode, an
+    existing one keeps its own, and a store's copy keeps the store's mode and mtime; a `.bak` that
+    is the store itself (a copy onto its own source, or a hard link of it) is refused; a 0444 file
+    in a writable folder is refused where main refused it (cards, Back up…, every store `.bak`), and
+    exports still replace one, as #823's rename did. **Clear library and Restore… are
+    all-or-nothing**: `_jsonstore.replace_stores` takes the three store locks in one fixed order and
+    holds them to the end, and `replace_all` stages every file's new bytes in a temp before one
+    rename per file; a staging failure changes nothing, and any exception between two renames puts
+    back what was already renamed, then re-raises. **Forget** keeps a recording's session record and
+    marks when their copy fails (its library row and sidecar are still removed: they have no copy
+    and come back on re-open, as before). **A save over a newer-version or needs-merge file** is
+    refused when its copy fails, with wording that names the file and what it is, not "check
+    permissions". The stop sentence is shown on the status bar and in the Library dialog's own line.
+    This reverses the "a backup must never be the reason a write doesn't happen" line those
+    docstrings carried. To reverse: `_jsonstore.back_up` logging instead of raising `BackupFailed`
+    brings back "the act goes ahead"; the writer itself is not reversible in part without the stump
+    it removed;
+  - **(c) DATA TRUST names brief crossings whenever the session has them, on a plain row (#838).**
+    **This amends section 47 (d)**, which fed the count to DATA TRUST only beside an excluded lap
+    (the end of its "Statistics use" row). With an excluded lap nothing changes. With none, the card
+    gains a `Crossings` row (`stats_trust.BRIEF_CROSSINGS_TERM`), first of the provenance rows,
+    whose value is the Laps tab's sentence word for word, in a NEUTRAL tone with no ⚠: a crossing
+    too brief to be a lap times nothing and touches no lap, and the card keeps ⚠ for facts that
+    break trust. The Laps strip, the lap-strip card and DATA TRUST now agree on all four
+    combinations (#838's measurement); the Lap race card agrees by reading the code (not measured).
+    To reverse: compute the count only inside `if excluded:` in `TrustSection.refresh` again;
+  - **(d) saved tracks take their copies through the same writer (#839).** `track_db`'s delete,
+    rename and a save over a partly readable or unreadable file are refused when the copy fails,
+    each naming the file, its folder, the system's reason and a way out chosen by the error; a save
+    over an unreadable tracks file demands its damaged copy (`keep_damaged(required=True)`), which
+    is stricter than the Library's, whose damaged copy stays best-effort. Inside Restore… the
+    `.swap` is the copy: Restore… is never refused for a second one, so it stays the way out of a
+    damaged store. The rescue warning says "Nothing was thrown away" only when nothing was, and
+    counts the older copies it claims are kept (`_jsonstore.Kept`: `displaced`, `older`). **SLOT
+    POLICY UNCHANGED, a default awaiting the owner**: damaged-copy slots 1 and 2 are never
+    overwritten, and from the 4th damaged file the 3rd slot is replaced, so the copy lost is the
+    newest of those kept before (measured in #838's stopped half: C, then D); when no slot is usable
+    the damaged bytes replace the last good `.bak`. The app now says so; which copy should survive
+    is his call. To reverse the refusals: `keep_damaged(required=False)` and a logging `back_up` in
+    `track_db`;
+  - **(e) not taken up this wave**, each with the reason, and no refusals-page section because none
+    was measured with a number:
+    - renaming `g_long` / `g_lat` or adding a version line to the CSVs: it breaks every existing
+      reader of those files for no measured gain;
+    - a spreadsheet-formula guard on CSV export: the CSVs carry no free text, so there is no vector;
+    - squeezing the debrief card into the 211 px a carried 3-corner focus list leaves at 1366×768
+      (section 43);
+    - merge-on-Restore (Restore… swaps the stores with their `.bak`, as before);
+    - an app-side "fix" for a test-teardown artefact: entering and leaving a compare the way the
+      running app does produced no errors;
+    - reopening the marker wrap on one move of about 10 s or more across a line (section 49 (e)).
+    Each reopens with a request or a measurement;
+  - **(f) one standing list replaces the per-release "known gaps".** From this release on, the
+    release notes carry ONE standing list, "Open, and waiting for the owner or real footage", edited
+    in place: a release names only what it changed in that list (a line closed, a line added), and
+    does not re-list every earlier section's gaps. The list at 0.48.0 is below.
+- **Baselines re-cut**: none. No golden figure moved and no pixel pin on another page was re-pinned.
+  Expectations changed: #836 `test_media_clock`'s two seek pins (the sent millisecond is the first
+  that reads back at or after the aim), `test_compare_pass_clips`' loop-restart millisecond (the
+  pane's own `_landing`; restarts now land +0.569 / +0.825 ms inside the pass, not −0.431 /
+  −0.175 ms before it), and `test_controllers`' fake video's `seek` signature; #837
+  `test_export_disclosures`' injected-failure chunk (`allow=0`, the writer now hands the file one
+  write) and `test_data_safety`'s Restore injection (`restore_plan`); #839
+  `test_track_db::test_backup_is_best_effort_and_never_blocks_the_save`, renamed
+  `test_a_backup_that_cannot_be_written_blocks_the_save` (the old test pinned the loss). New test
+  files: `test_a_seek_lands_in_its_lap`, `test_a_failed_write_loses_nothing`,
+  `test_a_failed_save_says_so`, `test_saved_tracks_lose_nothing`, `test_saved_tracks_say_so`.
+- **Process.** Each pull request measured main and its branch on synthetic data in jailed store
+  folders, a failed write injected part-way (a write failing after 16 bytes, or `RLIMIT_FSIZE`; no
+  disk was filled), and each passed a data-safety review round. #836's read-backs used the stand-in
+  player reporting each seek back, in a real window and on a synthetic with a real 6 s stop; its
+  `test_frame_step` and `test_player_seek_present` ran on a real software-decode player. Successful
+  writes are byte-identical to 0.47.0's, with the same mode, and within 0.12 ms of its median time
+  (#837: 20 saves per door). The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.48.0. Every demo still (`accuracy`, `debrief`, `hero`,
+  `lapstrip`, `map`, `moments`, `quickest`) is kept at its 0.47.0 capture (c58545b4) under a waiver
+  granted at 0.48.0: no layout and no drawing code of those shots changed; #836's sub-millisecond
+  seek landing is not read by them (they put the window at the telemetry time and the hero's frame
+  is pulled with ffmpeg), and `lapstrip.png`'s writer is byte-identical (#837). `data-trust.png`
+  shows the excluded case, which #838 leaves as it was, and the demo has no brief crossing. `og.png`
+  is untouched; `report.png`, `ideal-lap.png`, `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` keep
+  their waivers, renewed with this release's reason.
+- **What could not run for it.** No real footage was used, so every `footage.*` check reports
+  Skipped by name. Nothing was checked on a real display, with VideoToolbox or on a really full
+  disk. The full gate, the soak and the smoke run after this pull request, on its CI and once
+  locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, ruling (f)).
+  1. Real footage, VideoToolbox, 4K HEVC and a real display were not run in these waves (every
+     `footage.*` check skipped by name).
+  2. Figures only real recordings can settle: IMU "within N %", the 0.04–0.07 s lead, the 25 % /
+     35 s partial-GPS thresholds, r 0.4–0.7.
+  3. Three recordings' coaching figures have never been run.
+  4. The reach rule (`coaching.SECOND_PASS_STEP_S = None` undoes it, amending COACHING-4 (1),
+     sections 33 and 35) awaits his word.
+  5. Library keys: should a renamed recording keep its row and notes (`library.same_recording`
+     already recognises it); should same-name recordings starting close together stay one row.
+  6. Backup policy (ruling (d), measured in #837 and #839): when no damaged-copy slot is usable a
+     damaged file replaces the last good `.bak` (in the Library that loses Clear's undo); a
+     saved-tracks `.bak` holding a deleted circuit is overwritten by the next rescue; from the 4th
+     damaged file the newest earlier copy is the one replaced. The app now says so; which copy
+     should survive is his call.
+  7. GoPro numbering after a card format; pictures that need real footage or an upload (`og.png` and
+     the social preview are never replaced by the coordinator).
+  8. Small and still true: a seek aimed inside the last part-millisecond of a chapter lands up to
+     0.7 ms early; a hard crash in the few milliseconds between Clear's renames can leave some
+     stores cleared; replacing a file drops its Finder tags and creation date; a restore or save
+     whose final write fails after `.bak` was already replaced only logs it.
+  - **Closed this release and gone from the list**: a mark on a lap's start landing in the lap
+    before (#836); a failed card or backup save truncating a file, and an export replacing a symlink
+    (#837); DATA TRUST silent on brief crossings with no excluded lap (#838).
+  - **No longer listed** (closed earlier, or never gaps): the debrief card at 1366, the default
+    export folder, formula injection, the performance lines, compare on lap time while playing, the
+    junk-plus-junk background load and the cosmetic lines.
+
+---
