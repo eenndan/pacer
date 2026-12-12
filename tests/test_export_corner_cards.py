@@ -632,7 +632,8 @@ def test_the_dialog_offers_corner_cards_off_by_default_and_says_where_they_canno
     assert seen["Best lap"][0]
     full = seen["Full session — the whole recording"]
     assert not full[0] and full[1].startswith("Off here:") and "one lap" in full[1], full
-    assert choice.config.elements == ("corner_cards",), choice.config.elements
+    # (the Track and date line rides along, before the cards: on by default since wave 46)
+    assert choice.config.elements == ("track_date", "corner_cards"), choice.config.elements
     assert prefs.get(key) is True, "the tick was not remembered"
     again = {}
 

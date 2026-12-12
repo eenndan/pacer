@@ -998,6 +998,78 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
     return out
 
 
+#: Between the track and the date wherever the two share a line (the clipboard summary, the
+#: exported clip's line).
+TRACK_DATE_SEP = " · "
+
+
+def track_date_parts(session) -> tuple[str, str]:
+    """(track name, "YYYY-MM-DD") as the lap card prints them (`share_card.card_data`:
+    `session.track_name`, `session.session_date()`), each "" where the session has none — and
+    NOTHING INVENTED in its place: no "Unknown track", no guessed day. A track the app did not
+    detect or the user did not name has no name to state; a recording with no GPS wall clock has
+    no date."""
+    track = (getattr(session, "track_name", None) or "").strip()
+    date_of = getattr(session, "session_date", None)
+    date = str((date_of() if callable(date_of) else None) or "")
+    return track, date
+
+
+def track_date_line(session) -> str:
+    """"Track · date", the date alone with no track name, the track alone with no date, "" with
+    neither (`track_date_parts`): where and when, the one line a file that leaves the app carries
+    for it — the clipboard summary's second line and the exported clip's (`overlay/track_date`)."""
+    return TRACK_DATE_SEP.join(b for b in track_date_parts(session) if b)
+
+
+_ELLIPSIS = "…"
+
+
+def track_date_shortest(track: str, date: str) -> str:
+    """The shortest form the clip's line may take — the date alone, or one letter of the name and
+    the ellipsis — so the width under which the line is left out of a frame altogether."""
+    return date if date else track[:1] + _ELLIPSIS
+
+
+def fit_track_date(track: str, date: str, avail: float, advance: Callable[[str], float],
+                   elide: Callable[[str, float], str]) -> str:
+    """The clip's line in `avail` px: "track · date" whole where it fits; else the TRACK NAME cut at
+    its end (`elide(text, px)`: Qt's ElideRight, as the lap card cuts its title) to what " · date"
+    leaves, the date never cut; the date alone where not one letter of the name fits beside it;
+    "" where even that does not fit. `advance(text)` measures in the line's face. Pure, so the
+    wording is pinned without a frame (tests/test_export_track_date.py)."""
+    full = TRACK_DATE_SEP.join(b for b in (track, date) if b)
+    if not full:
+        return ""
+    if advance(full) <= avail:
+        return full
+    if not track:                   # a date alone is never cut
+        return ""
+    tail = TRACK_DATE_SEP + date if date else ""
+    cut = elide(track, avail - advance(tail))
+    if cut and cut != _ELLIPSIS:
+        return cut + tail
+    return date if date and advance(date) <= avail else ""
+
+
+# Unicode bidi controls: LEFT-TO-RIGHT MARK, FIRST STRONG ISOLATE, POP DIRECTIONAL ISOLATE.
+_LRM, _FSI, _PDI = "‎", "⁨", "⁩"
+
+
+def track_date_drawn(line: str, date: str) -> str:
+    """`line` (`fit_track_date`'s) as the frame draws it: "name · date" left to right, WHATEVER
+    SCRIPT THE NAME IS IN. Drawn plain, a Hebrew or Arabic name made the whole line right-to-left:
+    the date landed on the left, its digits reordered to "01-06-2026" — a day of 12 or less reads
+    as a month. So the line opens with a left-to-right mark (its order) and the name sits in an
+    isolate (its own direction, read inside its own run, no further): the date after it keeps its
+    place and its digits' order. The controls draw nothing and have no advance."""
+    if not line or line == date:
+        return line
+    tail = TRACK_DATE_SEP + date if date else ""
+    name = line[: len(line) - len(tail)] if tail and line.endswith(tail) else line
+    return _LRM + _FSI + name + _PDI + (tail if name != line else "")
+
+
 def stats_summary_text(session, unit: str | None = None, *, title: str = "") -> str:
     """`stats_summary` as pasteable plain text — the "Copy stats summary" clipboard payload.
 
@@ -1023,9 +1095,7 @@ def stats_summary_text(session, unit: str | None = None, *, title: str = "") -> 
     line."""
     sections = stats_summary(session, unit)
     head = [f"{APP_NAME} — session summary"]
-    bits = [b for b in (title, getattr(session, "track_name", "") or "",
-                        (session.session_date() if hasattr(session, "session_date") else "") or "")
-            if b]
+    bits = [b for b in (title, track_date_line(session)) if b]
     if bits:
         head.append(" · ".join(bits))
     head.append(f"Timing: {_timing_meta(session)}")

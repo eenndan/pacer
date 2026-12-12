@@ -407,7 +407,9 @@ def test_the_dialog_names_the_pass_and_says_why_run_up_is_off():
     assert not any("Δ" in n or "Selected lap" in n for n in pass_notes), pass_notes
     assert pass_tip == "A pass carries its own lead-in and 1 s after the exit.", pass_tip
     # switched back to a lap scope: the lines are the lap export's own, exactly
-    assert lap_notes == [win.exports._EXPORT_STYLE_DESC[broadcast.STYLE_CLASSIC],
+    # ...the Track and date line on, as a footage export opens (wave 46): named in the description
+    assert lap_notes == [win.exports._EXPORT_STYLE_DESC[broadcast.STYLE_CLASSIC]
+                         + win.exports._track_date_note(win.session),
                          f"Selected lap {lap + 1}  ·  0:44.950"], lap_notes
     assert lap_tip == "", lap_tip
 

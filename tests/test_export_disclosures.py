@@ -829,6 +829,30 @@ def test_a_burned_frame_gets_words_and_never_a_code():
     print("test_a_burned_frame_gets_words_and_never_a_code OK")
 
 
+def test_the_clips_line_says_the_lap_cards_track_and_date_and_nothing_invented():
+    """A CLIP SENT TO SOMEONE SAID A LAP AND A TIME FROM NOWHERE (wave 46): the exported overlay was
+    the one leaving-the-app surface that named neither the track nor the day. Its line now says
+    exactly what the lap card heads itself with — the SAME accessors, compared as text — and where
+    the card has to invent ("Unknown track"), the line says nothing in its place: the date alone,
+    or no line at all. The clipboard summary's second line is the same words, by the same
+    function (`export_data.track_date_line`)."""
+    s = make_session()
+    s.track_name = "Lydd International"
+    card = share_card.card_data(s, unit="kmh")
+    assert card.track == "Lydd International" and card.date, card
+    assert export_data.track_date_line(s) == f"{card.track} · {card.date}", \
+        export_data.track_date_line(s)
+    summary = export_data.stats_summary_text(s, "kmh").splitlines()
+    assert summary[1] == export_data.track_date_line(s), summary[:3]
+    s.track_name = None
+    card = share_card.card_data(s, unit="kmh")
+    assert card.track == "Unknown track", card.track          # the card invents a name...
+    assert export_data.track_date_line(s) == card.date, export_data.track_date_line(s)  # ...the clip does not
+    s.session_date = lambda: None
+    assert export_data.track_date_line(s) == "", "nothing to say, and nothing said"
+    print("test_the_clips_line_says_the_lap_cards_track_and_date_and_nothing_invented OK")
+
+
 if __name__ == "__main__":
     test_csv_trailer_states_the_ideals_sample()
     test_csv_trailer_stays_ascii()
@@ -856,4 +880,5 @@ if __name__ == "__main__":
     test_an_excluded_laps_channels_carry_the_laps_csvs_word_for_it()
     test_the_report_says_which_version_wrote_it_invisibly()
     test_a_burned_frame_gets_words_and_never_a_code()
+    test_the_clips_line_says_the_lap_cards_track_and_date_and_nothing_invented()
     print("\nALL EXPORT-DISCLOSURE TESTS PASSED")

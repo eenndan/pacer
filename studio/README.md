@@ -225,6 +225,7 @@ caches + delegates.
 | [overlay/ghost.py](overlay/ghost.py) | The export minimap's ghost: your best lap at the same lap time, off the Lap Race maths | Qt | `test_export_ghost` |
 | [overlay/corner_cards.py](overlay/corner_cards.py) | Export corner cards: min speed + Δ vs the same corner on the best lap (Corners Δbest), at its exit | Qt | `test_export_corner_cards` |
 | [overlay/broadcast.py](overlay/broadcast.py) | The Broadcast export style: timing tower, Δ bar, big speed, minimap C-labels; the Classic figures, pre-rendered | Qt | `test_export_broadcast` |
+| [overlay/track_date.py](overlay/track_date.py) | The export's "Track · date" line: static, under the strip or tower, the lap card's words | Qt | `test_export_track_date` |
 | [overlay/layout.py](overlay/layout.py) | Layout tokens + the Broadcast layout table (portrait override); refuses overlaps | — | `test_export_broadcast` |
 | [export_palette.py](export_palette.py) | `EXPORT`, the burn-over-footage colours the renderer and the dial share | — | `test_export_video` |
 | [export_data.py](export_data.py) | Laps/channels CSV, the HTML report, the stats summary; atomic writes | — | `test_export_data` |

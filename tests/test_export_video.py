@@ -1544,13 +1544,14 @@ def test_the_strip_pill_is_budgeted_for_this_laps_real_delta_range():
     spec = ev.ExportSpec(src_path="/x.MP4", out_path="/o.MP4", lap_id=2, t0=0.0, t1=60.0)
     s_speeds, s_labels, s_tails = ev._burned_runs(small, spec, 30.0)
     b_speeds, b_labels, b_tails = ev._burned_runs(big, spec, 30.0)
-    assert set(s_tails) == {"Δ 0.00"}, sorted(set(s_tails))
-    assert set(b_tails) == {"Δ \u221212.40"}, sorted(set(b_tails))
+    # the Δ names its baseline (wave 46): "Δbest", the name the budget measures too
+    assert set(s_tails) == {"Δbest 0.00"}, sorted(set(s_tails))
+    assert set(b_tails) == {"Δbest \u221212.40"}, sorted(set(b_tails))
     fm = QFontMetricsF(ev._font(44.0 * 0.54, bold=True))
     w_small = ev.strip_pill_width(44.0, s_labels, s_tails)
     w_big = ev.strip_pill_width(44.0, b_labels, b_tails)
     assert w_big > w_small, (w_small, w_big)
-    # "Δ 0.00" -> "Δ −12.40" is ONE extra digit cell plus the minus sign (0.00 is unsigned),
+    # "Δbest 0.00" -> "Δbest −12.40" is ONE extra digit cell plus the minus sign (0.00 is unsigned),
     # and with tabular figures a digit cell is a fixed width — so this is an equality in disguise.
     assert w_big - w_small >= fm.horizontalAdvance("0") * 0.9, (w_small, w_big)
     # a best-lap export is sized for the mark instead

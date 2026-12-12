@@ -241,11 +241,13 @@ class _MainRule:
     nothing, so the "level frames changed" check fails there on behaviour."""
 
     @staticmethod
-    def _main_tail(delta_s, is_best=False, palette=None):
+    def _main_tail(delta_s, is_best=False, palette=None, name="Δ"):
+        # `name`: the baseline's name the strip prints since wave 46 ("Δbest"), the same here so
+        # the two rules differ in colour only.
         if is_best:
             return "★ BEST", EXPORT.accent
-        return (theme.format_delta_run(delta_s, units=False, arrow=False),
-                ev.export_delta_colour(delta_s, palette))
+        run = theme.format_delta_run(delta_s, units=False, arrow=False)
+        return name + run[1:], ev.export_delta_colour(delta_s, palette)
 
     def __enter__(self):
         self._real = ev.strip_tail
@@ -356,7 +358,7 @@ def test_an_estimated_clock_keeps_broadcasts_step():
         for t in ev.frame_times(spec.t0, spec.t1, 30000 / 1001):
             vals = ev.overlay_values_at(s, float(t), spec)
             runs = ev._strip_runs(s, vals, spec.lap_t0, False, None)
-            if runs is None or not runs[1].startswith("Δ "):
+            if runs is None or not runs[1].startswith("Δbest "):   # the named Δ (wave 46)
                 continue
             colour = tower.state(vals)[3]
             assert runs[2] == colour, (vals.delta_s, runs[2], colour)

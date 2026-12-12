@@ -303,7 +303,7 @@ def test_the_progress_fill_never_runs_under_the_delta():
         def _paint_one(session, blank_tail, box=box, out_h=out_h, t_end=t_end):
             orig = ev.strip_tail
             if blank_tail:
-                ev.strip_tail = lambda d, is_best=False, palette=None: ("", "#FFFFFF")
+                ev.strip_tail = lambda d, is_best=False, palette=None, name="Δ": ("", "#FFFFFF")
             try:
                 img = _canvas(out_h)
                 p = QPainter(img)

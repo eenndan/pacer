@@ -62,7 +62,7 @@ from PySide6.QtGui import QFontMetricsF, QImage, QPainter, QPen
 from studio import data_quality, library, theme, units
 from studio._signal import fmt_signed
 from studio.export_palette import EXPORT
-from studio.overlay import LAYER_TOP, STAMP, ElementContext
+from studio.overlay import LAYER_TOP, STAMP, TITLE, ElementContext
 from studio.stats import corner_delta_step
 
 PRECISION_S = library.PB_PRECISION_S   # inside it, "≈ best" (the dialog's tooltip prints it)
@@ -278,7 +278,7 @@ class CornerCardsElement:
         h = float(ctx.plates["readout"].height())
         w = max(card_width(c, h) for c in self.cards)
         avoid = {n: q for n, q in ctx.plates.items() if n in ("gmeter", "map", "readout", "strip",
-                                                              STAMP)}
+                                                              STAMP, TITLE)}
         try:
             self.rect = place(w, h, avoid, ctx.safe, ctx.k)
         except ValueError:

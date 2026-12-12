@@ -123,7 +123,9 @@ def is_level(d: float | None) -> bool:
 
 def tower_texts(label: str, tail: str, name: str) -> tuple[str, str, str]:
     """The Classic strip's runs as the tower's three rows: ("LAP 14", "0:33.599", "Δbest +0.53").
-    The strip's label is "LAP n   m:ss.mmm" (`_strip_runs`); its tail "Δ +0.53", `★ BEST` or ""."""
+    The strip's label is "LAP n   m:ss.mmm" (`_strip_runs`); its tail `★ BEST`, "" or the Δ, which
+    the strip has NAMED since wave 46 ("Δbest +0.53", `export_video.delta_name`: this file's
+    `baseline_name`) and so passes as it is; a bare "Δ +0.53" (the formatter's own) takes `name`."""
     head, _sep, clock = label.partition("   ")
     delta = name + tail[1:] if tail.startswith("Δ ") else tail
     return head, clock, delta
@@ -579,7 +581,7 @@ class BroadcastElement:
         label, tail, colour, frac = runs
         head, clock, delta = tower_texts(label, tail, self._name)
         bar = None
-        if tail.startswith("Δ ") and vals.delta_s is not None:
+        if tail.startswith("Δ") and vals.delta_s is not None:   # a Δ ("Δbest +0.53"), not ★ / ""
             bar = float(vals.delta_s)
             if is_level(bar):
                 colour = EXPORT.neutral
