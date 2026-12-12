@@ -1748,6 +1748,18 @@ onset at 645 m — past C7's apex, inside C8's window: n 9 → 8, σ 7.7 → 2.9
 Every other corner's brake onset is identical on every lap. The refusal stands as written for the
 merge itself.
 
+**Note, 2026-12-12 (cool/each-brake-has-one-corner).** The apex that rule compared with was the
+lap's slowest sample in the earlier corner, which a brake for the next corner begun inside it drags
+to the cut: on a flat sweeper into a hairpin braked at 180-205 m the sweeper took the brake and the
+hairpin read N/A. Ownership now reads the corner's GEOMETRIC apex (`Corner.apex`, projected onto
+the lap), which braking cannot move. Re-measured on SD_19_09 (0068): no onset changes owner on any
+of the 36 laps — the six onsets inside two windows (laps 0 and 2 at C1/C2, 6, 7 and 21 at C2/C3,
+36 at C7/C8) lie past both apexes — so every figure above stands: C1 σ 6.0 m, span 37.1 m (36
+laps), C2 σ 4.1 m (35), C7 σ 2.9 m (8). Coaching's time on the brakes follows the same ownership:
+an application in the stretch two windows share counted for both corners (≈1 s a lap on 0068,
+mostly C4's and C6's brakes inside C5's and C7's approach); it now counts once. No coaching table
+cell of 0068 moved.
+
 ---
 
 ## 21. A leave-one-window-out refit of the de-drift's receiver shift — refused (TRUTH-9)

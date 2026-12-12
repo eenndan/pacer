@@ -53,6 +53,7 @@ from ._signal import (
     SPEED_DECIMALS,
     exclusion_summary,
     fmt_hms,
+    fmt_signed,
     fmt_time,
     lap_label,
 )
@@ -694,10 +695,12 @@ MIDDLE_HALF_ROW = "middle half · span"
 IDEAL_GAP_ROW = "on the table · vs your best"
 
 
-def _sec(v, fmt: str = "{:.2f} s") -> str:
+def _sec(v, fmt: str | Callable[[float], str] = "{:.2f} s") -> str:
     """A float value as a display string, or "" when the accessor said None. The one place this
     module turns "no signal" into "no value" — never into a zero."""
-    return "" if v is None else fmt.format(v)
+    if v is None:
+        return ""
+    return fmt(v) if callable(fmt) else fmt.format(v)
 
 
 def _distance_note(tot) -> str:
@@ -892,7 +895,7 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
                 (ss.RACE_PACE, ss.RACE_PACE_CAPTION,
                  "" if figs.race_pace is None else fmt_time(figs.race_pace)),
                 (ss.SIGMA, "σ lap", _sec(figs.sigma)),
-                (ss.SPREAD, "median − best", _sec(figs.spread, "+{:.2f} s")),
+                (ss.SPREAD, "median − best", _sec(figs.spread, lambda v: fmt_signed(v, 2, "s"))),
                 (ss.COV, "consistency · σ/median", _sec(figs.cov, "{:.1f} %")),
                 (ss.WITHIN, "within 1% of best",
                  "" if figs.within is None else f"{figs.within} / {figs.n}"),
@@ -1322,7 +1325,7 @@ def _corner_cells(r, marked: bool, unit_id: str) -> str:
     Seconds are bare numbers under "(s)" headers, the middle half's " s" included."""
     def speed(v):
         return _sec(None if v is None else units.convert_speed(v, unit_id), "{:.1f}")
-    loss = _sec(stats_service.printed_med_loss(r), "+{:.2f}")
+    loss = _sec(stats_service.printed_med_loss(r), lambda v: fmt_signed(v, 2))
     if marked and loss:
         loss = f"{stats_service.CORNER_MARK} {loss}"
     cells = [f"C{r.cid}", _sec(r.best_s, "{:.2f}"), _sec(r.median_s, "{:.2f}"),

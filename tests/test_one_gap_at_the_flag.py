@@ -35,6 +35,8 @@ import time
 from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 
+import numpy as np
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("PACER_NO_MEDIA", "1")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -247,6 +249,78 @@ def test_synthetic_negative_gaps_against_a_later_best_print_one_number():
             _assert_one_number(s, lid, ladder=False, label="negative session")
 
 
+def test_a_gap_that_prints_as_zero_carries_no_sign():
+    """A2. The race readout put its own sign before `fmt_unsigned`: a lap tied in print with the
+    best read "≈ +0.00 s", one 4 ms quicker "≈ −0.00 s". The exported CORNERS row's Med loss
+    prefixed "+" the same way ("+0.00" where the printed Median equals the printed Best) — as
+    did the Stats table's cell, by the same format string — and the report's "median − best".
+    A printed zero is unsigned on every one; a figure that prints is signed as before."""
+    from studio import export_data
+    from studio.race_controller import CardModel, readout_text
+    from studio.stats import CornerReport
+
+    def readout(gap):
+        return readout_text(CardModel(t=0.0, duration=1.0, over=True, playing=False, speed=1.0,
+                                      rows=(), hidden_packs=0, selected=4, best=12, to_best=gap,
+                                      tie_s=0.07, unranked_reason=None, clock_estimated=False,
+                                      excluded=(), follow=False))
+    gap_of = _signal.PrintedGap.of_ms
+    for gap, want in ((gap_of(0), "≈ 0.00 s"), (gap_of(-4), "≈ 0.00 s"), (gap_of(4), "≈ 0.00 s"),
+                      (gap_of(-5), "≈ −0.01 s"), (-0.004, "≈ 0.00 s"), (gap_of(70), "+0.07 s")):
+        assert readout(gap) == f"L5 vs best L13: {want}", (gap, readout(gap))
+    row = CornerReport(cid=1, direction=1, n=3, best_s=3.2, median_s=3.2, sigma_s=0.05,
+                       median_loss_s=0.003, apex_best_kmh=62.0, apex_median_kmh=60.0,
+                       grip_median=0.9, score=0.0, n_laps=3, middle_half_s=None)
+    cells = export_data._corner_cells(row, False, "kmh")
+    assert "<td>0.00</td>" in cells and "+0.00" not in cells, cells
+    assert "<td>+0.10</td>" in export_data._corner_cells(
+        CornerReport(**{**row.__dict__, "median_s": 3.3}), False, "kmh")
+    assert export_data._sec(0.0, lambda v: fmt_signed(v, 2, "s")) == "0.00 s"
+    print("ok a printed zero is unsigned: race readout, CORNERS Med loss, median − best")
+
+
+def _cross(lap_times: list[float], ref_time: float):
+    """The `_synthetic` primary with a REFERENCE LAP loaded from a second synthetic recording (one
+    lap of `ref_time`): `flag_gap`, `lap_delta_shown` and pane B's `reference_delta_shown` all read
+    it through the session's real reference paths (`_ref`, `reference_session`)."""
+    from studio import cross_reference
+    s = _synthetic(lap_times, int(min(range(len(lap_times)), key=lap_times.__getitem__)))
+    ref_sess = _synthetic([ref_time], 0)
+    _t, dist, elapsed = ref_sess._dist_cache[0]
+    s._reference = cross_reference.build(dist=dist, speed_kmh=np.full(len(dist), 94.0),
+                                         elapsed=elapsed, loop_xy=None, primary_loop_xy=None,
+                                         source_label="REF", lap_id=0)
+    s._reference_session = ref_sess
+    return s, ref_sess
+
+
+def test_a_cross_compare_states_one_gap_in_both_panes_at_the_flag():
+    """A1. Laps 0:45.995 and 0:46.005 (raw 0.4 ms under each) against a loaded reference lap of
+    0:44.950 (raw 44.9504), both panes parked at the finish. Pane A (`lap_delta_shown`) states the
+    printed gap from its flag; pane B (`reference_delta_shown`) kept the raw difference and read
+    "Δ −1.04 s" / "Δ −1.05 s" beside "Δ +1.05 s" / "Δ +1.06 s". Both now print one gap, mirrored,
+    and the reference — not the session's best lap — is what both measure from."""
+    times = [45.995 - 0.0004, 46.005 - 0.0004]
+    s, ref_sess = _cross(times, 44.9504)
+    t_ref_end = ref_sess.lap_window(0)[1]
+    got = []
+    for lid, want_ms in ((0, 1045), (1, 1055)):
+        le = s.lap_window(lid)[1]
+        gap = s.flag_gap(lid)
+        assert gap is not None and gap.ms == want_ms, (lid, gap)   # from the reference, not lap 1
+        a = theme.format_delta_run(s.lap_delta_shown(lid, le - PARK_S))
+        shown_b = getattr(s, "reference_delta_shown", None) or s.reference_delta_vs_lap
+        b = theme.format_delta_run(shown_b(lid, t_ref_end - PARK_S))
+        want_a, want_b = rule_b(want_ms, 2), rule_b(-want_ms, 2)
+        assert want_a in a and want_b in b, (f"lap {lid + 1}: pane A {a!r}, pane B {b!r}; "
+                                              f"want {want_a} / {want_b}")
+        got.append((a, b))
+        # Mid-lap pane B still reads the running Δ (one second before the reference's flag).
+        mid = s.reference_delta_vs_lap(lid, t_ref_end - 1.0)
+        assert shown_b(lid, t_ref_end - 1.0) == mid, lid
+    print(f"ok cross compare at the flag: panes {got}")
+
+
 # ---------------------------------------------------------------- the demo, one real window
 def _settle(seconds: float) -> None:
     end = time.time() + seconds
@@ -343,6 +417,8 @@ def _run_all():
                test_the_pb_copy_and_the_race_readout_print_the_printed_gap,
                test_synthetic_half_way_gaps_print_one_number_on_every_surface,
                test_synthetic_negative_gaps_against_a_later_best_print_one_number,
+               test_a_gap_that_prints_as_zero_carries_no_sign,
+               test_a_cross_compare_states_one_gap_in_both_panes_at_the_flag,
                test_the_demo_window_hero_chart_and_table_agree_at_the_flag):
         fn()
     print("test_one_gap_at_the_flag: all ok")

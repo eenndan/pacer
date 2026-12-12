@@ -236,6 +236,36 @@ def test_brake_event_is_counted_by_overlap_not_by_its_onset():
     print("ok brake overlap: straddling 2.0 s application scores its in-window 1.5 s, not 0.00")
 
 
+def test_one_brake_is_counted_once_where_two_corners_abut():
+    """B2. A flat sweeper (100-210 m, geometric apex 155 m) runs into a hairpin (210-280 m, apex
+    250 m); with the 30 m approach their windows share 180-210 m. A 2.25 s brake begun at 195 m —
+    past the sweeper's apex, so the hairpin's brake point — read 0.75 s on the sweeper's row AND
+    2.25 s on the hairpin's: 3.0 s for one 2.25 s application. It now counts once, for the corner
+    that owns its onset, and the two cells sum to the event. A brake begun at 150 m (the sweeper's
+    own) running to 240 m keeps the shared stretch on the sweeper; the hairpin counts only what lies
+    past the sweeper's window. Two corners with a straight between share nothing and do not move."""
+    from studio.corners import Corner
+    dist, elapsed = _flat_lap(400.0)          # 20 m/s: 20 m is 1.0 s
+    abut = [Corner(1, 100.0, 210.0, 155.0, -1, 90.0), Corner(2, 210.0, 280.0, 250.0, -1, 180.0)]
+    on = np.ones_like(dist)                   # brake_on held through every event: the on-path too
+    for brake_on in (None, on):
+        hairpins = [_brake(195.0, 9.75, duration=2.25)]                 # 195 → 240 m
+        got = K.lap_window_inputs(abut, hairpins, [], dist, elapsed, brake_on)[0]
+        assert np.allclose(got, [0.0, 2.25]), got
+        own = [_brake(150.0, 7.5, duration=4.5)]                        # 150 → 240 m
+        got = K.lap_window_inputs(abut, own, [], dist, elapsed, brake_on)[0]
+        assert np.allclose(got, [3.0, 1.5]) and abs(sum(got) - 4.5) < 1e-9, got
+    # A straight between (C1 100-150, C2 250-320 m: windows [70,150] and [220,320]): a brake from
+    # 140 to 260 m counts in each window as before — no stretch is shared, so no rule applies.
+    apart = [Corner(1, 100.0, 150.0, 125.0, -1, 90.0), Corner(2, 250.0, 320.0, 285.0, -1, 90.0)]
+    long_brake = [_brake(140.0, 7.0, duration=6.0)]                     # 140 → 260 m
+    got = K.lap_window_inputs(apart, long_brake, [], dist, elapsed)[0]
+    assert got == [K._window_brake_time(long_brake, 100.0, 150.0, dist, elapsed),
+                   K._window_brake_time(long_brake, 250.0, 320.0, dist, elapsed)], got
+    assert np.allclose(got, [0.5, 2.0]), got
+    print("ok one brake counted once where two corners abut: [0.00, 2.25] s, not [0.75, 2.25]")
+
+
 def test_braking_extra_measures_only_the_in_window_part():
     """L5-01 end to end: the best lap's straddling application is no longer invisible, so the
     printed cause shrinks from the whole-event difference to the in-window one."""

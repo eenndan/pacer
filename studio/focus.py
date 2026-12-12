@@ -388,7 +388,8 @@ def corners_over(item: FocusItem, corners) -> tuple[int, ...] | None:
 def stretch_label(item: FocusItem, today: tuple[int, ...] | None) -> str:
     """What a surface calls `item`: today's corners over its stretch ("C4", "C1–C2", a run of three
     "C1–C3", two apart "C2, C4"), its saved label when today's corners are not known, and that label
-    marked as old ("C1 (old numbering)") when no corner of today's is over the stretch."""
+    marked as old ("C1 (old numbering)") when no corner of today's is over the stretch. `today` None
+    (corners not known, or another layout: no comparable basis) is the saved label, unmarked."""
     if today is None:
         return item.label
     if not today:
@@ -1163,10 +1164,14 @@ def verdict(items: list[FocusItem], now_ctx: dict, samples: list[CornerSample | 
     # Each line names its corner by TODAY'S corners over the stored stretch (`corners_over`): a
     # label only — every gate and every number above read the stretch, never the id. A line refused
     # as another layout (BLOCK_LAYOUT) gets no number of today's — they belong to a different lap —
-    # and reads as a stretch today's corners do not name: "C3 (old numbering)", never a bare "C3"
-    # that today is a different corner.
+    # and no claim about numbering either: today's corners are not a basis it can be compared on, so
+    # nothing says its number is "old". It reads by its saved label, and its reason says what is
+    # true ("C3 — can't say: the corner there on 24 May turns the other way — a different
+    # layout?"). "(old numbering)" is only for a stretch today's corners, on a comparable lap, do
+    # not cover (`stretch_label`).
     corners = now_ctx.get("corners")
-    outcomes = [replace(o, today=() if o.blocker == BLOCK_LAYOUT else corners_over(o.item, corners))
+    outcomes = [replace(o, today=(None if o.blocker == BLOCK_LAYOUT
+                                  else corners_over(o.item, corners)))
                 for o in outcomes]
     return Report(track=now_ctx.get("list_track") or now_ctx.get("track"), outcomes=outcomes,
                   unrecorded=tuple(unrecorded.items()),

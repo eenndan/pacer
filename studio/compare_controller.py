@@ -386,7 +386,10 @@ class CompareController:
             # screen — with it None (never entered through enter_cross) this is the pre-F1 call.
             d_a = self._shown(a, t_a)          # vs the reference: its gap from A's flag on
             self._set_pane_badge(0, d_a)
-            self._set_pane_badge(1, self.session.reference_delta_vs_lap(a, t_b, self._ref_lap_b))
+            # Pane B by the same rule: the printed-times gap from the REFERENCE lap's flag on.
+            shown_b = (getattr(self.session, "reference_delta_shown", None)
+                       or self.session.reference_delta_vs_lap)
+            self._set_pane_badge(1, shown_b(a, t_b, self._ref_lap_b))
             self._set_seam(d_a)
         else:
             d_a = self.session.delta_between(a, b, t_a)

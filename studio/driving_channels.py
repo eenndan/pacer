@@ -547,9 +547,10 @@ class DrivingChannels:
         lap's odometer (the brake zone starts on the straight before turn-in); the LAST such onset is
         taken (the brake into the corner, not an earlier corner's release). One onset serves at most
         one corner: inside two neighbouring windows it is the later corner's when it lies past the
-        earlier one's apex (driving.corner_onsets). entry speed = the speed at
-        that onset; v_apex/apex_dist come from this lap's lap_corner_stats. A corner with no matched
-        brake event, or where v_apex >= v_entry (no braking needed) / no a_max, is OMITTED (N/A).
+        earlier one's geometric apex (`Corner.apex`, driving.corner_onsets). entry speed = the
+        speed at that onset; v_apex/apex_dist come from this lap's lap_corner_stats. A corner with
+        no matched brake event, or where v_apex >= v_entry (no braking needed) / no a_max, is
+        OMITTED (N/A).
 
         [] when there's no g signal, no corners, or the lap is degenerate."""
         got = self._brake_points_cache.get(lap_id)
@@ -587,10 +588,17 @@ class DrivingChannels:
         out: list[driving.BrakePoint] = []
         n = min(len(corner_list), len(stats))
         # Each corner's projected [enter - lead, exit] window; an onset inside two neighbouring
-        # windows goes to ONE of them (driving.corner_onsets: past the earlier apex -> the later).
+        # windows goes to ONE of them (driving.corner_onsets: past the earlier corner's GEOMETRIC
+        # apex -> the later). The apex is the detector's curvature apex projected through the same
+        # warp, never this lap's min-speed sample (`apex_dist`): braking for the next corner drags
+        # that sample to the cut, and the onset would never be "past" it.
         windows = [(float(proj[2 * i]) - driving.BRAKE_MATCH_LEAD_M, float(proj[2 * i + 1]))
                    for i in range(n)]
-        owned = driving.corner_onsets(windows, [float(stats[i].apex_dist) for i in range(n)],
+        apexes = corners.project_boundaries([float(c.apex) for c in corner_list[:n]], total_ref,
+                                            total_lap, traces=self._corner_traces(lap_id),
+                                            frame=interior,
+                                            alignment=self._corner_align(lap_id, total_lap))
+        owned = driving.corner_onsets(windows, [float(a) for a in apexes],
                                       [float(e.onset_dist) for e in events])
         for i, c in enumerate(corner_list[:n]):
             st = stats[i]
