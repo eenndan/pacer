@@ -2952,20 +2952,16 @@ def _corner_unit_caption(unit: str | None) -> str:
     columns already wanted 501 px in a 447 px quadrant with 0 of 12 grip cells readable. One
     caption line states all three unit families and costs the columns nothing."""
     return f"Times in seconds · speeds in {units.speed_label(unit)} · grip %"
-# CORNER DIRECTION — the turn sense, in the two spellings the app needs.
+# CORNER DIRECTION — the turn sense, as the tables paint it.
 #
 # CORNER_DIR_ICON is what the three TABLES paint (Corners, Stats ▸ CORNERS, Coaching): a Phosphor
 # pixmap in the cell's icon slot, with the cell text left as the bare "C1". It replaced ⟲/⟳
 # (U+27F2/U+27F3), which Inter does not contain, so macOS resolved them to Apple Symbols at 8x7 px
 # of ink — 3 px shorter than the digits they sit beside and 1.5 px below their optical centre,
 # while the header tooltip promised the reader could tell the two apart (D1-05). They differ in 30
-# of 32 ink pixels and at 8x7 both read as the same grey smudge.
-#
-# CORNER_DIR_GLYPH is the ⟲/⟳ codepoints, kept for share_card.py — the lap-card IMAGE, which
-# composes one string with QPainter and has no cell to hang an icon in. Its own lane owns whether
-# a painted card wants a painted arrow.
+# of 32 ink pixels and at 8x7 both read as the same grey smudge. The lap card, the last surface
+# that printed the codepoints, names its corner bare since W46 (share_card._top_opportunity).
 CORNER_DIR_ICON = {1: "ph.arrow-counter-clockwise", -1: "ph.arrow-clockwise"}
-CORNER_DIR_GLYPH = {1: "⟲", -1: "⟳"}  # left / right (turn sense), share_card.py only
 # What the arrow means, on the cell that wears it — the direction was previously only spelled out
 # in the column header's tooltip, i.e. nowhere the mark itself could be hovered.
 CORNER_DIR_TIP = {1: "Left-hander (anticlockwise)", -1: "Right-hander (clockwise)"}

@@ -115,12 +115,6 @@ _GUARDED = ("lap_table", *_STATS_PAGE, "coaching_panel", "help_dialog", "library
 #
 # ONE decision per entry, and each names the file that owns the decision rather than this one.
 _EXEMPT = {
-    ("lap_table", "<module>", "⟲",
-     "CORNER_DIR_GLYPH — the ⟲/⟳ CODEPOINTS, kept solely for share_card.py, which composes the "
-     "lap-card IMAGE with QPainter and has no cell to hang an icon in. The three TABLES that used "
-     "to read this now take the arrow from CORNER_DIR_ICON. Whether a painted card wants a painted "
-     "arrow is share_card.py's decision, and share_card.py is not this PR's file."),
-    ("lap_table", "<module>", "⟳", "see the ⟲ entry above — the same constant."),
     ("coaching_panel", "<module>", "▸",
      "A MENU PATH inside a sentence ('Open Coaching ▸ Opportunities…'), not an affordance — now in "
      "the module-level `_SCOPE_TOOLTIP` (the header strip's hover, which the live theme is "
