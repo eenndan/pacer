@@ -120,7 +120,7 @@ def test_open_demo_keeps_the_event_loop_alive_and_says_it_is_working():
     fetch runs, and the button has to be visibly busy — the three things that were all absent."""
     slow_s = 0.6
 
-    def _slow_resolve():
+    def _slow_resolve(**_k):
         time.sleep(slow_s)
         return "/demo/pacer-demo-lap.mp4"
 
@@ -167,7 +167,7 @@ def test_open_demo_keeps_the_event_loop_alive_and_says_it_is_working():
 def test_open_demo_ignores_a_result_the_user_already_overtook():
     """A demo fetch that lands after the user gave up and opened their own recording must not yank
     the window to the demo. Same token rule a superseded session load obeys."""
-    app_mod.demo.resolve_demo_recording = lambda: "/demo/pacer-demo-lap.mp4"
+    app_mod.demo.resolve_demo_recording = lambda **_k: "/demo/pacer-demo-lap.mp4"
     win = StudioWindow([])
     try:
         loaded = []

@@ -816,6 +816,10 @@ def test_the_demo_card_offers_the_same_cancel_the_file_card_does():
             def isRunning():
                 return True
 
+            @staticmethod
+            def cancel():   # the card's Cancel stops the download itself (test_demo_cancel)
+                pass
+
         win._demo_worker = _Running()
         win._on_demo_placeholder_due(win._load_token)
         _settle()
@@ -824,7 +828,7 @@ def test_the_demo_card_offers_the_same_cancel_the_file_card_does():
         cancel = [b for b in card.findChildren(QPushButton) if b.objectName() == "LoadingCancel"]
         assert cancel, "the demo card must carry the same Cancel the file card does"
         # And the cancel really hands the welcome screen back, dropping the in-flight result by
-        # token (the download itself is one uninterruptible call, exactly like Session.load).
+        # token (and stops the download itself: tests/test_demo_cancel.py).
         token_before = win._load_token
         cancel[0].click()
         _settle()

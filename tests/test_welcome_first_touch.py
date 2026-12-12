@@ -294,7 +294,7 @@ def test_a_fresh_launch_click_downloads_once_and_a_failure_keeps_the_door():
     _none_state()
     fetched = []
     real = demo._try_download_demo
-    demo._try_download_demo = lambda dest, url=None, sha256=None: fetched.append(dest) or False
+    demo._try_download_demo = lambda dest, url=None, sha256=None, cancel=None: fetched.append(dest) or False
     calls = len(_URLOPEN_CALLS)
     try:
         win = _window()
@@ -374,7 +374,7 @@ def test_the_cli_demo_flag_still_tries_the_network():
     _none_state()
     calls = []
     real = demo._try_download_demo
-    demo._try_download_demo = lambda dest, url=None: calls.append(dest) or False
+    demo._try_download_demo = lambda dest, url=None, cancel=None: calls.append(dest) or False
     try:
         assert demo.demo_available() is False          # the UI offers the download…
         assert demo.resolve_demo_recording() is None   # …and the explicit request still tried

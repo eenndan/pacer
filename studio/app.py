@@ -699,6 +699,13 @@ class StudioWindow(QMainWindow):
         # The in-flight demo-clip fetch (the welcome's demo button), which reaches the network and
         # so runs off the UI thread like every other multi-second load. None when nothing fetches.
         self._demo_worker = None
+        # A demo click that came while a CANCELLED fetch was still removing its partial file: run
+        # once that worker has finished (_on_demo_worker_finished), never refused as "still
+        # fetching" a moment after the window said "cancelled".
+        self._demo_retry = False
+        # The token of the fetch the card's Cancel stopped, so its late result can be told apart
+        # from a superseded one (_on_demo_resolved).
+        self._demo_cancelled_token = None
         # The ONE untimed status-bar line describing the loaded session (see _session_notice): the
         # multi-drop warning carried through the load that started it, whether a sidecar restore was
         # rejected, whether the saved lines could not even be READ, whether the track database is
@@ -1106,10 +1113,13 @@ class StudioWindow(QMainWindow):
         broken. Instead keep the welcome screen and say so honestly, so they can retry or open their
         own footage."""
         if self._demo_worker is not None and self._demo_worker.isRunning():
-            # Already fetching — never start a second one. SAY so rather than swallowing the click:
-            # the fetch is cancellable now (_cancel_demo), and after a cancel the welcome button is
-            # live again while the abandoned download is still running, so a silent no-op here
-            # would read as a dead button (QA D2-13).
+            if self._demo_worker.cancelled():
+                # A Cancel's fetch, in the moment (demo._DEMO_POLL_S) it takes to remove its
+                # partial file: start the new one as soon as it has, so the two never share it.
+                self._demo_retry = True
+                return
+            # Already fetching — never start a second one. SAY so rather than swallowing the click,
+            # so a silent no-op here can never read as a dead button (QA D2-13).
             self.statusBar().showMessage("Still fetching the demo clip…", STATUS_MS)
             return
         token = self._load_token
@@ -1166,14 +1176,18 @@ class StudioWindow(QMainWindow):
                                            on_cancel=lambda: self._cancel_demo(token))
 
     def _cancel_demo(self, token: int):
-        """Cancel on the demo card: stop WAITING for the fetch and hand the welcome screen back.
+        """Cancel on the demo card: STOP the download and hand the welcome screen back.
 
-        The download is not interrupted — DemoResolveWorker runs one uninterruptible call, exactly
-        like Session.load — so the worker runs to completion and its result is DROPPED by the same
-        token guard _on_demo_resolved already applies to a superseded fetch. Ignores a stale click
-        (the fetch already settled or was superseded)."""
+        It used to stop only the waiting: the worker ran the whole download anyway, so "Demo
+        download cancelled." was not true, and closing the window then waited it out. The worker's
+        cancel() ends the fetch part-way and removes its partial file (demo._try_download_demo);
+        whatever it still emits is DROPPED by the token guard _on_demo_resolved applies to a
+        superseded fetch. Ignores a stale click (the fetch already settled or was superseded)."""
         if token != self._load_token:
             return
+        if self._demo_worker is not None:
+            self._demo_worker.cancel()
+        self._demo_cancelled_token = token
         self._load_token += 1        # the in-flight resolve is now stale and will be dropped
         self._cancel_placeholder_timer()
         self._show_welcome()
@@ -1186,6 +1200,15 @@ class StudioWindow(QMainWindow):
         session loads use."""
         self._cancel_placeholder_timer()
         if token != self._load_token:
+            if (path is not None and token == getattr(self, "_demo_cancelled_token", None)
+                    and isinstance(self.centralWidget(), WelcomeView)):
+                # The download completed in the very moment of Cancel: the verified demo IS in the
+                # cache now, so "cancelled" is no longer the whole truth. Say so, and rebuild the
+                # welcome so its button says it opens the demo rather than downloads it.
+                self._show_welcome()
+                self.statusBar().showMessage(
+                    "The demo finished downloading just before Cancel — it is ready to open.",
+                    STATUS_MS)
             return  # superseded: something else is loading, don't yank the window to the demo
         self._set_demo_busy(False)
         if path is None:
@@ -1204,6 +1227,10 @@ class StudioWindow(QMainWindow):
         if self._demo_worker is worker:
             self._demo_worker = None
         self._release_worker(worker)
+        if getattr(self, "_demo_retry", False):
+            self._demo_retry = False
+            if isinstance(self.centralWidget(), WelcomeView):   # still where the click was made
+                self._open_demo()
 
     # ------------------------------------------------------------------ loading
     def _load(self, paths: list[str], drop_notice: str | None = None):
@@ -1481,6 +1508,13 @@ class StudioWindow(QMainWindow):
         library_ctl = getattr(self, "library_ctl", None)
         if library_ctl is not None:
             library_ctl.cancel_ideal_update()
+        # ...and the demo download, which a slow or stalled first-run connection kept going for
+        # the drain's full 60 s and then the same abort. Stopped, it removes its partial file.
+        demo_worker = getattr(self, "_demo_worker", None)
+        if demo_worker is not None:
+            demo_worker.cancel()
+        self._demo_retry = False     # and a click queued behind a Cancel never starts mid-teardown
+        self._demo_cancelled_token = None   # nor does a late "finished downloading" rebuild a page
         self._drain_load_workers()
         super().closeEvent(event)
 

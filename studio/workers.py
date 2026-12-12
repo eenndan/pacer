@@ -8,6 +8,7 @@ import copy
 import gc
 import logging
 import os
+import threading
 import time
 
 from PySide6.QtCore import QThread, Signal
@@ -33,7 +34,8 @@ def start_worker(worker: QThread) -> None:
     did, 3 runs of 3, with 441 cyclic Qt/studio objects from earlier windows pending; main has the
     same hazard under a forced worker collect. Collecting HERE frees what is pending when a worker
     starts, on the GUI thread. Garbage made while one runs stays exposed, and so do the plain
-    `threading.Thread`s the export starts (its pipe pumps, encoder probes and stall supervisor):
+    `threading.Thread`s the export starts (its pipe pumps, encoder probes and stall supervisor) and
+    the demo fetch's reader (`demo._try_download_demo`):
     the cure is fewer cycles. Nothing else collects for these threads — the HTML report's
     `gc.collect()` (`ExportController.export_report`) runs on the GUI thread for its own
     throwaway widgets, and starts no worker. tests/test_load_worker_gc.py pins this collect for
@@ -265,25 +267,37 @@ class DemoResolveWorker(QThread):
     """QThread wrapper running demo.resolve_demo_recording() off the UI thread.
 
     Resolution is a path lookup that FALLS THROUGH TO THE NETWORK: a first run with no cache does
-    urllib.request.urlopen() + a streaming shutil.copyfileobj of the release asset. Called from the
-    welcome button's slot it froze the whole window — 0 of ~125 expected 16 ms timer ticks were
-    delivered, with no busy affordance of any kind (QA L10-03) — and demo._DEMO_TIMEOUT_S bounds
-    each SOCKET OP, not the fetch, so the freeze had no useful upper bound. Same reason the
-    ~1.4-4 s Session.load runs on SessionLoadWorker.
+    urllib.request.urlopen() + a chunked read of the release asset. Called from the welcome
+    button's slot it froze the whole window — 0 of ~125 expected 16 ms timer ticks were
+    delivered, with no busy affordance of any kind (QA L10-03) — and a slow download has no useful
+    upper bound. Same reason the ~1.4-4 s Session.load runs on SessionLoadWorker.
 
     `token` is the window's load token at the moment the button was clicked: the window drops the
     result if anything else started loading meanwhile (the user opened their own recording while
-    the fetch ran), matching how a stale SessionLoadWorker result is dropped."""
+    the fetch ran), matching how a stale SessionLoadWorker result is dropped.
+
+    cancel() STOPS the download (`demo._try_download_demo`), it does not just stop the wait: the
+    card's Cancel and a closing window both call it, and the thread then finishes within about
+    `demo._DEMO_POLL_S` with its partial file removed — so the window's drain joins a finished
+    thread instead of waiting out the download."""
 
     resolved = Signal(int, object)   # (token, path str | None)
 
     def __init__(self, token: int):
         super().__init__()
         self._token = token
+        self._cancel = threading.Event()
+
+    def cancel(self):
+        """Stop the fetch part-way (thread-safe; a no-op once it has resolved)."""
+        self._cancel.set()
+
+    def cancelled(self) -> bool:
+        return self._cancel.is_set()
 
     def run(self):
         try:
-            path = demo.resolve_demo_recording()
+            path = demo.resolve_demo_recording(cancel=self._cancel)
         except Exception:  # noqa: BLE001 — a demo fetch must never take the app down
             _log.warning("demo resolve failed; showing the welcome state", exc_info=True)
             path = None
