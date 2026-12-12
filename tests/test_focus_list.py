@@ -529,11 +529,11 @@ def test_a_corner_that_turns_the_other_way_today_is_not_compared():
     assert same.blocker == F.BLOCK_NONE and same.has_verdict, same
     other = F.verdict([_layout_item(4, +1, 0.15, 0.20)], now, [_sample(4.2)], alike).outcomes[0]
     assert other.blocker == F.BLOCK_LAYOUT and other.delta is None, other
-    assert F.outcome_sentence(other) == ("C4 — can't say: the corner there on 24 May turns the other "
+    assert F.outcome_sentence(other) == ("C4 (old numbering) — can't say: the corner there on 24 May turns the other "
                                          "way — a different layout?"), F.outcome_sentence(other)
     none = F.verdict([_layout_item(5, -1, 0.70, 0.75)], now, [_sample(4.2)], alike).outcomes[0]
     assert none.blocker == F.BLOCK_LAYOUT and none.delta is None, none
-    assert F.outcome_sentence(none) == ("C5 — can't say: no corner was picked out there on 24 May — "
+    assert F.outcome_sentence(none) == ("C5 (old numbering) — can't say: no corner was picked out there on 24 May — "
                                         "a different layout?"), F.outcome_sentence(none)
     # The corner overlapping MOST decides: a window straddling both reads the left-hander here.
     straddle = F.verdict([_layout_item(6, +1, 0.19, 0.45)], now, [_sample(4.2)], alike).outcomes[0]
@@ -559,7 +559,7 @@ def test_a_corner_that_turns_the_other_way_today_is_not_compared():
     # Every corner refused that way: one line, and the headline names the layout.
     whole = F.verdict([_layout_item(4, +1, 0.15, 0.20), _layout_item(7, -1, 0.41, 0.45)], now,
                       [_sample(4.2), _sample(3.0)], alike)
-    assert F.report_lines(whole) == ["C4 and C7 — can't say: the corners there on 24 May turn the "
+    assert F.report_lines(whole) == ["C4 and C7 (old numbering) — can't say: the corners there on 24 May turn the "
                                      "other way — a different layout of the track?"], \
         F.report_lines(whole)
     assert F.report_headline(whole) == ("Focus list · 2 corners · no verdict — the layout looks "
@@ -926,7 +926,7 @@ def test_the_mirrored_circuit_is_another_layout_and_gets_no_verdict():
             o.blocker == F.BLOCK_LAYOUT and o.detail == F.LAYOUT_REVERSED and o.delta is None
             for o in report.outcomes), [(o.item.label, o.kind, o.blocker) for o in report.outcomes]
         for o in report.outcomes:
-            assert F.outcome_sentence(o) == (f"{o.item.label} — can't say: 8 Jun's laps run the "
+            assert F.outcome_sentence(o) == (f"{o.item.label} (old numbering) — can't say: 8 Jun's laps run the "
                                              f"other way round — a different layout?")
         n = len(report.outcomes)
         assert F.report_headline(report) == (f"Focus list · {n} corners · no verdict — the layout "
@@ -977,7 +977,7 @@ def test_which_way_round_a_lap_runs_is_read_off_its_corners_and_stored():
     clockwise = F.FocusItem(**{**vars(_layout_item(4, -1, 0.15, 0.20)), "rotation": -1})
     o = F.verdict([clockwise], now, [_sample(4.2)], alike).outcomes[0]
     assert (o.blocker, o.detail, o.delta) == (F.BLOCK_LAYOUT, F.LAYOUT_REVERSED, None), o
-    assert F.outcome_sentence(o) == ("C4 — can't say: 24 May's laps run the other way round — a "
+    assert F.outcome_sentence(o) == ("C4 (old numbering) — can't say: 24 May's laps run the other way round — a "
                                      "different layout?"), F.outcome_sentence(o)
     # Either side not telling is not checked: an item stored before the field, a lap that did not.
     legacy = F.item_from_dict({k: v for k, v in F.item_to_dict(clockwise).items()
@@ -1067,7 +1067,7 @@ def test_a_corner_the_detector_drops_today_is_said_to_be_undetected():
     for o in report.outcomes:
         if o.item.cid == cid:
             assert (o.blocker, o.detail, o.delta) == (F.BLOCK_LAYOUT, F.LAYOUT_NO_CORNER, None), o
-            assert F.outcome_sentence(o) == (f"C{cid} — can't say: no corner was picked out "
+            assert F.outcome_sentence(o) == (f"C{cid} (old numbering) — can't say: no corner was picked out "
                                              f"there on 8 Jun — a different layout?"), \
                 F.outcome_sentence(o)
         else:
@@ -1107,16 +1107,16 @@ def test_a_list_refused_for_mixed_layout_reasons_says_each_once():
         return got
 
     assert line(reversed_, other_way) == (
-        "C2 and C4 — can't say: today's laps run the other way round, or the corners there today "
+        "C2 and C4 (old numbering) — can't say: today's laps run the other way round, or the corners there today "
         "turn the other way — a different layout of the track?")
     assert line(reversed_, missing) == (
-        "C2 and C5 — can't say: today's laps run the other way round, or the corners there today "
+        "C2 and C5 (old numbering) — can't say: today's laps run the other way round, or the corners there today "
         "weren't picked out — a different layout of the track?")
     assert line(other_way, missing) == (
-        "C4 and C5 — can't say: the corners there today turn the other way or weren't picked "
+        "C4 and C5 (old numbering) — can't say: the corners there today turn the other way or weren't picked "
         "out — a different layout of the track?")
     assert line(reversed_, other_way, missing) == (
-        "C2, C4 and C5 — can't say: today's laps run the other way round, or the corners there "
+        "C2, C4 and C5 (old numbering) — can't say: today's laps run the other way round, or the corners there "
         "today turn the other way or weren't picked out — a different layout of the track?")
     print(f"ok mixed: {line(reversed_, other_way, missing)}")
 
@@ -1208,7 +1208,7 @@ def test_the_add_button_names_the_corner_and_the_gestures_are_signals():
     dropped = []
     p.focus_remove_requested.connect(dropped.append)
     shown[0].click()
-    assert dropped == [cid], dropped
+    assert [d.cid for d in dropped] == [cid], dropped   # the item itself, found by its stretch
     print(f"ok panel: Add C{cid} → signal, then its own Remove C{cid} → signal")
 
 
@@ -1343,7 +1343,7 @@ def test_the_open_session_is_today_only_on_the_day_it_was_recorded():
     now = {**_now(), "date": "2026-09-20", "corners": [(0.14, 0.205, -1), (0.40, 0.46, 1)]}
     other = F.verdict([_layout_item(4, +1, 0.15, 0.20)], now, [_sample(4.2)], alike, today=later)
     assert F.outcome_sentence(other.outcomes[0]) == (
-        "C4 — can't say: the corner there on 20 Sep turns the other way — a different layout?")
+        "C4 (old numbering) — can't say: the corner there on 20 Sep turns the other way — a different layout?")
     assert F.report_headline(other) == ("Focus list · 1 corner · no verdict — the layout looks "
                                         "different on 20 Sep"), F.report_headline(other)
     few = F.verdict([_item(date="2026-09-13")], {**_now(), "date": "2026-09-20"},

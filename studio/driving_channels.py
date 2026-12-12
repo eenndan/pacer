@@ -545,7 +545,9 @@ class DrivingChannels:
 
         Each corner is matched to the brake event whose onset falls in [enter - lead, exit] on THIS
         lap's odometer (the brake zone starts on the straight before turn-in); the LAST such onset is
-        taken (the brake into the corner, not an earlier corner's release). entry speed = the speed at
+        taken (the brake into the corner, not an earlier corner's release). One onset serves at most
+        one corner: inside two neighbouring windows it is the later corner's when it lies past the
+        earlier one's apex (driving.corner_onsets). entry speed = the speed at
         that onset; v_apex/apex_dist come from this lap's lap_corner_stats. A corner with no matched
         brake event, or where v_apex >= v_entry (no braking needed) / no a_max, is OMITTED (N/A).
 
@@ -583,15 +585,17 @@ class DrivingChannels:
                                           traces=self._corner_traces(lap_id),
                                           alignment=self._corner_align(lap_id, total_lap))
         out: list[driving.BrakePoint] = []
-        for i, c in enumerate(corner_list):
-            if i >= len(stats):
-                break
+        n = min(len(corner_list), len(stats))
+        # Each corner's projected [enter - lead, exit] window; an onset inside two neighbouring
+        # windows goes to ONE of them (driving.corner_onsets: past the earlier apex -> the later).
+        windows = [(float(proj[2 * i]) - driving.BRAKE_MATCH_LEAD_M, float(proj[2 * i + 1]))
+                   for i in range(n)]
+        owned = driving.corner_onsets(windows, [float(stats[i].apex_dist) for i in range(n)],
+                                      [float(e.onset_dist) for e in events])
+        for i, c in enumerate(corner_list[:n]):
             st = stats[i]
-            # Take the LAST brake onset inside the corner's projected [enter - lead, exit] window as
-            # the brake into this corner.
-            lo = float(proj[2 * i]) - driving.BRAKE_MATCH_LEAD_M
-            hi = float(proj[2 * i + 1])
-            matched = [e for e in events if lo <= e.onset_dist <= hi]
+            # Take the LAST brake onset this corner owns as the brake into it.
+            matched = [events[j] for j in owned[i]]
             if not matched:
                 continue  # no detected brake into this corner -> N/A
             onset = float(matched[-1].onset_dist)

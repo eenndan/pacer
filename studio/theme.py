@@ -842,13 +842,20 @@ def format_delta_speed(d: float | None, speed_kmh: float | None,
 # studio/docs/coaching-tables-on-d24.md), again the same day once Q2 made Sandown Park a built-in
 # track, and on 2026-09-30 by TRUTH-10, when the lap side moved from equal odometer fraction onto
 # its on-track warp. That took the floor from -0.255 s (SD_30_08, 8.32 % negative) to -0.050 s: most
-# of the old wobble was the two frames disagreeing about where the lap was, not the donor's pace:
+# of the old wobble was the two frames disagreeing about where the lap was, not the donor's pace.
+# The C1 split (cool/a-sweeper-and-a-hairpin-are-two-corners, 2026-12-12) gave Sandown Park's ideal
+# one more partition edge, and SD_19_09's two rows, re-measured, went from -0.050 / -0.035 s to
+# -0.017 s each:
+#
+# ⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+# Sandown 3h and SD_30_08 rows. (MK_18_09's are on the 12-corner MK track, which the split leaves
+# at 12 corners on its centreline; not re-measured on its laps either.)
 #
 #   recording              laps  samples     floor   raw Δ < 0   prints a minus sign
 #   Sandown 3h 1 chapter     17    42921  -0.015 s     0.27 %        0.19 %
 #   Sandown 3h 3 chapters    62   125212  -0.017 s     0.14 %        0.07 %
-#   SD_19_09 1 chapter       26    49666  -0.050 s     0.26 %        0.20 %
-#   SD_19_09 2 chapters      36    68632  -0.035 s     0.54 %        0.35 %
+#   SD_19_09 1 chapter       26    49666  -0.017 s     0.19 %        0.10 %
+#   SD_19_09 2 chapters      36    68632  -0.017 s     0.11 %        0.08 %
 #   SD_30_08                 23    44408  -0.022 s     1.17 %        0.41 %
 #   MK_18_09 1 chapter       11    31623  -0.014 s     0.54 %        0.20 %
 #   MK_18_09 2 chapters      19    53682  -0.009 s     0.20 %        0.08 %
@@ -870,7 +877,7 @@ def format_delta_speed(d: float | None, speed_kmh: float | None,
 # the one recording not at Sandown, and the one driven anticlockwise. tests/test_measured_figures.py
 # re-measures every row from them.
 #
-# against end-of-lap values of +0.50 … +43.82 s. So it is a wobble of at most 0.05 s (0.02 s on the
+# against end-of-lap values of +0.50 … +43.82 s. So it is a wobble of at most 0.02 s (0.02 s on the
 # owner's saved line) on a number whose job is to read 0 … +1.5 s, and the next partition edge always
 # takes it back: over a segment, and over the lap, you cannot be ahead of the ideal. A two-way ramp
 # would flash the "ahead" hue on the app's LARGEST text for a tenth of a second to report something
