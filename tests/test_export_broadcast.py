@@ -472,9 +472,9 @@ def test_every_figure_is_its_classic_twin_on_every_frame():
         assert f"{head}   {clock}" == label, (label, head, clock)
         assert speed == ev._readout_runs(vals, None)[0], (speed, vals.speed_kmh)
         if tail:
-            assert delta == "Δbest" + tail[1:], (delta, tail)
+            assert delta == tail, (delta, tail)       # the strip names its baseline too (w46)
             max_diff = max(max_diff, abs(float(delta[len("Δbest "):].replace("−", "-"))
-                                         - float(tail[2:].replace("−", "-"))))
+                                         - float(tail[len("Δbest "):].replace("−", "-"))))
             n_delta += 1
             level = broadcast.is_level(vals.delta_s)
             n_level += level
@@ -1106,7 +1106,10 @@ def _open_dialog(lap, act):
 
 
 def _ticks(rows):
-    return tuple(b.isChecked() for b in rows["Extras"].findChildren(QCheckBox))
+    """The per-style extras' ticks (ghost, corner cards): the Track and date box beside them is
+    one tick for both styles, held by its own test below."""
+    return tuple(b.isChecked() for b in rows["Extras"].findChildren(QCheckBox)
+                 if b.text() != "Track and date")
 
 
 def test_the_style_row_turns_the_extras_on_in_broadcast_only():
@@ -1137,8 +1140,8 @@ def test_the_style_row_turns_the_extras_on_in_broadcast_only():
     assert seen["broadcast"] == (True, True), seen["broadcast"]
     assert seen["back"] == (False, False), f"Broadcast's ticks leaked into Classic: {seen['back']}"
     assert seen["again"] == (False, True), seen["again"]
-    assert choice.config.elements == ("broadcast", "broadcast_map", "corner_cards"), \
-        choice.config.elements
+    assert choice.config.elements == ("broadcast", "broadcast_map", "track_date",
+                                      "corner_cards"), choice.config.elements
     assert choice.config.map_h_frac == layout.MAP_H_FRAC
     assert prefs.get("export_style_idx") == 1
     assert prefs.get("export_broadcast_ghost") is False
@@ -1155,7 +1158,8 @@ def test_the_style_row_turns_the_extras_on_in_broadcast_only():
     choice = _open_dialog(lap, second)
     assert again["opened"][0].startswith("Broadcast") and again["opened"][1] == (False, True)
     assert again["classic"] == (False, False)
-    assert choice.config.elements == () and choice.config.map_h_frac == 0.22, choice.config
+    assert choice.config.elements == ("track_date",) and choice.config.map_h_frac == 0.22, \
+        choice.config
     assert prefs.get("export_broadcast_ghost") is False, "a Classic export rewrote Broadcast's ticks"
     print("ok the dialog: Style opens on Classic; Broadcast ticks the extras; nothing carries over")
 
@@ -1208,6 +1212,97 @@ def test_the_dialog_follows_the_style_and_shows_an_unavailable_extra_unticked():
     assert prefs.get("export_broadcast_ghost") is True, "the saved tick was lost"
     print("ok the dialog: the description and the note follow the style; an unavailable extra "
           "reads unticked, and its tick comes back")
+
+
+def test_the_track_and_date_box_is_on_for_footage_off_for_an_overlay_track_and_remembered():
+    """Wave 46: a clip sent to someone said a lap and a time from nowhere. The Extras row's "Track
+    and date" box opens ON for a footage export in either style, and the description line then
+    names the very line the frames will carry; it reads OFF (still enabled) for an overlay-only
+    track — the ProRes alpha and the PNG frames an editor titles itself — where a tick is for that
+    export only; the footage tick is remembered, one key for both styles; with nothing to print
+    the box is off and disabled, and says why."""
+    f = _fixture()
+    lap, s = f["lap"], f["s"]
+    line = f"{s.track_name} · {s.session_date()}"
+    data = prefs.load()
+    for key in ("export_style_idx", "export_track_date"):
+        data.pop(key, None)
+    prefs.save(data)
+    seen = {}
+
+    def desc(dlg):
+        return next(lab.text() for lab in dlg.findChildren(QLabel)
+                    if lab.text().startswith("Burns the overlays"))
+
+    def box(rows):
+        return next(b for b in rows["Extras"].findChildren(QCheckBox)
+                    if b.text() == "Track and date")
+
+    def first(dlg, rows):
+        b = box(rows)
+        seen["opened"] = (b.isChecked(), b.isEnabled(), desc(dlg))
+        for i in (1, 2):                                 # ProRes alpha, PNG frames
+            rows["Contents"].setCurrentIndex(i)
+            seen[f"alpha{i}"] = (b.isChecked(), b.isEnabled(), desc(dlg))
+        rows["Contents"].setCurrentIndex(0)
+        seen["back"] = b.isChecked()
+        b.setChecked(False)
+        seen["off"] = desc(dlg)
+        return QDialog.Accepted
+    choice = _open_dialog(lap, first)
+    assert seen["opened"][:2] == (True, True), seen["opened"]
+    assert seen["opened"][2].endswith(f"Every frame also names the track and the date: “{line}”."), \
+        seen["opened"][2]
+    for i in (1, 2):
+        assert seen[f"alpha{i}"][:2] == (False, True), seen[f"alpha{i}"]
+        assert line not in seen[f"alpha{i}"][2], seen[f"alpha{i}"]
+    assert seen["back"] is True and line not in seen["off"], seen
+    assert "track_date" not in choice.config.elements, choice.config.elements
+    assert prefs.get("export_track_date") is False
+
+    def second(dlg, rows):
+        b = box(rows)
+        seen["reopened"] = b.isChecked()
+        b.setChecked(True)
+        rows["Style"].setCurrentIndex(1)                 # Broadcast: the same one tick
+        seen["broadcast"] = b.isChecked()
+        return QDialog.Accepted
+    choice = _open_dialog(lap, second)
+    assert seen["reopened"] is False and seen["broadcast"] is True, seen
+    els = choice.config.elements
+    assert els[:3] == ("broadcast", "broadcast_map", "track_date"), els   # before the cards
+    assert prefs.get("export_track_date") is True
+
+    def third(dlg, rows):
+        b = box(rows)
+        b.setChecked(False)                               # footage: off (remembered)...
+        rows["Contents"].setCurrentIndex(1)
+        b.setChecked(True)                                # ...the overlay track: on, this once
+        return QDialog.Accepted
+    choice = _open_dialog(lap, third)
+    assert choice.config.overlay_only and "track_date" in choice.config.elements, choice.config
+    assert prefs.get("export_track_date") is False, "an overlay-only tick was remembered"
+
+    track = s.track_name
+    s.track_name, s.session_date = None, (lambda: None)
+
+    def nothing(dlg, rows):
+        b = box(rows)
+        seen["none"] = (b.isChecked(), b.isEnabled(), b.toolTip())
+        return QDialog.Rejected
+    try:
+        prefs.set("export_track_date", True)
+        _open_dialog(lap, nothing)
+    finally:
+        s.track_name = track
+        del s.session_date
+    assert seen["none"][:2] == (False, False), seen["none"]
+    assert seen["none"][2].startswith("Off here:"), seen["none"]
+    data = prefs.load()
+    for key in ("export_style_idx", "export_track_date"):
+        data.pop(key, None)
+    prefs.save(data)
+    print("ok the dialog: Track and date on for footage, off for an overlay track, remembered")
 
 
 # ------------------------------------------------------------------------------ end to end
@@ -1296,6 +1391,7 @@ def _run_all():
                test_classic_never_reaches_the_broadcast_element,
                test_the_style_row_turns_the_extras_on_in_broadcast_only,
                test_the_dialog_follows_the_style_and_shows_an_unavailable_extra_unticked,
+               test_the_track_and_date_box_is_on_for_footage_off_for_an_overlay_track_and_remembered,
                test_a_real_broadcast_export_through_the_dialog_plays_with_sound_to_the_end):
         fn()
     print("test_export_broadcast: all ok")

@@ -35,7 +35,9 @@ an element here instead, so the 4,800-line exporter does not grow with every ide
     style's tower is the "strip" a corner card keeps clear of), and an `occupies[STAMP]` moves the
     honesty stamp there — the same lines, painted by the same function at the same size, in a
     rect of the Classic stamp's size (`stamp_rect`). Only a style that replaces the strip the stamp
-    hangs under has a reason to move it. ORDER MATTERS: an element prepared BEFORE the one that
+    hangs under has a reason to move it. An `occupies[TITLE]` is no plate: it is the track/date
+    line's rect (`track_date`), published so the corner cards prepared after it keep clear of it.
+    ORDER MATTERS: an element prepared BEFORE the one that
     occupies (named earlier in `OverlayConfig.elements`) still reads the Classic rects — which is
     why `broadcast.styled` puts the style's elements first.
 
@@ -75,6 +77,10 @@ LAYER_UNDER = "under"  # the `paint_under` pass: under every Classic element
 # never replaceable.
 PLATES = ("gmeter", "map", "readout", "strip")
 STAMP = "stamp"
+# The track/date line (`track_date`): not a Classic plate, so nothing replaces it; an element that
+# draws it publishes its rect under this name (`occupies`) for the elements prepared after it to
+# keep clear of (the corner cards).
+TITLE = "title"
 # The kart dot's outer radius at a 1080 px short side (scaled by `k`): its dark halo ring
 # (`export_video._MapInset.paint`, radius 5.2 with a 1.6 pen) — what a `paint_map(over=True)` may
 # never cover.
@@ -143,10 +149,10 @@ def build(names, ctx: ElementContext, notes: list[str] | None = None) -> list[Ov
         if ready:
             out.append(element)
             occupies = getattr(element, "occupies", None) or {}
-            bad = set(occupies) - set(PLATES) - {STAMP}
+            bad = set(occupies) - set(PLATES) - {STAMP, TITLE}
             if bad:
                 raise OverlayElementError(f"the overlay element {name!r} cannot occupy "
-                                          f"{sorted(bad)}: only {[*PLATES, STAMP]}")
+                                          f"{sorted(bad)}: only {[*PLATES, STAMP, TITLE]}")
             if occupies:
                 ctx = replace(ctx, plates=MappingProxyType(
                     {**ctx.plates, **{n: QRectF(r) for n, r in occupies.items()}}))
@@ -204,10 +210,12 @@ def paint_layer(elements, p: QPainter, vals, layer: str, dot: QPointF | None = N
 from studio.overlay.broadcast import BroadcastElement, MapLabelsElement  # noqa: E402
 from studio.overlay.corner_cards import CornerCardsElement  # noqa: E402
 from studio.overlay.ghost import GhostElement  # noqa: E402
+from studio.overlay.track_date import TrackDateElement  # noqa: E402
 
 REGISTRY: dict[str, Callable[[], OverlayElement]] = {
     GhostElement.name: GhostElement,
     CornerCardsElement.name: CornerCardsElement,
     BroadcastElement.name: BroadcastElement,
     MapLabelsElement.name: MapLabelsElement,
+    TrackDateElement.name: TrackDateElement,
 }

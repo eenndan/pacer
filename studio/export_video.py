@@ -3201,8 +3201,12 @@ def strip_pill_width(pill_h: float, labels, tails) -> float:
 
 
 def strip_tail(delta_s: float | None, is_best: bool = False,
-               palette: str | None = None) -> tuple[str, str]:
+               palette: str | None = None, name: str = "Δ") -> tuple[str, str]:
     """What follows the elapsed time in the lap strip, and the colour to draw it in.
+
+    `name` is the Δ's printed head: the formatter's bare `Δ` by default, and from every burned
+    caller (`_strip_runs`) the baseline's NAME, `delta_name` — "Δbest +6.18", never a bare
+    "Δ +6.18" a stranger cannot place.
 
     Best lap -> the `★ BEST` mark in the export accent, and NO Δ at all. The export defaults to
     the best lap and `delta_at_lap` compares a lap against its own curve, so today's clip burns
@@ -3219,8 +3223,25 @@ def strip_tail(delta_s: float | None, is_best: bool = False,
     `arrow=False` is deliberate — the accessibility ▲/▼ lives on the interactive readout."""
     if is_best:
         return _BEST_MARK, EXPORT.accent
-    return (theme.format_delta_run(delta_s, units=False, arrow=False),
-            burned_delta_colour(delta_s, palette))
+    run = theme.format_delta_run(delta_s, units=False, arrow=False)
+    return (name + run[1:] if run.startswith("Δ") else run), burned_delta_colour(delta_s, palette)
+
+
+def delta_name(session) -> str:
+    """The NAME a burned Δ prints for its baseline — `Δbest`, or `Δref` with a reference lap loaded
+    — which is `overlay.broadcast.baseline_name`, the app's hero names (`central_view`'s
+    `_HERO_BASE_NAMES`), called, never re-typed: one helper, one wording, both styles.
+
+    THE CLASSIC STRIP PRINTED A BARE "Δ +6.18" (wave 46). Broadcast's tower named the same number
+    "Δbest +6.18" and the app's hero "Δbest +6.18 s"; the Classic clip — the one a stranger is sent
+    — said a gap against nothing it named: the best lap, the lap before, an ideal? The export's Δ is
+    `delta_at_lap`, whose baseline is the best lap or, loaded, the reference lap (`has_reference`;
+    the same recording's lap or another recording's, both "Δref" in the app); it is never the
+    ideal. A ⚠ lap's Δ is still against the best (drawn neutral, `_frame_strip_runs`); a pass clip
+    and the best lap's own file print no Δ (`PassSubject`, `★ BEST`); a compare clip names its
+    baseline lap in its own pill ("LAP 12 vs LAP 7")."""
+    from .overlay import broadcast  # deferred: the overlay package's modules import this one
+    return broadcast.baseline_name(session)
 
 
 def burned_delta_colour(d: float | None, palette: str | None = None) -> str:
@@ -3294,7 +3315,8 @@ def _strip_runs(session, vals: OverlayValues, lap_t0: float, is_best: bool,
         elapsed = max(0.0, vals.t - lap_t0)
     clock = fmt_time(elapsed) if vals.lap_started else _PENDING_TIME
     label = f"LAP {lap_label(vals.lap_id)}   {clock}"
-    tail, colour = strip_tail(vals.delta_s, is_best, palette) if vals.lap_started else ("", "")
+    tail, colour = (strip_tail(vals.delta_s, is_best, palette, delta_name(session))
+                    if vals.lap_started else ("", ""))
     return label, tail, colour, frac
 
 

@@ -394,7 +394,9 @@ def test_the_default_export_is_the_footage_with_the_overlay_burned_in():
     assert owner.opened["Resolution"] == "Source (no downscale)", owner.opened
     assert owner.opened["Run-up / run-off"].startswith("5 s"), owner.opened
     # The opt-in overlay elements open OFF: his export stays the Classic one (cool/overlay-ghost).
-    assert owner.opened["Extras"] == "Ghost of your best lap: off, Corner cards: off", owner.opened
+    # the Track and date line opens ON for a footage export (wave 46)
+    assert owner.opened["Extras"] == ("Ghost of your best lap: off, Corner cards: off, "
+                                      "Track and date: on"), owner.opened
     assert out and out.endswith("_overlay.mp4"), (out, owner.saves)
     assert os.path.isfile(out), f"no file at {out}; boxes: {owner.boxes}"
     assert len(owner.boxes) == 1 and "exported" in owner.boxes[0], owner.boxes

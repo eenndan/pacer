@@ -60,7 +60,7 @@ from . import (
     workers,
 )
 from ._signal import fmt_hms, lap_label, plural
-from .overlay import LAYOUT_PREFIX, broadcast, corner_cards, ghost
+from .overlay import LAYOUT_PREFIX, broadcast, corner_cards, ghost, track_date
 from .session import fmt_time
 from .stats import corner_delta_step, sector_col
 from .workers import VideoExportWorker
@@ -702,6 +702,22 @@ class ExportController:
                   "time is against that recording's lap and reads \"≈ ref\" under "
                   f"{corner_delta_step(True):.2f} s, within what one lap of each reads apart with "
                   "nothing changed.")
+    # WHERE AND WHEN (wave 46): the track/date line (`overlay/track_date.py`), the Extras row's third
+    # box. ON BY DEFAULT for a footage export in either style — a clip sent to someone otherwise says
+    # a lap and a time from nowhere — and remembered under one key (it is not a style's look, it is
+    # what the file says). OFF for an overlay-only track (ProRes alpha, PNG frames) unless ticked
+    # for that export: that file is laid over the footage in an editor, which titles its own cut,
+    # so a caption baked into every frame is the one plate there it would have to mask out. The box
+    # stays visible and enabled there, so it is one click either way; that tick is not remembered,
+    # as Contents itself is not.
+    _PREF_EXPORT_TRACK_DATE = "export_track_date"
+    _TRACK_DATE_LABEL = "Track and date"
+    _TRACK_DATE_TIP = ("One line under the lap strip naming the track and the day the recording was "
+                       "made, as the lap card prints them — the same on every frame. A track the "
+                       "app did not detect and you did not name prints the date alone. On by "
+                       "default for footage; off for an overlay-only track, which an editor titles "
+                       "itself.")
+    _TRACK_DATE_NONE = "this recording has no track name and no date to print."
     # Added to the tooltip while the start/finish line is unconfirmed: the cards keep their Δ (a
     # corner time does not depend on the line), but WHICH lap is the best is a lap-time verdict.
     _CARDS_PROVISIONAL = (" Lap times are provisional until the start/finish line is confirmed, "
@@ -774,6 +790,21 @@ class ExportController:
             return data_quality.not_counted_line(session, lap) if session is not None else ""
         except Exception:  # noqa: BLE001
             return ""
+
+    @staticmethod
+    def _track_date_note(session) -> str:
+        """What the description line adds while the track/date line is on: the very line the
+        frames will carry (`export_data.track_date_line`), "" when the session has nothing to
+        print. A caption never blocks the export it describes."""
+        try:
+            track, date = export_data.track_date_parts(session) if session is not None else ("", "")
+        except Exception:  # noqa: BLE001
+            return ""
+        if not (track or date):
+            return ""
+        what = "the track and the date" if track and date else ("the date" if date else "the track")
+        return (f" Every frame also names {what}: "
+                f"“{export_data.TRACK_DATE_SEP.join(b for b in (track, date) if b)}”.")
 
     def _ghost_reason(self, scope: str, lap: int) -> str | None:
         """Why this scope can draw no ghost (the checkbox's disabled tooltip), or None. All laps
@@ -1281,14 +1312,36 @@ class ExportController:
         style_combo.currentIndexChanged.connect(_show_style_ticks)
         ghost_box.toggled.connect(lambda on: _ticked(0, on))
         cards_box.toggled.connect(lambda on: _ticked(1, on))
-        # One Extras row, the opt-in elements side by side.
+        # The track/date line: its own tick per kind of file (footage, overlay-only), the footage
+        # one remembered, the overlay-only one for this dialog only (see _PREF_EXPORT_TRACK_DATE).
+        session_now = getattr(self.win, "session", None)
+        track_note = self._track_date_note(session_now)
+        track_box = QCheckBox(self._TRACK_DATE_LABEL, dlg)
+        try:
+            remembered = prefs.get(self._PREF_EXPORT_TRACK_DATE, True)
+        except Exception:  # noqa: BLE001 — an unreadable pref opens on the default
+            remembered = True
+        track_on = {False: remembered if isinstance(remembered, bool) else True, True: False}
+
+        def _overlay_only_now():
+            content = self._EXPORT_CONTENT_OPTIONS[content_combo.currentIndex()][1]
+            return content != self._EXPORT_CONTENT_COMPOSITE
+        track_box.setChecked(track_on[False] and bool(track_note))
+        track_box.toggled.connect(lambda on: track_on.__setitem__(_overlay_only_now(), on))
+        # One Extras row: the opt-in elements side by side, the track/date line under them — a
+        # third box beside them widened the dialog by ~70 px, and every hint and row with it.
         extras = QWidget(dlg)
-        extras_row = QHBoxLayout(extras)
+        extras_col = QVBoxLayout(extras)
+        extras_col.setContentsMargins(0, 0, 0, 0)
+        extras_col.setSpacing(theme.SPACE_S)
+        extras_row = QHBoxLayout()
         extras_row.setContentsMargins(0, 0, 0, 0)
         extras_row.setSpacing(theme.SPACE_L)
         extras_row.addWidget(ghost_box)
         extras_row.addWidget(cards_box)
         extras_row.addStretch(1)
+        extras_col.addLayout(extras_row)
+        extras_col.addWidget(track_box)
 
         # THE DIALOG OPENS ON THE LAST EXPORT'S CHOICES, AND A HEAVY ONE MUST NOT DO THAT SILENTLY.
         # "Video export has become extremely slow" was a remembered overlay-only ProRes at source
@@ -1325,6 +1378,7 @@ class ExportController:
                     box.setCurrentIndex(self._EXPORT_DEFAULT_INDEX[key])
                 content_combo.setCurrentIndex(0)
                 ticks[_style()] = [False, False]
+                track_on[False] = True
                 _update_hint()
                 recall.hide()
             use_defaults.clicked.connect(_use_defaults)
@@ -1385,8 +1439,17 @@ class ExportController:
                 box.blockSignals(True)
                 box.setChecked(on)
                 box.blockSignals(False)
-            desc.setText(self._PASS_STYLE_DESC[_style()].format(noun=_pass_noun(pass_[0]))
-                         if pass_scope else self._EXPORT_STYLE_DESC[_style()])
+            # The track/date line: off and disabled with nothing to print; otherwise the tick for
+            # this kind of file, and the description says the very line the frames will carry.
+            track_box.setEnabled(bool(track_note))
+            track_box.setToolTip(self._TRACK_DATE_TIP if track_note
+                                 else f"Off here: {self._TRACK_DATE_NONE}")
+            track_box.blockSignals(True)
+            track_box.setChecked(track_on[overlay_only] and bool(track_note))
+            track_box.blockSignals(False)
+            desc.setText((self._PASS_STYLE_DESC[_style()].format(noun=_pass_noun(pass_[0]))
+                          if pass_scope else self._EXPORT_STYLE_DESC[_style()])
+                         + (track_note if track_box.isChecked() else ""))
             lap_line.setText(pass_text if pass_scope else self._scope_line(scope, lap))
             provisional = not bool(getattr(getattr(self.win, "session", None),
                                            "timing_verified", True))
@@ -1481,6 +1544,7 @@ class ExportController:
             combo.currentIndexChanged.connect(_update_hint)
         ghost_box.toggled.connect(_update_hint)
         cards_box.toggled.connect(_update_hint)
+        track_box.toggled.connect(_update_hint)
         src = self.win._paths[0] if getattr(self.win, "_paths", None) else ""
         probe_poll = self._redraw_once_probed(dlg, src, _update_hint)
         _update_hint()
@@ -1490,7 +1554,7 @@ class ExportController:
             # set where the form is built, the chain was still re-ordered after it. The caret still
             # opens on the Export row.
             order = (use_defaults, scope_combo, lead_combo, aspect_combo, fit_combo, content_combo,
-                     res_combo, q_combo, style_combo, ghost_box, cards_box)
+                     res_combo, q_combo, style_combo, ghost_box, cards_box, track_box)
             for first, then in zip(order, order[1:], strict=False):
                 QWidget.setTabOrder(first, then)
             scope_combo.setFocus()
@@ -1516,6 +1580,7 @@ class ExportController:
             for (key, _default), on in zip(self._PREF_EXPORT_STYLE_EXTRAS[_style()],
                                            ticks[_style()], strict=True):
                 prefs.set(key, on)
+            prefs.set(self._PREF_EXPORT_TRACK_DATE, track_on[False])
         except OSError as exc:
             _log.warning("export extras not remembered (%r)", exc)
         content = self._EXPORT_CONTENT_OPTIONS[content_combo.currentIndex()][1]
@@ -1532,7 +1597,9 @@ class ExportController:
             alpha_codec=content if overlay_only else export_video.ALPHA_PRORES,
             speed_unit=self.win._speed_unit,
             palette=theme.active_palette(),
-            elements=tuple(name for name, box in ((ghost.GhostElement.name, ghost_box),
+            # The track/date line first: it publishes its rect for the corner cards to keep clear of.
+            elements=tuple(name for name, box in ((track_date.TrackDateElement.name, track_box),
+                                                  (ghost.GhostElement.name, ghost_box),
                                                   (corner_cards.CornerCardsElement.name, cards_box))
                            if box.isChecked() and box.isEnabled())), _style())
         lead = (0.0 if scope in (export_video.SCOPE_SESSION, export_video.SCOPE_PASS)

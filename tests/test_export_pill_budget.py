@@ -284,8 +284,10 @@ def test_the_strip_budget_asks_about_the_instant_the_lead_out_freezes_on():
     spec = _spec(s, out_h, lead_out=10.0)
     assert spec.lead_out == 10.0, spec.lead_out
     _speeds, _labels, tails = ev._burned_runs(s, spec, FPS)
-    frozen = ev.strip_tail(s.delta_at_lap(s._lap, spec.lap_t1 - ev._LAP_CLOCK_EPS), False, None)[0]
-    assert frozen == "Δ +10.00", frozen
+    # The strip names its baseline (wave 46): the run burned is "Δbest +10.00".
+    frozen = ev.strip_tail(s.delta_at_lap(s._lap, spec.lap_t1 - ev._LAP_CLOCK_EPS), False, None,
+                           ev.delta_name(s))[0]
+    assert frozen == "Δbest +10.00", frozen
     assert frozen in tails, sorted(set(tails))[-4:]
     held = tails.count(frozen)
     assert held == 300, held                      # 10.00 s of run-off at 30 fps

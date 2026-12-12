@@ -717,7 +717,8 @@ def test_the_dialog_offers_the_ghost_off_by_default_and_says_where_it_cannot_app
     assert not seen["Best lap"][0] and "itself" in seen["Best lap"][1], seen["Best lap"]
     assert seen["All laps — one file per lap"][0]
     assert not seen["Full session — the whole recording"][0]
-    assert choice.config.elements == ("ghost",), choice.config.elements
+    # (the Track and date line rides along: on by default for footage since wave 46)
+    assert choice.config.elements == ("track_date", "ghost"), choice.config.elements
     assert prefs.get(key) is True, "the tick was not remembered"
     # Reopened: the tick is back; on the best lap's scope it is kept but cannot apply, said so.
     again = {}
@@ -736,7 +737,7 @@ def test_the_dialog_offers_the_ghost_off_by_default_and_says_where_it_cannot_app
     best_name = f"Lap {f['best'] + 1} is your best lap"
     assert f"No ghost in 1 file of {n}:" in again["all"] and best_name in again["all"], again["all"]
     assert "No ghost in this export" in again["hint"], again["hint"]
-    assert choice.config.elements == (), "a disabled ghost still reached the render"
+    assert "ghost" not in choice.config.elements, "a disabled ghost still reached the render"
     # Use defaults puts it back off — only offered when the dialog opens on Source.
     prefs.set("export_res_idx", 3)
 
