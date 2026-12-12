@@ -18,8 +18,10 @@ Now (`StudioWindow.stop_workers_for_quit`, `main`, `_leave_without_destroying`):
     readers were left, 1 when a writer was — and the stop-and-wait runs ONCE per quit (a second
     would double the grace: 4 s and 120 s in production);
   * the grid layout a drag left in its 400 ms debounce is written on close (on main it was lost on
-    every close that came that soon, clean or not), and the prefs a hard exit leaves are byte for
-    byte the prefs a clean close leaves.
+    every close that came that soon, clean or not), and the prefs a hard exit leaves are what a
+    clean close leaves: the drag saved exactly as dragged, the window geometry the same. (Checked
+    against each child's OWN splitters: two children dragging on an unsettled layout once saved
+    different sizes on a slower runner — the child now also waits for the layout to settle.)
 
 Each child runs `main()` on the bundled sample with the graces shortened by the CHILD ITSELF
 (`app.QUIT_GRACE_*` set before `main` — nothing in production reads an env var for them; the
@@ -28,6 +30,7 @@ Every child gives up by itself (`_CHILD_GIVEUP_S`) and is killed by the parent's
 60 s, so on main a stuck case fails as "still running after N s", by name.
 Run: python tests/test_a_quit_never_ends_in_a_crash.py
 """
+import json
 import os
 import shutil
 import subprocess
@@ -58,6 +61,12 @@ _DESTROYED = "QThread: Destroyed"
 
 
 # ------------------------------------------------------------------------------- the child side
+def _grid(view) -> list:
+    """The [main, left, right] grid-splitter sizes, as the view persists them."""
+    return [view._main_splitter.sizes(), view._left_splitter.sizes(),
+            view._right_splitter.sizes()]
+
+
 def _child(mode: str, out_dir: str) -> None:
     """`main()` on the sample; once its view is up: a grid drag (left pending in its debounce),
     the stand-in workers `mode` names, then the close — the button the user presses."""
@@ -119,6 +128,8 @@ def _child(mode: str, out_dir: str) -> None:
         view = win.view
         main = view._main_splitter
         main.moveSplitter(main.sizes()[0] - 40, 1)     # a drag; its save waits 400 ms
+        # What the drag left, read back from the splitters: the grid layout prefs.json must hold.
+        print(f"child: dragged to {json.dumps(_grid(view))}", flush=True)
         wanted = 0
         kinds = mode.split("+") if mode != "none" else []
         for kind in kinds:
@@ -160,9 +171,35 @@ def _child(mode: str, out_dir: str) -> None:
             return
         poll = QTimer(self)
 
+        # THE DRAG WAITS FOR A SETTLED LAYOUT. The view is installed after the load and laid out
+        # at the window's size over the next event-loop turns: dragged on the first poll, its
+        # splitters still held a pre-layout split (main [508, 553] where the settled window has
+        # [508, 924]), and how far the layout had got by then was the runner's speed — two
+        # children saved different sizes on CI. So: the window exposed and the three splitters
+        # unchanged over three polls (≥ 40 ms of event-loop turns), bounded at 5 s.
+        # `--no-settle` / `--drive-delay-ms N` (by hand only) reproduce the race.
+        settle = {"last": None, "stable": 0, "t0": None}
+        delay_s = (float(sys.argv[sys.argv.index("--drive-delay-ms") + 1]) / 1000.0
+                   if "--drive-delay-ms" in sys.argv else 0.0)
+
         def ready():
             if done or getattr(self, "view", None) is None or self._load_worker is not None:
                 return
+            if settle["t0"] is None:
+                settle["t0"] = time.monotonic()     # the first poll that sees the loaded view
+            if time.monotonic() - settle["t0"] < delay_s:
+                return
+            if "--no-settle" not in sys.argv:
+                handle = self.windowHandle()
+                sizes = _grid(self.view)
+                exposed = handle is not None and handle.isExposed()
+                settle["stable"] = (settle["stable"] + 1
+                                    if exposed and sizes == settle["last"] else 0)
+                settle["last"] = sizes
+                if settle["stable"] < 3:
+                    if time.monotonic() - settle["t0"] < 5.0:
+                        return
+                    print("child: the layout never settled", flush=True)
             done.append(True)
             poll.stop()
             drive(self)
@@ -210,7 +247,14 @@ def _waits(out: str) -> int:
 
 
 def _run_child(mode: str, env: dict, out_dir: str):
-    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--child", mode, out_dir],
+    argv = [sys.executable, os.path.abspath(__file__), "--child", mode, out_dir]
+    # By hand only, to reproduce the layout race: PACER_TEST_QUIT_NO_SETTLE=1 drags on the first
+    # poll; PACER_TEST_QUIT_SLOW_MODE=<mode> drags 300 ms later in that mode's child only.
+    if os.environ.get("PACER_TEST_QUIT_NO_SETTLE"):
+        argv.append("--no-settle")
+    if os.environ.get("PACER_TEST_QUIT_SLOW_MODE") == mode:
+        argv += ["--drive-delay-ms", "300"]
+    proc = subprocess.Popen(argv,
                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         try:
@@ -256,15 +300,31 @@ def _cleanup(*dirs):
 _CLEAN = {}
 
 
+def _saved_prefs(support: str) -> dict:
+    path = os.path.join(support, "prefs.json")
+    return json.loads(_prefs(support)) if os.path.isfile(path) else {}
+
+
+def _check_drag_saved(out: str, prefs: dict, how: str) -> None:
+    """The grid layout on disk is EXACTLY what this child's drag left on its splitters (read back
+    right after the drag) — compared within one process, so no runner's layout speed enters."""
+    assert "child: the layout never settled" not in out, out[-600:]
+    dragged = [ln for ln in out.splitlines() if ln.startswith("child: dragged to ")]
+    assert dragged, f"[{how}] the child never dragged:\n{out[-600:]}"
+    expected = json.loads(dragged[0].split("dragged to ", 1)[1])
+    assert prefs.get("grid_sizes") == expected, (
+        f"[{how}] the drag 0 ms before the close was not saved as dragged (its debounce never "
+        f"fired?): saved {prefs.get('grid_sizes')}, dragged to {expected}")
+
+
 def _clean_close():
-    """The healthy close (no worker): (exit code, stdout, stderr, close→exit s, prefs.json bytes).
+    """The healthy close (no worker): (exit code, stdout, stderr, close→exit s, saved prefs).
     Run once per process and shared, so whichever test asks first produces it — the prefs
     comparison below can never be skipped by running that test alone."""
     if not _CLEAN:
         rc, out, err, took, support, out_dir = _run("none")
         try:
-            path = os.path.join(support, "prefs.json")
-            prefs = _prefs(support) if os.path.isfile(path) else b""
+            prefs = _saved_prefs(support)
         finally:
             _cleanup(support, out_dir)
         _CLEAN["run"] = (rc, out, err, took, prefs)
@@ -283,8 +343,7 @@ def test_a_healthy_close_is_unchanged():
     assert "still running when its wait ended" not in err
     assert _waits(out) == 1, f"the quit ran its stop-and-wait {_waits(out)} times, not once"
     assert "child: left pacer-ui-" not in out, out[-400:]
-    assert b"grid_sizes" in prefs, (
-        f"the drag 0 ms before the close was not saved — its debounce never fired: {prefs!r}")
+    _check_drag_saved(out, prefs, "clean close")
     print(f"test_a_healthy_close_is_unchanged OK (close→exit {took:.2f} s)")
 
 
@@ -310,7 +369,8 @@ def test_stuck_readers_are_left_after_their_short_grace_without_an_abort():
     """A load, a re-measure and a demo fetch, each stuck inside one read: the window hides at
     once, the process ends within the READER grace plus a margin with exit 0 (nothing of the
     user's was lost), no QThread is destroyed, one flushed log line names the three kinds — and
-    the prefs on disk are byte for byte a clean close's, the pending drag included."""
+    the prefs on disk are what a clean close writes: the pending drag saved exactly as dragged
+    (each child against its own splitters), everything else equal to the clean close's."""
     clean_prefs = _clean_close()[4]
     rc, out, err, took, support, out_dir = _run("load+remeasure+demo")
     try:
@@ -331,9 +391,13 @@ def test_stuck_readers_are_left_after_their_short_grace_without_an_abort():
         assert support not in line[0] and _SAMPLE not in line[0], f"a path in the line: {line[0]}"
         assert _GRACE_READER_S <= took < _GRACE_RATIO_MAX * _GRACE_READER_S, (
             f"the close took {took:.2f} s against a {_GRACE_READER_S} s reader grace")
-        assert clean_prefs and _prefs(support) == clean_prefs, (
-            "the prefs a hard exit left differ from a clean close's:\n"
-            f"{_prefs(support)!r}\n{clean_prefs!r}")
+        prefs = _saved_prefs(support)
+        _check_drag_saved(_CLEAN["run"][1], clean_prefs, "clean close")
+        _check_drag_saved(out, prefs, "hard exit")
+        rest = {k: v for k, v in prefs.items() if k != "grid_sizes"}
+        clean_rest = {k: v for k, v in clean_prefs.items() if k != "grid_sizes"}
+        assert "window_geometry" in rest and rest == clean_rest, (
+            f"the prefs a hard exit left differ from a clean close's: {rest} vs {clean_rest}")
     finally:
         _cleanup(support, out_dir)
     print(f"test_stuck_readers_are_left_after_their_short_grace_without_an_abort OK "
