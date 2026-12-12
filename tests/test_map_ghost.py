@@ -57,6 +57,10 @@ def _session():
     line = SimpleNamespace(first=SimpleNamespace(x=-60.0, y=0.0),
                            second=SimpleNamespace(x=-40.0, y=0.0))
     s.laps = SimpleNamespace(sectors=SimpleNamespace(start_line=line, sector_lines=[]))
+    # The two laps' windows and Time cells, which the compare tick reads to know when a pane is
+    # at its flag (`Session.at_flag`).
+    s.lap_window = {a: (100.0, 112.0), b: (300.0, 311.0)}.get
+    s.lap_time = {a: 12.0, b: 11.0}.__getitem__
     s.lap_trace_segments = lambda lid: [
         SimpleNamespace(xs=s.tx[:10], ys=s.ty[:10], measured=True)]
     # The map now opens SPEED-coloured, so set_current_lap paints the speed rainbow; give the stub

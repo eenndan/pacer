@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from . import theme
-from ._signal import fmt_time, lap_label
+from ._signal import PrintedGap, fmt_time, lap_label, printed_gap_ms
 from .library import PB_PRECISION_S, within_timing_precision
 from .stats import printed_gap_s
 from .video_view import PaneSpec
@@ -384,7 +384,7 @@ class CompareController:
             # against the lap pane B is actually SHOWING, which is the adopted lap until the picker
             # moves it. Passing `_ref_lap_b` is what stops the badge describing a lap that is not on
             # screen — with it None (never entered through enter_cross) this is the pre-F1 call.
-            d_a = self.session.delta_at_lap(a, t_a)
+            d_a = self._shown(a, t_a)          # vs the reference: its gap from A's flag on
             self._set_pane_badge(0, d_a)
             self._set_pane_badge(1, self.session.reference_delta_vs_lap(a, t_b, self._ref_lap_b))
             self._set_seam(d_a)
@@ -392,6 +392,8 @@ class CompareController:
             d_a = self.session.delta_between(a, b, t_a)
             d_b = self.session.delta_between(b, a, t_b)
             anchor = self._anchor
+            if anchor is None:   # each pane at its own flag states the lap's finished gap
+                d_a, d_b = self._at_flag_gap(a, b, t_a, d_a), self._at_flag_gap(b, a, t_b, d_b)
             neutral_a = neutral_b = False        # a held gap shown as measured, not as a verdict
             if anchor is not None:   # a compare at a pass: `PassAnchor`'s readout rule
                 both_in = anchor.inside(0, t_a) and anchor.inside(1, t_b)
@@ -424,6 +426,22 @@ class CompareController:
                     self.map.set_ghost_pos(float(xy[i, 0]), float(xy[i, 1]))
             else:
                 self.map.set_ghost_index(self.session.index_at_time(t_b))
+
+    def _shown(self, lap: int, t: float) -> float | None:
+        """`Session.lap_delta_shown` (the running Δ, the finished gap from the flag on), or the
+        plain `delta_at_lap` on a session double without it."""
+        shown = getattr(self.session, "lap_delta_shown", None) or self.session.delta_at_lap
+        return shown(lap, t)
+
+    def _at_flag_gap(self, lap: int, other: int, t: float, d: float | None) -> float | None:
+        """A pane's Δ `d` to the other pane's lap, or — once its own lap is at the flag
+        (`Session.at_flag`, the instant the hero and the export switch at) — the difference of
+        the two laps' PRINTED times (`printed_gap_ms`), as the Laps table's Time cells read."""
+        at_flag = getattr(self.session, "at_flag", None)
+        if d is None or at_flag is None or not at_flag(lap, t):
+            return d
+        return PrintedGap.of_ms(printed_gap_ms(self.session.lap_time(lap),
+                                               self.session.lap_time(other)))
 
     def _is_same_lap_pair(self, a: int, b: int) -> bool:
         """True when both panes are showing the SAME lap of the SAME recording.

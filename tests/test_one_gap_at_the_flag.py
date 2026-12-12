@@ -1,0 +1,352 @@
+"""At a lap's flag every surface states ONE gap to the best: the difference of the printed times.
+
+WHY. A finished lap's gap to the best was stated from two sources that disagreed in the printed
+digits. The Laps table, Broadcast's LAST line, the lap strip and the race ladder print the
+difference of the two PRINTED lap times (integer milliseconds); the hero, the chart readout and
+the burned finish frame printed the running Δ sampled at the lap's end — the raw time difference,
+up to a millisecond off it — and the 2-decimal ones through `%.2f` of a binary double. On the
+demo, lap 5 read "+0.895" in the table and on the LAST line, "+0.89" on the hero and on the burned
+finish frame: one exported clip said "+0.89" up to the line and "LAST 0:45.845 Δbest +0.895"
+after it. The PB sentences, the card's NEW PB mark and the Lap race readout printed a raw float
+difference to 2 dp beside the two printed times.
+
+WHAT THIS HOLDS.
+  * Rule B, Qt-free: a whole-millisecond gap shown with fewer decimals rounds the INTEGER half
+    away from zero (895 → 0.90, 15 → 0.02, −895 → −0.90), one formatter (`_signal.ms_text`), and
+    `printed_ms` has one home (`_signal`; `lap_table` re-exports it, `story` keeps no copy).
+  * Rule C, at the flag (`Session.at_flag`: the lap's end, the app's 1 µs lap-end park included):
+    on two synthetic sessions built on the half-way cases (gaps 5, 15, 25, 895, 995, 1005 ms, and
+    negative ones against a later "best"), the hero's Δ (its source through its formatter), the
+    chart readout, the burned Classic tail and Broadcast's Δ at the finish frame, the LAST line,
+    the ladder and the table agree to the digits each prints — a 2-dp surface is the table's
+    3-dp figure rounded by rule B, inside the hero's existing ±5 ms zero band.
+  * The same on the demo in ONE real window (laps 1, 5, 12): hero, chart readout and table at the
+    flag, the export's finish-frame texts (no encode), and the lap strip's gaps. Mid-lap the
+    running Δ is unchanged (20 ms before lap 5's flag the hero still reads +0.89).
+  * The PB sentences, the card's NEW PB mark and the race readout print the printed gap by rule B.
+
+Run: python tests/test_one_gap_at_the_flag.py
+"""
+import contextlib
+import os
+import sys
+import tempfile
+import time
+from decimal import ROUND_HALF_UP, Decimal
+from types import SimpleNamespace
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("PACER_NO_MEDIA", "1")
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from studio.dev._jail import divert_app_support  # noqa: E402
+
+_JAIL = divert_app_support("pacer-test-one-gap-at-the-flag-")
+
+from _qtapp import themed_app  # noqa: E402
+
+_APP = themed_app()
+
+from _synthetic import bare_session, odometer  # noqa: E402
+
+from studio import _signal, lap_table, library, race_ladder, share_card, story, theme  # noqa: E402
+from studio import export_video as ev  # noqa: E402
+from studio import media_clock as mc  # noqa: E402
+from studio._signal import fmt_signed, fmt_time  # noqa: E402
+from studio.overlay import broadcast  # noqa: E402
+from studio.plots_view import DELTA_BASELINE_BEST, PlotsView  # noqa: E402
+from studio.race_controller import PackRow  # noqa: E402
+from studio.session import Session  # noqa: E402
+
+PARK_S = 1e-6        # `timeline.LAP_END_INSIDE_S`: where the app parks a lap played to its end
+BAND_MS = 5          # `theme.DELTA_EVEN_EPS_S`: the hero/burned Δ's zero band, in ms
+HALF_WAY_MS = (5, 15, 25, 895, 995, 1005)
+LAP_N = 451          # odometer samples per synthetic lap
+
+
+# ---------------------------------------------------------------- the rule, independently
+def rule_b(ms: int, decimals: int, band_ms: int = 0) -> str:
+    """The expected text of a whole-ms gap at `decimals`: decimal half-away-from-zero on the
+    integer, U+2212, an unsigned zero, and (for the hero/burned Δ) its zero band applied first."""
+    if abs(ms) <= band_ms:
+        ms = 0
+    q = (Decimal(ms) / 1000).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+    text = f"{abs(q):.{decimals}f}"
+    if q != 0:
+        text = ("+" if q > 0 else "−") + text
+    return text
+
+
+def _ms(text_3dp: str) -> int:
+    """A table cell's "+0.895" back to 895."""
+    return int(round(float(text_3dp.replace("−", "-").replace(" s", "")) * 1000))
+
+
+# ---------------------------------------------------------------- Qt-free: the rule and its home
+def test_rule_b_rounds_the_integer_half_away_from_zero():
+    """The half-way table, both signs: `%.2f` of the double rounded 0.015 down and 0.895 up."""
+    from studio._signal import PrintedGap, fmt_signed_ms, ms_text
+    want = {5: "+0.01", 15: "+0.02", 25: "+0.03", 895: "+0.90", 995: "+1.00", 1005: "+1.01",
+            4: "0.00", 0: "0.00", 994: "+0.99", 1257: "+1.26"}
+    for ms, text in list(want.items()):
+        if ms:
+            want[-ms] = "−" + text[1:] if text != "0.00" else text
+    for ms, text in want.items():
+        assert fmt_signed_ms(ms, 2) == text == rule_b(ms, 2), (ms, fmt_signed_ms(ms, 2), text)
+        assert fmt_signed(PrintedGap.of_ms(ms), 2) == text, ms     # the one formatter, dispatched
+        assert fmt_signed(PrintedGap.of_ms(ms), 3) == rule_b(ms, 3), ms
+        assert ms_text(ms, 2) == text.lstrip("+−"), ms
+    # The mechanism the rule ends: the double's own rounding goes both ways on the same half.
+    assert f"{0.015:.2f}" == "0.01" and f"{0.895:.2f}" == "0.90"
+    # A gap stays a gap under the two operations a sentence applies (−improvement, |gap|).
+    g = PrintedGap.of_ms(895)
+    assert isinstance(-g, PrintedGap) and isinstance(abs(-g), PrintedGap) and (-g).ms == -895
+
+
+def test_the_zero_band_is_unchanged_and_applied_first():
+    """The hero's ±5 ms band (`theme.DELTA_EVEN_EPS_S`) is kept as it was: a 4 or 5 ms finished
+    gap reads the unsigned "0.00" on the hero (as the running Δ always did there), 6 ms "+0.01";
+    the strip's legend has no band and prints 5 ms as "+0.01", as `fmt_signed` always would."""
+    from studio._signal import PrintedGap
+    for ms, hero in ((4, "0.00"), (5, "0.00"), (6, "+0.01"), (-5, "0.00"), (-6, "−0.01"),
+                     (15, "+0.02"), (-15, "−0.02")):
+        assert theme.format_delta_value(PrintedGap.of_ms(ms)) == hero == rule_b(ms, 2, BAND_MS), ms
+        assert theme.delta_arrow(PrintedGap.of_ms(ms)) == theme.delta_arrow(ms / 1000), ms
+    assert fmt_signed(PrintedGap.of_ms(5), 2, "s") == "+0.01 s"
+
+
+def test_printed_ms_has_one_home():
+    """`printed_ms` / `delta_best_gaps` live in the Qt-free `_signal`: the Qt `lap_table` re-exports
+    them, `story` imports them (its copy is gone), and the lap strip reads the table's gaps."""
+    from studio import share_lapstrip
+    assert lap_table.printed_ms is _signal.printed_ms is story.printed_ms
+    assert lap_table.delta_best_gaps is _signal.delta_best_gaps is share_lapstrip.delta_best_gaps
+    assert "def printed_ms" not in open(story.__file__, encoding="utf-8").read()
+
+
+def test_the_pb_copy_and_the_race_readout_print_the_printed_gap():
+    """Prior best 0:45.845 (raw 45.8446), new best 0:44.950 (raw 44.9504): the raw difference is
+    0.8942 and printed "0.89 s faster"; the two printed times are 0.895 apart, so "0.90"."""
+    from studio.race_controller import CardModel, readout_text
+    entry = {"track": "T", "best": 45.8446, "fingerprint": "old", "verified": True,
+             "degraded": False, "dropout": False, "date": "2026-01-01"}
+    index = {"entries": [entry]}
+    moment = library.pb_moment(index, "T", 44.9504, fingerprint_key="new", date="2026-02-01")
+    assert moment and moment["kind"] == "beat", moment
+    title, body = library.pb_moment_text(moment, fmt_time)
+    assert "0:44.950, 0.90 s faster than your previous best (0:45.845)" in body, body
+    assert "0.90 s faster" in library.pb_standing_text(moment, fmt_time)
+    assert share_card.pb_mark(moment, 44.9504).startswith("NEW PB · −0.90 s"), \
+        share_card.pb_mark(moment, 44.9504)
+    behind = library.pb_standing_for(True, {"entries": [dict(entry, best=44.9504)]}, "T", 45.8446,
+                                     fingerprint_key="new", date="2026-02-01")
+    assert behind and behind["kind"] == "behind", behind
+    assert "0:45.845 at T, 0.90 s off your personal best" in library.pb_standing_text(
+        behind, fmt_time), library.pb_standing_text(behind, fmt_time)
+    # The race readout's finished gap (`RaceController.model` hands it a `printed_gap_ms`).
+    gap = _signal.PrintedGap.of_ms(_signal.printed_gap_ms(45.8446, 44.9504))
+    model = CardModel(t=0.0, duration=1.0, over=True, playing=False, speed=1.0, rows=(),
+                      hidden_packs=0, selected=4, best=12, to_best=gap, tie_s=0.07,
+                      unranked_reason=None, clock_estimated=False, excluded=(), follow=False)
+    assert readout_text(model) == "L5 vs best L13: +0.90 s", readout_text(model)
+
+
+# ---------------------------------------------------------------- synthetic sessions at the flag
+class _VerifiedSession(Session):
+    timing_verified = True
+
+
+def _synthetic(lap_times: list[float], best: int):
+    """A REAL bare Session whose laps share one odometer shape over `lap_times`: `delta_at_lap`
+    at a lap's end is its raw time difference to the best, as on a recording."""
+    t0, laps, windows = 1801.0, {}, {}
+    for i, lt in enumerate(lap_times):
+        laps[i] = odometer(LAP_N, lt / (LAP_N - 1), t0, 1180.0)
+        windows[i] = (t0, t0 + lt)
+        t0 += lt
+    s = bare_session(laps, best=best, valid=range(len(lap_times)))
+    s.__class__ = _VerifiedSession                   # a confirmed line: the table has a best
+    s.lap_window = windows.get
+    s.lap_time = dict(enumerate(lap_times)).__getitem__
+    s.lap_rows = lambda: [{"idx": i, "time": t} for i, t in enumerate(lap_times)]
+    s.chapters = SimpleNamespace(media_clock=mc.IDENTITY)
+    s.index_at_time = lambda _t: None
+    s.tv = []
+    return s
+
+
+def _halfway_times(signs: int = 1) -> tuple[list[float], int]:
+    """Best printed 0:45.000 from raw 45.0004; each other lap printed 0:45.000 + gap from a raw
+    0.4 ms UNDER it, so the running Δ at the flag is the gap − 0.8 ms: 894.2 for 895, which the
+    2-dp hero printed "+0.89" and the 3-dp readout "+0.894". `signs` −1 puts the laps BEFORE a
+    later, slower "best" (a ⚠ lap's case: the table prints "−0.600" for it)."""
+    if signs > 0:
+        return [45.0004] + [45.0 + g / 1000 - 0.0004 for g in HALF_WAY_MS], 0
+    later = [45.0 - g / 1000 - 0.0004 for g in (5, 15, 895, 1005)] + [45.0004]
+    return later + [45.0 + g / 1000 - 0.0004 for g in (25, 995)], 4
+
+
+def _surfaces_at_flag(s, lid: int) -> dict[str, str]:
+    """What each surface prints for lap `lid` at its flag, through each surface's own code."""
+    ls, le = s.lap_window(lid)
+    best = s.best_lap_id()
+    shown = getattr(s, "lap_delta_shown", None) or s.delta_at_lap      # central_view's source
+    out = {"hero (park)": theme.format_delta_value(shown(lid, le - PARK_S)),
+           "hero (rest)": theme.format_delta_value(shown(lid, le))}
+    flag = getattr(PlotsView, "_flag_delta", None)
+    view = SimpleNamespace(_cursor_t=le - PARK_S, _lap_at_cursor=lambda: lid, session=s,
+                           _delta_baseline_kind=DELTA_BASELINE_BEST)
+    running = s.delta_at_lap(lid, le - PARK_S)
+    out["chart readout"] = PlotsView._fmt_seconds(
+        flag(view, lid, running) if flag else running).replace(" s", "")
+    spec = SimpleNamespace(lap_id=lid, lap_t0=ls, lap_t1=le, follow_laps=False, pass_subject=None)
+    vals = ev.overlay_values_at(s, le, spec)
+    assert vals.lap_finished, lid
+    tail, _colour = ev.strip_tail(vals.delta_s, lid == best, None, ev.delta_name(s))
+    out["burned Classic tail"] = tail.replace("Δbest ", "")
+    out["Broadcast Δ"] = broadcast.tower_texts(f"LAP {lid + 1}   0:00.000", tail,
+                                               broadcast.baseline_name(s))[2].replace("Δbest ", "")
+    out["LAST line"] = broadcast.last_lap_rows(s, None)[lid][1]
+    times = {i: s.lap_time(i) for i in range(len(s.lap_rows()))}
+    out["table"] = fmt_signed(lap_table.delta_best_gaps(times, best)[lid], 3)
+    return out
+
+
+def _assert_one_number(s, lid: int, ladder: bool, label: str) -> None:
+    got = _surfaces_at_flag(s, lid)
+    ms = _ms(got["table"])
+    want = {"hero (park)": rule_b(ms, 2, BAND_MS), "hero (rest)": rule_b(ms, 2, BAND_MS),
+            "chart readout": rule_b(ms, 3), "burned Classic tail": rule_b(ms, 2, BAND_MS),
+            "Broadcast Δ": rule_b(ms, 2, BAND_MS), "LAST line": rule_b(ms, 3),
+            "table": rule_b(ms, 3)}
+    if ladder:
+        times = {i: s.lap_time(i) for i in range(len(s.lap_rows()))}
+        row = PackRow(position=2, laps=(lid,), chips=(lid,), more=0, interval_s=0.0,
+                      spread_s=0.0, selected=True)
+        got["ladder"] = race_ladder.interval_text(row, True, times).replace(" s", "")
+        want["ladder"] = rule_b(ms, 3)
+    bad = {k: (got[k], want[k]) for k in want if got[k] != want[k]}
+    assert not bad, f"{label} lap {lid + 1} (table {got['table']}): surface (printed, rule) {bad}"
+
+
+def test_synthetic_half_way_gaps_print_one_number_on_every_surface():
+    s = _synthetic(*_halfway_times())
+    for lid in range(1, 1 + len(HALF_WAY_MS)):
+        _assert_one_number(s, lid, ladder=True, label="half-way session")
+
+
+def test_synthetic_negative_gaps_against_a_later_best_print_one_number():
+    """The ladder measures from the race WINNER (the quickest lap), not the session best, so it
+    is not on this session's list: its laps beat the "best"."""
+    times, best = _halfway_times(-1)
+    s = _synthetic(times, best)
+    for lid in range(len(times)):
+        if lid != best:
+            _assert_one_number(s, lid, ladder=False, label="negative session")
+
+
+# ---------------------------------------------------------------- the demo, one real window
+def _settle(seconds: float) -> None:
+    end = time.time() + seconds
+    while time.time() < end:
+        _APP.processEvents()
+        time.sleep(0.005)
+
+
+@contextlib.contextmanager
+def _demo_window():
+    from PySide6.QtWidgets import QMessageBox
+
+    from studio.app import StudioWindow
+    from studio.dev import make_demo as md
+    boxes = {k: getattr(QMessageBox, k) for k in ("critical", "warning", "information", "question")}
+    for k in boxes:
+        setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: (_ for _ in ()).throw(
+            AssertionError(f"a modal opened: {a[1:3]}"))))
+    with tempfile.TemporaryDirectory(prefix="one_gap_") as folder:
+        demo = os.path.join(folder, "GX019000.MP4")
+        md.make(demo, render=False)     # the published demo's telemetry under a flat picture
+        win = StudioWindow([])
+        win.resize(1440, 900)
+        win.show()
+        try:
+            done = {"v": False}
+            conn = win.loadFinished.connect(lambda: done.__setitem__("v", True))
+            win._open_recordings([demo])
+            deadline = time.time() + 60
+            while not done["v"] and time.time() < deadline:
+                _settle(0.01)
+            win.loadFinished.disconnect(conn)
+            assert done["v"], "the demo did not load"
+            _settle(0.4)
+            yield win
+        finally:
+            win.close()
+            win.deleteLater()
+            _APP.processEvents()
+            for k, fn in boxes.items():
+                setattr(QMessageBox, k, fn)
+
+
+def _table_cell(view, lid: int) -> str:
+    from PySide6.QtWidgets import QTableWidget
+    t = view.table if isinstance(view.table, QTableWidget) else view.table.findChild(QTableWidget)
+    for r in range(t.rowCount()):
+        if t.item(r, 0) is not None and t.item(r, 0).text().split()[-1] == str(lid + 1):
+            return t.item(r, lap_table._DELTA_COL).text()
+    raise AssertionError(f"no Laps row for lap {lid + 1}")
+
+
+def test_the_demo_window_hero_chart_and_table_agree_at_the_flag():
+    from studio import share_lapstrip
+    with _demo_window() as win:
+        s, v = win.session, win.view
+        assert s.best_lap_id() == 12 and fmt_time(s.lap_time(4)) == "0:45.845", "not the demo"
+        v.ideal_readout_btn.setChecked(False)          # the hero leads with Δbest
+        strip = {b.lap_id: b for b in share_lapstrip.lapstrip_data(s).bars}
+        for lid in (4, 0, 11):          # demo lap 5 first: the study's case
+            ls, le = s.lap_window(lid)
+            table = _table_cell(v, lid)
+            ms = _ms(table)
+            v._hero_rest_t = None
+            v._apply_position(le - PARK_S)              # the app's lap-end park
+            _settle(0.1)
+            hero = v.diff_box.text().split()[1]          # "Δbest +0.90 s ▼     93 km/h"
+            chart = v.plots.window_label.text().split("Δ to best ")[1].split()[0]
+            assert (hero, chart) == (rule_b(ms, 2, BAND_MS), rule_b(ms, 3)), (
+                f"demo lap {lid + 1} at the flag: hero {hero}, chart readout {chart}, table "
+                f"{table} (rule B: {rule_b(ms, 2, BAND_MS)})")
+            # The export's finish frame, through its text functions (no encode).
+            spec = SimpleNamespace(lap_id=lid, lap_t0=s.media_time(ls), lap_t1=s.media_time(le),
+                                   follow_laps=False, pass_subject=None)
+            vals = ev.overlay_values_at(s, spec.lap_t1, spec)
+            tail = ev.strip_tail(vals.delta_s, False, None, ev.delta_name(s))[0]
+            last = broadcast.last_lap_rows(s, None)[lid]
+            assert (tail, last[1]) == (f"Δbest {rule_b(ms, 2, BAND_MS)}", table), (
+                f"demo lap {lid + 1}: burned finish frame {tail!r}, LAST line {last[1]!r}, "
+                f"table {table}")
+            # The lap strip: its bar's gap is the table's, its legend's 2 dp is rule B's.
+            assert fmt_signed(strip[lid].gap_s, 3) == table
+            assert fmt_signed(strip[lid].gap_s, 2) == rule_b(ms, 2), (lid, strip[lid].gap_s)
+        # Mid-lap nothing moved: 20 ms before lap 5's flag the hero reads the running Δ.
+        v._apply_position(s.lap_window(4)[1] - 0.02)
+        _settle(0.1)
+        assert v.diff_box.text().split()[1] == "+0.89", v.diff_box.text()
+
+
+def _run_all():
+    for fn in (test_rule_b_rounds_the_integer_half_away_from_zero,
+               test_the_zero_band_is_unchanged_and_applied_first,
+               test_printed_ms_has_one_home,
+               test_the_pb_copy_and_the_race_readout_print_the_printed_gap,
+               test_synthetic_half_way_gaps_print_one_number_on_every_surface,
+               test_synthetic_negative_gaps_against_a_later_best_print_one_number,
+               test_the_demo_window_hero_chart_and_table_agree_at_the_flag):
+        fn()
+    print("test_one_gap_at_the_flag: all ok")
+
+
+if __name__ == "__main__":
+    _run_all()

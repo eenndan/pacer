@@ -142,11 +142,13 @@ def test_the_card_the_debrief_and_the_notice_carry_it():
                                  start_ms=T1120)
     title, body = library.pb_moment_text(beat, fmt_time)
     assert title == "New personal best!", title
-    assert body.endswith(f"· 0.30 s quicker than your {_hhmm(T1040)} session (0:45.700)."), body
+    # 0.31: 0:45.700 − 0:45.395 is 0.305 printed, rounded half away from zero on its integer
+    # milliseconds (`_signal.ms_text`, wave 49); the raw doubles' 0.30499… printed 0.30.
+    assert body.endswith(f"· 0.31 s quicker than your {_hhmm(T1040)} session (0:45.700)."), body
     standing = library.pb_standing_for(True, idx, "Stadium", 45.395, fingerprint_key="H3",
                                        date=DAY, start_ms=T1120)
     assert library.pb_standing_text(standing, fmt_time).endswith(
-        f"· 0.30 s quicker than your {_hhmm(T1040)} session (0:45.700).")
+        f"· 0.31 s quicker than your {_hhmm(T1040)} session (0:45.700).")
     assert library.pb_standing_notice(standing, fmt_time).endswith("session (0:45.700)")
     print("ok surfaces:", body)
 

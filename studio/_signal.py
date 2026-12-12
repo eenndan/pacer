@@ -284,11 +284,108 @@ def fmt_signed(value: float, decimals: int = 2, unit: str = "") -> str:
     two tabs away from Coaching's "−8.9 km/h" — and "-1.48 s" of ideal-lap gain one row from a hero
     reading "+1.48 s". A quantity that means "time you can find" is printed unsigned by its caller;
     every signed one goes through here, so the page has one minus."""
+    if isinstance(value, PrintedGap):
+        return fmt_signed_ms(value.ms, decimals, unit)
     v = float(value)
     text = f"{abs(v):.{decimals}f}"
     if round(v, decimals) != 0:
         text = ("+" if v > 0 else MINUS) + text
     return f"{text} {unit}" if unit else text
+
+
+# ------------------------------------------------------------------ a finished lap's gap
+# ONE GAP AT THE FLAG (wave 49). A FINISHED lap's gap to another printed time used to be stated
+# from two sources: the Laps table (and Broadcast's LAST line, the lap strip, the race ladder)
+# printed the difference of the two printed lap times, while the hero, the chart readout and the
+# burned finish frame printed the running Δ sampled at the lap's end — the raw time difference,
+# up to half a millisecond either way off the printed one — through `%.2f` of a binary double.
+# On the demo lap 5 read "+0.895" in the table and "+0.89" on the hero and in the exported clip,
+# whose next frame then said "LAST 0:45.845 Δbest +0.895". Every surface now states a finished
+# lap's gap from `printed_gap_ms` and prints fewer decimals than milliseconds by `ms_text`.
+
+def printed_ms(seconds: float) -> int:
+    """`seconds` as the whole milliseconds `fmt_time` PRINTS (its `{s:06.3f}` rounding, minutes
+    apart), so a gap built from two of these is the difference of the two strings on screen.
+    Subtracting the raw doubles instead disagreed with the Time column by 0.001 s on about a
+    quarter of random pairs: 45.0004 and 45.0016 print 0:45.000 and 0:45.002, yet differ by
+    0.0012 and printed "+0.001". Moved here from `lap_table` (a Qt module, which re-exports it)
+    so `story` no longer keeps a copy."""
+    m, sec = divmod(seconds, 60)
+    return int(m) * 60_000 + round(float(f"{sec:.3f}") * 1000)
+
+
+def printed_gap_ms(seconds: float, ref_seconds: float) -> int:
+    """THE gap of a finished lap (`seconds`) to another printed time (`ref_seconds`), in whole
+    milliseconds: the difference of the two printed times, so it adds up on screen."""
+    return printed_ms(seconds) - printed_ms(ref_seconds)
+
+
+def delta_best_gaps(times: dict[int, float], best_id: int | None) -> dict[int, PrintedGap]:
+    """Every lap's Δbest as the Laps table's Δbest column prints it (`printed_gap_ms`, as a
+    `PrintedGap`). Empty without a best lap in `times` (provisional timing: the column is dashes).
+    The Broadcast tower's LAST line and the lap strip read it too."""
+    if best_id not in times:
+        return {}
+    best_s = times[best_id]
+    return {lid: PrintedGap.of_ms(printed_gap_ms(t, best_s)) for lid, t in times.items()}
+
+
+class PrintedGap(float):
+    """A gap that IS a whole number of milliseconds (`printed_gap_ms`), as seconds.
+
+    A float, so every colour, arrow, level band and comparison that reads a Δ reads this one
+    unchanged; the type only tells the formatters (`fmt_signed`, `fmt_unsigned`, so
+    `theme.format_delta_value` and everything over it) to print it by `ms_text` rather than by
+    `%.2f` of the double. Negation and `abs` keep the type (a "quicker by" figure is a gap too);
+    any other arithmetic makes a plain float, which is right: a sum is no longer a printed gap."""
+
+    @classmethod
+    def of_ms(cls, ms: int) -> PrintedGap:
+        return cls(int(ms) / 1000)
+
+    @property
+    def ms(self) -> int:
+        return round(float(self) * 1000)
+
+    def __neg__(self) -> PrintedGap:
+        return PrintedGap.of_ms(-self.ms)
+
+    def __abs__(self) -> PrintedGap:
+        return PrintedGap.of_ms(abs(self.ms))
+
+
+def ms_text(ms: int, decimals: int) -> str:
+    """|`ms`| milliseconds as seconds to `decimals` places, rounded on the INTEGER in decimal
+    arithmetic, half away from zero: 895 → "0.90", 15 → "0.02", 5 → "0.01", −895 → "0.90".
+
+    THE ONE ROUNDING RULE for a printed gap shown with fewer decimals than milliseconds. `%.2f`
+    rounds the stored binary value instead, so 0.015 (0.01499…) printed "0.01" and 0.895
+    (0.89500…02) "0.90": two gaps half-way between the same hundredths rounded opposite ways."""
+    q = abs(int(ms))
+    if decimals >= 3:
+        return f"{q // 1000}.{q % 1000:03d}" + "0" * (decimals - 3)
+    step = 10 ** (3 - decimals)
+    units, rem = divmod(q, step)
+    units += 2 * rem >= step                   # half away from zero (on the magnitude)
+    whole, frac = divmod(units, 10 ** decimals)
+    return f"{whole}.{frac:0{decimals}d}" if decimals else f"{whole}"
+
+
+def fmt_signed_ms(ms: int, decimals: int = 3, unit: str = "") -> str:
+    """`fmt_signed` for a whole-millisecond gap, rounded by `ms_text`: the same "+"/U+2212 and the
+    same unsigned zero for a gap that prints as zero."""
+    text = ms_text(ms, decimals)
+    if ms and text.strip("0.") != "":
+        text = ("+" if ms > 0 else MINUS) + text
+    return f"{text} {unit}" if unit else text
+
+
+def fmt_unsigned(value: float, decimals: int = 2) -> str:
+    """|`value`| to `decimals` places — by `ms_text` when it is a `PrintedGap`, so "0.90 s faster"
+    is the same digits the signed figure beside it prints."""
+    if isinstance(value, PrintedGap):
+        return ms_text(value.ms, decimals)
+    return f"{abs(float(value)):.{decimals}f}"
 
 
 def plural(n: int, noun: str, many: str | None = None) -> str:
