@@ -36,50 +36,49 @@ TARGET_WALL_S = 180.0
 LANES = 4
 # A registration's seconds in a -j4 run of the whole suite on the dev Mac (M1 Pro, 16 GB), where
 # the lanes slow each test ~1.3-1.7x against the same test alone. 20 s for any registration not
-# named below: at 306 registrations a 180 s wall leaves ~2.4 s each on average, so a test that
-# needs more must be named, with its reason, in the pull request that makes it so.
+# named below: at ~306 registrations a 180 s wall leaves ~2.4 s each on average, so a test that
+# needs more is named here, in the pull request that makes it so. The named ones are TODAY'S debt,
+# not an allowance: each is its 0.51.0 gate time (-j4) scaled by what it measured alone before and
+# after cool/tests-in-three-minutes (2026-12-12), +25 %, rounded up to 5 s — a ceiling it may not
+# grow past while the next pull requests bring it down.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
-    # 40 real windows: 20 recordings opened at each of two window sizes (its docstring's claim).
-    "test_lap_column_width": 110.0,
-    # ~56 real windows on the demo, each test mutating its own; and the luck re-measure's 30 sessions.
-    "test_quickest_passes": 150.0,
-    "test_coaching": 90.0,
-    "test_quickest_sectors": 80.0,
-    # Four refusal probes re-measured as subprocesses, each generating its own recordings.
-    "test_measured_figures": 60.0,
-    # Real exports through the dialog: the export pipeline is the thing under test.
-    "test_export_broadcast": 70.0,
-    "test_race_controller": 60.0,
-    "test_debrief_landing": 50.0,
-    "test_central_view_realqt": 50.0,
-    "test_focus_list": 45.0,
-    "test_fullscreen_readout": 45.0,
-    "test_export_video": 45.0,
-    "test_welcome_first_touch": 45.0,
-    "test_stats": 40.0,
-    "test_export_pass": 40.0,
-    "test_export_gates": 40.0,
-    "test_footage_checks": 40.0,
-    "test_video_view_compare": 40.0,
-    "test_export_ghost": 35.0,
-    "test_debrief_lands_right": 35.0,
+    "test_quickest_passes": 160.0,
+    "test_lap_column_width": 120.0,
+    "test_quickest_sectors": 95.0,
+    "test_coaching": 60.0,
+    "test_export_broadcast": 55.0,
+    "test_central_view_realqt": 55.0,
+    "test_measured_figures": 50.0,
+    "test_export_video": 50.0,
+    "test_race_controller": 45.0,
+    "test_stats": 45.0,
+    "test_footage_checks": 45.0,
+    "test_video_view_compare": 45.0,
+    "test_export_ghost": 40.0,
+    "test_fullscreen_readout": 35.0,
+    "test_export_gates": 35.0,
     "test_export_e2e": 35.0,
-    "test_the_marker_stays_in_its_lap": 30.0,
+    "test_pb_toast": 35.0,
+    "test_export_level_gap": 35.0,
+    "test_debrief_landing": 30.0,
+    "test_export_pass": 30.0,
     "test_coaching_panel_layout": 30.0,
-    "test_compare_orientation": 30.0,
-    "test_pb_toast": 30.0,
-    "test_export_level_gap": 30.0,
-    "test_change_of_mind_leftovers": 25.0,
-    "test_debrief_leads_with_finding": 25.0,
-    "test_pass_loop": 25.0,
-    "test_export_pipeline": 25.0,
-    "test_pb_compare": 25.0,
-    "test_frame_step": 25.0,
-    "test_corners": 25.0,
-    "test_every_session_says_where_it_stands": 25.0,
-    "test_load_lifecycle": 25.0,
-    "test_two_cameras_one_heat": 25.0,
+    "test_export_pipeline": 30.0,
+    "test_frame_step": 30.0,
+    "test_corners": 30.0,
+    "test_load_lifecycle": 30.0,
+    "test_debrief_lands_right": 25.0,
+    "test_the_marker_stays_in_its_lap": 25.0,
+    "test_second_launch_carry": 25.0,
+    "test_stats_no_sideways_scroll": 25.0,
+    "test_compare_pass_clips": 25.0,
+    "test_second_launch": 25.0,
+    "test_debrief_compares_the_corner": 25.0,
+    "test_export_pill_budget": 25.0,
+    "test_a_seek_lands_in_its_lap": 25.0,
+    "test_export_pass_compare": 25.0,
+    "test_synth_gopro": 25.0,
 }
 
 _CONSOLE = re.compile(r"^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+)\s+\.*\s*(.*?)\s+([\d.]+)\s+sec\s*$")
@@ -109,6 +108,11 @@ def parse(text: str) -> dict[str, float]:
 
 
 def budget(name: str) -> float:
+    """A `footage.*` check has none: it re-measures a published figure on a real recording, runs
+    only where that recording is (never in CI), and takes what the recording takes. It still
+    counts in the wall."""
+    if name.startswith("footage."):
+        return float("inf")
     return BUDGET_S.get(name, DEFAULT_BUDGET_S)
 
 

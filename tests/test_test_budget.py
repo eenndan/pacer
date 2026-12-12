@@ -64,6 +64,7 @@ def test_a_registration_over_its_budget_is_named_and_fails_the_report():
     slow = tb.DEFAULT_BUDGET_S + 1.0
     times = {"test_brand_new": slow, "test_layering": 1.0}
     assert tb.over_budget(times) == [("test_brand_new", slow, tb.DEFAULT_BUDGET_S)]
+    assert not tb.over_budget({"footage.accuracy_mk": 600.0})     # a footage check has none
     text, ok = tb.report(times, "log")
     assert not ok and "test_brand_new" in text and "over budget (1)" in text, text
     named = next(iter(tb.BUDGET_S))
