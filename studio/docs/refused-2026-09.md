@@ -75,15 +75,21 @@ Re-measured on the working set on 2026-09-23 (T16b), on the pair that stands whe
 0062 stood: 0068 is `SD_19_09_26` (`GX010068` + `GX020068`) and 0064 is `Sandown 3h 2026`
 (`GX010064` + `GX020064` + `GX030064`). Both are timed on the built-in Sandown Park line, which is
 the owner's own saved line (Q2, re-measured the same day; until then a fresh library cut them on the
-loader's own line, and the ideals read 46.176 and 45.768 s):
+loader's own line, and the ideals read 46.176 and 45.768 s).
+
+⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 (7-corner numbering); not re-measured: the
+0064 column. Note, 2026-12-12 (cool/a-sweeper-and-a-hairpin-are-two-corners): the corner detector
+then cut Sandown Park's old C1 into a sweeper and a hairpin, one more segment per lap, and the 0068
+column was re-measured on it. It read ideal 46.196, support [46.196 … 52.286] = 6.1 s, sd 0.540
+(0.70×), the 0.28th percentile and dots 46.962 … 49.331 before; the verdict row did not move.
 
 | | 0068 (36 laps) | 0064 (62 laps) |
 |---|---|---|
-| ideal / best lap | 46.196 / 46.808 | 45.809 / 47.076 |
-| recombination support | [46.196 … 52.286] = **6.1 s** | [45.809 … 83.666] = **37.9 s** |
-| recombination sd | 0.540 (**0.70×** the real lap-time sd) | 2.435 (**0.42×**) |
-| best lap's percentile in it | **0.28th** | **0.24th** |
-| the 20 dots span | 46.962 … 49.331 | 47.393 … 56.219 |
+| ideal / best lap | 46.143 / 46.808 | 45.809 / 47.076 |
+| recombination support | [46.143 … 52.486] = **6.3 s** | [45.809 … 83.666] = **37.9 s** |
+| recombination sd | 0.483 (**0.63×** the real lap-time sd) | 2.435 (**0.42×**) |
+| best lap's percentile in it | **0.20th** | **0.24th** |
+| the 20 dots span | 46.974 … 49.112 | 47.393 … 56.219 |
 | **dots at or left of the best lap** | **0 of 20** | **0 of 20** |
 
 The D24 edition it replaces, re-measured after #300 warped every lap (which moved every cell except
@@ -143,7 +149,7 @@ row from the rest of it.
    carry is outside the plotted body.
 2. **The premise is wrong at the root.** A uniform recombination is the **average** stitching, not an
    achievable one, and the central limit theorem over its independent per-segment picks makes its
-   spread *narrower than the laps actually driven* (0.42–0.70× the real sd). The plot would
+   spread *narrower than the laps actually driven* (0.42–0.63× the real sd). The plot would
    claim to show what you can do while **understating real lap-to-lap variation**. That is the
    exact overclaim the ideal-lap disclosure exists to prevent.
 
@@ -153,10 +159,10 @@ opposite, and worse.
 **Two alternatives were measured and also not shipped:**
 
 - **Jackknife** (drop one lap, recompute, partition held): on the working set it moves the ideal by
-  at most **0.042 s** and **0.132 s**, with only **13/36** and **13/62** laps moving it at all (on
+  at most **0.041 s** and **0.132 s**, with only **14/36** and **13/62** laps moving it at all (on
   D24 after #300: 0.200 s and 0.073 s, 13/38 and 20/65; #272: 0.231 s and 0.135 s, 15/38 and
-  18/65). So "is this fragile to one lap?" is already answered — **no** — and a plot to answer it
-  would be decoration.
+  18/65; 0064's figures pre-split, and 0068's 0.042 s and 13/36 before the C1 split). So "is this
+  fragile to one lap?" is already answered — **no** — and a plot to answer it would be decoration.
 - **Ideal over any N of these laps** does work as a dotplot, but it is a **different statistic**: it
   needs a stochastic accessor with golden-gate care, and the repo has already ruled against baking
   per-recording empirical constants into shipping copy.

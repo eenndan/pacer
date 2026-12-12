@@ -270,7 +270,7 @@ _IDEAL_CHIP_TIP = (
 _IDEAL_CHIP_SAMPLE = (
     "\n\nOn this recording it is stitched from {donors} of your {laps} clean laps across "
     "{corners}. It is a minimum over those laps, so it falls as you record more of them "
-    "(0.16–0.74 s per doubling of lap count on the owner's recordings) and moves when dragging "
+    "(about 0.17 s per doubling of lap count on one Sandown Park recording) and moves when dragging "
     "the start/finish line changes which corners Pacer finds. The Stats page prints both counts "
     "under it.")
 

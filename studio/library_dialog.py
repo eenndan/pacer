@@ -130,7 +130,7 @@ _log = logging.getLogger(__name__)
 #
 # WHY A COLUMN AND NOT A SORT REFUSAL ON `Ideal lap`. Suppressing that one column's sort was the
 # obvious fix and it is the wrong one, measured: over random subsets of the clean laps the BEST
-# LAP falls 0.082–0.785 s per doubling of lap count against the ideal's 0.160–0.742 s — the same
+# LAP falls 0.082–0.785 s per doubling of lap count against the ideal's 0.169–0.742 s — the same
 # order of magnitude on every one of the owner's recordings, and on Sandown 3h's first chapter the
 # best lap falls the FASTER of the two (T16b's working set; corner_model.IdealSample, which keeps
 # the D24-era table this note used to quote as its record). A dialog that refused to rank the
@@ -176,10 +176,9 @@ _BEST_HEADER_TIP = (
 _THEO_HEADER_TIP = (
     "Ideal lap — the quickest time through each corner and each straight, stitched into one lap.\n"
     "A sum of per-segment minima, so it falls as a session gets longer, usually faster than the "
-    "best lap does: 0.16–0.74 s per doubling of lap count on the owner's recordings, with no "
-    "plateau. Two rows are comparable on this number only if their Laps are comparable — Sandown "
-    "3h chapter 1 (17 laps) and Sandown 3h chapters 1–3 (62 laps) are 0.77 s apart on the same "
-    "driving.")
+    "best lap does: about 0.17 s per doubling of lap count on one Sandown Park recording, with no "
+    "plateau. Two rows are comparable on this number only if their Laps are comparable — the "
+    "same driving on one Sandown Park recording reads 46.624 s over 5 laps and 46.143 s over 36.")
 _COND_HEADER_TIP = (
     "Conditions — what you recorded about the day, in File ▸ Session record….\n"
     "Pacer never looks the weather up: nothing leaves this Mac. A dry-day best and a wet-day best "
@@ -221,7 +220,7 @@ _IDEAL_NO_CORNERS_TIP = (
     "ideal lap from, so re-opening the recording will not change it.")
 # A NUMBER FROM ANOTHER VERSION OF THE IDEAL-LAP MATHS: shown, muted, with this leading its hover.
 # Not an em dash, for three reasons: the number is in the right place (the measured gaps to today's
-# build were 0.004-0.133 s on the owner's rows, smaller than the 0.16-0.74 s the column already
+# build were 0.004-0.133 s on the owner's rows, smaller than the 0.17-0.74 s the column already
 # moves per doubling of laps, which _THEO_HEADER_TIP discloses rather than hides); two of his
 # rows are on a
 # drive that is not connected, and for them it is the only ideal there will be until it is; and

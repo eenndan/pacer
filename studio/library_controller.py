@@ -1749,7 +1749,10 @@ class LibraryController:
             if why:
                 self._focus_failed(why)
                 return
-            if any(i.cid == int(cid) for i in items) or len(items) >= focus.MAX_ITEMS:
+            # "Already on the list?" of today's corner, by the stretches (`focus.covered`): a C1
+            # saved before the corner split is over today's C1 and C2, and C3 is its old C2.
+            corners = self.win.session.focus_context(entry, track).get("corners")
+            if int(cid) in focus.covered(items, corners) or len(items) >= focus.MAX_ITEMS:
                 return
             added = self.win.session.focus_items([int(cid)], entry)
             if not added:
@@ -1793,10 +1796,11 @@ class LibraryController:
             items = self._focus_items(track)
             if self._baseline_refusal(entry, track, items):
                 return []           # a default says nothing: the page's own line says why
-            today = int(self.win.session.focus_context(entry, track).get("rotation") or 0)
+            ctx = self.win.session.focus_context(entry, track)
+            today = int(ctx.get("rotation") or 0)
             if today and any(i.rotation and i.rotation != today for i in items):
                 return []           # the other way round: the page's verdict line says so
-            taken = {i.cid for i in items}
+            taken = focus.covered(items, ctx.get("corners"))   # by stretch, as `focus_add` asks
             free = focus.MAX_ITEMS - len(items)
             wanted = [int(c) for c in cids if int(c) not in taken][:max(free, 0)]
             added = self.win.session.focus_items(wanted, entry) if wanted else []

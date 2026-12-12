@@ -197,8 +197,8 @@ than it is. So that is a rule with an owner in the code:
   the same trust verdict the UI does; the two cards refuse on provisional timing and the video
   warns before it burns a number into a file someone else will see.
 - **the ideal lap discloses its sample**, because a sum of per-segment minima falls the longer you
-  stay out. Same driving, same recording (Sandown 3h, three hours at Sandown Park):
-  46.801 s over 5 laps, 45.809 s over 62.
+  stay out. Same driving, same recording (SD_19_09, 36 clean laps at Sandown Park):
+  46.624 s over 5 laps, 46.143 s over 36.
 - **DATA TRUST** puts the accuracy story inside the product, not only on this page.
 - **a citable marker vocabulary on the way out** — the exports' caveat marks, in
   [docs/ENGINEERING.md](docs/ENGINEERING.md#a-citable-marker-vocabulary-on-the-way-out).

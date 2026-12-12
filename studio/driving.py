@@ -148,9 +148,12 @@ MERGE_ACCEL_G = 0.50      # g; SAFETY only: a clear, hard re-throttle (smoothed 
 #                           on purpose: a low value wrongly blocks valid same-corner merges.
 MERGE_GATE_S = 0.30       # s; boxcar for the merge gate's signed g (wider than the detector's SMOOTH_S)
 # The merge DOES join applications with the kart back on power between them (3.0-12.5 % of events on
-# the working set, most at Sandown's two-part C1). Splitting them there was measured and refused:
-# `lap_brake_points` then hands close corners the next corner's brake, and every matching repair
-# tried drops corners' own brake points (refused-2026-09.md §20).
+# the working set, most at what was Sandown's two-part C1, a sweeper tightening into a hairpin).
+# Splitting them there was measured and refused: `lap_brake_points` then hands close corners the
+# next corner's brake, and every matching repair tried drops corners' own brake points
+# (refused-2026-09.md §20). Since the corner detector's valley split (v0.52.0) that sweeper and
+# hairpin are C1 and C2, each with its own window, and on SD_19_09 the hairpin's brake-onset spread
+# went from 42.2 m (as part of the old C1) to 4.1 m (the note under §20).
 CORNER_LEAD_M = 40.0      # m; widen corner windows upstream (braking starts before the geometry)
 GRIP_ENV_PCT = 98.0       # percentile of combined |g| over the session = the grip "limit" (robust max)
 GRIP_ENV_FLOOR = 0.3      # g; a session that never loaded the tyres can't make a tiny divisor

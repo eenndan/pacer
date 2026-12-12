@@ -4492,7 +4492,7 @@ class Session:
 
         IT IS A FUNCTION OF HOW MANY LAPS YOU RECORDED, and a surface that prints it without
         `ideal_sample()` is inviting the reader to compare two numbers that are not comparable.
-        Measured over random subsets of the clean laps it falls 0.16 … 0.74 s per DOUBLING of lap
+        Measured over random subsets of the clean laps it falls 0.17 … 0.74 s per DOUBLING of lap
         count on the owner's five working-set recordings, with no plateau; the full table, the best-lap
         control and the partition sensitivity are in `corner_model.IdealSample`."""
         sb = self.ideal_segment_bests()
@@ -4577,7 +4577,8 @@ class Session:
 
         The excursions are SMALL, and the measured numbers are the ones in `theme.py`'s
         `format_ideal_run` note (the single place this sweep is tabulated per recording): the
-        floor is **−0.050 s**, on SD_19_09 1 chapter, and 0.14 % of samples on Sandown 3h 3
+        floor is **−0.022 s**, on SD_30_08 as measured before the corner split (SD_19_09 1 chapter,
+        re-measured after it, −0.017 s), and 0.14 % of samples on Sandown 3h 3
         chapters / 1.17 % on SD_30_08 are negative at all, against end-of-lap values of
         +0.50 … +43.82 s. It was −0.255 s (SD_30_08, 8.32 %) until TRUTH-10 read the lap side on
         its warp: most of that was the lap's equal-fraction place disagreeing with the ideal's

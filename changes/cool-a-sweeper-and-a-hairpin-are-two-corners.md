@@ -1,11 +1,11 @@
 ### Fixed
-- Sandown Park has 8 corners, not 7: a sweeper that tightens into a hairpin the same way is two
-  corners now, not one corner that turns a full circle.
+- Sandown Park has 8 corners, not 7: the long sweeper and the hairpin it tightens into are two
+  corners now, not one corner that turned a full circle.
 
 ### Changed
-- On Sandown Park every corner after the first is numbered one higher (old C2 is C3), and the
-  ideal lap gains a segment, so its time and the gap on the table move (SD_19_09: 0.05 s).
-- A Sandown Park corner already on your focus list keeps the number it was saved under; its
-  verdict is still measured over the same stretch of track it was saved with.
-- Library rows measured before this version read as older until re-opened or updated, as after
-  any change to how the ideal lap is measured.
+- On Sandown Park the numbers after the first corner shift by one: the old C2 is C3, and so on.
+- Focus list items you saved keep their stretch of track and show today's number for it: an old
+  C1 reads "C1–C2", an old C3 reads "C4". Nothing in the saved list is rewritten by opening it.
+- The ideal lap gains one more piece at Sandown Park, so it and "on the table" change a little.
+- Library rows say "Ideal lap measured by an older Pacer" until updated: Library ▸ Update
+  re-measures every row whose recordings are on this Mac in one click; opening one also does.

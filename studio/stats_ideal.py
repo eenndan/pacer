@@ -34,7 +34,7 @@ from .widgets import DASH, Tile, WrapLabel
 # mechanism on hover".
 #
 # Every figure is measured, not asserted: `ideal_total` over random subsets of each recording's
-# clean laps (20,000 draws per N) falls 0.160 / 0.178 / 0.273 / 0.490 / 0.742 s per doubling of lap
+# clean laps (20,000 draws per N) falls 0.169 / 0.178 / 0.273 / 0.490 / 0.742 s per doubling of lap
 # count on the owner's five working-set rows (T16b, re-measured on the built-in Sandown Park line by
 # Q2), and on Sandown 3h's three chapters it is still falling 0.252 s per doubling over the last one
 # measured (50→62 laps) — nothing is being
@@ -57,7 +57,7 @@ IDEAL_NOISE_SENTENCE = (
     "recording can measure.")
 IDEAL_SAMPLE_TOOLTIP = (
     "\n\nIt is a MINIMUM over the clean laps counted under the tiles, so it is partly a measure "
-    "of how many laps you recorded: measured on the owner's recordings, it falls 0.16–0.74 s "
+    "of how many laps you recorded: measured on one Sandown Park recording, it falls about 0.17 s "
     "per doubling of lap count and keeps falling — there is no floor it settles on. It also "
     "moves when the corners are re-detected, which happens every time you drag the start/finish "
     f"line. {IDEAL_NOISE_SENTENCE} Compare it with another session only when the two have a "

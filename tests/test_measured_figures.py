@@ -588,27 +588,32 @@ def test_the_theme_prose_follows_the_table_and_THEME_SHARE():
     assert (m.group(1), m.group(3)) == (a, b), m.groups()
     for rec, pub in ((a, m.group(2)), (b, m.group(4))):
         assert round(float(pub) * 100) == max(t[rec].execution, t[rec].pace), (rec, pub, t[rec])
-    # Which single corner tips each recording to a SPLIT: flip one corner's reach side in the evidence
+    # Which single corner tips each recording's verdict: flip one corner's reach side in the evidence
     # table and run the code's verdict rule. The note names a corner that does, with its reach and
-    # "the line" (the rule's own threshold), or says that none does — and then it must take two.
-    def _tipped(rec, flip):
+    # "the line" (the rule's own threshold), and what it tips to — a SPLIT unless it says "turn to
+    # pace" (`coaching.theme_tipping_row` counts any change of verdict: since the C1 split 0068's
+    # 61 % goes straight to pace) — or says that none does, and then it must take two.
+    def _kind_after(rec, flip):
         ranked = [r for r in rows if r.rec == rec and r.gate == "ranked"]
         side = {id(r): _reach_side(r) for r in ranked}
         for row in flip:
             side[id(row)] = "pace" if side[id(row)] == "execution" else "execution"
         total = sum(r.lost for r in ranked)
         e = sum(r.lost for r in ranked if side[id(r)] == "execution") / total
-        return _kind(e, 1 - e) == "split"
+        return _kind(e, 1 - e)
+
+    def _tipped(rec, flip):
+        return _kind_after(rec, flip) == "split"
 
     named = set()
-    for rec, cid, reached, laps, line in re.findall(
-            r"(00\d\d) would(?: fall to a SPLIT)? if its C(\d+) \(reached on (\d+) of (\d+) laps; the line "
-            r"is (\d+)\)", text):
+    for rec, to, cid, reached, laps, line in re.findall(
+            r"(00\d\d) would(?: fall to a SPLIT| turn to (pace|execution))? if its C(\d+) \(reached on (\d+) of "
+            r"(\d+) laps; the line is (\d+)\)", text):
         row = next(r for r in rows if r.rec == rec and r.cid == int(cid))
         assert (row.reached, row.laps) == (int(reached), int(laps)), row
         assert int(line) == max(_constant(_COACHING, "MIN_REACH_LAPS"),
                                 math.ceil(_constant(_COACHING, "REACH_REPEAT_FRAC") * row.laps)), (line, row)
-        assert _tipped(rec, [row]), f"{rec} C{cid} tipped does not make a SPLIT"
+        assert _kind_after(rec, [row]) == (to or "split"), f"{rec} C{cid} tipped does not make {to or 'a SPLIT'}"
         named.add(rec)
     for rec in (a, b):
         if rec in named:
@@ -659,6 +664,10 @@ def test_the_line_signature_delta_clears_its_measured_null():
     recs = {k: v for k, v in t.items() if k != "all four"}
     assert all(delta > p95 for _c, _n, p95 in t.values()), (delta, t)
     assert delta >= noise and "below ~1 is line/GPS noise" in _read(_COACHING), (delta, noise)
+    # Since the C1 split the pool is a pre-split measurement: it counts 0068 as it was then, which
+    # the note above the table states, and the sum is over that.
+    if (old := re.search(r"pooled before the C1 split, with 0068's (\d+) corners and (\d+) cells", text)):
+        recs["0068"] = (int(old.group(1)), int(old.group(2)), 0.0)
     assert (sum(c for c, _n, _p in recs.values()), sum(n for _c, n, _p in recs.values())) == t["all four"][:2], t
     m = _need(r"(\d+) of the null's (\d+) cells \((\d+\.\d) %\) clear it", text, "the null's false-line rate")
     assert int(m.group(2)) == t["all four"][1] and float(m.group(3)) == round(100 * int(m.group(1)) / int(m.group(2)), 1), m.groups()
@@ -706,6 +715,11 @@ _QUOTED = {"coaching.py's evidence and THEME tables": ("coaching.py's evidence t
 def _gone(table: tuple) -> list[str]:
     """The recordings in `_stale.GONE` that a registered table's rows name."""
     return sorted({_LAP_SETS[s][0] for s in table[3]()} & set(_stale.GONE))
+
+
+def _pre_split(table: tuple) -> list[str]:
+    """The recordings in `_stale.PRE_SPLIT` that a registered table's rows name."""
+    return sorted({_LAP_SETS[s][0] for s in table[3]()} & set(_stale.PRE_SPLIT))
 
 
 def _needs_mark(what: str) -> bool:
@@ -2277,6 +2291,18 @@ def _mark_problems(texts: dict[str, str]) -> list[str]:
             continue
         gone = _gone(table)
         found = _find_mark(lines, row, path)
+        # THE CORNER SPLIT: a table with a row on a `_stale.PRE_SPLIT` recording says so above it,
+        # and one with none does not (a folder leaves PRE_SPLIT in the PR that re-measures it).
+        pre = _pre_split(table)
+        said_pre = any(_stale.PRE_SPLIT_MARK.search(lines[j]) for j in _block_above(lines, row, path))
+        if pre and not said_pre:
+            problems.append(f"{name} ({rel}:{row + 1}) has rows measured on {' and '.join(pre)} before the "
+                            f"corner split, and is presented without its PRE-SPLIT mark: head a paragraph "
+                            f"above it with '⚠ PRE-SPLIT — measured before the C1 split of v0.52.0 "
+                            f"(7-corner numbering); not re-measured: (which rows)'")
+        elif said_pre and not pre:
+            problems.append(f"{name} ({rel}:{row + 1}) carries a PRE-SPLIT mark, but no row of it is on a "
+                            f"recording in tests/_stale.PRE_SPLIT: it was re-measured, drop the mark")
         if status == _stale.CURRENT:
             # T16b: re-measured on footage that is here. A stale mark left on it would be the opposite
             # lie: a current table presented as unverifiable.
@@ -2444,6 +2470,73 @@ def test_the_mark_guard_fails_on_each_planted_defect():
           f"recording and ‡ planted; {len(remeasured)} marks planted on re-measured tables; a doc "
           f"sentence and an in-app string without the quote mark; a dated and an undated quote of each "
           f"quoted table; an undated, an unattributed and a swapped interpolated-cell maximum)")
+
+
+def test_the_pre_split_mark_guard_fails_on_each_planted_defect():
+    """THE CORNER SPLIT's negative control. Every table with a row on a `_stale.PRE_SPLIT` recording
+    loses its PRE-SPLIT mark in turn and must be named; then, with PRE_SPLIT emptied (every folder
+    re-measured), each mark left standing must be named as one to drop."""
+    tables = _published()
+    clean = {t[1]: _read(t[1]) for t in tables}
+    assert not _mark_problems(clean), "the control needs a clean tree to plant into"
+    pre = [t for t in tables if _pre_split(t)]
+    assert pre, "no registered table has a pre-split row, so this control tests nothing"
+    for name, path, first_row, *_ in pre:
+        lines = clean[path].splitlines()
+        row = next(i for i, line in enumerate(lines) if first_row.match(line))
+        for j in _block_above(lines, row, path):
+            lines[j] = _stale.PRE_SPLIT_MARK.sub("a note", lines[j])
+        got = _mark_problems({**clean, path: "\n".join(lines)})
+        assert any(p.startswith(name) and "without its PRE-SPLIT mark" in p for p in got), (name, got)
+    saved = _stale.PRE_SPLIT
+    try:
+        _stale.PRE_SPLIT = ()
+        got = _mark_problems(clean)
+    finally:
+        _stale.PRE_SPLIT = saved
+    for name, *_ in pre:
+        assert any(p.startswith(name) and "drop the mark" in p for p in got), (name, got)
+    print(f"test_the_pre_split_mark_guard_fails_on_each_planted_defect OK ({len(pre)} marks stripped, "
+          f"{len(pre)} left standing after a re-measure)")
+
+
+def test_a_pre_split_lap_set_fails_when_its_recording_is_here():
+    """No check may silently pass on stale rows. With the recordings of a PRE_SPLIT lap set present
+    (empty stand-in files under a named folder: the refusal comes before anything is opened), its
+    footage check FAILS naming the split, in this file and in IdealSample's; a lap set re-measured
+    after the split is not refused. Absent, `_footage.directory` skips first, as before."""
+    import tempfile
+    pre = [n for n, (folder, _files) in _LAP_SETS.items() if folder in _stale.PRE_SPLIT]
+    assert pre and "SD_19_09 2 chapters" not in pre, pre
+    saved = os.environ.get(_FIGURES_ENV)
+    with tempfile.TemporaryDirectory(prefix="pacer-pre-split-") as root:
+        for folder, files in _LAP_SETS.values():
+            os.makedirs(os.path.join(root, folder), exist_ok=True)
+            for f in files:
+                open(os.path.join(root, folder, f), "wb").close()
+        os.environ[_FIGURES_ENV] = root
+        try:
+            for name in pre:
+                try:
+                    _Footage([name])
+                except AssertionError as exc:
+                    assert "predate the corner split" in str(exc) and "re-measure" in str(exc), exc
+                else:
+                    raise AssertionError(f"{name}: its rows predate the corner split, yet its check ran")
+            folder, files = _ideal.ROW_RECORDINGS["SD_30_08 2 chapters"]
+            try:
+                _ideal._re_measure_row([os.path.join(root, folder, f) for f in files])
+            except AssertionError as exc:
+                assert "predate the corner split" in str(exc), exc
+            else:
+                raise AssertionError("IdealSample's SD_30_08 row predates the corner split, yet was compared")
+        finally:
+            if saved is None:
+                os.environ.pop(_FIGURES_ENV, None)
+            else:
+                os.environ[_FIGURES_ENV] = saved
+    _stale.refuse_pre_split({"SD_19_09_26", "MK_18_09_26"}, "a re-measured lap set")   # no raise
+    print(f"test_a_pre_split_lap_set_fails_when_its_recording_is_here OK ({len(pre)} lap sets refused)")
 
 
 def _crossing_tables() -> tuple[dict[str, float], dict[str, float]]:
@@ -3887,6 +3980,9 @@ class _Footage:
     def __init__(self, names):
         self.names = set(names)
         self.root = _footage.directory(_FIGURES_ENV, _FIGURES_WHAT, _lap_set_files(self.names))
+        # The footage IS here (absent, `directory` raised the skip): a lap set whose expected rows
+        # predate the corner split fails now, naming itself, instead of being compared.
+        _stale.refuse_pre_split({_LAP_SETS[n][0] for n in self.names}, f"lap sets {sorted(self.names)}")
         sys.path.insert(0, _REPO)
         from studio.dev._bindings import tree_bindings
         if (built := tree_bindings(_REPO)) is not None:   # None: unbuilt tree, deployed pacer
@@ -4229,12 +4325,15 @@ def _coaching_set_problems(name: str, got: dict, text: str) -> tuple[list[str], 
             header = dict((m.group(1, 2), m.group(3, 4)))
             if header.get(name) != str(extra["corners"]):
                 problems.append(f"{name} has {extra['corners']} corners; the header says {header}")
-            m = _need(r"at all (\d+) of (\d+) corners \(by (\d\.\d\d)\.\.(\d\.\d\d) s on (00\d\d), "
-                      r"(\d\.\d\d)\.\.(\d\.\d\d) s on (00\d\d)\)", text, "the optimal-line sentence")
-            said = {rec: (lo, hi) for lo, hi, rec in (m.group(3, 4, 5), m.group(6, 7, 8))}
-            if (name not in said or len(gap) != int(m.group(1)) or len(gap) != int(m.group(2)) or min(gap) <= 0
-                    or tuple(map(float, said[name])) != (round(min(gap), 2), round(max(gap), 2))):
-                problems.append(f"{name}: best lap vs each corner's best instance {gap}, prose {m.groups()}")
+            # Each recording's claim stands alone in the sentence, with its own corner count (since
+            # the C1 split, 0068 counts 8 and 0064's pre-split figure 7).
+            said = {rec: (int(a), int(b), lo, hi) for rec, a, b, lo, hi in re.findall(
+                r"on (00\d\d)(?:, pre-split and in its 7-corner numbering,)? at all (\d+) of (\d+) \(by "
+                r"(\d\.\d\d)\.\.(\d\.\d\d) s", text)}
+            got = said.get(name)
+            if (got is None or got[:2] != (len(gap), len(gap)) or min(gap) <= 0
+                    or tuple(map(float, got[2:])) != (round(min(gap), 2), round(max(gap), 2))):
+                problems.append(f"{name}: best lap vs each corner's best instance {gap}, prose {said}")
     if "line" in got:
         row = _line_null_row(got["line"])
         out.append(f"#   {name:<9s}{row[0]:>9d}{row[1]:>12d}{row[2]:>15.3f}")
@@ -5129,6 +5228,8 @@ def _run_all():
     test_the_elevation_tooltip_quotes_the_corner_match_altitude_wander()
     test_every_table_no_footage_can_re_measure_carries_its_mark()
     test_the_mark_guard_fails_on_each_planted_defect()
+    test_the_pre_split_mark_guard_fails_on_each_planted_defect()
+    test_a_pre_split_lap_set_fails_when_its_recording_is_here()
     test_every_quote_of_the_interpolated_cell_error_is_dated_and_names_its_measurement()
     test_the_evidence_prose_is_its_table_s_arithmetic()
     test_the_reach_line_and_the_spread_gate_are_the_table_s()

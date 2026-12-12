@@ -907,6 +907,9 @@ def _re_measure_row(paths: list[str]) -> str:
     syntax."""
     chapters = tuple(os.path.basename(p) for p in paths)
     name = next((n for n, (_folder, files) in ROW_RECORDINGS.items() if files == chapters), None)
+    # A row cut before the corner split is not compared: its recording being here fails the row.
+    _stale.refuse_pre_split({os.path.basename(os.path.dirname(os.path.abspath(paths[0])))},
+                            f"IdealSample's row {name or chapters}")
     sys.path.insert(0, _REPO)
     # …and the bindings AHEAD of it: the repo root holds the C++ source folder `pacer/`, which
     # shadows the binding package as a namespace portion when nothing else on the path is a real

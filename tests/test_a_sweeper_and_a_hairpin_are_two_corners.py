@@ -18,6 +18,11 @@ single apex, a hairpin running out through a 42° kink (the stored MK centerline
 valley the jitter re-merge already ruled on — next to the ones it must cut (two hairpins joined by
 a brief easing; a valley exactly at the ratio).
 
+And the focus list across the split (`focus.corners_over`): an item saved on the 7-corner basis
+keeps its stretch and reads by today's corners over it ("C1–C2", "C4"), with the same verdict on
+either basis; the Replace offer and "already on the list?" compare stretches; a stretch over no
+corner of today's is never given a number ("C9 (old numbering)").
+
 ON MAIN the split cases fail on their count (one corner where two are expected); the leave-alone
 cases pass there by design — they are the guards against the rule over-reaching.
 
@@ -256,6 +261,104 @@ def test_a_valley_the_jitter_merge_ruled_on_stays_one_corner():
     print("ok a valley inside a re-merged jitter gap: 1 corner")
 
 
+# ─── the focus list across the split: a saved stretch read under today's numbering ─────────────
+# Qt-free and synthetic: a 1000 m lap whose 7-corner basis has C1 over 10-28 % (the sweeper and the
+# hairpin as one) and whose 8-corner basis cuts it at 21 %, every later corner one number up.
+_SEVEN = [(0.10, 0.28, -1), (0.35, 0.42, 1), (0.50, 0.58, -1), (0.62, 0.66, -1), (0.70, 0.74, 1),
+          (0.78, 0.82, -1), (0.86, 0.90, -1)]
+_EIGHT = [(0.10, 0.21, -1), (0.21, 0.28, -1), *_SEVEN[1:]]
+
+
+def _saved(cid, enter, exit_, median=5.00):
+    from studio import coaching, focus
+    return focus.FocusItem(cid=cid, direction=-1, enter_frac=enter, exit_frac=exit_, median_s=median,
+                           iqr_s=0.10, n_laps=30, time_lost=0.2, reason=coaching.REASON_BRAKING,
+                           reach=coaching.REACH_REPEAT, fingerprint="GX0064", date="2026-07-19",
+                           lap_total=1000.0, verified=True, degraded=False)
+
+
+def _check(items, corners, medians):
+    """The verdict on `items` against a later session whose corners are `corners` (None: not told),
+    both sessions recorded dry so the gate lets every comparison through."""
+    from studio import focus, session_record
+    store = session_record.empty_store()
+    for fp in ("GX0064", "GX0068"):
+        session_record.put(store, fp, {**session_record.blank_record(), "conditions": "dry"})
+    now = {"list_track": "Sandown Park", "track": "Sandown Park", "fingerprint": "GX0068",
+           "date": "2026-09-19", "lap_total": 1004.0, "verified": True, "degraded": False,
+           "corners": corners}
+    samples = [focus.CornerSample(median=m, iqr=0.10, n_laps=30) for m in medians]
+    return focus.verdict(items, now, samples, store)
+
+
+def test_a_focus_item_saved_on_seven_corners_reads_today_s_numbers():
+    """An item saved as C1 on the 7-corner basis is over today's C1 and C2 and reads "C1–C2"; one
+    saved as C3 reads "C4". The verdict — kind and seconds — is the same whatever the basis, since
+    it reads the stretch, never the id; and the stored id is what a save writes back."""
+    from studio import focus
+    sweeper, c3 = _saved(1, 0.10, 0.28), _saved(3, 0.50, 0.58, median=4.00)
+    assert (focus.corners_over(sweeper, _EIGHT), focus.corners_over(c3, _EIGHT)) == ((1, 2), (4,))
+    assert (focus.corners_over(sweeper, _SEVEN), focus.corners_over(c3, _SEVEN)) == ((1,), (3,))
+    reports = {name: _check([sweeper, c3], corners, [4.70, 4.02])
+               for name, corners in (("eight", _EIGHT), ("seven", _SEVEN), ("untold", None))}
+    labels = {name: [o.label for o in r.outcomes] for name, r in reports.items()}
+    assert labels == {"eight": ["C1–C2", "C4"], "seven": ["C1", "C3"], "untold": ["C1", "C3"]}, labels
+    verdicts = {name: [(o.kind, o.delta) for o in r.outcomes] for name, r in reports.items()}
+    assert verdicts["eight"] == verdicts["seven"] == verdicts["untold"], verdicts
+    assert verdicts["eight"][0][0] == focus.OUTCOME_IMPROVED, verdicts
+    lines = focus.report_lines(reports["eight"])
+    assert lines[0].startswith("C1–C2 — 0.30 s faster than") and lines[1].startswith("C4 — "), lines
+    # Opening rewrites nothing: the item keeps its saved id, and so does the dict a later save writes.
+    assert focus.item_to_dict(reports["eight"].outcomes[0].item)["cid"] == 1
+    print(f"ok saved on 7 corners, read on 8: {labels['eight']}; verdicts identical ({verdicts['eight']})")
+
+
+def test_the_replace_offer_and_already_on_the_list_ask_the_stretch():
+    """"Is today's shortlist already the list?" and "is this corner already on it?" are asked of
+    the stretches: a list saved as C1 + C3 is over today's C1, C2 and C4, so the shortlist C1, C2, C4
+    IS the list, and C1, C3 is not (the saved ids alone would have said the opposite of both)."""
+    from studio import focus
+    items = [_saved(1, 0.10, 0.28), _saved(3, 0.50, 0.58, median=4.00)]
+    report = _check(items, _EIGHT, [4.70, 4.02])
+    assert focus.replace_offer(report, [1, 2, 4]) is None
+    assert focus.replace_offer(report, [1, 3]) == [1, 3]
+    assert focus.covered(items, _EIGHT) == {1, 2, 4} and 3 not in focus.covered(items, _EIGHT)
+    # Today's corners not told: the saved ids, as before the split.
+    assert focus.covered(items, None) == {1, 3}
+    assert focus.replace_offer(_check(items, None, [4.70, 4.02]), [1, 3]) is None
+    print("ok the replace offer and the Add's 'already on the list?' compare stretches")
+
+
+def test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number():
+    """A stretch over two of today's corners names both; three in a row read as a run; two apart are
+    listed; a neighbour sharing only an edge or a sliver is not named; and a stretch over no corner
+    of today's reads by its saved id marked as old — never a number it does not have."""
+    from studio import focus
+    two = _saved(5, 0.62, 0.74)                    # today's C5 and C6, with the straight between
+    assert focus.stretch_label(two, focus.corners_over(two, _EIGHT)) == "C5–C6"
+    run = _saved(1, 0.10, 0.42)
+    assert focus.stretch_label(run, focus.corners_over(run, _EIGHT)) == "C1–C3"
+    assert focus.stretch_label(two, (2, 4)) == "C2, C4"
+    sliver = _saved(4, 0.495, 0.585)               # 0.5 % past C4's ends on both sides
+    assert focus.corners_over(sliver, _EIGHT) == (4,)
+    edge = _saved(2, 0.21, 0.28)                   # exactly today's C2, sharing C1's exit point
+    assert focus.corners_over(edge, _EIGHT) == (2,)
+    nowhere = _saved(9, 0.92, 0.97)                # a straight today
+    assert focus.corners_over(nowhere, _EIGHT) == ()
+    # With its hand stored, the layout check refuses it ("no corner was picked out there"), and
+    # that line is about the corner as it was saved: today's numbers belong to another lap.
+    report = _check([nowhere], _EIGHT, [5.02])
+    assert report.outcomes[0].blocker == focus.BLOCK_LAYOUT and report.outcomes[0].label == "C9", (
+        report.outcomes[0])
+    # An item stored before its hand was kept is not layout-checked: it is compared, and named by
+    # its saved id marked as old.
+    from dataclasses import replace
+    report = _check([replace(nowhere, direction=0)], _EIGHT, [5.02])
+    assert report.outcomes[0].label == "C9 (old numbering)", report.outcomes[0].label
+    assert focus.report_lines(report)[0].startswith("C9 (old numbering) — "), focus.report_lines(report)
+    print("ok two corners C5–C6, a run C1–C3, a sliver and an edge not named, no corner: C9 (old numbering)")
+
+
 if __name__ == "__main__":
     test_a_profile_shaped_like_sandown_c1_is_two_corners_that_tile_it()
     test_the_cut_holds_under_the_threshold_scale_and_the_valley_depth()
@@ -268,4 +371,7 @@ if __name__ == "__main__":
     test_a_noisy_single_apex_is_one_corner()
     test_a_hairpin_running_out_through_a_kink_is_one_corner()
     test_a_valley_the_jitter_merge_ruled_on_stays_one_corner()
+    test_a_focus_item_saved_on_seven_corners_reads_today_s_numbers()
+    test_the_replace_offer_and_already_on_the_list_ask_the_stretch()
+    test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number()
     print("ALL OK")
