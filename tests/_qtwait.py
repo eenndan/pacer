@@ -8,9 +8,10 @@ tests/test_quickest_passes.py 48 s: most of that time nothing was left to run.
 WHAT `settle(seconds)` WAITS FOR. Exactly what the fixed wait let happen, and no more: it returns
 as soon as nothing that the old wait would have run is still due, and at the old deadline at the
 latest. Due means any of
-  * an active single-shot QTimer owned by a top-level widget or the application (the app owns
-    every deferred pass, §3.9 in studio/README.md: grid restores at 0 and 120 ms, the 400 ms
-    debounced grid save, a toast's delay) whose remaining time ends BEFORE the old deadline — so
+  * an active single-shot QTimer owned by a SHOWN top-level widget or the application (the app
+    puts its deferred passes on owned timers, `CentralView.showEvent` says why: the grid restores
+    at 0 and 120 ms, the 400 ms debounced grid save, a toast's delay) whose remaining time ends
+    BEFORE the old deadline — so
     a debounce still fires inside the wait that was there to let it fire, and one due after the
     deadline is left alone, as the fixed wait left it;
   * a static `QTimer.singleShot` (four call sites in studio/), tracked here, not yet run and due
@@ -18,10 +19,18 @@ latest. Due means any of
   * a `studio.motion` transition still running;
   * a running QThread owned by a window (a load or re-measure worker) or a live Python thread of
     the app's (export pumps and probes, the demo fetch).
+  * the window's ~30 Hz tick with pending work (`_tick_work`: a playback position not applied, a
+    drag to drain).
 And it falls back to the old fixed wait, to the full deadline, while anything is live that it
-cannot see the end of: a repeating QTimer of the app's (playback's tick) or a QMediaPlayer with a
-source (its decoding and seeks finish on the backend's own threads). The test infrastructure's own
+cannot see the end of: a repeating QTimer of the app's due inside the window (other than an idle
+tick), a running Lap Race or compare (both act on every tick), or a QMediaPlayer with a source
+(its decoding and seeks finish on the backend's own threads). A timer due only after the old
+deadline never ran inside the fixed wait and is not waited for. The test infrastructure's own
 polls (the modal watchdog) are not the app's and are ignored.
+
+WHAT IT DOES NOT SEE: a timer parented to no shown window (a closed window's, or an orphan
+QObject's). Every app timer but the four static singleShots (tracked above) is owned by its
+widget, so that is a closed window's work.
 
 `pump_until(pred, timeout, what)` processes events until `pred()` holds (a signal's flag, a
 condition), failing with `what` after `timeout` s: the same overall timeout the old loops had.
@@ -32,7 +41,8 @@ import threading
 import time
 
 from PySide6.QtCore import QThread, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 _STEP_S = 0.002
 # Test infrastructure's own repeating timers and threads: never the app's work.
@@ -78,10 +88,13 @@ def _app():
 def _owners():
     """The shown top-level widgets, and the application. Not the closed ones: a test file's
     closed windows linger until a deferred delete that a bare processEvents loop may never run,
-    and walking every one of them on every pass made the waits quadratic in the file's length
-    (measured: test_quickest_passes, 55 windows in, slower than the fixed waits it replaced)."""
-    app = _app()
-    return [*(w for w in QApplication.topLevelWidgets() if w.isVisible()), app]
+    and walking them on every pass made the waits quadratic in the file's length. Found through
+    the platform windows (`topLevelWindows`: only widgets ever shown have one), not
+    `topLevelWidgets`, which also lists every menu and popup ever built: measured on
+    test_quickest_passes, ~1,700 widgets by its end, and 120 s of a 255 s profile spent listing
+    them, slower than the fixed waits this replaces."""
+    out = [QWidget.find(w.winId()) for w in QGuiApplication.topLevelWindows() if w.isVisible()]
+    return [*(w for w in out if w is not None), _app()]
 
 
 # THE WINDOW'S ~30 Hz TICK (StudioWindow._tick_timer -> CentralView.tick) repeats for the window's
@@ -205,7 +218,9 @@ def settle(seconds: float = 0.1) -> None:
                 return
         else:
             quiet = 0
-            time.sleep(_STEP_S)
+            # A timer due soon is polled finely; a thread is waited on at the old loops' 10 ms,
+            # each wake-up taking the GIL from it (a session load runs in Python on its worker).
+            time.sleep(_STEP_S if why.startswith("timer") else 0.01)
         app.processEvents()
 
 
