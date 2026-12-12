@@ -448,6 +448,11 @@ class ExportController:
             # whether the earlier export is intact (`_jsonstore.NotPlaced`) — never "the encoder
             # stopped", and never "isn't allowed to write there" alone.
             return message.strip()
+        if export_video.is_probe_timeout(message or ""):
+            # An ask of the source that never answered (`export_video.ProbeTimeoutError`): the
+            # encoder never started, so "the encoder stopped partway through" would be untrue.
+            return ("The video file did not answer in time — the disk or network share holding "
+                    "it may be slow or disconnected. Nothing was changed.")
         if export_video.is_refused_for_space(message or ""):
             # The guard's own sentence already names the three numbers — needed, free, and
             # where — so it goes in front as written, followed by the way out.
