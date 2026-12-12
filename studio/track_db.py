@@ -72,9 +72,11 @@ save->load returns bit-identical endpoints.
 
 from __future__ import annotations
 
+import errno
 import logging
 import math
 import os
+import shutil
 
 from . import _jsonstore, app_support
 
@@ -451,8 +453,61 @@ def backup_path(path: str | None = None) -> str:
 NOUN = "your saved tracks"
 
 
-def _copy_to_backup(path: str, what: str, action: str,
-                    sentence: str | None = None) -> _jsonstore.Kept:
+def _where(path: str) -> str:
+    """`path` as a refusal names it: the file, then its folder with the home folder written as
+    ``~`` — the form the app's other store messages use ("~/Library/Application Support/pacer")."""
+    folder = os.path.dirname(os.path.abspath(path))
+    home = os.path.expanduser("~")
+    if folder == home or folder.startswith(home + os.sep):
+        folder = "~" + folder[len(home):]
+    return f"{os.path.basename(path)} in {folder}"
+
+
+def _way_out(exc: OSError) -> str:
+    """What the user can do about the copy that failed, from why it failed."""
+    if isinstance(exc, shutil.SameFileError):
+        return ("That file is another name for the saved-tracks file itself: move it out of "
+                "that folder and try again.")
+    if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Make that file writable, or move it out of that folder, and try again."
+    if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "Free some disk space and try again."
+    if exc.errno == errno.EISDIR:
+        return "A folder has that name: move it out of the way and try again."
+    return "Try again once that file can be written."
+
+
+def _refusal(exc: OSError, slot: str, action: str, done: str,
+             why: str) -> _jsonstore.BackupFailed:
+    """The `BackupFailed` for a copy that could not be written: its sentence names the file that
+    failed and its folder (`exc.filename` when the writer names it, else `slot`), the system's
+    reason, what was NOT done (`done`), why the copy is taken (`why`) and the way out — the words
+    every surface shows, the manager's failure box and Save as track's alike (wave 45 review: "…a
+    copy of it could not be made first" named no file, so a locked ``.bak`` refused every save
+    with nothing on screen saying which file to fix)."""
+    failed = exc.filename if isinstance(getattr(exc, "filename", None), str) else slot
+    sentence = (f"{_where(failed)} could not be written ({_jsonstore.reason_of(exc)}), so "
+                f"{done}: {why}. {_way_out(exc)}")
+    return _jsonstore.BackupFailed(exc, slot, NOUN, action, sentence)
+
+
+def _copy_first(src: str, dst: str, what: str, action: str, done: str, why: str) -> None:
+    """``_jsonstore.back_up`` with the words above: copy `src` to `dst` through the shared writer,
+    or raise the refusal and leave both as they were."""
+    try:
+        _jsonstore.copy_file(src, dst)
+    except OSError as exc:
+        _log.warning("track_db: could not back up %s (%r); not going ahead", what, exc)
+        raise _refusal(exc, dst, action, done, why) from exc
+    _log.warning("track_db: backed up %s to %s", what, os.path.basename(dst))
+
+
+#: Why a delete or a rename copies the file first, as its refusal says it.
+_UNDO = "Pacer copies your saved tracks there first, so Restore… can undo it"
+
+
+def _copy_to_backup(path: str, what: str, action: str, done: str,
+                    why: str = _UNDO) -> _jsonstore.Kept:
     """Copy `path` to its ``.bak`` sidecar before an act that cannot be undone without it, and
     say where it went and whether it displaced an earlier copy there.
 
@@ -466,11 +521,12 @@ def _copy_to_backup(path: str, what: str, action: str,
     written in place: measured with the disk filling part-way, the ``.bak`` (the copy an earlier
     delete left, Restore…'s only source) became a 16-byte stump and the delete or rename still
     went ahead — and a read-only ``.bak`` was left as it was while the circuit was deleted, so
-    Restore… brought back the OLDER list without it. ``_jsonstore.copy_file`` keeps the old copy
-    whole unless the new one is complete."""
+    Restore… brought back the OLDER list without it. A ``.bak`` the user locked (0444) is refused
+    even for a healthy store, as the Library's is (#837); the refusal names it and how to free it.
+    ``_jsonstore.copy_file`` keeps the old copy whole unless the new one is complete."""
     bak = backup_path(path)
     displaced = _jsonstore.displaces(path, bak)
-    _jsonstore.back_up(path, bak, "track_db", what, NOUN, action, sentence)
+    _copy_first(path, bak, what, action, done, why)
     return _jsonstore.Kept(bak, displaced)
 
 
@@ -486,43 +542,50 @@ def _backup_unsafe(path: str) -> _jsonstore.Kept | None:
     IT BLOCKS THE WRITE WHEN NO COPY CAN BE MADE (``_jsonstore.BackupFailed``), damaged or not —
     stricter than the Library, whose damaged copy stays best-effort: the save writes this build's
     view over every circuit it could not read, so with no copy those bytes would be in no file
-    while the warning said they were kept. The ``.bak`` is overwritten each time, so it mirrors
-    the last replaced-yet-unreadable file rather than accumulating — and a healthy file never
-    touches it, so the copy of a bad file survives every later save."""
+    while the warning said they were kept. (``restore`` alone does not need it: its ``.swap``
+    already holds the same bytes — ``save(copy_required=False)``.) The ``.bak`` is overwritten
+    each time, so it mirrors the last replaced-yet-unreadable file rather than accumulating — and a
+    healthy file never touches it, so the copy of a bad file survives every later save."""
     if not os.path.exists(path) or not _lossy_to_overwrite(path):
         return None
     name = os.path.basename(path)
+    done = "the track was not saved"
     if unreadable(path):
         # Not one circuit readable: its own slot, never the .bak a delete/rename filled and
         # Restore… reads. A newer file or one bad entry is good bytes and stays restorable there.
         try:
             return _jsonstore.keep_damaged(path, "track_db", required=True)
         except OSError as exc:
-            raise _jsonstore.BackupFailed(
-                exc, backup_path(path), NOUN, "saved",
-                f"{name} there could not be read, and a copy of it could not be made first "
-                f"({_jsonstore.reason_of(exc)}), so nothing was saved over it") from exc
-    return _copy_to_backup(path, f"{name} (could not be read in full)", "saved",
-                           f"{name} there could not be read in full, and a copy of it could not "
-                           "be made first ({reason}), so nothing was saved over it")
+            raise _refusal(exc, backup_path(path), "saved", done,
+                           f"{name} could not be read, and Pacer copies it there before saving "
+                           "over it") from exc
+    return _copy_to_backup(path, f"{name} (could not be read in full)", "saved", done,
+                           f"{name} could not be read in full, and Pacer copies it there before "
+                           "saving over it")
 
 
 def rescue_words(kept: _jsonstore.Kept) -> str:
     """What the rescue warning says about the copy a save kept (`kept`, from ``save_track``'s
     `rescued`) — true in every case the slot policy produces. "Nothing was thrown away" only when
-    nothing was: the fourth damaged file replaces the third slot's copy (the two oldest are
-    kept), and a fallback or a partly readable file replaces what ``tracks.json.bak`` held."""
+    nothing was: the fourth damaged file replaces the third slot's copy, and a fallback or a
+    partly readable file replaces what ``tracks.json.bak`` held. Older copies are named only as
+    many as there are (`Kept.older`: a folder or an unreadable file in an earlier slot is not a
+    copy). It says an earlier COPY was replaced, not what was in it: a ``.bak`` replaced after a
+    delete held the deleted circuit, and these words do not say that circuit is gone."""
     if not kept.displaced:
         return ("Nothing was thrown away: the file as it was before this save is kept beside "
                 "it.")
     said = ("The file as it was before this save is kept beside it, and the earlier copy in "
             "that file was replaced by this one")
-    if kept.path.endswith(f".damaged.{_jsonstore.DAMAGED_SLOTS}.bak"):   # the last slot
+    if kept.older >= 2:
         return said + "; the two oldest copies are kept."
+    if kept.older == 1:
+        return said + "; the older copy is kept."
     return said + "."
 
 
-def save(db: dict, path: str | None = None) -> _jsonstore.Kept | None:
+def save(db: dict, path: str | None = None, *,
+         copy_required: bool = True) -> _jsonstore.Kept | None:
     """Write the DB atomically (a unique temp file + ``os.replace``, ``_jsonstore.write_json``)
     under the store lock, so neither a crash nor a second writer can leave a truncated or
     interleaved DB. Creates the app-support dir if missing. `path` defaults to ``db_path()``.
@@ -534,13 +597,25 @@ def save(db: dict, path: str | None = None) -> _jsonstore.Kept | None:
     can destroy circuits it never managed to read; when that copy cannot be made the save is
     refused (``_jsonstore.BackupFailed``) and the file is left as it was. Returns the copy it kept
     (``_jsonstore.Kept``: where, and whether it displaced an earlier one), or None when the file
-    needed none — what the app tells the user from."""
+    needed none — what the app tells the user from.
+
+    `copy_required` False: the caller already holds a whole copy of the file it replaces
+    (``restore``'s ``.swap``), so this copy is best-effort, as every save's was before wave 45 —
+    a restore, the way OUT of a damaged store, must not be refused for a second copy of bytes it
+    has already kept (wave 45 review: a partly readable store with a locked ``.bak``)."""
     if path is None:
         path = db_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     out = {"version": VERSION, "tracks": [_norm_entry(e) for e in db.get("tracks", [])]}
     with _jsonstore.locked(path):
-        kept = _backup_unsafe(path)
+        try:
+            kept = _backup_unsafe(path)
+        except _jsonstore.BackupFailed as exc:
+            if copy_required:
+                raise
+            _log.warning("track_db: no second copy (%s); the caller's copy holds these bytes",
+                         exc.reason)
+            kept = None
         _jsonstore.write_json(path, out)
     return kept
 
@@ -634,7 +709,8 @@ def remove_track(name: str, path: str | None = None) -> dict:
             return db
         if os.path.exists(path):
             # Raises BackupFailed when the copy cannot be written: nothing is deleted.
-            _copy_to_backup(path, "the track database before deleting a circuit", "deleted")
+            _copy_to_backup(path, "the track database before deleting a circuit", "deleted",
+                            "nothing was deleted")
         save(db, path)
     return db
 
@@ -691,7 +767,8 @@ def rename_track(old: str, new: str, path: str | None = None) -> dict:
             raise ValueError(f"no saved track called {old!r}")
         if os.path.exists(path):
             # Raises BackupFailed when the copy cannot be written: nothing is renamed.
-            _copy_to_backup(path, "the track database before renaming a circuit", "renamed")
+            _copy_to_backup(path, "the track database before renaming a circuit", "renamed",
+                            "nothing was renamed")
         save(db, path)
     return db
 
@@ -742,11 +819,13 @@ def restore(path: str | None = None) -> dict:
         swap = path + ".swap"
         kept = False
         if os.path.exists(path):
-            _jsonstore.back_up(path, swap, "track_db", "the track database before restoring",
-                               NOUN, "restored")
+            _copy_first(path, swap, "the track database before restoring", "restored",
+                        "nothing was restored", "Pacer keeps the list it replaces there first, so "
+                        "Restore… can swap back")
             kept = True
         try:
-            save(db, path)
+            # The .swap IS the copy of the list being replaced: no second one is required.
+            save(db, path, copy_required=not kept)
         except BaseException:
             if kept:                   # the store is as it was: its copy is not needed
                 _jsonstore.remove_quietly(swap, "track_db")

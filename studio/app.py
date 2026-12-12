@@ -4412,10 +4412,17 @@ class StudioWindow(QMainWindow):
                 self._warn_track_db_rescued(rescued[0])
         except (OSError, ValueError) as exc:
             _log.warning("could not save track %r: %s", name, exc)
-            # A save refused because its copy could not be made says so in words; the folder
-            # may be fine (`_jsonstore.BackupFailed`).
-            said = exc.sentence if isinstance(exc, _jsonstore.BackupFailed) else exc
+            # A save refused because its copy could not be made says so in words, naming the file
+            # to fix — and on the rescue warning's own surface, which stays until dismissed: a
+            # locked tracks.json.bak refuses EVERY save until the user frees it, and a status
+            # line that fades is not where that belongs (`_jsonstore.BackupFailed`).
+            refused = isinstance(exc, _jsonstore.BackupFailed)
+            said = exc.sentence if refused else exc
             self.statusBar().showMessage(f"could not save track: {said}", STATUS_MS)
+            if refused:
+                box = QMessageBox(QMessageBox.Warning, f"{APP_NAME} — track not saved",
+                                  str(said), parent=self)
+                box.exec()
             return
         # The freshly-saved track now wins detection for THIS session's name on the next load —
         # and it makes the timing VERIFIED (a named track is a trusted start line). Nothing was

@@ -102,7 +102,7 @@ def _acts():
         ("save over a partly readable file",
          lambda p: (_partly_readable(p, "Alpha"), _write(p + ".bak", OLD)),
          lambda p: track_db.save_track(_entry("Delta", 60.0), p), ".bak",
-         "so nothing was saved over it"),
+         "so the track was not saved"),
     ]
 
 
@@ -125,6 +125,10 @@ def test_a_track_act_whose_copy_fails_part_way_does_nothing():
             assert _read(p) == live, f"{name}: went ahead with no copy kept"
             assert isinstance(exc, _jsonstore.BackupFailed), (name, exc)
             assert exc.errno == errno.ENOSPC and words in exc.sentence, (name, exc.sentence)
+            # The file that could not be written, its folder, and the way out.
+            assert exc.sentence.startswith(f"tracks.json{slot} in {tmp} could not be written "
+                                           "(No space left on device), so "), exc.sentence
+            assert exc.sentence.endswith("Free some disk space and try again."), exc.sentence
             assert _litter(tmp) == ([] if slot == ".bak" else ["tracks.json.swap"]), _litter(tmp)
     print("test_a_track_act_whose_copy_fails_part_way_does_nothing OK")
 
@@ -147,6 +151,10 @@ def test_a_read_only_or_self_linked_copy_slot_refuses_the_act():
             assert isinstance(exc, _jsonstore.BackupFailed) and exc.errno == errno.EACCES, \
                 (name, exc)
             assert words in exc.sentence, (name, exc.sentence)
+            assert exc.sentence.startswith(f"tracks.json.bak in {tmp} could not be written "
+                                           "(Permission denied)"), exc.sentence
+            assert exc.sentence.endswith("Make that file writable, or move it out of that "
+                                         "folder, and try again."), exc.sentence
             assert _read(p) == live and _read(p + ".bak") == OLD and _mode(p + ".bak") == 0o444
             os.chmod(p + ".bak", 0o644)
             os.remove(p + ".bak")
@@ -155,6 +163,9 @@ def test_a_read_only_or_self_linked_copy_slot_refuses_the_act():
             assert isinstance(exc, _jsonstore.BackupFailed), (name, exc)
             assert isinstance(exc.__cause__, shutil.SameFileError), (name, exc.__cause__)
             assert "its backup slot is the file itself" in exc.sentence, exc.sentence
+            assert exc.sentence.endswith("That file is another name for the saved-tracks file "
+                                         "itself: move it out of that folder and try "
+                                         "again."), exc.sentence
             assert _read(p) == live, name
     print("test_a_read_only_or_self_linked_copy_slot_refuses_the_act OK")
 
@@ -235,9 +246,11 @@ def test_a_damaged_copy_that_fails_part_way_leaves_every_copy_and_saves_nothing(
         assert _read(p + ".bak") == OLD, f"the .bak is now {len(_read(p + '.bak'))} B"
         assert _read(p) == b"{ damaged D", "saved over a damaged file kept in no file"
         assert isinstance(exc, _jsonstore.BackupFailed), exc
-        assert exc.sentence == ("tracks.json there could not be read, and a copy of it could not "
-                                "be made first (No space left on device), so nothing was saved "
-                                "over it"), exc.sentence
+        # Every copy failed; the last one tried — the fallback, tracks.json.bak — is the one named.
+        assert exc.sentence == (f"tracks.json.bak in {tmp} could not be written (No space left on "
+                                "device), so the track was not saved: tracks.json could not be "
+                                "read, and Pacer copies it there before saving over it. Free some "
+                                "disk space and try again."), exc.sentence
         assert _litter(tmp) == [], _litter(tmp)
     print("test_a_damaged_copy_that_fails_part_way_leaves_every_copy_and_saves_nothing OK")
 
@@ -365,6 +378,118 @@ def test_a_partly_readable_save_after_a_delete_says_it_replaced_the_bak():
     print("test_a_partly_readable_save_after_a_delete_says_it_replaced_the_bak OK")
 
 
+# ================================================================ review of #839
+def _all_bytes(folder: str) -> set[bytes]:
+    return {_read(os.path.join(folder, f)) for f in os.listdir(folder)
+            if os.path.isfile(os.path.join(folder, f)) and not f.startswith(".")}
+
+
+def test_restore_is_the_way_out_of_a_damaged_store_even_with_a_locked_bak():
+    """Restore… copies the live file to `.swap` first; that IS the copy, so the save it performs
+    must not demand a second one into the very `.bak` it is about to replace. Three shapes from
+    the review — a partly readable store with a read-only `.bak`; a partly readable store whose
+    `.bak` is a hard link of it; an unreadable store with a read-only `.bak` and no usable damaged
+    slot: each restore goes ahead, the restored list is the store, the old live bytes are the
+    `.bak` (through `.swap`), no `.swap` is left, and every byte that existed before is in some
+    file after — as on a41c083d. ON THE FIRST HEAD OF #839 each was refused ("…so nothing was
+    saved over it"), and Restore…, the way out of a damaged store, was blocked."""
+    for case in ("partly readable, .bak 0444", "partly readable, .bak a hard link",
+                 "unreadable, .bak 0444, no damaged slot"):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "tracks.json")
+            if case.startswith("partly"):
+                _partly_readable(p, "Alpha")
+            else:
+                _write(p, b'{"version": 1, "tracks": [ broken')
+                for s in _jsonstore.damaged_paths(p):
+                    os.mkdir(s)
+            if case.endswith("hard link"):
+                os.link(p, p + ".bak")
+                restored = track_db.load(p)
+            else:
+                _write(p + ".bak", OLD)
+                os.chmod(p + ".bak", 0o444)
+                restored = track_db.load(p + ".bak")
+            live = _read(p)
+            before = _all_bytes(tmp)
+            try:
+                track_db.restore(p)
+            except OSError as exc:
+                raise AssertionError(f"{case}: Restore… was refused: "
+                                     f"{getattr(exc, 'sentence', exc)}") from exc
+            assert track_db.load(p) == restored, case
+            assert _read(p + ".bak") == live, f"{case}: the replaced list is not the .bak"
+            assert not os.path.exists(p + ".swap"), case
+            after = _all_bytes(tmp)
+            lost = [b[:40] for b in before if b not in after]
+            assert lost == [], f"{case}: bytes in no file after the restore: {lost}"
+    print("test_restore_is_the_way_out_of_a_damaged_store_even_with_a_locked_bak OK")
+
+
+def test_a_restore_whose_store_write_fails_leaves_no_swap_and_the_store_as_it_was():
+    """The `.swap` copy is made, then the store's own write fails: the restore raises, the store
+    and the `.bak` are byte-identical, and the `.swap` — a copy of a store that never changed — is
+    removed. (The review's surviving mutant: dropping that removal left `tracks.json.swap`.)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, "tracks.json")
+        _write(p, _db("Alpha", "Bravo"))
+        _write(p + ".bak", OLD)
+        live = _read(p)
+        real = _jsonstore.write_json
+
+        def full(path, obj):
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), path)
+        _jsonstore.write_json = full
+        try:
+            exc = _raises(track_db.restore, p)
+        finally:
+            _jsonstore.write_json = real
+        assert exc is not None and exc.errno == errno.ENOSPC, exc
+        assert _read(p) == live and _read(p + ".bak") == OLD
+        assert _litter(tmp) == [], f"the restore's copy was left behind: {_litter(tmp)}"
+    print("test_a_restore_whose_store_write_fails_leaves_no_swap_and_the_store_as_it_was OK")
+
+
+def test_the_words_name_only_the_older_copies_that_are_there():
+    """The fourth damaged file replaces the third slot's copy; the words count the earlier slots
+    that really hold a readable copy (`Kept.older`): two → "the two oldest copies are kept", one
+    (a folder in the first slot, or an unreadable file) → "the older copy is kept", none → nothing
+    about older copies. ON THE FIRST HEAD OF #839 every case said "the two oldest copies are
+    kept"."""
+    nothing_older = ("The file as it was before this save is kept beside it, and the earlier copy "
+                     "in that file was replaced by this one.")
+    for case, older, ending in (("both readable", 2, "; the two oldest copies are kept."),
+                                ("a folder in slot 1", 1, "; the older copy is kept."),
+                                ("slot 1 unreadable", 1, "; the older copy is kept."),
+                                ("folders in slots 1 and 2", 0, ".")):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "tracks.json")
+            one, two, three = _jsonstore.damaged_paths(p)
+            if case == "both readable" or case == "slot 1 unreadable":
+                _write(one, b"{ one")
+            else:
+                os.mkdir(one)
+            if case == "folders in slots 1 and 2":
+                os.mkdir(two)
+            else:
+                _write(two, b"{ two")
+            _write(three, b"{ three")
+            if case == "slot 1 unreadable":
+                os.chmod(one, 0o000)
+            _write(p, b"{ damaged four")
+            rescued = []
+            try:
+                track_db.save_track(_entry("T4", 51.0), p, rescued=rescued)
+            finally:
+                if os.path.isfile(one):
+                    os.chmod(one, 0o644)
+            assert rescued == [_jsonstore.Kept(three, True, older)], (case, rescued)
+            words = track_db.rescue_words(rescued[0])
+            assert words == nothing_older[:-1] + ending, (case, words)
+            assert _read(three) == b"{ damaged four", case
+    print("test_the_words_name_only_the_older_copies_that_are_there OK")
+
+
 if __name__ == "__main__":
     test_a_track_act_whose_copy_fails_part_way_does_nothing()
     test_a_read_only_or_self_linked_copy_slot_refuses_the_act()
@@ -375,4 +500,7 @@ if __name__ == "__main__":
     test_keep_damaged_returns_whether_it_displaced_a_copy()
     test_the_rescue_words_are_true_from_the_fourth_damaged_file_on()
     test_a_partly_readable_save_after_a_delete_says_it_replaced_the_bak()
+    test_restore_is_the_way_out_of_a_damaged_store_even_with_a_locked_bak()
+    test_a_restore_whose_store_write_fails_leaves_no_swap_and_the_store_as_it_was()
+    test_the_words_name_only_the_older_copies_that_are_there()
     print("ALL OK")

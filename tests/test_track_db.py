@@ -504,7 +504,8 @@ def test_a_backup_that_cannot_be_written_blocks_the_save(monkeypatch):
         try:
             track_db.save_track(_entry("A", centroid=(52.0, -0.78)), p)
         except track_db._jsonstore.BackupFailed as exc:
-            assert exc.sentence.endswith("so nothing was saved over it"), exc.sentence
+            assert "so the track was not saved" in exc.sentence, exc.sentence
+            assert exc.sentence.endswith("and try again."), exc.sentence
         else:
             raise AssertionError("saved over an unreadable DB with no copy of it anywhere")
         assert open(p).read() == "{ not json"

@@ -21,6 +21,7 @@ points at the test's own temp folder.
 Run: QT_QPA_PLATFORM=offscreen python tests/test_saved_tracks_say_so.py
 """
 import contextlib
+import json
 import os
 import sys
 import tempfile
@@ -37,8 +38,16 @@ _APP = QApplication.instance() or QApplication([])
 
 from test_a_failed_write_loses_nothing import _disk_fills_after  # noqa: E402
 
+from studio import (  # noqa: E402
+    _jsonstore,
+    focus,
+    library,
+    marks,
+    session_record,
+    track_db,
+    track_dialog,
+)
 from studio import app as studio_app  # noqa: E402
-from studio import focus, library, marks, session_record, track_db, track_dialog  # noqa: E402
 from studio.library_controller import LibraryController  # noqa: E402
 
 _MODS = (track_db, library, focus, session_record, marks)
@@ -139,22 +148,43 @@ def test_the_rescue_warning_says_when_a_copy_was_replaced():
     print("test_the_rescue_warning_says_when_a_copy_was_replaced OK")
 
 
-def test_a_save_whose_copy_fails_is_refused_and_the_status_line_says_why():
-    """The damaged file's copy fails part-way: no rescue warning, the damaged file is not saved
-    over, and the status line names the refusal. ON a41c083d the warning said "Nothing was thrown
-    away" over 16-byte stumps and the damaged bytes were saved over."""
-    with _own_stores(), _captured() as seen:
+def test_a_save_whose_copy_fails_is_refused_and_says_which_file_until_dismissed():
+    """Two refusals of Save as track, each with no rescue warning and the file not saved over:
+    the damaged file's copy fails part-way (disk full), and a partly readable store's copy meets a
+    `tracks.json.bak` the user locked (0444) — which refuses EVERY save until it is freed. Both
+    say it on the status line AND in a box that stays until dismissed (the rescue warning's own
+    surface), naming the file that could not be written, its folder, the reason and the way out.
+    ON a41c083d the first showed the "Nothing was thrown away" warning over 16-byte stumps and
+    saved over the damaged bytes; ON THE FIRST HEAD OF #839 both said only, on a status line that
+    fades, "tracks.json there could not be read …, and a copy of it could not be made first"."""
+    with _own_stores() as d, _captured() as seen:
         p = track_db.db_path()
         _write(p, b"{ damaged and precious")
         with _disk_fills_after(16):
             _save_as_track()
-        assert seen.boxes == [], seen.boxes
         assert _read(p) == b"{ damaged and precious", "saved over bytes kept in no file"
-        said = _window().statusBar().currentMessage()
-        assert said == ("could not save track: tracks.json there could not be read, and a copy of "
-                        "it could not be made first (No space left on device), so nothing was "
-                        "saved over it"), said
-    print("test_a_save_whose_copy_fails_is_refused_and_the_status_line_says_why OK")
+        disk = (f"tracks.json.bak in {d} could not be written (No space left on device), so the "
+                "track was not saved: tracks.json could not be read, and Pacer copies it there "
+                "before saving over it. Free some disk space and try again.")
+        assert _window().statusBar().currentMessage() == "could not save track: " + disk
+        assert seen.boxes == [(disk, "")], seen.boxes
+
+        raw = json.loads(_jsonstore.json_bytes({"version": 1,
+                                                "tracks": [_entry("Croft", 54.4)]}))
+        raw["tracks"].append({"name": 5})
+        _write(p, json.dumps(raw).encode())
+        _write(p + ".bak", b"{}")
+        os.chmod(p + ".bak", 0o444)
+        partly = _read(p)
+        _save_as_track()
+        assert _read(p) == partly
+        locked = (f"tracks.json.bak in {d} could not be written (Permission denied), so the track "
+                  "was not saved: tracks.json could not be read in full, and Pacer copies it there "
+                  "before saving over it. Make that file writable, or move it out of that folder, "
+                  "and try again.")
+        assert _window().statusBar().currentMessage() == "could not save track: " + locked
+        assert seen.boxes[1:] == [(locked, "")], seen.boxes
+    print("test_a_save_whose_copy_fails_is_refused_and_says_which_file_until_dismissed OK")
 
 
 def test_the_track_manager_says_a_refused_delete_rename_and_restore():
@@ -162,7 +192,7 @@ def test_the_track_manager_says_a_refused_delete_rename_and_restore():
     list keeps its circuit, and the manager's failure box shows the store's sentence. ON a41c083d
     Delete…, Rename… and Restore… all went ahead with no copy and no word (and a restore's own
     error, when one came, was only logged)."""
-    with _own_stores(), _captured() as seen:
+    with _own_stores() as d, _captured() as seen:
         p = track_db.db_path()
         track_db.save({"version": 1, "tracks": [_entry("Whilton Mill", 52.3)]}, p)
         track_db.save({"version": 1, "tracks": [_entry("Whilton Mill", 52.3),
@@ -188,9 +218,15 @@ def test_the_track_manager_says_a_refused_delete_rename_and_restore():
                     assert _read(p) == live, f"the {name} went ahead with no copy kept"
             finally:
                 track_dialog.QInputDialog.getText = real
+            undo = "Pacer copies your saved tracks there first, so Restore… can undo it"
             assert [w[1] for w in seen.warnings] == [
-                f"a copy of your saved tracks could not be written first (No space left on "
-                f"device), so nothing was {done}" for done in ("deleted", "renamed", "restored")
+                f"tracks.json.bak in {d} could not be written (No space left on device), so "
+                f"nothing was deleted: {undo}. Free some disk space and try again.",
+                f"tracks.json.bak in {d} could not be written (No space left on device), so "
+                f"nothing was renamed: {undo}. Free some disk space and try again.",
+                f"tracks.json.swap in {d} could not be written (No space left on device), so "
+                "nothing was restored: Pacer keeps the list it replaces there first, so Restore… "
+                "can swap back. Free some disk space and try again.",
             ], seen.warnings
             assert [w[0] for w in seen.warnings] == ["Delete track", "Rename track",
                                                     "Restore saved tracks"], seen.warnings
@@ -205,6 +241,6 @@ def test_the_track_manager_says_a_refused_delete_rename_and_restore():
 
 if __name__ == "__main__":
     test_the_rescue_warning_says_when_a_copy_was_replaced()
-    test_a_save_whose_copy_fails_is_refused_and_the_status_line_says_why()
+    test_a_save_whose_copy_fails_is_refused_and_says_which_file_until_dismissed()
     test_the_track_manager_says_a_refused_delete_rename_and_restore()
     print("ALL OK")

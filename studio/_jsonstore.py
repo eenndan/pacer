@@ -566,9 +566,13 @@ class Kept(NamedTuple):
     DISPLACED one: True when `path` already held a different earlier copy that this one replaced —
     the third damaged slot once the first two are full, or the ``.bak`` a fallback writes. A
     sentence that reports the rescue reads this, so "nothing was thrown away" is said only when
-    nothing was (wave 45: the fourth damaged file replaced the third's copy under those words)."""
+    nothing was (wave 45: the fourth damaged file replaced the third's copy under those words).
+    `older`: for a copy that displaced the LAST damaged slot's, how many earlier slots still hold a
+    readable copy — two, one or none (a folder, a missing or an unreadable file in one of them), so
+    the words never claim older copies that are not there. 0 for every other copy."""
     path: str
     displaced: bool = False
+    older: int = 0
 
 
 def _slot_state(slot: str) -> str:
@@ -624,8 +628,13 @@ def damaged_slot(path: str) -> Kept | None:
         return Kept(free)
     last = slots[-1]
     if _slot_state(last) == "file" and os.access(last, os.W_OK):
-        return Kept(last, displaced=True)
+        return Kept(last, displaced=True, older=_readable_copies(slots[:-1]))
     return None
+
+
+def _readable_copies(slots: list[str]) -> int:
+    """How many of `slots` are regular files (not links) this process can read."""
+    return sum(_slot_state(s) == "file" and os.access(s, os.R_OK) for s in slots)
 
 
 def damaged_target(path: str) -> str | None:
@@ -659,11 +668,12 @@ def keep_damaged(path: str, store: str, *, required: bool = False) -> Kept | Non
                              os.path.basename(target.path))
                 return Kept(target.path)
             displaced = displaces(path, target.path)
+            older = target.older if displaced else 0
             copy_file(path, target.path)
             _log.warning("%s: kept the damaged %s as %s%s", store, os.path.basename(path),
                          os.path.basename(target.path),
                          ", replacing the earlier copy there" if displaced else "")
-            return Kept(target.path, displaced)
+            return Kept(target.path, displaced, older)
         except OSError as exc:
             _log.warning("%s: could not keep the damaged %s as %s (%r)", store, path,
                          os.path.basename(target.path), exc)
