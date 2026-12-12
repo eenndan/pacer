@@ -49,6 +49,9 @@ from studio.export_controller import ExportController  # noqa: E402
 # The words, pinned here rather than read off the class, so the file runs (and fails for its
 # stated reasons) on a tree without them.
 RUNNING = "a video export is already running — wait for it or cancel it first"
+CHOOSING = "a video export is already being set up — finish or cancel that first"
+STOPPING = "the last video export is still stopping — wait a moment"
+GREYED = " — another video export is open"
 _TMP = tempfile.TemporaryDirectory(prefix="pacer-test-one-video-export-")
 # A source file that exists, so on main the overlay door goes on to its picker.
 _SRC = os.path.join(_TMP.name, "GX010099.MP4")
@@ -154,11 +157,19 @@ def _run_a(win, end: str, during, td: str) -> dict:
     its pre-render space check) holds, `during(win, a)` runs inside the dialog's loop and the
     export then ends as `end` says: "ok", "fail", "cancel" (the dialog's own button), "close" (the
     window's close), "space" (refused for space by the real guard), "raise" (ok, and the finished
-    handling raises). Returns A's facts and whatever `during` recorded."""
+    handling raises), "stopping" (Cancel clicked FIRST, `during` run while the cancelled worker
+    still winds down, then let go). Returns A's facts and whatever `during` recorded."""
     starts, waiting, release = [], threading.Event(), threading.Event()
     a: dict = {"starts": starts}
     out = os.path.join(td, "GX010099_lap1_overlay.mp4")
     renderer = _hold(starts, waiting, release, "fail" if end == "fail" else "ok")
+    if end == "stopping":
+        held = renderer
+
+        class renderer(held):  # noqa: N801 — stands in for the renderer class
+            def run(self, progress=None, cancel=None):
+                # The Cancel reaches the render only once `release` is set.
+                return super().run(progress, lambda: cancel() and release.is_set())
     saved = (ev.guard_free_space, ev.free_bytes, ExportController._video_export_finished)
     if end == "space":
         real_guard = ev.guard_free_space
@@ -174,14 +185,21 @@ def _run_a(win, end: str, during, td: str) -> dict:
             raise RuntimeError("the finished handling raised")
         ExportController._video_export_finished = _raises
 
+    def _click_cancel():
+        dlg = QApplication.activeModalWidget()
+        assert isinstance(dlg, QProgressDialog), dlg
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Cancel").click()
+
     def _poll():
         if not waiting.is_set() or "during" in a:
             return
+        if end == "stopping" and "clicked" not in a:
+            a["clicked"] = True
+            _click_cancel()
+            return
         a["during"] = during(win, a)
         if end == "cancel":
-            dlg = QApplication.activeModalWidget()
-            assert isinstance(dlg, QProgressDialog), dlg
-            next(b for b in dlg.findChildren(QPushButton) if b.text() == "Cancel").click()
+            _click_cancel()
         elif end == "close":
             win.close()                    # the window's own closeEvent: stop_for_close, drain
         else:
@@ -273,8 +291,9 @@ def test_every_video_door_refuses_while_one_runs_and_the_first_finishes_as_befor
 
 
 def test_the_video_items_grey_while_it_runs_and_come_back_however_it_ends():
-    """For each ending — finished, failed, cancelled, refused for space, its finished handling
-    raising, and the window closing — the two video items are greyed with the reason while A runs
+    """For each ending — finished, failed, cancelled (and read while it winds down), refused for
+    space, its finished handling raising, and the window closing — the two video items are greyed
+    with the stage-neutral reason while A runs
     and are exactly as before once it has ended, with no menu sync between. FAILS ON MAIN: both
     items stayed enabled while A ran."""
     win = _the_window()
@@ -282,22 +301,24 @@ def test_the_video_items_grey_while_it_runs_and_come_back_however_it_ends():
         win.exports.sync_menu()
         idle = _items(win)
         assert all(on for on, _text in idle.values()), idle
-        for end in ("ok", "fail", "cancel", "space", "raise", "close"):
+        for end in ("ok", "fail", "cancel", "stopping", "space", "raise", "close"):
             with tempfile.TemporaryDirectory() as td:
                 a = _run_a(win, end, lambda w, _a: _items(w), td)
                 for name, (on, text) in a["during"].items():
-                    assert not on and text.endswith(" — another video export is running"), (
+                    assert not on and text.endswith(GREYED), (
                         end, name, on, text)
                 assert _items(win) == idle, (end, _items(win), idle)
                 win.exports.sync_menu()
                 assert _items(win) == idle, (end, _items(win), idle)
-    print("ok the video items grey while it runs and come back after all six endings")
+    print("ok the video items grey while it runs and come back after all seven endings")
 
 
 def test_a_door_whose_questions_are_open_holds_the_others_off():
     """From the click through its picker (and so its save panel and Replace question), a door
-    holds the others off; it lets go when it ends, so the next door opens its picker again.
-    FAILS ON MAIN: the comparison door opened its picker inside the overlay picker."""
+    holds the others off, saying it is being set up (nothing renders yet); it lets go when it
+    ends, so the next door opens its picker again. FAILS ON MAIN: the comparison door opened its
+    picker inside the overlay picker. FAILED ON #850's FIRST HEAD with the words: "a video export
+    is already running — wait for it or cancel it first", with nothing running."""
     win = _the_window()
     with _Doors() as doors:
         inside = {}
@@ -310,7 +331,7 @@ def test_a_door_whose_questions_are_open_holds_the_others_off():
             return None                                          # the user cancels the picker
         ExportController._ask_export_options = _picker
         win.exports.export_overlay_video()
-        assert inside == {"opened": ["overlay picker"], "status": RUNNING}, inside
+        assert inside == {"opened": ["overlay picker"], "status": CHOOSING}, inside
         assert not _running(win)
         win.exports.export_compare_video()
         assert doors.opened == ["overlay picker", "compare picker"], doors.opened
@@ -352,9 +373,135 @@ def test_the_data_exports_still_run_beside_a_video_export():
     print("ok the CSV and the stats summary still run beside a video export")
 
 
+def test_a_stopping_export_says_so_and_an_ended_one_lets_go_inside_its_box():
+    """After Cancel, while the worker winds down, a door says the last export is still stopping
+    (not "cancel it first": it is cancelled) and opens nothing. Inside A's finished box A has
+    ended, so a door opens its picker as on main. FAILED ON #850's FIRST HEAD: "a video export is
+    already running — wait for it or cancel it first" after Cancel, and the door refused inside
+    the finished box."""
+    win = _the_window()
+    with _Doors() as doors, tempfile.TemporaryDirectory() as td:
+        def during(w, _a):
+            w.statusBar().clearMessage()
+            before = len(doors.opened)
+            w.exports.export_overlay_video()
+            return {"status": w.statusBar().currentMessage(), "opened": doors.opened[before:]}
+
+        a = _run_a(win, "stopping", during, td)
+        assert a["during"] == {"status": STOPPING, "opened": []}, a["during"]
+
+        inside = {}
+
+        def _box(box, *_a, **_k):
+            if "exported lap 1" in box.text() and not inside:
+                win.statusBar().clearMessage()
+                win.exports.export_overlay_video()
+                inside.update(opened=list(doors.opened), status=win.statusBar().currentMessage())
+            return 0
+        QMessageBox.exec = _box
+        _run_a(win, "ok", lambda _w, _a: None, td)
+        assert inside == {"opened": ["overlay picker"], "status": ""}, inside
+    print("ok a stopping export says so; inside an ended export's box a door opens")
+
+
+def test_a_worker_that_ends_without_its_signal_still_ends_the_export():
+    """The worker's thread ends without emitting `finished_export` (planted: `run` returns
+    nothing). The batch ends as a failure through the same completion: the failure box, the hold
+    released, the items back, the next door admitted. FAILED ON #850's FIRST HEAD: after Cancel,
+    `video_export_running()` stayed True for good (main had no hold, so its Cancel freed
+    everything)."""
+    from studio import workers
+    win = _the_window()
+    with _Doors() as doors, tempfile.TemporaryDirectory() as td:
+        win.exports.sync_menu()
+        idle = _items(win)
+        saved = workers.VideoExportWorker.run
+        workers.VideoExportWorker.run = lambda _self: None
+
+        def _cancel_if_up():
+            dlg = QApplication.activeModalWidget()
+            if isinstance(dlg, QProgressDialog) and dlg.isVisible():
+                next(b for b in dlg.findChildren(QPushButton) if b.text() == "Cancel").click()
+
+        poll = QTimer()
+        poll.timeout.connect(_cancel_if_up)
+        poll.start(20)
+        try:
+            spec = ev.ExportSpec(out_path=os.path.join(td, "GX010099_lap1_overlay.mp4"),
+                                 lap_id=0, t0=0.0, t1=1.0, src_path=_SRC)
+            win.exports._run_video_export([spec], 0, make_renderer=_hold(
+                [], threading.Event(), threading.Event(), "ok"))
+            loop = QEventLoop()
+            until = QTimer()
+            until.timeout.connect(lambda: not _running(win) and loop.quit())
+            until.start(10)
+            QTimer.singleShot(3_000, loop.quit)
+            loop.exec()
+            until.stop()
+        finally:
+            poll.stop()
+            workers.VideoExportWorker.run = saved
+        assert not _running(win), "the hold outlived a worker that ended without its signal"
+        boxes = [o for o in doors.opened if o.startswith("box: ")]
+        assert len(boxes) == 1 and boxes[0].startswith(
+            f"box: {APP_NAME} couldn't finish the overlay video."), boxes
+        assert win._video_worker is None and _items(win) == idle, _items(win)
+        win.exports.export_overlay_video()
+        assert doors.opened[-1] == "overlay picker", doors.opened
+    print("ok a worker that ends without its signal still ends the export")
+
+
+def test_a_first_file_that_cannot_start_lets_go():
+    """`_start(0)` raises (the worker cannot even be built): the raise reaches the caller, and the
+    hold is released at once: the items are back without a menu sync, and the next door opens its
+    picker. Pins the release in `_run_video_export`'s `except`."""
+    from studio import export_controller
+    win = _the_window()
+    with _Doors() as doors:
+        win.exports.sync_menu()
+        idle = _items(win)
+        saved = export_controller.VideoExportWorker
+
+        class _Unbuildable:
+            def __init__(self, *_a, **_k):
+                raise RuntimeError("the worker could not be built")
+        export_controller.VideoExportWorker = _Unbuildable
+        try:
+            spec = ev.ExportSpec(out_path=os.path.join(_TMP.name, "never.mp4"), lap_id=0,
+                                 t0=0.0, t1=1.0, src_path=_SRC)
+            try:
+                win.exports._run_video_export([spec], 0)
+            except RuntimeError as exc:
+                raised = str(exc)
+            else:
+                raised = ""
+        finally:
+            export_controller.VideoExportWorker = saved
+        assert raised == "the worker could not be built", raised
+        assert not _running(win) and _items(win) == idle, _items(win)
+        win.exports.export_overlay_video()
+        assert doors.opened == ["overlay picker"], doors.opened
+    print("ok a first file that cannot start lets go of the hold")
+
+
+def test_the_busy_words_table():
+    """`export_outcome.busy_status`, Qt-free: one sentence per stage, each true at its stage only,
+    and the greyed reason's menu clause, true at all three."""
+    from studio import export_outcome as eo
+    from studio.app import reason_head
+    assert {stage: eo.busy_status(stage) for stage in (eo.CHOOSING, eo.RUNNING, eo.STOPPING)} == {
+        eo.CHOOSING: CHOOSING, eo.RUNNING: RUNNING, eo.STOPPING: STOPPING}
+    assert f" — {reason_head(eo.BUSY_REASON)}" == GREYED, reason_head(eo.BUSY_REASON)
+    print("ok the busy words, one per stage")
+
+
 if __name__ == "__main__":
     test_every_video_door_refuses_while_one_runs_and_the_first_finishes_as_before()
     test_the_video_items_grey_while_it_runs_and_come_back_however_it_ends()
     test_a_door_whose_questions_are_open_holds_the_others_off()
     test_the_data_exports_still_run_beside_a_video_export()
+    test_a_stopping_export_says_so_and_an_ended_one_lets_go_inside_its_box()
+    test_a_worker_that_ends_without_its_signal_still_ends_the_export()
+    test_a_first_file_that_cannot_start_lets_go()
+    test_the_busy_words_table()
     print("ALL OK")

@@ -226,11 +226,6 @@ class ExportController:
                           "here, with its track, date and best lap.")
     _NO_COMPARE_REASON = ("Nothing is being compared — press C (or the ⧉ Compare button over the "
                           "video) and pick the two laps, then export the pair.")
-    # "Another", not "A": `reason_head` keeps a leading "A " capitalised, as it would an acronym.
-    _VIDEO_RUNNING_REASON = ("Another video export is running — wait for it to finish, or cancel "
-                             "it first.")
-    # What a video door says when it is used while one runs (`refuse_second_video_export`).
-    VIDEO_RUNNING_STATUS = "a video export is already running — wait for it or cancel it first"
     def sync_menu(self):
         """Gate every export action on what IT needs. Connected to the File menu's aboutToShow
         (synced as the menu opens), so neither _load nor the failed-load path needs to reach into
@@ -277,7 +272,8 @@ class ExportController:
         if self._video_doors_greyed:
             for action in (self.win._export_video_action, compare_action):
                 if action is not None:
-                    self.win._gate_action(action, False, self._VIDEO_RUNNING_REASON)
+                    # "Another", not "A": `reason_head` keeps a leading "A " capitalised.
+                    self.win._gate_action(action, False, export_outcome.BUSY_REASON)
         # The lap card also needs the timing to be TRUSTED. With a lap in hand the only thing
         # card_data can still be blocked on is the provisional start line, so the reason is exact.
         card_ok = has_laps and not self.win._share_card_blocked()
@@ -2127,6 +2123,10 @@ class ExportController:
             return head
         seconds = left * elapsed / rendered
         return f"{head} · about {fmt_hms(seconds)} left"
+    # A worker whose thread ended without its `finished_export` (`on_thread_finished`): the
+    # failure box's Details line; its body is the generic "The encoder stopped partway through."
+    _NO_RESULT = "the render ended without a result"
+
     @staticmethod
     def _free_spec_sources(specs) -> None:
         """Free any temp concat-list file the chapter resolution wrote. A spec that owns MORE than
@@ -2183,7 +2183,8 @@ class ExportController:
         if self._video_batch is not None:
             # A second batch while one runs, reached without a door: refused as a door refuses
             # (`refuse_second_video_export`), its temp list files freed, the running batch untouched.
-            self.win.statusBar().showMessage(self.VIDEO_RUNNING_STATUS, self._status_ms)
+            self.win.statusBar().showMessage(
+                export_outcome.busy_status(self.video_export_stage()), self._status_ms)
             self._free_spec_sources(specs)
             return
         total_files = len(specs)
@@ -2260,16 +2261,32 @@ class ExportController:
                     dlg.setLabelText(f"Rendering {_title(i)}…\n" + self._render_progress_detail(
                         done, count, done - clock["done0"], time.monotonic() - clock["t0"]))
 
+            handled = {"done": False}     # this FILE's ending has been handled (once, by either)
+
             def on_done(ok: bool, message: str):
                 # Every ending of the batch passes through this `finally`, an exception in the
                 # handling included, so nothing is left greyed or held (`_end_video_export`); a
                 # hand-off to the next file is not an ending.
+                if handled["done"]:
+                    return
+                handled["done"] = True
                 handed_on = False
                 try:
                     handed_on = bool(_file_done(ok, message))
                 finally:
                     if not handed_on:
                         self._end_video_export(state)
+
+            def on_thread_finished():
+                # THE BACKSTOP: the worker's thread ended and its `finished_export` never came (a
+                # BaseException, or a raise inside one of `run`'s own handlers). Queued after that
+                # signal when it was emitted, so this sees the file handled and does nothing;
+                # otherwise the file ends as a failure through `on_done`, so the dialog comes down
+                # and the one-at-a-time hold is released instead of holding until a restart.
+                if not handled["done"]:
+                    _log.warning("video export worker ended without a result: %s",
+                                 os.path.abspath(spec.out_path))
+                    on_done(False, self._NO_RESULT)
 
             def _file_done(ok: bool, message: str):
                 # The render is over, so the button can no longer mean "cancel" for THIS worker:
@@ -2299,6 +2316,10 @@ class ExportController:
                 dlg.hide()
                 dlg.deleteLater()
                 _cleanup_all()
+                # The export has ended (as on main, before any box): a door used while its box is
+                # up starts afresh rather than being told an ended export still runs. `on_done`'s
+                # `finally` makes the same call for an ending that never reaches this line.
+                self._end_video_export(state)
                 if state["closing"]:
                     # THE WINDOW IS CLOSING: what is on disk is what Cancel leaves (the file in
                     # flight dropped, or kept when it was already being written), and NOTHING is
@@ -2377,6 +2398,7 @@ class ExportController:
 
             worker.progress.connect(on_progress)
             worker.finished_export.connect(on_done)
+            worker.finished.connect(on_thread_finished)
             dlg.canceled.connect(worker.cancel)
             # After a GUI-thread gc.collect(), as every worker starts: the render runs Python on
             # its own thread for minutes, where a collect could free a cyclic Qt widget.
@@ -2389,20 +2411,23 @@ class ExportController:
             state["cancelled"] = True
 
         dlg.canceled.connect(on_cancel)
-        # The batch runs from here until `on_done` ends it (`_end_video_export`); a first file that
-        # cannot even start ends it here, so nothing is left greyed or held.
+        # The batch runs from here until `on_done` ends it (`_end_video_export`), and holds the
+        # app by itself: the door that opened it is done choosing, so its box, once the batch has
+        # ended, is not "an export being set up". A first file that cannot even start ends the
+        # batch here, so nothing is left greyed or held.
         self._video_batch = state
+        self._video_door_open = False
+        # The video items grey now, not only at the next menu open: ⌘K and the menu bar read them.
+        try:
+            self.sync_menu()
+        except Exception:  # noqa: BLE001 — a menu sync must never stop the export it gates for
+            _log.exception("export menu sync at a video export's start failed")
         try:
             _start(0)
         except BaseException:
             dlg.deleteLater()
             self._end_video_export(state)
             raise
-        # The video items grey now, not only at the next menu open: ⌘K and the menu bar read them.
-        try:
-            self.sync_menu()
-        except Exception:  # noqa: BLE001 — a menu sync must never stop the export it gates for
-            _log.exception("export menu sync at a video export's start failed")
         dlg.exec()
 
     # ------------------------------------------------------- one video export at a time
@@ -2413,18 +2438,28 @@ class ExportController:
     # the second, while the first rendered on through the close's drain until the process aborted
     # with a QThread destroyed while still running. So every video door asks first.
 
+    def video_export_stage(self) -> str | None:
+        """Where the video export holding the app is (`export_outcome`'s stages), or None:
+        CHOOSING while a door's picker, save panel or question is open; RUNNING from its batch's
+        start (the pre-render check included); STOPPING once Cancel or the window's close reached
+        it, until its last `on_done` has ended it (`_end_video_export`)."""
+        state = self._video_batch
+        if state is not None:
+            return export_outcome.STOPPING if state["cancelled"] else export_outcome.RUNNING
+        return export_outcome.CHOOSING if self._video_door_open else None
+
     def video_export_running(self) -> bool:
-        """True from the moment a video door is used (its picker, save panel and Replace question
-        included) until the batch's last `on_done` has ended it (`_end_video_export`) — a Cancel
-        that is still winding down counts as running."""
-        return self._video_door_open or self._video_batch is not None
+        """True while a video export holds the app, at any stage (`video_export_stage`)."""
+        return self.video_export_stage() is not None
 
     def refuse_second_video_export(self) -> bool:
-        """True (with the status line) when a video export is running, so a door must do nothing:
-        no dialog opened, nothing written, no pref remembered, the running export untouched."""
-        if not self.video_export_running():
+        """True (with the status line for its stage) when a video export holds the app, so a door
+        must do nothing: no dialog opened, nothing written, no pref remembered, the other export
+        untouched."""
+        stage = self.video_export_stage()
+        if stage is None:
             return False
-        self.win.statusBar().showMessage(self.VIDEO_RUNNING_STATUS, self._status_ms)
+        self.win.statusBar().showMessage(export_outcome.busy_status(stage), self._status_ms)
         return True
 
     @contextlib.contextmanager
