@@ -57,6 +57,7 @@ import logging
 import math
 import os
 from dataclasses import dataclass
+from typing import NamedTuple
 
 # The Qt-object liveness probe (PySide6's own runtime): a Python wrapper outlives the C++ object a
 # deleteLater() has collected, and _clear_pb_toast has to tell those two apart.
@@ -101,11 +102,38 @@ _NO_GPS_ROW_REASON = (data_quality.NO_GPS_NO_REFERENCE[:1].lower()
                       + data_quality.NO_GPS_NO_REFERENCE[1:].rstrip("."))
 
 
-def _refusal(exc: OSError) -> bool | str:
-    """The window's `_library_unwritable` for a failed library write: the sentence when the write
-    was refused because its copy could not be made first (the folder is not the cause), else
-    True — the folder said no, and the notice says to check it."""
-    return exc.sentence if isinstance(exc, _jsonstore.BackupFailed) else True
+class LibraryRefused(NamedTuple):
+    """The window's `_library_unwritable` for a failed library write — what its notice needs
+    (`app.library_unwritable_notice`), not the exception, whose traceback would keep the whole
+    failed call alive. `errno`: what the disk said (the cause the notice names, wave 48).
+    `sentence`: `_jsonstore.BackupFailed`'s own words when the write was refused because its copy
+    could not be made first, else None. `kept`: the index already holds this recording's row — a
+    re-open — which the refused write left exactly as it was."""
+    errno: int | None
+    sentence: str | None
+    kept: bool
+
+
+def _refusal(exc: OSError, entry: dict | None) -> LibraryRefused:
+    """The `LibraryRefused` for `exc`, refusing the write of `entry` (None when the failure came
+    before the entry was built)."""
+    return LibraryRefused(exc.errno,
+                          exc.sentence if isinstance(exc, _jsonstore.BackupFailed) else None,
+                          _row_kept(entry))
+
+
+def _row_kept(entry: dict | None) -> bool:
+    """Whether the index holds `entry`'s row now. Read after the refused write, which leaves the
+    index byte-identical (`_jsonstore.write_json`), so it is the row an earlier open wrote. An
+    index that cannot be read holds no row the Library could show."""
+    key = (entry or {}).get("fingerprint")
+    if not key:
+        return False
+    try:
+        return any(e.get("fingerprint") == key for e in library.load().get("entries", []))
+    except Exception:  # noqa: BLE001 — a notice must never break the load that reports it
+        _log.warning("could not re-read the library after a refused write", exc_info=True)
+        return False
 
 
 # THE VERDICT'S WORDING AND ITS LANDING, decided here and only shown by the window (QA r4 CODE-3,
@@ -520,6 +548,7 @@ class LibraryController:
             return None
         moment = None
         verdict = library.Verdict.EXCLUDED
+        entry = None
         try:
             # A DAMAGED INDEX JUDGES NO PERSONAL BEST (wave 36): `load` reads it as empty, and that
             # empty index made the third session at a track "First session logged" there. The
@@ -561,11 +590,11 @@ class LibraryController:
                             else verdict)
             if self.verdict is library.Verdict.WRITE_FAILED:
                 moment = None     # shown with its row, by the retry that writes it (QA W4 REG-2)
-            self.win._library_unwritable = _refusal(exc)
+            self.win._library_unwritable = _refusal(exc, entry)
             _log.exception("session library not updated")
         except Exception:  # noqa: BLE001 — the index is additive; never break a load
-            # ANYTHING ELSE IS OUR BUG, and must not be reported as theirs. The notice tells the
-            # user to check permissions on their app-support dir; saying that about a TypeError in
+            # ANYTHING ELSE IS OUR BUG, and must not be reported as theirs. The notice names a
+            # cause on the disk (then: "check permissions"); saying that about a TypeError in
             # our own entry construction sends them to fix a filesystem that is fine. (Caught in
             # review: a stub session in test_load_failure raised AttributeError here and the
             # status bar duly advised the user about permissions.) Logged, not surfaced; the
@@ -844,7 +873,7 @@ class LibraryController:
         if self.verdict.retries and self.win.session.timing_verified:
             self._land_deferred_verdict(paths)
             return
-        named = None
+        named = entry = None
         try:
             if self._library_excludes(paths):
                 return
@@ -858,7 +887,7 @@ class LibraryController:
                 if self.waiting_for_name and entry.get("track"):
                     named = entry
         except OSError as exc:
-            self.win._library_unwritable = _refusal(exc)
+            self.win._library_unwritable = _refusal(exc, entry)
             _log.exception("session library entry not refreshed")
             # this path runs on a drag, long after the load notice
             self.win._apply_session_notice()
@@ -1309,8 +1338,12 @@ class LibraryController:
             _jsonstore.copy_file(src, dest)
         except OSError as exc:
             _log.error("could not back up the library (%r)", exc)
-            self.win.statusBar().showMessage(f"could not back up the library: {exc}",
-                                             self._status_ms)
+            # The cause the errno names, else the system's reason — never `str(exc)`, which
+            # carries the whole path (`_jsonstore.with_reason`).
+            self.win.statusBar().showMessage(
+                _jsonstore.with_reason("could not back up the library", exc,
+                                       _jsonstore.shown(os.path.dirname(os.path.abspath(dest)))),
+                self._status_ms)
             return
         self.win.statusBar().showMessage(f"library backed up to {dest}", self._status_ms)
 
@@ -1508,8 +1541,8 @@ class LibraryController:
             self.win.statusBar().showMessage(
                 f"could not save the session record: {exc.sentence}"
                 if isinstance(exc, _jsonstore.BackupFailed) else
-                "could not save the session record — check permissions on "
-                "~/Library/Application Support/pacer", self._status_ms)
+                _jsonstore.not_written("could not save the session record", exc,
+                                       _jsonstore.STORES_SHOWN), self._status_ms)
             return self._load_records()
         self._records_changed(store)
         return store
@@ -1540,8 +1573,8 @@ class LibraryController:
             self.win.statusBar().showMessage(
                 f"could not save the session records: {exc.sentence}"
                 if isinstance(exc, _jsonstore.BackupFailed) else
-                "could not save the session records — check permissions on "
-                "~/Library/Application Support/pacer", self._status_ms)
+                _jsonstore.not_written("could not save the session records", exc,
+                                       _jsonstore.STORES_SHOWN), self._status_ms)
             return
         n = len(written)
         _log.info("session records: %d marked dry by hand (%s)", n, ", ".join(written) or "none")

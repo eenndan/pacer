@@ -2149,8 +2149,12 @@ def test_a_library_write_failure_reaches_the_status_bar():
         finally:
             studio_app.library.upsert_and_save = orig
             w.session = real_session
-        assert w._library_unwritable is True, "a failed library write must be remembered"
-        assert LIBRARY_UNWRITABLE_NOTICE in (w._session_notice() or ""), w._session_notice()
+        assert w._library_unwritable == (13, None, False), \
+            "a failed library write must be remembered"
+        # ...with the cause the errno gives (wave 48: EACCES is the one that is about permissions).
+        assert ("this session couldn't be added to your library — permission denied on "
+                "~/Library/Application Support/pacer; the Library and PB history won't "
+                "include it") in (w._session_notice() or ""), w._session_notice()
     finally:
         w.close()
     print("test_a_library_write_failure_reaches_the_status_bar OK")
