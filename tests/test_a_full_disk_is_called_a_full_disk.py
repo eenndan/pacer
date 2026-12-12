@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["PACER_NO_MEDIA"] = "1"
 
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -78,9 +78,9 @@ def test_the_helper_names_only_the_cause_the_errno_gives():
     (naming where, when the caller knows); nothing for an I/O error, an unknown errno, an error
     with no errno, or no error at all — so no sentence claims a cause nobody measured."""
     why = _jsonstore.why_not_written
-    assert why(OSError(errno.ENOSPC, "x")) == "the disk is full"
-    assert why(OSError(errno.EDQUOT, "x")) == "the disk is full"
-    assert why(errno.ENOSPC) == "the disk is full"                    # an errno as it was kept
+    assert why(OSError(errno.ENOSPC, "x")) == "no space left on the disk"
+    assert why(OSError(errno.EDQUOT, "x")) == "no space left on the disk"
+    assert why(errno.ENOSPC) == "no space left on the disk"                    # an errno as it was kept
     assert why(OSError(errno.EROFS, "x")) == "the disk is read-only"
     assert why(PermissionError(errno.EACCES, "x"), WHERE) == \
         f"permission denied on {WHERE}"
@@ -89,13 +89,32 @@ def test_the_helper_names_only_the_cause_the_errno_gives():
                     OSError("a writer's own words"), ValueError("not an OSError"), None, 0):
         assert why(nothing) is None, nothing
     assert _jsonstore.not_written("could not save it", OSError(errno.ENOSPC, "x")) == \
-        "could not save it — the disk is full"
+        "could not save it — no space left on the disk"
     assert _jsonstore.not_written("could not save it", OSError(errno.EIO, "x")) == \
         "could not save it"
+    # The sites that always showed the system's reason: the cause, else the reason — no path.
+    leak = OSError(errno.EIO, os.strerror(errno.EIO), _PRIVATE)
+    assert _jsonstore.with_reason("could not back it up", leak) == \
+        "could not back it up (Input/output error)"
+    assert _jsonstore.with_reason("could not back it up", OSError(errno.ENOSPC, "x", _PRIVATE)) \
+        == "could not back it up — no space left on the disk"
+    assert _jsonstore.with_reason("could not save track", ValueError("a name is taken")) == \
+        "could not save track (a name is taken)"
+    assert _jsonstore.shown(os.path.join(os.path.expanduser("~"), "Backups")) == "~/Backups"
+    assert _jsonstore.shown("/Volumes/X/b") == "/Volumes/X/b"
     print("ok the helper's table")
 
 
 # ================================================================ the writer (Qt-free)
+
+#: The filename every stand-in failure carries: a store's hidden temp under the home folder.
+_PRIVATE = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "pacer",
+                        ".tracks.json.0123456789ab.tmp")
+
+
+def _no_path(words: str) -> bool:
+    return _PRIVATE not in words and ".0123456789ab.tmp" not in words and "[Errno" not in words
+
 
 class _Partial:
     """`json` as `write_json` sees it, whose dump writes part of the file and then hits a full disk."""
@@ -115,7 +134,10 @@ def _fails(code: int, stage: str = "fsync"):
     real_fsync, real_replace, real_json = os.fsync, os.replace, _jsonstore.json
 
     def boom(*_a, **_k):
-        raise (PermissionError if code == errno.EACCES else OSError)(code, os.strerror(code))
+        # With a filename, as a real `os.open` / rename failure carries one: a hidden temp under
+        # the home folder, which no message may show.
+        raise (PermissionError if code == errno.EACCES else OSError)(code, os.strerror(code),
+                                                                     _PRIVATE)
     if stage == "fsync":
         os.fsync = boom
     elif stage == "rename":
@@ -415,7 +437,7 @@ def _site_track_save(win, fail):
     return win.statusBar().currentMessage()
 
 
-_FULL, _RO = "the disk is full", "the disk is read-only"
+_FULL, _RO = "no space left on the disk", "the disk is read-only"
 _NO = f"permission denied on {WHERE}"
 _LIB_NEW = "; the Library and PB history won't include it"
 _LIB_KEPT = "; the Library keeps it as last saved"
@@ -448,9 +470,9 @@ SITES = {
     "session records (Dry)": (_site_records_dry, _plain("could not save the session records")),
     "Save as track": (_site_track_save, {
         "ENOSPC": f"could not save track — {_FULL}", "EROFS": f"could not save track — {_RO}",
-        "EACCES": "could not save track — permission denied",
-        # An errno that names no cause keeps the system's words, as on main.
-        "EIO": "could not save track: [Errno 5] Input/output error"}),
+        "EACCES": f"could not save track — {_NO}",
+        # An errno that names no cause keeps the system's reason, without "[Errno 5]" or a path.
+        "EIO": "could not save track (Input/output error)"}),
 }
 
 
@@ -503,6 +525,7 @@ def _run(site: str, name: str, stage: str = "fsync") -> str:
         assert {p: b for p, b in now.items() if not p.endswith(".delete.bak")} == \
             {p: b for p, b in snapped.items() if not p.endswith(".delete.bak")}, (site, name)
     assert _temps(*folders) == [], (site, name, _temps(*folders))
+    assert _no_path(words), (site, name, words)
     return words
 
 
@@ -511,7 +534,10 @@ def test_every_save_failure_says_the_cause_the_disk_gave():
     they were, no temp — and no message wider on the status bar than the one it replaces. ON MAIN
     32 of the 36 said "check permissions" (Save as track's four: the raw exception), and the
     re-open and the drag said the Library "won't include it" beside a row it still holds."""
-    metrics = _window().statusBar().fontMetrics()
+    bar = _window().statusBar()
+    metrics = bar.fontMetrics()
+    room = bar.width() - 12 - sum(c.width() for c in bar.findChildren(QWidget)
+                                  if c.parent() is bar and c.isVisible())
     with _no_boxes():
         for site, (_act, expected) in SITES.items():
             for name in ERRNOS:
@@ -519,8 +545,10 @@ def test_every_save_failure_says_the_cause_the_disk_gave():
                 assert words == expected[name], (site, name, words, expected[name])
                 was = _MAIN.get(site) or (f"could not save track: [Errno {ERRNOS[name]}] "
                                           f"{os.strerror(ERRNOS[name])}")
-                assert metrics.horizontalAdvance(words) <= metrics.horizontalAdvance(was), (
-                    site, name, words, was)
+                # No wider than main's words, or — Save as track, which names its folder where
+                # main's raw exception did not — still whole in the bar's room at 1280.
+                assert metrics.horizontalAdvance(words) <= max(metrics.horizontalAdvance(was),
+                                                               room), (site, name, words, was)
     print("ok every site × every errno says what is true")
 
 
@@ -538,6 +566,108 @@ def test_no_site_calls_a_full_disk_a_permission_problem():
     print("ok no site says 'permission' for a full disk")
 
 
+def test_the_track_box_and_back_up_say_no_path():
+    """The two writes outside the nine sites that showed `str(exc)` — ON MAIN, for a real failure,
+    "[Errno 5] Input/output error: '<home>/Library/Application Support/pacer/.tracks.json.….tmp'":
+    the saved-tracks Rename/Delete/Restore box (`TrackManagerDialog._failed`) and Library ▸ Back
+    up…. Each now names the cause its errno gives, else the system's reason alone."""
+    from studio import track_dialog
+    seen = []
+    real_warning = QMessageBox.warning
+    QMessageBox.warning = staticmethod(lambda _p, title, text, *a, **k: seen.append((title, text)))
+    try:
+        for code in ERRNOS.values():
+            exc = (PermissionError if code == errno.EACCES else OSError)(
+                code, os.strerror(code), _PRIVATE)
+            track_dialog.TrackManagerDialog._failed(None, "Rename track", exc)
+        # A store's own refusal keeps its words.
+        track_dialog.TrackManagerDialog._failed(None, "Rename track", ValueError("taken"))
+    finally:
+        QMessageBox.warning = real_warning
+    head = "your saved tracks could not be written"
+    assert [t for _title, t in seen] == [
+        f"{head} — {_FULL}", f"{head} — {_RO}", f"{head} — {_NO}",
+        f"{head} (Input/output error)", "taken"], seen
+
+    win = _window()
+    dest = os.path.join(_STATE.rec, "backup.json")
+    if not os.path.exists(library.library_path()):
+        library.save(library.empty_index())
+    real_ask = library_controller.QFileDialog.getSaveFileName
+    library_controller.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (dest, ""))
+    said = {}
+    try:
+        for name, code in ERRNOS.items():
+            with _fails(code, "rename"):
+                win.library_ctl.backup_library()
+            said[name] = win.statusBar().currentMessage()
+            assert not os.path.exists(dest) and _temps(_STATE.rec) == [], (
+                name, os.listdir(_STATE.rec))
+    finally:
+        library_controller.QFileDialog.getSaveFileName = real_ask
+    head = "could not back up the library"
+    assert said == {"ENOSPC": f"{head} — {_FULL}", "EROFS": f"{head} — {_RO}",
+                    "EACCES": f"{head} — permission denied on {os.path.abspath(_STATE.rec)}",
+                    "EIO": f"{head} (Input/output error)"}, said
+    print("ok the track box and Back up… say the cause or the reason, never a path")
+
+
+# Every string literal under studio/ (docstrings aside) that says "permission", and why it may.
+# A new save-failure site that hard-codes "check permissions" is not here, and fails by name.
+_PERMISSION_WORDS = {
+    ("studio/_jsonstore.py", "permission denied"):
+        "the helper itself: said only for EACCES/EPERM (`why_not_written`)",
+    ("studio/chapters.py", "no_permission"): "a skip reason's key, never shown",
+    ("studio/chapters.py", "no permission to read"):
+        "a recording that cannot be READ, decided by its PermissionError (`chapters`)",
+    ("studio/app.py", "you have permission to open it"):
+        "a recording that cannot be OPENED (reading, not saving), copying named first",
+    ("studio/export_controller.py", "permission denied"):
+        "matched against ffmpeg's own text, not shown",
+    ("studio/dev/golden_session_dump.py", "permissions, a directory"):
+        "a dev tool's console line about an unreadable file, not the app",
+}
+
+
+def _literals_saying_permission() -> list[tuple[str, int, str]]:
+    import ast
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    found = []
+    for dirpath, _dirs, files in os.walk(os.path.join(root, "studio")):
+        for name in sorted(files):
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            docs = {id(n.body[0].value) for n in ast.walk(tree)
+                    if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,
+                                      ast.ClassDef))
+                    and n.body and isinstance(n.body[0], ast.Expr)
+                    and isinstance(n.body[0].value, ast.Constant)}
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            found += [(rel, n.lineno, n.value) for n in ast.walk(tree)
+                      if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                      and id(n) not in docs and "permission" in n.value.lower()]
+    return found
+
+
+def test_no_new_site_hard_codes_a_permissions_cause():
+    """Structural, not the nine-site list: every string literal in studio/ that says "permission"
+    (the AST's constants — f-string parts and implicit concatenations included, comments and
+    docstrings not) is the helper's or has its reason above. ON MAIN the "check permissions on …"
+    literals of the six sites fail here by file and line."""
+    found = _literals_saying_permission()
+    stray = [(rel, line, text) for rel, line, text in found
+             if not any(rel == f and frag in text for f, frag in _PERMISSION_WORDS)]
+    assert not stray, "a string says 'permission' with no reason here: " + "; ".join(
+        f"{rel}:{line} {text!r}" for rel, line, text in stray)
+    unused = [k for k in _PERMISSION_WORDS
+              if not any(rel == k[0] and k[1] in text for rel, _l, text in found)]
+    assert not unused, f"stale allow-list entries: {unused}"
+    print(f"ok {len(found)} 'permission' literals, each with its reason")
+
+
 if __name__ == "__main__":
     setup_module()
     try:
@@ -545,6 +675,8 @@ if __name__ == "__main__":
         test_a_failed_write_leaves_the_store_as_it_was_and_no_temp()
         test_every_save_failure_says_the_cause_the_disk_gave()
         test_no_site_calls_a_full_disk_a_permission_problem()
+        test_the_track_box_and_back_up_say_no_path()
+        test_no_new_site_hard_codes_a_permissions_cause()
     finally:
         teardown_module()
     print("ALL OK")

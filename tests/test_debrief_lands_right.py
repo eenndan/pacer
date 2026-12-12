@@ -273,8 +273,8 @@ def test_a_refused_write_at_the_drag_keeps_the_verdict_for_the_next_one():
     from studio.library import Verdict
     # What the notice says for the disk's ENOSPC (wave 48: the cause the errno gives, not
     # "check permissions").
-    LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library — the disk is "
-                                 "full; the Library and PB history won't include it")
+    LIBRARY_UNWRITABLE_NOTICE = ("this session couldn't be added to your library — no space left "
+                                 "on the disk; the Library and PB history won't include it")
     real = library.upsert_and_save
     refusals = []
 

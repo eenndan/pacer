@@ -4480,13 +4480,14 @@ class StudioWindow(QMainWindow):
             # line that fades is not where that belongs (`_jsonstore.BackupFailed`).
             refused = isinstance(exc, _jsonstore.BackupFailed)
             said = exc.sentence if refused else exc
-            # A plain write failure names the cause its errno gives (the disk is full …), not the
-            # raw "[Errno 28] …", and no longer than that was; one whose errno names no cause
-            # keeps the system's words.
-            why = (None if refused or not isinstance(exc, OSError)
-                   else _jsonstore.why_not_written(exc))
-            self.statusBar().showMessage(f"could not save track — {why}" if why
-                                         else f"could not save track: {said}", STATUS_MS)
+            # A plain write failure names the cause its errno gives (no space left on the disk
+            # …), else the system's reason WITHOUT the raw "[Errno 28] …: '<path>'", whose path is
+            # a hidden temp under the user's home folder (`_jsonstore.with_reason`). A refusal
+            # (BackupFailed, or the store's own ValueError) keeps its own words.
+            self.statusBar().showMessage(
+                _jsonstore.with_reason("could not save track", exc, _jsonstore.STORES_SHOWN)
+                if isinstance(exc, OSError) and not refused
+                else f"could not save track: {said}", STATUS_MS)
             if refused:
                 box = QMessageBox(QMessageBox.Warning, f"{APP_NAME} — track not saved",
                                   str(said), parent=self)

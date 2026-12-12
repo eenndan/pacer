@@ -1338,8 +1338,12 @@ class LibraryController:
             _jsonstore.copy_file(src, dest)
         except OSError as exc:
             _log.error("could not back up the library (%r)", exc)
-            self.win.statusBar().showMessage(f"could not back up the library: {exc}",
-                                             self._status_ms)
+            # The cause the errno names, else the system's reason — never `str(exc)`, which
+            # carries the whole path (`_jsonstore.with_reason`).
+            self.win.statusBar().showMessage(
+                _jsonstore.with_reason("could not back up the library", exc,
+                                       _jsonstore.shown(os.path.dirname(os.path.abspath(dest)))),
+                self._status_ms)
             return
         self.win.statusBar().showMessage(f"library backed up to {dest}", self._status_ms)
 
