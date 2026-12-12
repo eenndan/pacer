@@ -86,7 +86,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QFontMetricsF, QImage, QPainter, QPen
 
 from . import data_quality, theme, units
-from ._signal import PRINT_DECIMALS, fmt_time, lap_label
+from ._signal import PRINT_DECIMALS, PrintedGap, fmt_time, lap_label, printed_gap_ms
 from .export_palette import EXPORT
 from .export_video import (
     _FINISH_FRAME_REACH_S,
@@ -1042,6 +1042,12 @@ def build_frames(spec: CompareSpec, lock: LockedTrack) -> list[CompareFrame]:
     frames = []
     for i in range(len(lock.fraction)):
         d = float(lock.delta[i])
+        if lock.fraction[i] >= 1.0:
+            # The finish frame: both captions print the laps' times, so the gap is the difference
+            # of those two printed times (`printed_gap_ms`, the Laps table's rule), not the raw
+            # lap-time difference up to a millisecond off it (`Session.flag_gap`'s reason).
+            d = PrintedGap.of_ms(printed_gap_ms(float(lock.elapsed_a[i]),
+                                                float(lock.elapsed_b[i])))
         sa = _finite(lock.speed_a[i])
         sb = _finite(lock.speed_b[i])
         frames.append(CompareFrame(

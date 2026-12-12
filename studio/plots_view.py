@@ -2275,7 +2275,22 @@ class PlotsView(QWidget):
                 out["delta"] = chart_stats.window_stat(xs, ys, 0.0, 0.0,
                                                        chart_stats.STAT_CURRENT, at=at)
                 break
+        if "delta" in out:
+            out["delta"] = self._flag_delta(lid, out["delta"])
         return out
+
+    def _flag_delta(self, lid: int, running: float | None) -> float | None:
+        """The readout's current Δ for `lid`: the running curve value, or — with the playhead at
+        or past that lap's finish (`Session.at_flag`, the instant the hero switches at) — the lap's
+        FINISHED gap, the Laps table's Δbest (`Session.flag_gap`). Only against the best lap or
+        the reference, the baselines `flag_gap` measures from; the ideal has no printed time."""
+        t = self._cursor_t
+        at_flag = getattr(self.session, "at_flag", None)
+        if (running is None or t is None or at_flag is None or lid != self._lap_at_cursor()
+                or self._delta_baseline_kind == DELTA_BASELINE_IDEAL or not at_flag(lid, t)):
+            return running
+        gap = self.session.flag_gap(lid)
+        return running if gap is None else gap
 
     # ------------------------------------------------------------------- the Δ-loss tour (`N`)
     def loss_spans(self) -> list:

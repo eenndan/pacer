@@ -36,6 +36,7 @@ import numpy as np  # noqa: E402
 from _qtapp import themed_app  # noqa: E402
 
 from studio import lap_race, race_controller  # noqa: E402
+from studio._signal import printed_gap_ms  # noqa: E402
 from studio.race_controller import RaceController, pack_rows  # noqa: E402
 
 _APP = themed_app()
@@ -208,7 +209,13 @@ def test_the_readout_is_interval_to_best():
     for t in (2.0, 10.0, tracks.duration):
         rc.scrub(t / tracks.duration)
         rc.tick()
-        want = lap_race.interval_to_best(lap_race.race_state(tracks, rc.t), 4)
+        state = lap_race.race_state(tracks, rc.t)
+        want = lap_race.interval_to_best(state, 4)
+        if state.finished[tracks.index(4)]:
+            # A FINISHED lap's interval is the gap between the two PRINTED times (wave 49), the
+            # Laps table's Δbest: 1.2 here, where the raw lap-time difference is 1.2000000000000028.
+            want = printed_gap_ms(float(tracks.lap_times[tracks.index(4)]),
+                                  float(tracks.best.lap_time)) / 1000
         assert card.model.to_best == want, (card.model.to_best, want)
     text = race_controller.readout_text(card.model)
     assert text == f"L5 vs best L1: +{want:.2f} s", text

@@ -125,9 +125,10 @@ def pb_mark(standing: dict | None, best_s: float | None, prior_date: str | None 
         return ""
     if abs(float(standing.get("best", float("nan"))) - float(best_s)) > 5e-4:
         return ""
-    if library.within_timing_precision(float(standing["improvement"])):
+    gap = standing["improvement"]      # a `library.pb_gap`: printed by the rule its sentence is
+    if library.within_timing_precision(float(gap)):
         return ""
-    mark = f"NEW PB · {fmt_signed(-float(standing['improvement']), 2, 's')}"
+    mark = f"NEW PB · {fmt_signed(-gap, 2, 's')}"
     # A PB from a session that could not read a chapter is the best of the laps read: the card
     # says so in the short form every clipped surface uses (`library.unread_short`, wave 42).
     short = library.unread_short(standing)

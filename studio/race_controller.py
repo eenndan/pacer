@@ -28,7 +28,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from . import data_quality, lap_race
-from ._signal import lap_label, plural, too_brief_note
+from ._signal import PrintedGap, fmt_unsigned, lap_label, plural, printed_gap_ms, too_brief_note
 
 #: How many packs the card lists (plus the selected lap's, wherever it is).
 PACKS_SHOWN = 5
@@ -149,7 +149,8 @@ def readout_text(model: CardModel) -> str | None:
     d = model.to_best
     sign = "−" if d < 0 else "+"
     near = "≈ " if abs(d) < model.tie_s else ""
-    return f"L{lap_label(model.selected)} vs best L{lap_label(model.best)}: {near}{sign}{abs(d):.2f} s"
+    return (f"L{lap_label(model.selected)} vs best L{lap_label(model.best)}: "
+            f"{near}{sign}{fmt_unsigned(d, 2)} s")
 
 
 class RaceController:
@@ -363,6 +364,11 @@ class RaceController:
                    if self.selected is not None else None)
         sel_done = (self.selected in tr.ids
                     and bool(state.finished[tr.index(self.selected)]))
+        if sel_done and to_best is not None and self.selected is not None:
+            # A FINISHED lap's interval is its gap to the best as the Laps table prints it (the
+            # difference of the printed times, `printed_gap_ms`), not the raw lap-time difference.
+            to_best = PrintedGap.of_ms(printed_gap_ms(
+                float(tr.lap_times[tr.index(self.selected)]), float(tr.best.lap_time)))
         return CardModel(
             t=state.t, duration=tr.duration, over=state.over, playing=self.playing,
             speed=self.speed, rows=tuple(rows), hidden_packs=hidden, selected=self.selected,

@@ -3943,8 +3943,10 @@ def test_a_mixed_library_never_says_this_way_round_beside_an_unknown_rows_figure
     behind = library.pb_standing_for(True, idx, _DEMO, 45.094, **std)
     assert behind == {"kind": "behind", "track": _DEMO, "best": 45.094, "prior": 44.929,
                       "gap": behind["gap"]}, behind            # no "this_way"
+    # 0.17, not the 0.16 quoted above: 0:45.094 − 0:44.929 is 0.165 printed, and a printed gap
+    # rounds its integer milliseconds half away from zero (`_signal.ms_text`, wave 49).
     assert library.pb_standing_text(behind, fmt_time) == (
-        f"Best lap 0:45.094 at {_DEMO}, 0.16 s off your personal best there (0:44.929)."), \
+        f"Best lap 0:45.094 at {_DEMO}, 0.17 s off your personal best there (0:44.929)."), \
         library.pb_standing_text(behind, fmt_time)
     assert library.previous_pb(idx, _DEMO, "GX9104", "2026-06-03", rotation=1)["fingerprint"] == \
         "GX9101"                                              # the comparison is unchanged

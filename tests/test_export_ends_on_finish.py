@@ -70,7 +70,7 @@ from studio import chapters  # noqa: E402
 from studio import export_compare as ec  # noqa: E402
 from studio import export_video as ev  # noqa: E402
 from studio import media_clock as mc  # noqa: E402
-from studio._signal import fmt_time, lap_label  # noqa: E402
+from studio._signal import fmt_time, lap_label, printed_gap_ms  # noqa: E402
 from studio.export_controller import ExportController  # noqa: E402
 from studio.timeline import nearest_sample  # noqa: E402
 
@@ -473,9 +473,9 @@ def _compare_pair(a_start, la, b_start, lb, cross):
 def test_a_compare_ends_on_both_finishes(monkeypatch_restore):
     """JOURNEY-4's property at every rate a compare renders: the clip ends on lap A's finish frame;
     there both captions print the table's lap times, the track bar is full and the gap is the
-    lap-time difference; the frame before still runs; the finish frame is a keyframe; and lap B's
-    finish, which the lock puts on that same frame, is inside the frames B's decoder is asked
-    for. Lap B shorter and longer than A, from the same recording and from another one."""
+    printed lap times' difference; the frame before still runs; the finish frame is a keyframe;
+    and lap B's finish, which the lock puts on that same frame, is inside the frames B's decoder
+    is asked for. Lap B shorter and longer than A, from the same recording and from another one."""
     tally = _Tally("compare clips")
     for src_fps in COMPARE_SOURCES:
         _stub_probes(src_fps)
@@ -519,9 +519,12 @@ def _compare_finish_problems(r, sa, sb, spec, rate) -> list[str]:
                    f"table's {want_a!r} / {want_b!r}")
     if last.fraction != 1.0:
         out.append(f"the finish frame's track bar is at {last.fraction!r}, not full")
-    gap = sa.lap_time(LAP_A) - sb.lap_time(LAP_B)
+    # The gap between the two PRINTED captions (wave 49: `printed_gap_ms`, the Laps table's rule),
+    # no longer the raw lap-time difference up to a millisecond off it.
+    gap = printed_gap_ms(sa.lap_time(LAP_A), sb.lap_time(LAP_B)) / 1000
     if abs(last.delta - gap) > 1e-9:
-        out.append(f"the finish frame's gap is {last.delta:+.6f}, not the lap times' {gap:+.6f}")
+        out.append(f"the finish frame's gap is {last.delta:+.6f}, not the printed lap times' "
+                   f"{gap:+.6f}")
     if not before.fraction < 1.0:
         out.append("the frame before the finish already shows the finish")
     n = len(r._frames)

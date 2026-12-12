@@ -68,6 +68,7 @@ from ._signal import (
     MISSING_FIX_PERIODS,
     SMOOTH_REACH_FIXES,
     SMOOTH_WINDOW,
+    PrintedGap,
     _band_lap_ids,
     _excluded_laps,
     _lap_closure,
@@ -77,6 +78,7 @@ from ._signal import (
     lap_label,
     nearest_on_polyline,
     polyline_line_crossing,
+    printed_gap_ms,
 )
 from .load import load_recording, timed_window
 
@@ -5054,6 +5056,43 @@ class Session:
         # This lap's odometer at t → the baseline's odometer at the same place → its elapsed.
         d_base = float(np.interp(float(np.interp(t, src.times, src.dist)), warp[1], warp[0]))
         return elapsed_lap - float(np.interp(d_base, baseline.dist, baseline.elapsed))
+
+    def at_flag(self, lap_id: int, t: float) -> bool:
+        """Whether TELEMETRY time `t` is at or past lap `lap_id`'s finish: `t` ≥ its window's end
+        (the Laps table's Time) less `LAP_END_INSIDE_S`, the hair inside the end where the app
+        parks a lap played or scrubbed to its finish (`timeline.LAP_END_INSIDE_S`). From this
+        instant a surface about that lap states its FINISHED gap (`flag_gap`); before it, the
+        running Δ. The export's finish frame (`OverlayValues.lap_finished`) is the same instant on
+        the media clock."""
+        window = self.lap_window(lap_id)
+        return window is not None and t >= window[1] - timeline.LAP_END_INSIDE_S
+
+    def flag_gap(self, lap_id: int) -> PrintedGap | None:
+        """Lap `lap_id`'s finished gap to the active Δ baseline — the best lap, or the loaded
+        reference lap — as the difference of the two PRINTED times (`printed_gap_ms`): the Laps
+        table's Δbest to the digit. None without a baseline. The running Δ at the flag is the raw
+        time difference (`delta_at_lap` at the end equals it), up to a millisecond off this."""
+        ref = self._ref
+        if ref is not None:
+            base = ref.total_time
+        else:
+            best = self.best_lap_id()
+            base = self.lap_time(best) if best is not None else None
+        if base is None or self.lap_window(lap_id) is None:
+            return None
+        return PrintedGap.of_ms(printed_gap_ms(self.lap_time(lap_id), float(base)))
+
+    def lap_delta_shown(self, lap_id: int, t: float) -> float | None:
+        """THE Δ a surface about lap `lap_id` states at TELEMETRY time `t`: the running
+        `delta_at_lap` while the lap runs, its `flag_gap` once `t` is at the flag (`at_flag`). The
+        hero reads it; the chart readout and the export's finish frame switch at the same instant.
+        None exactly where `delta_at_lap` is None. The step at the switch is the printed times'
+        rounding: under a millisecond (measured on the demo and two synthetic recordings)."""
+        d = self.delta_at_lap(lap_id, t)
+        if d is None or not self.at_flag(lap_id, t):
+            return d
+        gap = self.flag_gap(lap_id)
+        return d if gap is None else gap
 
     def _ideal_envelope(self) -> np.ndarray | None:
         """The ideal-lap elapsed curve (`ideal_lap_elapsed`) MEMOIZED on the `_DELTA_GRID_N` grid,

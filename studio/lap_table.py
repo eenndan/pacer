@@ -84,6 +84,7 @@ from ._signal import (
     PRINT_DECIMALS,
     SPEED_DECIMALS,
     closed_lap_ids,
+    delta_best_gaps,
     fmt_signed,
     fmt_time,
     is_best_at_print,
@@ -91,6 +92,9 @@ from ._signal import (
     plural,
     too_brief_note,
 )
+
+# Re-exported: `printed_ms` and `delta_best_gaps` lived here; their Qt-free home is `_signal`.
+from ._signal import printed_ms as printed_ms
 
 # The ONE "level with your best" rule (DOMAIN-6): two laps closer than the best instrument can
 # separate at 2σ. The PB sentences say "level" under it; the Δ bar refuses to colour under it.
@@ -394,26 +398,6 @@ DELTA_HEADER_TIP = (
     f"A gap under {PB_PRECISION_S:.2f} s is inside timing precision, so it is not coloured as a "
     "difference. Blank while timing is provisional: there is no best lap to measure from until "
     "the start/finish line is confirmed.")
-
-
-def printed_ms(seconds: float) -> int:
-    """`seconds` as the whole milliseconds `fmt_time` PRINTS (its `{s:06.3f}` rounding, minutes
-    apart), so a gap built from two of these is the difference of the two strings on screen.
-    Subtracting the raw doubles instead disagreed with the Time column by 0.001 s on about a
-    quarter of random pairs: 45.0004 and 45.0016 print 0:45.000 and 0:45.002, yet differ by
-    0.0012 and printed "+0.001"."""
-    m, sec = divmod(seconds, 60)
-    return int(m) * 60_000 + round(float(f"{sec:.3f}") * 1000)
-
-
-def delta_best_gaps(times: dict[int, float], best_id: int | None) -> dict[int, float]:
-    """Every lap's Δbest (s) as the Δbest column prints it: the difference of the two Time cells'
-    printed milliseconds (`printed_ms`), so it adds up on screen. Empty without a best lap in
-    `times` (provisional timing: the column is dashes). The Broadcast tower's LAST line reads it."""
-    if best_id not in times:
-        return {}
-    best_ms = printed_ms(times[best_id])
-    return {lid: (printed_ms(t) - best_ms) / 1000 for lid, t in times.items()}
 
 
 def delta_bar_scale(gaps: list[float]) -> float | None:
