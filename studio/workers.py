@@ -95,6 +95,14 @@ class VideoExportWorker(QThread):
         self._cancelled = True
 
     def run(self):
+        # EVERY ASK BEFORE THE FIRST FRAME OBEYS CANCEL AND HAS A TIME LIMIT (`export_probes`): the
+        # free-space check's ffprobe and the renderer's own asks are killed the moment Cancel or a
+        # closing window sets the flag. On 0.50.0 an ffprobe that never answered held this thread
+        # (and the window's close drain) for as long as it hung.
+        with export_video.export_probes(lambda: self._cancelled):
+            self._run()
+
+    def _run(self):
         # THE SESSION LOG GETS ONE LINE WHEN A RENDER STARTS AND ONE WHEN IT ENDS, whatever the
         # ending (HEALTH-3). Before this an export left no trace in pacer.log at all, so "the
         # export was slow" or "it failed" could not be answered from the one file a shipped build
@@ -156,6 +164,12 @@ class VideoExportWorker(QThread):
             self.finished_export.emit(False, str(exc))
         except export_video.CancelledError:
             self._log_end("cancelled", renderer, t_start)
+            if staged is None:
+                # Cancelled in the free-space check, before anything was staged: whatever is at
+                # the destination was never touched.
+                self.keeps_earlier = (bool(export_video.png_frame_files(out))
+                                      if getattr(self._spec, "is_png_sequence", False)
+                                      else os.path.isfile(out))
             self._drop(staged)
             self.finished_export.emit(False, "cancelled")
         except Exception as exc:  # surfaced in a dialog by the GUI thread

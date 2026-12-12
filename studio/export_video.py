@@ -28,6 +28,7 @@ a frame has no key to decode one — and it does NOT block the export the way th
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import hashlib
 import json
@@ -41,6 +42,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from types import MappingProxyType
@@ -107,6 +109,74 @@ def ffmpeg_available() -> bool:
     return shutil.which(FFMPEG) is not None and shutil.which(FFPROBE) is not None
 
 
+# --------------------------------------------------------------------------- the asks before frame 0
+# EVERY FFPROBE / FFMPEG AN EXPORT RUNS BEFORE ITS FIRST FRAME OBEYS CANCEL, AND ENDS. Between the
+# click and the first frame the export asks the source for its frame, its duration, its time base
+# and (overlay-only) its clock, and ffmpeg for its encoders and hwaccels — once in the free-space
+# check, again in the renderer. On 0.50.0 the frame and duration asks had no time limit and none
+# read the cancel flag: an ffprobe that never answered (a stalled network volume, a wedged process)
+# left the export on "Preparing…" for good, Cancel hid the dialog and stopped nothing, and closing
+# the window waited out its 60 s drain and aborted. `VideoExportWorker` now runs inside
+# `export_probes`: each ask is polled every `_PROBE_POLL_S`, killed and reaped the moment the
+# worker is cancelled (raising `CancelledError`, which every ask lets through), and the frame and
+# duration asks run under `HINT_PROBE_TIMEOUT_S`. Outside a worker (the picker's warm-up, tests,
+# a headless render) nothing is bound and every ask is the plain `subprocess.run` it always was.
+_PROBE_CANCEL: contextvars.ContextVar[Callable[[], bool] | None] = contextvars.ContextVar(
+    "_PROBE_CANCEL", default=None)
+#: How often a running ask looks at the cancel flag: a Cancel kills it within this, plus the reap.
+#: `communicate` returns the moment the child exits, so an answering ask waits on it not at all.
+_PROBE_POLL_S = 0.05
+
+
+@contextlib.contextmanager
+def export_probes(cancel: Callable[[], bool]):
+    """Bind `cancel` and the frame/duration asks' time limit for the asks made inside (on THIS
+    thread): the export worker wraps its whole run in it (the block above)."""
+    cancel_token = _PROBE_CANCEL.set(cancel)
+    timeout_token = _PROBE_TIMEOUT.set(HINT_PROBE_TIMEOUT_S)
+    try:
+        yield
+    finally:
+        _PROBE_TIMEOUT.reset(timeout_token)
+        _PROBE_CANCEL.reset(cancel_token)
+
+
+def _raise_if_cancelled() -> None:
+    cancel = _PROBE_CANCEL.get()
+    if cancel is not None and cancel():
+        raise CancelledError("export cancelled")
+
+
+def _run_probe(argv: list[str], *, timeout: float | None, text: bool = False,
+               check: bool = False) -> subprocess.CompletedProcess:
+    """`subprocess.run(argv, capture_output=True, …)`, and inside `export_probes` the same ask
+    polled for a cancel: killed and reaped, then `CancelledError`. A timeout raises
+    `subprocess.TimeoutExpired` after the same kill and reap, as `subprocess.run` does."""
+    cancel = _PROBE_CANCEL.get()
+    if cancel is None:
+        return subprocess.run(argv, capture_output=True, text=text, timeout=timeout, check=check)
+    _raise_if_cancelled()
+    deadline = None if timeout is None else time.monotonic() + timeout
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=text) as proc:
+        try:
+            while True:
+                try:
+                    out, err = proc.communicate(timeout=_PROBE_POLL_S)
+                    break
+                except subprocess.TimeoutExpired:
+                    _raise_if_cancelled()
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise subprocess.TimeoutExpired(argv, timeout) from None
+        except BaseException:
+            proc.kill()
+            proc.wait()          # reaped: no zombie outlives a cancelled or timed-out ask
+            raise
+    if check and proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, argv, out, err)
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
 # --------------------------------------------------------------------------- encoder selection
 # VT_H264 = the Apple media-engine HW encoder (bitrate-driven; offloads the encode + frees CPU for
 # the composite). SW_H264 = the libx264 CRF fallback, used when a VT session won't open — probed
@@ -156,8 +226,7 @@ def videotoolbox_encoder_available() -> bool:
     ok = False
     if shutil.which(FFMPEG) is not None:
         try:
-            out = subprocess.run([FFMPEG, "-hide_banner", "-encoders"],
-                                 capture_output=True, text=True, timeout=20).stdout
+            out = _run_probe([FFMPEG, "-hide_banner", "-encoders"], text=True, timeout=20).stdout
             ok = VT_H264 in out
         except (OSError, subprocess.SubprocessError):
             ok = False
@@ -232,8 +301,7 @@ def videotoolbox_decode_available() -> bool:
     ok = False
     if shutil.which(FFMPEG) is not None:
         try:
-            out = subprocess.run([FFMPEG, "-hide_banner", "-hwaccels"],
-                                 capture_output=True, text=True, timeout=20).stdout
+            out = _run_probe([FFMPEG, "-hide_banner", "-hwaccels"], text=True, timeout=20).stdout
             ok = "videotoolbox" in out
         except (OSError, subprocess.SubprocessError):
             ok = False
@@ -1032,10 +1100,10 @@ def probe_source_clock(path: str) -> SourceClock | None:
         return _SOURCE_CLOCK_CACHE[key]
     clock = None
     try:
-        out = subprocess.run(
+        out = _run_probe(
             [FFPROBE, "-v", "error", "-show_entries",
              "stream=codec_type,r_frame_rate:stream_tags=timecode", "-of", "json", path],
-            capture_output=True, text=True, timeout=20, check=True).stdout
+            text=True, timeout=20, check=True).stdout
         streams = json.loads(out).get("streams", [])
         video = [st for st in streams if st.get("codec_type") == "video"]
         if video:
@@ -1380,10 +1448,10 @@ def source_tick(path: str | None) -> float | None:
     if key not in _TIME_BASE_CACHE:
         tick = None
         try:
-            out = subprocess.run(
+            out = _run_probe(
                 [FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries",
                  "stream=time_base", "-of", "default=noprint_wrappers=1:nokey=1", path],
-                capture_output=True, text=True, timeout=30).stdout.strip()
+                text=True, timeout=30).stdout.strip()
             tick = float(Fraction(out)) if out else None
         except (OSError, ValueError, ZeroDivisionError, subprocess.SubprocessError):
             tick = None
@@ -1791,7 +1859,7 @@ def _ask_probe(probe: _EncoderProbe, run) -> bool:
     `probe.wait_s` (the block above)."""
     seen = probe.probes
     deadline = time.monotonic() + probe.wait_s
-    if not probe.lock.acquire(timeout=probe.wait_s):
+    if not _wait_until(lambda s: probe.lock.acquire(timeout=s), deadline):
         return _probe_overdue(probe)
     if probe.answer is not None:
         probe.lock.release()
@@ -1817,10 +1885,29 @@ def _ask_probe(probe: _EncoderProbe, run) -> bool:
             probe.lock.release()
     worker = threading.Thread(target=probing, daemon=True, name="export-encoder-probe")
     worker.start()
-    worker.join(max(0.0, deadline - time.monotonic()))
-    if worker.is_alive():
+
+    def ended(seconds: float) -> bool:
+        worker.join(seconds)
+        return not worker.is_alive()
+    if not _wait_until(ended, deadline):
         return _probe_overdue(probe)
     return probe.last
+
+
+def _wait_until(wait, deadline: float) -> bool:
+    """`wait(seconds)` until it says True or `deadline` passes; inside `export_probes` in slices
+    of `_PROBE_POLL_S`, raising `CancelledError` on a cancel. ONLY THE WAIT is cancelled: the
+    encoder probe runs on its own thread, its answer shared with the dialog's warm-up and the next
+    export, and its own ffmpeg timeouts end it (the block above)."""
+    if _PROBE_CANCEL.get() is None:
+        return wait(max(0.0, deadline - time.monotonic()))
+    while True:
+        _raise_if_cancelled()
+        left = deadline - time.monotonic()
+        if wait(max(0.0, min(_PROBE_POLL_S, left))):
+            return True
+        if left <= _PROBE_POLL_S:
+            return False
 
 
 def _probe_overdue(probe: _EncoderProbe) -> bool:
@@ -2045,11 +2132,11 @@ def probe_video_size(src_path: str) -> tuple[int, int, float]:
     """(width, height, fps) of the source's first video stream via ffprobe. fps is parsed from the
     `r_frame_rate` rational (e.g. "60000/1001"). Raises on a missing/blank probe so a broken source
     fails loudly rather than rendering a 0-size frame."""
-    out = subprocess.run(
+    out = _run_probe(
         [FFPROBE, "-v", "error", "-select_streams", "v:0",
          "-show_entries", "stream=width,height,r_frame_rate",
          "-of", "default=noprint_wrappers=1:nokey=1", src_path],
-        capture_output=True, text=True, check=True, timeout=_PROBE_TIMEOUT.get(),
+        text=True, check=True, timeout=_PROBE_TIMEOUT.get(),
     ).stdout.split()
     if len(out) < 3:
         raise RuntimeError(f"ffprobe could not read video stream size from {src_path}")
@@ -2076,10 +2163,15 @@ _VIDEO_SIZE_CACHE: dict[tuple[str, int, int], tuple[int, int, float] | None] = {
 #: wedged process) left the hint "Measuring…" for as long as the dialog stayed open; past this it
 #: is killed and remembered like an unreadable file, so the hint states its estimate. Generous on
 #: purpose: on a loaded Mac the first ask of a session took 13.7 s (REG-4) and still answered.
+#: The export's own asks of the same source — its frame (the free-space check's and the
+#: renderer's) and its duration — run under it too (`export_probes`): the same ffprobe on the same
+#: file, which on 0.50.0 had no limit at all. Past it the check counts the frame as unknown and
+#: refuses nothing; the renderer, which cannot render without it, fails as an unreadable source.
 HINT_PROBE_TIMEOUT_S = 30.0
-# The ffprobe timeout `probe_video_size` runs under: set only around the picker's ask
-# (`remember_video_size`), so the renderer's own probes keep no limit (export behaviour unchanged)
-# and a test's one-argument stand-in for `probe_video_size` still fits the call.
+# The ffprobe timeout `probe_video_size` and `probe_source_duration` run under: set only around
+# the picker's ask (`remember_video_size`) and an export worker's run (`export_probes`), so a
+# headless render keeps no limit and a test's one-argument stand-in for `probe_video_size` still
+# fits the call.
 _PROBE_TIMEOUT: contextvars.ContextVar[float | None] = contextvars.ContextVar(
     "_PROBE_TIMEOUT", default=None)
 
@@ -2195,12 +2287,14 @@ def probe_source_duration(source: VideoSource) -> float | None:
     args = (["-f", "concat", "-safe", "0", "-i", source.concat_list_path]
             if source.concat_list_path is not None else ["-i", source.probe_path])
     try:
-        out = subprocess.run(
+        out = _run_probe(
             [FFPROBE, "-v", "error", *args,
              "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1"],
-            capture_output=True, text=True, check=True).stdout.strip()
+            text=True, check=True, timeout=_PROBE_TIMEOUT.get()).stdout.strip()
         return float(out) if out and out.lower() != "n/a" else None
+    except CancelledError:
+        raise
     except Exception:  # noqa: BLE001 - a non-fatal best-effort probe: any failure -> skip the guard
         # ffprobe missing/failed/blank, or (in a mocked render) subprocess is stubbed: don't block a
         # render on an unreadable duration — the watchdog + NoFramesError still backstop a bad window.
@@ -2434,6 +2528,8 @@ def _spec_plan(spec, probe) -> _SpecPlan | None:
         est = estimate_output_bytes(out_w, out_h, fps, clip_seconds(spec.t0, spec.t1, fps),
                                     spec.config.quality, codec)
         return _SpecPlan(est, codec, frame_count(spec.t0, spec.t1, fps))
+    except CancelledError:
+        raise                                   # a cancel is not an unknown: the export stops
     except Exception:  # noqa: BLE001 — an estimate that cannot be made is simply not made
         return None
 
