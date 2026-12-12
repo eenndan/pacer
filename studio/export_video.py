@@ -2616,12 +2616,19 @@ def guard_free_space(specs, probe=None) -> None:
             continue
         out = os.path.abspath(spec.out_path)
         folder = out if getattr(spec, "is_png_sequence", False) else os.path.dirname(out)
-        group = groups.setdefault(folder, {"est": 0, "floor": 0.0, "reclaim": 0, "files": 0})
+        group = groups.setdefault(folder, {"est": 0, "floor": 0.0, "reclaim": 0, "files": 0,
+                                           "earlier": 0})
         group["est"] += plan.est
         group["floor"] += plan.est * FREE_SPACE_FLOOR_FRACTION.get(
             plan.codec, min(FREE_SPACE_FLOOR_FRACTION.values()))
-        group["reclaim"] += _reclaimable_bytes(spec, plan.frames)
+        reclaim = _reclaimable_bytes(spec, plan.frames)
+        group["reclaim"] += reclaim
         group["files"] += 1
+        # An earlier export at this output stays until the new one is complete (staged render):
+        # the refusal says so, or "free space" reads as a re-export that should have fitted.
+        if not reclaim and (png_frame_files(out) if getattr(spec, "is_png_sequence", False)
+                            else os.path.isfile(out)):
+            group["earlier"] += 1
     for folder, group in groups.items():
         need = int(group["floor"]) - group["reclaim"]
         if need <= 0:
@@ -2636,10 +2643,16 @@ def guard_free_space(specs, probe=None) -> None:
         # One clause per number, in the order they are read: what it takes, what there is, and
         # the least it could ever take (EXP-6: "not enough for even the smallest the export could
         # come out at (145 MB)" had lost a noun).
+        earlier = group["earlier"]
+        why = ("" if not earlier else
+               " The earlier file stays until the new one is complete, so both must fit; deleting "
+               "it yourself frees its room." if earlier == 1 else
+               " The earlier files stay until the new ones are complete, so both must fit; "
+               "deleting them yourself frees their room.")
         raise InsufficientSpaceError(
             f"{what}, and the disk holding {folder} has {have} free; "
             f"{_REFUSED_FOR_SPACE_MARKER} {'these files' if many else 'this export'} could be "
-            f"is {floor}.")
+            f"is {floor}.{why}")
 
 
 # --------------------------------------------------------------------------- compositing

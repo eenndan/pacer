@@ -1116,6 +1116,10 @@ def test_gui_worker_drives_render_to_completion_if_ffmpeg():
     d, t = result["last"]
     assert t > 0 and d == t, f"progress did not reach 100%: {d}/{t}"
     assert os.path.getsize(out) > 0
+    # The render went to a hidden temp beside `out`; the result names the file that exists now.
+    assert worker.result.out_path == out, worker.result.out_path
+    assert not any(n.startswith(f".{os.path.basename(out)}.") for n in os.listdir(tmp)), \
+        os.listdir(tmp)
     w, h, _ = ev.probe_video_size(out)
     assert h == 360 and w == 640
     for p in (src, out):

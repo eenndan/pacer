@@ -16,6 +16,7 @@ writes part of a file, as ffmpeg does) and the result boxes' `exec` are stood in
 
 Offscreen Qt, one window. Run: python tests/test_export_overwrite_window.py
 """
+import errno
 import os
 import sys
 import tempfile
@@ -32,6 +33,7 @@ from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog, QPushButton  # noqa: E402
 from test_export_gates import FakeSession, _window  # noqa: E402
 
+from studio import _jsonstore  # noqa: E402
 from studio import export_video as ev  # noqa: E402
 from studio.app import APP_NAME  # noqa: E402
 
@@ -208,10 +210,45 @@ def test_a_batch_failing_at_file_two_replaced_file_one_and_kept_the_rest():
     print("ok a batch failing at file 2: file 1 replaced, files 2 and 3 kept")
 
 
+def test_a_finished_render_that_cannot_be_placed_says_where_it_is():
+    """The rename refused (a folder that lets a file be written but not replaced) and the in-place
+    write then stopping part-way: the box says the render FINISHED, could not be saved, the earlier
+    file is gone, and where the finished render is — not "the encoder stopped", and no "kept"."""
+    win = _the_window()
+    real_replace, real_copy = os.replace, _jsonstore.shutil.copyfileobj
+
+    def replace(src, dst):
+        if ".part" in os.path.basename(src):
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real_replace(src, dst)
+
+    def half(src, dst, *_a):
+        dst.write(src.read(10))
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with tempfile.TemporaryDirectory() as td:
+        out = os.path.join(td, "GX010099_lap1_overlay.mp4")
+        _plant(out)
+        os.replace, _jsonstore.shutil.copyfileobj = replace, half
+        try:
+            seen = _export(win, [out], {out: "ok"})
+        finally:
+            os.replace, _jsonstore.shutil.copyfileobj = real_replace, real_copy
+        temps = [n for n in os.listdir(td) if n.startswith(".GX010099_lap1_overlay.mp4.")]
+        assert len(temps) == 1 and _read(os.path.join(td, temps[0])) == NEW, os.listdir(td)
+        body = seen["boxes"][0]
+        assert body.startswith(f"{APP_NAME} couldn't save the overlay video.\n\nThe render "
+                               "finished, but writing it into GX010099_lap1_overlay.mp4 stopped "
+                               "part-way"), body
+        assert temps[0] in body and "kept" not in body and "encoder" not in body, body
+    print("ok a finished render that cannot be placed says where it is")
+
+
 if __name__ == "__main__":
     test_a_failed_export_over_an_earlier_one_keeps_it_and_says_so()
     test_cancel_clicked_over_an_earlier_export_keeps_it_and_the_status_says_so()
     test_a_complete_export_over_an_earlier_one_replaces_it()
     test_a_failed_first_export_leaves_nothing_and_claims_nothing_was_kept()
     test_a_batch_failing_at_file_two_replaced_file_one_and_kept_the_rest()
+    test_a_finished_render_that_cannot_be_placed_says_where_it_is()
     print("ALL OK")

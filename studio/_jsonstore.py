@@ -374,6 +374,11 @@ def copy_file(src: str, dst: str) -> None:
 #   * IN PLACE, AS ON MAIN, where no sibling temp can do it: a writable file in a folder that
 #     refuses a new file, and a hard-linked file (a rename would split it from its other names).
 #     There, and only there, a failed render still loses the earlier file (`in_place`).
+#   * A FINISHED RENDER IS NEVER REFUSED AT THE LAST STEP where main could write it: a folder that
+#     lets a file be written but not replaced (an ACL denying delete; a sticky shared folder) fails
+#     the rename with EACCES/EPERM, and the temp's bytes are then written INTO the destination in
+#     place, as ffmpeg's truncate did on main. Only when that fails too is the export a failure, and
+#     `NotPlaced` says whether the earlier file is intact and where the finished render is.
 #   * A PNG SEQUENCE (`owns`: which names in the folder are the render's frames) renders into a
 #     hidden folder INSIDE the destination folder — the one place sure to be writable and on the
 #     same volume — and `commit` renames each new frame in, then removes the earlier sequence's
@@ -387,15 +392,52 @@ def copy_file(src: str, dst: str) -> None:
 STALE_RENDER_S = 3600.0
 
 
+class NotPlaced(OSError):
+    """A render that FINISHED but could not be put at its destination. `str()` is the sentence
+    the user is told: whether the earlier export is intact, and where the finished render is."""
+
+    def __init__(self, cause: OSError, sentence: str, *, earlier_intact: bool):
+        super().__init__(cause.errno, sentence)
+        self.sentence, self.earlier_intact = sentence, earlier_intact
+
+    def __str__(self) -> str:
+        return self.sentence
+
+
+#: Every `NotPlaced` sentence starts so — what the export's failure box tells it apart by.
+NOT_PLACED_MARKER = "The render finished, but"
+
+#: The errors a rename can raise where an in-place write may still be allowed (an ACL denying
+#: delete, a sticky shared folder holding another user's group-writable file).
+_REFUSED = (errno.EACCES, errno.EPERM)
+
+
+def _copy_into(src: str, dst: str) -> None:
+    """Write `src`'s bytes into `dst` where it is — main's truncate-and-write, for a destination
+    a rename may not replace. `dst` keeps its inode and mode; a new one gets the umask's."""
+    # O_NOFOLLOW: a frame-named symlink in a sequence's folder is never written through.
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o666)
+    with os.fdopen(fd, "wb") as out, open(src, "rb") as f:
+        shutil.copyfileobj(f, out, 1 << 20)
+        out.truncate()
+
+
+def _hidden(path: str) -> str:
+    return (f"the hidden file {os.path.basename(path)} in the same folder (⇧⌘. shows hidden "
+            f"files in Finder)")
+
+
 class Staged:
     """Where a render writes (`path`) and how its result lands at `dest` (`commit`) or not at all
-    (`discard`). `existed`: the destination held an earlier file (a sequence: earlier frames)."""
+    (`discard`). `existed`: the destination held an earlier file (a sequence: earlier frames).
+    `leftover`: after a commit that had to write in place, a temp that could not be removed."""
 
     def __init__(self, dest: str, path: str, target: str, *, in_place: bool, existed: bool,
                  mode: int | None = None, owns=None, made_folder: bool = False):
         self.dest, self.path, self._target = dest, path, target
         self.in_place, self.existed = in_place, existed
         self._mode, self._owns, self._made_folder = mode, owns, made_folder
+        self.leftover: str | None = None
 
     @property
     def keeps_earlier(self) -> bool:
@@ -403,35 +445,98 @@ class Staged:
         return self.existed and not self.in_place
 
     def commit(self) -> None:
-        """Put the complete render at the destination; raises OSError (about `dest`) on failure,
-        with the temp removed."""
+        """Put the complete render at the destination. Raises OSError (about `dest`, the temp
+        removed, the earlier file intact) when it cannot, or `NotPlaced` when where things stand
+        needs saying (an in-place fallback failed, a sequence went in part-way)."""
         if self.in_place:
             return
+        if self._owns is not None:
+            self._commit_folder()
+            return
+        if self._mode is not None:
+            with contextlib.suppress(OSError):          # a volume that cannot chmod keeps the file
+                os.chmod(self.path, self._mode)
         try:
-            if self._owns is not None:
-                self._commit_folder()
-                return
-            if self._mode is not None:
-                with contextlib.suppress(OSError):      # a volume that cannot chmod keeps the file
-                    os.chmod(self.path, self._mode)
             os.replace(self.path, self._target)
+            return
         except OSError as exc:
-            self.discard()
-            raise _about(exc, self.dest, nothing_written=self._owns is None) from exc
+            if exc.errno not in _REFUSED:
+                self.discard()
+                raise _about(exc, self.dest, nothing_written=True) from exc
+            refused = exc
+        # A FOLDER THAT LETS A FILE BE WRITTEN BUT NOT REPLACED (measured with an ACL denying
+        # delete): main's ffmpeg wrote into the file in place and succeeded, so the finished render
+        # goes in the same way rather than being refused at the last step.
+        self._write_in_place(refused)
+
+    def _write_in_place(self, refused: OSError) -> None:
+        name = os.path.basename(self.dest)
+        written = False
+        try:
+            fd = os.open(self._target, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o666)
+            os.close(fd)
+            written = True                      # from here the earlier bytes are being replaced
+            _copy_into(self.path, self._target)
+        except OSError as exc:
+            if not written:
+                self.discard()
+                if not os.path.exists(self.path):
+                    raise _about(refused, self.dest, nothing_written=True) from exc
+                raise NotPlaced(exc, f"{NOT_PLACED_MARKER} it could not be put at {name} "
+                                     f"({reason_of(exc)}). "
+                                     + (f"The earlier {name} was kept as it was. " if self.existed
+                                        else "")
+                                     + f"The finished render is {_hidden(self.path)}.",
+                                earlier_intact=True) from exc
+            # Part-way: the destination is neither the earlier file nor the new one. The temp is
+            # the only complete copy, so it stays, and the sentence names it.
+            raise NotPlaced(exc, f"{NOT_PLACED_MARKER} writing it into {name} stopped part-way "
+                                 f"({reason_of(exc)}), so {name} is incomplete"
+                                 + (" and the earlier one is gone" if self.existed else "")
+                                 + f". The finished render is {_hidden(self.path)}.",
+                            earlier_intact=False) from exc
+        try:
+            os.remove(self.path)
+        except OSError:
+            self.leftover = self.path
+            _log.warning("the finished render was written into %s in place; its temp %s could not "
+                         "be removed", self._target, self.path)
 
     def _commit_folder(self) -> None:
-        # New frames in first, then the earlier sequence's leftovers out: a rename failing part-way
-        # (same folder, same volume: not measured to happen) leaves a mix, and says so.
+        # New frames in first, then the earlier sequence's leftovers out. A frame a rename may not
+        # replace is written in place, as ffmpeg wrote it on main; a frame that cannot get in
+        # either way stops the commit, and the sentence says which frames are new.
         owns = self._owns or (lambda _name: False)
-        new = set(os.listdir(self.path))
-        for name in sorted(new):
-            os.replace(os.path.join(self.path, name), os.path.join(self._target, name))
-            self.existed = False          # from here on the earlier frames are not intact
+        new = sorted(os.listdir(self.path))
+        moved: list[str] = []
+        try:
+            for name in new:
+                src, dst = os.path.join(self.path, name), os.path.join(self._target, name)
+                try:
+                    os.replace(src, dst)
+                except OSError as exc:
+                    if exc.errno not in _REFUSED:
+                        raise
+                    _copy_into(src, dst)
+                moved.append(name)
+        except OSError as exc:
+            self.discard()
+            folder = os.path.basename(os.path.normpath(self.dest))
+            if not moved:
+                raise _about(exc, self.dest, nothing_written=True) from exc
+            had_earlier, self.existed = self.existed, False     # the earlier frames: not intact
+            last = moved[-1]
+            mix = (f"the new sequence got into the folder up to {last}, and each frame after "
+                   "it is still the earlier one's, so neither sequence is complete" if had_earlier
+                   else f"the new sequence got into the folder only up to {last}")
+            raise NotPlaced(exc, f"{NOT_PLACED_MARKER} its frames could not all be moved into "
+                                 f"{folder} ({reason_of(exc)}): {mix}. Export it again.",
+                            earlier_intact=False) from exc
         for name in os.listdir(self._target):
-            if name not in new and owns(name):
+            if name not in moved and owns(name):
                 with contextlib.suppress(OSError):
                     os.remove(os.path.join(self._target, name))
-        os.rmdir(self.path)
+        shutil.rmtree(self.path, ignore_errors=True)
 
     def discard(self) -> None:
         """Drop whatever the render wrote. Best effort and silent: this runs on the way out of a
@@ -451,9 +556,19 @@ class Staged:
             os.remove(self.path)
 
 
+def _render_stem(name: str, ext: str) -> str:
+    """The stem a render's temp for `name` is named on — the ONE derivation the temp's creation
+    and the stale sweep share: the name itself, or a short prefix when the temp's 18 extra
+    characters would take it past the filesystem's 255 bytes."""
+    if len(f".{name}.{'0' * 12}.part{ext}".encode()) > 255:
+        return name[:_SHORT_TEMP_STEM]
+    return name
+
+
 def _render_temp_name(name: str, ext: str) -> re.Pattern:
     """What `stage_render`'s temps for `name` look like, for the stale sweep."""
-    return re.compile(re.escape(f".{name}.") + r"[0-9a-f]{12}" + re.escape(f".part{ext}") + "$")
+    return re.compile(re.escape(f".{_render_stem(name, ext)}.") + r"[0-9a-f]{12}"
+                      + re.escape(f".part{ext}") + "$")
 
 
 def _render_temp_folder(name: str) -> re.Pattern:
@@ -495,7 +610,7 @@ def stage_render(path: str, owns=None) -> Staged:
     ext = os.path.splitext(path)[1]      # the name ffmpeg was handed on main picks the muxer
     _sweep_stale(directory, _render_temp_name(name, ext))
     try:
-        fd, tmp = _open_temp(directory, name, f".part{ext}")
+        fd, tmp = _open_unique(directory, _render_stem(name, ext), f".part{ext}")
     except OSError as exc:
         if (st is not None and exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS)
                 and os.access(target, os.W_OK)):

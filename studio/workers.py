@@ -111,7 +111,9 @@ class VideoExportWorker(QThread):
             except OSError as exc:
                 # Refused before a frame (a read-only file: main's ffmpeg said "Permission
                 # denied" at its open). Whatever was there is untouched.
-                self.keeps_earlier = os.path.lexists(out)
+                # "Kept" only when there was a file to keep: not for a dangling link, nor a
+                # folder sitting where the file would go.
+                self.keeps_earlier = os.path.isfile(out)
                 raise RuntimeError(f"cannot write the export: {exc}") from exc
             spec = self._spec
             if staged.path != out:
@@ -125,8 +127,14 @@ class VideoExportWorker(QThread):
             self.result = renderer.run(progress=lambda d, t: self.progress.emit(d, t),
                                        cancel=lambda: self._cancelled)
             staged.commit()
-            if self.result is not None and getattr(self.result, "path", None) == staged.path:
-                self.result.path = out
+            if self.result is not None and getattr(self.result, "out_path", None) == staged.path:
+                self.result.out_path = out          # the file that exists now, not the temp
+            if staged.leftover and self.result is not None:
+                # Written in place (a folder that refuses a replace): the export is done, but a
+                # full-size hidden copy could not be removed, and the finished box says so.
+                self.result.notes = (*tuple(getattr(self.result, "notes", ()) or ()),
+                                     f"A hidden copy of it, {os.path.basename(staged.leftover)}, "
+                                     "could not be removed from the folder.")
             took = time.monotonic() - t_start
             frames = int(getattr(self.result, "frames", 0) or 0)
             _log.info("export finished: %d frames in %.1f s (%.1f fps), %s -> %s", frames, took,
@@ -138,6 +146,11 @@ class VideoExportWorker(QThread):
             # what IS at the output path (a previous export the user said to replace) must
             # survive a refusal that wrote nothing.
             _log.info("export refused before rendering: %s", exc)
+            self.finished_export.emit(False, str(exc))
+        except _jsonstore.NotPlaced as exc:
+            # The render FINISHED; its sentence says where it is and whether the earlier export
+            # is intact. Nothing is dropped: the temp may be the only complete copy.
+            self._log_end(f"finished but not placed ({exc})", renderer, t_start)
             self.finished_export.emit(False, str(exc))
         except export_video.CancelledError:
             self._log_end("cancelled", renderer, t_start)

@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
 
 from . import (
     APP_NAME,
+    _jsonstore,
     data_quality,
     export_compare,
     export_data,
@@ -421,6 +422,11 @@ class ExportController:
         Only cases that can be told apart RELIABLY get their own sentence; everything else falls
         through to an honest generic. A wrong specific sentence is worse than a right vague one."""
         low = (message or "").casefold()
+        if (message or "").startswith(_jsonstore.NOT_PLACED_MARKER):
+            # A render that FINISHED and could not be put in place says itself where it is and
+            # whether the earlier export is intact (`_jsonstore.NotPlaced`) — never "the encoder
+            # stopped", and never "isn't allowed to write there" alone.
+            return message.strip()
         if export_video.is_refused_for_space(message or ""):
             # The guard's own sentence already names the three numbers — needed, free, and
             # where — so it goes in front as written, followed by the way out.
@@ -2177,6 +2183,7 @@ class ExportController:
                 # A refusal never began, so "couldn't finish" would describe a render that did
                 # not happen.
                 what = ("didn't start" if export_video.is_refused_for_space(message)
+                        else "couldn't save" if message.startswith(_jsonstore.NOT_PLACED_MARKER)
                         else "couldn't finish")
                 box = QMessageBox(QMessageBox.Warning, self._EXPORT_FAIL_TITLE,
                                   f"{APP_NAME} {what} the {self._video_kind(spec)}."
