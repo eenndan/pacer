@@ -174,7 +174,7 @@ def test_all_laps_asks_once_before_replacing_files_it_will_write():
         assert boxes == [f"2 of 3 files already exist — replace them?\n\n{td}"], boxes
         assert renders == [], f"Cancel on the replace box still rendered: {renders}"
         assert all(open(p, "rb").read() == b"SENTINEL" for p in old), "a kept file was touched"
-        assert win.statusBar().currentMessage() == "video export cancelled"
+        assert win.statusBar().currentMessage() == "video export not started — nothing was replaced"
         _prompts, boxes, renders = _drive(win, SCOPE["all"], CONTENT["burned"], td, replace=True)
         assert len(boxes) == 1 and len(renders) == 1 and len(renders[0]) == 3, (boxes, renders)
         win.hide()

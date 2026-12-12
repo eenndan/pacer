@@ -27,6 +27,7 @@
     "studio/driving.py",
     "studio/driving_channels.py",
     "studio/export_data.py",
+    "studio/export_outcome.py",
     "studio/export_palette.py",
     "studio/gapfill.py",
     "studio/gearing.py",

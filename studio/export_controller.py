@@ -53,6 +53,7 @@ from . import (
     data_quality,
     export_compare,
     export_data,
+    export_outcome,
     export_video,
     prefs,
     share_card,
@@ -1650,15 +1651,7 @@ class ExportController:
         Anything else in the folder is left where it is.
 
         A single file the save panel already asked about (`panel_asked`) is not asked twice."""
-        def taken(spec) -> bool:
-            out = spec.out_path
-            if png:
-                try:
-                    return os.path.isdir(out) and bool(os.listdir(out))
-                except OSError:
-                    return False
-            return os.path.exists(out)
-        existing = [s for s in specs if taken(s)]
+        existing = [s for s in specs if self._holds_earlier(s, png)]
         if not existing or (panel_asked and len(specs) == 1):
             return True
         folder = os.path.dirname(os.path.abspath(existing[0].out_path))
@@ -1676,6 +1669,19 @@ class ExportController:
         box.setDefaultButton(cancel_btn)      # the safe answer is the one Return gives
         box.exec()
         return box.clickedButton() is replace_btn
+
+    @staticmethod
+    def _holds_earlier(spec, png: bool) -> bool:
+        """Whether an export already sits at `spec`'s path: a file, or for a PNG sequence a folder
+        holding something. Asked before a render (the Replace question) and after a queue ends early
+        (the files it never began, `_batch_stopped`)."""
+        out = spec.out_path
+        if png:
+            try:
+                return os.path.isdir(out) and bool(os.listdir(out))
+            except OSError:
+                return False
+        return os.path.exists(out)
     def export_pass_video(self, lap: int, cid: int, label: str) -> None:
         """Export lap `lap`'s pass through corner `cid` (`label`, "C3"), or through a sector (`cid`
         a `stats.sector_key`, "S2"): the overlay picker, opened on "This pass" (⌘K "Export the C3
@@ -1719,7 +1725,7 @@ class ExportController:
         # every shareable output, no surface exempt. Asked here, after the mechanical guards, so a
         # machine with no ffmpeg gets the reason it can't export rather than a trust warning first.
         if self.win._share_card_blocked() and not self.win._confirm_provisional_video():
-            self.win.statusBar().showMessage("video export cancelled", self._status_ms)
+            self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
             return
         # Pick scope + shape + output FIRST (so a cancel here writes nothing), then the save path.
         if pass_ is not None and pass_[0] != lap:
@@ -1777,7 +1783,7 @@ class ExportController:
         if not self._confirm_replace(specs, png, panel_asked=not (batch or png)):
             for spec in specs:
                 spec.source.cleanup()
-            self.win.statusBar().showMessage("video export cancelled", self._status_ms)
+            self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
             return
         self._run_video_export(specs, scope_text=self._SCOPE_LOG_WORDS.get(scope, scope))
     # ------------------------------------------------------------------ compare export
@@ -1973,7 +1979,7 @@ class ExportController:
         # The same trust verdict as every other shareable output; asked after the mechanical guards
         # so a machine with no ffmpeg hears about ffmpeg first.
         if self.win._share_card_blocked() and not self.win._confirm_provisional_video():
-            self.win.statusBar().showMessage("video export cancelled", self._status_ms)
+            self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
             return
         self.compare_pass_chosen = None
         config = self._ask_compare_options()
@@ -2228,17 +2234,29 @@ class ExportController:
                 dlg.hide()
                 dlg.deleteLater()
                 _cleanup_all()
+                if ok and i + 1 < total_files:
+                    # A FINISHED FILE THAT IS NOT THE LAST, AND THE QUEUE OVER: the Cancel reached
+                    # this file after its last frame, while the renderer was writing it
+                    # (`Renderer._finish` sets `_done` before the mux and a write is never cut
+                    # short), so it completed and nothing after it began. That is a stopped
+                    # batch, and is said as one: on 0.49.0 it fell through to the finished box,
+                    # "exported lap 1 as an overlay video", with the files after it unmentioned.
+                    # A Cancel at the LAST file's write is simply too late: everything asked for
+                    # exists, and the finished box below is the truth.
+                    self._batch_stopped(done_paths, specs, i, export_outcome.FINISHED)
+                    return
                 if ok:
                     self._video_export_finished(done_paths, specs[0], lap, done_syncs,
                                                 notes=done_notes)
                     return
                 # The file in flight had an earlier export at its path, and the render left it as
                 # it was (`VideoExportWorker.keeps_earlier`): say so, because on main it was gone.
-                kept = (self._kept_earlier_sentence(spec)
-                        if getattr(worker, "keeps_earlier", False) else "")
+                keeps = bool(getattr(worker, "keeps_earlier", False))
+                kept = self._kept_earlier_sentence(spec) if keeps else ""
                 if message == "cancelled":
                     if done_paths:
-                        self._batch_cancelled(done_paths, total_files, kept)
+                        self._batch_stopped(done_paths, specs, i, export_outcome.KEPT if keeps
+                                            else export_outcome.NOTHING)
                         return
                     status = "video export cancelled"
                     if kept:
@@ -2263,8 +2281,23 @@ class ExportController:
                 # encoder's words there, for a bug report.
                 if not export_video.is_refused_for_space(message):
                     box.setDetailedText(message)
+                # A QUEUE OF SEVERAL FILES SAYS WHERE IT STOPPED, after the failed file's own
+                # sentence and reason: the files already finished (in the folder, kept) and the
+                # files never begun. On 0.49.0 the box named only the failed file, and the status
+                # line said nothing. A refusal for space is the guard's sentence about the WHOLE
+                # queue, refused before its first frame, so it needs no tally.
+                status = ""
+                if total_files > 1 and not export_video.is_refused_for_space(message):
+                    rest = specs[i + 1:]
+                    tail, status = export_outcome.failed_batch(
+                        i + 1, total_files, [os.path.basename(p) for p in done_paths],
+                        os.path.dirname(os.path.abspath(spec.out_path)), len(rest),
+                        sum(self._holds_earlier(s, self._is_png(s)) for s in rest))
+                    box.setText(f"{box.text()}\n\n{tail}")
                 box.addButton(QMessageBox.Close)
                 box.exec()
+                if status:
+                    self.win.statusBar().showMessage(status, self._status_ms)
 
             worker.progress.connect(on_progress)
             worker.finished_export.connect(on_done)
@@ -2282,36 +2315,40 @@ class ExportController:
         dlg.canceled.connect(on_cancel)
         _start(0)
         dlg.exec()
+    @staticmethod
+    def _is_png(spec) -> bool:
+        # Read with getattr: the tests' duck-typed specs carry only what the dialog plumbing reads.
+        return bool(getattr(spec, "is_png_sequence", False))
+
     def _kept_earlier_sentence(self, spec) -> str:
         """The sentence that tells a user a failed or cancelled render left the earlier export at
-        its path as it was."""
-        name = os.path.basename(os.path.normpath(spec.out_path))
-        if getattr(spec, "is_png_sequence", False):
-            return f"The earlier frames in {name} were kept as they were."
-        return f"The earlier {name} was kept as it was."
+        its path as it was (`export_outcome.kept_earlier_sentence`)."""
+        return export_outcome.kept_earlier_sentence(
+            os.path.basename(os.path.normpath(spec.out_path)), self._is_png(spec))
 
-    def _batch_cancelled(self, kept: list[str], total: int, earlier: str = "") -> None:
-        """A batch cancelled after some of its files had FINISHED says which ones it kept (EXP-9).
+    def _batch_stopped(self, kept: list[str], specs, index: int, outcome: str) -> None:
+        """A batch stopped by Cancel after some of its files had FINISHED says which ones it kept
+        (EXP-9), what became of the file it was on, and what it never began.
 
         Cancel removes the file in flight, and only that one: the laps already written are whole,
         correct exports and stay. The status line used to say "video export cancelled" and no
         more, so an 18 MB lap-1 file sat in the folder unmentioned — a cancel that reads as "nothing
-        was written" while something was. `earlier`: the file in flight replaced an earlier export,
-        which the cancel left as it was (`_kept_earlier_sentence`)."""
+        was written" while something was. `specs[index]` is the file in flight and `outcome`
+        (`export_outcome.FINISHED` / `KEPT` / `NOTHING`) what became of it; the files after it were
+        never started, and those with an earlier export at their path are said to be unchanged
+        (an All-laps export over an earlier one leaves those files under the new names)."""
         folder = os.path.dirname(os.path.abspath(kept[0]))
-        names = [os.path.basename(p) for p in kept]
-        listed = "\n".join(names[:5]) + (f"\n… and {len(names) - 5} more" if len(names) > 5 else "")
-        files = "file" if len(kept) == 1 else "files"
-        tail = f"\n\n{earlier}" if earlier else ""
-        box = QMessageBox(QMessageBox.Information, f"{APP_NAME} — export cancelled",
-                          f"{APP_NAME} stopped the export after {len(kept)} of {plural(total, 'file')}. "
-                          f"The finished {files} {'was' if len(kept) == 1 else 'were'} kept:\n\n"
-                          f"{listed}\n\n{folder}{tail}", parent=self.win)
+        rest = specs[index + 1:]
+        body, status = export_outcome.stopped_batch(
+            APP_NAME, len(specs), [os.path.basename(p) for p in kept], folder, outcome,
+            os.path.basename(os.path.normpath(specs[index].out_path)), self._is_png(specs[index]),
+            len(rest), sum(self._holds_earlier(s, self._is_png(s)) for s in rest))
+        box = QMessageBox(QMessageBox.Information, f"{APP_NAME} — export cancelled", body,
+                          parent=self.win)
         reveal_btn = box.addButton("Reveal in Finder", QMessageBox.ActionRole)
         box.setDefaultButton(box.addButton("Done", QMessageBox.AcceptRole))
         box.exec()
-        self.win.statusBar().showMessage(
-            f"video export cancelled — kept {len(kept)} finished {files}", self._status_ms)
+        self.win.statusBar().showMessage(status, self._status_ms)
         if box.clickedButton() is reveal_btn:
             self.win._reveal_in_finder(folder)
     def _video_export_finished(self, out_paths, spec=None, lap: int | None = None,
