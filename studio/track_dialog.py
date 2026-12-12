@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from . import APP_NAME, theme
+from . import APP_NAME, _jsonstore, theme
 from ._signal import plural
 from .widgets import WrapLabel
 
@@ -270,8 +270,14 @@ class TrackManagerDialog(QDialog):
         messages for a human, so nothing is re-worded here — and an act refused because its copy
         could not be written first carries its words in `sentence` (``_jsonstore.BackupFailed``:
         "a copy of your saved tracks could not be written first (…), so nothing was deleted"),
-        where `str()` would give an errno and a path."""
-        QMessageBox.warning(self, title, str(getattr(exc, "sentence", None) or exc))
+        where `str()` would give an errno and a path. A plain write failure says the true cause
+        its errno names, or the system's reason without the path (`_jsonstore.with_reason`): the
+        path of a failed store write is a hidden temp under the user's home folder."""
+        said = getattr(exc, "sentence", None)
+        if not said and isinstance(exc, OSError):
+            said = _jsonstore.with_reason("your saved tracks could not be written", exc,
+                                          _jsonstore.STORES_SHOWN)
+        QMessageBox.warning(self, title, str(said or exc))
 
     # ------------------------------------------------------------------ the three acts
     def _rename_selected(self):

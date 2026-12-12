@@ -667,6 +667,67 @@ class BackupFailed(OSError):
                                      f"nothing was {action}")
 
 
+# ------------------------------------------------------------- why a save failed, said truly
+# A FULL DISK WAS CALLED A PERMISSIONS PROBLEM (wave 48). Every store save that failed told the
+# user to "check permissions on ~/Library/Application Support/pacer" (or on the recording's folder)
+# whatever the disk had said — measured on 0.50.0 with the write raising ENOSPC, EROFS, EACCES and
+# EIO, six sites gave those same words for all four, so a full disk sent the user to fix
+# permissions that were fine. The cause is read from the errno the writer raised (`write_json`
+# re-raises it as it came), never guessed: an errno that names no cause a user can act on claims
+# none, and the system's own words stay in the session log, where every site already writes them.
+
+#: The stores' folder as a sentence names it: a FIXED string, the user's own folder as every
+#: store message has always named it — not resolved, so a jailed or diverted run still says it.
+STORES_SHOWN = "~/Library/Application Support/pacer"
+#: The errnos a full disk or a full quota raises: both mean no room to write, so one phrase
+#: true for both ("no space left on the disk"), never "the disk is full" (a quota is not).
+DISK_FULL = (errno.ENOSPC, errno.EDQUOT)
+#: The errnos that mean this process may not write there.
+NOT_ALLOWED = (errno.EACCES, errno.EPERM)
+
+
+def why_not_written(failure: BaseException | int | None, where: str | None = None) -> str | None:
+    """The short true cause of a failed write, from its errno alone (`failure`: the exception, or
+    its errno): "no space left on the disk", "the disk is read-only", or "permission denied on
+    `where`" (or just "permission denied"). None for anything else — an I/O error, an
+    exception with no errno — so a sentence built on it claims no cause it does not know."""
+    code = failure if isinstance(failure, int) else getattr(failure, "errno", None)
+    if code in DISK_FULL:
+        return "no space left on the disk"
+    if code == errno.EROFS:
+        return "the disk is read-only"
+    if code in NOT_ALLOWED:
+        # No longer than the "check permissions on <where>" it replaces, so no message grows.
+        return f"permission denied on {where}" if where else "permission denied"
+    return None
+
+
+def not_written(head: str, failure: BaseException | int | None, where: str | None = None) -> str:
+    """`head` ("could not save the mark") with the true cause after a dash when the errno names
+    one (`why_not_written`), else `head` alone."""
+    why = why_not_written(failure, where)
+    return f"{head} — {why}" if why else head
+
+
+def with_reason(head: str, exc: BaseException, where: str | None = None) -> str:
+    """For a site that has always shown the system's reason: `head` with the true cause after a
+    dash when the errno names one, else with the system's reason in brackets (`reason_of`) —
+    WITHOUT a filename. ``str()`` of an OSError carries the full path it was about, which for a
+    store write is a hidden temp under the user's home folder. An error with no errno (a store's
+    own refusal) keeps its own words."""
+    why = why_not_written(exc, where)
+    if why:
+        return f"{head} — {why}"
+    return f"{head} ({reason_of(exc) if isinstance(exc, OSError) else exc})"
+
+
+def shown(path: str) -> str:
+    """`path` as a sentence names a folder: the home folder written as ``~``."""
+    home = os.path.expanduser("~")
+    path = os.path.abspath(path)
+    return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
+
+
 def reason_of(exc: OSError) -> str:
     """The system's reason in words; copy2's own SameFileError text is two full paths, and the user
     needs what it means."""
