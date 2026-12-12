@@ -187,6 +187,9 @@ class ExportController:
         # The compare picker's "This pass" choice (`_ask_compare_options`): the live compare's
         # `PassAnchor`, or None for the two whole laps.
         self.compare_pass_chosen = None
+        # The running video export's batch state (`_run_video_export`), or None: what
+        # `stop_for_close` stops.
+        self._video_batch = None
 
     # ----------------------------------------------------------- data export (F11)
     # File ▸ Export Qt side (the writers are Qt-free in export_data.py).
@@ -2130,7 +2133,10 @@ class ExportController:
         done_paths: list[str] = []
         done_syncs: list = []      # each finished file's `SourceSync` (None for a composite)
         done_notes: list = []      # what an asked-for extra that sat out said (RenderResult.notes)
-        state = {"index": 0, "worker": None, "cancelled": False}
+        # "closing": the window is closing (`stop_for_close`), so the batch is cancelled AND says
+        # nothing when it ends.
+        state = {"index": 0, "worker": None, "cancelled": False, "closing": False}
+        self._video_batch = state
 
         def _title(i: int) -> str:
             of = f" ({i + 1} of {total_files})" if total_files > 1 else ""
@@ -2234,6 +2240,18 @@ class ExportController:
                 dlg.hide()
                 dlg.deleteLater()
                 _cleanup_all()
+                if self._video_batch is state:
+                    self._video_batch = None
+                if state["closing"]:
+                    # THE WINDOW IS CLOSING: what is on disk is what Cancel leaves (the file in
+                    # flight dropped, or kept when it was already being written), and NOTHING is
+                    # raised. Every box below is a modal on a window that is going away: on main
+                    # the finished or stopped box came up after the window had closed. The log
+                    # keeps the account the box would have given.
+                    _log.info("video export stopped by closing the window: %d of %d files "
+                              "finished, file %d %s", len(done_paths), total_files, i + 1,
+                              "finished" if ok else (message.splitlines() or ["failed"])[0][:120])
+                    return
                 if ok and i + 1 < total_files:
                     # A FINISHED FILE THAT IS NOT THE LAST, AND THE QUEUE OVER: the Cancel reached
                     # this file after its last frame, while the renderer was writing it
@@ -2316,6 +2334,26 @@ class ExportController:
         dlg.canceled.connect(on_cancel)
         _start(0)
         dlg.exec()
+
+    def stop_for_close(self) -> None:
+        """The window is closing, which is a stop: the running video export ends exactly as its
+        Cancel button ends it, and its end raises nothing (`_run_video_export`'s "closing").
+
+        ON MAIN closeEvent cancelled only the WORKER, never the batch, so the file in flight
+        ended as cancelled while the batch did not know it was: a close while file 1 of 3 was
+        being written (a write is never cut short) finished file 1 and then started files 2 and
+        3 on a closing window and said "exported 3 overlay videos" over it; in the running app the
+        next file's worker was still running when the event loop had already returned. The
+        batch's own flag is what keeps the next file from starting, so it is set here, then the
+        worker is stopped as the Cancel button stops it."""
+        state = self._video_batch
+        if state is None:
+            return
+        state["cancelled"] = state["closing"] = True
+        worker = state["worker"]
+        if worker is not None:
+            worker.cancel()
+
     @staticmethod
     def _is_png(spec) -> bool:
         # Read with getattr: the tests' duck-typed specs carry only what the dialog plumbing reads.
