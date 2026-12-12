@@ -41,6 +41,10 @@ VIDEO_SYNC_TERM = "Video sync"
 #: test cannot disagree about which row that is.
 TIMING_TERM = "Timing"
 
+#: The DATA TRUST term for the start/finish crossings too brief to be laps, on a session that left
+#: no lap out (with one excluded, the sentence ends the "Statistics use" row instead).
+BRIEF_CROSSINGS_TERM = "Crossings"
+
 #: WHAT NO CORRECTION REMOVES, stated once beside the row that states what the corrections did.
 #: `studio/media_clock.py` measures it: a GPMF payload spans 1.001 s and carries 9, 10 or 11 fixes
 #: laid evenly across it, so where a fix really sat inside its payload is recorded nowhere. It is a
@@ -517,6 +521,10 @@ class TrustSection:
                              " — not in the track database, so the start/finish line could not "
                              "be placed for you."))
         excluded = getattr(session, "excluded_lap_ids", list)() or []
+        # Counted whether or not a lap was left out: the Laps strip and the lap-strip card both
+        # state the brief crossings with no lap excluded, and this card used to compute them only
+        # inside the branch below, so on such a session it was the one surface that said nothing.
+        brief = too_brief_count(session, len(valid) + len(excluded))
         if excluded:
             # "LAPS FOUND" = THE LAPS, valid + excluded, and the crossings too brief to be a lap
             # are named as crossings (LOOK-6, QA 2026-09-26). The denominator used to be
@@ -526,7 +534,6 @@ class TrustSection:
             # (lap_table.too_brief_count), so the two pages still state one fact with one
             # denominator — the reason this once moved to `lap_count()`.
             total = len(valid) + len(excluded)
-            brief = too_brief_count(session, total)
             # WHY, per reason — it used to say "their distance off the session median" for every
             # excluded lap, which was already false for a lap with a stop and is false again for a
             # piece that does not end where it started. getattr-guarded for the lighter doubles.
@@ -538,6 +545,14 @@ class TrustSection:
                              f" — {len(excluded)} {EXCLUDED_MARK} excluded"
                              + (f": {why}" if why else "") + " (see the Laps tab)."
                              + (f" {too_brief_note(brief)}" if brief else "")))
+        elif brief:
+            # No lap left out, so there is no "Statistics use" row to carry the sentence: it gets
+            # its own, in the same words and count (`too_brief_note`). A ⚠ count row like the one
+            # it rides on when a lap IS excluded, so the caveats still lead the card and the
+            # sentence is no quieter here than there.
+            note = too_brief_note(brief)
+            count = note[:note.index(" was " if brief == 1 else " were ")]  # the verdict: the count
+            rows.append(_row(BRIEF_CROSSINGS_TERM, True, count, CAUTION, note[len(count):]))
         # In-lap GPS dropouts: the ⚠ rule made visible — the count AND what it means for the
         # statistics on this page (those laps feed no number `LEFT_OUT` names). It moved UP here,
         # with the other three caveats: it is one, and it was the only one printed among the
