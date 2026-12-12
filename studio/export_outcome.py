@@ -166,3 +166,24 @@ def cancelled_status(kept: str, not_started: int = 0, png: bool = False) -> str:
 # at the Replace question, or No at the provisional-timing question. "Cancelled" is kept for a
 # render that was stopped, so the two can no longer be confused in the status line.
 NOT_STARTED_STATUS = "video export not started — nothing was replaced"
+
+
+# WHAT A VIDEO DOOR SAYS WHILE ANOTHER VIDEO EXPORT HOLDS THE APP (one at a time), by the stage
+# that one is at, each sentence true at its own stage only: nothing renders while its picker or a
+# question is open, and Cancel cannot be asked of one already stopping.
+CHOOSING = "choosing"   # a door's picker, save panel or question is open; nothing renders yet
+RUNNING = "running"     # its batch renders, its pre-render check included
+STOPPING = "stopping"   # Cancel (or the window's close) reached it; its worker is winding down
+_BUSY_STATUS = {
+    CHOOSING: "a video export is already being set up — finish or cancel that first",
+    RUNNING: "a video export is already running — wait for it or cancel it first",
+    STOPPING: "the last video export is still stopping — wait a moment",
+}
+# The greyed video items' reason, true at every stage: a menu item's text is set when the menu
+# syncs, and is not rewritten as the stage moves on.
+BUSY_REASON = "Another video export is open — finish or cancel it, or wait for it to stop."
+
+
+def busy_status(stage: str) -> str:
+    """The status line of a video door refused while another video export is at `stage`."""
+    return _BUSY_STATUS[stage]
