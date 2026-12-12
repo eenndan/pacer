@@ -4566,8 +4566,10 @@ class StudioWindow(QMainWindow):
         # live map, which carried whatever lap, glyph layer and stray GPS the window was showing.
         # `lap_map_png` returns None rather than raising; the card then simply has no map.
         # The corners to ring are the card's own opportunity, so it is computed once, not twice.
+        # Its height is the card's room (`map_room`): a row the card does not have goes to the map.
         map_png = share_card.lap_map_png(self.session, data.best_lap_id, unit=self._speed_unit,
-                                         focus=data.top_opp.cids if data.top_opp else ())
+                                         focus=data.top_opp.cids if data.top_opp else (),
+                                         plate_h_max=share_card.map_room(data)[1])
         return share_card.render_card(data, map_png, palette=theme.active_palette())
 
     def _grab_report_map_png(self, map_view) -> bytes:

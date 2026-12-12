@@ -2165,13 +2165,13 @@ def test_a_sized_figure_is_labelled_against_the_second_quickest_pass():
     lap" where no clause corrects it: the share card's baseline line over its opportunity (drawn
     with the lever alone) and the Time-lost column's hover, which the report prints as its column
     note. The card says "typical pass vs your second-quickest pass" over a sized corner and "vs your
-    best passes" over a tie holding one, printed whole at the first size under its heading; the
-    hover gains the sentence."""
+    best passes" over a tie holding one, printed whole under its heading; the hover gains the
+    sentence."""
     from PySide6.QtGui import QImage, QPainter
 
     from studio import share_card, theme
     _qapp()
-    one = share_card.TopOpp(corner_label="C4 ⟳", time_lost_s=0.2, reason="", cids=(4,), sized=True)
+    one = share_card.TopOpp(corner_label="C4", time_lost_s=0.2, reason="", cids=(4,), sized=True)
     tie = share_card.TopOpp(corner_label="C1 · C4", time_lost_s=0.2, reason="", tied_low_s=0.15,
                             cids=(1, 4), sized=True)
     plain = share_card.TopOpp(corner_label="C1", time_lost_s=0.2, reason="", cids=(1,))
@@ -2189,7 +2189,10 @@ def test_a_sized_figure_is_labelled_against_the_second_quickest_pass():
                      - share_card._OPP_GAP)
             txt, font = share_card._fit_line(p, share_card.opp_baseline(top), avail,
                                              share_card._OPP_BASE_PX_STEPS)
-            assert txt == share_card.opp_baseline(top) and font.pixelSize() == 24, (txt, avail)
+            # The first size that holds it: the heading's 28 beside one corner (W46), 24 beside
+            # a tie's wider heading — whole either way.
+            want = 24 if top.tied_low_s is not None else 28
+            assert txt == share_card.opp_baseline(top) and font.pixelSize() == want, (txt, avail)
     finally:
         p.end()
     assert ("A corner only your best lap reached is measured to your second-quickest pass"

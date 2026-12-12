@@ -357,6 +357,25 @@ def test_the_honesty_line_is_the_lap_cards_own():
     assert ls.lapstrip_data(FakeSession({0: 60.0, 1: 60.4})).provenance == \
         "verified start line · GPS9 true clock"
     assert ls.lapstrip_data(FakeSession({0: 60.0, 1: 60.4}, quality=LOW)).provenance == ""
+    # ...and DRAWN in the lap card's own footer sentence (W46: it read "GPS9 true clock" while the
+    # lap card said "timed on the camera's GPS clock"), whole at the footer's first size.
+    from PySide6.QtGui import QFontMetrics
+    clean = ls.lapstrip_data(FakeSession({0: 60.0, 1: 60.4}))
+    drawn = []
+    real = ls._draw_text
+    ls._draw_text = lambda p, x, y, text, font, *a, **k: (drawn.append((text, font.pixelSize())),
+                                                          real(p, x, y, text, font, *a, **k))
+    try:
+        ls.render_lapstrip(clean, palette=theme.PALETTE_STANDARD)
+    finally:
+        ls._draw_text = real
+    foot = "verified start line · timed on the camera's GPS clock"
+    assert foot == share_card.card_footer(clean.provenance)
+    assert (foot, 28) in drawn, drawn
+    assert not any("GPS9" in t for t, _px in drawn), drawn
+    beside = (ls.RIGHT - ls.PAD - QFontMetrics(share_card._font(40, theme.W_SEMIBOLD))
+              .horizontalAdvance("pacer") - 24)
+    assert QFontMetrics(share_card._font(28)).horizontalAdvance(foot) <= beside, beside
     # a provisional line: the lap card refuses, so does the strip
     prov = ls.lapstrip_data(FakeSession({0: 60.0, 1: 60.4}, verified=False))
     assert prov.blocked and not prov.offered
