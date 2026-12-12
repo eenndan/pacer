@@ -88,9 +88,16 @@ def _export(win, outs: list[str], ends: dict) -> dict:
     QMessageBox.exec = lambda box, *_a, **_k: boxes.append(box.text()) or 0
     ev.probe_video_size = lambda _p: (320, 180, 30.0)
     ev.free_bytes = lambda _p, purgeable=True: None          # a volume that cannot be asked
+    # The Cancel click is the user's, so it is made only where a render is MEANT to be cancelled.
+    # It used to poll in every call, clicking Cancel on any progress dialog at 1 % or more: in a
+    # batch the dialog shows 100 % for file 1 until the worker's done signal arrives, and on a slow
+    # runner the poll landed in that gap — the batch was cancelled after file 1, file 2's failure
+    # never ran, and only lap 1's done box was seen (CI on #843; reproduced on main by holding the
+    # stand-in render 0.3 s at 100 %).
     poll = QTimer()
     poll.timeout.connect(_click_cancel)
-    poll.start(10)
+    if "cancel" in ends.values():
+        poll.start(10)
     try:
         specs = [ev.ExportSpec(out_path=o, lap_id=i, t0=0.0, t1=1.0,
                                src_path="/nonexistent/GX010099.MP4") for i, o in enumerate(outs)]
@@ -203,6 +210,7 @@ def test_a_batch_failing_at_file_two_replaced_file_one_and_kept_the_rest():
         for o in outs:
             _plant(o)
         seen = _export(win, outs, {outs[0]: "ok", outs[1]: "fail", outs[2]: "ok"})
+        assert not seen["clicked"], "Cancel was clicked in a batch no one cancelled"
         assert [_read(o) for o in outs] == [NEW, EARLIER, EARLIER]
         assert sorted(os.listdir(td)) == sorted(os.path.basename(o) for o in outs)
         assert len(seen["boxes"]) == 1 and \
