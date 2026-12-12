@@ -41,10 +41,13 @@ import fcntl
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import stat
+import tempfile
 import threading
+import time
 from typing import NamedTuple
 
 _log = logging.getLogger(__name__)
@@ -343,6 +346,194 @@ def copy_file(src: str, dst: str) -> None:
     with open(src, "rb") as f:
         data = f.read()
     write_bytes(dst, data, like=src, suffix=".tmp")
+
+
+# ------------------------------------------------------------- a file another program renders
+# THE SAME PROMISE FOR A FILE PACER DOES NOT WRITE ITSELF: an overlay video, which ffmpeg writes
+# over minutes (`workers.VideoExportWorker`, every video door: footage+overlay, overlay-only ProRes,
+# a PNG sequence, a compare, a pass clip, each file of an All-laps batch). ffmpeg was handed the
+# chosen path with `-y`, which truncates a file already there at its first write, and a failed or
+# cancelled render then removed what it had written — so exporting over the previous export of a
+# lap and failing (measured: RLIMIT_FSIZE 32 KiB) or pressing Cancel left the folder EMPTY: the
+# file the user had chosen to replace was gone, and no message said so.
+#
+# `stage_render` hands the renderer a sibling temp instead, and only `commit` — after a COMPLETE
+# render — puts it at the destination; `discard` drops it and leaves the destination untouched.
+# The rules are `write_bytes`'s, for a file that is far too big to hold in memory:
+#
+#   * THE TEMP KEEPS THE EXTENSION (`.<name>.<12 hex>.part.mp4`): ffmpeg picks its muxer from the
+#     output name's extension, so the same container is written with no `-f`. It is created
+#     O_EXCL (never reused, never colliding with a user's file) with a new file's mode, and
+#     ffmpeg's `-y` then truncates it; a temp a CRASHED render left (no ffmpeg writes to it any
+#     more) is swept when the same destination is staged again an hour or more later.
+#   * A SYMLINK IS WRITTEN THROUGH (the temp goes beside its target, which is replaced).
+#   * A REPLACED FILE KEEPS ITS MODE (ffmpeg's truncate kept it on main); a new one has 0o666 less
+#     the umask, as ffmpeg creates it.
+#   * A READ-ONLY FILE IS REFUSED before anything renders, with the EACCES ffmpeg raised on main
+#     ("Permission denied" at its open) — and it is now left there, where main's clean-up removed it.
+#   * IN PLACE, AS ON MAIN, where no sibling temp can do it: a writable file in a folder that
+#     refuses a new file, and a hard-linked file (a rename would split it from its other names).
+#     There, and only there, a failed render still loses the earlier file (`in_place`).
+#   * A PNG SEQUENCE (`owns`: which names in the folder are the render's frames) renders into a
+#     hidden folder INSIDE the destination folder — the one place sure to be writable and on the
+#     same volume — and `commit` renames each new frame in, then removes the earlier sequence's
+#     frames the new one did not replace. Anything else in the folder is never touched, and the
+#     folder is never removed unless this render created it and nothing else is in it.
+#
+# Room: the temp and the earlier file exist side by side until `commit`, so a render needs room for
+# both (`export_video.guard_free_space` no longer counts the earlier file as freed, except in place).
+
+#: A crashed render's temp older than this is swept; a live one is written to every few seconds.
+STALE_RENDER_S = 3600.0
+
+
+class Staged:
+    """Where a render writes (`path`) and how its result lands at `dest` (`commit`) or not at all
+    (`discard`). `existed`: the destination held an earlier file (a sequence: earlier frames)."""
+
+    def __init__(self, dest: str, path: str, target: str, *, in_place: bool, existed: bool,
+                 mode: int | None = None, owns=None, made_folder: bool = False):
+        self.dest, self.path, self._target = dest, path, target
+        self.in_place, self.existed = in_place, existed
+        self._mode, self._owns, self._made_folder = mode, owns, made_folder
+
+    @property
+    def keeps_earlier(self) -> bool:
+        """True when a `discard` leaves an earlier export exactly as it was."""
+        return self.existed and not self.in_place
+
+    def commit(self) -> None:
+        """Put the complete render at the destination; raises OSError (about `dest`) on failure,
+        with the temp removed."""
+        if self.in_place:
+            return
+        try:
+            if self._owns is not None:
+                self._commit_folder()
+                return
+            if self._mode is not None:
+                with contextlib.suppress(OSError):      # a volume that cannot chmod keeps the file
+                    os.chmod(self.path, self._mode)
+            os.replace(self.path, self._target)
+        except OSError as exc:
+            self.discard()
+            raise _about(exc, self.dest, nothing_written=self._owns is None) from exc
+
+    def _commit_folder(self) -> None:
+        # New frames in first, then the earlier sequence's leftovers out: a rename failing part-way
+        # (same folder, same volume: not measured to happen) leaves a mix, and says so.
+        owns = self._owns or (lambda _name: False)
+        new = set(os.listdir(self.path))
+        for name in sorted(new):
+            os.replace(os.path.join(self.path, name), os.path.join(self._target, name))
+            self.existed = False          # from here on the earlier frames are not intact
+        for name in os.listdir(self._target):
+            if name not in new and owns(name):
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(self._target, name))
+        os.rmdir(self.path)
+
+    def discard(self) -> None:
+        """Drop whatever the render wrote. Best effort and silent: this runs on the way out of a
+        cancel or a failure, which has its own message to deliver."""
+        if self.in_place:
+            with contextlib.suppress(OSError):          # main's clean-up, unchanged
+                if os.path.isfile(self.path):
+                    os.remove(self.path)
+            return
+        if self._owns is not None:
+            shutil.rmtree(self.path, ignore_errors=True)
+            if self._made_folder:
+                with contextlib.suppress(OSError):
+                    os.rmdir(self.dest)                 # only an EMPTY folder goes
+            return
+        with contextlib.suppress(OSError):
+            os.remove(self.path)
+
+
+def _render_temp_name(name: str, ext: str) -> re.Pattern:
+    """What `stage_render`'s temps for `name` look like, for the stale sweep."""
+    return re.compile(re.escape(f".{name}.") + r"[0-9a-f]{12}" + re.escape(f".part{ext}") + "$")
+
+
+def _render_temp_folder(name: str) -> re.Pattern:
+    """What `_stage_folder`'s temp folders inside a sequence's folder `name` look like."""
+    return re.compile(re.escape(f".{name[:_SHORT_TEMP_STEM]}.") + r"[a-z0-9_]{8}\.part$")
+
+
+def _sweep_stale(directory: str, pattern: re.Pattern, folders: bool = False) -> None:
+    """Remove a crashed render's temps: `pattern`'s names untouched for `STALE_RENDER_S`."""
+    now = time.time()
+    with contextlib.suppress(OSError), os.scandir(directory) as it:
+        for entry in it:
+            if not pattern.match(entry.name):
+                continue
+            with contextlib.suppress(OSError):
+                kind = entry.is_dir if folders else entry.is_file
+                if (kind(follow_symlinks=False)
+                        and now - entry.stat(follow_symlinks=False).st_mtime > STALE_RENDER_S):
+                    if folders:
+                        shutil.rmtree(entry.path, ignore_errors=True)
+                    else:
+                        os.remove(entry.path)
+
+
+def stage_render(path: str, owns=None) -> Staged:
+    """Where a render of `path` should write; see the block above. `owns(name)` makes `path` a
+    FOLDER the render fills with frames, `owns` saying which names are its frames. Raises OSError
+    (about `path`, nothing written) when the destination refuses the export outright."""
+    if owns is not None:
+        return _stage_folder(path, owns)
+    target, st = _check(path, replace_read_only=False)
+    existed = st is not None
+    if st is not None and st.st_nlink > 1:
+        return Staged(path, path, target, in_place=True, existed=True)
+    if not os.path.islink(path):
+        # The folder as the user named it (the same folder): what a disk-full sentence names.
+        target = os.path.abspath(path)
+    directory, name = os.path.split(target)
+    ext = os.path.splitext(path)[1]      # the name ffmpeg was handed on main picks the muxer
+    _sweep_stale(directory, _render_temp_name(name, ext))
+    try:
+        fd, tmp = _open_temp(directory, name, f".part{ext}")
+    except OSError as exc:
+        if (st is not None and exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS)
+                and os.access(target, os.W_OK)):
+            return Staged(path, path, target, in_place=True, existed=True)
+        raise _about(exc, path, nothing_written=True) from exc
+    os.close(fd)
+    mode = stat.S_IMODE(st.st_mode) if st is not None and stat.S_ISREG(st.st_mode) else None
+    return Staged(path, tmp, target, in_place=False, existed=existed, mode=mode)
+
+
+def renders_in_place(path: str) -> bool:
+    """Whether `stage_render(path)` will hand the renderer `path` itself — the only case in which
+    the earlier file's room is freed as the render writes (the space guard's question)."""
+    target = os.path.realpath(path)
+    try:
+        st = os.stat(target)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or not os.access(target, os.W_OK):
+        return False
+    return st.st_nlink > 1 or not os.access(os.path.dirname(target), os.W_OK | os.X_OK)
+
+
+def _stage_folder(path: str, owns) -> Staged:
+    made = not os.path.isdir(path)
+    try:
+        os.makedirs(path, exist_ok=True)
+        target = os.path.realpath(path) if os.path.islink(path) else os.path.abspath(path)
+        existed = any(owns(n) for n in os.listdir(target))
+        name = os.path.basename(target)
+        _sweep_stale(target, _render_temp_folder(name), folders=True)
+        tmp =tempfile.mkdtemp(prefix=f".{name[:_SHORT_TEMP_STEM]}.", suffix=".part", dir=target)
+    except OSError as exc:
+        if made:
+            with contextlib.suppress(OSError):
+                os.rmdir(path)
+        raise _about(exc, path, nothing_written=True) from exc
+    return Staged(path, tmp, target, in_place=False, existed=existed, owns=owns, made_folder=made)
 
 
 class BackupFailed(OSError):

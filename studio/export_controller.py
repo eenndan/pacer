@@ -1569,8 +1569,10 @@ class ExportController:
 
         A PNG SEQUENCE MIXED TWO EXPORTS. Its frames went into a folder that could already hold an
         earlier sequence's, and a shorter lap left the longer one's last frames behind it (2,023
-        new frames over 2,025 old ones, reported as one export: EXP-5). Replacing it now takes the
-        old frames out first; anything else in the folder is left where it is.
+        new frames over 2,025 old ones, reported as one export: EXP-5). Replacing it takes the old
+        frames out — once the new sequence is COMPLETE (`_jsonstore.stage_render`), not here: taken
+        out at this question, they were lost to a render that then failed or was cancelled.
+        Anything else in the folder is left where it is.
 
         A single file the save panel already asked about (`panel_asked`) is not asked twice."""
         def taken(spec) -> bool:
@@ -1598,12 +1600,7 @@ class ExportController:
         cancel_btn = box.addButton(QMessageBox.Cancel)
         box.setDefaultButton(cancel_btn)      # the safe answer is the one Return gives
         box.exec()
-        if box.clickedButton() is not replace_btn:
-            return False
-        if png:
-            for spec in existing:
-                export_video.remove_png_frames(spec.out_path)
-        return True
+        return box.clickedButton() is replace_btn
     def export_pass_video(self, lap: int, cid: int, label: str) -> None:
         """Export lap `lap`'s pass through corner `cid` (`label`, "C3"), or through a sector (`cid`
         a `stats.sector_key`, "S2"): the overlay picker, opened on "This pass" (⌘K "Export the C3
@@ -2160,11 +2157,18 @@ class ExportController:
                     self._video_export_finished(done_paths, specs[0], lap, done_syncs,
                                                 notes=done_notes)
                     return
+                # The file in flight had an earlier export at its path, and the render left it as
+                # it was (`VideoExportWorker.keeps_earlier`): say so, because on main it was gone.
+                kept = (self._kept_earlier_sentence(spec)
+                        if getattr(worker, "keeps_earlier", False) else "")
                 if message == "cancelled":
                     if done_paths:
-                        self._batch_cancelled(done_paths, total_files)
+                        self._batch_cancelled(done_paths, total_files, kept)
                         return
-                    self.win.statusBar().showMessage("video export cancelled", self._status_ms)
+                    status = "video export cancelled"
+                    if kept:
+                        status += f" — {kept[0].lower()}{kept[1:].rstrip('.')}"
+                    self.win.statusBar().showMessage(status, self._status_ms)
                     return
                 # PLAIN LANGUAGE FIRST, the encoder's own words behind Details — the same shape as
                 # the load-failure table and the crash report. `message` is an ffmpeg stderr TAIL:
@@ -2175,7 +2179,8 @@ class ExportController:
                 what = ("didn't start" if export_video.is_refused_for_space(message)
                         else "couldn't finish")
                 box = QMessageBox(QMessageBox.Warning, self._EXPORT_FAIL_TITLE,
-                                  f"{APP_NAME} {what} the {self._video_kind(spec)}.\n\n"
+                                  f"{APP_NAME} {what} the {self._video_kind(spec)}."
+                                  f"{' ' + kept if kept else ''}\n\n"
                                   f"{self._export_failure_message(message, spec.out_path)}")
                 # A refusal's message is the guard's own sentence and is already the body: behind
                 # Show Details it only said the same thing twice (EXP-6). Everything else keeps the
@@ -2201,21 +2206,31 @@ class ExportController:
         dlg.canceled.connect(on_cancel)
         _start(0)
         dlg.exec()
-    def _batch_cancelled(self, kept: list[str], total: int) -> None:
+    def _kept_earlier_sentence(self, spec) -> str:
+        """The sentence that tells a user a failed or cancelled render left the earlier export at
+        its path as it was."""
+        name = os.path.basename(os.path.normpath(spec.out_path))
+        if getattr(spec, "is_png_sequence", False):
+            return f"The earlier frames in {name} were kept as they were."
+        return f"The earlier {name} was kept as it was."
+
+    def _batch_cancelled(self, kept: list[str], total: int, earlier: str = "") -> None:
         """A batch cancelled after some of its files had FINISHED says which ones it kept (EXP-9).
 
         Cancel removes the file in flight, and only that one: the laps already written are whole,
         correct exports and stay. The status line used to say "video export cancelled" and no
         more, so an 18 MB lap-1 file sat in the folder unmentioned — a cancel that reads as "nothing
-        was written" while something was."""
+        was written" while something was. `earlier`: the file in flight replaced an earlier export,
+        which the cancel left as it was (`_kept_earlier_sentence`)."""
         folder = os.path.dirname(os.path.abspath(kept[0]))
         names = [os.path.basename(p) for p in kept]
         listed = "\n".join(names[:5]) + (f"\n… and {len(names) - 5} more" if len(names) > 5 else "")
         files = "file" if len(kept) == 1 else "files"
+        tail = f"\n\n{earlier}" if earlier else ""
         box = QMessageBox(QMessageBox.Information, f"{APP_NAME} — export cancelled",
                           f"{APP_NAME} stopped the export after {len(kept)} of {plural(total, 'file')}. "
                           f"The finished {files} {'was' if len(kept) == 1 else 'were'} kept:\n\n"
-                          f"{listed}\n\n{folder}", parent=self.win)
+                          f"{listed}\n\n{folder}{tail}", parent=self.win)
         reveal_btn = box.addButton("Reveal in Finder", QMessageBox.ActionRole)
         box.setDefaultButton(box.addButton("Done", QMessageBox.AcceptRole))
         box.exec()
