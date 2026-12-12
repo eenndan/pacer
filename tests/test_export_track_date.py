@@ -37,6 +37,8 @@ circuit", verified timing) for four laps under a flat 640x360 picture.
 
 Run: python tests/test_export_track_date.py
 """
+import contextlib
+import functools
 import os
 import subprocess
 import sys
@@ -64,7 +66,7 @@ from studio import chapters, data_quality, export_data, theme  # noqa: E402
 from studio import export_video as ev  # noqa: E402
 from studio.dev import make_demo as md  # noqa: E402
 from studio.dev import synth_gopro as sg  # noqa: E402
-from studio.overlay import broadcast, layout  # noqa: E402
+from studio.overlay import broadcast, corner_cards, layout  # noqa: E402
 from studio.session import Session  # noqa: E402
 
 theme.apply_theme(_APP)   # the export's face is Inter: the layout is measured in it
@@ -120,6 +122,101 @@ class _Session:
 
     def session_date(self):
         return self._date
+
+
+@contextlib.contextmanager
+def _walk_once():
+    """The geometric checks build hundreds of painters on one session, and each walks every frame
+    of its clip (`_burned_runs`, the tower's widest strings) — the SAME values every time. Within
+    this block those walks are memoised: `overlay_values_at` per (session state, media time, the
+    spec fields it reads), `_burned_runs` and `_frame_strip_runs` per (session state, fps or the
+    frame's value, palette, the spec with its overlay elements blanked — the one field neither
+    reads). Every painter is built from
+    exactly the values it would compute itself, once per clip instead of once per painter (the
+    file ran past CI's 60 s on the macos runner)."""
+    real_vals, real_runs, real_strip = ev.overlay_values_at, ev._burned_runs, ev._frame_strip_runs
+    vals_memo: dict = {}
+    runs_memo: dict = {}
+    strip_memo: dict = {}
+    spec_keys: dict = {}
+
+    def spec_key(spec):        # held with the spec, so an id is never reused within the block
+        hit = spec_keys.get(id(spec))
+        if hit is None:
+            hit = spec_keys[id(spec)] = (spec, repr(replace(spec, config=replace(spec.config,
+                                                                              elements=()))))
+        return hit[1]
+
+    def state(session):
+        return (id(session), session.track_name, "has_reference" in vars(session),
+                "session_date" in vars(session))
+
+    def vals(session, t, spec=None):
+        key = (state(session), float(t), None if spec is None else (
+            spec.follow_laps, spec.lap_id, spec.lap_t0, spec.lap_t1, repr(spec.pass_subject)))
+        hit = vals_memo.get(key)
+        if hit is None:
+            hit = vals_memo[key] = real_vals(session, t, spec)
+        return hit
+
+    def runs(session, spec, fps):
+        key = (state(session), float(fps), spec_key(spec))
+        hit = runs_memo.get(key)
+        if hit is None:
+            hit = runs_memo[key] = real_runs(session, spec, fps)
+        return tuple(list(r) for r in hit)
+
+    def strip(session, v, spec, palette):     # `v` is a memoised value: its id is stable
+        key = (state(session), id(v), None if spec is None else spec_key(spec), palette)
+        hit = strip_memo.get(key, strip_memo)
+        if hit is strip_memo:
+            hit = strip_memo[key] = (v, real_strip(session, v, spec, palette))
+        return hit[1]
+
+    # ...and the pure measures and pictures a painter's prepare repeats: the pill fitted to the
+    # same strings, the tower's advances, a corner card's plate (a function of the card and its
+    # size alone; the painter only blits it).
+    real_pill, real_adv, real_card = ev.strip_pill_width, broadcast._adv, corner_cards.render_card
+    pill_memo: dict = {}
+    adv_memo: dict = {}
+    card_memo: dict = {}
+
+    def pill(sh, labels, tails):
+        key = (sh, tuple(labels), tuple(tails))
+        if key not in pill_memo:
+            pill_memo[key] = real_pill(sh, labels, tails)
+        return pill_memo[key]
+
+    def adv(font, text):
+        key = (font.key(), text)
+        if key not in adv_memo:
+            adv_memo[key] = real_adv(font, text)
+        return adv_memo[key]
+
+    def card(c, w, h):
+        key = (repr(c), w, h)
+        if key not in card_memo:
+            card_memo[key] = real_card(c, w, h)
+        return card_memo[key]
+
+    ev.overlay_values_at, ev._burned_runs, ev._frame_strip_runs = vals, runs, strip
+    ev.strip_pill_width, broadcast._adv, corner_cards.render_card = pill, adv, card
+    try:
+        yield
+    finally:
+        ev.overlay_values_at, ev._burned_runs, ev._frame_strip_runs = (real_vals, real_runs,
+                                                                       real_strip)
+        ev.strip_pill_width, broadcast._adv, corner_cards.render_card = (real_pill, real_adv,
+                                                                         real_card)
+
+
+def _walks_once(fn):
+    """`fn` run inside `_walk_once` (a geometric check: it builds painters, it paints nothing)."""
+    @functools.wraps(fn)
+    def run():
+        with _walk_once():
+            return fn()
+    return run
 
 
 # ------------------------------------------------------------------------- the words (no Qt)
@@ -284,6 +381,7 @@ def _plates(p):
     return out
 
 
+@_walks_once
 def test_the_line_lands_clear_of_every_plate_at_every_frame_the_dialog_offers():
     f = _fixture()
     s, lap = f["s"], f["lap"]
@@ -336,6 +434,7 @@ def test_the_line_lands_clear_of_every_plate_at_every_frame_the_dialog_offers():
           "out, said so)")
 
 
+@_walks_once
 def test_a_long_name_stays_in_its_row_and_the_pill_in_the_frame():
     f = _fixture()
     s, lap = f["s"], f["lap"]
@@ -418,6 +517,8 @@ def test_nothing_else_in_the_frame_moves():
 
 # --------------------------------------------------------- its place, whatever else is ticked
 PLACE_FRAMES = ((1920, 1080), (1080, 1920), (1080, 1080), (1280, 720))
+# The pixel pin's frames: a full-size one and one at the strip's minimum height.
+PIXEL_FRAMES = ((1920, 1080), (320, 180))
 
 
 def _line_rect(s, spec, w, h):
@@ -427,6 +528,7 @@ def _line_rect(s, spec, w, h):
     return p, (el.rect.x(), el.rect.y(), el.rect.width(), el.rect.height())
 
 
+@_walks_once
 def test_the_line_keeps_its_place_whatever_else_is_ticked():
     """The line's rect is the same with the ghost, the corner cards, mph, an overlay-only track, a
     reference loaded and on another lap (a level or a coloured Δ, the best lap's ★) as with none,
@@ -555,12 +657,12 @@ def test_the_pre_rendered_name_draws_the_same_pixels():
         if ref:
             s.has_reference = lambda: True
         try:
-            for w, h in PLACE_FRAMES:
+            for w, h in PIXEL_FRAMES:
                 for overlay_only in (False, True):
                     spec = _spec(s, lap, extras=(), overlay_only=overlay_only)
                     p = ev.OverlayPainter(s, spec, w, h, 30000 / 1001)
                     bg = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
-                    for off in (1.0, 3.0, 20.0, 40.0):
+                    for off in (1.0, 30.0):           # a level Δ, a coloured one
                         vals = ev.overlay_values_at(s, spec.lap_t0 + off, spec)
                         dial = p.advance_and_snapshot(vals)      # one state, painted twice
                         frames = []
@@ -583,7 +685,9 @@ def test_the_pre_rendered_name_draws_the_same_pixels():
                                 p._name_run = run
                         assert frames[0] == frames[1], (w, h, overlay_only, ref, off)
                         n += 1
-                    assert p._name_run._cache, "the name was never pre-rendered"
+                    # one layer set per colour: the level (neutral) Δ and the coloured one
+                    colours = {k[4] for k in p._name_run._cache}
+                    assert len(colours) == 2 and ev.EXPORT.neutral in colours, colours
         finally:
             if ref:
                 del s.has_reference
