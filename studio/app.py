@@ -4402,17 +4402,20 @@ class StudioWindow(QMainWindow):
                 self.statusBar().showMessage(
                     f"kept the track already saved as '{name}'", STATUS_MS)
                 return
-            # Ask BEFORE the save whether this write is about to rewrite a track DB this build
-            # could not read in full (PR #165 makes that survivable by copying the original bytes
-            # aside; it cannot make it visible). Asked before, because after the save the file is
-            # healthy and the question answers None.
-            rescued = track_db.backup_pending()
-            track_db.save_track(entry, replace=at_risk is not None)
+            # A write over a track DB this build could not read in full copies the original bytes
+            # aside first (PR #165 made that survivable; it cannot make it visible). The save
+            # hands back the copy it REALLY kept — where, and whether it displaced an earlier
+            # copy — so the warning says what happened, not what a pre-save guess expected.
+            rescued: list = []
+            track_db.save_track(entry, replace=at_risk is not None, rescued=rescued)
             if rescued:
-                self._warn_track_db_rescued(rescued)
+                self._warn_track_db_rescued(rescued[0])
         except (OSError, ValueError) as exc:
             _log.warning("could not save track %r: %s", name, exc)
-            self.statusBar().showMessage(f"could not save track: {exc}", STATUS_MS)
+            # A save refused because its copy could not be made says so in words; the folder
+            # may be fine (`_jsonstore.BackupFailed`).
+            said = exc.sentence if isinstance(exc, _jsonstore.BackupFailed) else exc
+            self.statusBar().showMessage(f"could not save track: {said}", STATUS_MS)
             return
         # The freshly-saved track now wins detection for THIS session's name on the next load —
         # and it makes the timing VERIFIED (a named track is a trusted start line). Nothing was
@@ -4462,7 +4465,7 @@ class StudioWindow(QMainWindow):
             "Replace it?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
-    def _warn_track_db_rescued(self, bak_path: str) -> None:
+    def _warn_track_db_rescued(self, kept) -> None:
         """Tell the user their track database could not be read in full, and where the copy went.
 
         PR #165 made this survivable: a save that is about to rewrite a `tracks.json` this build
@@ -4483,14 +4486,19 @@ class StudioWindow(QMainWindow):
         shapes: a file that does not parse (every circuit gone), a version this build does not
         know (unknown FIELDS dropped, the circuits themselves fine), and a single malformed entry
         (that one dropped). A message asserting "your circuits are missing" would be false in the
-        commonest of the three, so it says what is true in all of them and points at the copy."""
+        commonest of the three, so it says what is true in all of them and points at the copy.
+
+        `kept` is the `_jsonstore.Kept` the save returned. "Nothing was thrown away" only when
+        nothing was: the copy can REPLACE an earlier one — the third damaged slot from the fourth
+        damaged file on, or `tracks.json.bak` — and then the second paragraph says so
+        (`track_db.rescue_words`, wave 45)."""
         box = QMessageBox(QMessageBox.Warning, f"{APP_NAME} — saved tracks rewritten",
                           "Your saved-track database could not be read in full, so Pacer has "
                           "rewritten it in the format this version understands. Some circuits, or "
-                          "some of their details, may be missing from it now.\n\nNothing was "
-                          "thrown away: the file as it was before this save is kept beside it.",
+                          "some of their details, may be missing from it now.\n\n"
+                          + track_db.rescue_words(kept),
                           parent=self)
-        box.setDetailedText(bak_path)
+        box.setDetailedText(kept.path)
         box.exec()
 
 

@@ -30,8 +30,8 @@ or harness writing the same store; and not ``F_FULLFSYNC``, whose full barrier c
 write for a power-loss window a laptop's battery already covers. Stdlib only, no Qt, no pacer.
 
 It also holds the one writer for a file that must never be left worse than it was found
-(``write_bytes`` / ``copy_file``): the exports, the PNG cards and every library backup copy go
-through it — its contract is the block above it.
+(``write_bytes`` / ``copy_file``): the exports, the PNG cards, every library and saved-tracks
+backup copy and every damaged copy go through it — its contract is the block above it.
 """
 from __future__ import annotations
 
@@ -155,7 +155,8 @@ def write_json(path: str, obj) -> os.stat_result:
 # THE ONE WRITER FOR A FILE THAT MUST NOT BE LEFT WORSE THAN IT WAS FOUND: the CSV and HTML
 # exports (`export_data.write_file`), the PNG cards (`share_card.save_card_png`) and every library
 # backup copy (`copy_file`: the `.bak` Clear fills, the `.delete.bak` a single delete fills, the
-# `.swap` a restore keeps, and Library ▸ Back up…). Measured on 0.47.0 with a write failing
+# `.swap` a restore keeps, and Library ▸ Back up…; and the saved tracks' `.bak` and
+# `.swap` and every `keep_damaged` copy, which #837 had left in place). Measured on 0.47.0 with a write failing
 # part-way (RLIMIT_FSIZE): a card or a backup written in place was left a 4,096-byte stump over
 # the good file, and Clear library went on to wipe the index whose only copy had just been
 # destroyed. Each of these writes now fills a sibling temp and `os.replace`s it in — and keeps the
@@ -560,6 +561,16 @@ def damaged_paths(path: str) -> list[str]:
                                       for n in range(2, DAMAGED_SLOTS + 1)]
 
 
+class Kept(NamedTuple):
+    """Where a rescue copy of a store file went (`keep_damaged`, `damaged_slot`), and whether it
+    DISPLACED one: True when `path` already held a different earlier copy that this one replaced —
+    the third damaged slot once the first two are full, or the ``.bak`` a fallback writes. A
+    sentence that reports the rescue reads this, so "nothing was thrown away" is said only when
+    nothing was (wave 45: the fourth damaged file replaced the third's copy under those words)."""
+    path: str
+    displaced: bool = False
+
+
 def _slot_state(slot: str) -> str:
     """"absent", "file" (a regular file, not a link) or "other" (a directory, a link, unreadable):
     only the first two may ever be written."""
@@ -572,10 +583,25 @@ def _slot_state(slot: str) -> str:
     return "file" if stat.S_ISREG(mode) else "other"
 
 
-def damaged_target(path: str) -> str | None:
+def displaces(src: str, dst: str) -> bool:
+    """Whether copying `src` onto `dst` would replace a DIFFERENT earlier copy: `dst` is a file
+    (through a link, as the copy writes) holding other bytes than `src`. An unreadable `dst` counts
+    as displaced — the words must never claim nothing went when that cannot be known."""
+    if not os.path.isfile(dst):
+        return False
+    try:
+        return not _same_bytes(src, dst)
+    except OSError:
+        return True
+
+
+def damaged_slot(path: str) -> Kept | None:
     """The slot ``keep_damaged`` would leave `path`'s bytes in: a slot already holding those exact
-    bytes, else the first absent one, else the last if it is a regular file (the first, oldest copy
-    is never overwritten). None when no slot can take them — ``keep_damaged`` then uses ``.bak``."""
+    bytes, else the first absent one, else the last if it is a regular file it may write (the
+    first, oldest copy is never overwritten) — and whether that last one's earlier copy would be
+    displaced. None when no slot can take them — ``keep_damaged`` then uses ``.bak``. A read-only
+    last slot is one it may not write (`copy_file` refuses it, as ``copy2`` did), so the answer
+    names the ``.bak`` the copy really goes to."""
     slots = damaged_paths(path)
     try:
         with open(path, "rb") as f:
@@ -591,47 +617,69 @@ def damaged_target(path: str) -> str | None:
             try:
                 with open(slot, "rb") as f:
                     if f.read() == data:
-                        return slot
+                        return Kept(slot)
             except OSError:
                 continue
     if free is not None:
-        return free
-    return slots[-1] if _slot_state(slots[-1]) == "file" else None
+        return Kept(free)
+    last = slots[-1]
+    if _slot_state(last) == "file" and os.access(last, os.W_OK):
+        return Kept(last, displaced=True)
+    return None
 
 
-def keep_damaged(path: str, store: str) -> str | None:
+def damaged_target(path: str) -> str | None:
+    """``damaged_slot``'s path alone: the file a pre-save question names."""
+    kept = damaged_slot(path)
+    return None if kept is None else kept.path
+
+
+def keep_damaged(path: str, store: str, *, required: bool = False) -> Kept | None:
     """Copy a store file that cannot be read as that store at all to its own numbered slot
-    (``damaged_target``), never to the ``<file>.bak`` a Clear fills and Restore… reads: damaged
+    (``damaged_slot``), never to the ``<file>.bak`` a Clear fills and Restore… reads: damaged
     bytes there overwrote the Clear's good copy, and a damaged Library's rows then sat only in a
-    ``.bak`` Restore… refuses. Best-effort like every backup: a failure logs and never raises.
+    ``.bak`` Restore… refuses. Best-effort like every backup: a failure logs and never raises —
+    unless `required` (the saved tracks: their save stops rather than write over bytes kept in no
+    file), when the last copy's OSError is raised.
 
     When no damaged slot can be written (a directory in its place, a full slot set ending in one,
     a failed copy), the bytes go to ``<file>.bak`` as before this slot existed, so the save that
-    follows never leaves them in no file. Returns the file holding the bytes, or None when even
-    that copy failed."""
-    target = damaged_target(path)
+    follows never leaves them in no file. That fallback REPLACES what the ``.bak`` held (the copy a
+    Clear, a delete or a rename left), and the `Kept` it returns says so (`displaced`).
+
+    Every copy goes through ``copy_file`` (wave 45): it used to be ``shutil.copy2`` in place, so a
+    copy that failed part-way left a stump over the earlier damaged copy in the third slot — or,
+    in the fallback, over the ``.bak``. Returns where the bytes are and whether an earlier copy
+    was displaced, or None when even the fallback copy failed."""
+    target = damaged_slot(path)
     if target is not None:
         try:
-            if os.path.exists(target) and _same_bytes(path, target):
+            if os.path.exists(target.path) and _same_bytes(path, target.path):
                 _log.warning("%s: %s already holds these damaged bytes", store,
-                             os.path.basename(target))
-                return target
-            shutil.copy2(path, target)
-            _log.warning("%s: kept the damaged %s as %s", store, os.path.basename(path),
-                         os.path.basename(target))
-            return target
+                             os.path.basename(target.path))
+                return Kept(target.path)
+            displaced = displaces(path, target.path)
+            copy_file(path, target.path)
+            _log.warning("%s: kept the damaged %s as %s%s", store, os.path.basename(path),
+                         os.path.basename(target.path),
+                         ", replacing the earlier copy there" if displaced else "")
+            return Kept(target.path, displaced)
         except OSError as exc:
             _log.warning("%s: could not keep the damaged %s as %s (%r)", store, path,
-                         os.path.basename(target), exc)
+                         os.path.basename(target.path), exc)
     bak = path + ".bak"
     try:
-        shutil.copy2(path, bak)
+        displaced = displaces(path, bak)
+        copy_file(path, bak)
     except OSError as exc:
         _log.warning("%s: could not back up the damaged %s at all (%r)", store, path, exc)
+        if required:
+            raise
         return None
-    _log.warning("%s: no damaged slot could be written; kept the damaged %s as %s", store,
-                 os.path.basename(path), os.path.basename(bak))
-    return bak
+    _log.warning("%s: no damaged slot could be written; kept the damaged %s as %s%s", store,
+                 os.path.basename(path), os.path.basename(bak),
+                 ", replacing the earlier copy there" if displaced else "")
+    return Kept(bak, displaced)
 
 
 def _same_bytes(a: str, b: str) -> bool:

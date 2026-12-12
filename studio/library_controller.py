@@ -1955,6 +1955,10 @@ class LibraryController:
         try:
             before = track_db.load()
             renamed = track_db.renamed_between(before, track_db.restore())
+        except _jsonstore.BackupFailed:
+            # The copy of the list it would replace could not be made, so nothing was restored:
+            # the manager's own failure box says so (`TrackManagerDialog._failed`).
+            raise
         except OSError as exc:
             _log.error("could not restore the saved tracks (%r)", exc)
             renamed = None

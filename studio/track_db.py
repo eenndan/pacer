@@ -22,7 +22,8 @@ one ordinary ``Save as track…`` over a half-written file emptied a three-circu
 
 The two DELIBERATE destructive acts — ``rename_track`` and ``remove_track``, the editing half of
 ``Save as track…`` — are held to the same rule and then some: each copies the file to that same
-``tracks.json.bak`` FIRST (``_copy_to_backup``), and ``restore`` puts it back as a reversible swap,
+``tracks.json.bak`` FIRST (``_copy_to_backup``, and the act stops when that copy cannot be
+written — wave 45), and ``restore`` puts it back as a reversible swap,
 exactly as ``library.clear``/``restore`` and ``session_record.remove_and_save``/``restore`` do for
 their own stores. Both REFUSE rather than write a silently wrong answer: a blank name (which would
 make the circuit vanish on the next read), a name already in use (the merged view is name-keyed, so
@@ -74,7 +75,6 @@ from __future__ import annotations
 import logging
 import math
 import os
-import shutil
 
 from . import _jsonstore, app_support
 
@@ -421,13 +421,13 @@ def _lossy_to_overwrite(path: str) -> bool:
 def backup_pending(path: str | None = None) -> str | None:
     """The copy the next ``save`` would leave behind (``<path>.bak``, or a ``<path>.damaged*.bak``
     slot when no circuit can be read: ``_backup_unsafe``), or None when the stored DB
-    round-trips cleanly. The pre-save question a UI asks — the same idiom as ``replaces`` — so it
-    can TELL the user that some of their saved circuits could not be read and name where the
-    rescued copy went. `path` defaults to ``db_path()``.
+    round-trips cleanly. The pre-save question — the same idiom as ``replaces`` — of which copy
+    a save is about to write. `path` defaults to ``db_path()``.
 
     A ``.bak`` nobody is told about is only half a rescue: it makes the loss RECOVERABLE, not
-    VISIBLE. This is the hook that closes that half; ``save`` writes the copy either way, so a
-    caller that never asks still cannot destroy anything irrecoverably."""
+    VISIBLE. The app tells the user from what the save really did (``save_track``'s `rescued`,
+    which also knows whether an earlier copy was displaced), not from this prediction; ``save``
+    writes the copy either way, and refuses to write when it cannot."""
     if path is None:
         path = db_path()
     if not os.path.exists(path) or not _lossy_to_overwrite(path):
@@ -447,49 +447,82 @@ def backup_path(path: str | None = None) -> str:
     return path + ".bak"
 
 
-def _copy_to_backup(path: str, what: str) -> bool:
-    """Copy `path` to its ``.bak`` sidecar, best-effort; True on success.
+#: The store as a sentence about a refused act names it (`_jsonstore.BackupFailed`).
+NOUN = "your saved tracks"
+
+
+def _copy_to_backup(path: str, what: str, action: str,
+                    sentence: str | None = None) -> _jsonstore.Kept:
+    """Copy `path` to its ``.bak`` sidecar before an act that cannot be undone without it, and
+    say where it went and whether it displaced an earlier copy there.
 
     Shared by all three reasons a backup is taken here — an un-round-trippable file about to be
     overwritten (``_backup_unsafe``), a DELETE and a RENAME — so all three land in the same slot
-    with the same guarantees: ``shutil.copy2`` (mtime preserved), one slot overwritten rather than
-    accumulating, and ANY failure logged instead of raised (a backup must never be the reason a
-    write the user asked for doesn't happen). Mirrors ``library._copy_to_backup`` /
-    ``session_record._copy_to_backup``."""
-    try:
-        shutil.copy2(path, backup_path(path))
-    except OSError as exc:
-        _log.warning("track_db: could not back up %s before overwrite (%r)", path, exc)
-        return False
-    _log.warning("track_db: backed up %s to %s", what, os.path.basename(backup_path(path)))
-    return True
+    with the same guarantees: the bytes, mode and mtime ``shutil.copy2`` gave, one slot overwritten
+    rather than accumulating. Mirrors ``library._copy_to_backup``.
+
+    IT RAISES ``_jsonstore.BackupFailed`` WHEN THE COPY CANNOT BE WRITTEN, and the act stops there
+    (wave 45, as #837 did for the Library). It used to log and let the act go ahead, with the copy
+    written in place: measured with the disk filling part-way, the ``.bak`` (the copy an earlier
+    delete left, Restore…'s only source) became a 16-byte stump and the delete or rename still
+    went ahead — and a read-only ``.bak`` was left as it was while the circuit was deleted, so
+    Restore… brought back the OLDER list without it. ``_jsonstore.copy_file`` keeps the old copy
+    whole unless the new one is complete."""
+    bak = backup_path(path)
+    displaced = _jsonstore.displaces(path, bak)
+    _jsonstore.back_up(path, bak, "track_db", what, NOUN, action, sentence)
+    return _jsonstore.Kept(bak, displaced)
 
 
-def _backup_unsafe(path: str) -> str | None:
+def _backup_unsafe(path: str) -> _jsonstore.Kept | None:
     """Before ``save`` OVERWRITES an on-disk DB this build could not round-trip in full, copy it
     aside (``<path>.bak``, or a damaged slot when it is ``unreadable``, falling back to ``.bak``
-    when no slot can be written) so a save never drops the circuits with no copy; returns the
-    backup path written, else None (a failed copy, logged). Mirrors ``library._backup_unsafe``, which the session index has
-    had since PR #55 — the track DB shipped without it, and one ordinary Save-as-track over a
-    half-written file destroyed three circuits' start/finish lines with no copy and no warning.
+    when no slot can be written) so a save never drops the circuits with no copy; returns where
+    the copy went and whether it displaced an earlier one (``_jsonstore.Kept``), or None when
+    the file needs none. Mirrors ``library._backup_unsafe``, which the session index has had since
+    PR #55 — the track DB shipped without it, and one ordinary Save-as-track over a half-written
+    file destroyed three circuits' start/finish lines with no copy and no warning.
 
-    Best-effort, and it MUST NOT block the write: a failed copy only logs (a save that keeps the
-    app usable beats refusing to save because the backup slot is unwritable). The ``.bak`` is
-    overwritten each time, so it mirrors the last replaced-yet-unreadable file rather than
-    accumulating — and a healthy file never touches it, so the copy of a bad file survives every
-    later save."""
+    IT BLOCKS THE WRITE WHEN NO COPY CAN BE MADE (``_jsonstore.BackupFailed``), damaged or not —
+    stricter than the Library, whose damaged copy stays best-effort: the save writes this build's
+    view over every circuit it could not read, so with no copy those bytes would be in no file
+    while the warning said they were kept. The ``.bak`` is overwritten each time, so it mirrors
+    the last replaced-yet-unreadable file rather than accumulating — and a healthy file never
+    touches it, so the copy of a bad file survives every later save."""
     if not os.path.exists(path) or not _lossy_to_overwrite(path):
         return None
+    name = os.path.basename(path)
     if unreadable(path):
         # Not one circuit readable: its own slot, never the .bak a delete/rename filled and
         # Restore… reads. A newer file or one bad entry is good bytes and stays restorable there.
-        return _jsonstore.keep_damaged(path, "track_db")
-    if not _copy_to_backup(path, f"{os.path.basename(path)} (could not be read in full)"):
-        return None
-    return backup_path(path)
+        try:
+            return _jsonstore.keep_damaged(path, "track_db", required=True)
+        except OSError as exc:
+            raise _jsonstore.BackupFailed(
+                exc, backup_path(path), NOUN, "saved",
+                f"{name} there could not be read, and a copy of it could not be made first "
+                f"({_jsonstore.reason_of(exc)}), so nothing was saved over it") from exc
+    return _copy_to_backup(path, f"{name} (could not be read in full)", "saved",
+                           f"{name} there could not be read in full, and a copy of it could not "
+                           "be made first ({reason}), so nothing was saved over it")
 
 
-def save(db: dict, path: str | None = None) -> None:
+def rescue_words(kept: _jsonstore.Kept) -> str:
+    """What the rescue warning says about the copy a save kept (`kept`, from ``save_track``'s
+    `rescued`) — true in every case the slot policy produces. "Nothing was thrown away" only when
+    nothing was: the fourth damaged file replaces the third slot's copy (the two oldest are
+    kept), and a fallback or a partly readable file replaces what ``tracks.json.bak`` held."""
+    if not kept.displaced:
+        return ("Nothing was thrown away: the file as it was before this save is kept beside "
+                "it.")
+    said = ("The file as it was before this save is kept beside it, and the earlier copy in "
+            "that file was replaced by this one")
+    if kept.path.endswith(f".damaged.{_jsonstore.DAMAGED_SLOTS}.bak"):   # the last slot
+        return said + "; the two oldest copies are kept."
+    return said + "."
+
+
+def save(db: dict, path: str | None = None) -> _jsonstore.Kept | None:
     """Write the DB atomically (a unique temp file + ``os.replace``, ``_jsonstore.write_json``)
     under the store lock, so neither a crash nor a second writer can leave a truncated or
     interleaved DB. Creates the app-support dir if missing. `path` defaults to ``db_path()``.
@@ -498,15 +531,18 @@ def save(db: dict, path: str | None = None) -> None:
     DATA-SAFETY: before overwriting an existing file this build could not round-trip (unreadable,
     a different schema version, or holding an entry that failed validation), the original is first
     copied to a ``tracks.json.bak`` sidecar (``_backup_unsafe``) — so no ordinary Save-as-track
-    can destroy circuits it never managed to read. Call ``backup_pending()`` BEFORE this to also
-    tell the user it happened."""
+    can destroy circuits it never managed to read; when that copy cannot be made the save is
+    refused (``_jsonstore.BackupFailed``) and the file is left as it was. Returns the copy it kept
+    (``_jsonstore.Kept``: where, and whether it displaced an earlier one), or None when the file
+    needed none — what the app tells the user from."""
     if path is None:
         path = db_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     out = {"version": VERSION, "tracks": [_norm_entry(e) for e in db.get("tracks", [])]}
     with _jsonstore.locked(path):
-        _backup_unsafe(path)
+        kept = _backup_unsafe(path)
         _jsonstore.write_json(path, out)
+    return kept
 
 
 def upsert(db: dict, entry: dict) -> dict:
@@ -597,7 +633,8 @@ def remove_track(name: str, path: str | None = None) -> dict:
         if not remove(db, name):
             return db
         if os.path.exists(path):
-            _copy_to_backup(path, "the track database before deleting a circuit")
+            # Raises BackupFailed when the copy cannot be written: nothing is deleted.
+            _copy_to_backup(path, "the track database before deleting a circuit", "deleted")
         save(db, path)
     return db
 
@@ -653,7 +690,8 @@ def rename_track(old: str, new: str, path: str | None = None) -> dict:
         if not rename(db, old, new):
             raise ValueError(f"no saved track called {old!r}")
         if os.path.exists(path):
-            _copy_to_backup(path, "the track database before renaming a circuit")
+            # Raises BackupFailed when the copy cannot be written: nothing is renamed.
+            _copy_to_backup(path, "the track database before renaming a circuit", "renamed")
         save(db, path)
     return db
 
@@ -687,8 +725,14 @@ def restore(path: str | None = None) -> dict:
     reversible and a restore fired at the wrong moment can be taken back exactly the way it was
     made. REFUSES to act — returns the current DB unchanged — when the backup is missing, unreadable
     or holds no circuits: replacing a live DB with nothing would be the very data loss this exists
-    to undo. `path` defaults to ``db_path()``; raises OSError on an unwritable destination (the swap
-    half is best-effort and only logs). Mirrors ``library.restore`` / ``session_record.restore``."""
+    to undo. `path` defaults to ``db_path()``; raises OSError on an unwritable destination.
+
+    THE COPY OF THE LIST IT REPLACES IS TAKEN FIRST, AND A RESTORE WHOSE COPY FAILS DOES NOT
+    HAPPEN (``_jsonstore.BackupFailed``, wave 45). It used to be best-effort and in place: with the
+    disk filling part-way a ``.swap`` stump was left beside the store and the restore went ahead,
+    so the list it replaced was in no file. Only the final move of the ``.swap`` into ``.bak`` is
+    still best-effort (it allocates nothing; a failure logs and leaves the copy in ``.swap``).
+    Mirrors ``library.restore`` / ``session_record.restore``."""
     if path is None:
         path = db_path()
     with _jsonstore.locked(path):
@@ -698,12 +742,15 @@ def restore(path: str | None = None) -> dict:
         swap = path + ".swap"
         kept = False
         if os.path.exists(path):
-            try:
-                shutil.copy2(path, swap)
-                kept = True
-            except OSError as exc:
-                _log.warning("track_db: could not keep the replaced DB before restoring (%r)", exc)
-        save(db, path)
+            _jsonstore.back_up(path, swap, "track_db", "the track database before restoring",
+                               NOUN, "restored")
+            kept = True
+        try:
+            save(db, path)
+        except BaseException:
+            if kept:                   # the store is as it was: its copy is not needed
+                _jsonstore.remove_quietly(swap, "track_db")
+            raise
         if kept:
             try:
                 os.replace(swap, backup_path(path))
@@ -796,7 +843,8 @@ def replaces(entry: dict, path: str | None = None) -> dict | None:
     return None if clash is None else clash[0]
 
 
-def save_track(entry: dict, path: str | None = None, *, replace: bool = False) -> dict:
+def save_track(entry: dict, path: str | None = None, *, replace: bool = False,
+               rescued: list | None = None) -> dict:
     """Load the current DB, upsert `entry`, write it back atomically, return the new DB. The one
     call the app's Save-as-track makes. Any OSError from the write propagates to the caller, which
     guards it (a DB write must never disrupt the session — mirror library.upsert_and_save).
@@ -809,7 +857,9 @@ def save_track(entry: dict, path: str | None = None, *, replace: bool = False) -
     Where the name clash is REFUSED (the caller can name what is at risk), a DB the build could
     not read is instead written THROUGH — refusing there would leave the user unable to save any
     track at all until they hand-repaired a file the app never shows them. ``save`` keeps their
-    original bytes as ``tracks.json.bak`` instead; ``backup_pending()`` says so beforehand. The
+    original bytes aside instead (a damaged slot or ``tracks.json.bak``) and refuses when it
+    cannot. `rescued`: a list the copy it kept is appended to (``_jsonstore.Kept``: where, and
+    whether it displaced an earlier copy), so the caller tells the user what really happened. The
     whole load-check-save holds the store lock, so a circuit another writer saves meanwhile is
     neither lost nor silently clashed with."""
     if path is None:
@@ -822,5 +872,7 @@ def save_track(entry: dict, path: str | None = None, *, replace: bool = False) -
             if clash is not None:
                 raise TrackNameTaken(*clash)
         upsert(db, norm)
-        save(db, path)
+        kept = save(db, path)
+    if kept is not None and rescued is not None:
+        rescued.append(kept)
     return db
