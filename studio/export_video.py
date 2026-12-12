@@ -59,7 +59,7 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
-from . import corner_model, data_quality, gmeter_overlay, overlay, theme, units
+from . import _jsonstore, corner_model, data_quality, gmeter_overlay, overlay, theme, units
 from ._signal import PRINT_DECIMALS, fmt_time, lap_label, plural
 from .export_palette import EXPORT
 from .stats import sector_col
@@ -2530,34 +2530,23 @@ def free_bytes(path: str, purgeable: bool = True) -> int | None:
 
 def _reclaimable_bytes(spec, frames: int | None) -> int:
     """Bytes this render will FREE by overwriting what is already at its output, which the free
-    space it needs does not have to cover.
+    space it needs does not have to cover — now only where the render writes IN PLACE
+    (`_jsonstore.renders_in_place`: a writable file in a folder that refuses a new one, or a
+    hard-linked file), where ffmpeg's `-y` truncates the earlier file as it starts.
 
-    The save dialog asks before replacing a file, and ffmpeg's `-y` truncates it the moment the
-    encode opens it, so re-exporting a lap over the previous export of it needs only the
-    DIFFERENCE. Leaving this out would refuse exactly the re-export a user tries first on a full
-    disk. A PNG sequence overwrites the frames of an earlier sequence that share its names
-    (`overlay_000001.png` onwards), so those count and nothing else in the folder does."""
+    Everywhere else the render goes to a temp beside the earlier export and replaces it only once
+    it is complete, so a failed or cancelled render leaves the earlier file as it was — and both
+    are on the disk together until then. Counting the earlier file as freed there (as this did when
+    every render truncated it) would let a re-export start that cannot finish; it is refused up
+    front instead, with the earlier file untouched. A PNG sequence's earlier frames, likewise,
+    stay until the new sequence is complete. `frames` is unused, kept for the callers' shape."""
     out = getattr(spec, "out_path", "") or ""
+    if getattr(spec, "is_png_sequence", False) or not _jsonstore.renders_in_place(out):
+        return 0
     try:
-        if getattr(spec, "is_png_sequence", False):
-            if not os.path.isdir(out) or not frames:
-                return 0
-            prefix, suffix = _PNG_PATTERN.split("%06d")
-            total = 0
-            with os.scandir(out) as it:
-                for entry in it:
-                    name = entry.name
-                    digits = name[len(prefix):-len(suffix)]
-                    if (name.startswith(prefix) and name.endswith(suffix) and len(digits) == 6
-                            and digits.isdigit() and 1 <= int(digits) <= frames
-                            and entry.is_file(follow_symlinks=False)):
-                        total += entry.stat(follow_symlinks=False).st_size
-            return total
-        if os.path.isfile(out) and not os.path.islink(out):
-            return os.path.getsize(out)
+        return os.path.getsize(os.path.realpath(out))
     except OSError:
         return 0
-    return 0
 
 
 class InsufficientSpaceError(RuntimeError):
@@ -2627,12 +2616,19 @@ def guard_free_space(specs, probe=None) -> None:
             continue
         out = os.path.abspath(spec.out_path)
         folder = out if getattr(spec, "is_png_sequence", False) else os.path.dirname(out)
-        group = groups.setdefault(folder, {"est": 0, "floor": 0.0, "reclaim": 0, "files": 0})
+        group = groups.setdefault(folder, {"est": 0, "floor": 0.0, "reclaim": 0, "files": 0,
+                                           "earlier": 0})
         group["est"] += plan.est
         group["floor"] += plan.est * FREE_SPACE_FLOOR_FRACTION.get(
             plan.codec, min(FREE_SPACE_FLOOR_FRACTION.values()))
-        group["reclaim"] += _reclaimable_bytes(spec, plan.frames)
+        reclaim = _reclaimable_bytes(spec, plan.frames)
+        group["reclaim"] += reclaim
         group["files"] += 1
+        # An earlier export at this output stays until the new one is complete (staged render):
+        # the refusal says so, or "free space" reads as a re-export that should have fitted.
+        if not reclaim and (png_frame_files(out) if getattr(spec, "is_png_sequence", False)
+                            else os.path.isfile(out)):
+            group["earlier"] += 1
     for folder, group in groups.items():
         need = int(group["floor"]) - group["reclaim"]
         if need <= 0:
@@ -2647,10 +2643,16 @@ def guard_free_space(specs, probe=None) -> None:
         # One clause per number, in the order they are read: what it takes, what there is, and
         # the least it could ever take (EXP-6: "not enough for even the smallest the export could
         # come out at (145 MB)" had lost a noun).
+        earlier = group["earlier"]
+        why = ("" if not earlier else
+               " The earlier file stays until the new one is complete, so both must fit; deleting "
+               "it yourself frees its room." if earlier == 1 else
+               " The earlier files stay until the new ones are complete, so both must fit; "
+               "deleting them yourself frees their room.")
         raise InsufficientSpaceError(
             f"{what}, and the disk holding {folder} has {have} free; "
             f"{_REFUSED_FOR_SPACE_MARKER} {'these files' if many else 'this export'} could be "
-            f"is {floor}.")
+            f"is {floor}.{why}")
 
 
 # --------------------------------------------------------------------------- compositing
@@ -5322,37 +5324,22 @@ def overlay_output_name(stem: str, lap_id: int | None,
     return f"{stem}_{what}{tail}"
 
 
+def is_png_frame(name: str) -> bool:
+    """Whether a file NAME is one a PNG-sequence render writes (`_PNG_PATTERN`)."""
+    prefix, suffix = _PNG_PATTERN.split("%06d")
+    return (name.startswith(prefix) and name.endswith(suffix)
+            and len(name) == len(prefix) + 6 + len(suffix)
+            and name[len(prefix):-len(suffix)].isdigit())
+
+
 def png_frame_files(folder: str) -> list[str]:
     """The frame files a PNG-sequence render writes into `folder` (`_PNG_PATTERN`), sorted, and
     nothing else that may share the folder. [] for a folder that is not there."""
-    prefix, suffix = _PNG_PATTERN.split("%06d")
     try:
         names = os.listdir(folder)
     except OSError:
         return []
-    return sorted(os.path.join(folder, n) for n in names
-                  if n.startswith(prefix) and n.endswith(suffix)
-                  and len(n) == len(prefix) + 6 + len(suffix) and n[len(prefix):-len(suffix)].isdigit())
-
-
-def remove_png_frames(folder: str, remove_folder: bool = False) -> int:
-    """Delete the frames a PNG-sequence render wrote into `folder`, and the folder itself when
-    `remove_folder` and nothing else is left in it. Returns how many frames went. Best effort: a
-    frame that cannot be removed is left, never raised about — this runs on the way out of a
-    cancel or a failure, which already has its own message to deliver."""
-    gone = 0
-    for path in png_frame_files(folder):
-        try:
-            os.remove(path)
-            gone += 1
-        except OSError:
-            pass
-    if remove_folder:
-        try:
-            os.rmdir(folder)             # only an EMPTY folder: anything else in it stays
-        except OSError:
-            pass
-    return gone
+    return sorted(os.path.join(folder, n) for n in names if is_png_frame(n))
 
 
 def output_bytes(path: str) -> int:

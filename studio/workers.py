@@ -4,6 +4,7 @@ no reach into StudioWindow internals."""
 
 from __future__ import annotations
 
+import copy
 import gc
 import logging
 import os
@@ -11,7 +12,7 @@ import time
 
 from PySide6.QtCore import QThread, Signal
 
-from . import chapters, demo, export_video, ingest, sidecar
+from . import _jsonstore, chapters, demo, export_video, ingest, sidecar
 from .session import Session
 
 _log = logging.getLogger(__name__)
@@ -43,8 +44,13 @@ def start_worker(worker: QThread) -> None:
 
 class VideoExportWorker(QThread):
     """QThread wrapper running export_video.Renderer off the UI thread, forwarding frame progress
-    and a final ok/message via queued signals. cancel() cooperatively stops the render; a
-    failed/cancelled run drops the partial output."""
+    and a final ok/message via queued signals. cancel() cooperatively stops the render.
+
+    The render writes to a temp beside the destination (`_jsonstore.stage_render`) and replaces
+    it only when it is COMPLETE: a failed or cancelled run drops the temp and leaves what was at
+    the destination — typically the previous export of the same lap — exactly as it was. On main
+    ffmpeg's `-y` truncated it and the clean-up removed what was left (`keeps_earlier` below says
+    when the caller can tell the user the earlier file was kept)."""
 
     progress = Signal(int, int)              # (frames_done, frames_total)
     finished_export = Signal(bool, str)      # (ok, message)  message="cancelled" / an error text
@@ -78,6 +84,10 @@ class VideoExportWorker(QThread):
         # The finished render's `RenderResult` — read by the GUI thread once `finished_export`
         # says ok, for where an overlay-only file starts in its footage (`result.sync`).
         self.result = None
+        # Set before a failed or cancelled run emits: the destination held an earlier export and
+        # this run left it exactly as it was (False on a render that went in place, and on a
+        # refusal for space, whose own sentence already says nothing was written).
+        self.keeps_earlier = False
 
     def cancel(self):
         self._cancelled = True
@@ -88,21 +98,43 @@ class VideoExportWorker(QThread):
         # export was slow" or "it failed" could not be answered from the one file a shipped build
         # keeps: not the encoder, not the decode path, not the frame size, not the time it took.
         out = self._spec.out_path
-        # Whether the output was there before this render: a PNG folder the render created goes
-        # with its frames on the way out of a cancel; one that was already there stays.
-        self._out_existed = os.path.exists(out)
         t_start = time.monotonic()
         renderer = None
+        staged = None
         try:
             if self.preflight is not None:
                 self.preflight()
-            renderer = self._make_renderer(self._session, self._spec)
+            png = bool(getattr(self._spec, "is_png_sequence", False))
+            try:
+                staged = _jsonstore.stage_render(
+                    out, owns=export_video.is_png_frame if png else None)
+            except OSError as exc:
+                # Refused before a frame (a read-only file: main's ffmpeg said "Permission
+                # denied" at its open). Whatever was there is untouched.
+                # "Kept" only when there was a file to keep: not for a dangling link, nor a
+                # folder sitting where the file would go.
+                self.keeps_earlier = os.path.isfile(out)
+                raise RuntimeError(f"cannot write the export: {exc}") from exc
+            spec = self._spec
+            if staged.path != out:
+                spec = copy.copy(self._spec)       # the renderer writes the temp, nothing else
+                spec.out_path = staged.path
+            renderer = self._make_renderer(self._session, spec)
             describe = getattr(renderer, "describe", None)
             _log.info("export started: %s%s", f"{self.log_scope}: " if self.log_scope else "",
                       describe() if callable(describe) else os.path.abspath(out))
             t_start = time.monotonic()
             self.result = renderer.run(progress=lambda d, t: self.progress.emit(d, t),
                                        cancel=lambda: self._cancelled)
+            staged.commit()
+            if self.result is not None and getattr(self.result, "out_path", None) == staged.path:
+                self.result.out_path = out          # the file that exists now, not the temp
+            if staged.leftover and self.result is not None:
+                # Written in place (a folder that refuses a replace): the export is done, but a
+                # full-size hidden copy could not be removed, and the finished box says so.
+                self.result.notes = (*tuple(getattr(self.result, "notes", ()) or ()),
+                                     f"A hidden copy of it, {os.path.basename(staged.leftover)}, "
+                                     "could not be removed from the folder.")
             took = time.monotonic() - t_start
             frames = int(getattr(self.result, "frames", 0) or 0)
             _log.info("export finished: %d frames in %.1f s (%.1f fps), %s -> %s", frames, took,
@@ -115,15 +147,23 @@ class VideoExportWorker(QThread):
             # survive a refusal that wrote nothing.
             _log.info("export refused before rendering: %s", exc)
             self.finished_export.emit(False, str(exc))
+        except _jsonstore.NotPlaced as exc:
+            # The render FINISHED; its sentence says where it is and whether the earlier export
+            # is intact. Nothing is dropped: the temp may be the only complete copy.
+            self._log_end(f"finished but not placed ({exc})", renderer, t_start)
+            self.finished_export.emit(False, str(exc))
         except export_video.CancelledError:
             self._log_end("cancelled", renderer, t_start)
-            self._cleanup_partial()
+            self._drop(staged)
             self.finished_export.emit(False, "cancelled")
         except Exception as exc:  # surfaced in a dialog by the GUI thread
             first = (str(exc).strip().splitlines() or [type(exc).__name__])[0][:200]
             self._log_end(f"failed ({first})", renderer, t_start)
-            self._cleanup_partial()
+            self._drop(staged)
             self.finished_export.emit(False, str(exc))
+        except BaseException:
+            self._drop(staged)            # no temp outlives even an interpreter-level exit
+            raise
 
     def _log_end(self, how: str, renderer, t_start: float) -> None:
         """The end line of a render that did not finish: how far it got and how long it ran."""
@@ -132,21 +172,14 @@ class VideoExportWorker(QThread):
         _log.info("export %s after %d of %d frames, %.1f s -> %s", how, done, planned,
                   time.monotonic() - t_start, os.path.abspath(self._spec.out_path))
 
-    def _cleanup_partial(self):
-        """Drop a partially-written output so cancel/error leaves no broken MP4 — and no frames.
-
-        A PNG sequence's output is a FOLDER, which `os.remove` refuses; the error was swallowed,
-        so a cancelled sequence kept every frame it had written (885 PNGs, 41.2 MB: EXP-5). Its
-        frames go instead, and the folder with them when this render created it."""
-        out = self._spec.out_path
-        try:
-            if getattr(self._spec, "is_png_sequence", False) or os.path.isdir(out):
-                export_video.remove_png_frames(
-                    out, remove_folder=not getattr(self, "_out_existed", True))
-            elif os.path.exists(out):
-                os.remove(out)
-        except OSError:
-            pass
+    def _drop(self, staged) -> None:
+        """Drop what a cancelled or failed render wrote — the temp, or a sequence's temp folder
+        (EXP-5: a cancelled sequence once kept 885 PNGs, 41.2 MB) and the folder too when this
+        render created it — and note whether the earlier export was kept."""
+        if staged is None:
+            return
+        staged.discard()
+        self.keeps_earlier = staged.keeps_earlier
 
 
 class SessionLoadWorker(QThread):
