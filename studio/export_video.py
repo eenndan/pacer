@@ -1323,6 +1323,13 @@ def overlay_values_at(session, t: float, spec: ExportSpec | None = None) -> Over
     lap_delta = spec is None or spec.pass_subject is None
     delta = (session.delta_at_lap(lap_id, clock_t)
              if (lap_id is not None and started and lap_delta) else None)
+    # From the finish frame on, the Δ is the lap's FINISHED gap (`Session.flag_gap`: the Laps
+    # table's Δbest, the figure Broadcast's LAST line prints after the line), not the running Δ
+    # sampled a millisecond short of the line — the instant the app's hero switches at too.
+    flag_gap = getattr(session, "flag_gap", None)
+    if delta is not None and finished and flag_gap is not None:
+        gap = flag_gap(lap_id)
+        delta = delta if gap is None else gap
     g = session.g_at_time(tt) if getattr(session, "has_gmeter", False) else None
     return OverlayValues(t=t, lap_id=lap_id, speed_kmh=speed, delta_s=delta, g=g, marker_index=i,
                          lap_started=started, lap_finished=finished, tt=tt)

@@ -88,7 +88,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from ._signal import fmt_time, lap_label, plural
+from ._signal import PrintedGap, fmt_time, lap_label, plural, printed_ms
 from .lap_race import ESTIMATED_CLOCK_TIE_S
 from .library import PB_PRECISION_S
 from .stats import (
@@ -129,13 +129,6 @@ AFTER_LEFT_OUT, AFTER_TOO_BRIEF = "left out", "too brief"
 CAVEAT_PROVISIONAL = "provisional"
 CAVEAT_ESTIMATED = "estimated"
 BEST_LAP, BIGGEST_LOSS, BEST_WINDOW = "best_lap", "biggest_loss", "best_window"
-
-
-def printed_ms(seconds: float) -> int:
-    """`seconds` as the whole milliseconds `fmt_time` prints — a copy of `lap_table.printed_ms`,
-    which lives in a Qt module (tests/test_story.py holds the two equal; extracting it is parked)."""
-    m, sec = divmod(seconds, 60)
-    return int(m) * 60_000 + round(float(f"{sec:.3f}") * 1000)
 
 
 @dataclass(frozen=True)
@@ -329,7 +322,8 @@ def slow_lap_notes(lap_times: Mapping[int, float], matrix: CornerMatrix | None,
         head = f"Lap {lap_label(lap)}{_tag(first, after, reason)} · {_excess_text(excess)}"
         out.append(SlowLapNote(
             lap_id=lap, first_lap=first, after_gap=after, after_reason=reason,
-            gap_to_best_s=(printed_ms(t) - best_ms) / 1000 if best_ms is not None else None,
+            gap_to_best_s=(PrintedGap.of_ms(printed_ms(t) - best_ms) if best_ms is not None
+                           else None),
             excess_s=excess, category=category, corners=corners, also=also,
             unmeasured=unmeasured, caveat=caveat, rule=rule,
             text=f"{head} · {_body(category, corners, also, unmeasured)}"))

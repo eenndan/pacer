@@ -3544,7 +3544,10 @@ class CentralView(QWidget):
         # Stash the moment so a toggle can re-render without a tick (see _on_ideal_readout_toggled).
         self._last_diff_speed, self._last_diff_lap = sp, lap_id
         t_delta = self._hero_delta_time(t, lap_id)
-        d_best = self.session.delta_at_lap(lap_id, t_delta) if lap_id is not None else None
+        # From the lap's finish on (`Session.at_flag`) the Δ-to-best is the lap's FINISHED gap,
+        # the Laps table's Δbest (`Session.lap_delta_shown`), not the running Δ sampled there.
+        shown = getattr(self.session, "lap_delta_shown", None) or self.session.delta_at_lap
+        d_best = shown(lap_id, t_delta) if lap_id is not None else None
         d_ideal = self.session.delta_to_ideal_at(lap_id, t_delta) if lap_id is not None else None
         on_best = lap_id is not None and lap_id == self.session.best_lap_id()
         alone = False   # the one-lap state (below): no Δ to lead with at all

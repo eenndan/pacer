@@ -120,6 +120,7 @@ import re
 from collections.abc import Callable
 
 from . import _jsonstore, app_support
+from ._signal import PrintedGap, fmt_unsigned, printed_gap_ms
 
 _log = logging.getLogger(__name__)
 
@@ -1097,6 +1098,13 @@ PB_PRECISION_S = 0.07
 _SAME_MS_S = 5e-4
 
 
+def pb_gap(slower_s: float, quicker_s: float) -> PrintedGap:
+    """The gap between two best laps as every PB sentence and the card's mark state it: the
+    difference of their PRINTED times (`printed_gap_ms`), beside which the sentence prints both.
+    The raw doubles' difference printed "0.89 s faster" between 0:45.845 and 0:44.950."""
+    return PrintedGap.of_ms(printed_gap_ms(slower_s, quicker_s))
+
+
 def within_timing_precision(gap_s: float) -> bool:
     """Whether two best laps `gap_s` apart (either sign) are level as far as the timing can tell —
     closer than ``PB_PRECISION_S``. The one rule every PB sentence and the card's mark apply, in
@@ -1321,7 +1329,7 @@ def pb_moment(index: dict, track: str | None, best: float | None,
         if bar is None or (own and min(own) < bar) or not best < bar:
             return None
         return {"kind": "fastest", "track": track, "best": float(best), "date": date,
-                "prior": float(bar), "improvement": float(bar) - float(best), **way}
+                "prior": float(bar), "improvement": pb_gap(bar, best), **way}
     prior = prior_best({"entries": others}, track)
     if prior is None:
         return None if mine else {"kind": "first", "track": track, "best": float(best), **way}
@@ -1330,7 +1338,7 @@ def pb_moment(index: dict, track: str | None, best: float | None,
         return None
     if best < prior:
         return {"kind": "beat", "track": track, "best": float(best),
-                "prior": float(prior), "improvement": float(prior) - float(best), **way}
+                "prior": float(prior), "improvement": pb_gap(prior, best), **way}
     return None
 
 
@@ -1530,10 +1538,10 @@ def previous_clause(result: dict, fmt_time) -> str:
     clock = clock_hhmm(prev["start_ms"]) if prev.get("same_day") and prev.get("start_ms") else None
     name = f"your {clock or _short_day(prev.get('date'))} session"
     then = fmt_time(prev["best"])
-    gap = float(result["best"]) - float(prev["best"])
+    gap = pb_gap(float(result["best"]), float(prev["best"]))
     if within_timing_precision(gap):
         return f"level with {name} ({then})"
-    return f"{abs(gap):.2f} s {'quicker' if gap < 0 else 'slower'} than {name} ({then})"
+    return f"{fmt_unsigned(gap, 2)} s {'quicker' if gap < 0 else 'slower'} than {name} ({then})"
 
 
 def _and_previous(sentence: str, result: dict, fmt_time) -> str:
@@ -1620,7 +1628,7 @@ def _pb_moment_words(moment: dict, fmt_time) -> tuple[str, str]:
         # celebrates — the exclamation mark was doing the work the emoji was decorating.
         return (
             "New personal best!",
-            f"{track} — {best}, {gap:.2f} s faster than your previous best "
+            f"{track} — {best}, {fmt_unsigned(gap, 2)} s faster than your previous best "
             f"({fmt_time(moment['prior'])}).",
         )
     # A SESSION, not a lap: the title said "First lap logged here" over a body that said "your
@@ -1668,7 +1676,7 @@ def pb_standing_for(verified: bool, index: dict, track: str | None, best: float 
         return None
     way = _this_way(entries, track, rotation)
     return _with_previous({"kind": "behind", "track": track, "best": float(best),
-                           "prior": float(prior), "gap": float(best) - float(prior), **way},
+                           "prior": float(prior), "gap": pb_gap(best, prior), **way},
                           index, track, fingerprint_key, date, start_ms, rotation)
 
 
@@ -1693,11 +1701,12 @@ def _pb_standing_words(standing: dict, fmt_time) -> str:
             return (f"Best lap {best} at {track}, level with your personal best there"
                     f"{', ' + clause if clause else ''}.")
     if standing["kind"] == "beat":
-        return (f"New personal best at {track}: {best}, {standing['improvement']:.2f} s faster "
+        return (f"New personal best at {track}: {best}, "
+                f"{fmt_unsigned(standing['improvement'], 2)} s faster "
                 f"than your previous best ({fmt_time(standing['prior'])}).")
     if standing["kind"] == "behind":
-        return (f"Best lap {best} at {track}, {standing['gap']:.2f} s off your personal best "
-                f"there ({fmt_time(standing['prior'])}).")
+        return (f"Best lap {best} at {track}, {fmt_unsigned(standing['gap'], 2)} s off your "
+                f"personal best there ({fmt_time(standing['prior'])}).")
     if standing["kind"] == "fastest":
         return (f"Your fastest session logged at {track}: best lap {best}, recorded "
                 f"{_short_day(standing.get('date'))}, before your later sessions there.")

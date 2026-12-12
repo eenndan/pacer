@@ -82,12 +82,18 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QImage, QPainter, QPen
 
 from . import data_quality, share_card, theme, units
-from ._signal import exclusion_summary, fmt_signed, lap_label, plural, too_brief_note
+from ._signal import (
+    delta_best_gaps,
+    exclusion_summary,
+    fmt_signed,
+    lap_label,
+    plural,
+    too_brief_note,
+)
 from .lap_table import (
     TONE_BEHIND,
     TONE_LEVEL,
     delta_bar_scale,
-    printed_ms,
     too_brief_count,
 )
 from .library import PB_PRECISION_S, within_timing_precision
@@ -203,10 +209,7 @@ def lapstrip_data(session, *, unit: str | None = None) -> LapStripData:
     # The table's own gap rule (_fill_delta): printed ms against the best; no best while timing is
     # provisional — and then the lap card has already blocked the image.
     best_id = card.best_lap_id if card.best_lap_id in times else None
-    gaps: dict[int, float] = {}
-    if best_id is not None:
-        best_ms = printed_ms(times[best_id])
-        gaps = {lid: (printed_ms(t) - best_ms) / 1000 for lid, t in times.items()}
+    gaps: dict[int, float] = dict(delta_best_gaps(times, best_id))
     clean = [g for lid, g in gaps.items() if lid not in dropouts] or list(gaps.values())
     fence = delta_bar_scale(clean) if gaps else None
     scale = max(fence, MIN_SPAN_S) if fence else None
