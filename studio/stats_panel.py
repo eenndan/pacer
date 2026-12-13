@@ -1174,7 +1174,12 @@ class StatsView(QWidget):
     # (or says on the status line why that cell's pass is not played).
     pass_requested = Signal(int, int)
 
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, *, render: bool = True):
+        """`render=False` builds the page OWING its first render (`_stale`), for an owner whose
+        own first rebuild comes next and would only redo it: `CentralView` builds this page
+        hidden and its `rebuild_derived_views` marks it stale anyway, so the render here was
+        ~70 ms of every recording's open (the demo session) that no one could ever see. The
+        debt is paid the way every other one is — `showEvent`, or `CentralView.stats_view`."""
         super().__init__()
         # Before ANY pen is built: pyqtgraph pen widths are in device pixels, so point theme at
         # this widget's device-pixel ratio first (see theme.line_width and `event` below). The
@@ -1736,16 +1741,23 @@ class StatsView(QWidget):
         # rule behind it still holds — a statistics page must h-scroll rather than silently clip —
         # and it remains the honest fallback below the friction circle's readable floor.
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        # The area goes into this page BEFORE the body goes into it: `setWidget` is where most of
+        # the body is first styled (its size hints), and a styled subtree is styled all over again
+        # each time it moves (`CentralView._build_grid`) — the other order re-ran the stylesheet
+        # over ~360 widgets, 16 ms of every open, to land the same tree.
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(scroll)
         scroll.setWidget(body)
         # ...and while it has nothing to show, ← / → from a Stats table reach the window's video
         # step instead of dying in this area's sideways scroll (widgets.pass_step_arrows).
         pass_step_arrows(scroll)
         self._scroll = scroll
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        lay.addWidget(scroll)
-        self.refresh()
+        if render:
+            self.refresh()
+        else:
+            self._stale = True
 
     # ------------------------------------------------------------------ scaffolding
     def _grid(self, *tiles: Tile) -> QGridLayout:
