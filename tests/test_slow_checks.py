@@ -12,9 +12,11 @@ of it parsing every test file, once; no Qt, no bindings):
   * a file that declares SLOW_CHECKS but does not dispatch `_slow.run` first in its `__main__`
     would run its ordinary suite under `slow.<check>` and report a slow check passed that never ran;
   * `run` maps an unset PACER_SLOW to the skip code, a misspelt one to 2, a failure to 1;
-  * the tier must run somewhere: `test-slow` sets PACER_SLOW=1 and selects `-L slow`, CI sets it
-    on exactly the soak's condition, and the release checklist runs `test-slow` before a tag; and
-    `test` / `test-fast` do not set it, so a pull request reports each one Skipped by name;
+  * the tier must run somewhere: `test-slow` sets PACER_SLOW=1 and selects `-L slow`; CI runs it
+    beside the soak in its `long` job (`test-long`), on every event but a pull request, and the one
+    required check needs that job; the release checklist runs `test-slow` before a tag; and
+    `test` / `test-fast` and CI's test shards do not set it, so a pull request reports each one
+    Skipped by name;
   * the tier holds what was ruled into it and nothing else: a behaviour guard never moves here,
     and a new candidate goes with its seconds first (`RULED`); and each moved sweep keeps a
     per-PR test in its file (`SWEEPS`), so nothing ends up running only in the slow tier.
@@ -222,16 +224,74 @@ def test_the_tier_runs_somewhere_and_not_on_a_pull_request():
         hit = [c for _f, c in _declared() if m and re.search(m.group(1), f"slow.{c}")]
         assert not hit, f"`{name}` excludes slow checks, so they vanish from its report: {hit}"
     ci = open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8").read()
-    soak = re.search(r"^\s*PACER_SOAK: (.+)$", ci, re.M)
-    slow_env = re.search(rf"^\s*{_slow.ENV}: (.+)$", ci, re.M)
-    assert soak and slow_env and slow_env.group(1) == soak.group(1), (
-        f"CI must set {_slow.ENV} on the soak's condition: {soak and soak.group(1)!r} vs "
-        f"{slow_env and slow_env.group(1)!r}")
+    problems = ci_long_tier_problems(ci, tasks)
+    assert not problems, "\n".join(problems)
+    plants = {   # each rule bites on a planted copy of the workflow or the task
+        "the long job on every event": ("    if: github.event_name != 'pull_request'\n", ""),
+        "the long job dropped from the required check": ("needs: [shard, long]",
+                                                         "needs: [shard]"),
+        "a shard setting PACER_SLOW": ("    timeout-minutes: 15\n",
+                                       "    timeout-minutes: 15\n    env:\n      PACER_SLOW: '1'\n"),
+        "no job running the tiers": ("        run: pixi run test-long", "        run: true"),
+    }
+    for what, (old, new) in plants.items():
+        assert old in ci, f"the plant {what!r} no longer applies: {old!r} is not in ci.yml"
+        assert ci_long_tier_problems(ci.replace(old, new, 1), tasks), f"ci.yml with {what} passed"
+    no_slow = dict(tasks, **{"test-long": dict(tasks["test-long"], env={"PACER_SOAK": "1"})})
+    assert ci_long_tier_problems(ci, no_slow), "a test-long without PACER_SLOW passed"
+    empty_ok = dict(tasks, **{"test-long": dict(tasks["test-long"], cmd=tasks["test-long"]["cmd"]
+                                                .replace(" --no-tests=error", ""))})
+    assert ci_long_tier_problems(ci, empty_ok), "a test-long that may select nothing passed"
     agents = open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8").read()
     release = agents[agents.index("**Release:**"):]
     assert "pixi run test-slow" in release.split("\n\n")[0], (
         "AGENTS.md's release checklist no longer runs `pixi run test-slow` before tagging")
-    print("ok test-slow runs the tier, CI runs it on the soak's condition, the release runs it")
+    print("ok test-slow runs the tier, CI runs it with the soak off the pull request, the release "
+          f"runs it ({len(plants) + 2} plants caught)")
+
+
+#: The task CI's `long` job runs: both tiers in one ctest (pyproject.toml).
+LONG_TASK = "test-long"
+
+
+def ci_long_tier_problems(ci: str, tasks: dict) -> list[str]:
+    """Since 2026-12-13 (CI in shards, tests/_ci_shards.py) the slow tier and the soak RUN in one
+    job of their own, `long`, on every event but a pull request, through `test-long`, which sets
+    both variables, selects both labels and fails on an empty selection; no other job sets either, so the shards report each
+    Skipped by name; and the one required check needs that job."""
+    sys.path.insert(0, HERE)
+    import _ci_shards
+    problems = []
+    long_task = tasks.get(LONG_TASK) or {}
+    env = long_task.get("env") or {}
+    if env.get(_slow.ENV) != "1" or env.get("PACER_SOAK") != "1":
+        problems.append(f"`{LONG_TASK}` must set {_slow.ENV}=1 and PACER_SOAK=1: {env}")
+    m = re.search(r"-L '([^']*)'", long_task.get("cmd", ""))
+    if not (m and all(re.search(m.group(1), label) for label in ("slow", "soak"))):
+        problems.append(f"`{LONG_TASK}` does not select both labels: {long_task.get('cmd')!r}")
+    if "--no-tests=error" not in long_task.get("cmd", "").split():
+        problems.append(f"`{LONG_TASK}` lacks --no-tests=error: a label regex that selects nothing "
+                        "would pass the long job with zero tests run")
+    jobs = _ci_shards.ci_jobs(ci)
+    runners = [jid for jid, j in jobs.items()
+               if any(s.get("run") == f"pixi run {LONG_TASK}" for s in j["steps"])]
+    if len(runners) != 1:
+        return problems + [f"one CI job must run `pixi run {LONG_TASK}`: {runners}"]
+    cond = jobs[runners[0]]["keys"].get("if")
+    if cond != "github.event_name != 'pull_request'":
+        problems.append(f"the `{runners[0]}` job runs `if: {cond}`, not on every event but a pull "
+                        "request")
+    setters = [jid for jid, j in jobs.items()
+               if re.search(rf"^\s*({_slow.ENV}|PACER_SOAK)\s*:", j["text"], re.M)]
+    if setters:
+        problems.append(f"CI jobs {setters} set {_slow.ENV}/PACER_SOAK themselves: a shard would "
+                        "run the tiers on a pull request instead of reporting them Skipped")
+    required = [j for j in jobs.values()
+                if j["keys"].get("name") == "build + test + lint (macos-14 / arm64)"]
+    if not required or runners[0] not in re.findall(r"[\w-]+", required[0]["keys"].get("needs", "")):
+        problems.append(f"the required check does not need `{runners[0]}`: a red soak or slow check "
+                        "would leave it green")
+    return problems
 
 
 if __name__ == "__main__":

@@ -5,12 +5,12 @@ on:
   # unrestricted push trigger would run every PR's CI twice.
   push:
     branches: [main]
-    tags: ['v*']          # a release tag re-runs the required job, soak included (the release step)
+    tags: ['v*']          # a release tag re-runs every job, the soak and slow tiers included (the release step)
   pull_request:
   workflow_dispatch:      # a manual run carries the soak, the lock notice and next-runner below
   # WEEKLY, ON MAIN (Mondays 05:23 UTC). A showcase is read months after its last push, and a lock,
-  # a runner image or a download can rot with no commit at all, so the required job below re-runs
-  # in full every week, soak included, and `next-runner` tries the newest macOS image.
+  # a runner image or a download can rot with no commit at all, so every job below re-runs in full
+  # every week, the soak included, and `next-runner` tries the newest macOS image.
   # - GitHub DISABLES a public repo's schedule after 60 days without a commit (the Actions tab
   #   re-enables it), so this covers about two months past the last push, not "months later".
   # - The pixi cache is evicted after 7 days unused, so a run after a quiet week installs the lock
@@ -23,32 +23,45 @@ on:
 
 # Cancel an in-progress run when a newer commit is pushed to the same ref. The event is part of the
 # group so a weekly run on main and a push to main never cancel each other; a pull request's event
-# is always `pull_request`, so its runs still replace each other.
+# is always `pull_request`, so its runs still replace each other. A cancel takes the whole run: every
+# shard of the matrix, the long tier and the aggregate.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+# THE SHAPE (2026-12-13). The suite ran in ONE job on one 3-core macos-15 runner: ~1050 s of a
+# ~19-minute pull-request run (221 registrations, 4104 test-seconds at -j4). More lanes on that
+# runner cannot fix it; more runners can. So:
+#   `shard`  N jobs (the matrix list below IS N), each building and running its part of the `test`
+#            task's selection, bin-packed by CI seconds (tests/_ci_shards.py, tests/ci_costs.txt).
+#            Shard 1 also runs the static checks, and starts with their weight.
+#   `long`   the soak and slow tiers, on pushes to main, tags, manual runs and the weekly schedule.
+#   `ci`     the ONE required status, on a bare ubuntu runner: it fails unless every job it needs
+#            succeeded, and unless the shards' records prove a partition of the suite.
+# Each shard REBUILDS (~23 s) rather than downloading one build: an artifact of build/Release plus
+# the env's deployed bindings, uploaded by a build job, puts a whole job (queue + setup + build +
+# upload, ~90 s) in series before every shard; and a cached build/ would not even save the 23 s,
+# because the fresh checkout's sources are all newer than a restored build's outputs, so ninja
+# rebuilds everything anyway.
 jobs:
-  build-test-lint:
-    # The NAME keeps "macos-14": the ruleset requires this check by its exact name, and renaming
-    # it is a repository setting, not a code change. The image moved to macos-15 on 2026-11-12,
-    # after GitHub stopped accepting macos-14 ("The configuration 'macos-14-arm64-us-default' is
-    # not supported"; the 2026-11-09 weekly run was cancelled before its first step).
-    name: build + test + lint (macos-14 / arm64)
+  shard:
+    # The NAME is stable: `test shard <k>`. tests/_ci_shards.py refresh-costs reads the jobs by it.
+    name: test shard ${{ matrix.shard }}
     # macos-15 is Apple-silicon (arm64) — matches the project's only pixi platform (osx-arm64).
     runs-on: macos-15
-    # Hard ceiling for the whole job, so a hang never burns the 6-hour default. It is NOT the hang
+    strategy:
+      # Every shard reports, so one red test does not hide another shard's.
+      fail-fast: false
+      matrix:
+        # N SHARDS: this list, 1..N, is the one place N is set (the plan step reads it as
+        # strategy.job-total). GitHub's free plan runs at most 5 macOS jobs at once; a 6th queues.
+        shard: [1, 2, 3, 4, 5]
+    # Hard ceiling for the job, so a hang never burns the 6-hour default. It is NOT the hang
     # detector: ctest's per-test ceiling (60 s by default, at most 480 s: the TIMEOUT table of
-    # tests/CMakeLists.txt) kills a hung test first and prints its stack (pyproject.toml),
-    # so the limit must clear a GREEN run plus one such hang. Measured over 29 runs of 2026-11-20:
-    # the whole job took 839-1184 s when green; the ctest step alone 773-1141 s (the same suite,
-    # 1.5x apart between runner VMs); a push with the soak was still in ctest at 1141 s when the
-    # old 20-min limit cancelled it; setup reached 77 s. That day 5 runs were cancelled by the old
-    # limit, two of them after every step had passed (the cancel landed in "Complete job"), and
-    # read as flaky runners. 35 min = the worst measured job (1226 s, a lower bound) + one test
-    # running out the 480 s cap + ~6 min of margin. When green runs approach it, cut the suite's
-    # time (tests/README.md), do not raise this again.
-    timeout-minutes: 35
+    # tests/CMakeLists.txt) kills a hung test first and prints its stack (pyproject.toml), so the
+    # limit must clear a GREEN shard plus one such hang: a shard's setup (~1 min) and its tests
+    # (~4-5 min planned; the one-job runs were 1.5x apart between runner VMs) plus the 480 s cap.
+    timeout-minutes: 15
     steps:
       - name: Checkout (with submodules)
         uses: actions/checkout@v5
@@ -62,7 +75,7 @@ jobs:
       - name: "Changelog: a PR adds a changes/ fragment; only a release PR edits CHANGELOG.md (title starts with 'release', or it deletes the changes/ fragments it folds)"
         # Fragments exist so parallel PRs stop colliding in CHANGELOG.md (F1). Fails in seconds,
         # before any build. The title reaches the script through env, never spliced into it.
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.shard == 1
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
@@ -84,71 +97,85 @@ jobs:
           # Pin pixi itself for reproducible CI (matches the committed pixi.lock).
           pixi-version: v0.70.1
           # `locked: true` (the default when pixi.lock is present) installs exactly the lockfile.
+          # The shards share one cache key, so on a cold cache all but one may warn "Unable to
+          # reserve cache ... another job may be creating this cache": harmless, they install the
+          # same lock.
           cache: true
 
       - name: Build (cmake --build via pixi)
         run: pixi run build
 
+      # THE STATIC CHECKS run in shard 1 only, BEFORE its tests: each fails the run in about a
+      # minute instead of after a suite. They cost shard 1 ~25 s of wall time, which its plan
+      # gives back in tests (`@static` in tests/ci_costs.txt); a job of their own would be a 6th
+      # macOS job, queued behind the five shards by the free plan's cap, and would pay its own
+      # ~1 min of setup.
       - name: Bindings regen drift gate
         # The committed generated files must match what the locked litgen/black produce from the
         # committed headers. The build's codegen runs only when its inputs change
         # (bindings/pacer/CMakeLists.txt), so this step REGENERATES UNCONDITIONALLY first: the gate
         # must not rest on the build's dependency tracking, a warm build dir or file mtimes.
+        if: matrix.shard == 1
         run: |
           pixi run gen-bindings
           git diff --exit-code -- bindings/
 
-      # Lint and format run BEFORE the tests: each takes about a second, while the test step takes
-      # minutes, so a lint error fails the run in about a minute instead of after the whole suite.
       - name: Lint (ruff check via pixi)
+        if: matrix.shard == 1
         run: pixi run lint
 
       - name: Format check (clang-format --dry-run --Werror via pixi)
         # Non-mutating gate over the hand-maintained C/C++ files with the env-pinned
         # clang-format (the generated nanobind_pacer.cpp is excluded — owned by the
         # regen-drift gate above).
+        if: matrix.shard == 1
         run: pixi run fmt-check
 
       - name: Type check (pyright on the Qt-free core allow-list via pixi)
         # A few seconds, like lint. pyrightconfig.json holds the module list and its ratchet
-        # (tests/test_typecheck_config.py pins both). It reads the committed binding stubs, which
-        # the drift gate above has just matched to the headers.
+        # (tests/test_typecheck_config.py pins both, and that the aggregate cannot pass without
+        # this step). It reads the committed binding stubs, which the drift gate above has just
+        # matched to the headers.
+        if: matrix.shard == 1
         run: pixi run typecheck
 
-      - name: Test (ctest via pixi)
+      - name: Plan this shard (tests/_ci_shards.py)
+        # The `test` task's own selection, listed by ctest and bin-packed by tests/ci_costs.txt.
+        # It prints every shard's count and planned seconds.
+        run: >-
+          pixi run python tests/_ci_shards.py plan
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --out "$RUNNER_TEMP/shard.txt" --json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json"
+
+      - name: Test (ctest via pixi, this shard's registrations)
+        # The soak (`soak.*`) and the slow re-measurements (`slow.*`) are in the selection and so
+        # in some shard, where without PACER_SOAK / PACER_SLOW each is reported Skipped by name
+        # (the aggregate's summary lists them); they RUN in the `long` job below, off the pull
+        # request path. -j3, not the task's local six: this runner has 3 cores. Measured on one
+        # partition, 2026-12-13 (pyproject.toml): -j3 test steps 165-206 s (2654 test-seconds
+        # summed), -j4 170-255 s (3640). An appended -j, because a CTEST_PARALLEL_LEVEL set here
+        # would lose to the task's own env. --tests-from-file intersects with the task's own -LE.
         env:
-          # The compare-toggle crash soak (`soak.*`, LABELS soak) runs on pushes to main, tags,
-          # manual runs and the weekly schedule, inside this same step: started first by its
-          # COST, it runs beside the rest of the suite. On a pull request it is reported Skipped
-          # by name, and the deterministic guard for its root cause runs instead
-          # (tests/test_compare_lifecycle.py).
-          PACER_SOAK: ${{ github.event_name != 'pull_request' && '1' || '' }}
-          # The slow checks (`slow.*`, LABELS slow: tests/_slow.py) on the soak's
-          # condition, in this same step; on a pull request each is reported Skipped by name.
-          PACER_SLOW: ${{ github.event_name != 'pull_request' && '1' || '' }}
           PACER_WAIT_LOG: "1"
-        # -j4, not the task's local six: this runner has 3 cores (pyproject.toml). An appended
-        # -j, because a CTEST_PARALLEL_LEVEL set here would lose to the task's own env.
         run: |
           mkdir -p "$RUNNER_TEMP/times"
-          ls -la --time-style=full-iso .pixi/envs/default/bin/ffmpeg 2>/dev/null || stat -f '%Sm %z %N' .pixi/envs/default/bin/ffmpeg
-          PACER_TIMES_DIR="$RUNNER_TEMP/times" pixi run test -j4
-
-      - name: PROBE cache size and the outliers alone, warm, -j1
-        if: always()
-        env:
-          PACER_WAIT_LOG: "1"
-        run: |
-          du -sh build/Release/test-cache || true
-          ls build/Release/test-cache/*/ | wc -l || true
-          mkdir -p "$RUNNER_TEMP/alone"
-          PACER_TIMES_DIR="$RUNNER_TEMP/alone" pixi run ctest --test-dir build/Release -j1 --timeout 300 -R '^(test_focus_list|test_lap_column_width|test_debrief_landing|test_corners|test_frame_step|test_coaching_panel_layout|test_export_corner_cards|test_export_ghost|test_stats|test_export_track_date|test_first_run_path|test_quickest_sectors)$' || true
+          ls -l .pixi/envs/default/bin/ffmpeg; stat -f 'ffmpeg mtime %Sm size %z' -L .pixi/envs/default/bin/ffmpeg || true
+          PACER_TIMES_DIR="$RUNNER_TEMP/times" pixi run test -j3 --tests-from-file "$RUNNER_TEMP/shard.txt" --output-junit "$RUNNER_TEMP/junit.xml"
 
       - name: PROBE print
         if: always()
         run: |
-          echo "######## SUITE (-j4, cold cache)"; cat "$RUNNER_TEMP"/times/*.txt || true
-          echo "######## ALONE (-j1, warm cache)"; cat "$RUNNER_TEMP"/alone/*.txt || true
+          du -sh build/Release/test-cache || true
+          ls build/Release/test-cache/ || true
+          ls build/Release/test-cache/v-*/ | wc -l || true
+          cat "$RUNNER_TEMP"/times/*.txt || true
+
+      - name: The shard ran exactly its plan
+        # ctest silently ignores a name in --tests-from-file it does not know: the JUnit file
+        # must name exactly the planned registrations. Prints this shard's count.
+        run: >-
+          pixi run python tests/_ci_shards.py record
+          --json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json" --junit "$RUNNER_TEMP/junit.xml"
 
       - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)
         # Builds the whole app against 3rdparty/gpmf-parser/samples/hero6.mp4 (checked out with
@@ -165,6 +192,7 @@ jobs:
         # README's command would. It used to point PYTHONPATH at bindings/pacer, and stayed green
         # while `pixi run studio -- --demo` failed on every fresh clone (EVAL-1, 2026-09-26). The
         # build now deploys the whole package into site-packages (bindings/pacer/CMakeLists.txt).
+        if: matrix.shard == 1
         timeout-minutes: 5
         run: QT_QPA_PLATFORM=offscreen pixi run smoke
 
@@ -175,6 +203,7 @@ jobs:
         # what `pixi run studio -- --demo` would do (it used to probe its own copy of the URL). It is
         # NON-BLOCKING (continue-on-error): a missing or re-uploaded asset is a release-page problem,
         # not a code one, stated on every run until fixed. tests/test_demo.py holds this shape.
+        if: matrix.shard == 1
         continue-on-error: true
         run: |
           if pixi run python -c 'import os, sys, tempfile; from studio import demo; sys.exit(0 if demo._try_download_demo(os.path.join(tempfile.mkdtemp(), "demo.mp4")) else 1)'; then
@@ -182,6 +211,47 @@ jobs:
           else
             echo "::warning::demo asset unreachable or not the pinned file — 'pixi run studio -- --demo' will fail until the demo-data release carries it (studio/demo.py _DEMO_URL / _DEMO_SHA256)"
           fi
+
+      - name: Hand the record to the aggregate job (LAST)
+        # LAST on purpose: every step above runs only while all before it passed, so a red test,
+        # record, smoke or static step means NO record reaches the aggregate, whose verdict then
+        # fails on the missing shard — on top of this job's own red result. And the record says
+        # `ok: false` for a run that missed its plan or had a test fail or not run, which the
+        # verdict refuses too. tests/test_ci_shards.py holds the order.
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
+          retention-days: 7
+          overwrite: true
+
+  long:
+    name: soak + slow tiers (push / tag / schedule / manual)
+    # The compare-toggle crash soak (`soak.*`, ~360 s in CI) and the slow re-measurements
+    # (`slow.*`, ~510 s summed) RUN here, off the pull-request path, in one ctest at -j3: the soak
+    # beside the slow checks, ~6 min instead of ~15 one after the other. On a pull request this
+    # job is skipped, the shards report each of them Skipped by name, and the deterministic guard
+    # for the soak's root cause runs there instead (tests/test_compare_lifecycle.py).
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    # The soak's TIMEOUT is 900 s and a slow check's 480 s (tests/CMakeLists.txt); setup ~1 min.
+    timeout-minutes: 25
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Set up pixi
+        uses: prefix-dev/setup-pixi@v0.9.6
+        with:
+          pixi-version: v0.70.1
+          cache: true
+      - name: Build (cmake --build via pixi)
+        run: pixi run build
+      - name: Soak + slow tiers (ctest via pixi)
+        # `test-long` sets PACER_SOAK=1 and PACER_SLOW=1 and runs both labels in one ctest
+        # (pyproject.toml), not `test-soak` then `test-slow` one test at a time.
+        run: pixi run test-long
 
       - name: Lock freshness (weekly schedule / manual, non-blocking)
         # The prompt for the next quarterly lock refresh (LONGEVITY-4, 2026-09-30): how many locked
@@ -205,21 +275,53 @@ jobs:
                 f" inside pyproject.toml ranges{listed}")
           ' "$RUNNER_TEMP/pixi-update.json"
 
+  ci:
+    # THE ONE REQUIRED STATUS. The NAME keeps "macos-14": the ruleset requires this check by its
+    # exact name, and renaming it is a repository setting, not a code change (the image moved to
+    # macos-15 on 2026-11-12; since 2026-12-13 this job only gathers the macos-15 jobs it needs).
+    # `if: always()` so it reports on a red or cancelled shard too, instead of being skipped — a
+    # skipped required check would read as passing.
+    name: build + test + lint (macos-14 / arm64)
+    if: always()
+    needs: [shard, long]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (the shard script only)
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests/_ci_shards.py
+          sparse-checkout-cone-mode: false
+      - name: Gather the shard records
+        # A red shard uploads none (its upload is its last step), so the pattern may match fewer
+        # than N: the verdict below then fails on the missing records.
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          merge-multiple: true
+          path: shards
+      - name: Verdict (tests/_ci_shards.py verdict)
+        # The WHOLE decision, in one tested function (`verdict_problems`): every shard succeeded;
+        # `long` succeeded, or was skipped on a pull request and only there; and the records prove
+        # each registration of the one shared listing ran, cleanly, in exactly one shard. The three
+        # values are GitHub's own (a result word, an event name), never text a PR author controls.
+        # Its summary lists what was Skipped, by name. Nothing else in this job decides.
+        run: python3 tests/_ci_shards.py verdict --event "${{ github.event_name }}" --shard-result "${{ needs.shard.result }}" --long-result "${{ needs.long.result }}" shards
+
   next-runner:
     name: next runner early warning (macos-latest; schedule / manual)
-    # The required job above runs on macos-15, and GitHub retires images (macos-14 went first).
-    # This job runs the build, the smoke and the golden gate on macos-latest, the image that job
+    # The shards run on macos-15, and GitHub retires images (macos-14 went first).
+    # This job runs the build, the smoke and the golden gate on macos-latest, the image they
     # will have to move to, so a new Xcode clang or a new image breaks HERE, weekly, before it
-    # breaks every pull request. It never runs on a pull request and is not a required check (the
-    # ruleset requires the job above by its exact name, so that job is never renamed or turned
-    # into a matrix), so it can never block a merge. It did not warn of macos-14's removal: the
+    # breaks every pull request. It never runs on a pull request and the required aggregate does
+    # not need it, so it can never block a merge. It did not warn of macos-14's removal: the
     # image was refused outright, not broken, and macos-latest was already macos-15.
     # No continue-on-error, deliberately: it would make the scheduled run conclude success when
     # this job fails, and the warning would reach no one. A failure here turns the weekly run red,
     # a failed check on main's HEAD commit (see `schedule:` above): that IS the warning.
-    # It shares the required job's setup-pixi cache key (same lock), so one of the two may warn
+    # It shares the shards' setup-pixi cache key (same lock), so one of them may warn
     # "Unable to reserve cache ... another job may be creating this cache". That is harmless:
-    # both install the same lock, and each builds from an empty build dir.
+    # all install the same lock, and each builds from an empty build dir.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 25

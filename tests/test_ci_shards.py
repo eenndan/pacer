@@ -1,0 +1,490 @@
+"""CI'S TEST SHARDS ARE A PARTITION OF THE SUITE, AND THE ONE REQUIRED STATUS NEEDS ALL OF THEM.
+
+Since 2026-12-13 CI runs the `test` task's registrations in N parallel shard jobs
+(.github/workflows/ci.yml, tests/_ci_shards.py). A split like that fails quietly: a registration
+in no shard is never run and nothing turns red; one in two shards wastes a lane; a shard the
+aggregate does not wait for can be red while the required check is green. This holds each, Qt-free
+and in about a second (one `ctest --show-only` when a build exists):
+
+  * THE PARTITION: for N in 1..8 and a synthetic suite with costs missing, every registration is in
+    exactly one shard, a registration with no cost still lands (at the median), the plan does not
+    depend on the order ctest lists the names in, and shard 1 starts with the static checks'
+    weight. Then the same over THIS build's real listing, for N = the workflow's N (under CTest
+    always; by hand only when a build exists). Over 15 % of it without a cost WARNS, never fails.
+  * THE SELECTION is the `test` task's own: its ctest flags are read off pyproject.toml, never typed
+    twice, and a flag the reader does not know is an error (it might change the selection).
+  * THE RECORDS: a shard whose ctest run missed or added a name, or had a test fail or not run
+    (any not-run but a skip the test asked for), fails its own job AND records `ok: false`. The
+    records check proves NAMES: it re-checks each record against its own plan, refuses a record
+    not ok, and compares the union of what ran with the shared listing's digest; so a missing or
+    duplicated record, a different listing, a swapped name with the same count all fail.
+  * THE VERDICT: the required check's whole decision is one function, `verdict_problems`, tested
+    over all 64 (event, shard result, long result) rows: it passes only when every shard
+    succeeded and `long` succeeded, or was skipped on a pull request and only there, and the
+    records prove the partition.
+  * THE WORKFLOW: the matrix list is 1..N and every `matrix.shard == K` names a K in it; every shard
+    plans with its own k and the job total, runs `pixi run test` over that list, records it, and
+    uploads the record as its LAST step (a red step before it uploads nothing); no job and no
+    step has `continue-on-error` but the two allow-listed warnings; the required check (the
+    ruleset's exact name) runs `if: always()`, needs every job but the weekly `next-runner`, and
+    its only `run:` is the verdict over GitHub's own three values.
+
+Each workflow rule is shown to bite on a planted copy of ci.yml.
+
+Run: python tests/test_ci_shards.py
+"""
+import contextlib
+import io
+import json
+import os
+import random
+import re
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import _ci_shards as cs  # noqa: E402
+
+#: The ruleset requires the aggregate by this exact name (a repository setting, not code).
+REQUIRED_CHECK = "build + test + lint (macos-14 / arm64)"
+
+
+def _synthetic(n_names=60, seed=7):
+    rnd = random.Random(seed)
+    names = [f"test_{i:03d}" for i in range(n_names)] + ["soak.x", "slow.y", "footage.z"]
+    costs = {n: round(rnd.uniform(0.5, 120.0), 2) for n in names[::2]}   # half have no cost
+    return names, costs
+
+
+def test_the_plan_is_a_partition_for_every_n():
+    names, costs = _synthetic()
+    for n in range(1, 9):
+        shards, load = cs.plan(names, costs, n, static=90.0)
+        assert len(shards) == n
+        assert cs.partition_problems(names, shards) == [], (n, cs.partition_problems(names, shards))
+        # the static checks' weight sits on shard 1, and the greedy bound holds
+        assert load[0] >= 90.0
+        biggest = max(costs.values())
+        assert max(load) <= (sum(load)) / n + biggest + 1e-9, (n, load)
+        shuffled = names[:]
+        random.Random(n).shuffle(shuffled)
+        assert cs.plan(shuffled, costs, n, static=90.0) == (shards, load), f"order-dependent at {n}"
+    # the checker itself bites: a dropped name, a doubled one, a stranger
+    shards, _ = cs.plan(names, costs, 3)
+    dropped = [shards[0][1:], shards[1], shards[2]]
+    doubled = [shards[0] + [shards[1][0]], shards[1], shards[2]]
+    stranger = [shards[0] + ["test_ghost"], shards[1], shards[2]]
+    assert any("in no shard" in p for p in cs.partition_problems(names, dropped))
+    assert any("and shard" in p for p in cs.partition_problems(names, doubled))
+    assert any("not in the suite" in p for p in cs.partition_problems(names, stranger))
+    print("ok the plan is a partition for N = 1..8, order-free, static weight on shard 1")
+
+
+def test_a_registration_without_a_cost_still_lands():
+    names, costs = _synthetic()
+    new = "test_added_yesterday"
+    assert new not in costs
+    shards, _ = cs.plan(names + [new], costs, 5)
+    assert sum(s.count(new) for s in shards) == 1, shards
+    assert new in cs.missing_costs(names + [new], costs)
+    # with no costs at all, every name is weighted 1 and still lands
+    shards, load = cs.plan(names, {}, 4)
+    assert cs.partition_problems(names, shards) == [] and max(load) - min(load) <= 1, load
+    print("ok a registration with no cost lands in exactly one shard (the median stands in)")
+
+
+def test_the_selection_is_the_test_task_s_own():
+    argv = cs.task_argv()
+    sel = cs.selection_args(argv)
+    assert sel == ["-LE", "bundled"], f"the `test` task's selection is now {sel}: if deliberate, " \
+        "update this pin (the shards follow it by themselves)"
+    # it FOLLOWS the task: a planted exclusion shows up, in either spelling
+    assert cs.selection_args(argv + ["-E", "test_x"]) == ["-LE", "bundled", "-E", "test_x"]
+    assert cs.selection_args(argv + ["--label-exclude=slow"])[-2:] == ["--label-exclude", "slow"]
+    # a flag it does not know is an error, not a guess
+    for unknown in (["--repeat", "until-pass:2"], ["-U"], ["-I", "1,5"]):
+        try:
+            cs.selection_args(argv + unknown)
+        except ValueError:
+            continue
+        raise AssertionError(f"{unknown} was accepted without a ruling on the selection")
+    print(f"ok the shards split the `test` task's own selection ({' '.join(sel)})")
+
+
+def test_the_cost_file_reads_and_rejects_a_typo():
+    costs, static = cs.read_costs()
+    assert len(costs) >= 100 and static > 0, (len(costs), static)
+    with tempfile.TemporaryDirectory() as d:
+        for bad in ("12.5test_x\n", "12.5 test_x\n12.5 test_x\n", "@static\n", "abc test_x\n"):
+            path = os.path.join(d, "c.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(bad)
+            try:
+                cs.read_costs(path)
+            except ValueError:
+                continue
+            raise AssertionError(f"read {bad!r} without complaint")
+        # a refresh from a log keeps @static and reads only the shard jobs' lines
+        log = ("test shard 2\tTest\t2026-12-13T08:00:00Z  3/40 Test  #7: test_a ......   "
+               "Passed   12.34 sec\n"
+               "test shard 1\tTest\t2026-12-13T08:00:00Z  1/40 Test #31: soak.s ...***Skipped"
+               "   0.51 sec\n"
+               "soak + slow tiers\tT\t2026-12-13T08:00:00Z  1/7 Test #31: soak.s ......   "
+               "Passed  359.00 sec\n")
+        got = cs.costs_from_log(log)
+        assert got == {"test_a": 12.34, "soak.s": 0.51}, got
+        path = os.path.join(d, "costs.txt")
+        cs.write_costs(got, 75.0, path)
+        assert cs.read_costs(path) == (got, 75.0)
+    print(f"ok the cost file reads ({len(costs)} registrations, @static {static:g}) and refuses "
+          "a malformed line")
+
+
+def _junit(names, skipped=(), failed=(), lost=()):
+    def case(n):
+        if n in skipped:
+            return f'<testcase name="{n}" status="notrun"><skipped message="SKIP_RETURN_CODE=77"/>'
+        if n in failed:
+            return f'<testcase name="{n}" status="fail"><failure message="Failed"/>'
+        if n in lost:
+            return (f'<testcase name="{n}" status="notrun">'
+                    '<skipped message="Unable to find executable"/>')
+        return f'<testcase name="{n}" status="run">'
+    cases = "".join(case(n) + "</testcase>" for n in names)
+    return f'<?xml version="1.0"?><testsuite tests="{len(names)}">{cases}</testsuite>'
+
+
+def _record_cli(d, planned, junit_xml):
+    """`plan`'s record of `planned`, then `record` over a junit file, as a shard runs them."""
+    rec_path, junit = os.path.join(d, "rec.json"), os.path.join(d, "j.xml")
+    with open(rec_path, "w", encoding="utf-8") as f:
+        json.dump({"shard": 1, "of": 1, "names": planned, "total": len(planned),
+                   "digest": cs.digest(planned)}, f)
+    with open(junit, "w", encoding="utf-8") as f:
+        f.write(junit_xml)
+    rc = cs.main(["record", "--json", rec_path, "--junit", junit])
+    with open(rec_path, encoding="utf-8") as f:
+        return rc, json.load(f)
+
+
+def test_a_shard_that_did_not_run_its_plan_cleanly_fails():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "j.xml")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(_junit(["test_a", "soak.s", "test_f", "test_l"], skipped=("soak.s",),
+                           failed=("test_f",), lost=("test_l",)))
+        ran, skipped, bad = cs.junit_results(path)
+        assert ran == ["test_a", "soak.s", "test_f", "test_l"] and skipped == ["soak.s"], ran
+        # a FAILED test and one ctest did not run (not a skip it asked for) are both bad
+        assert [b.split()[0] for b in bad] == ["test_f", "test_l"], bad
+        rec = {"names": ["test_a", "soak.s"]}
+        assert cs.record_problems(rec, ["test_a", "soak.s"]) == []
+        assert cs.record_problems({"names": ["test_a", "soak.s", "test_b"]},
+                                  ["test_a", "soak.s"]) == ["planned but not run: test_b"]
+        assert cs.record_problems(rec, ["test_a", "soak.s", "test_x"]) == [
+            "run but not planned: test_x"]
+        assert cs.record_problems(rec, ["test_a", "soak.s"], ["test_a (fail: failed)"]) == [
+            "failed or not run: test_a (fail: failed)"]
+        # the CLI never leaves a record verify would take when it fails: it writes ok: false
+        rc, out = _record_cli(d, ["test_a", "soak.s"], _junit(["test_a", "soak.s"],
+                                                              skipped=("soak.s",)))
+        assert rc == 0 and out["ok"] is True and out["skipped"] == ["soak.s"], out
+        for what, xml in (("missing", _junit(["test_a"])),
+                          ("extra", _junit(["test_a", "soak.s", "test_x"])),
+                          ("failed", _junit(["test_a", "soak.s"], failed=("test_a",))),
+                          ("lost", _junit(["test_a", "soak.s"], lost=("soak.s",)))):
+            rc, out = _record_cli(d, ["test_a", "soak.s"], xml)
+            assert rc == 1 and out["ok"] is False and out["problems"], (what, out)
+            assert cs.verify_problems([out]), f"verify accepted a {what} shard's record"
+    print("ok a shard whose run missed, added, failed or lost a registration fails, and records "
+          "ok: false")
+
+
+def _records(names, n):
+    shards, _ = cs.plan(names, {}, n)
+    return [{"shard": k, "of": n, "names": s, "ran": s, "skipped": [], "bad": [], "ok": True,
+             "problems": [], "total": len(names), "digest": cs.digest(names)}
+            for k, s in enumerate(shards, 1)]
+
+
+def _copy(records):
+    return json.loads(json.dumps(records))
+
+
+def test_the_records_check_proves_names_not_a_count():
+    names, _ = _synthetic()
+    good = _records(names, 5)
+    assert cs.verify_problems(good) == []
+    cases = {}
+    r = _copy(good)
+    r[0]["ran"] = r[0]["ran"][1:]                                    # a missing name
+    cases["missing name"] = (r, "planned but not run")
+    r = _copy(good)
+    r[1]["ran"] = r[1]["ran"] + ["test_ghost"]                       # an extra name
+    cases["extra name"] = (r, "run but not planned")
+    r = _copy(good)
+    r[2]["bad"], r[2]["ok"] = [r[2]["ran"][0] + " (fail: Failed)"], False
+    cases["failed test"] = (r, "failed or not run")
+    r = _copy(good)
+    r[2]["ok"] = False                                               # its own record said so
+    cases["a record marked not ok"] = (r, "recorded a failed run")
+    r = _copy(good)
+    r[4] = _copy(good)[3]                                            # shard 4 twice, 5 gone
+    cases["duplicated record"] = (r, "expected 1..5")
+    cases["missing record"] = (good[:-1], "expected 1..5")
+    r = _copy(good)
+    r[3]["digest"] = "0" * 16
+    cases["differing listing digests"] = (r, "different suites")
+    r = _copy(good)
+    del r[3]["ran"]
+    cases["no record of the run"] = (r, "no record of its run")
+    # the SAME count, different names, every record self-consistent: only the union digest sees it
+    r = _copy(good)
+    r[1]["names"] = r[1]["ran"] = r[1]["ran"][1:] + ["test_ghost"]
+    cases["same count, a name swapped"] = (r, "distinct registrations")
+    r = _copy(good)
+    r[1]["names"] = r[1]["ran"] = r[1]["ran"] + [r[0]["ran"][0]]
+    cases["a name in two shards"] = (r, "and shard")
+    for what, (records, expect) in cases.items():
+        got = cs.verify_problems(records)
+        assert any(expect in p for p in got), f"{what}: expected {expect!r} in {got}"
+    assert cs.verify_problems([]) == ["no shard records at all"]
+    print(f"ok the records check proves the names ({len(cases)} broken record sets each caught)")
+
+
+def _expected_pass(event, shard, long):
+    return shard == "success" and (long == "success"
+                                   or (long == "skipped" and event == "pull_request"))
+
+
+def test_the_verdict_truth_table():
+    """All 64 (event, shard result, long result) rows with clean records, and each row with a
+    missing record: only a shard success with a long success — or a long skip on a pull request —
+    passes, and never without a partition."""
+    names, _ = _synthetic()
+    good = _records(names, 5)
+    rows = 0
+    for event in cs.EVENTS:
+        for shard in cs.RESULTS:
+            for long in cs.RESULTS:
+                got = cs.verdict_problems(event, shard, long, good)
+                assert (got == []) == _expected_pass(event, shard, long), (event, shard, long, got)
+                assert cs.verdict_problems(event, shard, long, good[:-1]), (event, shard, long)
+                assert cs.verdict_problems(event, shard, long, None), (event, shard, long)
+                rows += 1
+    assert rows == 64
+    # the CLI end to end, as the required check runs it
+    with tempfile.TemporaryDirectory() as d:
+        for r in good:
+            with open(os.path.join(d, f"shard-{r['shard']}.json"), "w", encoding="utf-8") as f:
+                json.dump(r, f)
+        args = ["verdict", "--event", "pull_request", "--shard-result", "success",
+                "--long-result", "skipped", d]
+        assert cs.main(args) == 0
+        assert cs.main([*args[:-2], "success", d]) == 0
+        assert cs.main(["verdict", "--event", "push", *args[3:]]) == 1
+        assert cs.main([*args[:4], "failure", *args[5:]]) == 1
+        os.remove(os.path.join(d, "shard-3.json"))
+        assert cs.main(args) == 1
+        assert cs.main(["verdict", *args[1:-1], os.path.join(d, "absent")]) == 1
+    print(f"ok the verdict: {rows} rows, pass only on shard success and long success (or long "
+          "skipped on a PR), never without the records")
+
+
+def test_plan_without_a_build_says_so():
+    with tempfile.TemporaryDirectory() as d:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = cs.main(["plan", "--shard", "1/5", "--ctest", sys.executable, "--build-dir", d])
+        assert rc == 2 and "pixi run build" in err.getvalue(), (rc, err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = cs.main(["plan", "--shard", "1/5", "--ctest", os.path.join(d, "no-ctest"),
+                          "--build-dir", d])
+        assert rc == 2 and "no ctest" in err.getvalue(), (rc, err.getvalue())
+    print("ok `plan` without a build or a ctest prints one line and exits 2")
+
+
+# ------------------------------------------------------------------------------ the workflow
+def _shard_n(text: str) -> list[int]:
+    m = re.search(r"^        shard: \[([0-9, ]+)\]\s*$", text, re.M)
+    return [int(x) for x in m.group(1).split(",")] if m else []
+
+
+#: The only steps allowed `continue-on-error`: (job, step name). Both are reachability or freshness
+#: warnings, not gates; anything else could let a red step leave a path to green.
+CONTINUE_ON_ERROR_OK = {("shard", "Demo asset reachable (non-blocking)"),
+                        ("long", "Lock freshness (weekly schedule / manual, non-blocking)")}
+#: The required check's one deciding step, character for character.
+VERDICT_RUN = ('python3 tests/_ci_shards.py verdict --event "${{ github.event_name }}" '
+               '--shard-result "${{ needs.shard.result }}" '
+               '--long-result "${{ needs.long.result }}" shards')
+
+
+def workflow_problems(text: str) -> list[str]:
+    """What is wrong with ci.yml's shards-and-aggregate shape."""
+    jobs = cs.ci_jobs(text)
+    problems = []
+    shard = jobs.get("shard")
+    if shard is None:
+        return ["no `shard` job"]
+    ks = _shard_n(shard["text"])
+    if not ks or ks != list(range(1, len(ks) + 1)):
+        problems.append(f"the shard matrix is {ks}, not 1..N")
+    for k in re.findall(r"matrix\.shard\s*==\s*'?(\w+)'?", text):
+        if not k.isdigit() or int(k) not in ks:
+            problems.append(f"a step runs only on `matrix.shard == {k}`, which the matrix {ks} "
+                            "lacks: it would never run")
+    if not shard["keys"].get("name", "").startswith(cs.SHARD_JOB_PREFIX):
+        problems.append(f"a shard job's name must start {cs.SHARD_JOB_PREFIX!r} (refresh-costs "
+                        "reads the jobs by it)")
+    # continue-on-error: only the allow-listed steps, never on a job (a red job would report
+    # success to `needs`), and every occurrence in the file accounted for by a parsed step
+    allowed = 0
+    for jid, job in jobs.items():
+        if "continue-on-error" in job["keys"]:
+            problems.append(f"job {jid} has continue-on-error: its failure would read as success")
+        for s in job["steps"]:
+            if "continue-on-error" in s:
+                if (jid, s.get("name", "")) in CONTINUE_ON_ERROR_OK:
+                    allowed += 1
+                else:
+                    problems.append(f"step {s.get('name', '?')!r} of {jid} has continue-on-error")
+    found = len(re.findall(r"^\s*-?\s*continue-on-error\s*:", text, re.M))
+    if found != allowed and not any("continue-on-error" in p for p in problems):
+        problems.append(f"{found} continue-on-error keys in ci.yml, {allowed} on allow-listed steps")
+    steps = shard["steps"]
+    runs = [s.get("run", "") for s in steps]
+    plan = [i for i, r in enumerate(runs) if "_ci_shards.py plan" in r]
+    if not (plan and "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in runs[plan[0]]):
+        problems.append("no shard plans its own k of the job total")
+    tests = [i for i, r in enumerate(runs) if re.match(r"pixi run test -j\d+ ", r)]
+    record = [i for i, r in enumerate(runs) if "_ci_shards.py record" in r]
+    if len(tests) != 1 or "--tests-from-file" not in runs[tests[0]]:
+        problems.append("a shard must run `pixi run test -jN --tests-from-file <its plan>` once")
+    elif not (record and record[0] > tests[0]):
+        problems.append("no shard records its run against its plan after the tests")
+    for i in plan[:1] + tests[:1] + record[:1]:
+        if "if" in steps[i]:
+            problems.append(f"step {steps[i].get('name')!r} is conditional: some shard would skip it")
+    if re.search(r"^\s*PACER_(SOAK|SLOW)\s*:", shard["text"], re.M):
+        problems.append("a shard sets PACER_SOAK/PACER_SLOW: the long tiers would run in a shard")
+    # the record leaves the job LAST and unconditionally-after-success: any red step above it
+    # (tests, record, smoke, a static check) means no record, so the verdict fails on it
+    uploads = [i for i, s in enumerate(steps) if "upload-artifact" in s.get("uses", "")]
+    if uploads != [len(steps) - 1]:
+        problems.append("the shard's record upload must be its one LAST step, so a red step "
+                        "before it uploads nothing")
+    elif "if" in steps[-1]:
+        problems.append("the record upload is conditional: `if: always()` would upload after a red step")
+    agg = [j for j in jobs.values() if j["keys"].get("name") == REQUIRED_CHECK]
+    if len(agg) != 1:
+        return problems + [f"no single job is named {REQUIRED_CHECK!r}, the required check"]
+    agg = agg[0]
+    if agg["keys"].get("if") != "always()":
+        problems.append("the required check must run `if: always()`, or a red shard skips it")
+    needs = set(re.findall(r"[\w-]+", agg["keys"].get("needs", "")))
+    others = {jid for jid, j in jobs.items() if j is not agg and jid != "next-runner"}
+    if needs != {"shard", "long"} or needs != others:
+        problems.append(f"the required check needs {sorted(needs)}, not every job "
+                        f"{sorted(others)} (next-runner aside) = shard + long")
+    # ONE step decides, and it is the tested verdict over GitHub's own three values
+    deciding = [s for s in agg["steps"] if "run" in s]
+    if [s["run"] for s in deciding] != [VERDICT_RUN]:
+        problems.append("the required check's only `run:` step must be exactly the verdict "
+                        f"call:\n    {VERDICT_RUN}")
+    for s in agg["steps"]:
+        uses = s.get("uses", "")
+        if "run" not in s and not uses.startswith(("actions/checkout@", "actions/download-artifact@")):
+            problems.append(f"the required check runs {uses or s!r}: nothing but the verdict decides")
+        if "if" in s:
+            problems.append(f"the required check's step {s.get('name')!r} is conditional")
+    return problems
+
+
+def test_the_workflow_shards_and_one_status_needs_them_all():
+    text = cs.ci_text()
+    problems = workflow_problems(text)
+    assert not problems, "ci.yml:\n  " + "\n  ".join(problems)
+    up = "      - name: Hand the record to the aggregate job (LAST)\n"
+    smoke = "      - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)\n"
+    plants = {
+        "drop a shard from needs": ("needs: [shard, long]", "needs: [long]"),
+        "a gap in the matrix": ("shard: [1, 2, 3, 4, 5]", "shard: [1, 2, 4, 5]"),
+        "the aggregate only on success": ("    if: always()\n    needs:", "    needs:"),
+        "no verdict": (VERDICT_RUN, "true"),
+        "a verdict that ignores long": ('"${{ needs.long.result }}"', "success"),
+        "a verdict that ignores the shards": ('"${{ needs.shard.result }}"', "success"),
+        "a verdict told it is always a PR": ('"${{ github.event_name }}"', "pull_request"),
+        "a second deciding step": ("      - name: Verdict (", "      - run: exit 0\n"
+                                   "      - name: Verdict ("),
+        "a fixed shard count": ("/${{ strategy.job-total }}", "/5"),
+        "no record step": ("tests/_ci_shards.py record", "tests/_ci_shards.py recrd"),
+        "the whole suite in a shard": ('--tests-from-file "$RUNNER_TEMP/shard.txt" ', ""),
+        # the reviewer's mutants (M5, M7, M8 were caught already; M2, M9 live in the verdict now)
+        "M1 job-level continue-on-error on shard": ("    timeout-minutes: 15\n",
+                                                    "    timeout-minutes: 15\n"
+                                                    "    continue-on-error: true\n"),
+        "M3 continue-on-error on the test step": (
+            "      - name: Test (ctest via pixi, this shard's registrations)\n",
+            "      - name: Test (ctest via pixi, this shard's registrations)\n"
+            "        continue-on-error: true\n"),
+        "M4 continue-on-error on smoke": (smoke, smoke + "        continue-on-error: true\n"),
+        "M6 continue-on-error on the verdict": ("      - name: Verdict (tests/_ci_shards.py verdict)\n",
+                                                "      - name: Verdict (tests/_ci_shards.py verdict)\n"
+                                                "        continue-on-error: true\n"),
+        "M10 smoke on a shard the matrix lacks": (
+            "        if: matrix.shard == 1\n        timeout-minutes: 5\n",
+            "        if: matrix.shard == 6\n        timeout-minutes: 5\n"),
+        "the upload under always()": (up, up + "        if: always()\n"),
+    }
+    for what, (old, new) in plants.items():
+        assert old in text, f"the plant {what!r} no longer applies: {old!r} is not in ci.yml"
+        assert workflow_problems(text.replace(old, new, 1)), f"ci.yml with {what} passed"
+    # the upload moved before the smoke: a red smoke would leave an accepted record behind
+    i = text.index(up)
+    block_end = text.index("\n\n", i)
+    upload_block = text[i:block_end].rstrip("\n") + "\n"
+    moved = text.replace(upload_block, "", 1).replace(smoke, upload_block + smoke, 1)
+    assert moved != text and workflow_problems(moved), "the upload before smoke passed"
+    print(f"ok ci.yml: {len(_shard_n(cs.ci_jobs(text)['shard']['text']))} shards, one required "
+          f"status whose only decision is the verdict ({len(plants) + 1} plants each caught)")
+
+
+def test_the_real_suite_is_partitioned():
+    """Over THIS build's listing, at the workflow's N: under CTest always (PACER_CTEST_DIR), by
+    hand only when a build exists, because a worktree with nothing built has nothing to list."""
+    ctest, build = cs._ctest_and_build(None, None)
+    if not os.environ.get("PACER_CTEST_DIR") and not os.path.isfile(
+            os.path.join(build, "CTestTestfile.cmake")):
+        print(f"SKIPPED the real listing: no build at {build} (CTest runs it)")
+        return
+    names = cs.list_registrations(ctest, build)
+    assert len(names) >= 100, f"only {len(names)} registrations listed — the listing is broken"
+    n = len(_shard_n(cs.ci_jobs(cs.ci_text())["shard"]["text"]))
+    costs, static = cs.read_costs()
+    for k in sorted({1, 3, n, n + 2}):
+        shards, _ = cs.plan(names, costs, k, static)
+        assert cs.partition_problems(names, shards) == [], cs.partition_problems(names, shards)
+    missing = cs.missing_costs(names, costs)
+    if len(missing) > cs.MISSING_COST_WARN * len(names):
+        print(f"WARNING: {len(missing)} of {len(names)} registrations have no CI cost in "
+              f"tests/ci_costs.txt — refresh it (its header says how): {missing[:10]}")
+    print(f"ok the real suite ({len(names)} registrations, {len(missing)} without a cost) is a "
+          f"partition at N = 1, 3, {n}, {n + 2}")
+
+
+if __name__ == "__main__":
+    test_the_plan_is_a_partition_for_every_n()
+    test_a_registration_without_a_cost_still_lands()
+    test_the_selection_is_the_test_task_s_own()
+    test_the_cost_file_reads_and_rejects_a_typo()
+    test_a_shard_that_did_not_run_its_plan_cleanly_fails()
+    test_the_records_check_proves_names_not_a_count()
+    test_the_verdict_truth_table()
+    test_plan_without_a_build_says_so()
+    test_the_workflow_shards_and_one_status_needs_them_all()
+    test_the_real_suite_is_partitioned()
+    print("\nOK: the shards are a partition of the suite, and the one required status needs them all")
