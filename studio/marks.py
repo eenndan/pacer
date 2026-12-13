@@ -868,29 +868,44 @@ def auto_marks(dropouts=(), excluded=(), timeline=None,
             "lap left out of the times"
         out.append(_auto(f"auto:excluded:{lap_id}", TYPE_EXCLUDED, t0, t1, note, lap=lap_id))
     suppressed = 0
-    for t0, t1, cls in _concern_runs(timeline):
+    for t0, t1, cls, make_up in _concern_runs(timeline):
         if t1 - t0 < float(min_degraded_s):
             suppressed += 1
             continue
-        word = data_quality.QUALITY_LABEL[cls].lower()
-        out.append(_auto(f"auto:degraded:{t0:.3f}", TYPE_DEGRADED, t0, t1,
-                         f"GPS {word} for {t1 - t0:.0f} s — "
-                         f"{data_quality.QUALITY_MEANING[cls]}", colour=DEGRADED_COLOUR[cls]))
+        if len(make_up) > 1:
+            # A MIXED run keeps its worst class's colour (the strip folds it to that hue) but is
+            # worded by its make-up: naming it by the worst class with that class's sentence said
+            # "every fix here was rejected" of 15 s on the demo, 7 s of which DATA TRUST counts as
+            # moderate — fixes kept. The seconds are `make_up`'s, DATA TRUST's own count, and the
+            # total printed is their sum, so the parts always add up to the run as printed. The
+            # note carries no "GPS degraded" of its own: every surface prints the TYPE_LABEL in
+            # front of it, so it reads "GPS degraded — 15 s: 8 s poor, 7 s moderate" (the same
+            # rule as the dropout note above).
+            parts = ", ".join(f"{secs} s {data_quality.QUALITY_LABEL[c].lower()}"
+                              for c, secs in make_up)
+            note = f"{sum(secs for _c, secs in make_up)} s: {parts}"
+        else:
+            note = (f"GPS {data_quality.QUALITY_LABEL[cls].lower()} for {t1 - t0:.0f} s — "
+                    f"{data_quality.QUALITY_MEANING[cls]}")
+        out.append(_auto(f"auto:degraded:{t0:.3f}", TYPE_DEGRADED, t0, t1, note,
+                         colour=DEGRADED_COLOUR[cls]))
     out.sort(key=lambda m: (m["t"], m["id"]))
     return out, suppressed
 
 
-def _concern_runs(timeline) -> list[tuple[float, float, int]]:
-    """`timeline`'s maximal contiguous runs of not-GOOD cells as ``(t0, t1, worst class)``, on the
-    same media clock the strip paints. Empty for no timeline.
+def _concern_runs(timeline) -> list[tuple[float, float, int, list[tuple[int, int]]]]:
+    """`timeline`'s maximal contiguous runs of not-GOOD cells as ``(t0, t1, worst class,
+    make-up)``, on the same media clock the strip paints. Empty for no timeline.
 
-    Worst-wins within a run, which is the rule `QualityTimeline.worst_between` and the strip's own
-    pixel folding both use — a run holding one POOR second among MODERATE ones is a POOR run."""
+    Worst-wins within a run for its CLASS (its colour), which is the rule
+    `QualityTimeline.worst_between` and the strip's own pixel folding both use — a run holding one
+    POOR second among MODERATE ones is a POOR run. Its make-up is `QualityTimeline.make_up` over
+    the same cells: what its words say."""
     if timeline is None or not len(timeline):
         return []
     cls = timeline.cls
     cell = timeline.cell_s
-    runs: list[tuple[float, float, int]] = []
+    runs: list[tuple[float, float, int, list[tuple[int, int]]]] = []
     i, n = 0, len(cls)
     while i < n:
         if int(cls[i]) not in data_quality.CONCERN_CLASSES:
@@ -899,7 +914,7 @@ def _concern_runs(timeline) -> list[tuple[float, float, int]]:
         j = i
         while j < n and int(cls[j]) in data_quality.CONCERN_CLASSES:
             j += 1
-        runs.append((i * cell, j * cell, int(cls[i:j].min())))
+        runs.append((i * cell, j * cell, int(cls[i:j].min()), timeline.make_up(i, j)))
         i = j
     return runs
 

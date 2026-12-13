@@ -499,6 +499,60 @@ def test_a_degraded_mark_wears_the_strip_colour_of_the_class_its_words_name():
     print("test_a_degraded_mark_wears_the_strip_colour_of_the_class_its_words_name OK")
 
 
+def _class_seconds(text: str) -> dict[str, int]:
+    """`{"poor": 8, "moderate": 7}` from the "8 s poor, 7 s moderate" items of a sentence."""
+    import re
+    return {w: int(s) for s, w in re.findall(r"(\d+) s (no fix|poor|moderate)\b", text)}
+
+
+def test_a_mixed_degraded_run_is_worded_by_its_make_up_as_data_trust_counts_it():
+    """A degraded run is coloured by its WORST class, but it is not all of that class. Named by it,
+    with that class's sentence, the demo's lock-acquisition run read "GPS poor for 15 s — every fix
+    here was rejected" while DATA TRUST said "8 s poor, 7 s moderate" of the same 15 s: 7 of those
+    seconds kept their fixes. A mixed run is now worded by its make-up, from DATA TRUST's own count
+    (`QualityTimeline.make_up`), and a run of one class keeps the sentence that is true of all of it."""
+    N, P, M, G = data_quality.NO_FIX, data_quality.POOR, data_quality.MODERATE, data_quality.GOOD
+    # (a) the demo's shape: 8 s poor then 7 s moderate, then good to the end.
+    tl = _timeline([P] * 8 + [M] * 7 + [G] * 40)
+    (mark,), _ = marks.auto_marks(timeline=tl)
+    # Every surface prints the type in front: "GPS degraded — 15 s: 8 s poor, 7 s moderate".
+    assert mark["note"] == "15 s: 8 s poor, 7 s moderate", mark["note"]
+    assert mark["colour"] == marks.DEGRADED_COLOUR[P], "worst-wins colour must not change"
+    assert "rejected" not in mark["note"], "a claim true of 8 s printed over 15 s"
+    total = int(mark["note"].split(" s: ")[0])
+    assert total == sum(_class_seconds(mark["note"]).values()) == round(mark["t_end"] - mark["t"])
+    # (b) one count: what the marks say per class is what DATA TRUST says, over several runs.
+    tl = _timeline([N] * 3 + [M] * 6 + [G] * 30 + [P] * 8 + [M] * 7 + [G] * 30 + [M] * 9
+                   + [G] * 30)
+    auto, suppressed = marks.auto_marks(timeline=tl)
+    assert suppressed == 0 and len(auto) == 3, auto
+    said: dict[str, int] = {}
+    for m in auto:
+        if not m["note"].startswith("GPS "):             # mixed: "15 s: 8 s poor, 7 s moderate"
+            items = _class_seconds(m["note"].split(": ", 1)[1])
+        else:                                             # one class: "GPS moderate for 9 s — …"
+            word, secs = m["note"].split(" — ")[0].removeprefix("GPS ").split(" for ")
+            items = {word: int(secs.removesuffix(" s"))}
+        for word, secs in items.items():
+            said[word] = said.get(word, 0) + secs
+    trust = _class_seconds(tl.summary())
+    assert said == trust == {"no fix": 3, "poor": 8, "moderate": 22}, (said, trust)
+    # …and run by run, the mark's make-up IS the count over its cells.
+    for m in auto:
+        i0, i1 = int(m["t"] / tl.cell_s), int(m["t_end"] / tl.cell_s)
+        want = {data_quality.QUALITY_LABEL[c].lower(): s for c, s in tl.make_up(i0, i1)}
+        if len(want) > 1:
+            assert _class_seconds(m["note"]) == want, (m["note"], want)
+    # (c) a run of one class throughout keeps today's sentence, word for word.
+    (one,), _ = marks.auto_marks(timeline=_timeline([G] * 5 + [M] * 9 + [G] * 5))
+    assert one["note"] == ("GPS moderate for 9 s — usable but degrading — DOP above 5, or some "
+                           "fixes here rejected"), one["note"]
+    (one,), _ = marks.auto_marks(timeline=_timeline([P] * 14 + [G] * 5))
+    assert one["note"] == ("GPS poor for 14 s — every fix here was rejected — no 3D lock, or DOP "
+                           "above 10"), one["note"]
+    print("test_a_mixed_degraded_run_is_worded_by_its_make_up_as_data_trust_counts_it OK")
+
+
 def test_a_derived_mark_is_never_written_to_the_file():
     """The auto/manual split is STRUCTURAL, not a convention, and it turns out to be doubly so.
 

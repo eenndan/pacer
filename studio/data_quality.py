@@ -858,6 +858,28 @@ class QualityTimeline:
             return 0.0
         return float(np.isin(self.cls, CONCERN_CLASSES).sum() * self.cell_s)
 
+    def make_up(self, i0: int = 0, i1: int | None = None) -> list[tuple[int, int]]:
+        """``[(class, seconds)]`` for each concern class in cells [i0, i1), worst first, the seconds
+        as the sentence prints them (whole seconds). The ONE count behind both DATA TRUST's sentence
+        (`verdict`, over every cell) and a degraded mark's words (`marks.auto_marks`, over its
+        run), so the two cannot tell one stretch two different stories: a mark once read "GPS poor
+        for 15 s — every fix here was rejected" over a stretch DATA TRUST counted as 8 s poor and
+        7 s moderate.
+
+        The seconds are counted as the FIXES graded them ("N s no fix" = whole seconds no fix
+        reached), and the ⚠'s holes are their own item in the sentence, counted and timed as holes.
+        A second that lies WITHIN a counted hole is reported once, in the dropout item: "N s no
+        fix" counts only the no-fix seconds the ⚠ rule does not look at (lead-in, out-lap, after
+        the last line). A second only partly inside a hole holds the fix that ends it (the ⚠'s
+        spans run fix to fix), so it is never a no-fix second; it keeps its own grade here."""
+        graded = (self.cls if self.graded is None else self.graded)[i0:i1].copy()
+        starts = (i0 + np.arange(len(graded))) * self.cell_s
+        for a, b in self.holes:
+            graded[(starts >= a) & (starts + self.cell_s <= b) & (graded == NO_FIX)] = GOOD
+        vals, cnt = np.unique(graded, return_counts=True)
+        counts = {int(v): int(c) for v, c in zip(vals.tolist(), cnt.tolist(), strict=True)}
+        return [(c, round(counts[c] * self.cell_s)) for c in CONCERN_CLASSES if counts.get(c)]
+
     def summary(self) -> str:
         """One line: how much of the recording is in each concerning class, worst first.
 
@@ -889,20 +911,7 @@ class QualityTimeline:
             # No verdict: "not measured" is not a finding (see the UNREPORTED note above).
             return ("", "", f"GPS quality not graded over {self.span_s:.0f} s — "
                     f"{QUALITY_MEANING[UNREPORTED]}", TONE_NEUTRAL)
-        # The seconds are counted as the FIXES graded them ("N s no fix" = whole seconds no fix
-        # reached), and the ⚠'s holes are their own item, counted and timed as holes.
-        # A second that lies WITHIN a counted hole is reported once, in the dropout item: "N s no
-        # fix" counts only the no-fix seconds the ⚠ rule does not look at (lead-in, out-lap, after
-        # the last line). A second only partly inside a hole holds the fix that ends it (the ⚠'s
-        # spans run fix to fix), so it is never a no-fix second; it keeps its own grade here.
-        graded = (self.cls if self.graded is None else self.graded).copy()
-        starts = np.arange(len(graded)) * self.cell_s
-        for a, b in self.holes:
-            graded[(starts >= a) & (starts + self.cell_s <= b) & (graded == NO_FIX)] = GOOD
-        vals, cnt = np.unique(graded, return_counts=True)
-        counts = {int(v): int(c) for v, c in zip(vals.tolist(), cnt.tolist(), strict=True)}
-        parts = [f"{counts[c] * self.cell_s:.0f} s {QUALITY_LABEL[c].lower()}"
-                 for c in CONCERN_CLASSES if counts.get(c)]
+        parts = [f"{secs} s {QUALITY_LABEL[c].lower()}" for c, secs in self.make_up()]
         if self.holes_s:
             n, secs = len(self.holes_s), int(sum(self.holes_s) + 0.5)   # half up, not to even
             parts.insert(0, f"{plural(n, 'dropout')} ({f'{secs} s' if secs else 'under 1 s'})")
