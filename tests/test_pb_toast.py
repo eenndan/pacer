@@ -47,6 +47,7 @@ os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from _qtapp import themed_app  # noqa: E402
+from _qtwait import settle  # noqa: E402
 
 _APP = themed_app()  # the toast's sizes come from the QSS padding — measure the SHIPPED font+theme
 
@@ -470,14 +471,12 @@ def test_an_unliftable_keepout_keeps_the_placement_that_shipped():
 
 
 def _spin(seconds: float):
-    """Turn the event loop for real wall-clock time — processEvents alone returns in microseconds,
-    and the placement this file now checks is deliberately deferred by a timer."""
-    import time
-
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.005)
+    """Turn the event loop through what `seconds` of wall clock would run — processEvents alone
+    returns in microseconds, and the placement this file checks is deliberately deferred by a
+    timer (the card's 0 and 120 ms passes, owned by the card). `settle` returns once nothing such
+    a wait would run is still due (tests/_qtwait.py): here the 120 ms pass and the paints after
+    it, not the 280 ms of nothing the fixed spin slept through after them."""
+    settle(seconds)
 
 
 def _spin_until(done, cap: float):
