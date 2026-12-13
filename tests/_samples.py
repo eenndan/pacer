@@ -5,7 +5,7 @@ directory and nothing in it. The ~18 files that read its clips handled that five
 failure, a bare FileNotFoundError deep in a test, a "SKIP" line in a run that then PASSED, a
 loader error, and two HANGS: `test_studio_features` and `test_plan_in_reach` built a window whose
 load failed, and `app.py`'s `_on_load_failed` opened a modal box that waits forever offscreen —
-CTest sat out its 480 s timeout. CI always checks the submodule out (`submodules: recursive`), so
+CTest sat out its 480 s timeout. CI always checks the submodule out (`--recursive`), so
 a skip there could only ever hide a broken checkout: a missing clip is a FAILURE here, never a
 skip, and it fails at import, before any window exists, saying what to run.
 

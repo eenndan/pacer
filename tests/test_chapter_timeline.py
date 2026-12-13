@@ -60,7 +60,7 @@ def _in_pixi_env() -> bool:
 
 
 def _require_sample(name: str) -> str:
-    """A committed gpmf-parser sample, which CI checks out with `submodules: recursive`. Missing
+    """A committed gpmf-parser sample, which CI checks out with `--recursive`. Missing
     is a LOUD failure, not a skip (tests/_samples.py)."""
     return _samples.require(name)
 

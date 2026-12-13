@@ -35,7 +35,7 @@ import pacer  # noqa: E402
 from studio import ingest  # noqa: E402
 
 # These two clips are COMMITTED in the gpmf-parser submodule, which CI checks out with
-# `submodules: recursive`: a broken/uninitialised checkout fails here, by name, rather than
+# `--recursive`: a broken/uninitialised checkout fails here, by name, rather than
 # hiding this equivalence pin (tests/_samples.py).
 _CLIPS = {name: _samples.require(name) for name in ("hero6.mp4", "hero8.mp4")}
 

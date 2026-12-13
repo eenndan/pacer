@@ -26,7 +26,7 @@ import _samples  # noqa: E402
 
 import pacer  # noqa: E402
 
-# COMMITTED in the gpmf-parser submodule (CI checks out `submodules: recursive`): a missing clip
+# COMMITTED in the gpmf-parser submodule (CI checks out `--recursive`): a missing clip
 # fails the file here, by name, before any test runs (tests/_samples.py).
 # A bundled GoPro Hero6 clip carries a real GPS5 stream (the deprecated lat/lon/alt/2D/3D
 # format). Used by the GPS5 field-order + Seek-clamp regression tests below.

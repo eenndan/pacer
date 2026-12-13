@@ -153,6 +153,9 @@ own plan, the union of what ran equal to the listing by digest. No step or job i
 Each shard's build compiles through ccache (restored from main's latest run on the same pixi.lock,
 saved by shard 1 on pushes to main): measured in CI, 13 s of compiling cold, 4 s warm. Only a push
 to main saves any cache (`test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock`).
+Two setup waits run in the background ([_ci_bg.sh](_ci_bg.sh), each joined by a later step that
+prints its output and fails as its own step would): the submodule fetch under setup-pixi, the build
+under the recordings' restore (~11 s a shard, from step medians of ten green runs of 2026-12-13).
 Refresh the costs from several runs of the same code, each registration's median over them:
 `python tests/_ci_shards.py refresh-costs ci-1.log ci-2.log ci-3.log` over `gh run view <id> --log`
 dumps (when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:

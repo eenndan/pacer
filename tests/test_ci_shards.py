@@ -33,7 +33,15 @@ and in about a second (one `ctest --show-only` when a build exists):
     its only `run:` is the verdict over GitHub's own three values.
   * THE CACHES: only a push to main saves one; the compiler cache (ccache) and the recordings are
     keyed on pixi.lock in their keys and restore prefixes; the compiler cache is restored before
-    the build and saved after it, by shard 1 alone.
+    the build starts and saved after it, by shard 1 alone.
+  * THE BACKGROUND STEPS (tests/_ci_bg.sh): the submodule fetch and the build run under the setup
+    steps that do not need them. Each is started once and joined, unconditionally, by a later step
+    of its job before anything reads what it makes, with only `uses:` steps and ccache's global
+    install between; the submodules before the build, the build before the plan; never under
+    `continue-on-error` or a `shell:` of its own, and nothing but `&&` after a join. The script
+    itself: its start returns with the command still running, its join exits with the command's
+    own code and output, and a double start, an unknown join, a kill, a missed deadline and a
+    deadline that is not whole seconds each fail.
 
 Each workflow rule is shown to bite on a planted copy of ci.yml.
 
@@ -709,9 +717,15 @@ def cache_problems(text: str) -> list[str]:
     restore = [i for i, n in enumerate(names) if n.startswith("Restore the compiler cache")]
     save = [i for i, n in enumerate(names) if n.startswith("Save the compiler cache")]
     build = [i for i, n in enumerate(names) if n.startswith("Build (")]
-    if not (len(restore) == len(save) == len(build) == 1 and restore[0] < build[0] < save[0]):
-        problems.append("the compiler cache must be restored before the one build step and saved "
-                        f"after it (restore {restore}, build {build}, save {save})")
+    # a build started in the background compiles from its START step on: the cache must be there
+    started = [i for i, s in enumerate(steps)
+               if re.search(r"_ci_bg\.sh start build\b", s.get("run", ""))]
+    first = (started or build)[:1]
+    if not (len(restore) == len(save) == len(build) == 1 and len(started) <= 1
+            and restore[0] < first[0] <= build[0] < save[0]):
+        problems.append("the compiler cache must be restored before the one build starts and saved "
+                        f"after it ends (restore {restore}, start {started}, build {build}, "
+                        f"save {save})")
     elif "matrix.shard == 1" not in steps[save[0]].get("if", ""):
         problems.append("the compiler cache is saved by every shard: one saves (shard 1)")
     return problems
@@ -742,8 +756,227 @@ def test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock():
     block = jobs_text[i:jobs_text.index("\n\n", i)] + "\n\n"
     moved = jobs_text.replace(block, "", 1).replace("      - name: Build (", block + "      - name: Build (", 1)
     assert moved != text and cache_problems(moved), "a compiler-cache save before the build passed"
+    # the restore moved after the background build's START: it would compile with a cold cache
+    i = text.index("      - name: Restore the compiler cache")
+    block = text[i:text.index("\n\n", i)] + "\n\n"
+    after = "      - name: Restore this shard's synthetic recordings"
+    late = text.replace(block, "", 1).replace(after, block + after, 1)
+    assert late != text and cache_problems(late), "a compiler-cache restore after the start passed"
     print(f"ok every cache is saved by pushes to main only; the compiler cache is keyed on the lock "
-          f"and restored before the build, saved after it ({len(plants) + 1} plants each caught)")
+          f"and restored before the build starts, saved after it ({len(plants) + 2} plants each "
+          "caught)")
+
+
+#: A step that may run while a background command does: it reads nothing that command writes.
+#: setup-pixi and the cache restores (`uses:`), and ccache's install into pixi's GLOBAL env.
+_BG_SAFE_RUN = re.compile(r"^(if )?pixi global install\b")
+
+
+def background_problems(text: str) -> list[str]:
+    """tests/_ci_bg.sh's contract in ci.yml, job by job: every background command is started once
+    and JOINED by a later step of the same job (a command never joined could fail unseen); neither
+    step is conditional (a skipped join would drop a failure); while one runs, the steps between
+    its start and its join are only `uses:` steps or ccache's global install, so no `pixi run`,
+    git or test step reads a half-fetched submodule or a half-built tree; and the submodules are
+    joined before the build starts. In the shard job the build is joined before the plan, and the
+    submodule fetch, if the checkout no longer does it, is a background command joined before
+    the build."""
+    problems = []
+    for jid, job in cs.ci_jobs(text).items():
+        steps = job["steps"]
+        runs = [s.get("run", "") for s in steps]
+        starts: dict[str, list[int]] = {}
+        joins: dict[str, list[int]] = {}
+        for i, r in enumerate(runs):
+            for verb, name in re.findall(r"_ci_bg\.sh (start|join) ([\w-]+)", r):
+                (starts if verb == "start" else joins).setdefault(name, []).append(i)
+            if not re.search(r"_ci_bg\.sh (start|join)", r):
+                continue
+            what = f"{jid}: step {steps[i].get('name')!r} starts or joins a background command"
+            if "if" in steps[i]:
+                problems.append(f"{what} conditionally")
+            # its failure must fail the step: no continue-on-error, and no `shell:` that could
+            # drop the default bash -e the step's lines rely on
+            if "continue-on-error" in steps[i]:
+                problems.append(f"{what} under continue-on-error")
+            if "shell" in steps[i]:
+                problems.append(f"{what} under its own `shell:`")
+            # a join is the step's last command or followed by `&&`: `||`, `;`, `|` or `&` after
+            # it could hide its exit code
+            for m in re.finditer(r"_ci_bg\.sh join [\w-]+(?: \d+)?", r):
+                if not re.match(r"\s*(&&|$)", r[m.end():]):
+                    problems.append(f"{what}, and its join is followed by something but `&&`: "
+                                    f"{r[m.end():].strip()[:20]!r}")
+        for name in sorted(set(starts) | set(joins)):
+            s, j = starts.get(name, []), joins.get(name, [])
+            if len(s) != 1 or len(j) != 1:
+                problems.append(f"{jid}: background {name!r} started {len(s)}x, joined {len(j)}x "
+                                "(once each)")
+                continue
+            if j[0] <= s[0]:
+                problems.append(f"{jid}: background {name!r} is joined before a later step "
+                                "starts it")
+                continue
+            for k in range(s[0] + 1, j[0]):
+                if runs[k] and not _BG_SAFE_RUN.match(runs[k]):
+                    problems.append(f"{jid}: step {steps[k].get('name')!r} runs while background "
+                                    f"{name!r} does, and may read what it writes")
+            # in the join's own step, nothing may run before the join
+            jr = runs[j[0]]
+            if not re.match(r"\s*(bash )?tests/_ci_bg\.sh join " + name + r"\b", jr):
+                problems.append(f"{jid}: the step joining {name!r} runs something before the join")
+        if jid == "shard":
+            plan = [i for i, r in enumerate(runs) if "_ci_shards.py plan" in r]
+            if "build" in starts and plan and not joins.get("build", [10**6])[0] < plan[0]:
+                problems.append("shard: the build is not joined before the plan")
+            if not re.search(r"^\s+submodules:\s*(recursive|true)\s*$", job["text"], re.M):
+                fetch = [i for i, r in enumerate(runs)
+                         if re.search(r"_ci_bg\.sh start submodules git .*submodule update --init "
+                                      r"(.* )?--recursive", r)]
+                building = (starts.get("build") or
+                            [i for i, r in enumerate(runs) if "pixi run build" in r])[:1]
+                if not fetch:
+                    problems.append("shard: the checkout fetches no submodules and no background "
+                                    "step does (`git submodule update --init --recursive`)")
+                elif not building or not joins.get("submodules"):
+                    problems.append("shard: the submodules are never joined before a build")
+                else:
+                    br = runs[building[0]]
+                    jsub = joins["submodules"][0]
+                    if jsub > building[0] or (jsub == building[0] and (
+                            br.find("join submodules") > br.find("start build")
+                            or "join submodules" not in br)):
+                        problems.append("shard: the build starts before the submodules are joined")
+    return problems
+
+
+def test_background_steps_are_joined_before_anything_reads_them():
+    text = cs.ci_text()
+    assert not background_problems(text), background_problems(text)
+    join_build = "        run: bash tests/_ci_bg.sh join build 600\n"
+    start_build = "          bash tests/_ci_bg.sh start build "
+    join_sub = "          bash tests/_ci_bg.sh join submodules 300 &&\n"
+    plants = {
+        "the build never joined": (join_build, "        run: true\n"),
+        "the submodules never joined": (join_sub, ""),
+        "the build joined conditionally": (
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n",
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n"
+            "        if: matrix.shard == 1\n"),
+        "the build started twice": (join_sub, join_sub + start_build + "true\n"),
+        "a step reading the tree while the build runs": (
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n",
+            "      - name: Peek\n        run: pixi run lint\n\n"
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n"),
+        "no submodule fetch at all": ("run: bash tests/_ci_bg.sh start submodules git",
+                                      "run: echo git"),
+        "something before the join in its step": (
+            join_build, "        run: pixi run lint; bash tests/_ci_bg.sh join build 600\n"),
+        # a failed join that would not fail its step
+        "`|| true` after a join": (join_build, join_build.replace("600\n", "600 || true\n")),
+        "`; true` after a join": (join_build, join_build.replace("600\n", "600; true\n")),
+        "a join piped into tail": (join_build, join_build.replace("600\n", "600 | tail -5\n")),
+        "the submodules' join without &&": (join_sub, join_sub.replace(" &&\n", "\n")),
+        "continue-on-error on a join": (
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n",
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n"
+            "        continue-on-error: true\n"),
+        "a `shell:` on the start step": (
+            "      - name: Start the build (in the background; joined after the recordings' "
+            "restore)\n",
+            "      - name: Start the build (in the background; joined after the recordings' "
+            "restore)\n        shell: bash {0}\n"),
+    }
+    for what, (old, new) in plants.items():
+        assert old in text, f"the plant {what!r} no longer applies: {old!r} is not in ci.yml"
+        planted = text.replace(old, new, 1)
+        assert planted != text and background_problems(planted), f"ci.yml with {what} passed"
+    # these four rules bite by NAME, not through another rule that happens to fire
+    by_rule = {"`|| true` after a join": "followed by something but `&&`",
+               "`; true` after a join": "followed by something but `&&`",
+               "a join piped into tail": "followed by something but `&&`",
+               "the submodules' join without &&": "followed by something but `&&`",
+               "continue-on-error on a join": "under continue-on-error",
+               "a `shell:` on the start step": "under its own `shell:`"}
+    for what, rule in by_rule.items():
+        old, new = plants[what]
+        got = background_problems(text.replace(old, new, 1))
+        assert any(rule in p for p in got), f"{what}: no {rule!r} problem in {got}"
+    # the build started BEFORE the submodules' join, in the same step
+    i = text.index(start_build)
+    start_line = text[i:text.index("\n", i) + 1]
+    swapped = text.replace(join_sub + start_line, start_line + join_sub, 1)
+    assert swapped != text and background_problems(swapped), "a build before the submodules passed"
+    # the checkout fetching them again (the old shape) needs no background fetch
+    old_shape = text.replace("          fetch-depth: 2\n", "          submodules: recursive\n"
+                             "          fetch-depth: 2\n", 1).replace(
+        "run: bash tests/_ci_bg.sh start submodules git", "run: echo git", 1).replace(
+        join_sub, "", 1)
+    assert not background_problems(old_shape), background_problems(old_shape)
+    # the join moved after the plan: the plan would list a build still being written
+    i = text.index("      - name: Build (cmake --build via pixi; joined here")
+    block = text[i:text.index("\n\n", i)] + "\n\n"
+    test = "      - name: Test (ctest via pixi"
+    moved = text.replace(block, "", 1).replace(test, block + test, 1)
+    assert moved != text and background_problems(moved), "a build joined after the plan passed"
+    print(f"ok every background step is joined, unconditionally, before anything reads what it "
+          f"makes ({len(plants) + 1} plants each caught)")
+
+
+_BG = os.path.join(HERE, "_ci_bg.sh")
+
+
+def _bg(env, *args, timeout=30):
+    return subprocess.run(["bash", _BG, *args], env=env, capture_output=True, text=True,
+                          timeout=timeout)
+
+
+def test_a_background_command_fails_its_join_as_it_would_its_own_step():
+    """tests/_ci_bg.sh itself, on this machine's bash: the start returns at once with the command
+    still running (a held output pipe would block `capture_output` until the command ends, and
+    the command here waits for a file only the test creates, so that would time out); the join
+    prints the command's output and exits with ITS code; a start twice, a join of nothing, a
+    command killed before its exit code, and a join past its deadline each fail."""
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, CI_BG_DIR=os.path.join(d, "bg"))
+        go = os.path.join(d, "go")
+        wait_go = f'while [ ! -e "{go}" ]; do sleep 0.05; done'
+        r = _bg(env, "start", "x", "bash", "-c", f"{wait_go}; echo out; echo err >&2; exit 3",
+                timeout=20)
+        assert r.returncode == 0 and "started x" in r.stdout, (r.returncode, r.stdout, r.stderr)
+        assert not os.path.exists(os.path.join(d, "bg", "x.rc")), "x ended before its go"
+        assert _bg(env, "start", "x", "true").returncode == 2, "a second start of x passed"
+        assert _bg(env, "join", "never").returncode == 2, "a join of a never-started name passed"
+        assert _bg(env, "start", "bad/name", "true").returncode == 2, "a name with / passed"
+        open(go, "w").close()
+        r = _bg(env, "join", "x")
+        assert r.returncode == 3 and "out" in r.stdout and "err" in r.stdout, \
+            (r.returncode, r.stdout)
+        assert _bg(env, "start", "ok", "true").returncode == 0
+        r = _bg(env, "join", "ok")
+        assert r.returncode == 0 and "joined ok: exit 0" in r.stdout, (r.returncode, r.stdout)
+        # killed before it could write its exit code: the join fails at once, not at its deadline
+        go2 = os.path.join(d, "go2")
+        _bg(env, "start", "k", "bash", "-c", f'while [ ! -e "{go2}" ]; do sleep 0.05; done')
+        with open(os.path.join(d, "bg", "k.pid")) as f:
+            os.kill(int(f.read()), 9)
+        r = _bg(env, "join", "k", "20", timeout=15)
+        assert r.returncode == 1 and "without an exit code" in r.stderr, (r.returncode, r.stderr)
+        # past its deadline: 124, with the output so far
+        go3 = os.path.join(d, "go3")
+        _bg(env, "start", "slow", "bash", "-c",
+            f'echo begun; while [ ! -e "{go3}" ]; do sleep 0.05; done')
+        r = _bg(env, "join", "slow", "1", timeout=15)
+        assert r.returncode == 124 and "begun" in r.stdout, (r.returncode, r.stdout, r.stderr)
+        # a deadline that is not whole positive seconds is refused, not read as "no deadline"
+        for bad in ("1s", "0", "-5", "1.5", ""):
+            r = _bg(env, "join", "slow", bad, timeout=15)
+            assert r.returncode == 2 and "deadline" in r.stderr, (bad, r.returncode, r.stderr)
+        for f in (go2, go3):
+            open(f, "w").close()
+        assert _bg(env, "join", "slow").returncode == 0
+    print("ok tests/_ci_bg.sh: the start returns at once, the join exits with the command's own "
+          "code and output; a double start, an unknown join, a kill and a deadline each fail")
 
 
 def test_the_real_suite_is_partitioned():
@@ -785,5 +1018,7 @@ if __name__ == "__main__":
     test_the_workflow_shards_and_one_status_needs_them_all()
     test_the_recording_cache_is_keyed_on_the_lock()
     test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock()
+    test_background_steps_are_joined_before_anything_reads_them()
+    test_a_background_command_fails_its_join_as_it_would_its_own_step()
     test_the_real_suite_is_partitioned()
     print("\nOK: the shards are a partition of the suite, and the one required status needs them all")
