@@ -382,6 +382,7 @@ _ENTRY_COL = len(COLUMNS) - 1  # the Entry-speed column (last base column); its 
 # What the Δ cell's bar data says about the gap's colour (DELTA_BAR_ROLE's third field).
 TONE_BEHIND = "behind"   # a gap the timing can resolve: the palette's behind hue
 TONE_LEVEL = "level"     # inside timing precision: neutral, NOT coloured as a difference
+TONE_FLAGGED = "flagged"  # a ⚠ lap's gap, any size: neutral (`data_quality.gap_is_neutral`)
 # The bar's full width, as a rule (delta_bar_scale): the slowest CLEAN lap inside Tukey's upper
 # fence, Q3 + 1.5 x IQR of the clean laps' gaps. A plain max lets one slow lap (a spin, traffic,
 # the lap the kart coasted into the pits on) shrink every honest bar to a sliver; a fixed
@@ -396,7 +397,7 @@ DELTA_HEADER_TIP = (
     "Gap to the session's best lap (seconds; the best lap reads —). The bar's full width is the "
     "slowest counted lap that is not an outlier — a slower lap's bar ends in a break mark. "
     f"A gap under {PB_PRECISION_S:.2f} s is inside timing precision, so it is not coloured as a "
-    "difference. Blank while timing is provisional: there is no best lap to measure from until "
+    f"difference. {data_quality.FLAGGED_GAP_WHY} Blank while timing is provisional: there is no best lap to measure from until "
     "the start/finish line is confirmed.")
 
 
@@ -867,7 +868,8 @@ class _TowerDelegate(QStyledItemDelegate):
         self._text_px = max((fm.horizontalAdvance(t) for t in texts), default=0) + theme.SPACE_L
         self._sel_brush = QBrush(QColor(theme.C.sel_bg))
         self._bar = {}
-        for tone, hexcol in ((TONE_BEHIND, theme.behind_colour()), (TONE_LEVEL, theme.C.text_dim)):
+        for tone, hexcol in ((TONE_BEHIND, theme.behind_colour()), (TONE_LEVEL, theme.C.text_dim),
+                             (TONE_FLAGGED, theme.C.text_dim)):
             col = QColor(hexcol)
             col.setAlpha(theme.LAP_BAR_ALPHA)
             self._bar[tone] = QBrush(col)
@@ -2364,7 +2366,8 @@ class LapTable(QWidget):
                 else:
                     item.setToolTip(_with_star(BEST_LAP_TIP, tip) if is_best and c == 0 else tip)
                 if c == _DELTA_COL:
-                    self._apply_delta_bar(item, tip)
+                    self._apply_delta_bar(item, tip,
+                                          data_quality.gap_is_neutral(lap_id, dropout_ids))
             # per-sector best → purple+bold + a ★ mark (outranks green for this cell) — but ONLY on
             # verified timing; a "validated best" on an arbitrary start line would mislead. The ★ is
             # the NON-COLOUR redundancy (bold alone is weak); the split text is rebuilt from the
@@ -2452,13 +2455,15 @@ class LapTable(QWidget):
                 item.setText(fmt_signed(gaps[lid], 3))
                 item.setData(NUM_ROLE, gaps[lid])
 
-    def _apply_delta_bar(self, item, trust_tip: str) -> None:
+    def _apply_delta_bar(self, item, trust_tip: str, flagged: bool = False) -> None:
         """One Δbest cell's bar (DELTA_BAR_ROLE) and tooltip, from the gap it stores as its key.
 
         The tone is decided HERE, once, so the bar can never colour what the tooltip calls level:
         TONE_LEVEL under PB_PRECISION_S, else TONE_BEHIND (provisional timing has no bars at all —
-        _fill_delta leaves no gap to draw). A ⚠ dropout lap still gets its bar against the clean scale;
-        it just never set that scale. The digits keep the row's own colour in every case.
+        _fill_delta leaves no gap to draw). A ⚠ lap (`flagged`) still gets its bar against the
+        clean scale — it just never set that scale — in TONE_FLAGGED, the neutral ink, whatever its
+        size: its gap is no loss (`data_quality.gap_is_neutral`, the rule its exported clip burns).
+        The digits keep the row's own colour in every case.
 
         A cell that carries a TRUST note (dropout / provisional / estimated) keeps exactly that
         note, the way the dropout note already wins over the others: the gap's own sentence would
@@ -2473,7 +2478,8 @@ class LapTable(QWidget):
             return
         gap = float(gap)
         clipped = gap > scale * (1 + 1e-9)
-        tone = TONE_LEVEL if within_timing_precision(gap) else TONE_BEHIND
+        tone = (TONE_FLAGGED if flagged
+                else TONE_LEVEL if within_timing_precision(gap) else TONE_BEHIND)
         item.setData(DELTA_BAR_ROLE, (min(gap / scale, 1.0), clipped, tone))
         if not trust_tip:
             item.setToolTip(delta_tip(gap, clipped))
@@ -3352,6 +3358,11 @@ class CornerTable(QWidget):
         grip = self.session.driving.lap_corner_grip(self._lap_id) if stats else []
         # The Δ column's level step: wider against another recording's lap (Δref).
         step = stats_service.corner_delta_step(reference_from_another_recording(self.session))
+        # A ⚠ lap's corner gaps are no gain or loss, as its clip's corner cards burn them
+        # (`data_quality.gap_is_neutral`): the time Δ, and the apex-speed Δ too — a gap of the same
+        # untrusted lap (a dropout through a corner reconstructs exactly that apex).
+        flagged = bool(stats) and data_quality.gap_is_neutral(
+            self._lap_id, data_quality.not_counted_ids(self.session))
         self.table.setRowCount(len(stats))
         self._cids = [c.cid for c in corner_list]  # row -> cid for the map-ring click (B4)
         for r, st in enumerate(stats):
@@ -3368,13 +3379,14 @@ class CornerTable(QWidget):
                 # resolution, so the printed time and the mark cannot disagree.
                 (f"{st.time:.{PRINT_DECIMALS}f}", None),
                 ((SELF_DELTA, theme.PROVISIONAL_COLOR) if baseline else
-                 (fmt_signed(st.delta, 2), corner_delta_colour(st.delta, step))),
+                 (fmt_signed(st.delta, 2),
+                  None if flagged else corner_delta_colour(st.delta, step))),
                 (f"{conv(st.apex_speed, u):.{SPEED_DECIMALS}f}", None),
                 # Apex-speed Δ: FASTER through the corner is better (green), coloured only at
                 # or past the speed-gap step, on the printed figure (`apex_delta_colour`).
                 ((SELF_DELTA, theme.PROVISIONAL_COLOR) if baseline else
                  (fmt_signed(conv(st.apex_speed_delta, u), SPEED_DECIMALS),
-                  apex_delta_colour(st.apex_speed_delta, u))),
+                  None if flagged else apex_delta_colour(st.apex_speed_delta, u))),
                 (f"{conv(st.entry_speed, u):.{SPEED_DECIMALS}f}", None),
                 (f"{conv(st.exit_speed, u):.{SPEED_DECIMALS}f}", None),
                 (grip_pct, None),

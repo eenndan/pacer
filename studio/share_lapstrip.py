@@ -228,9 +228,13 @@ def lapstrip_data(session, *, unit: str | None = None) -> LapStripData:
         frac = min(max(gap, 0.0) / scale, 1.0) if scale else 0.0
         # A NEGATIVE gap is only possible for a dropout lap (the best is the quickest CLEAN lap):
         # the table prints it ("−0.600") and calls it a time this lap cannot really have. It is
-        # its own tone, never a tie with the best and never level.
+        # its own tone, never a tie with the best and never level. Nor is ANY ⚠ lap's gap level
+        # (the best lap's half-tint): it is no gain or loss of any size, so it keeps the muted
+        # fill (`data_quality.gap_is_neutral`, the rule the app and its clips follow).
+        flagged = lid != best_id and data_quality.gap_is_neutral(lid, dropouts)
         tone = (TONE_BEST if lid == best_id
                 else TONE_QUICKER if gap < 0 and not within_timing_precision(gap)
+                else TONE_BEHIND if flagged
                 else TONE_LEVEL if within_timing_precision(gap) else TONE_BEHIND)
         bars.append(StripBar(lid, lap_label(lid), kind, gap, tone, frac, clipped))
 

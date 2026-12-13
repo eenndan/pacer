@@ -465,10 +465,15 @@ def _at_rest(readout: str) -> str:
 # the seam under it in compare. Inside the step the number and its sign still print, without the
 # ▲/▼ (a direction arrow beside a neutral number would claim what the colour disclaims), as the
 # seam does.
-def _level_readout(text: str, sem_colour: str | None, value: float | None
-                   ) -> tuple[str, str | None]:
-    """`(text, colour)` as the hero shows them: neutral and arrow-less when `value` prints level."""
-    if sem_colour is None or not broadcast.is_level(value):
+#
+# A ⚠ LAP'S GAP TAKES THE SAME FORM, whatever its size (`data_quality.gap_is_neutral`, the rule
+# the exports burn): `flagged` — the readout's lap is ⚠, or the pass compare it reads is against a
+# ⚠ lap — prints the number and its sign neutral and without the ▲/▼.
+def _level_readout(text: str, sem_colour: str | None, value: float | None,
+                   flagged: bool = False) -> tuple[str, str | None]:
+    """`(text, colour)` as the hero shows them: neutral and arrow-less when `value` prints level,
+    or when it is a ⚠ lap's gap (`flagged`)."""
+    if sem_colour is None or not (flagged or broadcast.is_level(value)):
         return text, sem_colour
     arrow = theme.delta_arrow(value)
     return (text.replace(f" {arrow}", "", 1) if arrow else text), None
@@ -3589,6 +3594,9 @@ class CentralView(QWidget):
         d_best = shown(lap_id, t_delta) if lap_id is not None else None
         d_ideal = self.session.delta_to_ideal_at(lap_id, t_delta) if lap_id is not None else None
         on_best = lap_id is not None and lap_id == self.session.best_lap_id()
+        # A ⚠ lap's gap, against any baseline, is no gain or loss (`data_quality.gap_is_neutral`):
+        # neutral and arrowless in the readout AND in its hover, which then says why.
+        flagged = data_quality.gap_is_neutral(lap_id, data_quality.not_counted_ids_now(self.session))
         alone = False   # the one-lap state (below): no Δ to lead with at all
         stitched = self._ideal_state == "stitched"
         # LOOK-13 (QA 2026-09-26): in compare the header over the charts reads "SPEED · Δ TO BEST"
@@ -3640,7 +3648,8 @@ class CentralView(QWidget):
             # "Δ to your best lap here: Δ +0.00 s" (§5.6). With a reference loaded `d_best` is
             # measured against the reference lap, so the sentence says so.
             whose = "the reference lap" if reference else "your best lap"
-            tip = (f"Δ to {whose} here: {theme.format_delta_run(d_best, sigil=False)}"
+            tip = (f"Δ to {whose} here: "
+                   f"{theme.format_delta_run(d_best, sigil=False, arrow=not flagged)}"
                    + self._ideal_clamp_note(d_ideal))
         else:
             lead, lead_kind = d_best, "best"
@@ -3687,18 +3696,21 @@ class CentralView(QWidget):
         baseline = (lead_kind, ref_id, chart_best, lap_id, at_rest)
         if at_rest and not alone:   # no total to be at rest on: the note would claim one
             tip += _HERO_AT_REST_NOTE
+        if flagged and not alone:   # the hover says why the number carries no colour
+            tip += "\n" + data_quality.FLAGGED_GAP_WHY
         self.diff_box.setToolTip(tip)
         # Whose figure it is: the lap it was read on (HERO_LAP_PREFIX), at rest and moving alike.
         self.diff_box.set_lap_prefix(_hero_lap_prefix(lap_id, text))
 
         def paint(v):
             txt, col = (text, sem_colour) if v is lead else render(v)
-            self._set_diff_text(_at_rest(txt) if at_rest else txt, col, v)
+            self._set_diff_text(_at_rest(txt) if at_rest else txt, col, v, flagged)
 
         self._roll_diff(lead, paint, baseline)
 
-    def _set_diff_text(self, text: str, sem_colour: str | None, value: float | None = None):
-        text, sem_colour = _level_readout(text, sem_colour, value)
+    def _set_diff_text(self, text: str, sem_colour: str | None, value: float | None = None,
+                       flagged: bool = False):
+        text, sem_colour = _level_readout(text, sem_colour, value, flagged)
         self.diff_box.setText(text)
         self.video.set_live_delta(text, sem_colour)   # the fullscreen readout says the same
         # The colour goes on the Δ run ONLY (the speed stays the label's neutral text colour), and

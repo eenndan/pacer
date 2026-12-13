@@ -140,8 +140,8 @@ def card_rows(session, lap_id: int, unit: str | None, palette: str | None) -> li
     baseline = is_baseline_lap(session, lap_id, stats)
     step = level_step(session)
     # A ⚠ lap (kept out of the bests) is no gain or loss against the best: its gaps print neutral,
-    # as the strip's and the bar's do (export_video._frame_strip_runs).
-    uncounted = lap_id in data_quality.not_counted_ids(session)
+    # as the strip's and the bar's do, and the app's Corners tab (`data_quality.gap_is_neutral`).
+    uncounted = data_quality.gap_is_neutral(lap_id, data_quality.not_counted_ids(session))
     # Deferred, like every export_video read here: export_video imports this package.
     from studio import export_video as ev
     out = []
