@@ -155,3 +155,43 @@ window8:
     test_track_db
     test_units
 
+qtfree3:
+    test_blas_pool
+    test_version
+    test_videotoolbox_checks
+
+window9:
+    test_a_full_disk_is_called_a_full_disk
+    test_a_seek_lands_in_its_lap
+    test_agree_is_earned
+    test_brief_crossings
+    test_clean_shutdown
+    test_compare_lap_end_names_lap_a
+    test_data_trust_verdicts
+
+window10:
+    test_dial_says_the_data
+    test_gmeter_partial_gps
+    test_gps_quality_sees_holes
+    test_grid_polish
+    test_help_dialog
+
+window11:
+    test_map_key
+    test_map_key_follows_the_canvas
+    test_map_key_placement
+    test_measure_floors
+    test_plural_copy
+
+window12:
+    test_qtwait_compare_idle
+    test_recut_follows_the_playhead
+    test_repo_write_safety
+    test_speed_axis_keeps_the_data
+    test_state_surfaces
+
+window13:
+    test_the_marker_stays_in_its_lap
+    test_thin_session_leftovers
+    test_typical_compare_one_delta
+    test_unreadable_chapter

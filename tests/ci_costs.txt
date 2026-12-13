@@ -38,11 +38,14 @@
 26.20 test_quickest_strips_and_compares
 24.76 test_export_level_gap
 24.02 test_first_run_path
+23.70 bundle.window9
+23.10 bundle.window10
 22.60 test_focus_list
 22.08 test_load_lifecycle
 21.66 test_export_pass
 21.55 test_debrief_lands_right
 20.82 bundle.window3
+20.80 bundle.window11
 20.66 test_fullscreen_readout
 20.07 test_export_track_date
 19.21 test_export_watchdog
@@ -54,8 +57,10 @@
 16.86 test_export_pass_compare
 15.49 test_pb_toast
 15.45 bundle.window4
+15.30 bundle.window12
 15.01 bundle.qtfree2
 14.66 test_quickest_sector_compares
+14.60 bundle.window13
 14.55 test_inline_styles
 14.49 test_chart_axis_legibility
 14.07 test_quality_chip_trust
@@ -97,6 +102,7 @@
 8.99 test_app_chrome
 8.91 test_a_lost_line_drag_goes_back
 8.80 test_temp_isolation
+8.70 bundle.qtfree3
 8.58 test_slow_checks
 8.49 test_focus_cues
 8.15 test_degraded_first_open
