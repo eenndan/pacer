@@ -13,11 +13,15 @@ stdlib only, so the aggregate job runs it on a bare ubuntu runner with no pixi a
                         a JSON record of the plan.
   record                after the shard's ctest run: the names in its JUnit file must be exactly
                         the planned ones (ctest IGNORES a name in --tests-from-file it does not
-                        know, so a dropped registration would otherwise pass in silence), and the
-                        record gains what ran and what was skipped.
-  verify  DIR           the aggregate job, over every shard's record: one listing (same total, same
-                        digest) seen by all, shards 1..N each present once, no name in two shards,
-                        and the counts summing to the listing's total. Any mismatch fails the run.
+                        know, so a dropped registration would otherwise pass in silence), none
+                        failed, none not run but by a skip it asked for (exit 77). The record
+                        gains what ran, what was skipped and `ok`, false on any of those.
+  verify  DIR           the records check alone, over every shard's record: one listing (same total,
+                        same digest) seen by all, shards 1..N each present once, every record ok and
+                        re-checked against its own plan, no name in two shards, and the union of
+                        what ran equal to the listing BY DIGEST, so names, not a count.
+  verdict DIR           the required check's whole decision: every shard succeeded, `long` succeeded
+                        (or was skipped, on a pull request only), and `verify` holds.
   refresh-costs LOG     rewrite tests/ci_costs.txt from a CI run's log (its header says when).
 
 The partition is deterministic: the same names, costs and N give the same shards whatever order
@@ -25,8 +29,12 @@ ctest lists them in. A registration with no cost gets the cost file's median, so
 lands somewhere. Shard 1 also runs the static checks (drift gate, lint, fmt-check, typecheck,
 smoke), so it starts with their weight (`@static` in the cost file) and takes fewer tests.
 
-Reproduce shard k of N locally (after `pixi run build`):
+Reproduce shard k of N locally (it needs `pixi run build`: it lists what ctest would run; without a
+build it says so and exits 2):
   pixi run python tests/_ci_shards.py plan --shard 2/5 --out "$TMPDIR/shard.txt" && pixi run test --tests-from-file "$TMPDIR/shard.txt"
+The split follows the listing, so a local build whose registrations differ from CI's (a new test,
+a stale build) can give a different shard 2 than CI's: compare the "suite: N registrations
+(digest)" line `plan` prints with the one in the CI log.
 
 tests/test_ci_shards.py holds all of it.
 """
@@ -126,6 +134,11 @@ def list_registrations(ctest: str | None = None, build: str | None = None,
                        selection: list[str] | None = None) -> list[str]:
     """The names `ctest` would run for the suite task's selection, in registration order."""
     ctest, build = _ctest_and_build(ctest, build)
+    if not os.path.isfile(ctest) and not shutil.which(ctest):
+        raise RuntimeError(f"no ctest at {ctest}: run this through pixi (`pixi run python ...`)")
+    if not os.path.isfile(os.path.join(build, "CTestTestfile.cmake")):
+        raise RuntimeError(f"no build at {build}: run `pixi run build` first (the shards split "
+                           "what ctest lists, so there is nothing to split without one)")
     if selection is None:
         selection = selection_args(task_argv())
     proc = subprocess.run([ctest, "--test-dir", build, "--show-only=json-v1", *selection],
@@ -204,27 +217,47 @@ def partition_problems(names: list[str], shards: list[list[str]]) -> list[str]:
 
 
 # ------------------------------------------------------------------------------ the record
-def junit_results(path: str) -> tuple[list[str], list[str]]:
-    """(every testcase name, the skipped ones) of a ctest --output-junit file."""
-    ran, skipped = [], []
+#: A skip ctest reports for a test that ASKED to be skipped (exit 77: footage, soak, slow, a missing
+#: VideoToolbox session). Any other "not run" — an executable not found, required files missing,
+#: a disabled test — is a test that did not run, and a problem.
+_SKIP_MESSAGES = ("SKIP_RETURN_CODE", "SKIP_REGULAR_EXPRESSION")
+
+
+def junit_results(path: str) -> tuple[list[str], list[str], list[str]]:
+    """(every testcase name, the ones skipped on purpose, the ones that failed or did not run) of a
+    ctest --output-junit file."""
+    ran, skipped, bad = [], [], []
     for case in ET.parse(path).getroot().iter("testcase"):
-        ran.append(case.get("name"))
-        if case.get("status") in ("notrun", "disabled") or case.find("skipped") is not None:
-            skipped.append(case.get("name"))
-    return ran, skipped
+        name = case.get("name")
+        ran.append(name)
+        skip = case.find("skipped")
+        status = case.get("status")
+        if status == "run" and case.find("failure") is None and case.find("error") is None:
+            continue
+        if (status == "notrun" and skip is not None
+                and (skip.get("message") or "").startswith(_SKIP_MESSAGES)):
+            skipped.append(name)
+        else:
+            bad.append(f"{name} ({status}: {(skip.get('message') if skip is not None else '') or 'failed'})")
+    return ran, skipped, bad
 
 
-def record_problems(rec: dict, ran: list[str]) -> list[str]:
+def record_problems(rec: dict, ran: list[str], bad: list[str] = ()) -> list[str]:
+    """Why a shard's run does not match its plan: a planned name missing, an unplanned one, a
+    name twice, or a planned test that failed or did not run."""
     planned = rec["names"]
     problems = [f"planned but not run: {n}" for n in sorted(set(planned) - set(ran))]
     problems += [f"run but not planned: {n}" for n in sorted(set(ran) - set(planned))]
     if len(ran) != len(set(ran)):
         problems.append("a registration ran twice")
+    problems += [f"failed or not run: {b}" for b in bad]
     return problems
 
 
 def verify_problems(records: list[dict]) -> list[str]:
-    """What is wrong across every shard's record: the aggregate job's completeness check."""
+    """What is wrong across every shard's record: the aggregate job's completeness check. It proves
+    NAMES, not a count: each record is re-checked against its own plan, its run must have been
+    clean, and the union of what ran must be exactly the shared listing (by digest)."""
     if not records:
         return ["no shard records at all"]
     n = records[0]["of"]
@@ -238,9 +271,14 @@ def verify_problems(records: list[dict]) -> list[str]:
         problems.append("the shards listed different suites: "
                         + ", ".join(f"shard {r['shard']}: {r['total']} ({r['digest']})"
                                     for r in records))
-    if any("ran" not in r for r in records):
-        problems.append("shard " + ", ".join(str(r["shard"]) for r in records if "ran" not in r)
-                        + " has no record of its run")
+    for r in records:
+        if "ran" not in r:
+            problems.append(f"shard {r['shard']} has no record of its run")
+            continue
+        if r.get("ok") is not True:
+            problems.append(f"shard {r['shard']} recorded a failed run: {r.get('problems')}")
+        problems += [f"shard {r['shard']}: {p}"
+                     for p in record_problems(r, r["ran"], r.get("bad", []))]
     seen: dict[str, int] = {}
     for r in records:
         for name in r.get("ran", []):
@@ -248,10 +286,43 @@ def verify_problems(records: list[dict]) -> list[str]:
                 problems.append(f"{name} ran in shard {seen[name]} and shard {r['shard']}")
             seen[name] = r["shard"]
     total = records[0]["total"]
-    count = sum(len(r.get("ran", [])) for r in records)
-    if count != total:
-        problems.append(f"the shards ran {count} registrations; the listing has {total}")
+    if len(seen) != total or digest(list(seen)) != records[0]["digest"]:
+        problems.append(f"the shards ran {len(seen)} distinct registrations ({digest(list(seen))});"
+                        f" the listing has {total} ({records[0]['digest']})")
     return problems
+
+
+#: Every `needs.<job>.result` GitHub can report for a job the aggregate needs.
+RESULTS = ("success", "failure", "cancelled", "skipped")
+#: The events the workflow runs on.
+EVENTS = ("pull_request", "push", "schedule", "workflow_dispatch")
+
+
+def verdict_problems(event: str, shard_result: str, long_result: str,
+                     records: list[dict] | None) -> list[str]:
+    """The ONE required check's whole decision. Every shard must have succeeded; the long tier must
+    have succeeded, or — on a pull request only, where it never runs — been skipped; and the
+    shards' records must prove a partition of the suite (`verify_problems`). Anything else fails."""
+    problems = []
+    if shard_result != "success":
+        problems.append(f"the test shards did not all succeed: {shard_result}")
+    allowed = ("success", "skipped") if event == "pull_request" else ("success",)
+    if long_result not in allowed:
+        problems.append(f"the soak + slow tiers are {long_result} on a {event} run "
+                        f"(accepted: {', '.join(allowed)})")
+    problems += verify_problems(records or [])
+    return problems
+
+
+def read_records(directory: str) -> list[dict]:
+    if not os.path.isdir(directory):
+        return []
+    records = []
+    for name in sorted(os.listdir(directory)):
+        if name.endswith(".json"):
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                records.append(json.load(f))
+    return records
 
 
 # ------------------------------------------------------------------------------ refresh
@@ -332,7 +403,11 @@ def _cmd_plan(a) -> int:
     if not 1 <= k <= n:
         print(f"shard {k} of {n}?", file=sys.stderr)
         return 2
-    names = list_registrations(a.ctest, a.build_dir)
+    try:
+        names = list_registrations(a.ctest, a.build_dir)
+    except RuntimeError as exc:
+        print(f"_ci_shards.py plan: {exc}", file=sys.stderr)
+        return 2
     costs, static = read_costs(a.costs)
     shards, load = plan(names, costs, n, static)
     problems = partition_problems(names, shards)
@@ -362,28 +437,26 @@ def _cmd_plan(a) -> int:
 
 
 def _cmd_record(a) -> int:
+    """Writes the record whatever happened, with `ok` saying whether the run matched its plan and
+    was clean: `verify` refuses a record whose `ok` is not true, so a red shard can never hand the
+    aggregate a record it would accept."""
     with open(a.json, encoding="utf-8") as f:
         rec = json.load(f)
-    ran, skipped = junit_results(a.junit)
-    problems = record_problems(rec, ran)
-    rec.update(ran=ran, skipped=skipped)
+    ran, skipped, bad = junit_results(a.junit)
+    problems = record_problems(rec, ran, bad)
+    rec.update(ran=ran, skipped=skipped, bad=bad, ok=not problems, problems=problems)
     with open(a.json, "w", encoding="utf-8") as f:
         json.dump(rec, f, indent=1)
     print(f"shard {rec['shard']}/{rec['of']}: {len(ran)} registrations ran ({len(skipped)} "
-          f"skipped) of the suite's {rec['total']}")
+          f"skipped, {len(bad)} failed or not run) of the suite's {rec['total']}")
     if problems:
-        print("THE SHARD DID NOT RUN ITS PLAN:\n  " + "\n  ".join(problems), file=sys.stderr)
+        print("THE SHARD DID NOT RUN ITS PLAN CLEANLY:\n  " + "\n  ".join(problems),
+              file=sys.stderr)
         return 1
     return 0
 
 
-def _cmd_verify(a) -> int:
-    records = []
-    for name in sorted(os.listdir(a.dir)):
-        if name.endswith(".json"):
-            with open(os.path.join(a.dir, name), encoding="utf-8") as f:
-                records.append(json.load(f))
-    problems = verify_problems(records)
+def _report(records: list[dict], problems: list[str]) -> int:
     rows = [f"| {r['shard']}/{r['of']} | {len(r.get('ran', []))} | {len(r.get('skipped', []))} "
             f"| {r.get('planned_s', '')} |" for r in sorted(records, key=lambda r: r["shard"])]
     skipped = sorted(s for r in records for s in r.get("skipped", []))
@@ -391,7 +464,7 @@ def _cmd_verify(a) -> int:
     report = ["### Test shards", "", "| shard | ran | skipped | planned test-s |", "|---|---|---|---|",
               *rows, "", f"**{sum(len(r.get('ran', [])) for r in records)} of {total}** "
               "registrations ran, each in exactly one shard." if not problems else
-              "**NOT A PARTITION:** " + "; ".join(problems), "",
+              "**FAILED:** " + "; ".join(problems), "",
               f"<details><summary>Skipped by name ({len(skipped)})</summary>", "",
               *[f"- `{s}`" for s in skipped], "", "</details>"]
     print("\n".join(report))
@@ -400,9 +473,19 @@ def _cmd_verify(a) -> int:
         with open(summary, "a", encoding="utf-8") as f:
             f.write("\n".join(report) + "\n")
     if problems:
-        print("::error::the shards are not a partition of the suite: " + "; ".join(problems))
+        print("::error::" + "; ".join(problems))
         return 1
     return 0
+
+
+def _cmd_verify(a) -> int:
+    records = read_records(a.dir)
+    return _report(records, verify_problems(records))
+
+
+def _cmd_verdict(a) -> int:
+    records = read_records(a.dir)
+    return _report(records, verdict_problems(a.event, a.shard_result, a.long_result, records))
 
 
 def _cmd_refresh(a) -> int:
@@ -431,15 +514,20 @@ def main(argv: list[str] | None = None) -> int:
     rc = sub.add_parser("record", help="check a shard's ctest run against its plan")
     rc.add_argument("--json", required=True)
     rc.add_argument("--junit", required=True)
-    vf = sub.add_parser("verify", help="the aggregate check over every shard's record")
+    vf = sub.add_parser("verify", help="the records check alone, over every shard's record")
     vf.add_argument("dir")
+    vd = sub.add_parser("verdict", help="the required check: the needed jobs' results + the records")
+    vd.add_argument("--event", required=True, choices=EVENTS)
+    vd.add_argument("--shard-result", required=True, choices=RESULTS)
+    vd.add_argument("--long-result", required=True, choices=RESULTS)
+    vd.add_argument("dir")
     rf = sub.add_parser("refresh-costs", help="rewrite the cost file from a CI log")
     rf.add_argument("log", help="a `gh run view <id> --log` dump, or - for stdin")
     rf.add_argument("--job-prefix", default=SHARD_JOB_PREFIX)
     rf.add_argument("--costs", default=COST_FILE)
     a = p.parse_args(argv)
     return {"plan": _cmd_plan, "record": _cmd_record, "verify": _cmd_verify,
-            "refresh-costs": _cmd_refresh}[a.cmd](a)
+            "verdict": _cmd_verdict, "refresh-costs": _cmd_refresh}[a.cmd](a)
 
 
 if __name__ == "__main__":

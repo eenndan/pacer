@@ -122,11 +122,14 @@ CI runs these on every push and PR — run them locally first, in this order:
 **CI runs the tests in 5 shards** (`.github/workflows/ci.yml`): five macos-15 jobs at once, each
 building and running its part of `test`'s selection at `-j3`, bin-packed by CI seconds
 (`tests/_ci_shards.py`, `tests/ci_costs.txt`). Shard 1 also runs 2–5 and 7, before its tests.
-One status, `build + test + lint (macos-14 / arm64)`, needs every job and fails unless the shards'
-records prove each registration ran exactly once. On a push to main, a tag, a manual run or the
+One status, `build + test + lint (macos-14 / arm64)`, needs every job, and its one deciding step
+(`_ci_shards.py verdict`) fails unless every job succeeded and the shards' records prove each
+registration ran, cleanly, exactly once. On a push to main, a tag, a manual run or the
 weekly schedule a `long` job runs the soak and the slow tier (`pixi run test-long`); on a PR the
-shards report them Skipped by name. Reproduce shard 2 of 5 locally:
+shards report them Skipped by name. Reproduce shard 2 of 5 locally, after `pixi run build`:
 `pixi run python tests/_ci_shards.py plan --shard 2/5 --out "$TMPDIR/shard.txt" && pixi run test --tests-from-file "$TMPDIR/shard.txt"`
+— the split follows the listing, so it is CI's shard 2 only when `plan`'s printed "suite: N
+registrations (digest)" matches the CI log's (a new test or a stale build moves names).
 
 - **One focused change per PR.** Match the surrounding comment density, naming and idiom; favour
   "why" comments over restating the code.

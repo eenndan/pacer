@@ -164,14 +164,6 @@ jobs:
           pixi run python tests/_ci_shards.py record
           --json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json" --junit "$RUNNER_TEMP/junit.xml"
 
-      - name: Hand the record to the aggregate job
-        uses: actions/upload-artifact@v4
-        with:
-          name: shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
-          retention-days: 7
-          overwrite: true
-
       - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)
         # Builds the whole app against 3rdparty/gpmf-parser/samples/hero6.mp4 (checked out with
         # the submodules) — catches load-pipeline regressions the unit tests can't see.
@@ -206,6 +198,19 @@ jobs:
           else
             echo "::warning::demo asset unreachable or not the pinned file — 'pixi run studio -- --demo' will fail until the demo-data release carries it (studio/demo.py _DEMO_URL / _DEMO_SHA256)"
           fi
+
+      - name: Hand the record to the aggregate job (LAST)
+        # LAST on purpose: every step above runs only while all before it passed, so a red test,
+        # record, smoke or static step means NO record reaches the aggregate, whose verdict then
+        # fails on the missing shard — on top of this job's own red result. And the record says
+        # `ok: false` for a run that missed its plan or had a test fail or not run, which the
+        # verdict refuses too. tests/test_ci_shards.py holds the order.
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
+          retention-days: 7
+          overwrite: true
 
   long:
     name: soak + slow tiers (push / tag / schedule / manual)
@@ -269,37 +274,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every needed job succeeded
-        # `long` is legitimately skipped on a pull request, and only there; anything else that is
-        # not `success` fails this check.
-        env:
-          SHARD: ${{ needs.shard.result }}
-          LONG: ${{ needs.long.result }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          echo "shard: $SHARD, long: $LONG ($EVENT)"
-          [ "$SHARD" = success ] || { echo "::error::a test shard did not succeed: $SHARD"; exit 1; }
-          if [ "$EVENT" = pull_request ]; then
-            [ "$LONG" = skipped ] || { echo "::error::the long tier ran on a pull request: $LONG"; exit 1; }
-          else
-            [ "$LONG" = success ] || { echo "::error::the soak + slow tiers did not succeed: $LONG"; exit 1; }
-          fi
       - name: Checkout (the shard script only)
         uses: actions/checkout@v5
         with:
           sparse-checkout: tests/_ci_shards.py
           sparse-checkout-cone-mode: false
       - name: Gather the shard records
+        # A red shard uploads none (its upload is its last step), so the pattern may match fewer
+        # than N: the verdict below then fails on the missing records.
         uses: actions/download-artifact@v4
         with:
           pattern: shard-*
           merge-multiple: true
           path: shards
-      - name: The shards are a partition of the suite
-        # Every shard listed the same suite, shards 1..N each reported once, no registration ran
-        # twice, and the counts sum to ctest's total for the `test` selection. Its summary lists
-        # what was Skipped, by name.
-        run: python3 tests/_ci_shards.py verify shards
+      - name: Verdict (tests/_ci_shards.py verdict)
+        # The WHOLE decision, in one tested function (`verdict_problems`): every shard succeeded;
+        # `long` succeeded, or was skipped on a pull request and only there; and the records prove
+        # each registration of the one shared listing ran, cleanly, in exactly one shard. The three
+        # values are GitHub's own (a result word, an event name), never text a PR author controls.
+        # Its summary lists what was Skipped, by name. Nothing else in this job decides.
+        run: python3 tests/_ci_shards.py verdict --event "${{ github.event_name }}" --shard-result "${{ needs.shard.result }}" --long-result "${{ needs.long.result }}" shards
 
   next-runner:
     name: next runner early warning (macos-latest; schedule / manual)

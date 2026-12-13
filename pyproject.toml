@@ -194,8 +194,9 @@ test-slow = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-f
 # (359 s in CI on 2026-12-13) runs beside the slow checks (the three ruled ones 512 s summed there,
 # the longest 299 s, before the sweeps joined), where `test-soak` then `test-slow` run one test at a
 # time after another. A task, not a command in the workflow, so the label regex
-# is quoted by the task's own shell. No --timeout: each has a TIMEOUT.
-test-long = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L '^(soak|slow)$'", depends-on = ["build"], env = { PACER_SOAK = "1", PACER_SLOW = "1", CTEST_PARALLEL_LEVEL = "3" } }
+# is quoted by the task's own shell. --no-tests=error: a label regex that selects nothing (a
+# renamed label) fails the job instead of passing it empty. No --timeout: each has a TIMEOUT.
+test-long = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --no-tests=error -L '^(soak|slow)$'", depends-on = ["build"], env = { PACER_SOAK = "1", PACER_SLOW = "1", CTEST_PARALLEL_LEVEL = "3" } }
 # TWO OPTIONAL INNER LOOPS, NEITHER A GATE: `test` stays the pre-PR gate and `test-fast` the loop.
 # Each is an anchored list of registrations; tests/test_parallel_suite.py fails a name that is not a
 # tests/<name>.py (a misspelt or renamed one would otherwise select nothing and still exit 0), and

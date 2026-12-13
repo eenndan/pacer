@@ -239,12 +239,15 @@ def test_the_tier_runs_somewhere_and_not_on_a_pull_request():
         assert ci_long_tier_problems(ci.replace(old, new, 1), tasks), f"ci.yml with {what} passed"
     no_slow = dict(tasks, **{"test-long": dict(tasks["test-long"], env={"PACER_SOAK": "1"})})
     assert ci_long_tier_problems(ci, no_slow), "a test-long without PACER_SLOW passed"
+    empty_ok = dict(tasks, **{"test-long": dict(tasks["test-long"], cmd=tasks["test-long"]["cmd"]
+                                                .replace(" --no-tests=error", ""))})
+    assert ci_long_tier_problems(ci, empty_ok), "a test-long that may select nothing passed"
     agents = open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8").read()
     release = agents[agents.index("**Release:**"):]
     assert "pixi run test-slow" in release.split("\n\n")[0], (
         "AGENTS.md's release checklist no longer runs `pixi run test-slow` before tagging")
     print("ok test-slow runs the tier, CI runs it with the soak off the pull request, the release "
-          f"runs it ({len(plants) + 1} plants caught)")
+          f"runs it ({len(plants) + 2} plants caught)")
 
 
 #: The task CI's `long` job runs: both tiers in one ctest (pyproject.toml).
@@ -254,7 +257,7 @@ LONG_TASK = "test-long"
 def ci_long_tier_problems(ci: str, tasks: dict) -> list[str]:
     """Since 2026-12-13 (CI in shards, tests/_ci_shards.py) the slow tier and the soak RUN in one
     job of their own, `long`, on every event but a pull request, through `test-long`, which sets
-    both variables and selects both labels; no other job sets either, so the shards report each
+    both variables, selects both labels and fails on an empty selection; no other job sets either, so the shards report each
     Skipped by name; and the one required check needs that job."""
     sys.path.insert(0, HERE)
     import _ci_shards
@@ -266,6 +269,9 @@ def ci_long_tier_problems(ci: str, tasks: dict) -> list[str]:
     m = re.search(r"-L '([^']*)'", long_task.get("cmd", ""))
     if not (m and all(re.search(m.group(1), label) for label in ("slow", "soak"))):
         problems.append(f"`{LONG_TASK}` does not select both labels: {long_task.get('cmd')!r}")
+    if "--no-tests=error" not in long_task.get("cmd", "").split():
+        problems.append(f"`{LONG_TASK}` lacks --no-tests=error: a label regex that selects nothing "
+                        "would pass the long job with zero tests run")
     jobs = _ci_shards.ci_jobs(ci)
     runners = [jid for jid, j in jobs.items()
                if any(s.get("run") == f"pixi run {LONG_TASK}" for s in j["steps"])]

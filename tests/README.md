@@ -105,10 +105,15 @@ part of the `test` task's selection. [_ci_shards.py](_ci_shards.py) lists that s
 ctest with the task's own flags (read off pyproject.toml), bin-packs it largest first by
 [ci_costs.txt](ci_costs.txt) (CI seconds per registration; a missing one gets the median; shard 1
 starts with its static checks' weight), and each shard checks its JUnit file names exactly its
-plan — ctest silently ignores a `--tests-from-file` name it does not know. The required check,
+plan, with no test failed or not run but by its own skip — ctest silently ignores a
+`--tests-from-file` name it does not know — and uploads that record as its LAST step, so a red
+step anywhere (smoke included) leaves no record. The required check,
 `build + test + lint (macos-14 / arm64)`, is an ubuntu job that needs every shard and the `long`
-job (soak + slow tier, `pixi run test-long`, skipped only on a pull request), and verifies the
-shards' records: one listing, shards 1..N once each, no name twice, counts summing to the total.
+job (soak + slow tier, `pixi run test-long`, skipped only on a pull request) and runs ONE deciding
+step, `_ci_shards.py verdict`: every shard succeeded, `long` succeeded (or was skipped on a PR),
+and the records prove the names: one listing, shards 1..N once each, each record ok against its
+own plan, the union of what ran equal to the listing by digest. No step or job in ci.yml has
+`continue-on-error` but two allow-listed warnings.
 Refresh the costs from a run: `gh run view <id> --log | python tests/_ci_shards.py refresh-costs -`
 (when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
 AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the records and the
