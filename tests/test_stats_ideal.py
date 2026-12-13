@@ -475,8 +475,9 @@ def test_the_ideal_says_what_gps_noise_does_to_it_in_words():
         assert tip.count(IDEAL_NOISE_SENTENCE) == 1, f"{name} must say it once: {tip!r}"
 
     # (2) NO FIGURE. Every value the truth matrix's table holds, as seconds to 3 dp and as whole
-    # milliseconds, and any "N ms" at all. Not 2 dp: the sample paragraph's measured lap-count
-    # rate, 0.16–0.74 s per doubling, meets row 3's 0.161 s there by coincidence.
+    # milliseconds, and any "N ms" at all. Not 2 dp: at 2 dp a matrix value meets the ideal's
+    # measured lap-count rates (0.169–0.742 s per doubling, `stats_ideal`) by coincidence — row 3's
+    # 0.161 s did, when the lowest rate quoted was 0.16.
     table = [v for r in tm.ROWS for v in (r.measured, r.tol, r.ceiling) if v is not None]
 
     def bias_figures(text):

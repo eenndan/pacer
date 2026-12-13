@@ -1500,6 +1500,31 @@ class Session:
             return elapsed_ref - project(s, primary)
         return elapsed_ref - float(np.interp(d_lap, primary.dist, primary.elapsed))
 
+    def reference_delta_shown(self, lap_id: int, t_ref: float,
+                              ref_lap_id: int | None = None) -> float | None:
+        """Pane B's Δ in a cross-recording compare, by pane A's rule (`lap_delta_shown`): the
+        running `reference_delta_vs_lap` while the reference lap runs, and from ITS flag on (its
+        window's end less `timeline.LAP_END_INSIDE_S`, the instant `at_flag` switches pane A at) the
+        difference of the two PRINTED times — the reference lap's minus primary `lap_id`'s, so
+        with the adopted lap it is exactly pane A's `flag_gap` negated. Without this pane B kept
+        the raw difference at the finish: laps 0:45.995 / 0:46.005 against a 0:44.950 reference
+        read "Δ −1.04 s" / "Δ −1.05 s" beside pane A's "+1.05" / "+1.06"."""
+        d = self.reference_delta_vs_lap(lap_id, t_ref, ref_lap_id)
+        curve = self._reference_curve(ref_lap_id)
+        ref = self._ref
+        if d is None or curve is None or ref is None or self.lap_window(lap_id) is None:
+            return d
+        if t_ref < float(curve[2][1]) - timeline.LAP_END_INSIDE_S:
+            return d
+        if ref_lap_id is None or ref_lap_id == ref.lap_id:
+            ref_time = float(ref.total_time)
+        else:
+            ref_sess = self.reference_session()
+            ref_time = ref_sess.lap_time(ref_lap_id) if ref_sess is not None else None
+            if ref_time is None:
+                return d
+        return PrintedGap.of_ms(printed_gap_ms(ref_time, self.lap_time(lap_id)))
+
     def _reference_place_on_lap(self, s: float, lap_id: int,
                                 ref_lap_id: int | None = None) -> float | None:
         """`lap_id`'s odometer (m) at the place on track the reference lap `ref_lap_id` (the adopted

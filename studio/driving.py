@@ -258,7 +258,17 @@ def corner_onsets(windows, apexes, onsets) -> list[list[int]]:
     split), an onset inside both belongs to the LATER corner when it lies past the earlier corner's
     apex (`apexes[i]`, lap odometer m) — braking after an apex is braking for what comes next — and
     to the earlier one otherwise. Before this rule the sweeper took the hairpin's brake at ~211 m
-    on 3 laps of SD_19_09 0068 and its onset spread read σ 26.0 m over a 113.6 m span."""
+    on 3 laps of SD_19_09 0068 and its onset spread read σ 26.0 m over a 113.6 m span.
+
+    `apexes` MUST be each corner's GEOMETRIC apex (`corners.Corner.apex`, the curvature centroid,
+    projected onto the lap), never the lap's minimum-speed sample (`CornerStat.apex_dist`): a brake
+    for the hairpin begun inside the sweeper drags the sweeper's slowest sample to the cut, so the
+    onset is never "past" it and the hairpin loses its own brake point (a flat sweeper into a
+    hairpin braked at 180-205 m: all three went to the sweeper). Braking cannot move the geometry.
+    The rule at the two extremes: a corner whose geometric apex is EARLY (it turns hard, then runs
+    out long towards the next) hands every overlapping onset after that apex to the next corner; one
+    whose apex is LATE (it tightens to its exit) keeps an onset that precedes its apex even when the
+    next corner begins right after — a brake before a corner's tightest point is braking for it."""
     n = len(windows)
     out: list[list[int]] = []
     for i, (lo, hi) in enumerate(windows):

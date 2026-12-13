@@ -24,7 +24,8 @@ where the sweeper and the hairpin abut (`driving.corner_onsets`).
 And the focus list across the split (`focus.corners_over`): an item saved on the 7-corner basis
 keeps its stretch and reads by today's corners over it ("C1–C2", "C4"), with the same verdict on
 either basis; the Replace offer and "already on the list?" compare stretches; a stretch over no
-corner of today's, or refused as another layout, is never given a number ("C9 (old numbering)").
+corner of today's is never given a number ("C9 (old numbering)"), and one refused as another
+layout reads by its saved label with the layout reason, no numbering claim.
 No gesture finds an item by its saved id — two items saved as C3 (an old C3, today's C4, and a C3
 added today) lose one per Remove, not both — and an explicit save writes today's id wherever a
 stretch is exactly one corner of today's.
@@ -363,6 +364,67 @@ def test_one_brake_onset_serves_one_of_two_abutting_corners():
     print("ok one brake onset, one corner: the 208 m brake is the hairpin's only")
 
 
+def _braked_lap_session(onset_m: float, corner_spans, v_sweep=24.0, v_hair=11.0, decel=9.0):
+    """A bare Session with one straight 400 m lap sampled every 2 m (≈10 Hz at 20 m/s), its corners
+    seeded as `corner_spans` = [(enter, exit, geometric apex), …], and ONE hard brake begun at
+    `onset_m` down to the hairpin's speed by 250 m — after the sweeper's own slight scrub at 150 m.
+    The brake events, the corner stats (min-speed apex) and the brake points all come off the
+    session's real paths (`DrivingChannels.lap_brake_points` over `CornerModel.lap_corner_stats`)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _synthetic import bare_session, reset_corner_caches, reset_driving_caches
+
+    from studio import gmeter
+    x = np.arange(0.0, 400.0 + 1e-9, 2.0)
+    v = v_sweep - 0.4 * np.exp(-((x - 150.0) / 20.0) ** 2)
+    vb = np.sqrt(np.maximum(v_sweep ** 2 - 2 * decel * (x - onset_m), v_hair ** 2))
+    v = np.where((x >= onset_m) & (x <= 250.0), np.minimum(v, vb), v)
+    v = np.where(x > 250.0, np.minimum(v_sweep, v_hair + 0.05 * (x - 250.0)), v)
+    elapsed = np.concatenate(([0.0], np.cumsum(np.diff(x) / (0.5 * (v[1:] + v[:-1])))))
+    times = 100.0 + elapsed
+    s = bare_session(valid=[0], best=0)
+    n = len(x)
+    s._dist_cache[0] = (times, x, elapsed)
+    s._cols_cache = {0: (times, x.copy(), np.zeros(n), v.copy(), x.copy())}
+    s.tt, s.tv = times.copy(), v * 3.6
+    s._gmeter = gmeter.GMeter(times=times.copy(), lat_g=np.zeros(n), long_g=np.zeros(n),
+                              cross=None, source="accl")
+    reset_driving_caches(s)
+    reset_corner_caches(s, basis=([corners.Corner(cid=i + 1, enter=lo, exit=hi, apex=apex,
+                                                  direction=-1, turn_deg=90.0)
+                                   for i, (lo, hi, apex) in enumerate(corner_spans)], 400.0))
+    return s
+
+
+def test_the_hairpin_keeps_its_brake_when_braking_starts_in_the_sweeper():
+    """B1, through the REAL path that builds the corner stats: a flat sweeper (100-210 m, geometric
+    apex 155 m) into a hairpin (210-280 m, apex 250 m), braked for the hairpin at 180 / 195 / 205 /
+    209 m. The braking itself drags the sweeper's slowest sample (`CornerStat.apex_dist`) to the
+    cut, so ownership read off THAT apex gave the sweeper the hairpin's brake at 180-205 m and the
+    hairpin read N/A. Read off the geometric apex the hairpin owns it every time. A brake begun in
+    the overlap BEFORE a late sweeper's geometric apex (195 m) stays the sweeper's; with a straight
+    between two corners the windows do not overlap and nothing changes."""
+    abutting = [(100.0, 210.0, 155.0), (210.0, 280.0, 250.0)]
+    got = {}
+    for onset in (180.0, 195.0, 205.0, 209.0):
+        s = _braked_lap_session(onset, abutting)
+        events = s.driving.lap_brake_events(0)
+        assert len(events) == 1 and abs(events[0].onset_dist - onset) <= 6.0, (onset, events)
+        st = s.corners.lap_corner_stats(0)
+        bps = {bp.cid: bp.actual_brake_dist for bp in s.driving.lap_brake_points(0)}
+        got[onset] = (round(st[0].apex_dist), sorted(bps))
+        assert sorted(bps) == [2], (f"brake at {onset:.0f} m (sweeper's slowest sample "
+                                    f"{st[0].apex_dist:.0f} m): owned by {sorted(bps)}")
+    # The overlap before a LATE geometric apex: the sweeper tightens to 195 m, braked at 185 m.
+    late = [(100.0, 210.0, 195.0), (210.0, 280.0, 250.0)]
+    s = _braked_lap_session(185.0, late)
+    assert [bp.cid for bp in s.driving.lap_brake_points(0)] == [1], s.driving.lap_brake_points(0)
+    # A straight between: C1 100-150 m, C2 250-320 m; the 230 m brake is in C2's window only.
+    apart = [(100.0, 150.0, 125.0), (250.0, 320.0, 290.0)]
+    s = _braked_lap_session(230.0, apart)
+    assert [bp.cid for bp in s.driving.lap_brake_points(0)] == [2], s.driving.lap_brake_points(0)
+    print(f"ok the hairpin keeps its brake (onset: sweeper's slowest sample m, owners) {got}")
+
+
 # ─── the focus list across the split: a saved stretch read under today's numbering ─────────────
 # Qt-free and synthetic: a 1000 m lap whose 7-corner basis has C1 over 10-28 % (the sweeper and the
 # hairpin as one) and whose 8-corner basis cuts it at 21 %, every later corner one number up.
@@ -449,10 +511,13 @@ def test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number():
     nowhere = _saved(9, 0.92, 0.97)                # a straight today
     assert focus.corners_over(nowhere, _EIGHT) == ()
     # With its hand stored, the layout check refuses it ("no corner was picked out there"): today's
-    # numbers belong to another lap, so it reads as unmatched, never a bare "C9".
+    # numbers belong to another lap, so it gets none of them — and no "(old numbering)" either,
+    # which would claim a comparison the refusal says cannot be made. Its saved label and reason.
     report = _check([nowhere], _EIGHT, [5.02])
     assert report.outcomes[0].blocker == focus.BLOCK_LAYOUT, report.outcomes[0]
-    assert report.outcomes[0].label == "C9 (old numbering)", report.outcomes[0].label
+    assert report.outcomes[0].label == "C9", report.outcomes[0].label
+    assert focus.report_lines(report)[0].startswith("C9 — can't say: no corner was picked out"), \
+        focus.report_lines(report)
     # An item stored before its hand was kept is not layout-checked: it is compared, and named by
     # its saved id marked as old.
     from dataclasses import replace
@@ -545,8 +610,8 @@ def test_what_a_save_writes():
     """An explicit save writes each kept item under today's id where its stretch is exactly one
     corner of today's on the same layout, and the rest as loaded: an old C1 over today's C1–C2
     keeps 1, an old C3 becomes 4, an old C7 (today's C8) becomes 8 — and an item whose corner today
-    turns the other way (another layout) keeps its id and reads "C3 (old numbering)", not a bare C3
-    that today is a different corner. Opening writes nothing; the save is the Remove of one item."""
+    turns the other way (another layout) keeps its id and reads by its saved label with the layout
+    reason — no numbering claim. Opening writes nothing; the save is the Remove of one item."""
     from studio import focus
     sweeper, c3, c7 = _saved(1, 0.10, 0.28), _saved(3, 0.50, 0.58), _saved(7, 0.86, 0.90)
     flipped = _saved(3, 0.50, 0.58, hand=1, fingerprint="GX0065")
@@ -556,8 +621,10 @@ def test_what_a_save_writes():
     assert [i.cid for i in held()] == [1, 4, 8, 3], held()
     report = _check([flipped], _EIGHT, [4.02])
     assert report.outcomes[0].blocker == focus.BLOCK_LAYOUT
-    assert report.outcomes[0].label == "C3 (old numbering)", report.outcomes[0].label
-    assert focus.report_lines(report)[0].startswith("C3 (old numbering) — can't say"), focus.report_lines(report)
+    assert report.outcomes[0].label == "C3", report.outcomes[0].label
+    assert focus.report_lines(report)[0] == (
+        "C3 — can't say: the corner there on 19 Sep turns the other way — a different layout?"), \
+        focus.report_lines(report)
     # Today's corners not known: nothing is renumbered.
     assert [i.cid for i in focus.today_ids([c3, c7], {"track": "T", "list_track": "T", "corners": None})] == [3, 7]
     print("ok a save writes today's ids for one-corner stretches: [1, 4, 8, 3]")
@@ -578,6 +645,7 @@ if __name__ == "__main__":
     test_a_double_apex_hairpin_at_0_65_is_one_corner()
     test_the_mk_centreline_and_the_synthetic_circuit_count_as_on_main()
     test_one_brake_onset_serves_one_of_two_abutting_corners()
+    test_the_hairpin_keeps_its_brake_when_braking_starts_in_the_sweeper()
     test_a_focus_item_saved_on_seven_corners_reads_today_s_numbers()
     test_the_replace_offer_and_already_on_the_list_ask_the_stretch()
     test_a_stretch_over_two_corners_or_none_never_gets_a_wrong_number()

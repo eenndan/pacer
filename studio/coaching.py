@@ -779,6 +779,11 @@ class Opportunity:
 # 0.253 s (61 %): the old C1 (0.147 s, ranked) became a spread sweeper (0.072 s) and a ranked
 # hairpin (0.066 s). Chapter 1 moved only its abstained seconds (0.122 to 0.125 s); chapter 2 went
 # from 0.206 s ranked, 57 % execution and braking 43 % to 0.159 s, 44 % and braking 100 %.
+# cool/each-brake-has-one-corner (2026-12-12) re-measured the three 0068 rows when a brake in the
+# stretch two corners' windows share stopped counting for both (`_brakes_owned_next_door`): no cell
+# moved. Underneath, C5's and C7's per-lap braking cells fell on 35 and 36 laps (medians 0.761 →
+# 0.425 s and 0.591 → 0.000 s: C4's and C6's own brakes), and the full recording's C5 row, a
+# consistency row, reads 0.10 s more braking than its best lap instead of 0.00.
 #
 #   lap set           laps  ranked  ranked s  abstained s  execution   pace  top cause
 #   0068                36       3     0.237        0.253       61 %   39 %  consistency 61 %
@@ -1211,7 +1216,12 @@ def _window_brake_time(events, d_enter: float, d_exit: float,
     arbitrary cut its onset landed: on D24 the best lap's 2.2 s application into C3 began 14.5 m
     upstream of the cut and scored 0.00 s, so a corner losing 0.109 s printed "~0.90 s longer on
     the brakes"."""
-    lo = d_enter - BRAKE_APPROACH_M
+    return _span_brake_time(events, d_enter - BRAKE_APPROACH_M, d_exit, dist, elapsed, on)
+
+
+def _span_brake_time(events, lo: float, d_exit: float, dist: np.ndarray | None = None,
+                     elapsed: np.ndarray | None = None, on: np.ndarray | None = None) -> float:
+    """`_window_brake_time` over [lo, d_exit] as given — no approach prepended."""
     if dist is None or elapsed is None or len(dist) < 2 or len(elapsed) < 2:
         return sum(float(e.duration) for e in events if lo <= e.onset_dist <= d_exit)
     if on is not None:
@@ -1261,7 +1271,9 @@ def lap_window_inputs(corners, events, spans, dist: np.ndarray | None = None,
     `_window_brake_time` with the lap's `brake_on` (the Stats page's "on the brakes"); coasting is
     `_coast_in_window`. `dist`/`elapsed` are the lap's own odometer and clock the events were
     detected on. The arithmetic is exactly what the reasons applied to the median and best laps
-    before, so the best lap's cells are bit-identical to the old subtrahend."""
+    before, so the best lap's cells are bit-identical to the old subtrahend — except where two
+    windows overlap, whose shared stretch counts a brake for the corner that owns it only
+    (`_brakes_owned_next_door`)."""
     if frame is None:
         frame = [b for c in corners for b in (float(c.enter), float(c.exit))]
     # Every lap now goes through here once per corner: `driving.brake_time_on` skips the events
@@ -1269,12 +1281,82 @@ def lap_window_inputs(corners, events, spans, dist: np.ndarray | None = None,
     # `coaching_opportunities()` on SD3h's 62 laps from 23.6 to 14.4 ms (6.3 ms on one lap).
     brake: list[float] = []
     coast: list[float] = []
+    windows: list[tuple[float, float]] = []
+    apexes: list[float] = []
     for c in corners:
         d0, d1 = _project_window(float(c.enter), float(c.exit), corner_dist_total, lap_total,
                                  frame=frame, alignment=align)
-        brake.append(_window_brake_time(events, d0, d1, dist, elapsed, brake_on))
+        windows.append((d0, d1))
+        apex = getattr(c, "apex", None)
+        apexes.append(_project_window(float(apex), float(apex), corner_dist_total, lap_total,
+                                      frame=frame, alignment=align)[0]
+                      if apex is not None else 0.5 * (d0 + d1))
+    away = _brakes_owned_next_door(events, windows, apexes, dist, elapsed)
+    for i, (d0, d1) in enumerate(windows):
+        if not away[i]:  # nothing of a neighbour's in this window: exactly as before
+            brake.append(_window_brake_time(events, d0, d1, dist, elapsed, brake_on))
+        else:
+            kept = [e for j, e in enumerate(events) if j not in away[i]]
+            t = _window_brake_time(kept, d0, d1, dist, elapsed, brake_on)
+            for j, (a, b) in away[i].items():
+                if b > a:
+                    t += _span_brake_time([events[j]], a, b, dist, elapsed, brake_on)
+            brake.append(t)
         coast.append(_coast_in_window(spans, d0, d1))
     return brake, coast
+
+
+def _brakes_owned_next_door(events, windows, apexes, dist=None, elapsed=None
+                            ) -> list[dict[int, tuple[float, float]]]:
+    """Per corner, the brake events reaching into the stretch its approach+window shares with a
+    neighbour's that the NEIGHBOUR owns, each with the part of this corner's window it may still
+    count in: {event index: (from m, to m)}. Empty for a corner a straight apart from both
+    neighbours — their windows [enter − BRAKE_APPROACH_M, exit] do not overlap. `windows` are the
+    corners' projected (enter, exit) on this lap, `apexes` their projected geometric apexes.
+
+    WHY: where two corners abut (Sandown's sweeper and hairpin since the valley split) the later
+    window's approach reaches back over the earlier corner, so ONE brake application in that
+    stretch was counted in both: a 2.25 s brake across the cut read 0.75 s on the sweeper AND
+    2.25 s on the hairpin. The shared stretch now goes to one corner — the one that owns the
+    event's ONSET as its brake point (`driving.corner_onsets`: past the earlier corner's geometric
+    apex → the later), so the coaching rows and the BRAKING table agree on whose brake it is; an
+    event whose onset no window of the pair owns goes by the same apex rule. Each corner still
+    counts the event outside the shared stretch. Owner-takes-the-shared-stretch rather than a split
+    at the cut: both count every second once, so the corners' times sum to the event's time inside
+    their windows, but a split would leave part of the hairpin's brake on the sweeper's row — "longer
+    on the brakes" there for a brake the BRAKING table says is the hairpin's."""
+    n = len(windows)
+    away: list[dict[int, tuple[float, float]]] = [{} for _ in range(n)]
+    if n < 2 or not events:
+        return away
+    lead = [(float(d0) - BRAKE_APPROACH_M, float(d1)) for d0, d1 in windows]
+    onsets = [float(e.onset_dist) for e in events]
+    owner: dict[int, int] = {}
+    for k, mine in enumerate(driving.corner_onsets(lead, apexes, onsets)):
+        for j in mine:
+            owner[j] = k
+    clock = ((dist, elapsed) if dist is not None and elapsed is not None
+             and len(dist) >= 2 and len(elapsed) >= 2 else None)
+    for i in range(n - 1):
+        shared_from, shared_to = lead[i + 1][0], lead[i][1]
+        if not shared_from < shared_to:
+            continue  # a straight between: nothing shared
+        for j, e in enumerate(events):
+            release = (float(np.interp(float(e.onset_time) + float(e.duration), clock[1], clock[0]))
+                       if clock is not None else onsets[j])
+            if release < shared_from or onsets[j] > shared_to:
+                continue  # never inside the shared stretch
+            k = owner.get(j)
+            if k not in (i, i + 1):
+                k = i if onsets[j] <= apexes[i] else i + 1
+            # The non-owner keeps only its own window outside the shared stretch.
+            loser, part = ((i, (lead[i][0], shared_from)) if k == i + 1
+                           else (i + 1, (shared_to, lead[i + 1][1])))
+            if j in away[loser]:  # shut out at both ends: keep what lies between
+                a0, b0 = away[loser][j]
+                part = (max(a0, part[0]), min(b0, part[1]))
+            away[loser][j] = part
+    return away
 
 
 # ---------------------------------------------------------- D2: entry/apex/exit Δt decomposition

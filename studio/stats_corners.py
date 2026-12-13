@@ -268,7 +268,11 @@ class CornersSection:
         mono = theme.mono_font(theme.TABLE)
 
         def cell(val, fmtstr):
-            item = _NumItem(fmtstr.format(val) if val is not None else DASH)
+            if val is None:
+                text = DASH
+            else:
+                text = fmtstr(val) if callable(fmtstr) else fmtstr.format(val)
+            item = _NumItem(text)
             item.setData(NUM_ROLE, val)
             item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             item.setFont(mono)
@@ -301,7 +305,8 @@ class CornersSection:
             if sig_tip:
                 sig.setToolTip(sig_tip)
             t.setItem(r, 3, sig)
-            loss = cell(stats_service.printed_med_loss(cr), "+{:.2f}")
+            # Signed by `fmt_signed`: a Median printed equal to the Best is "0.00", not "+0.00".
+            loss = cell(stats_service.printed_med_loss(cr), lambda v: fmt_signed(v, 2))
             # The tooltip is built in the SAME branch as the cue, so the reason can never be
             # missing from a cell that carries the mark. Two independent lines when both apply:
             # WHY THIS CELL IS MARKED (the ranking score, which is not a column on screen — a
