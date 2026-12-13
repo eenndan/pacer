@@ -38,11 +38,15 @@ concurrency:
 #   `long`   the soak and slow tiers, on pushes to main, tags, manual runs and the weekly schedule.
 #   `ci`     the ONE required status, on a bare ubuntu runner: it fails unless every job it needs
 #            succeeded, and unless the shards' records prove a partition of the suite.
-# Each shard REBUILDS (~23 s) rather than downloading one build: an artifact of build/Release plus
-# the env's deployed bindings, uploaded by a build job, puts a whole job (queue + setup + build +
-# upload, ~90 s) in series before every shard; and a cached build/ would not even save the 23 s,
-# because the fresh checkout's sources are all newer than a restored build's outputs, so ninja
-# rebuilds everything anyway. What a shard reuses is ccache's objects, by content (the build step).
+# Each shard REBUILDS (~9 s with ccache: ~4.7 s of CMake's configure, ~3.5 s of compile and link)
+# rather than downloading one build: an artifact of build/Release plus the env's deployed bindings,
+# uploaded by a build job, puts a whole job (queue + setup + build + upload, ~90 s) in series before
+# every shard. Nor does a shard restore a cached build: one keyed on everything the configure reads
+# (the C++, the bindings, CMake files, and tests/, whose test files register themselves) would have
+# hit on none of the 40 pull requests merged before 2026-12-13, and on 11 even keyed on the test
+# files' names alone; while the build now runs under the recordings' restore (background steps,
+# below), so a hit would save ~3 s of 11 runs in 40. What a shard reuses is ccache's objects, by
+# content (the build step).
 jobs:
   shard:
     # The NAME is stable: `test shard <k>`. tests/_ci_shards.py refresh-costs reads the jobs by it.
@@ -63,11 +67,12 @@ jobs:
     # (~4-5 min planned; the one-job runs were 1.5x apart between runner VMs) plus the 480 s cap.
     timeout-minutes: 15
     steps:
-      - name: Checkout (with submodules)
+      - name: Checkout (the submodules are fetched in the background, below)
         uses: actions/checkout@v5
         with:
-          # gpmf-parser and nanobind are git submodules the C++ build needs.
-          submodules: recursive
+          # NO `submodules:` here: the action fetches them one after another, ~7 of this step's
+          # ~11 s (median of ten green pull-request runs, 2026-12-13), while nothing else runs.
+          # The step after the changelog rule fetches them in the background instead.
           # 2, not 1: a pull request checks out its merge commit, and the changelog rule below
           # diffs that against its first parent (the base branch it merges into).
           fetch-depth: 2
@@ -90,6 +95,19 @@ jobs:
           fi
           echo "::error file=CHANGELOG.md::This PR edits CHANGELOG.md directly. Add a changes/ fragment instead; only a release PR (title starting 'release', or one that deletes the changes/ fragments it folds in) edits CHANGELOG.md."
           exit 1
+
+      # THE BACKGROUND STEPS (tests/_ci_bg.sh). Two setup waits overlap work that does not need
+      # them: the submodule fetch (network) runs under setup-pixi (~25 s, mostly its cache's
+      # download and extraction), and the build (CPU) under the recordings' restore (~5.5 s,
+      # network). Each is JOINED by a later step, which prints its output and fails exactly as
+      # its own step would have; tests/test_ci_shards.py holds that every start has its join,
+      # before anything that reads what it makes. After the changelog rule, whose `git diff`
+      # would otherwise read the repository while the fetch writes it.
+      - name: Fetch the submodules (in the background; joined before the build)
+        # gpmf-parser (with the samples the smoke and the suite open) and nanobind, which the C++
+        # build needs; nothing before the build reads them (`pixi install` builds the editable
+        # bindings package with setuptools alone: bindings/pacer/pyproject.toml).
+        run: bash tests/_ci_bg.sh start submodules git -c protocol.version=2 submodule update --init --force --recursive --depth=1 --jobs 3
 
       - name: Set up pixi
         uses: prefix-dev/setup-pixi@v0.9.6
@@ -137,10 +155,34 @@ jobs:
             echo "::warning::ccache could not be installed: this shard builds without the compiler cache"
           fi
 
-      - name: Build (cmake --build via pixi)
+      - name: Start the build (in the background; joined after the recordings' restore)
+        # The submodules first: the build compiles them. The build's own output and exit code
+        # are printed by its join below, the step named `Build (...)`.
         run: |
-          pixi run build
-          if command -v ccache > /dev/null; then ccache --show-stats; fi
+          bash tests/_ci_bg.sh join submodules 300
+          bash tests/_ci_bg.sh start build bash -c 'pixi run build && if command -v ccache > /dev/null; then ccache --show-stats; fi'
+
+      - name: Restore this shard's synthetic recordings (studio/dev/synth_cache.py)
+        # The suite's synthetic GoPros are generated once per cache and copied after that. A fresh
+        # runner had none, so every shard generated its own on every run: 429 s of the 2107
+        # test-seconds four shards measured on 2026-12-13 (tests/README.md). Restored from the
+        # latest run on main with the SAME pixi.lock (saved below). What makes an entry valid: its
+        # key (synth_cache.version + key) covers the generator's and the cache's source, the
+        # arguments, Python, numpy, and the stat of the ffmpeg binary and of libx264, freetype and
+        # the other libraries beside it (`_ENCODER_LIBS`). Anything else in the env that could reach
+        # the bytes is pinned only by pixi.lock, so its hash is in BOTH the key and the restore
+        # prefix too: a lock change starts the
+        # shard's cache cold instead of reading pictures an older library encoded
+        # (tests/test_ci_shards.py holds it). A miss costs a generation, as before. It runs while
+        # the build does: the build never reads build/Release/test-cache, the tests do.
+        uses: actions/cache/restore@v4
+        with:
+          path: build/Release/test-cache
+          key: synth-${{ matrix.shard }}-${{ hashFiles('pixi.lock') }}-${{ github.sha }}
+          restore-keys: synth-${{ matrix.shard }}-${{ hashFiles('pixi.lock') }}-
+
+      - name: Build (cmake --build via pixi; joined here, started above)
+        run: bash tests/_ci_bg.sh join build 600
 
       - name: Save the compiler cache (pushes to main)
         # One shard saves: every shard compiles the same objects.
@@ -183,24 +225,6 @@ jobs:
         # matched to the headers.
         if: matrix.shard == 1
         run: pixi run typecheck
-
-      - name: Restore this shard's synthetic recordings (studio/dev/synth_cache.py)
-        # The suite's synthetic GoPros are generated once per cache and copied after that. A fresh
-        # runner had none, so every shard generated its own on every run: 429 s of the 2107
-        # test-seconds four shards measured on 2026-12-13 (tests/README.md). Restored from the
-        # latest run on main with the SAME pixi.lock (saved below). What makes an entry valid: its
-        # key (synth_cache.version + key) covers the generator's and the cache's source, the
-        # arguments, Python, numpy, and the stat of the ffmpeg binary and of libx264, freetype and
-        # the other libraries beside it (`_ENCODER_LIBS`). Anything else in the env that could reach
-        # the bytes is pinned only by pixi.lock, so its hash is in BOTH the key and the restore
-        # prefix too: a lock change starts the
-        # shard's cache cold instead of reading pictures an older library encoded
-        # (tests/test_ci_shards.py holds it). A miss costs a generation, as before.
-        uses: actions/cache/restore@v4
-        with:
-          path: build/Release/test-cache
-          key: synth-${{ matrix.shard }}-${{ hashFiles('pixi.lock') }}-${{ github.sha }}
-          restore-keys: synth-${{ matrix.shard }}-${{ hashFiles('pixi.lock') }}-
 
       - name: Plan this shard (tests/_ci_shards.py)
         # The `test` task's own selection, listed by ctest and bin-packed by tests/ci_costs.txt.

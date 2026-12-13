@@ -26,7 +26,7 @@ name, so the next camera cannot slip past it the same way.
 THE FOUR CHECKS
 
   1. THE PINNED TABLE IS THE SPEC'S. `_MODELS` below is DERIVED from the vendored spec when the
-     submodule is checked out (CI checks out `submodules: recursive`), by walking every `### `
+     submodule is checked out (CI checks out `--recursive`), by walking every `### `
      model section from the first `### HERO5` one to the next `## ` chapter ("Header metadata",
      whose own `###`s are DVIDs, not cameras). Each section starts from the parent its heading
      names ("Otherwise Supports All HERO<n> metadata" — the MAX and MAX2 branch off the line

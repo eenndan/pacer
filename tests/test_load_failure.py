@@ -38,7 +38,7 @@ sys.path.insert(0, _REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _samples  # noqa: E402
 
-# An intact GoPro clip, committed in the submodule CI checks out (`submodules: recursive`): missing
+# An intact GoPro clip, committed in the submodule CI checks out (`--recursive`): missing
 # fails the file here, by name — not the loader's own "no such file" error read as the wrong
 # message below (tests/_samples.py).
 _HERO6 = _samples.require("hero6.mp4")
