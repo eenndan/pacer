@@ -93,6 +93,27 @@ def _index(pane) -> int:
     return round(_frame_s(pane) / pane.frame_period_s())
 
 
+def _shows_its_position(pane) -> bool:
+    """The pane's picture is the frame of where it IS (its last seek's position), not one left
+    over from before that seek: the frame starting at or before the position, within a period."""
+    shown = _frame_s(pane)
+    if shown is None:
+        return False
+    media = float(pane._clock().to_media(pane.current_global_time()))
+    return 0 <= media - pane._offset() - shown < pane.frame_period_s() + 1e-3
+
+
+def _where(pane) -> str:
+    """What a failed step assertion needs: the frame shown, the pane's position (ms on both clocks)
+    and anything still in flight, so a red run explains itself."""
+    media = float(pane._clock().to_media(pane.current_global_time()))
+    return (f"shown {_index(pane)} ({_frame_s(pane) * 1000:.1f} ms), position "
+            f"{pane.current_global_time() * 1000:.1f} ms telemetry / {media * 1000:.1f} ms media "
+            f"(player {pane.player.position()} ms), shows its position {_shows_its_position(pane)}, "
+            f"pending {pane._pending}, switching {pane._switching}, "
+            f"step in flight {pane.frame_step_in_flight()}, heading {pane._fs_heading}")
+
+
 def _landed(*panes) -> bool:
     """Every pane's step seek has reached its sink (nothing in flight, nothing held behind it)."""
     return all(p is None or not (p.frame_step_in_flight() or p._drag_inflight
@@ -152,12 +173,14 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
 
         # ---- one view: +1, +1, +1, -1 frames, read off the picture
         seen = []
+        _wait_for(lambda: _shows_its_position(video.pane), "the poster's frame never showed")
         for key, want in ((Qt.Key_Right, 1), (Qt.Key_Right, 1), (Qt.Key_Right, 1),
                           (Qt.Key_Left, -1)):
-            before = _index(video.pane)
+            before, was = _index(video.pane), _where(video.pane)
             _press(win, key, video)
             seen.append(_index(video.pane) - before)
-            assert seen[-1] == want, f"one press moved the picture {seen[-1]} frames ({seen})"
+            assert seen[-1] == want, (f"one press moved the picture {seen[-1]} frames ({seen}); "
+                                      f"before: {was}; after: {_where(video.pane)}")
 
         # ---- a text field with focus: nothing moves (the window's guard, the field's own keys)
         win.show_marks_tab()
@@ -204,13 +227,21 @@ def test_one_press_is_one_frame_on_the_window_and_in_a_compare():
         cmp_ = win.view.compare
         _wait_for(lambda: video.secondary is not None
                            and _frame_s(video.secondary) is not None, "pane B shows nothing")
+        # Entering the compare seeks pane A back to lap A's start; until that seek's frame is on
+        # screen the sink still shows the frame from before it, and `before` read off that frame
+        # is not where the step counts from (the pane's position is: `frame_step_target`). CI's
+        # software decoder pressed in that gap: (4344, 4343) — shown 4344, sent back to 4342, one
+        # step to 4343. Wait for the picture itself, not a fixed time.
+        _wait_for(lambda: _shows_its_position(video.pane), "pane A's lap-start frame never showed")
         _pump_until(lambda: False, 0.5)
         a, b = cmp_.lap_a, cmp_.lap_b
         gaps = []
         for _ in range(3):
-            before = _index(video.pane)
+            before, was = _index(video.pane), _where(video.pane)
             _press(win, Qt.Key_Right, video)
-            assert _index(video.pane) == before + 1, (before, _index(video.pane))
+            assert _index(video.pane) == before + 1, (
+                f"one press in a compare moved {before} -> {_index(video.pane)}; before: {was}; "
+                f"after: {_where(video.pane)}")
             ta, tb = video.current_pane_time(0), video.current_pane_time(1)
             gaps.append(abs(_track_x(s, a, ta) - _track_x(s, b, tb)))
             assert gaps[-1] <= 0.5, f"after a step the panes are {gaps[-1]:.2f} m apart on track"
