@@ -42,9 +42,14 @@ LANES = 6
 # lands at the default or under is not named. "Alone" is the file's runner timed by itself, warm
 # synthetic cache, where it was measured that day (test_lap_column_width 21.3 s,
 # test_debrief_landing 15.2, test_stats 23.4, test_footage_checks 14.7 without its three
-# build-listing tests, and the eight files cool/tests-sweeps-in-slow-tier cut); for the rest it is
-# its -j6 seconds - 1.4 (a loaded run costs a registration ~1.0x its time alone + 1.4 s,
-# tests/_bundle.py). Those eight files take their -j6 seconds scaled by alone after / before.
+# build-listing tests, test_the_marker_stays_in_its_lap 17.5, test_fullscreen_readout 17.2,
+# test_frame_step 14.6, test_load_lifecycle 15.4, test_synth_gopro 18.7, and the eight files
+# cool/tests-sweeps-in-slow-tier touched, test_coaching 27.9 and test_coaching_panel_layout
+# 22.0 with their every-width sweeps back per PR); for the rest it is ESTIMATED as its -j6 seconds - 1.4 (a
+# loaded run costs a registration ~1.0x its time alone + 1.4 s, tests/_bundle.py), and none of
+# those rose. Those eight files take their -j6 seconds scaled by alone after / before. The one
+# budget that rose, test_the_marker_stays_in_its_lap 25 -> 30, rose on its measurement: 1.5 x
+# 17.5 s alone is 26.3 s.
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
 # each is ~8-11 s alone on the dev Mac (2026-12-13), so ~10-13 s in the suite. Its members' own
 # registrations are skipped by the suite (`-LE bundled`) and so never appear in a run's log.
@@ -55,26 +60,26 @@ BUDGET_S: dict[str, float] = {
     "test_quickest_sectors": 55.0,
     "test_export_video": 55.0,
     "test_race_controller": 45.0,
+    "test_coaching": 45.0,
     "test_stats": 40.0,
     "test_video_view_compare": 40.0,
     "test_export_gates": 40.0,
     "test_export_e2e": 40.0,
     "test_lap_column_width": 35.0,
-    "test_coaching": 35.0,
     "test_footage_checks": 35.0,
     "test_export_ghost": 35.0,
     "test_export_pass": 35.0,
+    "test_coaching_panel_layout": 35.0,
     "test_export_broadcast": 30.0,
     "test_fullscreen_readout": 30.0,
-    "test_coaching_panel_layout": 30.0,
-    "test_frame_step": 30.0,
-    "test_load_lifecycle": 30.0,
     "test_the_marker_stays_in_its_lap": 30.0,
     "test_synth_gopro": 30.0,
     "test_measured_figures": 25.0,
     "test_debrief_landing": 25.0,
     "test_export_pipeline": 25.0,
     "test_debrief_lands_right": 25.0,
+    "test_frame_step": 25.0,
+    "test_load_lifecycle": 25.0,
 }
 
 _CONSOLE = re.compile(r"^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+)\s+\.*\s*(.*?)\s+([\d.]+)\s+sec\s*$")

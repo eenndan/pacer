@@ -8,15 +8,12 @@ version that fails on each defect the sweep was built for stays in that file's o
 with both habit branches). He ruled those
 three into a `slow` tier.
 
-THE SWEEP RULING (the campaign's orchestrator, 2026-12-13, applying the owner's 2-3 minutes). The
-per-PR gate proves each behaviour ONCE on a representative case; exhaustive repetition of the
-same assertion over a matrix (sizes x counts x seeds x palettes x start fractions) belongs here.
-A test function moves its FULL matrix here only when it takes >= 4 s alone, is such a sweep, and
-keeps a per-PR cut in its file that reaches every distinct branch the matrix reaches (each cut
-says why each point is there), with a planted app defect the cut still catches shown in its pull
-request (cool/tests-sweeps-in-slow-tier: ten sweeps of seven files). The slow registration runs
-the WHOLE matrix, cut included. A behaviour guard never moves here, and anything else is proposed
-with its seconds, not moved.
+THE SWEEP RULE (2026-12-13, to hold `test` to the owner's 2-3 minutes) is the only other way in:
+an exhaustive sweep's FULL matrix may move here when the four conditions (a)-(d) written once in
+tests/README.md ("The sweep rule") all hold — in short, >= 4 s alone, a sweep, a per-PR cut that
+reaches every branch, and no planted defect only the full matrix catches. The slow registration
+runs the WHOLE matrix, cut included (cool/tests-sweeps-in-slow-tier: eight sweeps of six files).
+A behaviour guard never moves here, and anything else is proposed with its seconds, not moved.
 
 The mechanism is the soak's, exactly (tests/test_compare_lifecycle.py). A file lists its slow
 checks in `SLOW_CHECKS`; each is a registration `slow.<check>` running `<file>.py --slow <check>`

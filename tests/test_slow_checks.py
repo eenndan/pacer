@@ -1,8 +1,9 @@
 """Every slow check is a registration of its own, runs where it should, and never reads as a pass.
 
 The owner ruled `pixi run test` must take 2-3 minutes (2026-12-12), and on 2026-12-13 ruled three
-re-measurements off the pull-request path into a `slow` tier (tests/_slow.py); the same day the
-sweep ruling moved ten exhaustive sweeps there, each with a per-PR cut left in its file. A tier like that
+re-measurements off the pull-request path into a `slow` tier (tests/_slow.py); the same day
+eight exhaustive sweeps moved there under the written sweep rule (tests/README.md), each with a
+per-PR cut left in its file. A tier like that
 fails quietly in five ways, and this holds each (seconds budget: 4 s, nearly all
 of it parsing every test file, once; no Qt, no bindings):
   * a check declared in a file's SLOW_CHECKS but not registered would never run anywhere; one
@@ -41,8 +42,9 @@ RULED = {
     ("test_lap_column_width", "test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep"),
 }
 
-#: The sweep ruling (tests/_slow.py, 2026-12-13): an exhaustive sweep's whole matrix, by file,
-#: each -> the per-PR test that keeps its cut on every pull request.
+#: An exhaustive sweep's whole matrix, by file, each -> the per-PR test that keeps its cut on every
+#: pull request. An addition follows the written sweep rule, its four conditions (a)-(d) in
+#: tests/README.md ("The sweep rule"), shown in the pull request that adds it.
 SWEEPS = {
     ("test_quickest_sectors",
      "test_lines_keep_the_strip_every_word_and_every_row_reachable_over_every_window"):
@@ -61,15 +63,10 @@ SWEEPS = {
     ("test_coaching",
      "test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed"):
         "test_every_corner_the_theme_names_is_on_the_headlines_shortlist",
-    ("test_coaching", "test_the_docked_page_jumps_and_compares_without_widening_at_every_width"):
-        "test_the_docked_page_jumps_and_compares_without_widening",
     ("test_pb_toast", "test_the_toast_never_lands_on_panel_chrome_at_every_size"):
         "test_the_toast_never_lands_on_panel_chrome",
     ("test_pb_toast", "test_the_toast_does_not_cover_the_row_it_is_announcing_at_every_size"):
         "test_the_toast_does_not_cover_the_row_it_is_announcing",
-    ("test_coaching_panel_layout",
-     "test_the_pair_and_the_rows_actions_never_share_a_width_at_every_width"):
-        "test_the_pair_and_the_rows_actions_never_share_a_width",
 }
 RULED |= set(SWEEPS)
 

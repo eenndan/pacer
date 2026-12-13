@@ -294,7 +294,7 @@ add_soak_test(test_compare_lifecycle test_toggle_compare_repeatedly_does_not_cra
 # ---- SLOW CHECKS -------------------------------------------------------------------------------
 # A RE-MEASUREMENT that takes minutes, never a behaviour guard: the three the owner ruled off the
 # pull-request path on 2026-12-13 — or an exhaustive sweep's whole matrix, whose per-PR cut stays
-# in its file (the sweep ruling; tests/_slow.py says which and why). The soak's mechanism
+# in its file (the sweep rule: tests/README.md; tests/_slow.py says which). The soak's mechanism
 # exactly: `slow.<check>` runs `<file>.py --slow <check>` and really runs only where PACER_SLOW=1 —
 # `pixi run test-slow` (LABELS slow), and CI on pushes to main, tags, manual runs and the weekly
 # schedule. Anywhere else it exits 77 and CTest reports it SKIPPED by name, not passed. A file's
@@ -323,10 +323,8 @@ add_slow_test(test_export_level_gap test_broadcast_extras_and_the_best_lap_are_b
 add_slow_test(test_export_pill_budget test_no_run_paints_outside_its_pill_over_the_whole_sweep)
 add_slow_test(test_export_pass test_every_export_opens_on_the_frame_showing_at_its_start_from_every_start)
 add_slow_test(test_coaching test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed)
-add_slow_test(test_coaching test_the_docked_page_jumps_and_compares_without_widening_at_every_width)
 add_slow_test(test_pb_toast test_the_toast_never_lands_on_panel_chrome_at_every_size)
 add_slow_test(test_pb_toast test_the_toast_does_not_cover_the_row_it_is_announcing_at_every_size)
-add_slow_test(test_coaching_panel_layout test_the_pair_and_the_rows_actions_never_share_a_width_at_every_width)
 
 # ---- VIDEOTOOLBOX CHECKS (HEALTH-4) ------------------------------------------------------------
 # The export paths that run through VideoToolbox — h264_videotoolbox, the ProRes VideoToolbox

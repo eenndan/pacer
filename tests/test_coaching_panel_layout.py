@@ -851,31 +851,14 @@ def test_the_docked_pair_says_what_the_rows_say_and_fits_a_two_digit_corner():
           f"{own_line} px; Compare's off-state words are the row's")
 
 
-# The pair's widths, the default docked width to past the stacked threshold. The per-PR cut checks
-# every PAIR_STEP-th width and then EVERY width between two checked ones that disagree: the pair and
-# the rows' Jump trade places once, so a band where both or neither show at the threshold lies
-# inside that interval or under a checked width — caught either way. Only a glitch that shows and
-# goes again between two checked widths on the same side would slip it; every width is
-# `…_at_every_width`, a slow registration (tests/_slow.py).
+# The pair's widths, the default docked width to past the stacked threshold, every one of them on
+# every pull request: a glitch a few px wide between two sampled widths (512-514 planted,
+# 2026-12-13) slipped a 10 px cut, which is the whole reason the sweep exists.
 PAIR_WIDTHS = range(DOCKED_1280[0], 721)
-PAIR_STEP = 10
 
 
 def test_the_pair_and_the_rows_actions_never_share_a_width():
-    """On the per-PR cut of PAIR_WIDTHS: see `_pair_or_rows`."""
-    def cut(check):
-        coarse = [*PAIR_WIDTHS[::PAIR_STEP], PAIR_WIDTHS[-1]]
-        states = [check(w) for w in coarse]
-        for k in range(1, len(coarse)):
-            if states[k - 1] != states[k]:
-                for w in range(coarse[k - 1] + 1, coarse[k]):
-                    check(w)
-    _pair_or_rows(cut)
-
-
-def test_the_pair_and_the_rows_actions_never_share_a_width_at_every_width():
-    """At every one of PAIR_WIDTHS (~4.5 s alone, 2026-12-13): one assertion swept over the width,
-    so a slow registration (tests/_slow.py)."""
+    """At every one of PAIR_WIDTHS: see `_pair_or_rows`."""
     def every(check):
         for w in PAIR_WIDTHS:
             check(w)
@@ -1078,12 +1061,5 @@ def test_the_debrief_on_a_big_window_leads_with_the_finding_not_the_track():
             _APP.processEvents()
 
 
-#: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
-SLOW_CHECKS = (test_the_pair_and_the_rows_actions_never_share_a_width_at_every_width,)
-
-
 if __name__ == "__main__":
-    import _slow
-    if _slow.requested():
-        sys.exit(_slow.run(SLOW_CHECKS))
     _run_all()

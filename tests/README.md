@@ -78,17 +78,24 @@ and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
   89 s: 45.0 s alone, warm cache, load 1.4; a cold cache adds the 20 recordings' generation). The
   per-PR lap-column test sweeps four of the twenty (seeds 44, 52, 58, which still fail on the
   double-rounding defect the sweep exists for, and odd seed 53, so the no-habit headline runs per
-  PR too). The same day the SWEEP RULING (tests/_slow.py has it) moved ten exhaustive sweeps'
-  whole matrices here — each >= 4 s alone, each leaving a per-PR cut in its file that reaches
-  every branch the matrix reaches and still catches a planted app defect
-  (cool/tests-sweeps-in-slow-tier). Alone, warm cache, `PACER_SLOW=1`: the Quickest sectors
-  windows 18.3 s, the broadcast dialog's frames 14.8, the level gap in both palettes 13.3, the
-  pill sweep 8.3, the export's first frame from every start 10.9, the coaching theme over every
-  seed 11.2 and its docked page at every width 10.3, the PB toast's chrome 6.3 and row 6.8 at
-  every size, the coaching pair at every width 5.2 — 105 s, so `pixi run test-slow` takes ~3.5
-  minutes summed. `tests/test_slow_checks.py` holds the tier to those sixteen, each moved sweep
-  to keeping its per-PR cut, and each file that declares one to dispatching it; another
-  candidate goes with its seconds first.
+  PR too).
+
+  **The sweep rule** (2026-12-13) is the only other way into the tier. A test function's matrix
+  moves here only when all four hold: (a) it takes >= 4 s alone; (b) it is a sweep, one assertion
+  repeated over a matrix (sizes, widths, seeds, palettes, start fractions), not a journey, a
+  render or a re-measurement; (c) a per-PR cut stays in its file and reaches every distinct branch
+  the matrix reaches, each point explained in one comment; (d) a planted app defect is caught by
+  the cut, and NO planted defect is caught only by the full matrix. A sweep whose whole point is
+  every value (every width, where a few-px glitch between samples is the defect) fails (d) and
+  stays per PR in full: the coaching docked page and the coaching pair, put back by
+  cool/tests-sweeps-in-slow-tier when a 3 px glitch slipped both 10 px cuts. Moved by that PR,
+  alone, warm cache, `PACER_SLOW=1`: the Quickest sectors windows 18.3 s, the broadcast dialog's
+  frames 14.8, the level gap in both palettes 13.3, the pill sweep 8.3, the export's first frame
+  from every start 10.9, the coaching theme over every seed 11.2, the PB toast's chrome 6.3 and
+  row 6.8 at every size — 90 s, so `pixi run test-slow` takes ~3 minutes summed.
+  `tests/test_slow_checks.py` holds the tier to those fourteen, each moved sweep to keeping its
+  per-PR cut, and each file that declares one to dispatching it; anything else is proposed with
+  its seconds first.
 
 **Six lanes (2026-12-13).** `test` and `test-fast` run six at once on the dev Mac (its six
 performance cores), CI four (`pixi run test -j4`; pyproject.toml has why). Eight lanes ran from

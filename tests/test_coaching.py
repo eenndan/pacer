@@ -5139,41 +5139,15 @@ def test_a_rows_compare_shows_the_typical_pass_against_the_best_lap_at_the_corne
             _APP.processEvents()
 
 
-# THE SWITCH's widths, 500-639 px of the docked tab. The per-PR cut checks every SWITCH_STEP-th
-# width and then EVERY width between two checked ones that disagree: the pair and the row's Jump
-# trade places once, so a band where both or neither show at the threshold lies inside that
-# interval or under a checked width — caught either way. Only a glitch that shows and goes again
-# between two checked widths on the same side would slip it; every width is
-# `…_at_every_width`, a slow registration (tests/_slow.py).
+# THE SWITCH's widths, 500-639 px of the docked tab, every one of them on every pull request: a
+# glitch a few px wide between two sampled widths (512-514 planted, 2026-12-13) slipped a 10 px cut
+# and only the every-width sweep caught it, which is the whole reason the sweep exists.
 SWITCH_WIDTHS = range(500, 640)
-SWITCH_STEP = 10
-
-
-def _switch_cut(check) -> None:
-    """`check(w)` (the state at width w, asserted) at every SWITCH_STEP-th width and the last, then
-    at every width inside each interval whose two ends disagree."""
-    coarse = [*SWITCH_WIDTHS[::SWITCH_STEP], SWITCH_WIDTHS[-1]]
-    states = [check(w) for w in coarse]
-    for k in range(1, len(coarse)):
-        if states[k - 1] != states[k]:
-            for w in range(coarse[k - 1] + 1, coarse[k]):
-                check(w)
-
-
-def _switch_all(check) -> None:
-    for w in SWITCH_WIDTHS:
-        check(w)
 
 
 def test_the_docked_page_jumps_and_compares_without_widening():
-    """The journey below with the per-PR cut of its width sweep (`_switch_cut`)."""
-    _docked_page(_switch_cut)
-
-
-def test_the_docked_page_jumps_and_compares_without_widening_at_every_width():
-    """The same journey checking THE SWITCH at every one of SWITCH_WIDTHS (~6 s of its ~11 s alone,
-    2026-12-13): one assertion swept over the widths, so a slow registration (tests/_slow.py)."""
-    _docked_page(_switch_all)
+    """The journey below, checking THE SWITCH at every one of SWITCH_WIDTHS."""
+    _docked_page(lambda check: [check(w) for w in SWITCH_WIDTHS])
 
 
 def _docked_page(sweep_switch):
@@ -5555,8 +5529,7 @@ def test_the_theme_share_is_the_ratio_of_the_printed_cells():
 
 
 #: Where the whole sweeps run: each its own registration, `slow.<name>`, where PACER_SLOW=1.
-SLOW_CHECKS = (test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed,
-               test_the_docked_page_jumps_and_compares_without_widening_at_every_width)
+SLOW_CHECKS = (test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed,)
 
 
 if __name__ == "__main__":
