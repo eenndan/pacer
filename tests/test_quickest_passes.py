@@ -24,6 +24,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from _qtwait import settle as _qtwait_settle  # noqa: E402
+from _shared_window import SharedWindow, corners_extra, corners_prepare, corners_reset  # noqa: E402
 
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -52,11 +53,13 @@ def _luck_free(fn):
     @functools.wraps(fn)
     def run():
         keep = stats.quickest_luck_s
+        _SHARED.discard()      # the shared window's session was built with the luck term
         stats.quickest_luck_s = lambda key, n, gap: 0.0
         try:
             fn()
         finally:
             stats.quickest_luck_s = keep
+            _SHARED.discard()  # ...and this one without it
     return run
 
 # ------------------------------------------------------------------ the Qt-free function
@@ -175,7 +178,7 @@ def _settle_until(win, done, what, timeout=60.0):
         time.sleep(0.005)
 
 
-def _window(path=None):
+def _new_window(path=None):
     from studio.app import StudioWindow
     for k in ("critical", "warning", "information"):
         setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
@@ -196,10 +199,30 @@ def _window(path=None):
     return win
 
 
-def _close(win):
+def _close_now(win):
     win.close()
     win.deleteLater()
     _APP.processEvents()
+
+
+# ONE window on the demo for the tests that only read it or change what Esc, a lap pick and a tab
+# put back (tests/_shared_window.py); a test about a new window, another recording or a reload
+# gets its own. `_window()` hands the shared one back put back; `_close` returns it.
+_SHARED = SharedWindow(_new_window, _close_now, lambda s: _settle(s), prepare=corners_prepare,
+                       reset=corners_reset, extra=corners_extra)
+
+
+def _window(path=None, fresh=False):
+    if path is not None or fresh:
+        return _new_window(path)
+    return _SHARED.acquire()
+
+
+def _close(win):
+    if _SHARED.owns(win):
+        _SHARED.release(win)
+    else:
+        _close_now(win)
 
 
 def _record_plays(view):
@@ -260,7 +283,7 @@ def test_the_switch_the_rows_and_the_tab_title():
 
 def test_the_view_is_remembered_across_a_new_window():
     prefs.set_corners_view("quickest")
-    win = _window()
+    win = _window(fresh=True)
     try:
         page = win.view.corners_page
         assert page.view() == "quickest" and page.quickest_btn.isChecked()
@@ -1168,6 +1191,7 @@ def test_right_click_offers_play_and_export_for_the_pass_a_row_or_cell_names():
     try:
         view, s = win.view, win.session
         plays = _record_plays(view)
+        _SHARED.taint()     # rewires the window's export: a connection count cannot see a swap
         assert view.passExportRequested.disconnect(win.exports.export_pass_video), \
             "the window wires the menu's export to the ⌘K row's own export path"
         exported = []
@@ -1371,6 +1395,7 @@ def test_a_cycled_quickest_rows_menu_exports_the_lap_it_names():
     try:
         view = win.view
         plays = _record_plays(view)
+        _SHARED.taint()     # rewires the window's export: a connection count cannot see a swap
         view.passExportRequested.disconnect(win.exports.export_pass_video)
         exported = []
         view.passExportRequested.connect(lambda *a: exported.append(a))
@@ -3319,8 +3344,20 @@ def test_the_not_counted_hover_names_each_laps_own_reason():
     print("ok the not-counted hover names each lap's own reason")
 
 
+# ------------------------------------------------------------------ where the slow check runs
+#: The luck re-measure re-runs a statistical probe over 36 synthetic days (~25 s alone, ~34 s at
+#: -j4): a RE-MEASUREMENT of `stats.quickest_luck_s`, not a behaviour guard, so it is its own
+#: registration, `slow.<name>`, run where PACER_SLOW=1 (tests/_slow.py). The behaviour the luck
+#: term drives — the ★ and the typical offer withheld by it, the sentences that print it — stays in
+#: this file's ordinary run.
+SLOW_CHECKS = (test_the_luck_term_is_what_the_probe_re_measures_on_a_small_seed_set,)
+
+
 if __name__ == "__main__":
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and v not in SLOW_CHECKS]
     for t in tests:
         t()
         print("ok", t.__name__)

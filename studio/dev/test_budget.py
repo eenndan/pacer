@@ -40,16 +40,18 @@ LANES = 4
 # needs more is named here, in the pull request that makes it so. The named ones are TODAY'S debt,
 # not an allowance: each is its 0.51.0 gate time (-j4) scaled by what it measured alone before and
 # after cool/tests-in-three-minutes (2026-12-12), +25 %, rounded up to 5 s — a ceiling it may not
-# grow past while the next pull requests bring it down.
+# grow past while the next pull requests bring it down. cool/tests-in-three-minutes-2 (2026-12-13)
+# scaled three of them again by their own before → after alone: test_quickest_passes,
+# test_lap_column_width and test_measured_figures.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
-    "test_quickest_passes": 160.0,
-    "test_lap_column_width": 120.0,
+    "test_quickest_passes": 90.0,
+    "test_lap_column_width": 45.0,
     "test_quickest_sectors": 95.0,
     "test_coaching": 60.0,
     "test_export_broadcast": 55.0,
     "test_central_view_realqt": 55.0,
-    "test_measured_figures": 50.0,
+    "test_measured_figures": 30.0,
     "test_export_video": 50.0,
     "test_race_controller": 45.0,
     "test_stats": 45.0,

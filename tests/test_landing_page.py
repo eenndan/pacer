@@ -418,12 +418,12 @@ _CORE_TOLERANCE = 0.05
 def _ctest_registrations() -> int:
     """How many tests `ctest -N` would list, derived from tests/CMakeLists.txt and what it globs.
 
-    Five registration forms: the `add_pacer_test` macro (one Catch2 executable each), every
+    Six registration forms: the `add_pacer_test` macro (one Catch2 executable each), every
     `tests/test_*.py` (registered by the file's glob, one each), `add_footage_test` (one real-footage
     check each, which CTest reports Skipped wherever its recording is absent — CI included),
     `add_videotoolbox_test` (one hardware-encoder check each, Skipped wherever VideoToolbox is
-    absent — CI again) and `add_soak_test` (one soak each, reported Skipped wherever PACER_SOAK is
-    not 1). Derived rather than pinned, so ADDING A TEST updates the expected number by itself and
+    absent — CI again), `add_soak_test` (one soak each, reported Skipped wherever PACER_SOAK is
+    not 1) and `add_slow_test` (one slow re-measurement each, Skipped wherever PACER_SLOW is not 1). Derived rather than pinned, so ADDING A TEST updates the expected number by itself and
     only the PROSE has to catch up. Until 2026-09-27 this counted four of the five, 170 against
     `ctest -N`'s 176, which a floor 25 wide never noticed."""
     with open(_CMAKE, encoding="utf-8") as f:
@@ -441,11 +441,11 @@ def _ctest_registrations() -> int:
 
 def _skippable_registrations() -> dict[str, int]:
     """The registrations that report Skipped by name where they cannot run, per form: `footage`,
-    `videotoolbox` (CI runs 2 of those 6 and skips 4), `soak`."""
+    `videotoolbox` (CI runs 2 of those 6 and skips 4), `soak`, `slow`."""
     with open(_CMAKE, encoding="utf-8") as f:
         text = f.read()
     got = {kind: len(re.findall(rf"^add_{kind}_test\(", text, re.M))
-           for kind in ("footage", "videotoolbox", "soak")}
+           for kind in ("footage", "videotoolbox", "soak", "slow")}
     assert got["footage"] and got["videotoolbox"], (
         f"tests/CMakeLists.txt registers {got}: a form found nothing, so this check has gone "
         "vacuous")

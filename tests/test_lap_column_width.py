@@ -19,7 +19,8 @@ on synthetic recordings of the demo circuit):
 The strip now reserves a three-digit count at the widest digits, whatever the session's count, and
 the column's floor (`central_view.LAP_COLUMN_MIN_W`) is that reserve: 508 px. What this file pins:
 a sweep of synthetic sessions (seeds × 5 to 120 laps × with and without a planted habit) opens
-508 / 515 in a fresh real window; no page's own minimum or the strip's text is wider than the column
+508 / 515 in a fresh real window (one recording per known defect on every pull request, all 20 as
+a slow registration, tests/_slow.py); no page's own minimum or the strip's text is wider than the column
 it opens in (the floor never cuts: it only adds room); every lap-table column holds its values at
 that width; and every count from 1 to 999 fits the reserve, with a total under 10 s. A top-3 total
 of 10 s or more beside a three-digit count (498.9 px) is the known exception: that session's column
@@ -117,8 +118,27 @@ def test_every_count_fits_the_reserve():
           f"{reserve:.1f} px reserved")
 
 
+# The per-PR cut of SWEEP: one recording per way the reservation once followed the session, each
+# of which opened the column off 508 at 1280x800 on its release — seed 52 at 14 laps (ROUNDING:
+# 499 at 0.30.0), seed 44 at 5 laps (FEWER THAN 10: 493/494) and seed 58 at 100 laps (a THREE-digit
+# count: 505 at 0.31.0). The whole sweep is `test_…_over_the_whole_sweep`, a slow registration.
+SWEEP_PR = [entry for entry in SWEEP if entry[0] in (44, 52, 58)]
+
+
 def test_the_column_opens_at_one_width_per_window_size():
-    """The sweep, on the real window, jailed: ONE window per size opens the 20 recordings one after
+    """The sweep's per-PR cut (SWEEP_PR), on the real window: see `_sweep`."""
+    _sweep(SWEEP_PR)
+
+
+def test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep():
+    """All 20 recordings of SWEEP (~60 s at -j4): a RE-MEASUREMENT of the opening width across the
+    lap counts and habits, so it is a slow registration (tests/_slow.py); SWEEP_PR keeps one
+    recording per known defect on every pull request."""
+    _sweep(SWEEP)
+
+
+def _sweep(entries):
+    """The sweep, on the real window, jailed: ONE window per size opens the recordings one after
     another (each load builds a new view, so each lays out its column afresh: the window keeps no
     grid of its own unless the user drags a handle, which this test asserts it never stored)."""
     import datetime as dt
@@ -136,7 +156,8 @@ def test_the_column_opens_at_one_width_per_window_size():
     try:
         with tempfile.TemporaryDirectory(prefix="lap_column_") as folder:
             paths = []
-            for n, (seed, laps, habit) in enumerate(SWEEP):
+            for seed, laps, habit in entries:
+                n = SWEEP.index((seed, laps, habit))    # its number and clock in the whole sweep
                 # Each its own GoPro number and clock: the Library sees 20 recordings, not one.
                 sg.RECORDING_NUMBER = 9500 + n
                 sg.START_UTC = dt.datetime(2026, 6, 1, 8, 0, tzinfo=dt.UTC) + dt.timedelta(hours=n)
@@ -197,7 +218,7 @@ def test_the_column_opens_at_one_width_per_window_size():
     for size, want in OPENS.items():
         assert list(seen[size]) == [want], (size, {w: s for w, s in seen[size].items()})
     counts = sorted({n for s in seen[(1280, 800)].values() for _, _, n in s})
-    print(f"ok column: {len(SWEEP)} sessions ({counts[0]}-{counts[-1]} clean laps) open "
+    print(f"ok column: {len(entries)} sessions ({counts[0]}-{counts[-1]} clean laps) open "
           f"{OPENS[(1280, 800)]} px at 1280x800 and {OPENS[(1440, 900)]} px at 1440x900")
 
 
@@ -356,8 +377,15 @@ def test_a_persisted_layout_through_the_debrief_and_esc_is_restored_by_ratio():
     print(f"ok saved: a persisted 650 px column through the debrief and Esc reads {got}")
 
 
+#: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep,)
+
+
 if __name__ == "__main__":
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and v not in SLOW_CHECKS]
     for t in tests:
         t()
     print(f"\nALL {len(tests)} LAP COLUMN TESTS PASSED")

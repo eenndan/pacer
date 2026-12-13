@@ -167,6 +167,12 @@ test-footage = { cmd = "caffeinate -si ctest --test-dir build/Release --output-o
 # without it (`test`, `test-fast`, CI on a pull request) each is reported Skipped by name. CI sets
 # it on pushes to main and on tags (.github/workflows/ci.yml). No --timeout: each has a TIMEOUT.
 test-soak = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L soak", depends-on = ["build"], env = { PACER_SOAK = "1" } }
+# Just the slow re-measurements (`LABELS slow`, tests/CMakeLists.txt; tests/_slow.py): the three
+# checks the owner ruled off the pull-request path on 2026-12-13 to hold `test` to 2-3 minutes —
+# each re-runs a measurement, none guards a behaviour. PACER_SLOW=1 is what makes one run; without
+# it (`test`, `test-fast`, CI on a pull request) each is reported Skipped by name. CI sets it on
+# the soak's condition. Run it before tagging a release. No --timeout: each has a TIMEOUT.
+test-slow = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L slow", depends-on = ["build"], env = { PACER_SLOW = "1" } }
 # TWO OPTIONAL INNER LOOPS, NEITHER A GATE: `test` stays the pre-PR gate and `test-fast` the loop.
 # Each is an anchored list of registrations; tests/test_parallel_suite.py fails a name that is not a
 # tests/<name>.py (a misspelt or renamed one would otherwise select nothing and still exit 0), and

@@ -123,6 +123,9 @@ jobs:
           # by name, and the deterministic guard for its root cause runs instead
           # (tests/test_compare_lifecycle.py).
           PACER_SOAK: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          # The slow re-measurements (`slow.*`, LABELS slow: tests/_slow.py) on the soak's
+          # condition, in this same step; on a pull request each is reported Skipped by name.
+          PACER_SLOW: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: pixi run test
 
       - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)

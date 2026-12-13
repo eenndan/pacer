@@ -1,0 +1,159 @@
+"""Every slow check is a registration of its own, runs where it should, and never reads as a pass.
+
+The owner ruled `pixi run test` must take 2-3 minutes (2026-12-12), and on 2026-12-13 ruled three
+re-measurements off the pull-request path into a `slow` tier (tests/_slow.py). A tier like that
+fails quietly in four ways, and this holds each (seconds budget: 4 s, nearly all
+of it parsing every test file; no Qt, no bindings):
+  * a check declared in a file's SLOW_CHECKS but not registered would never run anywhere; one
+    registered but not declared exits 2 — the `add_slow_test` lines and the declarations are the
+    same set, and the function sets the skip code and the `slow` label;
+  * `run` maps an unset PACER_SLOW to the skip code, a misspelt one to 2, a failure to 1;
+  * the tier must run somewhere: `test-slow` sets PACER_SLOW=1 and selects `-L slow`, CI sets it
+    on exactly the soak's condition, and the release checklist runs `test-slow` before a tag; and
+    `test` / `test-fast` do not set it, so a pull request reports each one Skipped by name;
+  * the tier holds what the owner ruled into it and nothing else: a behaviour guard never moves
+    here, and a new candidate goes to him with its seconds first (`RULED`).
+"""
+import ast
+import os
+import re
+import sys
+import tomllib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+import _slow  # noqa: E402
+
+#: The owner's ruling of 2026-12-13, by file: what the slow tier may hold. Adding to it is his call.
+RULED = {
+    ("test_quickest_passes", "test_the_luck_term_is_what_the_probe_re_measures_on_a_small_seed_set"),
+    ("test_measured_figures", "test_the_clip_refusals_are_their_probe_s_figures"),
+    ("test_measured_figures", "test_the_motion_refusal_is_its_probe_s_figures"),
+    ("test_measured_figures", "test_the_story_refusals_are_their_probe_s_figures"),
+    ("test_measured_figures", "test_the_corner_refusals_are_their_probe_s_figures"),
+    ("test_lap_column_width", "test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep"),
+}
+
+
+def _declared() -> set[tuple[str, str]]:
+    """(file, check) for every name in a module-level `SLOW_CHECKS = (...)`, read with ast."""
+    found = set()
+    for name in sorted(os.listdir(HERE)):
+        if not (name.startswith("test_") and name.endswith(".py")):
+            continue
+        tree = ast.parse(open(os.path.join(HERE, name), encoding="utf-8").read())
+        defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        for node in tree.body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                    and node.targets[0].id == "SLOW_CHECKS"):
+                for elt in node.value.elts:
+                    assert isinstance(elt, ast.Name) and elt.id in defs, (
+                        f"{name}: SLOW_CHECKS names {ast.unparse(elt)}, not a function of it")
+                    found.add((name[:-3], elt.id))
+    return found
+
+
+def _cmake() -> str:
+    return open(os.path.join(HERE, "CMakeLists.txt"), encoding="utf-8").read()
+
+
+def _registered(cmake: str) -> set[tuple[str, str]]:
+    return set(re.findall(r"^add_slow_test\((\w+) (\w+)\)", cmake, re.M))
+
+
+def _tasks() -> dict:
+    with open(os.path.join(ROOT, "pyproject.toml"), "rb") as f:
+        return tomllib.load(f)["tool"]["pixi"]["tasks"]
+
+
+def test_every_slow_check_is_registered_under_its_own_name():
+    declared, registered = _declared(), _registered(_cmake())
+    assert declared, "no file declares SLOW_CHECKS — this check has gone vacuous"
+    assert declared == registered, (
+        f"declared, not registered (it would never run): {sorted(declared - registered)}; "
+        f"registered, not declared (it would exit 2): {sorted(registered - declared)}")
+    body = re.search(r"function\(add_slow_test file check\)(.*?)endfunction\(\)", _cmake(), re.S)
+    assert body, "add_slow_test is gone from tests/CMakeLists.txt"
+    assert f"SKIP_RETURN_CODE {_slow.SKIP_RETURN_CODE}" in body.group(1), (
+        "add_slow_test must set the skip code, or every pull request FAILS each slow check")
+    assert re.search(r"LABELS slow\b", body.group(1)), "add_slow_test lost its `slow` label"
+    jail = _cmake().index("KEEP THIS LAST")
+    assert all(_cmake().index(f"add_slow_test({f} {c})") < jail for f, c in registered)
+    print(f"ok {len(declared)} slow checks, each registered once, skip code and label set")
+
+
+def test_the_tier_holds_what_the_owner_ruled_into_it():
+    declared = _declared()
+    assert declared <= RULED, (
+        f"in the slow tier without the owner's ruling: {sorted(declared - RULED)} — a behaviour "
+        "guard never moves there; propose a re-measurement to him with its seconds first")
+    print(f"ok the slow tier holds {len(declared)} of the {len(RULED)} ruled checks")
+
+
+def test_a_slow_check_runs_only_where_asked_and_fails_loudly():
+    calls = []
+
+    def fine():
+        calls.append("fine")
+
+    def broken():
+        raise AssertionError("a re-measure moved")
+    checks = (fine, broken)
+    keep = os.environ.pop(_slow.ENV, None)
+    try:
+        assert _slow.run(checks, ["x", _slow.FLAG, "fine"]) == _slow.SKIP_RETURN_CODE
+        assert calls == [], "a slow check ran without PACER_SLOW=1"
+        os.environ[_slow.ENV] = "yes"
+        assert _slow.run(checks, ["x", _slow.FLAG, "fine"]) == 2      # misspelt: never a skip
+        os.environ[_slow.ENV] = "1"
+        codes = {fn.__name__: _slow.run(checks, ["x", _slow.FLAG, fn.__name__]) for fn in checks}
+        assert codes == {"fine": 0, "broken": 1}, codes
+        assert _slow.run(checks, ["x", _slow.FLAG, "typo"]) == 2
+    finally:
+        os.environ.pop(_slow.ENV, None)
+        if keep is not None:
+            os.environ[_slow.ENV] = keep
+    print("ok skipped without PACER_SLOW=1, 2 on a misspelt value or name, 1 on a failure")
+
+
+def test_the_tier_runs_somewhere_and_not_on_a_pull_request():
+    tasks = _tasks()
+    slow = tasks["test-slow"]
+    assert "-L slow" in slow["cmd"] and (slow.get("env") or {}).get(_slow.ENV) == "1", slow
+    for name in ("test", "test-fast"):
+        assert _slow.ENV not in (tasks[name].get("env") or {}), (
+            f"`{name}` sets {_slow.ENV}: the slow tier would run on every pull request")
+        m = re.search(r"-E '([^']*)'", tasks[name]["cmd"])
+        hit = [c for _f, c in _declared() if m and re.search(m.group(1), f"slow.{c}")]
+        assert not hit, f"`{name}` excludes slow checks, so they vanish from its report: {hit}"
+    ci = open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8").read()
+    soak = re.search(r"^\s*PACER_SOAK: (.+)$", ci, re.M)
+    slow_env = re.search(rf"^\s*{_slow.ENV}: (.+)$", ci, re.M)
+    assert soak and slow_env and slow_env.group(1) == soak.group(1), (
+        f"CI must set {_slow.ENV} on the soak's condition: {soak and soak.group(1)!r} vs "
+        f"{slow_env and slow_env.group(1)!r}")
+    agents = open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8").read()
+    release = agents[agents.index("**Release:**"):]
+    assert "pixi run test-slow" in release.split("\n\n")[0], (
+        "AGENTS.md's release checklist no longer runs `pixi run test-slow` before tagging")
+    print("ok test-slow runs the tier, CI runs it on the soak's condition, the release runs it")
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    failed = 0
+    for t in tests:
+        try:
+            t()
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            import traceback
+            traceback.print_exc()
+            print(f"FAIL {t.__name__}: {exc}")
+    if failed:
+        print(f"\n{failed}/{len(tests)} slow-check tests FAILED")
+        sys.exit(1)
+    print(f"\nALL {len(tests)} slow-check tests passed")
