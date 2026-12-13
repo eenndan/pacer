@@ -45,13 +45,16 @@ LANES = 8
 # -j4: a budget under 1.25x its time in the 2026-12-13 -j8 run (1c701aa4) became that, rounded up
 # to 5 s, and the five unnamed registrations that run passed 16 s in were named the same way.
 # test_lap_column_width carries the +1.7 s its odd seed added (alone) on top of that run's 35.0 s.
+# cool/tests-export-family scaled four export files the same way (their -j8 seconds in that
+# run x what each measured alone after / before, +25 %): test_export_pill_budget fell under
+# the default and is no longer named.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
     "test_quickest_passes": 100.0,
     "test_lap_column_width": 50.0,
     "test_quickest_sectors": 105.0,
     "test_coaching": 70.0,
-    "test_export_broadcast": 100.0,
+    "test_export_broadcast": 80.0,
     "test_central_view_realqt": 65.0,
     "test_measured_figures": 30.0,
     "test_export_video": 70.0,
@@ -59,7 +62,7 @@ BUDGET_S: dict[str, float] = {
     "test_stats": 55.0,
     "test_footage_checks": 55.0,
     "test_video_view_compare": 55.0,
-    "test_export_ghost": 60.0,
+    "test_export_ghost": 45.0,
     "test_fullscreen_readout": 40.0,
     "test_export_gates": 50.0,
     "test_export_e2e": 75.0,
@@ -68,7 +71,7 @@ BUDGET_S: dict[str, float] = {
     "test_debrief_landing": 35.0,
     "test_export_pass": 45.0,
     "test_coaching_panel_layout": 40.0,
-    "test_export_pipeline": 55.0,
+    "test_export_pipeline": 45.0,
     "test_frame_step": 30.0,
     "test_corners": 30.0,
     "test_load_lifecycle": 30.0,
@@ -81,7 +84,6 @@ BUDGET_S: dict[str, float] = {
     "test_compare_pass_clips": 25.0,
     "test_second_launch": 25.0,
     "test_debrief_compares_the_corner": 25.0,
-    "test_export_pill_budget": 30.0,
     "test_a_seek_lands_in_its_lap": 25.0,
     "test_export_pass_compare": 25.0,
     "test_synth_gopro": 35.0,

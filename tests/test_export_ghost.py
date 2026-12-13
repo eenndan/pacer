@@ -114,11 +114,14 @@ def _spec(s, lap, **kw):
 
 
 def _painted(painter, s, spec, t, w=1920, h=1080):
-    """One overlay-only frame at media time t from the REAL painter, as an int RGBA array."""
+    """One overlay-only frame at media time t from the REAL painter, as a uint8 RGBA array (read
+    only). Not widened to int: every check here compares pixels or tests them against a constant,
+    and the one difference taken (`_cyan`) widens its own operands; an int64 copy of each 1080p
+    frame was a third of this file's painter-level tests (cProfile, 2026-12-13)."""
     vals = ev.overlay_values_at(s, float(t), spec)
     dial = painter.advance_and_snapshot(vals)
     raw = ev._paint_alpha_frame(painter, w, h, vals, dial)
-    return vals, np.frombuffer(raw, np.uint8).reshape(h, w, 4).astype(int)
+    return vals, np.frombuffer(raw, np.uint8).reshape(h, w, 4)
 
 
 def _cyan(rgb, alpha=None):
@@ -126,7 +129,7 @@ def _cyan(rgb, alpha=None):
     — the white line has red, the coral dot and amber tail have no blue, the colour-blind Δ blue
     (#2E90FF) too little green."""
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    m = (b > 170) & (g > 150) & (r < 150) & (b - r > 60)
+    m = (b > 170) & (g > 150) & (r < 150) & (np.subtract(b, r, dtype=np.int16) > 60)   # signed
     return m if alpha is None else m & (alpha > 200)
 
 
@@ -201,10 +204,17 @@ def test_the_ghost_is_drawn_under_the_kart_dot():
         want = _ghost_px(p_on, el, vals)
         if want is None or np.hypot(want[0] - kart.x(), want[1] - kart.y()) > 3.0:
             continue
-        # The dot's opaque core (radius 4.6 px at 1080p): every pixel centre within 3.5 px of it.
-        yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+        # The dot's opaque core (radius 4.6 px at 1080p): every pixel centre within 3.5 px of it —
+        # read in an 11 px square round it, which holds the whole disc (a whole-frame grid per
+        # frame was most of this test).
+        y0, x0 = max(0, int(kart.y()) - 5), max(0, int(kart.x()) - 5)
+        yy, xx = np.mgrid[y0:min(a.shape[0], int(kart.y()) + 6),
+                          x0:min(a.shape[1], int(kart.x()) + 6)]
         core = np.hypot(xx + 0.5 - kart.x(), yy + 0.5 - kart.y()) <= 3.5
-        assert (a[core] == b[core]).all(), f"t={t:.3f}: the ghost painted over the kart dot"
+        wa, wb = a[y0:y0 + core.shape[0], x0:x0 + core.shape[1]], \
+            b[y0:y0 + core.shape[0], x0:x0 + core.shape[1]]
+        assert core.any() and (wa[core] == wb[core]).all(), \
+            f"t={t:.3f}: the ghost painted over the kart dot"
         assert (a != b).any(), f"t={t:.3f}: no ghost at all to be under the dot"
         seen += 1
     assert seen >= 3, f"only {seen} frames with the ring under the dot"
@@ -506,7 +516,7 @@ def _late(s, lap, **kw):
 
 
 def _as_img(frame, enc):
-    return np.frombuffer(frame, np.uint8).reshape(enc.h, enc.w, enc.bpp).astype(int)
+    return np.frombuffer(frame, np.uint8).reshape(enc.h, enc.w, enc.bpp)   # uint8: see `_painted`
 
 
 def _pair(make, s, lap):

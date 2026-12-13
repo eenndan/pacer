@@ -159,6 +159,33 @@ def _moving_clip(path, dur, fps=60):
                    check=True, capture_output=True)
 
 
+# ONE moving clip per process, and the serial pump's frames of its first 12 s once. The relay, the
+# misaligned relay, the cancel, the failed write and the slow encoder each encoded their own copy
+# of the same testsrc2 clip (12.5, 12.5, 12.5, 4.5 and 3.5 s), and the two relay tests each
+# rendered the same serial reference: none of them is about the clip's length, only that its
+# frames all differ, and every render here only reads it.
+_SHARED: dict = {}
+
+
+def _shared_clip() -> str:
+    """The 12.5 s moving clip, encoded on first use; read-only for every test."""
+    if "src" not in _SHARED:
+        _SHARED["tmp"] = tempfile.TemporaryDirectory(prefix="pacer-e9-clip-")
+        _SHARED["src"] = os.path.join(_SHARED["tmp"].name, "src.mp4")
+        _moving_clip(_SHARED["src"], 12.5)
+    return _SHARED["src"]
+
+
+def _serial_12s() -> list:
+    """The serial pump's frame digests of the shared clip's first 12 s at 30 fps (a copy)."""
+    if "serial" not in _SHARED:
+        serial, _, err = _render(_spec(_shared_clip(), 12.0, fps_cap=30.0, workers=1),
+                                 _Session(12.0))
+        assert err is None, err
+        _SHARED["serial"] = serial
+    return list(_SHARED["serial"])
+
+
 def _spec(src, dur, out="/nonexistent-e9/out.mp4", **cfg):
     """(The out path is never opened while the hashing encoder stands in for ffmpeg.)"""
     config = ev.OverlayConfig(out_height=360, encoder="libx264", hwaccel_decode=False, **cfg)
@@ -207,24 +234,20 @@ def test_relay_hands_over_and_paints_the_serial_frames():
     if not ev.ffmpeg_available():
         print("skip relay (no ffmpeg)")
         return
-    with tempfile.TemporaryDirectory(prefix="pacer-e9-relay-") as tmp:
-        src = os.path.join(tmp, "src.mp4")
-        _moving_clip(src, 12.5)
-        s = _Session(12.0)
-        serial, _, err = _render(_spec(src, 12.0, fps_cap=30.0, workers=1), s)
-        assert err is None, err
-        orig = ev.Renderer._relay_ok
-        ev.Renderer._relay_ok = lambda self: True     # CI has no VideoToolbox; see module doc
-        try:
-            relayed, r, err = _render(_spec(src, 12.0, fps_cap=30.0), s)
-        finally:
-            ev.Renderer._relay_ok = orig
-        assert err is None, err
-        assert len(serial) == 360 and len(relayed) == 360, (len(serial), len(relayed))
-        diff = [i for i, (a, b) in enumerate(zip(serial, relayed, strict=True)) if a != b]
-        assert not diff, f"the relay painted different frames at {diff[:10]}"
-        assert not _export_threads(), _export_threads()
-        print("ok relay: 360/360 frames identical to the serial pump")
+    src, s = _shared_clip(), _Session(12.0)
+    serial = _serial_12s()
+    orig = ev.Renderer._relay_ok
+    ev.Renderer._relay_ok = lambda self: True     # CI has no VideoToolbox; see module doc
+    try:
+        relayed, r, err = _render(_spec(src, 12.0, fps_cap=30.0), s)
+    finally:
+        ev.Renderer._relay_ok = orig
+    assert err is None, err
+    assert len(serial) == 360 and len(relayed) == 360, (len(serial), len(relayed))
+    diff = [i for i, (a, b) in enumerate(zip(serial, relayed, strict=True)) if a != b]
+    assert not diff, f"the relay painted different frames at {diff[:10]}"
+    assert not _export_threads(), _export_threads()
+    print("ok relay: 360/360 frames identical to the serial pump")
 
 
 def test_relay_refuses_a_misaligned_decoder_and_still_paints_the_serial_frames():
@@ -233,31 +256,28 @@ def test_relay_refuses_a_misaligned_decoder_and_still_paints_the_serial_frames()
     if not ev.ffmpeg_available():
         print("skip relay_misaligned (no ffmpeg)")
         return
-    with tempfile.TemporaryDirectory(prefix="pacer-e9-relay-") as tmp:
-        src = os.path.join(tmp, "src.mp4")
-        _moving_clip(src, 12.5)
-        s = _Session(12.0)
-        serial, _, _ = _render(_spec(src, 12.0, fps_cap=30.0, workers=1), s)
-        orig_ok, orig_spawn = ev.Renderer._relay_ok, ev.Renderer._spawn_relay_leg
-        relays = []
-        orig_init = ev._DecodeRelay.__init__
+    src, s = _shared_clip(), _Session(12.0)
+    serial = _serial_12s()
+    orig_ok, orig_spawn = ev.Renderer._relay_ok, ev.Renderer._spawn_relay_leg
+    relays = []
+    orig_init = ev._DecodeRelay.__init__
 
-        def init(self, *a, **k):
-            relays.append(self)
-            orig_init(self, *a, **k)
-        ev.Renderer._relay_ok = lambda self: True
-        ev.Renderer._spawn_relay_leg = lambda self, start: orig_spawn(self, start + 1)
-        ev._DecodeRelay.__init__ = init
-        try:
-            relayed, r, err = _render(_spec(src, 12.0, fps_cap=30.0), s)
-        finally:
-            ev.Renderer._relay_ok, ev.Renderer._spawn_relay_leg = orig_ok, orig_spawn
-            ev._DecodeRelay.__init__ = orig_init
-        assert err is None, err
-        assert relays and relays[0].gave_up and relays[0].handovers == 0, \
-            "a decoder started off the plan's frames must fail the seam check"
-        assert relayed == serial, "the refused relay must still paint the serial frames"
-        print("ok relay: a misaligned decoder is refused and the clip is unchanged")
+    def init(self, *a, **k):
+        relays.append(self)
+        orig_init(self, *a, **k)
+    ev.Renderer._relay_ok = lambda self: True
+    ev.Renderer._spawn_relay_leg = lambda self, start: orig_spawn(self, start + 1)
+    ev._DecodeRelay.__init__ = init
+    try:
+        relayed, r, err = _render(_spec(src, 12.0, fps_cap=30.0), s)
+    finally:
+        ev.Renderer._relay_ok, ev.Renderer._spawn_relay_leg = orig_ok, orig_spawn
+        ev._DecodeRelay.__init__ = orig_init
+    assert err is None, err
+    assert relays and relays[0].gave_up and relays[0].handovers == 0, \
+        "a decoder started off the plan's frames must fail the seam check"
+    assert relayed == serial, "the refused relay must still paint the serial frames"
+    print("ok relay: a misaligned decoder is refused and the clip is unchanged")
 
 
 def test_the_relay_turns_itself_on_over_the_hardware_decode_and_paints_the_serial_frames():
@@ -346,8 +366,7 @@ def test_cancel_mid_render_stops_every_thread_and_process():
         print("skip cancel (no ffmpeg)")
         return
     with tempfile.TemporaryDirectory(prefix="pacer-e9-cancel-") as tmp:
-        src = os.path.join(tmp, "src.mp4")
-        _moving_clip(src, 12.5)
+        src = _shared_clip()
         orig = ev.Renderer._relay_ok
         ev.Renderer._relay_ok = lambda self: True
         seen = {}
@@ -381,15 +400,13 @@ def test_a_failed_write_surfaces_as_an_encode_error_not_a_hang():
     if not ev.ffmpeg_available():
         print("skip failed_write (no ffmpeg)")
         return
-    with tempfile.TemporaryDirectory(prefix="pacer-e9-fail-") as tmp:
-        src = os.path.join(tmp, "src.mp4")
-        _moving_clip(src, 4.5)
-        t0 = time.monotonic()
-        digests, r, err = _render(_spec(src, 4.0, fps_cap=30.0), _Session(4.0), fail_at=40)
-        dt = time.monotonic() - t0
-        assert isinstance(err, RuntimeError) and "encode" in str(err), repr(err)
-        assert len(digests) == 40 and dt < 20, (len(digests), dt)
-        assert not _export_threads(), _export_threads()
+    src = _shared_clip()
+    t0 = time.monotonic()
+    digests, r, err = _render(_spec(src, 4.0, fps_cap=30.0), _Session(4.0), fail_at=40)
+    dt = time.monotonic() - t0
+    assert isinstance(err, RuntimeError) and "encode" in str(err), repr(err)
+    assert len(digests) == 40 and dt < 20, (len(digests), dt)
+    assert not _export_threads(), _export_threads()
     print(f"ok failed write: {type(err).__name__} after {dt:.1f}s")
 
 
@@ -399,14 +416,11 @@ def test_frame_order_survives_a_slow_encoder():
     if not ev.ffmpeg_available():
         print("skip slow_encoder (no ffmpeg)")
         return
-    with tempfile.TemporaryDirectory(prefix="pacer-e9-slow-") as tmp:
-        src = os.path.join(tmp, "src.mp4")
-        _moving_clip(src, 3.5)
-        s = _Session(3.0)
-        serial, _, _ = _render(_spec(src, 3.0, fps_cap=30.0, workers=1), s)
-        slow, r, err = _render(_spec(src, 3.0, fps_cap=30.0), s, delay=0.01)
-        assert err is None, err
-        assert slow == serial and len(slow) == 90, (len(slow), len(serial))
+    src, s = _shared_clip(), _Session(3.0)
+    serial, _, _ = _render(_spec(src, 3.0, fps_cap=30.0, workers=1), s)
+    slow, r, err = _render(_spec(src, 3.0, fps_cap=30.0), s, delay=0.01)
+    assert err is None, err
+    assert slow == serial and len(slow) == 90, (len(slow), len(serial))
     print("ok slow encoder: 90/90 frames in order")
 
 
