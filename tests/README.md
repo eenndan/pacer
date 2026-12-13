@@ -141,6 +141,9 @@ step, `_ci_shards.py verdict`: every shard succeeded, `long` succeeded (or was s
 and the records prove the names: one listing, shards 1..N once each, each record ok against its
 own plan, the union of what ran equal to the listing by digest. No step or job in ci.yml has
 `continue-on-error` but two allow-listed warnings.
+Each shard's build compiles through ccache (restored from main's latest run on the same pixi.lock,
+saved by shard 1 on pushes to main): measured in CI, 13 s of compiling cold, 4 s warm. Only a push
+to main saves any cache (`test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock`).
 Refresh the costs from a run: `gh run view <id> --log | python tests/_ci_shards.py refresh-costs -`
 (when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
 AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the records and the

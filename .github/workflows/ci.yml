@@ -42,7 +42,7 @@ concurrency:
 # the env's deployed bindings, uploaded by a build job, puts a whole job (queue + setup + build +
 # upload, ~90 s) in series before every shard; and a cached build/ would not even save the 23 s,
 # because the fresh checkout's sources are all newer than a restored build's outputs, so ninja
-# rebuilds everything anyway.
+# rebuilds everything anyway. What a shard reuses is ccache's objects, by content (the build step).
 jobs:
   shard:
     # The NAME is stable: `test shard <k>`. tests/_ci_shards.py refresh-costs reads the jobs by it.
@@ -101,9 +101,54 @@ jobs:
           # reserve cache ... another job may be creating this cache": harmless, they install the
           # same lock.
           cache: true
+          # Its post step deletes the env and the pixi binary (~3 s at the end of every shard,
+          # before the aggregate can start): an ephemeral runner is thrown away anyway.
+          post-cleanup: false
+
+      # THE COMPILER CACHE. The build compiles 54 objects from an empty build dir in every shard
+      # (14-22 s of the build step; measured in CI on 2026-12-13: 13 s with a cold ccache, 4 s
+      # with a warm one, 27 of 54 objects per build). ccache is content-addressed: a hit is the
+      # object the same compiler made from the same preprocessed source and flags, so a stale
+      # object cannot come back (unlike a cached build/, whose mtimes ninja would distrust).
+      # `compiler_check` runs the compiler's `--version`, so an Xcode moved by a runner image
+      # misses instead of reusing another clang's objects. Restored from main's latest run on
+      # the same pixi.lock (saved after the build in shard 1, pushes to main only, like the
+      # recordings below). ccache itself comes from conda-forge, pinned, outside pixi.lock (it
+      # changes no byte of the build's output); if it cannot be installed the build runs
+      # uncached, with a warning, as before.
+      - name: Restore the compiler cache (ccache)
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ hashFiles('pixi.lock') }}-${{ github.sha }}
+          restore-keys: ccache-${{ hashFiles('pixi.lock') }}-
+
+      - name: Install ccache
+        run: |
+          if pixi global install "ccache==4.14.4"; then
+            {
+              echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+              echo "CCACHE_COMPILERCHECK=%compiler% --version"
+              echo "CCACHE_MAXSIZE=300M"
+              echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+              echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::ccache could not be installed: this shard builds without the compiler cache"
+          fi
 
       - name: Build (cmake --build via pixi)
-        run: pixi run build
+        run: |
+          pixi run build
+          if command -v ccache > /dev/null; then ccache --show-stats; fi
+
+      - name: Save the compiler cache (pushes to main)
+        # One shard saves: every shard compiles the same objects.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ hashFiles('pixi.lock') }}-${{ github.sha }}
 
       # THE STATIC CHECKS run in shard 1 only, BEFORE its tests: each fails the run in about a
       # minute instead of after a suite. They cost shard 1 ~25 s of wall time, which its plan

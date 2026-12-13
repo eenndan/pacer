@@ -28,6 +28,9 @@ and in about a second (one `ctest --show-only` when a build exists):
     step has `continue-on-error` but the two allow-listed warnings; the required check (the
     ruleset's exact name) runs `if: always()`, needs every job but the weekly `next-runner`, and
     its only `run:` is the verdict over GitHub's own three values.
+  * THE CACHES: only a push to main saves one; the compiler cache (ccache) and the recordings are
+    keyed on pixi.lock in their keys and restore prefixes; the compiler cache is restored before
+    the build and saved after it, by shard 1 alone.
 
 Each workflow rule is shown to bite on a planted copy of ci.yml.
 
@@ -475,6 +478,70 @@ def test_the_recording_cache_is_keyed_on_the_lock():
     print("ok the shards' recording cache is keyed on pixi.lock in its key and restore prefix")
 
 
+def cache_problems(text: str) -> list[str]:
+    """Every cache the shards keep: only a push to main SAVES one (a pull request restores main's
+    newest: its own would serve only its later pushes and spend the repository's quota), and the
+    compiler cache is keyed on pixi.lock in its key and restore prefix like the recordings, is
+    restored BEFORE the build and saved AFTER it (a save before the build would store nothing new,
+    a restore after it would warm nothing), from one shard."""
+    problems = []
+    steps = cs.ci_jobs(text)["shard"]["steps"]
+    for s in steps:
+        if s.get("uses", "").startswith("actions/cache/save@"):
+            cond = s.get("if", "")
+            if "github.event_name == 'push'" not in cond or "github.ref == 'refs/heads/main'" \
+                    not in cond:
+                problems.append(f"step {s.get('name')!r} saves a cache outside pushes to main: {cond!r}")
+    lines = re.findall(r"^\s+(key|restore-keys):\s*(ccache-.*)$", text, re.M)
+    if [k for k, _ in lines] != ["key", "restore-keys", "key"]:
+        problems.append(f"expected the compiler cache's key, restore prefix and save key; found {lines}")
+    problems += [f"{kind}: {value} does not hash pixi.lock" for kind, value in lines
+                 if "hashFiles('pixi.lock')" not in value]
+    keys = {v for k, v in lines if k == "key"}
+    prefixes = [v for k, v in lines if k == "restore-keys"]
+    if len(keys) != 1 or any(not next(iter(keys)).startswith(p) for p in prefixes):
+        problems.append(f"the compiler cache's restore and save keys differ: {lines}")
+    names = [s.get("name", "") for s in steps]
+    restore = [i for i, n in enumerate(names) if n.startswith("Restore the compiler cache")]
+    save = [i for i, n in enumerate(names) if n.startswith("Save the compiler cache")]
+    build = [i for i, n in enumerate(names) if n.startswith("Build (")]
+    if not (len(restore) == len(save) == len(build) == 1 and restore[0] < build[0] < save[0]):
+        problems.append("the compiler cache must be restored before the one build step and saved "
+                        f"after it (restore {restore}, build {build}, save {save})")
+    elif "matrix.shard == 1" not in steps[save[0]].get("if", ""):
+        problems.append("the compiler cache is saved by every shard: one saves (shard 1)")
+    return problems
+
+
+def test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock():
+    text = cs.ci_text()
+    assert not cache_problems(text), cache_problems(text)
+    lock = "${{ hashFiles('pixi.lock') }}"
+    main_only = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    plants = {
+        "a compiler-cache key without the lock": (f"key: ccache-{lock}-", "key: ccache-"),
+        "a compiler-cache restore prefix without the lock": (f"restore-keys: ccache-{lock}-",
+                                                            "restore-keys: ccache-"),
+        "the compiler cache saved on pull requests": (
+            f"if: {main_only} && matrix.shard == 1", "if: matrix.shard == 1"),
+        "the compiler cache saved by every shard": (f"if: {main_only} && matrix.shard == 1",
+                                                     f"if: {main_only}"),
+        "the recordings saved on pull requests": (f"if: {main_only}\n        uses: actions/cache/save",
+                                                  "if: always()\n        uses: actions/cache/save"),
+    }
+    for what, (old, new) in plants.items():
+        assert old in text, f"the plant {what!r} no longer applies: {old!r} is not in ci.yml"
+        assert cache_problems(text.replace(old, new, 1)), f"ci.yml with {what} passed"
+    # the save moved before the build: it would store an empty cache, every run cold
+    jobs_text = text
+    i = jobs_text.index("      - name: Save the compiler cache")
+    block = jobs_text[i:jobs_text.index("\n\n", i)] + "\n\n"
+    moved = jobs_text.replace(block, "", 1).replace("      - name: Build (", block + "      - name: Build (", 1)
+    assert moved != text and cache_problems(moved), "a compiler-cache save before the build passed"
+    print(f"ok every cache is saved by pushes to main only; the compiler cache is keyed on the lock "
+          f"and restored before the build, saved after it ({len(plants) + 1} plants each caught)")
+
+
 def test_the_real_suite_is_partitioned():
     """Over THIS build's listing, at the workflow's N: under CTest always (PACER_CTEST_DIR), by
     hand only when a build exists, because a worktree with nothing built has nothing to list."""
@@ -509,5 +576,6 @@ if __name__ == "__main__":
     test_plan_without_a_build_says_so()
     test_the_workflow_shards_and_one_status_needs_them_all()
     test_the_recording_cache_is_keyed_on_the_lock()
+    test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock()
     test_the_real_suite_is_partitioned()
     print("\nOK: the shards are a partition of the suite, and the one required status needs them all")
