@@ -759,10 +759,47 @@ def test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is
           "falls back to a fresh generation")
 
 
+def test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte():
+    """The placeholder picture's chapters are cut from one stored clip (`synth_cache.placeholder`):
+    the first N frames of a longer encode must be the N-frame encode's own bytes, at a GOP's edges
+    and inside one (keyint 300), at both rates. And the store keeps ONE clip for both lengths of a
+    rate, at least `_CLIP_MIN` frames, which a later, shorter recording reuses."""
+    import shutil
+    from studio.dev import synth_cache
+    ffmpeg = shutil.which("ffmpeg")
+    with tempfile.TemporaryDirectory(prefix="synth_clip_") as tmp:
+        for per_payload in (30, 60):
+            long_clip = os.path.join(tmp, f"long{per_payload}.mp4")
+            sg._encode_placeholder(long_clip, 1200, ffmpeg, per_payload)
+            for n in (1, 299, 300, 301, 1199):
+                own = os.path.join(tmp, f"own{per_payload}-{n}.mp4")
+                sg._encode_placeholder(own, n, ffmpeg, per_payload)
+                a, b = os.path.join(tmp, f"a{per_payload}-{n}.mp4"), os.path.join(tmp, f"b{n}.mp4")
+                sg._first_frames(own, a, n, ffmpeg, per_payload)
+                sg._first_frames(long_clip, b, n, ffmpeg, per_payload)
+                assert _bytes([a]) == _bytes([b]), f"{n} frames at {per_payload}: the cut differs"
+                os.remove(b)
+        root = os.path.join(tmp, "cache")
+        with _with_cache(root):
+            for name, laps in (("x", 3), ("y", 2)):
+                sg.generate(os.path.join(tmp, name), laps=laps, chapters=1)
+            (pdir,) = [os.path.join(root, d) for d in os.listdir(root) if d.startswith("p-")]
+            assert os.listdir(pdir) == [f"30-{synth_cache._CLIP_MIN}.mp4"], os.listdir(pdir)
+            fast = sg.generate(os.path.join(tmp, "z"), laps=2, chapters=1, frames_per_payload=60)
+        assert sorted(os.listdir(pdir)) == [f"{r}-{synth_cache._CLIP_MIN}.mp4" for r in (30, 60)]
+        with sg.fresh():
+            want = sg.generate(os.path.join(tmp, "z-fresh"), laps=2, chapters=1,
+                               frames_per_payload=60)
+        assert _bytes(fast.paths) == _bytes(want.paths), "a 59.94 fps chapter cut from the wrong clip"
+    print("  a cut of a longer clip is the shorter encode, at 29.97 and 59.94 fps; one stored clip "
+          "serves both recordings")
+
+
 def _run_all():
     for fn in (test_a_cached_generation_is_the_fresh_one_byte_for_byte,
                test_everything_the_bytes_depend_on_is_in_the_key,
                test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is_kept,
+               test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte,
                test_the_real_loader_times_every_lap_on_the_gps9_clock,
                test_noise_free_laps_are_exact_to_the_millisecond,
                test_the_auto_fitted_line_is_off_the_braking_point,

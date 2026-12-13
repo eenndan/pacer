@@ -50,7 +50,9 @@ levers, both in every registration:
   loop of settles: a settle before the worker starts has nothing to see. Wait on the thing itself,
   `pump_until(pred, timeout, what)`. A wait that depends on speed shows under `taskpolicy -b`
   (background QoS, a slow machine without loading this one): CI's one red on the first cut failed
-  there too, and passed unthrottled.
+  there too, and passed unthrottled. `PACER_WAIT_LOG=1` prints at exit every settle that ran to
+  its deadline (and on what) and every `pump_until` that timed out or took 1 s or more, per caller:
+  a wait that ends by its timeout on one machine only is a test not waiting on what it needs.
 
 The second cut, cool/tests-in-three-minutes-2 (2026-12-13), each file alone as CTest runs it in the
 same worktree and env on top of #859, origin/main's copy then the branch's, load 1.3-2.1, 306

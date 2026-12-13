@@ -139,6 +139,19 @@ jobs:
         if: matrix.shard == 1
         run: pixi run typecheck
 
+      - name: Restore this shard's synthetic recordings (studio/dev/synth_cache.py)
+        # The suite's synthetic GoPros are generated once per cache and copied after that. A fresh
+        # runner had none, so every shard generated its own on every run: 429 s of the 2107
+        # test-seconds four shards measured on 2026-12-13 (tests/README.md). Restored from the
+        # latest run on main (saved below); every entry is keyed on what its bytes depend on, the
+        # generator's source included, so an old entry is never wrong, only unused (a changed
+        # generator's entries are dropped on its first store). A miss costs a generation, as before.
+        uses: actions/cache/restore@v4
+        with:
+          path: build/Release/test-cache
+          key: synth-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: synth-${{ matrix.shard }}-
+
       - name: Plan this shard (tests/_ci_shards.py)
         # The `test` task's own selection, listed by ctest and bin-packed by tests/ci_costs.txt.
         # It prints every shard's count and planned seconds.
@@ -176,6 +189,15 @@ jobs:
         run: >-
           pixi run python tests/_ci_shards.py record
           --json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json" --junit "$RUNNER_TEMP/junit.xml"
+
+      - name: Save this shard's synthetic recordings (pushes to main)
+        # Only main's runs save: a pull request restores the newest of them (a pull request's own
+        # cache would serve only its own later pushes, and spend the repository's cache quota).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: build/Release/test-cache
+          key: synth-${{ matrix.shard }}-${{ github.sha }}
 
       - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)
         # Builds the whole app against 3rdparty/gpmf-parser/samples/hero6.mp4 (checked out with
