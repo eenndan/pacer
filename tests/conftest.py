@@ -35,6 +35,8 @@ _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The synthetic-recording cache every CTest registration gets (studio/dev/synth_cache.py), under
 # the git-ignored build/ (CTest's is build/Release/test-cache).
 os.environ.setdefault("PACER_TEST_CACHE", os.path.join(_REPO, "build", "test-cache"))
+# No idle OpenBLAS pool, as every registration (tests/CMakeLists.txt; studio/__init__.py says why).
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 _ENV_BIN = os.path.dirname(sys.executable)
 if _ENV_BIN not in os.environ.get("PATH", "").split(os.pathsep):
     os.environ["PATH"] = os.pathsep.join(p for p in (_ENV_BIN, os.environ.get("PATH")) if p)

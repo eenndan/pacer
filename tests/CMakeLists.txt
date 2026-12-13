@@ -378,6 +378,11 @@ foreach(_pacer_test IN LISTS _pacer_registered_tests)
     # written once per build and copied after that, by every registration and its children.
     set_property(TEST ${_pacer_test} APPEND PROPERTY ENVIRONMENT
                  "PACER_TEST_CACHE=${CMAKE_BINARY_DIR}/test-cache")
+    # No idle OpenBLAS pool (studio/__init__.py says why): a test file may import numpy before
+    # studio, too late for the package to set it. Its pool spun in sched_yield beside every test
+    # that loads a session: tests/test_coaching.py 87.6 -> 32.5 CPU s alone (2026-12-13), and each
+    # child a test starts pays it again at import (2.4 -> 0.6 CPU s). tests/test_blas_pool.py.
+    set_property(TEST ${_pacer_test} APPEND PROPERTY ENVIRONMENT "OPENBLAS_NUM_THREADS=1")
 endforeach()
 
 # KEEP THIS LAST. Every registration above runs with PACER_APP_SUPPORT_JAIL=1: the first store path

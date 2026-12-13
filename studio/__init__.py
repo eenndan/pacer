@@ -33,6 +33,8 @@ Run:  pixi run studio [GoPro.MP4 ...]   (or: python -m studio [files])
 # user-visible sentences, fixed in U5). Identifiers are not names and keep their own spelling: the
 # `pacer` package, "~/Library/Application Support/pacer", ".pacer.json" sidecars and the
 # `app.pacer.studio` bundle id.
+import os
+
 __version__ = "0.51.0"
 APP_NAME = "Pacer Studio"
 
@@ -48,6 +50,27 @@ APP_NAME = "Pacer Studio"
 # (the warm-up probes, every export render) and loads on a worker. Pacer's arrays are a few
 # hundred thousand rows at most, so one thread costs nothing measurable (the PR that added this
 # timed it); a fork can then never strand a worker. tests/test_export_thread_safety.py holds it.
+#
+# AND NO IDLE POOL. The setter below caps the threads a BLAS call USES, not the pool OpenBLAS starts
+# when numpy loads (one thread per core, seven extra on the dev Mac's eight). Those idle workers
+# still spin in sched_yield after numpy's import and around every later BLAS call, and the setter
+# never stops them: measured 2026-12-13, 200 g-meter-sized (147 800, 2) @ (2, 2) products and 3,000
+# small np.cov calls took 2.14 CPU s with the pool against 0.25 s without it, the same wall time;
+# a whole session-loading test file (tests/test_coaching.py) 87.6 -> 32.5 CPU s and 57.5 -> 33.8 s
+# wall alone. OPENBLAS_NUM_THREADS=1, read once when the library loads, starts no pool at all. It
+# only takes effect if numpy is not imported yet, which holds for the app (`python -m studio`
+# imports this package first); the test suite sets it in every registration's environment
+# (tests/CMakeLists.txt) because a test file may import numpy first. tests/test_blas_pool.py.
+#
+# TWO MECHANISMS, NEITHER REDUNDANT. The variable covers the case where this package loads before
+# numpy (the app): no pool, so neither the spin nor the fork hazard. The setter covers every case
+# where numpy loaded FIRST (a script or tool that imports numpy, then studio): the pool already
+# exists, the variable comes too late, and only setter(1) keeps a call off the workers a fork can
+# take. Removing it hung the fork race in that order (tests/test_export_thread_safety.py runs it
+# numpy-first with the variable unset; tests/test_blas_pool.py checks the count is 1 there).
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
+
 def _single_threaded_blas() -> int | None:
     """Set the BLAS pool numpy loaded to one thread; return its thread count after, or None when
     this numpy's BLAS exposes no OpenBLAS setter (a different BLAS: the test then says so)."""

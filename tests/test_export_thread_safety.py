@@ -308,7 +308,8 @@ def test_the_live_widget_still_owns_the_same_filter(_=None):
 # another thread may be inside numpy: Session.load on the load worker, or on the main thread in a
 # test. numpy's OpenBLAS shuts its worker threads down in the parent before every fork(), so a
 # threaded BLAS call in flight loses its workers and spins in exec_blas forever (studio/__init__.py
-# has the numbers). `import studio` makes the pool one thread; these hold it.
+# has the numbers). `import studio` makes the pool one thread; these hold it — the race in a child
+# that imports numpy first with no OPENBLAS_NUM_THREADS, so the setter is what it tests.
 _RACE = textwrap.dedent("""
     import subprocess, sys, threading, time
     import numpy as np
@@ -345,8 +346,14 @@ def test_a_fork_beside_a_matmul_never_strands_it():
     # 10 runs of 10 even when it ran only 0.3 s (on the dev Mac; the stack is CI's hang dump's).
     try:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        # WITHOUT OPENBLAS_NUM_THREADS (CTest, conftest.py and `import studio` all set it, and a
+        # pool never started cannot strand a call) and with numpy imported BEFORE studio, as
+        # _RACE does: numpy's pool is then whole, and only studio's setter(1) keeps every call on
+        # one thread. That is what this tests: with the setter replaced by `pass` the child hung
+        # here (killed at the timeout) or printed 8, never "1".
+        env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
         out = subprocess.run([sys.executable, "-c", _RACE, "2", root], capture_output=True,
-                             text=True, timeout=30)
+                             text=True, timeout=8, env=env)
     except subprocess.TimeoutExpired:
         raise AssertionError("a matmul beside a forking thread never returned: the BLAS pool lost "
                              "its workers to a fork (see studio/__init__.py)") from None

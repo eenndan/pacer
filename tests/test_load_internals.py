@@ -155,10 +155,30 @@ def test_time_aware_smoother_keeps_each_value_at_its_own_fix_time():
           f"{np.abs(old).max() / 27.0 * 1e3:.0f} ms of travel)")
 
 
+def test_the_boxcar_counts_its_windows_bit_for_bit():
+    """`_boxcar_core` divides by each window's sample count, which it now counts rather than
+    convolving a row of ones (half of every boxcar's cost; studio/_signal.py `_boxcar_counts`). The
+    count and the whole boxcar must equal the convolution's to the byte: every n < 64 with every
+    window that fits, and the sizes the demo's g-meter and load smooth at."""
+    from studio._signal import _boxcar_core, _boxcar_counts
+    rng = np.random.default_rng(7)
+    sizes = [(n, w) for n in range(1, 64) for w in range(1, n + 1)]
+    sizes += [(147_800, 200), (147_800, 201), (14_780, 13), (14_780, 14), (5_000, 4_999)]
+    for n, w in sizes:
+        ref = np.convolve(np.ones(n), np.ones(w), "same")
+        assert _boxcar_counts(n, w).tobytes() == ref.tobytes(), (n, w)
+        if n >= 2 and w >= 2:
+            a = rng.normal(size=n)
+            old = np.convolve(a, np.ones(w), "same") / ref
+            assert _boxcar_core(a, w).tobytes() == old.tobytes(), (n, w)
+    print(f"ok _boxcar_core: its window counts and output to the byte over {len(sizes)} sizes")
+
+
 if __name__ == "__main__":
+    test_the_boxcar_counts_its_windows_bit_for_bit()
     test_used_gps9_trueclock_decision()
     test_gap_segments_splits_at_time_discontinuities()
     test_smooth_segments_never_averages_across_a_gap()
     test_time_aware_smoother_is_the_boxcar_bit_for_bit_on_a_regular_trace()
     test_time_aware_smoother_keeps_each_value_at_its_own_fix_time()
-    print("\n5 load-internals tests passed")
+    print("\n6 load-internals tests passed")
