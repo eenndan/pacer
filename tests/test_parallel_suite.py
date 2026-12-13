@@ -3,14 +3,14 @@
 `pixi run test` and `pixi run test-fast` ran one test at a time until 2026-09-23 — one core of an
 8-core machine, while the fast loop grew from 29 s to ~420 s. They now take their parallelism from
 `CTEST_PARALLEL_LEVEL` in the task's `env`: six on the dev Mac (its six performance cores; eight
-from 2026-12-13 until the same day measured six faster), and four in CI,
-whose 3-core runner appends `-j4` (pyproject.toml has the measurements and the reason for each
+from 2026-12-13 until the same day measured six faster), and three in each CI shard,
+whose 3-core runners append `-j3` (pyproject.toml has the measurements and the reason for each
 level). This file pins the halves of that choice:
 
   * THE DEFAULT IS PARALLEL. A task that loses the variable silently goes back to one core, and
     nothing else would notice: every test still passes, just about three times slower.
   * CI RUNS ITS OWN LEVEL. pixi's task env wins over the workflow's, so CI lowers the level with an
-    appended `-j4`, never with a variable of its own that would quietly do nothing.
+    appended `-j3`, never with a variable of its own that would quietly do nothing.
   * THE COMMAND LINE CARRIES NO `-j`. ctest 4 rejects a second `-j` outright ("'-j' given invalid
     value '4 -j2'"), so a `-j` baked into the task would turn `pixi run test-fast -j1` — the way to
     rule a parallel interaction in or out — into an error. The variable is only a default, and one
@@ -192,13 +192,13 @@ def test_the_suite_tasks_default_to_parallel():
 
 #: CI's level: its macos-15 runner has 3 cores, the dev Mac 6 + 2 (pyproject.toml has the
 #: measurements).
-CI_LEVEL = 4
+CI_LEVEL = 3
 _CI_YML = os.path.join(_REPO, ".github", "workflows", "ci.yml")
 
 
 def test_ci_runs_the_suite_at_its_own_level():
     """THE LOCAL LEVEL IS NOT CI'S. `test` and `test-fast` run six at once on the dev Mac; CI's
-    3-core runner runs four, by APPENDING `-j4` to its `pixi run test`. A CTEST_PARALLEL_LEVEL in
+    3-core shard runners run three, by APPENDING `-j3` to their `pixi run test`. A CTEST_PARALLEL_LEVEL in
     the workflow's env would do nothing — pixi's task env wins over the caller's (measured with
     pixi 0.70.1, pyproject.toml) — and CI would quietly run six, so one set there fails too."""
     tasks = _tasks()
@@ -206,10 +206,14 @@ def test_ci_runs_the_suite_at_its_own_level():
     assert all(v == "6" for v in local.values()), f"the local suite level moved: {local}"
     with open(_CI_YML, encoding="utf-8") as f:
         ci = f.read()
-    runs = re.findall(r"^\s*run:\s*(pixi run test\b.*)$", ci, re.M)
-    assert runs == [f"pixi run test -j{CI_LEVEL}"], (
-        f"CI's suite step must be `pixi run test -j{CI_LEVEL}` (the runner has 3 cores; the "
-        f"task's own level is the dev Mac's): found {runs}")
+    # Since 2026-12-13 each test shard runs its part of the suite (tests/_ci_shards.py): the task,
+    # the appended level, then its own list. Every run of the `test` task in the workflow, any job.
+    import _ci_shards
+    runs = [s["run"] for job in _ci_shards.ci_jobs(ci).values() for s in job["steps"]
+            if re.match(r"pixi run test(\s|$)", s.get("run", ""))]
+    assert len(runs) == 1 and runs[0].startswith(f"pixi run test -j{CI_LEVEL} --tests-from-file "), (
+        f"CI's suite step must be `pixi run test -j{CI_LEVEL} --tests-from-file …` (the runner has "
+        f"3 cores; the task's own level is the dev Mac's): found {runs}")
     assert not re.search(rf"^\s*{_LEVEL_ENV}\s*:", ci, re.M), (
         f"ci.yml sets {_LEVEL_ENV}, which the task's env overrides: append -jN to the run instead")
     print(f"test_ci_runs_the_suite_at_its_own_level OK (local {local['test']}, CI -j{CI_LEVEL})")
