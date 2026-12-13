@@ -51,7 +51,7 @@ BUDGET_S: dict[str, float] = {
     "test_coaching": 60.0,
     "test_export_broadcast": 55.0,
     "test_central_view_realqt": 55.0,
-    "test_measured_figures": 25.0,
+    "test_measured_figures": 30.0,
     "test_export_video": 50.0,
     "test_race_controller": 45.0,
     "test_stats": 45.0,

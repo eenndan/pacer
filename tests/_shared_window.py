@@ -38,7 +38,7 @@ test leaning on what the one before left.
 
 WHEN IT DOES NOT PAY. Recording and checking cost ~0.05-0.2 s a release; a file whose tests mostly
 patch the session or move its lines rebuilds on nearly every release and gets slower:
-tests/test_quickest_sectors.py measured 51.6 -> 60-63 s with it, so it keeps fresh windows.
+tests/test_quickest_sectors.py measured 51.6 -> 60-63 s with it (before #859), so it keeps fresh windows.
 """
 from __future__ import annotations
 

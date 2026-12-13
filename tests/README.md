@@ -53,9 +53,9 @@ levers, both in every registration:
   there too, and passed unthrottled.
 
 The second cut, cool/tests-in-three-minutes-2 (2026-12-13), each file alone as CTest runs it in the
-same worktree and env, origin/main's copy then the branch's, load 1.4-2.0, 306 registrations:
-`test_quickest_passes` 103.2 → 55.9-57.8 s, `test_lap_column_width` 75.2 → 27.7 s and
-`test_measured_figures` 31.4 → 15.3-15.5 s (210 → 100 s). Two more levers:
+same worktree and env on top of #859, origin/main's copy then the branch's, load 1.3-2.1, 306
+registrations: `test_quickest_passes` 86.1 → 46.1-46.2 s, `test_lap_column_width` 56.9 → 21.0-21.1 s
+and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
 * **A shared window per file** ([_shared_window.py](_shared_window.py)): `SharedWindow` keeps one
   StudioWindow (or a small pool keyed by what a test builds it from) across a file's tests and puts
   it back after each: popups closed, escapes out, compare and race ended, place, tab, size, chart
@@ -65,7 +65,7 @@ same worktree and env, origin/main's copy then the branch's, load 1.4-2.0, 306 r
   never a wrong pass. `test_quickest_passes` uses it (one window for ~40 tests; ~17 rebuilds a run).
   `test_quickest_sectors` was measured with it and keeps fresh windows: its tests patch the session
   or move the timing lines, so nearly every release rebuilt, and the record and check cost more than
-  the ~1 s a build saves (51.6 → 60-63 s). A test about open, close, first launch or persisted state
+  the ~1 s a build saves (51.6 → 60-63 s, measured before #859). A test about open, close, first launch or persisted state
   asks for `fresh=True`. Every file that shares passes in its runner's order, in reverse and sorted
   under pytest.
 * **A `slow` tier**, the soak's mechanism exactly ([_slow.py](_slow.py)): CTest label `slow`, one
