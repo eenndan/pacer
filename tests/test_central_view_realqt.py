@@ -2982,6 +2982,12 @@ def test_motion_interruptions_end_the_roll_with_no_timer_left():
             assert view._diff_roll is not None
             view.video.compare_btn.click()
             assert view._comparing() and view._diff_roll is None and motion.active_count() == 0
+            # The two clicks are two gestures, so two event-loop turns: mounting the compare
+            # splitter queues Qt's "show it unless hidden" (QLayout::addChildWidget), and an exit in
+            # the SAME turn drops it parentless first — the queued call then showed it as a stray
+            # top-level that took the active window, and a later window's shortcuts (I in
+            # test_fullscreen_readout, run after this file in one process) never fired.
+            _APP.processEvents()
             view.video.compare_btn.click()
             _seek(view, _LAP0_EARLY_T)
             motion.finish_all()

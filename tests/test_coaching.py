@@ -4364,6 +4364,7 @@ def test_page_text_is_what_the_coaching_page_prints_on_the_demo():
     s = _level_sessions()["demo"]
     opps, dirs = s.coaching_opportunities(), s.coaching_brake_direction()
     panel = OpportunitiesPanel(s)
+    _PAGES.append(panel)    # closed by `_close_pages` below: left shown, it covers the hero tests
     panel.resize(1400, 900)
     panel.show()
     for _ in range(6):
@@ -4402,6 +4403,7 @@ def test_page_text_is_what_the_coaching_page_prints_on_the_demo():
     assert [r.cid for r in p7.shortlist] != [r.cid for r in p7.rows[:3]]
     assert p7.headline.startswith("Whole session · ") and "your worst corner" in p7.headline, \
         p7.headline
+    _close_pages()
     print(f"ok page_text: {page.headline!r}; {len(page.rows)} rows equal the page's cells; "
           f"the demo's shortlist C1 over {len(p7.rows)} shown rows")
 
@@ -4542,6 +4544,7 @@ def test_the_how_to_find_it_tip_promises_only_what_the_cell_prints():
     _qapp()
     from studio.coaching_panel import _PANEL_COL_REASON, OpportunitiesPanel
     panel = OpportunitiesPanel(_level_sessions()["demo"])
+    _PAGES.append(panel)    # closed by `_close_pages` below: left shown, it covers the hero tests
     panel.resize(1400, 900)
     panel.show()
     for _ in range(6):
@@ -4565,6 +4568,7 @@ def test_the_how_to_find_it_tip_promises_only_what_the_cell_prints():
     for _ in range(6):
         _APP.processEvents()
     assert hover_and_c1()[0].endswith(tip), hover_and_c1()[0]
+    _close_pages()
     print(f"ok tip: page {tip!r}; debrief {K.REASON_TIP_DEBRIEF!r}")
 
 
