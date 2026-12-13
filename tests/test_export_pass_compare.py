@@ -33,10 +33,12 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
+from _qtwait import settle as _qtwait_settle  # noqa: E402
 from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
@@ -64,10 +66,9 @@ ARROWS = ("▲", "▼")
 
 
 def _settle(seconds=0.1):
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.005)
+    # What a fixed wait this long would have run, and no longer (tests/_qtwait.py): a deferred
+    # pass or debounce due inside it still fires; nothing due after it is waited for.
+    _qtwait_settle(seconds)
 
 
 def _demo_path() -> str:

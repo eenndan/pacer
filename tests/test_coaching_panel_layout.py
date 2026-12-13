@@ -1002,20 +1002,16 @@ def test_the_debrief_on_a_big_window_leads_with_the_finding_not_the_track():
     59.0 %, not the 55 % first asked for: the blocks above the row are 1440x900's, byte for byte,
     and a hero short enough for 55 % at 1400 px tall would be shorter than 1440x900's own 487 px."""
     import tempfile
-    import time
 
+    # What a fixed wait this long would run, and no longer (tests/_qtwait.py): the resize's
+    # layout passes and the hero's own settle timer, not the rest of the half-second asleep.
     from test_debrief_landing import _fresh_app_support, _open
+    from test_debrief_landing import _settle as settle
 
     from studio import coaching_panel as cp
     from studio.app import StudioWindow
     from studio.dev import make_demo as md
     from studio.dev import synth_gopro as sg
-
-    def settle(seconds):
-        end = time.time() + seconds
-        while time.time() < end:
-            _APP.processEvents()
-            time.sleep(0.01)
 
     with tempfile.TemporaryDirectory(prefix="debrief_big_") as folder, _fresh_app_support():
         rec = sg.generate(os.path.join(folder, "rec"), md.DEMO_SEED, md.DEMO_LAPS, chapters=1,
