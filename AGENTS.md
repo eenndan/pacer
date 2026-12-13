@@ -43,11 +43,11 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 | task | does |
 |---|---|
 | `pixi run build` | configure + build everything (cmake + Ninja → `build/Release`), binding codegen included |
-| `pixi run test` | **the pre-PR gate**: every CTest registration (a bundled file once, inside its bundle) — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 44 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak and the 6 slow re-measurements are reported Skipped by name (see `test-soak`, `test-slow`) |
+| `pixi run test` | **the pre-PR gate**: every CTest registration (a bundled file once, inside its bundle) — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 44 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak and the 14 slow checks are reported Skipped by name (see `test-soak`, `test-slow`) |
 | `pixi run test-fast` | the inner loop: `test` minus `test_export_video` and `test_compare_lifecycle`, footage, the soak and the slow tier reported Skipped by name; the `videotoolbox.*` export checks run (5 of the 6 in CI) |
 | `pixi run test-footage` | only the 44 real-footage checks (`ctest -L footage`) |
 | `pixi run test-soak` | only the soaks (`ctest -L soak` with `PACER_SOAK=1`): the compare-toggle crash soak. CI runs it on pushes to main, tags, manual runs and the weekly schedule |
-| `pixi run test-slow` | only the slow re-measurements (`ctest -L slow` with `PACER_SLOW=1`, `tests/_slow.py`): the three the owner ruled off the PR path (the quickest-pass luck probe, the four refusal probes, the 20-recording lap-column sweep). CI runs them on pushes to main, tags, manual runs and the weekly schedule |
+| `pixi run test-slow` | only the slow tier (`ctest -L slow` with `PACER_SLOW=1`, `tests/_slow.py`): the three re-measurements the owner ruled off the PR path (the quickest-pass luck probe, the four refusal probes, the 20-recording lap-column sweep) and the full matrices of eight exhaustive sweeps, each with a per-PR cut left in its file (the sweep rule, tests/README.md). CI runs them on pushes to main, tags, manual runs and the weekly schedule |
 | `pixi run test-core` | optional, not a gate: between core-math edits, the 11 registrations that kill all 34 planted core defects (the mutant cover; why: `pyproject.toml`) |
 | `pixi run test-ciworld` | optional, not a gate: before pushing a player or compare change, the registrations that build a real `QMediaPlayer`, in CI's software-decode world |
 | `pixi run golden` | only the core-math equivalence gate (`test_golden_synthetic`: seeded sessions + the synthetic GoPro through the real loader) — ~8 s |
@@ -60,10 +60,10 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 
 - **Suite timings**, each with its date, registration count and load, are in
   [tests/README.md](tests/README.md): the suite grows every week, and a time typed here went stale.
-- **`test` and `test-fast` run eight tests at once** (`CTEST_PARALLEL_LEVEL=8` in the task env;
+- **`test` and `test-fast` run six tests at once** (`CTEST_PARALLEL_LEVEL=6` in the task env;
   CI's 3-core runner appends `-j4`). Append `-j4` when a second suite must run beside it, `-j1`
   for a serial run to rule an interaction between tests in or out; never put a `-j` inside a
-  task — ctest 4 rejects a second one. Why eight: `pyproject.toml`.
+  task — ctest 4 rejects a second one. Why six: `pyproject.toml`.
 - **Bundles:** 108 small files run ten to a process (`bundle.<name>`, listed in
   `tests/bundles.txt` with the rule for joining). Each keeps its own registration, labelled
   `bundled`, which `test`/`test-fast` skip (`-LE bundled`) — `ctest -R '^test_x$'` and pytest run

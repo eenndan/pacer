@@ -6,8 +6,14 @@ test_quickest_passes (~34 s at -j4), the four refusal probes test_measured_figur
 and the 20-recording lap-column sweep in test_lap_column_width (~45 s alone; a 4-recording
 version that fails on each defect the sweep was built for stays in that file's ordinary run,
 with both habit branches). He ruled those
-three into a `slow` tier, and nothing else: a behaviour guard never moves here, and a new
-candidate is proposed to him with its seconds, not moved.
+three into a `slow` tier.
+
+THE SWEEP RULE (2026-12-13, to hold `test` to the owner's 2-3 minutes) is the only other way in:
+an exhaustive sweep's FULL matrix may move here when the four conditions (a)-(d) written once in
+tests/README.md ("The sweep rule") all hold — in short, >= 4 s alone, a sweep, a per-PR cut that
+reaches every branch, and no planted defect only the full matrix catches. The slow registration
+runs the WHOLE matrix, cut included (cool/tests-sweeps-in-slow-tier: eight sweeps of six files).
+A behaviour guard never moves here, and anything else is proposed with its seconds, not moved.
 
 The mechanism is the soak's, exactly (tests/test_compare_lifecycle.py). A file lists its slow
 checks in `SLOW_CHECKS`; each is a registration `slow.<check>` running `<file>.py --slow <check>`
@@ -54,7 +60,7 @@ def run(checks, argv: list[str] | None = None, call=None) -> int:
         if value:
             print(f"FAIL {name}: {ENV}={value!r} — the one value it takes is '1'")
             return 2
-        print(f"SKIPPED {name}: a slow re-measurement, run where {ENV}=1 — `pixi run test-slow`, "
+        print(f"SKIPPED {name}: a slow check, run where {ENV}=1 — `pixi run test-slow`, "
               "and CI on pushes to main, tags, manual runs and the weekly schedule")
         return SKIP_RETURN_CODE
     try:

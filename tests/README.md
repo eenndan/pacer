@@ -33,7 +33,7 @@ wall time was 865–1135 s, two of them pushes carrying the soak (225 and 380 s 
 **The 2-3 minute ruling (2026-12-12).** The owner ruled the suite must take 2-3 minutes; the 0.51.0
 gate took 714 s wall, 2821 test-seconds over 306 registrations at -j4. `pixi run test-budget [log]`
 ([studio/dev/test_budget.py](../studio/dev/test_budget.py)) reads a finished run (LastTest.log, or
-a saved ctest log) and prints the projected wall at the local level (-j8 since 2026-12-13) against
+a saved ctest log) and prints the projected wall at the local level (-j6 since 2026-12-13) against
 180 s and every registration over its budget: a report, not a gate (its docstring says why). The first cut, cool/tests-in-three-minutes,
 measured 37 files alone on the dev Mac, before → after (best of two, load 3-4):
 1218 → 797 s; `test_lap_column_width` 169.9 → 76.9, `test_quickest_passes`
@@ -78,14 +78,31 @@ and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
   89 s: 45.0 s alone, warm cache, load 1.4; a cold cache adds the 20 recordings' generation). The
   per-PR lap-column test sweeps four of the twenty (seeds 44, 52, 58, which still fail on the
   double-rounding defect the sweep exists for, and odd seed 53, so the no-habit headline runs per
-  PR too). `tests/test_slow_checks.py` holds the tier to those three, and each file that declares
-  one to dispatching it; another candidate goes to the owner with its seconds first.
+  PR too).
 
-**Eight lanes (2026-12-13).** `test` and `test-fast` run eight at once on the dev Mac, CI four
-(`pixi run test -j4`; pyproject.toml has why). `test` at 1c701aa4, 317 registrations, quiet
-machine, green each time: -j4 524.6 s wall (2085 s summed), -j6 340.5 s (2005 s), -j8 312.1 s
-(2443 s; the longest, `test_quickest_sectors`, 81.9 s). At -j8 the heavy suites run ~20-30 %
-slower than at -j4, so `test_budget.py`'s budgets are -j8 seconds since then.
+  **The sweep rule** (2026-12-13) is the only other way into the tier. A test function's matrix
+  moves here only when all four hold: (a) it takes >= 4 s alone; (b) it is a sweep, one assertion
+  repeated over a matrix (sizes, widths, seeds, palettes, start fractions), not a journey, a
+  render or a re-measurement; (c) a per-PR cut stays in its file and reaches every distinct branch
+  the matrix reaches, each point explained in one comment; (d) a planted app defect is caught by
+  the cut, and NO planted defect is caught only by the full matrix. A sweep whose whole point is
+  every value (every width, where a few-px glitch between samples is the defect) fails (d) and
+  stays per PR in full: the coaching docked page and the coaching pair, put back by
+  cool/tests-sweeps-in-slow-tier when a 3 px glitch slipped both 10 px cuts. Moved by that PR,
+  alone, warm cache, `PACER_SLOW=1`: the Quickest sectors windows 18.3 s, the broadcast dialog's
+  frames 14.8, the level gap in both palettes 13.3, the pill sweep 8.3, the export's first frame
+  from every start 10.9, the coaching theme over every seed 11.2, the PB toast's chrome 6.3 and
+  row 6.8 at every size — 90 s, so `pixi run test-slow` takes ~3 minutes summed.
+  `tests/test_slow_checks.py` holds the tier to those fourteen, each moved sweep to keeping its
+  per-PR cut, and each file that declares one to dispatching it; anything else is proposed with
+  its seconds first.
+
+**Six lanes (2026-12-13).** `test` and `test-fast` run six at once on the dev Mac (its six
+performance cores), CI four (`pixi run test -j4`; pyproject.toml has why). Eight lanes ran from
+earlier the same day (1c701aa4, 317 registrations: -j4 524.6 s wall, -j8 312.1 s) until, with the
+idle BLAS pools gone and the small files bundled, a quiet green `test` of 221 registrations
+measured -j6 289 s wall (1577 s summed) against -j8 310 s (2429 s): the seventh and eighth lanes
+only put heavy suites on the efficiency cores. `test_budget.py`'s budgets are -j6 seconds since.
 
 **Bundles (2026-12-13).** 108 small files run ten to a process: `bundle.qtfree1-2` and
 `bundle.window1-8`, listed with the rule for joining in [bundles.txt](bundles.txt), run by

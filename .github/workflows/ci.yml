@@ -123,10 +123,10 @@ jobs:
           # by name, and the deterministic guard for its root cause runs instead
           # (tests/test_compare_lifecycle.py).
           PACER_SOAK: ${{ github.event_name != 'pull_request' && '1' || '' }}
-          # The slow re-measurements (`slow.*`, LABELS slow: tests/_slow.py) on the soak's
+          # The slow checks (`slow.*`, LABELS slow: tests/_slow.py) on the soak's
           # condition, in this same step; on a pull request each is reported Skipped by name.
           PACER_SLOW: ${{ github.event_name != 'pull_request' && '1' || '' }}
-        # -j4, not the task's local eight: this runner has 3 cores (pyproject.toml). An appended
+        # -j4, not the task's local six: this runner has 3 cores (pyproject.toml). An appended
         # -j, because a CTEST_PARALLEL_LEVEL set here would lose to the task's own env.
         run: pixi run test -j4
 

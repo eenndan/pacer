@@ -61,11 +61,11 @@ def test_the_projection_is_the_lanes_or_the_slowest():
         f"`pixi run test` runs {level} at once but the report projects {tb.LANES} lanes: move "
         "LANES with it, and re-cut BUDGET_S in that unit")
     assert tb.projected_wall({}) == 0.0
-    assert tb.projected_wall({f"t{i}": 10.0 for i in range(8)}) == 10.0
+    assert tb.projected_wall({f"t{i}": 10.0 for i in range(6)}) == 10.0
     assert tb.projected_wall({"a": 100.0, "b": 4.0}) == 100.0        # one long test bounds it
-    assert tb.projected_wall({f"t{i}": 8.0 for i in range(100)}) == 100.0
-    assert tb.projected_wall({f"t{i}": 8.0 for i in range(100)}, lanes=4) == 200.0
-    print("ok projection: max(sum / 8, slowest)")
+    assert tb.projected_wall({f"t{i}": 6.0 for i in range(100)}) == 100.0
+    assert tb.projected_wall({f"t{i}": 6.0 for i in range(100)}, lanes=4) == 150.0
+    print("ok projection: max(sum / 6, slowest)")
 
 
 def test_a_registration_over_its_budget_is_named_and_fails_the_report():

@@ -3,8 +3,8 @@
 The owner's ruling (2026-12-12): `pixi run test` must take 2-3 minutes. This reads the per-test
 seconds of a FINISHED run and prints, against that target,
   * the projected wall time at the run's parallelism, max(sum / lanes, slowest), which is what
-    the -j8 run on the dev Mac costs once the lanes are busy (tests/README.md: "the floor is the
-    sum of the test-seconds over the lanes, not the slowest test"; pyproject.toml has why eight);
+    the -j6 run on the dev Mac costs once the lanes are busy (tests/README.md: "the floor is the
+    sum of the test-seconds over the lanes, not the slowest test"; pyproject.toml has why six);
   * every registration over its budget (`BUDGET_S`, or `DEFAULT_BUDGET_S`), slowest first;
   * the slowest registrations, so the next speed-up is scoped by seconds.
 It exits 1 when the projection is over `TARGET_WALL_S` or any registration is over its budget.
@@ -33,75 +33,53 @@ import sys
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LAST_TEST_LOG = os.path.join("build", "Release", "Testing", "Temporary", "LastTest.log")
 TARGET_WALL_S = 180.0
-LANES = 8
-# A registration's seconds in a -j8 run of the whole suite on the dev Mac (M1 Pro, 16 GB), the
-# local default since 2026-12-13 (pyproject.toml). 20 s for any registration not named below: a
-# test that needs more is named here, in the pull request that makes it so. The named ones are
-# TODAY'S debt, not an allowance: each was its 0.51.0 gate time (-j4) scaled by what it measured
-# alone before and after cool/tests-in-three-minutes (2026-12-12), +25 %, rounded up to 5 s — a
-# ceiling it may not grow past while the next pull requests bring it down (cool/tests-in-three-
-# minutes-2 scaled test_quickest_passes, test_lap_column_width and test_measured_figures again).
-# cool/tests-eight-lanes moved the unit to -j8, where the heavy tests run ~20-30 % slower than at
-# -j4: a budget under 1.25x its time in the 2026-12-13 -j8 run (1c701aa4) became that, rounded up
-# to 5 s, and the five unnamed registrations that run passed 16 s in were named the same way.
-# test_lap_column_width carries the +1.7 s its odd seed added (alone) on top of that run's 35.0 s.
-# cool/tests-export-family scaled four export files the same way (their -j8 seconds in that
-# run x what each measured alone after / before, +25 %): test_export_pill_budget fell under
-# the default and is no longer named.
-# cool/tests-less-cpu took the idle OpenBLAS pool out of every registration (studio/__init__.py):
-# five budgets went down by the file's after/before ratio alone (2026-12-13; of its wall and its CPU
-# ratios, the one nearer 1), times 1.25, rounded up to 5 s, and never under 1.5x the file's wall
-# alone after (a -j8 second is slower than one alone), rounded up to 5 s — test_coaching
-# 57.5 -> 32.6 s alone (so 50), test_lap_column_width 32.0 -> 21.3, test_debrief_landing
-# 24.2 -> 15.2, test_stats 24.4 -> 23.4 (CPU 34.6 -> 24.0), test_footage_checks 52.4 -> 14.6 CPU s
-# in its 48 interpreters, 14.7 s wall alone without its three tests that list a build's
-# registrations (which a worktree with no build cannot run).
+LANES = 6
+# A registration's seconds in a -j6 run of the whole suite on the dev Mac, the local default since
+# cool/tests-sweeps-in-slow-tier (pyproject.toml has why six). 20 s for any registration not named
+# below: a test that needs more is named here, in the pull request that makes it so. The named ones
+# are TODAY'S debt, not an allowance. Each is max(1.5x its wall alone, its seconds in a green -j6
+# run of `test` (2026-12-13, 221 registrations, 1554 s summed)), rounded up to 5 s; a file that
+# lands at the default or under is not named. "Alone" is the file's runner timed by itself, warm
+# synthetic cache, where it was measured that day (test_lap_column_width 21.3 s,
+# test_debrief_landing 15.2, test_stats 23.4, test_footage_checks 14.7 without its three
+# build-listing tests, test_the_marker_stays_in_its_lap 17.5, test_fullscreen_readout 17.2,
+# test_frame_step 14.6, test_load_lifecycle 15.4, test_synth_gopro 18.7, and the eight files
+# cool/tests-sweeps-in-slow-tier touched, test_coaching 27.9 and test_coaching_panel_layout
+# 22.0 with their every-width sweeps back per PR); for the rest it is ESTIMATED as its -j6 seconds - 1.4 (a
+# loaded run costs a registration ~1.0x its time alone + 1.4 s, tests/_bundle.py), and none of
+# those rose. Those eight files take their -j6 seconds scaled by alone after / before. The one
+# budget that rose, test_the_marker_stays_in_its_lap 25 -> 30, rose on its measurement: 1.5 x
+# 17.5 s alone is 26.3 s.
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
-# each is ~8-11 s alone on the dev Mac (2026-12-13), and a -j8 run costs a registration ~1.0x its
-# time alone + 1.4 s (tests/_bundle.py), so ~10-13 s. Its members' own registrations are skipped
-# by the suite (`-LE bundled`) and so never appear in a run's log.
+# each is ~8-11 s alone on the dev Mac (2026-12-13), so ~10-13 s in the suite. Its members' own
+# registrations are skipped by the suite (`-LE bundled`) and so never appear in a run's log.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
-    "test_quickest_passes": 100.0,
+    "test_quickest_passes": 80.0,
+    "test_central_view_realqt": 60.0,
+    "test_quickest_sectors": 55.0,
+    "test_export_video": 55.0,
+    "test_race_controller": 45.0,
+    "test_coaching": 45.0,
+    "test_stats": 40.0,
+    "test_video_view_compare": 40.0,
+    "test_export_gates": 40.0,
+    "test_export_e2e": 40.0,
     "test_lap_column_width": 35.0,
-    "test_quickest_sectors": 105.0,
-    "test_coaching": 50.0,
-    "test_export_broadcast": 80.0,
-    "test_central_view_realqt": 65.0,
-    "test_measured_figures": 30.0,
-    "test_export_video": 70.0,
-    "test_race_controller": 50.0,
-    "test_stats": 50.0,
     "test_footage_checks": 35.0,
-    "test_video_view_compare": 55.0,
-    "test_export_ghost": 45.0,
-    "test_fullscreen_readout": 40.0,
-    "test_export_gates": 50.0,
-    "test_export_e2e": 75.0,
-    "test_pb_toast": 35.0,
-    "test_export_level_gap": 40.0,
+    "test_export_ghost": 35.0,
+    "test_export_pass": 35.0,
+    "test_coaching_panel_layout": 35.0,
+    "test_export_broadcast": 30.0,
+    "test_fullscreen_readout": 30.0,
+    "test_the_marker_stays_in_its_lap": 30.0,
+    "test_synth_gopro": 30.0,
+    "test_measured_figures": 25.0,
     "test_debrief_landing": 25.0,
-    "test_export_pass": 45.0,
-    "test_coaching_panel_layout": 40.0,
-    "test_export_pipeline": 45.0,
-    "test_frame_step": 30.0,
-    "test_corners": 30.0,
-    "test_load_lifecycle": 30.0,
-    "test_export_corner_cards": 30.0,
-    "test_export_track_date": 30.0,
+    "test_export_pipeline": 25.0,
     "test_debrief_lands_right": 25.0,
-    "test_the_marker_stays_in_its_lap": 25.0,
-    "test_second_launch_carry": 25.0,
-    "test_stats_no_sideways_scroll": 25.0,
-    "test_compare_pass_clips": 25.0,
-    "test_second_launch": 25.0,
-    "test_debrief_compares_the_corner": 25.0,
-    "test_a_seek_lands_in_its_lap": 25.0,
-    "test_export_pass_compare": 25.0,
-    "test_synth_gopro": 35.0,
-    "test_a_quit_never_ends_in_a_crash": 25.0,
-    "test_first_run_path": 25.0,
-    "test_focus_list": 25.0,
+    "test_frame_step": 25.0,
+    "test_load_lifecycle": 25.0,
 }
 
 _CONSOLE = re.compile(r"^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+)\s+\.*\s*(.*?)\s+([\d.]+)\s+sec\s*$")
