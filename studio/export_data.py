@@ -975,7 +975,7 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
              stats_service.top_speed_caption(top_laps or [vmax[1]]),
              "" if vmax is None else
              f"{units.convert_speed(vmax[0], unit_id):.1f} {u_label}"),
-            # The page's TYPICAL slowest corner, off the same accessor (LOOK-12).
+            # The page's TYPICAL slowest point, off the same accessor (LOOK-12).
             (stats_service.VMIN_CAPTION,
              "" if slow is None else f"{units.convert_speed(slow[0], unit_id):.1f} {u_label}"),
             ("peak lateral g", _sec(lat_peak, "{:.2f} g")),

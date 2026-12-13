@@ -1148,7 +1148,7 @@ def test_stats_view_renders_every_group():
     assert v.t_best.value.text() == "1:08.200"
     assert "97.5 km/h" in v.t_vmax.value.text()
     assert "lap 2" in v.t_vmax.caption.text()                # 1-based, the app-wide rule
-    assert "49.0" in v.t_vmin.value.text()                   # the typical slowest corner
+    assert "49.0" in v.t_vmin.value.text()                   # the typical slowest point
     assert v.t_peak_lat.value.text() == "1.60 g"             # max over the laps
     # v1.1 pace-quality tiles
     assert v.t_race_pace.value.text() == "1:08.900"
@@ -3256,15 +3256,19 @@ def test_every_data_trust_row_fits_on_one_line_once_it_can():
 
 def test_stints_headers_name_a_speed_and_two_changes_not_a_minimum():
     """Copy #10 (QA 2026-09-26). STINTS printed "Min" beside Best and Median — two lap times — so
-    "Min 30.2" read as a lap time; it is the run's slowest-corner SPEED, the figure the SPEED · G
-    tile calls "slowest corner". "Pace/lap" and "Min/lap" named two slopes by their units."""
+    "Min 30.2" read as a lap time; it is the run's slowest-point SPEED, the figure the SPEED · G
+    tile calls "slowest point". "Pace/lap" and "Min/lap" named two slopes by their units. It was
+    "Slowest corner" until the demo showed the figure is not any corner's apex (47.2 vs 47.9)."""
     from studio.stats_panel import STINT_COLUMNS, STINTS_TOOLTIP, slowest_corner_tip
     flat = [h.replace("\n", " ") for h in STINT_COLUMNS]
     assert "Min" not in flat and "Min/lap" not in flat and "Pace/lap" not in flat, flat
-    assert flat[5:] == ["Lap time change/lap", "Slowest corner", "Slowest corner change/lap"], flat
+    assert flat[5:] == ["Lap time change/lap", "Slowest point", "Slowest point change/lap"], flat
     for name in flat[5:]:
         assert name in STINTS_TOOLTIP, f"the tooltip does not name {name!r}"
-    assert "STINTS' Slowest corner" in slowest_corner_tip(None, "kmh", "km/h")
+    assert "STINTS' Slowest point" in slowest_corner_tip(None, "kmh", "km/h")
+    # ...and the hover's reading of the pair names the same figure, never a corner's speed.
+    assert "corner speed" not in STINTS_TOOLTIP, STINTS_TOOLTIP
+    assert STINTS_TOOLTIP.count("slowest-point speed") == 2, STINTS_TOOLTIP
     print("test_stints_headers_name_a_speed_and_two_changes_not_a_minimum OK")
 
 
@@ -3482,9 +3486,23 @@ def test_slowest_corner_is_the_typical_lap_not_one_lap_s_moment():
     sess = _fake_view_session()
     sess.stats.slowest_corner = st.slowest_corner
     v = StatsView(sess)
-    assert v.t_vmin.caption.text() == "slowest corner · typical", v.t_vmin.caption.text()
+    # A POINT, not a corner: each lap's slowest sample wherever it fell (the demo test below pins
+    # that it is not the CORNERS table's slowest median apex).
+    assert v.t_vmin.caption.text() == "slowest point · typical lap", v.t_vmin.caption.text()
     assert v.t_vmin.value.text() == "30.0 km/h", v.t_vmin.value.text()
     assert "14.5 km/h on lap 4" in v.t_vmin.toolTip(), v.t_vmin.toolTip()
+    assert "a point, not a corner" in v.t_vmin.toolTip(), v.t_vmin.toolTip()
+    # The longer caption is never narrower than its own text, from the narrowest pane up.
+    v.show()
+    try:
+        for w in (300, 420, 520, 700, 1440):
+            v.resize(w, 900)
+            _pump()
+            cap = v.t_vmin.caption
+            assert cap.width() >= cap.fontMetrics().horizontalAdvance(cap.text()), (
+                w, cap.width(), cap.text())
+    finally:
+        v.close()
     print("ok slowest-corner: the typical lap's, with the one slowest moment and its lap on hover")
 
 
@@ -6025,7 +6043,7 @@ def _peak_figures(v, s) -> tuple[dict, dict]:
     """Every peak / extreme figure as the page prints it and as the report prints it."""
     from studio import export_data
     page = {"top speed": (v.t_vmax.caption.text(), v.t_vmax.value.text()),
-            "slowest corner": v.t_vmin.value.text(),
+            "slowest point": v.t_vmin.value.text(),
             "peak lateral g": v.t_peak_lat.value.text(),
             "peak braking g": v.t_peak_brake.value.text(),
             "longest coast": v.t_longest_coast.value.text(),
@@ -6034,7 +6052,7 @@ def _peak_figures(v, s) -> tuple[dict, dict]:
     speed, drv = sec["SPEED · G"], sec["DRIVING"]
     (top_key, top), = ((k, val) for k, val in speed.items() if k.startswith("top speed"))
     report = {"top speed": (top_key, top),
-              "slowest corner": speed[VMIN_CAPTION],
+              "slowest point": speed[VMIN_CAPTION],
               "peak lateral g": speed["peak lateral g"],
               "peak braking g": speed["peak braking g"],
               "longest coast": drv["longest coast"],
@@ -6149,11 +6167,23 @@ def test_the_demo_peaks_are_unchanged_and_the_page_and_report_agree():
         page, report = _peak_figures(v, s)
     finally:
         v.close()
-    want = {"top speed": ("top speed · laps 4 and 7", "98.2 km/h"), "slowest corner": "47.2 km/h",
+    want = {"top speed": ("top speed · laps 4 and 7", "98.2 km/h"), "slowest point": "47.2 km/h",
             "peak lateral g": "1.72 g", "peak braking g": "1.30 g", "longest coast": "0.0 s",
             "grip envelope · p98": "1.88 g"}
     assert page == want, page
     assert report == want, report
+    # WHAT THE NUMBER IS: the median over the clean laps of each lap's minimum speed, wherever it
+    # fell — a point, not a corner. It is not required to equal any CORNERS row's median apex, and
+    # on the demo it equals none of them (the slowest, C5, prints 47.9), which is why the caption
+    # says "slowest point" and not "slowest corner".
+    assert VMIN_CAPTION == "slowest point · typical lap", VMIN_CAPTION
+    typical = s.stats.slowest_corner()[0]
+    clean = set(s.consistency_lap_ids())
+    assert typical == float(np.median([r.vmin_kmh for r in s.stats.lap_stats()
+                                       if r.idx in clean])), typical
+    apexes = sorted(f"{r.apex_median_kmh:.1f}" for r in s.corner_report()
+                    if r.apex_median_kmh is not None)
+    assert f"{typical:.1f}" not in apexes, (typical, apexes)
     print("test_the_demo_peaks_are_unchanged_and_the_page_and_report_agree OK")
 
 
