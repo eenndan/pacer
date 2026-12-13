@@ -39,8 +39,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("PACER_NO_MEDIA", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
 import numpy as np  # noqa: E402
+from _qtwait import settle as _qtwait_settle  # noqa: E402
 
 import pacer  # noqa: E402
 from studio import share_lapstrip, tracks  # noqa: E402
@@ -278,10 +278,9 @@ def _write_stopped_gopro(out_dir: str) -> list[str]:
 
 
 def _settle(app, seconds: float) -> None:
-    end = time.time() + seconds
-    while time.time() < end:
-        app.processEvents()
-        time.sleep(0.01)
+    # What a fixed wait this long would have run, and no longer (tests/_qtwait.py): a deferred
+    # pass or debounce due inside it still fires; nothing due after it is waited for.
+    _qtwait_settle(seconds)
 
 
 def _open(app, win, paths: list[str]) -> None:

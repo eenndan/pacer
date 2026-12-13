@@ -32,6 +32,9 @@ import pytest
 os.environ.setdefault("PACER_APP_SUPPORT_JAIL", "1")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The synthetic-recording cache every CTest registration gets (studio/dev/synth_cache.py), under
+# the git-ignored build/ (CTest's is build/Release/test-cache).
+os.environ.setdefault("PACER_TEST_CACHE", os.path.join(_REPO, "build", "test-cache"))
 _ENV_BIN = os.path.dirname(sys.executable)
 if _ENV_BIN not in os.environ.get("PATH", "").split(os.pathsep):
     os.environ["PATH"] = os.pathsep.join(p for p in (_ENV_BIN, os.environ.get("PATH")) if p)

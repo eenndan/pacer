@@ -60,6 +60,7 @@ from fractions import Fraction
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from _qtwait import settle as _qtwait_settle  # noqa: E402
 
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -1128,10 +1129,9 @@ def _demo(*, provisional: bool = False):
 
 
 def _pump(seconds: float) -> None:
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.01)
+    # What a fixed wait this long would have run, and no longer (tests/_qtwait.py): a deferred
+    # pass or debounce due inside it still fires; nothing due after it is waited for.
+    _qtwait_settle(seconds)
 
 
 def _report_chart(win):

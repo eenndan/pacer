@@ -30,6 +30,28 @@ cost-first start order was measured and dropped: it started the four heaviest wi
 together, which then ran 33 % slower. On 2026-11-27 (206 registrations) three green runs' ctest
 wall time was 865–1135 s, two of them pushes carrying the soak (225 and 380 s of it).
 
+**The 2-3 minute ruling (2026-12-12).** The owner ruled the suite must take 2-3 minutes; the 0.51.0
+gate took 714 s wall, 2821 test-seconds over 306 registrations at -j4. `pixi run test-budget [log]`
+([studio/dev/test_budget.py](../studio/dev/test_budget.py)) reads a finished run (LastTest.log, or
+a saved ctest log) and prints the projected -j4 wall against 180 s and every registration over its
+budget: a report, not a gate (its docstring says why). The first cut, cool/tests-in-three-minutes,
+measured 37 files alone on the dev Mac, before → after (best of two, load 3-4):
+1218 → 797 s; `test_lap_column_width` 169.9 → 76.9, `test_quickest_passes`
+142.1 → 111.4, `test_coaching` 75.2 → 36.6, `test_welcome_first_touch` 37.4 → 2.2. Two shared
+levers, both in every registration:
+* **Synthetic recordings are generated once per build** ([studio/dev/synth_cache.py](../studio/dev/synth_cache.py)):
+  `synth_gopro.generate` keys each call on everything its bytes depend on and copies a cached
+  entry into the caller's directory; CMake points `PACER_TEST_CACHE` at `build/Release/test-cache`
+  (conftest.py at `build/test-cache`). A test of the generator says `with synth_gopro.fresh():`.
+* **A settle waits for the app, not the clock** ([_qtwait.py](_qtwait.py)): the shared `_settle`
+  helpers return once nothing a fixed wait of that length would have run is still due (owned
+  timers due inside it, every started worker thread, transitions, the tick's pending work), and
+  at the old deadline at the latest. So a wait FOR something (a load, a reference) is never a
+  loop of settles: a settle before the worker starts has nothing to see. Wait on the thing itself,
+  `pump_until(pred, timeout, what)`. A wait that depends on speed shows under `taskpolicy -b`
+  (background QoS, a slow machine without loading this one): CI's one red on the first cut failed
+  there too, and passed unthrottled.
+
 **Inner loops, not gates.** `pixi run test-core`, between edits to the core math, runs the 11
 registrations that kill every one of the 34 core defects the 2026-09-28 review planted (re-run
 2026-09-30: all 34; a nine-test greedy cover, plus `test_focus_list` and `test_truth_matrix`):

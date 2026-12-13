@@ -1,0 +1,300 @@
+"""Waiting on the app's own work instead of the wall clock: `settle` and `pump_until`.
+
+WHY. The window tests waited with fixed steps — `processEvents(); time.sleep(0.01)` until a fixed
+time had passed — after every load (0.4 s), Esc (0.3 s), tab switch and click (0.1 s). Profiled on
+2026-12-12, tests/test_lap_column_width.py slept 84 s of its 181 s in those loops, and
+tests/test_quickest_passes.py 48 s: most of that time nothing was left to run.
+
+WHAT `settle(seconds)` WAITS FOR. Exactly what the fixed wait let happen, and no more: it returns
+as soon as nothing that the old wait would have run is still due, and at the old deadline at the
+latest. Due means any of
+  * an active single-shot QTimer owned by a SHOWN top-level widget or the application (the app
+    puts its deferred passes on owned timers, `CentralView.showEvent` says why: the grid restores
+    at 0 and 120 ms, the 400 ms debounced grid save, a toast's delay) whose remaining time ends
+    BEFORE the old deadline — so
+    a debounce still fires inside the wait that was there to let it fire, and one due after the
+    deadline is left alone, as the fixed wait left it;
+  * a static `QTimer.singleShot` (four call sites in studio/), tracked here, not yet run and due
+    before the deadline;
+  * a `studio.motion` transition still running;
+  * a running QThread (a load, reference load, re-measure, demo fetch or export worker: every one
+    goes through `QThread.start`, tracked here, because the app's workers are parentless and no
+    window lists them), or a live Python thread of the app's (export pumps and probes, the demo
+    fetch). A finished worker's queued `loaded` / `finished` slots run in the pass that sees it
+    finished, and the wait ends only after one more quiet pass;
+  * the window's ~30 Hz tick with pending work (`_tick_work`: a playback position not applied, a
+    drag to drain).
+And it falls back to the old fixed wait, to the full deadline, while anything is live that it
+cannot see the end of: a repeating QTimer of the app's due inside the window (other than an idle
+tick), a running Lap Race or compare (both act on every tick), or a QMediaPlayer with a source
+(its decoding and seeks finish on the backend's own threads; players are parentless too, so
+the ones given a source are tracked through `QMediaPlayer.setSource`, and one counts while the
+window showing its video is shown). A timer due only after the old
+deadline never ran inside the fixed wait and is not waited for. The test infrastructure's own
+polls (the modal watchdog) are not the app's and are ignored.
+
+WHAT IT DOES NOT SEE: a timer parented to no shown window (a closed window's, or an orphan
+QObject's). Every app timer but the four static singleShots (tracked above) is owned by its
+widget, so that is a closed window's work. Nor that work is ABOUT to start: a settle before a
+worker's `start` has nothing to see, so a wait for a load is a wait on the load (`pump_until` on
+its result or its signal), never a loop of settles.
+
+CI, 2026-12-12: the first cut saw only QThreads that were children of a shown window. The app's
+workers are parentless, so a settle during a reference load returned at once, a test's 30 x 0.2 s
+poll for the reference ended in well under its 6 s on CI's slower runner, and
+test_compare_follows_the_playhead failed. Every started QThread and every player is now tracked.
+
+`pump_until(pred, timeout, what)` processes events until `pred()` holds (a signal's flag, a
+condition), failing with `what` after `timeout` s: the same overall timeout the old loops had.
+"""
+import os
+import sys
+import threading
+import time
+import weakref
+
+from PySide6.QtCore import QThread, QTimer
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication, QWidget
+
+_STEP_S = 0.002
+# Test infrastructure's own repeating timers and threads: never the app's work.
+_INFRA = frozenset({"pacer-modal-watchdog", "pacer-hang-dump"})
+_FULL = "full"          # something live whose end this cannot see: wait the whole old duration
+
+# id -> (deadline, fired) of every static QTimer.singleShot since this module was imported.
+_STATIC: dict[int, list] = {}
+_ORIGINAL_SINGLE_SHOT = QTimer.singleShot
+
+
+def _single_shot(msec, *rest):
+    """QTimer.singleShot, unchanged, but for noting when it is due and when it has run."""
+    entry = [time.monotonic() + max(0, int(msec)) / 1000.0, False]
+    _STATIC[id(entry)] = entry
+    if rest and callable(rest[-1]):
+        fn = rest[-1]
+
+        def run(*a):
+            _STATIC.pop(id(entry), None)
+            return fn(*a)
+        rest = (*rest[:-1], run)
+    else:
+        entry[1] = True          # a receiver/SLOT form: assume run once it is due
+    return _ORIGINAL_SINGLE_SHOT(msec, *rest)
+
+
+QTimer.singleShot = staticmethod(_single_shot)
+
+# Every QThread started since this module was imported, and every QMediaPlayer given a source:
+# both are parentless in the app (studio/workers.py, studio/player_pane.py), so no window's
+# findChildren reaches them. Weak: a released worker or a deleted pane drops out by itself.
+_THREADS: weakref.WeakSet = weakref.WeakSet()
+_PLAYERS: weakref.WeakSet = weakref.WeakSet()
+_ORIGINAL_START = QThread.start
+
+
+def _start(self, *a):
+    _THREADS.add(self)
+    return _ORIGINAL_START(self, *a)
+
+
+QThread.start = _start
+
+try:
+    from PySide6.QtMultimedia import QMediaPlayer as _QMediaPlayer
+except ImportError:          # a Qt without its multimedia module: the app cannot play either
+    pass
+else:
+    _ORIGINAL_SET_SOURCE = _QMediaPlayer.setSource
+
+    def _set_source(self, *a):
+        _PLAYERS.add(self)
+        return _ORIGINAL_SET_SOURCE(self, *a)
+
+    _QMediaPlayer.setSource = _set_source
+
+
+def _live_thread() -> bool:
+    for th in list(_THREADS):
+        try:
+            if th.isRunning():
+                return True
+        except RuntimeError:       # its C++ side is gone: finished and released
+            pass
+    return False
+
+
+def _live_player() -> bool:
+    """A player with a source whose video is in a shown window (or that shows no video)."""
+    for p in list(_PLAYERS):
+        try:
+            if p.source().isEmpty():
+                continue
+            out = p.videoOutput()
+            if not hasattr(out, "window") or out.window().isVisible():
+                return True
+        except RuntimeError:
+            pass
+    return False
+
+# PACER_QTWAIT_TRACE=1: count, per reason, the passes a settle waited, printed at exit — to see
+# what a slow settle is waiting on.
+_TRACE: dict | None = None
+if os.environ.get("PACER_QTWAIT_TRACE"):
+    import atexit
+    _TRACE = {}
+    atexit.register(lambda: print(f"_qtwait waited on: {_TRACE}", file=sys.stderr))
+
+
+def _app():
+    return QApplication.instance()
+
+
+def _owners():
+    """The shown top-level widgets, and the application. Not the closed ones: a test file's
+    closed windows linger until a deferred delete that a bare processEvents loop may never run,
+    and walking them on every pass made the waits quadratic in the file's length. Found through
+    the platform windows (`topLevelWindows`: only widgets ever shown have one), not
+    `topLevelWidgets`, which also lists every menu and popup ever built: measured on
+    test_quickest_passes, ~1,700 widgets by its end, and 120 s of a 255 s profile spent listing
+    them, slower than the fixed waits this replaces."""
+    out = [QWidget.find(w.winId()) for w in QGuiApplication.topLevelWindows() if w.isVisible()]
+    return [*(w for w in out if w is not None), _app()]
+
+
+# THE WINDOW'S ~30 Hz TICK (StudioWindow._tick_timer -> CentralView.tick) repeats for the window's
+# whole life, so a wait that treated every repeating timer as unknowable would never end early. It
+# is a poll: each branch of `CentralView.tick` acts only on pending state (a race running, a scrub
+# or a map-marker drag to drain, a playback position not yet applied, a just-paused g-meter to
+# re-feed, a compare's per-tick badges), and with none of it pending a tick changes nothing. That
+# list is read from the source of the two methods below; if either changes, the hashes stop
+# matching and every wait falls back to the full fixed duration (slower, never wrong) until this
+# predicate is re-read against the new tick and the hashes re-recorded.
+_TICK_SOURCES = {"StudioWindow._tick": "0f8cbd376d9c", "CentralView.tick": "826925463d7b"}
+_TICK_CHECKED: list = []
+
+
+def _tick_source_ok() -> bool:
+    if not _TICK_CHECKED:
+        import hashlib
+        import inspect
+
+        from studio.app import StudioWindow
+        from studio.central_view import CentralView
+        got = {name: hashlib.sha256(inspect.getsource(fn).encode()).hexdigest()[:12]
+               for name, fn in (("StudioWindow._tick", StudioWindow._tick),
+                                ("CentralView.tick", CentralView.tick))}
+        _TICK_CHECKED.append(got == _TICK_SOURCES)
+        if got != _TICK_SOURCES:
+            print(f"tests/_qtwait.py: the tick changed ({got}); settle waits the full time",
+                  file=sys.stderr)
+    return _TICK_CHECKED[0]
+
+
+def _tick_work(win) -> str | None:
+    """What the window's next tick would act on (`CentralView.tick`'s branches), or None."""
+    if not _tick_source_ok():
+        return _FULL
+    view = getattr(win, "view", None)
+    if view is None or not hasattr(view, "tick"):
+        return None                               # StudioWindow._tick: no view, no-op
+    race = getattr(view, "race", None)
+    if race is not None and race.active:
+        return _FULL                              # the race runs on its own clock
+    if view.scrub.is_active:
+        return "tick: scrub"
+    if getattr(view.map, "_marker_seek_target", None) is not None:
+        return "tick: marker seek"
+    pb = view._playback
+    if pb.latest_t != pb.applied_t:
+        return "tick: playback position"
+    if (not getattr(view, "_gmeter_settled", True) and view.video.is_gmeter_visible()
+            and not view.video.is_playing() and pb.applied_t is not None):
+        return "tick: g-meter"
+    if view.compare.active:
+        return _FULL                              # per-tick badges, every tick
+    return None
+
+
+def _pending(deadline: float) -> str | None:
+    """Why the old fixed wait would still have had something to run before `deadline`, `_FULL`
+    when that cannot be known, or None."""
+    now = time.monotonic()
+    left_ms = (deadline - now) * 1000.0
+    for owner in _owners():
+        for t in owner.findChildren(QTimer):
+            if not t.isActive() or t.objectName() in _INFRA or t.remainingTime() > left_ms:
+                continue                     # not due before the old deadline: it never ran in it
+            if not t.isSingleShot():
+                if t is getattr(owner, "_tick_timer", None):
+                    why = _tick_work(owner)
+                    if why is None:
+                        continue
+                    return why
+                if _TRACE is not None:
+                    k = f"repeating {t.parent().metaObject().className()} {t.interval()} ms"
+                    _TRACE[k] = _TRACE.get(k, 0) + 1
+                return _FULL
+            return f"timer {t.objectName() or t.interval()}"
+        for th in owner.findChildren(QThread):
+            if th.isRunning():
+                return "worker thread"
+    if _live_thread():
+        return "worker thread"
+    for key, (due, assume_run) in list(_STATIC.items()):
+        if due > deadline or (assume_run and due < now - 0.05) or due < now - 5.0:
+            _STATIC.pop(key, None)     # past the window, assumed run, or its context died
+        else:
+            return "static single-shot"
+    for th in threading.enumerate():
+        if th is threading.main_thread() or th.name in _INFRA or isinstance(th, threading._DummyThread):
+            continue
+        return f"thread {th.name}"
+    motion = sys.modules.get("studio.motion")
+    if motion is not None and motion.active_count():
+        return "transition"
+    if _live_player():
+        return _FULL
+    return None
+
+
+def settle(seconds: float = 0.1) -> None:
+    """Process events until nothing a fixed `seconds` wait would have run is still due (module
+    docstring), and for `seconds` at most."""
+    app = _app()
+    deadline = time.monotonic() + seconds
+    app.processEvents()
+    quiet = 0
+    while time.monotonic() < deadline:
+        why = _pending(deadline)
+        if _TRACE is not None and why is not None:
+            _TRACE[why] = _TRACE.get(why, 0) + 1
+        if why == _FULL:
+            while time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(_STEP_S)
+            return
+        if why is None:
+            quiet += 1
+            if quiet >= 2:      # quiet across one more pass: nothing the last pass posted is due
+                app.processEvents()
+                return
+        else:
+            quiet = 0
+            # A timer due soon is polled finely; a thread is waited on at the old loops' 10 ms,
+            # each wake-up taking the GIL from it (a session load runs in Python on its worker).
+            time.sleep(_STEP_S if why.startswith("timer") else 0.01)
+        app.processEvents()
+
+
+def pump_until(pred, timeout: float, what: str) -> None:
+    """Process events until `pred()` holds; fail naming `what` after `timeout` seconds."""
+    app = _app()
+    deadline = time.monotonic() + timeout
+    while not pred():
+        assert time.monotonic() < deadline, f"waited {timeout:.0f} s for {what}"
+        app.processEvents()
+        if not pred():
+            # Longer than settle's step: what this waits on is usually a worker thread, and each
+            # wake-up takes the GIL from it.
+            time.sleep(0.005)

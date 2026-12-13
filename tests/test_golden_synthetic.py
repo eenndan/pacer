@@ -510,7 +510,8 @@ def test_synthetic_fingerprint_is_deterministic():
     picture: its two phases must then match byte for byte, which also proves no fingerprinted
     value depends on where the files were written or on what ffmpeg encoded."""
     one = synthetic_fingerprint()
-    two = synthetic_fingerprint(_gopro_recording(video=_other_picture))
+    with sg.fresh():        # "generated afresh": never the suite's cached copy (synth_cache.py)
+        two = synthetic_fingerprint(_gopro_recording(video=_other_picture))
     diffs, stat = _compare(one, two)
     assert not diffs, f"non-deterministic synthetic fingerprint: {diffs[:5]}"
     assert stat["max"] <= EPS, f"two builds drifted by {stat['max']:g} at {stat['max_path']}"

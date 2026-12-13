@@ -237,6 +237,10 @@ typecheck = { cmd = "pyright", env = { PYRIGHT_PYTHON_IGNORE_WARNINGS = "1" } }
 # every changes/*.md into [Unreleased] and deletes them; `--write --release x.y.z` folds them under a
 # new `## [x.y.z] — date` heading instead. Pure stdlib, so it needs no build.
 changelog = "python -m studio.dev.changelog"
+# The suite's time against the owner's 2-3 minute ruling (studio/dev/test_budget.py): the projected
+# -j4 wall and every registration over its budget, read from a FINISHED run (LastTest.log, or a saved
+# ctest log given as its argument). A report, not a gate: why is in its docstring. Pure stdlib.
+test-budget = "python -m studio.dev.test_budget"
 
 [tool.pixi.dependencies]
 cmake = ">=4.0.2,<5"

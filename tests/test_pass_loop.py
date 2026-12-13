@@ -26,6 +26,8 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from _qtwait import settle as _qtwait_settle  # noqa: E402
+
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -251,10 +253,9 @@ def _demo_path() -> str:
 
 
 def _settle(seconds=0.1):
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.005)
+    # What a fixed wait this long would have run, and no longer (tests/_qtwait.py): a deferred
+    # pass or debounce due inside it still fires; nothing due after it is waited for.
+    _qtwait_settle(seconds)
 
 
 def _window():

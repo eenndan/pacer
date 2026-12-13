@@ -45,6 +45,7 @@ sys.path.insert(0, _REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _qtapp import themed_app  # noqa: E402
+from _qtwait import settle as _qtwait_settle  # noqa: E402
 
 from studio import library  # noqa: E402
 
@@ -267,10 +268,9 @@ def _park_playhead_off_the_best_lap(win) -> int:
 
 
 def _settle_for(seconds: float) -> None:
-    end = time.time() + seconds
-    while time.time() < end:
-        _APP.processEvents()
-        time.sleep(0.01)
+    # What a fixed wait this long would have run, and no longer (tests/_qtwait.py): a deferred
+    # pass or debounce due inside it still fires; nothing due after it is waited for.
+    _qtwait_settle(seconds)
 
 
 def _assert_compare_on_the_two_best_laps(win, slow_path, standing, label):

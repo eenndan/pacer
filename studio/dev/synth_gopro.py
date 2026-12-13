@@ -929,6 +929,47 @@ def generate(out_dir: str, seed: int = DEFAULT_SEED, laps: int = 14, chapters: i
     os.makedirs(out_dir, exist_ok=True)
     if os.listdir(out_dir):
         raise FileExistsError(f"{out_dir} is not empty; synth_gopro never writes over anything")
+    args = dict(seed=seed, laps=laps, chapters=chapters, gps_noise=gps_noise, mirror=mirror,
+                gps_lag_s=gps_lag_s, media_ppm=media_ppm, origin=origin, video=video,
+                frames_per_payload=frames_per_payload, audio=audio, timecode=timecode, habit=habit,
+                reverse=reverse, layout=layout)
+    from studio.dev import synth_cache  # the suite's cache: off unless PACER_TEST_CACHE
+    base = None if _FRESH else synth_cache.root()
+    if base is not None:
+        try:
+            ver = synth_cache.version(sys.modules[__name__], ffmpeg)
+            k = synth_cache.key(sys.modules[__name__], ffmpeg, args)
+        except (synth_cache.Uncacheable, OSError):
+            base = None
+        else:
+            hit = synth_cache.fetch(base, ver, k, out_dir)
+            if hit is not None:
+                return Recording(paths=hit[0], truth=hit[1])
+    rec = _generate_now(out_dir, ffmpeg, **args)
+    if base is not None:
+        synth_cache.store(base, ver, k, rec.paths, rec.truth)
+    return rec
+
+
+# `fresh()` sets it: generate afresh inside the block even where PACER_TEST_CACHE is set.
+_FRESH = False
+
+
+@contextlib.contextmanager
+def fresh():
+    """Within the block every `generate` encodes and writes afresh, cache or not: for a test of the
+    generator itself, or one whose claim is two independent generations (studio/dev/synth_cache.py)."""
+    global _FRESH
+    keep, _FRESH = _FRESH, True
+    try:
+        yield
+    finally:
+        _FRESH = keep
+
+
+def _generate_now(out_dir: str, ffmpeg: str, *, seed, laps, chapters, gps_noise, mirror, gps_lag_s,
+                  media_ppm, origin, video, frames_per_payload, audio, timecode, habit, reverse,
+                  layout) -> Recording:
     truth, per_chapter = build(seed, laps, chapters, gps_noise, mirror, gps_lag_s, media_ppm,
                                origin, habit=habit, reverse=reverse, layout=layout)
     paths = []
@@ -974,6 +1015,13 @@ def main(argv=None) -> int:
     for p in rec.paths:
         print(p)
     return 0
+
+
+# For studio/dev/synth_cache.py's key: the module's functions as imported (a test that replaces one
+# to plant a defect generates afresh), and the globals that never reach the bytes.
+_ORIGINAL_FUNCTIONS = {k: v for k, v in globals().items() if callable(v) and not isinstance(v, type)}
+CACHE_UNKEYED = ("annotations", "_PLACEHOLDER_CACHE", "_ORIGINAL_FUNCTIONS", "_FRESH",
+                 "CACHE_UNKEYED")
 
 
 if __name__ == "__main__":

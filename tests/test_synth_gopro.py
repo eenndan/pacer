@@ -70,7 +70,8 @@ def _load(**kw):
     key = tuple(sorted(kw.items()))
     if key not in _LOADED:
         tmp = tempfile.TemporaryDirectory(prefix="synth_gopro_test_")
-        rec = sg.generate(os.path.join(tmp.name, "rec"), **kw)
+        with sg.fresh():        # this file tests the generator: never the suite's cached copy
+            rec = sg.generate(os.path.join(tmp.name, "rec"), **kw)
         paths = chapters.discover_siblings(rec.paths[0])
         assert paths == rec.paths, f"sibling discovery found {paths}, generated {rec.paths}"
         _LOADED[key] = (tmp, rec, Session.load(paths))
@@ -601,8 +602,168 @@ def test_the_layout_options_leave_the_demo_and_drive_the_same_tarmac():
           f"moved {moved.size} points within {np.abs(moved - c6.apex_s).max():.0f} m of its apex")
 
 
+# ------------------------------------------------------------------------------ the suite's cache
+# studio/dev/synth_cache.py: each deterministic generation written once per build, copied after.
+_CACHE_KW = dict(laps=3, chapters=1)
+
+
+def _tiny_picture(path, truth, first_payload, n_payloads, ffmpeg):
+    """A module-level `video=`: cacheable by its file's content and its name."""
+    sg._encode_video_now(path, n_payloads * sg.FRAMES_PER_PAYLOAD, ffmpeg, sg.FRAMES_PER_PAYLOAD)
+
+
+def _bytes(paths):
+    out = []
+    for p in paths:
+        with open(p, "rb") as f:
+            out.append(f.read())
+    return out
+
+
+def _entries(root):
+    return sorted(os.path.join(root, v, k) for v in os.listdir(root) if v.startswith("v-")
+                  for k in os.listdir(os.path.join(root, v)) if not k.startswith("."))
+
+
+def _with_cache(root):
+    """PACER_TEST_CACHE pointed at `root` for the block (restored after)."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def cm():
+        keep = os.environ.get("PACER_TEST_CACHE")
+        os.environ["PACER_TEST_CACHE"] = root
+        try:
+            yield
+        finally:
+            if keep is None:
+                os.environ.pop("PACER_TEST_CACHE", None)
+            else:
+                os.environ["PACER_TEST_CACHE"] = keep
+    return cm()
+
+
+def test_a_cached_generation_is_the_fresh_one_byte_for_byte():
+    """A miss writes the entry; a hit copies it into the caller's directory (a fresh copy each
+    time: a test may rewrite or delete it); both are what `fresh()` generates, files and truth."""
+    with tempfile.TemporaryDirectory(prefix="synth_cache_") as tmp:
+        root = os.path.join(tmp, "cache")
+        with _with_cache(root):
+            miss = sg.generate(os.path.join(tmp, "a"), **_CACHE_KW)
+            assert len(_entries(root)) == 1, _entries(root)
+            hit = sg.generate(os.path.join(tmp, "b"), **_CACHE_KW)
+            with sg.fresh():
+                new = sg.generate(os.path.join(tmp, "c"), **_CACHE_KW)
+            assert len(_entries(root)) == 1, "fresh() wrote to the cache"
+        assert _bytes(miss.paths) == _bytes(hit.paths) == _bytes(new.paths)
+        assert [os.path.basename(p) for p in hit.paths] == [os.path.basename(p) for p in new.paths]
+        assert hit.truth.to_json() == new.truth.to_json()
+        assert np.array_equal(hit.truth.t_nodes, new.truth.t_nodes)
+        with open(hit.paths[0], "r+b") as f:          # a test mutating its copy...
+            f.write(b"\0" * 64)
+        with _with_cache(root):
+            again = sg.generate(os.path.join(tmp, "d"), **_CACHE_KW)
+        assert _bytes(again.paths) == _bytes(new.paths), "...changed the cached entry"
+    print("  a hit is the fresh generation's bytes and truth; a mutated copy leaves the entry")
+
+
+def test_everything_the_bytes_depend_on_is_in_the_key():
+    """Another argument, a re-pointed module global (the suite re-points RECORDING_NUMBER,
+    START_UTC and SLOW_LAP), another `video=` each make another entry; a replaced module function
+    (a planted defect) or a lambda picture is never cached."""
+    import datetime as dt
+    with tempfile.TemporaryDirectory(prefix="synth_cache_") as tmp:
+        root = os.path.join(tmp, "cache")
+        n = 0
+
+        def gen(**kw):
+            nonlocal n
+            n += 1
+            return sg.generate(os.path.join(tmp, f"g{n}"), **{**_CACHE_KW, **kw})
+
+        with _with_cache(root):
+            gen()
+            gen(seed=7)
+            keep = sg.RECORDING_NUMBER, sg.START_UTC
+            try:
+                sg.RECORDING_NUMBER = 9123
+                renumbered = gen()
+                sg.RECORDING_NUMBER = keep[0]
+                sg.START_UTC = keep[1] + dt.timedelta(hours=1)
+                gen()
+            finally:
+                sg.RECORDING_NUMBER, sg.START_UTC = keep
+            gen(video=_tiny_picture)
+            assert len(_entries(root)) == 5, _entries(root)
+            assert os.path.basename(renumbered.paths[0]) == "GX019123.MP4", renumbered.paths
+            orig, ran = sg._gps_rows, []
+            sg._gps_rows = lambda *a, **k: (ran.append("planted"), orig(*a, **k))[1]
+            try:
+                gen()                           # the default arguments: an entry exists for them
+            finally:
+                sg._gps_rows = orig
+            gen(video=lambda *a: (ran.append("lambda"), _tiny_picture(*a)))
+            gen(video=lambda *a: (ran.append("lambda"), _tiny_picture(*a)))
+            assert ran == ["planted", "lambda", "lambda"], f"served from the cache: {ran}"
+            assert len(_entries(root)) == 5, "a planted defect or a lambda picture was cached"
+    print("  args, re-pointed globals and the picture key their own entries; a planted defect "
+          "and a lambda generate afresh")
+
+
+_RACE_CHILD = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev import synth_gopro as sg, synth_cache
+real = synth_cache.store
+def store(*a):   # both children have generated before either stores: the race on the entry
+    open(sys.argv[3] + ".ready", "w").close()
+    other = sys.argv[4] + ".ready"
+    while not os.path.exists(other):
+        pass
+    return real(*a)
+synth_cache.store = store
+rec = sg.generate(sys.argv[2], laps=3, chapters=1)
+print(rec.paths[0])
+"""
+
+
+def test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is_kept():
+    """Two processes miss the same entry, both generate, and both store at the same moment (each
+    waits at `store` for the other to get there): each gets its own complete recording, one entry
+    is kept, whole, and no fill directory is left behind. A truncated entry is not read: the next
+    caller generates afresh."""
+    import subprocess
+    with tempfile.TemporaryDirectory(prefix="synth_cache_race_") as tmp:
+        root = os.path.join(tmp, "cache")
+        env = dict(os.environ, PACER_TEST_CACHE=root)
+        a, b = os.path.join(tmp, "a"), os.path.join(tmp, "b")
+        procs = [subprocess.Popen([sys.executable, "-c", _RACE_CHILD, _REPO, out, out, other],
+                                  env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                 for out, other in ((a, b), (b, a))]
+        outs = [p.communicate(timeout=120) for p in procs]
+        assert all(p.returncode == 0 for p in procs), [o[1][-2000:] for o in outs]
+        (entry,) = _entries(root)
+        assert sorted(os.listdir(entry)) == ["GX019001.MP4", "manifest.json", "truth.pickle"]
+        assert not [n for n in os.listdir(os.path.dirname(entry)) if n.startswith(".fill-")]
+        with sg.fresh():
+            want = _bytes(sg.generate(os.path.join(tmp, "fresh"), **_CACHE_KW).paths)
+        got = [_bytes([o[0].strip()]) for o in outs]
+        assert got == [want, want], "a racing process got another recording"
+        assert _bytes([os.path.join(entry, "GX019001.MP4")]) == want
+        with open(os.path.join(entry, "manifest.json"), "w") as f:
+            f.write('{"fil')                                # a damaged entry
+        with _with_cache(root):
+            rec = sg.generate(os.path.join(tmp, "after"), **_CACHE_KW)
+        assert _bytes(rec.paths) == want and rec.truth.laps == 3
+    print("  two racing fills: both complete, one entry kept, no leftovers; a damaged entry "
+          "falls back to a fresh generation")
+
+
 def _run_all():
-    for fn in (test_the_real_loader_times_every_lap_on_the_gps9_clock,
+    for fn in (test_a_cached_generation_is_the_fresh_one_byte_for_byte,
+               test_everything_the_bytes_depend_on_is_in_the_key,
+               test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is_kept,
+               test_the_real_loader_times_every_lap_on_the_gps9_clock,
                test_noise_free_laps_are_exact_to_the_millisecond,
                test_the_auto_fitted_line_is_off_the_braking_point,
                test_scattered_missing_fixes_leave_every_lap_on_its_clean_time,

@@ -103,6 +103,9 @@ _MAP = (500, 40, 920, 500)        # x0, y0, x1, y1 of the map's box, px
 _TRACK_HALF_PX = 4.0
 _KART_R_PX = 8.0
 _FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
+# `render_video` reads these besides this file: the suite's generation cache keys on them too
+# (studio/dev/synth_cache.py).
+CACHE_INPUTS = (_FONTS,)
 # (text, font, px, colour, x, y) — drawn by ffmpeg's drawtext on every frame, in the app's own font.
 _LINES = (
     ("SYNTHETIC DEMO SESSION", "Inter-SemiBold.ttf", 34, "0xFFB020", 40, 44),
