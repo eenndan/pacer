@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import pyqtgraph as pg  # noqa: E402
+from _qtwait import pump_until  # noqa: E402
 from PySide6.QtMultimedia import QMediaPlayer  # noqa: E402
 from test_debrief_landing import (  # noqa: E402
     _APP,
@@ -204,10 +205,8 @@ def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
         v.video.compare_btn.click()
         _settle(0.3)
         win._start_reference_load([ref])
-        for _ in range(30):
-            if s.reference_session() is not None:
-                break
-            _settle(0.2)
+        # A wait on the load itself, with the 30 x 0.2 s the poll it replaces allowed.
+        pump_until(lambda: s.reference_session() is not None, 6.0, "the reference to load")
         assert s.reference_session() is not None, "the reference did not load"
         _settle(0.3)
         best = s.best_lap_id()

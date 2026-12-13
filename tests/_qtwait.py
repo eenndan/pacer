@@ -17,20 +17,32 @@ latest. Due means any of
   * a static `QTimer.singleShot` (four call sites in studio/), tracked here, not yet run and due
     before the deadline;
   * a `studio.motion` transition still running;
-  * a running QThread owned by a window (a load or re-measure worker) or a live Python thread of
-    the app's (export pumps and probes, the demo fetch).
+  * a running QThread (a load, reference load, re-measure, demo fetch or export worker: every one
+    goes through `QThread.start`, tracked here, because the app's workers are parentless and no
+    window lists them), or a live Python thread of the app's (export pumps and probes, the demo
+    fetch). A finished worker's queued `loaded` / `finished` slots run in the pass that sees it
+    finished, and the wait ends only after one more quiet pass;
   * the window's ~30 Hz tick with pending work (`_tick_work`: a playback position not applied, a
     drag to drain).
 And it falls back to the old fixed wait, to the full deadline, while anything is live that it
 cannot see the end of: a repeating QTimer of the app's due inside the window (other than an idle
 tick), a running Lap Race or compare (both act on every tick), or a QMediaPlayer with a source
-(its decoding and seeks finish on the backend's own threads). A timer due only after the old
+(its decoding and seeks finish on the backend's own threads; players are parentless too, so
+the ones given a source are tracked through `QMediaPlayer.setSource`, and one counts while the
+window showing its video is shown). A timer due only after the old
 deadline never ran inside the fixed wait and is not waited for. The test infrastructure's own
 polls (the modal watchdog) are not the app's and are ignored.
 
 WHAT IT DOES NOT SEE: a timer parented to no shown window (a closed window's, or an orphan
 QObject's). Every app timer but the four static singleShots (tracked above) is owned by its
-widget, so that is a closed window's work.
+widget, so that is a closed window's work. Nor that work is ABOUT to start: a settle before a
+worker's `start` has nothing to see, so a wait for a load is a wait on the load (`pump_until` on
+its result or its signal), never a loop of settles.
+
+CI, 2026-12-12: the first cut saw only QThreads that were children of a shown window. The app's
+workers are parentless, so a settle during a reference load returned at once, a test's 30 x 0.2 s
+poll for the reference ended in well under its 6 s on CI's slower runner, and
+test_compare_follows_the_playhead failed. Every started QThread and every player is now tracked.
 
 `pump_until(pred, timeout, what)` processes events until `pred()` holds (a signal's flag, a
 condition), failing with `what` after `timeout` s: the same overall timeout the old loops had.
@@ -39,6 +51,7 @@ import os
 import sys
 import threading
 import time
+import weakref
 
 from PySide6.QtCore import QThread, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -71,6 +84,58 @@ def _single_shot(msec, *rest):
 
 
 QTimer.singleShot = staticmethod(_single_shot)
+
+# Every QThread started since this module was imported, and every QMediaPlayer given a source:
+# both are parentless in the app (studio/workers.py, studio/player_pane.py), so no window's
+# findChildren reaches them. Weak: a released worker or a deleted pane drops out by itself.
+_THREADS: weakref.WeakSet = weakref.WeakSet()
+_PLAYERS: weakref.WeakSet = weakref.WeakSet()
+_ORIGINAL_START = QThread.start
+
+
+def _start(self, *a):
+    _THREADS.add(self)
+    return _ORIGINAL_START(self, *a)
+
+
+QThread.start = _start
+
+try:
+    from PySide6.QtMultimedia import QMediaPlayer as _QMediaPlayer
+except ImportError:          # a Qt without its multimedia module: the app cannot play either
+    pass
+else:
+    _ORIGINAL_SET_SOURCE = _QMediaPlayer.setSource
+
+    def _set_source(self, *a):
+        _PLAYERS.add(self)
+        return _ORIGINAL_SET_SOURCE(self, *a)
+
+    _QMediaPlayer.setSource = _set_source
+
+
+def _live_thread() -> bool:
+    for th in list(_THREADS):
+        try:
+            if th.isRunning():
+                return True
+        except RuntimeError:       # its C++ side is gone: finished and released
+            pass
+    return False
+
+
+def _live_player() -> bool:
+    """A player with a source whose video is in a shown window (or that shows no video)."""
+    for p in list(_PLAYERS):
+        try:
+            if p.source().isEmpty():
+                continue
+            out = p.videoOutput()
+            if not hasattr(out, "window") or out.window().isVisible():
+                return True
+        except RuntimeError:
+            pass
+    return False
 
 # PACER_QTWAIT_TRACE=1: count, per reason, the passes a settle waited, printed at exit — to see
 # what a slow settle is waiting on.
@@ -174,6 +239,8 @@ def _pending(deadline: float) -> str | None:
         for th in owner.findChildren(QThread):
             if th.isRunning():
                 return "worker thread"
+    if _live_thread():
+        return "worker thread"
     for key, (due, assume_run) in list(_STATIC.items()):
         if due > deadline or (assume_run and due < now - 0.05) or due < now - 5.0:
             _STATIC.pop(key, None)     # past the window, assumed run, or its context died
@@ -186,12 +253,8 @@ def _pending(deadline: float) -> str | None:
     motion = sys.modules.get("studio.motion")
     if motion is not None and motion.active_count():
         return "transition"
-    mm = sys.modules.get("PySide6.QtMultimedia")
-    if mm is not None:
-        for owner in _owners():
-            for p in owner.findChildren(mm.QMediaPlayer):
-                if not p.source().isEmpty():
-                    return _FULL
+    if _live_player():
+        return _FULL
     return None
 
 

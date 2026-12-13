@@ -43,6 +43,7 @@ os.environ.setdefault("PACER_NO_MEDIA", "1")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from _qtwait import pump_until  # noqa: E402
 from test_debrief_landing import (  # noqa: E402
     _APP,
     _fresh_app_support,
@@ -124,10 +125,7 @@ def _load(win, path: str) -> None:
     done = {"v": False}
     conn = win.loadFinished.connect(lambda: done.__setitem__("v", True))
     win._load([path])
-    for _ in range(12000):
-        if done["v"]:
-            break
-        _settle(0.01)
+    pump_until(lambda: done["v"], 120, f"{path} to load")   # the 12000 x 0.01 s it replaces
     win.loadFinished.disconnect(conn)
     assert done["v"], f"{path} did not load"
     _settle(0.4)
@@ -444,10 +442,7 @@ def test_the_demo_opened_from_the_welcome_never_reaches_the_library():
             done = {"v": False}
             conn = win.loadFinished.connect(lambda: done.__setitem__("v", True))
             welcome.demo_btn.click()
-            for _ in range(12000):
-                if done["v"]:
-                    break
-                _settle(0.01)
+            pump_until(lambda: done["v"], 120, "the demo to load from the welcome")
             win.loadFinished.disconnect(conn)
             assert done["v"], "the demo did not load from the welcome"
             _settle(0.4)

@@ -45,8 +45,12 @@ levers, both in every registration:
   (conftest.py at `build/test-cache`). A test of the generator says `with synth_gopro.fresh():`.
 * **A settle waits for the app, not the clock** ([_qtwait.py](_qtwait.py)): the shared `_settle`
   helpers return once nothing a fixed wait of that length would have run is still due (owned
-  timers due inside it, threads, transitions, the tick's pending work), and at the old deadline at
-  the latest.
+  timers due inside it, every started worker thread, transitions, the tick's pending work), and
+  at the old deadline at the latest. So a wait FOR something (a load, a reference) is never a
+  loop of settles: a settle before the worker starts has nothing to see. Wait on the thing itself,
+  `pump_until(pred, timeout, what)`. A wait that depends on speed shows under `taskpolicy -b`
+  (background QoS, a slow machine without loading this one): CI's one red on the first cut failed
+  there too, and passed unthrottled.
 
 **Inner loops, not gates.** `pixi run test-core`, between edits to the core math, runs the 11
 registrations that kill every one of the 34 core defects the 2026-09-28 review planted (re-run
