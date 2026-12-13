@@ -220,6 +220,33 @@ def _real_central_view():
     return view, s, t0, t1
 
 
+def _release_earlier_windows(*keep) -> int:
+    """Delete every hidden CentralView and main window an EARLIER test left alive, all but `keep`;
+    how many. Call it before flipping the app-wide stylesheet: `QApplication.setStyleSheet`
+    repolishes EVERY live widget, hidden ones too, and each test's fixture view stays alive after it
+    (parentless, nothing deletes it). By the theme tests ~40 of them are alive, and the five tests
+    that apply the theme and put the old one back spent 36 of the file's 79 s in CI repolishing them
+    (2026-12-13: the splitter test 13.4 s there, 0.26 s alone on the dev Mac). Nothing reaches a
+    finished test's windows again, so deleting them changes what nothing reads."""
+    from shiboken6 import Shiboken
+    gone = 0
+    for w in QApplication.topLevelWidgets():
+        if not Shiboken.isValid(w):             # a popup deleted with a window released above
+            continue
+        if w in keep or w.isVisible() or not isinstance(w, (CentralView, QMainWindow)):
+            continue
+        view = w if isinstance(w, CentralView) else getattr(w, "view", None)
+        if view is not None and view in keep:
+            continue                            # this test's window, kept through its view
+        if isinstance(w, QMainWindow) and getattr(w, "_tick_timer", None) is not None:
+            w._tick_timer.stop()
+        if isinstance(view, CentralView) and view not in keep and Shiboken.isValid(view):
+            view.dispose()
+        Shiboken.delete(w)
+        gone += 1
+    return gone
+
+
 def _pump(deadline_s: float, until):
     """Pump the real event loop until `until()` is truthy or the deadline elapses (bounded, no raw
     sleep-only wait) — the test_video_view_compare pattern for letting real async/timer work settle."""
@@ -933,6 +960,7 @@ def test_hero_readout_tail_is_secondary():
     view.resize(1280, 400)
     view.show()
     box = view.diff_box
+    _release_earlier_windows(view)       # the flip repolishes every live widget
     prior = (_APP.styleSheet(), _APP.font(), _APP.palette())
     theme.apply_theme(_APP)           # the real look: themed, the text light on the dark box
 
@@ -1100,6 +1128,7 @@ def test_the_hero_colours_only_its_delta_never_the_speed():
     view, s, t0, _t1 = _real_central_view()
     view.resize(1440, 900)
     view.show()
+    _release_earlier_windows(view)       # the flip repolishes every live widget
     prior = (_APP.styleSheet(), _APP.font(), _APP.palette())
     theme.apply_theme(_APP)
     try:
@@ -1196,6 +1225,7 @@ def test_hero_readout_keeps_every_character_at_every_column_width():
 
     view.resize(1511, 940)
     view.show()
+    _release_earlier_windows(view)       # the flip repolishes every live widget
     prior = (_APP.styleSheet(), _APP.font(), _APP.palette())
     theme.apply_theme(_APP)
     try:
@@ -1782,6 +1812,7 @@ def test_tab_bar_switches_pages_and_names_the_corners_lap():
     view.resize(576, 460)
     view.show()
     from PySide6.QtWidgets import QStyleOptionTab
+    _release_earlier_windows(view)       # the flip repolishes every live widget
     prior = (_APP.styleSheet(), _APP.font(), _APP.palette())
     theme.apply_theme(_APP)
     try:
@@ -2374,6 +2405,7 @@ def test_splitter_handles_stay_thin_under_the_theme():
         return f"#{img.pixel(img.width() // 2, img.height() // 2) & 0xFFFFFF:06X}"
 
     view, _s, _t0, _t1 = _real_central_view()
+    _release_earlier_windows(view)       # the flip repolishes every live widget
     prior = (_APP.styleSheet(), _APP.font(), _APP.palette())
     theme.apply_theme(_APP)
     try:
