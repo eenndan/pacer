@@ -3390,7 +3390,10 @@ class CentralView(QWidget):
             # A slow lap's hover leads with where its time went, in the words its cue cell's hover
             # uses (`LapTable.slow_note_text` = `story.row_text`), on a line of its own.
             if mark == "★":
-                note = " · ★ session best"
+                # The Lap cell's own words: "session best" on the best lap, "level with the best
+                # lap (lap N) …" on a lap whose time only prints as its (`LapTable.star_words`).
+                words = table.star_words(lid) if table is not None else ""
+                note = f" · ★ {words or 'session best'}"
             elif mark:
                 why = table.slow_note_text(lid) if table is not None else ""
                 note = f" · {mark.split()[0]} slow lap" + (f"\n{why}" if why else "")

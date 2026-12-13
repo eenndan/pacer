@@ -25,8 +25,12 @@ Schema (version 4) — one JSON object::
         "rotation":    -1 | 1,               # OPTIONAL: which way round the laps ran
                                              #   (`focus.lap_rotation`); absent when unknown or
                                              #   written before it (see "THE OTHER WAY ROUND")
-        "lap_count":   <int>,                # valid lap count — THE SAMPLE both time columns
-                                             #   below are a minimum over (see the note)
+        "lap_count":   <int>,                # VALID lap count, ⚠ laps included; both time
+                                             #   columns below are minima over the CLEAN laps
+                                             #   (no GPS dropout, never off the line; when every
+                                             #   lap is flagged the best falls back to the
+                                             #   dropout-only ones: bests.best_candidate_ids),
+                                             #   so it can exceed their sample by the ⚠ count
         "best":        <float seconds> | null,    # best lap time
         "theoretical": <float seconds> | null,    # Session.theoretical_best — the IDEAL lap
                                              #   (v3 meaning; see the v2→v3 note below)
@@ -35,7 +39,9 @@ Schema (version 4) — one JSON object::
                                              #   stamped (see "A ROW IS A MEASUREMENT" below)
         "verified":    <bool>,               # session.timing_verified — a TRUSTED start/finish line
         "degraded":    <bool>,               # session.timing_quality.degraded — ESTIMATED absolute timing
-        "dropout":     <bool>,               # the session's best lap (or any valid lap) had a GPS dropout
+        "dropout":     <bool>,               # the BEST lap itself had a GPS dropout (Session.library_entry);
+                                             #   other laps' dropouts do not set it, and it is
+                                             #   normally false: the best is taken over clean laps
         "paths":       ["/abs/GX010062.MP4", ...]}, # the chapter file path(s) as opened (absolute)
        ...]}
 
@@ -62,9 +68,11 @@ one column. The sharpest real instance is in this index, as
 stored before #300: Sandown chapter 1 (23 laps) stores 47.941 and Sandown chapters 1–3 (59 laps)
 stores 47.375 — 0.57 s apart, same driver, same day, same track, and nothing between them but how
 many laps were loaded. ``studio/library_dialog.py`` renders it as the ``Laps`` column; see ``studio/corner_model.py IdealSample`` for the full table.
-It is the count of VALID laps, while the ideal is minimised over the CLEAN ones (valid, no GPS
-dropout) — the same number on all five of the owner's recordings, and an over-statement by the
-dropout count on a recording that has one.
+It is the count of VALID laps, while the best and the ideal are both minimised over the CLEAN ones
+(valid, no GPS dropout, not off the line the other laps drive: `bests.best_candidate_ids`, which
+falls back to the dropout-only laps when every lap is flagged) — the same number on all five of the
+owner's recordings, and an over-statement by the ⚠ count on a recording that has one (the synthetic
+dropout recording, `tests/_synthetic.write_dropout_gopro`: 6 laps stored, best and ideal from 4).
 
 A ROW IS A MEASUREMENT, taken by whichever build last opened the recording, and it is re-taken only
 when the recording is opened again: rows without their footage (a disconnected drive) are never

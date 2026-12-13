@@ -52,6 +52,7 @@ from ._signal import (
     PRINT_DECIMALS,
     SPEED_DECIMALS,
     PrintedGap,
+    best_lap_mark_ids,
     exclusion_summary,
     fmt_hms,
     fmt_signed,
@@ -962,11 +963,16 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
     lap_rows = st.lap_stats() if st is not None else []
     if lap_rows and st is not None:  # rows imply stats; the checker needs it said
         vmax = st.session_vmax()
+        top_laps: list[int] = [] if vmax is None else [vmax[1]]
+        if vmax is not None and hasattr(st, "top_speed_laps"):
+            top_laps = st.top_speed_laps(lambda v: units.convert_speed(v, unit_id)) or top_laps
         slow = getattr(st, "slowest_corner", lambda: None)()
         lat_peak, brk_peak = st.session_peak_g()
         out.append(SummarySection("SPEED · G", [
-            # The lap number is 1-BASED on every user-facing surface, this one included.
-            ("top speed" if vmax is None else f"top speed · lap {lap_label(vmax[1])}",
+            # The page's caption, off the same rule: every lap whose Vmax prints as the top,
+            # 1-BASED as on every user-facing surface.
+            ("top speed" if vmax is None else
+             stats_service.top_speed_caption(top_laps or [vmax[1]]),
              "" if vmax is None else
              f"{units.convert_speed(vmax[0], unit_id):.1f} {u_label}"),
             # The page's TYPICAL slowest point, off the same accessor (LOOK-12).
@@ -1611,13 +1617,18 @@ def _laps_section(session, headers, rows, cue_lap) -> list[str]:
     flag_col = headers.index("flag") if "flag" in headers else -1
     merged = (sorted([*rows, *((i, None) for i in muted)], key=lambda x: x[0]) if muted
               else rows)   # no excluded lap: the rows exactly as `laps_table` ordered them
+    # the best lap reads green, like the app's table — and, like the app's table, not while
+    # provisional; and by its rule (`best_lap_mark_ids`): a lap whose time PRINTS as the best
+    # lap's reads green too, a ⚠ lap left out.
+    green: set = {cue_lap}
+    if cue_lap is not None and hasattr(session, "lap_time"):
+        green = best_lap_mark_ids({i: session.lap_time(i) for i, _c in rows}, cue_lap,
+                                  set(data_quality.lap_warnings(session)))
     for lap_id, cells in merged:
         if cells is None:
             out.append(f'<tr class="muted">{muted[lap_id]}</tr>')
             continue
-        # the best lap reads green, like the app's table — and, like the app's table, not while
-        # provisional
-        cls = ' class="best"' if lap_id == cue_lap else ""
+        cls = ' class="best"' if lap_id in green else ""
         out.append(f"<tr{cls}>" + "".join(
             f'<td class="flag">{esc(c)}</td>' if k == flag_col else f"<td>{esc(c)}</td>"
             for k, c in enumerate(cells)) + "</tr>")
