@@ -306,18 +306,19 @@ SPARK_PX_PER_LAP = theme.SPACE_XL
 # the vertical range while hiding ONE lap beats the one that recovers 77 % by hiding two.
 SPARK_OUTLIER_IQR = 3.0
 SPARK_MIN_FOR_FENCE = 6   # quartiles of fewer laps than this describe nothing; show them all
-# SESSION's duration tile and SPEED · G's slowest-corner tile: one caption each, shared with the
+# SESSION's duration tile and SPEED · G's slowest-point tile: one caption each, shared with the
 # exported summary (export_data mirrors the page's rows) so the two never name one number twice.
 DURATION_CAPTION = stats_service.DURATION_CAPTION
 VMIN_CAPTION = stats_service.VMIN_CAPTION
 
 
 def slowest_corner_tip(slow, unit, u_label) -> str:
-    """The slowest-corner tile's hover: what the typical is a median of, and the one slowest
+    """The slowest-point tile's hover: what the typical is a median of, and the one slowest
     moment it deliberately is not, with its lap (LOOK-12)."""
     base = ("Your typical lap's slowest speed — the median, over your clean laps, of each lap's "
-            "minimum, which is usually the tightest corner. STINTS' Slowest corner is the same "
-            "figure per run.")
+            "minimum, wherever on the lap it fell. That is usually in the tightest corner, but it "
+            "is a point, not a corner: CORNERS' apex speeds can differ. STINTS' Slowest point is "
+            "the same figure per run.")
     if slow is None:
         return base
     typical, n, low, low_lap = slow
@@ -444,9 +445,10 @@ LAP_COLUMNS = ["Lap", "Time", "Vmax", "Avg", "Min", "Lat g", "Brk g", "Brake s",
 SECTOR_COLUMNS = ["Sector", "Best", "Median", "σ (s)"]
 # Copy #10 (QA 2026-09-26): "Min" beside Best and Median read as a lap time — it is the slowest
 # corner's speed — and "Pace/lap" / "Min/lap" named a slope by its unit. Two-line headers, because
-# the table must stay whole in the owner's 599 px pane at 1280x800 (583 px measured).
+# the table must stay whole in the owner's 599 px pane at 1280x800 (583 px measured). "point", not
+# "corner": each lap's slowest sample wherever it fell, the SPEED · G tile's figure (VMIN_CAPTION).
 STINT_PACE_TREND, STINT_VMIN, STINT_VMIN_TREND = (
-    "Lap time\nchange/lap", "Slowest\ncorner", "Slowest corner\nchange/lap")
+    "Lap time\nchange/lap", "Slowest\npoint", "Slowest point\nchange/lap")
 STINT_COLUMNS = ["Run", "Laps", "Best", "Median", "σ (s)", STINT_PACE_TREND, STINT_VMIN,
                  STINT_VMIN_TREND]
 STINTS_TOOLTIP = (
@@ -457,8 +459,8 @@ STINTS_TOOLTIP = (
     "on a 4-minute one.\n\n"
     "IS IT YOU OR THE TYRES? The last two columns are the answer, side by side and with no "
     "verdict attached. Lap time change/lap is how the LAP TIME is trending through the run; "
-    "Slowest corner change/lap is the same fit over the slowest corner speed of each lap (Slowest "
-    "corner: its median over the run). Lap time fading while corner speed falls "
+    "Slowest point change/lap is the same fit over the slowest speed of each lap (Slowest "
+    "point: its median over the run). Lap time fading while corner speed falls "
     "away with it is grip going off. Lap time fading while corner speed holds — and σ widening — "
     "is the driver. Both are suppressed under "
     f"{stats_service.TREND_MIN_LAPS} laps, and a slope inside "
@@ -1487,7 +1489,7 @@ class StatsView(QWidget):
         self.t_vmax.setToolTip("Max 3D GPS speed across the valid laps (10 Hz), ⚠ laps included: it "
                                "is the receiver's own speed at real fixes, and a GPS hole has no "
                                "fix to inflate it.")
-        # THE TYPICAL SLOWEST CORNER, not the session minimum (LOOK-12, QA 2026-09-26; see
+        # THE TYPICAL SLOWEST POINT, not the session minimum (LOOK-12, QA 2026-09-26; see
         # `SessionStats.slowest_corner`): the minimum was one lap's traffic moment, 14.5 km/h on
         # MK_18_09 against a typical 30.1. The minimum and its lap are on the hover.
         self.t_vmin = Tile(VMIN_CAPTION)
