@@ -83,6 +83,7 @@ from ._signal import (
     MIN_LAP_TIME,
     PRINT_DECIMALS,
     SPEED_DECIMALS,
+    best_lap_mark_ids,
     closed_lap_ids,
     delta_best_gaps,
     fmt_signed,
@@ -137,8 +138,11 @@ BEST_SECTOR_MARK = " ★"  # suffixes a session-best split cell's value
 BEST_LAP_TIP = "★ Session best — the fastest complete lap in this recording."
 # ...on a lap whose time PRINTS as the best lap's without being it (`_best_mark_ids`): it wears the
 # same ★, and the hover names the lap every Δbest is measured from.
-BEST_LAP_TIE_TIP = ("★ Session best — this lap's time prints the same as the fastest complete "
-                    "lap's. Δbest is measured from lap {lap}.")
+BEST_LAP_TIE_TIP = ("★ {words} — the same time as the best lap's, to the millisecond shown. "
+                    "Δbest is measured from lap {lap}.")
+# The words a tied lap's ★ is named by, in its hover and on the video ruler's: LEVEL with the best,
+# never "the session best" — two laps cannot both be THE best lap, and only one is the Δ reference.
+BEST_LAP_TIE_WORDS = "level with the best lap (lap {lap}) at the printed time"
 BEST_SPLIT_TIP = "★ Session best — no lap crossed this sector quicker."
 BEST_CORNER_TIP = ("★ Session best — no lap matched on track at this corner's entry and exit took it "
                    "quicker.")
@@ -2321,16 +2325,11 @@ class LapTable(QWidget):
         # "0.000" and a Moments row that calls the two level. The best lap ITSELF does not move:
         # `best_lap` stays the one Δ reference, and only it reads "—" in Δbest. A ⚠ lap printing
         # the same time stays unmarked for the reason its splits do (`candidates_clean` above).
-        best_marks: set = set()
-        if best_lap is not None:
-            times = {self._lap_id(r): self.table.item(r, _TIME_COL).data(NUM_ROLE)
-                     for r in range(rows)}
-            best_ms = printed_ms(float(times[best_lap])) if best_lap in times else None
-            best_marks = {best_lap} | {
-                lid for lid, t in times.items()
-                if best_ms is not None and t is not None and math.isfinite(float(t))
-                and printed_ms(float(t)) == best_ms
-                and not (lid in dropout_ids and candidates_clean)}
+        # The rule is `_signal.best_lap_mark_ids`, shared with the Stats PER LAP grid and the
+        # exported report's Laps table.
+        best_marks = best_lap_mark_ids(
+            {self._lap_id(r): self.table.item(r, _TIME_COL).data(NUM_ROLE) for r in range(rows)},
+            best_lap, dropout_ids)
         self._best_mark_ids = best_marks
         ink_rows: set[int] = set()
         self.table.blockSignals(True)
@@ -2389,9 +2388,11 @@ class LapTable(QWidget):
                 if note_tip and c in (0, _TIME_COL):
                     item.setToolTip(_with_star(note_tip, note_trust))
                 elif is_best and c == 0:
-                    star = (BEST_LAP_TIP if lap_id == best_lap
-                            else BEST_LAP_TIE_TIP.format(lap=lap_label(best_lap)))
-                    item.setToolTip(_with_star(star, tip))
+                    item.setToolTip(_with_star(self.star_tip(lap_id), tip))
+                elif is_best and c == _TIME_COL and lap_id != best_lap:
+                    # The tied lap's green time says why it is green, in the Lap cell's words;
+                    # the best lap's own Time cell keeps the hover it always had.
+                    item.setToolTip(_with_star(self.star_tip(lap_id), tip))
                 else:
                     item.setToolTip(tip)
                 if c == _DELTA_COL:
@@ -2558,6 +2559,24 @@ class LapTable(QWidget):
         (`story.row_text`, via `slow_note_tip`), or "" for a lap with no note."""
         note = self._slow_notes.get(lap_id)
         return story.row_text(note) if note is not None else ""
+
+    def star_words(self, lap_id) -> str:
+        """What the ★ on `lap_id` means, in a few words: "session best" on the best lap, and on a
+        lap whose time only PRINTS as its time, level with it (BEST_LAP_TIE_WORDS). "" for a lap
+        without the ★. The video ruler's hover reads this, so the two never word it apart."""
+        if lap_id not in self._best_mark_ids:
+            return ""
+        if lap_id == self._best_lap_id or self._best_lap_id is None:
+            return "session best"
+        return BEST_LAP_TIE_WORDS.format(lap=lap_label(self._best_lap_id))
+
+    def star_tip(self, lap_id) -> str:
+        """The ★'s hover legend on `lap_id`'s Lap cell (and a tied lap's green Time cell)."""
+        if lap_id == self._best_lap_id or self._best_lap_id is None:
+            return BEST_LAP_TIP
+        words = self.star_words(lap_id)
+        return BEST_LAP_TIE_TIP.format(words=words[:1].upper() + words[1:],
+                                       lap=lap_label(self._best_lap_id))
 
     def ruler_marks(self) -> dict[int, str]:
         """lap id → the mark its Lap cell wears: "★" (the best lap, withheld while timing is

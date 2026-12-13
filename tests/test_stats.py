@@ -700,7 +700,8 @@ def test_session_vmax_picks_the_fastest_lap():
 def test_the_top_speed_caption_names_every_lap_that_prints_the_top():
     """Two laps whose Vmax print alike (97.52 and 97.48 both read 97.5 km/h) are both the top
     speed at the resolution the tile and the PER LAP grid print, so the caption names both; a
-    third tie is counted. In mph the same pair still ties (60.6), and a lap a tenth off is not."""
+    third tie is counted. In mph the same pair still ties (60.6), and a lap a tenth off is not;
+    a pair can tie in one unit and not the other, both ways round."""
     from studio import units
     from studio.stats import top_speed_caption
     vmax = {2: 97.52, 5: 97.48, 6: 97.3}
@@ -711,11 +712,52 @@ def test_the_top_speed_caption_names_every_lap_that_prints_the_top():
     assert st.top_speed_laps() == [2, 5], st.top_speed_laps()
     assert st.top_speed_laps(lambda v: units.convert_speed(v, "mph")) == [2, 5]
     assert _service().top_speed_laps() == []
+
+    def pair(a, b):
+        return _service(valid=[0, 1], lap_times={0: 70.0, 1: 70.0},
+                        arrays={i: (np.array([0.0, 1000.0]), np.array([60.0, v]),
+                                    np.array([0.0, 70.0])) for i, v in ((0, a), (1, b))})
+
+    def mph(v):
+        return units.convert_speed(v, "mph")
+    # THE READER'S UNIT DECIDES: 98.24 / 98.10 km/h print 98.2 / 98.1 but 61.0 / 61.0 mph...
+    tie_mph = pair(98.24, 98.10)
+    assert tie_mph.top_speed_laps() == [0] and tie_mph.top_speed_laps(mph) == [0, 1]
+    # ...and 96.600 / 96.648 km/h print 96.6 / 96.6 but 60.0 / 60.1 mph.
+    tie_kmh = pair(96.600, 96.648)
+    assert tie_kmh.top_speed_laps() == [0, 1] and tie_kmh.top_speed_laps(mph) == [1]
     assert top_speed_caption([2, 5]) == "top speed · laps 3 and 6"
     assert top_speed_caption([3]) == "top speed · lap 4"
-    assert top_speed_caption([9, 3, 6]) == "top speed · laps 4, 7 +1"
+    # Counted in words: "+1" beside a speed reads as a speed difference.
+    assert top_speed_caption([9, 3, 6]) == "top speed · laps 4, 7 and 1 more"
+    assert top_speed_caption(list(range(14))) == "top speed · laps 1, 2 and 12 more"
     assert top_speed_caption([]) == "top speed"
     print("test_the_top_speed_caption_names_every_lap_that_prints_the_top OK")
+
+
+def test_the_per_lap_grid_stars_the_laps_the_laps_tab_stars():
+    """PER LAP stars a lap number by the Laps tab's rule (`_signal.best_lap_mark_ids`): the best
+    lap (lap 2, 45.0001) and the laps that print its 0:45.000 either side of it, not the lap a
+    millisecond off (0:45.001) nor the ⚠ lap printing the same time."""
+    _app()
+    from studio.lap_table import BEST_LAP_MARK
+    from studio.stats_panel import StatsView
+    times = {0: 45.0004, 1: 45.0001, 2: 45.0002, 3: 45.0006, 4: 45.0003}
+    rows = [SimpleNamespace(idx=i, time=t, vmax_kmh=90.0, avg_kmh=70.0, vmin_kmh=40.0,
+                            peak_lat_g=None, peak_brake_g=None, brake_s=None, coast_s=None)
+            for i, t in times.items()]
+    sess = SimpleNamespace(timing_verified=True, best_lap_id=lambda: 1,
+                           lap_warnings=lambda: {4: None})
+    v = StatsView(_fake_view_session())
+    try:
+        v._refresh_lap_table(sess, rows, "kmh", "km/h")
+        cells = [v.lap_table.item(r, 0).text() for r in range(v.lap_table.rowCount())]
+        starred = {r for r, text in enumerate(cells) if text.startswith(BEST_LAP_MARK)}
+        assert starred == {0, 1, 2}, cells
+        assert cells[4] == "5 ⚠", cells
+    finally:
+        v.close()
+    print("test_the_per_lap_grid_stars_the_laps_the_laps_tab_stars OK")
 
 
 def test_gg_cloud_window_restriction_and_stride():

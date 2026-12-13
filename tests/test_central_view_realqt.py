@@ -416,6 +416,27 @@ def test_the_map_marker_moves_on_every_playback_tick():
           f"{len(steps)} moves, trace every {spacing * 1000:.0f} ms")
 
 
+def test_a_lap_tied_at_print_is_level_with_the_best_on_the_ruler_not_the_best():
+    """This fixture's two laps have IDENTICAL times, so both wear the Laps table's ★
+    (`_signal.best_lap_mark_ids`) and the video ruler marks both. Only one is the best lap and
+    the Δ reference, so the ruler's hover calls only that one "session best"; the other is
+    "level with the best lap (lap N) at the printed time" — the Lap cell's own words."""
+    from studio._signal import fmt_time, lap_label
+    view, s, _t0, _t1 = _real_central_view()
+    view.table.refresh()
+    view._push_lap_ruler()
+    best = s.best_lap_id()
+    (other,) = [i for i in s.valid_lap_ids() if i != best]
+    assert fmt_time(s.lap_time(other)) == fmt_time(s.lap_time(best))   # the fixture ties at print
+    segs = dict(zip(s.valid_lap_ids(), view.video.slider.segments(), strict=True))
+    assert segs[best][2] == segs[other][2] == "★", segs
+    assert segs[best][3].endswith(" · ★ session best"), segs[best][3]
+    level = f" · ★ level with the best lap (lap {lap_label(best)}) at the printed time"
+    assert segs[other][3].endswith(level), segs[other][3]
+    assert "session best" not in segs[other][3], segs[other][3]
+    print("test_a_lap_tied_at_print_is_level_with_the_best_on_the_ruler_not_the_best OK")
+
+
 # ============================================================ compare toggle (C4 single source)
 def test_compare_button_click_is_single_source_of_truth_no_reentrancy():
     """The PR#80 issue-1 bug class, at the REAL CentralView level: a user compare_btn.click() emits
@@ -1587,6 +1608,7 @@ def _run_all():
     test_real_qtimer_fires_view_tick_through_studiowindow()
     test_position_signal_then_real_tick_applies_once_and_is_stable()
     test_the_map_marker_moves_on_every_playback_tick()
+    test_a_lap_tied_at_print_is_level_with_the_best_on_the_ruler_not_the_best()
     test_compare_button_click_is_single_source_of_truth_no_reentrancy()
     test_compare_scrub_fans_one_seek_to_each_real_pane_per_tick()
     test_compare_tick_keeps_panes_consistent_no_reentry()

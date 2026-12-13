@@ -27,8 +27,10 @@ Schema (version 4) — one JSON object::
                                              #   written before it (see "THE OTHER WAY ROUND")
         "lap_count":   <int>,                # VALID lap count, ⚠ laps included; both time
                                              #   columns below are minima over the CLEAN laps
-                                             #   (no GPS dropout), so it can exceed their
-                                             #   sample by the ⚠ count (see the note)
+                                             #   (no GPS dropout, never off the line; when every
+                                             #   lap is flagged the best falls back to the
+                                             #   dropout-only ones: bests.best_candidate_ids),
+                                             #   so it can exceed their sample by the ⚠ count
         "best":        <float seconds> | null,    # best lap time
         "theoretical": <float seconds> | null,    # Session.theoretical_best — the IDEAL lap
                                              #   (v3 meaning; see the v2→v3 note below)
@@ -67,8 +69,9 @@ stored before #300: Sandown chapter 1 (23 laps) stores 47.941 and Sandown chapte
 stores 47.375 — 0.57 s apart, same driver, same day, same track, and nothing between them but how
 many laps were loaded. ``studio/library_dialog.py`` renders it as the ``Laps`` column; see ``studio/corner_model.py IdealSample`` for the full table.
 It is the count of VALID laps, while the best and the ideal are both minimised over the CLEAN ones
-(valid, no GPS dropout: `bests.best_candidate_ids`) — the same number on all five of the owner's
-recordings, and an over-statement by the dropout count on a recording that has one (the synthetic
+(valid, no GPS dropout, not off the line the other laps drive: `bests.best_candidate_ids`, which
+falls back to the dropout-only laps when every lap is flagged) — the same number on all five of the
+owner's recordings, and an over-statement by the ⚠ count on a recording that has one (the synthetic
 dropout recording, `tests/_synthetic.write_dropout_gopro`: 6 laps stored, best and ideal from 4).
 
 A ROW IS A MEASUREMENT, taken by whichever build last opened the recording, and it is re-taken only

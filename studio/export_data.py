@@ -52,6 +52,7 @@ from ._signal import (
     PRINT_DECIMALS,
     SPEED_DECIMALS,
     PrintedGap,
+    best_lap_mark_ids,
     exclusion_summary,
     fmt_hms,
     fmt_signed,
@@ -1616,13 +1617,18 @@ def _laps_section(session, headers, rows, cue_lap) -> list[str]:
     flag_col = headers.index("flag") if "flag" in headers else -1
     merged = (sorted([*rows, *((i, None) for i in muted)], key=lambda x: x[0]) if muted
               else rows)   # no excluded lap: the rows exactly as `laps_table` ordered them
+    # the best lap reads green, like the app's table — and, like the app's table, not while
+    # provisional; and by its rule (`best_lap_mark_ids`): a lap whose time PRINTS as the best
+    # lap's reads green too, a ⚠ lap left out.
+    green: set = {cue_lap}
+    if cue_lap is not None and hasattr(session, "lap_time"):
+        green = best_lap_mark_ids({i: session.lap_time(i) for i, _c in rows}, cue_lap,
+                                  set(data_quality.lap_warnings(session)))
     for lap_id, cells in merged:
         if cells is None:
             out.append(f'<tr class="muted">{muted[lap_id]}</tr>')
             continue
-        # the best lap reads green, like the app's table — and, like the app's table, not while
-        # provisional
-        cls = ' class="best"' if lap_id == cue_lap else ""
+        cls = ' class="best"' if lap_id in green else ""
         out.append(f"<tr{cls}>" + "".join(
             f'<td class="flag">{esc(c)}</td>' if k == flag_col else f"<td>{esc(c)}</td>"
             for k, c in enumerate(cells)) + "</tr>")

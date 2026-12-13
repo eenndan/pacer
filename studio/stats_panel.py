@@ -60,7 +60,7 @@ from . import (
     units,
 )
 from . import stats as stats_service
-from ._signal import fmt_hms, fmt_signed, fmt_time, plural
+from ._signal import best_lap_mark_ids, fmt_hms, fmt_signed, fmt_time, plural
 from .consistency import pb_mask
 from .lap_table import (
     BEST_LAP_MARK,
@@ -3336,13 +3336,16 @@ class StatsView(QWidget):
         warned = data_quality.lap_warnings(session)
         self.lap_table.setRowCount(len(rows))
         best_colour = QColor(theme.best_lap_colour())
+        # The Laps tab's ★ rule (`best_lap_mark_ids`): the best lap and any lap whose time prints
+        # as its time, a ⚠ lap left out — so a printed tie is starred alike on both pages.
+        starred = best_lap_mark_ids({s.idx: s.time for s in rows}, best, set(warned))
         for r, s in enumerate(rows):
-            mark = BEST_LAP_MARK if s.idx == best else ""
+            mark = BEST_LAP_MARK if s.idx in starred else ""
             warn = DROPOUT_SUFFIX if s.idx in warned else ""
             lap_item = QTableWidgetItem(f"{mark}{s.idx + 1}{warn}")  # 1-based, the app-wide rule
             if warn:
                 lap_item.setToolTip(warned[s.idx] or DROPOUT_TOOLTIP)
-            if s.idx == best:
+            if s.idx in starred:
                 lap_item.setForeground(best_colour)
             self.lap_table.setItem(r, 0, lap_item)
 

@@ -18,7 +18,7 @@ import numpy as np
 _log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Protocol
 
     class _LapColumns(Protocol):
@@ -318,6 +318,31 @@ def printed_gap_ms(seconds: float, ref_seconds: float) -> int:
     """THE gap of a finished lap (`seconds`) to another printed time (`ref_seconds`), in whole
     milliseconds: the difference of the two printed times, so it adds up on screen."""
     return printed_ms(seconds) - printed_ms(ref_seconds)
+
+
+def best_lap_mark_ids(times: Mapping[int, float | None], best_id: int | None,
+                      flagged: Collection[int] = frozenset()) -> set[int]:
+    """The laps that wear the best-lap ★: the best lap (`best_id`) and every lap whose time PRINTS
+    as its time (`printed_ms`), the tie rule `is_best_at_print` gives the split and corner ★.
+    45.0001 and 45.0004 both read 0:45.000, so marking one alone draws a distinction no table can
+    show. WHICH lap is the best does not move: `best_id` stays the one Δ reference.
+
+    A `flagged` (⚠) lap printing the same time is left out, as it is of the bests themselves —
+    unless every lap is flagged, the Laps tab's split-★ fallback (the bests' own fallback, to the
+    dropout-only laps, is narrower; a tie there is the corner of a corner case). Empty without a
+    best lap (provisional timing). ONE rule for every table that stars a lap: the Laps tab and
+    its video ruler, the Stats PER LAP grid and the exported report's Laps table."""
+    if best_id is None:
+        return set()
+    best_t = times.get(best_id)
+    if best_t is None or not math.isfinite(float(best_t)):
+        return {best_id}
+    best_ms = printed_ms(float(best_t))
+    clean = any(lid not in flagged for lid in times)
+    return {best_id} | {
+        lid for lid, t in times.items()
+        if t is not None and math.isfinite(float(t)) and printed_ms(float(t)) == best_ms
+        and not (lid in flagged and clean)}
 
 
 def delta_best_gaps(times: dict[int, float], best_id: int | None) -> dict[int, PrintedGap]:

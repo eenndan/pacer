@@ -210,10 +210,13 @@ def test_a_corner_time_printed_as_the_best_is_marked_as_the_best():
     print("test_a_corner_time_printed_as_the_best_is_marked_as_the_best OK")
 
 
-# Lap TIMES that print alike: laps 0 and 1 both print 0:45.000 and lap 1's double is the minimum,
-# so it IS the best lap (`best_lap_id`). Lap 4 prints 0:45.000 too but carries a GPS dropout,
-# which keeps it out of the bests (bests.best_lap_id) — the split ★'s eligibility rule.
-_LAP_TIMES = {0: 45.0004, 1: 45.0001, 2: 45.5, 3: 46.0, 4: 45.0003}
+# Lap TIMES that print alike: laps 0, 1 and 2 all print 0:45.000 and lap 1's double is the minimum,
+# so it IS the best lap (`best_lap_id`) — with a tie on EACH side of it, lap 0 before and lap 2
+# after, so neither order can make a tie the best. Lap 3 prints 0:45.001, a millisecond off: no ★.
+# Lap 4 prints 0:45.000 too but carries a GPS dropout, which keeps it out of the bests
+# (bests.best_lap_id) — the split ★'s eligibility rule.
+_LAP_TIMES = {0: 45.0004, 1: 45.0001, 2: 45.0002, 3: 45.0006, 4: 45.0003}
+_TIED, _BEST = {0, 2}, 1
 
 
 class _FakeTiedLapSession(_FakeSplitSession):
@@ -244,7 +247,14 @@ def test_a_lap_time_printed_as_the_best_wears_the_best_mark_and_a_level_gap():
     from PySide6.QtGui import QColor
 
     from studio import theme
-    from studio.lap_table import _DELTA_COL, _TIME_COL, BEST_LAP_MARK, DELTA_BAR_ROLE, TONE_LEVEL
+    from studio.lap_table import (
+        _DELTA_COL,
+        _TIME_COL,
+        BEST_LAP_MARK,
+        BEST_LAP_TIP,
+        DELTA_BAR_ROLE,
+        TONE_LEVEL,
+    )
     sess = _FakeTiedLapSession()
     table = LapTable(sess)
     table.resize(900, 320)
@@ -255,23 +265,59 @@ def test_a_lap_time_printed_as_the_best_wears_the_best_mark_and_a_level_gap():
     tb = table.table
     rows = {int(tb.item(r, 0).data(LAP_ROLE)): r for r in range(tb.rowCount())}
     shown = {lap: tb.item(r, _TIME_COL).text() for lap, r in rows.items()}
-    assert shown[0] == shown[1] == shown[4] == "0:45.000", shown       # the fixture ties at print
+    assert {shown[i] for i in (0, 1, 2, 4)} == {"0:45.000"}, shown     # the fixture ties at print
+    assert shown[3] == "0:45.001", shown                               # ...and misses by 1 ms
     starred = {lap for lap, r in rows.items() if BEST_LAP_MARK.strip() in tb.item(r, 0).text()}
-    assert starred == {0, 1}, {lap: tb.item(r, 0).text() for lap, r in rows.items()}
+    assert starred == _TIED | {_BEST}, {lap: tb.item(r, 0).text() for lap, r in rows.items()}
     green = QColor(theme.best_lap_colour())
     inked = {lap for lap, r in rows.items() if tb.item(r, _TIME_COL).foreground().color() == green}
-    assert inked == {0, 1}, inked
-    gap = tb.item(rows[0], _DELTA_COL)
-    assert gap.text() == "0.000", gap.text()              # an unsigned zero, never "+0.000"
-    bar = gap.data(DELTA_BAR_ROLE)
-    assert bar is None or bar[2] == TONE_LEVEL, bar       # never a loss colour
-    # The best lap is still ONE lap, the Δ reference, which the tied lap's hover names.
-    assert table._best_lap_id == 1, table._best_lap_id
-    assert tb.item(rows[1], _DELTA_COL).text() != "0.000"  # the reference reads as itself
-    assert "Δbest is measured from lap 2" in tb.item(rows[0], 0).toolTip(), tb.item(rows[0], 0).toolTip()
-    assert table.ruler_marks() == {0: "★", 1: "★"}, table.ruler_marks()
+    assert inked == _TIED | {_BEST}, inked
+    for lap in _TIED:
+        gap = tb.item(rows[lap], _DELTA_COL)
+        assert gap.text() == "0.000", (lap, gap.text())     # an unsigned zero, never "+0.000"
+        bar = gap.data(DELTA_BAR_ROLE)
+        assert bar is None or bar[2] == TONE_LEVEL, bar     # never a loss colour
+    assert tb.item(rows[3], _DELTA_COL).text() == "+0.001"
+    # The best lap is still ONE lap — the raw minimum with a tie either side of it — the Δ
+    # reference, and the only one called the session best.
+    assert table._best_lap_id == _BEST, table._best_lap_id
+    assert tb.item(rows[_BEST], _DELTA_COL).text() not in ("0.000", "+0.000")
+    assert tb.item(rows[_BEST], 0).toolTip().startswith(BEST_LAP_TIP), tb.item(rows[_BEST], 0)
+    assert table.star_words(_BEST) == "session best"
+    level = "level with the best lap (lap 2) at the printed time"
+    for lap in _TIED:
+        assert table.star_words(lap) == level, table.star_words(lap)
+        for col in (0, _TIME_COL):                          # the ★ and the green time alike
+            tip = tb.item(rows[lap], col).toolTip()
+            assert tip.startswith("★ Level with the best lap (lap 2) at the printed time"), tip
+            assert "session best" not in tip.lower(), tip
+            assert "Δbest is measured from lap 2" in tip, tip
+    assert table.star_words(3) == "" and table.star_words(4) == ""
+    assert table.ruler_marks() == {0: "★", 1: "★", 2: "★"}, table.ruler_marks()
     table.close()
     print("test_a_lap_time_printed_as_the_best_wears_the_best_mark_and_a_level_gap OK")
+
+
+def test_the_exported_laps_table_greens_the_laps_the_laps_tab_stars():
+    """The report's Laps table greens the rows the Laps tab stars (`best_lap_mark_ids`): the best
+    lap and both laps that print its time, not the 1 ms-slower lap, not the ⚠ lap printing it."""
+    import re
+
+    from studio import export_data
+    from studio._signal import best_lap_mark_ids
+    sess = SimpleNamespace(lap_time=_LAP_TIMES.get, timing_verified=True,
+                           lap_warnings=lambda: {4: None}, excluded_lap_rows=list)
+    assert best_lap_mark_ids(dict(_LAP_TIMES), _BEST, {4}) == _TIED | {_BEST}
+    # The columns the section's notes look up by name (`laps_table` always carries them), empty.
+    head = ["lap", "time", "flag", "quality", export_data.INTERPOLATED_COLUMN]
+    rows = [(i, [str(i + 1), f"{t:.3f}", "", "", ""]) for i, t in sorted(_LAP_TIMES.items())]
+    html_rows = "".join(export_data._laps_section(sess, head, rows, _BEST))
+    green = {int(m) - 1 for m in re.findall(r'<tr class="best"><td>(\d+)</td>', html_rows)}
+    assert green == _TIED | {_BEST}, green
+    # provisional timing names no best lap, so nothing is green
+    none = "".join(export_data._laps_section(sess, head, rows, None))
+    assert 'class="best"' not in none
+    print("test_the_exported_laps_table_greens_the_laps_the_laps_tab_stars OK")
 
 
 class _FakeUnmatchedCornerSession(_FakeCornerSession):

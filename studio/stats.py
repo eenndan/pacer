@@ -161,8 +161,9 @@ MARK_MIN_MIDDLE_HALF_S = MIDDLE_HALF_FLOOR_S
 def top_speed_caption(laps: list[int]) -> str:
     """The SPEED · G top-speed tile's caption, which the exported summary prints too: every lap
     whose Vmax prints as the top (`SessionStats.top_speed_laps`, 0-based ids, shown 1-based).
-    Two laps are both named ("laps 4 and 7"); a third and more are counted ("laps 4, 7 +1") so
-    the caption keeps to its tile."""
+    Two laps are both named ("laps 4 and 7"); a third and more are counted ("laps 4, 7 and 1
+    more" — a bare "+1" beside a speed reads as a speed difference) so the caption keeps to its
+    tile."""
     shown = [lap_label(i) for i in sorted(laps)]
     if not shown:
         return "top speed"
@@ -170,7 +171,7 @@ def top_speed_caption(laps: list[int]) -> str:
         return f"top speed · lap {shown[0]}"
     if len(shown) == 2:
         return f"top speed · laps {shown[0]} and {shown[1]}"
-    return f"top speed · laps {shown[0]}, {shown[1]} +{len(shown) - 2}"
+    return f"top speed · laps {shown[0]}, {shown[1]} and {len(shown) - 2} more"
 
 
 def corner_spread_clears_level(middle_half_s: float | None) -> bool:
