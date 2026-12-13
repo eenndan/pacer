@@ -22,12 +22,15 @@ stdlib only, so the aggregate job runs it on a bare ubuntu runner with no pixi a
                         what ran equal to the listing BY DIGEST, so names, not a count.
   verdict DIR           the required check's whole decision: every shard succeeded, `long` succeeded
                         (or was skipped, on a pull request only), and `verify` holds.
-  refresh-costs LOG     rewrite tests/ci_costs.txt from a CI run's log (its header says when).
+  refresh-costs LOG...  rewrite tests/ci_costs.txt with each registration's median over several
+                        CI runs' logs (its header says when).
 
 The partition is deterministic: the same names, costs and N give the same shards whatever order
 ctest lists them in. A registration with no cost gets the cost file's median, so a new test always
 lands somewhere. Shard 1 also runs the static checks (drift gate, lint, fmt-check, typecheck,
-smoke), so it starts with their weight (`@static` in the cost file) and takes fewer tests.
+smoke), so it starts with their weight (`@static` in the cost file) and takes fewer tests. With
+`--seed-ctest-order` the same costs also set the order ctest starts each shard's tests in, longest
+first (`ctest_cost_data`), so the shard's last lane is not a long suite that started late.
 
 Reproduce shard k of N locally (it needs `pixi run build`: it lists what ctest would run; without a
 build it says so and exits 2):
@@ -76,16 +79,21 @@ _NOT_SELECT = {"--test-dir": True, "--timeout": True, "--output-on-failure": Fal
 
 _COST_HEADER = """\
 # CI seconds per registration, at the shard jobs' lane count: the weights tests/_ci_shards.py
-# bin-packs the pull-request gate with (largest first, into the N shards of .github/workflows/ci.yml).
+# bin-packs the pull-request gate with (largest first, into the N shards of .github/workflows/ci.yml),
+# and the order ctest starts each shard's tests in (`plan --seed-ctest-order`, longest first).
 # A registration not listed here gets the median of the listed ones, so a new test still lands in a
 # shard; when more than 15 % of the suite has no line here, `plan` and tests/test_ci_shards.py warn.
 #
-# REFRESH it from a finished CI run when that warning shows, or when the shard jobs' test steps
-# drift more than ~20 % apart (each job's log prints its planned seconds):
-#   gh run view <run-id> --log | python tests/_ci_shards.py refresh-costs -
+# REFRESH it from several finished CI runs of the same code when that warning shows, or when the
+# shard jobs' test steps drift more than ~20 % apart (each job's log prints its planned seconds).
+# Each registration gets its MEDIAN over the runs: one run's figure is one draw (over ten green runs
+# of 2026-12-13 a suite's seconds had a median coefficient of variation of 0.18):
+#   for r in <run-id> <run-id> <run-id>; do gh run view $r --log > "$TMPDIR/ci-$r.log"; done
+#   python tests/_ci_shards.py refresh-costs "$TMPDIR"/ci-*.log
 # It reads only the `test shard` jobs' lines, so the soak and slow tiers' real seconds (their own
 # job) never land here. `@static` is NOT refreshed: the wall seconds of shard 1's static steps
-# (drift gate, lint, fmt-check, typecheck, smoke, demo check) times its lanes, in test-seconds.
+# (changelog rule, drift gate, lint, fmt-check, typecheck, smoke, demo check; a median 21.5 s over
+# ten runs of 2026-12-13) times its 3 lanes, in test-seconds.
 """
 
 
@@ -181,20 +189,46 @@ def missing_costs(names: list[str], costs: dict[str, float]) -> list[str]:
 
 
 # ------------------------------------------------------------------------------ the partition
-def plan(names: list[str], costs: dict[str, float], n: int,
-         static: float = 0.0) -> tuple[list[list[str]], list[float]]:
-    """Greedy largest-first bin packing (LPT) of `names` into `n` shards. Shard 0 (CI's shard 1)
-    starts at `static`. Ties break by name, and a shard tie by index, so the result depends only
-    on the set of names, the costs and n."""
-    if n < 1:
-        raise ValueError(f"{n} shards")
+def weights(names: list[str], costs: dict[str, float]) -> dict[str, float]:
+    """Each name's seconds, the cost file's median standing in for a name it lacks: the ONE weight
+    both the partition and ctest's start order (`ctest_cost_data`) use."""
     known = sorted(costs.values())
     default = statistics.median(known) if known else 1.0
-    weight = {name: costs.get(name, default) for name in set(names)}
+    return {name: costs.get(name, default) for name in set(names)}
+
+
+#: Suites that decode real video and slow EACH OTHER when one shard runs them at once: placed
+#: first, at most ceil(len / N) per shard (one each while the group is no larger than N), and the
+#: bin-pack fills the rest around them. Measured: with the shards starting their longest tests
+#: first, CI's runs 49129832648 and 49130422155 (2026-12-13) put all three in shard 1, where they
+#: started together at t = 0; test_video_view_compare took 72 and 63 s against its 33 s cost,
+#: test_export_ghost 59 and 52 against 28, while shard 1's other suites ran at 1.24x and 0.99x.
+#: In eleven earlier runs, apart, they never passed 38 and 37 s but once (53). Add a suite only
+#: when CI's logs show it doubling beside these. Not a RESOURCE_LOCK: that would serialise them in
+#: every local run too.
+SPREAD = ("test_export_ghost", "test_frame_step", "test_video_view_compare")
+
+
+def plan(names: list[str], costs: dict[str, float], n: int,
+         static: float = 0.0) -> tuple[list[list[str]], list[float]]:
+    """Greedy largest-first bin packing (LPT) of `names` into `n` shards, the `SPREAD` suites
+    placed first, at most ceil(len / n) to a shard. Shard 0 (CI's shard 1) starts at `static`. Ties
+    break by name, and a shard tie by index, so the result depends only on the set of names, the
+    costs and n."""
+    if n < 1:
+        raise ValueError(f"{n} shards")
+    weight = weights(names, costs)
     bins: list[list[str]] = [[] for _ in range(n)]
     load = [0.0] * n
     load[0] = static
-    for name in sorted(weight, key=lambda x: (-weight[x], x)):
+    spread = sorted((x for x in SPREAD if x in weight), key=lambda x: (-weight[x], x))
+    cap = -(-len(spread) // n)
+    for name in spread:
+        i = min((j for j in range(n) if sum(x in SPREAD for x in bins[j]) < cap),
+                key=lambda j: (load[j], j))
+        bins[i].append(name)
+        load[i] += weight[name]
+    for name in sorted((x for x in weight if x not in spread), key=lambda x: (-weight[x], x)):
         i = min(range(n), key=lambda j: (load[j], j))
         bins[i].append(name)
         load[i] += weight[name]
@@ -214,6 +248,41 @@ def partition_problems(names: list[str], shards: list[list[str]]) -> list[str]:
     problems += [f"{name} is in shard {seen[name]} but not in the suite"
                  for name in sorted(set(seen) - set(names))]
     return problems
+
+
+# ------------------------------------------------------------------------------ the start order
+# The partition balances each shard's SUM, but a -j3 shard ends when its last lane does, and ctest
+# starts tests in descending cost: a test's COST property, or for a test without one, the cost in
+# its build dir's Testing/Temporary/CTestCostData.txt, which a FRESH build dir (every CI run) does
+# not have. So in CI most registrations started in registration (alphabetical) order, and a 30-60 s
+# suite late in the alphabet (test_lap_column_width, test_quickest_passes) started 90-115 s into a
+# ~150 s step and set its end. Replayed over ten green CI runs (2026-12-13), starting each shard's
+# tests longest-first by these same costs took the slowest shard's test step down by a median of
+# 7.5 s (0-16 s), to within a second of its floor, max(sum / 3, longest test), in every shard.
+# `plan --seed-ctest-order` writes that file before the tests, and each run folds its own seconds
+# into it. ctest applies a cost from it only to a test whose COST property is 0, so the suite sets
+# COST only where the pull-request path never runs the test (footage, soak, slow: CMakeLists.txt).
+CTEST_COST_DATA = os.path.join("Testing", "Temporary", "CTestCostData.txt")
+
+
+def ctest_cost_data(names: list[str], costs: dict[str, float]) -> str:
+    """ctest's own cost-data format for `names`: `<name> <runs> <average seconds>` per line, then
+    `---` and the (here empty) list of tests that failed last time. One run each: ctest averages
+    a later run's own seconds in at its count, so its measurements soon outweigh the seed."""
+    weight = weights(names, costs)
+    return "".join(f"{n} 1 {weight[n]:.2f}\n" for n in sorted(weight)) + "---\n"
+
+
+def seed_ctest_order(build: str, names: list[str], costs: dict[str, float]) -> str | None:
+    """Write `ctest_cost_data` into `build`, unless the build already has cost data: that is a
+    local build's own measurements, better than CI's for that machine. The path written, or None."""
+    path = os.path.join(build, CTEST_COST_DATA)
+    if os.path.exists(path):
+        return None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(ctest_cost_data(names, costs))
+    return path
 
 
 # ------------------------------------------------------------------------------ the record
@@ -327,20 +396,70 @@ def read_records(directory: str) -> list[dict]:
 
 # ------------------------------------------------------------------------------ refresh
 #: ctest's per-test line: `12/221 Test #45: test_x ......   Passed   12.34 sec` (or ***Skipped,
-#: ***Failed, ***Timeout, ***Exception: …): the name, then the last number before ` sec`.
-_LOG_LINE = re.compile(r"Test +#\d+: (\S+) .* ([0-9]+(?:\.[0-9]+)?) sec\b")
+#: ***Failed, ***Timeout, ***Exception: …): the name, the outcome, then the last number before
+#: ` sec`. A `gh run view --log` line starts `<job>\t<step>\t<ISO time> `.
+_LOG_LINE = re.compile(r"Test +#\d+: (\S+) .*?(Passed|\*\*\*\w+).* ([0-9]+(?:\.[0-9]+)?) sec\b")
+_STAMP = re.compile(r"\t(\d{4}-\d\d-\d\dT[0-9:.]+Z) ")
 
 
-def costs_from_log(text: str, job_prefix: str = SHARD_JOB_PREFIX) -> dict[str, float]:
-    """Seconds per registration from a `gh run view --log` dump, the shard jobs' lines only (each
-    line starts with its job's name and a tab)."""
+def timings_from_log(text: str, job_prefix: str = SHARD_JOB_PREFIX) -> dict[str, tuple[float, str]]:
+    """(seconds, outcome) per registration from a `gh run view --log` dump, the shard jobs' lines
+    only (each line starts with its job's name and a tab). The outcome is `Passed` or ctest's
+    `***` word (`***Skipped`, `***Failed`, `***Timeout`, ...)."""
     out = {}
     for line in text.splitlines():
         if not line.startswith(job_prefix):
             continue
         m = _LOG_LINE.search(line)
         if m:
-            out[m.group(1)] = float(m.group(2))
+            out[m.group(1)] = (float(m.group(3)), m.group(2))
+    return out
+
+
+def costs_from_log(text: str, job_prefix: str = SHARD_JOB_PREFIX) -> dict[str, float]:
+    """Seconds per registration from one log, whatever the outcome."""
+    return {name: secs for name, (secs, _) in timings_from_log(text, job_prefix).items()}
+
+
+def _newest(texts: list[str]) -> int:
+    """The index of the log whose run ended last (its latest line stamp); the last given on a tie
+    or when no line carries a stamp."""
+    stamps = [max(_STAMP.findall(t), default="") for t in texts]
+    return max(range(len(texts)), key=lambda i: (stamps[i], i))
+
+
+#: A log that timed fewer registrations than this is not a shard run's (a wrong job prefix, a
+#: cancelled run): refresh-costs refuses it rather than let it thin the median.
+MIN_TIMED = 50
+
+
+def costs_from_logs(texts: list[str], job_prefix: str = SHARD_JOB_PREFIX) -> dict[str, float]:
+    """The MEDIAN of each registration's seconds over several runs' logs. One run's figure is one
+    draw: across ten green CI runs of 2026-12-13 a suite's seconds varied by a median coefficient
+    of variation of 0.18 (0.6 at worst), and a re-cut from one run carried that draw into the plan
+    until the next re-cut. Which samples count:
+      * a Failed, Timeout or other non-pass sample never does: its seconds are the failure's
+        (a timeout's are the ceiling), not the test's;
+      * a Skipped one only when the test passed in NO run: in a shard the soak, slow and footage
+        registrations always skip, and a skip's second is what they cost there;
+      * only names in the NEWEST log: a renamed or deleted test leaves no line behind.
+    A name with no sample left gets none (the cost file's median stands in)."""
+    if not texts:
+        return {}
+    runs = [timings_from_log(t, job_prefix) for t in texts]
+    passed: dict[str, list[float]] = {}
+    skipped: dict[str, list[float]] = {}
+    for run in runs:
+        for name, (secs, outcome) in run.items():
+            if outcome == "Passed":
+                passed.setdefault(name, []).append(secs)
+            elif outcome == "***Skipped":
+                skipped.setdefault(name, []).append(secs)
+    out = {}
+    for name in runs[_newest(texts)]:
+        samples = passed.get(name) or skipped.get(name)
+        if samples:
+            out[name] = round(statistics.median(samples), 2)
     return out
 
 
@@ -429,6 +548,15 @@ def _cmd_plan(a) -> int:
             f.write(text)
     else:
         sys.stdout.write(text)
+    if a.seed_ctest_order:
+        _, build = _ctest_and_build(a.ctest, a.build_dir)
+        seeded = seed_ctest_order(build, mine, costs)
+        print(f"ctest starts this shard's tests longest first: seeded {seeded}" if seeded else
+              f"ctest start order: kept the build's own {CTEST_COST_DATA}")
+        if not os.path.isfile(os.path.join(build, CTEST_COST_DATA)):
+            print(f"_ci_shards.py plan: no {CTEST_COST_DATA} in {build} after seeding it",
+                  file=sys.stderr)
+            return 1
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump({"shard": k, "of": n, "names": mine, "total": len(names),
@@ -489,15 +617,23 @@ def _cmd_verdict(a) -> int:
 
 
 def _cmd_refresh(a) -> int:
-    text = sys.stdin.read() if a.log == "-" else open(a.log, encoding="utf-8").read()
-    costs = costs_from_log(text, a.job_prefix)
-    if len(costs) < 50:
-        print(f"only {len(costs)} timed registrations in that log under jobs named "
-              f"{a.job_prefix!r}: not rewriting {a.costs}", file=sys.stderr)
-        return 1
+    texts = []
+    for log in a.log:
+        if log == "-":
+            texts.append(sys.stdin.read())
+        else:
+            with open(log, encoding="utf-8") as f:
+                texts.append(f.read())
+        timed = len(costs_from_log(texts[-1], a.job_prefix))
+        if timed < MIN_TIMED:
+            print(f"only {timed} timed registrations in {log} under jobs named "
+                  f"{a.job_prefix!r}: not rewriting {a.costs}", file=sys.stderr)
+            return 1
+    costs = costs_from_logs(texts, a.job_prefix)
     _, static = read_costs(a.costs) if os.path.exists(a.costs) else ({}, 0.0)
     write_costs(costs, static, a.costs)
-    print(f"{a.costs}: {len(costs)} registrations, {sum(costs.values()):.0f} test-seconds")
+    print(f"{a.costs}: {len(costs)} registrations, {sum(costs.values()):.0f} test-seconds, the "
+          f"median of {len(texts)} run{'s' * (len(texts) != 1)}")
     return 0
 
 
@@ -511,6 +647,9 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--ctest")
     pl.add_argument("--build-dir")
     pl.add_argument("--costs", default=COST_FILE)
+    pl.add_argument("--seed-ctest-order", action="store_true",
+                    help="write the shard's costs as the build's ctest cost data (when it has "
+                         "none), so ctest starts its longest tests first")
     rc = sub.add_parser("record", help="check a shard's ctest run against its plan")
     rc.add_argument("--json", required=True)
     rc.add_argument("--junit", required=True)
@@ -522,7 +661,8 @@ def main(argv: list[str] | None = None) -> int:
     vd.add_argument("--long-result", required=True, choices=RESULTS)
     vd.add_argument("dir")
     rf = sub.add_parser("refresh-costs", help="rewrite the cost file from a CI log")
-    rf.add_argument("log", help="a `gh run view <id> --log` dump, or - for stdin")
+    rf.add_argument("log", nargs="+", help="`gh run view <id> --log` dumps of several runs (each "
+                    "registration gets its median), or - for one on stdin")
     rf.add_argument("--job-prefix", default=SHARD_JOB_PREFIX)
     rf.add_argument("--costs", default=COST_FILE)
     a = p.parse_args(argv)

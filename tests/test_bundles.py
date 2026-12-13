@@ -89,8 +89,7 @@ def _cmake_list(text: str, name: str) -> set[str]:
     m = re.search(rf"^set\({name}\s+(.*?)\)", text, re.S | re.M)
     if not m:
         return set()
-    words = m.group(1).split()
-    return set(words[::2]) if name == "_cost" else set(words)   # _cost is name/seconds pairs
+    return set(m.group(1).split())
 
 
 def _tasks() -> dict:
@@ -194,7 +193,7 @@ def test_no_member_needs_a_registration_of_its_own():
     cmake = _cmake()
     table = {n: _cmake_list(cmake, n) for n in re.findall(r"^set\((_[a-z_0-9]+)\b", cmake, re.M)
              if n not in ("_pytests", "_bundles", "_env", "_bundle_lines")}
-    assert {"_no_media", "_ctest", "_cost", "_timeout_120"} <= set(table), sorted(table)
+    assert {"_no_media", "_ctest", "_timeout_120"} <= set(table), sorted(table)
     problems = []
     for stem, bundle in sorted(_members().items()):
         for lst, names in table.items():

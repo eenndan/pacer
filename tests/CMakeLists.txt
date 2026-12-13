@@ -65,31 +65,15 @@ set(_no_media
 set(_ctest test_app_support_jail test_bundles test_ci_shards test_footage_checks
     test_parallel_suite)
 #
-# COST. ctest starts the highest COST first, but a FRESH build dir — every CI run, every new
-# worktree — has no measured costs, so it ran in registration order and the slowest suites started
-# last (CI's test step: 320 s against a 246 s floor, 2026-09-23). Seconds, measured on the dev Mac
-# in ONE `pixi run test` at -j4 on 2026-09-25 (165 registrations, 281 s, load ~3). It re-ranks
-# test_central_view_realqt above test_export_video — CI's slowest suite bar the soak (95-157 s),
-# which was costed below it — and adds two suites that had no COST: test_quality_chip_trust, which
-# started, and so finished, 154th-155th of 157 in CI (41-44 s there), and test_export_pipeline (#412,
-# 46-53 s in CI). test_export_video lost its VideoToolbox checks to registrations of their own. The
-# footage checks (100) and the soaks (200) sit above these on purpose; their functions below say
-# why, and where they are skipped, starting first costs a second. test_stats_ideal (60) left the
-# table when its sweep stopped building a page per draw (GATES-3: 54 s -> 3 s alone, load ~8).
-# test_truth_matrix (TRUTH-1): 7.8 s alone under ctest on 2026-09-29, load ~5 — nine synthetic
-# recordings, so it starts ahead of the one-second suites.
-# Re-checked 2026-09-30 (PROCESS-2, 184 registrations) in one `pixi run test-fast -j2` at load 7-10
-# (182 run, 408 s): every plain registration of 17 s or more had a COST but test_debrief_lands_right
-# (22.7 s). It joins, with the three first-open suites the 2026-09-28 review timed at 17.6-21.0 s
-# (test_debrief_landing, test_design_system, test_plan_in_reach; 11-12 s in that run). Their values
-# are that run's seconds over its median ratio to the costed suites it also timed (0.78, range
-# 0.40-1.54), so they rank on the 09-25 scale rather than a loaded run's.
-set(_cost
-    test_export_pipeline 58  test_central_view_realqt 55  test_pb_toast 55  test_export_e2e 40
-    test_export_video 38  test_charts_header_budget 33  test_debrief_lands_right 29
-    test_load_lifecycle 29  test_export_pill_budget 27  test_first_run_path 19
-    test_quality_chip_trust 18  test_debrief_landing 16  test_stats 16  test_design_system 15
-    test_plan_in_reach 14  test_truth_matrix 8)
+# COST: none here on purpose, but for the footage, soak and slow registrations below (off the
+# pull-request path; their functions say why). ctest starts the highest cost first, and takes a
+# test's cost from its COST property when it has one, else from the build dir's
+# Testing/Temporary/CTestCostData.txt. In CI each shard's plan step seeds that file from CI's own
+# seconds (tests/ci_costs.txt, `_ci_shards.py plan --seed-ctest-order`); a local build writes it
+# from its own runs. A COST property would OVERRIDE both: the 16-suite table this file carried
+# until 2026-12-13 (dev-Mac seconds of 2026-09) ranked test_stats, 43 s in CI, at 16, so it started
+# 21st of 47 in its shard, 50-71 s into the step; the bundles' COST 10 ranked a 21 s bundle the same.
+# Only a fresh local build's FIRST run is in registration order now.
 #
 # TIMEOUT. The suite tasks give every registration `--timeout 60` (pyproject.toml); these get more.
 # The rule (2026-11-29): four times the registration's slowest time in green CI runs, floor 60 s,
@@ -159,10 +143,6 @@ foreach(_path IN LISTS _pytests)
         set_tests_properties(${_name} PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endforeach()
-while(_cost)
-    list(POP_FRONT _cost _name _secs)
-    set_tests_properties(${_name} PROPERTIES COST ${_secs})
-endwhile()
 
 # ---- BUNDLES -----------------------------------------------------------------------------------
 # Small test files run several to a process, so the interpreter + numpy + bindings (+ Qt) start is
@@ -174,8 +154,8 @@ endwhile()
 # select what they did). LABELS bundle. ENVIRONMENT: the default above; a member needs no other
 # (the rule). TIMEOUT 120: the slowest bundle is ~11 s alone on the dev Mac, CI runs up to 2.5x
 # slower, and four times that is 110 s — the rule of the TIMEOUT table, before CI has timed one;
-# the hang dump fires at 108 s of it (tests/_hang_dump.py `deadlines`). COST 10: it starts ahead
-# of the one-second suites in a fresh build dir. tests/test_bundles.py holds it.
+# the hang dump fires at 108 s of it (tests/_hang_dump.py `deadlines`). No COST: the seeded or
+# recorded cost data orders it (the COST note above). tests/test_bundles.py holds it.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/bundles.txt _bundle_lines REGEX "^[^#]")
 # an edit to the list re-runs the configure, as a new test file does for the glob
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -190,7 +170,6 @@ foreach(_line IN LISTS _bundle_lines)
         set_tests_properties(bundle.${_bundle} PROPERTIES
                              LABELS bundle
                              TIMEOUT 120
-                             COST 10
                              ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PYTHONPATH=${CMAKE_SOURCE_DIR}/bindings/pacer")
     elseif(_line MATCHES "^[ ]+(test_[a-z0-9_]+)$")
         set(_member ${CMAKE_MATCH_1})

@@ -151,7 +151,7 @@ jobs:
           key: ccache-${{ hashFiles('pixi.lock') }}-${{ github.sha }}
 
       # THE STATIC CHECKS run in shard 1 only, BEFORE its tests: each fails the run in about a
-      # minute instead of after a suite. They cost shard 1 ~25 s of wall time, which its plan
+      # minute instead of after a suite. They cost shard 1 ~22 s of wall time, which its plan
       # gives back in tests (`@static` in tests/ci_costs.txt); a job of their own would be a 6th
       # macOS job, queued behind the five shards by the free plan's cap, and would pay its own
       # ~1 min of setup.
@@ -204,10 +204,13 @@ jobs:
 
       - name: Plan this shard (tests/_ci_shards.py)
         # The `test` task's own selection, listed by ctest and bin-packed by tests/ci_costs.txt.
-        # It prints every shard's count and planned seconds.
+        # It prints every shard's count and planned seconds. --seed-ctest-order gives this fresh
+        # build dir ctest's cost data from the same file, so ctest starts the shard's longest
+        # tests first instead of in registration order (a 30-60 s suite late in the alphabet
+        # used to start ~100 s in and end the step; why and the replayed gain: _ci_shards.py).
         run: >-
           pixi run python tests/_ci_shards.py plan
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }} --seed-ctest-order
           --out "$RUNNER_TEMP/shard.txt" --json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json"
 
       - name: Test (ctest via pixi, this shard's registrations)

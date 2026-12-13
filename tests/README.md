@@ -139,7 +139,8 @@ matrix list; 5, GitHub's free-plan cap on concurrent macOS jobs), each building 
 part of the `test` task's selection. [_ci_shards.py](_ci_shards.py) lists that selection through
 ctest with the task's own flags (read off pyproject.toml), bin-packs it largest first by
 [ci_costs.txt](ci_costs.txt) (CI seconds per registration; a missing one gets the median; shard 1
-starts with its static checks' weight), and each shard checks its JUnit file names exactly its
+starts with its static checks' weight) and seeds the fresh build's ctest cost data from the same
+file, so ctest starts the shard's longest tests first; each shard checks its JUnit file names exactly its
 plan, with no test failed or not run but by its own skip — ctest silently ignores a
 `--tests-from-file` name it does not know — and uploads that record as its LAST step, so a red
 step anywhere (smoke included) leaves no record. The required check,
@@ -152,8 +153,9 @@ own plan, the union of what ran equal to the listing by digest. No step or job i
 Each shard's build compiles through ccache (restored from main's latest run on the same pixi.lock,
 saved by shard 1 on pushes to main): measured in CI, 13 s of compiling cold, 4 s warm. Only a push
 to main saves any cache (`test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock`).
-Refresh the costs from a run: `gh run view <id> --log | python tests/_ci_shards.py refresh-costs -`
-(when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
+Refresh the costs from several runs of the same code, each registration's median over them:
+`python tests/_ci_shards.py refresh-costs ci-1.log ci-2.log ci-3.log` over `gh run view <id> --log`
+dumps (when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
 AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the records and the
 workflow's shape.
 
@@ -192,7 +194,7 @@ kept ALONE: `test_a_failed_export_keeps_the_earlier_video` (makes a QCoreApplica
 widget file crashed), `test_import_ergonomics` (evicts `studio.app`/`workers`/`overlays` from
 sys.modules: the next file's patch missed the copy the app held), `test_studio_features` (arms its
 own faulthandler timer), `test_bindings_import` (unproven: needs a build); and by the rule, every
-file a pixi task names, every `_no_media`/`_ctest`/COST/TIMEOUT-table file, and every file over 5 s
+file a pixi task names, every `_no_media`/`_ctest`/TIMEOUT-table file, and every file over 5 s
 at -j8. A NEW test file is alone until it joins with the proof; `tests/test_bundles.py` holds it all.
 
 **CPU, not waits (2026-12-13).** At -j8 the dev Mac is CPU-bound: wall ≈ the suite's CPU seconds
@@ -234,7 +236,7 @@ To iterate on one test, `pixi run python -m pytest tests/test_<name>.py -k <part
 runner runs. Why pytest is not the gate: `studio/docs/refused-2026-09.md` §18. CMake registers every
 `tests/test_*.py` by itself, as `python tests/<file>.py` with `QT_QPA_PLATFORM=offscreen` and the
 bindings on `PYTHONPATH`. Edit [CMakeLists.txt](CMakeLists.txt) only to name the test in its
-exceptions table (another environment, or a `COST` so a slow suite starts first), or to add a
+exceptions table (another environment, or a longer TIMEOUT), or to add a
 footage or soak registration. The per-test notes that file carried until 2026-09-24 are history,
 kept verbatim in [registration-notes.md](registration-notes.md).
 

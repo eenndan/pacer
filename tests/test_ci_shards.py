@@ -11,6 +11,9 @@ and in about a second (one `ctest --show-only` when a build exists):
     depend on the order ctest lists the names in, and shard 1 starts with the static checks'
     weight. Then the same over THIS build's real listing, for N = the workflow's N (under CTest
     always; by hand only when a build exists). Over 15 % of it without a cost WARNS, never fails.
+  * THE COSTS: a refresh writes each registration's MEDIAN over several CI runs' logs; the same
+    costs seed each shard's ctest cost data, and the env's ctest (under CTest) is shown to START
+    the seeded longest test first on a fresh build dir, where unseeded it started last.
   * THE SELECTION is the `test` task's own: its ctest flags are read off pyproject.toml, never typed
     twice, and a flag the reader does not know is an error (it might change the selection).
   * THE RECORDS: a shard whose ctest run missed or added a name, or had a test fail or not run
@@ -23,9 +26,9 @@ and in about a second (one `ctest --show-only` when a build exists):
     succeeded and `long` succeeded, or was skipped on a pull request and only there, and the
     records prove the partition.
   * THE WORKFLOW: the matrix list is 1..N and every `matrix.shard == K` names a K in it; every shard
-    plans with its own k and the job total, runs `pixi run test` over that list, records it, and
-    uploads the record as its LAST step (a red step before it uploads nothing); no job and no
-    step has `continue-on-error` but the two allow-listed warnings; the required check (the
+    plans with its own k and the job total and seeds ctest's start order, runs `pixi run test`
+    over that list, records it, and uploads the record as its LAST step (a red step before it
+    uploads nothing); no job and no step has `continue-on-error` but the two allow-listed warnings; the required check (the
     ruleset's exact name) runs `if: always()`, needs every job but the weekly `next-runner`, and
     its only `run:` is the verdict over GitHub's own three values.
   * THE CACHES: only a push to main saves one; the compiler cache (ccache) and the recordings are
@@ -42,6 +45,8 @@ import json
 import os
 import random
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -143,6 +148,192 @@ def test_the_cost_file_reads_and_rejects_a_typo():
         assert cs.read_costs(path) == (got, 75.0)
     print(f"ok the cost file reads ({len(costs)} registrations, @static {static:g}) and refuses "
           "a malformed line")
+
+
+def _shard_log(job, timings, stamp="2026-12-13T08:00:00Z"):
+    """A `gh run view --log` dump: `timings` maps a name to seconds, or to (seconds, outcome) with
+    ctest's own outcome text (`***Skipped`, `***Failed`, `***Timeout`)."""
+    out = []
+    for i, (n, t) in enumerate(timings.items(), 1):
+        secs, outcome = t if isinstance(t, tuple) else (t, "Passed")
+        out.append(f"{job}\tTest\t{stamp}  {i}/99 Test #{i}: {n} ......{outcome}   {secs:.2f} sec\n")
+    return "".join(out)
+
+
+def test_a_refresh_takes_each_registration_s_median_over_several_runs():
+    filler = {f"test_f{i:02d}": 1.0 for i in range(cs.MIN_TIMED)}
+    runs = [{"test_a": 10.0, "test_b": 40.0, "test_gone": 7.0, "soak.s": (0.5, "***Skipped"),
+             "test_c": (60.0, "***Timeout"), "test_vt": (0.3, "***Skipped")},
+            {"test_a": 30.0, "test_b": 44.0, "soak.s": (0.7, "***Skipped"), "test_c": 20.0,
+             "test_vt": 9.0},
+            {"test_a": 12.0, "test_b": 90.0, "soak.s": (0.6, "***Skipped"),
+             "test_c": (35.0, "***Failed"), "test_vt": 11.0, "test_new": 5.0}]
+    stamps = ("2026-12-13T08:00:00Z", "2026-12-13T09:00:00Z", "2026-12-13T10:00:00Z")
+    logs = [_shard_log(f"test shard {k}", {**filler, **r}, stamps[k - 1])
+            for k, r in enumerate(runs, 1)]
+    got = cs.costs_from_logs(logs)
+    # one run's 30 s or 90 s draw does not become the plan
+    assert (got["test_a"], got["test_b"]) == (12.0, 44.0), got
+    # a timeout's or a failure's seconds are not the test's; a skip counts only for a test that
+    # never passed (the soak in a shard), not for one that passed elsewhere
+    assert (got["test_c"], got["soak.s"], got["test_vt"]) == (20.0, 0.6, 10.0), got
+    # a name the NEWEST run no longer has (a rename) is dropped, whatever order the logs come in;
+    # a new one keeps its one time
+    assert "test_gone" not in got and got["test_new"] == 5.0, got
+    assert cs.costs_from_logs(logs[::-1]) == got
+    # an EVEN count takes the mean of the middle two, not the lower (statistics.median_low)
+    assert cs.costs_from_logs(logs[1:])["test_a"] == 21.0, cs.costs_from_logs(logs[1:])
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for k, text in enumerate(logs + [_shard_log("test shard 1", {"test_a": 1.0})]):
+            paths.append(os.path.join(d, f"ci-{k}.log"))
+            with open(paths[-1], "w", encoding="utf-8") as f:
+                f.write(text)
+        out = os.path.join(d, "costs.txt")
+        cs.write_costs({"test_a": 99.0}, 65.0, out)
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert cs.main(["refresh-costs", *paths[:3], "--costs", out]) == 0
+        costs, static = cs.read_costs(out)
+        assert costs == got and static == 65.0, costs
+        # a log that is not a shard run's (one timed line) refuses the whole refresh
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert cs.main(["refresh-costs", *paths, "--costs", out]) == 1
+        assert cs.read_costs(out)[0] == costs
+    print("ok a refresh writes each registration's median over the runs (no failed, timed-out or "
+          "renamed samples; skips only for a test that never passed) and refuses a stray log")
+
+
+def test_the_real_decode_suites_are_spread_across_shards():
+    """`SPREAD` suites go first, at most ceil(len / N) to a shard, even where the plain bin-pack
+    would stack them: here shard 1's static preload sends LPT's third pick back to a shard that
+    already holds one."""
+    spread = list(cs.SPREAD)
+    for name in spread:
+        assert os.path.isfile(os.path.join(HERE, f"{name}.py")), \
+            f"SPREAD names {name}, which is no tests/{name}.py: rename or remove it"
+    names = spread + [f"test_{i:02d}" for i in range(20)]
+    costs = {**{x: 30.0 for x in spread}, **{f"test_{i:02d}": 2.0 for i in range(20)}}
+    for n, static in ((3, 100.0), (5, 0.0), (5, 65.0), (2, 0.0), (1, 0.0)):
+        shards, load = cs.plan(names, costs, n, static)
+        assert cs.partition_problems(names, shards) == [], (n, shards)
+        held = [sum(x in cs.SPREAD for x in s) for s in shards]
+        assert max(held) == -(-len(spread) // n), (n, static, held)
+        assert abs(sum(load) - static - sum(costs.values())) < 1e-6
+    # the plain bin-pack (the rule switched off) does stack two of them on that first case
+    saved = cs.SPREAD
+    cs.SPREAD = ()
+    try:
+        shards, _ = cs.plan(names, costs, 3, 100.0)
+    finally:
+        cs.SPREAD = saved
+    assert max(sum(x in saved for x in s) for s in shards) == 2, shards
+    print(f"ok the real-decode suites ({', '.join(spread)}) land at most one to a shard")
+
+
+def cost_property_problems(text: str) -> list[str]:
+    """A COST property overrides the seeded (CI) or recorded (local) cost data, so ctest would rank
+    that test by a hand-typed number: only registrations off the pull-request path may carry one
+    (footage, soak, slow)."""
+    problems = []
+    for m in re.finditer(r"set_tests_properties\(([^)]*)\)", text):
+        block = m.group(1)
+        if re.search(r"\bCOST\b", block):
+            label = re.search(r"\bLABELS\s+(\S+)", block)
+            if not label or label.group(1) not in ("footage", "soak", "slow"):
+                problems.append("a COST on a pull-request registration: "
+                                + " ".join(block.split())[:90])
+    return problems
+
+
+def test_only_off_path_registrations_carry_a_cost():
+    with open(os.path.join(HERE, "CMakeLists.txt"), encoding="utf-8") as f:
+        text = f.read()
+    assert not cost_property_problems(text), cost_property_problems(text)
+    assert len(re.findall(r"^\s+COST \d+$", text, re.M)) == 3
+    plants = {
+        "the bundles' COST back": ("TIMEOUT 120\n",
+                                   "TIMEOUT 120\n                             COST 10\n"),
+        "a COST table back": ("endforeach()\n", "endforeach()\nset_tests_properties(test_stats "
+                              "PROPERTIES COST 16)\n"),
+    }
+    for what, (old, new) in plants.items():
+        assert old in text, f"the plant {what!r} no longer applies"
+        assert cost_property_problems(text.replace(old, new, 1)), f"CMakeLists.txt with {what} passed"
+    print("ok only the footage, soak and slow registrations carry a COST (2 plants caught)")
+
+
+def _fake_ctest_dir(d, order_file):
+    """A build dir ctest can run without cmake: a hand-written CTestTestfile.cmake. a..f register
+    in that order; b has a COST property; f runs short, e long, so the third start is
+    deterministic (f's lane frees first)."""
+    sleep = {"a": 0.05, "b": 0.1, "c": 0.05, "d": 0.05, "e": 0.6, "f": 0.1}
+    lines = [f'add_test({t} "/bin/sh" "-c" "echo {t} >> {order_file}; sleep {s}")\n'
+             for t, s in sleep.items()]
+    lines.append("set_tests_properties(b PROPERTIES COST 5)\n")
+    with open(os.path.join(d, "CTestTestfile.cmake"), "w", encoding="utf-8") as f:
+        f.writelines(lines)
+
+
+def test_ctest_starts_a_shard_s_longest_tests_first():
+    """The seed is ctest's own cost-data file, and ctest (the env's, under CTest) honours it: on a
+    fresh build dir the test with the biggest seeded cost, registered LAST, starts among the first,
+    where unseeded it started after the others."""
+    costs = {"test_long": 60.0, "test_short": 2.0, "test_mid": 20.0}
+    text = cs.ctest_cost_data(["test_short", "test_long", "test_new"], costs)
+    assert text == "test_long 1 60.00\ntest_new 1 20.00\ntest_short 1 2.00\n---\n", text
+    with tempfile.TemporaryDirectory() as d:
+        path = cs.seed_ctest_order(d, ["test_long"], costs)
+        assert path == os.path.join(d, cs.CTEST_COST_DATA) and os.path.isfile(path)
+        # a build's own measurements are never overwritten
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("test_long 7 55.5\n---\n")
+        assert cs.seed_ctest_order(d, ["test_long"], costs) is None
+        with open(path, encoding="utf-8") as f:
+            assert f.read() == "test_long 7 55.5\n---\n"
+        # `plan --seed-ctest-order` seeds exactly its own shard's names
+        listing = cs.list_registrations
+        cs.list_registrations = lambda *a, **k: ["test_long", "test_mid", "test_short"]
+        try:
+            fresh = os.path.join(d, "fresh")
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert cs.main(["plan", "--shard", "2/2", "--build-dir", fresh,
+                                "--out", os.path.join(d, "s.txt"), "--seed-ctest-order"]) == 0
+            # a seed that left no file behind fails the plan step loudly, not silently unordered
+            seed, cs.seed_ctest_order = cs.seed_ctest_order, lambda *a: None
+            try:
+                with contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    assert cs.main(["plan", "--shard", "1/2", "--build-dir",
+                                    os.path.join(d, "unseeded"), "--seed-ctest-order"]) == 1
+            finally:
+                cs.seed_ctest_order = seed
+        finally:
+            cs.list_registrations = listing
+        with open(os.path.join(d, "s.txt"), encoding="utf-8") as f:
+            mine = f.read().split()
+        with open(os.path.join(fresh, cs.CTEST_COST_DATA), encoding="utf-8") as f:
+            assert [ln.split()[0] for ln in f.read().splitlines()[:-1]] == sorted(mine), mine
+    ctest = os.environ.get("PACER_CTEST_COMMAND") or shutil.which("ctest")
+    if not ctest:
+        print("ok the seed is ctest's cost-data format (SKIPPED ctest's own order: no ctest)")
+        return
+
+    def started(seed):
+        with tempfile.TemporaryDirectory() as d:
+            order = os.path.join(d, "order.txt")
+            _fake_ctest_dir(d, order)
+            if seed:
+                cs.seed_ctest_order(d, list("abcdef"), seed)
+            subprocess.run([ctest, "--test-dir", d, "-j2"], capture_output=True, timeout=60,
+                           check=True)
+            with open(order, encoding="utf-8") as f:
+                return f.read().split()
+    plain = started(None)
+    assert plain[0] in "ab" and "f" not in plain[:3], plain
+    # seeded: f and e first (b's seed is ignored: its COST property wins), then b
+    seeded = started({"f": 9.0, "e": 8.0, "b": 100.0, "a": 1.0, "c": 1.0, "d": 1.0})
+    assert set(seeded[:2]) == {"e", "f"} and seeded[2] == "b", seeded
+    print(f"ok ctest starts the seeded longest first ({' '.join(plain)} -> {' '.join(seeded)})")
 
 
 def _junit(names, skipped=(), failed=(), lost=()):
@@ -363,6 +554,13 @@ def workflow_problems(text: str) -> list[str]:
     plan = [i for i, r in enumerate(runs) if "_ci_shards.py plan" in r]
     if not (plan and "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in runs[plan[0]]):
         problems.append("no shard plans its own k of the job total")
+    elif "--seed-ctest-order" not in runs[plan[0]]:
+        problems.append("the plan step does not seed ctest's start order (--seed-ctest-order): "
+                        "a fresh build dir starts most tests in registration order")
+    for i in plan[:1]:
+        if "||" in runs[i] or ";" in runs[i]:
+            problems.append("the plan step's command can swallow its exit code (`||` or `;`): a "
+                            "plan or seed that failed would leave the shard on registration order")
     tests = [i for i, r in enumerate(runs) if re.match(r"pixi run test -j\d+ ", r)]
     record = [i for i, r in enumerate(runs) if "_ci_shards.py record" in r]
     if len(tests) != 1 or "--tests-from-file" not in runs[tests[0]]:
@@ -424,6 +622,12 @@ def test_the_workflow_shards_and_one_status_needs_them_all():
         "a second deciding step": ("      - name: Verdict (", "      - run: exit 0\n"
                                    "      - name: Verdict ("),
         "a fixed shard count": ("/${{ strategy.job-total }}", "/5"),
+        "no seeded start order": ("job-total }} --seed-ctest-order", "job-total }}"),
+        "a plan that cannot fail": ('--json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json"\n',
+                                    '--json "$RUNNER_TEMP/shard-${{ matrix.shard }}.json" || true\n'),
+        "continue-on-error on the plan step": (
+            "      - name: Plan this shard (tests/_ci_shards.py)\n",
+            "      - name: Plan this shard (tests/_ci_shards.py)\n        continue-on-error: true\n"),
         "no record step": ("tests/_ci_shards.py record", "tests/_ci_shards.py recrd"),
         "the whole suite in a shard": ('--tests-from-file "$RUNNER_TEMP/shard.txt" ', ""),
         # the reviewer's mutants (M5, M7, M8 were caught already; M2, M9 live in the verdict now)
@@ -570,6 +774,10 @@ if __name__ == "__main__":
     test_a_registration_without_a_cost_still_lands()
     test_the_selection_is_the_test_task_s_own()
     test_the_cost_file_reads_and_rejects_a_typo()
+    test_a_refresh_takes_each_registration_s_median_over_several_runs()
+    test_the_real_decode_suites_are_spread_across_shards()
+    test_only_off_path_registrations_carry_a_cost()
+    test_ctest_starts_a_shard_s_longest_tests_first()
     test_a_shard_that_did_not_run_its_plan_cleanly_fails()
     test_the_records_check_proves_names_not_a_count()
     test_the_verdict_truth_table()
