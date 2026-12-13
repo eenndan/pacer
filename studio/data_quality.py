@@ -858,13 +858,24 @@ class QualityTimeline:
             return 0.0
         return float(np.isin(self.cls, CONCERN_CLASSES).sum() * self.cell_s)
 
-    def make_up(self, i0: int = 0, i1: int | None = None) -> list[tuple[int, int]]:
+    def make_up(self, i0: int = 0, i1: int | None = None) -> list[tuple[int, float]]:
         """``[(class, seconds)]`` for each concern class in cells [i0, i1), worst first, the seconds
-        as the sentence prints them (whole seconds). The ONE count behind both DATA TRUST's sentence
-        (`verdict`, over every cell) and a degraded mark's words (`marks.auto_marks`, over its
-        run), so the two cannot tell one stretch two different stories: a mark once read "GPS poor
-        for 15 s — every fix here was rejected" over a stretch DATA TRUST counted as 8 s poor and
-        7 s moderate.
+        UNROUNDED (cells × `cell_s`). The one count behind both DATA TRUST's sentence (`verdict`,
+        over every cell) and a degraded mark's words (`marks.auto_marks`, over its run): a mark
+        once read "GPS poor for 15 s — every fix here was rejected" over a stretch DATA TRUST
+        counted as 8 s poor and 7 s moderate.
+
+        WHAT THAT GUARANTEES, AND WHAT IT DOES NOT. The two print the same seconds per class only
+        at 1 s cells and with no dropout hole in the stretch, which covers every recording under
+        two hours that the ⚠ finds no hole in. Two cases differ, both measured:
+          * DATA TRUST reads the HOLED strip (`with_holes`) and the marks the un-holed one
+            (`Session.auto_marks`: each hole is a dropout mark of its own), so no-fix seconds
+            inside a hole are "1 dropout (4 s)" in DATA TRUST and "4 s no fix" in a mark (main
+            before this count had the same split);
+          * past `MAX_CELLS` a cell is longer than 1 s; DATA TRUST rounds each class on its own,
+            while a mark spreads its run's own rounded length over its classes (largest
+            remainder, `marks._whole_seconds`) so its parts add up to the length it prints. The
+            two can then differ by a second per class.
 
         The seconds are counted as the FIXES graded them ("N s no fix" = whole seconds no fix
         reached), and the ⚠'s holes are their own item in the sentence, counted and timed as holes.
@@ -878,7 +889,7 @@ class QualityTimeline:
             graded[(starts >= a) & (starts + self.cell_s <= b) & (graded == NO_FIX)] = GOOD
         vals, cnt = np.unique(graded, return_counts=True)
         counts = {int(v): int(c) for v, c in zip(vals.tolist(), cnt.tolist(), strict=True)}
-        return [(c, round(counts[c] * self.cell_s)) for c in CONCERN_CLASSES if counts.get(c)]
+        return [(c, counts[c] * self.cell_s) for c in CONCERN_CLASSES if counts.get(c)]
 
     def summary(self) -> str:
         """One line: how much of the recording is in each concerning class, worst first.
@@ -911,7 +922,7 @@ class QualityTimeline:
             # No verdict: "not measured" is not a finding (see the UNREPORTED note above).
             return ("", "", f"GPS quality not graded over {self.span_s:.0f} s — "
                     f"{QUALITY_MEANING[UNREPORTED]}", TONE_NEUTRAL)
-        parts = [f"{secs} s {QUALITY_LABEL[c].lower()}" for c, secs in self.make_up()]
+        parts = [f"{secs:.0f} s {QUALITY_LABEL[c].lower()}" for c, secs in self.make_up()]
         if self.holes_s:
             n, secs = len(self.holes_s), int(sum(self.holes_s) + 0.5)   # half up, not to even
             parts.insert(0, f"{plural(n, 'dropout')} ({f'{secs} s' if secs else 'under 1 s'})")

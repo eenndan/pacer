@@ -510,7 +510,10 @@ def test_a_mixed_degraded_run_is_worded_by_its_make_up_as_data_trust_counts_it()
     with that class's sentence, the demo's lock-acquisition run read "GPS poor for 15 s — every fix
     here was rejected" while DATA TRUST said "8 s poor, 7 s moderate" of the same 15 s: 7 of those
     seconds kept their fixes. A mixed run is now worded by its make-up, from DATA TRUST's own count
-    (`QualityTimeline.make_up`), and a run of one class keeps the sentence that is true of all of it."""
+    (`QualityTimeline.make_up`), and a run of one class keeps the sentence that is true of all of it.
+
+    The two print the same seconds per class at 1 s cells with no dropout hole in the stretch, and
+    only there; the two places they part are pinned below, so the docstrings cannot overclaim."""
     N, P, M, G = data_quality.NO_FIX, data_quality.POOR, data_quality.MODERATE, data_quality.GOOD
     # (a) the demo's shape: 8 s poor then 7 s moderate, then good to the end.
     tl = _timeline([P] * 8 + [M] * 7 + [G] * 40)
@@ -521,7 +524,24 @@ def test_a_mixed_degraded_run_is_worded_by_its_make_up_as_data_trust_counts_it()
     assert "rejected" not in mark["note"], "a claim true of 8 s printed over 15 s"
     total = int(mark["note"].split(" s: ")[0])
     assert total == sum(_class_seconds(mark["note"]).values()) == round(mark["t_end"] - mark["t"])
-    # (b) one count: what the marks say per class is what DATA TRUST says, over several runs.
+    # …and the colour is the WORST class's, not the first one's: moderate first, then poor.
+    (mark,), _ = marks.auto_marks(timeline=_timeline([M] * 6 + [P] * 4 + [G] * 20))
+    assert mark["note"] == "10 s: 4 s poor, 6 s moderate", mark["note"]
+    assert mark["colour"] == marks.DEGRADED_COLOUR[P] != marks.DEGRADED_COLOUR[M], mark["colour"]
+    # (a') cells longer than 1 s (a recording past MAX_CELLS): the printed total is the run's own
+    # rounded length, as the tooltip spans it, and the parts add up to it (largest remainder) —
+    # each part rounded on its own printed "12 s: 2 s no fix, 2 s poor, 8 s moderate" for 10.5 s.
+    for classes, want in (([N, P] + [M] * 5, "10 s: 2 s no fix, 1 s poor, 7 s moderate"),
+                          ([P, M] * 2, "6 s: 3 s poor, 3 s moderate"),
+                          ([P, M], "3 s: 2 s poor, 1 s moderate")):
+        (mark,), _ = marks.auto_marks(timeline=_timeline(classes + [G] * 10, cell_s=1.5),
+                                      min_degraded_s=0)
+        assert mark["note"] == want, (classes, mark["note"])
+        total = int(mark["note"].split(" s: ")[0])
+        assert total == sum(_class_seconds(mark["note"]).values()), mark["note"]
+        assert total == int(f"{mark['t_end'] - mark['t']:.0f}"), (mark["note"], mark["t_end"])
+    # (b) one count: at 1 s cells and with no hole, what the marks say per class is what DATA
+    # TRUST says, over several runs.
     tl = _timeline([N] * 3 + [M] * 6 + [G] * 30 + [P] * 8 + [M] * 7 + [G] * 30 + [M] * 9
                    + [G] * 30)
     auto, suppressed = marks.auto_marks(timeline=tl)
@@ -540,9 +560,18 @@ def test_a_mixed_degraded_run_is_worded_by_its_make_up_as_data_trust_counts_it()
     # …and run by run, the mark's make-up IS the count over its cells.
     for m in auto:
         i0, i1 = int(m["t"] / tl.cell_s), int(m["t_end"] / tl.cell_s)
-        want = {data_quality.QUALITY_LABEL[c].lower(): s for c, s in tl.make_up(i0, i1)}
+        want = {data_quality.QUALITY_LABEL[c].lower(): round(s) for c, s in tl.make_up(i0, i1)}
         if len(want) > 1:
             assert _class_seconds(m["note"]) == want, (m["note"], want)
+    # (b') where they part, by design: a dropout hole over no-fix seconds. DATA TRUST reads the
+    # holed strip and counts those seconds as the dropout; the mark reads the un-holed strip (the
+    # hole is a dropout mark of its own) and counts them as no fix.
+    raw = _timeline([N] * 4 + [P] * 3 + [G] * 20)
+    assert raw.with_holes([(0.0, 4.0)]).summary().startswith(
+        "GPS quality over 0:27 of footage: 1 dropout (4 s), 3 s poor"), raw.with_holes(
+        [(0.0, 4.0)]).summary()
+    (mark,), _ = marks.auto_marks(timeline=raw)
+    assert mark["note"] == "7 s: 4 s no fix, 3 s poor", mark["note"]
     # (c) a run of one class throughout keeps today's sentence, word for word.
     (one,), _ = marks.auto_marks(timeline=_timeline([G] * 5 + [M] * 9 + [G] * 5))
     assert one["note"] == ("GPS moderate for 9 s — usable but degrading — DOP above 5, or some "

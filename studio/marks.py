@@ -872,28 +872,43 @@ def auto_marks(dropouts=(), excluded=(), timeline=None,
         if t1 - t0 < float(min_degraded_s):
             suppressed += 1
             continue
-        if len(make_up) > 1:
+        # The run's own length, rounded as the one-class sentence has always printed it.
+        total = int(f"{t1 - t0:.0f}")
+        parts = [(c, s) for c, s in _whole_seconds(make_up, total) if s > 0]
+        if len(parts) > 1:
             # A MIXED run keeps its worst class's colour (the strip folds it to that hue) but is
             # worded by its make-up: naming it by the worst class with that class's sentence said
             # "every fix here was rejected" of 15 s on the demo, 7 s of which DATA TRUST counts as
-            # moderate — fixes kept. The seconds are `make_up`'s, DATA TRUST's own count, and the
-            # total printed is their sum, so the parts always add up to the run as printed. The
-            # note carries no "GPS degraded" of its own: every surface prints the TYPE_LABEL in
-            # front of it, so it reads "GPS degraded — 15 s: 8 s poor, 7 s moderate" (the same
-            # rule as the dropout note above).
-            parts = ", ".join(f"{secs} s {data_quality.QUALITY_LABEL[c].lower()}"
-                              for c, secs in make_up)
-            note = f"{sum(secs for _c, secs in make_up)} s: {parts}"
+            # moderate — fixes kept. The seconds are `make_up`'s count (DATA TRUST's), spread over
+            # the run's printed length so the parts always add up to it. The note carries no "GPS
+            # degraded" of its own: every surface prints the TYPE_LABEL in front of it, so it
+            # reads "GPS degraded — 15 s: 8 s poor, 7 s moderate" (the dropout note's rule).
+            note = f"{total} s: " + ", ".join(
+                f"{s} s {data_quality.QUALITY_LABEL[c].lower()}" for c, s in parts)
         else:
-            note = (f"GPS {data_quality.QUALITY_LABEL[cls].lower()} for {t1 - t0:.0f} s — "
-                    f"{data_quality.QUALITY_MEANING[cls]}")
+            word = parts[0][0] if parts else cls
+            note = (f"GPS {data_quality.QUALITY_LABEL[word].lower()} for {t1 - t0:.0f} s — "
+                    f"{data_quality.QUALITY_MEANING[word]}")
         out.append(_auto(f"auto:degraded:{t0:.3f}", TYPE_DEGRADED, t0, t1, note,
                          colour=DEGRADED_COLOUR[cls]))
     out.sort(key=lambda m: (m["t"], m["id"]))
     return out, suppressed
 
 
-def _concern_runs(timeline) -> list[tuple[float, float, int, list[tuple[int, int]]]]:
+def _whole_seconds(make_up, total: int) -> list[tuple[int, int]]:
+    """`make_up`'s unrounded ``(class, seconds)`` as whole seconds that add up to `total`, by
+    largest remainder (ties to the worse class, which comes first). Rounding each part on its own
+    printed "12 s: 2 s no fix, 2 s poor, 8 s moderate" for a 10.5 s run of 1.5 s cells, two
+    seconds more than the run the tooltip spans; this prints "10 s: 2 s no fix, 1 s poor, 7 s
+    moderate". At 1 s cells every part is already whole and comes back unchanged."""
+    floors = [(c, int(s // 1)) for c, s in make_up]
+    spare = total - sum(f for _c, f in floors)
+    order = sorted(range(len(make_up)), key=lambda k: -(make_up[k][1] % 1))
+    bump = set(order[:max(spare, 0)])
+    return [(c, f + (k in bump)) for k, (c, f) in enumerate(floors)]
+
+
+def _concern_runs(timeline) -> list[tuple[float, float, int, list[tuple[int, float]]]]:
     """`timeline`'s maximal contiguous runs of not-GOOD cells as ``(t0, t1, worst class,
     make-up)``, on the same media clock the strip paints. Empty for no timeline.
 
@@ -905,7 +920,7 @@ def _concern_runs(timeline) -> list[tuple[float, float, int, list[tuple[int, int
         return []
     cls = timeline.cls
     cell = timeline.cell_s
-    runs: list[tuple[float, float, int, list[tuple[int, int]]]] = []
+    runs: list[tuple[float, float, int, list[tuple[int, float]]]] = []
     i, n = 0, len(cls)
     while i < n:
         if int(cls[i]) not in data_quality.CONCERN_CLASSES:
