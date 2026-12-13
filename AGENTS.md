@@ -68,7 +68,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
   `tests/bundles.txt` with the rule for joining). Each keeps its own registration, labelled
   `bundled`, which `test`/`test-fast` skip (`-LE bundled`) — `ctest -R '^test_x$'` and pytest run
   it alone as before. A failure names `tests/<file>.py::<test>`. A new test file is alone by
-  default; `python tests/_bundle.py <name> [--reverse]` reproduces or proves one.
+  default; `python tests/_bundle.py <name> [--reverse] --strict` reproduces or proves one.
 - **A `Timeout` far past `--timeout` is the Mac sleeping mid-run**, not a hang (both tasks run under
   `caffeinate -si`; check `pmset -g log`). One AT the limit while other lanes are busy is
   contention: check `uptime` and re-run the test alone.

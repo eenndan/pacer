@@ -167,11 +167,13 @@ endwhile()
 # paid once per bundle, not once per file (tests/_bundle.py; the lists and the rule for joining
 # one: tests/bundles.txt). `bundle.<name>` runs `python tests/_bundle.py <name>`. Each member keeps
 # the registration the glob above gave it, LABELS bundled: the suite tasks run `-LE bundled`, so
-# there it runs once, inside its bundle, while `ctest -R '^test_x$'`, test-core and test-ciworld
-# still run it alone. LABELS bundle. ENVIRONMENT: the default above; a member needs no other (the
-# rule). TIMEOUT 240: a bundle is ~8-11 s alone on the dev Mac, CI runs 1.5-2.5x slower, and four
-# times that is past 120 — the rule of the TIMEOUT table, before CI has timed one. COST 10: it
-# starts ahead of the one-second suites in a fresh build dir. tests/test_bundles.py holds it.
+# there it runs once, inside its bundle, while `ctest -R '^test_x$'` still runs it alone (no member
+# is named by test-core's or test-ciworld's `-R`: the rule for joining forbids it, so those tasks
+# select what they did). LABELS bundle. ENVIRONMENT: the default above; a member needs no other
+# (the rule). TIMEOUT 120: the slowest bundle is ~11 s alone on the dev Mac, CI runs up to 2.5x
+# slower, and four times that is 110 s — the rule of the TIMEOUT table, before CI has timed one;
+# the hang dump fires at 108 s of it (tests/_hang_dump.py `deadlines`). COST 10: it starts ahead
+# of the one-second suites in a fresh build dir. tests/test_bundles.py holds it.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/bundles.txt _bundle_lines REGEX "^[^#]")
 # an edit to the list re-runs the configure, as a new test file does for the glob
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -185,7 +187,7 @@ foreach(_line IN LISTS _bundle_lines)
                  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/_bundle.py ${_bundle})
         set_tests_properties(bundle.${_bundle} PROPERTIES
                              LABELS bundle
-                             TIMEOUT 240
+                             TIMEOUT 120
                              COST 10
                              ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PYTHONPATH=${CMAKE_SOURCE_DIR}/bindings/pacer")
     elseif(_line MATCHES "^[ ]+(test_[a-z0-9_]+)$")

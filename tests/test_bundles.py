@@ -24,13 +24,21 @@ A scheme like that fails quietly in a handful of ways, and this file holds each:
     `BUNDLE FAILED: <file>::<test function>` and its traceback naming both, and the file after it
     still runs.
   * ONE FILE'S STATE REACHES THE NEXT. A planted file sets an environment variable, changes
-    directory, patches a studio module and a Qt dialog, and writes into its app-support jail; the
-    next file sees none of it and a different jail.
+    directory, patches a studio module, and writes into its app-support jail; another moves the
+    time zone, the warnings filters, the root logger and numpy's error state; in a window bundle
+    one patches each kind of Qt class the members patch, the app font and a pyqtgraph option, and
+    leaves a window on screen. The next file sees none of it and a different jail; each leak is
+    printed `BUNDLE LEAK`, and fails under `--strict`.
+  * A DIALOG'S BLAME LANDS ON THE WRONG FILE. The modal watchdog's rejection fails the file whose
+    dialog it was, and the next file's dialog is judged afresh, not rejected at once.
+  * A FILE IS DROPPED SILENTLY. A runner stopped in the middle names the file and every file
+    after it (`BUNDLE NOT RUN`).
 
 What it does NOT prove is that two real members never interact through a cache filled in place:
-that is the forward-and-reversed proof every bundle passed when it was made (tests/bundles.txt),
-re-run by hand whenever a file joins. Budget: ~3 s (six planted children ~0.2 s each, and one
-`ctest --show-only`); no Qt in this process, no bindings.
+that is the forward-and-reversed `--strict` proof every bundle passed when it was made
+(tests/bundles.txt), re-run by hand whenever a file joins. Budget: ~11 s (ten planted qtfree
+children ~0.5 s each, one window child ~4 s with its 1 s watchdog, and one `ctest --show-only`);
+no Qt in this process, no bindings.
 
 Run: python tests/test_bundles.py
 """
@@ -214,8 +222,8 @@ def _plant(tmp: str, name: str, body: str) -> str:
     return path
 
 
-def _bundle_run(*args: str) -> subprocess.CompletedProcess:
-    env = dict(os.environ, PACER_APP_SUPPORT_JAIL="1", QT_QPA_PLATFORM="offscreen")
+def _bundle_run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    env = dict(os.environ, PACER_APP_SUPPORT_JAIL="1", QT_QPA_PLATFORM="offscreen", **(env or {}))
     for var in ("PACER_HANG_DUMP", "PACER_APP_SUPPORT_DIR"):
         env.pop(var, None)
     return subprocess.run([sys.executable, os.path.join(HERE, "_bundle.py"), *args],
@@ -311,6 +319,112 @@ def test_one_files_state_never_reaches_the_next():
     print("test_one_files_state_never_reaches_the_next OK")
 
 
+def test_process_state_a_file_changes_is_put_back_and_named():
+    """The state no namespace holds: file 1 moves the time zone (`time.tzset`), turns warnings
+    into errors, sets the root logger's level and numpy's error state; file 2 sees none of it.
+    Each is printed `BUNDLE LEAK: <file>: <what>`; the bundle passes, and `--strict` (the by-hand
+    proof) fails the leaking file by name."""
+    with tempfile.TemporaryDirectory() as tmp:
+        leaks = _plant(tmp, "leaks", (
+            "import logging, time, warnings\nimport numpy as np\n"
+            "os.environ['TZ'] = 'Pacific/Kiritimati'\ntime.tzset()\n"
+            "warnings.simplefilter('error')\nlogging.getLogger().setLevel(5)\n"
+            "np.seterr(all='raise')\n"))
+        clean = _plant(tmp, "clean", (
+            "import logging, time, warnings\nimport numpy as np\n"
+            "assert time.tzname != ('+14', '+14'), 'the time zone leaked'\n"
+            "assert warnings.filters[0][0] != 'error', 'the warnings filter leaked'\n"
+            "assert logging.getLogger().level != 5, 'the root level leaked'\n"
+            "assert np.geterr()['divide'] != 'raise', 'np.seterr leaked'\n"
+            "print('CLEAN CLEAN')\n"))
+        proc = _bundle_run("--files", "--qtfree", leaks, clean)
+        out = proc.stdout + proc.stderr
+        assert proc.returncode == 0 and "CLEAN CLEAN" in out, out[-3000:]
+        for what in ("the time zone", "the warnings filters", "the root logger's level",
+                     "numpy's error state"):
+            assert re.search(rf"BUNDLE LEAK: \S*test_leaks\.py: {re.escape(what)}.*\(put back\)",
+                             out), (what, out[-3000:])
+        assert "test_clean.py: " not in out, out[-3000:]
+        proc = _bundle_run("--files", "--qtfree", "--strict", leaks, clean)
+        out = proc.stdout + proc.stderr
+        assert proc.returncode == 1 and "test_leaks.py::leaked the time zone" in out, out[-3000:]
+        assert "CLEAN CLEAN" in out and "1 of 2 files FAILED" in out, out[-3000:]
+    print("test_process_state_a_file_changes_is_put_back_and_named OK")
+
+
+def test_a_window_files_qt_state_and_dialogs_stay_its_own():
+    """In a window bundle: file 1 patches a Qt class of every kind the members patch (an own
+    method, an inherited one, a static), changes the app font and a pyqtgraph option, and leaves a
+    window on screen; file 2 sees the real classes, font and option, and no window. File 3 opens a
+    dialog nobody closes: the modal watchdog (1 s here) rejects it and THAT file fails; file 4's
+    dialog, closed by its own timer after a watchdog poll, is not rejected for file 3's fault."""
+    patched = (("PySide6.QtWidgets", "QDialog", "exec"), ("PySide6.QtWidgets", "QMessageBox", "exec"),
+               ("PySide6.QtWidgets", "QApplication", "clipboard"),
+               ("PySide6.QtGui", "QImage", "save"), ("PySide6.QtGui", "QFontDatabase", "families"))
+    with tempfile.TemporaryDirectory() as tmp:
+        patch = "".join(f"from {m} import {c}\n{c}.{a} = lambda *a, **k: 'PLANT'\n"
+                        for m, c, a in patched)
+        first = _plant(tmp, "qt_first", patch + (
+            "import pyqtgraph as pg\nfrom PySide6.QtGui import QFont\n"
+            "from PySide6.QtWidgets import QWidget\n"
+            "QApplication.instance().setFont(QFont('Courier', 31))\n"
+            "pg.setConfigOption('antialias', 'PLANT')\n"
+            "w = QWidget()\nw.setObjectName('plant_window')\nw.show()\n"))
+        check = "".join(f"from {m} import {c}\nassert {c}.{a}.__name__ != '<lambda>', "
+                        f"'{c}.{a} leaked'\n" for m, c, a in patched)
+        second = _plant(tmp, "qt_second", check + (
+            "import pyqtgraph as pg\n"
+            "assert QApplication.instance().font().pointSize() != 31, 'the app font leaked'\n"
+            "assert pg.getConfigOption('antialias') != 'PLANT', 'the pyqtgraph option leaked'\n"
+            "assert not [w for w in QApplication.topLevelWidgets()\n"
+            "            if w.objectName() == 'plant_window'], 'the window outlived its file'\n"
+            "print('QT CLEAN')\n"))
+        hangs = _plant(tmp, "modal_hangs", (
+            "from PySide6.QtWidgets import QMessageBox\n"
+            "box = QMessageBox()\nbox.setText('nobody closes me')\nbox.exec()\n"))
+        later = _plant(tmp, "modal_later", (
+            "from PySide6.QtCore import QTimer\nfrom PySide6.QtWidgets import QMessageBox\n"
+            "box = QMessageBox()\nbox.setText('closed by my own timer')\n"
+            "QTimer.singleShot(1500, box.accept)\n"
+            "assert box.exec() == 1, 'rejected for an earlier file'\nprint('LATER ACCEPTED')\n"))
+        proc = _bundle_run("--files", first, second, hangs, later, env={
+            "PACER_MODAL_WATCHDOG_S": "1"})
+    out = proc.stdout + proc.stderr
+    assert proc.returncode == 1, (proc.returncode, out[-4000:])
+    assert "QT CLEAN" in out and "LATER ACCEPTED" in out, out[-4000:]
+    for m, c, a in patched:
+        assert f"{m}.{c}.{a}" in out, (f"{c}.{a} was not put back", out[-4000:])
+    assert re.search(r"BUNDLE LEAK: \S*test_qt_first\.py: the QApplication's font", out), out[-4000:]
+    assert re.search(r"BUNDLE LEAK: \S*test_qt_first\.py: pyqtgraph's config", out), out[-4000:]
+    assert re.search(r"test_qt_first\.py left 1 top-level widget\(s\); 1 on screen closed, "
+                     r"1 deleted", out), out[-4000:]
+    assert "test_modal_hangs.py::the modal watchdog rejected 1 dialog(s)" in out, out[-4000:]
+    assert "1 of 4 files FAILED" in out, out[-4000:]
+    print("test_a_window_files_qt_state_and_dialogs_stay_its_own OK")
+
+
+def test_a_bundle_stopped_early_names_what_it_did_not_run():
+    """An interrupt in the middle of a file ends the loop in Python: every file after it is
+    printed `BUNDLE NOT RUN`, and the bundle does not exit 0."""
+    with tempfile.TemporaryDirectory() as tmp:
+        stops = _plant(tmp, "stops", "raise KeyboardInterrupt\n")
+        never = _plant(tmp, "never", "print('NEVER RAN')\n")
+        # a KeyboardInterrupt from a file is a failure of that file, like any exception …
+        proc = _bundle_run("--files", "--qtfree", stops, never)
+        out = proc.stdout + proc.stderr
+        assert proc.returncode == 1 and "NEVER RAN" in out, out[-3000:]
+        # … but one that breaks the runner's own bookkeeping (here: `warnings.filters` rebound to
+        # None, which the leak check cannot read) stops the loop: that file fails by name, and
+        # the rest is named
+        breaks = _plant(tmp, "breaks", "import warnings\nwarnings.filters = None\n")
+        proc = _bundle_run("--files", "--qtfree", breaks, never)
+        out = proc.stdout + proc.stderr
+    assert proc.returncode != 0 and "NEVER RAN" not in out, out[-3000:]
+    assert re.search(r"BUNDLE FAILED: \S*test_breaks\.py::the runner stopped", out), out[-3000:]
+    assert re.search(r"BUNDLE NOT RUN: \S*test_never\.py", out), out[-3000:]
+    print("test_a_bundle_stopped_early_names_what_it_did_not_run OK")
+
+
 # ------------------------------------------------------------------------------ the build
 def test_the_build_runs_every_file_exactly_once_in_the_suite():
     """Listed from this build: one `bundle.<name>` per bundle (LABELS bundle, its TIMEOUT, the
@@ -338,13 +452,13 @@ def test_the_build_runs_every_file_exactly_once_in_the_suite():
         p, cmd = props[reg], commands[reg]
         if "bundle" not in p.get("LABELS", []):
             problems.append(f"{reg} lacks LABELS bundle")
-        if float(p.get("TIMEOUT", 0)) != 240:
-            problems.append(f"{reg} TIMEOUT {p.get('TIMEOUT')}, not 240")
+        if float(p.get("TIMEOUT", 0)) != 120:
+            problems.append(f"{reg} TIMEOUT {p.get('TIMEOUT')}, not 120")
         if cmd[-2:] != [os.path.join(HERE, "_bundle.py"), name] and not (
                 cmd[-1] == name and cmd[-2].endswith("_bundle.py")):
             problems.append(f"{reg} runs {cmd}")
         env = p.get("ENVIRONMENT", [])
-        if "PACER_APP_SUPPORT_JAIL=1" not in env or "PACER_HANG_DUMP=240" not in env:
+        if "PACER_APP_SUPPORT_JAIL=1" not in env or "PACER_HANG_DUMP=120" not in env:
             problems.append(f"{reg} is not jailed and armed: {env}")
     extra = [n for n in props if n.startswith(_bundle.PREFIX)
              and n.removeprefix(_bundle.PREFIX) not in bundles]
@@ -380,4 +494,7 @@ if __name__ == "__main__":
     test_a_failure_names_the_file_and_the_test()
     test_what_ends_or_poisons_a_process_is_refused()
     test_one_files_state_never_reaches_the_next()
+    test_process_state_a_file_changes_is_put_back_and_named()
+    test_a_window_files_qt_state_and_dialogs_stay_its_own()
+    test_a_bundle_stopped_early_names_what_it_did_not_run()
     test_the_build_runs_every_file_exactly_once_in_the_suite()

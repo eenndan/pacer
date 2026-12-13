@@ -96,11 +96,21 @@ with `studio.app` 1.0 s; inside the suite a file costs ~1.0 × its time alone + 
 137.2 s and the ten bundles 94.9 s (each 7.3-10.9 s, every one green in file order and reversed);
 projected from that fit, the suite's summed seconds drop ~178 s at -j8 and ~118 s at -j4 — a
 projection, until a full run re-times it. A member keeps its own registration, labelled `bundled`:
-`test`/`test-fast` skip it (`-LE bundled`), and `ctest -R '^test_x$'`, pytest, `test-core` and
-`test-ciworld` run it alone as before. A failure prints the file's own traceback and
-`BUNDLE FAILED: tests/<file>.py::<test>`. Between files the runner restores the environment, cwd,
-`sys.path`, a fresh app-support jail, and every module attribute a file rebound (the log lists them:
-`put back: studio.prefs._app_support_dir, PySide6.QtWidgets.QMessageBox.question, …`). Measured and
+`test`/`test-fast` skip it (`-LE bundled`), and `ctest -R '^test_x$'` and pytest run it alone as
+before (`test-core` and `test-ciworld` select by name, and the rule for joining keeps every name
+they select out of a bundle, so they select what they did). A failure prints the file's own
+traceback and `BUNDLE FAILED: tests/<file>.py::<test>`; a runner stopped early names each file it
+never reached, `BUNDLE NOT RUN: …`; a dialog the modal watchdog rejects fails the file it opened in,
+and the next file's dialogs are judged afresh. Between files the runner restores the environment,
+cwd, `sys.path`, a fresh app-support jail, every module attribute a file rebound (the log lists
+them: `put back: studio.prefs._app_support_dir, PySide6.QtWidgets.QMessageBox.exec (added), …` — the
+seam-patch idiom of ~35 members, information only), and closes and deletes the top-level widgets
+the file made (window2's peak RSS 484 → 459 MB, one run each). Process state no
+namespace holds — the time zone, `warnings` filters, the root logger, the excepthooks,
+`np.seterr`, and in a window bundle Qt's message handler, the app font, palette, style sheet and
+pyqtgraph's options — is put back and printed `BUNDLE LEAK: tests/<file>.py: <what>`: it passes in
+CTest, fails under `--strict` (the by-hand proof), and fails everywhere if it could not be put
+back. TIMEOUT 120: the slowest bundle ~11 s alone × 2.5 for CI × 4. Measured and
 kept ALONE: `test_a_failed_export_keeps_the_earlier_video` (makes a QCoreApplication: the next
 widget file crashed), `test_import_ergonomics` (evicts `studio.app`/`workers`/`overlays` from
 sys.modules: the next file's patch missed the copy the app held), `test_studio_features` (arms its

@@ -19,8 +19,9 @@
 #     timer, a QCoreApplication / QGuiApplication of its own, evicting a module from sys.modules;
 #   * a `qtfree*` bundle: it never imports Qt (checked at run time on sys.modules, not by grep);
 #     a `window*` bundle shares one themed QApplication;
-#   * THE PROOF: its bundle passes in file order AND reversed, each in one process:
-#       python tests/_bundle.py <name>            python tests/_bundle.py <name> --reverse
+#   * THE PROOF: its bundle passes in file order AND reversed, each in one process, with no
+#     `BUNDLE LEAK` (`--strict` fails one):
+#       python tests/_bundle.py <name> --strict   python tests/_bundle.py <name> --reverse --strict
 #
 # The lists are sorted, so a bundle is a contiguous run of names; keep one by moving a file to its
 # neighbour, not by reshuffling. Files measured and kept ALONE, with the reason, are in
