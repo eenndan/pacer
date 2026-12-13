@@ -797,8 +797,14 @@ def _encode_video(out_path: str, frames: int, ffmpeg: str,
 
 def _encode_video_now(out_path: str, frames: int, ffmpeg: str, per_payload: int) -> None:
     rate = per_payload * 1000                             # 30 -> 30000/1001 (29.97 fps)
+    # ONE x264 thread. The default (1.5 per core) spent 3.57 CPU s on 18 000 frames of this flat
+    # picture against 1.61 s on one thread (0.82 -> 1.28 s wall alone; dev Mac, 2026-12-13): the
+    # test suite runs eight files at once on eight cores, so the threads only bought contention.
+    # The bytes also stop depending on the machine's core count (x264's output follows its thread
+    # count); nothing reads this picture but a decoder (`gopro_telemetry_sha256` pins the GPMF).
     subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"color=c=0x1d2330:s=320x180:r={rate}/1001", "-frames:v", str(frames),
+                    "-threads", "1",
                     "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage",
                     "-pix_fmt", "yuv420p", "-x264-params", "keyint=300:min-keyint=300:scenecut=0",
                     "-video_track_timescale", str(rate), "-an", "-n", out_path],

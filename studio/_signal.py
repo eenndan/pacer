@@ -444,10 +444,20 @@ def _boxcar_core(a, w):
     w//2 points aren't dragged toward zero by the convolution's implicit zero-padding (a raw
     `"same"` boxcar tapers the edges; here those points are averaged over only the samples that
     actually exist). The single shared implementation behind _signal._smooth and gmeter._boxcar."""
-    kernel = np.ones(w)
-    num = np.convolve(a, kernel, "same")          # windowed sum
-    den = np.convolve(np.ones(len(a)), kernel, "same")  # count of real samples in each window
-    return num / den
+    num = np.convolve(a, np.ones(w), "same")      # windowed sum
+    return num / _boxcar_counts(len(a), w)
+
+
+def _boxcar_counts(n: int, w: int):
+    """How many real samples each of `_boxcar_core`'s windows holds: `np.convolve(np.ones(n),
+    np.ones(w), "same")`, counted instead of convolved. That convolution sums exact 1.0s, so the
+    count is the same float to the bit (tests/test_load_internals.py compares every n < 64 and
+    the demo's sizes), at ~1/12 of its cost: it was half of every boxcar, and boxcars are ~40 %
+    of the g-meter's share of a session load (2026-12-13). "same" keeps the full convolution's
+    entries (w - 1) // 2 .. n + (w - 1) // 2 - 1; full entry k counts the j in [0, w) with
+    0 <= k - j < n. Needs 1 <= w <= n, which both callers guarantee."""
+    k = np.arange((w - 1) // 2, n + (w - 1) // 2)
+    return (np.minimum(k, w - 1) - np.maximum(0, k - n + 1) + 1).astype(float)
 
 
 def _smooth(a, w: int = SMOOTH_WINDOW):

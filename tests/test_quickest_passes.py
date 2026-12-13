@@ -2022,22 +2022,24 @@ def _full_search_strip_geometry(strip, rect):
     mid = rect.center().y()
     order = sorted(range(len(strip.marks)), key=lambda j: (strip.marks[j].x, j))
     for r, stack in ((LT.STRIP_DOT_R, LT.STRIP_STACK), (LT.STRIP_PILE_R, LT.STRIP_PILE_STACK)):
-        centres, piles = {}, {}
+        # `placed` holds each centre's (x, y) as the very floats its QPointF stores: the same
+        # distances as reading them back through x() / y(), without ~6 M Qt calls a run.
+        centres, piles, placed = {}, {}, []
         for i in order:
             m = strip.marks[i]
             x = left + width + gutter if m.behind else left + m.x * width
             if not m.behind and not m.level:
                 x = max(x, band.right() + r)
 
-            def clear(lv, x=x, r=r, centres=centres):
+            def clear(lv, x=x, r=r, placed=placed):
                 y = mid + lv * 2 * r
-                return min((math.hypot(c.x() - x, c.y() - y) for c in centres.values()),
-                           default=math.inf)
+                return min((math.hypot(cx - x, cy - y) for cx, cy in placed), default=math.inf)
             lv = next((lv for lv in stack if clear(lv) >= 2 * r - 1e-9), None)
             if lv is None:
                 lv = max(stack, key=clear)
                 piles[i] = ()
             centres[i] = QPointF(x, mid + lv * 2 * r)
+            placed.append((centres[i].x(), centres[i].y()))
         lay = LT.StripLayout(band, typical, [(m, centres[i]) for i, m in enumerate(strip.marks)],
                              r, piles)
         if not piles:
