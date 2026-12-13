@@ -100,8 +100,11 @@ def hero_delta_line(gap: float) -> str:
     best lap time exactly on every recording. With the corner/straight composite it is a real
     guard rather than the shipped behaviour: `card_data` now withholds the gap entirely for the
     one state that can still produce a duplicate (one lap winning every segment), so this branch
-    survives only for a rounding-level tie."""
-    if gap > theme.DELTA_EVEN_EPS_S:
+    survives only for a rounding-level tie.
+
+    A `PrintedGap` (what `card_data` passes) is level exactly when it PRINTS 0.00 (`prints_level`),
+    the rule the Stats tile and the hero at the flag read: 5 ms is "+0.01 s", 4 ms is level."""
+    if theme.ideal_on_the_table(gap):
         return f"+{fmt_unsigned(gap)} s {IDEAL_LABEL}"
     return "level with your ideal lap"
 
