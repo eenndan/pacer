@@ -5844,3 +5844,167 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     permissions problem (#853).
 
 ---
+
+## 55. Recorded at the 0.52.0 release, 2026-12-13
+
+- **v0.52.0 is a minor release**: 10 product pull requests, #855, #856, #858, #859, #865 and #881
+  to #885, Wave 49 of the campaign section 8 records, whose lens was "two places that state the
+  same fact must agree", and the test-and-CI work of the same wave (below). Lap times do not move.
+  Corner segmentation moves on purpose: Sandown Park has 8 corners, not 7 (#856), which moves its
+  corner numbers, its ideal lap and its coaching and braking figures. The synthetic golden baseline
+  was re-cut once, in #881, for two text leaves (max |Δ| = 0 on numbers). This release's pull
+  request adds no fix.
+  - **#855**: one gap at the flag. At a lap's finish the hero, the chart readout and the exported
+    clip state the Laps table's gap to the best, the difference of the two printed times (demo
+    lap 5: +0.90, where the hero read +0.89 beside the table's +0.895). A 2-decimal print rounds
+    the integer milliseconds half up. The step at the flag over 34 synthetic laps is under 1 ms
+    (max 0.846 ms). The laps CSV, the stats summary and the HTML report are byte-identical.
+  - **#856**: a sweeper and a hairpin are two corners. A merged span is cut at its curvature
+    valley when the valley is at most 0.6 of the lower apex on either side (`VALLEY_RATIO`) and
+    each side turns at least 90° (`MIN_SPLIT_TURN_DEG`). On a Sandown Park recording the first
+    corner (179.5 m, 364.7°) becomes a sweeper (164.1°) and a hairpin (200.6°); the ideal lap
+    goes 46.196 → 46.143 s against a best of 46.808 s ("on the table" 0.612 → 0.665 s), brake
+    events 251 → 258, every braking commitment rises 2.2 % and every brake-point bound moves
+    −0.1 to −0.4 m. The stored MK centreline keeps 12 corners and the synthetic circuit 7 (pinned).
+    The 11 footage checks on that recording were re-cut and pass; rows on two other Sandown
+    recordings are marked pre-split and not re-measured, and their checks now FAIL by design
+    where the recording is present, until re-measured. The Library's ideal-lap stamp goes 2 → 3:
+    every older row reads "Ideal lap measured by an older Pacer" until Library ▸ Update or a
+    re-open. Saved focus items keep their stretch and read today's numbers.
+  - **#858**: each brake has one corner. A brake onset belongs to the corner whose geometric apex
+    it lies past, not to the slowest speed sample; coaching counts a brake in two corners' shared
+    stretch once. No coaching table cell on the re-measured recording moved. Pane B of a
+    cross-recording compare uses the printed-times gap at its flag like pane A; a zero prints
+    with no sign ("≈ 0.00 s").
+  - **#859** and **#865**: a window opens faster. The grid is built top-down and no page renders
+    twice at open: the bundled sample's first open to first frame 446 → 304 ms (the changelog's
+    0.45 → 0.30 s), the demo's window build 580 → 530 ms of CPU and one Stats render 114 → 87 ms.
+    58 of 58 grabs pixel-identical (#865); every #859 grab byte-identical.
+  - **#881**: a GPS-degraded mark over a mixed stretch says its make-up ("15 s: 8 s poor, 7 s
+    moderate" on the demo, where it said every fix of the 15 s was rejected). DATA TRUST's
+    sentence is byte-identical (100 random timelines).
+  - **#882**: a ⚠ lap's gap has one colour. `data_quality.gap_is_neutral` decides it for the app
+    and the exports: neutral, no ▲/▼, in the hero, the Laps bar, the Corners tab, the compare
+    badges and the lap strip. The numbers do not change.
+  - **#883**: one gap to the ideal. At a lap's finish Δideal is the lap's printed time less the
+    ideal's (demo lap 5: +1.19 → +1.20; lap 12: +0.51 → +0.52); "on the table", the report row,
+    the CORNERS note and the share card print best less ideal by the same rule, level exactly
+    when the print is "0.00" (`_signal.prints_level`).
+  - **#884**: "slowest corner · typical" is "slowest point · typical lap" (47.2 km/h on the demo,
+    unchanged; no corner's median apex prints 47.2).
+  - **#885**: a tie at print is a tie. A lap whose time prints as the best's wears the ★ (Laps
+    table, video ruler, Stats PER LAP, report); `best_lap_id` stays the one Δ reference. Stats top
+    speed names every lap that prints it: the demo reads "top speed · laps 4 and 7".
+- **Tests and CI, internal (no changelog entry)**: #857, #860 to #880 (#868 and #872 were
+  timing probes, closed unmerged) and #886. The pull-request
+  CI run went from about 19 minutes to 206–244 s: five macOS shards with one deciding verdict
+  (#867), 16 bundles of small files, shared windows, a recording cache, ctest seeded
+  longest-first with median costs (#878), and submodules and build in the background of setup
+  (#879). The floor measured with five shards is about 199 s (4 s queue, 44 s setup, 136 s tests,
+  6 s post, 9 s aggregate). The soak and a new slow tier (14 checks: three re-measurements and the
+  full matrices of eight sweeps) run off the PR path, on pushes to main, tags, manual runs and
+  the weekly schedule. #870 fixed a frame-step test race; #886 closed two order-dependent tests at
+  the test that leaked the state.
+- **OWNER RULING, 2026-12-13, on CI speed: "Stop here".** The CI speed-up is closed at about
+  200–240 s per pull-request run: no more runners and no further trimming rounds. Reaching 180 s
+  would need about 20–26 s more (300–400 fewer test-seconds) or more runners; neither is to be
+  proposed again without new evidence.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) a finished lap's gap is the difference of the printed times (#855, #883)**, rounded half
+    up at 2 decimals; the switch is at `Session.at_flag`, 1 µs inside the lap's end. Mid-lap the
+    running Δ is unchanged. To reverse: the hero and readout read `delta_at_lap` again;
+  - **(b) the Sandown Park layout is 8 corners (#856)**, the split's two constants and their
+    measured bands as above; when unsure the detector keeps one corner. A double-apex corner whose
+    valley falls to 0.6 of its lower apex or below, with at least 90° each side, WILL read as two.
+    To reverse: `VALLEY_RATIO = 0`;
+  - **(c) a ⚠ lap's gap is neutral everywhere (#882)**, the default the exports already applied
+    (section 28's one-lap clips). To reverse: `gap_is_neutral` returns False;
+  - **(d) the best lap is one lap; a printed tie wears its mark (#885)**. To reverse:
+    `_signal.best_lap_mark_ids` returns the best lap alone;
+  - **(e) not ruled, awaiting the owner**: everything the standing list below carries, and three
+    new questions (lines 12 to 14);
+  - **(f) found, not fixed** (each true on 0.52.0, from the pull requests' reading and
+    measurements): the Stats CORNERS-BY-LAP grid stars one lap on a tie, by design (its ★ marks
+    the lap every corner window is matched to); `VideoView.exit_compare` would show a stray
+    top-level window if compare were entered and left in one event-loop turn, which no gesture
+    can do today; `test_central_view_realqt.py` leaves five windows shown; the PB sentence's
+    fallback is tested only with an empty Library; the export's text-outline cache was not
+    measured.
+- **Baselines re-cut**: the synthetic golden baseline, once, in #881:
+  `root.gopro.auto_marks[0][0].note` and `root.gopro_sectors.auto_marks[0][0].note` read "14 s: 8 s poor, 6 s moderate" where
+  they read "GPS poor for 14 s — every fix here was rejected — no 3D lock, or DOP above 10"; no
+  number moved (max |Δ| = 0). #855, #856, #858, #883, #884 and #885 left it unmoved. The 11
+  footage tables of #856's recording were re-cut against the real recording. Expectations
+  changed: #855 five text and value pins (0.16 → 0.17 s and 0.30 → 0.31 s among them), #883
+  `test_export_disclosures`' card gap, #885 the demo's top-speed caption and the Laps-table width
+  floor, #884 the demo's slowest-point caption, #882 one `_qtwait` source hash. CTest registers
+  351 tests at 0.52.0 (5 Catch2 executables, 265 Python files, 16 bundles, 44 footage checks,
+  6 VideoToolbox checks, 1 soak and 14 slow checks), 45 more than at 0.51.0.
+- **Process.** Each product pull request measured 0.51.0 and its branch on the demo and synthetic
+  recordings; #856 and #858 also re-measured one real Sandown Park recording. #882, #883 and #885
+  had an adversarial review whose fix round was not re-reviewed. Every CI pull request had an
+  adversarial reviewer with planted mutants. The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.52.0; every still is kept under a waiver renewed at 0.52.0,
+  each saying what this release changed in it. One is now known stale because of this release:
+  `ideal-lap.png` (Sandown Park in 7 corners; #856 makes it 8). The four known stale before stay
+  stale: `lapstrip.png` (the old footer words), `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4`
+  (no `Δbest` label and no track · date line), and `data-trust.png` keeps the sentence #824
+  removed. No other still shows a mark's note, a ⚠ lap, a hero at a lap's finish, a printed tie or
+  the renamed Stats captions. `og.png` is untouched.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 51 (f)).
+  1. Real footage, VideoToolbox, 4K HEVC and a real display were not run in these waves (every
+     `footage.*` check skipped by name).
+  2. Figures only real recordings can settle: IMU "within N %", the 0.04–0.07 s lead, the 25 % /
+     35 s partial-GPS thresholds, r 0.4–0.7.
+  3. Three recordings' coaching figures have never been run; two Sandown recordings' tables are
+     marked pre-split since #856 and need re-measuring.
+  4. The reach rule (`coaching.SECOND_PASS_STEP_S = None` undoes it, amending COACHING-4 (1),
+     sections 33 and 35) awaits his word.
+  5. Library keys: should a renamed recording keep its row and notes (`library.same_recording`
+     already recognises it); should same-name recordings starting close together stay one row.
+  6. Backup policy (section 51 (d), measured in #837 and #839): when no damaged-copy slot is usable
+     a damaged file replaces the last good `.bak` (in the Library that loses Clear's undo); a
+     saved-tracks `.bak` holding a deleted circuit is overwritten by the next rescue; from the 4th
+     damaged file the newest earlier copy is the one replaced. The app now says so; which copy
+     should survive is his call.
+  7. GoPro numbering after a card format; pictures that need real footage or an upload (`og.png` and
+     the social preview are never replaced by the coordinator).
+  8. Small and still true: a seek aimed inside the last part-millisecond of a chapter lands up to
+     0.7 ms early; a hard crash in the few milliseconds between Clear's renames can leave some
+     stores cleared; replacing a file (a video too, since #841) drops its Finder tags and creation
+     date; a restore or save whose final write fails after `.bak` was already replaced only logs it;
+     emoji in a track name draw as gaps on the clip; a 9:16 export from 540p footage is 304×540 (no
+     upscale); export test files are order-dependent in one pytest process. From 0.50.0: an
+     encoder's shutdown after a stop, a session load on a stalled volume and the Library's
+     re-measure are workers a quit can still wait on (now 2 s for the readers); a Cancel then close
+     that left the app running windowless offscreen, cause unknown; a cached demo file not
+     checksummed on reuse, and a damaged one is a dead end; a `.DS_Store`-only folder counted at
+     the Replace question; a small broken file left after a failed in-place render. From 0.51.0:
+     the items of section 54 ruling (f); the Library on a stalled volume stats on the GUI thread; a
+     sidecar written by a newer version is called "damaged"; pyqtgraph is pinned only by the lock.
+     New at 0.52.0: the items of ruling (f) above.
+  9. The overlay style default (Broadcast, or a larger Classic) awaits his word (section 52 (d)).
+  10. The Track · date line defaults ON for footage exports, reversible by unticking; it awaits his
+      word (section 52 (c)).
+  11. Whether closing the window with an export running should ask first (a quit prompt for
+      multi-file batches or long renders) awaits his word (section 53 (e)).
+  12. A ⚠ lap can still take the ★ corner-best mark in the Corners tab (seen on the synthetic
+      dropout recording, inside the lap's own GPS gap: laps 3 and 4 wear 4 stars each, #882):
+      should a ⚠ lap's corner be eligible for the corner best?
+  13. The gap to the BEST at a printed 5 ms reads "0.00 s" on the hero, "+0.005" in the Laps table
+      and "0.01" in the PB sentence (#855's band, pinned by its test): should it be settled the way
+      #883 settled the ideal, level only when the print is "0.00"?
+  14. The speed chart's gain/loss shading is still coloured on a ⚠ lap (left on purpose in #882, a
+      per-metre comparison rather than the lap's gap): should it go neutral too?
+  - **Closed this release**: from line 8 nothing; not on the list, the hero, chart readout and clip
+    disagreeing with the Laps table at a lap's finish (#855), the Sandown sweeper and hairpin read
+    as one corner (#856), a brake counted for two corners (#858), a mixed GPS mark calling every fix
+    rejected (#881), a ⚠ lap's gap coloured in the app but not on its clip (#882), the Δideal at the
+    flag a hundredth off its printed times (#883), a "slowest corner" that was no corner (#884) and
+    a printed tie unstarred (#885); and the `test_coaching` reverse-order dependence (#886).
+
+---
