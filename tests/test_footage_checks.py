@@ -35,6 +35,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -585,6 +586,40 @@ def test_a_timing_sheet_is_found_like_footage():
     print("test_a_timing_sheet_is_found_like_footage OK")
 
 
+#: The one label a suite task may exclude: a bundled file's own registration, which runs once
+#: inside its `bundle.<name>` instead (tests/_bundle.py) — so nothing vanishes from the report.
+_SUITE_LABEL_EXCLUSION = "bundled"
+
+
+def _label_problems(cmd: str) -> list[str]:
+    """What in a suite task's ctest command would drop registrations by LABEL: any `-L` (it keeps
+    only that label), any `-LE` but exactly `-LE bundled` (ctest reads the value as a regex, so
+    `bundled|footage` or `.*` would make footage vanish)."""
+    import shlex
+
+    argv = shlex.split(cmd)
+    out = []
+    for flag, value in zip(argv, argv[1:], strict=False):
+        if flag in ("-L", "--label-regex"):
+            out.append(f"selects only label {value!r}: every other registration vanishes")
+        elif flag in ("-LE", "--label-exclude") and value != _SUITE_LABEL_EXCLUSION:
+            out.append(f"excludes label {value!r}: only `-LE {_SUITE_LABEL_EXCLUSION}` is allowed")
+    out += [f"{a!r}: a label flag joined to its value" for a in argv
+            if re.match(r"-(LE?|-label-(exclude|regex))=?.+", a) and a not in ("-LE", "-L")]
+    return out
+
+
+def test_the_label_check_refuses_every_exclusion_but_bundled():
+    """The check above, on mutants: `-LE bundled` alone passes; a footage, soak or slow label, a
+    regex that also matches one, a `-L`, or a joined flag fails."""
+    assert _label_problems("ctest --test-dir build -LE bundled -E 'x'") == []
+    for bad in ("ctest -LE 'bundled|footage'", "ctest -LE footage", "ctest -LE soak",
+                "ctest -LE bundled -LE slow", "ctest -LE '.*'", "ctest -L bundle",
+                "ctest --label-exclude footage", "ctest -LE=footage"):
+        assert _label_problems(bad), f"the label check let through {bad!r}"
+    print("test_the_label_check_refuses_every_exclusion_but_bundled OK")
+
+
 def test_the_fast_loop_reports_footage_and_the_footage_task_runs_it():
     """Where the checks run, read off pyproject.toml the way pixi reads it. `test-fast` turns the
     defaults off and EXCLUDES no footage registration — an excluded test vanishes from ctest's
@@ -606,8 +641,8 @@ def test_the_fast_loop_reports_footage_and_the_footage_task_runs_it():
     for pattern in re.findall(r"-E\s+'([^']*)'", fast["cmd"]):
         problems += [f"test-fast's -E {pattern!r} excludes {n}, so it vanishes from the report"
                      for n in footage if re.search(pattern, n)]
-    if re.search(r"(^|\s)-LE(\s|$)", fast["cmd"]):
-        problems.append(f"test-fast excludes a label: {fast['cmd']!r}")
+    for name, task in (("test", full), ("test-fast", fast)):
+        problems += [f"{name}: {p}" for p in _label_problems(task["cmd"])]
     if not re.search(r"\s-L\s+footage(\s|$)", foot["cmd"]) or "caffeinate -si" not in foot["cmd"]:
         problems.append(f"test-footage must be `caffeinate -si ctest … -L footage`: {foot['cmd']!r}")
     assert not problems, "the footage tasks are out of step:\n  " + "\n  ".join(problems)
@@ -626,6 +661,7 @@ def _run_all():
     test_every_default_names_a_recording_still_on_the_machine()
     test_the_fast_loop_reports_a_present_default_skipped_and_still_runs_a_named_one()
     test_a_timing_sheet_is_found_like_footage()
+    test_the_label_check_refuses_every_exclusion_but_bundled()
     test_the_fast_loop_reports_footage_and_the_footage_task_runs_it()
     print("\nfootage-check tests passed")
 
