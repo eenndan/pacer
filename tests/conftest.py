@@ -59,6 +59,8 @@ _BINDINGS = _BINDINGS_MODULE.tree_bindings(_REPO)
 if _BINDINGS is not None and _BINDINGS not in sys.path:
     sys.path.insert(0, _BINDINGS)
 _hang_dump.arm_from_environment()
+if os.environ.get("PACER_WAIT_LOG") == "sites":
+    import _qtwait  # noqa: F401 — times every wait per call site, a Qt-free file's sleeps too
 
 
 def pytest_terminal_summary(terminalreporter):

@@ -140,6 +140,7 @@ def _live_player() -> bool:
 # PACER_QTWAIT_TRACE=1: count, per reason, the passes a settle waited, printed at exit — to see
 # what a slow settle is waiting on.
 _TRACE: dict | None = None
+_SETTLE_WHY: list | None = None     # PACER_WAIT_LOG=sites: what the current settle waited on
 if os.environ.get("PACER_QTWAIT_TRACE"):
     import atexit
     _TRACE = {}
@@ -268,6 +269,8 @@ def settle(seconds: float = 0.1) -> None:
         why = _pending(deadline)
         if _TRACE is not None and why is not None:
             _TRACE[why] = _TRACE.get(why, 0) + 1
+        if _SETTLE_WHY is not None and why is not None:
+            _SETTLE_WHY.append(why)
         if why is not None and why.startswith(_FULL):
             while time.monotonic() < deadline:
                 app.processEvents()
@@ -342,3 +345,79 @@ if os.environ.get("PACER_WAIT_LOG"):
     import atexit
     _WAIT_LOG = {}
     atexit.register(_print_wait_log)
+
+
+# PACER_WAIT_LOG=sites: EVERY wait, summed per call site, whether or not it ran to its deadline —
+# where a file's waiting seconds go. Besides `settle` and `pump_until` it times, on the main thread,
+# each `time.sleep`, `processEvents`, `QTest.qWait` and `QEventLoop.exec` a test makes outside this
+# module (a hand-rolled `processEvents(); time.sleep(...)` loop shows as its two lines). The site is
+# the innermost tests/ frame and its caller. A diagnostic: it slows nothing it does not time, and
+# conftest.py imports this module under it so a Qt-free file's sleeps are counted too.
+_SITES = os.environ.get("PACER_WAIT_LOG") == "sites"
+_TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _site_of(f) -> str | None:
+    """'file:line <- file:line' of the innermost tests/ frame (not this module) at or above `f`."""
+    while f is not None:
+        fn = f.f_code.co_filename
+        if fn != __file__ and os.path.dirname(os.path.abspath(fn)) == _TESTS_DIR:
+            break
+        f = f.f_back
+    if f is None:
+        return None
+    up = f.f_back
+    while up is not None and up.f_code.co_filename == __file__:
+        up = up.f_back
+    return " <- ".join(f"{os.path.basename(g.f_code.co_filename)}:{g.f_lineno}"
+                       for g in (f, up) if g is not None)
+
+
+def _timed(kind: str, original):
+    def wrapper(*a, **kw):
+        caller = sys._getframe(1)
+        if (_WAIT_LOG is None or caller.f_code.co_filename == __file__
+                or threading.current_thread() is not threading.main_thread()):
+            return original(*a, **kw)
+        start = time.monotonic()
+        try:
+            return original(*a, **kw)
+        finally:
+            where = _site_of(caller)
+            if where is not None:
+                entry = _WAIT_LOG.setdefault((where, kind, "every call"), [0, 0.0])
+                entry[0] += 1
+                entry[1] += time.monotonic() - start
+    return wrapper
+
+
+if _SITES:
+    _SETTLE_WHY = []
+    _orig_settle, _orig_pump_until = settle, pump_until
+
+    def settle(seconds: float = 0.1) -> None:          # noqa: F811 — the timed wrapper
+        start = time.monotonic()
+        _SETTLE_WHY.clear()
+        _orig_settle(seconds)
+        why = max(set(_SETTLE_WHY), key=_SETTLE_WHY.count) if _SETTLE_WHY else "quiet"
+        where = _site_of(sys._getframe(1)) or "?"
+        entry = _WAIT_LOG.setdefault((where, "settle", f"{seconds:g} s: {why}"), [0, 0.0])
+        entry[0] += 1
+        entry[1] += time.monotonic() - start
+
+    def pump_until(pred, timeout: float, what: str) -> None:     # noqa: F811
+        start = time.monotonic()
+        try:
+            _orig_pump_until(pred, timeout, what)
+        finally:
+            where = _site_of(sys._getframe(1)) or "?"
+            entry = _WAIT_LOG.setdefault((where, "pump_until", what[:40]), [0, 0.0])
+            entry[0] += 1
+            entry[1] += time.monotonic() - start
+
+    from PySide6.QtCore import QCoreApplication, QEventLoop
+    from PySide6.QtTest import QTest
+    time.sleep = _timed("sleep", time.sleep)
+    QCoreApplication.processEvents = staticmethod(_timed("processEvents", QCoreApplication.processEvents))
+    QTest.qWait = staticmethod(_timed("qWait", QTest.qWait))
+    QEventLoop.exec = _timed("QEventLoop.exec", QEventLoop.exec)

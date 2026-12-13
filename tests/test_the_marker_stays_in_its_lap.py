@@ -105,6 +105,23 @@ def _point(win, t: float) -> tuple[float, float]:
     return float(x), float(y)
 
 
+def _release_in_flight_seeks(win) -> None:
+    """The drag's in-flight seek released, as no frame comes headless: by each pane's own release
+    timer (`PlayerPane._drag_release`, `_DRAG_SEEK_RELEASE_MS`), fired here once — what the fixed
+    1.2 s wait this replaces let it do, 1 s of every drag spent sleeping until it went off (12 s
+    of the file). Only those timers were due inside that wait (listed per drag: the panes'
+    releases and the idle tick), and `_release_drag` reads no clock, so firing one early is
+    its expiry. One the release itself restarts (the held target sent) is left to run, as it
+    was."""
+    video = win.view.video
+    due = [p._drag_release for p in (video.pane, video.secondary)
+           if p is not None and p._drag_release.isActive()]
+    assert due, "no drag seek was in flight: nothing for the release to let go"
+    for timer in due:
+        timer.stop()
+        timer.timeout.emit()
+
+
 def _drag(win, aims, release: bool = True) -> list[int]:
     """The user's drag of the marker: a press on it, one mouse-move per 30 Hz tick to the drive's
     position at each of `aims`, the release on the last (none when `release` is False: the
@@ -122,7 +139,8 @@ def _drag(win, aims, release: bool = True) -> list[int]:
         v.tick()
         per_tick.append(_seeks(win) - before)
     assert m.moving != release, "the drag's release is not what was asked"
-    _settle(1.2)            # the drag's in-flight seek is released (no frame comes headless)
+    _release_in_flight_seeks(win)
+    _settle(0.2)
     v.tick()
     _settle(0.2)
     return per_tick
