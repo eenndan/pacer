@@ -54,7 +54,10 @@ LANES = 6
 # tree (warm cache, load ~2.3): test_quickest_passes 22.5 s, test_quickest_strips_and_compares
 # 19.5, test_coaching 17.1 (test_coaching_docked_page 10.2: the default), test_quickest_sectors
 # 20.1 (test_quickest_sector_compares 8.0), test_export_video 18.2, test_export_watchdog 14.8,
-# test_race_controller 20.9.
+# test_race_controller 20.9. cool/tests-wait-on-the-condition (2026-12-13), alone, warm cache, the
+# file's runner: test_the_marker_stays_in_its_lap 17.5 -> 3.0 s (its drags fire their release
+# timer instead of sleeping 1.2 s each) is at the default and no longer named;
+# test_coaching_panel_layout 18.2 s, 1.5x is 27.3: 35 -> 30.
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
 # each is ~8-11 s alone on the dev Mac (2026-12-13), so ~10-13 s in the suite. Its members' own
 # registrations are skipped by the suite (`-LE bundled`) and so never appear in a run's log.
@@ -76,10 +79,9 @@ BUDGET_S: dict[str, float] = {
     "test_footage_checks": 35.0,
     "test_export_ghost": 35.0,
     "test_export_pass": 35.0,
-    "test_coaching_panel_layout": 35.0,
+    "test_coaching_panel_layout": 30.0,
     "test_export_broadcast": 30.0,
     "test_fullscreen_readout": 30.0,
-    "test_the_marker_stays_in_its_lap": 30.0,
     "test_synth_gopro": 30.0,
     "test_measured_figures": 25.0,
     "test_debrief_landing": 25.0,

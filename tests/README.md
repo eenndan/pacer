@@ -67,6 +67,13 @@ levers, both in every registration:
   there too, and passed unthrottled. `PACER_WAIT_LOG=1` prints at exit every settle that ran to
   its deadline (and on what) and every `pump_until` that timed out or took 1 s or more, per caller:
   a wait that ends by its timeout on one machine only is a test not waiting on what it needs.
+  `PACER_WAIT_LOG=sites` logs EVERY wait instead, summed per call site (the innermost tests/ frame
+  and its caller): each settle with what it mostly waited on, each `pump_until`, and every
+  main-thread `time.sleep`, `processEvents`, `QTest.qWait` and `QEventLoop.exec` a test makes (a
+  hand-rolled loop shows as its two lines). Measured with it on 2026-12-13, 70 window files alone:
+  ~250 s of waits, most of it the work waited on (a load's worker, a view built inside a
+  `processEvents`); the waste was a drag-release timer slept through (12 s in one file, now fired),
+  a still compare treated as unknowable (now read off its tick's early-outs) and a few fixed spins.
 
 **No registration over ~45 CI-seconds** (cool/ci-under-45s-each, 2026-12-13). On a warm recording
 cache five were over it at -j3: `test_quickest_passes` 69, `test_coaching` 57,
