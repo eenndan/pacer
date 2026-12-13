@@ -2073,7 +2073,11 @@ class OpportunitiesPanel(QWidget):
 
     _COLUMNS = ["Corner", "Time lost", "Done it?", "How to find it", PHASE_HEADER, "", ""]
 
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, *, render: bool = True):
+        """`render=False` leaves the first `refresh()` to the owner, for one whose own first
+        rebuild comes next: `CentralView.rebuild_derived_views` refreshes this page right after
+        building it, so the render here was done twice on every open (~30 ms on the demo
+        session), the first copy replaced before anything could show it."""
         super().__init__()
         self.session = session
         self._num_font = theme.mono_font(theme.TABLE)
@@ -2315,7 +2319,8 @@ class OpportunitiesPanel(QWidget):
             QWidget.setTabOrder(first.previousInFocusChain(), self.finding.jump)
         # Return in the table is the pair's Jump (`eventFilter`); C already toggles compare.
         self.table.installEventFilter(self)
-        self.refresh()
+        if render:
+            self.refresh()
 
     def set_focus_report(self, report: focus.Report | None) -> None:
         """Show the focus list and this session's verdict on it (the app builds the report from the

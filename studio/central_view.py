@@ -829,7 +829,8 @@ class CentralView(QWidget):
         # later flips via set_speed_unit; the hero #DiffBox reads it, sub-views hold their own copy.
         self._speed_unit = units.normalize_unit(speed_unit)
 
-        # Atomic build: panels -> layout -> signals -> controllers.
+        # Atomic build: grid -> panels -> layout -> signals -> controllers.
+        self._build_grid()
         self._construct_panels()
         # Seed each speed-bearing sub-view's unit BEFORE the first rebuild fills them (set the
         # field directly — set_speed_unit would trigger a redundant pre-build refresh). Two side
@@ -838,8 +839,8 @@ class CentralView(QWidget):
         # label, and the Corners table's per-column header tooltips. Every other unit-bearing
         # string (the Laps headers, the map legend, Stats, Coaching) is rebuilt from _speed_unit
         # by the refresh that rebuild_derived_views triggers, so it needs nothing.
-        for w in (self.plots, self.table, self.corner_table, self.map, self.opportunities,
-                  self.stats_view):
+        # (The Stats page's unit is seeded where it is built: see _construct_panels.)
+        for w in (self.plots, self.table, self.corner_table, self.map, self.opportunities):
             w._speed_unit = self._speed_unit
         self.plots._apply_speed_axis_label()
         self.corner_table._apply_corner_tips()
@@ -1035,20 +1036,20 @@ class CentralView(QWidget):
                 "Maximize panel (or double-click the header) — Esc / click again to restore")
 
     @staticmethod
-    def _headered(header: PanelHeader, *contents, toolbar: PanelToolbar | None = None) -> QWidget:
-        """Assemble one panel: PanelHeader, then its PanelToolbar if it has one, then the contents.
+    def _headered(panel: QWidget, header: PanelHeader, *contents,
+                  toolbar: PanelToolbar | None = None) -> QWidget:
+        """Fill one panel container (`_build_grid` made it, already in its splitter): PanelHeader,
+        then its PanelToolbar if it has one, then whatever the panel already holds, then the
+        contents.
 
         The header is always layout item 0 — _install_header_dblclick resolves a panel's header
         that way, and the double-click-to-maximize gesture belongs to the identity row, not to a
         row of buttons where every click would land on a control anyway. Each content entry is a
         widget or a (widget, stretch) tuple."""
-        panel = QWidget()
-        lay = QVBoxLayout(panel)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        lay.addWidget(header)
+        lay = panel.layout()
+        lay.insertWidget(0, header)
         if toolbar is not None:
-            lay.addWidget(toolbar)
+            lay.insertWidget(1, toolbar)
         for c in contents:
             if isinstance(c, tuple):
                 lay.addWidget(c[0], c[1])
@@ -1056,10 +1057,53 @@ class CentralView(QWidget):
                 lay.addWidget(c)
         return panel
 
+    # ----------------------------------------------------- build phase 0: the empty grid
+    def _build_grid(self):
+        """Mount the empty 2x2 grid FIRST — this widget's layout, the main splitter, the two
+        column splitters, the four panel containers and the lap panel's page stack — so that every
+        panel built next is added straight into the place it will stay.
+
+        THE ORDER IS THE COST. The app runs under one application-wide stylesheet, and Qt re-runs
+        it over a widget's whole subtree each time that subtree is given a new parent, for every
+        widget in it that has already been polished (`QWidgetPrivate::inheritStyle`) — and almost
+        every widget here is polished while it is built, by the size hints the panels measure
+        themselves with. The grid used to be assembled bottom-up: the Stats page into the stack,
+        the stack into its panel, the panel into the left column, the column into the main
+        splitter, the splitter into this widget. That re-styled the Stats page's ~370 widgets five
+        times and most of the ~790-widget view three times: measured on the demo recording, the
+        widget adds took 250 ms of a 590 ms build (44 ms now). Built top-down, each panel's contents
+        move exactly once, from the parentless constructor into their container. What ends up
+        where, its order, stretch and sizes are unchanged: `_layout_panels` still sets those."""
+        main = _MainSplitter(Qt.Horizontal, self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(main)
+        left = QSplitter(Qt.Vertical)
+        right = QSplitter(Qt.Vertical)
+        main.addWidget(left)
+        main.addWidget(right)
+        panels = []
+        for column in (left, left, right, right):
+            panel = QWidget()
+            lay = QVBoxLayout(panel)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(0)
+            column.addWidget(panel)
+            panels.append(panel)
+        self._video_panel, self._table_panel, self._map_panel, self._plots_panel = panels
+        self._main_splitter = main
+        self._left_splitter = left
+        self._right_splitter = right
+        # The lap panel's pages go into a stack that is already in its panel (the header goes
+        # above it in `_construct_panels`).
+        self.table_stack = _LapStack()
+        self._table_panel.layout().addWidget(self.table_stack, 1)
+
     # ----------------------------------------------------- build phase 1: panels
     def _construct_panels(self):
-        """Build every panel widget + its header strip + the table stack, and set the panel-level
-        self.* attrs (_video/_table/_map/_plots_panel). No layout, no signal wiring."""
+        """Build every panel widget + its header strip + the table stack's pages, each straight
+        into its `_build_grid` container. No grid sizing, no signal wiring."""
         # The VideoView is driven by the session's ChapterMap so the slider spans the whole
         # session and playback auto-advances across chapters.
         self.video = VideoView(self.session.chapters or self.session.video_path)
@@ -1117,7 +1161,12 @@ class CentralView(QWidget):
         # Stats mode: the 3rd page — the session-statistics dashboard (studio/stats_panel.py).
         # UNDERSCORED, and the `stats_view` property below is the only way to it: the page renders
         # lazily (P1), and the property is where the debt is paid. See its docstring.
-        self._stats = StatsView(self.session)
+        # BUILT OWING ITS FIRST RENDER: the first rebuild below would mark it stale before anyone
+        # could see it, so the render its constructor used to do was always thrown away. Until
+        # then only its signals and its grid table are wired, here, through the raw name: the
+        # property would pay the debt this defers.
+        self._stats = StatsView(self.session, render=False)
+        self._stats._speed_unit = self._speed_unit
 
         # Always-on Δ/speed readout for the current moment (hero #DiffBox; Δ colour set per-tick).
         # By default it LEADS with Δ-to-IDEAL (the moat number: how far off your own achievable lap
@@ -1196,7 +1245,7 @@ class CentralView(QWidget):
         self._video_header = PanelHeader("VIDEO",
                                          status=(self.chapter_label, self._compare_chip),
                                          trailing=self._video_max_btn)
-        video_panel = self._headered(self._video_header, (self.video, 1))
+        video_panel = self._headered(self._video_panel, self._video_header, (self.video, 1))
 
         # LAP panel: ONE native tab bar (Laps · Corners · Stats · Coaching · Marks) over a QStackedWidget
         # — the page switcher IS the tab bar, and every page gets the panel's FULL height. This
@@ -1294,30 +1343,30 @@ class CentralView(QWidget):
         # The coaching page: the top opportunities (corner · time lost · reason), full height —
         # no strip, no collapse, no height cap. A corner-row click ring-highlights its apex on
         # the map (the Jump-to-corner detail action stays in the modal dialog).
-        self.opportunities = OpportunitiesPanel(self.session)
+        # Rendered by the first rebuild_derived_views, which runs before anything can show it.
+        self.opportunities = OpportunitiesPanel(self.session, render=False)
         self.opportunities.corner_clicked.connect(self._ring_corner)
         self.opportunities.compare_requested.connect(self.compare_at_corner)
         # Stats CORNERS/BRAKING/STRAIGHTS rows → the same apex ring, but maximize-aware: restore
         # the grid first — a ring on a zero-width collapsed map helps no one (the N10 rule).
-        self.stats_view.corner_clicked.connect(self._on_stats_corner_clicked)
-        self.stats_view.moment_jump.connect(self._on_stats_moment_jump)
-        self.stats_view.pass_requested.connect(self._on_grid_pass_requested)   # a grid cell
+        self._stats.corner_clicked.connect(self._on_stats_corner_clicked)
+        self._stats.moment_jump.connect(self._on_stats_moment_jump)
+        self._stats.pass_requested.connect(self._on_grid_pass_requested)   # a grid cell
         # Right-click on a row or cell that names one pass: "Play this pass" / "Export this pass…".
         for widget, resolve in (
                 (self.corners_page.quickest.table, self._quickest_menu_pass),
                 (self.corner_table.table, self._corner_row_menu_pass),
-                (self.stats_view.corner_grid_table, self._grid_menu_pass)):
+                (self._stats.corner_grid_table, self._grid_menu_pass)):
             widget.setContextMenuPolicy(Qt.CustomContextMenu)
             widget.customContextMenuRequested.connect(
                 lambda pos, w=widget, r=resolve: self._show_pass_menu(w, r(w, pos), pos))
-        self.table_stack = _LapStack()
         # The Marks page: the driver's own annotations + the derived ones (studio/marks.py). It owns
         # no store and no session — the window feeds it the merged list and acts on its signals, the
         # same split the coaching page uses.
         self.marks_panel = MarksPanel()
         self.table_stack.addWidget(self.table)          # index 0 — Laps (default)
         self.table_stack.addWidget(self.corners_page)   # index 1 — Corners
-        self.table_stack.addWidget(self.stats_view)     # index 2 — Stats
+        self.table_stack.addWidget(self._stats)         # index 2 — Stats
         self.table_stack.addWidget(self.opportunities)  # index 3 — Coaching
         self.table_stack.addWidget(self.marks_panel)    # index 4 — Marks
         rows_h = self.table.table.verticalHeader().defaultSectionSize()
@@ -1337,7 +1386,7 @@ class CentralView(QWidget):
         self._table_header = PanelHeader(self.tab_bar,
                                          status=(self.quality_badge, self.record_chip),
                                          trailing=self._table_max_btn)
-        table_panel = self._headered(self._table_header, (self.table_stack, 1))
+        table_panel = self._headered(self._table_panel, self._table_header)  # over table_stack
 
         # MAP: identity + ⛶ in the header, every control in a toolbar of its own. Handlers live in
         # MapView; the rainbow channel is a LABELLED combo (Off · Speed · Δ · Grip) so Grip is
@@ -1426,8 +1475,8 @@ class CentralView(QWidget):
         strip_lay.setSpacing(0)
         strip_lay.addWidget(self.provisional_banner)
         strip_lay.addWidget(self.quality_banner)
-        map_panel = self._headered(self._map_header, (self._trust_strip, 0), (self.map, 1),
-                                   toolbar=self._map_toolbar)
+        map_panel = self._headered(self._map_panel, self._map_header, (self._trust_strip, 0),
+                                   (self.map, 1), toolbar=self._map_toolbar)
         # Tab in VISUAL order: "Lap race" sits left of the toolbar's right-aligned run but was built
         # after it, so Tab visited it after Reset sectors. Moved to just after the header's button,
         # i.e. before the colour combo (one panel now, so both are in one focus chain).
@@ -1480,14 +1529,8 @@ class CentralView(QWidget):
         self._plots_toolbar = PanelToolbar(self.ideal_readout_btn,
                                            self.plots.brake_throttle_btn, self.plots.ideal_btn,
                                            (self.plots.x_mode_combo, self.plots.stat_combo))
-        plots_panel = self._headered(self._plots_header, (self.plots, 1),
+        plots_panel = self._headered(self._plots_panel, self._plots_header, (self.plots, 1),
                                      toolbar=self._plots_toolbar)
-
-        # Stash the four panel containers for _layout_panels.
-        self._video_panel = video_panel
-        self._table_panel = table_panel
-        self._map_panel = map_panel
-        self._plots_panel = plots_panel
 
         # Wire each header's maximize button to its panel now that the containers exist (the buttons
         # were built into the headers above). Same action as the dblclick-header filter, made visible.
@@ -1499,26 +1542,21 @@ class CentralView(QWidget):
 
     # ----------------------------------------------------- build phase 2: layout
     def _layout_panels(self):
-        """Assemble the 2x2 nested splitter grid, install the dblclick-to-maximize header filters,
-        set this widget's layout to the main splitter."""
+        """Size the 2x2 nested splitter grid `_build_grid` mounted and install the
+        dblclick-to-maximize header filters."""
         video_panel = self._video_panel
         table_panel = self._table_panel
         map_panel = self._map_panel
         plots_panel = self._plots_panel
+        main, left, right = self._main_splitter, self._left_splitter, self._right_splitter
 
         # Layout favours the analytical core over the video: left column ~40% / right ~60%, and
         # within them the tabbed lap panel and the charts get the majority. The video's default
         # is ~16:9 at the default column width; the reclaimed height goes to the tabs.
-        left = QSplitter(Qt.Vertical)
-        left.addWidget(video_panel)
-        left.addWidget(table_panel)
         left.setStretchFactor(0, 46)
         left.setStretchFactor(1, 54)
         left.setSizes([390, 450])
 
-        right = QSplitter(Qt.Vertical)
-        right.addWidget(map_panel)
-        right.addWidget(plots_panel)
         right.setStretchFactor(0, 38)
         right.setStretchFactor(1, 62)
         right.setSizes([320, 520])
@@ -1557,9 +1595,6 @@ class CentralView(QWidget):
         # (theme.py's QTabBar::scroller rule fixes the arrows themselves, for the sizes a
         # different font stack can still reach.)
 
-        main = _MainSplitter(Qt.Horizontal, self)
-        main.addWidget(left)
-        main.addWidget(right)
         main.setStretchFactor(0, 40)
         main.setStretchFactor(1, 60)
         # 515/917 sums to 1432 = the real usable width at the 1440 default window (1440 minus the
@@ -1605,16 +1640,9 @@ class CentralView(QWidget):
         # A drag of the main handle is the user shaping the grid: from then on a resize is Qt's
         # ratio re-split of THEIR layout, not the opening one (`_MainSplitter`).
         main.splitterMoved.connect(lambda *_a: setattr(main, "follows_opening", False))
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-        root.addWidget(main)
 
         # Double-clicking a panel header maximizes that quadrant (toggle to restore); the handler
         # maps a header back to its panel + column via _header_routes.
-        self._main_splitter = main
-        self._left_splitter = left
-        self._right_splitter = right
         self._maximized_panel = None          # the currently-maximized panel, or None
         self._saved_splitter_sizes = None     # (main, left, right) sizes captured at maximize
         # The first-open debrief (show_debrief): on, waiting for the first show to maximize, and
