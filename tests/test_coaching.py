@@ -4676,36 +4676,60 @@ def test_the_theme_counts_the_headlines_corners():
 
 
 _THEME_SWEEP: dict = {}
+# The recordings the theme sweep generates for itself, on top of the demo and `_sweep_sessions`
+# (which other tests build anyway): seeds 1-12 at 14 and 20 laps, ~0.9 s each alone.
+THEME_SEEDS = tuple((seed, laps) for seed in range(1, 13) for laps in (14, 20))
+# The per-PR cut of THEME_SEEDS (all of them is `…_over_every_seed`, a slow registration,
+# tests/_slow.py). The demo and the 16 `_sweep_sessions` already hold every branch the sweep reaches
+# (each theme kind: execution, pace, split; a cause line and none; a shortlist that lists every
+# ranked corner and one that does not, so the base named and not), read off the whole sweep on
+# 2026-12-13; to them it adds the two sessions main got wrong (seed 8 at 14 laps named C4 and seed 9
+# at 20 laps C3, each a fourth ranked corner) and seed 5 at 20 laps, the one that names a corner
+# (C5) but prints no cause line.
+THEME_SEEDS_PR = ((8, 14), (9, 20), (5, 20))
 
 
-def _theme_sweep() -> dict:
-    """name -> coaching rows: the demo, `_sweep_sessions` (8 seeds x 6/10 laps) and synthetic seeds
-    1-12 at 14 and 20 laps — 12 seeds at 2 lap counts, 8 of them at 4. Only the rows are kept."""
-    if not _THEME_SWEEP:
-        import tempfile
+def _theme_sweep(seeds) -> dict:
+    """name -> coaching rows: the demo, `_sweep_sessions` (8 seeds x 6/10 laps) and the synthetic
+    `seeds` (seed, laps) — THEME_SEEDS: 12 seeds at 2 lap counts, 8 of them at 4. Only the rows are
+    kept; each recording is generated once per process, whichever cut asked first."""
+    import tempfile
 
-        from studio.session import Session
+    from studio.session import Session
+    if "demo" not in _THEME_SWEEP:
         _THEME_SWEEP["demo"] = list(_level_sessions()["demo"].coaching_opportunities().rows)
         for name, s in _sweep_sessions().items():
             _THEME_SWEEP[name] = list(s.coaching_opportunities().rows)
-        with tempfile.TemporaryDirectory(prefix="theme_sweep_") as tmp:
-            for seed in range(1, 13):
-                for laps in (14, 20):
-                    rec = _generate(os.path.join(tmp, f"s{seed}_l{laps}"), seed, laps,
-                                    _sweep_habits(laps))
-                    _THEME_SWEEP[f"seed {seed}, {laps} laps"] = list(
-                        Session.load(rec.paths).coaching_opportunities().rows)
-    return _THEME_SWEEP
+    wanted = [f"seed {seed}, {laps} laps" for seed, laps in seeds]
+    with tempfile.TemporaryDirectory(prefix="theme_sweep_") as tmp:
+        for (seed, laps), name in zip(seeds, wanted, strict=True):
+            if name not in _THEME_SWEEP:
+                rec = _generate(os.path.join(tmp, f"s{seed}_l{laps}"), seed, laps,
+                                _sweep_habits(laps))
+                _THEME_SWEEP[name] = list(Session.load(rec.paths).coaching_opportunities().rows)
+    return {n: _THEME_SWEEP[n] for n in ("demo", *_sweep_sessions(), *wanted)}
 
 
 def test_every_corner_the_theme_names_is_on_the_headlines_shortlist():
+    """The sweep on THEME_SEEDS_PR (the per-PR cut, which holds each branch of the whole sweep):
+    see `_theme_names_the_shortlist`."""
+    _theme_names_the_shortlist(THEME_SEEDS_PR)
+
+
+def test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed():
+    """The whole sweep, 41 sessions (~20 s alone, 2026-12-13, nearly all of it generating 24
+    recordings): one assertion over the seeds, so a slow registration (tests/_slow.py)."""
+    _theme_names_the_shortlist(THEME_SEEDS)
+
+
+def _theme_names_the_shortlist(seeds):
     """The sweep behind the ruling: on every session, every corner the theme sentence and its cause
     line name is on the headline's shortlist (the top 3 ranked rows that print, taken here by the
     rule's own words, not through `coaching.shortlist`), and every percentage is the ratio of the
     shortlist's printed cells or the guard's unrounded fallback (`_check_printed_shares`). On main
     seed 8 at 14 laps named C4 and seed 9 at 20 laps C3, each a fourth ranked corner; seed 9 at 20
     laps now names no cause (apex is 61 % of its 4 ranked corners and under 60 % of its top 3)."""
-    sweep = _theme_sweep()
+    sweep = _theme_sweep(seeds)
     off, fell, longer = [], 0, 0
     for name, rows in sweep.items():
         short = [r for r in rows if r.evidence.ranked and round(r.time_lost, 2) > 0][:3]
@@ -4724,12 +4748,12 @@ def test_every_corner_the_theme_names_is_on_the_headlines_shortlist():
             off.append((name, said, cause))
         fell += _check_printed_shares(rows)
     assert not off, off
-    assert len(sweep) == 41 and longer >= 5, (len(sweep), longer)
+    assert len(sweep) == 17 + len(seeds) and longer >= 5, (len(sweep), longer)
     # The classification is the shortlist's: the planted seed 3 at 6 laps names apex over its top 3
     # (C1, C3) where all five ranked rows name no cause. (Seed 1 and then seed 4 at 10 laps were this
     # subject until the reach rule and its one-off sizing moved them; habit-free seed 9 at 20 laps,
     # the other way round, until the timing step held its corners back.)
-    s1 = _theme_sweep()["seed 3, 6 laps"]
+    s1 = sweep["seed 3, 6 laps"]
     assert K.theme_actions(K.headline_theme(s1), s1)[0] == (
         "Apex speed is the common thread — 62% of that time is in C1, C3.")
     assert K.session_theme(s1).cause == K.REASON_NONE
@@ -5115,7 +5139,44 @@ def test_a_rows_compare_shows_the_typical_pass_against_the_best_lap_at_the_corne
             _APP.processEvents()
 
 
+# THE SWITCH's widths, 500-639 px of the docked tab. The per-PR cut checks every SWITCH_STEP-th
+# width and then EVERY width between two checked ones that disagree: the pair and the row's Jump
+# trade places once, so a band where both or neither show at the threshold lies inside that
+# interval or under a checked width — caught either way. Only a glitch that shows and goes again
+# between two checked widths on the same side would slip it; every width is
+# `…_at_every_width`, a slow registration (tests/_slow.py).
+SWITCH_WIDTHS = range(500, 640)
+SWITCH_STEP = 10
+
+
+def _switch_cut(check) -> None:
+    """`check(w)` (the state at width w, asserted) at every SWITCH_STEP-th width and the last, then
+    at every width inside each interval whose two ends disagree."""
+    coarse = [*SWITCH_WIDTHS[::SWITCH_STEP], SWITCH_WIDTHS[-1]]
+    states = [check(w) for w in coarse]
+    for k in range(1, len(coarse)):
+        if states[k - 1] != states[k]:
+            for w in range(coarse[k - 1] + 1, coarse[k]):
+                check(w)
+
+
+def _switch_all(check) -> None:
+    for w in SWITCH_WIDTHS:
+        check(w)
+
+
 def test_the_docked_page_jumps_and_compares_without_widening():
+    """The journey below with the per-PR cut of its width sweep (`_switch_cut`)."""
+    _docked_page(_switch_cut)
+
+
+def test_the_docked_page_jumps_and_compares_without_widening_at_every_width():
+    """The same journey checking THE SWITCH at every one of SWITCH_WIDTHS (~6 s of its ~11 s alone,
+    2026-12-13): one assertion swept over the widths, so a slow registration (tests/_slow.py)."""
+    _docked_page(_switch_all)
+
+
+def _docked_page(sweep_switch):
     """Wave 10, design 1A (owner-approved 2026-11-18, Q1 (a)), on the demo circuit (three planted habits) in the real
     window, offscreen. At 1280x800 the docked Coaching tab (508 px) gives no row its Jump or
     Compare; on main the page offered neither without a widen or a maximize. Now the focus list's
@@ -5283,13 +5344,16 @@ def test_the_docked_page_jumps_and_compares_without_widening():
 
             # THE SWITCH, pixel by pixel across the threshold: never both, never neither.
             seen = {True: 0, False: 0}
-            for w in range(500, 640):
+
+            def check(w):
                 v._main_splitter.setSizes([w, total - w])
                 for _ in range(6):
                     _APP.processEvents()
                 pair, go = jump.isVisibleTo(page), not t.isColumnHidden(cp._PANEL_COL_GO)
                 assert pair != go and cmp_.isVisibleTo(page) == pair, (page.width(), pair, go)
                 seen[pair] += 1
+                return pair
+            sweep_switch(check)
             assert seen[True] and seen[False], seen
             v._main_splitter.setSizes([515, total - 515])
             _settle(0.3)
@@ -5490,8 +5554,16 @@ def test_the_theme_share_is_the_ratio_of_the_printed_cells():
     print(f"ok printed shares: demo {line!r}; 400 row sets, {fell} share(s) kept unrounded")
 
 
+#: Where the whole sweeps run: each its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed,
+               test_the_docked_page_jumps_and_compares_without_widening_at_every_width)
+
+
 if __name__ == "__main__":
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and v not in SLOW_CHECKS]
     for t in tests:
         t()
     print(f"\nALL {len(tests)} COACHING TESTS PASSED")

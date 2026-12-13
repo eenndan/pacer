@@ -25,7 +25,7 @@ or not. The measured stories behind several of them are in [ENGINEERING.md](ENGI
   config. [AGENT-GUARDRAILS.md](AGENT-GUARDRAILS.md) is their reference copy and restore recipe;
   where the two differ, the live rules win.
 - **Temporary files come from `TemporaryDirectory()` or `mkdtemp()`, never a fixed name.** Tests
-  run several at a time (eight locally, four in CI). One test's cleanup deleting another's half-read clip surfaces inside
+  run several at a time (six locally, four in CI). One test's cleanup deleting another's half-read clip surfaces inside
   `ffprobe`, and reads exactly like an export defect.
 
 ## 2. Running things

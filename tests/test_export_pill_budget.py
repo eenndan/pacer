@@ -368,12 +368,34 @@ class _burned_runs_once_per_height:
         ev._burned_runs = self._real
 
 
+# The sweep's per-PR cut: the smallest, the commonest and the largest height (the pills' sizes are
+# fractions of the height, so 720 and 1440 sit between points already measured) and each unit and
+# each palette once, paired (a unit changes the speed's digits, a palette only the ink's colours);
+# every content case at each. The whole 5 x 2 x 2 sweep is `…_over_the_whole_sweep`, a slow
+# registration (tests/_slow.py).
+SWEEP_PR = [(h, unit, pal) for h in (480, 1080, 2160)
+            for unit, pal in (("kmh", theme.PALETTE_STANDARD), ("mph", theme.PALETTE_COLORBLIND))]
+SWEEP = [(h, unit, pal) for h in (480, 720, 1080, 1440, 2160) for unit in ("kmh", "mph")
+         for pal in (theme.PALETTE_STANDARD, theme.PALETTE_COLORBLIND)]
+
+
 def test_no_run_paints_outside_its_pill():
+    """The sweep's assertion on SWEEP_PR, each content case at each point: `_no_run_outside`."""
+    _no_run_outside(SWEEP_PR)
+
+
+def test_no_run_paints_outside_its_pill_over_the_whole_sweep():
+    """The same on every point of SWEEP, 5 heights x 2 units x 2 palettes (~7.5 s alone,
+    2026-12-13): one assertion swept over the matrix, so a slow registration (tests/_slow.py)."""
+    _no_run_outside(SWEEP)
+
+
+def _no_run_outside(points):
     """The sweep's own assertion, re-run against the new budget: nothing either painter draws may
     land outside the pill it was fitted to, on ANY of the four edges.
 
-    840 composited samples — 5 output heights x 2 units x 2 palettes x 7 content cases x 3 frames
-    x 2 pills. The VERTICAL axis is in here because nothing in the export wave had ever measured
+    On the whole SWEEP, 840 composited samples — 5 output heights x 2 units x 2 palettes x 7
+    content cases x 3 frames x 2 pills. The VERTICAL axis is in here because nothing in the export wave had ever measured
     it: the pills are fitted horizontally, and their height comes from a frame fraction, so a
     descender or a halo escaping the box is a separate failure mode from the one F3/F4 describe.
 
@@ -385,19 +407,17 @@ def test_no_run_paints_outside_its_pill():
     where = {}
     cases = _cases()        # stateless stubs: the dial's filter is each painter's own
     with _burned_runs_once_per_height():
-        for out_h in (480, 720, 1080, 1440, 2160):
+        for out_h, unit, palette in points:
             out_w = int(out_h * 16 / 9)
-            for unit in ("kmh", "mph"):
-                for palette in (theme.PALETTE_STANDARD, theme.PALETTE_COLORBLIND):
-                    for name, s, kw in cases:
-                        spec = _spec(s, out_h, unit=unit, palette=palette, **kw)
-                        painter = ev.OverlayPainter(s, spec, out_w, out_h, FPS)
-                        w, wh = _worst_over(s, spec, out_w, out_h, painter)
-                        total += 3 * 2
-                        for edge, v in w.items():
-                            if v > worst[edge]:
-                                worst[edge] = v
-                                where[edge] = (out_h, unit, palette, name, *wh[edge])
+            for name, s, kw in cases:
+                spec = _spec(s, out_h, unit=unit, palette=palette, **kw)
+                painter = ev.OverlayPainter(s, spec, out_w, out_h, FPS)
+                w, wh = _worst_over(s, spec, out_w, out_h, painter)
+                total += 3 * 2
+                for edge, v in w.items():
+                    if v > worst[edge]:
+                        worst[edge] = v
+                        where[edge] = (out_h, unit, palette, name, *wh[edge])
     for edge, v in worst.items():
         assert v <= 0.0, f"{edge}: {v:+.2f} px of text past the pill's own chrome at {where[edge]}"
     print(f"test_no_run_paints_outside_its_pill OK ({total} composited samples; worst margins "
@@ -532,7 +552,14 @@ def test_the_stamp_never_collides_with_another_overlay_element():
     print("test_the_stamp_never_collides_with_another_overlay_element OK (3 shapes x 2 heights)")
 
 
+#: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_no_run_paints_outside_its_pill_over_the_whole_sweep,)
+
+
 if __name__ == "__main__":
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     test_the_readout_budget_reads_the_sample_the_render_reads()
     test_the_strip_budget_asks_about_the_instant_the_lead_out_freezes_on()
     test_no_run_paints_outside_its_pill()
