@@ -49,18 +49,25 @@ LANES = 6
 # loaded run costs a registration ~1.0x its time alone + 1.4 s, tests/_bundle.py), and none of
 # those rose. Those eight files take their -j6 seconds scaled by alone after / before. The one
 # budget that rose, test_the_marker_stays_in_its_lap 25 -> 30, rose on its measurement: 1.5 x
-# 17.5 s alone is 26.3 s.
+# 17.5 s alone is 26.3 s. cool/ci-under-45s-each (2026-12-13) split four files and cut a second
+# open from test_race_controller's window: the files it touched take 1.5x their wall alone on its
+# tree (warm cache, load ~2.3): test_quickest_passes 22.5 s, test_quickest_strips_and_compares
+# 19.5, test_coaching 17.1 (test_coaching_docked_page 10.2: the default), test_quickest_sectors
+# 20.1 (test_quickest_sector_compares 8.0), test_export_video 18.2, test_export_watchdog 14.8,
+# test_race_controller 20.9.
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
 # each is ~8-11 s alone on the dev Mac (2026-12-13), so ~10-13 s in the suite. Its members' own
 # registrations are skipped by the suite (`-LE bundled`) and so never appear in a run's log.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
-    "test_quickest_passes": 80.0,
+    "test_quickest_passes": 35.0,
     "test_central_view_realqt": 60.0,
-    "test_quickest_sectors": 55.0,
-    "test_export_video": 55.0,
-    "test_race_controller": 45.0,
-    "test_coaching": 45.0,
+    "test_quickest_sectors": 35.0,
+    "test_export_video": 30.0,
+    "test_race_controller": 35.0,
+    "test_coaching": 30.0,
+    "test_quickest_strips_and_compares": 30.0,
+    "test_export_watchdog": 25.0,
     "test_stats": 40.0,
     "test_video_view_compare": 40.0,
     "test_export_gates": 40.0,
