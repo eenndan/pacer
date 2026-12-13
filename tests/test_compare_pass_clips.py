@@ -33,6 +33,9 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
+from _qtwait import settle as _settle  # noqa: E402
+from _shared_window import SharedWindow  # noqa: E402
+
 from studio import theme  # noqa: E402
 
 theme.apply_theme(_APP)
@@ -75,7 +78,7 @@ def _demo_path() -> str:
     return _DEMO["path"]
 
 
-def _window():
+def _new_window():
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
 
@@ -98,10 +101,82 @@ def _window():
     return win
 
 
-def _close(win):
+def _close_now(win):
     win.close()
     win.deleteLater()
     _APP.processEvents()
+
+
+def _players(win):
+    """Each pane's player (pane B's once the view has built it): parentless, so not found by
+    findChildren."""
+    video = win.view.video
+    return [p.player for p in (video.pane, video.secondary) if p is not None]
+
+
+def _prepare(win):
+    """What a fresh `_new_window` sets before the build: the dialog stubs."""
+    for k in ("critical", "warning", "information"):
+        setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
+
+
+def _player_state(win):
+    """Each player's play state and seek record, which `_stateful_null_player` keeps on the
+    player itself (a fresh window's is Paused after the one seek of its open)."""
+    return [(p, {k: list(v) if isinstance(v, list) else v for k, v in p.__dict__.items()
+                 if k in ("_state", "seeks")}) for p in _players(win)]
+
+
+def _reset(win, pristine):
+    """This file's own share of the put-back: every player's play state and seek record, as the
+    build left them; the compare itself is ended by the shared put-back (its button), and pane B
+    with it."""
+    kept = _PRISTINE_PLAYERS.get(id(win), [])
+    for p, state in kept:
+        for k in ("_state", "seeks"):
+            p.__dict__.pop(k, None)
+        p.__dict__.update({k: list(v) if isinstance(v, list) else v for k, v in state.items()})
+
+
+def _extra(win):
+    """What the check adds for this file: each pane's clip, clip end and loop, whether pane B
+    exists and shows (the view builds it at the first compare), and every player's play state
+    and seek count."""
+    video = win.view.video
+    panes = [p for p in (video.pane, video.secondary) if p is not None]
+    return (tuple((p.pass_clip(), p.clip_end(), p.is_looping(), p.is_playing()) for p in panes),
+            video.secondary is not None and video.secondary.isVisible(),
+            tuple(sorted((p.playbackState().value, len(p.__dict__.get("seeks", ())))
+                         for p in _players(win))))
+
+
+# Every test here opens a corner or whole-lap compare on the demo, plays it frame by frame and
+# leaves: what Esc, the compare button and a lap pick put back, plus the players' state (`_reset`).
+# So they share one window (tests/_shared_window.py). Each opened a window of its own: 13 builds,
+# ~0.45 s of each test's ~0.65 s alone (2026-12-13).
+_PRISTINE_PLAYERS: dict = {}
+
+
+def _new_shared_window():
+    win = _new_window()
+    _PRISTINE_PLAYERS.clear()        # the pool holds one window: only the newest is put back
+    _PRISTINE_PLAYERS[id(win)] = _player_state(win)
+    return win
+
+
+_SHARED = SharedWindow(_new_shared_window, _close_now, lambda s: _settle(s), prepare=_prepare,
+                       reset=_reset, extra=_extra)
+
+
+def _window():
+    return _SHARED.acquire()
+
+
+def _close(win):
+    if _SHARED.owns(win):
+        _SHARED.release(win)
+    else:
+        _close_now(win)
 
 
 def _corner_compare(win):

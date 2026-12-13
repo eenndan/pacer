@@ -57,7 +57,10 @@ LANES = 6
 # test_race_controller 20.9. cool/tests-wait-on-the-condition (2026-12-13), alone, warm cache, the
 # file's runner: test_the_marker_stays_in_its_lap 17.5 -> 3.0 s (its drags fire their release
 # timer instead of sleeping 1.2 s each) is at the default and no longer named;
-# test_coaching_panel_layout 18.2 s, 1.5x is 27.3: 35 -> 30.
+# test_coaching_panel_layout 18.2 s, 1.5x is 27.3: 35 -> 30. cool/tests-share-loads (2026-12-13),
+# alone, warm cache: test_quickest_passes 22.9 -> 20.6 s (1.5x 30.9: stays 35),
+# test_quickest_strips_and_compares 21.8 -> 17.3 (26.0: stays 30), test_compare_pass_clips
+# 11.6 -> 6.0 (the default; never named).
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
 # each is ~8-11 s alone on the dev Mac (2026-12-13), so ~10-13 s in the suite. Its members' own
 # registrations are skipped by the suite (`-LE bundled`) and so never appear in a run's log.

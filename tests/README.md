@@ -96,7 +96,8 @@ and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
   ranges and focus restored, instance patches undone, then the whole fingerprint compared with the
   one taken at build. Any difference, a changed signal connection, a patched session or a test that
   calls `taint()` closes it and the next test builds a fresh one: a missed put-back costs a rebuild,
-  never a wrong pass. `test_quickest_passes` uses it (one window for ~40 tests; ~17 rebuilds a run).
+  never a wrong pass. `test_quickest_passes` uses it (one window for ~40 tests, a second for its
+  luck-free ones; ~10 rebuilds a run, each a test that patched the session or tainted the window).
   `test_quickest_sectors` was measured with it and keeps fresh windows: its tests patch the session
   or move the timing lines, so nearly every release rebuilt, and the record and check cost more than
   the ~1 s a build saves (51.6 → 60-63 s, measured before #859). A test about open, close, first launch or persisted state
