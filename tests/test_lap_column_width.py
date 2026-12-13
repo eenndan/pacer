@@ -121,19 +121,25 @@ def test_every_count_fits_the_reserve():
 # The per-PR cut of SWEEP: one recording per way the reservation once followed the session, each
 # of which opened the column off 508 at 1280x800 on its release — seed 52 at 14 laps (ROUNDING:
 # 499 at 0.30.0), seed 44 at 5 laps (FEWER THAN 10: 493/494) and seed 58 at 100 laps (a THREE-digit
-# count: 505 at 0.31.0). The whole sweep is `test_…_over_the_whole_sweep`, a slow registration.
-SWEEP_PR = [entry for entry in SWEEP if entry[0] in (44, 52, 58)]
+# count: 505 at 0.31.0). Those three seeds are even, so all three plant the habit; seed 53 at 7 laps
+# adds the other headline (a one-corner or "nothing stands out" one), which otherwise ran only in
+# the slow tier — the cheapest odd seed: +1.2-1.7 s alone (2026-12-13), against +2.7 s for seed 41
+# at 14 laps. The whole sweep is `test_…_over_the_whole_sweep`, a slow registration.
+SWEEP_PR = [entry for entry in SWEEP if entry[0] in (44, 52, 53, 58)]
 
 
 def test_the_column_opens_at_one_width_per_window_size():
-    """The sweep's per-PR cut (SWEEP_PR), on the real window: see `_sweep`."""
+    """The sweep's per-PR cut (SWEEP_PR), on the real window: see `_sweep`. It holds both habit
+    branches, so the per-PR run sees both headline kinds."""
+    assert {habit for _, _, habit in SWEEP_PR} == {True, False}, SWEEP_PR
     _sweep(SWEEP_PR)
 
 
 def test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep():
-    """All 20 recordings of SWEEP (~60 s at -j4): a RE-MEASUREMENT of the opening width across the
-    lap counts and habits, so it is a slow registration (tests/_slow.py); SWEEP_PR keeps one
-    recording per known defect on every pull request."""
+    """All 20 recordings of SWEEP (45.0 s alone, warm cache, 2026-12-13): a RE-MEASUREMENT of the
+    opening width across the lap counts and habits, so it is a slow registration (tests/_slow.py);
+    SWEEP_PR keeps one recording per known defect, and both habit branches, on every pull
+    request."""
     _sweep(SWEEP)
 
 

@@ -2,11 +2,13 @@
 
 The owner ruled `pixi run test` must take 2-3 minutes (2026-12-12), and on 2026-12-13 ruled three
 re-measurements off the pull-request path into a `slow` tier (tests/_slow.py). A tier like that
-fails quietly in four ways, and this holds each (seconds budget: 4 s, nearly all
-of it parsing every test file; no Qt, no bindings):
+fails quietly in five ways, and this holds each (seconds budget: 4 s, nearly all
+of it parsing every test file, once; no Qt, no bindings):
   * a check declared in a file's SLOW_CHECKS but not registered would never run anywhere; one
     registered but not declared exits 2 — the `add_slow_test` lines and the declarations are the
     same set, and the function sets the skip code and the `slow` label;
+  * a file that declares SLOW_CHECKS but does not dispatch `_slow.run` first in its `__main__`
+    would run its ordinary suite under `slow.<check>` and report a slow check passed that never ran;
   * `run` maps an unset PACER_SLOW to the skip code, a misspelt one to 2, a failure to 1;
   * the tier must run somewhere: `test-slow` sets PACER_SLOW=1 and selects `-L slow`, CI sets it
     on exactly the soak's condition, and the release checklist runs `test-slow` before a tag; and
@@ -15,6 +17,7 @@ of it parsing every test file; no Qt, no bindings):
     here, and a new candidate goes to him with its seconds first (`RULED`).
 """
 import ast
+import functools
 import os
 import re
 import sys
@@ -37,13 +40,18 @@ RULED = {
 }
 
 
+@functools.cache
+def _trees() -> dict[str, ast.Module]:
+    """Every tests/test_*.py, parsed once per process (the parse is nearly all of this file's time)."""
+    return {name: ast.parse(open(os.path.join(HERE, name), encoding="utf-8").read())
+            for name in sorted(os.listdir(HERE))
+            if name.startswith("test_") and name.endswith(".py")}
+
+
 def _declared() -> set[tuple[str, str]]:
     """(file, check) for every name in a module-level `SLOW_CHECKS = (...)`, read with ast."""
     found = set()
-    for name in sorted(os.listdir(HERE)):
-        if not (name.startswith("test_") and name.endswith(".py")):
-            continue
-        tree = ast.parse(open(os.path.join(HERE, name), encoding="utf-8").read())
+    for name, tree in _trees().items():
         defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
         for node in tree.body:
             if (isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -83,6 +91,42 @@ def test_every_slow_check_is_registered_under_its_own_name():
     jail = _cmake().index("KEEP THIS LAST")
     assert all(_cmake().index(f"add_slow_test({f} {c})") < jail for f, c in registered)
     print(f"ok {len(declared)} slow checks, each registered once, skip code and label set")
+
+
+def _dispatches(tree: ast.Module) -> bool:
+    """Whether the file's `if __name__ == "__main__":` block, before anything else it runs, does
+    `if _slow.requested(): sys.exit(_slow.run(SLOW_CHECKS…))` — a direct statement of that block,
+    so no ordinary test can run first."""
+    main = [n for n in tree.body if isinstance(n, ast.If)
+            and ast.unparse(n.test).replace("'", '"') == '__name__ == "__main__"']
+    for stmt in (main[0].body if main else []):
+        if (isinstance(stmt, ast.If) and ast.unparse(stmt.test) == "_slow.requested()"
+                and stmt.body and isinstance(stmt.body[0], ast.Expr)
+                and re.fullmatch(r"sys\.exit\(_slow\.run\(SLOW_CHECKS\b.*\)\)",
+                                 ast.unparse(stmt.body[0].value))):
+            return True
+        if not isinstance(stmt, (ast.Import, ast.ImportFrom, ast.If)):
+            return False        # something else ran first: an ordinary test could have started
+    return False
+
+
+def test_every_file_with_slow_checks_dispatches_them():
+    """A file that lists a check in SLOW_CHECKS but forgot `_slow.run` in its `__main__` would run
+    its ORDINARY suite under `slow.<check>`, exit 0, and CTest would report a slow check passed that
+    never ran. The negative controls are the shapes that must fail."""
+    files = sorted({f for f, _c in _declared()})
+    missing = [f for f in files if not _dispatches(_trees()[f + ".py"])]
+    assert not missing, (f"declare SLOW_CHECKS but never dispatch `_slow.run(SLOW_CHECKS)` from "
+                         f"`__main__` (each slow.<check> would pass without running): {missing}")
+    good = ("if __name__ == '__main__':\n    import _slow\n    if _slow.requested():\n"
+            "        sys.exit(_slow.run(SLOW_CHECKS))\n    main()\n")
+    assert _dispatches(ast.parse(good))
+    for bad in (good.replace("_slow.run(SLOW_CHECKS)", "main()"),          # no dispatch
+                good.replace("    import _slow\n", "    main()\n    import _slow\n"),   # too late
+                good.replace("sys.exit(_slow.run(SLOW_CHECKS))", "_slow.run(SLOW_CHECKS)"),
+                "def f():\n    pass\n"):                                    # no __main__ at all
+        assert not _dispatches(ast.parse(bad)), bad
+    print(f"ok {len(files)} files with slow checks dispatch them from __main__ first")
 
 
 def test_the_tier_holds_what_the_owner_ruled_into_it():

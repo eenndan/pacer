@@ -10,7 +10,7 @@ lane's teardown REMOVED a clip the other lane's `ffprobe` was still decoding, so
 died inside `probe_video_size` with a failure that reads exactly like a real export defect and
 nothing like the Mac-sleep `Timeout` the usual triage knows. It was diagnosed twice, by two
 different agents (PRs #296 and #298), at the cost of a full diagnosis each time. ctest now runs
-four tests at once (`CTEST_PARALLEL_LEVEL`, pyproject.toml), so two registrations of ONE run can
+several tests at once (`CTEST_PARALLEL_LEVEL`, pyproject.toml), so two registrations of ONE run can
 collide as well as two runs — and it stays intermittent either way: a green run proves nothing
 about it, which is why this gate reads the source instead.
 

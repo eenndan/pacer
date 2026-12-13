@@ -2,14 +2,16 @@
 
 The report is `pixi run test-budget`, not a gate: why is in its module docstring. What is held here
 does not depend on the machine's load: the two log formats parse to the same seconds, skipped
-registrations count nothing, the projection is max(sum / 4, slowest), a registration over its
-budget is named, and every budget names a test file that exists (a renamed or deleted file must
-take its budget with it, or the table quietly stops covering anything).
+registrations count nothing, the projection is max(sum / lanes, slowest) at the level `pixi run
+test` runs, a registration over its budget is named, and every budget names a test file that
+exists (a renamed or deleted file must take its budget with it, or the table quietly stops
+covering anything).
 
 Pure: no Qt, no bindings, no files of its own. Run: python tests/test_test_budget.py
 """
 import os
 import sys
+import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -53,11 +55,17 @@ def test_both_log_formats_read_the_same_seconds():
 
 
 def test_the_projection_is_the_lanes_or_the_slowest():
+    with open(os.path.join(_REPO, "pyproject.toml"), "rb") as f:
+        level = tomllib.load(f)["tool"]["pixi"]["tasks"]["test"]["env"]["CTEST_PARALLEL_LEVEL"]
+    assert tb.LANES == int(level), (
+        f"`pixi run test` runs {level} at once but the report projects {tb.LANES} lanes: move "
+        "LANES with it, and re-cut BUDGET_S in that unit")
     assert tb.projected_wall({}) == 0.0
-    assert tb.projected_wall({"a": 10.0, "b": 10.0, "c": 10.0, "d": 10.0}) == 10.0
+    assert tb.projected_wall({f"t{i}": 10.0 for i in range(8)}) == 10.0
     assert tb.projected_wall({"a": 100.0, "b": 4.0}) == 100.0        # one long test bounds it
-    assert tb.projected_wall({f"t{i}": 8.0 for i in range(100)}) == 200.0
-    print("ok projection: max(sum / 4, slowest)")
+    assert tb.projected_wall({f"t{i}": 8.0 for i in range(100)}) == 100.0
+    assert tb.projected_wall({f"t{i}": 8.0 for i in range(100)}, lanes=4) == 200.0
+    print("ok projection: max(sum / 8, slowest)")
 
 
 def test_a_registration_over_its_budget_is_named_and_fails_the_report():
@@ -70,7 +78,7 @@ def test_a_registration_over_its_budget_is_named_and_fails_the_report():
     named = next(iter(tb.BUDGET_S))
     text, ok = tb.report({named: tb.BUDGET_S[named]}, "log")
     assert ok, text                                     # AT its budget is within it
-    text, ok = tb.report({f"t{i}": 10.0 for i in range(100)}, "log")
+    text, ok = tb.report({f"t{i}": 10.0 for i in range(200)}, "log")
     assert not ok and "over" in text, text              # each within budget, the wall is not
     print("ok budget: over-budget registrations and an over-target wall fail the report")
 

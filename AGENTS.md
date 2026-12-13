@@ -44,7 +44,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 |---|---|
 | `pixi run build` | configure + build everything (cmake + Ninja → `build/Release`), binding codegen included |
 | `pixi run test` | **the pre-PR gate**: every CTest registration — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 44 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak and the 6 slow re-measurements are reported Skipped by name (see `test-soak`, `test-slow`) |
-| `pixi run test-fast` | the inner loop: `test` minus `test_export_video` and `test_compare_lifecycle`, footage and the soak reported Skipped by name; the `videotoolbox.*` export checks run (5 of the 6 in CI) |
+| `pixi run test-fast` | the inner loop: `test` minus `test_export_video` and `test_compare_lifecycle`, footage, the soak and the slow tier reported Skipped by name; the `videotoolbox.*` export checks run (5 of the 6 in CI) |
 | `pixi run test-footage` | only the 44 real-footage checks (`ctest -L footage`) |
 | `pixi run test-soak` | only the soaks (`ctest -L soak` with `PACER_SOAK=1`): the compare-toggle crash soak. CI runs it on pushes to main, tags, manual runs and the weekly schedule |
 | `pixi run test-slow` | only the slow re-measurements (`ctest -L slow` with `PACER_SLOW=1`, `tests/_slow.py`): the three the owner ruled off the PR path (the quickest-pass luck probe, the four refusal probes, the 20-recording lap-column sweep). CI runs them on pushes to main, tags, manual runs and the weekly schedule |
@@ -60,9 +60,10 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 
 - **Suite timings**, each with its date, registration count and load, are in
   [tests/README.md](tests/README.md): the suite grows every week, and a time typed here went stale.
-- **`test` and `test-fast` run four tests at once** (`CTEST_PARALLEL_LEVEL=4` in the task env).
-  Append `-j1` for a serial run to rule an interaction between tests in or out; never put a `-j`
-  inside a task — ctest 4 rejects a second one. Why four: `pyproject.toml`.
+- **`test` and `test-fast` run eight tests at once** (`CTEST_PARALLEL_LEVEL=8` in the task env;
+  CI's 3-core runner appends `-j4`). Append `-j4` when a second suite must run beside it, `-j1`
+  for a serial run to rule an interaction between tests in or out; never put a `-j` inside a
+  task — ctest 4 rejects a second one. Why eight: `pyproject.toml`.
 - **A `Timeout` far past `--timeout` is the Mac sleeping mid-run**, not a hang (both tasks run under
   `caffeinate -si`; check `pmset -g log`). One AT the limit while other lanes are busy is
   contention: check `uptime` and re-run the test alone.
@@ -110,8 +111,8 @@ locally first:
 3. `pixi run lint`.
 4. `pixi run fmt-check` (`pixi run fmt` fixes it).
 5. `pixi run typecheck`.
-6. `pixi run test` — green (on a push to main, a tag, a manual run or the weekly schedule it
-   includes the soak).
+6. `pixi run test -j4` — green (on a push to main, a tag, a manual run or the weekly schedule it
+   includes the soak and the slow tier).
 7. `pixi run smoke`.
 
 - **One focused change per PR.** Match the surrounding comment density, naming and idiom; favour

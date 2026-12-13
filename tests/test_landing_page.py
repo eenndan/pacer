@@ -659,7 +659,7 @@ def test_the_pages_date_their_timings_and_agree_on_them():
     """A duration on the README carries the date it was measured, and agrees with its sources.
 
     The golden gate's range must hold AGENTS.md's figure for the same task. "N tests at a time" is
-    the CTEST_PARALLEL_LEVEL of the `test` task that CI runs. The install size is dated, and the
+    the `-jN` CI's test step appends to `pixi run test`. The install size is dated, and the
     landing page quotes the same number of GB. (CI's own minutes were a fourth half: the README's
     word diet, FRONT-DOOR-11, deleted that per-run sentence, and only its half went with it.)"""
     with open(os.path.join(_REPO, "README.md"), encoding="utf-8") as f:
@@ -677,12 +677,13 @@ def test_the_pages_date_their_timings_and_agree_on_them():
     assert int(g.group(1)) <= int(row.group(1)) <= int(g.group(2)), (
         f"README.md says golden takes {g.group(1)}–{g.group(2)} s, AGENTS.md ~{row.group(1)} s")
 
-    with open(os.path.join(_REPO, "pyproject.toml"), encoding="utf-8") as f:
-        level = re.search(r'^test = \{.*CTEST_PARALLEL_LEVEL = "(\d+)"', f.read(), re.M)
+    # CI's level is the -j its test step appends (the task's own level is the dev Mac's eight).
+    with open(os.path.join(_REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+        level = re.search(r"^\s*run:\s*pixi run test -j(\d+)\s*$", f.read(), re.M)
     at_a_time = re.search(r"\b(\w+) tests at a time", ci)
     assert level and at_a_time and _count_value(at_a_time.group(1)) == int(level.group(1)), (
-        f"README.md says {at_a_time and at_a_time.group(0)!r}; the test task runs "
-        f"CTEST_PARALLEL_LEVEL={level and level.group(1)}")
+        f"README.md says {at_a_time and at_a_time.group(0)!r}; CI's test step runs "
+        f"`pixi run test -j{level and level.group(1)}`")
 
     size = _sentence(readme, "The environment `pixi install` puts on disk", "README.md")
     gb = re.search(r"about (\d+) GB \(", size)

@@ -76,33 +76,43 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # --timeout does not override. On the dev Mac they run here on the Desktop working set (G2); in CI
 # there is no footage and each is reported Skipped by name.
 #
-# BOTH ctest TASKS RUN FOUR TESTS AT ONCE (CTEST_PARALLEL_LEVEL in each task's env). Until
-# 2026-09-23 they ran one at a time — one core of an 8-core M1 Pro — while test-fast grew from 29 s
-# (early August) to ~420 s. Measured that day on test-fast, 135 tests, ctest's own totals:
+# BOTH ctest TASKS RUN EIGHT TESTS AT ONCE ON THE DEV MAC, FOUR IN CI (CTEST_PARALLEL_LEVEL in
+# each task's env; CI appends -j4). Until 2026-09-23 they ran one at a time while test-fast grew
+# from 29 s to ~420 s. That day's test-fast measurement (serial 420 s, -j4 143 s, -j8 104 s) set
+# four, because agent lanes then overlapped — two suites at once for a quarter of all suite time —
+# and two -j8 lanes at once timed out four tests where two -j4 lanes stayed green.
 #
-#   serial 420 s    -j4 143 s    -j8 104 s (test_stats 104 s against the old --timeout 120)
-#   -j6 94 s, on the commit before
-#   two lanes at once:  -j4 227 / 242 s, green (about half of it under load ~20 from exports)
-#                       -j8 192 / 206 s, four ***Timeout (test_stats, test_pb_toast,
-#                           test_central_view_realqt)
+# WHY EIGHT NOW. That overlap is gone: since 2026-11-28 one agent works at a time, and agents do not
+# run `test`. Measured 2026-12-13 on the dev Mac (M1 Pro, 6 performance + 2 efficiency cores, quiet
+# machine), `test` at 1c701aa4, 317 registrations, green each time, ctest's own totals:
 #
-# WHY FOUR, NOT EVERY CORE. The M1 Pro is 6 performance + 2 efficiency cores. Past ~6 busy processes
-# the long single-threaded suites land on an efficiency core and take twice as long — test_stats is
-# ~56 s of one core's CPU at any level (measured: it is not BLAS threading). And agent lanes
-# overlap: in September two suites ran at once for a quarter of all suite time. Four keeps one lane
-# on performance cores and two lanes at the eight processes one -j8 lane survives. CI's macos-15
-# runner has 3 cores, where four is a mild oversubscription, not a failure mode.
+#   -j4 524.6 s wall, 2085 s summed
+#   -j6 340.5 s wall, 2005 s summed
+#   -j8 312.1 s wall, 2443 s summed (the longest, test_quickest_sectors, 81.9 s)
+#
+# Past six busy processes a single-threaded suite can land on an efficiency core, so the summed
+# seconds grow ~20 % at -j8 (the heavy tests ran ~20-30 % slower); the wall still drops 40 % from
+# -j4, and in that -j8 run every registration finished inside 35 % of its timeout
+# (test_export_track_date, 20.7 of its 60 s, was the closest). When a SECOND suite has to run
+# beside this one, append `-j4` to each: two -j8 lanes at once are the shape that timed out.
+#
+# CI STAYS AT FOUR. Its macos-15 runner has 3 cores, where four is a mild oversubscription and eight
+# twice that. The workflow cannot lower the level through its own env: pixi's task env WINS over
+# the caller's (measured with pixi 0.70.1, CI's: CTEST_PARALLEL_LEVEL=4 outside a task that sets 8
+# still ran eight 1 s tests in 1.02 s; `pixi run <task> -j4` ran them in 2.04 s, and pixi appends
+# the -j4 to that task's command only, not to its depends-on). So CI's test step runs
+# `pixi run test -j4` (.github/workflows/ci.yml); tests/test_parallel_suite.py pins it there.
 #
 # WHY A VARIABLE, NOT -j. ctest 4 rejects a second -j ("'-j' given invalid value '4 -j2'"), so a -j
 # in the task would make `pixi run test-fast -j1` an error. The variable is only a default and one
-# appended -jN wins: `-j1` for a serial run when you need to rule an interaction out, `-j6` when you
-# know the machine is yours. tests/test_parallel_suite.py pins both halves.
+# appended -jN wins: `-j1` for a serial run when you need to rule an interaction out, `-j4` beside
+# another suite, and CI's `-j4`. tests/test_parallel_suite.py pins both halves.
 #
 # WHY IT IS SAFE. Every test process resolves its own app-support jail (studio/app_support.py), no
 # test builds a fixed path in the shared $TMPDIR (tests/test_temp_isolation.py), and the footage
 # checks share RESOURCE_LOCK footage (tests/CMakeLists.txt), so those ffmpeg-heavy checks still run
 # one at a time, beside the light suites.
-test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "4" } }
+test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "8" } }
 # Fast inner loop for agents: the full suite minus the two slow tests. Run this while iterating,
 # `test` before a PR.
 #
@@ -157,7 +167,7 @@ test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failur
 # other lanes rendered footage (load ~20), 92-106 s in two -j4 lanes, and 265 s at -j4 under that
 # same load; it keeps 480 s, ~1.8x that worst run. A short test that times out at 60 s on a machine
 # that loaded is re-run alone before it is believed (tests/README.md).
-test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "4" } }
+test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "8" } }
 # Just the real-footage checks (`LABELS footage`, tests/CMakeLists.txt), on their working-set
 # defaults or the recordings your variables name (tests/_footage.py). No --timeout: each carries
 # its own TIMEOUT. On a machine without the footage every one is reported Skipped, by name.
@@ -244,7 +254,7 @@ typecheck = { cmd = "pyright", env = { PYRIGHT_PYTHON_IGNORE_WARNINGS = "1" } }
 # new `## [x.y.z] — date` heading instead. Pure stdlib, so it needs no build.
 changelog = "python -m studio.dev.changelog"
 # The suite's time against the owner's 2-3 minute ruling (studio/dev/test_budget.py): the projected
-# -j4 wall and every registration over its budget, read from a FINISHED run (LastTest.log, or a saved
+# -j8 wall and every registration over its budget, read from a FINISHED run (LastTest.log, or a saved
 # ctest log given as its argument). A report, not a gate: why is in its docstring. Pure stdlib.
 test-budget = "python -m studio.dev.test_budget"
 
