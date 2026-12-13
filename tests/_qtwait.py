@@ -194,13 +194,13 @@ def _tick_source_ok() -> bool:
 def _tick_work(win) -> str | None:
     """What the window's next tick would act on (`CentralView.tick`'s branches), or None."""
     if not _tick_source_ok():
-        return _FULL
+        return f"{_FULL}: the tick changed"
     view = getattr(win, "view", None)
     if view is None or not hasattr(view, "tick"):
         return None                               # StudioWindow._tick: no view, no-op
     race = getattr(view, "race", None)
     if race is not None and race.active:
-        return _FULL                              # the race runs on its own clock
+        return f"{_FULL}: a race"                 # the race runs on its own clock
     if view.scrub.is_active:
         return "tick: scrub"
     if getattr(view.map, "_marker_seek_target", None) is not None:
@@ -212,7 +212,7 @@ def _tick_work(win) -> str | None:
             and not view.video.is_playing() and pb.applied_t is not None):
         return "tick: g-meter"
     if view.compare.active:
-        return _FULL                              # per-tick badges, every tick
+        return f"{_FULL}: a compare"              # per-tick badges, every tick
     return None
 
 
@@ -231,10 +231,7 @@ def _pending(deadline: float) -> str | None:
                     if why is None:
                         continue
                     return why
-                if _TRACE is not None:
-                    k = f"repeating {t.parent().metaObject().className()} {t.interval()} ms"
-                    _TRACE[k] = _TRACE.get(k, 0) + 1
-                return _FULL
+                return f"{_FULL}: repeating {t.parent().metaObject().className()} {t.interval()} ms"
             return f"timer {t.objectName() or t.interval()}"
         for th in owner.findChildren(QThread):
             if th.isRunning():
@@ -254,7 +251,7 @@ def _pending(deadline: float) -> str | None:
     if motion is not None and motion.active_count():
         return "transition"
     if _live_player():
-        return _FULL
+        return f"{_FULL}: a player"
     return None
 
 
@@ -262,39 +259,86 @@ def settle(seconds: float = 0.1) -> None:
     """Process events until nothing a fixed `seconds` wait would have run is still due (module
     docstring), and for `seconds` at most."""
     app = _app()
-    deadline = time.monotonic() + seconds
+    start = time.monotonic()
+    deadline = start + seconds
     app.processEvents()
     quiet = 0
+    why = None
     while time.monotonic() < deadline:
         why = _pending(deadline)
         if _TRACE is not None and why is not None:
             _TRACE[why] = _TRACE.get(why, 0) + 1
-        if why == _FULL:
+        if why is not None and why.startswith(_FULL):
             while time.monotonic() < deadline:
                 app.processEvents()
                 time.sleep(_STEP_S)
-            return
+            break
         if why is None:
             quiet += 1
             if quiet >= 2:      # quiet across one more pass: nothing the last pass posted is due
                 app.processEvents()
-                return
+                break
         else:
             quiet = 0
             # A timer due soon is polled finely; a thread is waited on at the old loops' 10 ms,
             # each wake-up taking the GIL from it (a session load runs in Python on its worker).
             time.sleep(_STEP_S if why.startswith("timer") else 0.01)
         app.processEvents()
+    if _WAIT_LOG is not None and why is not None:      # ran to its deadline: say on what
+        _log_wait("settle", why if why.startswith(_FULL) else f"deadline, {why}", start)
 
 
 def pump_until(pred, timeout: float, what: str) -> None:
     """Process events until `pred()` holds; fail naming `what` after `timeout` seconds."""
     app = _app()
-    deadline = time.monotonic() + timeout
+    start = time.monotonic()
+    deadline = start + timeout
     while not pred():
-        assert time.monotonic() < deadline, f"waited {timeout:.0f} s for {what}"
+        if time.monotonic() >= deadline:
+            if _WAIT_LOG is not None:
+                _log_wait("pump_until", f"TIMEOUT {timeout:g} s: {what}", start)
+            raise AssertionError(f"waited {timeout:.0f} s for {what}")
         app.processEvents()
         if not pred():
             # Longer than settle's step: what this waits on is usually a worker thread, and each
             # wake-up takes the GIL from it.
             time.sleep(0.005)
+    if _WAIT_LOG is not None and time.monotonic() - start >= _WAIT_LOG_MIN_S:
+        _log_wait("pump_until", f"met: {what}", start)
+
+
+# PACER_WAIT_LOG=1: every wait that ran to its deadline (a settle that fell back to the fixed wait,
+# or one that ended with work still pending; a pump_until that timed out), and every pump_until
+# that took 1 s or more, summed per caller and printed at exit, slowest first. A wait that runs to
+# its deadline on one machine only (CI's software decode, no audio device) is a test that is not
+# waiting on what it needs: this is how to find it (tests/README.md).
+_WAIT_LOG: dict | None = None
+_WAIT_LOG_MIN_S = 1.0
+
+
+def _log_wait(kind: str, why: str, start: float) -> None:
+    assert _WAIT_LOG is not None
+    f = sys._getframe(2)
+    while f is not None and f.f_code.co_filename == __file__:
+        f = f.f_back
+    # The caller and ITS caller: a file's own `_settle()` helper alone would name every site alike.
+    where = " <- ".join(f"{os.path.basename(g.f_code.co_filename)}:{g.f_lineno}"
+                        for g in (f, f and f.f_back) if g is not None) or "?"
+    entry = _WAIT_LOG.setdefault((where, kind, why), [0, 0.0])
+    entry[0] += 1
+    entry[1] += time.monotonic() - start
+
+
+def _print_wait_log() -> None:
+    assert _WAIT_LOG is not None
+    rows = sorted(_WAIT_LOG.items(), key=lambda kv: -kv[1][1])
+    total = sum(v[1] for v in _WAIT_LOG.values())
+    print(f"_qtwait PACER_WAIT_LOG: {total:.1f} s in {len(rows)} logged wait sites", file=sys.stderr)
+    for (where, kind, why), (n, s) in rows:
+        print(f"  {s:7.2f} s  {n:4d}x  {kind:10s} {where}  {why}", file=sys.stderr)
+
+
+if os.environ.get("PACER_WAIT_LOG"):
+    import atexit
+    _WAIT_LOG = {}
+    atexit.register(_print_wait_log)

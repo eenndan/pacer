@@ -29,6 +29,7 @@ Run: python tests/test_synth_gopro.py   (~10 s; needs the pixi env's ffmpeg for 
 """
 import hashlib
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -706,8 +707,24 @@ def test_everything_the_bytes_depend_on_is_in_the_key():
             gen(video=lambda *a: (ran.append("lambda"), _tiny_picture(*a)))
             assert ran == ["planted", "lambda", "lambda"], f"served from the cache: {ran}"
             assert len(_entries(root)) == 5, "a planted defect or a lambda picture was cached"
-    print("  args, re-pointed globals and the picture key their own entries; a planted defect "
-          "and a lambda generate afresh")
+        # libx264 (or freetype) can move in the lock without the ffmpeg binary changing: an
+        # env-shaped tree where only the library is replaced must change the version
+        from studio.dev import synth_cache
+        env = os.path.join(tmp, "env")
+        os.makedirs(os.path.join(env, "bin"))
+        os.makedirs(os.path.join(env, "lib"))
+        fake = os.path.join(env, "bin", "ffmpeg")
+        with open(fake, "wb") as f:
+            f.write(b"ffmpeg")
+        lib = os.path.join(env, "lib", "libx264.164.dylib")
+        with open(lib, "wb") as f:
+            f.write(b"x264 r3107")
+        before = synth_cache.version(sg, fake)
+        with open(lib, "wb") as f:
+            f.write(b"x264 r3108 build")
+        assert synth_cache.version(sg, fake) != before, "a new libx264 kept the old version"
+    print("  args, re-pointed globals, the picture and the encoder libraries key their own "
+          "entries; a planted defect and a lambda generate afresh")
 
 
 _RACE_CHILD = """
@@ -759,10 +776,70 @@ def test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is
           "falls back to a fresh generation")
 
 
+def _packets(path: str, ffmpeg: str) -> list[str]:
+    """Every video packet of `path` as ffmpeg's framemd5 lists it (stream copy, no decode): its
+    timebase, then per packet dts, pts, duration, size and md5 — the frame count, the start time
+    and the duration with them."""
+    out = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", path,
+                          "-map", "0:v:0", "-c", "copy", "-f", "framemd5", "-"],
+                         check=True, capture_output=True, text=True).stdout
+    return [ln for ln in out.splitlines() if ln and not ln.startswith("#format")]
+
+
+def test_a_picture_cut_from_a_longer_clip_carries_the_direct_encode_s_packets():
+    """The placeholder picture's chapters are cut from one stored clip (`synth_cache.placeholder`):
+    the first N frames of a longer encode must carry the same packets as a DIRECT N-frame encode
+    (no cut), at a GOP's edges and inside one (keyint 300), at both rates. (The files differ in the
+    `btrt` box's average bitrate, which is why a fresh generation is cut too.) And the store keeps
+    ONE clip per rate, which a later, shorter recording reuses."""
+    import shutil
+
+    from studio.dev import synth_cache
+    ffmpeg = shutil.which("ffmpeg")
+    with tempfile.TemporaryDirectory(prefix="synth_clip_") as tmp:
+        for per_payload in (30, 60):
+            long_clip = os.path.join(tmp, f"long{per_payload}.mp4")
+            sg._encode_placeholder(long_clip, 1200, ffmpeg, per_payload)
+            for n in (1, 299, 300, 301, 1199):
+                direct = os.path.join(tmp, f"direct{per_payload}-{n}.mp4")
+                sg._encode_placeholder(direct, n, ffmpeg, per_payload)
+                cut = os.path.join(tmp, f"cut{per_payload}-{n}.mp4")
+                sg._first_frames(long_clip, cut, n, ffmpeg, per_payload)
+                want, got = _packets(direct, ffmpeg), _packets(cut, ffmpeg)
+                assert sum(not ln.startswith("#") for ln in want) == n, (n, per_payload)
+                assert got == want, f"{n} frames at {per_payload}: the cut's packets differ"
+                os.remove(direct)
+                os.remove(cut)
+        root = os.path.join(tmp, "cache")
+        # Clips of a few thousand frames, not the suite's 20 minutes: what is held is the reuse.
+        keep = synth_cache._CLIP_STEP
+        synth_cache._CLIP_STEP = 3000
+        try:
+            with _with_cache(root):
+                for name, laps in (("x", 3), ("y", 2)):
+                    sg.generate(os.path.join(tmp, name), laps=laps, chapters=1)
+                (pdir,) = [os.path.join(root, d) for d in os.listdir(root) if d.startswith("p-")]
+                (clip30,) = os.listdir(pdir)            # the 3-lap recording's clip served the 2
+                assert clip30.startswith("30-"), clip30
+                fast = sg.generate(os.path.join(tmp, "z"), laps=2, chapters=1,
+                                   frames_per_payload=60)
+        finally:
+            synth_cache._CLIP_STEP = keep
+        (clip60,) = set(os.listdir(pdir)) - {clip30}
+        assert clip60.startswith("60-"), clip60
+        with sg.fresh():
+            want = sg.generate(os.path.join(tmp, "z-fresh"), laps=2, chapters=1,
+                               frames_per_payload=60)
+        assert _bytes(fast.paths) == _bytes(want.paths), "a 59.94 fps chapter cut from the wrong clip"
+    print("  a cut of a longer clip carries the direct encode's packets, at 29.97 and 59.94 fps; "
+          "one stored clip serves both recordings")
+
+
 def _run_all():
     for fn in (test_a_cached_generation_is_the_fresh_one_byte_for_byte,
                test_everything_the_bytes_depend_on_is_in_the_key,
                test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is_kept,
+               test_a_picture_cut_from_a_longer_clip_carries_the_direct_encode_s_packets,
                test_the_real_loader_times_every_lap_on_the_gps9_clock,
                test_noise_free_laps_are_exact_to_the_millisecond,
                test_the_auto_fitted_line_is_off_the_braking_point,

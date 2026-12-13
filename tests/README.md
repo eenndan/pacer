@@ -43,6 +43,20 @@ levers, both in every registration:
   `synth_gopro.generate` keys each call on everything its bytes depend on and copies a cached
   entry into the caller's directory; CMake points `PACER_TEST_CACHE` at `build/Release/test-cache`
   (conftest.py at `build/test-cache`). A test of the generator says `with synth_gopro.fresh():`.
+  CI (2026-12-13, a probe run of four shards): every runner started COLD, and generation was
+  429 s of 2107 test-seconds, 278 s of it x264 encoding the flat placeholder picture
+  (`test_focus_list` 50 of 63 s, `test_debrief_landing` 43 of 76, `test_corners` 26 of 34,
+  `test_lap_column_width` 25 of 65). Two fixes: each shard restores its cache from main's latest
+  run (`actions/cache` in ci.yml, keyed on pixi.lock: an encoder library bump starts it cold),
+  and a chapter's placeholder is CUT from one long stored clip (`synth_cache.placeholder`): a
+  stream-copied prefix of a longer encode carries the direct encode's packets
+  (`test_a_picture_cut_from_a_longer_clip_carries_the_direct_encode_s_packets`).
+  Entries under one generator version are never pruned (a new version drops the old ones on its
+  first store); on CI, GitHub evicts the least-recently-used caches past the repository's quota.
+  The same probe found no wait that ended by its timeout (`PACER_WAIT_LOG`, below), and one more
+  CI-only cost: `QApplication.setStyleSheet` repolishes every live widget, so a test that applies
+  the theme late in a file repolishes every window the file's earlier tests left alive (the
+  splitter test, 13.4 s in CI, 0.26 s alone): release them first (`_release_earlier_windows`).
 * **A settle waits for the app, not the clock** ([_qtwait.py](_qtwait.py)): the shared `_settle`
   helpers return once nothing a fixed wait of that length would have run is still due (owned
   timers due inside it, every started worker thread, transitions, the tick's pending work), and
@@ -50,7 +64,9 @@ levers, both in every registration:
   loop of settles: a settle before the worker starts has nothing to see. Wait on the thing itself,
   `pump_until(pred, timeout, what)`. A wait that depends on speed shows under `taskpolicy -b`
   (background QoS, a slow machine without loading this one): CI's one red on the first cut failed
-  there too, and passed unthrottled.
+  there too, and passed unthrottled. `PACER_WAIT_LOG=1` prints at exit every settle that ran to
+  its deadline (and on what) and every `pump_until` that timed out or took 1 s or more, per caller:
+  a wait that ends by its timeout on one machine only is a test not waiting on what it needs.
 
 The second cut, cool/tests-in-three-minutes-2 (2026-12-13), each file alone as CTest runs it in the
 same worktree and env on top of #859, origin/main's copy then the branch's, load 1.3-2.1, 306

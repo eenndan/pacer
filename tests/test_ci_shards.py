@@ -453,6 +453,28 @@ def test_the_workflow_shards_and_one_status_needs_them_all():
           f"status whose only decision is the verdict ({len(plants) + 1} plants each caught)")
 
 
+def synth_cache_problems(text: str) -> list[str]:
+    """The shards' synthetic-recording cache (studio/dev/synth_cache.py) must be keyed on pixi.lock
+    in its key AND its restore prefix: libx264 or freetype can move in the lock without changing
+    anything the entries' own key reads, and a prefix without the lock would restore pictures an
+    older library encoded into every later run."""
+    lines = re.findall(r"^\s+(key|restore-keys):\s*(synth-.*)$", text, re.M)
+    if not any(kind == "restore-keys" for kind, _ in lines) or len(lines) < 3:
+        return [f"expected the restore key, its restore prefix and the save key; found {lines}"]
+    return [f"{kind}: {value} does not hash pixi.lock" for kind, value in lines
+            if "hashFiles('pixi.lock')" not in value]
+
+
+def test_the_recording_cache_is_keyed_on_the_lock():
+    text = cs.ci_text()
+    assert not synth_cache_problems(text), synth_cache_problems(text)
+    prefix = "restore-keys: synth-${{ matrix.shard }}-${{ hashFiles('pixi.lock') }}-"
+    assert prefix in text, "the restore prefix moved: re-point this test's plant"
+    planted = text.replace(prefix, "restore-keys: synth-${{ matrix.shard }}-", 1)
+    assert synth_cache_problems(planted), "a restore prefix without pixi.lock passed"
+    print("ok the shards' recording cache is keyed on pixi.lock in its key and restore prefix")
+
+
 def test_the_real_suite_is_partitioned():
     """Over THIS build's listing, at the workflow's N: under CTest always (PACER_CTEST_DIR), by
     hand only when a build exists, because a worktree with nothing built has nothing to list."""
@@ -486,5 +508,6 @@ if __name__ == "__main__":
     test_the_verdict_truth_table()
     test_plan_without_a_build_says_so()
     test_the_workflow_shards_and_one_status_needs_them_all()
+    test_the_recording_cache_is_keyed_on_the_lock()
     test_the_real_suite_is_partitioned()
     print("\nOK: the shards are a partition of the suite, and the one required status needs them all")

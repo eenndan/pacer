@@ -13,7 +13,8 @@ the generator itself, or one whose claim is "two independent generations", says 
 
 THE KEY is everything the bytes depend on, or the call is not cached at all:
   * the generator's version: the source of synth_gopro.py and of this file, the Python and numpy
-    versions (the RNG streams and float rounding), and the ffmpeg binary (path, size, mtime);
+    versions (the RNG streams and float rounding), and the ffmpeg binary and the encoder, filter and
+    font libraries beside it (path, size, mtime: `_ENCODER_LIBS`);
   * every argument `generate` was given, by value (dataclasses field by field, arrays by bytes);
   * every module-level DATA global of synth_gopro, read at call time: tests re-point
     `RECORDING_NUMBER`, `START_UTC` and `SLOW_LAP` around a call;
@@ -128,13 +129,38 @@ def _callable_key(fn) -> str:
     return ":".join(parts)
 
 
+# The libraries that write the picture's bytes and ship as packages of their own: bumping one in
+# pixi.lock changes neither the ffmpeg binary nor its `-version` banner (which names no x264
+# build), so their files are in the version too, by realpath, size and mtime (a stat each, no
+# subprocess). libav* move with ffmpeg; fontconfig and freetype draw make_demo's text.
+_ENCODER_LIBS = ("libx264", "libfreetype", "libfontconfig", "libavcodec", "libavfilter",
+                 "libswscale")
+
+
+def _library_stats(ffmpeg: str) -> list[str]:
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(ffmpeg))), "lib")
+    out = []
+    try:
+        names = sorted(os.listdir(lib))
+    except OSError:
+        return ["no lib directory"]
+    for name in names:
+        if name.endswith(".dylib") or ".so" in name:
+            if name.split(".")[0] in _ENCODER_LIBS:
+                p = os.path.realpath(os.path.join(lib, name))
+                st = os.stat(p)
+                out.append(f"{name}={p}:{st.st_size}:{st.st_mtime_ns}")
+    return out
+
+
 def version(sg, ffmpeg: str) -> str:
     """What every entry of this generator depends on, whatever the arguments."""
     import numpy as np
     st = os.stat(ffmpeg)
     h = hashlib.sha256()
     for part in (_file_hash(sg.__file__), _file_hash(_HERE), sys.version, np.__version__,
-                 os.path.realpath(ffmpeg), str(st.st_size), str(st.st_mtime_ns)):
+                 os.path.realpath(ffmpeg), str(st.st_size), str(st.st_mtime_ns),
+                 *_library_stats(ffmpeg)):
         h.update(part.encode() + b"\0")
     return h.hexdigest()[:20]
 
@@ -168,9 +194,53 @@ def key(sg, ffmpeg: str, args: dict) -> str:
 
 
 def _drop_other_versions(base: str, keep: str) -> None:
+    prefix = keep[:len(_PREFIX)]               # "v-" entries or "p-" placeholder clips
     for name in os.listdir(base):
-        if name.startswith(_PREFIX) and name != keep:
+        if name.startswith(prefix) and name != keep:
             shutil.rmtree(os.path.join(base, name), ignore_errors=True)
+
+
+# THE PLACEHOLDER CLIPS. The flat picture every default recording carries depends only on its
+# length, its rate and the generator's version, and the first N frames cut from any longer clip of
+# it carry an N-frame encode's packets (synth_gopro._encode_video_now says why). So the cache keeps
+# a few long clips per version, `p-<version>/<frames per payload>-<frames>.mp4`, and every
+# generation, cached entry or not, cuts its chapters from the shortest one long enough. A new clip
+# is the length asked for rounded up to _CLIP_STEP frames, so the suite's dozen lengths of 12-13
+# min (21 690-22 530 frames at 29.97 fps, seen across three files on 2026-12-13) share one clip,
+# and a test of a few laps in its own cache directory encodes a short one, not 20 minutes.
+_CLIP_PREFIX = "p-"
+_CLIP_STEP = 9000                    # frames: 5 min at 29.97 fps
+
+
+def placeholder(base: str, ver: str, frames: int, per_payload: int, encode) -> str | None:
+    """The path of a stored placeholder clip of at least `frames` frames at `per_payload`,
+    `encode(path, n)` writing one first when none is long enough; None when the store cannot be
+    used (the caller then encodes its own). Filled like an entry: written beside, renamed in."""
+    pdir = os.path.join(base, _CLIP_PREFIX + ver)
+    tmp = None
+    try:
+        if not os.path.isdir(pdir):
+            os.makedirs(pdir, exist_ok=True)
+            _drop_other_versions(base, _CLIP_PREFIX + ver)
+        have = []
+        for name in os.listdir(pdir):
+            stem, _, n = name.removesuffix(".mp4").partition("-")
+            if name.endswith(".mp4") and stem == str(per_payload) and n.isdigit() \
+                    and int(n) >= frames:
+                have.append(int(n))
+        if have:
+            return os.path.join(pdir, f"{per_payload}-{min(have)}.mp4")
+        n = -(-frames // _CLIP_STEP) * _CLIP_STEP
+        tmp = os.path.join(tempfile.mkdtemp(prefix=".fill-", dir=pdir), "clip.mp4")
+        encode(tmp, n)
+        final = os.path.join(pdir, f"{per_payload}-{n}.mp4")
+        os.replace(tmp, final)        # atomic; a racing writer's copy is the same bytes
+        return final
+    except OSError:
+        return None
+    finally:
+        if tmp is not None:
+            shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
 
 
 def _copy_out(entry: str, names: list[str], out_dir: str) -> list[str]:
