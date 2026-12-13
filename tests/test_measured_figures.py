@@ -73,6 +73,9 @@ WHAT RUNS IN CI, AND WHAT CANNOT:
      re-measures the "N of M slow laps at one corner" sentence against its exact null and the
      long-window split on the demo, through `Session.load` alone; counts exactly, the rest to half
      a step of the printed digit. A negative control plants nineteen.
+     Checks 7-10 re-run a probe each, so each is a `slow.<check>` registration with its negative
+     control (`SLOW_CHECKS`, tests/_slow.py): run by `pixi run test-slow` and CI on main, tags,
+     manual runs and the weekly schedule, reported Skipped by name in `pixi run test`.
 
 Checks 1 and 2 cannot see whether a table matches the app. Only 3 can, and only where the footage
 is. Figures that exist only in prose and need footage to derive (the z-score, the best lap's gap to
@@ -3203,9 +3206,11 @@ def test_the_clip_refusals_are_their_probe_s_figures():
     print(f"test_the_clip_refusals_are_their_probe_s_figures OK (§24-§27; demo quarter-lap median "
           f"{fig['predicted']['demo']['median_25']} s, chips over the gate "
           f"{fig['chips']['synth_2']['clear_gate']}/{fig['chips']['synth_2']['chips']})")
+    # its negative control needs the probe's run too, so it rides here (tests/_slow.py)
+    _the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section()
 
 
-def test_the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section():
+def _the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section():
     """THE NEGATIVE CONTROL: one wrong digit planted in each section must be caught."""
     doc, fig = _read(_REFUSED), _clip_figures()
     plants = {"§24 a worst decile": ("| 13 | 0.28 / 0.53 s |", "| 13 | 0.28 / 0.54 s |"),
@@ -3217,7 +3222,7 @@ def test_the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section():
     for label, (old, new) in plants.items():
         assert doc.count(old) == 1, f"the plant for {label!r} no longer matches once — the fixture moved"
         assert _clip_problems(doc.replace(old, new), fig), f"the clip-refusal check missed: {label}"
-    print(f"test_the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section OK ({len(plants)} plants)")
+    print(f"the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section OK ({len(plants)} plants)")
 
 
 # ─── refusal §28: the motion PR's two transitions, re-run from their probe ──────────────────────
@@ -3330,9 +3335,11 @@ def test_the_motion_refusal_is_its_probe_s_figures():
     assert not problems, "studio/docs/refused-2026-09.md:\n  " + "\n  ".join(problems)
     print(f"test_the_motion_refusal_is_its_probe_s_figures OK (§28; largest map share "
           f"{max(r['max_pct'] for r in fig['map'].values())} %, row swaps {fig['race']['reorders']})")
+    # its negative control needs the probe's run too, so it rides here (tests/_slow.py)
+    _the_motion_refusal_guard_fails_on_a_wrong_figure()
 
 
-def test_the_motion_refusal_guard_fails_on_a_wrong_figure():
+def _the_motion_refusal_guard_fails_on_a_wrong_figure():
     """THE NEGATIVE CONTROL: a wrong figure in each of §28's tables and in its prose must be caught."""
     doc, fig = _read(_REFUSED), _motion_figures()
     plants = {"a map median": ("| Line: Δ to best | 921,600 | 2.54 % |", "| Line: Δ to best | 921,600 | 2.64 % |"),
@@ -3348,7 +3355,7 @@ def test_the_motion_refusal_guard_fails_on_a_wrong_figure():
     for label, (old, new) in plants.items():
         assert doc.count(old) == 1, f"the plant for {label!r} no longer matches once — the fixture moved"
         assert _motion_problems(doc.replace(old, new), fig), f"the motion-refusal check missed: {label}"
-    print(f"test_the_motion_refusal_guard_fails_on_a_wrong_figure OK ({len(plants)} plants)")
+    print(f"the_motion_refusal_guard_fails_on_a_wrong_figure OK ({len(plants)} plants)")
 
 
 # ─── refusals §29-§32: the W4 design pass's four, re-run from their probe ───────────────────────
@@ -3688,9 +3695,11 @@ def test_the_story_refusals_are_their_probe_s_figures():
     print(f"test_the_story_refusals_are_their_probe_s_figures OK (§29-§32; zones clearing one fix "
           f"{fig['brake']['clear']}, film cuts {fig['film']['cuts']}, 3-lap run share "
           f"{fig['moments']['share']['run3']})")
+    # its negative control needs the probe's run too, so it rides here (tests/_slow.py)
+    _the_story_refusal_guard_fails_on_a_wrong_figure()
 
 
-def test_the_story_refusal_guard_fails_on_a_wrong_figure():
+def _the_story_refusal_guard_fails_on_a_wrong_figure():
     """THE NEGATIVE CONTROL: a wrong figure in each section must be caught."""
     doc, fig = _read(_REFUSED), _story_figures()
     plants = {"§29 a fix cell": ("| 2.7 | 2.2 | 2.7 |", "| 2.7 | 2.3 | 2.7 |"),
@@ -3720,7 +3729,7 @@ def test_the_story_refusal_guard_fails_on_a_wrong_figure():
     for label, (old, new) in plants.items():
         assert doc.count(old) == 1, f"the plant for {label!r} no longer matches once — the fixture moved"
         assert _story_problems(doc.replace(old, new), fig), f"the story-refusal check missed: {label}"
-    print(f"test_the_story_refusal_guard_fails_on_a_wrong_figure OK ({len(plants)} plants)")
+    print(f"the_story_refusal_guard_fails_on_a_wrong_figure OK ({len(plants)} plants)")
 
 
 # ─── refusals §33-§34: the W5 discovery round's two, re-run from their probe ────────────────────
@@ -3882,9 +3891,11 @@ def test_the_corner_refusals_are_their_probe_s_figures():
     assert not problems, "studio/docs/refused-2026-09.md:\n  " + "\n  ".join(problems)
     print(f"test_the_corner_refusals_are_their_probe_s_figures OK (§33 p {fig['culprit']['p']}, §34 "
           f"{len(fig['split']['marked'])} ▼ passes)")
+    # its negative control needs the probe's run too, so it rides here (tests/_slow.py)
+    _the_corner_refusal_guard_fails_on_a_wrong_figure()
 
 
-def test_the_corner_refusal_guard_fails_on_a_wrong_figure():
+def _the_corner_refusal_guard_fails_on_a_wrong_figure():
     """THE NEGATIVE CONTROL: a wrong figure in each section must be caught."""
     doc, fig = _read(_REFUSED), _corner_figures()
     plants = {"§33 p": ("| p under the null | 1.00 |", "| p under the null | 0.50 |"),
@@ -3909,7 +3920,7 @@ def test_the_corner_refusal_guard_fails_on_a_wrong_figure():
     for label, (old, new) in plants.items():
         assert doc.count(old) == 1, f"the plant for {label!r} no longer matches once — the fixture moved"
         assert _corner_problems(doc.replace(old, new), fig), f"the corner-refusal check missed: {label}"
-    print(f"test_the_corner_refusal_guard_fails_on_a_wrong_figure OK ({len(plants)} plants)")
+    print(f"the_corner_refusal_guard_fails_on_a_wrong_figure OK ({len(plants)} plants)")
 
 
 # ─── the real-footage half ───────────────────────────────────────────────────────────────────────
@@ -5259,18 +5270,24 @@ def _run_all():
     test_the_refusals_doc_numbers_its_sections_once_each_and_counts_them()
     test_the_refusals_doc_guard_fails_on_each_collision_it_has_seen()
     test_the_pages_quote_the_refusal_count_as_a_true_floor()
-    test_the_clip_refusals_are_their_probe_s_figures()
-    test_the_clip_refusal_guard_fails_on_a_wrong_digit_in_each_section()
-    test_the_motion_refusal_is_its_probe_s_figures()
-    test_the_motion_refusal_guard_fails_on_a_wrong_figure()
-    test_the_story_refusals_are_their_probe_s_figures()
-    test_the_story_refusal_guard_fails_on_a_wrong_figure()
-    test_the_corner_refusals_are_their_probe_s_figures()
-    test_the_corner_refusal_guard_fails_on_a_wrong_figure()
     print("\nmeasured-figures checks passed")
 
 
+# ------------------------------------------------------------------ where the slow checks run
+#: Checks 7-10 re-run their probes (four subprocesses on the demo and synthetic telemetry, ~20 s
+#: of the file's ~40 s): RE-MEASUREMENTS of published figures, not behaviour guards, so each is its
+#: own registration, `slow.<name>`, run where PACER_SLOW=1 (tests/_slow.py), with its negative
+#: control, which needs the same probe run. Every check of the figures against the code stays here.
+SLOW_CHECKS = (test_the_clip_refusals_are_their_probe_s_figures,
+               test_the_motion_refusal_is_its_probe_s_figures,
+               test_the_story_refusals_are_their_probe_s_figures,
+               test_the_corner_refusals_are_their_probe_s_figures)
+
+
 if __name__ == "__main__":
+    import _slow
     if _footage.requested():
         sys.exit(_footage.run(FOOTAGE_CHECKS))
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     sys.exit(_run_all())

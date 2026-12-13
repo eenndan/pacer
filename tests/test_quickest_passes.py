@@ -3319,8 +3319,20 @@ def test_the_not_counted_hover_names_each_laps_own_reason():
     print("ok the not-counted hover names each lap's own reason")
 
 
+# ------------------------------------------------------------------ where the slow check runs
+#: The luck re-measure re-runs a statistical probe over 36 synthetic days (~25 s alone, ~34 s at
+#: -j4): a RE-MEASUREMENT of `stats.quickest_luck_s`, not a behaviour guard, so it is its own
+#: registration, `slow.<name>`, run where PACER_SLOW=1 (tests/_slow.py). The behaviour the luck
+#: term drives — the ★ and the typical offer withheld by it, the sentences that print it — stays in
+#: this file's ordinary run.
+SLOW_CHECKS = (test_the_luck_term_is_what_the_probe_re_measures_on_a_small_seed_set,)
+
+
 if __name__ == "__main__":
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and v not in SLOW_CHECKS]
     for t in tests:
         t()
         print("ok", t.__name__)
