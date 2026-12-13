@@ -84,6 +84,9 @@ set(_ctest test_app_support_jail test_bundles test_ci_shards test_footage_checks
 # (test_debrief_landing, test_design_system, test_plan_in_reach; 11-12 s in that run). Their values
 # are that run's seconds over its median ratio to the costed suites it also timed (0.78, range
 # 0.40-1.54), so they rank on the 09-25 scale rather than a loaded run's.
+# In CI (since 2026-12-13) each shard's plan step seeds the fresh build's ctest cost data from
+# tests/ci_costs.txt (`_ci_shards.py plan --seed-ctest-order`): ctest uses that for every
+# registration WITHOUT a COST here, so this table still orders its own entries there.
 set(_cost
     test_export_pipeline 58  test_central_view_realqt 55  test_pb_toast 55  test_export_e2e 40
     test_export_video 38  test_charts_header_budget 33  test_debrief_lands_right 29

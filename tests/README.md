@@ -139,7 +139,8 @@ matrix list; 5, GitHub's free-plan cap on concurrent macOS jobs), each building 
 part of the `test` task's selection. [_ci_shards.py](_ci_shards.py) lists that selection through
 ctest with the task's own flags (read off pyproject.toml), bin-packs it largest first by
 [ci_costs.txt](ci_costs.txt) (CI seconds per registration; a missing one gets the median; shard 1
-starts with its static checks' weight), and each shard checks its JUnit file names exactly its
+starts with its static checks' weight) and seeds the fresh build's ctest cost data from the same
+file, so ctest starts the shard's longest tests first; each shard checks its JUnit file names exactly its
 plan, with no test failed or not run but by its own skip — ctest silently ignores a
 `--tests-from-file` name it does not know — and uploads that record as its LAST step, so a red
 step anywhere (smoke included) leaves no record. The required check,
@@ -152,8 +153,9 @@ own plan, the union of what ran equal to the listing by digest. No step or job i
 Each shard's build compiles through ccache (restored from main's latest run on the same pixi.lock,
 saved by shard 1 on pushes to main): measured in CI, 13 s of compiling cold, 4 s warm. Only a push
 to main saves any cache (`test_the_caches_are_saved_by_main_only_and_keyed_on_the_lock`).
-Refresh the costs from a run: `gh run view <id> --log | python tests/_ci_shards.py refresh-costs -`
-(when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
+Refresh the costs from several runs of the same code, each registration's median over them:
+`python tests/_ci_shards.py refresh-costs ci-1.log ci-2.log ci-3.log` over `gh run view <id> --log`
+dumps (when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
 AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the records and the
 workflow's shape.
 
