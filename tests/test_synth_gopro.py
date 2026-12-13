@@ -762,8 +762,8 @@ def test_two_processes_filling_one_entry_both_get_the_recording_and_one_entry_is
 def test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte():
     """The placeholder picture's chapters are cut from one stored clip (`synth_cache.placeholder`):
     the first N frames of a longer encode must be the N-frame encode's own bytes, at a GOP's edges
-    and inside one (keyint 300), at both rates. And the store keeps ONE clip for both lengths of a
-    rate, at least `_CLIP_MIN` frames, which a later, shorter recording reuses."""
+    and inside one (keyint 300), at both rates. And the store keeps ONE clip per rate, which a
+    later, shorter recording reuses."""
     import shutil
 
     from studio.dev import synth_cache
@@ -781,13 +781,22 @@ def test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte():
                 assert _bytes([a]) == _bytes([b]), f"{n} frames at {per_payload}: the cut differs"
                 os.remove(b)
         root = os.path.join(tmp, "cache")
-        with _with_cache(root):
-            for name, laps in (("x", 3), ("y", 2)):
-                sg.generate(os.path.join(tmp, name), laps=laps, chapters=1)
-            (pdir,) = [os.path.join(root, d) for d in os.listdir(root) if d.startswith("p-")]
-            assert os.listdir(pdir) == [f"30-{synth_cache._CLIP_MIN}.mp4"], os.listdir(pdir)
-            fast = sg.generate(os.path.join(tmp, "z"), laps=2, chapters=1, frames_per_payload=60)
-        assert sorted(os.listdir(pdir)) == [f"{r}-{synth_cache._CLIP_MIN}.mp4" for r in (30, 60)]
+        # Clips of a few thousand frames, not the suite's 20 minutes: what is held is the reuse.
+        keep = synth_cache._CLIP_STEP
+        synth_cache._CLIP_STEP = 3000
+        try:
+            with _with_cache(root):
+                for name, laps in (("x", 3), ("y", 2)):
+                    sg.generate(os.path.join(tmp, name), laps=laps, chapters=1)
+                (pdir,) = [os.path.join(root, d) for d in os.listdir(root) if d.startswith("p-")]
+                (clip30,) = os.listdir(pdir)            # the 3-lap recording's clip served the 2
+                assert clip30.startswith("30-"), clip30
+                fast = sg.generate(os.path.join(tmp, "z"), laps=2, chapters=1,
+                                   frames_per_payload=60)
+        finally:
+            synth_cache._CLIP_STEP = keep
+        (clip60,) = set(os.listdir(pdir)) - {clip30}
+        assert clip60.startswith("60-"), clip60
         with sg.fresh():
             want = sg.generate(os.path.join(tmp, "z-fresh"), laps=2, chapters=1,
                                frames_per_payload=60)

@@ -178,12 +178,12 @@ def _drop_other_versions(base: str, keep: str) -> None:
 # length, its rate and the generator's version, and a recording's chapter is the first N frames of
 # any longer clip of it, byte for byte (synth_gopro._encode_video_now says why). So the cache keeps
 # a few long clips per version, `p-<version>/<frames per payload>-<frames>.mp4`, and every
-# generation, cached entry or not, cuts its chapters from the shortest one long enough. A clip is
-# at least _CLIP_MIN frames and a multiple of _CLIP_STEP: the suite's recordings are mostly
-# 10-13 min, so one 20-min clip serves nearly all of them.
+# generation, cached entry or not, cuts its chapters from the shortest one long enough. A new clip
+# is the length asked for rounded up to _CLIP_STEP frames, so the suite's dozen lengths of 12-13
+# min (21 690-22 530 frames at 29.97 fps, seen across three files on 2026-12-13) share one clip,
+# and a test of a few laps in its own cache directory encodes a short one, not 20 minutes.
 _CLIP_PREFIX = "p-"
 _CLIP_STEP = 9000                    # frames: 5 min at 29.97 fps
-_CLIP_MIN = 36000
 
 
 def placeholder(base: str, ver: str, frames: int, per_payload: int, encode) -> str | None:
@@ -204,7 +204,7 @@ def placeholder(base: str, ver: str, frames: int, per_payload: int, encode) -> s
                 have.append(int(n))
         if have:
             return os.path.join(pdir, f"{per_payload}-{min(have)}.mp4")
-        n = max(_CLIP_MIN, -(-frames // _CLIP_STEP) * _CLIP_STEP)
+        n = -(-frames // _CLIP_STEP) * _CLIP_STEP
         tmp = os.path.join(tempfile.mkdtemp(prefix=".fill-", dir=pdir), "clip.mp4")
         encode(tmp, n)
         final = os.path.join(pdir, f"{per_payload}-{n}.mp4")

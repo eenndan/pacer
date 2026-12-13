@@ -43,6 +43,13 @@ levers, both in every registration:
   `synth_gopro.generate` keys each call on everything its bytes depend on and copies a cached
   entry into the caller's directory; CMake points `PACER_TEST_CACHE` at `build/Release/test-cache`
   (conftest.py at `build/test-cache`). A test of the generator says `with synth_gopro.fresh():`.
+  CI (2026-12-13, a probe run of four shards): every runner started COLD, and generation was
+  429 s of 2107 test-seconds, 278 s of it x264 encoding the flat placeholder picture
+  (`test_focus_list` 50 of 63 s, `test_debrief_landing` 43 of 76, `test_corners` 26 of 34,
+  `test_lap_column_width` 25 of 65). Two fixes: each shard restores its cache from main's latest
+  run (`actions/cache` in ci.yml), and a chapter's placeholder is CUT from one long stored clip
+  (`synth_cache.placeholder`): a stream-copied prefix of a longer encode is the shorter encode's
+  own bytes (`test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte`).
 * **A settle waits for the app, not the clock** ([_qtwait.py](_qtwait.py)): the shared `_settle`
   helpers return once nothing a fixed wait of that length would have run is still due (owned
   timers due inside it, every started worker thread, transitions, the tick's pending work), and
