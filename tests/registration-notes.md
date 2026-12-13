@@ -56,7 +56,7 @@ held one-to-one by test_footage_checks. LABELS footage: `pixi run test-footage` 
 (`ctest -L footage`); `pixi run test-fast` reports them SKIPPED by name instead of running them
 (PACER_FOOTAGE_DEFAULTS=off), and `pixi run test` runs them with everything else. TIMEOUT: with
 footage present one check loads several multi-GB recordings, far past the suite's --timeout.
-RESOURCE_LOCK footage: the suite runs four tests at once (CTEST_PARALLEL_LEVEL, pyproject.toml),
+RESOURCE_LOCK footage: the suite runs eight tests at once (CTEST_PARALLEL_LEVEL, pyproject.toml),
 and these are the ffmpeg-heavy ones — one re-encodes a whole lap twice — so they run one at a
 time, as they always have, beside the light suites rather than beside each other.
 test_footage_checks pins it.
@@ -1100,7 +1100,7 @@ because "wrote nothing" is also true of a render that failed.
 ```text
 ...and the other direction: a test may not write a FIXED name into the shared $TMPDIR. $TMPDIR is
 /tmp/claude-501, keyed on the uid and shared by every concurrent agent lane, and ctest now runs
-four tests at once, so two registrations of ONE run can collide as well as two runs.
+several tests at once (eight locally, four in CI), so two registrations of ONE run can collide as well as two runs.
 test_export_compare's teardown deleted a clip another lane's ffprobe was still decoding. That
 failure looks like a real export defect and cost two separate agents a full diagnosis (#296,
 #298). AST-only: no Qt, no bindings, no temp files of its own, milliseconds.

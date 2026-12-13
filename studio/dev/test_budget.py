@@ -3,8 +3,8 @@
 The owner's ruling (2026-12-12): `pixi run test` must take 2-3 minutes. This reads the per-test
 seconds of a FINISHED run and prints, against that target,
   * the projected wall time at the run's parallelism, max(sum / lanes, slowest), which is what
-    the -j4 run costs once the lanes are busy (tests/README.md: "the floor is the sum of the
-    test-seconds over four, not the slowest test");
+    the -j8 run on the dev Mac costs once the lanes are busy (tests/README.md: "the floor is the
+    sum of the test-seconds over the lanes, not the slowest test"; pyproject.toml has why eight);
   * every registration over its budget (`BUDGET_S`, or `DEFAULT_BUDGET_S`), slowest first;
   * the slowest registrations, so the next speed-up is scoped by seconds.
 It exits 1 when the projection is over `TARGET_WALL_S` or any registration is over its budget.
@@ -33,43 +33,47 @@ import sys
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LAST_TEST_LOG = os.path.join("build", "Release", "Testing", "Temporary", "LastTest.log")
 TARGET_WALL_S = 180.0
-LANES = 4
-# A registration's seconds in a -j4 run of the whole suite on the dev Mac (M1 Pro, 16 GB), where
-# the lanes slow each test ~1.3-1.7x against the same test alone. 20 s for any registration not
-# named below: at ~306 registrations a 180 s wall leaves ~2.4 s each on average, so a test that
-# needs more is named here, in the pull request that makes it so. The named ones are TODAY'S debt,
-# not an allowance: each is its 0.51.0 gate time (-j4) scaled by what it measured alone before and
-# after cool/tests-in-three-minutes (2026-12-12), +25 %, rounded up to 5 s — a ceiling it may not
-# grow past while the next pull requests bring it down. cool/tests-in-three-minutes-2 (2026-12-13)
-# scaled three of them again by their own before → after alone: test_quickest_passes,
-# test_lap_column_width and test_measured_figures.
+LANES = 8
+# A registration's seconds in a -j8 run of the whole suite on the dev Mac (M1 Pro, 16 GB), the
+# local default since 2026-12-13 (pyproject.toml). 20 s for any registration not named below: a
+# test that needs more is named here, in the pull request that makes it so. The named ones are
+# TODAY'S debt, not an allowance: each was its 0.51.0 gate time (-j4) scaled by what it measured
+# alone before and after cool/tests-in-three-minutes (2026-12-12), +25 %, rounded up to 5 s — a
+# ceiling it may not grow past while the next pull requests bring it down (cool/tests-in-three-
+# minutes-2 scaled test_quickest_passes, test_lap_column_width and test_measured_figures again).
+# cool/tests-eight-lanes moved the unit to -j8, where the heavy tests run ~20-30 % slower than at
+# -j4: a budget under 1.25x its time in the 2026-12-13 -j8 run (1c701aa4) became that, rounded up
+# to 5 s, and the five unnamed registrations that run passed 16 s in were named the same way.
+# test_lap_column_width carries the +1.7 s its odd seed added (alone) on top of that run's 35.0 s.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
-    "test_quickest_passes": 90.0,
-    "test_lap_column_width": 45.0,
-    "test_quickest_sectors": 95.0,
-    "test_coaching": 60.0,
-    "test_export_broadcast": 55.0,
-    "test_central_view_realqt": 55.0,
+    "test_quickest_passes": 100.0,
+    "test_lap_column_width": 50.0,
+    "test_quickest_sectors": 105.0,
+    "test_coaching": 70.0,
+    "test_export_broadcast": 100.0,
+    "test_central_view_realqt": 65.0,
     "test_measured_figures": 30.0,
-    "test_export_video": 50.0,
-    "test_race_controller": 45.0,
-    "test_stats": 45.0,
-    "test_footage_checks": 45.0,
-    "test_video_view_compare": 45.0,
-    "test_export_ghost": 40.0,
-    "test_fullscreen_readout": 35.0,
-    "test_export_gates": 35.0,
-    "test_export_e2e": 35.0,
+    "test_export_video": 70.0,
+    "test_race_controller": 50.0,
+    "test_stats": 55.0,
+    "test_footage_checks": 55.0,
+    "test_video_view_compare": 55.0,
+    "test_export_ghost": 60.0,
+    "test_fullscreen_readout": 40.0,
+    "test_export_gates": 50.0,
+    "test_export_e2e": 75.0,
     "test_pb_toast": 35.0,
-    "test_export_level_gap": 35.0,
-    "test_debrief_landing": 30.0,
-    "test_export_pass": 30.0,
-    "test_coaching_panel_layout": 30.0,
-    "test_export_pipeline": 30.0,
+    "test_export_level_gap": 40.0,
+    "test_debrief_landing": 35.0,
+    "test_export_pass": 45.0,
+    "test_coaching_panel_layout": 40.0,
+    "test_export_pipeline": 55.0,
     "test_frame_step": 30.0,
     "test_corners": 30.0,
     "test_load_lifecycle": 30.0,
+    "test_export_corner_cards": 30.0,
+    "test_export_track_date": 30.0,
     "test_debrief_lands_right": 25.0,
     "test_the_marker_stays_in_its_lap": 25.0,
     "test_second_launch_carry": 25.0,
@@ -77,10 +81,13 @@ BUDGET_S: dict[str, float] = {
     "test_compare_pass_clips": 25.0,
     "test_second_launch": 25.0,
     "test_debrief_compares_the_corner": 25.0,
-    "test_export_pill_budget": 25.0,
+    "test_export_pill_budget": 30.0,
     "test_a_seek_lands_in_its_lap": 25.0,
     "test_export_pass_compare": 25.0,
-    "test_synth_gopro": 25.0,
+    "test_synth_gopro": 35.0,
+    "test_a_quit_never_ends_in_a_crash": 25.0,
+    "test_first_run_path": 25.0,
+    "test_focus_list": 25.0,
 }
 
 _CONSOLE = re.compile(r"^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+)\s+\.*\s*(.*?)\s+([\d.]+)\s+sec\s*$")

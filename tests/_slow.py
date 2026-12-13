@@ -3,8 +3,9 @@
 THE RULING (2026-12-13). The owner ruled `pixi run test` must take 2-3 minutes. Three checks in
 the suite re-run a measurement rather than guard a behaviour — the statistical luck re-measure in
 test_quickest_passes (~34 s at -j4), the four refusal probes test_measured_figures re-runs (~20 s)
-and the 20-recording lap-column sweep in test_lap_column_width (~60 s; a 3-recording version that
-fails on each defect the sweep was built for stays in that file's ordinary run). He ruled those
+and the 20-recording lap-column sweep in test_lap_column_width (~45 s alone; a 4-recording
+version that fails on each defect the sweep was built for stays in that file's ordinary run,
+with both habit branches). He ruled those
 three into a `slow` tier, and nothing else: a behaviour guard never moves here, and a new
 candidate is proposed to him with its seconds, not moved.
 

@@ -2,11 +2,14 @@
 
 `pixi run test` and `pixi run test-fast` ran one test at a time until 2026-09-23 — one core of an
 8-core machine, while the fast loop grew from 29 s to ~420 s. They now take their parallelism from
-`CTEST_PARALLEL_LEVEL` in the task's `env` (pyproject.toml has the measurements and the reason for
-the level). This file pins the two halves of that choice:
+`CTEST_PARALLEL_LEVEL` in the task's `env`: eight on the dev Mac since 2026-12-13, and four in CI,
+whose 3-core runner appends `-j4` (pyproject.toml has the measurements and the reason for each
+level). This file pins the halves of that choice:
 
   * THE DEFAULT IS PARALLEL. A task that loses the variable silently goes back to one core, and
     nothing else would notice: every test still passes, just about three times slower.
+  * CI RUNS ITS OWN LEVEL. pixi's task env wins over the workflow's, so CI lowers the level with an
+    appended `-j4`, never with a variable of its own that would quietly do nothing.
   * THE COMMAND LINE CARRIES NO `-j`. ctest 4 rejects a second `-j` outright ("'-j' given invalid
     value '4 -j2'"), so a `-j` baked into the task would turn `pixi run test-fast -j1` — the way to
     rule a parallel interaction in or out — into an error. The variable is only a default, and one
@@ -172,8 +175,8 @@ def _real_player_tests() -> set[str]:
 
 def test_the_suite_tasks_default_to_parallel():
     """Each parallel task sets a whole-number level above one. An empty value would mean "every
-    core" to ctest, which is not the measured choice (two lanes at -j8 timed out), and "1" is the
-    serial suite back again."""
+    core" to ctest, which is not the measured choice (two lanes at -j8 timed out in September), and
+    "1" is the serial suite back again."""
     tasks = _tasks()
     problems = []
     for name in PARALLEL_TASKS:
@@ -184,6 +187,30 @@ def test_the_suite_tasks_default_to_parallel():
             problems.append(f"`{name}` sets {_LEVEL_ENV}={level!r}, not a level above one")
     assert not problems, "the suite tasks lost their parallel default:\n  " + "\n  ".join(problems)
     print(f"test_the_suite_tasks_default_to_parallel OK ({', '.join(PARALLEL_TASKS)})")
+
+
+#: CI's level: its macos-15 runner has 3 cores, the dev Mac 8 (pyproject.toml has the measurements).
+CI_LEVEL = 4
+_CI_YML = os.path.join(_REPO, ".github", "workflows", "ci.yml")
+
+
+def test_ci_runs_the_suite_at_its_own_level():
+    """THE LOCAL LEVEL IS NOT CI'S. `test` and `test-fast` run eight at once on the dev Mac; CI's
+    3-core runner runs four, by APPENDING `-j4` to its `pixi run test`. A CTEST_PARALLEL_LEVEL in
+    the workflow's env would do nothing — pixi's task env wins over the caller's (measured with
+    pixi 0.70.1, pyproject.toml) — and CI would quietly run eight, so one set there fails too."""
+    tasks = _tasks()
+    local = {n: (tasks[n].get("env") or {}).get(_LEVEL_ENV) for n in ("test", "test-fast")}
+    assert all(v == "8" for v in local.values()), f"the local suite level moved: {local}"
+    with open(_CI_YML, encoding="utf-8") as f:
+        ci = f.read()
+    runs = re.findall(r"^\s*run:\s*(pixi run test\b.*)$", ci, re.M)
+    assert runs == [f"pixi run test -j{CI_LEVEL}"], (
+        f"CI's suite step must be `pixi run test -j{CI_LEVEL}` (the runner has 3 cores; the "
+        f"task's own level is the dev Mac's): found {runs}")
+    assert not re.search(rf"^\s*{_LEVEL_ENV}\s*:", ci, re.M), (
+        f"ci.yml sets {_LEVEL_ENV}, which the task's env overrides: append -jN to the run instead")
+    print(f"test_ci_runs_the_suite_at_its_own_level OK (local {local['test']}, CI -j{CI_LEVEL})")
 
 
 def test_no_ctest_task_passes_its_own_parallel_flag():
@@ -761,6 +788,7 @@ def test_every_python_registration_arms_the_hang_dump():
 
 if __name__ == "__main__":
     test_the_suite_tasks_default_to_parallel()
+    test_ci_runs_the_suite_at_its_own_level()
     test_no_ctest_task_passes_its_own_parallel_flag()
     test_the_default_ceiling_is_the_one_the_timeout_table_assumes()
     test_every_task_regex_names_real_registrations()

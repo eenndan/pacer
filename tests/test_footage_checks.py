@@ -231,7 +231,7 @@ def test_every_footage_check_is_registered_to_report_a_skip():
         if "footage" not in (reg["properties"].get("LABELS") or []):
             problems.append(f"footage.{check} carries LABELS {reg['properties'].get('LABELS')}, "
                             "not `footage` — `pixi run test-footage` (`ctest -L footage`) skips it")
-        # `pixi run test` runs four tests at once (CTEST_PARALLEL_LEVEL); the shared lock is what
+        # `pixi run test` runs eight tests at once (CTEST_PARALLEL_LEVEL); the shared lock is what
         # keeps these checks — one re-encodes a whole lap twice — to one at a time.
         lock = reg["properties"].get("RESOURCE_LOCK") or []
         if "footage" not in ([lock] if isinstance(lock, str) else lock):

@@ -33,8 +33,8 @@ wall time was 865–1135 s, two of them pushes carrying the soak (225 and 380 s 
 **The 2-3 minute ruling (2026-12-12).** The owner ruled the suite must take 2-3 minutes; the 0.51.0
 gate took 714 s wall, 2821 test-seconds over 306 registrations at -j4. `pixi run test-budget [log]`
 ([studio/dev/test_budget.py](../studio/dev/test_budget.py)) reads a finished run (LastTest.log, or
-a saved ctest log) and prints the projected -j4 wall against 180 s and every registration over its
-budget: a report, not a gate (its docstring says why). The first cut, cool/tests-in-three-minutes,
+a saved ctest log) and prints the projected wall at the local level (-j8 since 2026-12-13) against
+180 s and every registration over its budget: a report, not a gate (its docstring says why). The first cut, cool/tests-in-three-minutes,
 measured 37 files alone on the dev Mac, before → after (best of two, load 3-4):
 1218 → 797 s; `test_lap_column_width` 169.9 → 76.9, `test_quickest_passes`
 142.1 → 111.4, `test_coaching` 75.2 → 36.6, `test_welcome_first_touch` 37.4 → 2.2. Two shared
@@ -74,10 +74,18 @@ and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
   weekly schedule, and before every tag. The owner ruled exactly three re-measurements into it
   (2026-12-13), alone, warm cache: the quickest-pass luck probe 25.3 s, the four refusal probes with
   their negative controls (clip 4.1, motion 6.0, story 5.7, corner 0.8 s; each 13-15 s on a cold
-  cache) and the 20-recording lap-column sweep 58.4 s. The per-PR lap-column test sweeps three of
-  the twenty (seeds 44, 52, 58), which still fail on the double-rounding defect the sweep exists
-  for. `tests/test_slow_checks.py` holds the tier to those three; another candidate goes to the
-  owner with its seconds first.
+  cache) and the 20-recording lap-column sweep 58.4 s (re-timed 2026-12-13 after review measured
+  89 s: 45.0 s alone, warm cache, load 1.4; a cold cache adds the 20 recordings' generation). The
+  per-PR lap-column test sweeps four of the twenty (seeds 44, 52, 58, which still fail on the
+  double-rounding defect the sweep exists for, and odd seed 53, so the no-habit headline runs per
+  PR too). `tests/test_slow_checks.py` holds the tier to those three, and each file that declares
+  one to dispatching it; another candidate goes to the owner with its seconds first.
+
+**Eight lanes (2026-12-13).** `test` and `test-fast` run eight at once on the dev Mac, CI four
+(`pixi run test -j4`; pyproject.toml has why). `test` at 1c701aa4, 317 registrations, quiet
+machine, green each time: -j4 524.6 s wall (2085 s summed), -j6 340.5 s (2005 s), -j8 312.1 s
+(2443 s; the longest, `test_quickest_sectors`, 81.9 s). At -j8 the heavy suites run ~20-30 %
+slower than at -j4, so `test_budget.py`'s budgets are -j8 seconds since then.
 
 **Inner loops, not gates.** `pixi run test-core`, between edits to the core math, runs the 11
 registrations that kill every one of the 34 core defects the 2026-09-28 review planted (re-run

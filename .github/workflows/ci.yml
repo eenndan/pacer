@@ -126,7 +126,9 @@ jobs:
           # The slow re-measurements (`slow.*`, LABELS slow: tests/_slow.py) on the soak's
           # condition, in this same step; on a pull request each is reported Skipped by name.
           PACER_SLOW: ${{ github.event_name != 'pull_request' && '1' || '' }}
-        run: pixi run test
+        # -j4, not the task's local eight: this runner has 3 cores (pyproject.toml). An appended
+        # -j, because a CTEST_PARALLEL_LEVEL set here would lose to the task's own env.
+        run: pixi run test -j4
 
       - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)
         # Builds the whole app against 3rdparty/gpmf-parser/samples/hero6.mp4 (checked out with
