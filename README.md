@@ -174,7 +174,7 @@ One desktop app on a small C++ core, with the correctness moved out of code revi
   on every write path Python and Qt expose.
 - **325+ CTest registrations** — Catch2 over the C++ core, plus offscreen Qt suites that build real
   widgets and measure them. CI runs all of it on every pull request, split across five runners,
-  three tests at a time on each, plus an end-to-end offscreen smoke. It skips what its runners
+  four tests at a time on each, plus an end-to-end offscreen smoke. It skips what its runners
   cannot run: the 40+ `footage.*` checks,
   which need a real recording, and one crash soak that runs on every push to `main` instead. CTest
   lists each by name as *Skipped*. The 6 `videotoolbox.*` export checks need Apple's hardware

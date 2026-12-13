@@ -154,7 +154,7 @@ jobs:
         # request path. -jN, not the task's local six: this runner has 3 cores
         # (pyproject.toml). An appended -j, because a CTEST_PARALLEL_LEVEL set here would lose to
         # the task's own env. --tests-from-file intersects with the task's own -LE.
-        run: pixi run test -j3 --tests-from-file "$RUNNER_TEMP/shard.txt" --output-junit "$RUNNER_TEMP/junit.xml"
+        run: pixi run test -j4 --tests-from-file "$RUNNER_TEMP/shard.txt" --output-junit "$RUNNER_TEMP/junit.xml"
 
       - name: The shard ran exactly its plan
         # ctest silently ignores a name in --tests-from-file it does not know: the JUnit file

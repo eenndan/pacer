@@ -192,7 +192,7 @@ def test_the_suite_tasks_default_to_parallel():
 
 #: CI's level: its macos-15 runner has 3 cores, the dev Mac 6 + 2 (pyproject.toml has the
 #: measurements).
-CI_LEVEL = 3
+CI_LEVEL = 4
 _CI_YML = os.path.join(_REPO, ".github", "workflows", "ci.yml")
 
 
