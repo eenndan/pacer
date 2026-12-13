@@ -38,6 +38,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
+from _shared_window import SharedWindow, corners_extra, corners_prepare, corners_reset  # noqa: E402
+
 from studio import prefs, theme  # noqa: E402
 
 theme.apply_theme(_APP)
@@ -258,7 +260,7 @@ def _settle(seconds=0.1):
     _qtwait_settle(seconds)
 
 
-def _window():
+def _new_window():
     from studio.app import StudioWindow
     for k in ("critical", "warning", "information"):
         setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
@@ -278,11 +280,61 @@ def _window():
     return win
 
 
-def _close(win):
+def _close_now(win):
     win.close()
     win.deleteLater()
     _APP.processEvents()
     prefs.set_corners_view("lap")
+
+
+def _prepare(win):
+    """What a fresh `_new_window` sets before the build: the dialog stubs and the Corners view."""
+    for k in ("critical", "warning", "information"):
+        setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
+    prefs.set_corners_view("quickest")
+    corners_prepare(win)
+
+
+def _reset(win, pristine):
+    """This file's own share of the put-back: Loop, Slow and the playback speed (a test sets 2x
+    and Slow gives back whatever speed it found), each back to how the window was built."""
+    video = win.view.video
+    loop, slow, rate = pristine["extra"][:3]
+    if video.slow_btn.isChecked() != slow:
+        video.slow_btn.click()
+    if video.loop_btn.isChecked() != loop:
+        video.loop_btn.click()
+    if video.playback_rate() != rate:
+        video.set_playback_rate(rate)
+    corners_reset(win, {"extra": pristine["extra"][3:8]})
+
+
+def _extra(win):
+    """What the check adds to the shared fingerprint for this file: Loop, Slow, the speed (the
+    player's and the combo's), whether the pane loops and the toggles show, the Corners page's own
+    and the transport's readout."""
+    video = win.view.video
+    return (video.loop_btn.isChecked(), video.slow_btn.isChecked(), video.playback_rate(),
+            *corners_extra(win), video.pane.playback_rate(), video.rate_combo.currentText(),
+            video.pane.is_looping(), _toggles(video), video.readout.text())
+
+
+# The tests here change what Esc, a lap pick, Loop, Slow and the speed put back, so they share one
+# window (tests/_shared_window.py). Each opened a window of its own: 11 builds, 18 of the file's
+# 22 s in CI (2026-12-13) spent waiting on them.
+_SHARED = SharedWindow(_new_window, _close_now, _settle, prepare=_prepare, reset=_reset,
+                       extra=_extra)
+
+
+def _window():
+    return _SHARED.acquire()
+
+
+def _close(win):
+    if _SHARED.owns(win):
+        _SHARED.release(win)
+    else:
+        _close_now(win)
 
 
 def _toggles(video):
@@ -396,6 +448,7 @@ def test_the_toggles_take_the_free_space_and_move_nothing():
     when they appear, at 1280×800 and at the window's minimum width, with the demo's timecode and
     with a three-hour recording's (the widest the readout gets)."""
     win = _window()
+    _SHARED.taint()      # the transport is handed a made-up three-hour clock
     try:
         video, q = win.view.video, win.view.corners_page.quickest
         fixed = (video.play_btn, video.mute_btn, video.rate_combo, video.readout,
