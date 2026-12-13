@@ -962,11 +962,16 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
     lap_rows = st.lap_stats() if st is not None else []
     if lap_rows and st is not None:  # rows imply stats; the checker needs it said
         vmax = st.session_vmax()
+        top_laps: list[int] = [] if vmax is None else [vmax[1]]
+        if vmax is not None and hasattr(st, "top_speed_laps"):
+            top_laps = st.top_speed_laps(lambda v: units.convert_speed(v, unit_id)) or top_laps
         slow = getattr(st, "slowest_corner", lambda: None)()
         lat_peak, brk_peak = st.session_peak_g()
         out.append(SummarySection("SPEED · G", [
-            # The lap number is 1-BASED on every user-facing surface, this one included.
-            ("top speed" if vmax is None else f"top speed · lap {lap_label(vmax[1])}",
+            # The page's caption, off the same rule: every lap whose Vmax prints as the top,
+            # 1-BASED as on every user-facing surface.
+            ("top speed" if vmax is None else
+             stats_service.top_speed_caption(top_laps or [vmax[1]]),
              "" if vmax is None else
              f"{units.convert_speed(vmax[0], unit_id):.1f} {u_label}"),
             # The page's TYPICAL slowest corner, off the same accessor (LOOK-12).

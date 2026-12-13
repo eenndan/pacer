@@ -2476,8 +2476,12 @@ class StatsView(QWidget):
         rows = st.lap_stats() if st is not None else []
         vmax = st.session_vmax() if st is not None else None
         if vmax is not None:
+            # Every lap whose Vmax prints as the top is named, not the first of them alone.
+            laps_fn = getattr(st, "top_speed_laps", None)
+            laps = (laps_fn(lambda v: units.convert_speed(v, unit)) if callable(laps_fn)
+                    else [vmax[1]])
             self.t_vmax.set(f"{units.convert_speed(vmax[0], unit):.1f} {u_label}",
-                            f"top speed · lap {vmax[1] + 1}")
+                            stats_service.top_speed_caption(laps or [vmax[1]]))
         else:
             self.t_vmax.set(None, "top speed")
         slow = getattr(st, "slowest_corner", lambda: None)() if st is not None else None

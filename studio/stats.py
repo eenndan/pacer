@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
-from ._signal import PRINT_DECIMALS, fmt_signed, is_best_at_print, lap_label, plural
+from ._signal import PRINT_DECIMALS, SPEED_DECIMALS, fmt_signed, is_best_at_print, lap_label, plural
 from .consistency import sigma
 from .lap_race import ESTIMATED_CLOCK_TIE_S
 from .library import PB_PRECISION_S, REFERENCE_RECORDING, clock_hhmm, within_timing_precision
@@ -156,6 +156,23 @@ ONE_PASS_SIGMA_FRACTION = 0.5
 # draws: tests/test_stats.py), and a near-perfect session marks nothing, where both the σ and the unfloored middle-half
 # rules marked three corners of 0.016-0.019 s.
 MARK_MIN_MIDDLE_HALF_S = MIDDLE_HALF_FLOOR_S
+
+
+def top_speed_caption(laps: list[int]) -> str:
+    """The SPEED · G top-speed tile's caption, which the exported summary prints too: every lap
+    whose Vmax prints as the top (`SessionStats.top_speed_laps`, 0-based ids, shown 1-based).
+    Two laps are both named ("laps 4 and 7"); a third and more are counted ("laps 4, 7 +1") so
+    the caption keeps to its tile."""
+    shown = [lap_label(i) for i in sorted(laps)]
+    if not shown:
+        return "top speed"
+    if len(shown) == 1:
+        return f"top speed · lap {shown[0]}"
+    if len(shown) == 2:
+        return f"top speed · laps {shown[0]} and {shown[1]}"
+    return f"top speed · laps {shown[0]}, {shown[1]} +{len(shown) - 2}"
+
+
 def corner_spread_clears_level(middle_half_s: float | None) -> bool:
     """True when a corner's middle half is a spread at all: measured (MIN_MIDDLE_HALF_N passes)
     and not under MARK_MIN_MIDDLE_HALF_S, the level step. The ONE test both tabs apply — the ◆
@@ -3096,6 +3113,19 @@ class SessionStats:
             if st.vmax_kmh is not None and (best is None or st.vmax_kmh > best[0]):
                 best = (st.vmax_kmh, st.idx)
         return best
+
+    def top_speed_laps(self, convert: Callable[[float], float] = float) -> list[int]:
+        """Every lap whose Vmax PRINTS as the session top speed (`session_vmax`), in lap order.
+
+        Printed in the reader's unit (`convert` from km/h) to SPEED_DECIMALS, as the tile and the
+        PER LAP grid print it: on the shipped demo laps 4 and 7 both read 98.2 km/h, and a tile
+        naming lap 4 alone drew a distinction the grid beside it cannot show. Empty with no speed."""
+        top = self.session_vmax()
+        if top is None:
+            return []
+        shown = f"{convert(top[0]):.{SPEED_DECIMALS}f}"
+        return sorted(st.idx for st in self.lap_stats() if st.vmax_kmh is not None
+                      and f"{convert(st.vmax_kmh):.{SPEED_DECIMALS}f}" == shown)
 
     def session_peak_g(self) -> tuple[float | None, float | None]:
         """(peak |lateral| g, peak braking g) over the CLEAN laps — the SPEED · G "peak lateral g"

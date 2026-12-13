@@ -235,8 +235,9 @@ def test_lap_column_fits_its_markers():
 def _value_floors(table) -> list[int]:
     """What each data column's VALUES need, measured here rather than asked of the budget under
     test: Qt's cell size hint (the Δbest column: its digits, no bar), and for the Lap column the
-    widest label the session can paint — ▶ on any row, bold, ★ on the best lap, ⚠ on a dropout
-    lap — plus the cell chrome Qt's hint adds to the label on screen."""
+    widest label the session can paint — ▶ on any row, bold, ★ on the best lap and any lap whose
+    time prints as its (`_best_mark_ids`), ⚠ on a dropout lap — plus the cell chrome Qt's hint
+    adds to the label on screen."""
     tb = table.table
     real = table._n_real_cols()
     floors = [tb.sizeHintForColumn(c) for c in range(real)]
@@ -247,7 +248,7 @@ def _value_floors(table) -> list[int]:
         f = tb.item(r, 0).font()
         f.setBold(True)
         lid = table._lap_id(r)
-        label = (f"{CURRENT_PREFIX}{BEST_LAP_MARK if lid == table._best_lap_id else ''}"
+        label = (f"{CURRENT_PREFIX}{BEST_LAP_MARK if lid in table._best_mark_ids else ''}"
                  f"{lid + 1}{DROPOUT_SUFFIX if lid in table._dropout_ids else ''}")
         worst = max(worst, QFontMetrics(f).horizontalAdvance(label))
     floors[0] = worst + floors[0] - painted

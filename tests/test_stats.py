@@ -697,6 +697,27 @@ def test_session_vmax_picks_the_fastest_lap():
     print("test_session_vmax_picks_the_fastest_lap OK")
 
 
+def test_the_top_speed_caption_names_every_lap_that_prints_the_top():
+    """Two laps whose Vmax print alike (97.52 and 97.48 both read 97.5 km/h) are both the top
+    speed at the resolution the tile and the PER LAP grid print, so the caption names both; a
+    third tie is counted. In mph the same pair still ties (60.6), and a lap a tenth off is not."""
+    from studio import units
+    from studio.stats import top_speed_caption
+    vmax = {2: 97.52, 5: 97.48, 6: 97.3}
+    st = _service(valid=sorted(vmax), lap_times={i: 70.0 for i in vmax},
+                  arrays={i: (np.array([0.0, 1000.0]), np.array([60.0, v]), np.array([0.0, 70.0]))
+                          for i, v in vmax.items()})
+    assert st.session_vmax() == (97.52, 2), st.session_vmax()   # the identity does not move
+    assert st.top_speed_laps() == [2, 5], st.top_speed_laps()
+    assert st.top_speed_laps(lambda v: units.convert_speed(v, "mph")) == [2, 5]
+    assert _service().top_speed_laps() == []
+    assert top_speed_caption([2, 5]) == "top speed · laps 3 and 6"
+    assert top_speed_caption([3]) == "top speed · lap 4"
+    assert top_speed_caption([9, 3, 6]) == "top speed · laps 4, 7 +1"
+    assert top_speed_caption([]) == "top speed"
+    print("test_the_top_speed_caption_names_every_lap_that_prints_the_top OK")
+
+
 def test_gg_cloud_window_restriction_and_stride():
     n = 1000
     times = np.linspace(0.0, 100.0, n)
@@ -6086,7 +6107,7 @@ def test_the_demo_peaks_are_unchanged_and_the_page_and_report_agree():
         page, report = _peak_figures(v, s)
     finally:
         v.close()
-    want = {"top speed": ("top speed · lap 4", "98.2 km/h"), "slowest corner": "47.2 km/h",
+    want = {"top speed": ("top speed · laps 4 and 7", "98.2 km/h"), "slowest corner": "47.2 km/h",
             "peak lateral g": "1.72 g", "peak braking g": "1.30 g", "longest coast": "0.0 s",
             "grip envelope · p98": "1.88 g"}
     assert page == want, page

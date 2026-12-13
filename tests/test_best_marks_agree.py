@@ -210,6 +210,70 @@ def test_a_corner_time_printed_as_the_best_is_marked_as_the_best():
     print("test_a_corner_time_printed_as_the_best_is_marked_as_the_best OK")
 
 
+# Lap TIMES that print alike: laps 0 and 1 both print 0:45.000 and lap 1's double is the minimum,
+# so it IS the best lap (`best_lap_id`). Lap 4 prints 0:45.000 too but carries a GPS dropout,
+# which keeps it out of the bests (bests.best_lap_id) — the split ★'s eligibility rule.
+_LAP_TIMES = {0: 45.0004, 1: 45.0001, 2: 45.5, 3: 46.0, 4: 45.0003}
+
+
+class _FakeTiedLapSession(_FakeSplitSession):
+    """`_FakeSplitSession`'s five laps with `_LAP_TIMES` as their times."""
+
+    def lap_rows(self):
+        return [{"idx": i, "time": _LAP_TIMES[i], "dist": 1000.0, "entry": 50.0}
+                for i in sorted(_LAP_TIMES)]
+
+    def consistency_lap_ids(self):
+        return [0, 1, 2, 3]
+
+    def best_lap_id(self):
+        return 1
+
+    def dropout_lap_ids(self):
+        return {4}
+
+
+def test_a_lap_time_printed_as_the_best_wears_the_best_mark_and_a_level_gap():
+    """The split and corner ★ go on everything that PRINTS as the best (`is_best_at_print`); the
+    lap ★ went on the raw minimum only, so 45.0001 and 45.0004 — both printed 0:45.000 — were
+    one starred row and one plain one, while the Moments row called them level. A lap whose time
+    prints as the best lap's now wears the best mark too (★ and the best-lap ink), and its Δbest
+    reads as a level zero. WHICH lap is the best does not move: the Δ reference is still
+    `best_lap_id`, and the video ruler marks exactly what the Lap cells mark (`ruler_marks`, its
+    one source). A ⚠ lap printing the same time stays unmarked, as its splits do."""
+    from PySide6.QtGui import QColor
+
+    from studio import theme
+    from studio.lap_table import _DELTA_COL, _TIME_COL, BEST_LAP_MARK, DELTA_BAR_ROLE, TONE_LEVEL
+    sess = _FakeTiedLapSession()
+    table = LapTable(sess)
+    table.resize(900, 320)
+    table.show()
+    _APP.processEvents()
+    table.refresh()
+    _APP.processEvents()
+    tb = table.table
+    rows = {int(tb.item(r, 0).data(LAP_ROLE)): r for r in range(tb.rowCount())}
+    shown = {lap: tb.item(r, _TIME_COL).text() for lap, r in rows.items()}
+    assert shown[0] == shown[1] == shown[4] == "0:45.000", shown       # the fixture ties at print
+    starred = {lap for lap, r in rows.items() if BEST_LAP_MARK.strip() in tb.item(r, 0).text()}
+    assert starred == {0, 1}, {lap: tb.item(r, 0).text() for lap, r in rows.items()}
+    green = QColor(theme.best_lap_colour())
+    inked = {lap for lap, r in rows.items() if tb.item(r, _TIME_COL).foreground().color() == green}
+    assert inked == {0, 1}, inked
+    gap = tb.item(rows[0], _DELTA_COL)
+    assert gap.text() == "0.000", gap.text()              # an unsigned zero, never "+0.000"
+    bar = gap.data(DELTA_BAR_ROLE)
+    assert bar is None or bar[2] == TONE_LEVEL, bar       # never a loss colour
+    # The best lap is still ONE lap, the Δ reference, which the tied lap's hover names.
+    assert table._best_lap_id == 1, table._best_lap_id
+    assert tb.item(rows[1], _DELTA_COL).text() != "0.000"  # the reference reads as itself
+    assert "Δbest is measured from lap 2" in tb.item(rows[0], 0).toolTip(), tb.item(rows[0], 0).toolTip()
+    assert table.ruler_marks() == {0: "★", 1: "★"}, table.ruler_marks()
+    table.close()
+    print("test_a_lap_time_printed_as_the_best_wears_the_best_mark_and_a_level_gap OK")
+
+
 class _FakeUnmatchedCornerSession(_FakeCornerSession):
     """C4: the same one-corner laps, with lap 2 — the quickest double, 2.7461 — and a planted lap 4,
     quicker still at print (2.60), both INTERPOLATED on track: lap 2 at its entry, lap 4 at its
