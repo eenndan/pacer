@@ -194,7 +194,7 @@ kept ALONE: `test_a_failed_export_keeps_the_earlier_video` (makes a QCoreApplica
 widget file crashed), `test_import_ergonomics` (evicts `studio.app`/`workers`/`overlays` from
 sys.modules: the next file's patch missed the copy the app held), `test_studio_features` (arms its
 own faulthandler timer), `test_bindings_import` (unproven: needs a build); and by the rule, every
-file a pixi task names, every `_no_media`/`_ctest`/COST/TIMEOUT-table file, and every file over 5 s
+file a pixi task names, every `_no_media`/`_ctest`/TIMEOUT-table file, and every file over 5 s
 at -j8. A NEW test file is alone until it joins with the proof; `tests/test_bundles.py` holds it all.
 
 **CPU, not waits (2026-12-13).** At -j8 the dev Mac is CPU-bound: wall ≈ the suite's CPU seconds
@@ -236,7 +236,7 @@ To iterate on one test, `pixi run python -m pytest tests/test_<name>.py -k <part
 runner runs. Why pytest is not the gate: `studio/docs/refused-2026-09.md` §18. CMake registers every
 `tests/test_*.py` by itself, as `python tests/<file>.py` with `QT_QPA_PLATFORM=offscreen` and the
 bindings on `PYTHONPATH`. Edit [CMakeLists.txt](CMakeLists.txt) only to name the test in its
-exceptions table (another environment, or a `COST` so a slow suite starts first), or to add a
+exceptions table (another environment, or a longer TIMEOUT), or to add a
 footage or soak registration. The per-test notes that file carried until 2026-09-24 are history,
 kept verbatim in [registration-notes.md](registration-notes.md).
 

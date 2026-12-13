@@ -213,9 +213,8 @@ test-long = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-f
 # mutation run is (PROCESS-10); a changed cover is this one regex. test_measured_figures runs only
 # its non-footage checks here (PACER_FOOTAGE_DEFAULTS=off, as in `test-fast`). The eleventh rides
 # along outside the cover: test_truth_matrix (TRUTH-1/-2) holds every number above the core to the
-# synthetic GoPro's ground truth (on 09-30 it killed 4 of the 34, none alone). It starts first by
-# its COST and runs beside test_stats (16.3 s alone at load ~20, 2026-09-29), so it adds little to
-# the wall.
+# synthetic GoPro's ground truth (on 09-30 it killed 4 of the 34, none alone). It runs beside
+# test_stats (16.3 s alone at load ~20, 2026-09-29), so it adds little to the wall.
 test-core = { cmd = "ctest --test-dir build/Release --output-on-failure --timeout 60 -R '^(test_golden_synthetic|test_lap_closure|test_library|test_export_data|test_session_pure|test_stats|test_focus_list|test_jsonstore|test_measured_figures|test_sector_integrity|test_truth_matrix)$'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "4" } }
 # `test-ciworld`, before pushing a player or compare change (DELIVERY-6): CI's software-decode world
 # (no VideoToolbox, so Qt's FFmpeg backend decodes on the CPU) over the registrations that build a
