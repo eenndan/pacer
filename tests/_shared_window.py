@@ -306,13 +306,24 @@ class SharedWindow:
         both ranges and the fit the loss tour restores to the pristine values."""
         plots = e.win.view.plots
         (sx, sy), (dx, dy) = e.charts
-        # The Δ chart's x is linked to the speed chart's: the speed chart goes last. The first open
-        # fitted each on its own, so the link may still move the Δ chart's x a few metres; the
-        # check then closes the window, which costs a rebuild, never a wrong pass.
-        for item, (x, y) in ((plots.p_delta, (dx, dy)), (plots.p_speed, (sx, sy))):
+        # The Δ chart's x is linked to the speed chart's (`setXLink`), lined up through the two
+        # plots' screen geometry, and pyqtgraph pushes a range set on EITHER across the link. The
+        # first open fitted the Δ chart before the grid's final layout, so its x sits a few metres
+        # off what the link gives (-57.6 against -47.8 on the demo): a state no setRange through
+        # the link reaches, and a put-back that tried closed the window after every pass compare
+        # (5 of the 17 rebuilds in test_quickest_passes, 3 of 13 in
+        # test_quickest_strips_and_compares, 2026-12-13). So the speed chart goes first, through
+        # the link, and the Δ chart last with the speed chart's link blocked: each is the first
+        # open's range again, which is what the check below holds.
+        speed_vb = plots.p_speed.getViewBox()
+        for item, (x, y) in ((plots.p_speed, (sx, sy)), (plots.p_delta, (dx, dy))):
             vb = item.getViewBox()
             if [list(r) for r in vb.viewRange()] != [list(x), list(y)]:
-                vb.setRange(xRange=x, yRange=y, padding=0)
+                speed_vb.blockLink(vb is not speed_vb)
+                try:
+                    vb.setRange(xRange=x, yRange=y, padding=0)
+                finally:
+                    speed_vb.blockLink(False)
         plots._fit_x_range, plots._fit_y_range = e.fit
 
     @staticmethod

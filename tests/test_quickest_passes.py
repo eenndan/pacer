@@ -53,14 +53,20 @@ def _luck_free(fn):
     @functools.wraps(fn)
     def run():
         keep = stats.quickest_luck_s
-        _SHARED.discard()      # the shared window's session was built with the luck term
         stats.quickest_luck_s = lambda key, n, gap: 0.0
+        _LUCK_FREE[0] = True   # `_window` hands out the shared window built without the luck term
         try:
             fn()
         finally:
             stats.quickest_luck_s = keep
-            _SHARED.discard()  # ...and this one without it
+            _LUCK_FREE[0] = False
     return run
+
+
+# Whether the test running is a `_luck_free` one. The shared windows are keyed by it: a window
+# built under one luck term is only ever handed to a test run under the same one (each discarded
+# the shared window before and after: two builds a test, 2026-12-13).
+_LUCK_FREE = [False]
 
 # ------------------------------------------------------------------ the Qt-free function
 
@@ -208,14 +214,14 @@ def _close_now(win):
 # ONE window on the demo for the tests that only read it or change what Esc, a lap pick and a tab
 # put back (tests/_shared_window.py); a test about a new window, another recording or a reload
 # gets its own. `_window()` hands the shared one back put back; `_close` returns it.
-_SHARED = SharedWindow(_new_window, _close_now, lambda s: _settle(s), prepare=corners_prepare,
-                       reset=corners_reset, extra=corners_extra)
+_SHARED = SharedWindow(lambda *_luck_free: _new_window(), _close_now, lambda s: _settle(s),
+                       prepare=corners_prepare, reset=corners_reset, extra=corners_extra, pool=2)
 
 
 def _window(path=None, fresh=False):
     if path is not None or fresh:
         return _new_window(path)
-    return _SHARED.acquire()
+    return _SHARED.acquire(*(("luck-free",) if _LUCK_FREE[0] else ()))
 
 
 def _close(win):
