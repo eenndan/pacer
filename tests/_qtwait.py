@@ -168,29 +168,45 @@ def _owners():
 # is a poll: each branch of `CentralView.tick` acts only on pending state (a race running, a scrub
 # or a map-marker drag to drain, a playback position not yet applied, a just-paused g-meter to
 # re-feed, a compare's per-tick badges and pair upkeep), and with none of it pending a tick changes
-# nothing. That list is read from the source of the four methods below; if any changes, the hashes
-# stop matching and every wait falls back to the full fixed duration (slower, never wrong) until
-# this predicate is re-read against the new tick and the hashes re-recorded.
+# nothing. That list is read from the source of the methods below — the two ticks, the compare's
+# two per-tick methods and the helpers whose answers `_compare_work` re-reads or whose effects it
+# assumes (`pass_clips`, `pair_parked`, `_slider_held`, and the pause seek `_settle` with the
+# `fanout_seek_b` it makes, which sets the park the next tick compares against); if any changes,
+# the hashes stop matching and every wait falls back to the full fixed duration (slower, never
+# wrong) until this predicate is re-read against the new code and the hashes re-recorded.
+# `PARK_MOVED_S` is read live (`_PARK_MOVED_S`), so a new value needs no re-read.
 _TICK_SOURCES = {"StudioWindow._tick": "0f8cbd376d9c", "CentralView.tick": "826925463d7b",
                  "CompareController.tick": "0d60441244d6",
-                 "CompareController.keep_pair_together": "07baed806670"}
+                 "CompareController.keep_pair_together": "07baed806670",
+                 "CompareController.pass_clips": "04c423020a14",
+                 "CompareController.pair_parked": "4590180fca8f",
+                 "CompareController._slider_held": "f61a45aad9d9",
+                 "CompareController._settle": "a41e6e0895ce",
+                 "CompareController.fanout_seek_b": "b321cf4ee654"}
 _TICK_CHECKED: list = []
+
+
+def _tick_sources() -> dict[str, str]:
+    """{name: the first 12 hex of the sha256 of its source} for every method `_TICK_SOURCES` names."""
+    import hashlib
+    import inspect
+
+    from studio.app import StudioWindow
+    from studio.central_view import CentralView
+    from studio.compare_controller import CompareController
+    owners = {"StudioWindow": StudioWindow, "CentralView": CentralView,
+              "CompareController": CompareController}
+    out = {}
+    for name in _TICK_SOURCES:
+        owner, attr = name.split(".")
+        fn = getattr(owners[owner], attr)
+        out[name] = hashlib.sha256(inspect.getsource(fn).encode()).hexdigest()[:12]
+    return out
 
 
 def _tick_source_ok() -> bool:
     if not _TICK_CHECKED:
-        import hashlib
-        import inspect
-
-        from studio.app import StudioWindow
-        from studio.central_view import CentralView
-        from studio.compare_controller import CompareController
-        got = {name: hashlib.sha256(inspect.getsource(fn).encode()).hexdigest()[:12]
-               for name, fn in (("StudioWindow._tick", StudioWindow._tick),
-                                ("CentralView.tick", CentralView.tick),
-                                ("CompareController.tick", CompareController.tick),
-                                ("CompareController.keep_pair_together",
-                                 CompareController.keep_pair_together))}
+        got = _tick_sources()
         _TICK_CHECKED.append(got == _TICK_SOURCES)
         if got != _TICK_SOURCES:
             print(f"tests/_qtwait.py: the tick changed ({got}); settle waits the full time",
