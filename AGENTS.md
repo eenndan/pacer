@@ -65,7 +65,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
   each 3-core CI shard appends `-j3`). Append `-j4` when a second suite must run beside it, `-j1`
   for a serial run to rule an interaction between tests in or out; never put a `-j` inside a
   task — ctest 4 rejects a second one. Why six: `pyproject.toml`.
-- **Bundles:** 108 small files run ten to a process (`bundle.<name>`, listed in
+- **Bundles:** 137 small files run five to ten to a process (`bundle.<name>`, listed in
   `tests/bundles.txt` with the rule for joining). Each keeps its own registration, labelled
   `bundled`, which `test`/`test-fast` skip (`-LE bundled`) — `ctest -R '^test_x$'` and pytest run
   it alone as before. A failure names `tests/<file>.py::<test>`. A new test file is alone by

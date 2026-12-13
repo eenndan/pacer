@@ -199,6 +199,17 @@ sys.modules: the next file's patch missed the copy the app held), `test_studio_f
 own faulthandler timer), `test_bindings_import` (unproven: needs a build); and by the rule, every
 file a pixi task names, every `_no_media`/`_ctest`/TIMEOUT-table file, and every file over 5 s
 at -j8. A NEW test file is alone until it joins with the proof; `tests/test_bundles.py` holds it all.
+The second round (cool/tests-300-seconds, 2026-12-13) took every file the rule let in by then:
+no exceptions-table entry but the harmless two, no task naming it, nothing poisoning, and under
+3.6 s alone (so under 5 s at -j8 by the fit above), warm cache, load ~2: 30 files. 29 joined,
+`bundle.qtfree3` and `bundle.window9-13` (64.3 s alone summed → the six bundles 53.1 s, each
+4.4-11.9 s, every one green in file order and reversed under `--strict`; 137 members in 16
+bundles). `test_qtwait_compare_idle` imports Qt, so it is in a window bundle. Kept ALONE:
+`test_charts_panel`, which fails after its window9 neighbours (a dropped corner label answered a
+hover, `['C2', None, 'C2']`) and passes alone. In CI terms the 29 cost 132.5 test-seconds in
+ci_costs.txt; a bundle runs at ~2.0x its time alone there (window1 5.0 → 9.4 s, window3
+10.0 → 20.8 s), so the six project to ~106: ~26 s saved, a projection until refresh-costs
+re-times them.
 
 **CPU, not waits (2026-12-13).** At -j8 the dev Mac is CPU-bound: wall ≈ the suite's CPU seconds
 over ~7, so a speed-up is measured in CPU s (user + sys of the file's process tree), not wall alone.
