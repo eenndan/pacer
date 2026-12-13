@@ -170,8 +170,11 @@ def test_the_task_the_pin_and_the_ci_step():
     pin = pixi["dependencies"]["pyright"]
     assert re.fullmatch(r"==\d+\.\d+\.\d+", pin), f"pyright must be pinned exactly, not {pin!r}"
     ci = _read(".github", "workflows", "ci.yml")
-    check, tests = ci.find("run: pixi run typecheck\n"), ci.find("run: pixi run test\n")
-    assert 0 <= check < tests, "CI must run `pixi run typecheck` in a step before the tests"
+    # The suite step by its task, whatever level it appends (`pixi run test -j4`: pyproject.toml).
+    check = re.search(r"^\s*run: pixi run typecheck\s*$", ci, re.M)
+    tests = re.search(r"^\s*run: pixi run test(\s+-j\d+)?\s*$", ci, re.M)
+    assert check and tests and check.start() < tests.start(), (
+        "CI must run `pixi run typecheck` in a step before the tests")
     print(f"test_the_task_the_pin_and_the_ci_step OK: pyright {pin[2:]}, before the tests in CI")
 
 
