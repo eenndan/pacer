@@ -115,7 +115,8 @@ set(_timeout_120
 set(_timeout_240
     test_charts_header_budget test_compare_pass_clips test_corners test_cross_reference
     test_debrief_compares_the_corner test_degraded_first_open test_dialog_census
-    test_export_pill_budget test_focus_cues test_footage_checks test_golden_synthetic
+    test_export_pill_budget test_export_watchdog test_focus_cues test_footage_checks
+    test_golden_synthetic
     test_inline_styles test_lap_table_columns test_load_lifecycle test_pb_compare
     test_quality_chip_trust test_quickest_strips_and_compares test_synth_gopro
     test_two_cameras_one_heat test_welcome_first_touch

@@ -17,7 +17,7 @@ pytest run as safe as that script run, and makes it run the same tests:
 * What each file's own runner does: leave out its FOOTAGE_CHECKS, SOAK_CHECKS, SLOW_CHECKS and
   VIDEOTOOLBOX_CHECKS (each runs as its own `footage.` / `soak.` / `slow.` / `videotoolbox.<check>`
   registration; the soak alone is ~113 s), and run a test that
-  names `monkeypatch_restore` inside its module's `_Restore()` (the three export test files).
+  names `monkeypatch_restore` inside its module's `_Restore()` (the export test files).
 * The hang dump (tests/_hang_dump.py), when asked for: `PACER_HANG_DUMP=60 pixi run python -m
   pytest -s …` prints the running test and every thread's stack at ~54 s (without `-s` pytest
   captures it into the test's report). A by-hand run has no timeout to beat, so without the
