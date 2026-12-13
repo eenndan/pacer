@@ -12,7 +12,7 @@ and in about a second (one `ctest --show-only` when a build exists):
     weight. Then the same over THIS build's real listing, for N = the workflow's N (under CTest
     always; by hand only when a build exists). Over 15 % of it without a cost WARNS, never fails.
   * THE COSTS: a refresh writes each registration's MEDIAN over several CI runs' logs; the same
-    costs seed each shard's ctest cost data, and the env's ctest (under CTest) is shown to start
+    costs seed each shard's ctest cost data, and the env's ctest (under CTest) is shown to START
     the seeded longest test first on a fresh build dir, where unseeded it started last.
   * THE SELECTION is the `test` task's own: its ctest flags are read off pyproject.toml, never typed
     twice, and a flag the reader does not know is an error (it might change the selection).
