@@ -115,7 +115,7 @@ AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the recor
 workflow's shape.
 
 **Six lanes (2026-12-13).** `test` and `test-fast` run six at once on the dev Mac (its six
-performance cores), CI four (`pixi run test -j4`; pyproject.toml has why). Eight lanes ran from
+performance cores), each CI shard three (`pixi run test -j3`; pyproject.toml has why). Eight lanes ran from
 earlier the same day (1c701aa4, 317 registrations: -j4 524.6 s wall, -j8 312.1 s) until, with the
 idle BLAS pools gone and the small files bundled, a quiet green `test` of 221 registrations
 measured -j6 289 s wall (1577 s summed) against -j8 310 s (2429 s): the seventh and eighth lanes

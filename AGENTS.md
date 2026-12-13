@@ -62,7 +62,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 - **Suite timings**, each with its date, registration count and load, are in
   [tests/README.md](tests/README.md): the suite grows every week, and a time typed here went stale.
 - **`test` and `test-fast` run six tests at once** (`CTEST_PARALLEL_LEVEL=6` in the task env;
-  CI's 3-core runner appends `-j4`). Append `-j4` when a second suite must run beside it, `-j1`
+  each 3-core CI shard appends `-j3`). Append `-j4` when a second suite must run beside it, `-j1`
   for a serial run to rule an interaction between tests in or out; never put a `-j` inside a
   task — ctest 4 rejects a second one. Why six: `pyproject.toml`.
 - **Bundles:** 108 small files run ten to a process (`bundle.<name>`, listed in
@@ -120,7 +120,7 @@ CI runs these on every push and PR — run them locally first, in this order:
 7. `pixi run smoke`.
 
 **CI runs the tests in 5 shards** (`.github/workflows/ci.yml`): five macos-15 jobs at once, each
-building and running its part of `test`'s selection at `-j4`, bin-packed by CI seconds
+building and running its part of `test`'s selection at `-j3`, bin-packed by CI seconds
 (`tests/_ci_shards.py`, `tests/ci_costs.txt`). Shard 1 also runs 2–5 and 7, before its tests.
 One status, `build + test + lint (macos-14 / arm64)`, needs every job and fails unless the shards'
 records prove each registration ran exactly once. On a push to main, a tag, a manual run or the

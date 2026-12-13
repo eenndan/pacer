@@ -3,14 +3,14 @@
 `pixi run test` and `pixi run test-fast` ran one test at a time until 2026-09-23 — one core of an
 8-core machine, while the fast loop grew from 29 s to ~420 s. They now take their parallelism from
 `CTEST_PARALLEL_LEVEL` in the task's `env`: six on the dev Mac (its six performance cores; eight
-from 2026-12-13 until the same day measured six faster), and four in CI,
-whose 3-core runner appends `-j4` (pyproject.toml has the measurements and the reason for each
+from 2026-12-13 until the same day measured six faster), and three in each CI shard,
+whose 3-core runners append `-j3` (pyproject.toml has the measurements and the reason for each
 level). This file pins the halves of that choice:
 
   * THE DEFAULT IS PARALLEL. A task that loses the variable silently goes back to one core, and
     nothing else would notice: every test still passes, just about three times slower.
   * CI RUNS ITS OWN LEVEL. pixi's task env wins over the workflow's, so CI lowers the level with an
-    appended `-j4`, never with a variable of its own that would quietly do nothing.
+    appended `-j3`, never with a variable of its own that would quietly do nothing.
   * THE COMMAND LINE CARRIES NO `-j`. ctest 4 rejects a second `-j` outright ("'-j' given invalid
     value '4 -j2'"), so a `-j` baked into the task would turn `pixi run test-fast -j1` — the way to
     rule a parallel interaction in or out — into an error. The variable is only a default, and one
@@ -192,13 +192,13 @@ def test_the_suite_tasks_default_to_parallel():
 
 #: CI's level: its macos-15 runner has 3 cores, the dev Mac 6 + 2 (pyproject.toml has the
 #: measurements).
-CI_LEVEL = 4
+CI_LEVEL = 3
 _CI_YML = os.path.join(_REPO, ".github", "workflows", "ci.yml")
 
 
 def test_ci_runs_the_suite_at_its_own_level():
     """THE LOCAL LEVEL IS NOT CI'S. `test` and `test-fast` run six at once on the dev Mac; CI's
-    3-core runner runs four, by APPENDING `-j4` to its `pixi run test`. A CTEST_PARALLEL_LEVEL in
+    3-core shard runners run three, by APPENDING `-j3` to their `pixi run test`. A CTEST_PARALLEL_LEVEL in
     the workflow's env would do nothing — pixi's task env wins over the caller's (measured with
     pixi 0.70.1, pyproject.toml) — and CI would quietly run six, so one set there fails too."""
     tasks = _tasks()

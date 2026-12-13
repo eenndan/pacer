@@ -76,8 +76,8 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # --timeout does not override. On the dev Mac they run here on the Desktop working set (G2); in CI
 # there is no footage and each is reported Skipped by name.
 #
-# BOTH ctest TASKS RUN SIX TESTS AT ONCE ON THE DEV MAC, FOUR IN CI (CTEST_PARALLEL_LEVEL in each
-# task's env; CI appends -j4). They ran one at a time until 2026-09-23, then four (agent lanes
+# BOTH ctest TASKS RUN SIX TESTS AT ONCE ON THE DEV MAC, THREE IN EACH CI SHARD (CTEST_PARALLEL_LEVEL
+# in each task's env; CI appends -j3). They ran one at a time until 2026-09-23, then four (agent lanes
 # overlapped then, and two -j8 suites at once timed out four tests where two -j4 ones stayed green),
 # then eight from 2026-12-13 (one agent at a time since 2026-11-28; -j8 312 s against -j4 525 s).
 #
@@ -92,18 +92,21 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # Eight lanes inflate every test (summed +54 %) and finish later. Wall ≈ summed / 5.5 at -j6.
 # When a SECOND suite has to run beside this one, append `-j4` to each.
 #
-# CI STAYS AT FOUR. Its macos-15 runner has 3 cores, where four is a mild oversubscription and six
-# twice that. The workflow cannot lower the level through its own env: pixi's task env WINS over
-# the caller's (measured with pixi 0.70.1, CI's: CTEST_PARALLEL_LEVEL=4 outside a task that set 8
-# still ran eight 1 s tests in 1.02 s; `pixi run <task> -j4` ran them in 2.04 s, and pixi appends
-# the -j4 to that task's command only, not to its depends-on). So each CI test shard runs
-# `pixi run test -j4 --tests-from-file <its list>` (.github/workflows/ci.yml, tests/_ci_shards.py);
-# tests/test_parallel_suite.py pins it there.
+# CI RUNS THREE PER SHARD. Its macos-15 runners have 3 cores. One job ran the whole suite at -j4
+# until 2026-12-13 (a mild oversubscription); the five test shards (.github/workflows/ci.yml,
+# tests/_ci_shards.py) were measured both ways on ONE partition the same day: -j3 test steps
+# 172/206/203/165/192 s, 2654 test-seconds summed; -j4 188/216/255/170/187 s, 3640 summed. The
+# fourth lane inflates every test ~37 % and the slowest shard by ~50 s. The workflow cannot lower
+# the level through its own env: pixi's task env WINS over the caller's (measured with pixi
+# 0.70.1, CI's: CTEST_PARALLEL_LEVEL=4 outside a task that set 8 still ran eight 1 s tests in
+# 1.02 s; `pixi run <task> -j4` ran them in 2.04 s, and pixi appends the -j4 to that task's command
+# only, not to its depends-on). So each CI test shard runs
+# `pixi run test -j3 --tests-from-file <its list>`; tests/test_parallel_suite.py pins it there.
 #
 # WHY A VARIABLE, NOT -j. ctest 4 rejects a second -j ("'-j' given invalid value '4 -j2'"), so a -j
 # in the task would make `pixi run test-fast -j1` an error. The variable is only a default and one
 # appended -jN wins: `-j1` for a serial run when you need to rule an interaction out, `-j4` beside
-# another suite, and CI's `-j4`. tests/test_parallel_suite.py pins both halves.
+# another suite, and CI's `-j3`. tests/test_parallel_suite.py pins both halves.
 #
 # WHY IT IS SAFE. Every test process resolves its own app-support jail (studio/app_support.py), no
 # test builds a fixed path in the shared $TMPDIR (tests/test_temp_isolation.py), and the footage

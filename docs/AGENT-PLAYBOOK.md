@@ -25,7 +25,7 @@ or not. The measured stories behind several of them are in [ENGINEERING.md](ENGI
   config. [AGENT-GUARDRAILS.md](AGENT-GUARDRAILS.md) is their reference copy and restore recipe;
   where the two differ, the live rules win.
 - **Temporary files come from `TemporaryDirectory()` or `mkdtemp()`, never a fixed name.** Tests
-  run several at a time (six locally, four in CI). One test's cleanup deleting another's half-read clip surfaces inside
+  run several at a time (six locally, three per CI shard). One test's cleanup deleting another's half-read clip surfaces inside
   `ffprobe`, and reads exactly like an export defect.
 
 ## 2. Running things
@@ -46,8 +46,8 @@ or not. The measured stories behind several of them are in [ENGINEERING.md](ENGI
 - **Read a timeout before you hunt a hang.** A `Timeout` far past `--timeout` is the machine
   sleeping (the ctest tasks run under `caffeinate -si`). One exactly at the limit while other work
   is running is contention: check `uptime` and re-run the test alone. Eight tests at a time is the
-  local ceiling (`-j4` beside a second suite, and in CI), and `-j1` rules an interaction between
-  tests in or out.
+  local ceiling (`-j4` beside a second suite, `-j3` in each CI shard), and `-j1` rules an
+  interaction between tests in or out.
 - **One ctest at a time per build directory.** Run `pixi run build` after any edit to
   `tests/CMakeLists.txt`, because a broken edit fails only at configure.
 - **Load a whole recording.** `Session.load([one_file])` does not expand chapters. Call
