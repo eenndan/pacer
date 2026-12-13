@@ -173,7 +173,24 @@ jobs:
         # partition, 2026-12-13 (pyproject.toml): -j3 test steps 165-206 s (2654 test-seconds
         # summed), -j4 170-255 s (3640). An appended -j, because a CTEST_PARALLEL_LEVEL set here
         # would lose to the task's own env. --tests-from-file intersects with the task's own -LE.
+        env:
+          PACER_CI_TIMING_DIR: ${{ runner.temp }}/timing
         run: pixi run test -j3 --tests-from-file "$RUNNER_TEMP/shard.txt" --output-junit "$RUNNER_TEMP/junit.xml"
+
+      - name: SCRATCH timing report
+        if: always()
+        run: |
+          pixi run python tests/_site/ci_timing_report.py "$RUNNER_TEMP/timing"
+          du -sh build/Release/test-cache || true
+          ls build/Release/test-cache || true
+
+      - name: SCRATCH timing upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timing-${{ matrix.shard }}
+          path: ${{ runner.temp }}/timing
+          retention-days: 2
 
       - name: The shard ran exactly its plan
         # ctest silently ignores a name in --tests-from-file it does not know: the JUnit file

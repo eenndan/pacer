@@ -17,6 +17,14 @@ _ENV_BIN = os.path.dirname(sys.executable)
 if _ENV_BIN not in os.environ.get("PATH", "").split(os.pathsep):
     os.environ["PATH"] = os.pathsep.join(p for p in (_ENV_BIN, os.environ.get("PATH")) if p)
 
+if os.environ.get("PACER_CI_TIMING_DIR"):   # SCRATCH probe, DO NOT MERGE
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ci_timing_probe  # noqa: F401
+        sys.path.pop(0)
+    except Exception as _exc:  # noqa: BLE001
+        os.write(2, f"ci timing probe not armed: {_exc!r}\n".encode())
+
 if os.environ.get("PACER_HANG_DUMP"):
     try:
         import importlib.util
