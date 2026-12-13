@@ -11,7 +11,7 @@
 # recordings' cache restore (~5.5 s, network). Measured over ten green pull-request runs of
 # 2026-12-13; .github/workflows/ci.yml says where each one starts and joins.
 #
-# THE CONTRACT, held by tests/test_ci_bg.py and, for the workflow, tests/test_ci_shards.py:
+# THE CONTRACT, held by tests/test_ci_shards.py (the script and the workflow):
 #   * a joined command fails its join step exactly as it would have failed its own step: same
 #     exit code, its whole output printed there;
 #   * every start has a join later in the same job (a command never joined could fail unseen);
@@ -59,7 +59,16 @@ start)
     ;;
 join)
     [ $# -le 1 ] || usage
-    deadline=${1:-600}
+    deadline=${1-600}
+    # A positive whole number of seconds: `1s` would make every comparison below fail and the
+    # join wait without a deadline.
+    case "$deadline" in
+        "" | *[!0-9]*) echo "_ci_bg.sh: a deadline is whole seconds: $deadline" >&2; exit 2 ;;
+    esac
+    if [ "$deadline" -le 0 ]; then
+        echo "_ci_bg.sh: a deadline is at least 1 s: $deadline" >&2
+        exit 2
+    fi
     if [ ! -e "$pid" ]; then
         echo "_ci_bg.sh: $name was never started in this job" >&2
         exit 2

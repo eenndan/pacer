@@ -157,9 +157,10 @@ jobs:
 
       - name: Start the build (in the background; joined after the recordings' restore)
         # The submodules first: the build compiles them. The build's own output and exit code
-        # are printed by its join below, the step named `Build (...)`.
+        # are printed by its join below, the step named `Build (...)`. `&&`, not the default
+        # shell's -e alone: tests/test_ci_shards.py refuses a `shell:` on a start or join step.
         run: |
-          bash tests/_ci_bg.sh join submodules 300
+          bash tests/_ci_bg.sh join submodules 300 &&
           bash tests/_ci_bg.sh start build bash -c 'pixi run build && if command -v ccache > /dev/null; then ccache --show-stats; fi'
 
       - name: Restore this shard's synthetic recordings (studio/dev/synth_cache.py)

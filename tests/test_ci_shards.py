@@ -37,9 +37,11 @@ and in about a second (one `ctest --show-only` when a build exists):
   * THE BACKGROUND STEPS (tests/_ci_bg.sh): the submodule fetch and the build run under the setup
     steps that do not need them. Each is started once and joined, unconditionally, by a later step
     of its job before anything reads what it makes, with only `uses:` steps and ccache's global
-    install between; the submodules before the build, the build before the plan. The script
+    install between; the submodules before the build, the build before the plan; never under
+    `continue-on-error` or a `shell:` of its own, and nothing but `&&` after a join. The script
     itself: its start returns with the command still running, its join exits with the command's
-    own code and output, and a double start, an unknown join, a kill and a deadline each fail.
+    own code and output, and a double start, an unknown join, a kill, a missed deadline and a
+    deadline that is not whole seconds each fail.
 
 Each workflow rule is shown to bite on a planted copy of ci.yml.
 
@@ -788,9 +790,23 @@ def background_problems(text: str) -> list[str]:
         for i, r in enumerate(runs):
             for verb, name in re.findall(r"_ci_bg\.sh (start|join) ([\w-]+)", r):
                 (starts if verb == "start" else joins).setdefault(name, []).append(i)
-            if re.search(r"_ci_bg\.sh (start|join)", r) and "if" in steps[i]:
-                problems.append(f"{jid}: step {steps[i].get('name')!r} starts or joins a "
-                                "background command conditionally")
+            if not re.search(r"_ci_bg\.sh (start|join)", r):
+                continue
+            what = f"{jid}: step {steps[i].get('name')!r} starts or joins a background command"
+            if "if" in steps[i]:
+                problems.append(f"{what} conditionally")
+            # its failure must fail the step: no continue-on-error, and no `shell:` that could
+            # drop the default bash -e the step's lines rely on
+            if "continue-on-error" in steps[i]:
+                problems.append(f"{what} under continue-on-error")
+            if "shell" in steps[i]:
+                problems.append(f"{what} under its own `shell:`")
+            # a join is the step's last command or followed by `&&`: `||`, `;`, `|` or `&` after
+            # it could hide its exit code
+            for m in re.finditer(r"_ci_bg\.sh join [\w-]+(?: \d+)?", r):
+                if not re.match(r"\s*(&&|$)", r[m.end():]):
+                    problems.append(f"{what}, and its join is followed by something but `&&`: "
+                                    f"{r[m.end():].strip()[:20]!r}")
         for name in sorted(set(starts) | set(joins)):
             s, j = starts.get(name, []), joins.get(name, [])
             if len(s) != 1 or len(j) != 1:
@@ -839,7 +855,7 @@ def test_background_steps_are_joined_before_anything_reads_them():
     assert not background_problems(text), background_problems(text)
     join_build = "        run: bash tests/_ci_bg.sh join build 600\n"
     start_build = "          bash tests/_ci_bg.sh start build "
-    join_sub = "          bash tests/_ci_bg.sh join submodules 300\n"
+    join_sub = "          bash tests/_ci_bg.sh join submodules 300 &&\n"
     plants = {
         "the build never joined": (join_build, "        run: true\n"),
         "the submodules never joined": (join_sub, ""),
@@ -856,10 +872,36 @@ def test_background_steps_are_joined_before_anything_reads_them():
                                       "run: echo git"),
         "something before the join in its step": (
             join_build, "        run: pixi run lint; bash tests/_ci_bg.sh join build 600\n"),
+        # a failed join that would not fail its step
+        "`|| true` after a join": (join_build, join_build.replace("600\n", "600 || true\n")),
+        "`; true` after a join": (join_build, join_build.replace("600\n", "600; true\n")),
+        "a join piped into tail": (join_build, join_build.replace("600\n", "600 | tail -5\n")),
+        "the submodules' join without &&": (join_sub, join_sub.replace(" &&\n", "\n")),
+        "continue-on-error on a join": (
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n",
+            "      - name: Build (cmake --build via pixi; joined here, started above)\n"
+            "        continue-on-error: true\n"),
+        "a `shell:` on the start step": (
+            "      - name: Start the build (in the background; joined after the recordings' "
+            "restore)\n",
+            "      - name: Start the build (in the background; joined after the recordings' "
+            "restore)\n        shell: bash {0}\n"),
     }
     for what, (old, new) in plants.items():
         assert old in text, f"the plant {what!r} no longer applies: {old!r} is not in ci.yml"
-        assert background_problems(text.replace(old, new, 1)), f"ci.yml with {what} passed"
+        planted = text.replace(old, new, 1)
+        assert planted != text and background_problems(planted), f"ci.yml with {what} passed"
+    # these four rules bite by NAME, not through another rule that happens to fire
+    by_rule = {"`|| true` after a join": "followed by something but `&&`",
+               "`; true` after a join": "followed by something but `&&`",
+               "a join piped into tail": "followed by something but `&&`",
+               "the submodules' join without &&": "followed by something but `&&`",
+               "continue-on-error on a join": "under continue-on-error",
+               "a `shell:` on the start step": "under its own `shell:`"}
+    for what, rule in by_rule.items():
+        old, new = plants[what]
+        got = background_problems(text.replace(old, new, 1))
+        assert any(rule in p for p in got), f"{what}: no {rule!r} problem in {got}"
     # the build started BEFORE the submodules' join, in the same step
     i = text.index(start_build)
     start_line = text[i:text.index("\n", i) + 1]
@@ -926,6 +968,10 @@ def test_a_background_command_fails_its_join_as_it_would_its_own_step():
             f'echo begun; while [ ! -e "{go3}" ]; do sleep 0.05; done')
         r = _bg(env, "join", "slow", "1", timeout=15)
         assert r.returncode == 124 and "begun" in r.stdout, (r.returncode, r.stdout, r.stderr)
+        # a deadline that is not whole positive seconds is refused, not read as "no deadline"
+        for bad in ("1s", "0", "-5", "1.5", ""):
+            r = _bg(env, "join", "slow", bad, timeout=15)
+            assert r.returncode == 2 and "deadline" in r.stderr, (bad, r.returncode, r.stderr)
         for f in (go2, go3):
             open(f, "w").close()
         assert _bg(env, "join", "slow").returncode == 0

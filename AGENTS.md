@@ -121,7 +121,7 @@ CI runs these on every push and PR — run them locally first, in this order:
 
 **CI runs the tests in 5 shards** (`.github/workflows/ci.yml`): five macos-15 jobs at once, each
 building and running its part of `test`'s selection at `-j3`, bin-packed by CI seconds
-(`tests/_ci_shards.py`, `tests/ci_costs.txt`). Shard 1 also runs 2–5 and 7, before its tests.
+(`tests/_ci_shards.py`, `tests/ci_costs.txt`). Shard 1 also runs 2–5 before its tests and 7 after them.
 One status, `build + test + lint (macos-14 / arm64)`, needs every job, and its one deciding step
 (`_ci_shards.py verdict`) fails unless every job succeeded and the shards' records prove each
 registration ran, cleanly, exactly once. On a push to main, a tag, a manual run or the
