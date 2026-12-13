@@ -6,6 +6,83 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.52.0] — 2026-12-13
+
+### Highlights
+
+- **Sandown Park has 8 corners**: the long sweeper and the hairpin it tightens into are two corners
+  now; the numbers after the first shift by one, and Library ▸ Update re-measures old ideals (#856)
+- **Each brake belongs to one corner**: where two corners meet, the track decides which corner a
+  brake is for, and coaching counts its time once, not for both (#856, #858)
+- **One gap at the flag**: at a lap's finish the hero, the chart readout and the clip state the Laps
+  table's gap to the best (demo lap 5: +0.90, not +0.89 beside the table's +0.895) (#855)
+- **One gap to the ideal**: at a lap's finish Δideal is the lap's printed time less the ideal's
+  (demo lap 5: +1.20, not +1.19), and "on the table" follows the same rule (#883)
+- **A ⚠ lap's gap is never a gain or a loss**: neutral, with no ▲/▼, in the hero, the Laps bar, the
+  Corners tab and compares, as its exported clip already was (#882)
+- **A tie at print is a tie**: a lap that prints the best lap's time wears the ★ too, and Stats top
+  speed names every lap that prints it ("laps 4 and 7") (#885)
+- **A GPS-degraded mark says what it is made of** ("15 s: 8 s poor, 7 s moderate"), as DATA TRUST
+  counts it, not "every fix here was rejected" (#881)
+- **A recording opens faster**: the bundled sample reaches its first frame in 0.30 s, from 0.45 s,
+  and the Stats page renders with about a quarter less CPU (#859, #865)
+
+### Changed
+
+- Stats, report and summary: "slowest corner · typical" is now "slowest point · typical lap", and
+  STINTS says "Slowest point": the figure is each lap's slowest speed, not a corner's apex. (#884)
+- Opening a recording builds its window with ~8 % less CPU (580 → 530 ms on the demo recording), and
+  the Stats page renders with ~25 % less (114 → 87 ms); what they show is pixel-identical. (#865)
+- A recording opens about 30 % faster: the bundled sample goes from opening to its first frame in
+  0.30 s, from 0.45 s. (#859)
+- On Sandown Park the numbers after the first corner shift by one: the old C2 is C3, and so on.
+  (#856)
+- Focus list items you saved keep their stretch of track and show today's number for it: an old C1
+  reads "C1–C2", an old C3 reads "C4"; your next edit of the list saves today's numbers. (#856)
+- The ideal lap gains one more piece at Sandown Park, so it and "on the table" change a little.
+  (#856)
+- At Sandown Park brake points stay where they were, but braking commitment and the brake-point
+  bound move by about 2 %: the hairpin's own brakes now count toward your hardest braking. (#856)
+- Library rows say "Ideal lap measured by an older Pacer" until updated: Library ▸ Update
+  re-measures every row whose recordings are on this Mac in one click; opening one also does. (#856)
+
+### Fixed
+
+- A lap whose time prints the same as the best lap's wears the ★ too (Laps table, video ruler, Stats
+  PER LAP, report), as level with the best; the best lap itself is unchanged. (#885)
+- Stats top speed names every lap that prints the top speed ("laps 4 and 7"), in the report too.
+  (#885)
+- At a lap's finish the hero's Δideal and the Δ-to-ideal chart readout state the lap's printed time
+  less the ideal lap's (demo lap 5: +1.20, where it read +1.19 beside 0:45.845 and 0:44.650). (#883)
+- "On the table" on Stats and in the report, the CORNERS note and the share card print the best lap
+  less the ideal lap as the two printed times differ, rounding half up (a 0.295 gap reads 0.30).
+  (#883)
+- A ⚠ lap's gap to the best is never drawn as a gain or a loss: neutral with no ▲/▼ in the hero, the
+  Laps bar, the Corners tab, compare badges and the lap strip, as its exported clip already was.
+  (#882)
+- A GPS-degraded mark over a mixed stretch now says what it is made of ("15 s: 8 s poor, 7 s
+  moderate"), as DATA TRUST counts it, instead of calling every fix in it rejected. (#881)
+- Where two corners meet, the second keeps its brake point even when you start braking for it inside
+  the first: which corner a brake belongs to is read off the track, not your speed. (#858)
+- Coaching counts each brake once: a brake where two corners meet no longer adds its time to both.
+  (#858)
+- Comparing against a reference lap, both video panes show the same gap once parked at the finish.
+  (#858)
+- A gap that prints as zero carries no sign: "≈ 0.00 s", not "≈ +0.00 s", in the Lap race readout,
+  and "0.00" for a corner's Med loss. (#858)
+- A focus list item refused as another layout no longer says "(old numbering)" when nothing was
+  renumbered. (#858)
+- Sandown Park has 8 corners, not 7: the long sweeper and the hairpin it tightens into are two
+  corners now, not one corner that turned a full circle. (#856)
+- One brake counts for one corner: where two corners meet, a brake begun after the first corner's
+  apex is the next corner's brake point, not both corners'. (#856)
+- Remove on the focus list takes off exactly the item you clicked, even when two saved items carried
+  the same corner number. (#856)
+- At a lap's finish the hero, the chart readout and the exported clip now state the Laps table's gap
+  to the best (lap 5 of the demo: +0.90, not +0.89 beside the table's +0.895). (#855)
+- A gap printed to 2 decimals rounds its milliseconds half up everywhere: 0.165 s reads 0.17 in the
+  PB sentences, the card's NEW PB mark, the Lap race readout and the lap strip. (#855)
+
 ## [0.51.0] — 2026-12-12
 
 ### Highlights
@@ -3853,7 +3930,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/eenndan/pacer/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/eenndan/pacer/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/eenndan/pacer/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/eenndan/pacer/compare/v0.48.0...v0.49.0
