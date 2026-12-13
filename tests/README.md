@@ -81,6 +81,23 @@ and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
   PR too). `tests/test_slow_checks.py` holds the tier to those three, and each file that declares
   one to dispatching it; another candidate goes to the owner with its seconds first.
 
+**CI in shards (2026-12-13).** One CI job ran the whole suite on one 3-core runner: 1052 s of a
+~19-minute pull-request run (221 registrations, 4104 test-seconds at -j4, the longest
+`test_quickest_sectors` at 229 s). Since then `.github/workflows/ci.yml` runs N shard jobs (its
+matrix list; 5, GitHub's free-plan cap on concurrent macOS jobs), each building and running its
+part of the `test` task's selection. [_ci_shards.py](_ci_shards.py) lists that selection through
+ctest with the task's own flags (read off pyproject.toml), bin-packs it largest first by
+[ci_costs.txt](ci_costs.txt) (CI seconds per registration; a missing one gets the median; shard 1
+starts with its static checks' weight), and each shard checks its JUnit file names exactly its
+plan — ctest silently ignores a `--tests-from-file` name it does not know. The required check,
+`build + test + lint (macos-14 / arm64)`, is an ubuntu job that needs every shard and the `long`
+job (soak + slow tier, `pixi run test-long`, skipped only on a pull request), and verifies the
+shards' records: one listing, shards 1..N once each, no name twice, counts summing to the total.
+Refresh the costs from a run: `gh run view <id> --log | python tests/_ci_shards.py refresh-costs -`
+(when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
+AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the records and the
+workflow's shape.
+
 **Eight lanes (2026-12-13).** `test` and `test-fast` run eight at once on the dev Mac, CI four
 (`pixi run test -j4`; pyproject.toml has why). `test` at 1c701aa4, 317 registrations, quiet
 machine, green each time: -j4 524.6 s wall (2085 s summed), -j6 340.5 s (2005 s), -j8 312.1 s

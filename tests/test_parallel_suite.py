@@ -204,10 +204,14 @@ def test_ci_runs_the_suite_at_its_own_level():
     assert all(v == "8" for v in local.values()), f"the local suite level moved: {local}"
     with open(_CI_YML, encoding="utf-8") as f:
         ci = f.read()
-    runs = re.findall(r"^\s*run:\s*(pixi run test\b.*)$", ci, re.M)
-    assert runs == [f"pixi run test -j{CI_LEVEL}"], (
-        f"CI's suite step must be `pixi run test -j{CI_LEVEL}` (the runner has 3 cores; the "
-        f"task's own level is the dev Mac's): found {runs}")
+    # Since 2026-12-13 each test shard runs its part of the suite (tests/_ci_shards.py): the task,
+    # the appended level, then its own list. Every run of the `test` task in the workflow, any job.
+    import _ci_shards
+    runs = [s["run"] for job in _ci_shards.ci_jobs(ci).values() for s in job["steps"]
+            if re.match(r"pixi run test(\s|$)", s.get("run", ""))]
+    assert len(runs) == 1 and runs[0].startswith(f"pixi run test -j{CI_LEVEL} --tests-from-file "), (
+        f"CI's suite step must be `pixi run test -j{CI_LEVEL} --tests-from-file …` (the runner has "
+        f"3 cores; the task's own level is the dev Mac's): found {runs}")
     assert not re.search(rf"^\s*{_LEVEL_ENV}\s*:", ci, re.M), (
         f"ci.yml sets {_LEVEL_ENV}, which the task's env overrides: append -jN to the run instead")
     print(f"test_ci_runs_the_suite_at_its_own_level OK (local {local['test']}, CI -j{CI_LEVEL})")

@@ -1,0 +1,446 @@
+"""CI's test shards: the pull-request gate's registrations, split across parallel runners.
+
+CI ran the whole suite in one job on one 3-core macos-15 runner: ~1050 s of a ~19-minute run
+(2026-12-13, 221 registrations, 4104 test-seconds at -j4). More lanes on that runner cannot fix it;
+more runners can. So .github/workflows/ci.yml runs N shard jobs (its `shard:` matrix list is N), and
+each runs ONE part of the same selection the `test` task makes. This module is the whole contract,
+stdlib only, so the aggregate job runs it on a bare ubuntu runner with no pixi and no build:
+
+  plan    --shard k/N   list the registrations the `test` task would run (`ctest --show-only`
+                        with the task's OWN selection flags, read from pyproject.toml, never typed
+                        twice), bin-pack them by their CI seconds (tests/ci_costs.txt) into N shards,
+                        largest first, and write shard k's names for `ctest --tests-from-file`, plus
+                        a JSON record of the plan.
+  record                after the shard's ctest run: the names in its JUnit file must be exactly
+                        the planned ones (ctest IGNORES a name in --tests-from-file it does not
+                        know, so a dropped registration would otherwise pass in silence), and the
+                        record gains what ran and what was skipped.
+  verify  DIR           the aggregate job, over every shard's record: one listing (same total, same
+                        digest) seen by all, shards 1..N each present once, no name in two shards,
+                        and the counts summing to the listing's total. Any mismatch fails the run.
+  refresh-costs LOG     rewrite tests/ci_costs.txt from a CI run's log (its header says when).
+
+The partition is deterministic: the same names, costs and N give the same shards whatever order
+ctest lists them in. A registration with no cost gets the cost file's median, so a new test always
+lands somewhere. Shard 1 also runs the static checks (drift gate, lint, fmt-check, typecheck,
+smoke), so it starts with their weight (`@static` in the cost file) and takes fewer tests.
+
+Reproduce shard k of N locally (after `pixi run build`):
+  pixi run python tests/_ci_shards.py plan --shard 2/5 --out "$TMPDIR/shard.txt" && pixi run test --tests-from-file "$TMPDIR/shard.txt"
+
+tests/test_ci_shards.py holds all of it.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import statistics
+import subprocess
+import sys
+import tomllib
+import xml.etree.ElementTree as ET
+
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COST_FILE = os.path.join(_REPO, "tests", "ci_costs.txt")
+PYPROJECT = os.path.join(_REPO, "pyproject.toml")
+CI_YML = os.path.join(_REPO, ".github", "workflows", "ci.yml")
+#: The task whose selection the shards split: the pre-PR gate (AGENTS.md).
+SUITE_TASK = "test"
+#: Every shard job's name starts with this (ci.yml `name: test shard <k>`); refresh-costs reads
+#: only those jobs' lines, so the soak and slow tiers' real seconds (their own job) never land on a
+#: registration that a shard only reports Skipped.
+SHARD_JOB_PREFIX = "test shard"
+#: The share of registrations without a cost past which `plan` and the guard WARN (never fail):
+#: the partition still covers them (median), it just balances worse. Then refresh the file.
+MISSING_COST_WARN = 0.15
+
+#: ctest flags that choose WHICH registrations run, each with one value. The listing repeats
+#: exactly these from the task's command line, so the shards split the selection `test` makes.
+_SELECT = {"-L", "-LE", "-R", "-E", "--label-regex", "--label-exclude", "--tests-regex",
+           "--exclude-regex", "--tests-from-file", "--exclude-from-file"}
+#: ctest flags that do not change the selection: (flag, takes a value).
+_NOT_SELECT = {"--test-dir": True, "--timeout": True, "--output-on-failure": False}
+
+_COST_HEADER = """\
+# CI seconds per registration, at the shard jobs' lane count: the weights tests/_ci_shards.py
+# bin-packs the pull-request gate with (largest first, into the N shards of .github/workflows/ci.yml).
+# A registration not listed here gets the median of the listed ones, so a new test still lands in a
+# shard; when more than 15 % of the suite has no line here, `plan` and tests/test_ci_shards.py warn.
+#
+# REFRESH it from a finished CI run when that warning shows, or when the shard jobs' test steps
+# drift more than ~20 % apart (each job's log prints its planned seconds):
+#   gh run view <run-id> --log | python tests/_ci_shards.py refresh-costs -
+# It reads only the `test shard` jobs' lines, so the soak and slow tiers' real seconds (their own
+# job) never land here. `@static` is NOT refreshed: the wall seconds of shard 1's static steps
+# (drift gate, lint, fmt-check, typecheck, smoke, demo check) times its lanes, in test-seconds.
+"""
+
+
+# ------------------------------------------------------------------------------ the selection
+def task_argv(pyproject: str = PYPROJECT, task: str = SUITE_TASK) -> list[str]:
+    with open(pyproject, "rb") as f:
+        t = tomllib.load(f)["tool"]["pixi"]["tasks"][task]
+    cmd = t if isinstance(t, str) else t["cmd"]
+    return shlex.split(cmd)
+
+
+def selection_args(argv: list[str]) -> list[str]:
+    """The selection flags of a task's ctest command, in order. A flag this module does not know
+    is an error, not a guess: it might change the selection, and the shards would then split a
+    different suite from the one `test` runs."""
+    at = next(i for i, tok in enumerate(argv) if os.path.basename(tok) == "ctest")
+    out, rest = [], argv[at + 1:]
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        flag, eq, val = tok.partition("=")
+        if flag in _SELECT:
+            if eq:
+                out += [flag, val]
+                i += 1
+            else:
+                out += [tok, rest[i + 1]]
+                i += 2
+        elif flag in _NOT_SELECT:
+            i += 1 if (eq or not _NOT_SELECT[flag]) else 2
+        else:
+            raise ValueError(f"`{SUITE_TASK}` passes ctest {tok!r}, which tests/_ci_shards.py does "
+                             "not know: say in _SELECT or _NOT_SELECT whether it changes the "
+                             "selection")
+    return out
+
+
+def _ctest_and_build(ctest: str | None, build: str | None) -> tuple[str, str]:
+    ctest = ctest or os.environ.get("PACER_CTEST_COMMAND") or shutil.which("ctest") or os.path.join(
+        _REPO, ".pixi", "envs", "default", "bin", "ctest")
+    build = build or os.environ.get("PACER_CTEST_DIR") or os.path.join(_REPO, "build", "Release")
+    return ctest, build
+
+
+def list_registrations(ctest: str | None = None, build: str | None = None,
+                       selection: list[str] | None = None) -> list[str]:
+    """The names `ctest` would run for the suite task's selection, in registration order."""
+    ctest, build = _ctest_and_build(ctest, build)
+    if selection is None:
+        selection = selection_args(task_argv())
+    proc = subprocess.run([ctest, "--test-dir", build, "--show-only=json-v1", *selection],
+                          capture_output=True, text=True, timeout=120)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ctest --show-only failed ({proc.returncode}): {proc.stderr[-2000:]}")
+    names = [t["name"] for t in json.loads(proc.stdout)["tests"]]
+    if len(names) != len(set(names)):
+        raise RuntimeError("ctest lists a registration twice")
+    return names
+
+
+def digest(names: list[str]) -> str:
+    return hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()[:16]
+
+
+# ------------------------------------------------------------------------------ the costs
+def read_costs(path: str = COST_FILE) -> tuple[dict[str, float], float]:
+    """(seconds by registration, shard 1's static preload). Lines: `<seconds> <name>`, `@static
+    <seconds>`, comments and blanks. A malformed line is an error: a typo must not drop a cost."""
+    costs, static = {}, 0.0
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            m = re.fullmatch(r"(@static|\d+(?:\.\d+)?)\s+(\S+)", line)
+            if m and m.group(1) == "@static" and re.fullmatch(r"\d+(?:\.\d+)?", m.group(2)):
+                static = float(m.group(2))
+            elif m and m.group(1) != "@static" and m.group(2) not in costs:
+                costs[m.group(2)] = float(m.group(1))
+            else:
+                raise ValueError(f"{path}:{n}: not `<seconds> <name>` or `@static <seconds>`, "
+                                 f"or a name twice: {line!r}")
+    return costs, static
+
+
+def missing_costs(names: list[str], costs: dict[str, float]) -> list[str]:
+    return sorted(n for n in names if n not in costs)
+
+
+# ------------------------------------------------------------------------------ the partition
+def plan(names: list[str], costs: dict[str, float], n: int,
+         static: float = 0.0) -> tuple[list[list[str]], list[float]]:
+    """Greedy largest-first bin packing (LPT) of `names` into `n` shards. Shard 0 (CI's shard 1)
+    starts at `static`. Ties break by name, and a shard tie by index, so the result depends only
+    on the set of names, the costs and n."""
+    if n < 1:
+        raise ValueError(f"{n} shards")
+    known = sorted(costs.values())
+    default = statistics.median(known) if known else 1.0
+    weight = {name: costs.get(name, default) for name in set(names)}
+    bins: list[list[str]] = [[] for _ in range(n)]
+    load = [0.0] * n
+    load[0] = static
+    for name in sorted(weight, key=lambda x: (-weight[x], x)):
+        i = min(range(n), key=lambda j: (load[j], j))
+        bins[i].append(name)
+        load[i] += weight[name]
+    return [sorted(b) for b in bins], load
+
+
+def partition_problems(names: list[str], shards: list[list[str]]) -> list[str]:
+    """Why `shards` is not a partition of `names` (empty when it is)."""
+    seen: dict[str, int] = {}
+    problems = []
+    for k, shard in enumerate(shards, 1):
+        for name in shard:
+            if name in seen:
+                problems.append(f"{name} is in shard {seen[name]} and shard {k}")
+            seen[name] = k
+    problems += [f"{name} is in no shard" for name in sorted(set(names) - set(seen))]
+    problems += [f"{name} is in shard {seen[name]} but not in the suite"
+                 for name in sorted(set(seen) - set(names))]
+    return problems
+
+
+# ------------------------------------------------------------------------------ the record
+def junit_results(path: str) -> tuple[list[str], list[str]]:
+    """(every testcase name, the skipped ones) of a ctest --output-junit file."""
+    ran, skipped = [], []
+    for case in ET.parse(path).getroot().iter("testcase"):
+        ran.append(case.get("name"))
+        if case.get("status") in ("notrun", "disabled") or case.find("skipped") is not None:
+            skipped.append(case.get("name"))
+    return ran, skipped
+
+
+def record_problems(rec: dict, ran: list[str]) -> list[str]:
+    planned = rec["names"]
+    problems = [f"planned but not run: {n}" for n in sorted(set(planned) - set(ran))]
+    problems += [f"run but not planned: {n}" for n in sorted(set(ran) - set(planned))]
+    if len(ran) != len(set(ran)):
+        problems.append("a registration ran twice")
+    return problems
+
+
+def verify_problems(records: list[dict]) -> list[str]:
+    """What is wrong across every shard's record: the aggregate job's completeness check."""
+    if not records:
+        return ["no shard records at all"]
+    n = records[0]["of"]
+    problems = []
+    if {r["of"] for r in records} != {n}:
+        problems.append(f"the shards disagree on N: {sorted({r['of'] for r in records})}")
+    got = sorted(r["shard"] for r in records)
+    if got != list(range(1, n + 1)):
+        problems.append(f"shard records {got}, expected 1..{n} once each")
+    if len({(r["total"], r["digest"]) for r in records}) != 1:
+        problems.append("the shards listed different suites: "
+                        + ", ".join(f"shard {r['shard']}: {r['total']} ({r['digest']})"
+                                    for r in records))
+    if any("ran" not in r for r in records):
+        problems.append("shard " + ", ".join(str(r["shard"]) for r in records if "ran" not in r)
+                        + " has no record of its run")
+    seen: dict[str, int] = {}
+    for r in records:
+        for name in r.get("ran", []):
+            if name in seen:
+                problems.append(f"{name} ran in shard {seen[name]} and shard {r['shard']}")
+            seen[name] = r["shard"]
+    total = records[0]["total"]
+    count = sum(len(r.get("ran", [])) for r in records)
+    if count != total:
+        problems.append(f"the shards ran {count} registrations; the listing has {total}")
+    return problems
+
+
+# ------------------------------------------------------------------------------ refresh
+#: ctest's per-test line: `12/221 Test #45: test_x ......   Passed   12.34 sec` (or ***Skipped,
+#: ***Failed, ***Timeout, ***Exception: …): the name, then the last number before ` sec`.
+_LOG_LINE = re.compile(r"Test +#\d+: (\S+) .* ([0-9]+(?:\.[0-9]+)?) sec\b")
+
+
+def costs_from_log(text: str, job_prefix: str = SHARD_JOB_PREFIX) -> dict[str, float]:
+    """Seconds per registration from a `gh run view --log` dump, the shard jobs' lines only (each
+    line starts with its job's name and a tab)."""
+    out = {}
+    for line in text.splitlines():
+        if not line.startswith(job_prefix):
+            continue
+        m = _LOG_LINE.search(line)
+        if m:
+            out[m.group(1)] = float(m.group(2))
+    return out
+
+
+def write_costs(costs: dict[str, float], static: float, path: str = COST_FILE) -> None:
+    lines = [_COST_HEADER, f"@static {static:g}\n"]
+    lines += [f"{costs[n]:.2f} {n}\n" for n in sorted(costs, key=lambda x: (-costs[x], x))]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(lines))
+
+
+# ------------------------------------------------------------------------------ reading ci.yml
+# The guards that hold the workflow's shape (here, tests/test_typecheck_config.py,
+# tests/test_slow_checks.py, tests/test_parallel_suite.py, tests/test_landing_page.py) read it
+# through these, by job and by step, so "a step before the tests" means in the same job. No YAML
+# library: the env carries none as a declared dependency, and the file's layout is fixed (two-space
+# jobs, four-space keys, six-space steps).
+def ci_jobs(text: str) -> dict[str, dict]:
+    """job id -> {"text": its block, "keys": {key: scalar value}, "steps": [step, ...]} where a
+    step is {key: value} with a block scalar (`|` or `>-`) joined back into one string."""
+    body = text[text.index("\njobs:\n") + len("\njobs:\n"):]
+    parts = re.split(r"^  ([A-Za-z0-9_-]+):[ \t]*\n", body, flags=re.M)
+    jobs = {}
+    for job_id, block in zip(parts[1::2], parts[2::2], strict=True):
+        keys = {m.group(1): m.group(2).strip()
+                for m in re.finditer(r"^    ([a-z-]+):[ \t]*(.*)$", block, re.M)}
+        steps_text = block.split("\n    steps:\n", 1)[1] if "\n    steps:\n" in block else ""
+        jobs[job_id] = {"text": block, "keys": keys, "steps": _steps(steps_text)}
+    return jobs
+
+
+def _steps(text: str) -> list[dict]:
+    steps: list[dict] = []
+    key = None
+    style = ""
+    for line in text.splitlines():
+        m = re.match(r"^      (- |  )([a-z-]+):[ \t]*(.*)$", line)
+        if m:
+            if m.group(1) == "- ":
+                steps.append({})
+            key, value = m.group(2), m.group(3).strip()
+            style = value if value in ("|", ">-", ">") else ""
+            steps[-1][key] = "" if style else value
+        elif key and style and (line.startswith("          ") or not line.strip()):
+            sep = "\n" if style == "|" else " "
+            got = steps[-1][key]
+            steps[-1][key] = (got + sep if got else "") + line.strip()
+        elif re.match(r"^        [a-z]", line):
+            key, style = None, ""          # a nested mapping (with:, env:) ends a block scalar
+    return steps
+
+
+def ci_text(path: str = CI_YML) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+# ------------------------------------------------------------------------------ CLI
+def _cmd_plan(a) -> int:
+    k, n = (int(x) for x in a.shard.split("/"))
+    if not 1 <= k <= n:
+        print(f"shard {k} of {n}?", file=sys.stderr)
+        return 2
+    names = list_registrations(a.ctest, a.build_dir)
+    costs, static = read_costs(a.costs)
+    shards, load = plan(names, costs, n, static)
+    problems = partition_problems(names, shards)
+    if problems:
+        print("NOT A PARTITION:\n  " + "\n  ".join(problems), file=sys.stderr)
+        return 1
+    missing = missing_costs(names, costs)
+    if len(missing) > MISSING_COST_WARN * len(names):
+        print(f"::warning::{len(missing)} of {len(names)} registrations have no cost in "
+              "tests/ci_costs.txt (the median stands in): refresh it (its header says how)")
+    mine = shards[k - 1]
+    for j, (s, secs) in enumerate(zip(shards, load, strict=True), 1):
+        print(f"shard {j}/{n}: {len(s):3d} registrations, {secs:7.1f} planned test-seconds"
+              + ("  <- this job" if j == k else ""))
+    print(f"suite: {len(names)} registrations ({digest(names)}), {len(missing)} without a cost")
+    text = "".join(f"{name}\n" for name in mine)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump({"shard": k, "of": n, "names": mine, "total": len(names),
+                       "digest": digest(names), "planned_s": round(load[k - 1], 1)}, f, indent=1)
+    return 0
+
+
+def _cmd_record(a) -> int:
+    with open(a.json, encoding="utf-8") as f:
+        rec = json.load(f)
+    ran, skipped = junit_results(a.junit)
+    problems = record_problems(rec, ran)
+    rec.update(ran=ran, skipped=skipped)
+    with open(a.json, "w", encoding="utf-8") as f:
+        json.dump(rec, f, indent=1)
+    print(f"shard {rec['shard']}/{rec['of']}: {len(ran)} registrations ran ({len(skipped)} "
+          f"skipped) of the suite's {rec['total']}")
+    if problems:
+        print("THE SHARD DID NOT RUN ITS PLAN:\n  " + "\n  ".join(problems), file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_verify(a) -> int:
+    records = []
+    for name in sorted(os.listdir(a.dir)):
+        if name.endswith(".json"):
+            with open(os.path.join(a.dir, name), encoding="utf-8") as f:
+                records.append(json.load(f))
+    problems = verify_problems(records)
+    rows = [f"| {r['shard']}/{r['of']} | {len(r.get('ran', []))} | {len(r.get('skipped', []))} "
+            f"| {r.get('planned_s', '')} |" for r in sorted(records, key=lambda r: r["shard"])]
+    skipped = sorted(s for r in records for s in r.get("skipped", []))
+    total = records[0]["total"] if records else 0
+    report = ["### Test shards", "", "| shard | ran | skipped | planned test-s |", "|---|---|---|---|",
+              *rows, "", f"**{sum(len(r.get('ran', [])) for r in records)} of {total}** "
+              "registrations ran, each in exactly one shard." if not problems else
+              "**NOT A PARTITION:** " + "; ".join(problems), "",
+              f"<details><summary>Skipped by name ({len(skipped)})</summary>", "",
+              *[f"- `{s}`" for s in skipped], "", "</details>"]
+    print("\n".join(report))
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("\n".join(report) + "\n")
+    if problems:
+        print("::error::the shards are not a partition of the suite: " + "; ".join(problems))
+        return 1
+    return 0
+
+
+def _cmd_refresh(a) -> int:
+    text = sys.stdin.read() if a.log == "-" else open(a.log, encoding="utf-8").read()
+    costs = costs_from_log(text, a.job_prefix)
+    if len(costs) < 50:
+        print(f"only {len(costs)} timed registrations in that log under jobs named "
+              f"{a.job_prefix!r}: not rewriting {a.costs}", file=sys.stderr)
+        return 1
+    _, static = read_costs(a.costs) if os.path.exists(a.costs) else ({}, 0.0)
+    write_costs(costs, static, a.costs)
+    print(f"{a.costs}: {len(costs)} registrations, {sum(costs.values()):.0f} test-seconds")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    pl = sub.add_parser("plan", help="write shard k of N's registrations")
+    pl.add_argument("--shard", required=True, help="k/N, k counted from 1")
+    pl.add_argument("--out", help="the --tests-from-file list (default: stdout)")
+    pl.add_argument("--json", help="the shard's record, for `record` and `verify`")
+    pl.add_argument("--ctest")
+    pl.add_argument("--build-dir")
+    pl.add_argument("--costs", default=COST_FILE)
+    rc = sub.add_parser("record", help="check a shard's ctest run against its plan")
+    rc.add_argument("--json", required=True)
+    rc.add_argument("--junit", required=True)
+    vf = sub.add_parser("verify", help="the aggregate check over every shard's record")
+    vf.add_argument("dir")
+    rf = sub.add_parser("refresh-costs", help="rewrite the cost file from a CI log")
+    rf.add_argument("log", help="a `gh run view <id> --log` dump, or - for stdin")
+    rf.add_argument("--job-prefix", default=SHARD_JOB_PREFIX)
+    rf.add_argument("--costs", default=COST_FILE)
+    a = p.parse_args(argv)
+    return {"plan": _cmd_plan, "record": _cmd_record, "verify": _cmd_verify,
+            "refresh-costs": _cmd_refresh}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

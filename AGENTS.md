@@ -48,6 +48,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 | `pixi run test-footage` | only the 44 real-footage checks (`ctest -L footage`) |
 | `pixi run test-soak` | only the soaks (`ctest -L soak` with `PACER_SOAK=1`): the compare-toggle crash soak. CI runs it on pushes to main, tags, manual runs and the weekly schedule |
 | `pixi run test-slow` | only the slow re-measurements (`ctest -L slow` with `PACER_SLOW=1`, `tests/_slow.py`): the three the owner ruled off the PR path (the quickest-pass luck probe, the four refusal probes, the 20-recording lap-column sweep). CI runs them on pushes to main, tags, manual runs and the weekly schedule |
+| `pixi run test-long` | the soak and the slow tier in one ctest, three at a time: what CI's `long` job runs (off the PR path) |
 | `pixi run test-core` | optional, not a gate: between core-math edits, the 11 registrations that kill all 34 planted core defects (the mutant cover; why: `pyproject.toml`) |
 | `pixi run test-ciworld` | optional, not a gate: before pushing a player or compare change, the registrations that build a real `QMediaPlayer`, in CI's software-decode world |
 | `pixi run golden` | only the core-math equivalence gate (`test_golden_synthetic`: seeded sessions + the synthetic GoPro through the real loader) — ~8 s |
@@ -106,8 +107,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 
 ## PR workflow (the CI sequence)
 
-CI (a macos-15 runner) runs these in order on every push and PR, each gating the next — run them
-locally first:
+CI runs these on every push and PR — run them locally first, in this order:
 
 1. `pixi run build` — compiles the core and regenerates the bindings.
 2. **Bindings drift** — any `pacer/**/*.hpp` edit (even a comment) regenerates
@@ -116,9 +116,17 @@ locally first:
 3. `pixi run lint`.
 4. `pixi run fmt-check` (`pixi run fmt` fixes it).
 5. `pixi run typecheck`.
-6. `pixi run test -j4` — green (on a push to main, a tag, a manual run or the weekly schedule it
-   includes the soak and the slow tier).
+6. `pixi run test` — green.
 7. `pixi run smoke`.
+
+**CI runs the tests in 5 shards** (`.github/workflows/ci.yml`): five macos-15 jobs at once, each
+building and running its part of `test`'s selection at `-j4`, bin-packed by CI seconds
+(`tests/_ci_shards.py`, `tests/ci_costs.txt`). Shard 1 also runs 2–5 and 7, before its tests.
+One status, `build + test + lint (macos-14 / arm64)`, needs every job and fails unless the shards'
+records prove each registration ran exactly once. On a push to main, a tag, a manual run or the
+weekly schedule a `long` job runs the soak and the slow tier (`pixi run test-long`); on a PR the
+shards report them Skipped by name. Reproduce shard 2 of 5 locally:
+`pixi run python tests/_ci_shards.py plan --shard 2/5 --out "$TMPDIR/shard.txt" && pixi run test --tests-from-file "$TMPDIR/shard.txt"`
 
 - **One focused change per PR.** Match the surrounding comment density, naming and idiom; favour
   "why" comments over restating the code.

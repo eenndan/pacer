@@ -683,13 +683,20 @@ def test_the_pages_date_their_timings_and_agree_on_them():
     assert int(g.group(1)) <= int(row.group(1)) <= int(g.group(2)), (
         f"README.md says golden takes {g.group(1)}–{g.group(2)} s, AGENTS.md ~{row.group(1)} s")
 
-    # CI's level is the -j its test step appends (the task's own level is the dev Mac's eight).
+    # CI's level is the -j its test step appends (the task's own level is the dev Mac's eight), and
+    # its runners are the test shards' matrix (since 2026-12-13: tests/_ci_shards.py).
     with open(os.path.join(_REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-        level = re.search(r"^\s*run:\s*pixi run test -j(\d+)\s*$", f.read(), re.M)
+        workflow = f.read()
+    level = re.search(r"^\s*run:\s*pixi run test -j(\d+)\b", workflow, re.M)
     at_a_time = re.search(r"\b(\w+) tests at a time", ci)
     assert level and at_a_time and _count_value(at_a_time.group(1)) == int(level.group(1)), (
         f"README.md says {at_a_time and at_a_time.group(0)!r}; CI's test step runs "
         f"`pixi run test -j{level and level.group(1)}`")
+    shards = re.search(r"^\s*shard: \[([0-9, ]+)\]", workflow, re.M)
+    runners = re.search(r"split across (\w+) runners", ci)
+    assert shards and runners and _count_value(runners.group(1)) == len(shards.group(1).split(",")), (
+        f"README.md says {runners and runners.group(0)!r}; CI's shard matrix is "
+        f"{shards and shards.group(1)}")
 
     size = _sentence(readme, "The environment `pixi install` puts on disk", "README.md")
     gb = re.search(r"about (\d+) GB \(", size)

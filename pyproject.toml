@@ -100,8 +100,9 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # twice that. The workflow cannot lower the level through its own env: pixi's task env WINS over
 # the caller's (measured with pixi 0.70.1, CI's: CTEST_PARALLEL_LEVEL=4 outside a task that sets 8
 # still ran eight 1 s tests in 1.02 s; `pixi run <task> -j4` ran them in 2.04 s, and pixi appends
-# the -j4 to that task's command only, not to its depends-on). So CI's test step runs
-# `pixi run test -j4` (.github/workflows/ci.yml); tests/test_parallel_suite.py pins it there.
+# the -j4 to that task's command only, not to its depends-on). So each CI test shard runs
+# `pixi run test -j4 --tests-from-file <its list>` (.github/workflows/ci.yml, tests/_ci_shards.py);
+# tests/test_parallel_suite.py pins it there.
 #
 # WHY A VARIABLE, NOT -j. ctest 4 rejects a second -j ("'-j' given invalid value '4 -j2'"), so a -j
 # in the task would make `pixi run test-fast -j1` an error. The variable is only a default and one
@@ -178,15 +179,21 @@ test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-fa
 test-footage = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L footage", depends-on = ["build"] }
 # Just the soaks (`LABELS soak`, tests/CMakeLists.txt): probabilistic checks too slow for every PR,
 # each beside a deterministic guard that does run there. PACER_SOAK=1 is what makes one run;
-# without it (`test`, `test-fast`, CI on a pull request) each is reported Skipped by name. CI sets
-# it on pushes to main and on tags (.github/workflows/ci.yml). No --timeout: each has a TIMEOUT.
+# without it (`test`, `test-fast`, CI's test shards) each is reported Skipped by name. CI runs it
+# through `test-long` below, on every event but a pull request. No --timeout: each has a TIMEOUT.
 test-soak = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L soak", depends-on = ["build"], env = { PACER_SOAK = "1" } }
 # Just the slow re-measurements (`LABELS slow`, tests/CMakeLists.txt; tests/_slow.py): the three
 # checks the owner ruled off the pull-request path on 2026-12-13 to hold `test` to 2-3 minutes —
 # each re-runs a measurement, none guards a behaviour. PACER_SLOW=1 is what makes one run; without
-# it (`test`, `test-fast`, CI on a pull request) each is reported Skipped by name. CI sets it on
-# the soak's condition. Run it before tagging a release. No --timeout: each has a TIMEOUT.
+# it (`test`, `test-fast`, CI's test shards) each is reported Skipped by name. CI runs it beside
+# the soak (`test-long`). Run it before tagging a release. No --timeout: each has a TIMEOUT.
 test-slow = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L slow", depends-on = ["build"], env = { PACER_SLOW = "1" } }
+# Both tiers in ONE ctest, three at a time: CI's `long` job on pushes to main, tags, manual runs and
+# the weekly schedule (.github/workflows/ci.yml), off the sharded pull-request path. The soak
+# (~360 s in CI) runs beside the slow checks (~510 s summed, the longest ~300 s), ~6 min where
+# `test-soak` then `test-slow` take ~15. A task, not a command in the workflow, so the label regex
+# is quoted by the task's own shell. No --timeout: each has a TIMEOUT.
+test-long = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L '^(soak|slow)$'", depends-on = ["build"], env = { PACER_SOAK = "1", PACER_SLOW = "1", CTEST_PARALLEL_LEVEL = "3" } }
 # TWO OPTIONAL INNER LOOPS, NEITHER A GATE: `test` stays the pre-PR gate and `test-fast` the loop.
 # Each is an anchored list of registrations; tests/test_parallel_suite.py fails a name that is not a
 # tests/<name>.py (a misspelt or renamed one would otherwise select nothing and still exit 0), and

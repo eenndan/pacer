@@ -17,7 +17,8 @@ the check itself. This file pins what pyright cannot see about its own input:
     it; putting it in NOT_YET instead is a choice the diff shows;
   * the settings that make a green run mean something (basic mode, the binding stubs on
     extraPaths, the locked env as the venv, the env's Python version), the task, the exact pyright
-    pin, and the CI step running before the tests.
+    pin, and the CI step running before the tests — in the shard job that runs them, which the
+    one required check needs, so the tests cannot pass that check without the type check.
 
 To take a module off NOT_YET: `pixi run typecheck studio/<module>.py` lists its errors. Fix them with
 annotation or narrowing changes that alter no behaviour (`pixi run golden` unmoved), then move the
@@ -170,12 +171,67 @@ def test_the_task_the_pin_and_the_ci_step():
     pin = pixi["dependencies"]["pyright"]
     assert re.fullmatch(r"==\d+\.\d+\.\d+", pin), f"pyright must be pinned exactly, not {pin!r}"
     ci = _read(".github", "workflows", "ci.yml")
-    # The suite step by its task, whatever level it appends (`pixi run test -j4`: pyproject.toml).
-    check = re.search(r"^\s*run: pixi run typecheck\s*$", ci, re.M)
-    tests = re.search(r"^\s*run: pixi run test(\s+-j\d+)?\s*$", ci, re.M)
-    assert check and tests and check.start() < tests.start(), (
-        "CI must run `pixi run typecheck` in a step before the tests")
-    print(f"test_the_task_the_pin_and_the_ci_step OK: pyright {pin[2:]}, before the tests in CI")
+    problems = ci_typecheck_problems(ci)
+    assert not problems, "\n".join(problems)
+    # Each rule bites on a planted copy of the workflow.
+    plants = {
+        "the required check stops needing the shards": ("needs: [shard, long]", "needs: [long]"),
+        "typecheck in a shard the matrix lacks": (
+            "        if: matrix.shard == 1\n        run: pixi run typecheck",
+            "        if: matrix.shard == 9\n        run: pixi run typecheck"),
+        "typecheck allowed to fail": ("        run: pixi run typecheck",
+                                      "        continue-on-error: true\n"
+                                      "        run: pixi run typecheck"),
+        "no typecheck step": ("        run: pixi run typecheck", "        run: pixi run lint"),
+    }
+    for what, (old, new) in plants.items():
+        assert old in ci, f"the plant {what!r} no longer applies: {old!r} is not in ci.yml"
+        assert ci_typecheck_problems(ci.replace(old, new, 1)), f"ci.yml with {what} passed"
+    smoke = "        run: QT_QPA_PLATFORM=offscreen pixi run smoke"
+    after = ci.replace("        run: pixi run typecheck", "        run: pixi run lint", 1).replace(
+        smoke, "        run: pixi run typecheck", 1)
+    assert smoke in ci and ci_typecheck_problems(after), "ci.yml type-checking AFTER the tests passed"
+    print(f"test_the_task_the_pin_and_the_ci_step OK: pyright {pin[2:]}, before the tests in CI "
+          f"({len(plants)} plants caught)")
+
+
+def ci_typecheck_problems(ci: str) -> list[str]:
+    """CI runs `pixi run typecheck`, and the tests cannot pass the required check without it.
+    Since 2026-12-13 the suite runs in N shard jobs (tests/_ci_shards.py): the typecheck step must
+    be in the job that runs the suite, BEFORE its test step, in a shard the matrix has, never
+    allowed to fail; and the required check (`if: always()`, tests/test_ci_shards.py) must need
+    that job — so a red typecheck turns a shard red, and a red shard turns the required check red."""
+    import _ci_shards
+    jobs = _ci_shards.ci_jobs(ci)
+    problems = []
+    suite = [(jid, j) for jid, j in jobs.items()
+             if any(re.match(r"pixi run test\s", s.get("run", "")) for s in j["steps"])]
+    if len(suite) != 1:
+        return [f"expected one job running `pixi run test`, found {[jid for jid, _ in suite]}"]
+    jid, job = suite[0]
+    runs = [s.get("run", "") for s in job["steps"]]
+    check = [i for i, r in enumerate(runs) if r == "pixi run typecheck"]
+    test = next(i for i, r in enumerate(runs) if re.match(r"pixi run test\s", r))
+    if not check or check[0] > test:
+        problems.append(f"CI must run `pixi run typecheck` in a step before the tests (job {jid})")
+    else:
+        step = job["steps"][check[0]]
+        if step.get("continue-on-error", "false") != "false":
+            problems.append("CI's typecheck step may fail without failing its job")
+        cond = step.get("if", "")
+        m = re.fullmatch(r"matrix\.shard == (\d+)", cond)
+        shards = re.search(r"^        shard: \[([0-9, ]+)\]", job["text"], re.M)
+        listed = {int(x) for x in shards.group(1).split(",")} if shards else set()
+        if cond and not (m and int(m.group(1)) in listed):
+            problems.append(f"CI's typecheck step runs `if: {cond}`, in no shard the matrix has "
+                            f"({sorted(listed)})")
+    required = [j for j in jobs.values()
+                if j["keys"].get("name") == "build + test + lint (macos-14 / arm64)"]
+    needs = set(re.findall(r"[\w-]+", required[0]["keys"].get("needs", ""))) if required else set()
+    if jid not in needs:
+        problems.append(f"the required check does not need `{jid}`, the job that type-checks and "
+                        "runs the tests")
+    return problems
 
 
 def _run_all():
