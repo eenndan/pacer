@@ -796,6 +796,40 @@ def _encode_video(out_path: str, frames: int, ffmpeg: str,
 
 
 def _encode_video_now(out_path: str, frames: int, ffmpeg: str, per_payload: int) -> None:
+    """The flat placeholder picture, `frames` frames long: the first `frames` frames of a longer
+    stored clip of it (the suite's cache, `synth_cache.placeholder`), or of one encoded now.
+
+    WHY A CUT. The x264 encode was ~85 % of a generation (0.84 s of 1.98 s for the default
+    recording, dev Mac, 2026-12-13), and the suite's recordings are a dozen lengths of one picture.
+    A stream-copied cut of a longer encode is the shorter encode's own bytes: one thread, no
+    B-frames, no lookahead (ultrafast), so x264's first N frames never depend on what follows, and
+    the cut is muxed by the same stream copy either way. Checked byte for byte at N = 1, 299, 300,
+    301, 9750, 12540, 22050, 30000 and 35999 out of a 36000-frame clip; held by
+    tests/test_synth_gopro.py (a cached generation is the fresh one, byte for byte)."""
+    from studio.dev import synth_cache
+    base = None if _FRESH else synth_cache.root()
+    clip = None
+    if base is not None:
+        clip = synth_cache.placeholder(
+            base, synth_cache.version(sys.modules[__name__], ffmpeg), frames, per_payload,
+            lambda path, n: _encode_placeholder(path, n, ffmpeg, per_payload))
+    if clip is not None:
+        _first_frames(clip, out_path, frames, ffmpeg, per_payload)
+        return
+    with tempfile.TemporaryDirectory(prefix="synth_placeholder_") as tmp:
+        clip = os.path.join(tmp, "clip.mp4")
+        _encode_placeholder(clip, frames, ffmpeg, per_payload)
+        _first_frames(clip, out_path, frames, ffmpeg, per_payload)
+
+
+def _first_frames(clip: str, out_path: str, frames: int, ffmpeg: str, per_payload: int) -> None:
+    subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", clip,
+                    "-map", "0:v:0", "-c", "copy", "-frames:v", str(frames),
+                    "-video_track_timescale", str(per_payload * 1000), "-n", out_path],
+                   check=True, capture_output=True)
+
+
+def _encode_placeholder(out_path: str, frames: int, ffmpeg: str, per_payload: int) -> None:
     rate = per_payload * 1000                             # 30 -> 30000/1001 (29.97 fps)
     # ONE x264 thread. The default (1.5 per core) spent 3.57 CPU s on 18 000 frames of this flat
     # picture against 1.61 s on one thread (0.82 -> 1.28 s wall alone; dev Mac, 2026-12-13): the

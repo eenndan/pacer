@@ -168,9 +168,53 @@ def key(sg, ffmpeg: str, args: dict) -> str:
 
 
 def _drop_other_versions(base: str, keep: str) -> None:
+    prefix = keep[:len(_PREFIX)]               # "v-" entries or "p-" placeholder clips
     for name in os.listdir(base):
-        if name.startswith(_PREFIX) and name != keep:
+        if name.startswith(prefix) and name != keep:
             shutil.rmtree(os.path.join(base, name), ignore_errors=True)
+
+
+# THE PLACEHOLDER CLIPS. The flat picture every default recording carries depends only on its
+# length, its rate and the generator's version, and a recording's chapter is the first N frames of
+# any longer clip of it, byte for byte (synth_gopro._encode_video_now says why). So the cache keeps
+# a few long clips per version, `p-<version>/<frames per payload>-<frames>.mp4`, and every
+# generation, cached entry or not, cuts its chapters from the shortest one long enough. A clip is
+# at least _CLIP_MIN frames and a multiple of _CLIP_STEP: the suite's recordings are mostly
+# 10-13 min, so one 20-min clip serves nearly all of them.
+_CLIP_PREFIX = "p-"
+_CLIP_STEP = 9000                    # frames: 5 min at 29.97 fps
+_CLIP_MIN = 36000
+
+
+def placeholder(base: str, ver: str, frames: int, per_payload: int, encode) -> str | None:
+    """The path of a stored placeholder clip of at least `frames` frames at `per_payload`,
+    `encode(path, n)` writing one first when none is long enough; None when the store cannot be
+    used (the caller then encodes its own). Filled like an entry: written beside, renamed in."""
+    pdir = os.path.join(base, _CLIP_PREFIX + ver)
+    tmp = None
+    try:
+        if not os.path.isdir(pdir):
+            os.makedirs(pdir, exist_ok=True)
+            _drop_other_versions(base, _CLIP_PREFIX + ver)
+        have = []
+        for name in os.listdir(pdir):
+            stem, _, n = name.removesuffix(".mp4").partition("-")
+            if name.endswith(".mp4") and stem == str(per_payload) and n.isdigit() \
+                    and int(n) >= frames:
+                have.append(int(n))
+        if have:
+            return os.path.join(pdir, f"{per_payload}-{min(have)}.mp4")
+        n = max(_CLIP_MIN, -(-frames // _CLIP_STEP) * _CLIP_STEP)
+        tmp = os.path.join(tempfile.mkdtemp(prefix=".fill-", dir=pdir), "clip.mp4")
+        encode(tmp, n)
+        final = os.path.join(pdir, f"{per_payload}-{n}.mp4")
+        os.replace(tmp, final)        # atomic; a racing writer's copy is the same bytes
+        return final
+    except OSError:
+        return None
+    finally:
+        if tmp is not None:
+            shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
 
 
 def _copy_out(entry: str, names: list[str], out_dir: str) -> list[str]:
