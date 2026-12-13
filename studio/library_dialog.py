@@ -104,7 +104,7 @@ from . import session_record as _records
 from ._signal import fmt_time
 from ._signal import plural as _plural_shared
 from .theme import C
-from .widgets import NUM_ROLE, EmptyState, WrapLabel
+from .widgets import NO_PLOT_MENU, NUM_ROLE, EmptyState, WrapLabel
 from .widgets import NumItem as _NumItem
 
 _log = logging.getLogger(__name__)
@@ -1212,7 +1212,7 @@ class LibraryDialog(QDialog):
             "bottom": _SessionDateAxis(orientation="bottom"),
             # Lap times, not decimal seconds — the same formatter the Best lap column uses, so the
             # axis and the table two rows above it read the same way. Hence no "(s)" in the label.
-            "left": _LapTimeAxis(orientation="left")})
+            "left": _LapTimeAxis(orientation="left")}, **NO_PLOT_MENU)
         self.pb_plot.setBackground(C.surface)
         self.pb_plot.setMinimumHeight(150)
         # …and a CEILING, so the chart lives in a fixed 150–200 px band. The floor alone decided the

@@ -90,7 +90,7 @@ from .stats_moments import MomentsSection
 from .stats_straights import StraightsSection
 from .stats_trust import TrustSection, accl_without_gps_reason
 from .theme import C
-from .widgets import DASH, Tile, WrapLabel, budget_plot_gutters, pass_step_arrows
+from .widgets import DASH, NO_PLOT_MENU, Tile, WrapLabel, budget_plot_gutters, pass_step_arrows
 
 if TYPE_CHECKING:  # the injected session — typed for readers, not imported at runtime
     from .session import Session
@@ -1053,7 +1053,7 @@ class _BandChart(pg.PlotWidget):
     and a polyline through it."""
 
     def __init__(self, x_label: str, tick_step: float | None = None):
-        super().__init__()
+        super().__init__(**NO_PLOT_MENU)
         self._tick_step = tick_step
         plot = self.getPlotItem()
         for side in ("left", "bottom"):
@@ -1174,13 +1174,16 @@ class StatsView(QWidget):
     # (or says on the status line why that cell's pass is not played).
     pass_requested = Signal(int, int)
 
-    def __init__(self, session: Session, *, render: bool = True):
+    def __init__(self, session: Session, *, render: bool = True, parent: QWidget | None = None):
         """`render=False` builds the page OWING its first render (`_stale`), for an owner whose
         own first rebuild comes next and would only redo it: `CentralView` builds this page
         hidden and its `rebuild_derived_views` marks it stale anyway, so the render here was
         ~70 ms of every recording's open (the demo session) that no one could ever see. The
-        debt is paid the way every other one is — `showEvent`, or `CentralView.stats_view`."""
-        super().__init__()
+        debt is paid the way every other one is — `showEvent`, or `CentralView.stats_view`.
+
+        `parent`: the container this page will live in, so the styling its construction does
+        happens once, in place, rather than again when it is moved there (`CentralView`)."""
+        super().__init__(parent)
         # Before ANY pen is built: pyqtgraph pen widths are in device pixels, so point theme at
         # this widget's device-pixel ratio first (see theme.line_width and `event` below). The
         # same first line PlotsView and MapView carry — this page has its own charts.
@@ -1389,7 +1392,7 @@ class StatsView(QWidget):
                                  self.t_sigma, self.t_trend))
         # The lap-time trend sparkline (PB dots + session-best baseline) — absorbed from the
         # retired ConsistencyPanel strip; hidden with <2 clean laps.
-        self.spark = pg.PlotWidget()
+        self.spark = pg.PlotWidget(**NO_PLOT_MENU)
         self.spark.setToolTip(SPARK_TOOLTIP)
         spark_plot = self.spark.getPlotItem()
         for side in ("left", "bottom"):
@@ -1547,7 +1550,7 @@ class StatsView(QWidget):
         # part of the speed-and-g block above, whose "peak lateral g" and "peak braking g" tiles
         # are this circle's extremes. (The DISTRIBUTIONS heading between them stays: it states the
         # charts' weighting, "s per lap", and its hover answers best-vs-median.)
-        self.gg = pg.PlotWidget()
+        self.gg = pg.PlotWidget(**NO_PLOT_MENU)
         self.gg.setToolTip(GG_TOOLTIP)
         plot = self.gg.getPlotItem()
         plot.setAspectLocked(True)  # a circle must render round, whatever the pane shape

@@ -1709,6 +1709,8 @@ class Session:
         self._cols_cache.clear()
         self._dist_cache.clear()
         self._xyt_cache.clear()
+        # keyed on the columns just dropped, so it could only miss; cleared to free their arrays
+        self._dropout_kinds_memo = {}
         self._render_cache.invalidate()  # per-lap draw segments (MAP RENDERING ONLY)
         # The single re-segmentation point: every memoized "real lap" set + the timeline's lap-window
         # table is now stale (lap ids / times shifted), so drop them. They lazily recompute on next
@@ -2304,10 +2306,31 @@ class Session:
         from the line, no longer counts: the smoother times that lap within a few ms of its
         clean-trace time. A span at a trace end runs to the smoother's reach: the part of the window
         with no fix in it. A gap that is both is `DROPOUT_IN_LAP`. The ONE detector behind
-        `lap_has_dropout`, the dropout marks (`auto_marks`) and `lap_has_gap_inside`."""
+        `lap_has_dropout`, the dropout marks (`auto_marks`) and `lap_has_gap_inside`.
+
+        Memoized per lap on the IDENTITY of its two inputs — the lap's point-times array and the
+        missing-fix steps — so whatever replaces either (a re-segment refetching the columns, a
+        test seeding `_cols_cache` or stubbing `_lap_point_times`) is a miss, never a stale hit. It
+        was asked ~400 times per open for the same few laps (`lap_out_of_bests`, the consistency
+        lap set, the Stats page's tiles): ~20 ms of a window build and ~25 ms of a Stats render,
+        measured 2026-12-13 on the demo recording."""
         times = self._lap_point_times(lap_id)
+        steps = self._missing_fix_steps()
+        memo = getattr(self, "_dropout_kinds_memo", None)
+        if memo is None:   # a bare Session (Session.__new__) has no slot until its first ask
+            memo = self._dropout_kinds_memo = {}
+        hit = memo.get(lap_id)
+        if hit is not None and hit[0] is times and hit[1] is steps:
+            return list(hit[2])
+        out = self._dropout_kinds_of(times, steps)
+        # The inputs are held, not their ids: an id can be reused once its object is freed.
+        memo[lap_id] = (times, steps, tuple(out))
+        return out
+
+    def _dropout_kinds_of(self, times, steps) -> list[tuple[float, float, str]]:
+        """`lap_dropout_kinds`' computation over one lap's point `times` and `_missing_fix_steps`."""
         kinds: dict[tuple[float, float], str] = {}
-        t0, t1, period = self._missing_fix_steps()
+        t0, t1, period = steps
         if len(t0) and len(times) >= 2:
             end = np.isinf(t0) | np.isinf(t1)
             reach = np.where(end, SMOOTH_REACH_FIXES, LINE_HOLE_REACH_FIXES) * period

@@ -1322,7 +1322,11 @@ class LapTable(QWidget):
     # nothing said anywhere; CentralView forwards it to the window's status bar.
     selection_capped = Signal(str)
 
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, *, render: bool = True):
+        """`render=False` leaves the first `refresh()` to the owner, as `OpportunitiesPanel` does:
+        `CentralView.rebuild_derived_views` refreshes this table right after building it, so its
+        render here was done twice on every open (~11 ms CPU of a window build on the demo
+        recording, 2026-12-13), the first copy replaced before anything could show it."""
         super().__init__()
         self.session = session
         self._current_lap = None  # the lap on the video (independent of selection)
@@ -1432,7 +1436,13 @@ class LapTable(QWidget):
         lay.addWidget(self._stack, 1)
         lay.addWidget(self._build_slow_finder())
         lay.addWidget(self._build_excluded_strip())
-        self.refresh()
+        if render:
+            self.refresh()
+        else:
+            # What the skipped render would have recorded: the S-columns it drew. The owner's
+            # first refresh then draws the same count and, as after the render it replaces, does
+            # not scroll the newest one into view (`_reveal_last_split` is for a column ADDED).
+            self._n_splits_shown = self._n_split_cols()
 
     # ------------------------------------------------------------------ build
     def _build_slow_finder(self) -> QWidget:

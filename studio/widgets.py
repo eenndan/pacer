@@ -584,6 +584,15 @@ class NumItem(QTableWidgetItem):
         return float(a) < float(b)
 
 
+# A pyqtgraph plot built WITHOUT its ViewBox right-click menu: `pg.PlotWidget(**NO_PLOT_MENU)`,
+# `addPlot(..., **NO_PLOT_MENU)`. Every plot in the app turns pyqtgraph's menus off
+# (`setMenuEnabled(False)`: developer chrome, not ours), and pyqtgraph builds the ViewBox's menu
+# (two axis-control forms, ~1.3 ms) in its constructor unless told not to — only for the switch to
+# drop it again. The end state is the same (`vb.menu is None`, menus disabled); it is just never
+# built. Measured 2026-12-13: 4.0 -> 2.6 ms CPU per plot, eleven plots per open window + Stats.
+NO_PLOT_MENU = {"enableMenu": False}
+
+
 def budget_plot_gutters(view, layout, plots, *, inset: int) -> tuple[int, int]:
     """Give a pyqtgraph plot's AXIS TITLES the room they measure. Returns the (left, bottom) applied.
 
