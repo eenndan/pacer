@@ -85,10 +85,8 @@ if _TIMES_DIR and os.path.basename(_MAIN).startswith("test_") and _MAIN.endswith
             name = os.path.basename(_MAIN)
             with open(os.path.join(_TIMES_DIR, name + ".txt"), "w") as f:
                 f.write(f"== {name} total {_time.monotonic() - _t0:.2f} s\n")
-                for n, fn, s in sorted(r for r in _rows if r[0].startswith("test_")):
-                    pass
-                for n, fn, s in sorted((r for r in _rows if r[0].startswith("test_")),
-                                       key=lambda r: -r[2]):
+                for n, _fn, s in sorted((r for r in _rows if r[0].startswith("test_")),
+                                        key=lambda r: -r[2]):
                     f.write(f"  test {s:7.2f} s  {n}\n")
                 for k, (c, s) in sorted(agg.items(), key=lambda kv: -kv[1][1]):
                     f.write(f"  call {s:7.2f} s  {c:4d}x {k}\n")

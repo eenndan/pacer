@@ -765,6 +765,7 @@ def test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte():
     and inside one (keyint 300), at both rates. And the store keeps ONE clip for both lengths of a
     rate, at least `_CLIP_MIN` frames, which a later, shorter recording reuses."""
     import shutil
+
     from studio.dev import synth_cache
     ffmpeg = shutil.which("ffmpeg")
     with tempfile.TemporaryDirectory(prefix="synth_clip_") as tmp:

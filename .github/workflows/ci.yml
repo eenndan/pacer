@@ -193,7 +193,7 @@ jobs:
       - name: Save this shard's synthetic recordings (pushes to main)
         # Only main's runs save: a pull request restores the newest of them (a pull request's own
         # cache would serve only its own later pushes, and spend the repository's cache quota).
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: build/Release/test-cache
