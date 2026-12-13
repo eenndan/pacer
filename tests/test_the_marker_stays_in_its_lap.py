@@ -106,20 +106,28 @@ def _point(win, t: float) -> tuple[float, float]:
 
 
 def _release_in_flight_seeks(win) -> None:
-    """The drag's in-flight seek released, as no frame comes headless: by each pane's own release
-    timer (`PlayerPane._drag_release`, `_DRAG_SEEK_RELEASE_MS`), fired here once — what the fixed
-    1.2 s wait this replaces let it do, 1 s of every drag spent sleeping until it went off (12 s
-    of the file). Only those timers were due inside that wait (listed per drag: the panes'
-    releases and the idle tick), and `_release_drag` reads no clock, so firing one early is
-    its expiry. One the release itself restarts (the held target sent) is left to run, as it
-    was."""
+    """The drag over and nothing of it left in flight, as no frame comes headless: each pane's own
+    release timer (`PlayerPane._drag_release`, `_DRAG_SEEK_RELEASE_MS`) fired until none runs — a
+    release sends the target held behind the in-flight seek, which restarts it once. A fixed
+    1.2 s wait stood for this, 1 s of every drag spent asleep until the timer went off (12 s of
+    the file), and the restarted one went off somewhere in the fixed waits before the next drag:
+    with those waits ending once the app is idle it was still in flight there, and the next
+    drag's first move sent nothing. Only these timers were due inside the wait (listed per drag:
+    the panes' releases and the idle tick), and `_release_drag` reads no clock, so firing one
+    early is its expiry."""
     video = win.view.video
-    due = [p._drag_release for p in (video.pane, video.secondary)
-           if p is not None and p._drag_release.isActive()]
-    assert due, "no drag seek was in flight: nothing for the release to let go"
-    for timer in due:
-        timer.stop()
-        timer.timeout.emit()
+    panes = [p for p in (video.pane, video.secondary) if p is not None]
+    assert any(p._drag_release.isActive() for p in panes), (
+        "no drag seek was in flight: nothing for the release to let go")
+    for _ in range(4):          # a release restarts it at most once: the held target is the last
+        due = [p._drag_release for p in panes if p._drag_release.isActive()]
+        if not due:
+            return
+        for timer in due:
+            timer.stop()
+            timer.timeout.emit()
+        _settle(0.02)
+    raise AssertionError("a drag's release never let its last seek go")
 
 
 def _drag(win, aims, release: bool = True) -> list[int]:

@@ -167,11 +167,13 @@ def _owners():
 # whole life, so a wait that treated every repeating timer as unknowable would never end early. It
 # is a poll: each branch of `CentralView.tick` acts only on pending state (a race running, a scrub
 # or a map-marker drag to drain, a playback position not yet applied, a just-paused g-meter to
-# re-feed, a compare's per-tick badges), and with none of it pending a tick changes nothing. That
-# list is read from the source of the two methods below; if either changes, the hashes stop
-# matching and every wait falls back to the full fixed duration (slower, never wrong) until this
-# predicate is re-read against the new tick and the hashes re-recorded.
-_TICK_SOURCES = {"StudioWindow._tick": "0f8cbd376d9c", "CentralView.tick": "826925463d7b"}
+# re-feed, a compare's per-tick badges and pair upkeep), and with none of it pending a tick changes
+# nothing. That list is read from the source of the four methods below; if any changes, the hashes
+# stop matching and every wait falls back to the full fixed duration (slower, never wrong) until
+# this predicate is re-read against the new tick and the hashes re-recorded.
+_TICK_SOURCES = {"StudioWindow._tick": "0f8cbd376d9c", "CentralView.tick": "826925463d7b",
+                 "CompareController.tick": "0d60441244d6",
+                 "CompareController.keep_pair_together": "07baed806670"}
 _TICK_CHECKED: list = []
 
 
@@ -182,9 +184,13 @@ def _tick_source_ok() -> bool:
 
         from studio.app import StudioWindow
         from studio.central_view import CentralView
+        from studio.compare_controller import CompareController
         got = {name: hashlib.sha256(inspect.getsource(fn).encode()).hexdigest()[:12]
                for name, fn in (("StudioWindow._tick", StudioWindow._tick),
-                                ("CentralView.tick", CentralView.tick))}
+                                ("CentralView.tick", CentralView.tick),
+                                ("CompareController.tick", CompareController.tick),
+                                ("CompareController.keep_pair_together",
+                                 CompareController.keep_pair_together))}
         _TICK_CHECKED.append(got == _TICK_SOURCES)
         if got != _TICK_SOURCES:
             print(f"tests/_qtwait.py: the tick changed ({got}); settle waits the full time",
@@ -213,8 +219,48 @@ def _tick_work(win) -> str | None:
             and not view.video.is_playing() and pb.applied_t is not None):
         return "tick: g-meter"
     if view.compare.active:
-        return f"{_FULL}: a compare"              # per-tick badges, every tick
+        return _compare_work(view)
     return None
+
+
+def _compare_work(view) -> str | None:
+    """What a compare's per-tick upkeep (`CompareController.tick`, `keep_pair_together`) would act
+    on, or None. Both early-out on a still pair: `tick` when neither pane's time moved since its
+    last run (`_compare_last_t`), `keep_pair_together` when nothing is playing and last tick's
+    reads (`_was_playing`, `_pane_was_playing`, `_last_t_a`) still hold, no pause's seek is due
+    and no correction or park is pending. A pane that plays moves on the wall clock: the full
+    wait, as before. Measured 2026-12-13 on 37 window files: the full fallback for a compare was
+    10 s of their 220 s of waits, nearly all of it a still pair."""
+    c, video = view.compare, view.video
+    panes = (video.pane, video.secondary)
+    if any(p is not None and p.is_playing() for p in panes):
+        return f"{_FULL}: a compare playing"
+    if c._compare_a is not None and c._compare_b is not None and c._compare_last_t != (
+            video.current_pane_time(0), video.current_pane_time(1)):
+        return "tick: compare badges"
+    if not c._compare or panes[1] is None:
+        return None
+    t_a = panes[0].current_global_time()
+    if c.pass_clips() is not None:
+        if any(c._pane_was_playing):
+            return "tick: compare park"
+        for p, parked in zip(panes, c._parked, strict=True):
+            if parked is not None and abs(p.current_global_time() - parked) > _PARK_MOVED_S():
+                return "tick: compare park"
+    if c._pair_loop and c.pair_parked():
+        return "tick: compare loop"
+    if c._was_playing or c._shown_playing or c._settle_due:
+        return "tick: compare pause"
+    if c._correction is not None and t_a != c._correction:
+        return "tick: compare correction"
+    if c._last_t_a != t_a:
+        return "tick: compare pane A"
+    return None
+
+
+def _PARK_MOVED_S() -> float:  # noqa: N802 — the app's constant, read where it lives
+    from studio.compare_controller import PARK_MOVED_S
+    return PARK_MOVED_S
 
 
 def _pending(deadline: float) -> str | None:
