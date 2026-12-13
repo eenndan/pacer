@@ -37,6 +37,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
+from _shared_window import SharedWindow, corners_extra, corners_prepare, corners_reset  # noqa: E402
+
 from studio import prefs, theme  # noqa: E402
 
 theme.apply_theme(_APP)
@@ -59,7 +61,7 @@ def _settle(seconds=0.1):
     _qtwait_settle(seconds)
 
 
-def _window(size=(1440, 900)):
+def _new_window(size=(1440, 900)):
     from studio.app import StudioWindow
     for k in ("critical", "warning", "information"):
         setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
@@ -77,13 +79,72 @@ def _window(size=(1440, 900)):
     return win
 
 
-def _close(win):
+def _close_now(win):
     from studio.video_view import VideoView
     VideoView._readout_wanted = True
     win.close()
     win.deleteLater()
     _APP.processEvents()
     prefs.set_corners_view("lap")
+
+
+def _prepare(win):
+    """What a fresh `_new_window` sets before the build: the dialog stubs and the Corners view."""
+    for k in ("critical", "warning", "information"):
+        setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
+    prefs.set_corners_view("quickest")
+    corners_prepare(win)
+
+
+def _reset(win, pristine):
+    """This file's own share of the put-back: the I choice (a class attribute, as `_close_now`
+    resets it), Loop and the g-meter dial, each back to how the window was built."""
+    from studio.video_view import VideoView
+    video = win.view.video
+    VideoView._readout_wanted = True
+    video._sync_live_readout()
+    gmeter, loop = pristine["extra"][:2]
+    if video.gmeter_btn.isChecked() != gmeter:
+        video.gmeter_btn.click()
+    if video.loop_btn.isChecked() != loop:
+        video.loop_btn.click()
+    corners_reset(win, {"extra": pristine["extra"][2:7]})
+
+
+def _extra(win):
+    """What the check adds to the shared fingerprint for this file: the dial, Loop, the Corners
+    page's own, the I choice, the readout and its lines, what the ruler marks and the window's
+    visibility."""
+    from studio.video_view import VideoView
+    video = win.view.video
+    pane = video.pane
+    return (video.gmeter_btn.isChecked(), video.loop_btn.isChecked(), *corners_extra(win),
+            VideoView._readout_wanted, video.live_readout_shown(),
+            # a hidden readout keeps the last lines it showed; it is refilled the moment it shows
+            # (`test_only_while_…` holds that), so only a shown one's lines are compared
+            repr(pane.live_readout.lines()) if video.live_readout_shown() else None,
+            repr(video.slider.segments()), repr(video.slider.mark_plan()),
+            win.isVisible(), win.isMinimized(), pane.isVisible())
+
+
+# The tests here read the window or change what Esc, a lap pick, I, Loop and the dial put back,
+# so they share one window per size (tests/_shared_window.py); a test about hiding or closing the
+# window gets its own, and one that patches what the session reports taints the window it used.
+# Each test opened a window of its own: 21 builds, 30 of the file's 36 s in CI (2026-12-13) spent
+# waiting on them. Shared: 7 builds and one fresh window, 15.7 -> 9.6 s alone on the dev Mac.
+_SHARED = SharedWindow(_new_window, _close_now, _settle, prepare=_prepare, reset=_reset,
+                       extra=_extra, pool=3)
+
+
+def _window(size=(1440, 900), fresh=False):
+    return _new_window(size) if fresh else _SHARED.acquire(size)
+
+
+def _close(win):
+    if _SHARED.owns(win):
+        _SHARED.release(win)
+    else:
+        _close_now(win)
 
 
 def _at(view, t):
@@ -214,6 +275,7 @@ def test_a_pass_says_its_corner_and_lap_and_looping():
 def test_provisional_timing_mutes_the_lap_and_withholds_the_ruler_star():
     from studio.session import Session
     win = _window()
+    _SHARED.taint()      # the views re-read a patched session: put back, they would still hold it
     saved = Session.timing_verified
     try:
         view, s = win.view, win.session
@@ -366,6 +428,7 @@ def test_a_slow_lap_narrower_than_its_glyph_still_shows_as_a_tick():
     from studio.video_view import RULER_SLOW_TICK, ruler_mark_colour
     for size in ((1280, 800), (1440, 900)):
         win = _window(size)
+        _SHARED.taint()  # the ruler is handed made-up laps, which no put-back takes away
         try:
             slider = win.view.video.slider
             lo, hi = slider.minimum(), slider.maximum()
@@ -453,7 +516,7 @@ def test_a_hidden_or_closed_window_takes_both_overlays_with_it():
     was hidden, the re-pin showed both again over the desktop."""
     from studio.gmeter_overlay import GMeterOverlay
     from studio.player_pane import LiveReadout
-    win = _window()
+    win = _window(fresh=True)                      # about hiding and closing: a window of its own
     try:
         view = win.view
         _focus(win)
@@ -553,6 +616,7 @@ def test_the_pass_line_follows_the_one_pass_subject():
 def test_a_degraded_clock_mutes_the_lap_clock_as_the_table_mutes_lap_times():
     from studio import lap_table
     win = _window()
+    _SHARED.taint()      # the table and the readout re-read a patched clock quality
     try:
         view, s = win.view, win.session
         _focus(win)
