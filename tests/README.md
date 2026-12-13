@@ -50,6 +50,10 @@ levers, both in every registration:
   run (`actions/cache` in ci.yml), and a chapter's placeholder is CUT from one long stored clip
   (`synth_cache.placeholder`): a stream-copied prefix of a longer encode is the shorter encode's
   own bytes (`test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte`).
+  The same probe found no wait that ended by its timeout (`PACER_WAIT_LOG`, below), and one more
+  CI-only cost: `QApplication.setStyleSheet` repolishes every live widget, so a test that applies
+  the theme late in a file repolishes every window the file's earlier tests left alive (the
+  splitter test, 13.4 s in CI, 0.26 s alone): release them first (`_release_earlier_windows`).
 * **A settle waits for the app, not the clock** ([_qtwait.py](_qtwait.py)): the shared `_settle`
   helpers return once nothing a fixed wait of that length would have run is still due (owned
   timers due inside it, every started worker thread, transitions, the tick's pending work), and
