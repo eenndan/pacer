@@ -112,7 +112,11 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # test builds a fixed path in the shared $TMPDIR (tests/test_temp_isolation.py), and the footage
 # checks share RESOURCE_LOCK footage (tests/CMakeLists.txt), so those ffmpeg-heavy checks still run
 # one at a time, beside the light suites.
-test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "8" } }
+#
+# -LE bundled (2026-12-13): ~110 small files run several to a process, as `bundle.<name>`
+# registrations (tests/bundles.txt, tests/_bundle.py). Each keeps its own registration, labelled
+# `bundled`, for `ctest -R`; the suite skips those, so every file runs once. tests/test_bundles.py.
+test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -LE bundled", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "8" } }
 # Fast inner loop for agents: the full suite minus the two slow tests. Run this while iterating,
 # `test` before a PR.
 #
@@ -167,7 +171,7 @@ test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failur
 # other lanes rendered footage (load ~20), 92-106 s in two -j4 lanes, and 265 s at -j4 under that
 # same load; it keeps 480 s, ~1.8x that worst run. A short test that times out at 60 s on a machine
 # that loaded is re-run alone before it is believed (tests/README.md).
-test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "8" } }
+test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -LE bundled -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "8" } }
 # Just the real-footage checks (`LABELS footage`, tests/CMakeLists.txt), on their working-set
 # defaults or the recordings your variables name (tests/_footage.py). No --timeout: each carries
 # its own TIMEOUT. On a machine without the footage every one is reported Skipped, by name.

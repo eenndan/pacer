@@ -48,6 +48,10 @@ LANES = 8
 # cool/tests-export-family scaled four export files the same way (their -j8 seconds in that
 # run x what each measured alone after / before, +25 %): test_export_pill_budget fell under
 # the default and is no longer named.
+# A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
+# each is ~8-11 s alone on the dev Mac (2026-12-13), and a -j8 run costs a registration ~1.0x its
+# time alone + 1.4 s (tests/_bundle.py), so ~10-13 s. Its members' own registrations are skipped
+# by the suite (`-LE bundled`) and so never appear in a run's log.
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
     "test_quickest_passes": 100.0,

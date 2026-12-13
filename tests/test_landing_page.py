@@ -418,7 +418,8 @@ _CORE_TOLERANCE = 0.05
 def _ctest_registrations() -> int:
     """How many tests `ctest -N` would list, derived from tests/CMakeLists.txt and what it globs.
 
-    Six registration forms: the `add_pacer_test` macro (one Catch2 executable each), every
+    Seven registration forms (the seventh, `bundle.<name>`, is counted below): the
+    `add_pacer_test` macro (one Catch2 executable each), every
     `tests/test_*.py` (registered by the file's glob, one each), `add_footage_test` (one real-footage
     check each, which CTest reports Skipped wherever its recording is absent — CI included),
     `add_videotoolbox_test` (one hardware-encoder check each, Skipped wherever VideoToolbox is
@@ -436,7 +437,12 @@ def _ctest_registrations() -> int:
                   if n.startswith("test_") and n.endswith(".py")])
     skipped = _skippable_registrations()
     assert catch2 and python, "a registration form found nothing — this check has gone vacuous"
-    return catch2 + python + sum(skipped.values())
+    # The seventh form (2026-12-13): one `bundle.<name>` per bundle in tests/bundles.txt, on top
+    # of its members' own registrations (tests/_bundle.py).
+    assert "bundles.txt" in text, "tests/CMakeLists.txt no longer reads tests/bundles.txt"
+    with open(os.path.join(os.path.dirname(_CMAKE), "bundles.txt"), encoding="utf-8") as f:
+        bundles = len(re.findall(r"^[a-z0-9_]+:$", f.read(), re.M))
+    return catch2 + python + sum(skipped.values()) + bundles
 
 
 def _skippable_registrations() -> dict[str, int]:

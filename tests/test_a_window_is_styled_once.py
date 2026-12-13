@@ -66,7 +66,10 @@ class _Census(QObject):
 
 def _open_counted():
     """Open the sample in a real window; count the view build's styling and its page renders."""
-    for k in ("critical", "warning", "information", "question"):
+    # Put back in the finally below: a box patched for good answers every later file's
+    # confirmations too when files share a process (tests/_bundle.py).
+    boxes = {k: QMessageBox.__dict__[k] for k in ("critical", "warning", "information", "question")}
+    for k in boxes:
         setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
     census = _Census()
     calls = {"stats": 0, "coaching": 0}
@@ -105,6 +108,8 @@ def _open_counted():
         stats_panel.StatsView.refresh = stats_refresh
         coaching_panel.OpportunitiesPanel.refresh = coaching_refresh
         _APP.removeEventFilter(census)
+        for k, v in boxes.items():
+            setattr(QMessageBox, k, v)
     return win, census, built
 
 
