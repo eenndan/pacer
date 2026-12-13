@@ -47,7 +47,13 @@ from . import chart_stats, data_quality, map_render, theme, units
 from ._signal import fmt_signed, fmt_time, lap_label
 from .session import REFERENCE_ID  # sentinel id of the cross-recording reference curve (F7)
 from .theme import C
-from .widgets import EmptyState, ToggleButton, budget_plot_gutters, budget_plot_min_height
+from .widgets import (
+    NO_PLOT_MENU,
+    EmptyState,
+    ToggleButton,
+    budget_plot_gutters,
+    budget_plot_min_height,
+)
 
 if TYPE_CHECKING:  # the injected session — typed for readers, not imported at runtime
     from .session import Session
@@ -705,8 +711,9 @@ class PlotsView(QWidget):
         self.glw.ci.layout.setSpacing(theme.SPACE_XS)
         # L6-04: the speed plot's own left axis, so the reserved pedal strip can be de-ticked.
         self._speed_axis = _SpeedAxis(orientation="left")
-        self.p_speed = self.glw.addPlot(row=0, col=0, axisItems={"left": self._speed_axis})
-        self.p_delta = self.glw.addPlot(row=1, col=0)
+        self.p_speed = self.glw.addPlot(row=0, col=0, axisItems={"left": self._speed_axis},
+                                        **NO_PLOT_MENU)
+        self.p_delta = self.glw.addPlot(row=1, col=0, **NO_PLOT_MENU)
         # Speed 58 / delta 42 row stretch - delta legible, speed dominant.
         self.glw.ci.layout.setRowStretchFactor(0, 58)
         self.glw.ci.layout.setRowStretchFactor(1, 42)

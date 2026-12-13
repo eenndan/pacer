@@ -44,7 +44,7 @@ from .map_render import (
 from .session import Seg
 from .theme import CHART_SERIES, MAP_RAINBOW_N, C, icon, rainbow_colors
 from .timeline import LAP_END_INSIDE_S, TRACE_TAIL_S, trace_point_at, trace_tail
-from .widgets import EmptyState, ToggleButton
+from .widgets import NO_PLOT_MENU, EmptyState, ToggleButton
 
 # The very QPainterPaths pyqtgraph fills for a ScatterPlotItem symbol, in a unit box centred on the
 # origin. The map key paints its brake row from these, so the plate cannot drift from the canvas.
@@ -2009,7 +2009,7 @@ class MapView(QWidget):
         self._drag_t: float | None = None
         self._dragging = False
 
-        self.widget = pg.PlotWidget()
+        self.widget = pg.PlotWidget(**NO_PLOT_MENU)
         self.plot = self.widget.getPlotItem()
         self.plot.setAspectLocked(True)  # equal aspect -> a true-shape track map
         # Drop pyqtgraph's developer chrome from this user-facing surface: the "A" auto-range button

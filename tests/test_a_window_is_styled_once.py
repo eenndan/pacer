@@ -16,10 +16,17 @@ costs in that build bought nothing:
      Coaching ~30 ms on the demo recording). Stats now waits for its first show (or
      `view.stats_view`), Coaching renders once.
 
+  3. WORK BUILT TO BE DROPPED (2026-12-13, measured on the demo recording, CPU): every pyqtgraph
+     plot built its ViewBox right-click menu only for `setMenuEnabled(False)` to drop it (1.3 ms a
+     plot; `widgets.NO_PLOT_MENU`); the Laps table rendered in its constructor and again in the
+     first rebuild (~11 ms); the map's corner labels were laid out twice; the Stats page was
+     re-styled whole when `addWidget` moved it into its stack (13.6 ms), and is now built there.
+
 Counted, not timed: a timing under a loaded suite flakes, a count does not.
 
-Run: python tests/test_a_window_is_styled_once.py   (~3 s)
+Run: python tests/test_a_window_is_styled_once.py   (~4 s)
 """
+import ast
 import os
 import sys
 import time
@@ -41,8 +48,12 @@ from studio import theme  # noqa: E402
 _APP = QApplication.instance() or QApplication([])
 theme.apply_theme(_APP)
 
-from studio import central_view, coaching_panel, stats_panel  # noqa: E402
+from pyqtgraph.graphicsItems.ViewBox.ViewBoxMenu import ViewBoxMenu  # noqa: E402
+
+from studio import central_view, coaching_panel, lap_table, map_view, stats_panel  # noqa: E402
 from studio.app import StudioWindow  # noqa: E402
+
+_STUDIO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio")
 
 
 class _Census(QObject):
@@ -72,10 +83,16 @@ def _open_counted():
     for k in boxes:
         setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
     census = _Census()
-    calls = {"stats": 0, "coaching": 0}
+    calls = {"stats": 0, "coaching": 0, "laps": 0, "corners": 0, "plot_menus": 0}
     build = central_view.CentralView.__init__
-    stats_refresh = stats_panel.StatsView.refresh
-    coaching_refresh = coaching_panel.OpportunitiesPanel.refresh
+    # (owner, name, key): each call of owner.name during the open is counted under calls[key]
+    counted = ((stats_panel.StatsView, "refresh", "stats"),
+               (coaching_panel.OpportunitiesPanel, "refresh", "coaching"),
+               (lap_table.LapTable, "refresh", "laps"),
+               (map_view.MapView, "set_corners", "corners"),
+               # a pyqtgraph ViewBox's right-click menu, built by its constructor unless told not to
+               (ViewBoxMenu, "__init__", "plot_menus"))
+    real = {(owner, name): owner.__dict__[name] for owner, name, _key in counted}
 
     def counted_build(self, *a, **k):
         census.on = True
@@ -84,18 +101,16 @@ def _open_counted():
         finally:
             census.on = False
 
-    def counted_stats(self, *a, **k):
-        calls["stats"] += 1
-        return stats_refresh(self, *a, **k)
-
-    def counted_coaching(self, *a, **k):
-        calls["coaching"] += 1
-        return coaching_refresh(self, *a, **k)
+    def counter(fn, key):
+        def wrapper(self, *a, **k):
+            calls[key] += 1
+            return fn(self, *a, **k)
+        return wrapper
 
     _APP.installEventFilter(census)
     central_view.CentralView.__init__ = counted_build
-    stats_panel.StatsView.refresh = counted_stats
-    coaching_panel.OpportunitiesPanel.refresh = counted_coaching
+    for owner, name, key in counted:
+        setattr(owner, name, counter(real[(owner, name)], key))
     try:
         win = StudioWindow([HERO6])
         deadline = time.time() + 60
@@ -105,8 +120,8 @@ def _open_counted():
         built = dict(calls)
     finally:
         central_view.CentralView.__init__ = build
-        stats_panel.StatsView.refresh = stats_refresh
-        coaching_panel.OpportunitiesPanel.refresh = coaching_refresh
+        for (owner, name), fn in real.items():
+            setattr(owner, name, fn)
         _APP.removeEventFilter(census)
         for k, v in boxes.items():
             setattr(QMessageBox, k, v)
@@ -151,7 +166,71 @@ def test_no_page_renders_what_the_first_rebuild_redoes():
     print("test_no_page_renders_what_the_first_rebuild_redoes OK")
 
 
+def test_nothing_at_open_is_built_twice_or_built_to_be_dropped():
+    """(3) The Laps table renders once and the map's corner labels are laid out once at open; no
+    plot builds a right-click menu, and every plot still offers none (the state the dropped menu
+    left); the Stats page is not re-styled on its way into its stack."""
+    win, census, built = _open_counted()
+    try:
+        assert built["laps"] == 1, f"the Laps table rendered {built['laps']}x at open"
+        assert built["corners"] == 1, f"the map's corner labels were laid out {built['corners']}x"
+        assert built["plot_menus"] == 0, (
+            f"{built['plot_menus']} pyqtgraph ViewBox menus were built at open, for plots that "
+            f"switch their menus off: build them with **widgets.NO_PLOT_MENU")
+        import pyqtgraph as pg
+        plots = [w.getPlotItem() for w in win.findChildren(pg.PlotWidget)]
+        plots += [item for glw in win.findChildren(pg.GraphicsLayoutWidget)
+                  for item in glw.ci.items if isinstance(item, pg.PlotItem)]
+        assert len(plots) >= 6, f"found {len(plots)} plots: is the census looking at the window?"
+        for plot in plots:
+            vb = plot.getViewBox()
+            # a right-click on any of them opens nothing, as when the menu was built and dropped
+            assert vb.menu is None and not vb.menuEnabled() and not plot.menuEnabled(), plot
+            assert vb.getContextMenus(None) == [] and plot.getContextMenus(None) is None, plot
+        # The Stats page is ~360 of the ~400 styled widgets. Built inside its stack the build
+        # re-styles 1.2 times per styled widget; moved into it after it was built, 1.9.
+        per = census.restyled / len(census.styled)
+        assert per <= 1.5, (
+            f"the view build re-styled {census.restyled} times over {len(census.styled)} styled "
+            f"widgets ({per:.2f} each): is the Stats page moved into its stack after it was "
+            f"built? Construct it there (CentralView._construct_panels)")
+    finally:
+        _close(win)
+    print("test_nothing_at_open_is_built_twice_or_built_to_be_dropped OK")
+
+
+def test_every_plot_in_the_app_is_built_without_its_menu():
+    """(3), statically: every `PlotWidget(...)` / `addPlot(...)` in studio/, and every PlotWidget
+    subclass's `super().__init__(...)`, passes `**NO_PLOT_MENU` — so a plot added later, on a page
+    the open never builds (the Library's PB chart), cannot quietly bring the menu back."""
+    missing, found = [], 0
+    for fn in sorted(os.listdir(_STUDIO)):
+        if not fn.endswith(".py"):
+            continue
+        tree = ast.parse(open(os.path.join(_STUDIO, fn), encoding="utf-8").read(), fn)
+        builds = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                  and getattr(n.func, "attr", getattr(n.func, "id", "")) in ("PlotWidget", "addPlot")]
+        for cls in ast.walk(tree):
+            if isinstance(cls, ast.ClassDef) and any(
+                    getattr(b, "attr", getattr(b, "id", "")) == "PlotWidget" for b in cls.bases):
+                builds += [n for n in ast.walk(cls) if isinstance(n, ast.Call)
+                           and getattr(n.func, "attr", "") == "__init__"
+                           and isinstance(n.func.value, ast.Call)
+                           and getattr(n.func.value.func, "id", "") == "super"]
+        found += len(builds)
+        for call in builds:
+            if not any(k.arg is None and getattr(k.value, "id", "") == "NO_PLOT_MENU"
+                       for k in call.keywords):
+                missing.append(f"{fn}:{call.lineno}")
+    # map 1, charts 2, Stats 3 (sparkline, friction circle, the band charts' class), Library 1
+    assert found >= 7, f"found {found} plot constructions: is the scan reading studio/?"
+    assert not missing, f"plots built with their ViewBox menu (pass **NO_PLOT_MENU): {missing}"
+    print("test_every_plot_in_the_app_is_built_without_its_menu OK")
+
+
 if __name__ == "__main__":
     test_the_view_does_not_restyle_what_it_already_styled()
     test_no_page_renders_what_the_first_rebuild_redoes()
+    test_nothing_at_open_is_built_twice_or_built_to_be_dropped()
+    test_every_plot_in_the_app_is_built_without_its_menu()
     print("ALL OK")

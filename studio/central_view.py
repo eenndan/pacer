@@ -1132,10 +1132,11 @@ class CentralView(QWidget):
                       f"{accl_without_gps_reason(self.session)}") if no_gps
                 else "No accelerometer data in this recording")
         self.map = MapView(self.session)
-        # Corner labels pushed from here so MapView stays a pure consumer of marker tuples.
-        self.map.set_corners(self.session.corners.corner_map_markers())
+        # Corner labels are pushed by the first rebuild_derived_views (MapView stays a pure consumer
+        # of marker tuples). A push here as well was laid out and torn down unseen on every open.
         self.plots = PlotsView(self.session)
-        self.table = LapTable(self.session)
+        # Rendered by the first rebuild_derived_views, which runs before anything can show it.
+        self.table = LapTable(self.session, render=False)
         # Corners mode: a 2nd table stacked under the same panel (per-corner rows for the selected lap).
         # ...behind a two-button switch: "Lap N" (that table) or "Quickest passes" (the quickest
         # pass through each corner, one click from the video). `corner_table` stays the Lap view.
@@ -1158,15 +1159,6 @@ class CentralView(QWidget):
         # rows — the same maximize-aware handler, so the three surfaces behave identically.
         self.corner_table.corner_clicked.connect(self._on_corner_row_clicked)
         self._corner_lap: int | None = None  # the lap the Corners view describes
-        # Stats mode: the 3rd page — the session-statistics dashboard (studio/stats_panel.py).
-        # UNDERSCORED, and the `stats_view` property below is the only way to it: the page renders
-        # lazily (P1), and the property is where the debt is paid. See its docstring.
-        # BUILT OWING ITS FIRST RENDER: the first rebuild below would mark it stale before anyone
-        # could see it, so the render its constructor used to do was always thrown away. Until
-        # then only its signals and its grid table are wired, here, through the raw name: the
-        # property would pay the debt this defers.
-        self._stats = StatsView(self.session, render=False)
-        self._stats._speed_unit = self._speed_unit
 
         # Always-on Δ/speed readout for the current moment (hero #DiffBox; Δ colour set per-tick).
         # By default it LEADS with Δ-to-IDEAL (the moat number: how far off your own achievable lap
@@ -1347,6 +1339,29 @@ class CentralView(QWidget):
         self.opportunities = OpportunitiesPanel(self.session, render=False)
         self.opportunities.corner_clicked.connect(self._ring_corner)
         self.opportunities.compare_requested.connect(self.compare_at_corner)
+        # The Marks page: the driver's own annotations + the derived ones (studio/marks.py). It owns
+        # no store and no session — the window feeds it the merged list and acts on its signals, the
+        # same split the coaching page uses.
+        self.marks_panel = MarksPanel()
+        self.table_stack.addWidget(self.table)          # index 0 — Laps (default)
+        self.table_stack.addWidget(self.corners_page)   # index 1 — Corners
+        # Stats mode: the 3rd page — the session-statistics dashboard (studio/stats_panel.py).
+        # UNDERSCORED, and the `stats_view` property below is the only way to it: the page renders
+        # lazily (P1), and the property is where the debt is paid. See its docstring.
+        # BUILT OWING ITS FIRST RENDER: the first rebuild below would mark it stale before anyone
+        # could see it, so the render its constructor used to do was always thrown away. Until
+        # then only its signals and its grid table are wired, here, through the raw name: the
+        # property would pay the debt this defers.
+        # BUILT IN PLACE, a child of the stack from its first line, and here, in its stack order
+        # (the stack's children stay table, corners, stats, …): its construction styles most of
+        # its ~360 widgets (`setWidget` asks their size hints), and `addWidget` re-parenting the
+        # styled page re-ran the stylesheet over all of them — 13.6 ms CPU of every open on the
+        # demo recording (2026-12-13) to land the same tree (test_a_window_is_styled_once).
+        self._stats = StatsView(self.session, render=False, parent=self.table_stack)
+        self._stats._speed_unit = self._speed_unit
+        self.table_stack.addWidget(self._stats)         # index 2 — Stats
+        self.table_stack.addWidget(self.opportunities)  # index 3 — Coaching
+        self.table_stack.addWidget(self.marks_panel)    # index 4 — Marks
         # Stats CORNERS/BRAKING/STRAIGHTS rows → the same apex ring, but maximize-aware: restore
         # the grid first — a ring on a zero-width collapsed map helps no one (the N10 rule).
         self._stats.corner_clicked.connect(self._on_stats_corner_clicked)
@@ -1360,15 +1375,6 @@ class CentralView(QWidget):
             widget.setContextMenuPolicy(Qt.CustomContextMenu)
             widget.customContextMenuRequested.connect(
                 lambda pos, w=widget, r=resolve: self._show_pass_menu(w, r(w, pos), pos))
-        # The Marks page: the driver's own annotations + the derived ones (studio/marks.py). It owns
-        # no store and no session — the window feeds it the merged list and acts on its signals, the
-        # same split the coaching page uses.
-        self.marks_panel = MarksPanel()
-        self.table_stack.addWidget(self.table)          # index 0 — Laps (default)
-        self.table_stack.addWidget(self.corners_page)   # index 1 — Corners
-        self.table_stack.addWidget(self._stats)         # index 2 — Stats
-        self.table_stack.addWidget(self.opportunities)  # index 3 — Coaching
-        self.table_stack.addWidget(self.marks_panel)    # index 4 — Marks
         rows_h = self.table.table.verticalHeader().defaultSectionSize()
         self.table_stack.setMinimumHeight(rows_h * 5 + 56)  # ~5-row floor so a drag can't zero it
         self._table_max_btn = self._maximize_button()

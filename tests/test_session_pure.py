@@ -2211,6 +2211,51 @@ def test_race_tracks_is_memoized_and_misses_after_a_resegment():
     print("test_race_tracks_is_memoized_and_misses_after_a_resegment OK")
 
 
+def test_lap_dropout_kinds_is_computed_once_per_lap_and_never_served_stale():
+    """`Session.lap_dropout_kinds` (behind `lap_has_dropout`, `lap_out_of_bests` and the Stats
+    tiles) was re-derived ~400 times per window open for the same few laps — ~20 ms of a window
+    build, ~25 ms of a Stats render (2026-12-13). It is memoized on the IDENTITY of its inputs: a
+    repeat read derives nothing and hands out a fresh list (a caller's edit cannot reach the memo);
+    new point times for a lap (a re-segment refetches the columns; a test re-stubs them) or new
+    missing-fix steps are a miss, and the answer is the uncached one every time."""
+    from studio import gapfill
+    from studio.session import DROPOUT_IN_LAP
+
+    clean = np.arange(0.0, 45.0, 0.1)
+    gappy = np.concatenate((clean[:100], clean[100:] + 2.0))   # a 2.1 s hole inside the lap
+    times = {0: clean, 1: gappy}
+
+    def session():
+        s = bare_session(valid=[0, 1])
+        s._lap_point_times = lambda lid: times[lid]
+        return s
+
+    # the uncached answer: each read on a session of its own, which has nothing memoized
+    truth = {lid: session().lap_dropout_kinds(lid) for lid in (0, 1)}
+    assert truth[0] == [] and [kind for *_span, kind in truth[1]] == [DROPOUT_IN_LAP]
+    s = session()
+    derived = []
+    real = gapfill.find_gaps
+    gapfill.find_gaps = lambda t, *a, **k: (derived.append(1), real(t, *a, **k))[1]
+    try:
+        for _ in range(5):
+            assert s.lap_dropout_kinds(0) == truth[0]
+            assert s.lap_dropout_kinds(1) == truth[1]
+            assert s.lap_has_dropout(1) and not s.lap_has_dropout(0)
+            assert s.dropout_lap_ids() == {1}
+        assert len(derived) == 2, f"derived {len(derived)} times for 2 laps read 20 times each"
+        s.lap_dropout_kinds(1).clear()            # a caller's edit to its copy...
+        assert s.lap_dropout_kinds(1) == truth[1]  # ...never reaches the memo
+        times[1] = clean.copy()                   # lap 1 re-cut: new point times, no hole
+        assert s.lap_dropout_kinds(1) == [] and len(derived) == 3
+        t0, t1, period = s._missing_fix_steps()
+        s._missing_fix_memo = (t0.copy(), t1.copy(), period)   # new steps (equal, not the same)
+        assert s.lap_dropout_kinds(0) == [] and len(derived) == 4
+    finally:
+        gapfill.find_gaps = real
+    print("test_lap_dropout_kinds_is_computed_once_per_lap_and_never_served_stale OK")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
