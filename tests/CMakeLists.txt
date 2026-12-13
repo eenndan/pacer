@@ -104,7 +104,8 @@ set(_cost
 # videotoolbox.test_the_relay_… runs only on real hardware, so CI never timed it: it keeps 480.
 set(_timeout_120
     test_app_chrome test_app_support_jail test_chart_axis_legibility test_contrast
-    test_copy_cluster test_corner_compare_reads_the_corner test_design_system test_export_compare
+    test_coaching_docked_page test_copy_cluster test_corner_compare_reads_the_corner test_design_system
+    test_export_compare
     test_export_menu_entry test_export_pickers test_first_launch_says_so test_focus_forward_in_time
     test_focus_list_follows test_frame_step test_grid_and_timing_guards test_ideal_sample_table
     test_lap_table_affordances test_layering test_library test_library_truth
