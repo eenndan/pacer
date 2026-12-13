@@ -187,11 +187,41 @@ def _once_per_spec(test):
     (session, spec, time) is served from the first. Nothing the painter measures changes: the
     sizes, fonts, layout and plates are each painter's own. Valid only while the three memoised
     functions are pure in their arguments: if one ever reads painter state (the honesty stamp, a
-    frame size), a repeat would hand one painter another's answer, so drop the memo then."""
+    frame size), a repeat would hand one painter another's answer, so drop the memo then.
+
+    The same for a string's advance: each painter fits its tower and its strip pill to every
+    string the export burns — 5,200 `horizontalAdvance` calls a painter, 1.28 M in the matrix, a
+    third of its time under cProfile (2026-12-13) — and the export's faces are whole pixel sizes
+    (`ev._font` rounds), so the four painters of one frame size, and frames of one short side,
+    measure the same strings in the same faces. An advance is a function of the face and the
+    string alone; it is served once per (`QFont.key()`, string), and the key names the family,
+    pixel size, weight and the tnum feature. Every painter still measures through the real
+    metrics: only a repeat of the very same question is answered from the first."""
     @functools.wraps(test)
     def run():
         real_values, real_burned, real_runs = ev.overlay_values_at, ev._burned_runs, ev._strip_runs
-        values, burned, runs, alive = {}, {}, {}, []
+        real_fm, real_adv = ev.QFontMetricsF, broadcast._adv
+        values, burned, runs, alive, adv = {}, {}, {}, [], {}
+
+        def advance(font, text):
+            key = (font.key(), text)
+            if key not in adv:
+                adv[key] = real_adv(font, text)
+            return adv[key]
+
+        class Metrics:
+            """`QFontMetricsF` with its one-string `horizontalAdvance` served by `advance`."""
+
+            def __init__(self, font, *rest):
+                self._font, self._m, self._plain = font, real_fm(font, *rest), not rest
+
+            def horizontalAdvance(self, text, *rest):
+                if self._plain and not rest and isinstance(text, str):
+                    return advance(self._font, text)
+                return self._m.horizontalAdvance(text, *rest)
+
+            def __getattr__(self, name):
+                return getattr(self._m, name)
 
         def values_at(session, t, spec=None):
             key = (id(session), id(spec), float(t))
@@ -214,11 +244,13 @@ def _once_per_spec(test):
                 runs[key] = real_runs(session, vals, lap_t0, is_best, palette)
             return runs[key]
         ev.overlay_values_at, ev._burned_runs, ev._strip_runs = values_at, burned_runs, strip_runs
+        ev.QFontMetricsF, broadcast._adv = Metrics, advance
         try:
             return test()
         finally:
             ev.overlay_values_at, ev._burned_runs, ev._strip_runs = (real_values, real_burned,
                                                                      real_runs)
+            ev.QFontMetricsF, broadcast._adv = real_fm, real_adv
     return run
 
 
@@ -961,16 +993,22 @@ def _text_contrasts(a: np.ndarray, b: np.ndarray, texts) -> dict:
     diff = np.any(a != b, axis=2)
     tag = (b[..., 0] == 255) & (b[..., 2] == 254) & diff
     out = {}
-    for i in np.unique(b[..., 1][tag]):
+    # Every tagged pixel found once, then grouped by tag: a whole-frame mask and `np.nonzero` per
+    # text was a third of this test. Each text's window and its core in it are the same pixels.
+    tys, txs = np.nonzero(tag)
+    tids = b[..., 1][tys, txs]
+    for i in np.unique(tids):
         key = texts.get(int(i))
         if key is None:
             continue
-        core = tag & (b[..., 1] == i)
         r = max(2, round(0.12 * key[1]))
-        ys, xs = np.nonzero(core)
+        sel = tids == i
+        ys, xs = tys[sel], txs[sel]
         y0, y1 = max(0, ys.min() - r - 3), ys.max() + r + 4
         x0, x1 = max(0, xs.min() - r - 3), xs.max() + r + 4
-        c, d = core[y0:y1, x0:x1], diff[y0:y1, x0:x1]
+        d = diff[y0:y1, x0:x1]
+        c = np.zeros_like(d)
+        c[ys - y0, xs - x0] = True
         glyph = c | (d & _grow(c, 2))
         ring = _grow(glyph, r) & ~d
         lg = float(np.median(_wcag_lum(a[y0:y1, x0:x1][c])))

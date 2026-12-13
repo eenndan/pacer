@@ -176,8 +176,15 @@ def _finite(*vals: float) -> bool:
 
 
 def _finite_pts(pts):
-    """`pts` with every non-finite coordinate pair dropped — the hull's half of `_finite`."""
-    return [(x, y) for (x, y) in pts if _finite(x, y)]
+    """`pts` with every non-finite coordinate pair dropped — the hull's half of `_finite`.
+
+    `_finite(x, y)` spelled out: the export dial asks it of up to 240 hull points on EVERY frame,
+    and the generator `all()` builds per pair was a third of the dial's own Python time (cProfile,
+    a 360p lap export, 2026-12-13). The same test in the same order, so the same points."""
+    num = (int, float)
+    isfinite = math.isfinite
+    return [(x, y) for (x, y) in pts
+            if isinstance(x, num) and isinstance(y, num) and isfinite(x) and isfinite(y)]
 
 
 def _font(px: float, bold: bool = False) -> QFont:
@@ -723,8 +730,9 @@ def _paint_dial_static(p: QPainter, w: float, h: float, st: DialState) -> None:
     p.drawLine(QPointF(cx, cy - r), QPointF(cx, cy + r))
 
     # grip envelope: low-alpha amber fill + brighter amber rim
-    if len(_finite_pts(st.hull_pts)) >= 3:
-        hull = _convex_hull(_finite_pts(st.hull_pts))
+    pts = _finite_pts(st.hull_pts)          # once: it is asked of every point on every frame
+    if len(pts) >= 3:
+        hull = _convex_hull(pts)
         if len(hull) >= 3:
             poly = QPolygonF([QPointF(*dial_to_screen(cx, cy, r, hx, hy))
                               for (hx, hy) in hull])
@@ -835,8 +843,9 @@ def _paint_dial_export(p: QPainter, w: float, h: float, st: DialState, k: float)
     p.drawLine(QPointF(cx, cy - r), QPointF(cx, cy + r))
 
     # --- filled max-G envelope (grip used this lap): brighter amber, haloed outline ---
-    if len(_finite_pts(st.hull_pts)) >= 3:
-        hull = _convex_hull(_finite_pts(st.hull_pts))
+    pts = _finite_pts(st.hull_pts)          # once: it is asked of every point on every frame
+    if len(pts) >= 3:
+        hull = _convex_hull(pts)
         if len(hull) >= 3:
             poly = QPolygonF([QPointF(*dial_to_screen(cx, cy, r, hx, hy))
                               for (hx, hy) in hull])
@@ -1032,17 +1041,22 @@ def _convex_hull(points):
     if len(pts) <= 2:
         return pts
 
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
+    # The cross product (o, a, b) written out in the loops, term for term in the same order (so
+    # the same floats): a call per test was half the hull's time on the export's every frame.
     lower = []
     for pt in pts:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], pt) <= 0:
+        while len(lower) >= 2:
+            o, a = lower[-2], lower[-1]
+            if not (a[0] - o[0]) * (pt[1] - o[1]) - (a[1] - o[1]) * (pt[0] - o[0]) <= 0:
+                break
             lower.pop()
         lower.append(pt)
     upper = []
     for pt in reversed(pts):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], pt) <= 0:
+        while len(upper) >= 2:
+            o, a = upper[-2], upper[-1]
+            if not (a[0] - o[0]) * (pt[1] - o[1]) - (a[1] - o[1]) * (pt[0] - o[0]) <= 0:
+                break
             upper.pop()
         upper.append(pt)
     return lower[:-1] + upper[:-1]

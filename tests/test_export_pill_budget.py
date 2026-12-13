@@ -168,13 +168,16 @@ def _outside(arr, rect):
     ys0, xs0 = max(0, int(y0) - pad), max(0, int(x0) - pad)
     # crop BEFORE the comparison: a 2160p frame is 24 MB and this runs four times per frame
     crop = arr[ys0:int(y1) + pad, xs0:int(x1) + pad]
-    band = np.any(crop != np.array(BG, dtype=np.uint8), axis=2)
-    ys, xs = np.nonzero(band)
-    if not len(xs):
+    # Per channel, then only the ink's extent: the same pixels and the same min/max as a full
+    # (h, w, 3) comparison and `np.nonzero`, at a third of the cost (it was a fifth of the sweep).
+    band = ((crop[..., 0] != BG[0]) | (crop[..., 1] != BG[1]) | (crop[..., 2] != BG[2]))
+    cols, rows = band.any(axis=0), band.any(axis=1)
+    if not cols.any():
         return {"left": 0.0, "right": 0.0, "top": 0.0, "bottom": 0.0}
-    xs, ys = xs + xs0, ys + ys0
-    return {"left": float(x0 - xs.min()), "right": float(xs.max() + 1 - x1),
-            "top": float(y0 - ys.min()), "bottom": float(ys.max() + 1 - y1)}
+    x_min, x_max = xs0 + int(cols.argmax()), xs0 + len(cols) - 1 - int(cols[::-1].argmax())
+    y_min, y_max = ys0 + int(rows.argmax()), ys0 + len(rows) - 1 - int(rows[::-1].argmax())
+    return {"left": float(x0 - x_min), "right": float(x_max + 1 - x1),
+            "top": float(y0 - y_min), "bottom": float(y_max + 1 - y1)}
 
 
 def _frames(session, spec):
@@ -336,6 +339,35 @@ def _cases():
     ]
 
 
+class _burned_runs_once_per_height:
+    """`ev._burned_runs` computed once per (session, spec, fps) for the five output heights of the
+    sweep below, rather than once per painter.
+
+    It walks every frame of the export (`overlay_values_at` + the run builders) and its strings do
+    not depend on the output size — `out_height` is read only by `frame_geometry`, and the painter
+    is handed its size — so the sweep's 140 painters re-derived 28 answers five times each: 10.4 s
+    of its 22 s under cProfile (2026-12-13). The real function still computes every answer, once;
+    every painter still fits its own pills to them in its own face at its own size, and is
+    composited and measured as before. The key is the spec BY VALUE with the height zeroed, so any
+    other field that differs (unit, palette, padding, best) is its own entry."""
+
+    def __enter__(self):
+        import dataclasses
+        self._real = real = ev._burned_runs
+        memo = {}
+
+        def burned_runs(session, spec, fps):
+            key = (id(session), float(fps), repr(dataclasses.replace(
+                spec, config=dataclasses.replace(spec.config, out_height=0))))
+            if key not in memo:
+                memo[key] = (session, real(session, spec, fps))   # the session kept: its id stays
+            return memo[key][1]
+        ev._burned_runs = burned_runs
+
+    def __exit__(self, *_a):
+        ev._burned_runs = self._real
+
+
 def test_no_run_paints_outside_its_pill():
     """The sweep's own assertion, re-run against the new budget: nothing either painter draws may
     land outside the pill it was fitted to, on ANY of the four edges.
@@ -351,19 +383,21 @@ def test_no_run_paints_outside_its_pill():
     printed are px of TEXT past the furthest the pill's own chrome reaches."""
     total, worst = 0, dict.fromkeys(EDGES, -1e9)
     where = {}
-    for out_h in (480, 720, 1080, 1440, 2160):
-        out_w = int(out_h * 16 / 9)
-        for unit in ("kmh", "mph"):
-            for palette in (theme.PALETTE_STANDARD, theme.PALETTE_COLORBLIND):
-                for name, s, kw in _cases():
-                    spec = _spec(s, out_h, unit=unit, palette=palette, **kw)
-                    painter = ev.OverlayPainter(s, spec, out_w, out_h, FPS)
-                    w, wh = _worst_over(s, spec, out_w, out_h, painter)
-                    total += 3 * 2
-                    for edge, v in w.items():
-                        if v > worst[edge]:
-                            worst[edge] = v
-                            where[edge] = (out_h, unit, palette, name, *wh[edge])
+    cases = _cases()        # stateless stubs: the dial's filter is each painter's own
+    with _burned_runs_once_per_height():
+        for out_h in (480, 720, 1080, 1440, 2160):
+            out_w = int(out_h * 16 / 9)
+            for unit in ("kmh", "mph"):
+                for palette in (theme.PALETTE_STANDARD, theme.PALETTE_COLORBLIND):
+                    for name, s, kw in cases:
+                        spec = _spec(s, out_h, unit=unit, palette=palette, **kw)
+                        painter = ev.OverlayPainter(s, spec, out_w, out_h, FPS)
+                        w, wh = _worst_over(s, spec, out_w, out_h, painter)
+                        total += 3 * 2
+                        for edge, v in w.items():
+                            if v > worst[edge]:
+                                worst[edge] = v
+                                where[edge] = (out_h, unit, palette, name, *wh[edge])
     for edge, v in worst.items():
         assert v <= 0.0, f"{edge}: {v:+.2f} px of text past the pill's own chrome at {where[edge]}"
     print(f"test_no_run_paints_outside_its_pill OK ({total} composited samples; worst margins "
