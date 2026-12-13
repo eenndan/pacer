@@ -42,7 +42,7 @@ find_package(Python REQUIRED COMPONENTS Interpreter)
 #
 # No offscreen platform (the test imports no Qt):
 set(_no_qt
-    test_app_support_jail test_camera_support test_chapter_timeline test_chapters
+    test_app_support_jail test_camera_support test_chapter_timeline test_chapters test_ci_shards
     test_data_quality test_demo test_export_data test_export_disclosures test_fit_start_line
     test_gapfill test_gearing test_geometry_bindings test_gmeter test_gps_source_bindings
     test_imu_orientation test_ingest_equivalence test_landing_page test_lap_time_axis
@@ -52,7 +52,7 @@ set(_no_qt
     test_timeline test_track_db test_track_match test_version)
 # No PYTHONPATH (the test imports no pacer):
 set(_no_bindings
-    test_app_support_jail test_camera_support test_chart_instruments test_contrast
+    test_app_support_jail test_camera_support test_chart_instruments test_ci_shards test_contrast
     test_data_quality test_demo test_export_pill_budget test_gearing test_glyph_vocabulary
     test_landing_page test_layering test_map_fit test_parallel_suite test_prefs
     test_slow_checks test_temp_isolation test_timeline test_track_match test_version)
@@ -62,7 +62,8 @@ set(_no_media
     test_media_clock test_playback_rate test_provenance_panel test_quality_chip_trust
     test_quality_strip test_session_log test_synth_gopro test_welcome_first_touch)
 # + PACER_CTEST_COMMAND / PACER_CTEST_DIR, for a test that lists this build's own registrations:
-set(_ctest test_app_support_jail test_bundles test_footage_checks test_parallel_suite)
+set(_ctest test_app_support_jail test_bundles test_ci_shards test_footage_checks
+    test_parallel_suite)
 #
 # COST. ctest starts the highest COST first, but a FRESH build dir — every CI run, every new
 # worktree — has no measured costs, so it ran in registration order and the slowest suites started

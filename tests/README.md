@@ -99,8 +99,30 @@ and `test_measured_figures` 30.8 → 15.5 s (173.8 → 82.8 s). Two more levers:
   per-PR cut, and each file that declares one to dispatching it; anything else is proposed with
   its seconds first.
 
+**CI in shards (2026-12-13).** One CI job ran the whole suite on one 3-core runner: 1052 s of a
+~19-minute pull-request run (221 registrations, 4104 test-seconds at -j4, the longest
+`test_quickest_sectors` at 229 s). Since then `.github/workflows/ci.yml` runs N shard jobs (its
+matrix list; 5, GitHub's free-plan cap on concurrent macOS jobs), each building and running its
+part of the `test` task's selection. [_ci_shards.py](_ci_shards.py) lists that selection through
+ctest with the task's own flags (read off pyproject.toml), bin-packs it largest first by
+[ci_costs.txt](ci_costs.txt) (CI seconds per registration; a missing one gets the median; shard 1
+starts with its static checks' weight), and each shard checks its JUnit file names exactly its
+plan, with no test failed or not run but by its own skip — ctest silently ignores a
+`--tests-from-file` name it does not know — and uploads that record as its LAST step, so a red
+step anywhere (smoke included) leaves no record. The required check,
+`build + test + lint (macos-14 / arm64)`, is an ubuntu job that needs every shard and the `long`
+job (soak + slow tier, `pixi run test-long`, skipped only on a pull request) and runs ONE deciding
+step, `_ci_shards.py verdict`: every shard succeeded, `long` succeeded (or was skipped on a PR),
+and the records prove the names: one listing, shards 1..N once each, each record ok against its
+own plan, the union of what ran equal to the listing by digest. No step or job in ci.yml has
+`continue-on-error` but two allow-listed warnings.
+Refresh the costs from a run: `gh run view <id> --log | python tests/_ci_shards.py refresh-costs -`
+(when `plan` warns that over 15 % have none, or the shards drift ~20 % apart). Reproduce shard k:
+AGENTS.md. [test_ci_shards.py](test_ci_shards.py) holds the partition, the records and the
+workflow's shape.
+
 **Six lanes (2026-12-13).** `test` and `test-fast` run six at once on the dev Mac (its six
-performance cores), CI four (`pixi run test -j4`; pyproject.toml has why). Eight lanes ran from
+performance cores), each CI shard three (`pixi run test -j3`; pyproject.toml has why). Eight lanes ran from
 earlier the same day (1c701aa4, 317 registrations: -j4 524.6 s wall, -j8 312.1 s) until, with the
 idle BLAS pools gone and the small files bundled, a quiet green `test` of 221 registrations
 measured -j6 289 s wall (1577 s summed) against -j8 310 s (2429 s): the seventh and eighth lanes
