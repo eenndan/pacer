@@ -851,10 +851,24 @@ def test_the_docked_pair_says_what_the_rows_say_and_fits_a_two_digit_corner():
           f"{own_line} px; Compare's off-state words are the row's")
 
 
+# The pair's widths, the default docked width to past the stacked threshold, every one of them on
+# every pull request: a glitch a few px wide between two sampled widths (512-514 planted,
+# 2026-12-13) slipped a 10 px cut, which is the whole reason the sweep exists.
+PAIR_WIDTHS = range(DOCKED_1280[0], 721)
+
+
 def test_the_pair_and_the_rows_actions_never_share_a_width():
+    """At every one of PAIR_WIDTHS: see `_pair_or_rows`."""
+    def every(check):
+        for w in PAIR_WIDTHS:
+            check(w)
+    _pair_or_rows(every)
+
+
+def _pair_or_rows(sweep):
     """Swept pixel by pixel from the default docked width to past the stacked threshold: the
     pair is on screen exactly while no row's Jump is — never both (two ways to one action), never
-    neither. The empty state has no pair."""
+    neither. The empty state has no pair. `sweep(check)` picks the widths."""
     from studio.coaching_panel import _PANEL_COL_GO
 
     dirs = {c: coaching.BrakeDirection(cid=c, n_laps=16, rho=-0.740, p=0.0011, family=9,
@@ -862,7 +876,8 @@ def test_the_pair_and_the_rows_actions_never_share_a_width():
     p = _panel(_rows(6), DOCKED_1280, directions=dirs)
     t = p.table
     seen = {True: 0, False: 0}
-    for w in range(DOCKED_1280[0], 721):
+
+    def check(w):
         p.resize(w, 417)
         for _ in range(4):
             _APP.processEvents()
@@ -870,6 +885,8 @@ def test_the_pair_and_the_rows_actions_never_share_a_width():
         assert pair != go, (w, pair, go)
         assert p.compare_button.isVisibleTo(p) == pair
         seen[pair] += 1
+        return pair
+    sweep(check)
     assert seen[True] and seen[False], seen
     empty = OpportunitiesPanel(_Session([]))
     empty.resize(*DOCKED_1280)

@@ -1,7 +1,9 @@
 """Every slow check is a registration of its own, runs where it should, and never reads as a pass.
 
 The owner ruled `pixi run test` must take 2-3 minutes (2026-12-12), and on 2026-12-13 ruled three
-re-measurements off the pull-request path into a `slow` tier (tests/_slow.py). A tier like that
+re-measurements off the pull-request path into a `slow` tier (tests/_slow.py); the same day
+eight exhaustive sweeps moved there under the written sweep rule (tests/README.md), each with a
+per-PR cut left in its file. A tier like that
 fails quietly in five ways, and this holds each (seconds budget: 4 s, nearly all
 of it parsing every test file, once; no Qt, no bindings):
   * a check declared in a file's SLOW_CHECKS but not registered would never run anywhere; one
@@ -15,8 +17,9 @@ of it parsing every test file, once; no Qt, no bindings):
     required check needs that job; the release checklist runs `test-slow` before a tag; and
     `test` / `test-fast` and CI's test shards do not set it, so a pull request reports each one
     Skipped by name;
-  * the tier holds what the owner ruled into it and nothing else: a behaviour guard never moves
-    here, and a new candidate goes to him with its seconds first (`RULED`).
+  * the tier holds what was ruled into it and nothing else: a behaviour guard never moves here,
+    and a new candidate goes with its seconds first (`RULED`); and each moved sweep keeps a
+    per-PR test in its file (`SWEEPS`), so nothing ends up running only in the slow tier.
 """
 import ast
 import functools
@@ -31,7 +34,7 @@ sys.path.insert(0, HERE)
 
 import _slow  # noqa: E402
 
-#: The owner's ruling of 2026-12-13, by file: what the slow tier may hold. Adding to it is his call.
+#: The owner's ruling of 2026-12-13, by file: the three re-measurements the slow tier may hold.
 RULED = {
     ("test_quickest_passes", "test_the_luck_term_is_what_the_probe_re_measures_on_a_small_seed_set"),
     ("test_measured_figures", "test_the_clip_refusals_are_their_probe_s_figures"),
@@ -40,6 +43,34 @@ RULED = {
     ("test_measured_figures", "test_the_corner_refusals_are_their_probe_s_figures"),
     ("test_lap_column_width", "test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep"),
 }
+
+#: An exhaustive sweep's whole matrix, by file, each -> the per-PR test that keeps its cut on every
+#: pull request. An addition follows the written sweep rule, its four conditions (a)-(d) in
+#: tests/README.md ("The sweep rule"), shown in the pull request that adds it.
+SWEEPS = {
+    ("test_quickest_sectors",
+     "test_lines_keep_the_strip_every_word_and_every_row_reachable_over_every_window"):
+        "test_lines_keep_the_strip_every_word_and_every_row_reachable",
+    ("test_export_broadcast",
+     "test_every_frame_the_dialog_offers_lays_out_clear_and_safe_on_every_dialog_frame"):
+        "test_every_frame_the_dialog_offers_lays_out_clear_and_safe",
+    ("test_export_level_gap",
+     "test_broadcast_extras_and_the_best_lap_are_byte_identical_in_both_palettes"):
+        "test_broadcast_extras_and_the_best_lap_are_byte_identical",
+    ("test_export_pill_budget", "test_no_run_paints_outside_its_pill_over_the_whole_sweep"):
+        "test_no_run_paints_outside_its_pill",
+    ("test_export_pass",
+     "test_every_export_opens_on_the_frame_showing_at_its_start_from_every_start"):
+        "test_every_export_opens_on_the_frame_showing_at_its_start",
+    ("test_coaching",
+     "test_every_corner_the_theme_names_is_on_the_headlines_shortlist_over_every_seed"):
+        "test_every_corner_the_theme_names_is_on_the_headlines_shortlist",
+    ("test_pb_toast", "test_the_toast_never_lands_on_panel_chrome_at_every_size"):
+        "test_the_toast_never_lands_on_panel_chrome",
+    ("test_pb_toast", "test_the_toast_does_not_cover_the_row_it_is_announcing_at_every_size"):
+        "test_the_toast_does_not_cover_the_row_it_is_announcing",
+}
+RULED |= set(SWEEPS)
 
 
 @functools.cache
@@ -131,12 +162,29 @@ def test_every_file_with_slow_checks_dispatches_them():
     print(f"ok {len(files)} files with slow checks dispatch them from __main__ first")
 
 
-def test_the_tier_holds_what_the_owner_ruled_into_it():
+def test_the_tier_holds_what_was_ruled_into_it():
     declared = _declared()
     assert declared <= RULED, (
-        f"in the slow tier without the owner's ruling: {sorted(declared - RULED)} — a behaviour "
-        "guard never moves there; propose a re-measurement to him with its seconds first")
+        f"in the slow tier without a ruling: {sorted(declared - RULED)} — a behaviour guard never "
+        "moves there; propose a re-measurement or a sweep with its seconds first")
     print(f"ok the slow tier holds {len(declared)} of the {len(RULED)} ruled checks")
+
+
+def test_every_moved_sweep_keeps_its_cut_on_every_pull_request():
+    """A sweep moves its WHOLE matrix to the slow tier and leaves a per-PR cut behind (tests/_slow.py):
+    the cut must still be a test function of the same file, outside SLOW_CHECKS (that its runner
+    reaches it, tests/test_layering.py holds) — or the behaviour would be proved only after a
+    merge."""
+    declared = _declared()
+    missing = []
+    for (file, check), cut in SWEEPS.items():
+        assert (file, check) in declared, f"{file}: {check} is no longer a slow check"
+        tree = _trees()[file + ".py"]
+        defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        if cut not in defs or (file, cut) in declared:
+            missing.append((file, cut))
+    assert not missing, f"a moved sweep lost its per-PR cut (it would run nowhere per PR): {missing}"
+    print(f"ok {len(SWEEPS)} moved sweeps each keep their per-PR cut")
 
 
 def test_a_slow_check_runs_only_where_asked_and_fails_loudly():

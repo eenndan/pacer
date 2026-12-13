@@ -151,7 +151,7 @@ jobs:
         # The soak (`soak.*`) and the slow re-measurements (`slow.*`) are in the selection and so
         # in some shard, where without PACER_SOAK / PACER_SLOW each is reported Skipped by name
         # (the aggregate's summary lists them); they RUN in the `long` job below, off the pull
-        # request path. -j4, not the task's local eight: this runner has 3 cores
+        # request path. -jN, not the task's local six: this runner has 3 cores
         # (pyproject.toml). An appended -j, because a CTEST_PARALLEL_LEVEL set here would lose to
         # the task's own env. --tests-from-file intersects with the task's own -LE.
         run: pixi run test -j3 --tests-from-file "$RUNNER_TEMP/shard.txt" --output-junit "$RUNNER_TEMP/junit.xml"

@@ -2,7 +2,8 @@
 
 `pixi run test` and `pixi run test-fast` ran one test at a time until 2026-09-23 — one core of an
 8-core machine, while the fast loop grew from 29 s to ~420 s. They now take their parallelism from
-`CTEST_PARALLEL_LEVEL` in the task's `env`: eight on the dev Mac since 2026-12-13, and four in CI,
+`CTEST_PARALLEL_LEVEL` in the task's `env`: six on the dev Mac (its six performance cores; eight
+from 2026-12-13 until the same day measured six faster), and four in CI,
 whose 3-core runner appends `-j4` (pyproject.toml has the measurements and the reason for each
 level). This file pins the halves of that choice:
 
@@ -189,19 +190,20 @@ def test_the_suite_tasks_default_to_parallel():
     print(f"test_the_suite_tasks_default_to_parallel OK ({', '.join(PARALLEL_TASKS)})")
 
 
-#: CI's level: its macos-15 runner has 3 cores, the dev Mac 8 (pyproject.toml has the measurements).
+#: CI's level: its macos-15 runner has 3 cores, the dev Mac 6 + 2 (pyproject.toml has the
+#: measurements).
 CI_LEVEL = 3
 _CI_YML = os.path.join(_REPO, ".github", "workflows", "ci.yml")
 
 
 def test_ci_runs_the_suite_at_its_own_level():
-    """THE LOCAL LEVEL IS NOT CI'S. `test` and `test-fast` run eight at once on the dev Mac; CI's
+    """THE LOCAL LEVEL IS NOT CI'S. `test` and `test-fast` run six at once on the dev Mac; CI's
     3-core runner runs four, by APPENDING `-j4` to its `pixi run test`. A CTEST_PARALLEL_LEVEL in
     the workflow's env would do nothing — pixi's task env wins over the caller's (measured with
-    pixi 0.70.1, pyproject.toml) — and CI would quietly run eight, so one set there fails too."""
+    pixi 0.70.1, pyproject.toml) — and CI would quietly run six, so one set there fails too."""
     tasks = _tasks()
     local = {n: (tasks[n].get("env") or {}).get(_LEVEL_ENV) for n in ("test", "test-fast")}
-    assert all(v == "8" for v in local.values()), f"the local suite level moved: {local}"
+    assert all(v == "6" for v in local.values()), f"the local suite level moved: {local}"
     with open(_CI_YML, encoding="utf-8") as f:
         ci = f.read()
     # Since 2026-12-13 each test shard runs its part of the suite (tests/_ci_shards.py): the task,

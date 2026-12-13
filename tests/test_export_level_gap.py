@@ -317,6 +317,22 @@ def _most_level_lap(s, laps):
 
 
 def test_broadcast_extras_and_the_best_lap_are_byte_identical():
+    """Each case in ONE palette, the two palettes alternating down the cases, so each style and
+    the best lap meet both (the per-PR cut: the palette only picks the two colours a rule paints,
+    and each palette's pair is held by the colour tests above). Every case in both palettes is
+    `…_in_both_palettes`, a slow registration (tests/_slow.py)."""
+    _byte_identical(lambda k: PALETTES[k % 2:k % 2 + 1])
+
+
+def test_broadcast_extras_and_the_best_lap_are_byte_identical_in_both_palettes():
+    """Every case x both palettes (~12 s alone, 2026-12-13): one assertion swept over the palettes,
+    so a slow registration (tests/_slow.py)."""
+    _byte_identical(lambda _k: PALETTES)
+
+
+def _byte_identical(palettes):
+    """The best lap, Broadcast and the Extras render byte-identically under main's rule and this
+    one; case k runs in `palettes(k)`."""
     f = _fixture()
     s, best = f["s"], f["best"]
     lap = f["others"][0]
@@ -325,8 +341,8 @@ def test_broadcast_extras_and_the_best_lap_are_byte_identical():
              (lap, "broadcast", ("ghost", "corner_cards")), (best, "broadcast", ()),
              (lap, "broadcast", ())]
     n = 0
-    for lp, style, extras in cases:
-        for pal in PALETTES:
+    for k, (lp, style, extras) in enumerate(cases):
+        for pal in palettes(k):
             spec = _spec(s, lp, style, extras, out_height=360, palette=pal)
             with _MainRule():
                 before = _frames(spec, s, 360, 9)
@@ -371,6 +387,10 @@ def test_an_estimated_clock_keeps_broadcasts_step():
     print(f"ok estimated clock: Classic's Δ colour is the Broadcast tower's on every frame {seen}")
 
 
+#: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_broadcast_extras_and_the_best_lap_are_byte_identical_in_both_palettes,)
+
+
 def _run_all():
     for fn in (test_the_classic_strip_colours_a_gap_from_the_printed_step,
                test_the_compare_pill_colours_a_gap_from_the_same_step,
@@ -384,4 +404,7 @@ def _run_all():
 
 
 if __name__ == "__main__":
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     _run_all()

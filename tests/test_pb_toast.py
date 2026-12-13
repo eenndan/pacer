@@ -254,26 +254,48 @@ def _chrome_rects(win, view):
     return out
 
 
+_CHROME_STATES = (None, "_map_panel", "_table_panel", "_video_panel", "_plots_panel")
+CHROME_POINTS = tuple((size, state) for size in ((1440, 900), (1280, 800))
+                      for state in _CHROME_STATES)
+# The per-PR cut of CHROME_POINTS (all ten are `…_at_every_size`, a slow registration,
+# tests/_slow.py): the grid as it opens at both sizes, where main overlaid the map's header, and
+# each maximized panel once, the sizes alternating — every placement branch (the lap panel's body,
+# and the fallback when a maximized panel collapses it) at each size.
+CHROME_POINTS_PR = (((1440, 900), None), ((1280, 800), None), ((1440, 900), "_map_panel"),
+                    ((1280, 800), "_table_panel"), ((1440, 900), "_video_panel"),
+                    ((1280, 800), "_plots_panel"))
+
+
 def test_the_toast_never_lands_on_panel_chrome():
+    """On CHROME_POINTS_PR: see `_never_on_chrome`."""
+    _never_on_chrome(CHROME_POINTS_PR)
+
+
+def test_the_toast_never_lands_on_panel_chrome_at_every_size():
+    """On all of CHROME_POINTS, 2 sizes x 5 layout states (~5 s alone, 2026-12-13): one assertion
+    swept over the layouts, so a slow registration (tests/_slow.py)."""
+    _never_on_chrome(CHROME_POINTS)
+
+
+def _never_on_chrome(points):
     """§C, the whole point of it: nothing overlays a declared header.
 
     On main this fails with a 281x36 intersection with the MAP PanelHeader (and 281x32 with the map
     PanelToolbar) at both window sizes, and with the TABLE PanelHeader once the lap panel is
     maximized. Checked in five states per size, because the defect had two of them."""
-    for size in ((1440, 900), (1280, 800)):
-        for state in (None, "_map_panel", "_table_panel", "_video_panel", "_plots_panel"):
-            win, view, toast = _window_with_toast(size, maximize=state)
-            card = QRect(toast.mapTo(win, QPoint(0, 0)), toast.size())
-            hits = [(kind, r, card.intersected(r)) for kind, r in _chrome_rects(win, view)
-                    if not card.intersected(r).isEmpty()]
-            assert card.width() > 0 and card.height() > 0, card
-            assert win.rect().contains(card), (
-                f"{size} {state}: the card at {card} is not inside the {win.rect()} window")
-            win.hide()
-            assert not hits, (
-                f"{size} maximize={state}: the PB toast at {card} overlays panel chrome — "
-                + "; ".join(f"{k} {r} by {i.width()}x{i.height()}" for k, r, i in hits))
-    print("test_the_toast_never_lands_on_panel_chrome OK (2 sizes x 5 layout states)")
+    for size, state in points:
+        win, view, toast = _window_with_toast(size, maximize=state)
+        card = QRect(toast.mapTo(win, QPoint(0, 0)), toast.size())
+        hits = [(kind, r, card.intersected(r)) for kind, r in _chrome_rects(win, view)
+                if not card.intersected(r).isEmpty()]
+        assert card.width() > 0 and card.height() > 0, card
+        assert win.rect().contains(card), (
+            f"{size} {state}: the card at {card} is not inside the {win.rect()} window")
+        win.hide()
+        assert not hits, (
+            f"{size} maximize={state}: the PB toast at {card} overlays panel chrome — "
+            + "; ".join(f"{k} {r} by {i.width()}x{i.height()}" for k, r, i in hits))
+    print(f"test_the_toast_never_lands_on_panel_chrome OK ({len(points)} size x layout states)")
 
 
 def test_the_toast_sits_in_the_lap_panels_body():
@@ -346,7 +368,24 @@ def _lap_grid_at_scroll_max(win):
     return grid, QRect(viewport.mapTo(win, band.topLeft()), band.size())
 
 
+ROW_SIZES = ((1440, 900), (1280, 800), (973, 528))
+# The per-PR cut: the commonest window and the window's own minimum, where the card covered most of
+# the row (77 % on main); 1280x800 sits between them. All three are `…_at_every_size` (slow).
+ROW_SIZES_PR = ((1440, 900), (973, 528))
+
+
 def test_the_toast_does_not_cover_the_row_it_is_announcing():
+    """At ROW_SIZES_PR: see `_off_the_row`."""
+    _off_the_row(ROW_SIZES_PR)
+
+
+def test_the_toast_does_not_cover_the_row_it_is_announcing_at_every_size():
+    """At all of ROW_SIZES (~5.5 s alone, 2026-12-13): one assertion swept over the window size,
+    so a slow registration (tests/_slow.py)."""
+    _off_the_row(ROW_SIZES)
+
+
+def _off_the_row(sizes):
     """SW3-02: `_place` bottom-anchors the card and justified that with "the rows a card covers
     there are the ones furthest from the ★ best lap this card is about, and they scroll". The
     app's own load path falsifies both halves — it SELECTS the session best and scrolls it into
@@ -362,7 +401,7 @@ def test_the_toast_does_not_cover_the_row_it_is_announcing():
     conditional, and a card with no keep-out must sit exactly where it always did."""
     from test_central_view_realqt import _studiowindow_with_view
 
-    for size in ((1440, 900), (1280, 800), (973, 528)):
+    for size in sizes:
         win, _view = _studiowindow_with_view()
         win.resize(*size)
         win.show()
@@ -406,8 +445,8 @@ def test_the_toast_does_not_cover_the_row_it_is_announcing():
         with_keepout.dismiss()
         plain.dismiss()
         win.hide()
-    print("test_the_toast_does_not_cover_the_row_it_is_announcing OK "
-          "(3 sizes, selected row at scroll max + no selection)")
+    print(f"test_the_toast_does_not_cover_the_row_it_is_announcing OK "
+          f"({len(sizes)} sizes, selected row at scroll max + no selection)")
 
 
 def test_an_unliftable_keepout_keeps_the_placement_that_shipped():
@@ -563,7 +602,15 @@ def test_the_toast_follows_its_anchor_when_the_window_resizes():
     print(f"test_the_toast_follows_its_anchor_when_the_window_resizes OK ({before} -> {after})")
 
 
+#: Where the whole sweeps run: each its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_the_toast_never_lands_on_panel_chrome_at_every_size,
+               test_the_toast_does_not_cover_the_row_it_is_announcing_at_every_size)
+
+
 if __name__ == "__main__":
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     test_every_toast_control_clears_the_hit_floor()
     test_toast_controls_are_inside_the_card_they_grew()
     test_auto_dismiss_holds_while_the_pointer_is_on_the_card()

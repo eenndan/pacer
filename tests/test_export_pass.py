@@ -630,13 +630,41 @@ def _accurate_seek(argv, fps, scale):
     return old
 
 
+# THE PER-PR CUT of the sweep below (the whole sweep is `…_from_every_start`, a slow registration,
+# tests/_slow.py). The seam kind runs every start: the concat input's own start time moves its seek,
+# so it is the kind whose every start has failed. Each single-file kind runs ONE, the five chosen
+# so that together they hold each place a start can fall: on a source frame (the lap: the start
+# whose decode must stay byte for byte the accurate seek's), just in (pane A), under half a frame
+# (the corner pass: it opened on a duplicate of the next frame), past half (the sector pass: the
+# next frame on every frame) and a hair before the next frame (pane B). The fine and the coarse
+# clock files run the same four places.
+FRACS_PR = {"lap": (0.0,), "lap across the seam": START_FRACS, "corner pass": (0.45,),
+            "sector pass": (0.55,), "pass compare, pane A": (0.05,),
+            "pass compare, pane B": (0.95,)}
+CLOCK_FRACS_PR = (0.0, 0.45, 0.55, 0.95)
+
+
 def test_every_export_opens_on_the_frame_showing_at_its_start():
+    """The sweep on FRACS_PR and CLOCK_FRACS_PR (each place a start can fall, per kind and per
+    clock): see `_first_frames`."""
+    _first_frames(FRACS_PR.__getitem__, CLOCK_FRACS_PR)
+
+
+def test_every_export_opens_on_the_frame_showing_at_its_start_from_every_start():
+    """The whole sweep: every kind and both clock files from every one of START_FRACS (~115 decodes,
+    ~10 s alone, 2026-12-13): one assertion swept over the start, so a slow registration
+    (tests/_slow.py); FRACS_PR keeps each place a start can fall on every pull request."""
+    _first_frames(lambda _kind: START_FRACS, START_FRACS)
+
+
+def _first_frames(fracs_for, clock_fracs):
     """THE SWEEP (cool/export-first-frame). Every export kind decodes its footage through ONE
     command, `build_decode_cmd`: a lap, a lap across the chapter seam, a corner pass, a sector
     pass and both panes of a pass compare, each built by the app's own builder on the synthetic
     two-chapter recording whose picture codes its own source frame, then moved to start at
-    `START_FRACS` of a source frame in. Output frame i must be the source frame SHOWING at
-    clip_start + i/fps — the instant its overlay is drawn for — for every i from 0, exactly.
+    `fracs_for(kind)` of a source frame in (`START_FRACS`, the whole sweep). Output frame i must
+    be the source frame SHOWING at clip_start + i/fps — the instant its overlay is drawn for — for
+    every i from 0, exactly.
 
     Measured on main before the fix (29.97 fps; software and VideoToolbox decode alike): from a
     single file, a start under half a frame in opened on a duplicate of the NEXT source frame, and
@@ -694,7 +722,7 @@ def test_every_export_opens_on_the_frame_showing_at_its_start():
     scale = f"scale={_TW}:{_TH}"
     wrong = []
     for name, spec in kinds:
-        for frac in START_FRACS:
+        for frac in fracs_for(name):
             moved = _moved(spec, frac, n)
             argv = ev.build_decode_cmd(moved, _TW, _TH, FPS_SRC, False, scale)
             raw, got = _decoded(argv)
@@ -709,11 +737,12 @@ def test_every_export_opens_on_the_frame_showing_at_its_start():
     for _name, spec in kinds:
         spec.source.cleanup()
     compare.cleanup()
-    wrong += _clock_sweep(tmp.name, n)
+    wrong += _clock_sweep(tmp.name, n, clock_fracs)
     tmp.cleanup()
     assert not wrong, ("output frames that are not the source frame showing at their instant "
                        "(by how many source frames):\n  " + "\n  ".join(wrong))
-    print(f"ok the first frame: {len(kinds)} export kinds x {len(START_FRACS)} starts, every "
+    starts = sum(len(fracs_for(name)) for name, _spec in kinds)
+    print(f"ok the first frame: {len(kinds)} export kinds, {starts} starts, every "
           f"frame the source frame showing at its instant; 30 and 25 fps on a fine clock too, "
           f"and on a frame-coarse one the decode it always had")
 
@@ -732,7 +761,7 @@ def _coded_file(path, rate, timescale, frames=900):
                     "-an", "-n", path], check=True, capture_output=True, timeout=120)
 
 
-def _clock_sweep(folder, n):
+def _clock_sweep(folder, n, fracs):
     """THE CLOCK DECIDES THE PICK (#647 review, P3-1). A non-accurate seek snaps its offset to the
     stream's tick, which on a 1/25 or 1/30 clock is a whole frame: the pick put such a clip one or
     two frames ahead where the accurate seek had been exact. So a 30 and a 25 fps file on ffmpeg's
@@ -746,7 +775,7 @@ def _clock_sweep(folder, n):
             fine = ev.picks_the_frame_showing(ev.source_tick(path))
             assert fine == (timescale is None), (path, ev.source_tick(path))
             scale = f"scale={_TW}:{_TH}"
-            for frac in START_FRACS:
+            for frac in fracs:
                 t0 = (400 + frac) / rate
                 spec = ev.ExportSpec(src_path=path, out_path="x.mp4", lap_id=0, t0=t0,
                                      t1=t0 + n / rate)
@@ -996,8 +1025,13 @@ def test_a_sector_pass_that_straddles_the_chapter_seam_stays_in_sync():
     tmp.cleanup()
 
 
+#: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_every_export_opens_on_the_frame_showing_at_its_start_from_every_start,)
+
+
 def _run_all():
-    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    tests = [(n, f) for n, f in sorted(globals().items())
+             if n.startswith("test_") and callable(f) and f not in SLOW_CHECKS]
     failed = 0
     for name, fn in tests:
         try:
@@ -1013,4 +1047,7 @@ def _run_all():
 
 
 if __name__ == "__main__":
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     sys.exit(1 if _run_all() else 0)

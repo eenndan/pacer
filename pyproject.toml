@@ -76,29 +76,25 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # --timeout does not override. On the dev Mac they run here on the Desktop working set (G2); in CI
 # there is no footage and each is reported Skipped by name.
 #
-# BOTH ctest TASKS RUN EIGHT TESTS AT ONCE ON THE DEV MAC, FOUR IN CI (CTEST_PARALLEL_LEVEL in
-# each task's env; CI appends -j4). Until 2026-09-23 they ran one at a time while test-fast grew
-# from 29 s to ~420 s. That day's test-fast measurement (serial 420 s, -j4 143 s, -j8 104 s) set
-# four, because agent lanes then overlapped — two suites at once for a quarter of all suite time —
-# and two -j8 lanes at once timed out four tests where two -j4 lanes stayed green.
+# BOTH ctest TASKS RUN SIX TESTS AT ONCE ON THE DEV MAC, FOUR IN CI (CTEST_PARALLEL_LEVEL in each
+# task's env; CI appends -j4). They ran one at a time until 2026-09-23, then four (agent lanes
+# overlapped then, and two -j8 suites at once timed out four tests where two -j4 ones stayed green),
+# then eight from 2026-12-13 (one agent at a time since 2026-11-28; -j8 312 s against -j4 525 s).
 #
-# WHY EIGHT NOW. That overlap is gone: since 2026-11-28 one agent works at a time, and agents do not
-# run `test`. Measured 2026-12-13 on the dev Mac (M1 Pro, 6 performance + 2 efficiency cores, quiet
-# machine), `test` at 1c701aa4, 317 registrations, green each time, ctest's own totals:
+# WHY SIX NOW. The dev Mac (M1 Pro) has SIX performance cores and two efficiency ones. Once the
+# idle OpenBLAS threads were gone from every registration (cool/tests-less-cpu), the seventh and
+# eighth lanes only landed heavy suites on the efficiency cores. Measured 2026-12-13, quiet
+# machine, `test`, 221 registrations, green each time, ctest's own totals:
 #
-#   -j4 524.6 s wall, 2085 s summed
-#   -j6 340.5 s wall, 2005 s summed
-#   -j8 312.1 s wall, 2443 s summed (the longest, test_quickest_sectors, 81.9 s)
+#   -j6 289 s wall, 1577 s summed
+#   -j8 310 s wall, 2429 s summed
 #
-# Past six busy processes a single-threaded suite can land on an efficiency core, so the summed
-# seconds grow ~20 % at -j8 (the heavy tests ran ~20-30 % slower); the wall still drops 40 % from
-# -j4, and in that -j8 run every registration finished inside 35 % of its timeout
-# (test_export_track_date, 20.7 of its 60 s, was the closest). When a SECOND suite has to run
-# beside this one, append `-j4` to each: two -j8 lanes at once are the shape that timed out.
+# Eight lanes inflate every test (summed +54 %) and finish later. Wall ≈ summed / 5.5 at -j6.
+# When a SECOND suite has to run beside this one, append `-j4` to each.
 #
-# CI STAYS AT FOUR. Its macos-15 runner has 3 cores, where four is a mild oversubscription and eight
+# CI STAYS AT FOUR. Its macos-15 runner has 3 cores, where four is a mild oversubscription and six
 # twice that. The workflow cannot lower the level through its own env: pixi's task env WINS over
-# the caller's (measured with pixi 0.70.1, CI's: CTEST_PARALLEL_LEVEL=4 outside a task that sets 8
+# the caller's (measured with pixi 0.70.1, CI's: CTEST_PARALLEL_LEVEL=4 outside a task that set 8
 # still ran eight 1 s tests in 1.02 s; `pixi run <task> -j4` ran them in 2.04 s, and pixi appends
 # the -j4 to that task's command only, not to its depends-on). So each CI test shard runs
 # `pixi run test -j4 --tests-from-file <its list>` (.github/workflows/ci.yml, tests/_ci_shards.py);
@@ -117,7 +113,7 @@ build = { cmd = "cmake --build build/Release", depends-on = ["configure"] }
 # -LE bundled (2026-12-13): ~110 small files run several to a process, as `bundle.<name>`
 # registrations (tests/bundles.txt, tests/_bundle.py). Each keeps its own registration, labelled
 # `bundled`, for `ctest -R`; the suite skips those, so every file runs once. tests/test_bundles.py.
-test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -LE bundled", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "8" } }
+test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -LE bundled", depends-on = ["build"], env = { CTEST_PARALLEL_LEVEL = "6" } }
 # Fast inner loop for agents: the full suite minus the two slow tests. Run this while iterating,
 # `test` before a PR.
 #
@@ -172,7 +168,7 @@ test = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failur
 # other lanes rendered footage (load ~20), 92-106 s in two -j4 lanes, and 265 s at -j4 under that
 # same load; it keeps 480 s, ~1.8x that worst run. A short test that times out at 60 s on a machine
 # that loaded is re-run alone before it is believed (tests/README.md).
-test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -LE bundled -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "8" } }
+test-fast ={ cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure --timeout 60 -LE bundled -E 'test_export_video|test_compare_lifecycle'", depends-on = ["build"], env = { PACER_FOOTAGE_DEFAULTS = "off", CTEST_PARALLEL_LEVEL = "6" } }
 # Just the real-footage checks (`LABELS footage`, tests/CMakeLists.txt), on their working-set
 # defaults or the recordings your variables name (tests/_footage.py). No --timeout: each carries
 # its own TIMEOUT. On a machine without the footage every one is reported Skipped, by name.
@@ -182,16 +178,19 @@ test-footage = { cmd = "caffeinate -si ctest --test-dir build/Release --output-o
 # without it (`test`, `test-fast`, CI's test shards) each is reported Skipped by name. CI runs it
 # through `test-long` below, on every event but a pull request. No --timeout: each has a TIMEOUT.
 test-soak = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L soak", depends-on = ["build"], env = { PACER_SOAK = "1" } }
-# Just the slow re-measurements (`LABELS slow`, tests/CMakeLists.txt; tests/_slow.py): the three
-# checks the owner ruled off the pull-request path on 2026-12-13 to hold `test` to 2-3 minutes —
-# each re-runs a measurement, none guards a behaviour. PACER_SLOW=1 is what makes one run; without
-# it (`test`, `test-fast`, CI's test shards) each is reported Skipped by name. CI runs it beside
-# the soak (`test-long`). Run it before tagging a release. No --timeout: each has a TIMEOUT.
+# Just the slow tier (`LABELS slow`, tests/CMakeLists.txt; tests/_slow.py): the three checks the
+# owner ruled off the pull-request path on 2026-12-13 to hold `test` to 2-3 minutes — each re-runs
+# a measurement — and the whole matrices of eight exhaustive sweeps, each of which keeps a per-PR
+# cut in its file (the sweep rule, tests/README.md). ~3 minutes summed, alone. PACER_SLOW=1 is
+# what makes one run; without it (`test`, `test-fast`, CI's test shards) each is reported
+# Skipped by name. CI runs it beside the soak (`test-long`). Run it before tagging a release. No
+# --timeout: each has a TIMEOUT.
 test-slow = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L slow", depends-on = ["build"], env = { PACER_SLOW = "1" } }
 # Both tiers in ONE ctest, three at a time: CI's `long` job on pushes to main, tags, manual runs and
 # the weekly schedule (.github/workflows/ci.yml), off the sharded pull-request path. The soak
-# (~360 s in CI) runs beside the slow checks (~510 s summed, the longest ~300 s), ~6 min where
-# `test-soak` then `test-slow` take ~15. A task, not a command in the workflow, so the label regex
+# (359 s in CI on 2026-12-13) runs beside the slow checks (the three ruled ones 512 s summed there,
+# the longest 299 s, before the sweeps joined), where `test-soak` then `test-slow` run one test at a
+# time after another. A task, not a command in the workflow, so the label regex
 # is quoted by the task's own shell. No --timeout: each has a TIMEOUT.
 test-long = { cmd = "caffeinate -si ctest --test-dir build/Release --output-on-failure -L '^(soak|slow)$'", depends-on = ["build"], env = { PACER_SOAK = "1", PACER_SLOW = "1", CTEST_PARALLEL_LEVEL = "3" } }
 # TWO OPTIONAL INNER LOOPS, NEITHER A GATE: `test` stays the pre-PR gate and `test-fast` the loop.
@@ -265,7 +264,7 @@ typecheck = { cmd = "pyright", env = { PYRIGHT_PYTHON_IGNORE_WARNINGS = "1" } }
 # new `## [x.y.z] — date` heading instead. Pure stdlib, so it needs no build.
 changelog = "python -m studio.dev.changelog"
 # The suite's time against the owner's 2-3 minute ruling (studio/dev/test_budget.py): the projected
-# -j8 wall and every registration over its budget, read from a FINISHED run (LastTest.log, or a saved
+# -j6 wall and every registration over its budget, read from a FINISHED run (LastTest.log, or a saved
 # ctest log given as its argument). A report, not a gate: why is in its docstring. Pure stdlib.
 test-budget = "python -m studio.dev.test_budget"
 

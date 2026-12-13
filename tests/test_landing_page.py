@@ -424,7 +424,7 @@ def _ctest_registrations() -> int:
     check each, which CTest reports Skipped wherever its recording is absent — CI included),
     `add_videotoolbox_test` (one hardware-encoder check each, Skipped wherever VideoToolbox is
     absent — CI again), `add_soak_test` (one soak each, reported Skipped wherever PACER_SOAK is
-    not 1) and `add_slow_test` (one slow re-measurement each, Skipped wherever PACER_SLOW is not 1). Derived rather than pinned, so ADDING A TEST updates the expected number by itself and
+    not 1) and `add_slow_test` (one slow check each, Skipped wherever PACER_SLOW is not 1). Derived rather than pinned, so ADDING A TEST updates the expected number by itself and
     only the PROSE has to catch up. Until 2026-09-27 this counted four of the five, 170 against
     `ctest -N`'s 176, which a floor 25 wide never noticed."""
     with open(_CMAKE, encoding="utf-8") as f:

@@ -1129,34 +1129,145 @@ def _strip_state(win):
     return t.isColumnHidden(QUICKEST_STRIP_COL), t.columnWidth(QUICKEST_STRIP_COL)
 
 
-def test_drawing_lines_never_takes_the_corner_rows_strip_or_cuts_their_words():
-    """The corners' Every lap strip and their words are measured off the CORNER rows: lines added
-    change neither, at 1280×800 and 1440×900. A sector row too narrow for its cycled lap's time
-    leaves the time out (the status line names it), so no sector word is cut either."""
+# The sector windows the two layout checks read: window size x sector lines drawn. Each window is
+# built ONCE and both checks run on it (`_check_sector_window`); they used to build the same eight
+# windows each, ~1.5 s a window alone.
+SECTOR_WINDOWS = tuple((size, n) for size in ((1280, 800), (1440, 900)) for n in (0, 2, 3, 4))
+# The per-PR cut (the whole matrix is `…_over_every_window`, a slow registration, tests/_slow.py).
+# Each branch the matrix reaches, once: both sizes with no line (the baseline every lined window
+# is held to, and the corner strip's own width per size) and with lines; rows that overflow (3
+# lines at 1280x800, the smallest overflow there is: the 0.18.0 QA sliver, so the bar, its hit
+# area, its grip, the drag to the end and the page step all run) and the most rows that do not
+# (4 lines at 1440x900: the bar stays hidden, and the cycle walks S1-S5 to the widest sector).
+# Cycling a row to every lap is the cost (~0.1 s a play): the per-PR cut cycles the corner rows in
+# the window with no line and only the SECTOR rows in a lined one, since a line moves neither the
+# corner rows' words nor the column they sit in (`cols == base` holds the column to the pixel).
+SECTOR_WINDOWS_PR = (((1280, 800), 0), ((1280, 800), 3), ((1440, 900), 0), ((1440, 900), 4))
+
+
+def _sector_windows(points, every_row):
+    """Every (size, lines) window of `points`, each built once, through `_check_sector_window`;
+    then, per size, what the windows must share: one corner strip whatever the lines, the strip
+    shown, and its width."""
     prefs.set_corners_view("quickest")
     try:
         for size in ((1280, 800), (1440, 900)):
-            widths = {}
-            for n in (0, 2, 3, 4):
+            lines = [n for sz, n in points if sz == size]
+            if not lines:
+                continue
+            assert 0 in lines, "every lined window is held to the window with no line"
+            widths, base = {}, None
+            for n in lines:
                 win = _window(n, size)
                 try:
-                    q = win.view.corners_page.quickest
-                    widths[n] = _strip_state(win)
-                    _record_plays(win.view)
-                    for row in range(q.table.rowCount()):     # every row, cycled to every lap
-                        for _ in q.passes()[row].play_order():
-                            q.activate(row)
-                            item = q.table.item(row, 3)
-                            need = q._level_px([item.text()])
-                            assert need <= q.table.columnWidth(3), (size, n, row, item.text())
-                    assert _strip_state(win) == widths[n]
+                    widths[n], base = _check_sector_window(win, size, n, base, every_row)
                 finally:
                     _close(win)
             print("strip (hidden, px)", size, widths)
             assert len(set(widths.values())) == 1, (size, widths)
             assert not widths[0][0], "the demo's corner strip shows at this size"
+            # the demo's corner strip, which the bar may not narrow (72 had 0 px over STRIP_MIN_PX).
+            # It was 75 / 92 until the time-aware smoother: C2's words read "11 more laps" (lap 7,
+            # the true quickest) where they read "10 more laps", and the words column is 203 px for
+            # them (200 before), so the strip gives up 3 px at both sizes. 82 at 1280x800 since the
+            # docked lap column opens at 508 px, not 498 (`central_view.LAP_COLUMN_MIN_W`): the
+            # strip takes the 10 px.
+            assert base[1] == (False, {(1280, 800): 82, (1440, 900): 89}[size]), (size, base)
     finally:
         prefs.set_corners_view("lap")
+
+
+def _check_sector_window(win, size, n, base, every_row):
+    """Both layout checks on one window, in the order that keeps each one's premise: what the
+    window opens at first (the strip, the bar, the column widths), then the rows played (every
+    row, or with lines and not `every_row` only the n + 1 sector rows below the corners), then the
+    bar driven. Returns (the strip at open, the first window's column widths)."""
+    q = win.view.corners_page.quickest
+    t = q.table
+    strip = _strip_state(win)
+    # -- every row is reachable: a scrollbar shows exactly when the rows overflow, and takes no
+    # width from the columns (the strip and the words keep the widths they have with no line)
+    over = t.verticalScrollBar().maximum() > 0
+    bars = _shown_vertical_bars(t)
+    print("rows overflow / bars shown", size, n, over, len(bars))
+    assert len(bars) == int(over), (size, n, over, bars)
+    cols = (t.viewport().width(), strip, t.columnWidth(3))
+    base = base or cols
+    assert cols == base, (size, n, cols, base)
+    # -- drawing lines never cuts a word: every row, cycled to every lap, fits its time
+    _record_plays(win.view)
+    for row in range(0 if every_row or not n else t.rowCount() - (n + 1), t.rowCount()):
+        for _ in q.passes()[row].play_order():
+            q.activate(row)
+            item = t.item(row, 3)
+            need = q._level_px([item.text()])
+            assert need <= t.columnWidth(3), (size, n, row, item.text())
+    assert _strip_state(win) == strip
+    if not over:
+        return strip, base
+    # -- the bar: its grip runs clear of every ▶, and dragging it to the end brings the last row
+    # and its ▶ fully into view
+    bar = bars[0]
+    t.scrollToTop()     # where the window opened: playing the last rows scrolled them into view
+    _settle()
+    # no ▶ pixel under the bar's HIT AREA (it would take that pixel's click), not merely under its
+    # painted grip: the region the bar takes input on, and the widget Qt's own hit test finds at
+    # every ▶ edge pixel, which is the ▶
+    hit = bar.mask().boundingRect() if not bar.mask().isEmpty() else bar.rect()
+    hit_x = t.viewport().mapFrom(t, bar.pos() + hit.topLeft()).x()   # bar: a table child
+    # ...and the grip keeps the theme's SPACE_S, all of it inside the hit area
+    img = bar.grab().toImage()
+    grip = [x for x in range(img.width()) if img.pixelColor(x, theme.CTRL_H // 2).alpha() > 0]
+    assert len(grip) >= theme.SPACE_S and grip[0] >= hit.left(), (grip, hit)
+    for r in range(t.rowCount()):
+        btn = t.cellWidget(r, QUICKEST_PLAY_COL)
+        if not t.viewport().rect().intersects(btn.geometry()):
+            continue
+        assert btn.geometry().right() < hit_x, (size, n, r, btn.geometry(), hit_x)
+        edge = btn.geometry().topRight() + QPoint(0, btn.height() // 2)
+        at = t.childAt(t.viewport().mapTo(t, edge))
+        assert at is btn or btn.isAncestorOf(at), (size, n, r, at)
+    assert bar.geometry().right() < t.width()
+    own = t.verticalScrollBar()
+    assert bar.pageStep() == own.pageStep(), (size, n, bar.pageStep(), own.pageStep())
+    bar.setValue(bar.maximum())
+    _settle()
+    last = t.rowCount() - 1
+    port = t.viewport().rect()
+    assert port.contains(t.visualRect(t.model().index(last, 0))), (size, n)
+    btn = t.cellWidget(last, QUICKEST_PLAY_COL)
+    assert port.contains(btn.geometry()), (size, n, btn.geometry(), port)
+    t.scrollToTop()                   # ...and the bar follows the table back
+    _settle()
+    assert bar.value() == 0
+    # the page follows the table's after a resize and a rebuild (it was copied one layout behind:
+    # 12 for 8 after a resize, 7 for 10 after a rebuild)
+    w, h = size
+    for change in ((win.resize, w, h - 60), (win.resize, w, h), (win.view.rebuild_derived_views,)):
+        change[0](*change[1:])
+        _settle(0.2)
+        assert bar.pageStep() == own.pageStep(), (size, n, bar.pageStep(), own.pageStep())
+    return strip, base
+
+
+def test_lines_keep_the_strip_every_word_and_every_row_reachable():
+    """Two layout checks on each sector window of SECTOR_WINDOWS_PR (the per-PR cut of
+    SECTOR_WINDOWS; the whole matrix runs in the slow tier):
+      * the corners' Every lap strip and their words are measured off the CORNER rows: lines added
+        change neither. A sector row too narrow for its cycled lap's time leaves the time out (the
+        status line names it), so no sector word is cut either;
+      * 0.18.0 QA: with the table's bar hidden for the strip (#631), 3 lines at 1280×800 docked cut
+        the last sector row to a sliver with nothing saying there was more. Now a scrollbar shows
+        exactly when the rows overflow, it takes no width from the columns, its grip runs clear of
+        every ▶, and dragging it to the end brings the last row and its ▶ fully into view."""
+    _sector_windows(SECTOR_WINDOWS_PR, every_row=False)
+
+
+def test_lines_keep_the_strip_every_word_and_every_row_reachable_over_every_window():
+    """The same two checks on all eight windows of SECTOR_WINDOWS (2 sizes x 0/2/3/4 lines; ~12 s
+    alone, 2026-12-13): an exhaustive sweep of one assertion, so a slow registration
+    (tests/_slow.py); SECTOR_WINDOWS_PR keeps each branch it reaches on every pull request."""
+    _sector_windows(SECTOR_WINDOWS, every_row=True)
 
 
 def test_the_walk_from_s1_backwards_stays_on_s1():
@@ -1224,7 +1335,7 @@ def test_a_sector_under_the_fold_is_scrolled_into_view_when_it_plays():
         q = view.corners_page.quickest
         t = q.table
         # 4 lines at 1280×800 docked overflow; no bar takes the strip's width, the rows scroll
-        # (the overlaid bar says so: test_every_row_is_reachable_and_a_bar_says_when_some_are_below)
+        # (the overlaid bar says so: test_lines_keep_the_strip_every_word_and_every_row_reachable)
         assert t.verticalScrollBar().maximum() > 0 and not t.verticalScrollBar().isVisible()
         t.scrollToTop()
         last = t.rowCount() - 1
@@ -1246,92 +1357,23 @@ def _shown_vertical_bars(table):
             if b.orientation() == Qt.Vertical and b.isVisible()]
 
 
-def test_every_row_is_reachable_and_a_bar_says_when_some_are_below():
-    """0.18.0 QA: with the table's bar hidden for the strip (#631), 3 lines at 1280×800 docked cut
-    the last sector row to a sliver with nothing saying there was more. Now, at both sizes and
-    0/2/3/4 lines: a scrollbar shows exactly when the rows overflow, it takes no width from the
-    columns (the strip and the words keep the widths they have with no line), its grip runs clear
-    of every ▶, and dragging it to the end brings the last row and its ▶ fully into view."""
-    prefs.set_corners_view("quickest")
-    try:
-        for size in ((1280, 800), (1440, 900)):
-            base = None
-            for n in (0, 2, 3, 4):
-                win = _window(n, size)
-                try:
-                    t = win.view.corners_page.quickest.table
-                    over = t.verticalScrollBar().maximum() > 0
-                    bars = _shown_vertical_bars(t)
-                    print("rows overflow / bars shown", size, n, over, len(bars))
-                    assert len(bars) == int(over), (size, n, over, bars)
-                    cols = (t.viewport().width(), _strip_state(win), t.columnWidth(3))
-                    base = base or cols
-                    assert cols == base, (size, n, cols, base)
-                    if not over:
-                        continue
-                    bar = bars[0]
-                    # no ▶ pixel under the bar's HIT AREA (it would take that pixel's click), not
-                    # merely under its painted grip: the region the bar takes input on, and the
-                    # widget Qt's own hit test finds at every ▶ edge pixel, which is the ▶
-                    hit = bar.mask().boundingRect() if not bar.mask().isEmpty() else bar.rect()
-                    hit_x = t.viewport().mapFrom(t, bar.pos() + hit.topLeft()).x()   # bar: a table child
-                    # ...and the grip keeps the theme's SPACE_S, all of it inside the hit area
-                    img = bar.grab().toImage()
-                    grip = [x for x in range(img.width())
-                            if img.pixelColor(x, theme.CTRL_H // 2).alpha() > 0]
-                    assert len(grip) >= theme.SPACE_S and grip[0] >= hit.left(), (grip, hit)
-                    for r in range(t.rowCount()):
-                        btn = t.cellWidget(r, QUICKEST_PLAY_COL)
-                        if not t.viewport().rect().intersects(btn.geometry()):
-                            continue
-                        assert btn.geometry().right() < hit_x, (size, n, r, btn.geometry(), hit_x)
-                        edge = btn.geometry().topRight() + QPoint(0, btn.height() // 2)
-                        at = t.childAt(t.viewport().mapTo(t, edge))
-                        assert at is btn or btn.isAncestorOf(at), (size, n, r, at)
-                    assert bar.geometry().right() < t.width()
-                    own = t.verticalScrollBar()
-                    assert bar.pageStep() == own.pageStep(), (size, n, bar.pageStep(),
-                                                              own.pageStep())
-                    bar.setValue(bar.maximum())
-                    _settle()
-                    last = t.rowCount() - 1
-                    port = t.viewport().rect()
-                    assert port.contains(t.visualRect(t.model().index(last, 0))), (size, n)
-                    btn = t.cellWidget(last, QUICKEST_PLAY_COL)
-                    assert port.contains(btn.geometry()), (size, n, btn.geometry(), port)
-                    t.scrollToTop()                   # ...and the bar follows the table back
-                    _settle()
-                    assert bar.value() == 0
-                    # the page follows the table's after a resize and a rebuild (it was copied
-                    # one layout behind: 12 for 8 after a resize, 7 for 10 after a rebuild)
-                    w, h = size
-                    for change in ((win.resize, w, h - 60), (win.resize, w, h),
-                                   (win.view.rebuild_derived_views,)):
-                        change[0](*change[1:])
-                        _settle(0.2)
-                        assert bar.pageStep() == own.pageStep(), (size, n, bar.pageStep(),
-                                                                  own.pageStep())
-                finally:
-                    _close(win)
-            # the demo's corner strip, which the bar may not narrow (72 had 0 px over STRIP_MIN_PX).
-            # It was 75 / 92 until the time-aware smoother: C2's words read "11 more laps" (lap 7,
-            # the true quickest) where they read "10 more laps", and the words column is 203 px for
-            # them (200 before), so the strip gives up 3 px at both sizes. 82 at 1280x800 since the
-            # docked lap column opens at 508 px, not 498 (`central_view.LAP_COLUMN_MIN_W`): the
-            # strip takes the 10 px.
-            assert base[1] == (False, {(1280, 800): 82, (1440, 900): 89}[size]), (size, base)
-    finally:
-        prefs.set_corners_view("lap")
-
-
 def test_the_splits_note_points_to_where_the_level_laps_are_counted():
     from studio.stats_panel import SPLITS_NOTE
     note = SPLITS_NOTE.format(n=14, c=3, scale="0.30 s")
     assert "Quickest passes, on the Corners tab, says how many laps are level" in note, note
 
 
+#: Where the whole window matrix runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (
+    test_lines_keep_the_strip_every_word_and_every_row_reachable_over_every_window,
+)
+
+
 if __name__ == "__main__":
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
+        if name.startswith("test_") and callable(fn) and fn not in SLOW_CHECKS:
             fn()
             print(f"{name} OK")

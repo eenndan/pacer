@@ -14,7 +14,8 @@ sound, so one recording serves the painter-level checks, the real dialog and a r
 
 WHAT IS CHECKED:
   * the layout, over EVERY frame the export dialog can produce (its source shapes x Resolution x
-    Shape x Source-frame rows through its own `frame_geometry`, plus odd sizes) x a three-line
+    Shape x Source-frame rows through its own `frame_geometry`, plus odd sizes; the slow tier — a
+    pull request runs KEY_FRAMES, each branch of it once) x a three-line
     honesty stamp off/on x ghost + cards off/on: the tower, the Δ bar, the big speed, the kept
     g-meter and minimap, the moved stamp and the corner card are pairwise clear and inside the
     safe area, and the ghost ring lands inside the (bigger) minimap; a layout with nowhere to go
@@ -254,6 +255,28 @@ def _once_per_spec(test):
     return run
 
 
+# THE PER-PR CUT of the layout matrix below. The whole matrix — every frame the dialog offers (40
+# with the two tiny ones) — is `…_on_every_dialog_frame`, a slow registration (tests/_slow.py).
+# Each layout branch the whole matrix reaches, once (read off it, 2026-12-13): the two tiny frames, the only ones where the moved stamp falls back to the Classic stamp's own
+# place and its plate's padding is not held (QA #565/#558); the two that cannot hold the
+# whole-recording tower's LAST line (406x720, 1000x562 — the odd sizes) and the rest, which hold it;
+# each shape (landscape, square, portrait) at its smallest and largest; the default 1920x1080 and
+# 1080x1920; 608x1080, whose big speed sat 13 px off the bottom at the margin alone; and 1282x720,
+# the two-pixel-wider twin of 1280x720 the dialog's own geometry produces.
+KEY_FRAMES = ((270, 480), (304, 540), (406, 720), (608, 1080), (1000, 562), (720, 720),
+              (1280, 720), (1282, 720), (1920, 1080), (1080, 1920), (2880, 2880), (3840, 2160),
+              (2160, 3840))
+
+
+def _offered(frames) -> list[tuple[int, int]]:
+    """`frames`, each one the dialog still offers (or one of SMALL_FRAMES): a key frame it no longer
+    offers fails here, not quietly drops out of the cut."""
+    offered = set(_dialog_frames()) | set(SMALL_FRAMES)
+    gone = [f for f in frames if f not in offered]
+    assert not gone, f"key frames the dialog no longer offers: {gone}"
+    return list(frames)
+
+
 @_once_per_spec
 def test_a_vertical_frame_keeps_the_classic_plates_out_of_the_apps_bands():
     """Portrait (owner ruling, wave 22) holds the Classic style too: the strip and its stamp, the
@@ -280,18 +303,34 @@ def test_a_vertical_frame_keeps_the_classic_plates_out_of_the_apps_bands():
 
 @_once_per_spec
 def test_every_frame_the_dialog_offers_lays_out_clear_and_safe():
-    """The whole matrix: every dialog frame × honesty stamp off / three lines × a lap export with
-    ghost + cards off / on, and a WHOLE-RECORDING export (its tower carries the reserved LAST
-    sub-plate, drawn at or above the 11 px label floor, or not at all). Each must lay out — no element on another (the moved stamp included, against the
-    g-meter and the map), none outside the safe area, the ghost inside the minimap — because a
-    layout that cannot is an export that fails AFTER the user pressed Export."""
+    """The matrix on KEY_FRAMES (the per-PR cut; each branch of the whole matrix once): each frame ×
+    honesty stamp off / three lines × a lap export with ghost + cards off / on, and a
+    WHOLE-RECORDING export (its tower carries the reserved LAST sub-plate, drawn at or above the
+    11 px label floor, or not at all). Each must lay out — no element on another (the moved stamp
+    included, against the g-meter and the map), none outside the safe area, the ghost inside the
+    minimap — because a layout that cannot is an export that fails AFTER the user pressed Export."""
+    lasts, short, wide = _lay_out(_offered(KEY_FRAMES))
+    assert lasts and short and wide, ("the cut lost a branch of the matrix: LAST drawn / not drawn "
+                                      "/ the stamp in Classic's place", lasts, short, wide)
+
+
+@_once_per_spec
+def test_every_frame_the_dialog_offers_lays_out_clear_and_safe_on_every_dialog_frame():
+    """The whole matrix: every dialog frame (and the two tiny ones) × stamp × extras (~14 s alone,
+    2026-12-13): a sweep of one assertion, so a slow registration (tests/_slow.py); KEY_FRAMES
+    keeps each branch it reaches on every pull request."""
+    frames = _dialog_frames()
+    assert (1080, 1080) in frames and (1080, 1920) in frames and (720, 720) in frames, frames
+    _lay_out(frames + list(SMALL_FRAMES))
+
+
+def _lay_out(frames):
+    """The layout checks on `frames`; returns how many whole-recording towers drew their LAST line,
+    how many could not, and how often the stamp took the Classic stamp's own place."""
     f = _fixture()
     s, lap = f["s"], f["lap"]
     assert layout.MARGIN == ev.OverlayConfig().margin_frac, "the table's margin is not Classic's"
-    frames = _dialog_frames()
-    assert (1080, 1080) in frames and (1080, 1920) in frames and (720, 720) in frames, frames
-    frames += list(SMALL_FRAMES)
-    n = skipped = wide = lasts = plated = padded = 0
+    n = skipped = wide = lasts = short = plated = padded = 0
     a = next(i for i in (lap, lap - 1) if i + 1 in s.valid_lap_ids())
     whole = replace(ev.build_session_spec(s, os.path.join(f["out"], "never.mp4"), config=(
         broadcast.styled(ev.OverlayConfig(encoder="libx264", hwaccel_decode=False),
@@ -322,6 +361,7 @@ def test_every_frame_the_dialog_offers_lays_out_clear_and_safe():
                         lasts += 1
                     else:
                         assert b.last_px < _LABEL_MIN_PX, f"{what}: no LAST line above the floor"
+                        short += 1
                 boxes = {**b.boxes, "gmeter": _box(p._g_rect), "map": _box(p._map._box),
                          "stamp": _box(p._stamp_rect)}
                 card = next((e for e in p.elements if e.name == "corner_cards"), None)
@@ -412,6 +452,7 @@ def test_every_frame_the_dialog_offers_lays_out_clear_and_safe():
           f"safe; {plated} backing plates clear ({padded} stamp plates padded and aligned with "
           f"the tower); the LAST sub-plate in {lasts}; on the tiny frames the stamp takes the Classic "
           f"stamp's own place {wide}x, the cards sit out {skipped}x")
+    return lasts, short, wide
 
 
 def test_a_layout_that_cannot_fit_says_so_not_that_the_encoder_stopped():
@@ -1419,6 +1460,10 @@ def test_a_real_broadcast_export_through_the_dialog_plays_with_sound_to_the_end(
     print(f"ok a real 720p Broadcast export: {vd:.2f} s of H.264, sound to {ad:.2f} s")
 
 
+#: Where the whole matrix runs: its own registration, `slow.<name>`, where PACER_SLOW=1.
+SLOW_CHECKS = (test_every_frame_the_dialog_offers_lays_out_clear_and_safe_on_every_dialog_frame,)
+
+
 def _run_all():
     for fn in (test_a_vertical_frame_keeps_the_classic_plates_out_of_the_apps_bands,
                test_every_frame_the_dialog_offers_lays_out_clear_and_safe,
@@ -1445,4 +1490,7 @@ def _run_all():
 
 
 if __name__ == "__main__":
+    import _slow
+    if _slow.requested():
+        sys.exit(_slow.run(SLOW_CHECKS))
     _run_all()
