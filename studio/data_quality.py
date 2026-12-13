@@ -1427,12 +1427,48 @@ FRAME_NOT_COUNTED = "⚠ not counted"
 
 
 def not_counted_ids(session) -> frozenset[int]:
-    """The ⚠ set (`lap_warnings`) as ids — the laps an export must never colour as a gain or a
-    loss against the best, resolved once per export. Empty for a double with no accessor."""
+    """The ⚠ set (`lap_warnings`) as ids — the laps no surface may colour as a gain or a loss
+    (`gap_is_neutral`), resolved once per export or refresh. Empty for a double with no accessor."""
     try:
         return frozenset(int(i) for i in lap_warnings(session))
     except Exception:  # noqa: BLE001 — a stand-in session must never fail an export
         return frozenset()
+
+
+# A ⚠ LAP'S GAP IS NEVER A GAIN OR A LOSS, ON ANY SURFACE (cool/a-flagged-laps-gap-has-one-colour).
+# The exports drew it neutral from #711 on — "a green −0.73 would say it beat a best it is kept out
+# of" — while the app went on colouring the same lap's gap: on the six-lap dropout synthetic
+# (`tests/_synthetic.write_dropout_gopro`, laps 3 and 4 ⚠) lap 4's hero read "Δbest +0.20 s ▼" in
+# the loss colour and its Laps-table bar was the behind hue, beside a clip of it burning the
+# figure white. One rule now, here where every side can import it (Qt-free): a gap measured ON a
+# ⚠ lap, or AGAINST one (a compare pane on a ⚠ lap), prints its number and sign unchanged, in the
+# neutral colour and without its ▲/▼ — a direction arrow beside a neutral number would claim what
+# the colour disclaims, the rule the level gap already follows. Only the colour and the arrow:
+# the number is the lap's real reading and stays.
+def gap_is_neutral(lap_id, not_counted) -> bool:
+    """Whether a gap measured on `lap_id` must read neutral (no gain/loss colour, no ▲/▼): it is a
+    ⚠ lap (`not_counted`, the `not_counted_ids` set). THE one rule; every surface that colours a
+    lap's gap to the best or to a reference asks it, the app and the exports alike."""
+    return lap_id is not None and lap_id in not_counted
+
+
+def not_counted_ids_now(session) -> frozenset[int]:
+    """`not_counted_ids` for a per-tick readout (the hero, the compare seam and badges): memoized
+    against the `valid_lap_ids` list it was computed from, held by identity as Session's own ⚠
+    memos are (`off_line_metres`), so a re-segment, which replaces that list, recomputes it and a
+    tick does not. A double without the list, or one that builds a new list per call, recomputes."""
+    ask = getattr(session, "valid_lap_ids", None)
+    key = ask() if callable(ask) else None
+    memo = getattr(session, "_not_counted_memo", None)
+    if key is not None and memo is not None and memo[0] is key:
+        return memo[1]
+    ids = not_counted_ids(session)
+    if key is not None:
+        try:
+            session._not_counted_memo = (key, ids)
+        except AttributeError:   # a slotted double: no memo, the answer is still right
+            pass
+    return ids
 
 
 def not_counted_line(session, lap_id) -> str:

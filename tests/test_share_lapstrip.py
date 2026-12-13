@@ -216,6 +216,17 @@ def test_a_dropout_lap_quicker_than_the_best_is_marked_quicker_not_level():
     assert all(img.pixelColor(x, y) == canvas for y in range(base - 30, base - 6))
 
 
+def test_a_flagged_lap_inside_precision_is_not_level():
+    """A ⚠ lap's gap is no gain or loss of any size (`data_quality.gap_is_neutral`, the rule the
+    app and the clips follow), so inside the timing step it is not "level with the best" in the
+    best lap's half-tint either: it keeps the muted fill, hatched. A clean lap there is still
+    level (cool/a-flagged-laps-gap-has-one-colour)."""
+    s = FakeSession({0: 60.0, 1: 60.03, 2: 60.04, 3: 60.5}, dropouts={2})
+    tones = {b.lap_id: b.tone for b in ls.lapstrip_data(s).bars}
+    assert tones == {0: ls.TONE_BEST, 1: ls.TONE_LEVEL, 2: ls.TONE_BEHIND, 3: ls.TONE_BEHIND}, \
+        tones
+
+
 def _hue_close(c: QColor, ref: QColor) -> bool:
     return abs(c.hue() - ref.hue()) < 12 and c.saturation() > 60
 

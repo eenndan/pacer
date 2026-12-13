@@ -1036,8 +1036,10 @@ def build_frames(spec: CompareSpec, lock: LockedTrack) -> list[CompareFrame]:
     # and the gap is neutral and arrowless on every frame, as a one-lap clip's Δ is
     # (export_video._frame_strip_runs; why on the frame: data_quality's frame block).
     tag = f" · {data_quality.FRAME_NOT_COUNTED}"
-    tag_a = tag if getattr(spec, "lap_id", None) in getattr(spec, "not_counted", ()) else ""
-    tag_b = tag if getattr(spec, "lap_b", None) in getattr(spec, "not_counted_b", ()) else ""
+    tag_a = tag if data_quality.gap_is_neutral(getattr(spec, "lap_id", None),
+                                               getattr(spec, "not_counted", ())) else ""
+    tag_b = tag if data_quality.gap_is_neutral(getattr(spec, "lap_b", None),
+                                               getattr(spec, "not_counted_b", ())) else ""
     neutral = bool(tag_a or tag_b)
     frames = []
     for i in range(len(lock.fraction)):

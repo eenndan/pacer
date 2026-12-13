@@ -3595,10 +3595,11 @@ def _frame_strip_runs(session, vals: OverlayValues, spec: ExportSpec,
     if spec.pass_subject is not None:
         return _pass_strip_runs(vals, spec)
     runs = _strip_runs(session, vals, spec.lap_t0, spec.is_best_at(vals.lap_id), palette)
-    if runs is None or vals.lap_id not in spec.not_counted:
+    if runs is None or not data_quality.gap_is_neutral(vals.lap_id, spec.not_counted):
         return runs
     # A ⚠ lap (kept out of the bests): its Δ is never a gain or a loss against a best it can
-    # never be, so it is the neutral white (Broadcast's bar takes the same colour); a ONE-LAP clip
+    # never be (`data_quality.gap_is_neutral`, the app's rule too), so it is the neutral white
+    # (Broadcast's bar takes the same colour; the strip burns no ▲/▼ on any lap); a ONE-LAP clip
     # also names it "LAP 10 · ⚠ not counted" on every frame (data_quality's frame block).
     label, tail, colour, frac = runs
     if not spec.follow_laps:
