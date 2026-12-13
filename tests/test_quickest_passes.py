@@ -24,7 +24,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from _qtwait import settle as _qtwait_settle  # noqa: E402
-from _shared_window import SharedWindow  # noqa: E402
+from _shared_window import SharedWindow, corners_extra, corners_prepare, corners_reset  # noqa: E402
 
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -205,50 +205,11 @@ def _close_now(win):
     _APP.processEvents()
 
 
-def _set_corners_view(win, want):
-    """The Corners view `want`, by CornersPage.__init__'s own steps (no focus move, no signal)."""
-    view = win.view
-    page = view.corners_page
-    if page._view != want:
-        page._view = want
-        (page.quickest_btn if want == "quickest" else page.lap_btn).setChecked(True)
-        if want == "quickest":
-            page.quickest.refresh()
-        page._apply()
-        view._update_table_header()
-
-
-def _apply_prefs(win):
-    """What a fresh window reads at build and a shared one must be handed: the Corners view a test
-    set with `prefs.set_corners_view` before `_window()`."""
-    _set_corners_view(win, prefs.corners_view())
-
-
-def _reset(win):
-    view = win.view
-    view._forget_quickest_cycle()
-    want, _playing, _clip, row, _text = _SHARED.pristine["extra"]
-    _set_corners_view(win, want)
-    q = view.corners_page.quickest
-    if want == "quickest":
-        q.refresh()
-    q.table.setCurrentCell(row, 0)
-
-
-def _view_extra(win):
-    from _shared_window import _table_text
-    view = win.view
-    page = view.corners_page
-    q = page.quickest
-    return (page._view, q.playing(), view.video.pane.pass_clip(), q.table.currentRow(),
-            _table_text(q.table, tips=True) if page._view == "quickest" else ())
-
-
 # ONE window on the demo for the tests that only read it or change what Esc, a lap pick and a tab
 # put back (tests/_shared_window.py); a test about a new window, another recording or a reload
 # gets its own. `_window()` hands the shared one back put back; `_close` returns it.
-_SHARED = SharedWindow(_new_window, _close_now, lambda s: _settle(s), prepare=_apply_prefs,
-                       reset=_reset, extra=_view_extra)
+_SHARED = SharedWindow(_new_window, _close_now, lambda s: _settle(s), prepare=corners_prepare,
+                       reset=corners_reset, extra=corners_extra)
 
 
 def _window(path=None, fresh=False):

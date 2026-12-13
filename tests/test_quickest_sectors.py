@@ -35,6 +35,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from _qtwait import settle as _qtwait_settle  # noqa: E402
+from _shared_window import SharedWindow, corners_extra, corners_prepare, corners_reset  # noqa: E402
 
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -443,7 +444,7 @@ def _settle_until(win, done, what, timeout=60.0):
         time.sleep(0.005)
 
 
-def _window(n_lines, size=(1440, 900)):
+def _new_window(n_lines, size=(1440, 900)):
     from studio.app import StudioWindow
     for k in ("critical", "warning", "information"):
         setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: QMessageBox.Ok))
@@ -469,10 +470,27 @@ def _window(n_lines, size=(1440, 900)):
     return win
 
 
-def _close(win):
+def _close_now(win):
     win.close()
     win.deleteLater()
     _APP.processEvents()
+
+
+# ONE window at a time per (line count, size), shared by the tests that ask for that one and put
+# back between them (tests/_shared_window.py: what is put back, and what discards it).
+_SHARED = SharedWindow(_new_window, _close_now, lambda s: _settle(s), prepare=corners_prepare,
+                       reset=corners_reset, extra=corners_extra)
+
+
+def _window(n_lines, size=(1440, 900)):
+    return _SHARED.acquire(n_lines, tuple(size))
+
+
+def _close(win):
+    if _SHARED.owns(win):
+        _SHARED.release(win)
+    else:
+        _close_now(win)
 
 
 def _record_plays(view):

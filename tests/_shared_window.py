@@ -40,6 +40,7 @@ from __future__ import annotations
 import functools
 import os
 import sys
+import time
 import types
 
 from PySide6.QtCore import SIGNAL, QMetaMethod, QObject
@@ -187,13 +188,22 @@ class SharedWindow:
         self._pristine_keys: dict[int, set] = {}
         self._session = None
         self._tainted = False
+        self._key: tuple = ()
 
     # ------------------------------------------------------------------ the two calls
-    def acquire(self):
+    def acquire(self, *key):
+        """The shared window, built by `open_fn(*key)`: one window at a time, so a test asking
+        for another key (another line count, size) discards the one there."""
+        if self.win is not None and key != self._key:
+            _log(f"discarded for another key: {self._key} -> {key}")
+            self.discard()
         if self.win is None:
-            self.win = self._open()
+            self._key = key
+            self.win = self._open(*key)
             self.builds += 1
+            t0 = time.perf_counter()
             self._record()
+            _log(f"built {key}, recorded in {time.perf_counter() - t0:.3f} s; widgets alive {len(QApplication.allWidgets())}")
         else:
             # Another window a test opened and closed since may have taken the activation a fresh
             # window's show() gives it (key events go to the active window).
@@ -209,15 +219,20 @@ class SharedWindow:
         if win is not self.win:
             self._really_close(win)
             return
+        t0 = time.perf_counter()
         why = "the test tainted it" if self._tainted else self._put_back(win)
         self._tainted = False
+        _log(f"put back in {time.perf_counter() - t0:.3f} s" + (f": DISCARD {why}" if why else ""))
         if why:
-            _log(f"discarded after a test: {why}")
             self.discard()
 
     def discard(self) -> None:
         if self.win is not None:
             win, self.win = self.win, None
+            # Drop every wrapper the record holds first: PySide's re-parenting (addWidget) and
+            # gc slow with each live wrapper, and the next build would pay for this window's.
+            self._pristine_reach, self._pristine_focus, self._session = [], None, None
+            self._pristine_keys, self._pristine_links = {}, {}
             self._really_close(win)
 
     @property
@@ -338,7 +353,7 @@ class SharedWindow:
             elif QApplication.focusWidget() is not None:
                 QApplication.focusWidget().clearFocus()
             if self._reset is not None:
-                self._reset(win)
+                self._reset(win, self.pristine)
             win.statusBar().clearMessage()
             self._settle(0.05)
             now = self._fp(win)
@@ -347,3 +362,47 @@ class SharedWindow:
         diff = {k: (self._pristine_fp.get(k), v) for k, v in now.items()
                 if self._pristine_fp.get(k) != v}
         return f"differs from pristine: {diff}" if diff else None
+
+
+# ------------------------------------------------------------------ the Corners page's share
+# For the files whose tests drive Corners ▸ Quickest passes (test_quickest_passes,
+# test_quickest_sectors): pass `prepare=corners_prepare, reset=corners_reset,
+# extra=corners_extra`.
+def set_corners_view(win, want: str) -> None:
+    """The Corners view `want`, by CornersPage.__init__'s own steps (no focus move, no signal): a
+    fresh window reads `prefs.corners_view()` there."""
+    view = win.view
+    page = view.corners_page
+    if page._view != want:
+        page._view = want
+        (page.quickest_btn if want == "quickest" else page.lap_btn).setChecked(True)
+        if want == "quickest":
+            page.quickest.refresh()
+        page._apply()
+        view._update_table_header()
+
+
+def corners_prepare(win) -> None:
+    """What a fresh window reads at build: the Corners view a test set with
+    `prefs.set_corners_view` before asking for the window."""
+    from studio import prefs
+    set_corners_view(win, prefs.corners_view())
+
+
+def corners_reset(win, pristine) -> None:
+    view = win.view
+    view._forget_quickest_cycle()
+    want, _playing, _clip, row, _text = pristine["extra"]
+    set_corners_view(win, want)
+    q = view.corners_page.quickest
+    if want == "quickest":
+        q.refresh()
+    q.table.setCurrentCell(row, 0)
+
+
+def corners_extra(win) -> tuple:
+    view = win.view
+    page = view.corners_page
+    q = page.quickest
+    return (page._view, q.playing(), view.video.pane.pass_clip(), q.table.currentRow(),
+            _table_text(q.table, tips=True) if page._view == "quickest" else ())
