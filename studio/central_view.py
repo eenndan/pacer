@@ -3592,7 +3592,11 @@ class CentralView(QWidget):
         # the Laps table's Δbest (`Session.lap_delta_shown`), not the running Δ sampled there.
         shown = getattr(self.session, "lap_delta_shown", None) or self.session.delta_at_lap
         d_best = shown(lap_id, t_delta) if lap_id is not None else None
-        d_ideal = self.session.delta_to_ideal_at(lap_id, t_delta) if lap_id is not None else None
+        # Δideal by the same rule: at the flag, the lap's printed time less the ideal's
+        # (`Session.ideal_delta_shown`).
+        shown_ideal = (getattr(self.session, "ideal_delta_shown", None)
+                       or self.session.delta_to_ideal_at)
+        d_ideal = shown_ideal(lap_id, t_delta) if lap_id is not None else None
         on_best = lap_id is not None and lap_id == self.session.best_lap_id()
         # A ⚠ lap's gap, against any baseline, is no gain or loss (`data_quality.gap_is_neutral`):
         # neutral and arrowless in the readout AND in its hover, which then says why.

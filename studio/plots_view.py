@@ -2289,14 +2289,20 @@ class PlotsView(QWidget):
     def _flag_delta(self, lid: int, running: float | None) -> float | None:
         """The readout's current Δ for `lid`: the running curve value, or — with the playhead at
         or past that lap's finish (`Session.at_flag`, the instant the hero switches at) — the lap's
-        FINISHED gap, the Laps table's Δbest (`Session.flag_gap`). Only against the best lap or
-        the reference, the baselines `flag_gap` measures from; the ideal has no printed time."""
+        FINISHED gap, the Laps table's Δbest (`Session.flag_gap`) — or, on the Δ-to-ideal chart,
+        the lap's printed time less the ideal's (`Session.ideal_gap`), the hero's Δideal there.
+        The ideal HAS a printed time (the Stats tile, the report, laps.csv): demo lap 5's readout
+        said +1.19 at the flag where 0:45.845 − 0:44.650 is +1.195."""
         t = self._cursor_t
         at_flag = getattr(self.session, "at_flag", None)
         if (running is None or t is None or at_flag is None or lid != self._lap_at_cursor()
-                or self._delta_baseline_kind == DELTA_BASELINE_IDEAL or not at_flag(lid, t)):
+                or not at_flag(lid, t)):
             return running
-        gap = self.session.flag_gap(lid)
+        if self._delta_baseline_kind == DELTA_BASELINE_IDEAL:
+            ideal_gap = getattr(self.session, "ideal_gap", None)
+            gap = ideal_gap(lid) if ideal_gap is not None else None
+        else:
+            gap = self.session.flag_gap(lid)
         return running if gap is None else gap
 
     # ------------------------------------------------------------------- the Δ-loss tour (`N`)

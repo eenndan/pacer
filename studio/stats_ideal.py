@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView, QTableWidgetItem
 
 from . import theme
+from ._signal import PrintedGap, fmt_unsigned, printed_gap_ms
 from .stats_common import (
     RING_ROLE,
     ROW_HEIGHT,
@@ -273,13 +274,19 @@ class IdealSection:
         # time, which is the guarantee the whole composite stands on — and taking it from the same
         # matrix the gains come from makes `gap == Σ gains` true by construction rather than by
         # agreement between two accessors. The tile and the table cannot drift.
-        gap = float(sb.times[sb.lap_ids.index(best_id)].sum()) - total
+        best_s = float(sb.times[sb.lap_ids.index(best_id)].sum())
+        gap = best_s - total
+        # PRINTED as the difference of the two printed times (`printed_gap_ms`: the best lap's
+        # Time cell less the theoretical tile beside this one), as the hero at the best lap's flag,
+        # the CORNERS note, the report and the card print it — `%.2f` of the raw `gap` read 0.89
+        # where the two tiles differ by 0.895 (cool/one-gap-to-the-ideal).
+        gap_text = fmt_unsigned(PrintedGap.of_ms(printed_gap_ms(best_s, total)))
         # UNSIGNED (LOOK-7, QA 2026-09-26). It printed "-1.48 s" — the direction it would move
         # your lap time — while the hero read the same gap as "Δideal +1.48 s" and the CORNERS note
         # "1.48 s under your best". "On the table" is time you can FIND, a magnitude; a minus sign
         # on it read as "nothing to gain". The gap is ≥ 0 by construction (a minimum over laps
         # that include the best one).
-        set_target_tile(self.t_gap, gap, IDEAL_GAP_TOOLTIP, session, text=f"{gap:.2f} s")
+        set_target_tile(self.t_gap, gap, IDEAL_GAP_TOOLTIP, session, text=f"{gap_text} s")
 
         shown = [r for r in rows if _listed(r)]
         rest = [r for r in rows if not _listed(r)]
@@ -331,7 +338,7 @@ class IdealSection:
         # tomorrow's. A rounding penny can therefore land in the remainder — that is where it is
         # cheapest, since those rows are not on screen to contradict it.
         shown_s = round(sum(round(r.gain, 2) for r in shown), 2)
-        gap_s = round(gap, 2)
+        gap_s = float(gap_text)
         rest_s = round(gap_s - shown_s, 2)
         # The "Stitched from N of your M clean laps" sentence used to open this note and now opens
         # `sample` above the table, where it sits with the tiles it qualifies instead of

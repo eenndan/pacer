@@ -51,11 +51,14 @@ from ._signal import (
     DIST_DECIMALS,
     PRINT_DECIMALS,
     SPEED_DECIMALS,
+    PrintedGap,
     exclusion_summary,
     fmt_hms,
     fmt_signed,
     fmt_time,
+    fmt_unsigned,
     lap_label,
+    printed_gap_ms,
 )
 
 #: The report's `<meta name="generator">`: the FORMAL name every exported file's header carries
@@ -942,11 +945,14 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
         smp = sb.sample
         # The best lap's time READ OFF THE COMPOSITE, exactly as the tile does it, so
         # `gap == Σ gains` holds by construction rather than by two accessors agreeing.
-        gap = float(np.asarray(sb.times[sb.lap_ids.index(best_id)]).sum()) - sb.total
+        # Printed as the tile prints it: the difference of the two PRINTED times
+        # (`printed_gap_ms`), the best lap's row less the time printed one row up.
+        best_s = float(np.asarray(sb.times[sb.lap_ids.index(best_id)]).sum())
+        gap = PrintedGap.of_ms(printed_gap_ms(best_s, sb.total))
         out.append(SummarySection("IDEAL LAP", [
             (smp.caption(), fmt_time(sb.total)),
             # UNSIGNED, as the tile prints it: time you can find is a magnitude (LOOK-7).
-            (IDEAL_GAP_ROW, f"{gap:.2f} s"),
+            (IDEAL_GAP_ROW, f"{fmt_unsigned(gap)} s"),
         ], note=smp.sentence()))
 
     # --- SPEED · G, off the page's own accessors: the g peaks over the CLEAN laps (a ⚠ lap's g

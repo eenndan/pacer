@@ -42,7 +42,7 @@ from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPixmap
 
 from . import _jsonstore, coaching, data_quality, export_data, library, theme, trace_paint, units
-from ._signal import fmt_signed, fmt_time, lap_label
+from ._signal import PrintedGap, fmt_signed, fmt_time, fmt_unsigned, lap_label, printed_gap_ms
 
 # The card is a portrait-ish social image. 1080×1350 is Instagram's 4:5 portrait — the most
 # forgiving crop across feeds/stories/chat, and big enough for a legible hero number.
@@ -102,7 +102,7 @@ def hero_delta_line(gap: float) -> str:
     one state that can still produce a duplicate (one lap winning every segment), so this branch
     survives only for a rounding-level tie."""
     if gap > theme.DELTA_EVEN_EPS_S:
-        return f"+{gap:.2f} s {IDEAL_LABEL}"
+        return f"+{fmt_unsigned(gap)} s {IDEAL_LABEL}"
     return "level with your ideal lap"
 
 
@@ -421,8 +421,9 @@ def card_data(session, *, unit: str | None = None, pb_standing: dict | None = No
     ideal_laps = None
     ideal_total = session.ideal_total()
     if best_id is not None and ideal_total is not None and session.ideal_donor_lap_id() is None:
-        gap = float(session.lap_time(best_id)) - float(ideal_total)
-        delta_ideal = gap if gap > 0 else 0.0
+        # The difference of the two PRINTED times (`printed_gap_ms`), as the Stats tile prints it.
+        gap = PrintedGap.of_ms(printed_gap_ms(float(session.lap_time(best_id)), float(ideal_total)))
+        delta_ideal = gap if gap > 0 else PrintedGap.of_ms(0)
         # THE SAMPLE TRAVELS WITH THE GAP (§5.4), off the same accessor the Stats tile caption and
         # the exported report read — `ideal_sample()`, not a count re-derived here. Read under the
         # gap's own gate so the two can never appear apart: a card that showed the Δ without the
