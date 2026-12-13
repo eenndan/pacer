@@ -3594,6 +3594,9 @@ class CentralView(QWidget):
         d_best = shown(lap_id, t_delta) if lap_id is not None else None
         d_ideal = self.session.delta_to_ideal_at(lap_id, t_delta) if lap_id is not None else None
         on_best = lap_id is not None and lap_id == self.session.best_lap_id()
+        # A ⚠ lap's gap, against any baseline, is no gain or loss (`data_quality.gap_is_neutral`):
+        # neutral and arrowless in the readout AND in its hover, which then says why.
+        flagged = data_quality.gap_is_neutral(lap_id, data_quality.not_counted_ids_now(self.session))
         alone = False   # the one-lap state (below): no Δ to lead with at all
         stitched = self._ideal_state == "stitched"
         # LOOK-13 (QA 2026-09-26): in compare the header over the charts reads "SPEED · Δ TO BEST"
@@ -3645,7 +3648,8 @@ class CentralView(QWidget):
             # "Δ to your best lap here: Δ +0.00 s" (§5.6). With a reference loaded `d_best` is
             # measured against the reference lap, so the sentence says so.
             whose = "the reference lap" if reference else "your best lap"
-            tip = (f"Δ to {whose} here: {theme.format_delta_run(d_best, sigil=False)}"
+            tip = (f"Δ to {whose} here: "
+                   f"{theme.format_delta_run(d_best, sigil=False, arrow=not flagged)}"
                    + self._ideal_clamp_note(d_ideal))
         else:
             lead, lead_kind = d_best, "best"
@@ -3692,12 +3696,11 @@ class CentralView(QWidget):
         baseline = (lead_kind, ref_id, chart_best, lap_id, at_rest)
         if at_rest and not alone:   # no total to be at rest on: the note would claim one
             tip += _HERO_AT_REST_NOTE
+        if flagged and not alone:   # the hover says why the number carries no colour
+            tip += "\n" + data_quality.FLAGGED_GAP_WHY
         self.diff_box.setToolTip(tip)
         # Whose figure it is: the lap it was read on (HERO_LAP_PREFIX), at rest and moving alike.
         self.diff_box.set_lap_prefix(_hero_lap_prefix(lap_id, text))
-
-        # A ⚠ lap's gap, against any baseline, is no gain or loss (`data_quality.gap_is_neutral`).
-        flagged = data_quality.gap_is_neutral(lap_id, data_quality.not_counted_ids_now(self.session))
 
         def paint(v):
             txt, col = (text, sem_colour) if v is lead else render(v)

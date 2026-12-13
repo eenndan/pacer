@@ -176,7 +176,7 @@ def _owners():
 # wrong) until this predicate is re-read against the new code and the hashes re-recorded.
 # `PARK_MOVED_S` is read live (`_PARK_MOVED_S`), so a new value needs no re-read.
 _TICK_SOURCES = {"StudioWindow._tick": "0f8cbd376d9c", "CentralView.tick": "826925463d7b",
-                 "CompareController.tick": "0d60441244d6",
+                 "CompareController.tick": "f7e272389ec7",
                  "CompareController.keep_pair_together": "07baed806670",
                  "CompareController.pass_clips": "04c423020a14",
                  "CompareController.pair_parked": "4590180fca8f",

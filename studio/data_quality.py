@@ -1445,6 +1445,11 @@ def not_counted_ids(session) -> frozenset[int]:
 # neutral colour and without its ▲/▼ — a direction arrow beside a neutral number would claim what
 # the colour disclaims, the rule the level gap already follows. Only the colour and the arrow:
 # the number is the lap's real reading and stays.
+#: Why such a gap is not coloured, in the one wording every hover that explains it uses (the hero,
+#: the compare seam, the Laps table's Δbest header).
+FLAGGED_GAP_WHY = f"A ⚠ lap is {NOT_COUNTED}, so its gap stays neutral: never a gain or a loss."
+
+
 def gap_is_neutral(lap_id, not_counted) -> bool:
     """Whether a gap measured on `lap_id` must read neutral (no gain/loss colour, no ▲/▼): it is a
     ⚠ lap (`not_counted`, the `not_counted_ids` set). THE one rule; every surface that colours a

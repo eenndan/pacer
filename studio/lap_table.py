@@ -397,8 +397,7 @@ DELTA_HEADER_TIP = (
     "Gap to the session's best lap (seconds; the best lap reads —). The bar's full width is the "
     "slowest counted lap that is not an outlier — a slower lap's bar ends in a break mark. "
     f"A gap under {PB_PRECISION_S:.2f} s is inside timing precision, so it is not coloured as a "
-    "difference, and neither is a ⚠ lap's gap of any size: it is not counted in your bests. "
-    "Blank while timing is provisional: there is no best lap to measure from until "
+    f"difference. {data_quality.FLAGGED_GAP_WHY} Blank while timing is provisional: there is no best lap to measure from until "
     "the start/finish line is confirmed.")
 
 
@@ -3360,7 +3359,8 @@ class CornerTable(QWidget):
         # The Δ column's level step: wider against another recording's lap (Δref).
         step = stats_service.corner_delta_step(reference_from_another_recording(self.session))
         # A ⚠ lap's corner gaps are no gain or loss, as its clip's corner cards burn them
-        # (`data_quality.gap_is_neutral`). Only the time Δ: the apex-speed Δ is a speed reading.
+        # (`data_quality.gap_is_neutral`): the time Δ, and the apex-speed Δ too — a gap of the same
+        # untrusted lap (a dropout through a corner reconstructs exactly that apex).
         flagged = bool(stats) and data_quality.gap_is_neutral(
             self._lap_id, data_quality.not_counted_ids(self.session))
         self.table.setRowCount(len(stats))
@@ -3386,7 +3386,7 @@ class CornerTable(QWidget):
                 # or past the speed-gap step, on the printed figure (`apex_delta_colour`).
                 ((SELF_DELTA, theme.PROVISIONAL_COLOR) if baseline else
                  (fmt_signed(conv(st.apex_speed_delta, u), SPEED_DECIMALS),
-                  apex_delta_colour(st.apex_speed_delta, u))),
+                  None if flagged else apex_delta_colour(st.apex_speed_delta, u))),
                 (f"{conv(st.entry_speed, u):.{SPEED_DECIMALS}f}", None),
                 (f"{conv(st.exit_speed, u):.{SPEED_DECIMALS}f}", None),
                 (grip_pct, None),

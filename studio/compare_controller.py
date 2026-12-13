@@ -31,9 +31,9 @@ if TYPE_CHECKING:  # injected collaborators — typed for readers, not imported 
     from .video_view import VideoView
 
 # The seam hover's colour sentence for a pair with a ⚠ lap (`CompareController.pair_is_flagged`):
-# the gap is never coloured there, so the timing-step sentence would be false.
-FLAGGED_PAIR_CLAUSE = (f"A ⚠ lap is in this pair, {data_quality.NOT_COUNTED}, so the gap stays "
-                       "neutral: never a gain or a loss.")
+# the gap is never coloured there, so the timing-step sentence would be false. The app's one
+# wording for it (the hero and the Laps table's Δbest header say the same).
+FLAGGED_PAIR_CLAUSE = data_quality.FLAGGED_GAP_WHY
 
 
 def _printed(d: float) -> float:
@@ -391,13 +391,18 @@ class CompareController:
             # moves it. Passing `_ref_lap_b` is what stops the badge describing a lap that is not on
             # screen — with it None (never entered through enter_cross) this is the pre-F1 call.
             d_a = self._shown(a, t_a)          # vs the reference: its gap from A's flag on
-            flagged = self.pair_is_flagged()   # a ⚠ lap on either pane: no gain or loss
-            self._set_pane_badge(0, d_a, neutral=flagged)
+            # Each Δ neutral when a lap it is measured between is ⚠: pane A's and the seam's
+            # against the adopted lap (`pair_is_flagged`), pane B's against the lap it shows.
+            flagged_a = self.pair_is_flagged()
+            shown_lap_b = (self._ref_lap_b if self._ref_lap_b is not None
+                           else self.session.reference_lap_id())
+            self._set_pane_badge(0, d_a, neutral=flagged_a)
             # Pane B by the same rule: the printed-times gap from the REFERENCE lap's flag on.
             shown_b = (getattr(self.session, "reference_delta_shown", None)
                        or self.session.reference_delta_vs_lap)
-            self._set_pane_badge(1, shown_b(a, t_b, self._ref_lap_b), neutral=flagged)
-            self._set_seam(d_a, neutral=flagged)
+            self._set_pane_badge(1, shown_b(a, t_b, self._ref_lap_b),
+                                 neutral=self._gap_flagged(shown_lap_b))
+            self._set_seam(d_a, neutral=flagged_a)
         else:
             d_a = self.session.delta_between(a, b, t_a)
             d_b = self.session.delta_between(b, a, t_b)
@@ -879,14 +884,25 @@ class CompareController:
         return anchor.value(0, t, live), ((anchor.held_neutral and anchor.held(0, t))
                                           or self.pair_is_flagged())
 
+    def _gap_flagged(self, lap_b: int | None) -> bool:
+        """Whether a Δ measured between pane A's lap and `lap_b` (a lap of pane B's recording)
+        reads neutral: either lap is ⚠ (`data_quality.gap_is_neutral`, each against its own
+        recording's ⚠ set). The compare export's pill follows the same rule for its pair
+        (`export_compare.build_frames`)."""
+        return (data_quality.gap_is_neutral(self._compare_a,
+                                            data_quality.not_counted_ids_now(self.session))
+                or data_quality.gap_is_neutral(lap_b,
+                                               data_quality.not_counted_ids_now(self._session_b)))
+
     def pair_is_flagged(self) -> bool:
-        """Whether either pane plays a ⚠ lap (`data_quality.gap_is_neutral`; pane B's against its
-        own recording's ⚠ set in a cross compare). Then every Δ between the two — both badges, the
-        seam, the hero at a pass — prints neutral and without its ▲/▼, as the compare export's
-        pill does for the same pair (`export_compare.build_frames`)."""
-        a, b = self._compare_a, self._compare_b
-        return (data_quality.gap_is_neutral(a, data_quality.not_counted_ids_now(self.session))
-                or data_quality.gap_is_neutral(b, data_quality.not_counted_ids_now(self._session_b)))
+        """Whether pane A's Δ — its badge, the seam, the hero at a pass — reads neutral, decided
+        from the two laps that Δ is MEASURED between. Same recording: the two panes' laps. Cross:
+        pane A's lap and the ADOPTED reference lap (`Session.reference_lap_id`), which is pane A's
+        baseline even after pane B's picker moved to another reference lap (F1) — pane B's own
+        badge is against the lap it shows, and is decided apart (`tick`)."""
+        if self._cross:
+            return self._gap_flagged(self.session.reference_lap_id())
+        return self._gap_flagged(self._compare_b)
 
     @property
     def anchor(self) -> PassAnchor | None:
