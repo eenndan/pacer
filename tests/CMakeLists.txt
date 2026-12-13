@@ -62,7 +62,7 @@ set(_no_media
     test_media_clock test_playback_rate test_provenance_panel test_quality_chip_trust
     test_quality_strip test_session_log test_synth_gopro test_welcome_first_touch)
 # + PACER_CTEST_COMMAND / PACER_CTEST_DIR, for a test that lists this build's own registrations:
-set(_ctest test_app_support_jail test_footage_checks test_parallel_suite)
+set(_ctest test_app_support_jail test_bundles test_footage_checks test_parallel_suite)
 #
 # COST. ctest starts the highest COST first, but a FRESH build dir — every CI run, every new
 # worktree — has no measured costs, so it ran in registration order and the slowest suites started
@@ -161,6 +161,45 @@ while(_cost)
     list(POP_FRONT _cost _name _secs)
     set_tests_properties(${_name} PROPERTIES COST ${_secs})
 endwhile()
+
+# ---- BUNDLES -----------------------------------------------------------------------------------
+# Small test files run several to a process, so the interpreter + numpy + bindings (+ Qt) start is
+# paid once per bundle, not once per file (tests/_bundle.py; the lists and the rule for joining
+# one: tests/bundles.txt). `bundle.<name>` runs `python tests/_bundle.py <name>`. Each member keeps
+# the registration the glob above gave it, LABELS bundled: the suite tasks run `-LE bundled`, so
+# there it runs once, inside its bundle, while `ctest -R '^test_x$'`, test-core and test-ciworld
+# still run it alone. LABELS bundle. ENVIRONMENT: the default above; a member needs no other (the
+# rule). TIMEOUT 240: a bundle is ~8-11 s alone on the dev Mac, CI runs 1.5-2.5x slower, and four
+# times that is past 120 — the rule of the TIMEOUT table, before CI has timed one. COST 10: it
+# starts ahead of the one-second suites in a fresh build dir. tests/test_bundles.py holds it.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/bundles.txt _bundle_lines REGEX "^[^#]")
+# an edit to the list re-runs the configure, as a new test file does for the glob
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             ${CMAKE_CURRENT_SOURCE_DIR}/bundles.txt)
+set(_bundles "")
+foreach(_line IN LISTS _bundle_lines)
+    if(_line MATCHES "^([a-z0-9_]+):$")
+        set(_bundle ${CMAKE_MATCH_1})
+        list(APPEND _bundles ${_bundle})
+        add_test(NAME bundle.${_bundle}
+                 COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/_bundle.py ${_bundle})
+        set_tests_properties(bundle.${_bundle} PROPERTIES
+                             LABELS bundle
+                             TIMEOUT 240
+                             COST 10
+                             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PYTHONPATH=${CMAKE_SOURCE_DIR}/bindings/pacer")
+    elseif(_line MATCHES "^[ ]+(test_[a-z0-9_]+)$")
+        set(_member ${CMAKE_MATCH_1})
+        if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${_member}.py)
+            message(FATAL_ERROR "tests/bundles.txt lists ${_member} in ${_bundle}, but there "
+                                "is no tests/${_member}.py — remove or rename the entry")
+        endif()
+        set_tests_properties(${_member} PROPERTIES LABELS bundled)
+    elseif(NOT _line MATCHES "^[ ]*$")
+        message(FATAL_ERROR "tests/bundles.txt: neither `<bundle>:` nor an indented test file: "
+                            "'${_line}'")
+    endif()
+endforeach()
 
 # ---- REAL-FOOTAGE CHECKS (G1) ------------------------------------------------------------------
 # One registration per check, `footage.<check>`, running `<file>.py --footage <check>`: without its

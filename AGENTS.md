@@ -43,7 +43,7 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
 | task | does |
 |---|---|
 | `pixi run build` | configure + build everything (cmake + Ninja → `build/Release`), binding codegen included |
-| `pixi run test` | **the pre-PR gate**: every CTest registration — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 44 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak and the 6 slow re-measurements are reported Skipped by name (see `test-soak`, `test-slow`) |
+| `pixi run test` | **the pre-PR gate**: every CTest registration (a bundled file once, inside its bundle) — on the dev Mac the 6 `videotoolbox.*` export checks run, and each of the 44 real-footage checks whose recording is on disk (CI reports the footage Skipped, and runs 5 of the 6: the hardware-relay check needs a real Mac); the crash soak and the 6 slow re-measurements are reported Skipped by name (see `test-soak`, `test-slow`) |
 | `pixi run test-fast` | the inner loop: `test` minus `test_export_video` and `test_compare_lifecycle`, footage, the soak and the slow tier reported Skipped by name; the `videotoolbox.*` export checks run (5 of the 6 in CI) |
 | `pixi run test-footage` | only the 44 real-footage checks (`ctest -L footage`) |
 | `pixi run test-soak` | only the soaks (`ctest -L soak` with `PACER_SOAK=1`): the compare-toggle crash soak. CI runs it on pushes to main, tags, manual runs and the weekly schedule |
@@ -64,6 +64,11 @@ pacer/                # repo root: CMakeLists.txt (C++23), pyproject.toml (pixi 
   CI's 3-core runner appends `-j4`). Append `-j4` when a second suite must run beside it, `-j1`
   for a serial run to rule an interaction between tests in or out; never put a `-j` inside a
   task — ctest 4 rejects a second one. Why eight: `pyproject.toml`.
+- **Bundles:** 108 small files run ten to a process (`bundle.<name>`, listed in
+  `tests/bundles.txt` with the rule for joining). Each keeps its own registration, labelled
+  `bundled`, which `test`/`test-fast` skip (`-LE bundled`) — `ctest -R '^test_x$'` and pytest run
+  it alone as before. A failure names `tests/<file>.py::<test>`. A new test file is alone by
+  default; `python tests/_bundle.py <name> [--reverse]` reproduces or proves one.
 - **A `Timeout` far past `--timeout` is the Mac sleeping mid-run**, not a hang (both tasks run under
   `caffeinate -si`; check `pmset -g log`). One AT the limit while other lanes are busy is
   contention: check `uptime` and re-run the test alone.

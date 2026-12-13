@@ -87,6 +87,27 @@ machine, green each time: -j4 524.6 s wall (2085 s summed), -j6 340.5 s (2005 s)
 (2443 s; the longest, `test_quickest_sectors`, 81.9 s). At -j8 the heavy suites run ~20-30 %
 slower than at -j4, so `test_budget.py`'s budgets are -j8 seconds since then.
 
+**Bundles (2026-12-13).** 108 small files run ten to a process: `bundle.qtfree1-2` and
+`bundle.window1-8`, listed with the rule for joining in [bundles.txt](bundles.txt), run by
+[_bundle.py](_bundle.py) through each file's own `__main__`. The floor they share, measured alone:
+a bare interpreter 0.01 s, numpy + bindings + `studio.session` 0.27 s, a themed QApplication 0.55 s,
+with `studio.app` 1.0 s; inside the suite a file costs ~1.0 × its time alone + 1.4 s at -j8
+(+0.7 s at -j4; a fit over 111 small files at 1c701aa4, rms 0.7 s). Alone, the 108 files summed
+137.2 s and the ten bundles 94.9 s (each 7.3-10.9 s, every one green in file order and reversed);
+projected from that fit, the suite's summed seconds drop ~178 s at -j8 and ~118 s at -j4 — a
+projection, until a full run re-times it. A member keeps its own registration, labelled `bundled`:
+`test`/`test-fast` skip it (`-LE bundled`), and `ctest -R '^test_x$'`, pytest, `test-core` and
+`test-ciworld` run it alone as before. A failure prints the file's own traceback and
+`BUNDLE FAILED: tests/<file>.py::<test>`. Between files the runner restores the environment, cwd,
+`sys.path`, a fresh app-support jail, and every module attribute a file rebound (the log lists them:
+`put back: studio.prefs._app_support_dir, PySide6.QtWidgets.QMessageBox.question, …`). Measured and
+kept ALONE: `test_a_failed_export_keeps_the_earlier_video` (makes a QCoreApplication: the next
+widget file crashed), `test_import_ergonomics` (evicts `studio.app`/`workers`/`overlays` from
+sys.modules: the next file's patch missed the copy the app held), `test_studio_features` (arms its
+own faulthandler timer), `test_bindings_import` (unproven: needs a build); and by the rule, every
+file a pixi task names, every `_no_media`/`_ctest`/COST/TIMEOUT-table file, and every file over 5 s
+at -j8. A NEW test file is alone until it joins with the proof; `tests/test_bundles.py` holds it all.
+
 **Inner loops, not gates.** `pixi run test-core`, between edits to the core math, runs the 11
 registrations that kill every one of the 34 core defects the 2026-09-28 review planted (re-run
 2026-09-30: all 34; a nine-test greedy cover, plus `test_focus_list` and `test_truth_matrix`):

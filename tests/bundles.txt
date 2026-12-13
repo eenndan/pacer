@@ -1,0 +1,156 @@
+# THE BUNDLES: small test files run several to a process (tests/_bundle.py says how and why).
+#
+# Each bundle is one CTest registration, `bundle.<name>`, running `python tests/_bundle.py <name>`:
+# its files in the order below, each through its own `__main__` runner. A bundled file keeps its
+# own registration too, labelled `bundled`, which the suite tasks skip (`-LE bundled`): in
+# `pixi run test` it runs once, here, and `ctest -R '^test_x$'` still runs it alone.
+# tests/test_bundles.py holds every rule below.
+#
+# A NEW TEST FILE IS NOT LISTED HERE: it registers itself, alone, as before. Alone is always
+# correct; a bundle is an optimisation, and a file joins one only with the proof.
+#
+# THE RULE FOR JOINING. A file may join a bundle when ALL hold:
+#   * it is small: under 5 s in a -j8 suite run (a bundle stays ~12 s alone, under 15 s, so no
+#     bundle becomes a long pole and eight lanes stay evenly loaded);
+#   * it needs nothing of its own from tests/CMakeLists.txt: no entry in the exceptions table but
+#     `_no_qt` / `_no_bindings` (the variables those drop cost a test nothing), and no pixi task
+#     names it in `-R` / `-E` (test-core, test-ciworld, golden, test-fast select registrations);
+#   * it does none of what ends or poisons a shared process: `os._exit`, its own faulthandler
+#     timer, a QCoreApplication / QGuiApplication of its own, evicting a module from sys.modules;
+#   * a `qtfree*` bundle: it never imports Qt (checked at run time on sys.modules, not by grep);
+#     a `window*` bundle shares one themed QApplication;
+#   * THE PROOF: its bundle passes in file order AND reversed, each in one process:
+#       python tests/_bundle.py <name>            python tests/_bundle.py <name> --reverse
+#
+# The lists are sorted, so a bundle is a contiguous run of names; keep one by moving a file to its
+# neighbour, not by reshuffling. Files measured and kept ALONE, with the reason, are in
+# tests/README.md ("Bundles").
+
+qtfree1:
+    test_auto_line_crossover
+    test_camera_support
+    test_chapter_timeline
+    test_chapters
+    test_corner_alignment_memo
+    test_corner_drift
+    test_data_quality
+    test_delta_engine
+    test_demo
+    test_fit_start_line
+    test_gapfill
+    test_gearing
+    test_geometry_bindings
+    test_gmeter
+    test_golden_hermetic
+    test_gps_source_bindings
+    test_imu_orientation
+    test_ingest_equivalence
+    test_lap_race
+    test_lap_time_axis
+    test_lap_timing
+    test_laps_bindings
+    test_load_internals
+
+qtfree2:
+    test_load_pipeline
+    test_log_completeness
+    test_one_row_per_recording
+    test_open_choice
+    test_prefs
+    test_provenance
+    test_quicker_than_last_heat
+    test_rotation
+    test_scrub_conversion
+    test_session_services
+    test_sidecar
+    test_test_budget
+    test_tests_for
+    test_timeline
+    test_track_match
+    test_typecheck_config
+    test_validate_wallclock
+
+window1:
+    test_a_failed_save_says_so
+    test_a_failed_write_loses_nothing
+    test_a_sweeper_and_a_hairpin_are_two_corners
+    test_a_window_is_styled_once
+    test_accelerometer_without_gps
+    test_accessible_cues
+    test_best_marks_agree
+    test_broken_chapter_reference
+
+window2:
+    test_broken_chapter_surfaces
+    test_channels_csv_action
+    test_closing_the_window_stops_the_export
+    test_compare
+    test_compare_pane_speed
+    test_consistency
+    test_controllers
+    test_corner_grid_budget
+    test_damaged_store_own_copy
+    test_data_safety
+    test_drift_figure
+    test_driving
+    test_export_disclosures
+
+window3:
+    test_export_ends_on_finish
+    test_export_map_sync
+    test_export_overwrite_window
+    test_export_padding
+    test_export_permissions
+    test_export_polish
+    test_export_seam
+    test_export_thread_safety
+    test_export_typography
+
+window4:
+    test_first_five_minutes
+    test_fits_his_screen
+    test_font_stack
+    test_g_and_speed_on_one_clock
+    test_glyph_vocabulary
+    test_gmeter_overlay
+    test_gmeter_paused_toggle
+    test_landing_page
+    test_lap_card_layout
+    test_lap_table_empty_states
+    test_load_worker_gc
+
+window5:
+    test_long_names_leftovers
+    test_long_track_name_library
+    test_map_chrome
+    test_map_empty_card
+    test_map_fit
+    test_map_ghost
+    test_map_render
+    test_mark_jump_follows_the_playhead
+
+window6:
+    test_motion
+    test_one_gap_at_the_flag
+    test_one_lap_no_self_delta
+    test_one_video_export_at_a_time
+    test_pb_moment_lifecycle
+    test_rainbow_map
+
+window7:
+    test_reload_memory
+    test_report_laps_precision
+    test_restore_never_loses
+    test_saved_tracks_lose_nothing
+    test_saved_tracks_say_so
+    test_session_record
+    test_share_card
+    test_share_lapstrip
+
+window8:
+    test_stats_ideal
+    test_stats_tables_no_sliver
+    test_story
+    test_track_db
+    test_units
+
