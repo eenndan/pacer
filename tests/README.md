@@ -68,6 +68,17 @@ levers, both in every registration:
   its deadline (and on what) and every `pump_until` that timed out or took 1 s or more, per caller:
   a wait that ends by its timeout on one machine only is a test not waiting on what it needs.
 
+**No registration over ~45 CI-seconds** (cool/ci-under-45s-each, 2026-12-13). On a warm recording
+cache five were over it at -j3: `test_quickest_passes` 69, `test_coaching` 57,
+`test_quickest_sectors` 56, `test_export_video` 51, `test_race_controller` 48 s. Profiled per test,
+none had a wait ending at its deadline or a sweep the rule lets go (the docked Coaching page's
+every-width journey stays per PR in full), so four were split at a seam with no shared helper but
+the window, every test moved unchanged: `test_quickest_strips_and_compares`,
+`test_coaching_docked_page`, `test_quickest_sector_compares`, `test_export_watchdog`; and the race
+window's second open of the demo went (the fingerprint was the same but the tab). A split moves
+seconds between registrations, it removes none (alone, the five files summed 153.1 s, the nine
+151.3 s): the wall is the shards' summed test-seconds over their lanes.
+
 The second cut, cool/tests-in-three-minutes-2 (2026-12-13), each file alone as CTest runs it in the
 same worktree and env on top of #859, origin/main's copy then the branch's, load 1.3-2.1, 306
 registrations: `test_quickest_passes` 86.1 → 46.1-46.2 s, `test_lap_column_width` 56.9 → 21.0-21.1 s
