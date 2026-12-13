@@ -5143,6 +5143,34 @@ class Session:
         gap = self.flag_gap(lap_id)
         return d if gap is None else gap
 
+    def ideal_gap(self, lap_id: int) -> PrintedGap | None:
+        """Lap `lap_id`'s gap to the IDEAL lap as the difference of the two PRINTED times
+        (`printed_gap_ms`): the lap's Time cell minus the ideal's `0:44.650` on the Stats tile,
+        the report and laps.csv — so it adds up on screen, as `flag_gap` does for the best lap.
+        With the best lap it is "on the table" (Stats, report, card, CORNERS note). None without
+        an ideal (`ideal_total`) or without the lap.
+
+        ONE GAP TO THE IDEAL (cool/one-gap-to-the-ideal). The hero's Δideal at a lap's flag
+        printed the running Δ sampled there through `%.2f` of a double: demo lap 5 (0:45.845
+        against the ideal's 0:44.650) read "Δideal +1.19 s", lap 12 (0:45.165) "+0.51 s", where
+        the printed times differ by 1.195 and 0.515 — +1.20 and +0.52 by the half-up rule every
+        other gap now follows."""
+        ideal = self.ideal_total()
+        if ideal is None or self.lap_window(lap_id) is None:
+            return None
+        return PrintedGap.of_ms(printed_gap_ms(self.lap_time(lap_id), float(ideal)))
+
+    def ideal_delta_shown(self, lap_id: int, t: float) -> float | None:
+        """THE Δ-to-ideal a surface about lap `lap_id` states at TELEMETRY time `t`, by
+        `lap_delta_shown`'s rule: the running `delta_to_ideal_at` while the lap runs, its
+        `ideal_gap` once `t` is at the flag (`at_flag`). The hero's Δideal and the Δ-to-ideal
+        chart's readout read it. None exactly where `delta_to_ideal_at` is None."""
+        d = self.delta_to_ideal_at(lap_id, t)
+        if d is None or not self.at_flag(lap_id, t):
+            return d
+        gap = self.ideal_gap(lap_id)
+        return d if gap is None else gap
+
     def _ideal_envelope(self) -> np.ndarray | None:
         """The ideal-lap elapsed curve (`ideal_lap_elapsed`) MEMOIZED on the `_DELTA_GRID_N` grid,
         so the per-tick `delta_to_ideal_at` re-uses one synthetic curve instead of rebuilding it

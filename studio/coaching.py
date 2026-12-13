@@ -35,7 +35,7 @@ import numpy as np
 from . import corners as corners_mod
 from . import data_quality, driving, units
 from . import stats as stats_service
-from ._signal import DASH, plural
+from ._signal import DASH, PrintedGap, fmt_unsigned, plural, printed_gap_ms
 from .corners import project_boundaries
 
 # Min clean laps before coaching; the per-corner loss is a MEDIAN, ill-defined/unstable below 3.
@@ -2879,8 +2879,10 @@ BRAKE_DIRECTION_CAVEAT = ("says which way, not how far: no braking distance meas
 BASELINES_SENTENCE = "Different baselines, different questions — not three estimates of one."
 
 
-def ideal_gap_s(session) -> float | None:
-    """best lap − ideal total, or None when either half is missing (the honesty rule: no number
+def ideal_gap_s(session) -> PrintedGap | None:
+    """best lap − ideal total as the difference of the two PRINTED times (`printed_gap_ms`, so
+    `Session.ideal_gap` of the best lap: what the Stats tile, the report, the card and the hero at
+    the best lap's flag print), or None when either half is missing (the honesty rule: no number
     rather than a 0.00 that reads as a measurement) — or when ONE lap won every segment
     (`ideal_donor_lap_id`), the gate every other ideal-lap surface already reads (the IDEAL LAP
     group, the card's Δ, the Stats tile). The ideal is then that lap, so the gap is 0.00 by
@@ -2899,12 +2901,13 @@ def ideal_gap_s(session) -> float | None:
     if ideal is None or best_id is None:
         return None
     best = time_fn(best_id)
-    return None if best is None else float(best) - float(ideal)
+    return None if best is None else PrintedGap.of_ms(printed_gap_ms(float(best), float(ideal)))
 
 
 def ideal_gap_sentence(gap: float) -> str:
-    """"Your ideal lap is 0.32 s under your best." — the reconciliation's ideal clause."""
-    return f"Your ideal lap is {gap:.2f} s under your best."
+    """"Your ideal lap is 0.32 s under your best." — the reconciliation's ideal clause. A
+    `PrintedGap` (`ideal_gap_s`) prints by `ms_text`: 0.895 reads 0.90, not `%.2f`'s 0.89."""
+    return f"Your ideal lap is {fmt_unsigned(gap)} s under your best."
 
 
 def corners_reconciliation(opps: Opportunities | None, left_out: int, *, page: bool = True) -> str:

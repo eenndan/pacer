@@ -27,7 +27,7 @@ from PySide6.QtGui import (
 )
 
 from . import units
-from ._signal import fmt_signed
+from ._signal import PrintedGap, fmt_signed, prints_level
 
 _log = logging.getLogger(__name__)
 
@@ -891,9 +891,27 @@ def format_ideal_run(d_ideal: float | None) -> str:
     """'Δideal <v> s' (em dash and no unit when there is no value) — the ONE rendering of the
     Δ-to-ideal scalar, so the hero readout and the tooltip that carries it on the other reference
     can never print the same number two ways. A negative `d_ideal` is CLAMPED to 0 first (see the
-    note above); that also makes `Δideal -0.00` unreachable by construction."""
+    note above); that also makes `Δideal -0.00` unreachable by construction.
+
+    A `PrintedGap` (`Session.ideal_delta_shown` at a lap's flag: the lap's printed time less the
+    ideal's) prints its own digits, with no ±5 ms band: it is level exactly when it PRINTS 0.00
+    (`prints_level`), as the Stats tile and the share card read it. The band stays for the raw
+    running Δ mid-lap."""
+    if isinstance(d_ideal, PrintedGap):
+        shown = d_ideal if d_ideal.ms > 0 else PrintedGap.of_ms(0)
+        return f"Δideal {fmt_signed(shown, 2)} s"
     shown = 0.0 if (d_ideal is not None and d_ideal < 0.0) else d_ideal
     return f"Δideal {format_delta_value(shown)}" + (" s" if shown is not None else "")
+
+
+def ideal_on_the_table(d_ideal: float | None) -> bool:
+    """Whether a Δ-to-ideal is real time still on the table (the hero's behind colour): above the
+    even band for a raw running Δ, and not `prints_level` for a printed gap at the flag."""
+    if d_ideal is None:
+        return False
+    if isinstance(d_ideal, PrintedGap):
+        return d_ideal.ms > 0 and not prints_level(d_ideal)
+    return d_ideal > DELTA_EVEN_EPS_S
 
 
 def format_ideal_readout(d_ideal: float | None, speed_kmh: float | None,
@@ -910,7 +928,7 @@ def format_ideal_readout(d_ideal: float | None, speed_kmh: float | None,
     # surface. Read as a constant it stayed the standard red in BOTH palettes (max per-channel
     # |Δ| = 0 over the whole readout) while the Corners table 130 px below painted the same
     # meaning in the palette's orange.
-    colour = behind_colour() if (d_ideal is not None and d_ideal > DELTA_EVEN_EPS_S) else None
+    colour = behind_colour() if ideal_on_the_table(d_ideal) else None
     return text, colour
 
 

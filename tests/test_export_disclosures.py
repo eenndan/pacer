@@ -41,7 +41,7 @@ from test_export_data import PNG_1PX, make_session, make_stitched_session  # noq
 
 from studio import data_quality, export_data, share_card  # noqa: E402
 from studio import stats as stats_service  # noqa: E402
-from studio._signal import DASH, fmt_hms, fmt_time  # noqa: E402
+from studio._signal import DASH, fmt_hms, fmt_time, printed_gap_ms  # noqa: E402
 
 
 def _write_report(session, **kw):
@@ -188,9 +188,10 @@ def test_every_exported_ideal_agrees_with_every_other():
     assert fmt_time(ideal) in report and f"· {laps} laps" in report
     assert fmt_time(ideal) in clip and f"· {laps} laps" in clip
     assert card.ideal_laps == laps
-    # ...and the card's own gap is best − ideal, off the same two accessors.
-    gap = float(s.lap_time(s.best_lap_id())) - float(ideal)
-    assert abs(card.delta_to_ideal_s - gap) < 1e-9, (card.delta_to_ideal_s, gap)
+    # ...and the card's own gap is best − ideal, off the same two accessors — as the difference of
+    # the two PRINTED times (`printed_gap_ms`, cool/one-gap-to-the-ideal), so it is exact.
+    gap = printed_gap_ms(float(s.lap_time(s.best_lap_id())), float(ideal)) / 1000
+    assert card.delta_to_ideal_s == gap, (card.delta_to_ideal_s, gap)
     print(f"test_every_exported_ideal_agrees_with_every_other OK "
           f"({fmt_time(ideal)} over {laps} laps on 4 surfaces)")
 

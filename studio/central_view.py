@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import chapters, data_quality, motion, plots_view, sidecar, theme, units
-from ._signal import PRINT_DECIMALS, lap_label, plural
+from ._signal import PRINT_DECIMALS, PrintedGap, lap_label, plural, prints_level
 from .coaching_panel import OpportunitiesPanel, compare_status
 from .compare_controller import CompareController
 from .lap_table import (
@@ -3566,7 +3566,13 @@ class CentralView(QWidget):
         """The one clause that says the printed Δideal is FLOORED, shown exactly when the floor is
         doing visible work (see _IDEAL_CLAMPED_NOTE). Empty otherwise — a note on every frame would
         be noise about a number that is usually positive."""
-        if d_ideal is None or d_ideal >= -theme.DELTA_EVEN_EPS_S:
+        if d_ideal is None:
+            return ""
+        # A printed gap at the flag is floored exactly when it would PRINT below zero (−5 ms
+        # included, `prints_level`); a raw running Δ when it leaves the even band.
+        floored = (d_ideal.ms < 0 and not prints_level(d_ideal)
+                   if isinstance(d_ideal, PrintedGap) else d_ideal < -theme.DELTA_EVEN_EPS_S)
+        if not floored:
             return ""
         return _IDEAL_CLAMPED_NOTE.format(raw=abs(float(d_ideal)))
 
@@ -3592,7 +3598,11 @@ class CentralView(QWidget):
         # the Laps table's Δbest (`Session.lap_delta_shown`), not the running Δ sampled there.
         shown = getattr(self.session, "lap_delta_shown", None) or self.session.delta_at_lap
         d_best = shown(lap_id, t_delta) if lap_id is not None else None
-        d_ideal = self.session.delta_to_ideal_at(lap_id, t_delta) if lap_id is not None else None
+        # Δideal by the same rule: at the flag, the lap's printed time less the ideal's
+        # (`Session.ideal_delta_shown`).
+        shown_ideal = (getattr(self.session, "ideal_delta_shown", None)
+                       or self.session.delta_to_ideal_at)
+        d_ideal = shown_ideal(lap_id, t_delta) if lap_id is not None else None
         on_best = lap_id is not None and lap_id == self.session.best_lap_id()
         # A ⚠ lap's gap, against any baseline, is no gain or loss (`data_quality.gap_is_neutral`):
         # neutral and arrowless in the readout AND in its hover, which then says why.
