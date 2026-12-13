@@ -3117,7 +3117,7 @@ class SessionStats:
         """(typical km/h, laps, lowest km/h, its lap id): the SPEED · G "slowest point" tile.
 
         TYPICAL = the median over the CLEAN laps of each lap's slowest speed — the statistic STINTS'
-        "Min" column takes per run, over the same laps, off the same `LapStat.vmin_kmh`. The session
+        "Slowest point" column takes per run, over the same laps, off the same `LapStat.vmin_kmh`. The session
         MINIMUM this tile printed before is one lap's moment, not a corner: measured (LOOK-12, QA
         2026-09-26) it was 14.5 km/h on MK_18_09 lap 18 against a typical 30.1 km/h (4 of 19 laps
         under 21 km/h: traffic and the opening laps), and 31.4 km/h on SD_19_09 lap 6 against 39.3.

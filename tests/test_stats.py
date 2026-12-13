@@ -3203,6 +3203,9 @@ def test_stints_headers_name_a_speed_and_two_changes_not_a_minimum():
     for name in flat[5:]:
         assert name in STINTS_TOOLTIP, f"the tooltip does not name {name!r}"
     assert "STINTS' Slowest point" in slowest_corner_tip(None, "kmh", "km/h")
+    # ...and the hover's reading of the pair names the same figure, never a corner's speed.
+    assert "corner speed" not in STINTS_TOOLTIP, STINTS_TOOLTIP
+    assert STINTS_TOOLTIP.count("slowest-point speed") == 2, STINTS_TOOLTIP
     print("test_stints_headers_name_a_speed_and_two_changes_not_a_minimum OK")
 
 
