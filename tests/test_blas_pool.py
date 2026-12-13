@@ -14,7 +14,9 @@ whose test file may import numpy before studio.
 HOW IT IS MEASURED. The process's own thread count (macOS `proc_pidinfo`, PROC_PIDTASKINFO), in
 a fresh interpreter with the variable removed from its environment: after `import studio` and
 numpy it must equal a plain numpy import with the variable set, and a plain numpy import without
-it must have more (the control: the measurement sees a pool when there is one).
+it must have more (the control: the measurement sees a pool when there is one). And numpy FIRST,
+then studio, with the variable unset: the pool exists and studio's setter must make it report one
+thread — the setter covers that order, the variable the other; neither replaces the other.
 """
 import os
 import subprocess
@@ -58,6 +60,32 @@ def test_importing_studio_starts_no_blas_pool():
     print(f"test_importing_studio_starts_no_blas_pool OK ({got} threads; {pooled} with a pool)")
 
 
+def test_numpy_first_keeps_its_pool_and_the_setter_makes_it_one_thread():
+    """THE OTHER ORDER, and why studio/__init__.py keeps its setter beside the variable. When numpy
+    loads before studio (a script, a tool, a test file) with the variable unset, the pool already
+    exists and the variable comes too late; `openblas_set_num_threads(1)` is then what keeps every
+    BLAS call on one thread, out of reach of a fork (tests/test_export_thread_safety.py's race, in
+    the same order). The setter is NOT redundant with the variable: replaced by `pass`, that race
+    hung. Here: the pool is still there (thread count above the bare import's), and the count the
+    BLAS reports, `studio.BLAS_THREADS`, is 1."""
+    bare, _ = _threads(("numpy",), "1")
+    env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
+    code = (f"import sys; sys.path.insert(0, {_REPO!r}); import numpy; import studio; "
+            "print(studio.BLAS_THREADS)")
+    effective = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                               text=True, timeout=60, check=True).stdout.strip()
+    pooled, _ = _threads(("numpy", "studio"), None)
+    assert effective == "1", (
+        f"numpy imported first, then studio: the BLAS reports {effective} threads. studio's "
+        "setter(1) must cap a pool the variable came too late for")
+    if pooled == bare:
+        print(f"test_numpy_first_keeps_its_pool_and_the_setter_makes_it_one_thread OK "
+              f"(effective 1; {os.cpu_count()} cores, no pool to see)")
+        return
+    print(f"test_numpy_first_keeps_its_pool_and_the_setter_makes_it_one_thread OK "
+          f"(pool of {pooled} threads, effective 1)")
+
+
 def test_every_registration_runs_without_a_blas_pool():
     """CTest gives every registration the variable (the loop at the end of tests/CMakeLists.txt),
     conftest.py a by-hand pytest run. PACER_TEST_CACHE is set by both: a bare `python` run of this
@@ -74,5 +102,6 @@ def test_every_registration_runs_without_a_blas_pool():
 
 if __name__ == "__main__":
     test_importing_studio_starts_no_blas_pool()
+    test_numpy_first_keeps_its_pool_and_the_setter_makes_it_one_thread()
     test_every_registration_runs_without_a_blas_pool()
     print("ALL OK")

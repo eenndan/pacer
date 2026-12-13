@@ -444,6 +444,8 @@ def _boxcar_core(a, w):
     w//2 points aren't dragged toward zero by the convolution's implicit zero-padding (a raw
     `"same"` boxcar tapers the edges; here those points are averaged over only the samples that
     actually exist). The single shared implementation behind _signal._smooth and gmeter._boxcar."""
+    if not 1 <= w <= len(a):   # boxcar() clamps and _smooth() skips: a new caller must too
+        raise ValueError(f"_boxcar_core needs 1 <= w <= len(a), got w={w}, len(a)={len(a)}")
     num = np.convolve(a, np.ones(w), "same")      # windowed sum
     return num / _boxcar_counts(len(a), w)
 

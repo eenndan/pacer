@@ -50,10 +50,12 @@ LANES = 8
 # the default and is no longer named.
 # cool/tests-less-cpu took the idle OpenBLAS pool out of every registration (studio/__init__.py):
 # five budgets went down by the file's after/before ratio alone (2026-12-13; of its wall and its CPU
-# ratios, the one nearer 1), times 1.25, rounded up to 5 s — test_coaching
-# 57.5 -> 32.6 s alone, test_lap_column_width 32.0 -> 21.3, test_debrief_landing 24.2 -> 15.2,
-# test_stats 24.4 -> 23.4 (CPU 34.6 -> 24.0), test_footage_checks 52.4 -> 14.6 CPU s in its
-# 48 interpreters.
+# ratios, the one nearer 1), times 1.25, rounded up to 5 s, and never under 1.5x the file's wall
+# alone after (a -j8 second is slower than one alone), rounded up to 5 s — test_coaching
+# 57.5 -> 32.6 s alone (so 50), test_lap_column_width 32.0 -> 21.3, test_debrief_landing
+# 24.2 -> 15.2, test_stats 24.4 -> 23.4 (CPU 34.6 -> 24.0), test_footage_checks 52.4 -> 14.6 CPU s
+# in its 48 interpreters, 14.7 s wall alone without its three tests that list a build's
+# registrations (which a worktree with no build cannot run).
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
 # each is ~8-11 s alone on the dev Mac (2026-12-13), and a -j8 run costs a registration ~1.0x its
 # time alone + 1.4 s (tests/_bundle.py), so ~10-13 s. Its members' own registrations are skipped
@@ -63,7 +65,7 @@ BUDGET_S: dict[str, float] = {
     "test_quickest_passes": 100.0,
     "test_lap_column_width": 35.0,
     "test_quickest_sectors": 105.0,
-    "test_coaching": 40.0,
+    "test_coaching": 50.0,
     "test_export_broadcast": 80.0,
     "test_central_view_realqt": 65.0,
     "test_measured_figures": 30.0,

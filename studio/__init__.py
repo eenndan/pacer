@@ -61,6 +61,13 @@ APP_NAME = "Pacer Studio"
 # only takes effect if numpy is not imported yet, which holds for the app (`python -m studio`
 # imports this package first); the test suite sets it in every registration's environment
 # (tests/CMakeLists.txt) because a test file may import numpy first. tests/test_blas_pool.py.
+#
+# TWO MECHANISMS, NEITHER REDUNDANT. The variable covers the case where this package loads before
+# numpy (the app): no pool, so neither the spin nor the fork hazard. The setter covers every case
+# where numpy loaded FIRST (a script or tool that imports numpy, then studio): the pool already
+# exists, the variable comes too late, and only setter(1) keeps a call off the workers a fork can
+# take. Removing it hung the fork race in that order (tests/test_export_thread_safety.py runs it
+# numpy-first with the variable unset; tests/test_blas_pool.py checks the count is 1 there).
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 
