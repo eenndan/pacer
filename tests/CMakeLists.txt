@@ -103,20 +103,21 @@ set(_cost
 # with the test still making progress (its hang dump shows it moving) is that, not a hang.
 # videotoolbox.test_the_relay_… runs only on real hardware, so CI never timed it: it keeps 480.
 set(_timeout_120
-    test_app_chrome test_app_support_jail test_chart_axis_legibility test_contrast
-    test_copy_cluster test_corner_compare_reads_the_corner test_design_system test_export_compare
-    test_export_menu_entry test_export_pickers test_first_launch_says_so test_focus_forward_in_time
-    test_focus_list_follows test_frame_step test_grid_and_timing_guards test_ideal_sample_table
-    test_lap_table_affordances test_layering test_library test_library_truth
-    test_load_affordances test_load_failure test_plan_in_reach test_player_seek_present
-    test_report_front test_sync_truth test_truth_matrix)
+    test_app_chrome test_app_support_jail test_chart_axis_legibility test_coaching_docked_page
+    test_contrast test_copy_cluster test_corner_compare_reads_the_corner test_design_system
+    test_export_compare test_export_menu_entry test_export_pickers test_export_watchdog
+    test_first_launch_says_so test_focus_forward_in_time test_focus_list_follows test_frame_step
+    test_grid_and_timing_guards test_ideal_sample_table test_lap_table_affordances test_layering
+    test_library test_library_truth test_load_affordances test_load_failure test_plan_in_reach
+    test_player_seek_present test_quickest_sector_compares test_report_front test_sync_truth
+    test_truth_matrix)
 set(_timeout_240
     test_charts_header_budget test_compare_pass_clips test_corners test_cross_reference
     test_debrief_compares_the_corner test_degraded_first_open test_dialog_census
     test_export_pill_budget test_focus_cues test_footage_checks test_golden_synthetic
     test_inline_styles test_lap_table_columns test_load_lifecycle test_pb_compare
-    test_quality_chip_trust test_synth_gopro test_two_cameras_one_heat test_welcome_first_touch
-    test_whole_recording_doors)
+    test_quality_chip_trust test_quickest_strips_and_compares test_synth_gopro
+    test_two_cameras_one_heat test_welcome_first_touch test_whole_recording_doors)
 set(_timeout_480
     test_central_view_realqt test_coaching test_coaching_panel_layout test_debrief_landing
     test_debrief_lands_right test_every_session_says_where_it_stands test_export_broadcast

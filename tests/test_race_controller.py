@@ -371,9 +371,14 @@ def _window():
         win.resize(1440, 900)
         win.show()
         try:
-            _open(win, path)
+            # One open, Esc out of its first-open debrief, then the lap tab the debrief replaced.
+            # It opened twice (the second open lands on the lap tab with no debrief): the window
+            # this hands over was measured the same either way — `_shared_window.fingerprint`, all
+            # 29 keys — but for that tab, and the second load cost ~0.7 s a window.
             _open(win, path)
             win._escape_out()
+            win.view.select_lap_tab(0)
+            _settle(0.1)
             yield win, path, _open
         finally:
             sidecar.save = saved
