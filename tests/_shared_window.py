@@ -2,8 +2,7 @@
 
 WHY. A window test opened a fresh `StudioWindow` on the demo for every test: ~0.9 s of build and
 first layout each on the dev Mac (2026-12-13, profiled: `_build_ui` 0.63 s, the load worker
-0.28 s), against ~0.3 s of test body. tests/test_quickest_passes.py opened 56 and
-tests/test_quickest_sectors.py 32. The owner ruled the suite must take 2-3 minutes (2026-12-12),
+0.28 s), against ~0.3 s of test body: tests/test_quickest_passes.py opened 56. The owner ruled the suite must take 2-3 minutes (2026-12-12),
 so a file's tests that only READ the window, or change what a user can change back (the lap
 picked, the tab, the playhead, a played pass, a compare, a maximized panel), share one window,
 and a test about opening, closing, a first launch or persistent state keeps a fresh one.
@@ -26,14 +25,20 @@ after `release()` has put it back:
      debrief, maximized panel, pinned corner, played pass, chart and map ranges, window size,
      the session's laps and lines, plus the file's `extra(win)` — must equal the pristine one.
      Anything that differs DISCARDS the window (closed and drained), and the next `acquire()`
-     builds a fresh one. So a reset that missed something costs a rebuild, never a wrong pass:
+     builds a fresh one. A test that changes what the check cannot see (a signal disconnected and
+     reconnected, a module function swapped and put back) calls `taint()` first. So a reset that missed something costs a rebuild, never a wrong pass:
      `PACER_SHARED_WINDOW_LOG=1` prints each discard and why, which is how a file's reset is
-     tuned.
+     tuned. A test that changes what the check cannot see (a signal disconnected and reconnected,
+     a module function swapped and put back) calls `taint()`, and its window is closed.
 A test calls the file's `_close(win)` as before; the file routes the shared window to `release`.
 
 ORDER. Each file's CTest entry runs its tests in its runner's order (most sort by name); each must
-pass reversed too (tests/README.md: `pytest -p no:randomly` over the reversed collection), which
-is what catches a test leaning on what the one before left.
+pass reversed too (`pytest -p no:randomly` over the reversed collection), which is what catches a
+test leaning on what the one before left.
+
+WHEN IT DOES NOT PAY. Recording and checking cost ~0.05-0.2 s a release; a file whose tests mostly
+patch the session or move its lines rebuilds on nearly every release and gets slower:
+tests/test_quickest_sectors.py measured 51.6 -> 60-63 s with it, so it keeps fresh windows.
 """
 from __future__ import annotations
 

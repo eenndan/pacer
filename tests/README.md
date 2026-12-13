@@ -52,6 +52,33 @@ levers, both in every registration:
   (background QoS, a slow machine without loading this one): CI's one red on the first cut failed
   there too, and passed unthrottled.
 
+The second cut, cool/tests-in-three-minutes-2 (2026-12-13), each file alone as CTest runs it in the
+same worktree and env, origin/main's copy then the branch's, load 1.4-2.0, 306 registrations:
+`test_quickest_passes` 103.2 → 55.9-57.8 s, `test_lap_column_width` 75.2 → 27.7 s and
+`test_measured_figures` 31.4 → 15.3-15.5 s (210 → 100 s). Two more levers:
+* **A shared window per file** ([_shared_window.py](_shared_window.py)): `SharedWindow` keeps one
+  StudioWindow (or a small pool keyed by what a test builds it from) across a file's tests and puts
+  it back after each: popups closed, escapes out, compare and race ended, place, tab, size, chart
+  ranges and focus restored, instance patches undone, then the whole fingerprint compared with the
+  one taken at build. Any difference, a changed signal connection, a patched session or a test that
+  calls `taint()` closes it and the next test builds a fresh one: a missed put-back costs a rebuild,
+  never a wrong pass. `test_quickest_passes` uses it (one window for ~40 tests; ~17 rebuilds a run).
+  `test_quickest_sectors` was measured with it and keeps fresh windows: its tests patch the session
+  or move the timing lines, so nearly every release rebuilt, and the record and check cost more than
+  the ~1 s a build saves (51.6 → 60-63 s). A test about open, close, first launch or persisted state
+  asks for `fresh=True`. Every file that shares passes in its runner's order, in reverse and sorted
+  under pytest.
+* **A `slow` tier**, the soak's mechanism exactly ([_slow.py](_slow.py)): CTest label `slow`, one
+  registration per check (`add_slow_test`), reported Skipped by name in `test` and `test-fast`, run
+  by `pixi run test-slow` (`PACER_SLOW=1`), by CI on pushes to main, tags, manual runs and the
+  weekly schedule, and before every tag. The owner ruled exactly three re-measurements into it
+  (2026-12-13), alone, warm cache: the quickest-pass luck probe 25.3 s, the four refusal probes with
+  their negative controls (clip 4.1, motion 6.0, story 5.7, corner 0.8 s; each 13-15 s on a cold
+  cache) and the 20-recording lap-column sweep 58.4 s. The per-PR lap-column test sweeps three of
+  the twenty (seeds 44, 52, 58), which still fail on the double-rounding defect the sweep exists
+  for. `tests/test_slow_checks.py` holds the tier to those three; another candidate goes to the
+  owner with its seconds first.
+
 **Inner loops, not gates.** `pixi run test-core`, between edits to the core math, runs the 11
 registrations that kill every one of the 34 core defects the 2026-09-28 review planted (re-run
 2026-09-30: all 34; a nine-test greedy cover, plus `test_focus_list` and `test_truth_matrix`):
@@ -71,7 +98,10 @@ review, test lines grew more than twice as fast as product lines
 ([AGENT-PLAYBOOK.md §5](../docs/AGENT-PLAYBOOK.md#5-waves-qa-releases-and-measures)). A new file
 edits no shared file. Write it as a plain script whose `__main__` runs its tests (CTest runs no file
 under pytest; `test_layering` fails a `def test_…` no runner calls, or one pytest and the runner
-would disagree on), and put its "why" in the module docstring.
+would disagree on), and put its "why" in the module docstring, with its seconds budget alone
+(single digits: the suite has ~306 registrations and 180 s × 4 lanes). A test that only reads uses
+its file's shared window where the file has one (`_shared_window.py`); a new window per test is for
+open, close, first launch and persisted state.
 To iterate on one test, `pixi run python -m pytest tests/test_<name>.py -k <part>` (add
 `--durations=5` for timings): [conftest.py](conftest.py) jails it and makes it run what the file's
 runner runs. Why pytest is not the gate: `studio/docs/refused-2026-09.md` §18. CMake registers every

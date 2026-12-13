@@ -2,7 +2,8 @@
 
 The owner ruled `pixi run test` must take 2-3 minutes (2026-12-12), and on 2026-12-13 ruled three
 re-measurements off the pull-request path into a `slow` tier (tests/_slow.py). A tier like that
-fails quietly in four ways, and this holds each (seconds budget: under 1 s, no Qt, no bindings):
+fails quietly in four ways, and this holds each (seconds budget: 4 s, nearly all
+of it parsing every test file; no Qt, no bindings):
   * a check declared in a file's SLOW_CHECKS but not registered would never run anywhere; one
     registered but not declared exits 2 — the `add_slow_test` lines and the declarations are the
     same set, and the function sets the skip code and the `slow` label;
