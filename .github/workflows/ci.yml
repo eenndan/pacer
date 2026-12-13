@@ -126,9 +126,29 @@ jobs:
           # The slow checks (`slow.*`, LABELS slow: tests/_slow.py) on the soak's
           # condition, in this same step; on a pull request each is reported Skipped by name.
           PACER_SLOW: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          PACER_WAIT_LOG: "1"
         # -j4, not the task's local six: this runner has 3 cores (pyproject.toml). An appended
         # -j, because a CTEST_PARALLEL_LEVEL set here would lose to the task's own env.
-        run: pixi run test -j4
+        run: |
+          mkdir -p "$RUNNER_TEMP/times"
+          ls -la --time-style=full-iso .pixi/envs/default/bin/ffmpeg 2>/dev/null || stat -f '%Sm %z %N' .pixi/envs/default/bin/ffmpeg
+          PACER_TIMES_DIR="$RUNNER_TEMP/times" pixi run test -j4
+
+      - name: PROBE cache size and the outliers alone, warm, -j1
+        if: always()
+        env:
+          PACER_WAIT_LOG: "1"
+        run: |
+          du -sh build/Release/test-cache || true
+          ls build/Release/test-cache/*/ | wc -l || true
+          mkdir -p "$RUNNER_TEMP/alone"
+          PACER_TIMES_DIR="$RUNNER_TEMP/alone" pixi run ctest --test-dir build/Release -j1 --timeout 300 -R '^(test_focus_list|test_lap_column_width|test_debrief_landing|test_corners|test_frame_step|test_coaching_panel_layout|test_export_corner_cards|test_export_ghost|test_stats|test_export_track_date|test_first_run_path|test_quickest_sectors)$' || true
+
+      - name: PROBE print
+        if: always()
+        run: |
+          echo "######## SUITE (-j4, cold cache)"; cat "$RUNNER_TEMP"/times/*.txt || true
+          echo "######## ALONE (-j1, warm cache)"; cat "$RUNNER_TEMP"/alone/*.txt || true
 
       - name: E2E smoke (full StudioWindow offscreen on the bundled GoPro sample)
         # Builds the whole app against 3rdparty/gpmf-parser/samples/hero6.mp4 (checked out with

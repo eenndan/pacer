@@ -336,6 +336,12 @@ def _print_wait_log() -> None:
     print(f"_qtwait PACER_WAIT_LOG: {total:.1f} s in {len(rows)} logged wait sites", file=sys.stderr)
     for (where, kind, why), (n, s) in rows:
         print(f"  {s:7.2f} s  {n:4d}x  {kind:10s} {where}  {why}", file=sys.stderr)
+    d = os.environ.get("PACER_TIMES_DIR")          # SCRATCH PROBE
+    if d and rows:
+        with open(os.path.join(d, os.path.basename(sys.argv[0]) + ".wait.txt"), "w") as f:
+            f.write(f"== waits {os.path.basename(sys.argv[0])} {total:.1f} s\n")
+            for (where, kind, why), (n, s) in rows:
+                f.write(f"  {s:7.2f} s  {n:4d}x  {kind:10s} {where}  {why[:120]}\n")
 
 
 if os.environ.get("PACER_WAIT_LOG"):
