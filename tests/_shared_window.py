@@ -172,132 +172,151 @@ def fingerprint(win) -> dict:
     return fp
 
 
-class SharedWindow:
-    """See the module docstring. `open_fn()` builds a window as the file's tests expect it;
-    `close_fn(win)` really closes one; `reset(win)` / `extra(win)` are the file's own share of
-    the put-back and the check; `settle(seconds)` is the file's settle."""
+class _Entry:
+    """One shared window and what it was when built (its PRISTINE state)."""
 
-    def __init__(self, open_fn, close_fn, settle, *, reset=None, extra=None, prepare=None):
+    def __init__(self, key, win):
+        self.key, self.win = key, win
+        self.session = win.session
+        view = win.view
+        self.place = view.place()
+        self.tab = view.tab_bar.currentIndex()
+        self.focus = QApplication.focusWidget()
+        plots = view.plots
+        self.charts = tuple(tuple(tuple(r) for r in p.getViewBox().viewRange())
+                            for p in (plots.p_speed, plots.p_delta))
+        self.fit = (plots._fit_x_range, plots._fit_y_range)
+        self.reach = _reachable(_roots(win))    # held, so no id below is reused by a new object
+        self.keys = {id(o): set(getattr(o, "__dict__", {}) or {}) for o in self.reach}
+        self.links = _connections(self.reach)
+        self.fp: dict = {}
+        self.tainted = False
+
+    def forget(self) -> None:
+        # Every wrapper the record holds goes first: the next build should not pay for them.
+        self.reach, self.focus, self.session, self.keys, self.links = [], None, None, {}, {}
+
+
+def _roots(win):
+    view = win.view
+    return [win, view, getattr(view, "video", None), getattr(win, "session", None)]
+
+
+class SharedWindow:
+    """See the module docstring. `open_fn(*key)` builds a window as the file's tests expect it;
+    `close_fn(win)` really closes one; `prepare(win)` hands a reused window what a fresh build
+    reads (a pref a test set first); `reset(win, pristine)` / `extra(win)` are the file's own share
+    of the put-back and the check; `settle(seconds)` is the file's settle. Windows are kept per
+    `key` (a line count, a size), at most `pool` of them, the least recently used closed first."""
+
+    def __init__(self, open_fn, close_fn, settle, *, reset=None, extra=None, prepare=None,
+                 pool: int = 1):
         self._open, self._really_close, self._settle = open_fn, close_fn, settle
         self._reset, self._extra, self._prepare = reset, extra, prepare
-        self.win = None
+        self._pool = pool
+        self._entries: dict[tuple, _Entry] = {}     # least recently used first
+        self._last: _Entry | None = None
         self.builds = 0
-        self._pristine_fp: dict | None = None
-        self._pristine_place = None
-        self._pristine_tab = 0
-        self._pristine_keys: dict[int, set] = {}
-        self._session = None
-        self._tainted = False
-        self._key: tuple = ()
 
-    # ------------------------------------------------------------------ the two calls
+    # ------------------------------------------------------------------ the calls a file makes
     def acquire(self, *key):
-        """The shared window, built by `open_fn(*key)`: one window at a time, so a test asking
-        for another key (another line count, size) discards the one there."""
-        if self.win is not None and key != self._key:
-            _log(f"discarded for another key: {self._key} -> {key}")
-            self.discard()
-        if self.win is None:
-            self._key = key
-            self.win = self._open(*key)
+        """The shared window for `key`, put back to its pristine state (built on first use)."""
+        e = self._entries.pop(key, None)
+        if e is None:
+            while len(self._entries) >= self._pool:
+                self._close(next(iter(self._entries.values())), "the pool is full")
+            win = self._open(*key)
             self.builds += 1
-            t0 = time.perf_counter()
-            self._record()
-            _log(f"built {key}, recorded in {time.perf_counter() - t0:.3f} s; widgets alive {len(QApplication.allWidgets())}")
+            e = _Entry(key, win)
+            e.fp = self._fp(win)
+            _log(f"built {key} ({len(QApplication.allWidgets())} widgets alive)")
         else:
-            # Another window a test opened and closed since may have taken the activation a fresh
-            # window's show() gives it (key events go to the active window).
-            if QApplication.activeWindow() is not self.win:
-                self.win.activateWindow()
+            # Another window a test opened and closed since may have taken the activation a
+            # fresh window's show() gives it (key events go to the active window).
+            if QApplication.activeWindow() is not e.win:
+                e.win.activateWindow()
                 self._settle(0.02)
             if self._prepare is not None:
-                self._prepare(self.win)  # what a fresh build reads (a pref a test set before it)
-        return self.win
+                self._prepare(e.win)
+        self._entries[key] = e                      # most recently used last
+        self._last = e
+        return e.win
 
     def release(self, win) -> None:
-        """Put the shared window back for the next test, or discard it (see the docstring)."""
-        if win is not self.win:
+        """Put a shared window back for the next test, or close it; close any other window."""
+        e = self._entry(win)
+        if e is None:
             self._really_close(win)
             return
         t0 = time.perf_counter()
-        why = "the test tainted it" if self._tainted else self._put_back(win)
-        self._tainted = False
-        _log(f"put back in {time.perf_counter() - t0:.3f} s" + (f": DISCARD {why}" if why else ""))
+        why = "the test tainted it" if e.tainted else self._put_back(e)
+        e.tainted = False
+        _log(f"put back in {time.perf_counter() - t0:.3f} s" + (f": CLOSED, {why}" if why else ""))
         if why:
-            self.discard()
+            self._close(e, why)
 
     def discard(self) -> None:
-        if self.win is not None:
-            win, self.win = self.win, None
-            # Drop every wrapper the record holds first: PySide's re-parenting (addWidget) and
-            # gc slow with each live wrapper, and the next build would pay for this window's.
-            self._pristine_reach, self._pristine_focus, self._session = [], None, None
-            self._pristine_keys, self._pristine_links = {}, {}
-            self._really_close(win)
+        """Close every shared window (a test about to change what they were built from)."""
+        for e in list(self._entries.values()):
+            self._close(e, "asked")
+
+    def taint(self) -> None:
+        """The last acquired window changed in a way the check cannot see (a signal rewired to
+        another slot, a module function swapped and put back): close it when it is released."""
+        if self._last is not None:
+            self._last.tainted = True
 
     @property
     def pristine(self) -> dict:
-        """The pristine window's fingerprint (with the file's `extra` under "extra")."""
-        return self._pristine_fp or {}
-
-    def taint(self) -> None:
-        """A test that changed what the window was built from and put it back itself (a module
-        function, a class property): its window is discarded when it is released."""
-        self._tainted = True
+        """The last acquired window's pristine fingerprint (the file's `extra` under "extra")."""
+        return self._last.fp if self._last is not None else {}
 
     def owns(self, win) -> bool:
-        return win is not None and win is self.win
+        return self._entry(win) is not None
 
     # ------------------------------------------------------------------ inside
+    def _entry(self, win):
+        return next((e for e in self._entries.values() if e.win is win), None) if win else None
+
+    def _close(self, e: _Entry, why: str) -> None:
+        self._entries.pop(e.key, None)
+        if self._last is e:
+            self._last = None
+        _log(f"closed {e.key}: {why}")
+        e.forget()
+        self._really_close(e.win)
+
     def _fp(self, win) -> dict:
         fp = fingerprint(win)
         if self._extra is not None:
             fp["extra"] = self._extra(win)
         return fp
 
-    def _record(self) -> None:
-        win = self.win
-        self._session = win.session
-        self._pristine_place = win.view.place()
-        self._pristine_tab = win.view.tab_bar.currentIndex()
-        self._pristine_focus = QApplication.focusWidget()
-        plots = win.view.plots
-        self._pristine_charts = tuple(tuple(tuple(r) for r in p.getViewBox().viewRange())
-                                      for p in (plots.p_speed, plots.p_delta))
-        self._pristine_fit = (plots._fit_x_range, plots._fit_y_range)
-        reach = _reachable(self._roots(win))
-        self._pristine_keys = {id(o): set(getattr(o, "__dict__", {}) or {}) for o in reach}
-        self._pristine_links = _connections(reach)
-        self._pristine_reach = reach    # held, so no id above is reused by a new object
-        self._pristine_fp = self._fp(win)
-
     @staticmethod
-    def _roots(win):
-        view = win.view
-        return [win, view, getattr(view, "video", None), getattr(win, "session", None)]
-
-    def _put_charts_back(self, view) -> None:
+    def _put_charts_back(e: _Entry) -> None:
         """The charts' fitted range as the first open drew it. A lap pick refits them with
         pyqtgraph's autoRange, whose padding depends on the plot's width at that moment, and the
         first open fits before the grid's final layout: re-picking the same lap gives a range a
         few metres narrower (-18.9…995.3 against -41.7…1002.8 on the demo). The check below holds
         both ranges and the fit the loss tour restores to the pristine values."""
-        plots = view.plots
-        (sx, sy), (dx, dy) = self._pristine_charts
+        plots = e.win.view.plots
+        (sx, sy), (dx, dy) = e.charts
         # The Δ chart's x is linked to the speed chart's: the speed chart goes last. The first open
         # fitted each on its own, so the link may still move the Δ chart's x a few metres; the
-        # check then discards the window, which costs a rebuild, never a wrong pass.
+        # check then closes the window, which costs a rebuild, never a wrong pass.
         for item, (x, y) in ((plots.p_delta, (dx, dy)), (plots.p_speed, (sx, sy))):
             vb = item.getViewBox()
             if [list(r) for r in vb.viewRange()] != [list(x), list(y)]:
                 vb.setRange(xRange=x, yRange=y, padding=0)
-        plots._fit_x_range, plots._fit_y_range = self._pristine_fit
+        plots._fit_x_range, plots._fit_y_range = e.fit
 
-    def _undo_patches(self, win) -> str | None:
+    @staticmethod
+    def _undo_patches(e: _Entry) -> str | None:
+        win = e.win
         session_ids = {id(o) for o in _reachable([win.session])}
         hit_session = []
-        for obj in _reachable(self._roots(win)):
-            keep = self._pristine_keys.get(id(obj))
+        for obj in _reachable(_roots(win)):
+            keep = e.keys.get(id(obj))
             for k in _patches(obj):
                 if keep is not None and k in keep:
                     continue
@@ -309,18 +328,18 @@ class SharedWindow:
                     hit_session.append(f"{type(obj).__name__}.{k}")
         return f"the session was patched ({', '.join(hit_session)})" if hit_session else None
 
-    def _put_back(self, win) -> str | None:
+    def _put_back(self, e: _Entry) -> str | None:
+        win, pristine = e.win, e.fp
         try:
-            why = self._undo_patches(win)
+            why = self._undo_patches(e)
             if why:
                 return why
-            if win.session is not self._session:
+            if win.session is not e.session:
                 return "the window holds another session"
-            links = _connections(_reachable(self._roots(win)))
-            moved = [sig for key, sig in ((k, k[1]) for k in self._pristine_links)
-                     if links.get(key) != self._pristine_links[key]]
+            links = _connections(_reachable(_roots(win)))
+            moved = sorted({k[1] for k, n in e.links.items() if links.get(k) != n})
             if moved:
-                return f"a signal's connections changed ({', '.join(sorted(set(moved))[:4])})"
+                return f"a signal's connections changed ({', '.join(moved[:4])})"
             for w in (QApplication.activePopupWidget(), QApplication.activeModalWidget()):
                 if w is not None:
                     w.close()
@@ -333,34 +352,33 @@ class SharedWindow:
             if view.is_racing():
                 view.end_lap_race()
             self._settle(0.05)
-            if view.place() != self._pristine_place:
+            if view.place() != e.place:
                 # Only when the test moved it: a re-pick of the same lap refits the charts to the
-                # lap pick's range, not the first open's, and the check below would discard.
-                view.restore_place(self._pristine_place)
-            view.select_lap_tab(self._pristine_tab)
-            if self._pristine_fp["pinned"] is None and view.map.pinned_corner() is not None:
+                # lap pick's range, not the first open's (`_put_charts_back`).
+                view.restore_place(e.place)
+            view.select_lap_tab(e.tab)
+            if pristine["pinned"] is None and view.map.pinned_corner() is not None:
                 view._drop_owned_ring()
                 view.map.highlight_corner(None)
-            if (win.width(), win.height()) != self._pristine_fp["size"]:
-                win.resize(*self._pristine_fp["size"])
+            if (win.width(), win.height()) != pristine["size"]:
+                win.resize(*pristine["size"])
                 self._settle(0.3)
-            self._put_charts_back(view)
-            if self._pristine_fp["active"] and QApplication.activeWindow() is not win:
+            self._put_charts_back(e)
+            if pristine["active"] and QApplication.activeWindow() is not win:
                 win.activateWindow()
                 self._settle(0.02)
-            if self._pristine_focus is not None:
-                self._pristine_focus.setFocus()
+            if e.focus is not None:
+                e.focus.setFocus()
             elif QApplication.focusWidget() is not None:
                 QApplication.focusWidget().clearFocus()
             if self._reset is not None:
-                self._reset(win, self.pristine)
+                self._reset(win, pristine)
             win.statusBar().clearMessage()
             self._settle(0.05)
             now = self._fp(win)
-        except Exception as exc:  # noqa: BLE001 — a window that cannot be put back is discarded
+        except Exception as exc:  # noqa: BLE001 — a window that cannot be put back is closed
             return f"the put-back raised {exc!r}"
-        diff = {k: (self._pristine_fp.get(k), v) for k, v in now.items()
-                if self._pristine_fp.get(k) != v}
+        diff = {k: (pristine.get(k), v) for k, v in now.items() if pristine.get(k) != v}
         return f"differs from pristine: {diff}" if diff else None
 
 
