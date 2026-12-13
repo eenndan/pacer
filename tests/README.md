@@ -47,9 +47,12 @@ levers, both in every registration:
   429 s of 2107 test-seconds, 278 s of it x264 encoding the flat placeholder picture
   (`test_focus_list` 50 of 63 s, `test_debrief_landing` 43 of 76, `test_corners` 26 of 34,
   `test_lap_column_width` 25 of 65). Two fixes: each shard restores its cache from main's latest
-  run (`actions/cache` in ci.yml), and a chapter's placeholder is CUT from one long stored clip
-  (`synth_cache.placeholder`): a stream-copied prefix of a longer encode is the shorter encode's
-  own bytes (`test_a_picture_cut_from_a_longer_clip_is_the_shorter_encode_byte_for_byte`).
+  run (`actions/cache` in ci.yml, keyed on pixi.lock: an encoder library bump starts it cold),
+  and a chapter's placeholder is CUT from one long stored clip (`synth_cache.placeholder`): a
+  stream-copied prefix of a longer encode carries the direct encode's packets
+  (`test_a_picture_cut_from_a_longer_clip_carries_the_direct_encode_s_packets`).
+  Entries under one generator version are never pruned (a new version drops the old ones on its
+  first store); on CI, GitHub evicts the least-recently-used caches past the repository's quota.
   The same probe found no wait that ended by its timeout (`PACER_WAIT_LOG`, below), and one more
   CI-only cost: `QApplication.setStyleSheet` repolishes every live widget, so a test that applies
   the theme late in a file repolishes every window the file's earlier tests left alive (the

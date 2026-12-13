@@ -801,11 +801,13 @@ def _encode_video_now(out_path: str, frames: int, ffmpeg: str, per_payload: int)
 
     WHY A CUT. The x264 encode was ~85 % of a generation (0.84 s of 1.98 s for the default
     recording, dev Mac, 2026-12-13), and the suite's recordings are a dozen lengths of one picture.
-    A stream-copied cut of a longer encode is the shorter encode's own bytes: one thread, no
-    B-frames, no lookahead (ultrafast), so x264's first N frames never depend on what follows, and
-    the cut is muxed by the same stream copy either way. Checked byte for byte at N = 1, 299, 300,
-    301, 9750, 12540, 22050, 30000 and 35999 out of a 36000-frame clip; held by
-    tests/test_synth_gopro.py (a cached generation is the fresh one, byte for byte)."""
+    A stream-copied cut of a longer encode carries the same packets as a direct N-frame encode:
+    one thread, no B-frames, no lookahead (ultrafast), so x264's first N frames never depend on
+    what follows. Every packet's md5, the frame count, duration and start time are equal; the FILE
+    differs from a direct encode's in 2 bytes (the `btrt` box's average bitrate, which a stream
+    copy fills in), which is why a fresh generation is cut too: then it is the cached one byte for
+    byte. Packets checked at N = 1, 299, 300, 301, 9750, 12540, 22050, 30000 and 35999 out of a
+    36000-frame clip; held by tests/test_synth_gopro.py at both frame rates."""
     from studio.dev import synth_cache
     base = None if _FRESH else synth_cache.root()
     clip = None
