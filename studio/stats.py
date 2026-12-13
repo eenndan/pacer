@@ -175,9 +175,11 @@ TREND_STEADY_BAND = 0.02
 #: rows), so one number has one name on both (QA 2026-09-26). The SESSION duration is the kept GPS
 #: trace's span, not the footage's — the DATA TRUST card's GPS-quality line spans the footage
 #: (LOOK-5). The SPEED · G minimum is `SessionStats.slowest_corner`'s TYPICAL, not the session's
-#: one slowest moment (LOOK-12).
+#: one slowest moment (LOOK-12) — and a POINT, not a corner: each lap's slowest sample wherever it
+#: fell, so it need not equal any CORNERS row's median apex (the demo: 47.2 against the slowest
+#: corner's 47.9 km/h). The caption said "slowest corner" and named the wrong statistic.
 DURATION_CAPTION = "GPS trace"
-VMIN_CAPTION = "slowest corner · typical"
+VMIN_CAPTION = "slowest point · typical lap"
 # "Race pace" window: the best mean of this many CONSECUTIVE clean laps — the sustained-run
 # number next to the single glory lap.
 RACE_PACE_N = 3
@@ -418,7 +420,7 @@ class LapStat:
     time: float                 # lap time (s)
     vmax_kmh: float | None      # max full_speed on the lap
     avg_kmh: float | None       # odometer / lap time: low by the odometer's ODOMETER_SHORT_PCT
-    vmin_kmh: float | None      # min full_speed on the lap — the slowest-corner speed
+    vmin_kmh: float | None      # min full_speed on the lap — the slowest-point speed
     peak_lat_g: float | None    # max |lateral g| (IMU lateral — the trusted axis)
     peak_brake_g: float | None  # max deceleration, reported positive (validated GPS-derived long)
     brake_s: float | None       # time ON THE BRAKES: at/past theta_b inside the brake events
@@ -1129,7 +1131,7 @@ class Stint:
     block above for what a break is and why it is measured on the analysis clock).
 
     TWO TRENDS AND NO VERDICT. `trend` is the lap time fading or improving; `vmin_trend` is the
-    same fit over the slowest corner speed of each lap. Read together they are the answer to "is
+    same fit over the slowest speed of each lap (its slowest point). Read together they are the answer to "is
     it me or the tyres?" — lap time fading WITH the minimum corner speed falling away is grip
     going off; lap time fading with corner speed holding (and σ widening) is the driver. The pair
     is reported, the conclusion is not: the app has never measured a stint with a real fade in it
@@ -1146,7 +1148,7 @@ class Stint:
     median: float                # typical lap (s)
     sigma: float | None          # sample σ (ddof=1); None below MIN_DIST_LAPS
     trend: float | None          # lap-time slope, s per lap (Theil–Sen); None below TREND_MIN_LAPS
-    vmin_median: float | None    # typical slowest-corner speed (km/h); None with no speed channel
+    vmin_median: float | None    # typical slowest-point speed (km/h); None with no speed channel
     vmin_trend: float | None     # ...and its slope, km/h per lap; None below TREND_MIN_LAPS
 
     @property
@@ -2974,9 +2976,9 @@ class SessionStats:
         """The session's runs on track, in order; cached per segmentation.
 
         Over the CLEAN laps, the same set every pace statistic above runs over — a run's "best"
-        and the PACE group's "best lap" have to be able to be the same lap. The slowest-corner
+        and the PACE group's "best lap" have to be able to be the same lap. The slowest-point
         speed comes from `lap_stats()`, so the tyre channel is the identical `vmin_kmh` the
-        SPEED · G group's "slowest corner" tile reduces, never a second estimate of it."""
+        SPEED · G group's "slowest point" tile reduces, never a second estimate of it."""
         if self._stints_cache is not None:
             return self._stints_cache
         ids = self._consistency_lap_ids()
@@ -3031,7 +3033,7 @@ class SessionStats:
     # ------------------------------------------------------------------ session extremes
     # THE G PEAKS, THE LONGEST COAST AND THE GRIP ENVELOPE ARE TAKEN OVER THE CLEAN LAPS
     # (`consistency_lap_ids`: valid, no GPS dropout, no cut) — the laps PACE, σ, the distributions
-    # and the slowest-corner tile already run over, and the ones DATA TRUST says the ⚠ laps are
+    # and the slowest-point tile already run over, and the ones DATA TRUST says the ⚠ laps are
     # "left out of" — because a hole distorts what they are built on: the IMU-path g-meter splits
     # each sample into forward and lateral by the GPS HEADING, and across a hole that heading is a
     # straight chord, so braking leaks into "lateral"; the braking axis and the coast detector read
@@ -3112,10 +3114,10 @@ class SessionStats:
         return driving_medians(self)
 
     def slowest_corner(self) -> tuple[float, int, float, int] | None:
-        """(typical km/h, laps, lowest km/h, its lap id): the SPEED · G "slowest corner" tile.
+        """(typical km/h, laps, lowest km/h, its lap id): the SPEED · G "slowest point" tile.
 
         TYPICAL = the median over the CLEAN laps of each lap's slowest speed — the statistic STINTS'
-        "Min" column takes per run, over the same laps, off the same `LapStat.vmin_kmh`. The session
+        "Slowest point" column takes per run, over the same laps, off the same `LapStat.vmin_kmh`. The session
         MINIMUM this tile printed before is one lap's moment, not a corner: measured (LOOK-12, QA
         2026-09-26) it was 14.5 km/h on MK_18_09 lap 18 against a typical 30.1 km/h (4 of 19 laps
         under 21 km/h: traffic and the opening laps), and 31.4 km/h on SD_19_09 lap 6 against 39.3.
