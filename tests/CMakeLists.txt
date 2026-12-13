@@ -48,14 +48,14 @@ set(_no_qt
     test_imu_orientation test_ingest_equivalence test_landing_page test_lap_time_axis
     test_lap_timing test_laps_bindings test_layering test_load_internals test_parallel_suite
     test_prefs test_provenance test_reference test_rotation test_scrub_conversion
-    test_sector_integrity test_session_pure test_sidecar test_temp_isolation test_timeline
-    test_track_db test_track_match test_version)
+    test_sector_integrity test_session_pure test_sidecar test_slow_checks test_temp_isolation
+    test_timeline test_track_db test_track_match test_version)
 # No PYTHONPATH (the test imports no pacer):
 set(_no_bindings
     test_app_support_jail test_camera_support test_chart_instruments test_contrast
     test_data_quality test_demo test_export_pill_budget test_gearing test_glyph_vocabulary
     test_landing_page test_layering test_map_fit test_parallel_suite test_prefs
-    test_temp_isolation test_timeline test_track_match test_version)
+    test_slow_checks test_temp_isolation test_timeline test_track_match test_version)
 # + PACER_NO_MEDIA=1, the production widget tree over an inert media triplet (studio/player_pane.py):
 set(_no_media
     test_chart_instruments test_command_palette test_demo_session test_load_lifecycle test_marks
@@ -249,6 +249,32 @@ function(add_soak_test file check)
 endfunction()
 
 add_soak_test(test_compare_lifecycle test_toggle_compare_repeatedly_does_not_crash)
+
+# ---- SLOW CHECKS -------------------------------------------------------------------------------
+# A RE-MEASUREMENT that takes minutes, never a behaviour guard: the three the owner ruled off the
+# pull-request path on 2026-12-13 (tests/_slow.py says which and why). The soak's mechanism
+# exactly: `slow.<check>` runs `<file>.py --slow <check>` and really runs only where PACER_SLOW=1 —
+# `pixi run test-slow` (LABELS slow), and CI on pushes to main, tags, manual runs and the weekly
+# schedule. Anywhere else it exits 77 and CTest reports it SKIPPED by name, not passed. A file's
+# SLOW_CHECKS and these lines are held one to one by test_slow_checks. COST: when one runs it is
+# among the longest, so it starts first. TIMEOUT: the 480 s ceiling of the slowest tier.
+function(add_slow_test file check)
+    add_test(NAME slow.${check}
+             COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/${file}.py --slow ${check})
+    set_tests_properties(slow.${check} PROPERTIES
+                         SKIP_RETURN_CODE 77
+                         LABELS slow
+                         TIMEOUT 480
+                         COST 150
+                         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PYTHONPATH=${CMAKE_SOURCE_DIR}/bindings/pacer")
+endfunction()
+
+add_slow_test(test_quickest_passes test_the_luck_term_is_what_the_probe_re_measures_on_a_small_seed_set)
+add_slow_test(test_measured_figures test_the_clip_refusals_are_their_probe_s_figures)
+add_slow_test(test_measured_figures test_the_motion_refusal_is_its_probe_s_figures)
+add_slow_test(test_measured_figures test_the_story_refusals_are_their_probe_s_figures)
+add_slow_test(test_measured_figures test_the_corner_refusals_are_their_probe_s_figures)
+add_slow_test(test_lap_column_width test_the_column_opens_at_one_width_per_window_size_over_the_whole_sweep)
 
 # ---- VIDEOTOOLBOX CHECKS (HEALTH-4) ------------------------------------------------------------
 # The export paths that run through VideoToolbox — h264_videotoolbox, the ProRes VideoToolbox
