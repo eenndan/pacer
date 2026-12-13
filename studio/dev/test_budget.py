@@ -48,6 +48,12 @@ LANES = 8
 # cool/tests-export-family scaled four export files the same way (their -j8 seconds in that
 # run x what each measured alone after / before, +25 %): test_export_pill_budget fell under
 # the default and is no longer named.
+# cool/tests-less-cpu took the idle OpenBLAS pool out of every registration (studio/__init__.py):
+# five budgets went down by the file's after/before ratio alone (2026-12-13; of its wall and its CPU
+# ratios, the one nearer 1), times 1.25, rounded up to 5 s — test_coaching
+# 57.5 -> 32.6 s alone, test_lap_column_width 32.0 -> 21.3, test_debrief_landing 24.2 -> 15.2,
+# test_stats 24.4 -> 23.4 (CPU 34.6 -> 24.0), test_footage_checks 52.4 -> 14.6 CPU s in its
+# 48 interpreters.
 # A `bundle.<name>` (tests/bundles.txt) is a registration like any other and has this default too:
 # each is ~8-11 s alone on the dev Mac (2026-12-13), and a -j8 run costs a registration ~1.0x its
 # time alone + 1.4 s (tests/_bundle.py), so ~10-13 s. Its members' own registrations are skipped
@@ -55,16 +61,16 @@ LANES = 8
 DEFAULT_BUDGET_S = 20.0
 BUDGET_S: dict[str, float] = {
     "test_quickest_passes": 100.0,
-    "test_lap_column_width": 50.0,
+    "test_lap_column_width": 35.0,
     "test_quickest_sectors": 105.0,
-    "test_coaching": 70.0,
+    "test_coaching": 40.0,
     "test_export_broadcast": 80.0,
     "test_central_view_realqt": 65.0,
     "test_measured_figures": 30.0,
     "test_export_video": 70.0,
     "test_race_controller": 50.0,
-    "test_stats": 55.0,
-    "test_footage_checks": 55.0,
+    "test_stats": 50.0,
+    "test_footage_checks": 35.0,
     "test_video_view_compare": 55.0,
     "test_export_ghost": 45.0,
     "test_fullscreen_readout": 40.0,
@@ -72,7 +78,7 @@ BUDGET_S: dict[str, float] = {
     "test_export_e2e": 75.0,
     "test_pb_toast": 35.0,
     "test_export_level_gap": 40.0,
-    "test_debrief_landing": 35.0,
+    "test_debrief_landing": 25.0,
     "test_export_pass": 45.0,
     "test_coaching_panel_layout": 40.0,
     "test_export_pipeline": 45.0,

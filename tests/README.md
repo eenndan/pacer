@@ -118,6 +118,17 @@ own faulthandler timer), `test_bindings_import` (unproven: needs a build); and b
 file a pixi task names, every `_no_media`/`_ctest`/COST/TIMEOUT-table file, and every file over 5 s
 at -j8. A NEW test file is alone until it joins with the proof; `tests/test_bundles.py` holds it all.
 
+**CPU, not waits (2026-12-13).** At -j8 the dev Mac is CPU-bound: wall ≈ the suite's CPU seconds
+over ~7, so a speed-up is measured in CPU s (user + sys of the file's process tree), not wall alone.
+The largest share found was not the tests' work: numpy's OpenBLAS started a pool of one thread per
+core at import, and `studio.BLAS_THREADS`' setter left it idle but spinning in sched_yield around
+every BLAS call. Every registration now runs with `OPENBLAS_NUM_THREADS=1` (the CMake environment
+loop; studio/__init__.py sets it for the app; tests/test_blas_pool.py). cool/tests-less-cpu, 15
+heavy files alone, warm cache, origin/main's copy then the branch's: 594.8 → 356.6 CPU s (e.g.
+`test_coaching` 87.6 → 31.3, `test_lap_column_width` 62.2 → 20.3, `test_debrief_landing` 48.6 →
+14.2; the 48 interpreters `test_footage_checks` starts 52.4 → 14.6), with the synthetic picture
+encoded on one x264 thread and the boxcar's window counts counted, not convolved.
+
 **Inner loops, not gates.** `pixi run test-core`, between edits to the core math, runs the 11
 registrations that kill every one of the 34 core defects the 2026-09-28 review planted (re-run
 2026-09-30: all 34; a nine-test greedy cover, plus `test_focus_list` and `test_truth_matrix`):
