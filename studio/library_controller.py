@@ -413,9 +413,9 @@ class LibraryController:
         # — what "Compare with your previous PB" loads as the reference (board review PS-B4). None
         # unless that load celebrated a beat. Reset on every call.
         self.previous_pb: dict | None = None
-        # The lap card's PB verdict on a RE-OPEN (`card_pb`): (standing, the beaten row's date).
-        # Reset on every call.
-        self._reopen_card: tuple[dict | None, str | None] = (None, None)
+        # The lap card's PB verdict (`card_pb`, `_decide_card`): (standing, the beaten row's
+        # date). Reset on every call.
+        self._card: tuple[dict | None, str | None] = (None, None)
         # THE SYNTHETIC DEMO (QA EVAL-2). `demo_preview`: the last `update_library` was the demo, a
         # first open that wrote nothing (reset on every call; True with no valid lap too, where the
         # verdict is EXCLUDED). `_demo_focus`: its focus list, as (the Session it was promoted on,
@@ -430,7 +430,7 @@ class LibraryController:
     verdict: library.Verdict = library.Verdict.EXCLUDED
     standing_unsaid = False
     best_withheld = False
-    _reopen_card: tuple[dict | None, str | None] = (None, None)
+    _card: tuple[dict | None, str | None] = (None, None)
 
     @property
     def opened_new(self) -> bool:
@@ -542,7 +542,7 @@ class LibraryController:
         (`_save_focus`)."""
         self.verdict, self.pb_standing, self.previous_pb = library.Verdict.EXCLUDED, None, None
         self.standing_unsaid = self.best_withheld = False
-        self._reopen_card = (None, None)
+        self._card = (None, None)
         self.demo_preview = self._is_demo(paths)
         self.win._library_unreadable = False
         if self.demo_preview:
@@ -579,8 +579,8 @@ class LibraryController:
             standing = None
             if verdict is not library.Verdict.PART_KNOWN and not damaged:
                 moment, standing = self._pb_decision(entry, prior_index)
-            if verdict is library.Verdict.REOPEN and not damaged:
-                self._reopen_card = self._reopen_card_pb(entry, prior_index)
+            if not damaged:
+                self._card = self._decide_card(verdict, entry, prior_index)
             library.upsert_and_save(entry)
             # Only once the row is WRITTEN: a recording whose row could not be saved would land on
             # the debrief again on every open.
@@ -631,14 +631,16 @@ class LibraryController:
         if self.best_withheld:
             return None, None
         moment, standing, previous = self._judge(entry, index)
-        if previous is not None:
+        if (moment or {}).get("kind") == "beat":
+            # A beat writes its row, None included, as it always did. (A beat always has one:
+            # `pb_moment`'s prior and `previous_pb`'s row come from the same rows.)
             self.previous_pb = previous
         return moment, standing
 
     def _judge(self, entry: dict, index: dict) -> tuple[dict | None, dict | None, dict | None]:
-        """(moment, standing, the row a beat was measured against) for this session's `entry` against `index`: the
-        comparison `_pb_decision` makes, with no state of its own, so the lap card's re-open
-        verdict (`_reopen_card_pb`) is the same comparison by construction."""
+        """(moment, standing, the row a beat was measured against) for this session's `entry`
+        against `index`: the comparison `_pb_decision` makes, with no state of its own, so the lap
+        card's verdict (`_decide_card`) is the same comparison by construction."""
         key = entry.get("fingerprint")
         # The day AND the first-fix clock: two sessions of one day are ordered by the clock, the
         # rule the focus list uses (`library.recorded_after`, QA W4 REG-1).
@@ -662,32 +664,46 @@ class LibraryController:
             standing = {**standing, "unread": entry["unread"]} if standing else standing
         return moment, standing, previous
 
-    # THE CARD SAYS THE SAME ON EVERY OPEN (cool/pb-mark-same-on-reopen). The card's "NEW PB" mark
-    # read the load's first-open standing, and a re-open decides none (its own row silences
-    # `library.pb_moment`, by design: a re-open is not news), so the same recording and the same
-    # Library gave a card with the mark on its first open and a card without it on every open
-    # after. The mark is a fact about the session and the Library as it stands, not about this
-    # open: a re-open judges the card against the Library WITHOUT this recording's own rows, which
-    # is what its first open would judge today: a beat of the best recorded BEFORE it, and no beat
-    # once a later session is in the Library (back-catalogue is never a beat, REG2-GAP-1), so a
-    # later, faster session takes the mark away. The toast, the debrief and the session notice
-    # stay first-open surfaces; only the card, and the report that embeds it, reads this.
+    # THE CARD'S MARK IS A FACT ABOUT THE SESSION AND THE LIBRARY (cool/pb-mark-same-on-reopen).
+    # The card's "NEW PB" mark read the load's first-open standing, and a re-open decides none (its
+    # own row silences `library.pb_moment`, by design: a re-open is not news), so with the same
+    # Library a recording's card had the mark on its first open and lost it on every open after.
+    # Now the card is judged against the Library as it stands, without this recording's own rows
+    # and without the other cameras' recordings of the same heat (`library.heat_rows`): a beat of
+    # the best recorded BEFORE it; none once a later session is in the Library (back-catalogue is
+    # never a beat, REG2-GAP-1); none while another camera's recording of the same heat holds a
+    # quicker best, by any margin, as a later session's does (only the heat's fastest file
+    # carries it). A first open and a re-open judge alike, so the card changes only when the
+    # Library does. The toast, the debrief and the session notice stay first-open surfaces (one
+    # heat says its standing once, R1); only the card, and the report that embeds it, reads this.
+    _CARD_VERDICTS = frozenset({library.Verdict.DECIDED, library.Verdict.REOPEN})
+
     def card_pb(self) -> tuple[dict | None, str | None]:
         """(standing, the beaten row's ISO date) for the lap card's PB mark (`share_card.pb_mark`):
-        the load's own standing and the row it beat, or, on a re-open, `_reopen_card_pb`'s."""
-        if self.verdict is library.Verdict.REOPEN:
-            return self._reopen_card
+        `_decide_card`'s for a whole recording on trusted, named timing (a first open or a
+        re-open), the load's own standing otherwise (none, but for a name decided since)."""
+        if self.verdict in self._CARD_VERDICTS:
+            return self._card
         return self.pb_standing, (self.previous_pb or {}).get("date")
 
-    def _reopen_card_pb(self, entry: dict, index: dict) -> tuple[dict | None, str | None]:
-        """The card's (standing, beaten row's date) for a re-opened `entry`: `_judge` against
-        `index` without this recording's own rows, as its first open would decide it today. A ⚠
-        best not counted in the bests claims nothing here either (`_pb_decision`, review F1)."""
-        if self._best_not_counted(entry):
+    def _decide_card(self, verdict: library.Verdict, entry: dict,
+                     index: dict) -> tuple[dict | None, str | None]:
+        """The card's (standing, beaten row's date) for `entry` under `verdict`: `_judge` against
+        `index` without this recording's own rows (whatever best they stored: the card describes
+        today's best lap) and without this heat's other cameras. None for any other verdict (part
+        of a recording among them), for a ⚠ best not counted in the bests (review F1), and while
+        a camera of the same heat holds a quicker best."""
+        if verdict not in self._CARD_VERDICTS or self._best_not_counted(entry):
             return None, None
-        key = entry.get("fingerprint")
-        others = {**index, "entries": [e for e in index.get("entries", [])
-                                       if not (key and e.get("fingerprint") == key)]}
+        key, track, best = entry.get("fingerprint"), entry.get("track"), entry.get("best")
+        rows = [e for e in index.get("entries", []) if not (key and e.get("fingerprint") == key)]
+        twins = library.heat_rows({"entries": rows}, track, key, entry.get("start_ms"),
+                                  entry.get("rotation"))
+        if best is not None and any(e.get("best") is not None and library.is_trustworthy(e)
+                                    and float(e["best"]) < float(best) for e in twins):
+            return None, None
+        heat = {id(e) for e in twins}
+        others = {**index, "entries": [e for e in rows if id(e) not in heat]}
         _moment, standing, previous = self._judge(entry, others)
         return standing, (previous or {}).get("date")
 
@@ -739,6 +755,7 @@ class LibraryController:
         others = {**index, "entries": [e for e in index.get("entries", [])
                                        if e.get("fingerprint") != key]}
         moment, self.pb_standing = self._pb_decision(entry, others)
+        self._card = self._decide_card(self.verdict, entry, others)
         view = getattr(self.win, "view", None)
         try:
             cids = view.opportunities.shortlist_cids() if view is not None else []

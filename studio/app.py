@@ -4714,8 +4714,9 @@ class StudioWindow(QMainWindow):
         the thumbnail, the card still renders). Palette + unit follow the app's active choices."""
         if not hasattr(self, "session") or getattr(self, "view", None) is None:
             return None
-        # The PB verdict and the row it beat, for the card's PB mark (QA JOURNEY-7): the same on a
-        # re-open as on the first open (`LibraryController.card_pb`).
+        # The PB verdict and the row it beat, for the card's PB mark (QA JOURNEY-7): a function of
+        # the session and the Library as it stands, not of which open this is
+        # (`LibraryController.card_pb`).
         ctl = getattr(self, "library_ctl", None)
         standing, prior_date = ctl.card_pb() if ctl is not None else (None, None)
         data = share_card.card_data(
