@@ -175,8 +175,15 @@ def _owners():
 # the hashes stop matching and every wait falls back to the full fixed duration (slower, never
 # wrong) until this predicate is re-read against the new code and the hashes re-recorded.
 # `PARK_MOVED_S` is read live (`_PARK_MOVED_S`), so a new value needs no re-read.
+# `CompareController._watch_place` (every compare tick, before the early-out) needs no branch of
+# its own: it reads only pane A's time, and is idempotent for an unchanged one — one run marks
+# entry's seek seen or drops the place, a second with the same time changes nothing. Pane A's time
+# unchanged since the last tick is exactly what "tick: compare badges" waits for, so a pair the
+# predicate calls still has had its watch run already. An entry seek not yet reported is the
+# player's pending work, not the tick's (the stand-in reports at once; a real player is `_FULL`).
 _TICK_SOURCES = {"StudioWindow._tick": "0f8cbd376d9c", "CentralView.tick": "826925463d7b",
-                 "CompareController.tick": "f7e272389ec7",
+                 "CompareController.tick": "761e69569a0f",
+                 "CompareController._watch_place": "65f56a4de654",
                  "CompareController.keep_pair_together": "07baed806670",
                  "CompareController.pass_clips": "04c423020a14",
                  "CompareController.pair_parked": "4590180fca8f",
