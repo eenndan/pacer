@@ -5997,7 +5997,8 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
       should a ⚠ lap's corner be eligible for the corner best?
   13. The gap to the BEST at a printed 5 ms reads "0.00 s" on the hero, "+0.005" in the Laps table
       and "0.01" in the PB sentence (#855's band, pinned by its test): should it be settled the way
-      #883 settled the ideal, level only when the print is "0.00"?
+      #883 settled the ideal, level only when the print is "0.00"? *Answered at 0.53.0: yes, by
+      section 56 (b) (#889).*
   14. The speed chart's gain/loss shading is still coloured on a ⚠ lap (left on purpose in #882, a
       per-metre comparison rather than the lap's gap): should it go neutral too?
   - **Closed this release**: from line 8 nothing; not on the list, the hero, chart readout and clip
@@ -6006,5 +6007,81 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     rejected (#881), a ⚠ lap's gap coloured in the app but not on its clip (#882), the Δideal at the
     flag a hundredth off its printed times (#883), a "slowest corner" that was no corner (#884) and
     a printed tie unstarred (#885); and the `test_coaching` reverse-order dependence (#886).
+
+---
+
+## 56. Recorded at the 0.53.0 release, 2026-12-14
+
+- **v0.53.0 is a minor release**: 2 product pull requests, #888 and #889, and one test pull
+  request, #890, of the wave after section 55's. Lap times do not move, and nor does corner
+  segmentation. The synthetic golden baseline was not re-cut, and no pixel pin was re-pinned. This
+  release's pull request adds no fix.
+  - **#888**: the same NEW PB mark on every open. The lap card (and the report's card, which embeds
+    it) read the first open's PB verdict, and a re-open decides none, so one recording against one
+    Library gave a card with "NEW PB" on its first open and without it on every open after. On two
+    synthetic heats the re-opened card's PNG now hashes as the first open's (`ed0a2c1841d2`, "NEW
+    PB · −0.69 s"); a recording alone in an empty Library is unchanged. Only the card changes.
+  - **#889**: one figure for a 5 ms gap. A finished lap exactly 5 ms off the best printed "0.00"
+    on the hero, the burned Classic tail, Broadcast's Δ and the compare seam, and "+0.01" in the lap
+    strip's legend and the Lap race readout (−5 ms the same with a minus); on a synthetic session
+    every 2-decimal surface now prints ±0.01 at ±5 ms, and the rows from −7 to +7 ms other than ±5
+    are unchanged. The 3-decimal Laps table is unchanged.
+- **Tests, internal (no changelog entry)**: #890. `test_central_view_realqt.py` hid none of the
+  five windows it showed; each test now hides them, and the file fails if anything it showed is
+  still on screen at its end. `test_export_gates.py` and `test_app_chrome.py` replaced
+  `sidecar.sidecar_path` at import with one shared file, so in one pytest process every later
+  recording shared it and two `test_debrief_lands_right` tests failed after either file; the
+  diverted path is now one file per recording.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) the lap card's NEW PB mark is a function of the session and the Library as it stands,
+    never of whether this open was the first (#888).** A later session on the track, faster or
+    slower, means no mark. Recordings of the same heat (the existing 60 s start rule,
+    `library.heat_rows`) are left out when judging, and only the heat's fastest file (and any file
+    with an equal best) carries the mark. Known edges, not fixed: a camera started more than 60 s
+    late counts as a later session, so no card of that heat carries the mark; renaming the circuit
+    after the card was decided leaves it as decided; on a re-open the toast and the debrief still
+    say nothing about the standing. To reverse: `LibraryController.card_pb` returns the load's
+    `pb_standing` and `previous_pb` date again, as before #888;
+  - **(b) one gap prints one figure on every 2-decimal surface (#889)**, the figure
+    `printed_gap_ms` gives; the zero band (`theme.DELTA_EVEN_EPS_S`) stays only on the raw running
+    Δ, and the colour and arrow of a printed gap follow what is printed (`theme.reads_even`). At
+    exactly ±5 ms this changes the hero, the burned overlay tail, Broadcast's Δ, the compare seam,
+    the compare pane badges (now coloured, with an arrow), the hero tooltip, the compare export's
+    finish frame and the cross-recording reference gap. To reverse: `format_delta_value` and
+    `reads_even` treat a `PrintedGap` as the raw Δ, inside the band;
+  - **(c) not ruled, awaiting the owner**: the standing list below, among it from section 55 a ⚠
+    lap taking the corner ★ (line 12) and the speed chart's shading on a ⚠ lap (line 14). Section
+    55's line 13, the gap to the best at a printed 5 ms, is answered by (b) above;
+  - **(d) found, not fixed** (each true on 0.53.0, from the pull requests' runs):
+    `tests/test_fullscreen_readout.py` run before `tests/test_central_view_realqt.py` in one pytest
+    process fails `test_tab_bar_switches_pages_and_names_the_corners_lap` (the tab reads "Corners ·
+    quickest" where the lap's name is expected; likely `tests/_shared_window.py` never closing its
+    pooled windows, so a corners-view preference outlives them); `test_quickest_strips_and_compares`' 30 ms
+    median repaint budget failed once in CI on a slow runner (about 40 ms) and passed on re-run.
+- **Baselines re-cut**: none. Expectations changed: #889 moved `test_one_gap_at_the_flag`'s ±5 ms
+  rows from the band to the print and its arrow pin to the print. CTest registers 351 tests at
+  0.53.0 (5 Catch2 executables, 265 Python files, 16 bundles, 44 footage checks, 6 VideoToolbox
+  checks, 1 soak and 14 slow checks), as at 0.52.0.
+- **Process.** Each product pull request measured its branch against main on synthetic recordings
+  only, with the app support jailed, and had one review round whose fixes landed in the same pull
+  request (#888: the heat's other cameras and equal bests; #889: the compare badges and the hero
+  tooltip). The release itself ran no QA window, no screenshot and no capture.
+- **The media.** No capture ran at 0.53.0; every still is kept under a waiver renewed at 0.53.0,
+  each saying what this release changed in it. None becomes known stale because of this release:
+  no still shows a re-opened lap card or a finished lap exactly 5 ms off the best (argued from the
+  code, not checked by a render). The five known stale before stay stale: `ideal-lap.png` (Sandown
+  Park in 7 corners), `lapstrip.png` (the old footer words), `overlay.jpg`, `best-lap.jpg` and
+  `best-lap.mp4` (no `Δbest` label and no track · date line), and `data-trust.png` keeps the
+  sentence #824 removed. `og.png` is untouched.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage**: section 55's standing list, lines 1 to 14,
+  stands, except line 13 (answered by (b)); line 8 gains the items of ruling (d) above.
+  - **Closed this release**: section 55's line 13 (#889); and, not on the list, the lap card's
+    mark changing with which open it was (#888), section 55 (f)'s `test_central_view_realqt.py`
+    leaving five windows shown (#890), and the shared test sidecar behind two
+    `test_debrief_lands_right` failures in one pytest process (#890).
 
 ---

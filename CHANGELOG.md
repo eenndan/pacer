@@ -6,6 +6,31 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.53.0] — 2026-12-14
+
+### Highlights
+
+- **The NEW PB mark stays on a reopen**: the lap card (and the report's card) shows the same mark on
+  every open of a recording, judged on the session and the Library as they stand (#888)
+- **One heat, one mark**: the other cameras' recordings of the same heat are left out when the card
+  is judged, and only the heat's fastest file (or one with an equal best) carries the mark (#888)
+- **One figure for a 5 ms gap**: a finished lap exactly 5 ms off the best prints ±0.01 on the hero,
+  the burned overlay and the compare seam, as the lap strip and race readout already did (#889)
+- **Colour and arrow follow the print**: at ±5 ms the compare badges and the hero tooltip colour the
+  gap and give it an arrow as they do at 6 ms; the raw running Δ keeps its zero band (#889)
+- **Tests leave nothing behind**: the real-Qt central-view tests close every window they show, and
+  each test recording keeps its own sidecar, so the debrief tests pass after the export tests (#890)
+
+### Fixed
+
+- A finished lap 5 ms off the best printed "0.00" on the hero, the burned overlay and the seam but
+  "+0.01" in the lap strip and race readout; every 2-decimal surface now prints the same figure.
+  (#889)
+- At exactly ±5 ms a cross-recording Δref and a compare export's finish frame now print ±0.01 too,
+  and the compare badges colour it as they colour ±0.01 at 6 ms. (#889)
+- The lap card's "NEW PB" mark (and the report's card) no longer vanishes when a recording is
+  reopened: it follows the session and the Library as they stand, not which open this is. (#888)
+
 ## [0.52.0] — 2026-12-13
 
 ### Highlights
@@ -3930,7 +3955,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/eenndan/pacer/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/eenndan/pacer/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/eenndan/pacer/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/eenndan/pacer/compare/v0.49.0...v0.50.0
