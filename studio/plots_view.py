@@ -186,12 +186,18 @@ GAIN_RATE_FLOOR_SS = map_render.RATE_FLAT_EPS_SS
 GAIN_LEGEND_FASTER = "lap {lap} quicker here"
 GAIN_LEGEND_SLOWER = "lap {lap} slower here"
 GAIN_TIME_MODE_NOTE = "gain shading: x = distance only"
-GAIN_TIP = (
-    "Shaded where the speed gap is beyond twice the noise of two traces "
-    f"(±{chart_stats.GAIN_GATE_KMH:.2f} km/h) and the Δ-rate agrees: green "
-    "where this lap is quicker at that place, red where slower. It shows SPEED; the Δ chart below "
-    "shows time — a gain made by line (a tighter line at a lower speed) can stay unshaded. "
-    "Distance axis only: at the same time the two karts are at different places.")
+
+
+def gain_tip(unit: str | None = None) -> str:
+    """The gain shading's hover, its gate in the chart's own speed unit (km/h default): the shading
+    is drawn on the converted curves, so its hover speaks their unit."""
+    gate = units.convert_speed(chart_stats.GAIN_GATE_KMH, unit)
+    return ("Shaded where the speed gap is beyond twice the noise of two traces "
+            f"(±{gate:.2f} {units.speed_label(unit)}) and the Δ-rate agrees: green "
+            "where this lap is quicker at that place, red where slower. It shows SPEED; the Δ "
+            "chart below shows time — a gain made by line (a tighter line at a lower speed) can "
+            "stay unshaded. Distance axis only: at the same time the two karts are at different "
+            "places.")
 
 
 def gain_signs(t_this, d_this, d_other, v_this, v_other):
@@ -483,13 +489,21 @@ DELTA_SHORT_LABELS = {
 READOUT_HINT = "D: datum cursor · N: next Δ loss"
 # ...and while a played corner pass holds the charts on its corner (`hold_frame`), the way back.
 HELD_FRAME_HINT = "Esc: whole lap"
-# The strip's hover, carrying what the one line has no room for.
-READOUT_TIP = (
+# The strip's hover, carrying what the one line has no room for — its slope note quotes a speed, so
+# it is built in the chart's unit and re-set when the unit flips (`set_speed_unit`).
+READOUT_TIP_HEAD = (
     "Chart readout. The left half is the statistic chosen beside it, over the x-range currently "
     "VISIBLE — zoom or pan and it follows. Press D to drop a datum (second) cursor: the right "
     "half then reports the interval between the two cursors — elapsed time, distance, the value "
     "at each end, their difference, the mean, the min, the max and the rate of change. Press N to "
-    "walk the biggest Δ losses of the lap, worst first.\n\n" + chart_stats.SLOPE_FLOOR_NOTE)
+    "walk the biggest Δ losses of the lap, worst first.")
+
+
+def readout_tip(unit: str | None = None) -> str:
+    """The readout strip's hover in `unit` (km/h default)."""
+    return f"{READOUT_TIP_HEAD}\n\n{chart_stats.slope_floor_note(unit)}"
+
+
 # The window-statistic selector's entries, in `chart_stats.WINDOW_STATS` order. The "stat:" prefix
 # mirrors the x-axis combo's "x:" — in a toolbar of four controls a bare "mean" says nothing about
 # what it is the mean OF.
@@ -886,7 +900,6 @@ class PlotsView(QWidget):
         for lb in (self.window_label, self.datum_label):
             lb.setProperty("role", "Note")
             lb.setFont(theme.mono_font(theme.CAPTION))
-            lb.setToolTip(READOUT_TIP)
             lb.setTextInteractionFlags(Qt.TextSelectableByMouse)  # a number you can copy out
             # THE READOUT MUST NEVER WIDEN THE PANEL. A non-wrapping QLabel's minimumSizeHint is
             # its whole text, so left alone these two would push the charts panel's minimum width
@@ -895,6 +908,7 @@ class PlotsView(QWidget):
             # `Ignored` says "give me what is left"; `_fit` then composes to that width.
             lb.setMinimumWidth(0)
             lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._apply_readout_tip()   # their hover (re-said on a unit flip)
         self.datum_label.setVisible(False)
         self._readout = QWidget()
         rl = QVBoxLayout(self._readout)
@@ -1490,7 +1504,7 @@ class PlotsView(QWidget):
             item.setBrush(pg.mkBrush(fill))
             item.setPen(pg.mkPen(None))
             item.setZValue(-3)   # above the coast bands (-4), under every curve
-            item.setToolTip(GAIN_TIP)
+            item.setToolTip(gain_tip(self._speed_unit))
             self.p_speed.addItem(item, ignoreBounds=True)
             self._gain_items.append(item)
             self._add_gain_sample(fill, label.format(lap=lap_label(this)))
@@ -1672,6 +1686,14 @@ class PlotsView(QWidget):
         self.p_speed.setLabel("left", f"speed ({units.speed_label(self._speed_unit)})",
                               **_axis_title_style())
 
+    def _apply_readout_tip(self):
+        """Say the readout strip's hover in the current display unit: the one unit-bearing text set
+        once at construction (its slope note quotes the speed noise) that no refresh rebuilds. The
+        gain shading's hover needs nothing: its items are redrawn, in the new unit, by every
+        refresh."""
+        for lb in (self.window_label, self.datum_label):
+            lb.setToolTip(readout_tip(self._speed_unit))
+
     def set_speed_unit(self, unit: str):
         """Switch the speed display unit live: re-label the y-axis and re-plot so the curves carry
         the converted values. Called by the window's Units toggle. No-op if unchanged."""
@@ -1680,6 +1702,7 @@ class PlotsView(QWidget):
             return
         self._speed_unit = unit
         self._apply_speed_axis_label()
+        self._apply_readout_tip()
         self.refresh()
 
     def refresh_palette(self):
