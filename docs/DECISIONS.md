@@ -6085,3 +6085,135 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     `test_debrief_lands_right` failures in one pytest process (#890).
 
 ---
+
+## 57. Recorded at the 0.54.0 release, 2026-12-14
+
+- **v0.54.0 is a minor release**: 4 product pull requests, #892 to #895, of the wave after
+  section 56's. Lap times do not move, and nor does corner segmentation. No Session, timing,
+  geometry or Δ number changes, the synthetic golden baseline was not re-cut, and no pixel pin was
+  re-pinned. This release's pull request adds no fix.
+  - **#892**: the Coaching page says on its first open what any refresh says. On the demo at
+    1440×900 its first open hid the one-line theme sentence and pinned the third row a line too
+    tall (73 px, not 58); a bare re-layout showed it. The cause was the vertical scrollbar's width
+    read while the page was off screen (`isVisible()` is False there for a bar still taking its
+    12 px), so the bar came off twice. One helper, `_narrow_viewport_px`, reads it from geometry
+    (`maximumViewportSize` less the bar) for all three sites. At 1280×800 the sentence still hides,
+    on page height, as on 0.53.0.
+  - **#893**: one speed at the playhead. The chart readout strip and the datum line read the
+    plotted ~400-point curve, so the strip could print another speed than the hero ("speed 68.7
+    km/h" under "67 km/h" on the demo) and a Δ off the hero's source (on a noisy synthetic
+    recording up to 13.7 ms, median 0.47 ms). They now read the hero's sources
+    (`Session.speed_at_time`; `ideal_delta_shown` or `lap_delta_shown` for the chart's baseline),
+    one decimal finer. Over every lap of three synthetic recordings, 0 positions differ beyond a
+    rounding tie (118, 112 and 164 on 0.53.0). About +6 µs per tick.
+  - **#894**: Compare off puts the playhead back where it was. Entering compare parks pane A on
+    lap A's start, and leaving it restored the lap pick but left the playhead on the line (demo:
+    parked at 5:02.963, back at 4:42.400). Now the user's toggle off, or Coaching ▸ Clear
+    reference under a cross-recording compare, seeks back once, and paused stays paused.
+  - **#895**: mph means mph in the hovers too. In mph the chart readout's noise (±0.39 mph, was
+    ±0.62 km/h) and the speed chart's gain gate (±1.09 mph, was ±1.75 km/h) convert, also in a
+    window built with mph already saved; the Stats STRAIGHTS hovers say "a few mph". A walk of
+    every visible text and hover in an mph window found no other km/h.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) one speed at the playhead (#893).** Every surface that prints the playhead's speed or Δ
+    reads the session's value there: the hero, the chart readout strip, both ends of the datum
+    line, the compare panes and the export overlay. The window statistics, the datum interval's
+    interior and its "Δ … over it", and the Δ hover dot stay on the drawn line. A rounding tie
+    between the hero's whole number and the strip's tenth (session 91.476: "91" and "91.5") is
+    accepted as one value at two precisions, about 1 position in 20 (3–7 of 96 per recording);
+    the hero, the compare panes and the burned export frames are not moved to close it. The same
+    holds for the Δ's 2 and 3 decimals. To reverse: `PlotsView._speed_at_time` and
+    `_delta_at_time` read the plotted curve again, as before #893;
+  - **(b) inside a GPS hole the strip prints the hero's sample (#893)**, which can sit about
+    15 km/h from the drawn line, a straight chord across the hole (15.2 km/h, 53 px, stepping every
+    0.1 s through a 3.2 s hole of the synthetic dropout recording; outside holes at most 2.8 km/h).
+    What a hole should print, on the hero and the strip alike, is OPEN (line 15 below). To
+    reverse: as (a);
+  - **(c) Compare off returns the playhead only if it was not moved inside Compare (#894).** Any
+    move of pane A more than half a frame (17 ms) from entry's target, even one back to the line,
+    a lap-A pick (even of the same lap) or a pass compare forgets the place. Only the toggle off
+    and Clear reference under a cross compare restore; every other way out (a lap pick, a Lap
+    race, a timing edit) restores nothing. To reverse: `CompareController._back_to_place` returns
+    without seeking;
+  - **(d) the CSV export hovers say "metric units" (#895)**, since km/h is not SI. The Units menu's
+    own "km/h" item, its hover naming both choices, and the fixed-schema CSV (`entry_kmh`,
+    `C1_apex_kmh`) stay km/h. To reverse: the two hovers in `app.py` say "SI units" again;
+  - **(e) found, not fixed** (each true on 0.54.0, from the pull requests' runs and reading): in
+    #893 the strip's Δ with a reference recording loaded is not pinned by a test (a mutant sending
+    it back to the curve survives; pinning it would cost about 0.8 s), and the compare mode's strip
+    against pane A's badge for one tick was not measured in a live compare; in #892 only the first
+    of the three helper sites is pinned (reverting either other site alone changed nothing visible
+    at 21 sizes); #894's two lap checks at the restore are defensive and unreachable today, so
+    unpinned; after a load, File ▸ Export's items keep the no-session or no-laps reason as their
+    hover until the menu is first opened (`ExportController` re-syncs the gate on `aboutToShow`).
+- **Baselines re-cut**: none. Expectations changed: #895 moved `test_chart_instruments` from the
+  `SLOPE_FLOOR_NOTE` constant to `slope_floor_note()`. No test file was added or removed; CTest
+  registers 351 tests at 0.54.0 (5 Catch2 executables, 265 Python files, 16 bundles, 44 footage
+  checks, 6 VideoToolbox checks, 1 soak and 14 slow checks), as at 0.53.0.
+- **Process.** Each product pull request measured its branch against main on the demo and
+  synthetic recordings only, with the app support jailed, and planted mutants against its own
+  tests (#893: 15 of 16 killed; #894: 12 of 15, the three survivors argued above or equivalent).
+  #894 also ran the real `QMediaPlayer` in software decode once each way. No pull request used real
+  footage or a reference recording made from it. The release itself ran no QA window and no
+  capture; it measured two stills' readout strips (below).
+- **The media.** No capture ran at 0.54.0; every still is kept under a waiver renewed at 0.54.0,
+  each saying what this release changed in it. Three become known stale because of this release,
+  each in one character of the chart readout strip (#893): `hero.png` prints "speed 93.3 km/h"
+  where 0.54.0 prints 93.2 at the same playhead, `og.png` is cut from it and shows the same strip,
+  and `quickest.png` prints "speed 69.0 km/h" where 0.54.0 prints 69.3. Measured by opening the
+  demo built by `make_demo` in the real window offscreen, at each shot's own playhead, on the tree
+  before #893 (93.3 and 69.0, as published) and on 0.54.0; not a capture. `debrief.png` already
+  shows the Coaching summary sentence #892 is about. The five known stale before stay stale:
+  `ideal-lap.png` (Sandown Park in 7 corners), `lapstrip.png` (the old footer words),
+  `overlay.jpg`, `best-lap.jpg` and `best-lap.mp4` (no `Δbest` label and no track · date line),
+  and `data-trust.png` keeps the sentence #824 removed. `og.png` is not re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 55's, carried
+  forward).
+  1. Real footage, VideoToolbox, 4K HEVC and a real display were not run in these waves (every
+     `footage.*` check skipped by name).
+  2. Figures only real recordings can settle: IMU "within N %", the 0.04–0.07 s lead, the 25 % /
+     35 s partial-GPS thresholds, r 0.4–0.7.
+  3. Three recordings' coaching figures have never been run; two Sandown recordings' tables are
+     marked pre-split since #856 and need re-measuring.
+  4. The reach rule (`coaching.SECOND_PASS_STEP_S = None` undoes it, amending COACHING-4 (1),
+     sections 33 and 35) awaits his word.
+  5. Library keys: should a renamed recording keep its row and notes (`library.same_recording`
+     already recognises it); should same-name recordings starting close together stay one row.
+  6. Backup policy (section 51 (d), measured in #837 and #839): when no damaged-copy slot is usable
+     a damaged file replaces the last good `.bak` (in the Library that loses Clear's undo); a
+     saved-tracks `.bak` holding a deleted circuit is overwritten by the next rescue; from the 4th
+     damaged file the newest earlier copy is the one replaced. The app now says so; which copy
+     should survive is his call.
+  7. GoPro numbering after a card format; pictures that need real footage or an upload (`og.png` and
+     the social preview are never replaced by the coordinator).
+  8. Small and still true: the items section 55's line 8 lists; from 0.53.0, the items of section
+     56 ruling (d); new at 0.54.0, the items of ruling (e) above.
+  9. The overlay style default (Broadcast, or a larger Classic) awaits his word (section 52 (d)).
+  10. The Track · date line defaults ON for footage exports, reversible by unticking; it awaits his
+      word (section 52 (c)).
+  11. Whether closing the window with an export running should ask first (a quit prompt for
+      multi-file batches or long renders) awaits his word (section 53 (e)).
+  12. A ⚠ lap can still take the ★ corner-best mark in the Corners tab (seen on the synthetic
+      dropout recording, inside the lap's own GPS gap: laps 3 and 4 wear 4 stars each, #882):
+      should a ⚠ lap's corner be eligible for the corner best?
+  13. *Answered at 0.53.0 by section 56 (b) (#889).*
+  14. The speed chart's gain/loss shading is still coloured on a ⚠ lap (left on purpose in #882, a
+      per-metre comparison rather than the lap's gap): should it go neutral too?
+  15. What a GPS hole should print at the playhead (ruling (b)): the nearest sample, up to 1.6 s
+      away, which the hero and now the strip print, or something the drawn chord agrees with.
+  16. The hero clamps a negative Δ-to-ideal to "Δideal 0.00 s" (`theme.format_ideal_run`) while
+      the chart readout strip prints it signed ("Δ to ideal −0.020 s"): 2 of 40 noisy best-lap
+      positions and 1 of 40 on the demo, on 0.53.0 and 0.54.0 alike (#893). Should they agree?
+  17. At rest after a load the hero prints the lap's whole gap ("Δideal +0.30 s whole lap" on the
+      demo) while the strip prints the playhead's ("Δ to ideal 0.000 s"), on 0.53.0 and 0.54.0
+      alike (#893). Should they agree?
+  - **Closed this release**: nothing on the list; not on it, the Coaching page's first open hiding
+    its summary at 1440×900 (#892), the strip and the datum line printing another speed and Δ than
+    the hero (#893), Compare off leaving the playhead on the start line (#894), and three hovers
+    in km/h in an mph window (#895).
+
+---
