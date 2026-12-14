@@ -125,8 +125,9 @@ class Interval(NamedTuple):
     x1: float           # the later cursor's x
     dt: float | None    # true elapsed seconds between them (None when the view can't convert)
     dd: float | None    # metres travelled between them (None when the view can't convert)
-    y0: float           # channel value at x0 (interpolated onto the cursor, not snapped)
-    y1: float           # channel value at x1
+    y0: float           # channel value at x0: the caller's `ya`/`yb` for that cursor when given
+    #                     (the view: the session's speed there), else the curve interpolated onto it
+    y1: float           # channel value at x1, by the same rule
     diff: float         # y1 − y0
     mean: float
     minimum: float

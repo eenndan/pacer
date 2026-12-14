@@ -75,13 +75,19 @@ def test_given_endpoint_values_stand_in_for_the_curve_and_follow_their_cursor():
     min/max, and it stays with ITS cursor whichever one is to the left."""
     xs = np.array([0.0, 10.0, 20.0, 30.0, 40.0])
     ys = np.array([100.0, 80.0, 60.0, 40.0, 20.0])
-    iv = chart_stats.interval_stats(xs, ys, 5.0, 35.0, dt=3.0, ya=95.0, yb=25.0)
-    assert (iv.y0, iv.y1, iv.diff) == (95.0, 25.0, -70.0), iv
-    assert (iv.maximum, iv.minimum) == (95.0, 25.0), iv
-    flipped = chart_stats.interval_stats(xs, ys, 35.0, 5.0, dt=3.0, ya=25.0, yb=95.0)
+    iv = chart_stats.interval_stats(xs, ys, 5.0, 35.0, dt=3.0, ya=96.0, yb=34.0)
+    assert (iv.y0, iv.y1, iv.diff) == (96.0, 34.0, -62.0), iv
+    assert (iv.maximum, iv.minimum) == (96.0, 34.0), iv
+    # The mean and the slope fold the given ends in too. The curve's own ends (90, 30) give a mean
+    # of exactly 60 and a slope of −20/s; these give the trapezoid (440 + 700 + 500 + 185) / 30
+    # and the least-squares line through (0, 96) (0.5, 80) (1.5, 60) (2.5, 40) (3, 34).
+    assert abs(iv.mean - 1825.0 / 30.0) < 1e-9, iv.mean
+    want = float(np.polyfit([0.0, 0.5, 1.5, 2.5, 3.0], [96.0, 80.0, 60.0, 40.0, 34.0], 1)[0])
+    assert abs(iv.slope - want) < 1e-9 and abs(want + 20.0) > 0.3, (iv.slope, want)
+    flipped = chart_stats.interval_stats(xs, ys, 35.0, 5.0, dt=3.0, ya=34.0, yb=96.0)
     assert flipped == iv, (flipped, iv)
-    one = chart_stats.interval_stats(xs, ys, 5.0, 35.0, dt=3.0, yb=25.0)
-    assert (one.y0, one.y1) == (90.0, 25.0), one             # the other end stays the curve's
+    one = chart_stats.interval_stats(xs, ys, 5.0, 35.0, dt=3.0, yb=34.0)
+    assert (one.y0, one.y1) == (90.0, 34.0), one             # the other end stays the curve's
     print("test_given_endpoint_values_stand_in_for_the_curve_and_follow_their_cursor OK")
 
 
