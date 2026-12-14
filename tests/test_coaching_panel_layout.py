@@ -639,6 +639,7 @@ def _run_all():
     test_a_refresh_keeps_the_picked_row_or_says_it_went()
     test_a_page_with_no_ranked_row_has_no_pair()
     test_the_debrief_on_a_big_window_leads_with_the_finding_not_the_track()
+    test_the_coaching_page_says_on_its_first_open_what_any_refresh_says()
     print("ALL COACHING PANEL LAYOUT TESTS OK")
 
 
@@ -1051,6 +1052,83 @@ def test_the_debrief_on_a_big_window_leads_with_the_finding_not_the_track():
             print(f"ok the debrief on a big window: 2560x1400 hero {big['hero']} px, row at "
                   f"{100 * big['row_top'] / page_h:.1f} %, column {big['table_w']} px, "
                   f"gap {big['gap']} px; tuned sizes {_DEBRIEF_TUNED}")
+        finally:
+            win.close()
+            win.deleteLater()
+            _APP.processEvents()
+
+
+def _coach_state(p) -> dict:
+    """What the ordinary Coaching page shows: every block above the table, the line under the
+    header, the rows and their heights, the hidden columns and what the table reserves."""
+    t = p.table
+    tb = p.theme_block
+    return {"theme": (tb.isVisibleTo(p), tb.height(), tb.headline.text(),
+                      tuple(a.isVisibleTo(p) for a in tb.actions)),
+            "focus": (p.focus_block.isVisibleTo(p), p.focus_line.isVisibleTo(p),
+                      p.focus_line.text(), p.jump_button.isVisibleTo(p)),
+            "hint": (p.more_hint.isVisibleTo(p), p.more_hint.text()),
+            "rows": tuple(t.rowHeight(r) for r in range(t.rowCount())),
+            "hidden": tuple(t.isColumnHidden(c) for c in range(t.columnCount())),
+            "shortlist_px": p._shortlist_px(), "page": (p.width(), p.height())}
+
+
+def test_the_coaching_page_says_on_its_first_open_what_any_refresh_says():
+    """cool/coaching-summary-first-open. On the demo at 1440x900 the page's first open hid its
+    one-line theme ("All of the time on offer is…") and any later refresh showed it, same size,
+    same three whole rows: what the page said depended on its history.
+
+    Measured: the passes run while the page was OFF SCREEN (another tab current) asked the table's
+    vertical scrollbar `isVisible()`, which is False for a bar that is taking its 12 px of a hidden
+    widget; the reasons were wrapped 12 px too narrow (225 px for 237), the third row was pinned at
+    73 px for 58, the shortlist reserve read 253 px for 238, and the theme had 15 px too few. The
+    widths are now read from the table's own geometry (`_narrow_viewport_px`), on screen or not.
+
+    So at each size, reached with the page hidden: its first show is the page's fixed point — a
+    bare `_relayout()` changes nothing — and every top-three row is whole. 1280x800 is the size
+    where the sentence MUST hide (its rows need the room), so this cannot pass by always showing it."""
+    import tempfile
+
+    from test_debrief_landing import _fresh_app_support, _open
+    from test_debrief_landing import _settle as settle
+
+    from studio.app import StudioWindow
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+
+    with tempfile.TemporaryDirectory(prefix="coach_first_") as folder, _fresh_app_support():
+        rec = sg.generate(os.path.join(folder, "rec"), md.DEMO_SEED, md.DEMO_LAPS, chapters=1,
+                          origin=md.DEMO_ORIGIN, habit=md.DEMO_HABIT)
+        win = StudioWindow([])
+        win.resize(1440, 900)
+        win.show()
+        try:
+            _open(win, rec.paths[0])
+            win._escape_out()
+            v, p = win.view, win.view.opportunities
+            v.select_lap_tab(0)
+            settle(0.4)
+            coach = next(i for i in range(v.tab_bar.count()) if v.tab_bar.tabText(i) == "Coaching")
+            seen = {}
+            for size in ((1440, 900), (1280, 800), (1728, 1117)):
+                if (win.width(), win.height()) != size:
+                    v.select_lap_tab(0)
+                    win.resize(*size)
+                    settle(0.4)
+                v.tab_bar.setCurrentIndex(coach)
+                settle(0.3)
+                first = _coach_state(p)
+                p._relayout()
+                settle(0.2)
+                assert _coach_state(p) == first, (size, first, _coach_state(p))
+                assert _whole_rows(p.table) >= PANEL_TOP_N, (size, first)
+                seen[size] = first
+            for size, shown in (((1440, 900), True), ((1280, 800), False), ((1728, 1117), True)):
+                assert seen[size]["theme"][0] is shown, (size, seen[size])
+            assert seen[(1440, 900)]["theme"][2].startswith("All of the time on offer"), seen
+            print("ok the coaching page's first open is its fixed point: theme "
+                  f"{ {s: st['theme'][:2] for s, st in seen.items()} }, "
+                  f"shortlist {[st['shortlist_px'] for st in seen.values()]} px")
         finally:
             win.close()
             win.deleteLater()
