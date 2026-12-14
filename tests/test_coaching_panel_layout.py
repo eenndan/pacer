@@ -1085,8 +1085,11 @@ def test_the_coaching_page_says_on_its_first_open_what_any_refresh_says():
     widths are now read from the table's own geometry (`_narrow_viewport_px`), on screen or not.
 
     So at each size, reached with the page hidden: its first show is the page's fixed point — a
-    bare `_relayout()` changes nothing — and every top-three row is whole. 1280x800 is the size
-    where the sentence MUST hide (its rows need the room), so this cannot pass by always showing it."""
+    bare `_relayout()` changes nothing — and every top-three row is whole. 1440x900 is the size
+    that fails without the fix. 1280x800 lays out the same on main and here, and the sentence hides
+    there because the PAGE is short (363 px for 1440x900's 417), not because of the rows: forcing
+    the shortlist reserve to 238 px still hides it (measured). It is here so a fix that always
+    shows the sentence cannot pass."""
     import tempfile
 
     from test_debrief_landing import _fresh_app_support, _open

@@ -1620,7 +1620,8 @@ def _narrow_viewport_px(table: QTableWidget) -> int:
     lost it, wrapped the reasons 12 px too narrow, and pinned the third row a line too tall: the
     shortlist reserve then read 253 px for rows that need 238, and the theme sentence hid on the
     page's first open and came back on its next refresh. ``maximumViewportSize`` is the viewport
-    with no bars at all, on screen or not."""
+    with no bars at all, on screen or not — for an AS-NEEDED bar only (this table's): under
+    ``ScrollBarAlwaysOn`` Qt already subtracts the bar there, and this would subtract it twice."""
     return table.maximumViewportSize().width() - table.verticalScrollBar().sizeHint().width()
 
 
