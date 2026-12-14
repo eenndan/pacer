@@ -229,6 +229,13 @@ class CompareController:
         # (`on_toggled`); None outside compare, and dropped by `forget_pick` for an exit the user
         # did not ask for (a race, a seek between laps, a timing edit).
         self._pick_before: list[int] | None = None
+        # Where the playhead was when compare was turned on: (time, the lap it was in, pane A's
+        # entry seek target — lap A's start). Entry parks pane A on its lap start, so without this
+        # backing out left the playhead at the start/finish line, not where it was. Put back on
+        # the way out (`_back_to_place`) only while pane A still sits on that target: a scrub, a
+        # play, a step, a jump or a pass inside compare is a place the user chose, and stands.
+        # Set in `_enter` with `_pick_before`, cleared by `exit` with it.
+        self._place_before: tuple[float, int | None, float] | None = None
 
     def set_speed_unit(self, unit: str | None) -> None:
         """Print each pane's speed in `unit` from the next tick on — which this forces, since a
@@ -275,9 +282,13 @@ class CompareController:
         docstring. A cross compare exists only for the reference, so clearing the reference ends
         it; a same-recording compare is untouched, because the reference was never what it was
         about. Ordered exit-then-forget so `exit()` restores the table-driven selection once,
-        before the app's own reference-change refresh runs."""
+        before the app's own reference-change refresh runs. The playhead goes back where it was
+        when the compare began, if the user did not move it inside (`_back_to_place`): clearing
+        the reference changes nothing about this recording's laps."""
         if self._cross:
+            place, t_a = self._place_before, self.video.current_pane_time(0)
             self.exit()
+            self._back_to_place(place, t_a)
         self.clear_prefer_cross()
 
     # --- read-only state the tick loop, scrub controller + auto-follow observe ---
@@ -585,30 +596,55 @@ class CompareController:
             # Backing out puts you where you were: the pick from before compare comes back, as
             # long as the table still shows the pair (a lap pick or a pass compare's own restore
             # changed it first and stands) and every lap of it still exists. A disabled button is
-            # a timing edit's forced exit (`VideoView.set_compare_enabled`), not the user's.
+            # a timing edit's forced exit (`VideoView.set_compare_enabled`), not the user's. The
+            # playhead comes back under the same rule (`_back_to_place`): a lap pick seeks itself.
             btn = getattr(self.video, "compare_btn", None)
             forced = btn is not None and not btn.isEnabled()
             before = None if forced else self._pick_before
+            place = None if forced else self._place_before
+            t_a = self.video.current_pane_time(0)
             shown = self._shown_pair()
             self.exit()
             sel = getattr(self.table, "selected_lap_ids", lambda: [])()
             valid = self.session.valid_lap_ids()
-            if (before and shown and sorted(sel) == sorted(shown)
-                    and all(lid in valid for lid in before)):
+            toggled = bool(shown) and sorted(sel) == sorted(shown)
+            back = self._back_to_place(place, t_a) if toggled else None
+            if before and toggled and all(lid in valid for lid in before):
                 self.table.select(before)
                 self.plots.set_laps(before)
                 # `exit` freed the auto-follow, so the next frame inside a lap is an "edge" that
                 # re-points the charts to that lap + the best: ▶ in the restored lap would undo the
                 # restore on its first frame. A playhead inside the pick is followed already (as a
                 # pick's own seek seeds it); one elsewhere is still followed on the next frame.
-                lap = self.session.lap_at_time(self.playback.applied_t)
+                lap = self.session.lap_at_time(self.playback.applied_t if back is None else back)
                 if lap in before:
                     self.playback.followed_lap = lap
                 self._on_pair_changed()
 
+    def _back_to_place(self, place: tuple[float, int | None, float] | None,
+                       t_a: float) -> float | None:
+        """After an exit: put the playhead back where it was when compare was turned on, with ONE
+        seek of the primary pane (paused, as entry left it). Only when pane A (`t_a`, read before
+        the exit) still sits on entry's lap-start target — half a frame, `SETTLE_SAME_PLACE_S`,
+        so even one frame step inside compare is a place the user chose and stands — and only
+        when that time is still in the lap it was in (no seek to a time whose lap is gone). The
+        time restored, or None."""
+        if place is None:
+            return None
+        t, lap, target = place
+        if abs(t_a - target) > SETTLE_SAME_PLACE_S or self.session.lap_at_time(t) != lap:
+            return None
+        if lap is not None and lap not in self.session.valid_lap_ids():
+            return None
+        self.video.seek(t)
+        self.playback.latest_t = t       # the next tick applies it: readout, hero, marker, charts
+        return t
+
     def forget_pick(self) -> None:
-        """The exit about to come is not the user's own toggle: keep today's pair-stays rule."""
+        """The exit about to come is not the user's own toggle: keep today's pair-stays rule (and
+        the playhead where the exit leaves it)."""
         self._pick_before = None
+        self._place_before = None
 
     def _shown_pair(self) -> list[int]:
         if self._compare_a is None:
@@ -672,6 +708,9 @@ class CompareController:
         a, b = spec_a.lap_id, spec_b.lap_id
         if not self._compare:
             self._pick_before = list(getattr(self.table, "selected_lap_ids", lambda: [])())
+            t = self.playback.applied_t
+            self._place_before = (None if t is None else (
+                t, self.session.lap_at_time(t), spec_a.window[0] + theme.LAP_SEEK_NUDGE_S))
         self._compare = True
         self._compare_a, self._compare_b = a, b
         self.video.set_compare(spec_a, spec_b)
@@ -1135,6 +1174,7 @@ class CompareController:
         self._compare = False
         self._compare_a = self._compare_b = None
         self._pick_before = None
+        self._place_before = None
         # Forget WHICH reference lap pane B was showing, so the next cross compare opens on the
         # adopted lap (the Δ baseline) rather than resuming a pick from a reference that may since
         # have been cleared and replaced — the same reasoning as resetting _session_b just above.

@@ -19,6 +19,14 @@ within 0.05 m of pane A on track and the two badges print the same gap; a marker
 B at most one drag seek per tick (the slider sends one per mouse-move), and 2 s of play send pane
 B no seek at all — playing stays real time (refused-2026-09: no distance lock while playing).
 
+LEAVING IS A DOOR TOO (wave 51). Entry parks pane A on lap A's start, and compare off left the
+playhead there: parked 40 % into a lap, C, C, and the readout went 5:02.963 → 4:42.400, the hero's
+Δ and speed with it (and the same after a cross compare's "Clear reference"). Now the user's own
+toggle, and clearing the reference, put the playhead back where it was, paused, by one seek of
+pane A — only while pane A still sits on entry's target (`CompareController._back_to_place`). A
+drag, a mark, a step or play inside compare is a place the user chose, and compare off leaves it
+there; a lap pick out of compare lands on its lap; a timing edit's forced exit restores nothing.
+
 Run: python tests/test_compare_follows_the_playhead.py   (~25 s)
 """
 import contextlib
@@ -100,6 +108,28 @@ def _seeks_b(win) -> int:
     return len(win.view.video.secondary.player.__dict__.get("seeks", []))
 
 
+def _seeks_a(win) -> int:
+    return len(win.view.video.pane.player.__dict__.get("seeks", []))
+
+
+def _place(win) -> tuple[str, str, float]:
+    """Where the window says the playhead is: the readout, the hero (Δ and speed), the time."""
+    v = win.view
+    return v.video.readout.text(), v.diff_box.text(), v._playback.applied_t
+
+
+def _park(win, lap: int, frac: float) -> tuple[str, str, float]:
+    w = win.session.lap_window(lap)
+    win.view.video.seek(w[0] + frac * (w[1] - w[0]))
+    _settle(0.1)
+    return _place(win)
+
+
+def _same_place(got, want, what: str, hero: bool = True) -> None:
+    assert got[0] == want[0] and abs(got[2] - want[2]) < 0.001 and (not hero or got[1] == want[1]), \
+        f"{what}: the playhead was {want}, now {got}"
+
+
 def _badge_s(text: str) -> float:
     m = re.search(r"([+−-]?)(\d+\.\d+) s", text)
     assert m, text
@@ -167,6 +197,32 @@ def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
         s, v = win.session, win.view
         lap_a = s.valid_lap_ids()[5]
         _pick(win, [lap_a])
+
+        # Compare on, then off by the user's own toggle, nothing moved inside: the playhead is
+        # back where it was, paused, by one seek of pane A — not at lap A's start/finish line.
+        parked = _park(win, lap_a, 0.4)
+        v.video.compare_btn.click()
+        _settle(0.2)
+        assert _place(win)[2] < parked[2] - 1.0, "entry no longer parks pane A at its lap start"
+        seeks = _seeks_a(win)
+        v.video.compare_btn.click()
+        _settle(0.2)
+        _same_place(_place(win), parked, "compare on, compare off")
+        assert _seeks_a(win) - seeks == 1, f"{_seeks_a(win) - seeks} pane-A seeks on the way out"
+        assert not v.video.is_playing(), "compare off started playback"
+        print(f"ok compare on, off: back at {parked[0]}, {parked[1]!r}, paused, one seek")
+
+        # A lap pick out of compare goes to that lap; it is not a way back.
+        v.video.compare_btn.click()
+        _settle(0.2)
+        other = s.valid_lap_ids()[7]
+        _pick(win, [other])
+        assert not v.compare.active and s.lap_at_time(v._playback.applied_t) == other, \
+            (v.compare.active, s.lap_at_time(v._playback.applied_t), other)
+        print("ok a lap pick out of compare lands on its lap")
+
+        _pick(win, [lap_a])
+        entered_from = _park(win, lap_a, 0.3)
         v.video.compare_btn.click()
         _settle(0.4)
         assert v.compare.active and v.compare.lap_a == lap_a, (v.compare.lap_a, lap_a)
@@ -201,9 +257,15 @@ def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
         _settle(0.3)
         print("ok 2 s of play: no pane-B seek")
 
-        # A cross compare on the best lap: the Coaching Jump and a Stats MOMENTS Jump keep it.
+        # Moved inside compare (a drag, the marks, a step, play): compare off leaves it there.
+        moved = _place(win)
         v.video.compare_btn.click()
         _settle(0.3)
+        _same_place(_place(win), moved, "compare off after moving inside it", hero=False)
+        assert abs(moved[2] - entered_from[2]) > 1.0
+        print(f"ok compare off after moving inside it: stays at {moved[0]}")
+
+        # A cross compare on the best lap: the Coaching Jump and a Stats MOMENTS Jump keep it.
         win._start_reference_load([ref])
         # A wait on the load itself, with the 30 x 0.2 s the poll it replaces allowed.
         pump_until(lambda: s.reference_session() is not None, 6.0, "the reference to load")
@@ -222,6 +284,30 @@ def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
         _settle(0.3)
         assert v.compare.active and v.compare.cross, "the moment Jump left the cross compare"
         print(f"ok Stats moment Jump C{cids[4]}: {_paired(win, 'a Stats moment Jump')}")
+
+        # The reference cleared under a cross compare nothing moved in: back where it was.
+        v.video.compare_btn.click()
+        _settle(0.2)
+        parked = _park(win, other, 0.6)
+        win._enter_pb_compare()
+        _settle(0.2)
+        assert v.compare.cross and _place(win)[2] != parked[2]
+        win._clear_reference()
+        _settle(0.2)
+        assert not v.compare.active
+        # The hero's baseline is the session's own again (no reference): the readout and time.
+        _same_place(_place(win), parked, "the reference cleared", hero=False)
+        print(f"ok the reference cleared from a cross compare: back at {parked[0]}")
+
+        # A timing edit's forced exit restores nothing (the laps it was in are being re-cut).
+        v.video.compare_btn.click()
+        _settle(0.2)
+        start = _place(win)
+        v.map._add_sector()
+        _settle(0.2)
+        assert not v.compare.active
+        _same_place(_place(win), start, "a timing edit's forced exit", hero=False)
+        print("ok a timing edit's forced exit leaves the playhead where compare had it")
 
 
 if __name__ == "__main__":
