@@ -4714,11 +4714,12 @@ class StudioWindow(QMainWindow):
         the thumbnail, the card still renders). Palette + unit follow the app's active choices."""
         if not hasattr(self, "session") or getattr(self, "view", None) is None:
             return None
-        # The load's PB verdict and the row it beat, for the card's PB mark (QA JOURNEY-7).
+        # The PB verdict and the row it beat, for the card's PB mark (QA JOURNEY-7): the same on a
+        # re-open as on the first open (`LibraryController.card_pb`).
         ctl = getattr(self, "library_ctl", None)
+        standing, prior_date = ctl.card_pb() if ctl is not None else (None, None)
         data = share_card.card_data(
-            self.session, unit=self._speed_unit, pb_standing=getattr(ctl, "pb_standing", None),
-            prior_date=(getattr(ctl, "previous_pb", None) or {}).get("date"))
+            self.session, unit=self._speed_unit, pb_standing=standing, prior_date=prior_date)
         if data.blocked:
             return None
         # The card's map is the BEST LAP'S OWN TRACE, drawn from data (EXP-3) — not a grab of the
