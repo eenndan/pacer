@@ -35,7 +35,7 @@ Run:  pixi run studio [GoPro.MP4 ...]   (or: python -m studio [files])
 # `app.pacer.studio` bundle id.
 import os
 
-__version__ = "0.53.0"
+__version__ = "0.54.0"
 APP_NAME = "Pacer Studio"
 
 

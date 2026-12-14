@@ -6,6 +6,35 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.54.0] — 2026-12-14
+
+### Highlights
+
+- **The Coaching summary on the first open**: the Coaching page shows its one-line summary the
+  first time it opens, as every later refresh already did (#892)
+- **One speed at the playhead**: the chart readout and the datum line print the hero's speed, one
+  decimal finer; on the demo the hero said "67 km/h" over a readout "speed 68.7 km/h" (#893)
+- **One Δ at the playhead**: the chart readout's Δ reads the hero's own figure, not the plotted
+  curve, which sat up to 14 ms off it on synthetic recordings (#893)
+- **Compare off keeps your place**: turning Compare off puts the playhead back where it was, unless
+  you moved it while comparing; before, it was left on the lap's start line (#894)
+- **mph means mph in the hovers**: in mph the chart readout and the gain shading's hovers speak mph,
+  in a window opened in mph too, and the CSV hovers say "metric units", not SI (#895)
+
+### Fixed
+
+- In mph, the chart readout's noise (±0.39) and the gain shading's gate (±1.09) are in mph, and the
+  Stats STRAIGHTS hovers say "a few mph"; they said km/h. The CSV hovers say metric, not SI, units.
+  (#895)
+- Turning Compare off (or clearing the reference under a cross compare) puts the playhead back where
+  it was, instead of at the lap's start line, unless you moved it while comparing. (#894)
+- The chart readout and the datum line print the hero's speed at the playhead, one decimal finer:
+  they read the plotted curve, so "speed 68.7 km/h" could sit under a hero "67 km/h". (#893)
+- The chart readout's Δ at the playhead reads the hero's source, not the plotted curve, which sat up
+  to 14 ms off it. Inside a GPS dropout the speed is the hero's sample, off the drawn line. (#893)
+- The Coaching page shows its one-line summary on its first open, as every later refresh did; it no
+  longer depends on what the window did while the page was out of sight. (#892)
+
 ## [0.53.0] — 2026-12-14
 
 ### Highlights
@@ -3955,7 +3984,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.54.0...HEAD
+[0.54.0]: https://github.com/eenndan/pacer/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/eenndan/pacer/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/eenndan/pacer/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/eenndan/pacer/compare/v0.50.0...v0.51.0
