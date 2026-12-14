@@ -580,11 +580,23 @@ def rainbow_colors(n: int = MAP_RAINBOW_N) -> list[str]:
 DELTA_EVEN_EPS_S = 0.005
 
 
+def reads_even(d: float) -> bool:
+    """Whether Δ `d` is 'even' for its colour and arrow — decided on what is PRINTED.
+    A raw running Δ: inside the DELTA_EVEN_EPS_S band (float noise). A `PrintedGap` (a finished
+    lap's gap at its flag): exactly when it prints 0.00 (`prints_level`), as `format_delta_value`
+    prints it with no band — so a 5 ms gap printing "+0.01" takes the colour and arrow 6 ms's
+    "+0.01" takes, never a neutral one beside identical digits (cool/one-figure-for-a-5ms-gap)."""
+    if isinstance(d, PrintedGap):
+        return prints_level(d)
+    return abs(d) <= DELTA_EVEN_EPS_S
+
+
 def delta_colour(d: float | None) -> str | None:
     """Three-way Δ colour for the ACTIVE palette: ahead_colour() if ahead, behind_colour() if
-    behind, None (neutral) for no/even delta. Routes through the palette accessors so the colour-
-    blind-safe option recolours every Δ surface (readout, chart, corner table) at once."""
-    if d is None or abs(d) <= DELTA_EVEN_EPS_S:
+    behind, None (neutral) for no/even delta (`reads_even`). Routes through the palette accessors
+    so the colour-blind-safe option recolours every Δ surface (readout, chart, corner table) at
+    once."""
+    if d is None or reads_even(d):
         return None
     return ahead_colour() if d < 0 else behind_colour()
 
@@ -612,8 +624,9 @@ DELTA_BEHIND_ARROW = "▼"  # behind / losing (positive Δ)
 
 def delta_arrow(d: float | None) -> str:
     """The non-colour direction glyph for a Δ: ▲ ahead, ▼ behind, '' even/None. Pairs with the
-    signed number so ahead-vs-behind never depends on hue alone (the accessibility redundancy)."""
-    if d is None or abs(d) <= DELTA_EVEN_EPS_S:
+    signed number so ahead-vs-behind never depends on hue alone (the accessibility redundancy).
+    Even by `reads_even`, as `delta_colour` is."""
+    if d is None or reads_even(d):
         return ""
     return DELTA_AHEAD_ARROW if d < 0 else DELTA_BEHIND_ARROW
 
@@ -773,9 +786,22 @@ def format_delta_value(d: float | None) -> str:
     ONE MINUS (QA REG-3): through `_signal.fmt_signed`, so a Δ behind prints U+2212 like every
     other signed number — this was the ASCII hyphen the hero, the compare badges and every exported
     overlay burned in ("Δ -0.31") — and a dead-even Δ is the unsigned "0.00" (a sign on zero
-    invites a direction the number does not have)."""
+    invites a direction the number does not have).
+
+    A `PrintedGap` (a finished lap's gap at its flag, `Session.flag_gap`) prints its own digits
+    with NO band, as `format_ideal_run` prints the gap to the ideal: it is a whole number of
+    milliseconds, so there is no float noise for the band to hide, and it reads level exactly
+    when it PRINTS 0.00 (`prints_level`). With the band first, a 5 ms gap read "0.00" on the hero
+    and the burned finish frame and "+0.01" in the lap strip's legend and the race readout: one gap,
+    two figures at the same two decimals (cool/one-figure-for-a-5ms-gap). Its colour and arrow
+    follow the print too (`reads_even`): where a surface colours a ±0.01 gap at all (the compare
+    pane badges; the hero tooltip's arrow), 5 ms now wears 6 ms's colour and arrow; the hero, the
+    seam and every burned Δ stay neutral and arrow-less under the timing step
+    (`overlay.broadcast.is_level`) as before."""
     if d is None:
         return "—"
+    if isinstance(d, PrintedGap):
+        return fmt_signed(d, 2)
     return fmt_signed(0.0 if abs(d) <= DELTA_EVEN_EPS_S else d, 2)
 
 
