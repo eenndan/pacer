@@ -145,6 +145,74 @@ def test_a_same_day_morning_opened_after_the_afternoon_is_not_a_new_pb():
     assert focus.recorded_before({"fingerprint": "GX9301", "date": day, "start_ms": am_ms}, item)
 
 
+def test_the_lap_cards_pb_mark_is_the_librarys_not_the_opens():
+    """cool/pb-mark-same-on-reopen, the rule on the controller (`_decide_card`): the card is judged
+    against the Library as it stands, without the recording's own rows and without the other
+    cameras of its heat, alike on a first open and a re-open. The mark stands for a beat of the
+    best recorded before it; nothing else in the Library gives none; a LATER session takes it
+    away, a same-day one by its clock; of two cameras on one heat only the quicker file carries
+    it; a ⚠ best, or part of a recording, claims none."""
+    from types import SimpleNamespace
+
+    from studio import share_card
+    from studio.library_controller import LibraryController
+
+    session = SimpleNamespace(timing_verified=True, timing_quality=SimpleNamespace(degraded=False))
+    ctl = LibraryController(SimpleNamespace(session=session), 0)
+    day, t0 = "2026-06-02", 1780390800000                        # 09:00 on `day`
+    a = {**_entry("GX9104", 46.0), "date": "2026-06-01", "start_ms": t0 - 86_400_000}
+    x = {**_entry("GX9101", 45.00), "date": day, "start_ms": t0}
+    y = {**_entry("GX9102", 45.03), "date": day, "start_ms": t0 + 5_000}  # same heat, 2nd camera
+    pm = {**_entry("GX9105", 45.50), "date": day, "start_ms": t0 + 6 * 3_600_000}  # 15:00, slower
+    later = {**_entry("GX9106", 44.80), "date": "2026-06-03"}
+
+    def mark(entry, rows, verdict=library.Verdict.REOPEN):
+        ctl.verdict = verdict
+        ctl._card = ctl._decide_card(verdict, entry, {"entries": rows})
+        standing, prior_date = ctl.card_pb()
+        return share_card.pb_mark(standing, entry["best"], prior_date)
+
+    beat = "NEW PB · −1.00 s vs 1 Jun"
+    assert mark(x, [x]) == "", "a mark with nothing else in the Library"
+    assert mark(x, [a, x, later]) == "", "NEW PB on a time a later session has since beaten"
+    assert mark(x, [a, x, pm]) == "", "NEW PB before a later session of the same day"
+    assert mark({**x, "dropout": True}, [a, x]) == "", "a ⚠ best claimed a PB on its card"
+    assert mark(x, [a, x], library.Verdict.PART_KNOWN) == "", "part of a recording claimed a PB"
+    # The re-open of X, its own row in the Library: the mark its first open gave — whatever best
+    # its row stored (a line dragged, a lap excluded): the card describes today's best lap.
+    assert mark(x, [a, x]) == beat, mark(x, [a, x])
+    assert mark(x, [a, {**x, "best": 44.0}]) == beat, "the stored row hid today's beat"
+    # Two cameras on one heat: the quicker file's card carries it, opened first or second, the
+    # slower one's on neither open, whichever came first.
+    for verdict in (library.Verdict.DECIDED, library.Verdict.REOPEN):
+        assert mark(x, [a, y, x], verdict) == beat, (verdict, mark(x, [a, y, x], verdict))
+        assert mark(y, [a, x, y], verdict) == "", (verdict, mark(y, [a, x, y], verdict))
+    # Only a QUICKER twin takes it: an exactly equal one leaves both marked; a ⚠ twin's best is
+    # not counted, and a recording 5 s apart run the other way round is not the same heat.
+    tie = {**y, "best": 45.00}
+    assert mark(x, [a, tie, x]) == mark(tie, [a, x, tie]) == beat, "an equal twin took the mark"
+    assert mark(x, [a, {**y, "best": 44.8, "dropout": True}, x]) == beat, "a ⚠ twin took it"
+    fwd = [{**a, "rotation": 1}, {**y, "best": 44.8, "rotation": -1}, {**x, "rotation": 1}]
+    assert mark({**x, "rotation": 1}, fwd) == beat, "a twin run the other way round took it"
+    # Waiting for a name, the card reads the load's own standing, as before; the name, once
+    # saved, decides the card with the rest of the first open (`_land_named_verdict`).
+    ctl.verdict, ctl.pb_standing, ctl.previous_pb = library.Verdict.WAIT_NAME, None, None
+    assert ctl.card_pb() == (None, None), ctl.card_pb()
+    ctl.win._apply_session_notice = lambda: None
+    with _fresh_app_support():
+        library.upsert_and_save(a)
+        ctl._land_named_verdict(x)
+    standing, prior_date = ctl.card_pb()
+    assert share_card.pb_mark(standing, x["best"], prior_date) == beat, "the named card is blank"
+    # `_pb_decision` writes `previous_pb` on a beat and only on a beat, as it always did.
+    ctl.previous_pb = stale = {"fingerprint": "STALE"}
+    ctl._pb_decision({**x, "best": 46.5}, {"entries": [a]})
+    assert ctl.previous_pb is stale, "a slower session overwrote the row a beat had beaten"
+    ctl._pb_decision(x, {"entries": [a]})
+    assert ctl.previous_pb is not None and ctl.previous_pb["fingerprint"] == "GX9104", \
+        ctl.previous_pb
+
+
 def test_the_default_never_tops_up_a_list_that_ran_the_other_way_round():
     """cool/layout-reversed-synth: the debrief's pre-fill puts today's corners into the list's FREE
     slots. A list set on the track driven one way round, topped up on a day driven the other way,
@@ -722,6 +790,64 @@ def test_a_personal_best_is_never_compared_with_the_other_way_round():
             else:
                 os.environ["PACER_DEMO_MP4"] = saved_env
     print(f"ok other way round: a first this way round at {slow}, then a PB at {fmt_time(fast)}")
+
+
+def test_the_lap_card_does_not_depend_on_which_open_it_is():
+    """cool/pb-mark-same-on-reopen, on the real window, jailed: a slower heat, then a faster one
+    (a 0.11 s PB). Before, the faster heat's lap card carried "NEW PB · −0.11 s vs 1 Jun" only on
+    the open that first saw it: re-opened in the same window or in a fresh one on the same Library,
+    the card lost the mark, byte for byte the card of an empty Library. The Library is the same
+    across the three opens here, so now the three cards are the same bytes."""
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtWidgets import QMessageBox
+
+    from studio import share_card
+    from studio.app import StudioWindow
+
+    def card(win) -> bytes:
+        buf = QBuffer()
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        assert win._build_share_card().save(buf, "PNG")
+        return bytes(buf.data())
+
+    boxes = {k: getattr(QMessageBox, k) for k in ("critical", "warning", "information", "question")}
+    for k in boxes:
+        setattr(QMessageBox, k, staticmethod(lambda *a, **_kw: (_ for _ in ()).throw(
+            AssertionError(f"a modal opened: {a[1:3]}"))))
+    wins = []
+    with tempfile.TemporaryDirectory(prefix="debrief_rec_") as folder, _fresh_app_support():
+        _fwd, slower, faster = _way_recordings(folder)
+        try:
+            wins.append(StudioWindow([]))
+            wins[0].resize(1440, 900)
+            wins[0].show()
+            _open(wins[0], slower)
+            _open(wins[0], faster)
+            ctl = wins[0].library_ctl
+            mark = share_card.card_data(wins[0].session, pb_standing=ctl.pb_standing,
+                                        prior_date=(ctl.previous_pb or {}).get("date")).pb
+            assert mark == "NEW PB · −0.11 s vs 1 Jun", mark
+            standing, prior_date = ctl.card_pb()      # what the card itself reads
+            on_card = share_card.card_data(wins[0].session, pb_standing=standing,
+                                           prior_date=prior_date).pb
+            assert on_card == mark, ("the first open's card", on_card)
+            first = card(wins[0])
+            _open(wins[0], faster)
+            assert ctl.verdict is library.Verdict.REOPEN, ctl.verdict
+            assert card(wins[0]) == first, "the re-open's card differs from the first open's"
+            wins.append(StudioWindow([]))
+            wins[1].resize(1440, 900)
+            wins[1].show()
+            _open(wins[1], faster)
+            assert card(wins[1]) == first, "a fresh window's card differs from the first open's"
+        finally:
+            for w in wins:
+                w.close()
+                w.deleteLater()
+            _APP.processEvents()
+            for k, fn in boxes.items():
+                setattr(QMessageBox, k, fn)
+    print(f"ok the card does not depend on which open it is: {mark}")
 
 
 def test_the_pb_card_ends_with_the_session_it_celebrated():
