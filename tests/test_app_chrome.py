@@ -35,6 +35,7 @@
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_app_chrome.py
 """
+import hashlib
 import logging
 import os
 import sys
@@ -71,7 +72,20 @@ for _mod, _name in ((prefs, "prefs"), (library, "library"), (track_db, "track_db
     _dir = os.path.join(_SEAMS, _name)
     os.makedirs(_dir, exist_ok=True)
     _mod._app_support_dir = (lambda d=_dir: d)
-sidecar.sidecar_path = lambda _p, _d=_SEAMS: os.path.join(_d, "test.pacer.json")
+_real_sidecar_path = sidecar.sidecar_path
+
+
+def _diverted_sidecar_path(path: str, _d: str = _SEAMS) -> str:
+    """The sidecar the app would write for `path`, moved into the temp tree — one per recording,
+    as the real rule keys it. The patch outlives the file in a multi-file pytest process; a single
+    shared `test.pacer.json` handed a later file's new recording an earlier test's verified line
+    (two tests in test_debrief_lands_right failed after this file; test_export_gates had the same)."""
+    real = _real_sidecar_path(path)
+    folder = hashlib.sha1(os.path.dirname(os.path.abspath(real)).encode()).hexdigest()[:12]
+    return os.path.join(_d, f"{folder}-{os.path.basename(real)}")
+
+
+sidecar.sidecar_path = _diverted_sidecar_path
 
 from PySide6.QtCore import QEvent, Qt  # noqa: E402
 from PySide6.QtGui import QKeyEvent  # noqa: E402

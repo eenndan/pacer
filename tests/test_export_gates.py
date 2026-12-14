@@ -48,6 +48,7 @@ telemetry file and no render. Run: QT_QPA_PLATFORM=offscreen python tests/test_e
 import contextlib
 import dataclasses
 import gc
+import hashlib
 import json
 import math
 import os
@@ -78,7 +79,22 @@ for _mod, _name in ((prefs, "prefs"), (library, "library"), (track_db, "track_db
     _dir = os.path.join(_SEAMS, _name)
     os.makedirs(_dir, exist_ok=True)
     _mod._app_support_dir = (lambda d=_dir: d)
-sidecar.sidecar_path = lambda _p, _d=_SEAMS: os.path.join(_d, "test.pacer.json")
+_real_sidecar_path = sidecar.sidecar_path
+
+
+def _diverted_sidecar_path(path: str, _d: str = _SEAMS) -> str:
+    """The sidecar the app would write for `path`, moved into the temp tree — ONE PER RECORDING,
+    as the real rule keys it (its folder + the first chapter's stem). This patch outlives the file:
+    pytest imports this module for every file that borrows its helpers, and it is never put back.
+    It once sent every recording to one `test.pacer.json`, so a later file's NEW recording opened
+    with an earlier test's verified line and two tests in test_debrief_lands_right failed after
+    test_export_polish in one pytest process."""
+    real = _real_sidecar_path(path)
+    folder = hashlib.sha1(os.path.dirname(os.path.abspath(real)).encode()).hexdigest()[:12]
+    return os.path.join(_d, f"{folder}-{os.path.basename(real)}")
+
+
+sidecar.sidecar_path = _diverted_sidecar_path
 
 from PySide6.QtCore import QBuffer, QEvent, QIODevice, QThread, QTimer, Signal  # noqa: E402
 from PySide6.QtGui import QDesktopServices, QImage  # noqa: E402

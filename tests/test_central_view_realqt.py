@@ -247,6 +247,30 @@ def _release_earlier_windows(*keep) -> int:
     return gone
 
 
+def _shown_windows() -> list:
+    """The top-level widgets on screen now."""
+    from shiboken6 import Shiboken
+    return [w for w in QApplication.topLevelWidgets() if Shiboken.isValid(w) and w.isVisible()]
+
+
+_SHOWN_BEFORE: list = []     # what was on screen when this file started (an earlier file's)
+
+
+def setup_module(_module=None):
+    _SHOWN_BEFORE[:] = _shown_windows()
+
+
+def teardown_module(_module=None):
+    """Nothing this file showed is left on screen. A shown window outlives its test: in one pytest
+    process it stays the active window of the files after this one, takes their focus and shortcuts
+    and sits over their widgets (#886: a stray splitter here starved test_fullscreen_readout's I
+    key). So a test that shows a window hides it in a `finally`; this holds every one of them —
+    pytest runs it after the file, `_run_all` at its end."""
+    left = [w for w in _shown_windows() if all(w is not b for b in _SHOWN_BEFORE)]
+    assert not left, ("left shown by this file: "
+                      f"{[(type(w).__name__, w.objectName()) for w in left]}")
+
+
 def _pump(deadline_s: float, until):
     """Pump the real event loop until `until()` is truthy or the deadline elapses (bounded, no raw
     sleep-only wait) — the test_video_view_compare pattern for letting real async/timer work settle."""
@@ -1171,6 +1195,7 @@ def test_the_hero_colours_only_its_delta_never_the_speed():
         _APP.setStyleSheet(prior[0])
         _APP.setFont(prior[1])
         _APP.setPalette(prior[2])
+        view.hide()
     print("test_the_hero_colours_only_its_delta_never_the_speed OK")
 
 
@@ -1379,32 +1404,35 @@ def test_window_fullscreen_toggle_and_menu_text_and_esc():
     from PySide6.QtGui import QKeyEvent, QKeySequence
 
     win, _view = _studiowindow_with_view(build_menu=True)
-    act = win._fullscreen_action
-    assert act.text() == "Enter Full Screen", act.text()
-    # The native fullscreen shortcut is bound (⌘⌃F on macOS).
-    assert act.shortcut() == QKeySequence(QKeySequence.FullScreen), act.shortcut().toString()
-    assert not win.isFullScreen()
+    try:
+        act = win._fullscreen_action
+        assert act.text() == "Enter Full Screen", act.text()
+        # The native fullscreen shortcut is bound (⌘⌃F on macOS).
+        assert act.shortcut() == QKeySequence(QKeySequence.FullScreen), act.shortcut().toString()
+        assert not win.isFullScreen()
 
-    # Trigger the menu action -> window goes fullscreen, text flips to Exit (changeEvent synced it).
-    act.trigger()
-    _APP.processEvents()
-    assert win.isFullScreen(), "the menu action must put the window into full screen"
-    assert act.text() == "Exit Full Screen", act.text()
+        # Trigger the menu action -> window goes fullscreen, text flips to Exit (changeEvent synced).
+        act.trigger()
+        _APP.processEvents()
+        assert win.isFullScreen(), "the menu action must put the window into full screen"
+        assert act.text() == "Exit Full Screen", act.text()
 
-    # Esc exits fullscreen (keyPressEvent), text flips back to Enter.
-    esc = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
-    win.keyPressEvent(esc)
-    _APP.processEvents()
-    assert not win.isFullScreen(), "Esc must exit full screen"
-    assert act.text() == "Enter Full Screen", act.text()
+        # Esc exits fullscreen (keyPressEvent), text flips back to Enter.
+        esc = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
+        win.keyPressEvent(esc)
+        _APP.processEvents()
+        assert not win.isFullScreen(), "Esc must exit full screen"
+        assert act.text() == "Enter Full Screen", act.text()
 
-    # Triggering again re-enters, and a second trigger exits (idempotent toggle).
-    act.trigger()
-    _APP.processEvents()
-    assert win.isFullScreen()
-    act.trigger()
-    _APP.processEvents()
-    assert not win.isFullScreen()
+        # Triggering again re-enters, and a second trigger exits (idempotent toggle).
+        act.trigger()
+        _APP.processEvents()
+        assert win.isFullScreen()
+        act.trigger()
+        _APP.processEvents()
+        assert not win.isFullScreen()
+    finally:
+        win.hide()          # full screen SHOWED it; left shown it is a later file's active window
     print("test_window_fullscreen_toggle_and_menu_text_and_esc OK")
 
 
@@ -1415,52 +1443,55 @@ def test_video_focus_enters_and_restores_cleanly():
     leaves the window normal — no crash, clean restore (mechanics only; the media frame is inert
     under PACER_NO_MEDIA)."""
     win, view = _studiowindow_with_view()
-    win.resize(1400, 900)
-    win.show()
-    _APP.processEvents()
-    vp = view._video_panel
-    # BEFORE: the video panel is index 0 of the left splitter, nothing maximized, focus off.
-    assert view._left_splitter.indexOf(vp) == 0
-    assert view._maximized_panel is None
-    assert view.is_video_focused() is False
-    assert view.video.fullscreen_btn.isChecked() is False
-    left_before = view._left_splitter.sizes()
-    main_before = view._main_splitter.sizes()
+    try:
+        win.resize(1400, 900)
+        win.show()
+        _APP.processEvents()
+        vp = view._video_panel
+        # BEFORE: the video panel is index 0 of the left splitter, nothing maximized, focus off.
+        assert view._left_splitter.indexOf(vp) == 0
+        assert view._maximized_panel is None
+        assert view.is_video_focused() is False
+        assert view.video.fullscreen_btn.isChecked() is False
+        left_before = view._left_splitter.sizes()
+        main_before = view._main_splitter.sizes()
 
-    # ENTER video focus (the toggle the ⤢ button + double-click both call).
-    view.toggle_video_focus()
-    _APP.processEvents()
-    assert view.is_video_focused() is True
-    assert win.isFullScreen() is True, "entering video focus must put the window full screen"
-    assert view._maximized_panel is vp, "the video panel must be maximized in the grid"
-    assert view.video.fullscreen_btn.isChecked() is True, "the ⤢ button reflects the on state"
-    # The video quadrant now fills its column + row (the sibling sections collapsed to 0).
-    assert view._left_splitter.sizes()[1] == 0, view._left_splitter.sizes()
-    assert view._main_splitter.sizes()[1] == 0, view._main_splitter.sizes()
+        # ENTER video focus (the toggle the ⤢ button + double-click both call).
+        view.toggle_video_focus()
+        _APP.processEvents()
+        assert view.is_video_focused() is True
+        assert win.isFullScreen() is True, "entering video focus must put the window full screen"
+        assert view._maximized_panel is vp, "the video panel must be maximized in the grid"
+        assert view.video.fullscreen_btn.isChecked() is True, "the ⤢ button reflects the on state"
+        # The video quadrant now fills its column + row (the sibling sections collapsed to 0).
+        assert view._left_splitter.sizes()[1] == 0, view._left_splitter.sizes()
+        assert view._main_splitter.sizes()[1] == 0, view._main_splitter.sizes()
 
-    # EXIT video focus -> clean restore of geometry + parenting + window state.
-    view.toggle_video_focus()
-    _APP.processEvents()
-    assert view.is_video_focused() is False
-    assert win.isFullScreen() is False, "exiting video focus must return the window to normal"
-    assert view._left_splitter.indexOf(vp) == 0, "the video panel is back in its splitter slot"
-    assert vp.parent() is view._left_splitter, "the video panel is re-homed in the left splitter"
-    assert view._maximized_panel is None, "the maximize snapshot is cleared on exit"
-    assert view._saved_splitter_sizes is None
-    # The grid is restored (not the collapsed [x, 0]) — both sections carry height/width again. The
-    # load-bearing invariant is that the sibling is UN-COLLAPSED and the grid ratio matches the
-    # pre-focus grid; absolute pixels aren't asserted because showFullScreen/showNormal rescales the
-    # window, so Qt proportionally re-flows the splitters on the way back.
-    left_after = view._left_splitter.sizes()
-    main_after = view._main_splitter.sizes()
-    assert left_after[1] > 0 and main_after[1] > 0, "the collapsed siblings must be restored"
+        # EXIT video focus -> clean restore of geometry + parenting + window state.
+        view.toggle_video_focus()
+        _APP.processEvents()
+        assert view.is_video_focused() is False
+        assert win.isFullScreen() is False, "exiting video focus must return the window to normal"
+        assert view._left_splitter.indexOf(vp) == 0, "the video panel is back in its splitter slot"
+        assert vp.parent() is view._left_splitter, "the video panel is re-homed in the left splitter"
+        assert view._maximized_panel is None, "the maximize snapshot is cleared on exit"
+        assert view._saved_splitter_sizes is None
+        # The grid is restored (not the collapsed [x, 0]) — both sections carry height/width again.
+        # The load-bearing invariant is that the sibling is UN-COLLAPSED and the grid ratio matches
+        # the pre-focus grid; absolute pixels aren't asserted because showFullScreen/showNormal
+        # rescales the window, so Qt proportionally re-flows the splitters on the way back.
+        left_after = view._left_splitter.sizes()
+        main_after = view._main_splitter.sizes()
+        assert left_after[1] > 0 and main_after[1] > 0, "the collapsed siblings must be restored"
 
-    def _ratio(sizes):
-        total = sum(sizes) or 1
-        return sizes[0] / total
-    assert abs(_ratio(left_after) - _ratio(left_before)) < 0.1, (left_after, left_before)
-    assert abs(_ratio(main_after) - _ratio(main_before)) < 0.1, (main_after, main_before)
-    assert view.video.fullscreen_btn.isChecked() is False
+        def _ratio(sizes):
+            total = sum(sizes) or 1
+            return sizes[0] / total
+        assert abs(_ratio(left_after) - _ratio(left_before)) < 0.1, (left_after, left_before)
+        assert abs(_ratio(main_after) - _ratio(main_before)) < 0.1, (main_after, main_before)
+        assert view.video.fullscreen_btn.isChecked() is False
+    finally:
+        win.hide()
     print("test_video_focus_enters_and_restores_cleanly OK")
 
 
@@ -1472,33 +1503,37 @@ def test_transport_fullscreen_button_and_video_dblclick_trigger_focus():
     from PySide6.QtGui import QMouseEvent
 
     win, view = _studiowindow_with_view()
-    btn = view.video.fullscreen_btn
-    vp = view._video_panel
+    try:
+        btn = view.video.fullscreen_btn
+        vp = view._video_panel
 
-    # The transport ⤢ button: a click enters, a second click exits.
-    btn.click()
-    _APP.processEvents()
-    assert view.is_video_focused() is True and win.isFullScreen() is True
-    assert btn.isChecked() is True
-    btn.click()
-    _APP.processEvents()
-    assert view.is_video_focused() is False and win.isFullScreen() is False
-    assert view._left_splitter.indexOf(vp) == 0 and view._maximized_panel is None
+        # The transport ⤢ button: a click enters, a second click exits.
+        btn.click()
+        _APP.processEvents()
+        assert view.is_video_focused() is True and win.isFullScreen() is True
+        assert btn.isChecked() is True
+        btn.click()
+        _APP.processEvents()
+        assert view.is_video_focused() is False and win.isFullScreen() is False
+        assert view._left_splitter.indexOf(vp) == 0 and view._maximized_panel is None
 
-    # A double-click on the video content (routed through the pane's event filter -> videoDoubleClicked
-    # -> VideoView.videoFocusRequested -> CentralView.toggle_video_focus) enters focus.
-    dbl = QMouseEvent(QEvent.MouseButtonDblClick, QPointF(5, 5),
-                      Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
-    _APP.sendEvent(view.video.pane.video, dbl)
-    _APP.processEvents()
-    assert view.is_video_focused() is True, "double-clicking the video content must enter focus"
-    assert win.isFullScreen() is True and btn.isChecked() is True
-    # Another double-click exits + restores.
-    _APP.sendEvent(view.video.pane.video, QMouseEvent(
-        QEvent.MouseButtonDblClick, QPointF(5, 5), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
-    _APP.processEvents()
-    assert view.is_video_focused() is False and win.isFullScreen() is False
-    assert view._left_splitter.indexOf(vp) == 0 and view._maximized_panel is None
+        # A double-click on the video content (routed through the pane's event filter ->
+        # videoDoubleClicked -> VideoView.videoFocusRequested -> CentralView.toggle_video_focus)
+        # enters focus.
+        dbl = QMouseEvent(QEvent.MouseButtonDblClick, QPointF(5, 5),
+                          Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        _APP.sendEvent(view.video.pane.video, dbl)
+        _APP.processEvents()
+        assert view.is_video_focused() is True, "double-clicking the video content must enter focus"
+        assert win.isFullScreen() is True and btn.isChecked() is True
+        # Another double-click exits + restores.
+        _APP.sendEvent(view.video.pane.video, QMouseEvent(
+            QEvent.MouseButtonDblClick, QPointF(5, 5), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
+        _APP.processEvents()
+        assert view.is_video_focused() is False and win.isFullScreen() is False
+        assert view._left_splitter.indexOf(vp) == 0 and view._maximized_panel is None
+    finally:
+        win.hide()          # entering focus showed the window full screen
     print("test_transport_fullscreen_button_and_video_dblclick_trigger_focus OK")
 
 
@@ -1507,29 +1542,32 @@ def test_video_focus_disabled_while_comparing():
     no-op, and turning compare ON while focused exits focus first (the maximize can't frame the
     compare stage)."""
     win, view = _studiowindow_with_view()
-    # Enter compare, then try to focus -> no-op (stays a two-pane stage, not fullscreen).
-    view.video.compare_btn.click()
-    _APP.processEvents()
-    assert view.compare.active is True
-    view.toggle_video_focus()
-    assert view.is_video_focused() is False, "video focus must be a no-op while comparing"
-    assert win.isFullScreen() is False
+    try:
+        # Enter compare, then try to focus -> no-op (stays a two-pane stage, not fullscreen).
+        view.video.compare_btn.click()
+        _APP.processEvents()
+        assert view.compare.active is True
+        view.toggle_video_focus()
+        assert view.is_video_focused() is False, "video focus must be a no-op while comparing"
+        assert win.isFullScreen() is False
 
-    # Exit compare, focus, then entering compare again must exit focus + restore the window.
-    view.video.compare_btn.click()
-    _APP.processEvents()
-    assert view.compare.active is False
-    view.toggle_video_focus()
-    _APP.processEvents()
-    assert view.is_video_focused() is True and win.isFullScreen() is True
-    view.video.compare_btn.click()  # compare ON -> must drop focus
-    _APP.processEvents()
-    assert view.compare.active is True
-    assert view.is_video_focused() is False, "entering compare must exit video focus"
-    assert win.isFullScreen() is False, "exiting focus for compare returns the window to normal"
-    assert view._maximized_panel is None, "the video maximize is restored when focus drops"
-    view.video.compare_btn.click()  # tidy: leave compare
-    _APP.processEvents()
+        # Exit compare, focus, then entering compare again must exit focus + restore the window.
+        view.video.compare_btn.click()
+        _APP.processEvents()
+        assert view.compare.active is False
+        view.toggle_video_focus()
+        _APP.processEvents()
+        assert view.is_video_focused() is True and win.isFullScreen() is True
+        view.video.compare_btn.click()  # compare ON -> must drop focus
+        _APP.processEvents()
+        assert view.compare.active is True
+        assert view.is_video_focused() is False, "entering compare must exit video focus"
+        assert win.isFullScreen() is False, "exiting focus for compare returns the window to normal"
+        assert view._maximized_panel is None, "the video maximize is restored when focus drops"
+        view.video.compare_btn.click()  # tidy: leave compare
+        _APP.processEvents()
+    finally:
+        win.hide()          # entering focus showed the window full screen
     print("test_video_focus_disabled_while_comparing OK")
 
 
@@ -1600,6 +1638,7 @@ def test_every_panel_header_has_a_maximize_button_that_toggles_and_reflects_stat
 
 
 def _run_all():
+    setup_module()
     test_hero_names_the_baseline_the_compare_chart_draws()
     test_compare_title_and_hero_agree_in_every_state_without_a_tick()
     test_hero_readout_is_level_under_the_timing_step()
@@ -1666,6 +1705,7 @@ def _run_all():
     test_motion_a_held_arrow_follows_directly_and_a_single_press_may_roll()
     test_motion_interruptions_end_the_roll_with_no_timer_left()
     test_motion_view_menu_reduce_motion_persists_wins_and_can_follow_the_system_again()
+    teardown_module()
     print("ALL CENTRAL-VIEW REAL-QT TESTS PASSED")
 
 
