@@ -361,12 +361,13 @@ def test_moving_inside_compare_is_a_choice_that_stands():
     s, v = win.session, win.view
     lap_a = s.valid_lap_ids()[5]
 
-    def inside(move, what):
+    def inside(move, what, frame_after=True):
         _fresh(win)
         parked = _park(win, lap_a, 0.4)
         _toggle(win)
         move()
-        _now(win)
+        if frame_after:          # else compare off comes before any frame saw the move
+            _now(win)
         _toggle(win)
         _not_back(_place(win), parked, what)
         print(f"ok {what}: compare off leaves it at {_place(win)[0]}")
@@ -376,9 +377,9 @@ def test_moving_inside_compare_is_a_choice_that_stands():
         # `step_frame` itself refuses here: tests/test_frame_step.py covers that door).
         t0 = v.video.current_pane_time(0)
         v.video.step(1 / 29.97)
-        _now(win)
         assert 0.017 < v.video.current_pane_time(0) - t0 < 0.05, "not a one-frame move"
     inside(one_frame, "a one-frame move")
+    inside(one_frame, "a one-frame move no frame saw", frame_after=False)
 
     def play():
         win.toggle_playback()
@@ -406,9 +407,10 @@ def test_moving_inside_compare_is_a_choice_that_stands():
     def lap_a_away_and_back():
         away = [x for x in s.valid_lap_ids() if x not in (v.compare.lap_a, v.compare.lap_b)][0]
         v.compare.on_pane_repoint(0, away)
-        _now(win)
         v.compare.on_pane_repoint(0, lap_a)
-    inside(lap_a_away_and_back, "lap A picked away and back")
+    # No frame between or after the two picks: the pick's own drop is what is pinned here (the
+    # per-frame watch is the slider's case above).
+    inside(lap_a_away_and_back, "lap A picked away and back", frame_after=False)
 
 
 def test_the_reference_cleared_puts_the_playhead_back():
