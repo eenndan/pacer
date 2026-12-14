@@ -500,6 +500,12 @@ def test_a_persisted_mph_preference_reaches_the_corner_tooltips():
     # ...and the sibling side effect on the same seam stays applied (the charts y-axis label).
     assert "mph" in mph_view.plots.p_speed.getAxis("left").labelText, \
         mph_view.plots.p_speed.getAxis("left").labelText
+    # ...and the readout strip's hover, the third (cool/mph-means-mph-everywhere): its slope note
+    # quotes the speed noise, set once at construction in km/h unless the seam re-says it.
+    from studio import chart_stats, units
+    noise = f"±{units.convert_speed(chart_stats.SPEED_SIGMA_KMH, units.MPH):.2f} mph"   # ±0.39
+    for label in (mph_view.plots.window_label, mph_view.plots.datum_label):
+        assert noise in label.toolTip() and "km/h" not in label.toolTip(), label.toolTip()
     mph_view.dispose()
     mph_view.hide()
     print("test_a_persisted_mph_preference_reaches_the_corner_tooltips OK")

@@ -69,7 +69,6 @@ def straights_tooltip(unit: str | None = None) -> str:
             "Click a row to ring the corner feeding that straight.")
 
 
-
 STRAIGHTS_NOTE_TOOLTIP = (
     "The straight whose preceding corner's exit deficit × the straight's median − best time is "
     "largest (its exit leverage: the one times the other) — measured, not modelled. It leaves "

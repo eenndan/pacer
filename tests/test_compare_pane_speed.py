@@ -50,32 +50,54 @@ from studio import sidecar, theme  # noqa: E402
 # ---------------------------------------------- mph means mph everywhere (cool/mph-means-mph-…)
 # The figures and labels followed View ▸ Units; three hovers did not: the readout strip's slope
 # note ("±0.62 km/h"), the gain shading's gate ("±1.75 km/h") and the Stats STRAIGHTS table and
-# cells ("a speed several km/h out"). The check is the sweep's own walk, so a NEW km/h hover
-# fails it too: every tooltip, status tip, what's-this and accessible text of every widget and
-# action of the window, every item-view cell and header tooltip, and every chart item's tooltip.
+# cells ("a speed several km/h out"). The check is the sweep's own walk, so a NEW km/h string
+# fails it too: the visible text (labels, buttons, tab and menu items, cells, headers, axis titles,
+# chart text) and every tooltip, status tip, what's-this and accessible text of every widget and
+# action of the window, every item-view cell and header, and every chart item.
 # Rides this file's window because it is the one with a compare up, so the gain shading — drawn
 # only for a pair of laps — is on the chart (a second window would cost ~0.9 s).
 _KMH_TOKEN = ("km/h", "kmh", "kph", "km / h")
-# Left in km/h in an mph window ON PURPOSE, each with why:
+# Left in km/h in an mph window ON PURPOSE, each with why. Matched by text: each is a whole
+# sentence no other surface says. (The Units menu's own "km/h" item, a bare token, is exempt by
+# SITE instead: `_speech` skips that one action, so a bare "km/h" anywhere else still fails.)
 _KMH_ON_PURPOSE = (
-    "Speed display unit (km/h ↔ mph)",          # View ▸ Units: the menu names both choices
-    "Always written in SI units (km/h, m, s)",  # File ▸ Export CSV: a fixed schema, said so
+    "Speed display unit (km/h ↔ mph)",              # View ▸ Units: the menu names both choices
+    "Always written in metric units (km/h, m, s)",  # File ▸ Export CSV: a fixed schema, said so
 )
-_KMH_CHOICE = "km/h"                            # ...and the Units menu's own km/h item
 
 
 def _speech(win) -> dict:
-    """{(site, what): text} for every hover / status / accessible string the window can say."""
+    """{(site, what): text} for every string the window shows or says on hover / to a reader."""
+    import pyqtgraph as pg
     from PySide6.QtCore import QModelIndex, Qt
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QAbstractItemView, QGraphicsView, QWidget
+    from PySide6.QtWidgets import (
+        QAbstractButton,
+        QAbstractItemView,
+        QGraphicsView,
+        QLabel,
+        QLineEdit,
+        QTabBar,
+        QWidget,
+    )
+
+    from studio import units
     out = {}
-    roles = (Qt.ToolTipRole, Qt.StatusTipRole, Qt.WhatsThisRole, Qt.AccessibleTextRole,
-             Qt.AccessibleDescriptionRole)
+    roles = (Qt.DisplayRole, Qt.ToolTipRole, Qt.StatusTipRole, Qt.WhatsThisRole,
+             Qt.AccessibleTextRole, Qt.AccessibleDescriptionRole)
     for w in [win, *win.findChildren(QWidget)]:
         for attr in ("toolTip", "statusTip", "whatsThis", "accessibleName",
-                     "accessibleDescription"):
+                     "accessibleDescription", "windowTitle"):
             out[(id(w), attr)] = getattr(QWidget, attr)(w)
+        if isinstance(w, (QLabel, QAbstractButton)):
+            out[(id(w), "text")] = w.text()
+        elif isinstance(w, QLineEdit):
+            out[(id(w), "text")] = w.text()
+            out[(id(w), "placeholder")] = w.placeholderText()
+        elif isinstance(w, QTabBar):
+            for i in range(w.count()):
+                out[(id(w), "tab", i)] = w.tabText(i)
+                out[(id(w), "tabTip", i)] = w.tabToolTip(i)
         if isinstance(w, QAbstractItemView) and w.model() is not None:
             m = w.model()
             try:
@@ -87,11 +109,20 @@ def _speech(win) -> dict:
                     for role in roles:
                         out[(id(w), r, c, role)] = m.data(m.index(r, c), role)
             for c in range(cols):
-                out[(id(w), "header", c)] = m.headerData(c, Qt.Horizontal, Qt.ToolTipRole)
+                for role in (Qt.DisplayRole, Qt.ToolTipRole):
+                    out[(id(w), "header", c, role)] = m.headerData(c, Qt.Horizontal, role)
         if isinstance(w, QGraphicsView) and w.scene() is not None:
             for k, it in enumerate(w.scene().items()):
                 out[(id(w), "item", k)] = it.toolTip()
+                if hasattr(it, "toPlainText"):          # chart text: labels, legends, markers
+                    out[(id(w), "itemText", k)] = it.toPlainText()
+                if isinstance(it, pg.AxisItem):         # the axis titles ("speed (km/h)")
+                    out[(id(w), "axis", k)] = it.labelText
+    kmh_choice = win._unit_actions[units.KMH]           # the one site a bare "km/h" may sit
     for a in win.findChildren(QAction):
+        if a is kmh_choice:
+            continue
+        out[(id(a), "text")] = a.text()
         out[(id(a), "toolTip")] = a.toolTip()
         out[(id(a), "statusTip")] = a.statusTip()
         out[(id(a), "whatsThis")] = a.whatsThis()
@@ -102,8 +133,6 @@ def _speech(win) -> dict:
 
 
 def _says_kmh(text: str) -> bool:
-    if text == _KMH_CHOICE:
-        return False
     for kept in _KMH_ON_PURPOSE:
         text = text.replace(kept, "")
     return any(t in text.lower() for t in _KMH_TOKEN)
