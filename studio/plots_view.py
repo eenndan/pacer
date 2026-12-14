@@ -2297,8 +2297,13 @@ class PlotsView(QWidget):
         The Δ curve is resampled like the speed curve, and the same split showed up there: on a
         noisy synthetic recording the strip said "Δ to ideal +0.254 s" under a hero "Δideal
         +0.26 s" (session 0.2567, curve 0.2541): 3 of 96 seek positions on the best lap and 4 of
-        96 by scrub disagreed by more than a rounding tie (0 of 96 on the demo, where the two sat
-        within 0.1 ms)."""
+        96 by scrub disagreed by more than a rounding tie. Over every lap, 40 positions each, the
+        curve sat up to 13.7 ms from the session there (99th percentile 4.7 ms), and up to 4.9 ms
+        on the demo.
+
+        SAME SOURCE, NOT ALWAYS THE SAME PRINT: the hero clamps a negative Δ-to-ideal to "0.00"
+        (`theme.format_ideal_run`) where this prints it signed, and at rest after a load the hero
+        reads the lap's total while this reads the playhead. Both predate the shared source."""
         if t is None:
             return None
         window = self.session.lap_window(lid)
@@ -2324,7 +2329,12 @@ class PlotsView(QWidget):
 
         TWO PRECISIONS OF ONE VALUE STILL ROUND APART AT A TIE: 91.476 is "91" on the hero and
         "91.5" here, both right. About one position in twenty does it on the recordings measured;
-        nothing short of printing the whole number from the tenth would close it."""
+        nothing short of printing the whole number from the tenth would close it.
+
+        THE PRICE IS THE LINE. The figure is no longer read off the line the cursor crosses: up to
+        2.8 km/h from it outside GPS holes (synthetic recordings, every lap), and inside a hole, where
+        the nearest sample can be 1.6 s away, up to 14 km/h (49 px at 1440x900) — a hole's
+        readout is the hero's sample, not the drawn chord. Open: what a hole should print."""
         speed_at = getattr(self.session, "speed_at_time", None)
         if t is None or speed_at is None:
             return None
