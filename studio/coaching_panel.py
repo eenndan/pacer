@@ -1604,10 +1604,25 @@ def _narrow_column_px(table: QTableWidget, col: int) -> int:
     bar back (measured: rows pinned for 250 px under a 262 px column and the reverse, alternating,
     for as long as the page was open). Pinned at the narrow width a row is at worst one line roomy
     while the bar is off, and never depends on whether it is."""
-    bar = table.verticalScrollBar()
     others = sum(table.columnWidth(c) for c in range(table.columnCount())
                  if c != col and not table.isColumnHidden(c))
-    return table.viewport().width() - (0 if bar.isVisible() else bar.sizeHint().width()) - others
+    return _narrow_viewport_px(table) - others
+
+
+def _narrow_viewport_px(table: QTableWidget) -> int:
+    """The viewport's width as if the vertical scrollbar were showing, read from the table's own
+    geometry — never from whether the bar is VISIBLE.
+
+    ``isVisible()`` is a question about the screen, not the layout: while the page is off screen
+    (another tab is current) it is False for a bar that is in fact taking its 12 px, and so it is
+    for a moment after the page is shown, before the scroll area re-lays its bars. Read that way,
+    a pass run while the Coaching page was hidden took the bar off a viewport that had already
+    lost it, wrapped the reasons 12 px too narrow, and pinned the third row a line too tall: the
+    shortlist reserve then read 253 px for rows that need 238, and the theme sentence hid on the
+    page's first open and came back on its next refresh. ``maximumViewportSize`` is the viewport
+    with no bars at all, on screen or not — for an AS-NEEDED bar only (this table's): under
+    ``ScrollBarAlwaysOn`` Qt already subtracts the bar there, and this would subtract it twice."""
+    return table.maximumViewportSize().width() - table.verticalScrollBar().sizeHint().width()
 
 
 def _fit_reason_rows(table: QTableWidget, col: int):
@@ -2548,8 +2563,7 @@ class OpportunitiesPanel(QWidget):
                 if not t.isColumnHidden(col) and t.columnWidth(col):
                     # Remember what each column costs, so the budget can price it while hidden.
                     self._col_px[col] = t.columnWidth(col)
-            bar = t.verticalScrollBar()
-            room = (t.viewport().width() - (0 if bar.isVisible() else bar.sizeHint().width())
+            room = (_narrow_viewport_px(t)
                     - t.columnWidth(_COL_CORNER) - t.columnWidth(_COL_LOST))
             shown = set()
             for col in reversed(_OPTIONAL_COLS):
@@ -2767,9 +2781,8 @@ class OpportunitiesPanel(QWidget):
         # shortlist reserve read it the same way): the trial row below can toggle the bar, and a
         # key that moved with it never matched again — measured, one page re-tuned ~70 times a
         # second between two widths 12 px apart, for as long as it was on screen.
-        bar = self.table.verticalScrollBar()
         n_all = self._row_limit()
-        key = (self.table.viewport().width() - (0 if bar.isVisible() else bar.sizeHint().width()),
+        key = (_narrow_viewport_px(self.table),
                self.table.viewport().height(), n_all,
                tuple(self.table.isColumnHidden(c) for c in _OPTIONAL_COLS))
         if key == self._tuned_key:
