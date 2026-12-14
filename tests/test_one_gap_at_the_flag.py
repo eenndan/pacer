@@ -19,7 +19,11 @@ WHAT THIS HOLDS.
     negative ones against a later "best"), the hero's Δ (its source through its formatter), the
     chart readout, the burned Classic tail and Broadcast's Δ at the finish frame, the LAST line,
     the ladder and the table agree to the digits each prints — a 2-dp surface is the table's
-    3-dp figure rounded by rule B, inside the hero's existing ±5 ms zero band.
+    3-dp figure rounded by rule B, with no zero band (cool/one-figure-for-a-5ms-gap: the ±5 ms
+    band stays on the raw running Δ only).
+  * One figure at ±5 ms: for every gap of −7…+7 ms each 2-dp surface (hero, burned tail,
+    Broadcast, lap strip, compare seam, race readout) prints the same digits and sign, and the
+    level wording and colour follow the print.
   * The same on the demo in ONE real window (laps 1, 5, 12): hero, chart readout and table at the
     flag, the export's finish-frame texts (no encode), and the lap strip's gaps. Mid-lap the
     running Δ is unchanged (20 ms before lap 5's flag the hero still reads +0.89).
@@ -64,7 +68,7 @@ from studio.race_controller import PackRow  # noqa: E402
 from studio.session import Session  # noqa: E402
 
 PARK_S = 1e-6        # `timeline.LAP_END_INSIDE_S`: where the app parks a lap played to its end
-BAND_MS = 5          # `theme.DELTA_EVEN_EPS_S`: the hero/burned Δ's zero band, in ms
+BAND_MS = 5          # `theme.DELTA_EVEN_EPS_S`: the RAW running Δ's zero band, in ms
 HALF_WAY_MS = (5, 15, 25, 895, 995, 1005)
 LAP_N = 451          # odometer samples per synthetic lap
 
@@ -108,15 +112,20 @@ def test_rule_b_rounds_the_integer_half_away_from_zero():
     assert isinstance(-g, PrintedGap) and isinstance(abs(-g), PrintedGap) and (-g).ms == -895
 
 
-def test_the_zero_band_is_unchanged_and_applied_first():
-    """The hero's ±5 ms band (`theme.DELTA_EVEN_EPS_S`) is kept as it was: a 4 or 5 ms finished
-    gap reads the unsigned "0.00" on the hero (as the running Δ always did there), 6 ms "+0.01";
-    the strip's legend has no band and prints 5 ms as "+0.01", as `fmt_signed` always would."""
+def test_the_zero_band_is_for_the_running_delta_only():
+    """The hero's ±5 ms band (`theme.DELTA_EVEN_EPS_S`) stays on the RAW running Δ, where it hides
+    float noise: a raw 0.005 still reads the unsigned "0.00". A finished gap (`PrintedGap`) is whole
+    milliseconds and prints by rule B with no band (cool/one-figure-for-a-5ms-gap): 4 ms "0.00",
+    5 ms "+0.01" — as the strip's legend (`fmt_signed`) always printed it. MOVED: #855 pinned
+    (5, "0.00") and (−5, "0.00") here, the band applied first; that was the hero reading 0.00
+    beside the strip's +0.01 for one gap. The arrow keeps its band either way."""
     from studio._signal import PrintedGap
-    for ms, hero in ((4, "0.00"), (5, "0.00"), (6, "+0.01"), (-5, "0.00"), (-6, "−0.01"),
-                     (15, "+0.02"), (-15, "−0.02")):
-        assert theme.format_delta_value(PrintedGap.of_ms(ms)) == hero == rule_b(ms, 2, BAND_MS), ms
+    for ms, hero in ((4, "0.00"), (5, "+0.01"), (6, "+0.01"), (-4, "0.00"), (-5, "−0.01"),
+                     (-6, "−0.01"), (15, "+0.02"), (-15, "−0.02")):
+        assert theme.format_delta_value(PrintedGap.of_ms(ms)) == hero == rule_b(ms, 2), ms
         assert theme.delta_arrow(PrintedGap.of_ms(ms)) == theme.delta_arrow(ms / 1000), ms
+    for raw, hero in ((0.005, "0.00"), (-0.005, "0.00"), (0.0051, "+0.01"), (-1.8e-15, "0.00")):
+        assert theme.format_delta_value(raw) == hero, raw
     assert fmt_signed(PrintedGap.of_ms(5), 2, "s") == "+0.01 s"
 
 
@@ -220,9 +229,9 @@ def _surfaces_at_flag(s, lid: int) -> dict[str, str]:
 def _assert_one_number(s, lid: int, ladder: bool, label: str) -> None:
     got = _surfaces_at_flag(s, lid)
     ms = _ms(got["table"])
-    want = {"hero (park)": rule_b(ms, 2, BAND_MS), "hero (rest)": rule_b(ms, 2, BAND_MS),
-            "chart readout": rule_b(ms, 3), "burned Classic tail": rule_b(ms, 2, BAND_MS),
-            "Broadcast Δ": rule_b(ms, 2, BAND_MS), "LAST line": rule_b(ms, 3),
+    want = {"hero (park)": rule_b(ms, 2), "hero (rest)": rule_b(ms, 2),
+            "chart readout": rule_b(ms, 3), "burned Classic tail": rule_b(ms, 2),
+            "Broadcast Δ": rule_b(ms, 2), "LAST line": rule_b(ms, 3),
             "table": rule_b(ms, 3)}
     if ladder:
         times = {i: s.lap_time(i) for i in range(len(s.lap_rows()))}
@@ -248,6 +257,72 @@ def test_synthetic_negative_gaps_against_a_later_best_print_one_number():
     for lid in range(len(times)):
         if lid != best:
             _assert_one_number(s, lid, ladder=False, label="negative session")
+
+
+def test_every_two_decimal_surface_prints_one_figure_for_a_few_ms():
+    """ONE FIGURE AT ±5 ms (cool/one-figure-for-a-5ms-gap). For every gap of −7…+7 ms to the best,
+    each surface that prints it to 2 dp — the hero at park and at rest, the burned Classic tail,
+    Broadcast's Δ, the lap strip's legend, the compare seam, the Lap race readout — prints the same
+    digits and sign, rule B's (`printed_gap_ms`, half up, no band). Before, ±5 ms read "0.00" on the
+    hero, the burned tail, Broadcast and the seam (the ±5 ms band applied first) and "±0.01" on the
+    strip and the race readout. And "level" agrees with the print: every one of these is under the
+    timing step, so the hero and the burned tail are neutral and arrow-less, the readout says "≈"
+    and the PB sentence "level"; at ±70 ms, the first printed figure ON the step, all colour."""
+    from studio import compare_controller
+    from studio._signal import prints_level
+    from studio.central_view import _level_readout
+    from studio.race_controller import CardModel, readout_text
+    gaps = list(range(-7, 8)) + [-70, 70]
+    times = [45.0004] + [45.0 + g / 1000 - 0.0004 for g in gaps]
+    s = _synthetic(times, 0)
+    table = lap_table.delta_best_gaps({i: s.lap_time(i) for i in range(len(times))}, 0)
+    entry = {"track": "T", "best": 45.0004, "fingerprint": "old", "verified": True,
+             "degraded": False, "dropout": False, "date": "2026-01-01"}
+    split = []
+    for lid, g in enumerate(gaps, start=1):
+        gap = table[lid]
+        assert gap.ms == g, (g, gap.ms)
+        want = rule_b(g, 2)
+        got = {k: v for k, v in _surfaces_at_flag(s, lid).items()
+               if k in ("hero (park)", "hero (rest)", "burned Classic tail", "Broadcast Δ")}
+        got["lap strip"] = fmt_signed(gap, 2)
+        got["compare seam"] = fmt_signed(compare_controller._printed(gap), 2)
+        readout = readout_text(CardModel(
+            t=0.0, duration=1.0, over=True, playing=False, speed=1.0, rows=(), hidden_packs=0,
+            selected=lid, best=0, to_best=gap, tie_s=0.07, unranked_reason=None,
+            clock_estimated=False, excluded=(), follow=False)).split(": ", 1)[1]
+        got["race readout"] = readout.removeprefix("≈ ").removesuffix(" s")
+        bad = {k: v for k, v in got.items() if v != want}
+        if bad:
+            split.append((g, want, bad))
+            continue
+        # "Level" is decided on what is printed: an unsigned 0.00 exactly when `prints_level`.
+        assert (want == "0.00") == prints_level(gap), g
+        on_step = abs(g) >= 70
+        le = s.lap_window(lid)[1]
+        v = s.lap_delta_shown(lid, le - PARK_S)
+        text, colour = _level_readout(theme.format_delta_run(v), theme.delta_colour(v), v)
+        arrowed = theme.DELTA_AHEAD_ARROW in text or theme.DELTA_BEHIND_ARROW in text
+        ls = s.lap_window(lid)[0]
+        vals = ev.overlay_values_at(s, le, SimpleNamespace(
+            lap_id=lid, lap_t0=ls, lap_t1=le, follow_laps=False, pass_subject=None))
+        tail_colour = ev.strip_tail(vals.delta_s, False, None, ev.delta_name(s))[1]
+        assert (colour is not None, arrowed, tail_colour != ev.EXPORT.neutral,
+                readout.startswith("≈ ")) == (on_step, on_step, on_step, not on_step), (
+            g, text, colour, tail_colour, readout)
+        if g < 0:
+            m = library.pb_moment({"entries": [entry]}, "T", s.lap_time(lid),
+                                  fingerprint_key="new", date="2026-02-01")
+            words = library.pb_moment_text(m, fmt_time)[1]
+        else:
+            m = library.pb_standing_for(True, {"entries": [entry]}, "T", s.lap_time(lid),
+                                        fingerprint_key="new", date="2026-02-01")
+            words = library.pb_standing_text(m, fmt_time)
+        assert ("level with" in words) != on_step, (g, words)
+    assert not split, f"one gap, two figures (gap ms, rule B, surfaces off it): {split}"
+    # The half-way case is the one the band decided: with it applied first ±BAND_MS read 0.00.
+    assert rule_b(BAND_MS, 2) != rule_b(BAND_MS, 2, BAND_MS)
+    print(f"ok one figure for gaps {gaps[0]}…{gaps[14]} ms (+ ±70) on every 2-dp surface")
 
 
 def test_a_gap_that_prints_as_zero_carries_no_sign():
@@ -389,16 +464,16 @@ def test_the_demo_window_hero_chart_and_table_agree_at_the_flag():
             _settle(0.1)
             hero = v.diff_box.text().split()[1]          # "Δbest +0.90 s ▼     93 km/h"
             chart = v.plots.window_label.text().split("Δ to best ")[1].split()[0]
-            assert (hero, chart) == (rule_b(ms, 2, BAND_MS), rule_b(ms, 3)), (
+            assert (hero, chart) == (rule_b(ms, 2), rule_b(ms, 3)), (
                 f"demo lap {lid + 1} at the flag: hero {hero}, chart readout {chart}, table "
-                f"{table} (rule B: {rule_b(ms, 2, BAND_MS)})")
+                f"{table} (rule B: {rule_b(ms, 2)})")
             # The export's finish frame, through its text functions (no encode).
             spec = SimpleNamespace(lap_id=lid, lap_t0=s.media_time(ls), lap_t1=s.media_time(le),
                                    follow_laps=False, pass_subject=None)
             vals = ev.overlay_values_at(s, spec.lap_t1, spec)
             tail = ev.strip_tail(vals.delta_s, False, None, ev.delta_name(s))[0]
             last = broadcast.last_lap_rows(s, None)[lid]
-            assert (tail, last[1]) == (f"Δbest {rule_b(ms, 2, BAND_MS)}", table), (
+            assert (tail, last[1]) == (f"Δbest {rule_b(ms, 2)}", table), (
                 f"demo lap {lid + 1}: burned finish frame {tail!r}, LAST line {last[1]!r}, "
                 f"table {table}")
             # The lap strip: its bar's gap is the table's, its legend's 2 dp is rule B's.
@@ -412,11 +487,12 @@ def test_the_demo_window_hero_chart_and_table_agree_at_the_flag():
 
 def _run_all():
     for fn in (test_rule_b_rounds_the_integer_half_away_from_zero,
-               test_the_zero_band_is_unchanged_and_applied_first,
+               test_the_zero_band_is_for_the_running_delta_only,
                test_printed_ms_has_one_home,
                test_the_pb_copy_and_the_race_readout_print_the_printed_gap,
                test_synthetic_half_way_gaps_print_one_number_on_every_surface,
                test_synthetic_negative_gaps_against_a_later_best_print_one_number,
+               test_every_two_decimal_surface_prints_one_figure_for_a_few_ms,
                test_a_gap_that_prints_as_zero_carries_no_sign,
                test_a_cross_compare_states_one_gap_in_both_panes_at_the_flag,
                test_the_demo_window_hero_chart_and_table_agree_at_the_flag):

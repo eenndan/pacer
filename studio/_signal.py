@@ -407,10 +407,11 @@ def fmt_signed_ms(ms: int, decimals: int = 3, unit: str = "") -> str:
 
 def prints_level(gap: PrintedGap, decimals: int = 2) -> bool:
     """Whether the printed gap `gap` reads as zero at `decimals`: |ms| < 5 at 2 dp under `ms_text`'s
-    half-up rounding. THE level test for a gap to the ideal lap (cool/one-gap-to-the-ideal): the
-    Stats tile, the CORNERS sentence, the share card and the hero at the flag print the same
-    digits, so they are level together — at 5 ms all print 0.01, at 4 ms all 0.00. A RAW running
-    Δ keeps `theme.DELTA_EVEN_EPS_S`'s band; so does the Δbest at the flag (#855), for now."""
+    half-up rounding. THE level test for a printed gap, to the ideal lap (cool/one-gap-to-the-ideal)
+    and to the best (cool/one-figure-for-a-5ms-gap): the Stats tile, the CORNERS sentence, the
+    share card, the hero and the burned finish frame at the flag, the lap strip and the race
+    readout print the same digits, so they are level together — at 5 ms all print 0.01, at 4 ms
+    all 0.00. Only a RAW running Δ keeps `theme.DELTA_EVEN_EPS_S`'s band (float noise)."""
     return ms_text(gap.ms, decimals).strip("0.") == ""
 
 

@@ -773,9 +773,20 @@ def format_delta_value(d: float | None) -> str:
     ONE MINUS (QA REG-3): through `_signal.fmt_signed`, so a Δ behind prints U+2212 like every
     other signed number — this was the ASCII hyphen the hero, the compare badges and every exported
     overlay burned in ("Δ -0.31") — and a dead-even Δ is the unsigned "0.00" (a sign on zero
-    invites a direction the number does not have)."""
+    invites a direction the number does not have).
+
+    A `PrintedGap` (a finished lap's gap at its flag, `Session.flag_gap`) prints its own digits
+    with NO band, as `format_ideal_run` prints the gap to the ideal: it is a whole number of
+    milliseconds, so there is no float noise for the band to hide, and it reads level exactly
+    when it PRINTS 0.00 (`prints_level`). With the band first, a 5 ms gap read "0.00" on the hero
+    and the burned finish frame and "+0.01" in the lap strip's legend and the race readout: one gap,
+    two figures at the same two decimals (cool/one-figure-for-a-5ms-gap). Colour and arrow are
+    unchanged: a gap this small is neutral and arrow-less under the timing step
+    (`overlay.broadcast.is_level`) on every surface that prints it."""
     if d is None:
         return "—"
+    if isinstance(d, PrintedGap):
+        return fmt_signed(d, 2)
     return fmt_signed(0.0 if abs(d) <= DELTA_EVEN_EPS_S else d, 2)
 
 
