@@ -2275,16 +2275,75 @@ class PlotsView(QWidget):
         out = {}
         sx_spd = self._speed_curves.get(lid)
         if sx_spd is not None:
-            out["speed"] = chart_stats.window_stat(*sx_spd, 0.0, 0.0,
-                                                   chart_stats.STAT_CURRENT, at=at)
+            # The playhead's speed is the session's, not the drawn curve's: see `_speed_at_time`.
+            here = self._speed_at_time(lid, self._cursor_t)
+            out["speed"] = (here if here is not None else chart_stats.window_stat(
+                *sx_spd, 0.0, 0.0, chart_stats.STAT_CURRENT, at=at))
         for did, xs, ys in self._delta_curves:
             if did == lid:
-                out["delta"] = chart_stats.window_stat(xs, ys, 0.0, 0.0,
-                                                       chart_stats.STAT_CURRENT, at=at)
+                here = self._delta_at_time(lid, self._cursor_t)
+                out["delta"] = (here if here is not None else chart_stats.window_stat(
+                    xs, ys, 0.0, 0.0, chart_stats.STAT_CURRENT, at=at))
                 break
         if "delta" in out:
             out["delta"] = self._flag_delta(lid, out["delta"])
         return out
+
+    def _delta_at_time(self, lid: int, t: float | None) -> float | None:
+        """Lap `lid`'s Δ against the chart's baseline at telemetry time `t`, as the hero reads it
+        (`Session.ideal_delta_shown` on the Δ-to-ideal chart, else `Session.lap_delta_shown`,
+        which is against the reference when one is loaded, as the chart is), or None.
+
+        The Δ curve is resampled like the speed curve, and the same split showed up there: on a
+        noisy synthetic recording the strip said "Δ to ideal +0.254 s" under a hero "Δideal
+        +0.26 s" (session 0.2567, curve 0.2541): 3 of 96 seek positions on the best lap and 4 of
+        96 by scrub disagreed by more than a rounding tie. Over every lap, 40 positions each, the
+        curve sat up to 13.7 ms from the session there (99th percentile 4.7 ms), and up to 4.9 ms
+        on the demo.
+
+        SAME SOURCE, NOT ALWAYS THE SAME PRINT: the hero clamps a negative Δ-to-ideal to "0.00"
+        (`theme.format_ideal_run`) where this prints it signed, and at rest after a load the hero
+        reads the lap's total while this reads the playhead. Both predate the shared source."""
+        if t is None:
+            return None
+        window = self.session.lap_window(lid)
+        if not window or not window[0] <= t <= window[1]:
+            return None
+        name = ("ideal_delta_shown" if self._delta_baseline_kind == DELTA_BASELINE_IDEAL
+                else "lap_delta_shown")
+        shown = getattr(self.session, name, None)
+        return None if shown is None else shown(lid, t)
+
+    def _speed_at_time(self, lid: int, t: float | None) -> float | None:
+        """Lap `lid`'s speed at telemetry time `t` in the display unit, as `Session.speed_at_time`
+        gives it — the nearest 10 Hz sample, the figure the hero, the compare panes and the export
+        overlay print — or None (no `t`, `t` outside that lap, or off the trace).
+
+        ONE SPEED AT THE PLAYHEAD. The drawn curve is the lap resampled onto ~400 points, and
+        between two of them it is a chord, not a sample: read there, the strip said "speed 68.7
+        km/h" under a hero saying "67 km/h" for the same instant (demo best lap: 22 of 96 seek
+        positions disagreed by more than a rounding tie, worst "70" against "72.0"). A reading AT
+        the playhead (or at the datum the playhead dropped) is the session's; everything BETWEEN
+        cursors — window reductions, the interval's interior, the hover dot — stays the drawn
+        line's, because that is the line the reader is looking at. One bisect, no array work.
+
+        TWO PRECISIONS OF ONE VALUE STILL ROUND APART AT A TIE: 91.476 is "91" on the hero and
+        "91.5" here, both right. About one position in twenty does it on the recordings measured;
+        nothing short of printing the whole number from the tenth would close it.
+
+        THE PRICE IS THE LINE. The figure is no longer read off the line the cursor crosses: up to
+        2.8 km/h from it outside GPS holes (synthetic recordings, every lap), and inside a hole, where
+        the nearest sample can be 1.6 s away, about 15 km/h (15.2 km/h, 53 px at 1440x900, stepping
+        every 0.1 s through a 3.2 s hole) — a hole's readout is the hero's sample, not the drawn
+        chord. Open: what a hole should print."""
+        speed_at = getattr(self.session, "speed_at_time", None)
+        if t is None or speed_at is None:
+            return None
+        window = self.session.lap_window(lid)
+        if not window or not window[0] <= t <= window[1]:
+            return None
+        v = speed_at(t)
+        return None if v is None else float(units.convert_speed(v, self._speed_unit))
 
     def _flag_delta(self, lid: int, running: float | None) -> float | None:
         """The readout's current Δ for `lid`: the running curve value, or — with the playhead at
@@ -2445,10 +2504,21 @@ class PlotsView(QWidget):
 
     def _interval(self, lid: int | None, xa: float, xb: float):
         """The datum interval's statistics for lap `lid`'s SPEED channel, with its true elapsed
-        time and distance. None when the lap is not drawn."""
+        time and distance. None when the lap is not drawn.
+
+        `xa` is the datum and `xb` the playhead, and each end's speed is the session's at that
+        instant (`_speed_at_time`): B is the speed the hero prints for the same playhead, and A is
+        what it printed when the datum was dropped there. Demo: "B 75.9" under a hero "75 km/h"."""
         sx_spd = self._speed_curves.get(lid) if lid is not None else None
         if sx_spd is None:
             return None
+        best_d = (None if self._axis_mode() == "time"
+                  else self.session.active_baseline_total_distance())
+        ya = self._speed_at_time(lid, self.session.media_time_at_plot_x(
+            lid, xa, self._axis_mode(), best_distance=best_d))
+        yb = self._speed_at_time(lid, self._cursor_t)
+        if xa > xb:
+            ya, yb = yb, ya
         lo, hi = (xa, xb) if xa <= xb else (xb, xa)
         if self._time_mode:
             dt = hi - lo                                  # x IS elapsed-into-lap here
@@ -2458,7 +2528,7 @@ class PlotsView(QWidget):
             dd = hi - lo                                  # x IS the shared distance axis
             t0, t1 = self._companion_at(lid, lo), self._companion_at(lid, hi)
             dt = None if t0 is None or t1 is None else t1 - t0
-        return chart_stats.interval_stats(sx_spd[0], sx_spd[1], lo, hi, dt=dt, dd=dd)
+        return chart_stats.interval_stats(sx_spd[0], sx_spd[1], lo, hi, dt=dt, dd=dd, ya=ya, yb=yb)
 
     def _delta_between(self, lid: int | None, xa: float, xb: float) -> float | None:
         """How much time lap `lid` gave away (or won) against the chart's baseline between the two

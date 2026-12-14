@@ -18,6 +18,10 @@ as the task was first framed, would pin something false. What does hold, and wha
 step through C1 with the panes locked and each strip's LOWEST reading is that lap's apex speed, so
 the two lows differ by the row's figure within 0.5 km/h (they differ by 7.74 against 7.63 here).
 
+ONE SPEED AT THE PLAYHEAD (cool/one-speed-at-the-playhead), checked first in the same window: the
+chart readout strip and the datum line's B (the playhead) print the hero's speed at a tenth, not
+the plotted ~400-point curve's. Before, the strip said "speed 68.7 km/h" under a hero "67 km/h".
+
 No media: the panes are the inert triplet and their positions are set where the tick reads them,
 which is what a landed seek leaves there.
 
@@ -43,6 +47,136 @@ def _speed(text: str) -> float:
     return float(text.split()[0])
 
 
+# Where on the demo's best lap (in 24ths of its window) the chart readout strip printed another
+# speed than the hero before cool/one-speed-at-the-playhead, of 24 evenly spaced positions: by
+# seek, km/h at 2.5, 14.5 and 15.5 (the worst: hero "67 km/h", strip "speed 68.7 km/h") and mph at
+# 9.5, 14.5 and 18.5; by chart scrub, km/h at 16.5 (73 against 72.2). Each is a place where the
+# plotted ~400-point curve, between two of its points, is not the 10 Hz sample the hero prints.
+_SEEK_AT = tuple(k / 24 for k in (2.5, 9.5, 14.5, 15.5, 18.5))
+_SCRUB_AT = 16.5 / 24
+
+
+def _strip_speed(plots) -> str:
+    """The number the readout strip prints for the speed ("speed 68.7 km/h ..." -> "68.7")."""
+    text = plots.window_label.text()
+    return text.split("speed ", 1)[1].split()[0]
+
+
+def _hero_speed(hero) -> str:
+    """The whole number the hero prints ("Δideal +0.11 s     67 km/h" -> "67")."""
+    return hero.text().split()[-2]
+
+
+def _one_speed_at_the_playhead(win) -> None:
+    """The hero and the chart readout strip (and the datum line's B, which IS the playhead) print
+    one speed at two precisions: the strip's tenth, rounded the way the app rounds (`:.0f`, the
+    hero's `theme.format_speed_run`), is the hero's whole number — in km/h and in mph, by seek and
+    by chart scrub, at every demo position where main disagreed."""
+    from PySide6.QtWidgets import QLabel
+
+    from studio import units
+    v, s = win.view, win.session
+    hero, plots = v.findChild(QLabel, "DiffBox"), v.plots
+    best = s.best_lap_id()
+    w0, w1 = s.lap_window(best)
+    seen = []
+
+    def tenth(unit: str = units.KMH) -> str:
+        """The hero's source at the playhead, to the strip's one decimal."""
+        return f"{units.convert_speed(s.speed_at_time(v._playback.applied_t), unit):.1f}"
+
+    for unit in (units.KMH, units.MPH):
+        win._on_unit_selected(unit)
+        for f in _SEEK_AT:
+            v._playback.latest_t = w0 + f * (w1 - w0)     # where a landed seek leaves it
+            v.tick()
+            got = (_hero_speed(hero), _strip_speed(plots))
+            seen.append(got)
+            assert f"{float(got[1]):.0f}" == got[0] and got[1] == tenth(unit), (
+                f"{unit} at {f:.4f} of the best lap: the hero prints {got[0]}, the chart readout "
+                f"strip {got[1]}, the hero's source to a tenth {tenth(unit)} — two speeds for one "
+                f"playhead ({plots.window_label.text()!r})")
+    win._on_unit_selected(units.KMH)
+    sx = plots._speed_curves[best][0]
+    plots._scrub_to(float(sx[0] + _SCRUB_AT * (sx[-1] - sx[0])))   # one whole drag gesture
+    got = (_hero_speed(hero), _strip_speed(plots))
+    assert f"{float(got[1]):.0f}" == got[0] and got[1] == tenth(), ("chart scrub", got, tenth())
+    # The datum line. Dropped at 21.5/48, where the curve reads 78.0 and the hero 80 (picked by
+    # measurement: 3 of 48 drop places differ so). The line names its ends by POSITION, so with the
+    # playhead right of the datum A is the drop and B the playhead; left of it (the `N` loss tour's
+    # own layout) A is the playhead and B the drop. Either way each end is the hero's figure there.
+    # Each end is checked twice: its whole number against the hero's text, its tenth against the
+    # hero's source (a tenth rounded to a whole number would still round to the hero's).
+    def park(f: float) -> tuple[str, str]:
+        v._playback.latest_t = w0 + f * (w1 - w0)
+        v.tick()
+        return _hero_speed(hero), tenth()
+
+    def ends() -> tuple[tuple[str, str], tuple[str, str]]:
+        line = plots.datum_label.text().split("\n")[1]       # "speed   A 80.0 → B 74.6 km/h ..."
+        a, b = line.split("A ", 1)[1].split()[0], line.split("B ", 1)[1].split()[0]
+        return (f"{float(a):.0f}", a), (f"{float(b):.0f}", b)
+
+    at_drop = park(21.5 / 48)
+    plots.toggle_datum()
+    for f, layout in ((0.6, "playhead right of the datum"), (0.3, "playhead left of the datum")):
+        now = park(f)
+        want = (at_drop, now) if f > 21.5 / 48 else (now, at_drop)
+        assert ends() == want, (
+            f"{layout}: the datum line prints {ends()}, the hero (whole, source tenth) was "
+            f"{at_drop} at the drop and {now} now ({plots.datum_label.text()!r})")
+    plots.clear_datum()
+    print(f"  one speed at the playhead: {len(seen)} seeks, a scrub and the datum line both ways "
+          f"agree with the hero ({seen[2]} where main was worst)")
+
+
+# Δ positions picked by measurement on the demo, where the plotted Δ curve and the session's Δ
+# part by more than the strip's third decimal: the best lap alone (the Δ-to-IDEAL chart) at 62.5/96
+# (session +0.1947, curve +0.1926), and lap 6 against the best (the Δ-to-BEST chart) at 27.5/48
+# (session +1.4965, curve +1.5057: 9 ms, the most of 288 positions over laps 1-6).
+_DELTA_AT = ((None, 62.5 / 96, "ideal"), (5, 27.5 / 48, "best"))
+
+
+def _num(text: str, after: str) -> float:
+    """The first signed decimal in `text` after `after` (U+2212 read as a minus)."""
+    import re
+    m = re.search(re.escape(after) + r"\S*\s*([+\-−]?\d+\.\d+)", text)
+    assert m, (after, text)
+    return float(m.group(1).replace("−", "-"))
+
+
+def _one_delta_at_the_playhead(win) -> None:
+    """The strip's Δ at the playhead is the hero's: its source (`ideal_delta_shown` on the
+    Δ-to-ideal chart, `lap_delta_shown` on the Δ-to-best one) to the strip's third decimal, and
+    the hero's printed figure to within its own rounding — under BOTH baselines, the hero leading
+    with the chart's (its Δbest lead is the ideal-readout chip unchecked)."""
+    from PySide6.QtWidgets import QLabel
+    v, s = win.view, win.session
+    hero, plots = v.findChild(QLabel, "DiffBox"), v.plots
+    best = s.best_lap_id()
+    chip = v.ideal_readout_btn
+    was_laps, was_checked = plots.selected_lap_ids(), chip.isChecked()
+    try:
+        for other, f, kind in _DELTA_AT:
+            lid = best if other is None else other
+            plots.set_laps([best] if other is None else [best, other])
+            chip.setChecked(kind == "ideal")
+            w0, w1 = s.lap_window(lid)
+            v._playback.latest_t = w0 + f * (w1 - w0)
+            v.tick()
+            assert plots._delta_baseline_kind == kind, (kind, plots._delta_baseline_kind)
+            shown = (s.ideal_delta_shown if kind == "ideal" else s.lap_delta_shown)(
+                lid, v._playback.applied_t)
+            strip = _num(plots.window_label.text(), f"Δ to {kind}")
+            lead = _num(hero.text(), f"Δ{kind}")
+            assert abs(strip - round(shown, 3)) < 1e-9 and abs(strip - lead) <= 0.005 + 1e-9, (
+                f"Δ to {kind} at {f:.4f} of lap {lid + 1}: strip {strip:+.3f}, hero {lead:+.2f}, "
+                f"the hero's source {shown:+.4f} ({plots.window_label.text()!r})")
+    finally:
+        chip.setChecked(was_checked)
+        plots.set_laps(was_laps)
+
+
 def test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_figure():
     from PySide6.QtWidgets import QPushButton
 
@@ -59,6 +193,8 @@ def test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_fi
         try:
             _open(win, path)
             v, s = win.view, win.session
+            _one_speed_at_the_playhead(win)
+            _one_delta_at_the_playhead(win)
             win.show_coaching_tab()
             _settle(0.2)
             button = [b for b in v.opportunities.findChildren(QPushButton)
