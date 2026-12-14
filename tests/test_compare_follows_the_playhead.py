@@ -252,6 +252,36 @@ def _add_mark(win, t: float) -> str:
     return mark["id"]
 
 
+def test_compare_off_puts_the_playhead_back_when_entry_reports_late():
+    """The real player reports entry's seek of pane A a turn or more after it was sent, and a
+    few frames can run first, reading pane A still at the old place. Those frames are not a move
+    (`CompareController._place_seen`): held back one event-loop turn here, with two frames in
+    between, the no-movement open/close still puts the playhead back."""
+    from PySide6.QtCore import QTimer
+    win, _ref = _shared()
+    s, v = win.session, win.view
+    lap_a = s.valid_lap_ids()[5]
+    _fresh(win)
+    parked = _park(win, lap_a, 0.4)
+    player = v.video.pane.player
+    late = type(player).setPosition
+
+    def report_late(ms):
+        QTimer.singleShot(0, lambda: late(player, ms))
+    player.setPosition = report_late
+    try:
+        v.video.compare_btn.click()
+        v.tick()                                         # two frames before the report lands
+        v.tick()
+        assert abs(v.video.current_pane_time(0) - parked[2]) < 0.001, "the report was not late"
+    finally:
+        del player.setPosition
+    _now(win)                                            # the report lands, the next frame
+    _toggle(win)
+    _same_place(_place(win), parked, "compare on (late report), compare off")
+    print(f"ok entry's seek reported late: compare off still back at {parked[0]}")
+
+
 def test_compare_off_puts_the_playhead_back_where_it_was():
     win, _ref = _shared()
     s, v = win.session, win.view
@@ -411,6 +441,22 @@ def test_moving_inside_compare_is_a_choice_that_stands():
     # No frame between or after the two picks: the pick's own drop is what is pinned here (the
     # per-frame watch is the slider's case above).
     inside(lap_a_away_and_back, "lap A picked away and back", frame_after=False)
+
+    # A pass compare puts pane A at the pass: dragged back to the line after, it still stands.
+    tp = next(iter(s.typical_passes().values()))
+    _fresh(win)
+    parked = _park(win, tp.lap_id, 0.4)
+    assert v.compare_at_corner(tp, "+0.1 s"), "no pass compare"
+    _now(win)
+    sl = v.video.slider
+    sl.setSliderDown(True)
+    sl.setValue(sl.minimum())
+    _now(win)
+    sl.setSliderDown(False)
+    _now(win)
+    _toggle(win)
+    _not_back(_place(win), parked, "a pass compare dragged back to the line")
+    print("ok a pass compare dragged back to the line: compare off leaves it")
 
 
 def test_the_reference_cleared_puts_the_playhead_back():
