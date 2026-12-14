@@ -18,6 +18,10 @@ as the task was first framed, would pin something false. What does hold, and wha
 step through C1 with the panes locked and each strip's LOWEST reading is that lap's apex speed, so
 the two lows differ by the row's figure within 0.5 km/h (they differ by 7.74 against 7.63 here).
 
+ONE SPEED AT THE PLAYHEAD (cool/one-speed-at-the-playhead), checked first in the same window: the
+chart readout strip and the datum line's B (the playhead) print the hero's speed at a tenth, not
+the plotted ~400-point curve's. Before, the strip said "speed 68.7 km/h" under a hero "67 km/h".
+
 No media: the panes are the inert triplet and their positions are set where the tick reads them,
 which is what a landed seek leaves there.
 
@@ -43,6 +47,71 @@ def _speed(text: str) -> float:
     return float(text.split()[0])
 
 
+# Where on the demo's best lap (in 24ths of its window) the chart readout strip printed another
+# speed than the hero before cool/one-speed-at-the-playhead, of 24 evenly spaced positions: by
+# seek, km/h at 2.5, 14.5 and 15.5 (the worst: hero "67 km/h", strip "speed 68.7 km/h") and mph at
+# 9.5, 14.5 and 18.5; by chart scrub, km/h at 16.5 (73 against 72.2). Each is a place where the
+# plotted ~400-point curve, between two of its points, is not the 10 Hz sample the hero prints.
+_SEEK_AT = tuple(k / 24 for k in (2.5, 9.5, 14.5, 15.5, 18.5))
+_SCRUB_AT = 16.5 / 24
+
+
+def _strip_speed(plots) -> str:
+    """The number the readout strip prints for the speed ("speed 68.7 km/h ..." -> "68.7")."""
+    text = plots.window_label.text()
+    return text.split("speed ", 1)[1].split()[0]
+
+
+def _hero_speed(hero) -> str:
+    """The whole number the hero prints ("Δideal +0.11 s     67 km/h" -> "67")."""
+    return hero.text().split()[-2]
+
+
+def _one_speed_at_the_playhead(win) -> None:
+    """The hero and the chart readout strip (and the datum line's B, which IS the playhead) print
+    one speed at two precisions: the strip's tenth, rounded the way the app rounds (`:.0f`, the
+    hero's `theme.format_speed_run`), is the hero's whole number — in km/h and in mph, by seek and
+    by chart scrub, at every demo position where main disagreed."""
+    from PySide6.QtWidgets import QLabel
+
+    from studio import units
+    v, s = win.view, win.session
+    hero, plots = v.findChild(QLabel, "DiffBox"), v.plots
+    best = s.best_lap_id()
+    w0, w1 = s.lap_window(best)
+    seen = []
+    for unit in (units.KMH, units.MPH):
+        win._on_unit_selected(unit)
+        for f in _SEEK_AT:
+            v._playback.latest_t = w0 + f * (w1 - w0)     # where a landed seek leaves it
+            v.tick()
+            got = (_hero_speed(hero), _strip_speed(plots))
+            seen.append(got)
+            assert f"{float(got[1]):.0f}" == got[0], (
+                f"{unit} at {f:.4f} of the best lap: the hero prints {got[0]}, the chart readout "
+                f"strip {got[1]} — two speeds for one playhead ({plots.window_label.text()!r})")
+    win._on_unit_selected(units.KMH)
+    sx = plots._speed_curves[best][0]
+    plots._scrub_to(float(sx[0] + _SCRUB_AT * (sx[-1] - sx[0])))   # one whole drag gesture
+    got = (_hero_speed(hero), _strip_speed(plots))
+    assert f"{float(got[1]):.0f}" == got[0], ("chart scrub", got)
+    # The datum line: B is the playhead, A the speed the hero printed where the datum was dropped.
+    v._playback.latest_t = w0 + 0.3 * (w1 - w0)
+    v.tick()
+    at_drop = _hero_speed(hero)
+    plots.toggle_datum()
+    v._playback.latest_t = w0 + 0.6 * (w1 - w0)
+    v.tick()
+    line = plots.datum_label.text().split("\n")[1]           # "speed   A 88.7 → B 74.6 km/h ..."
+    a_txt, b_txt = line.split("A ", 1)[1].split()[0], line.split("B ", 1)[1].split()[0]
+    assert (f"{float(a_txt):.0f}", f"{float(b_txt):.0f}") == (at_drop, _hero_speed(hero)), (
+        f"datum line {line!r}: A should be the hero's {at_drop} at the drop, B its "
+        f"{_hero_speed(hero)} now")
+    plots.clear_datum()
+    print(f"  one speed at the playhead: {len(seen)} seeks, a scrub and the datum line agree "
+          f"with the hero ({seen[2]} where main was worst)")
+
+
 def test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_figure():
     from PySide6.QtWidgets import QPushButton
 
@@ -59,6 +128,7 @@ def test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_fi
         try:
             _open(win, path)
             v, s = win.view, win.session
+            _one_speed_at_the_playhead(win)
             win.show_coaching_tab()
             _settle(0.2)
             button = [b for b in v.opportunities.findChildren(QPushButton)

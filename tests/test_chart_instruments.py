@@ -69,6 +69,22 @@ def test_the_interval_does_not_care_which_cursor_you_dropped_first():
     print("test_the_interval_does_not_care_which_cursor_you_dropped_first OK")
 
 
+def test_given_endpoint_values_stand_in_for_the_curve_and_follow_their_cursor():
+    """The view hands over each cursor's speed from the session (the figure the hero printed
+    there, cool/one-speed-at-the-playhead): it is the printed end, it is in the difference and the
+    min/max, and it stays with ITS cursor whichever one is to the left."""
+    xs = np.array([0.0, 10.0, 20.0, 30.0, 40.0])
+    ys = np.array([100.0, 80.0, 60.0, 40.0, 20.0])
+    iv = chart_stats.interval_stats(xs, ys, 5.0, 35.0, dt=3.0, ya=95.0, yb=25.0)
+    assert (iv.y0, iv.y1, iv.diff) == (95.0, 25.0, -70.0), iv
+    assert (iv.maximum, iv.minimum) == (95.0, 25.0), iv
+    flipped = chart_stats.interval_stats(xs, ys, 35.0, 5.0, dt=3.0, ya=25.0, yb=95.0)
+    assert flipped == iv, (flipped, iv)
+    one = chart_stats.interval_stats(xs, ys, 5.0, 35.0, dt=3.0, yb=25.0)
+    assert (one.y0, one.y1) == (90.0, 25.0), one             # the other end stays the curve's
+    print("test_given_endpoint_values_stand_in_for_the_curve_and_follow_their_cursor OK")
+
+
 def test_the_mean_is_over_the_interval_not_over_the_samples():
     """A trapezoidal mean, so an uneven grid cannot shift it. Four of the six samples here crowd
     into the first 3% of the interval, which drags a plain sample mean 24 units below the truth."""

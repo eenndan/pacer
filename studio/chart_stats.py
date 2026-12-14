@@ -149,7 +149,8 @@ def _bracket(xs: np.ndarray, x0: float, x1: float) -> tuple[int, int]:
 
 
 def interval_stats(xs, ys, xa: float, xb: float, *, dt: float | None = None,
-                   dd: float | None = None) -> Interval | None:
+                   dd: float | None = None, ya: float | None = None,
+                   yb: float | None = None) -> Interval | None:
     """The datum-cursor readout for channel `ys` over the interval between `xa` and `xb`.
 
     The cursors are wherever the user dropped them, so the endpoint VALUES are interpolated onto
@@ -161,6 +162,11 @@ def interval_stats(xs, ys, xa: float, xb: float, *, dt: float | None = None,
     (they come from the session's own plot-x↔time conversions — the same ones the scrub cursor
     uses, i.e. the true GPS clock, never ∫ds/v). `dt` also gates the slope.
 
+    `ya`/`yb`, when given, are the channel's values AT cursor `xa`/`xb` from a better source than
+    the curve between its points — the view passes the session's own speed at each cursor, the
+    figure the hero printed there — and stand in for the interpolated endpoints everywhere they
+    count (the printed A/B, their difference, and the min/max/mean/slope they are folded into).
+
     Returns None for an empty channel or a zero-width interval."""
     xs = np.asarray(xs, float)
     ys = np.asarray(ys, float)
@@ -168,12 +174,14 @@ def interval_stats(xs, ys, xa: float, xb: float, *, dt: float | None = None,
     if n_all < 2:
         return None
     xs, ys = xs[:n_all], ys[:n_all]
-    x0, x1 = (float(xa), float(xb)) if xa <= xb else (float(xb), float(xa))
+    if xa > xb:
+        xa, xb, ya, yb = xb, xa, yb, ya
+    x0, x1 = float(xa), float(xb)
     if x1 <= x0:
         return None
     i0, i1 = _bracket(xs, x0, x1)
-    y0 = float(np.interp(x0, xs, ys))
-    y1 = float(np.interp(x1, xs, ys))
+    y0 = float(np.interp(x0, xs, ys)) if ya is None else float(ya)
+    y1 = float(np.interp(x1, xs, ys)) if yb is None else float(yb)
     inner_y = ys[i0:i1]
     ext_y = np.concatenate(([y0], inner_y, [y1]))
     ext_x = np.concatenate(([x0], xs[i0:i1], [x1]))
