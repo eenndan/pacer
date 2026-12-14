@@ -80,6 +80,11 @@ def _one_speed_at_the_playhead(win) -> None:
     best = s.best_lap_id()
     w0, w1 = s.lap_window(best)
     seen = []
+
+    def tenth(unit: str = units.KMH) -> str:
+        """The hero's source at the playhead, to the strip's one decimal."""
+        return f"{units.convert_speed(s.speed_at_time(v._playback.applied_t), unit):.1f}"
+
     for unit in (units.KMH, units.MPH):
         win._on_unit_selected(unit)
         for f in _SEEK_AT:
@@ -87,27 +92,30 @@ def _one_speed_at_the_playhead(win) -> None:
             v.tick()
             got = (_hero_speed(hero), _strip_speed(plots))
             seen.append(got)
-            assert f"{float(got[1]):.0f}" == got[0], (
+            assert f"{float(got[1]):.0f}" == got[0] and got[1] == tenth(unit), (
                 f"{unit} at {f:.4f} of the best lap: the hero prints {got[0]}, the chart readout "
-                f"strip {got[1]} — two speeds for one playhead ({plots.window_label.text()!r})")
+                f"strip {got[1]}, the hero's source to a tenth {tenth(unit)} — two speeds for one "
+                f"playhead ({plots.window_label.text()!r})")
     win._on_unit_selected(units.KMH)
     sx = plots._speed_curves[best][0]
     plots._scrub_to(float(sx[0] + _SCRUB_AT * (sx[-1] - sx[0])))   # one whole drag gesture
     got = (_hero_speed(hero), _strip_speed(plots))
-    assert f"{float(got[1]):.0f}" == got[0], ("chart scrub", got)
+    assert f"{float(got[1]):.0f}" == got[0] and got[1] == tenth(), ("chart scrub", got, tenth())
     # The datum line. Dropped at 21.5/48, where the curve reads 78.0 and the hero 80 (picked by
     # measurement: 3 of 48 drop places differ so). The line names its ends by POSITION, so with the
     # playhead right of the datum A is the drop and B the playhead; left of it (the `N` loss tour's
     # own layout) A is the playhead and B the drop. Either way each end is the hero's figure there.
-    def park(f: float) -> str:
+    # Each end is checked twice: its whole number against the hero's text, its tenth against the
+    # hero's source (a tenth rounded to a whole number would still round to the hero's).
+    def park(f: float) -> tuple[str, str]:
         v._playback.latest_t = w0 + f * (w1 - w0)
         v.tick()
-        return _hero_speed(hero)
+        return _hero_speed(hero), tenth()
 
-    def ends() -> tuple[str, str]:
+    def ends() -> tuple[tuple[str, str], tuple[str, str]]:
         line = plots.datum_label.text().split("\n")[1]       # "speed   A 80.0 → B 74.6 km/h ..."
         a, b = line.split("A ", 1)[1].split()[0], line.split("B ", 1)[1].split()[0]
-        return f"{float(a):.0f}", f"{float(b):.0f}"
+        return (f"{float(a):.0f}", a), (f"{float(b):.0f}", b)
 
     at_drop = park(21.5 / 48)
     plots.toggle_datum()
@@ -115,8 +123,8 @@ def _one_speed_at_the_playhead(win) -> None:
         now = park(f)
         want = (at_drop, now) if f > 21.5 / 48 else (now, at_drop)
         assert ends() == want, (
-            f"{layout}: the datum line prints {ends()}, the hero printed {at_drop} at the drop and "
-            f"{now} now ({plots.datum_label.text()!r})")
+            f"{layout}: the datum line prints {ends()}, the hero (whole, source tenth) was "
+            f"{at_drop} at the drop and {now} now ({plots.datum_label.text()!r})")
     plots.clear_datum()
     print(f"  one speed at the playhead: {len(seen)} seeks, a scrub and the datum line both ways "
           f"agree with the hero ({seen[2]} where main was worst)")

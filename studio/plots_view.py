@@ -2333,8 +2333,9 @@ class PlotsView(QWidget):
 
         THE PRICE IS THE LINE. The figure is no longer read off the line the cursor crosses: up to
         2.8 km/h from it outside GPS holes (synthetic recordings, every lap), and inside a hole, where
-        the nearest sample can be 1.6 s away, up to 14 km/h (49 px at 1440x900) — a hole's
-        readout is the hero's sample, not the drawn chord. Open: what a hole should print."""
+        the nearest sample can be 1.6 s away, about 15 km/h (15.2 km/h, 53 px at 1440x900, stepping
+        every 0.1 s through a 3.2 s hole) — a hole's readout is the hero's sample, not the drawn
+        chord. Open: what a hole should print."""
         speed_at = getattr(self.session, "speed_at_time", None)
         if t is None or speed_at is None:
             return None
