@@ -187,6 +187,13 @@ def test_the_lap_cards_pb_mark_is_the_librarys_not_the_opens():
     for verdict in (library.Verdict.DECIDED, library.Verdict.REOPEN):
         assert mark(x, [a, y, x], verdict) == beat, (verdict, mark(x, [a, y, x], verdict))
         assert mark(y, [a, x, y], verdict) == "", (verdict, mark(y, [a, x, y], verdict))
+    # Only a QUICKER twin takes it: an exactly equal one leaves both marked; a ⚠ twin's best is
+    # not counted, and a recording 5 s apart run the other way round is not the same heat.
+    tie = {**y, "best": 45.00}
+    assert mark(x, [a, tie, x]) == mark(tie, [a, x, tie]) == beat, "an equal twin took the mark"
+    assert mark(x, [a, {**y, "best": 44.8, "dropout": True}, x]) == beat, "a ⚠ twin took it"
+    fwd = [{**a, "rotation": 1}, {**y, "best": 44.8, "rotation": -1}, {**x, "rotation": 1}]
+    assert mark({**x, "rotation": 1}, fwd) == beat, "a twin run the other way round took it"
     # Waiting for a name, the card reads the load's own standing, as before; the name, once
     # saved, decides the card with the rest of the first open (`_land_named_verdict`).
     ctl.verdict, ctl.pb_standing, ctl.previous_pb = library.Verdict.WAIT_NAME, None, None

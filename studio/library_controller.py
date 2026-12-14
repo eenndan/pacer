@@ -672,8 +672,8 @@ class LibraryController:
     # and without the other cameras' recordings of the same heat (`library.heat_rows`): a beat of
     # the best recorded BEFORE it; none once a later session is in the Library (back-catalogue is
     # never a beat, REG2-GAP-1); none while another camera's recording of the same heat holds a
-    # quicker best, by any margin, as a later session's does (only the heat's fastest file
-    # carries it). A first open and a re-open judge alike, so the card changes only when the
+    # quicker best, by any margin, as a later session's does (the heat's fastest file carries it,
+    # and so does each file whose best equals it). A first open and a re-open judge alike, so the card changes only when the
     # Library does. The toast, the debrief and the session notice stay first-open surfaces (one
     # heat says its standing once, R1); only the card, and the report that embeds it, reads this.
     _CARD_VERDICTS = frozenset({library.Verdict.DECIDED, library.Verdict.REOPEN})
