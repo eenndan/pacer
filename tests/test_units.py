@@ -7,7 +7,10 @@ Covers the single source of truth + every display boundary the toggle routes thr
   * studio.coaching.reason_sentence — the apex-deficit converts (default km/h);
   * studio.map_render.rainbow_channel — the speed legend label converts;
   * studio.export_video — the OverlayConfig carries the unit and the burned readout uses it;
-  * the LapTable Entry header + value flip and the CornerTable speed cells (offscreen Qt).
+  * the LapTable Entry header + value flip and the CornerTable speed cells (offscreen Qt);
+  * the hovers that quote a speed: the chart readout's slope note, the gain shading's gate (both
+    converted figures) and the Stats STRAIGHTS table and cells (words); the whole window's hovers
+    are walked in mph by tests/test_compare_pane_speed.py.
 
 Default is ALWAYS km/h → existing behaviour/tests are unchanged unless they set mph explicitly.
 Run: QT_QPA_PLATFORM=offscreen python tests/test_units.py
@@ -339,6 +342,56 @@ def test_corner_table_speed_cells_flip():
     assert ct.table.item(0, 4).text() == "\u22122.5"
     assert "mph" in ct.table.horizontalHeaderItem(5).toolTip()
     print("test_corner_table_speed_cells_flip OK")
+
+
+def test_the_straights_hovers_speak_the_pages_unit():
+    """cool/mph-means-mph-everywhere: the STRAIGHTS table's hover, and each cell's hover where an
+    interpolated edge left laps out, said "a speed several km/h out" on an mph page. Words, not a
+    figure (the spread was measured, the hover only warns of its size), so mph reads "a few mph";
+    km/h after mph says exactly what it said before. Qt-light: the section alone, on the C4
+    planted-edge report (tests/test_stats.py), which the demo window's laps never produce."""
+    from types import SimpleNamespace
+
+    from studio import stats
+    from studio.stats_straights import StraightsSection
+
+    report = stats.straights_report(
+        [1, 2], [[5.0, 8.0, 4.0], [4.0, 7.0, 3.0], [5.1, 8.3, 4.05], [5.2, 8.6, 4.1]],
+        [[70.0, 90.0, 60.0], [99.0, 99.0, 60.5], [71.0, 89.0, 61.0], [69.0, 88.0, 59.0]],
+        [[50.0, 40.0], [60.0, 40.2], [49.0, 40.5], [48.0, 41.0]], [51.0, 40.0],
+        [[True] * 4, [False, False, False, True], [True] * 4, [True] * 4], [True] * 4)
+    session = SimpleNamespace(straights_report=lambda: report)
+    section = StraightsSection(lambda _cid: None)
+
+    def hovers(unit):
+        section.refresh(session, unit, units.speed_label(unit))
+        t = section.table
+        return [t.toolTip()] + [t.item(r, c).toolTip() for r in range(t.rowCount())
+                                for c in range(1, t.columnCount()) if t.item(r, c).toolTip()]
+
+    kmh = hovers(units.KMH)
+    assert sum("a speed several km/h out" in h for h in kmh) == 12, kmh   # the table + 11 cells (5 + 6)
+    mph = hovers(units.MPH)
+    assert not [h for h in mph if "km/h" in h], mph
+    assert sum("a speed a few mph out" in h for h in mph) == 12, mph
+    assert hovers(units.KMH) == kmh
+    print("test_the_straights_hovers_speak_the_pages_unit OK")
+
+
+def test_the_chart_hovers_quote_the_speed_noise_in_the_charts_unit():
+    """The readout strip's slope note and the gain shading's gate are speeds: in mph they are the
+    measured km/h figures CONVERTED (0.62 -> 0.39, 1.75 -> 1.09), not relabelled."""
+    from studio import chart_stats, plots_view
+
+    assert "±0.62 km/h" in chart_stats.slope_floor_note()
+    assert "±0.39 mph" in chart_stats.slope_floor_note(units.MPH)
+    assert "±1.75 km/h" in plots_view.gain_tip(units.KMH)
+    assert "±1.09 mph" in plots_view.gain_tip(units.MPH)
+    for unit in units.UNITS:
+        tip = plots_view.readout_tip(unit)
+        assert tip.endswith(chart_stats.slope_floor_note(unit)), tip
+        assert ("km/h" in tip) == (unit == units.KMH), tip
+    print("test_the_chart_hovers_quote_the_speed_noise_in_the_charts_unit OK")
 
 
 if __name__ == "__main__":

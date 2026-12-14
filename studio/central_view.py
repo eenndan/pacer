@@ -838,16 +838,18 @@ class CentralView(QWidget):
         self._build_grid()
         self._construct_panels()
         # Seed each speed-bearing sub-view's unit BEFORE the first rebuild fills them (set the
-        # field directly — set_speed_unit would trigger a redundant pre-build refresh). Two side
+        # field directly — set_speed_unit would trigger a redundant pre-build refresh). Three side
         # effects were applied at the km/h default in the sub-views' own __init__ and are NOT
         # re-run by the rebuild below, so they must be re-applied by hand here: the plots y-axis
-        # label, and the Corners table's per-column header tooltips. Every other unit-bearing
-        # string (the Laps headers, the map legend, Stats, Coaching) is rebuilt from _speed_unit
-        # by the refresh that rebuild_derived_views triggers, so it needs nothing.
+        # label and readout-strip hover, and the Corners table's per-column header tooltips.
+        # Every other unit-bearing string (the Laps headers, the map legend, Stats, Coaching) is
+        # rebuilt from _speed_unit by the refresh that rebuild_derived_views triggers, so it needs
+        # nothing.
         # (The Stats page's unit is seeded where it is built: see _construct_panels.)
         for w in (self.plots, self.table, self.corner_table, self.map, self.opportunities):
             w._speed_unit = self._speed_unit
         self.plots._apply_speed_axis_label()
+        self.plots._apply_readout_tip()
         self.corner_table._apply_corner_tips()
         self._layout_panels()
         self._wire_signals()

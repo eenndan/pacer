@@ -18,11 +18,22 @@ from .stats_common import RING_ROLE, ROW_HEIGHT, ReportTable, keep_blanks_last, 
 from .stats_ideal import gave_all_back
 from .widgets import DASH, WrapLabel
 
+# How far out an interpolated edge can put a speed, in words, in the page's display unit. Words,
+# never a figure: the measurement (stats.straights_report's C4 docstring: a median 1.1-1.6 km/h,
+# up to 11.5, with corner_model's p90 4.4-4.7) is a spread, and the hover only warns of its size.
+# Keyed by unit because an mph page said it in km/h; "a few mph" is the same loose span.
+_SPEED_SLIP = {units.KMH: "several km/h", units.MPH: "a few mph"}
 
-def _straight_count_tip(n: int, of: int | None, what: str) -> str:
+
+def _speed_slip(unit: str | None) -> str:
+    """'several km/h' / 'a few mph': how far out an interpolated edge can put a speed."""
+    return _SPEED_SLIP[units.normalize_unit(unit)]
+
+
+def _straight_count_tip(n: int, of: int | None, what: str, unit: str | None = None) -> str:
     """One STRAIGHTS column's hover when not every lap counted (C4), or "" when all did / the
     report never counted. `what` names the edges that column reads, e.g. "both ends of this
-    straight"."""
+    straight"; `unit` is the page's display unit (km/h default)."""
     if of is None or n >= of:
         return ""
     if n == 0:
@@ -31,26 +42,33 @@ def _straight_count_tip(n: int, of: int | None, what: str) -> str:
     them = "it is" if of - n == 1 else "they are"   # one lap left out is "it" (K2)
     return (f"Over the {n} of {of} clean laps matched on track at {what}. On the other {of - n} "
             "that edge was interpolated between neighbouring corners, which can put a time tenths "
-            f"of a second and a speed several km/h out, so {them} left out.")
+            f"of a second and a speed {_speed_slip(unit)} out, so {them} left out.")
 
 
 STRAIGHT_COLUMNS = ["Straight", "Best", "Median", "σ (s)", "Trap best", "Trap med", "Exit Δ"]
-STRAIGHTS_TOOLTIP = ("Straight-by-straight over the clean laps (the corner/straight "
-                     "partition — segments sum to the lap time exactly): best/median/σ "
-                     "time, the trap speed at the straight's END, and Exit Δ — the "
-                     "preceding corner's median exit speed vs your best lap's (+ is "
-                     "faster). A slow exit costs time down the straight after it, which no "
-                     "corner's own time contains: the note under the table names the straight "
-                     "where exit deficit × time spread is largest, leaving out a best that its "
-                     "lap gave back in the corners beside it. Trap speed doubles as a "
-                     "gearing/engine-health proxy. "
-                     "Each column counts only the laps whose corner edges IT reads were matched "
-                     "to your best lap's line on track — the time both ends of the straight, the "
-                     "trap speed its end, Exit Δ the corner before it — because an interpolated "
-                     "edge can put a time tenths of a second and a speed several km/h out (hover "
-                     "a cell for how many laps count). "
-                     + provenance.CORNER_MATCH_DRIFT + " "
-                     "Click a row to ring the corner feeding that straight.")
+
+
+def straights_tooltip(unit: str | None = None) -> str:
+    """The STRAIGHTS table's hover in the page's display unit (km/h default): re-said by every
+    `refresh`, which is where the page's unit arrives."""
+    return ("Straight-by-straight over the clean laps (the corner/straight "
+            "partition — segments sum to the lap time exactly): best/median/σ "
+            "time, the trap speed at the straight's END, and Exit Δ — the "
+            "preceding corner's median exit speed vs your best lap's (+ is "
+            "faster). A slow exit costs time down the straight after it, which no "
+            "corner's own time contains: the note under the table names the straight "
+            "where exit deficit × time spread is largest, leaving out a best that its "
+            "lap gave back in the corners beside it. Trap speed doubles as a "
+            "gearing/engine-health proxy. "
+            "Each column counts only the laps whose corner edges IT reads were matched "
+            "to your best lap's line on track — the time both ends of the straight, the "
+            "trap speed its end, Exit Δ the corner before it — because an interpolated "
+            f"edge can put a time tenths of a second and a speed {_speed_slip(unit)} out (hover "
+            "a cell for how many laps count). "
+            + provenance.CORNER_MATCH_DRIFT + " "
+            "Click a row to ring the corner feeding that straight.")
+
+
 STRAIGHTS_NOTE_TOOLTIP = (
     "The straight whose preceding corner's exit deficit × the straight's median − best time is "
     "largest (its exit leverage: the one times the other) — measured, not modelled. It leaves "
@@ -78,7 +96,7 @@ class StraightsSection:
         self._on_ring = on_ring
         self.heading = section_heading("STRAIGHTS")
         self.table = ReportTable(STRAIGHT_COLUMNS, ROW_HEIGHT)
-        self.table.setToolTip(STRAIGHTS_TOOLTIP)
+        self.table.setToolTip(straights_tooltip())   # re-said in the page's unit by refresh
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setFocusPolicy(Qt.ClickFocus)
@@ -171,6 +189,7 @@ class StraightsSection:
                 "the corners, and a straight is outside every corner.")
 
     def refresh(self, session, unit, u_label):
+        self.table.setToolTip(straights_tooltip(unit))
         report = getattr(session, "straights_report", list)() or []
         # B8: a start line inside a corner section produces ~0-duration S/F stubs — noise
         # rows with no driving content (BRAKING already omits unmatched corners the same way).
@@ -236,10 +255,10 @@ class StraightsSection:
             ]
             # How many laps each column counted, where that is not all of them (C4).
             of = getattr(st, "n_laps", None)
-            tips = [_straight_count_tip(st.n, of, "both ends of this straight")] * 3 + [
+            tips = [_straight_count_tip(st.n, of, "both ends of this straight", unit)] * 3 + [
                 _straight_count_tip(st.n_trap if st.n_trap is not None else 0, of,
-                                    "this straight's end")] * 2
-            tips.append(_straight_count_tip(st.n_exit, of, f"C{st.ring_cid}'s exit")
+                                    "this straight's end", unit)] * 2
+            tips.append(_straight_count_tip(st.n_exit, of, f"C{st.ring_cid}'s exit", unit)
                         if st.n_exit is not None else "")
             # σ waits for stats.MIN_SPREAD_LAPS laps, and its dash says so.
             tips[2] = "\n".join(x for x in (stats_service.spread_needs(st.n, "laps", "straight"),

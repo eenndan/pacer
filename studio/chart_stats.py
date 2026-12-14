@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from . import units
 from .stats import house_step
 
 # ---------------------------------------------------------------- the window-statistic vocabulary
@@ -107,18 +108,24 @@ SPEED_SIGMA_KMH = 0.62
 # apex's shape, one apex speed carries 0.32-0.53 km/h, never more than a single fix
 # (studio/dev/probes/apex_speed_sigma.py) — so the table needs no step of its own.
 GAIN_GATE_KMH = house_step(SPEED_SIGMA_KMH)
-# ...and the sentence the UI says instead of a number, so the reason travels with the refusal.
-SLOPE_FLOOR_NOTE = (
-    f"slope needs ≥ {SLOPE_MIN_INTERVAL_S:.1f} s between the cursors. The GPS is 10 Hz and its "
-    f"speed noise is ±{SPEED_SIGMA_KMH:.2f} km/h, so a shorter interval reports mostly that "
-    "noise — 10% of the value at 1.0 s, 20% at 0.5 s, and over half of it one sample apart.")
+
+
+# ...and the sentence the UI says instead of a number, so the reason travels with the refusal. A
+# function of the display unit, not a constant: the noise is a speed, and an mph page that quoted
+# it in km/h spoke two units in one hover (the readout strip carries it in its tooltip).
+def slope_floor_note(unit: str | None = None) -> str:
+    """Why the slope is refused under SLOPE_MIN_INTERVAL_S, the noise in `unit` (km/h default)."""
+    return (f"slope needs ≥ {SLOPE_MIN_INTERVAL_S:.1f} s between the cursors. The GPS is 10 Hz "
+            f"and its speed noise is ±{units.convert_speed(SPEED_SIGMA_KMH, unit):.2f} "
+            f"{units.speed_label(unit)}, so a shorter interval reports mostly that noise — 10% "
+            "of the value at 1.0 s, 20% at 0.5 s, and over half of it one sample apart.")
 
 
 class Interval(NamedTuple):
     """Everything the datum readout says about the stretch between the two cursors.
 
     `slope` is None exactly when `dt` is under SLOPE_MIN_INTERVAL_S (or unknown) — the readout
-    prints SLOPE_FLOOR_NOTE there rather than a confident number."""
+    prints `slope_floor_note` there rather than a confident number."""
 
     n: int              # samples of the channel inside the closed interval
     x0: float           # the earlier cursor's x, on the shared plot axis

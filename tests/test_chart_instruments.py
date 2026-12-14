@@ -160,8 +160,9 @@ def test_the_floor_is_where_the_noise_stops_owning_the_answer():
     assert at_floor < 0.12, f"at the floor the noise is {at_floor:.1%} of the answer"
     assert rel[3.0] < at_floor, (rel[3.0], at_floor)
     # ...and the refusal carries the reason, with the floor in it.
-    assert f"{chart_stats.SLOPE_MIN_INTERVAL_S:.1f} s" in chart_stats.SLOPE_FLOOR_NOTE
-    assert "10 Hz" in chart_stats.SLOPE_FLOOR_NOTE
+    note = chart_stats.slope_floor_note()
+    assert f"{chart_stats.SLOPE_MIN_INTERVAL_S:.1f} s" in note
+    assert "10 Hz" in note
     print(f"test_the_floor_is_where_the_noise_stops_owning_the_answer OK "
           f"(noise is {at_floor:.1%} of the slope at the {chart_stats.SLOPE_MIN_INTERVAL_S:.1f} s "
           f"floor, {rel[3.0]:.1%} at 3 s)")

@@ -2795,12 +2795,12 @@ class StudioWindow(QMainWindow):
         self._export_laps_action = self._export_menu.addAction("Lap times (CSV)…")
         self._export_laps_action.setToolTip(
             "One row per lap: time, distance, entry speed, sector splits, per-corner metrics. "
-            "Always written in SI units (km/h, m, s) whatever the display setting")
+            "Always written in metric units (km/h, m, s) whatever the display setting")
         self._export_laps_action.triggered.connect(self.exports.export_laps_csv)
         self._export_channels_action = self._export_menu.addAction("Lap channels (CSV)…")
         self._export_channels_action.setToolTip(
             "Per-sample channels of the selected lap: time, position, distance, speed, g. "
-            "Always written in SI units (km/h, m, s) whatever the display setting")
+            "Always written in metric units (km/h, m, s) whatever the display setting")
         self._export_channels_action.triggered.connect(self.exports.export_channels_csv)
         self._export_report_action = self._export_menu.addAction("Session report (HTML)…")
         self._export_report_action.setToolTip(

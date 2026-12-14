@@ -22,6 +22,12 @@ ONE SPEED AT THE PLAYHEAD (cool/one-speed-at-the-playhead), checked first in the
 chart readout strip and the datum line's B (the playhead) print the hero's speed at a tenth, not
 the plotted ~400-point curve's. Before, the strip said "speed 68.7 km/h" under a hero "67 km/h".
 
+AND THE WINDOW SAYS mph IN mph (cool/mph-means-mph-everywhere). With the compare up (so the gain
+shading is on the speed chart), View ▸ Units' own slot flips the window to mph: the visible text
+and every hover, status tip and accessible text of every widget, action, table cell and chart item
+is walked for a km/h token (an explicit allow-list for what names km/h on purpose), and back in
+km/h every string must be what it was.
+
 No media: the panes are the inert triplet and their positions are set where the tick reads them,
 which is what a landed seek leaves there.
 
@@ -40,6 +46,139 @@ from test_debrief_landing import _APP, _fresh_app_support, _open, _settle  # noq
 
 from studio import coaching as K  # noqa: E402
 from studio import sidecar, theme  # noqa: E402
+
+# ---------------------------------------------- mph means mph everywhere (cool/mph-means-mph-…)
+# The figures and labels followed View ▸ Units; three hovers did not: the readout strip's slope
+# note ("±0.62 km/h"), the gain shading's gate ("±1.75 km/h") and the Stats STRAIGHTS table and
+# cells ("a speed several km/h out"). The check is the sweep's own walk, so a NEW km/h string
+# fails it too: the visible text (labels, buttons, tab and menu items, cells, headers, axis titles,
+# chart text) and every tooltip, status tip, what's-this and accessible text of every widget and
+# action of the window, every item-view cell and header, and every chart item.
+# Rides this file's window because it is the one with a compare up, so the gain shading — drawn
+# only for a pair of laps — is on the chart (a second window would cost ~0.9 s).
+_KMH_TOKEN = ("km/h", "kmh", "kph", "km / h")
+# Left in km/h in an mph window ON PURPOSE, each with why. Matched by text: each is a whole
+# sentence no other surface says. (The Units menu's own "km/h" item, a bare token, is exempt by
+# SITE instead: `_speech` skips that one action, so a bare "km/h" anywhere else still fails.)
+_KMH_ON_PURPOSE = (
+    "Speed display unit (km/h ↔ mph)",              # View ▸ Units: the menu names both choices
+    "Always written in metric units (km/h, m, s)",  # File ▸ Export CSV: a fixed schema, said so
+)
+
+
+def _speech(win) -> dict:
+    """{(site, what): text} for every string the window shows or says on hover / to a reader."""
+    import pyqtgraph as pg
+    from PySide6.QtCore import QModelIndex, Qt
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import (
+        QAbstractButton,
+        QAbstractItemView,
+        QGraphicsView,
+        QLabel,
+        QLineEdit,
+        QTabBar,
+        QWidget,
+    )
+
+    from studio import units
+    out = {}
+    roles = (Qt.DisplayRole, Qt.ToolTipRole, Qt.StatusTipRole, Qt.WhatsThisRole,
+             Qt.AccessibleTextRole, Qt.AccessibleDescriptionRole)
+    for w in [win, *win.findChildren(QWidget)]:
+        for attr in ("toolTip", "statusTip", "whatsThis", "accessibleName",
+                     "accessibleDescription", "windowTitle"):
+            out[(id(w), attr)] = getattr(QWidget, attr)(w)
+        if isinstance(w, (QLabel, QAbstractButton)):
+            out[(id(w), "text")] = w.text()
+        elif isinstance(w, QLineEdit):
+            out[(id(w), "text")] = w.text()
+            out[(id(w), "placeholder")] = w.placeholderText()
+        elif isinstance(w, QTabBar):
+            for i in range(w.count()):
+                out[(id(w), "tab", i)] = w.tabText(i)
+                out[(id(w), "tabTip", i)] = w.tabToolTip(i)
+        if isinstance(w, QAbstractItemView) and w.model() is not None:
+            m = w.model()
+            try:
+                cols = m.columnCount(QModelIndex())
+            except TypeError:       # a list model: columnCount is private, and it is 1
+                cols = 1
+            for r in range(m.rowCount(QModelIndex())):
+                for c in range(cols):
+                    for role in roles:
+                        out[(id(w), r, c, role)] = m.data(m.index(r, c), role)
+            for c in range(cols):
+                for role in (Qt.DisplayRole, Qt.ToolTipRole):
+                    out[(id(w), "header", c, role)] = m.headerData(c, Qt.Horizontal, role)
+        if isinstance(w, QGraphicsView) and w.scene() is not None:
+            for k, it in enumerate(w.scene().items()):
+                out[(id(w), "item", k)] = it.toolTip()
+                if hasattr(it, "toPlainText"):          # chart text: labels, legends, markers
+                    out[(id(w), "itemText", k)] = it.toPlainText()
+                if isinstance(it, pg.AxisItem):         # the axis titles ("speed (km/h)")
+                    out[(id(w), "axis", k)] = it.labelText
+    kmh_choice = win._unit_actions[units.KMH]           # the one site a bare "km/h" may sit
+    for a in win.findChildren(QAction):
+        if a is kmh_choice:
+            continue
+        out[(id(a), "text")] = a.text()
+        out[(id(a), "toolTip")] = a.toolTip()
+        out[(id(a), "statusTip")] = a.statusTip()
+        out[(id(a), "whatsThis")] = a.whatsThis()
+        # A gated menu item keeps its own hover here while its tooltip says why it is off
+        # (StudioWindow._gate_action), and the gate re-syncs only when its menu opens.
+        out[(id(a), "featureTip")] = a.property("featureTip")
+    return {k: v for k, v in out.items() if isinstance(v, str) and v}
+
+
+def _says_kmh(text: str) -> bool:
+    for kept in _KMH_ON_PURPOSE:
+        text = text.replace(kept, "")
+    return any(t in text.lower() for t in _KMH_TOKEN)
+
+
+def _drained() -> None:
+    """Settle, then run the deferred deletes: a flip replaces the Coaching rows, and the old ones
+    are still the window's children (saying the same words twice) until their deleteLater runs."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    _settle(0.05)
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def _the_window_says_mph_in_mph_and_comes_back(win) -> str:
+    """Flip the window to mph through View ▸ Units' own slot, walk `_speech`, flip back: no km/h
+    left in mph, the three fixed hovers carry the mph FIGURE, and km/h restores every string."""
+    from studio import units
+    v = win.view
+    tab = v.tab_bar.currentIndex()
+    win.show_stats_tab()          # the Stats page renders its unit only when shown
+    _drained()
+    before = _speech(win)
+    win._on_unit_selected(units.MPH)
+    _drained()
+    mph = _speech(win)
+    bad = sorted({t for t in mph.values() if _says_kmh(t)})
+    assert not bad, "km/h in an mph window:\n" + "\n---\n".join(bad)
+    said = "\n".join(mph.values())
+    for figure in ("speed noise is ±0.39 mph",     # 0.62 km/h, the readout strip's slope note
+                   "two traces (±1.09 mph)",        # 1.75 km/h, the gain shading's gate
+                   "a speed a few mph out"):        # the STRAIGHTS table: words, not a figure
+        assert figure in said, f"{figure!r} is on no surface"
+    for kept in _KMH_ON_PURPOSE:                    # a stale allow-list entry hides nothing
+        assert kept in said, f"{kept!r} is allowed but on no surface"
+    win._on_unit_selected(units.KMH)
+    _drained()
+    after = _speech(win)
+    v.tab_bar.setCurrentIndex(tab)
+    _settle(0.05)
+    # As a multiset of texts, not per widget: a unit flip rebuilds the Coaching rows (new widgets,
+    # the same words), and what must come back is what the window SAYS.
+    from collections import Counter
+    gone, new = Counter(before.values()) - Counter(after.values()), \
+        Counter(after.values()) - Counter(before.values())
+    assert not gone and not new, (list(gone)[:3], list(new)[:3])
+    return f"{len(mph)} strings in mph, none km/h; km/h restored all {len(before)}"
 
 
 def _speed(text: str) -> float:
@@ -250,6 +389,10 @@ def test_each_pane_prints_its_own_speed_and_the_two_apexes_differ_by_the_rows_fi
                 s.speed_at_time(t_a), a, "mph"), video._cell_a.speed.text()
             assert video._cell_a.speed.text().endswith(" mph")
             v.set_speed_unit("kmh")
+            import time
+            t0 = time.perf_counter()
+            swept = _the_window_says_mph_in_mph_and_comes_back(win)
+            print(f"  mph sweep: {swept} ({time.perf_counter() - t0:.2f} s)")
             win.toggle_compare()
             _settle(0.2)
             assert not c.active and video._cell_a is None
