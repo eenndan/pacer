@@ -2799,6 +2799,8 @@ class CentralView(QWidget):
         self.end_pass_zoom()     # enter_pair below does not toggle the button the zoom listens to
         if not self.compare.enter_pair(a, b):
             return False
+        # The callers put pane A at the pass at once: a place chosen, so compare off keeps it.
+        self.compare.forget_place()
         sides = []
         for lap, pass_s in ((a, pass_a), (b, pass_b)):
             edges = self.session.stretch_edges(lap, cid)

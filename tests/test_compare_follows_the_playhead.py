@@ -23,9 +23,13 @@ LEAVING IS A DOOR TOO (wave 51). Entry parks pane A on lap A's start, and compar
 playhead there: parked 40 % into a lap, C, C, and the readout went 5:02.963 → 4:42.400, the hero's
 Δ and speed with it (and the same after a cross compare's "Clear reference"). Now the user's own
 toggle, and clearing the reference, put the playhead back where it was, paused, by one seek of
-pane A — only while pane A still sits on entry's target (`CompareController._back_to_place`). A
-drag, a mark, a step or play inside compare is a place the user chose, and compare off leaves it
-there; a lap pick out of compare lands on its lap; a timing edit's forced exit restores nothing.
+pane A — only if the user never moved pane A inside compare (`CompareController._watch_place`):
+a frame step, a short play, a slider drag away and back to the line, lap A picked away and back,
+each is a place the user chose, and compare off leaves it. A lap pick, a Lap race and a timing
+edit's forced exit are not a way back either.
+
+All the tests share ONE window (`_shared`, closed by `teardown_module`): each starts from compare
+off (`_fresh`), so they run in any order; a window build is ~3 s here.
 
 Run: python tests/test_compare_follows_the_playhead.py   (~25 s)
 """
@@ -104,6 +108,43 @@ def _window():
                 setattr(QMessageBox, k, fn)
 
 
+_SHARED: dict = {}
+
+
+def _shared():
+    """The file's one window (and its reference recording), built by the first test to ask."""
+    if "win" not in _SHARED:
+        stack = contextlib.ExitStack()
+        _SHARED["win"] = stack.enter_context(_window())
+        _SHARED["stack"] = stack
+    return _SHARED["win"]
+
+
+def teardown_module(module=None):
+    stack = _SHARED.pop("stack", None)
+    _SHARED.clear()
+    if stack is not None:
+        stack.close()
+
+
+def _now(win):
+    """The posted events, then one frame of the window's tick (deterministic, no wall-clock
+    wait: the stand-in player reports each seek at once)."""
+    _APP.processEvents()
+    win.view.tick()
+
+
+def _fresh(win):
+    """Compare off (no sticky cross), paused."""
+    v = win.view
+    if v.compare.active:
+        v.video.compare_btn.click()
+    v.compare.clear_prefer_cross()
+    if v.video.is_playing():
+        win.toggle_playback()
+    _now(win)
+
+
 def _seeks_b(win) -> int:
     return len(win.view.video.secondary.player.__dict__.get("seeks", []))
 
@@ -121,13 +162,33 @@ def _place(win) -> tuple[str, str, float]:
 def _park(win, lap: int, frac: float) -> tuple[str, str, float]:
     w = win.session.lap_window(lap)
     win.view.video.seek(w[0] + frac * (w[1] - w[0]))
-    _settle(0.1)
+    _now(win)
     return _place(win)
+
+
+def _toggle(win):
+    win.view.video.compare_btn.click()
+    _now(win)
+
+
+def _reference(win, ref) -> None:
+    """The other recording loaded as the reference (once per window: it stays loaded)."""
+    s = win.session
+    if s.reference_session() is None:
+        win._start_reference_load([ref])
+        # A wait on the load itself, with the 30 x 0.2 s the poll it replaces allowed.
+        pump_until(lambda: s.reference_session() is not None, 6.0, "the reference to load")
+        assert s.reference_session() is not None, "the reference did not load"
+        _settle(0.3)
 
 
 def _same_place(got, want, what: str, hero: bool = True) -> None:
     assert got[0] == want[0] and abs(got[2] - want[2]) < 0.001 and (not hero or got[1] == want[1]), \
         f"{what}: the playhead was {want}, now {got}"
+
+
+def _not_back(got, parked, what: str) -> None:
+    assert abs(got[2] - parked[2]) > 1.0, f"{what}: put back at {parked[0]}, a place left behind"
 
 
 def _badge_s(text: str) -> float:
@@ -191,38 +252,29 @@ def _add_mark(win, t: float) -> str:
     return mark["id"]
 
 
+def test_compare_off_puts_the_playhead_back_where_it_was():
+    win, _ref = _shared()
+    s, v = win.session, win.view
+    lap_a = s.valid_lap_ids()[5]
+    _fresh(win)
+    parked = _park(win, lap_a, 0.4)
+    _toggle(win)
+    assert _place(win)[2] < parked[2] - 1.0, "entry no longer parks pane A at its lap start"
+    seeks = _seeks_a(win)
+    _toggle(win)
+    _same_place(_place(win), parked, "compare on, compare off")
+    assert _seeks_a(win) - seeks == 1, f"{_seeks_a(win) - seeks} pane-A seeks on the way out"
+    assert not v.video.is_playing(), "compare off started playback"
+    print(f"ok compare on, off: back at {parked[0]}, {parked[1]!r}, paused, one seek")
+
+
 def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
     from test_change_of_mind import _pick
-    with _window() as (win, ref):
+    with contextlib.nullcontext(_shared()) as (win, ref):
         s, v = win.session, win.view
         lap_a = s.valid_lap_ids()[5]
+        _fresh(win)
         _pick(win, [lap_a])
-
-        # Compare on, then off by the user's own toggle, nothing moved inside: the playhead is
-        # back where it was, paused, by one seek of pane A — not at lap A's start/finish line.
-        parked = _park(win, lap_a, 0.4)
-        v.video.compare_btn.click()
-        _settle(0.2)
-        assert _place(win)[2] < parked[2] - 1.0, "entry no longer parks pane A at its lap start"
-        seeks = _seeks_a(win)
-        v.video.compare_btn.click()
-        _settle(0.2)
-        _same_place(_place(win), parked, "compare on, compare off")
-        assert _seeks_a(win) - seeks == 1, f"{_seeks_a(win) - seeks} pane-A seeks on the way out"
-        assert not v.video.is_playing(), "compare off started playback"
-        print(f"ok compare on, off: back at {parked[0]}, {parked[1]!r}, paused, one seek")
-
-        # A lap pick out of compare goes to that lap; it is not a way back.
-        v.video.compare_btn.click()
-        _settle(0.2)
-        other = s.valid_lap_ids()[7]
-        _pick(win, [other])
-        assert not v.compare.active and s.lap_at_time(v._playback.applied_t) == other, \
-            (v.compare.active, s.lap_at_time(v._playback.applied_t), other)
-        print("ok a lap pick out of compare lands on its lap")
-
-        _pick(win, [lap_a])
-        entered_from = _park(win, lap_a, 0.3)
         v.video.compare_btn.click()
         _settle(0.4)
         assert v.compare.active and v.compare.lap_a == lap_a, (v.compare.lap_a, lap_a)
@@ -257,20 +309,10 @@ def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
         _settle(0.3)
         print("ok 2 s of play: no pane-B seek")
 
-        # Moved inside compare (a drag, the marks, a step, play): compare off leaves it there.
-        moved = _place(win)
+        # A cross compare on the best lap: the Coaching Jump and a Stats MOMENTS Jump keep it.
         v.video.compare_btn.click()
         _settle(0.3)
-        _same_place(_place(win), moved, "compare off after moving inside it", hero=False)
-        assert abs(moved[2] - entered_from[2]) > 1.0
-        print(f"ok compare off after moving inside it: stays at {moved[0]}")
-
-        # A cross compare on the best lap: the Coaching Jump and a Stats MOMENTS Jump keep it.
-        win._start_reference_load([ref])
-        # A wait on the load itself, with the 30 x 0.2 s the poll it replaces allowed.
-        pump_until(lambda: s.reference_session() is not None, 6.0, "the reference to load")
-        assert s.reference_session() is not None, "the reference did not load"
-        _settle(0.3)
+        _reference(win, ref)
         best = s.best_lap_id()
         win._enter_pb_compare()                  # "Compare with your previous PB"
         assert v.compare.active and v.compare.cross and v.compare.lap_a == best
@@ -285,33 +327,128 @@ def test_every_paused_door_into_lap_a_takes_pane_b_to_the_same_place():
         assert v.compare.active and v.compare.cross, "the moment Jump left the cross compare"
         print(f"ok Stats moment Jump C{cids[4]}: {_paired(win, 'a Stats moment Jump')}")
 
-        # The reference cleared under a cross compare nothing moved in: back where it was.
-        v.video.compare_btn.click()
-        _settle(0.2)
-        parked = _park(win, other, 0.6)
-        win._enter_pb_compare()
-        _settle(0.2)
-        assert v.compare.cross and _place(win)[2] != parked[2]
-        win._clear_reference()
-        _settle(0.2)
-        assert not v.compare.active
-        # The hero's baseline is the session's own again (no reference): the readout and time.
-        _same_place(_place(win), parked, "the reference cleared", hero=False)
-        print(f"ok the reference cleared from a cross compare: back at {parked[0]}")
 
-        # A timing edit's forced exit restores nothing (the laps it was in are being re-cut).
-        v.video.compare_btn.click()
-        _settle(0.2)
-        start = _place(win)
-        v.map._add_sector()
-        _settle(0.2)
-        assert not v.compare.active
-        _same_place(_place(win), start, "a timing edit's forced exit", hero=False)
-        print("ok a timing edit's forced exit leaves the playhead where compare had it")
+def test_leaving_compare_any_other_way_is_not_a_way_back():
+    win, _ref = _shared()
+    s, v = win.session, win.view
+    lap_a, other = s.valid_lap_ids()[5], s.valid_lap_ids()[7]
+    _fresh(win)
+    parked = _park(win, lap_a, 0.4)
+    _toggle(win)
+    v.table.select([other])                              # a lap pick (a click's path): its lap
+    v._on_user_select([other])
+    _now(win)
+    assert not v.compare.active and s.lap_at_time(v._playback.applied_t) == other, \
+        (v.compare.active, s.lap_at_time(v._playback.applied_t), other)
+    print("ok a lap pick out of compare lands on its lap")
+
+    _fresh(win)
+    parked = _park(win, lap_a, 0.4)
+    _toggle(win)
+    assert v.start_lap_race(), "no Lap race"             # the race ends compare
+    _now(win)
+    v.end_lap_race()
+    _now(win)
+    assert not v.compare.active
+    _not_back(_place(win), parked, "a Lap race from compare")
+    print("ok a Lap race out of compare: the playhead is not put back")
+
+
+def test_moving_inside_compare_is_a_choice_that_stands():
+    """Any move of pane A inside compare stands, even one frame, and even a move back to the
+    line: the slider dragged away and back to its left end, lap A picked away and back."""
+    win, _ref = _shared()
+    s, v = win.session, win.view
+    lap_a = s.valid_lap_ids()[5]
+
+    def inside(move, what):
+        _fresh(win)
+        parked = _park(win, lap_a, 0.4)
+        _toggle(win)
+        move()
+        _now(win)
+        _toggle(win)
+        _not_back(_place(win), parked, what)
+        print(f"ok {what}: compare off leaves it at {_place(win)[0]}")
+
+    def one_frame():
+        # One frame on, by the ← / → path (the stand-in player has no frame rate, so
+        # `step_frame` itself refuses here: tests/test_frame_step.py covers that door).
+        t0 = v.video.current_pane_time(0)
+        v.video.step(1 / 29.97)
+        _now(win)
+        assert 0.017 < v.video.current_pane_time(0) - t0 < 0.05, "not a one-frame move"
+    inside(one_frame, "a one-frame move")
+
+    def play():
+        win.toggle_playback()
+        pane = v.video.pane
+        for _ in range(8):                               # 0.8 s of play, a report per 0.1 s
+            t = pane.current_global_time() + 0.1
+            pane._on_position(int(round(pane._clock().to_media(t) * 1000)))
+            v.tick()
+        win.toggle_playback()
+    inside(play, "a 0.8 s play")
+
+    def slider_away_and_back():
+        sl = v.video.slider
+        sl.setSliderDown(True)
+        sl.setValue((sl.minimum() + sl.maximum()) // 2)
+        _now(win)
+        sl.setValue(sl.minimum())
+        _now(win)
+        sl.setSliderDown(False)
+        _now(win)
+        target = s.lap_window(lap_a)[0]
+        assert abs(v.video.current_pane_time(0) - target) < 0.017, "the drag did not come back"
+    inside(slider_away_and_back, "the slider dragged away and back to the line")
+
+    def lap_a_away_and_back():
+        away = [x for x in s.valid_lap_ids() if x not in (v.compare.lap_a, v.compare.lap_b)][0]
+        v.compare.on_pane_repoint(0, away)
+        _now(win)
+        v.compare.on_pane_repoint(0, lap_a)
+    inside(lap_a_away_and_back, "lap A picked away and back")
+
+
+def test_the_reference_cleared_puts_the_playhead_back():
+    win, ref = _shared()
+    s, v = win.session, win.view
+    other = s.valid_lap_ids()[7]
+    _fresh(win)
+    _reference(win, ref)
+    parked = _park(win, other, 0.6)
+    win._enter_pb_compare()                              # a cross compare on the best lap
+    _now(win)
+    assert v.compare.cross and abs(_place(win)[2] - parked[2]) > 1.0
+    win._clear_reference()
+    _now(win)
+    assert not v.compare.active
+    # The hero's baseline is the session's own again (no reference): the readout and time.
+    _same_place(_place(win), parked, "the reference cleared", hero=False)
+    print(f"ok the reference cleared from a cross compare: back at {parked[0]}")
+
+
+def test_with_a_timing_edit_the_exit_restores_nothing():
+    """Last by name: it adds a sector line to the shared window."""
+    win, _ref = _shared()
+    s, v = win.session, win.view
+    lap_a = s.valid_lap_ids()[5]
+    _fresh(win)
+    parked = _park(win, lap_a, 0.4)
+    _toggle(win)
+    v.map._add_sector()                                  # a timing edit force-exits compare
+    _now(win)
+    assert not v.compare.active
+    _not_back(_place(win), parked, "a timing edit's forced exit")
+    print("ok a timing edit's forced exit: the playhead is not put back")
 
 
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
-    for t in tests:
-        t()
+    try:
+        for t in tests:
+            t()
+    finally:
+        teardown_module()
     print(f"\nALL {len(tests)} COMPARE-FOLLOWS TESTS PASSED")

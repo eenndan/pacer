@@ -232,10 +232,14 @@ class CompareController:
         # Where the playhead was when compare was turned on: (time, the lap it was in, pane A's
         # entry seek target — lap A's start). Entry parks pane A on its lap start, so without this
         # backing out left the playhead at the start/finish line, not where it was. Put back on
-        # the way out (`_back_to_place`) only while pane A still sits on that target: a scrub, a
-        # play, a step, a jump or a pass inside compare is a place the user chose, and stands.
-        # Set in `_enter` with `_pick_before`, cleared by `exit` with it.
+        # the way out (`_back_to_place`) only if the user never moved pane A inside compare: the
+        # first time pane A is seen off that target (`_watch_place`, every tick), a pane-A lap
+        # pick (`on_pane_repoint`) or a pass compare (`forget_place`) drops it for good, so a
+        # move and a move back still stands. `_place_seen`: entry's own seek has been reported
+        # (the real player reports it late; until then pane A still reads the old place).
+        # Set in `_enter` with `_pick_before`, cleared by `exit` / `forget_pick` with it.
         self._place_before: tuple[float, int | None, float] | None = None
+        self._place_seen = False
 
     def set_speed_unit(self, unit: str | None) -> None:
         """Print each pane's speed in `unit` from the next tick on — which this forces, since a
@@ -368,6 +372,8 @@ class CompareController:
         else:
             t_a = self.video.current_pane_time(0)  # primary pane's global time
             t_b = self.video.current_pane_time(1)  # secondary pane's global time (read once)
+        self._watch_place(t_a)
+        if not scrubbing:
             # Early-out when NEITHER pane time changed since the last tick (mirrors the playback
             # _latest_t != _applied_t gate): paused/idle compare does zero badge/g work per tick.
             # Skipped while scrubbing so the badges/g track the drag, not the lagging pane times.
@@ -621,20 +627,36 @@ class CompareController:
                     self.playback.followed_lap = lap
                 self._on_pair_changed()
 
+    def _watch_place(self, t_a: float | None) -> None:
+        """Per tick: once entry's seek has been reported (pane A within half a frame of its
+        target), the first report more than half a frame away is the user moving pane A — a
+        scrub, ▶, a step, a jump — and the place from before compare is dropped for good."""
+        place = self._place_before
+        if place is None or t_a is None:
+            return
+        on_target = abs(t_a - place[2]) <= SETTLE_SAME_PLACE_S
+        if not self._place_seen:
+            self._place_seen = on_target
+        elif not on_target:
+            self._place_before = None
+
     def _back_to_place(self, place: tuple[float, int | None, float] | None,
                        t_a: float) -> float | None:
         """After an exit: put the playhead back where it was when compare was turned on, with ONE
-        seek of the primary pane (paused, as entry left it). Only when pane A (`t_a`, read before
-        the exit) still sits on entry's lap-start target — half a frame, `SETTLE_SAME_PLACE_S`,
-        so even one frame step inside compare is a place the user chose and stands — and only
-        when that time is still in the lap it was in (no seek to a time whose lap is gone). The
-        time restored, or None."""
+        seek of the primary pane (paused, as entry left it). `place` is None once the user moved
+        pane A (`_watch_place`); pane A (`t_a`, read before the exit) must also still sit within
+        half a frame (`SETTLE_SAME_PLACE_S`) of entry's target, which covers a move made after
+        the last tick. The lap checks below are DEFENSIVE: no path reaches them today (every
+        timing edit forces the exit first, where `place` is None, and Clear reference restores
+        before the laps change), but they keep a later caller from seeking to a time whose lap
+        has gone. The time restored, or None."""
         if place is None:
             return None
         t, lap, target = place
-        if abs(t_a - target) > SETTLE_SAME_PLACE_S or self.session.lap_at_time(t) != lap:
+        if abs(t_a - target) > SETTLE_SAME_PLACE_S:
             return None
-        if lap is not None and lap not in self.session.valid_lap_ids():
+        if self.session.lap_at_time(t) != lap or (
+                lap is not None and lap not in self.session.valid_lap_ids()):
             return None
         self.video.seek(t)
         self.playback.latest_t = t       # the next tick applies it: readout, hero, marker, charts
@@ -644,6 +666,11 @@ class CompareController:
         """The exit about to come is not the user's own toggle: keep today's pair-stays rule (and
         the playhead where the exit leaves it)."""
         self._pick_before = None
+        self.forget_place()
+
+    def forget_place(self) -> None:
+        """Compare off is not to put the playhead back: pane A was sent somewhere on purpose (a
+        pass compare's corner), or the exit about to come is not the user's toggle."""
         self._place_before = None
 
     def _shown_pair(self) -> list[int]:
@@ -708,9 +735,13 @@ class CompareController:
         a, b = spec_a.lap_id, spec_b.lap_id
         if not self._compare:
             self._pick_before = list(getattr(self.table, "selected_lap_ids", lambda: [])())
+            # A Coaching row's Compare started while comparing comes here after a plain `exit`,
+            # so `t` is the old compare's pane A, not a place the user chose; it is never used:
+            # every pass compare drops it at once (`CentralView._enter_pass_pair`, forget_place).
             t = self.playback.applied_t
             self._place_before = (None if t is None else (
                 t, self.session.lap_at_time(t), spec_a.window[0] + theme.LAP_SEEK_NUDGE_S))
+            self._place_seen = False
         self._compare = True
         self._compare_a, self._compare_b = a, b
         self.video.set_compare(spec_a, spec_b)
@@ -1209,6 +1240,7 @@ class CompareController:
             return
         if side == 0:
             self._compare_a = lap_id
+            self.forget_place()   # a lap A picked inside compare (even back again) is a move
         else:
             self._compare_b = lap_id
         window = self.session.lap_window(lap_id)
