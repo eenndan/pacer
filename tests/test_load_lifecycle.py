@@ -1010,6 +1010,12 @@ def test_a_timed_line_gives_the_bar_back_to_the_session_notice():
         bar.showMessage("second", app_mod.STATUS_MS)
         assert bar.currentMessage() == "second"
         assert _expire_status(win) == 1 and bar.currentMessage() == notice
+        # 3b. However the bar was emptied (the ruling: an emptied bar over a mounted session view
+        #     shows that session's notice): a line retracted before its expiry gives it back too.
+        bar.showMessage("pass compare left", app_mod.STATUS_MS)
+        win._retract_status("pass compare left")
+        assert bar.currentMessage() == notice, (
+            f"after a retracted line the bar says {bar.currentMessage()!r}")
         # 4. No notice, nothing to give back: the bar stays empty.
         win._session_notice = lambda: None
         win._apply_session_notice()
@@ -1019,6 +1025,35 @@ def test_a_timed_line_gives_the_bar_back_to_the_session_notice():
     finally:
         _teardown(win)
     print("test_a_timed_line_gives_the_bar_back_to_the_session_notice OK")
+
+
+def test_no_notice_comes_back_where_no_session_view_is_on_screen():
+    """The give-back's guard (W52 review of #902): the notice describes the session VIEW on screen,
+    so a timed line expiring over the loading card, or over the welcome with no session, leaves the
+    bar empty — never a notice about a recording the window is not showing."""
+    win, _view = _window()
+    win._start_load_worker = lambda _token, _paths: None
+    notice = "unknown track — start/finish line was auto-fitted"
+    win._session_notice = lambda: notice
+    bar = win.statusBar()
+    try:
+        win._apply_session_notice()
+        # 1. The loading card up (the outgoing session is still held): an expiry gives nothing back.
+        win._show_loading_placeholder(["/tmp/lifecycle-loading.MP4"])
+        bar.showMessage("lap card copied — paste it into a chat", app_mod.STATUS_MS)
+        assert _expire_status(win) == 1
+        assert bar.currentMessage() == "", (
+            f"over the loading card the bar says {bar.currentMessage()!r}")
+        # 2. The welcome page with no session: the same.
+        win.session = None
+        win._show_welcome()
+        bar.showMessage("Demo download cancelled.", app_mod.STATUS_MS)
+        assert _expire_status(win) == 1
+        assert bar.currentMessage() == "", (
+            f"over the welcome page the bar says {bar.currentMessage()!r}")
+    finally:
+        _teardown(win)
+    print("test_no_notice_comes_back_where_no_session_view_is_on_screen OK")
 
 
 def test_a_reference_load_failure_surfaces_the_reason_and_keeps_the_local_best_lap():

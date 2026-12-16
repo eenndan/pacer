@@ -2139,8 +2139,10 @@ class StudioWindow(QMainWindow):
         happens while that line is still the one shown (a newer message stops its timer). An
         explicit clear of a transient (`_retract_status`, a load starting) is given back the same
         way: the notice is the bar's resting state. Re-decided, not replayed, and only while the
-        session view IS the window's central widget — the welcome, the loading card and a
-        recovery surface have no session on screen to describe."""
+        session view IS the window's central widget: over the welcome or a recovery surface there
+        is no session, and over the loading card nothing is given back — the outgoing recording's
+        notice, if it was on the bar when the card went up, simply stays there (untimed, never
+        cleared by the load's start), but a bar emptied while the card is up stays empty."""
         if text or getattr(self, "_deciding_notice", False):
             return
         view = getattr(self, "view", None)
