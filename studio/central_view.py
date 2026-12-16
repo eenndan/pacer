@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import chapters, data_quality, motion, plots_view, sidecar, theme, units
+from . import chapters, data_quality, motion, plots_view, provenance_panel, sidecar, theme, units
 from ._signal import PRINT_DECIMALS, PrintedGap, lap_label, plural, prints_level
 from .coaching_panel import OpportunitiesPanel, compare_status
 from .compare_controller import CompareController
@@ -1000,9 +1000,25 @@ class CentralView(QWidget):
         # as F or Esc would, so the window goes back to how it was before F.
         self.set_video_focus(False)
         self._finish_diff_roll()          # no readout frame from a view on its way out
+        self.close_inspect_panels()
         video = getattr(self, "video", None)
         if video is not None:
             video.stop_all()
+
+    def close_inspect_panels(self) -> None:
+        """Close every open "Inspect this number…" panel: on the way out (`dispose`) and after a
+        committed timing-line edit (`timingEdited`, wired in `_wire_signals`).
+
+        A panel states ONE number of THIS recording under THESE timing lines, and it never names
+        the recording. Parented to the window, it outlived every view: open another recording and
+        "Lap 5 · lap time 0:45.198" stayed over a session with its own lap 5, Copy as CSV still
+        copying the old figure; drag the start line and it kept the pre-drag time. The surfaces now
+        parent it to themselves (studio/provenance_panel.py `open_for`), so every panel is a
+        descendant of this view and closing is the view's own business. Closed, not refreshed: the
+        number it was opened on is gone, and the cell to re-inspect is one right-click away. Each
+        panel is WA_DeleteOnClose, so close() frees it too."""
+        for panel in self.findChildren(provenance_panel.ProvenancePanel):
+            panel.close()
 
     # --------------------------------------------------------- panel container helpers
     # `_header_bar` and a text-only `_panel` used to live here. Both are gone: studio.widgets.
@@ -1683,6 +1699,10 @@ class CentralView(QWidget):
         self._playback = PlaybackState()
         self.video.positionChanged.connect(self._on_position)
         self.map.timing_lines_changed.connect(self._on_lines)
+        # A committed line edit re-times the laps an open Inspect panel states: a drag, Edit ▸ Undo
+        # timing-line edit, or Edit ▸ "Revert start/finish line to auto-fitted" (or "…to the
+        # track's line"), all three of which emit timingEdited.
+        self.timingEdited.connect(self.close_inspect_panels)
         self.table.laps_selected.connect(self._on_user_select)
         self.table.selection_capped.connect(self.statusNotice)
         self.table.slow_corner_clicked.connect(self._on_slow_corner_clicked)   # the "▼ C5" cue
