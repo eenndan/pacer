@@ -1486,10 +1486,16 @@ class LibraryController:
         usable.sort(key=library.recency_key, reverse=True)
         return usable[:self._RECENT_LIMIT]
 
-    def _recent_label(self, entry: dict) -> str:
+    def _recent_label(self, entry: dict, both: set[str] | frozenset[str] = frozenset()) -> str:
         """A one-line Open Recent label: ``<track> — <best>  (<date>)`` from a library entry,
-        gracefully degrading when a field is absent (an unknown-track or undated row)."""
-        track = entry.get("track") or "unknown track"
+        gracefully degrading when a field is absent (an unknown-track or undated row).
+
+        The track part is the Library's own Track label (`library.track_text`), as the Library
+        window and the welcome rows print it: a provisional best carries its "· provisional" tag
+        and a track driven both ways round (`both`, `library.tracks_both_ways`) names the row's
+        way, so the menu never offers a provisional time as a plain one. A `&` is doubled: in a
+        menu a single one is a mnemonic marker, and "Kart & Co" read "Kart  Co"."""
+        track = library.track_text(entry, set(both))[0].replace("&", "&&")
         best = entry.get("best")
         parts = [track]
         if best is not None:
@@ -1510,9 +1516,15 @@ class LibraryController:
             none_action = self.win._recent_menu.addAction("(none)")
             none_action.setEnabled(False)
             return
+        # Which tracks are driven both ways round, over the WHOLE index (as the Library window and
+        # the welcome rows decide it), not only over the few rows listed here.
+        try:
+            both = library.tracks_both_ways(library.load())
+        except Exception:  # noqa: BLE001 — a menu without the way beats no menu
+            both = set()
         for entry in entries:
             paths = list(entry.get("paths") or [])
-            action = self.win._recent_menu.addAction(self._recent_label(entry))
+            action = self.win._recent_menu.addAction(self._recent_label(entry, both))
             action.setToolTip(os.path.basename(paths[0]) if paths else "")
             # Bind THIS entry's paths into the slot (default-arg capture — a loop-closure over
             # `paths` would re-open whichever entry is last). Re-open through the same guarded

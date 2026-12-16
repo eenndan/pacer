@@ -3245,6 +3245,51 @@ def test_recent_entries_include_an_unknown_track_recording(monkeypatch):
         assert ctl._recent_label(got[0]).startswith("unknown track")
 
 
+def test_open_recent_says_what_the_library_row_says(monkeypatch):
+    """File ▸ Open Recent printed "Track B  — 0:46.456  (2026-11-15)" for a provisional best, the
+    form a verified one has, and dropped a two-way track's direction, while the Library window and
+    the welcome rows say both (`library.track_text`). Through the real menu fill
+    (`sync_recent_menu`) its items now take their track part from the same label; a verified
+    one-way row is byte-identical, and a `&` survives the menu's mnemonic rule."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication, QMenu
+
+    from studio.library_controller import LibraryController
+
+    QApplication.instance() or QApplication([])
+    with tempfile.TemporaryDirectory() as d, tempfile.NamedTemporaryFile(suffix=".MP4") as real:
+        monkeypatch.setattr(library, "_app_support_dir", lambda: d)
+        idx = library.empty_index()
+        rows = [("GX010001", dict(track="Track A", date="2026-11-20", best=45.123)),
+                ("GX010002", dict(track="Track B", date="2026-11-19", best=46.456,
+                                  verified=False)),
+                ("GX010003", dict(track="Track C", date="2026-11-18", best=47.1)),
+                ("GX010004", dict(track="Track C", date="2026-11-17", best=47.9,
+                                  verified=False)),
+                ("GX010005", dict(track=None, date="2026-11-16", best=48.4, verified=False)),
+                ("GX010006", dict(track="Kart & Co", date="2026-11-15", best=None))]
+        for stem, kw in rows:
+            e = _entry(stem, paths=[real.name], **kw)
+            if stem in ("GX010003", "GX010004"):
+                e["rotation"] = -1 if stem == "GX010003" else 1
+            library.upsert(idx, e)
+        library.save(idx)
+        win = SimpleNamespace(_recent_menu=QMenu(), _load=lambda p: None)
+        ctl = LibraryController.__new__(LibraryController)
+        ctl.win = win
+        ctl.sync_recent_menu()
+        got = [a.text() for a in win._recent_menu.actions()]
+        assert got == ["Track A  — 0:45.123  (2026-11-20)",            # unchanged
+                       "Track B  · provisional  — 0:46.456  (2026-11-19)",
+                       "Track C, clockwise  — 0:47.100  (2026-11-18)",
+                       "Track C, anticlockwise  · provisional  — 0:47.900  (2026-11-17)",
+                       "unknown track  · provisional  — 0:48.400  (2026-11-16)",
+                       "Kart && Co  (2026-11-15)"], got
+        assert win._recent_menu.actions()[-1].iconText() == "Kart & Co  (2026-11-15)"
+        win._recent_menu.deleteLater()
+
+
 # ------------------------------------------------ v2 dialog: size / density (QA W7-06) + restore
 
 def _rows_visible(dlg) -> float:
