@@ -1407,7 +1407,10 @@ class LibraryController:
                                        _jsonstore.shown(os.path.dirname(os.path.abspath(dest)))),
                 self._status_ms)
             return
-        self.win.statusBar().showMessage(f"library backed up to {dest}", self._status_ms)
+        # The index only, said before the path so a long path cannot push it off the bar.
+        self.win.statusBar().showMessage(
+            f"library backed up — the index only, not your session records or marks — to {dest}",
+            self._status_ms)
 
     # ----------------------------------------------------------------------- File ▸ Open Recent
     # Open Recent: recently analyzed recordings (most-recent-first), each re-opened via the guarded

@@ -1337,9 +1337,13 @@ class LibraryDialog(QDialog):
             buttons.addWidget(self.reveal_btn)
         if self._backup_library is not None:
             self.backup_btn = QPushButton("Back up…")
+            # Say what the copy holds AND what it does not: it is library.json alone, so a reader
+            # who took "Back up…" for the whole library would believe his records and marks safe.
             self.backup_btn.setToolTip(
-                "Save a copy of your library index (library.json) to a location you choose. Your "
-                "saved tracks are separate — \"Back up…\" does not copy tracks.json")
+                "Save a copy of your library index (library.json), the list of recordings and "
+                "their lap times, to a location you choose. \"Back up…\" does not copy your "
+                "session records (session_records.json), your marks (marks.json) or your saved "
+                "tracks (tracks.json)")
             self.backup_btn.clicked.connect(lambda: self._backup_library())
             buttons.addWidget(self.backup_btn)
         # The saved CIRCUITS behind the Track column: rename one that was mistyped, delete one that
@@ -2490,7 +2494,10 @@ class LibraryDialog(QDialog):
             f"Replace this library ({_plural(len(self._entries), 'recording')}) with the backup"
             f"{_backup_when(info.get('mtime'))} "
             f"({_plural(int(info['entries']), 'recording')})?\n\n"
-            "Your session records are put back with it. The library you have now is kept as the "
+            # Name all three stores, as the Clear confirm does: Restore… swaps the marks back too
+            # (`_restore_library`), and a confirm that named only the records left them out.
+            "Your session records and your marks are put back with it. The library you have now "
+            "is kept as the "
             "backup, so you can swap back; your video files and their .pacer.json sidecars are "
             "not touched either way.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
