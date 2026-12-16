@@ -47,6 +47,109 @@ from studio.player_pane import PlayerPane  # noqa: E402
 from studio.timeline import LAP_END_INSIDE_S  # noqa: E402
 from studio.video_view import PaneSpec, VideoView, _MarksBand, _QualityStrip  # noqa: E402
 
+# ------------------------------------------------------------------ every test gives back its views
+# A test here builds a parentless VideoView / PlayerPane (or a CentralView, or a window) and used to
+# drop it at its end. Nothing deleted it: Python's cycle collector did, whenever a later allocation
+# tripped it, and the collector EMPTIES a wrapper's __dict__ before its C++ tree is torn down. The
+# teardown then sends its events to the pane's `video` child, the pane's emptied event filter reads
+# `self.video`, and "'PlayerPane' object has no attribute 'video'" is printed from whatever test
+# happens to be running — in this file, or in the next file of a pytest process (W52 study). The
+# app never meets this (Qt deletes its panes with their parent), so the fix is here, not a guard in
+# `PlayerPane.eventFilter` that would hide the next real fault. Each test is wrapped: at its end,
+# every top-level it built goes the way the app takes its own — disposed, closed, then deleted while
+# its Python side is intact — and `teardown_module` fails the file if one is still alive.
+# `_ALIVE`, which kept the strip tests' views to the end of the RUN for the same traceback, is now
+# `_HELD`, kept to the end of the TEST: a sweep that rebinds `view` drops the last one mid-test,
+# and a collection there is the same fault. The end of the run was only a later collection.
+_ROOTS = ("VideoView", "PlayerPane", "CentralView", "StudioWindow")
+_OVERLAYS = ("GMeterOverlay", "LiveReadout")
+_HELD: list = []
+
+
+def _release_new_top_levels(before) -> None:
+    """Dispose, close and delete every top-level widget that is not in `before`; spin the deletes."""
+    from shiboken6 import Shiboken
+    # The turn the app's loop runs between a gesture and a reload, first: a compare entry or flip
+    # queues a 0 ms `_equalize_panes` / `_resplit` on a bound method, which no deletion cancels,
+    # and run after the delete below it reads a splitter that is gone (16 tracebacks, measured).
+    for _ in range(2):
+        _APP.processEvents()
+    new = [w for w in QApplication.topLevelWidgets()
+           if Shiboken.isValid(w) and all(w is not b for b in before)]
+    roots = [w for w in new if type(w).__name__ in _ROOTS]
+    # What the app does to a view it drops: CentralView.dispose (stop_all inside) for a view,
+    # stop_all for a bare VideoView, dispose for a bare pane. A window's closeEvent does its own.
+    release = {"CentralView": "dispose", "VideoView": "stop_all", "PlayerPane": "dispose"}
+    for w in roots:
+        name = release.get(type(w).__name__)
+        if name is not None and Shiboken.isValid(w):
+            getattr(w, name)()
+    for w in new:
+        if Shiboken.isValid(w):
+            w.close()
+    for w in roots:
+        if Shiboken.isValid(w):
+            Shiboken.delete(w)          # the C++ tree goes NOW, its Python side still whole
+    _flush_deletes()                    # the overlays dispose() handed to deleteLater
+
+
+def _flush_deletes():
+    """Run the posted deletes (`deleteLater`) a loop outside `exec()` never runs — and NO
+    `gc.collect()`: a collection would delete a view some test forgot to release, by the very path
+    this file stops using, and hide it from `teardown_module`."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    for _ in range(3):
+        _APP.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def _releases_what_it_builds(test):
+    """Run `test`, then release every top-level it left alive (`_release_new_top_levels`)."""
+    import functools
+
+    @functools.wraps(test)
+    def run():
+        before = list(QApplication.topLevelWidgets())
+        try:
+            return test()
+        finally:
+            _release_new_top_levels(before)
+            _HELD.clear()
+    return run
+
+
+def _built_alive() -> list:
+    """The views, panes, windows and pane overlays alive now, and every top-level on screen."""
+    from shiboken6 import Shiboken
+    kinds = _ROOTS + _OVERLAYS
+    built = [o for o in Shiboken.getAllValidWrappers() if type(o).__name__ in kinds]
+    shown = [w for w in QApplication.topLevelWidgets()
+             if Shiboken.isValid(w) and w.isVisible() and all(w is not o for o in built)]
+    return built + shown
+
+
+_ALIVE_BEFORE: list = []     # what an earlier file left alive (not this file's business)
+
+
+def setup_module(_module=None):
+    _ALIVE_BEFORE[:] = _built_alive()
+
+
+def teardown_module(_module=None):
+    """Nothing this file built or showed is alive at its end: every test gave back what it made
+    (`_releases_what_it_builds`). pytest runs it after the file, `_run_all` at its end.
+
+    Two halves, because the runtime one alone can miss: a view a test forgot can be collected by
+    a later automatic collection before this runs, which is the fault itself. So every test must
+    also BE wrapped — a new one added without the decorator fails here by name."""
+    unwrapped = sorted(name for name, fn in globals().items()
+                       if name.startswith("test_") and callable(fn)
+                       and getattr(fn, "__wrapped__", None) is None)
+    assert not unwrapped, f"not wrapped in @_releases_what_it_builds: {unwrapped}"
+    _flush_deletes()
+    left = [o for o in _built_alive() if all(o is not b for b in _ALIVE_BEFORE)]
+    assert not left, f"left alive by this file: {sorted(type(o).__name__ for o in left)}"
+
 
 def _spec(lap_id, window, caption, choices, *, source=None, choice_labels=None):
     """F8b helper: build a PaneSpec for one compare pane (was a slab of per-side positional args to
@@ -64,6 +167,7 @@ def _cmap(stem: str, n: int = 3, dur: float = 1700.0) -> chapters.ChapterMap:
 
 
 # --------------------------------------------------------------- Issue 1 (re-entrancy)
+@_releases_what_it_builds
 def test_enter_cross_keeps_pane_b_on_reference_source():
     """The Issue-1 bug, reproduced at the VideoView level: with compareToggled wired to a handler
     (as the app wires it to compare.on_toggled), entering cross compare via set_compare(pane_b_source
@@ -101,6 +205,7 @@ def test_enter_cross_keeps_pane_b_on_reference_source():
           "no re-entrant rebuild")
 
 
+@_releases_what_it_builds
 def test_same_recording_compare_still_uses_primary_source():
     """No-regression: a same-recording compare (pane_b_source=None) opens pane B on the PRIMARY
     recording's source, exactly as before. The button-sync change must not disturb this path."""
@@ -115,6 +220,7 @@ def test_same_recording_compare_still_uses_primary_source():
 
 
 # --------------------------------------------------------------- F8b (PaneSpec round-trip)
+@_releases_what_it_builds
 def test_panespec_round_trips_onto_each_pane():
     """F8b: each side's PaneSpec lands on the RIGHT pane — lap_window on the pane, caption as the
     cell's tooltip (the strip's role word stays the label), and the picker selecting the spec's
@@ -150,6 +256,7 @@ def test_panespec_round_trips_onto_each_pane():
 
 
 # --------------------------------------------------------------- Issue 2 (splitter)
+@_releases_what_it_builds
 def test_compare_splitter_equal_and_draggable():
     """Issue 2: the two compare panes are EQUAL on entry and the handle is draggable. After
     set_compare the splitter is configured for a real drag (visible handle, no collapse, opaque
@@ -179,6 +286,7 @@ def test_compare_splitter_equal_and_draggable():
     print(f"test_compare_splitter_equal_and_draggable OK: entry {sizes} -> drag {moved}")
 
 
+@_releases_what_it_builds
 def test_sw3_01_no_handle_position_can_empty_a_pane():
     """SW3-01: a real handle drag must never leave a pane at 0 px.
 
@@ -217,6 +325,7 @@ def test_sw3_01_no_handle_position_can_empty_a_pane():
           f"{sp.width() + 80} handle positions = {narrowest} px (floor {floor})")
 
 
+@_releases_what_it_builds
 def test_sw3_01_the_floor_costs_the_panel_no_minimum_width():
     """...and it is a CLAMP, not a `setMinimumWidth` on the cells, because a minimum propagates:
     pinning the cells at their own hint raised the video panel's minimum width from 312 to 406 and
@@ -242,6 +351,7 @@ def test_sw3_01_the_floor_costs_the_panel_no_minimum_width():
           f"minimum {single} px single, {comparing} px comparing")
 
 
+@_releases_what_it_builds
 def test_sw3_03_an_even_split_stays_even_across_a_resize():
     """SW3-03: two panes that are 50/50 stay 50/50 when the stage resizes.
 
@@ -337,6 +447,7 @@ class _GatePlayer:
         return self._status
 
 
+@_releases_what_it_builds
 def test_deferred_seek_waits_for_the_right_chapter_file():
     """Issue 3 (the async-seek race): a freshly-created secondary's initial chapter-0 load can land
     its LoadedMedia while a cross-chapter seek to a LATER chapter is already pending (and
@@ -367,6 +478,7 @@ def test_deferred_seek_waits_for_the_right_chapter_file():
     print("test_deferred_seek_waits_for_the_right_chapter_file OK: gate matched the loaded file")
 
 
+@_releases_what_it_builds
 def test_source_is_chapter_headless_null_player_is_true():
     """The file-match gate must stay byte-identical on the PACER_NO_MEDIA headless path: the inert
     null player has no source(), so _source_is_chapter reports True (the deferred seek there is
@@ -378,6 +490,7 @@ def test_source_is_chapter_headless_null_player_is_true():
 
 
 # --------------------------------------------------------------- D6 (slider range vs real video)
+@_releases_what_it_builds
 def test_d6_slider_range_uses_real_video_when_longer_than_gpmf():
     """D6: the slider RANGE was sized off the GPMF metadata-track total (pane.total_duration) and
     DISCARDED the real QMediaPlayer duration whenever that total was > 0. On GoPro files where the
@@ -393,6 +506,7 @@ def test_d6_slider_range_uses_real_video_when_longer_than_gpmf():
     print(f"test_d6_slider_range_uses_real_video_when_longer_than_gpmf OK: max={view.slider.maximum()} ms")
 
 
+@_releases_what_it_builds
 def test_d6_slider_range_keeps_gpmf_when_video_shorter():
     """D6 no-regression: when the telemetry track is LONGER than the video track, the GPMF total
     wins (max of the two), so the readout/range that already matched the telemetry clock is
@@ -404,6 +518,7 @@ def test_d6_slider_range_keeps_gpmf_when_video_shorter():
     print(f"test_d6_slider_range_keeps_gpmf_when_video_shorter OK: max={view.slider.maximum()} ms")
 
 
+@_releases_what_it_builds
 def test_d6_chaptered_sums_observed_with_gpmf_fallback():
     """D6 chaptered case: the observed video total sums each chapter's REAL video duration where
     QMediaPlayer has reported it, falling back to the chapter's GPMF duration for any not yet loaded.
@@ -419,6 +534,7 @@ def test_d6_chaptered_sums_observed_with_gpmf_fallback():
     print(f"test_d6_chaptered_sums_observed_with_gpmf_fallback OK: max={view.slider.maximum()} ms")
 
 
+@_releases_what_it_builds
 def test_d6_compare_mode_does_not_widen_lap_window():
     """D6 guard: in compare mode the slider is confined to lap A's window, so a per-chapter duration
     must NOT widen it. _on_duration early-outs while _lap_window is set, leaving the lap-confined
@@ -435,6 +551,7 @@ def test_d6_compare_mode_does_not_widen_lap_window():
 
 
 # --------------------------------------------------------------- D1 (slider/arrow fan-out)
+@_releases_what_it_builds
 def test_d1_slider_move_fans_out_to_pane_b_in_compare():
     """D1: in compare mode VideoView._on_slider_moved (the single path the global slider AND the
     ←/→ arrows route through) seeks pane A then calls the injected fan-out hook with the new global
@@ -461,6 +578,7 @@ def test_d1_slider_move_fans_out_to_pane_b_in_compare():
     print(f"test_d1_slider_move_fans_out_to_pane_b_in_compare OK: fanned {fanned}")
 
 
+@_releases_what_it_builds
 def test_d1_step_routes_through_fanout():
     """D1: the ←/→ arrow step (VideoView.step) routes through the SAME _on_slider_moved path, so it
     fans out to pane B too — the arrows distance-lock the pair exactly like the slider."""
@@ -478,6 +596,7 @@ def test_d1_step_routes_through_fanout():
 
 
 # --------------------------------------------------------------- fullscreen-video (⤢) transport button
+@_releases_what_it_builds
 def test_fullscreen_button_present_and_emits_video_focus_intent():
     """The transport bar carries a checkable ⤢ button whose CLICK emits videoFocusRequested (the
     pure input intent, like compare_btn), and set_video_focus_visual reflects the on/off state back
@@ -562,11 +681,6 @@ def _settle_strip(view, n=6, cap=80):
         f"view width {view.width()} px")
 
 
-# Views built by the tests below are kept alive to the end of the run: a garbage-collected
-# VideoView leaves its PlayerPane's event filter installed on a half-destroyed widget, which
-# prints a Qt override traceback from an unrelated later test.
-_ALIVE = []
-
 # THE STRIP TESTS' VIEW HEIGHT. They are about a pane strip's WIDTH budget in two panes side by
 # side, down to 240 px of view; since cool/compare-biggest-picture a tall, narrow view stacks its
 # panes (compare_layout.choose), and at 420 px tall every view under ~430 px wide did, so those
@@ -592,7 +706,7 @@ def _compare_view(width, labels_a=("lap 42  (1:08.201)  ★",), labels_b=("lap 5
     _settle()
     assert view.compare_orientation() == compare_layout.SIDE_BY_SIDE, (
         width, view.compare_orientation())
-    _ALIVE.append(view)
+    _HELD.append(view)      # a sweep rebinds `view`: the one it drops must wait for the release
     return view
 
 
@@ -610,6 +724,7 @@ def _overlap(cell):
     return worst
 
 
+@_releases_what_it_builds
 def test_the_seam_delta_is_mounted_with_the_two_panes_and_only_with_them():
     """cool/compare-live-delta. The live Δ sits on the seam UNDER both panes, centred on the stage
     (and so on the splitter handle while the split is even), in the hero's type — at the narrow
@@ -640,6 +755,7 @@ def test_the_seam_delta_is_mounted_with_the_two_panes_and_only_with_them():
     print("test_the_seam_delta_is_mounted_with_the_two_panes_and_only_with_them OK")
 
 
+@_releases_what_it_builds
 def test_l8_01_compare_strip_never_overlaps_and_keeps_the_lap_time():
     """L8-01: at the app's own default size the compare strip's three children demanded 316 px in a
     243 px box, and QHBoxLayout resolved the shortfall by painting the Δ badge 67 px ON TOP of the
@@ -695,6 +811,7 @@ def test_l8_01_compare_strip_never_overlaps_and_keeps_the_lap_time():
           "0 px overhang at every width 300..760, with the lap time intact from 380")
 
 
+@_releases_what_it_builds
 def test_l8_01_narrow_strip_falls_back_to_the_short_role_word():
     """The width budget's last step, made explicit: when the full role word cannot share a row with
     the Δ badge it drops to its short form (never a mid-word clip), and the FULL word stays in the
@@ -711,7 +828,6 @@ def test_l8_01_narrow_strip_falls_back_to_the_short_role_word():
     # A two-digit Δ with its arrow is a real reading and still over-subscribes the cell.
     wide = _compare_view(620)
     assert wide._cell_b.caption.text() == "LAP B", wide._cell_b.caption.text()
-    _ALIVE.append(wide)
     narrow = _compare_view(240)
     narrow.set_pane_badge(1, theme.format_delta_run(88.88), None)
     for width in (241, 240):          # re-run the strip fit with the wider badge in place
@@ -721,7 +837,6 @@ def test_l8_01_narrow_strip_falls_back_to_the_short_role_word():
     assert narrow._cell_b.caption.toolTip().startswith("LAP B — "), (
         narrow._cell_b.caption.toolTip())
     assert _overlap(narrow._cell_b) == 0
-    _ALIVE.append(narrow)
 
     # ...and a REAL cross-recording compare still says REFERENCE, long and short: that word is not
     # retired, it is reserved for the case it was always about.
@@ -735,10 +850,10 @@ def test_l8_01_narrow_strip_falls_back_to_the_short_role_word():
     assert cross._cell_b.caption.text() == "REFERENCE", cross._cell_b.caption.text()
     assert cross._cell_b.caption.toolTip().startswith("REFERENCE — "), (
         cross._cell_b.caption.toolTip())
-    _ALIVE.append(cross)
     print("test_l8_01_narrow_strip_falls_back_to_the_short_role_word OK")
 
 
+@_releases_what_it_builds
 def test_the_compare_strip_is_a_bar_and_both_panes_wear_the_same_one():
     """D3/V-03 + V-06. The strip was two loose labels and a combo in a bare grid: a `#PaneCaption`
     wearing a surface-coloured square beside a `#PaneBadge` compositing the window CANVAS, three
@@ -779,7 +894,6 @@ def test_the_compare_strip_is_a_bar_and_both_panes_wear_the_same_one():
         # one row is PANEL_HDR_H, the same token the panel header above it takes
         if not a.strip.two_row:
             assert a.strip.height() == theme.PANEL_HDR_H, a.strip.height()
-        _ALIVE.append(view)
     # ...and PanelHeader is what it is MODELLED on, so the two must not drift apart.
     assert PanelHeader.CONTENT_H == theme.PANEL_HDR_H - 2 * theme.SPACE_XXS
     print("test_the_compare_strip_is_a_bar_and_both_panes_wear_the_same_one OK")
@@ -793,6 +907,7 @@ def _view_for_cell(view, cell_w: int) -> int:
     return 600 - 2 * view._cell_a.width() + 2 * cell_w
 
 
+@_releases_what_it_builds
 def test_each_pane_says_its_speed_beside_its_delta_and_yields_by_hiding():
     """cool/each-pane-says-its-speed. Each strip carries its pane's speed beside the Δ, on the Δ's
     row in both forms, in PLAIN text (no colour of its own: nothing about a speed is ahead or
@@ -849,6 +964,7 @@ def test_each_pane_says_its_speed_beside_its_delta_and_yields_by_hiding():
           f"(reserve {reserved} px)")
 
 
+@_releases_what_it_builds
 def test_the_picker_is_capped_by_its_pane_not_by_a_constant():
     """D3/V-02 (HIGH). `set_lap_choices` floored the picker at `max(150, min(sizeHint, 260))`, and
     Qt honours an explicit minimumWidth OVER the space the layout has, so a cross-recording pane B
@@ -886,6 +1002,7 @@ def test_the_picker_is_capped_by_its_pane_not_by_a_constant():
           "width 300..760 with a 273 px lap label")
 
 
+@_releases_what_it_builds
 def test_the_transport_is_on_the_bar_system():
     """D3/V-01 + V-11. The video panel's control zone was the only chrome in the window that never
     joined the bar system: three rows at 26 / 28 / 21 px, painted on the window CANVAS, with a 0 px
@@ -901,7 +1018,6 @@ def test_the_transport_is_on_the_bar_system():
     view.resize(560, 420)
     view.show()
     _settle()
-    _ALIVE.append(view)
 
     assert isinstance(view.transport, PanelToolbar), type(view.transport).__name__
     assert view.transport.height() == theme.TOOLBAR_H, view.transport.height()
@@ -965,6 +1081,7 @@ def test_the_transport_is_on_the_bar_system():
     print("test_the_transport_is_on_the_bar_system OK")
 
 
+@_releases_what_it_builds
 def test_the_panel_says_it_changed_mode_and_the_bar_says_what_it_spans():
     """D3/V-04 + V-07, on the REAL CentralView (the chip and the tab chain are the shell's).
 
@@ -1015,10 +1132,10 @@ def test_the_panel_says_it_changed_mode_and_the_bar_says_what_it_spans():
     assert "compared lap" not in view.video.slider.toolTip(), view.video.slider.toolTip()
     assert len(view.video.slider._lap_ticks) == n_before, "the whole-session ruler did not come back"
     view.hide()
-    _ALIVE.append(view)
     print("test_the_panel_says_it_changed_mode_and_the_bar_says_what_it_spans OK")
 
 
+@_releases_what_it_builds
 def test_l8_02_lap_ruler_decimates_instead_of_hatching():
     """L8-02: 66 lap boundaries painted one line each collapsed into a 4 px-pitch hatch (26 % ink)
     where no lap was identifiable. The ruler now decimates to the width it has: at most one tick per
@@ -1053,11 +1170,11 @@ def test_l8_02_lap_ruler_decimates_instead_of_hatching():
     assert short["step"] == 1, short["step"]
     assert short["bracketable"] and short["current"] is not None, short
     assert short["current"][0] < sl._x_for(150_000) < short["current"][1], short["current"]
-    _ALIVE.append(view)
     print("test_l8_02_lap_ruler_decimates_instead_of_hatching OK: "
           f"66 boundaries -> {len(drawn)} ticks, min pitch {min(pitches)} px")
 
 
+@_releases_what_it_builds
 def test_l8_03_fullscreen_button_is_disabled_while_comparing():
     """L8-03: in compare mode CentralView refuses the ⤢ gesture, but the button is checkable, so Qt
     had already latched it ON — a checked tint pixel-identical to a genuinely-on toggle, with an
@@ -1087,10 +1204,10 @@ def test_l8_03_fullscreen_button_is_disabled_while_comparing():
     assert "comparing" not in view.fullscreen_btn.toolTip(), view.fullscreen_btn.toolTip()
     view.fullscreen_btn.click()
     assert intents == [True] and view.fullscreen_btn.isChecked()
-    _ALIVE.append(view)
     print("test_l8_03_fullscreen_button_is_disabled_while_comparing OK")
 
 
+@_releases_what_it_builds
 def test_l8_07_scrub_slider_clears_the_hit_target_floor():
     """L8-07: the scrub bar was 325x20 with an 18x18 handle — the only interactive in the video
     panel under the 24 px floor, at 16.4 s per pixel. It now has its own full-width row, a >=24 px
@@ -1111,10 +1228,10 @@ def test_l8_07_scrub_slider_clears_the_hit_target_floor():
     assert sl.width() > view.width() - 120, (
         f"the slider is only {sl.width()} px in a {view.width()} px panel — it is still sharing "
         f"the button row")
-    _ALIVE.append(view)
     print("test_l8_07_scrub_slider_clears_the_hit_target_floor OK")
 
 
+@_releases_what_it_builds
 def test_ia_06_compare_button_carries_a_visible_label():
     """IA-06: no visible string anywhere in the app contained the word "compare" — the capability
     lived behind an icon-only button whose only text was a tooltip. The button is labelled."""
@@ -1123,10 +1240,10 @@ def test_ia_06_compare_button_carries_a_visible_label():
     assert "compare" in view.compare_btn.text().lower(), (
         f"the compare toggle has no visible label (text={view.compare_btn.text()!r})")
     assert "compare" in view.compare_btn.toolTip().lower()
-    _ALIVE.append(view)
     print("test_ia_06_compare_button_carries_a_visible_label OK")
 
 
+@_releases_what_it_builds
 def test_u9_04_f_key_reaches_the_video_focus_gesture():
     """U9-04: ⤢ "make the video fill the screen" had NO keyboard route anywhere in the app — only a
     click or a double-click on the video. F is now bound, routed through the button (like app.py's
@@ -1152,10 +1269,10 @@ def test_u9_04_f_key_reaches_the_video_focus_gesture():
     # ...but not silent: it says the disabled button's own reason, for the status line
     assert refused == [view.fullscreen_btn.toolTip()], refused
     assert "not while comparing" in refused[0], refused
-    _ALIVE.append(view)
     print("test_u9_04_f_key_reaches_the_video_focus_gesture OK")
 
 
+@_releases_what_it_builds
 def test_a_double_click_on_the_video_while_comparing_says_why_as_f_does():
     """A double-click on the video — the third door to ⤢ — did nothing and said nothing while
     comparing (DECISIONS §21); F and ⌘K have said why since #640. It now goes through the same
@@ -1182,10 +1299,10 @@ def test_a_double_click_on_the_video_while_comparing_says_why_as_f_does():
     reason = "Make the video fill the screen (F) — not while comparing two laps"
     assert view.fullscreen_btn.toolTip() == reason
     assert intents == [] and refused == [reason, reason], (intents, refused)
-    _ALIVE.append(view)
     print("test_a_double_click_on_the_video_while_comparing_says_why_as_f_does OK")
 
 
+@_releases_what_it_builds
 def test_l9_02_overlay_target_rect_agrees_with_the_dials_own_minimum():
     """QA L9-02: _position_gmeter's "only move on change" guard NEVER held at the default layout.
     _OVERLAY_ASPECT put the smallest dial at 120x134 while GMeterOverlay floors itself at 120x140,
@@ -1228,7 +1345,6 @@ def test_l9_02_overlay_target_rect_agrees_with_the_dials_own_minimum():
     assert dial.geometry() != before, (before, dial.geometry())
     dial.setGeometry = real
     pane.set_gmeter_visible(False)
-    _ALIVE.append(pane)
     print("test_l9_02_overlay_target_rect_agrees_with_the_dials_own_minimum OK")
 
 
@@ -1266,6 +1382,7 @@ def _census():
             len(QApplication.allWidgets()), alive)
 
 
+@_releases_what_it_builds
 def test_leaving_compare_gives_back_everything_it_made():
     """Each compare entry builds pane B (its player, audio output, g-meter and readout overlay
     windows) plus two cells and a splitter, and each exit gives every one of them back. Measured on
@@ -1348,6 +1465,7 @@ def assert_one_story(win):
         assert charts == sorted(v.table.selected_lap_ids()), (charts, v.table.selected_lap_ids())
 
 
+@_releases_what_it_builds
 def test_a_lap_pick_during_compare_leaves_it_and_the_window_tells_one_story():
     """Every pick path, table-driven: after it the window tells one story, compare is OFF, the
     status bar says so once, and the video went where a pick outside compare sends it (the lap
@@ -1566,6 +1684,7 @@ def test_a_lap_pick_during_compare_leaves_it_and_the_window_tells_one_story():
 
 
 # --------------------------------------------------------------- Issue 1+3 real media (footage)
+@_releases_what_it_builds
 def test_real_media_pane_b_is_reference_at_lap_start():
     """REAL widgets on REAL media (the whole point — the fakes hid this): build a StudioWindow on
     the recording `PACER_GOLDEN_MP4` names, load the DIFFERENT recording `PACER_GOLDEN_REF_MP4`
@@ -1648,6 +1767,7 @@ def test_real_media_pane_b_is_reference_at_lap_start():
 
 
 def _run_all():
+    setup_module()
     test_enter_cross_keeps_pane_b_on_reference_source()
     test_same_recording_compare_still_uses_primary_source()
     test_panespec_round_trips_onto_each_pane()
@@ -1688,6 +1808,7 @@ def _run_all():
     test_l9_02_overlay_target_rect_agrees_with_the_dials_own_minimum()
     test_a_lap_pick_during_compare_leaves_it_and_the_window_tells_one_story()
     test_leaving_compare_gives_back_everything_it_made()
+    teardown_module()   # nothing a test built or showed is still alive
     print("ALL VIDEO-VIEW COMPARE TESTS PASSED")
 
 
