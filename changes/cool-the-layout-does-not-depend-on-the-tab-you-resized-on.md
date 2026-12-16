@@ -1,4 +1,4 @@
 ### Fixed
 
-- The lap column no longer stays wide after Coaching was shown wide; a focus list too wide for the
-  column folds to its one-line chip instead of widening it, whatever tab a resize happened on.
+- A window resized on another tab no longer keeps the lap column as wide as the Coaching page was
+  when it was last shown in a wider window.
