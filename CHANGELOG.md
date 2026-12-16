@@ -6,6 +6,38 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.58.0] — 2026-12-16
+
+### Highlights
+
+- **Undo while comparing no longer fails**: ⌘Z back to a line with fewer laps raised "Something
+  went wrong"; every timing edit now leaves compare before the laps change, and the Laps table
+  then matches a fresh window on the same timing (#918)
+- **A Coaching block with no room stays folded after an edit**: after a line drag, Undo or Revert
+  the focus list, theme or debrief lead no longer paints over the page; it folds, as in a fresh
+  window on the same timing (#919)
+- **The lap column forgets a wider Coaching page**: resized on Laps, then opened on Coaching, a
+  1440×900 window reads a 515 px lap column, not 567, and a 1125×720 one 508, not 567 (#920)
+- **A lap picked for you is centred on the showing Laps page**: a reference load or a timing-line
+  edit centres its row, as it already did behind another tab, instead of leaving it at an edge
+  (#921)
+- **The playing lap's row stays in view**: on a 45-lap session at 1125×720, laps 11 to 45 played
+  with their ▶ row off the Laps page below the best lap; now every lap's row is in view (#923)
+
+### Fixed
+
+- Playing or comparing a lap far below the best lap keeps its ▶ row in view on the Laps page; a pair
+  that fits is shown whole. (#923)
+- A lap picked for you (a reference load, a timing-line edit) is centred in the Laps table while it
+  shows, as it already was behind another tab: a picked row no longer sits cut off at its edge.
+  (#921)
+- A window resized on another tab no longer keeps the lap column as wide as the Coaching page was
+  when it was last shown in a wider window. (#920)
+- After a start-line drag, Undo or Revert, the Coaching page no longer paints a focus list, theme or
+  debrief lead it has no room for over the page: a block the page folds stays folded. (#919)
+- ⌘Z or Edit ▸ Revert while comparing two lap videos no longer fails with "Something went wrong"
+  when the restored line has fewer laps: compare now closes before the laps change. (#918)
+
 ## [0.57.0] — 2026-12-16
 
 ### Highlights
@@ -4074,7 +4106,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/eenndan/pacer/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/eenndan/pacer/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/eenndan/pacer/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/eenndan/pacer/compare/v0.54.0...v0.55.0

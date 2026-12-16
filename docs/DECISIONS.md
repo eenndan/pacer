@@ -6548,4 +6548,116 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     (#914), and an Open Recent label that dropped the provisional tag, a two-way track's direction
     and an "&" (#915).
 
+## 61. Recorded at the 0.58.0 release, 2026-12-16
+
+- **v0.58.0 is a minor release**: 5 product pull requests, #918 to #921 and #923, and one
+  test-only pull request, #922, of the wave after section 60's. Its theme: after a change, the
+  window is what a fresh one would be (a timing edit that changes the lap count, pages that were
+  hidden, the lap that is playing). Lap times do not move, and nor does corner segmentation. No
+  Session timing, geometry or Δ number changes; the synthetic golden baseline was not re-cut, and
+  no pixel pin was re-pinned. This release's pull request adds no fix.
+  - **#918**: Edit ▸ Undo and Edit ▸ Revert re-segmented the session first and only then forced
+    compare off, so the exit restored the charts against laps the new segmentation no longer had:
+    on the demo circuit, ⌘Z back to a 7-lap line while comparing laps 13 and 12 raised
+    `IndexError: LapTime: index 11 >= size 11` at the excepthook ("Something went wrong"). All
+    three timing edits now take one ordered helper, `CentralView._retime`; after the Undo the Laps
+    table equals a fresh window's on the saved timing.
+  - **#919**: after a start-line drag, Undo or Revert, the Coaching page painted budgeted blocks it
+    had folded (the focus headline over its chip, docked at 1440×900; the theme over the table at
+    1100×720 and 960×640). A block's fill showed it, and the Resize that show caused ran the height
+    budget inside it, leaving a block both hidden and painted. Every fill now goes through
+    `OpportunitiesPanel._fill_block`, which holds the budget's re-entry flag across the fill.
+  - **#920**: a Coaching page put away by its tab asks only for its header and rows as its minimum
+    width. Resized on Laps, then opened on Coaching, the lap column read 567 px at 1440×900 and
+    1125×720; it now reads 515 and 508. A page on screen is unchanged: the reviewer's 10-resize
+    trace sitting on Coaching reads identically on main and on #920.
+  - **#921**: a programmatic select on the showing Laps page centres its row, as it already did
+    behind another tab: `_sync_cursor` restores the vertical scroll its cursor move made. At
+    1100×720 a timing-line edit and a reference load left the row at the bottom edge (scroll 3/5);
+    they now centre it (5/5), as with Laps hidden.
+  - **#923**: the row `_keep_selection_visible` keeps in view is the ▶ lap's when the selection
+    holds it. On a 45-lap session (best lap 8) at 1125×720, laps 11 to 45 played with their row
+    not fully visible (14 to 45 at 1440×900); now every lap's row is in view. The follow marks the
+    ▶ before it selects: 62 scroll emissions over 37 lap changes became 8 at table level.
+  - **#922** (tests only): extends #918's test to kill two mutants that survived the whole suite:
+    `CompareController.exit`'s last `_on_pair_changed()`, the only redraw when compare is left with
+    no pick to restore, and the no-op guards of Undo and Revert, which keep compare on.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) every timing edit (line drag, Undo, Revert) leaves compare BEFORE re-cutting the laps,
+    through one helper, `CentralView._retime` (#918).** An Undo or Revert with nothing to restore
+    returns before touching compare (#922 pins it); a replay the session refuses now leaves compare
+    off and re-gates the toggle, where before it returned with compare still on. To reverse: in
+    `_retime`, leave compare after `apply()` instead of before it (which brings #918's IndexError
+    back on an Undo to fewer laps);
+  - **(b) the Coaching page's focus, theme and debrief blocks are filled through one guarded
+    helper, so the height budget decides once, after the fill (#919).** To reverse:
+    `OpportunitiesPanel._fill_block` calls `fill(*args)` without holding `_theme_budgeting`;
+  - **(c) a Coaching page hidden behind another tab asks only for its header and rows as its
+    minimum width (#920).** The layout-history fix was SHRUNK to this. The root-cause route, the
+    page's minimum always that of its narrowest layout, was tried and FROZE the app: showing
+    Coaching at 1440→1540, or dragging the main handle to 560, looped forever in `_relayout` in a
+    547–551 px band; it also folded the focus list at the commonest sizes. It was not shipped. To
+    reverse: `OpportunitiesPanel.minimumSizeHint` ignores `_parked`;
+  - **(d) the Laps table keeps the ▶ (playing) row in view when it is selected and the selection
+    cannot all fit, and the follow marks the ▶ before selecting, so a lap change scrolls at most
+    once; a window resize made while the ▶ row is scrolled away brings it back (#921, #923).** To
+    reverse: `_keep_selection_visible` anchors on `rows[0]`, `set_current_lap` drops its re-check,
+    and `_follow_current_lap` selects before `set_current_lap`.
+- **Baselines re-cut**: none. Expectations changed on purpose: #918's
+  `tests/test_grid_and_timing_guards.py` routes its duck-typed views through the real `_retime`,
+  and #923's `test_follow_switches_only_on_lap_edge` asserts the follow marks the ▶ before it
+  selects. No test file was added (#918 to #923 each added tests to an existing file), so CTest
+  still registers 354 tests at 0.58.0 (268 Python files), as at 0.57.0 (counted from the file
+  list, not from a build).
+- **Process.** Each product pull request measured its branch against main in a real window,
+  offscreen, jailed, on synthetic recordings, and watched its new test fail on the unfixed tree;
+  #920 also ran the slow 20-recording sweep (exit 0, 113.1 s). Two read-only studies ran beside the
+  wave; what they did not drive is listed under line 8. No pull request used real footage or a
+  real display. The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.58.0; every still is kept under a waiver renewed at 0.58.0.
+  Opened for the waivers: `debrief.png` shows #919's three Coaching blocks, whole, at rest after a
+  first open with no timing edit, where #919 changes nothing, with the lap panel maximized (no Laps
+  table, no lap column); `hero.png` (and `og.png`, cut from it) shows the Laps table with its one
+  selected row, ▶ ★ 13, fully in view, where #921 and #923 scroll nothing; `quickest.png` shows the
+  Corners page, not the Laps table. #920 changes the lap column's width only for a window resized
+  while the Coaching page, shown wider before, was put away; the capture script resizes one window
+  between shots, so whether #920 moves the column in `hero.png` or `quickest.png` was not
+  determined. No still shows compare after a timing edit. The known stale stay stale, as section 58
+  lists them. `og.png` is not re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 60's, carried
+  forward). Lines 1 to 26 stand as section 60 lists them. Added at 0.58.0, the items of line 8
+  below and line 27:
+  - line 8, new at 0.58.0: while the Coaching page is ON SCREEN its minimum width still ratchets
+    up after a wide moment: Coaching 1920→1440 reads a 567 px lap column where a window resized on
+    Laps, then opened on Coaching, reads 515 (#920); after that ratchet a tab click at 1440×900
+    moves the column 567↔547, where main before #920 stayed at 567 on both tabs; a 1920×1200
+    window reads 728 px against 688 when the minimum was raised at the moment of the resize
+    (#920); at 1920×1200 after a drag the Coaching panel is 767 px wide against 688 in a fresh
+    window, with different texts, the same on main before #919; #920 has no real-window test (it
+    cost 0.66 s against a 0.6 s budget); a Revert that REMOVES laps could not be produced on the
+    synthetic recording, so #918 pins only the order for Revert; a review run and #923's own count
+    on main before #923 differ by one lap (laps 10 to 45 against 11 to 45 at 1125×720, 13 to 45
+    against 14 to 45 at 1440×900), unexplained; #923 does not chase the ▶ row when it is not
+    selected (playing out of compare's lap A), and a 14-lap session now scrolls at lap 5 to show
+    the best lap too, where main before #923 stayed at the top until lap 11; not reported checked
+    for #923: a lap race, a studied pass, excluded-lap rows, a provisional session, a real media
+    player; the wave's two studies
+    did not drive: sector Add/Clear and their Undo, the PB card, a real mouse drag of the line
+    handles, the debrief, the Library dialog, Inspect, the compare panes as pages, windows
+    narrower than 1125 px, a screen reader; seen and not acted on: one Stats card is 12 px taller
+    after a resize while on screen.
+  27. With the ▶ row now kept in view, the Laps table scrolls to the playing lap at each lap
+      change even if you scrolled away to read another lap (at most once per lap change, never
+      within a lap; #923). Is following the playing lap what you want, or should a manual scroll
+      pause it until you click a lap?
+  - **Closed this release**: nothing on the list; not on it, an Undo or Revert while comparing
+    that failed with "Something went wrong" (#918), Coaching blocks painted over the page after a
+    timing edit (#919), a lap column held at a hidden Coaching page's wide width (#920), a picked
+    row left at the Laps table's edge (#921), and a playing lap's row scrolled off below the best
+    lap (#923).
+
 ---
