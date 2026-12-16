@@ -6441,4 +6441,111 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     that did not mention the marks and a Back up… that did not say what it leaves out (#908), and a
     verified best replaced by provisional times at a reopen (#909).
 
+## 60. Recorded at the 0.57.0 release, 2026-12-16
+
+- **v0.57.0 is a minor release**: 5 product pull requests, #911 to #915, and one test-only pull
+  request, #916, of the wave after section 59's. Its theme: a provisional session says it is
+  provisional, everywhere. Lap times do not move, and nor does corner segmentation. No Session
+  timing, geometry or Δ number changes; the synthetic golden baseline was not re-cut, and no pixel
+  pin was re-pinned. On a verified session every text these pull requests touch is byte-identical,
+  apart from an "&" in an Open Recent label (#915). This release's pull request adds no fix.
+  - **#911**: the Corners caption names no lap number as the best on provisional timing. On the
+    best lap it said "Lap 13 is the session best — Δ is against itself." while the Laps grid
+    withheld the ★; it now says "The best lap, 0:44.951, is this lap — Δ is against itself.", the
+    exports' wording for a provisional best, and its hover adds the grid's provisional line
+    (`CornerTable.refresh`; synthetic demo circuit moved to an unknown origin).
+  - **#912**: the live speed chart's legend names the best lap by its time on provisional timing.
+    One helper, `PlotsView._lap_name`, names the lap for the curve and the two gain-shading rows:
+    "lap 13 0:44.951 · best" became "best lap 0:44.951", "lap 13 quicker here" became "best lap
+    quicker here". The report's chart already did; its caption and PNG are byte-identical on both
+    sessions.
+  - **#913**: the compare panes wear no ★ on provisional timing. `_lap_caption` and
+    `_lap_choice_labels` ask the Laps table's question through `_starred_lap_id`: the picker's
+    "lap 13  (0:44.951)  ★" became "lap 13  (0:44.951)". The lap ruler was already gated.
+  - **#914**: the Inspect panel says when the line is unconfirmed. `ProvenancePanel._build` shows a
+    note under the value whenever `prov.provisional` is set, for a lap time, a sector split and a
+    corner best alike, in the words the copied CSV's `timing` row already used (one source,
+    `provenance.PROVISIONAL_TIMING_WORDS`), without the CSV's `[p]` code.
+  - **#915**: File ▸ Open Recent takes its track words from `library.track_text`, as the Library
+    window and the welcome rows do: "Track B  — 0:46.456" became "Track B  · provisional  —
+    0:46.456", a two-way track names its way round, and a single "&" (taken as a mnemonic, so
+    "Kart & Co" showed as "Kart  Co") is doubled.
+  - **#916** (tests only): `test_seventy_laps_repaint_the_table_without_laying_a_strip_out` judges
+    the fastest of its 7 repaints under 20 ms instead of their median under 30 ms. The median failed
+    twice on loaded CI runners (about 40 ms at 0.53.0; on #912's shard 1, samples
+    `[9.6, 141.5, 40.4, 57.8, 18.9, 10.8, 31.4]`). The layout counter is unchanged.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) on provisional timing the window names no lap as the best by number or ★.** The Corners
+    caption says "The best lap, <time>, is this lap — Δ is against itself." (#911), the live
+    chart's legend and its gain-shading rows say "best lap" (#912), and the compare panes print no
+    ★ (#913). To reverse: in `CornerTable.refresh`, `provisional` is False; `PlotsView._lap_name`
+    returns "lap N" whatever `timing_verified`; `CompareController._starred_lap_id` returns
+    `self.session.best_lap_id()` whatever the timing;
+  - **(b) the Inspect panel shows the provisional sentence whenever its provenance is flagged
+    provisional, in the words its CSV already used, for a lap time, a sector split and a corner
+    best alike (#914).** To reverse: `Provenance.provisional_note` returns "";
+  - **(c) File ▸ Open Recent takes its track part from `library.track_text`** (the provisional
+    tag, a two-way track's direction, the unread-chapter note), with "&" shown literally (#915).
+    To reverse: `_recent_label` builds it from `entry["track"] or "unknown track"` again;
+  - **(d) the 70-lap repaint time bound is judged on the fastest of 7 samples under 20 ms, not the
+    median under 30 (#916).** It no longer catches a cost paid on only some repaints: two such
+    cases measured in review, every other repaint (`[34.4, 7.1, 33.5, 6.8, 34.5, 7.4, 34.3]`) and
+    a cost growing with each repaint (`[88.1, 106.8, 131.3, 139.9, 5.7, 26.6, 48.1]`), failed the
+    old median rule and pass the new one. It now catches a lost cached layout (samples about 23 to
+    27 ms) that the median rule passed. Its risk: a runner so loaded that even its fastest of 7
+    exceeds 20 ms fails it; the worst minimum seen in CI is 9.6 ms. To reverse: assert
+    `statistics.median(ms) < 30` again.
+- **Baselines re-cut**: none. Expectations changed on purpose: #912's
+  `test_gain_shading_takes_its_sign_from_the_maps_delta_rate` formats the shading templates with
+  the whole name (`lap="lap 2"`; the strings it checks are unchanged), and #916's bound above. No
+  test file was added (#911 to #916 each added tests to an existing file), so CTest still registers
+  354 tests at 0.57.0 (268 Python files), as at 0.56.0 (counted from the file list, not from a
+  build).
+- **Process.** Each product pull request measured its branch against main in a real window,
+  offscreen, jailed, on the synthetic demo circuit and the same circuit at an unknown origin (#915
+  on synthetic Library rows), and watched its new test fail on the unfixed tree. Two read-only
+  studies ran beside the wave: one dumped every text of the window on provisional and verified
+  timing, the other compared the exports with the window in 10 states (base, mph, two line drags,
+  a drag reverted, an unknown circuit, two GPS-dropout states, a reference loaded, a sector
+  edit). The export-vs-window study found NO disagreement between them in those 10 states. No pull
+  request used real footage or a real display. The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.57.0; every still is kept under a waiver renewed at 0.57.0.
+  Two stills show a surface this release changed: `hero.png` (and `og.png`, cut from it) and
+  `quickest.png` show the live speed chart's legend ("lap 13 0:44.950 · best"), but on the verified
+  demo, where #912 measured every legend row byte-identical. `debrief.png`, `hero.png` and
+  `quickest.png` show the Corners tab's label, not the caption #911 changed; `quickest.png` shows
+  the Corners page in its Quickest passes view. No still shows the compare panes, an Inspect panel
+  or the Open Recent menu. The known stale stay stale, as section 58 lists them. `og.png` is not
+  re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 59's, carried
+  forward). Lines 1 to 24 stand as section 59 lists them. Added at 0.57.0, the items of line 8
+  below and lines 25 and 26:
+  - line 8, new at 0.57.0: the Corners caption still says "The best lap" on provisional timing,
+    with "provisional" only in its hover (#911); the Δ chart's axis hover still says "Δ against
+    this session's best lap"; the HTML report's details table reads "Recording · recording 9001"
+    (the word twice), and an unknown circuit is named three ways: "unknown" in the report's Track
+    row, "Unknown track" on the share card, and left out of the copied Stats summary's head; timing
+    flakes: only the repaint bound #916 replaced (seen on #912's CI run), none other; not covered
+    by the two studies: encoded overlay video frames, the channels CSV's contents, the lap card as
+    pixels, the video's overlays and badges and the g-meter on provisional timing, per-lap map
+    hovers, the debrief, the native macOS menu bar's drawing of "&" (#915 ran offscreen Qt only),
+    the Library detail pane and the PB card for an unverified row; a timing drag that changes the
+    lap COUNT was not run against the exports.
+  25. On provisional timing the hero prints "Δbest 0.00 s" and "Δideal +0.27 s", in the same form
+      as on verified timing, while the Laps grid's Δbest column prints "—" for every lap (the amber
+      banner sits above it). Should the hero be muted too?
+  26. The Corners table's per-corner ★ shows on provisional timing (#911 left it), while the
+      Quickest passes table gates its ★ on `timing_verified` and the corner best's Inspect
+      provenance is flagged provisional (#914). A corner pass time does not depend on the start
+      line. Which is right?
+  - **Closed this release**: nothing on the list; not on it, a lap number named as the best on
+    provisional timing in the Corners caption (#911) and the speed chart's legend (#912), a ★ in
+    the compare panes on provisional timing (#913), an Inspect panel silent on an unconfirmed line
+    (#914), and an Open Recent label that dropped the provisional tag, a two-way track's direction
+    and an "&" (#915).
+
 ---
