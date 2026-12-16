@@ -2379,6 +2379,9 @@ class LibraryDialog(QDialog):
             # possibility costs a clause; leaving the irreversible half of the gesture unmentioned
             # because the count was inconvenient to obtain costs the user their notes.
             ", along with any marks you wrote against it (kept as marks.json.delete.bak)"
+            # …and the focus-list corners SET ON it, named the same way and for the same reason:
+            # each is that recording's baseline, and the Coaching page would go on asking about it.
+            " and any focus-list corners set on it (kept as focus.json.delete.bak)"
             ". Your video file is not touched.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if ok != QMessageBox.Yes:
