@@ -6330,4 +6330,115 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     empty bar after a timed line (#902), and a debrief stating the old best and corners after a
     re-timing edit (#903).
 
+## 59. Recorded at the 0.56.0 release, 2026-12-16
+
+- **v0.56.0 is a minor release**: 5 product pull requests, #905 to #909, of the wave after section
+  58's. Its theme: what you saved is what you get back. Lap times do not move, and nor does corner
+  segmentation. No Session timing, geometry or Δ number changes; the synthetic golden baseline was
+  not re-cut (#905 keeps it with a 1 µs same-lap tolerance, without which one leaf moved by
+  4.7e-9), and no pixel pin was re-pinned. This release's pull request adds no fix.
+  - **#905**: the rotation cross-check counts the laps on screen. `Session._build_rotation` took
+    it once, over the laps the loader's lines cut, and nothing took it again after a saved line was
+    restored or the start line was dragged: with 6 laps in the table the row said "within 0.6 %
+    over 7 closed laps", across a quit and reopen too, and the same saved line printed 0.6 % or
+    0.7 % depending on which line the loader fitted first (synthetic, seed 603). `rotation.recheck`
+    re-takes it over the valid laps when they differ from the load's (3.0 ms over 7 laps, against
+    11.4 ms for the load's check with its sweep); on the loader's laps `Session.rotation_cross`
+    returns the load's own object.
+  - **#906**: a deleted circuit's sessions keep its name. A reopen detects no circuit once the
+    circuit is deleted, and `library.upsert` replaced the row of the same chapters whole, so each
+    reopen set its `track` to None, against the track manager's promise. `_keeps_its_circuit`
+    carries the stored name when the replacement detected none; a detected name still replaces it.
+  - **#907**: Forget this recording takes the focus-list corners set on it. `focus.forget_and_save`
+    drops every item whose baseline is that recording, after a copy to `focus.json.delete.bak`
+    (`_jsonstore.back_up`, which changes nothing when the copy cannot be written). On main the
+    Coaching page went on saying "There's no session record for 23 Aug and 30 Aug…" about the
+    forgotten recording. The confirm now names the corners and their copy (400 × 207 → 400 × 239).
+  - **#908**: Restore… and Back up… say what they hold. The Restore confirm now says "Your session
+    records and your marks are put back with it"; Back up…'s tooltip and done line say the copy is
+    the library index only, not the session records, marks or saved tracks. What is copied and
+    restored did not change (the copy's keys are `entries` and `version`, as on main).
+  - **#909**: a verified best survives an unverified reopen. After #906, a recording timed on the
+    deleted circuit's line came back on an auto-fitted line, and its reopen replaced the verified
+    row (0:45.082 verified → 0:45.103 provisional on a synthetic, off the PB chart).
+    `library._verified_row_outlives` now keeps such a row whole at a load and in Library ▸ Update,
+    which counts it "kept: its circuit is no longer saved" (`REMEASURE_KEPT`) instead of "updated".
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) the rotation cross-check is measured over the laps on screen (#905).** It is re-taken
+    when the valid laps differ from the load's; the installed GPS lag is untouched (the picture is
+    not re-synced) and the load's lag measurement is carried over into the re-taken check. To
+    reverse: `Session.rotation_cross` returns the load's check whatever the laps;
+  - **(b) a Library row keeps the circuit name it was analysed under when the same recording is
+    reopened and no circuit is detected; a detected name still replaces it (#906).** To reverse:
+    `library._keeps_its_circuit` returns `new`;
+  - **(c) at a load and in Library ▸ Update, an unverified measurement that detects no circuit does
+    not replace a stored row that is verified and names a circuit (#909).** A timing edit in the
+    open session (a drag, Revert start/finish line, Save as track) always writes what the session
+    measures; the kept row still takes new file paths, so a moved recording is not "Footage not
+    found". To reverse: `library._verified_row_outlives` returns False;
+  - **(d) Forget also removes the focus-list corners set on that recording, after a
+    `.delete.bak` copy (#907).** Items set on other recordings stay; a refused copy keeps them and
+    the status bar says so. To reverse: `_forget_recording` no longer calls
+    `focus.forget_and_save`;
+  - **(e) the Restore… confirm names only what the restore will put back (the index, the session
+    records and the marks); Back up… copies the library index only and says so (#908).** What is
+    copied was NOT changed, only the words. To reverse: put the 0.55.0 sentences back.
+- **Baselines re-cut**: none. Expectations changed on purpose: #907's
+  `test_every_other_write_to_the_record_store_moves_the_verdict_too` (it pinned the stale "no
+  session record for 23 Aug" after a Forget), #908's
+  `test_the_privacy_note_names_the_file_holding_your_circuits` (new tooltip words, tracks.json still
+  named as not copied), and #909's rewrite of #906's second-recording assertion to the kept
+  verified row. Three test files were added (`test_rotation_counts_the_laps_on_screen`,
+  `test_deleted_circuit_keeps_its_sessions_name`,
+  `test_a_verified_best_survives_an_unverified_reopen`), none bundled, so CTest registers 354 tests
+  at 0.56.0 (268 Python files), against 351 at 0.55.0 (counted from the file list, not from a
+  build).
+- **Process.** Each product pull request measured its branch against main on synthetic
+  recordings only, offscreen, with the app support jailed, and watched its new tests fail on the
+  unfixed tree. #909 also dropped each of its rule's four conditions in turn (all four killed) and
+  planted three review mutants (all killed). No pull request used real footage or a real display.
+  The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.56.0; every still is kept under a waiver renewed at 0.56.0.
+  One still shows a row this release changed: `data-trust.png`'s Rotation cross-check, "within
+  2.7 % over 62 closed laps", which README.md and `docs/index.html` quote in its alt text. Since
+  #905 that figure could differ only if the capture had a saved start/finish line restored over the
+  loader's laps; it was not re-measured (no real footage). The published pixels print 62 in that
+  row and 62 laps used in the Statistics row, so a restored line, if any, kept the lap count, but
+  #905 measured a 0.1-point move at the same count on a synthetic, so 2.7 % is not proven to stand.
+  No still shows the Library dialog or the Back up…, Restore… or Forget texts #907 and #908
+  changed. The known stale stay stale, as section 58 lists them. `og.png` is not re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 58's, carried
+  forward). Lines 1 to 21 stand as section 58 lists them. Added at 0.56.0, the items of line 8
+  below and lines 22 to 24:
+  - line 8, new at 0.56.0: a second Forget overwrites the first one's `.delete.bak`, marks and
+    focus list alike (by reading: one fixed slot per store); when all three copies fail at a Forget,
+    the status-bar sentence is about 420 characters (built from the code's words, not rendered), so
+    the bar cuts its last clause, the focus list's, while the Library dialog's wrapped line under
+    the list shows it whole; the File menu's "Back up library…" tooltip does not say what it leaves
+    out (#908 left `app.py` alone); after a Forget of a recording whose circuit was deleted, its
+    next open is a first open on an auto-fitted line, so it writes no row until a line is placed,
+    and that row has no circuit name (by reading the code); the rotation hover's lag clause keeps
+    the installed lag, so it can print 0.43 s where a check measured first over the saved line
+    would print 0.42 s (#905); the "2.7 % over 62 closed laps" quoted on the public pages was not
+    re-measured (above); with two focus corners set on different days, the Coaching page names
+    only one of those days (as on main, seen in #907); rulings (b) and (c) key on "no circuit
+    detected" whatever the cause, and only the deleted-circuit case was run.
+  22. Clear library leaves the focus list untouched, and neither its confirm nor its tooltip says
+      so (they name the index, the session records and the marks; #907 left Clear as it was).
+      Should Clear take the focus list too, or say it stays?
+  23. Should Back up… copy the session records, the marks and the focus list too? It copies
+      `library.json` only, and since #908 says so.
+  24. A reopened recording whose circuit was deleted shows provisional figures in the window
+      (0:45.103 on an auto-fitted line) while its Library row keeps the verified 0:45.082, by design
+      of ruling (c) (#909). Is that what the owner wants?
+  - **Closed this release**: nothing on the list; not on it, a stale rotation lap count after a
+    timing edit or reopen (#905), a deleted circuit's name wiped from its sessions' rows (#906), a
+    forgotten recording's focus-list corners left on the Coaching page (#907), a Restore confirm
+    that did not mention the marks and a Back up… that did not say what it leaves out (#908), and a
+    verified best replaced by provisional times at a reopen (#909).
+
 ---
