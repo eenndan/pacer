@@ -2675,6 +2675,15 @@ class LapTable(QWidget):
             self._set_row_current(old_row, False)  # clear the prefix/bold off the previous lap row
         self._set_row_current(new_row, True)       # mark the new current lap row
         self.table.blockSignals(False)
+        # The ▶ landing on a SELECTED row out of sight: the playhead's select ran a moment before
+        # this mark (CentralView._apply_readout), and a compare's pair is selected before its pane
+        # A is played, so `_keep_selection_visible` could not yet tell which row is the ▶ one. A ▶
+        # on an unselected row scrolls nothing, nor does one within a lap: no fight with the user.
+        tb = self.table
+        if new_row >= 0 and tb.selectionModel().isRowSelected(new_row, QModelIndex()):
+            rect = tb.visualRect(tb.model().index(new_row, 0))
+            if not (rect.isValid() and tb.viewport().rect().contains(rect)):
+                self._keep_selection_visible()
 
     def select(self, idxs: list[int]):
         # Build ONE QItemSelection over every matching row and apply it in a single model call.
@@ -2759,17 +2768,38 @@ class LapTable(QWidget):
         Centre it: the laps either side are the context that makes the selected one mean something.
         Only when it is not already fully visible, so re-fitting or a resize never yanks a table the
         user has scrolled deliberately — and the horizontal offset is restored afterwards, because
-        scrolling to a column-0 cell would otherwise undo the S-column scroll refresh() just made."""
-        rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
+        scrolling to a column-0 cell would otherwise undo the S-column scroll refresh() just made.
+
+        The row it keeps is the ▶ lap's when the selection holds it, not merely the top one: playback
+        selects [▶ lap, best lap], and with the best lap above, the top row stayed in view while
+        the ▶ walked off the bottom — on a 45-lap session at 1125×720, 35 of 45 laps played with
+        their row out of sight (a compare from those laps the same). The other selected rows join
+        it when the whole selection fits; when it cannot, the ▶ row wins."""
+        tb = self.table
+        rows = sorted({i.row() for i in tb.selectionModel().selectedRows()})
         if not rows:
             return
-        idx = self.table.model().index(rows[0], 0)
-        rect = self.table.visualRect(idx)
-        if rect.isValid() and self.table.viewport().rect().contains(rect):
+        vp = tb.viewport().rect()
+
+        def shown(row):
+            rect = tb.visualRect(tb.model().index(row, 0))
+            return rect.isValid() and vp.contains(rect)
+
+        if all(shown(r) for r in rows):
             return
-        h = self.table.horizontalScrollBar().value()
-        self.table.scrollTo(idx, QAbstractItemView.PositionAtCenter)
-        self.table.horizontalScrollBar().setValue(h)
+        cur = self._row_for_lap(self._current_lap)
+        anchor = cur if cur in rows else rows[0]
+        h = tb.horizontalScrollBar().value()
+        if not shown(anchor):
+            tb.scrollTo(tb.model().index(anchor, 0), QAbstractItemView.PositionAtCenter)
+        span = tb.rowViewportPosition(rows[-1]) + tb.rowHeight(rows[-1]) - tb.rowViewportPosition(rows[0])
+        if span <= vp.height():
+            # The least scroll that brings the rows the centring left out in: the far end to the
+            # edge it is beyond. The span fits, so the anchor (inside it) stays in view.
+            for far in (rows[-1], rows[0]):
+                if not shown(far):
+                    tb.scrollTo(tb.model().index(far, 0), QAbstractItemView.EnsureVisible)
+        tb.horizontalScrollBar().setValue(h)
 
     def selected_lap_ids(self) -> list[int]:
         """The lap ids of the currently-selected rows (sorted). Read-only — used to restore the
