@@ -936,7 +936,8 @@ def test_a_landing_that_raises_still_lets_later_references_land():
 def test_the_drop_line_gives_the_bar_back_to_the_session_notice():
     """Ruling 3: the drop line replaced the new recording's own untimed notice ("unknown track —
     start/finish line was auto-fitted…"), and when it expired the bar was EMPTY. Its expiry puts
-    the notice back. The timer is fired by hand: no clock."""
+    the notice back. The bar's own expiry is fired by hand: no clock (since W52 the line is an
+    ordinary timed one, given back by `_give_the_bar_back` like every other)."""
     win, _view = _window()
     win._apply_reference_change = lambda: None
     notice = "unknown track — start/finish line was auto-fitted"
@@ -946,13 +947,78 @@ def test_the_drop_line_gives_the_bar_back_to_the_session_notice():
         win._session_notice = lambda: notice
         win._on_reference_loaded(token, [_REF], _stub_session())
         assert win.statusBar().currentMessage() == app_mod.REFERENCE_FOR_ANOTHER_RECORDING
-        timer = getattr(win, "_ref_drop_timer", None)
-        assert timer is not None, "nothing puts the session notice back after the drop line"
-        timer.timeout.emit()
+        assert _expire_status(win), "the drop line is not timed"
         assert win.statusBar().currentMessage() == notice, win.statusBar().currentMessage()
     finally:
         _teardown(win)
     print("test_the_drop_line_gives_the_bar_back_to_the_session_notice OK")
+
+
+def _expire_status(win) -> int:
+    """Fire the status bar's own expiry timer (QStatusBar keeps a QTimer child for a timed
+    message): what STATUS_MS of wall clock would do, with no clock. The number fired."""
+    from PySide6.QtCore import QTimer
+    bar = win.statusBar()
+    timers = [t for t in bar.findChildren(QTimer) if t.isActive()]
+    for t in timers:
+        t.timeout.emit()
+    return len(timers)
+
+
+def test_a_timed_line_gives_the_bar_back_to_the_session_notice():
+    """W52 (found in review of #897): a recording with an untimed notice is open; opening another
+    and pressing Cancel said "Load cancelled — kept the recording already open." for STATUS_MS and
+    then left the bar EMPTY — the kept recording's notice never came back. #897 fixed its own drop
+    line with a timer of its own; every timed line that replaces the notice now gives it back
+    through one mechanism (`StudioWindow._give_the_bar_back`), hung on the bar itself.
+
+    Measured on the real window too (synthetic recording at a circuit Pacer does not know): load
+    cancelled, an undo summary and "no verified lap to make a shareable card for" each left '' on
+    main and leave the notice now. A FAILED open already kept it on main (the dialog path re-applies
+    the notice and says nothing timed) — pinned here so it stays so. A line still on the bar is
+    left alone, and so is a newer one; with no notice the bar stays empty."""
+    win, _view = _window()
+    win._start_load_worker = lambda _token, _paths: None
+    notice = "unknown track — start/finish line was auto-fitted"
+    win._session_notice = lambda: notice
+    bar = win.statusBar()
+    try:
+        win._apply_session_notice()
+        assert bar.currentMessage() == notice
+        # 1. Cancel on the loading card: the kept recording's notice comes back at the expiry.
+        win._load(["/tmp/lifecycle-cancelled.MP4"])
+        win._cancel_load(win._load_token)
+        assert bar.currentMessage().startswith("Load cancelled — kept"), bar.currentMessage()
+        assert _expire_status(win) == 1
+        assert bar.currentMessage() == notice, (
+            f"after 'Load cancelled' expired the bar says {bar.currentMessage()!r}, not the kept "
+            f"recording's notice")
+        # 2. A failed open of another recording keeps it too (the dialog is captured).
+        win._load(["/tmp/lifecycle-doomed.MP4"])
+        win._on_load_failed_async(win._load_token, ["/tmp/lifecycle-doomed.MP4"],
+                                  ValueError("none of these files is a readable video"))
+        _expire_status(win)
+        assert bar.currentMessage() == notice, (
+            f"after a failed open the bar says {bar.currentMessage()!r}")
+        # 3. Any other timed line, a controller's included: given back at its expiry...
+        for line in ("lap card copied — paste it into a chat", "stats summary copied"):
+            bar.showMessage(line, app_mod.STATUS_MS)
+            assert _expire_status(win) == 1 and bar.currentMessage() == notice, (
+                line, bar.currentMessage())
+        # ...never while it is still up, and not over a newer line said since.
+        bar.showMessage("first", app_mod.STATUS_MS)
+        bar.showMessage("second", app_mod.STATUS_MS)
+        assert bar.currentMessage() == "second"
+        assert _expire_status(win) == 1 and bar.currentMessage() == notice
+        # 4. No notice, nothing to give back: the bar stays empty.
+        win._session_notice = lambda: None
+        win._apply_session_notice()
+        bar.showMessage("mark deleted", app_mod.STATUS_MS)
+        _expire_status(win)
+        assert bar.currentMessage() == "", bar.currentMessage()
+    finally:
+        _teardown(win)
+    print("test_a_timed_line_gives_the_bar_back_to_the_session_notice OK")
 
 
 def test_a_reference_load_failure_surfaces_the_reason_and_keeps_the_local_best_lap():
