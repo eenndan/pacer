@@ -34,6 +34,10 @@ no drag and no saved layout a resize, and Esc after one, ends at a fresh open's 
 column still grows: 619 px at 1728x1117); once the user drags, or a saved layout is restored, the
 resize is the ratio re-split 0.32.0 had, equal to what a relaunch at that size restores.
 
+Nor does a resize on another tab depend on how wide the Coaching page was when it was last shown
+(0.57.0): put away, it kept asking the stack for that window's room (567 px at 1440x900 after a
+resize on Laps, against 515). Pinned on the real page in the real stack.
+
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """
 import contextlib
@@ -381,6 +385,72 @@ def test_a_persisted_layout_through_the_debrief_and_esc_is_restored_by_ratio():
                 got[size] = _column(win)
     assert got == _DRAGGED_AT, got
     print(f"ok saved: a persisted 650 px column through the debrief and Esc reads {got}")
+
+
+def _settled():
+    """Qt's posted layout passes, run out (no timer the two tests below rely on)."""
+    from PySide6.QtWidgets import QApplication
+    for _ in range(6):
+        QApplication.processEvents()
+
+
+def _old_numbering_list():
+    """The focus list as a start-line drag leaves it: one corner under its old number, so the
+    block's Remove row ("Remove C4 · Remove C5 · Remove C6 (old numbering) · Add to focus list") is
+    the widest thing on the Coaching page."""
+    import dataclasses
+
+    from test_coaching_panel_layout import _focus_report
+    report = _focus_report((4, 5, 6))
+    return dataclasses.replace(report, outcomes=[
+        *report.outcomes[:2], dataclasses.replace(report.outcomes[2], today=())])
+
+
+def test_a_page_put_away_in_a_wide_window_does_not_hold_the_column():
+    """The lap column is the window's, whatever tab a resize happened on. The Coaching page shown
+    wide has its Jump column, so no pair line, so its focus block whole, and its Remove row
+    makes the page that wide at least. Qt's stack resizes only its current page but takes its
+    minimum from every page, so on 0.57.0 the page put away at that width kept asking for it: a
+    window resized from 1920x1200 to 1440x900 on the Laps tab held the column at 567 px (515 in a
+    window that sat on Coaching), and shown there the page's Jump still fitted, so it stayed.
+    The real page in the real stack, with a list as a start-line drag leaves it: one corner under
+    its old number, so the block's Remove row is "Remove C4 · Remove C5 · Remove C6 (old
+    numbering) · Add to focus list", the widest thing on the page."""
+    from PySide6.QtWidgets import QWidget
+    from test_coaching_panel_layout import _rows, _Session
+
+    from studio.central_view import LAP_COLUMN_MIN_W, _LapStack
+    from studio.coaching_panel import _PANEL_COL_GO, OpportunitiesPanel
+    report = _old_numbering_list()
+    stack = _LapStack()
+    laps = QWidget()
+    page = OpportunitiesPanel(_Session(_rows(6)))
+    page.set_focus_report(report)
+    stack.addWidget(laps)
+    stack.addWidget(page)
+    stack.resize(688, 740)            # the column and its page at 1920x1200
+    stack.show()
+    try:
+        stack.setCurrentWidget(page)
+        _settled()
+        wide = page.minimumSizeHint().width()
+        assert not page.table.isColumnHidden(_PANEL_COL_GO), "no Jump column at 688 px"
+        assert wide > OPENS[(1440, 900)], (wide, "the wide page asks for no more than 515 px")
+        stack.setCurrentWidget(laps)
+        _settled()
+        stack.resize(OPENS[(1440, 900)], 417)         # the window resized on the Laps tab
+        _settled()
+        put_away = stack.minimumSizeHint().width()
+        stack.setCurrentWidget(page)
+        _settled()
+        shown = (stack.minimumSizeHint().width(), page.table.isColumnHidden(_PANEL_COL_GO))
+    finally:
+        stack.close()
+        stack.deleteLater()
+        _settled()
+    assert put_away == LAP_COLUMN_MIN_W, (put_away, "the put-away page asked for", wide)
+    assert shown == (LAP_COLUMN_MIN_W, True), (shown, "shown at 515 px: no Jump, the floor")
+    print(f"ok put away: a page {wide} px at least when wide asks {put_away} px once put away")
 
 
 #: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.

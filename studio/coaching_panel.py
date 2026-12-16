@@ -2121,6 +2121,7 @@ class OpportunitiesPanel(QWidget):
         self._typical: dict = {}
         self._stacked = False   # each row's Compare sits under its Jump (`_sync_stacked`)
         self._stack_ok = False  # ...which every shown row is tall enough for (the column budget)
+        self._parked = False    # put away by the lap panel's stack: laid out narrow (hideEvent)
         # The headline (e.g. "0.60 s across your top 3 corners") — the page's one-line framing.
         self._headline = ""
         # Speed display unit (km/h default) for the reason sentence's apex deficit; pushed by the
@@ -2873,6 +2874,40 @@ class OpportunitiesPanel(QWidget):
         table, so they belong here rather than at build time."""
         super().resizeEvent(event)
         self._relayout()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt's name
+        """Put away by the lap panel's stack, the page asks only for what it needs at every width:
+        its header and its rows, not the blocks its budgets showed or folded for the size it last
+        had (`hideEvent`)."""
+        hint = super().minimumSizeHint()
+        if self._parked:
+            hint.setWidth(max(max(w.minimumWidth(), w.minimumSizeHint().width())
+                              for w in (self._header, self.body, self.more_hint)
+                              if not w.isHidden()))
+        return hint
+
+    def hideEvent(self, event):
+        """Put away by the lap panel's stack (another tab clicked), the page stops asking for room
+        it only needed at the size it last had (`minimumSizeHint`).
+
+        Qt's stack resizes only its current page, yet its minimum is the widest of ALL its pages'.
+        A page shown in a wide window keeps that window's layout while hidden: its Jump column in,
+        so no pair line, so the focus block whole, whose Remove row ("… C6 (old numbering)") made
+        the page 567 px at least. That pinned the lap column at 567 px through a resize to 1440x900 on another tab,
+        where the window's column is 515 — and once shown at 567, the Jump still fitted, so the
+        column stayed. Nothing is re-laid out here, so a tab click costs what it did: the stack
+        resizes the page to the column before it shows it again, and the page budgets itself for
+        that size then. Hidden with its window (closed), `isHidden()` is False and nothing changes."""
+        super().hideEvent(event)
+        if self.isHidden() and not self._parked:
+            self._parked = True
+            self.updateGeometry()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._parked:
+            self._parked = False
+            self.updateGeometry()
 
     def eventFilter(self, obj, event):
         """Re-lay-out on the table VIEWPORT's resize — the moment the column and row budgets have
