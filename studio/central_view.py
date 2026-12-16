@@ -397,6 +397,16 @@ def _start_seg_moved(before, after) -> bool:
     return min(spread(a, b), spread(a, b[::-1])) > _START_MOVED_M
 
 
+def _same_laps(before: list, after: list) -> bool:
+    """Whether two `CentralView._lap_windows` lists are the same laps: the same ids, each window
+    within `_SAME_LAP_S`. A sector line (added, cleared, or undone) keeps them; a start line that
+    moved at all re-times every lap and fails it."""
+    return len(after) == len(before) and all(
+        i == j and None not in (wa, wb)
+        and abs(wa[0] - wb[0]) <= _SAME_LAP_S and abs(wa[1] - wb[1]) <= _SAME_LAP_S
+        for (i, wa), (j, wb) in zip(before, after, strict=True))
+
+
 def compare_ended_notice(ids) -> str:
     """The status line a lap pick that ended compare leaves (CentralView._pick_leaves_compare):
     lower-case and status-bar shaped like undo_summary, naming the laps the window shows now."""
@@ -1683,6 +1693,7 @@ class CentralView(QWidget):
         self._debrief = False
         self._debrief_pending = False
         self._debrief_return_tab = None
+        self._debrief_laps: list = []     # the laps it was decided on (`_end_outdated_debrief`)
         self._tab_quiet = False
         self._header_routes = {}
         self._install_header_dblclick(video_panel, left, main)
@@ -1699,6 +1710,11 @@ class CentralView(QWidget):
         self._playback = PlaybackState()
         self.video.positionChanged.connect(self._on_position)
         self.map.timing_lines_changed.connect(self._on_lines)
+        # An edit that re-times the laps ends the debrief decided on them. A debrief the edit itself
+        # lands (the window's library refresh, `_land_deferred_verdict`) outlives it whatever the
+        # slot order: `show_debrief` snapshots the laps AFTER the edit's rebuild, so they compare
+        # equal (`_end_outdated_debrief`).
+        self.timingEdited.connect(self._end_outdated_debrief)
         # A committed line edit re-times the laps an open Inspect panel states: a drag, Edit ▸ Undo
         # timing-line edit, or Edit ▸ "Revert start/finish line to auto-fitted" (or "…to the
         # track's line"), all three of which emit timingEdited.
@@ -3164,6 +3180,7 @@ class CentralView(QWidget):
         when the splitters are still 100x30 placeholders a snapshot would make Esc restore."""
         self._debrief_return_tab = self.tab_bar.currentIndex()
         self._debrief = True
+        self._debrief_laps = self._lap_windows()
         self._quiet_tab(3)
         self.opportunities.set_debrief(True, pb_line, promoted, compare, saved)
         if self.isVisible():
@@ -3184,6 +3201,25 @@ class CentralView(QWidget):
 
     def is_debrief(self) -> bool:
         return getattr(self, "_debrief", False)
+
+    def _end_outdated_debrief(self) -> None:
+        """A timing edit that re-timed the laps the debrief was decided on ends it, the way Esc
+        does (`StudioWindow._escape_out`). Its lead quotes the best lap of the load ("best lap
+        0:44.949"), its note names the corners it put on the focus list, both decided once — and a
+        start line dragged while it is up (the maximized grid's 8 px main handle drags the map back
+        into view) re-times every lap and renumbers every corner: the lead went on stating a best
+        the Laps table's ★ had left, and corners the list now calls "(old numbering)", until Esc.
+
+        Ended, not re-written: what a first open of the edited recording would state includes the
+        focus list that open would pre-fill, and this one's default is already on disk under the
+        old numbering — re-deciding it would rewrite the driver's list on a line drag. A sector
+        edit keeps every lap (`_same_laps`) and changes nothing the debrief states: it stays."""
+        if not self.is_debrief() or _same_laps(self._debrief_laps, self._lap_windows()):
+            return
+        if self._maximized_panel is not None:
+            self._restore_splitter_sizes()   # Esc's path: the grid back, and the debrief ended
+        if self.is_debrief():                # not maximized yet (before the first show)
+            self._end_debrief(restore_tab=True)
 
     def _maximize_debrief(self) -> None:
         if self._debrief and self._maximized_panel is not self._table_panel:
@@ -4309,11 +4345,7 @@ class CentralView(QWidget):
         in it (wave 35). Same laps = same ids, each window within `_SAME_LAP_S` (an undo's lat/lon
         round trip wobbles a crossing by well under a microsecond)."""
         picked = self.table.selected_lap_ids()
-        after = self._lap_windows()
-        same = bool(picked) and len(after) == len(laps_before) and all(
-            i == j and None not in (wa, wb)
-            and abs(wa[0] - wb[0]) <= _SAME_LAP_S and abs(wa[1] - wb[1]) <= _SAME_LAP_S
-            for (i, wa), (j, wb) in zip(laps_before, after, strict=True))
+        same = bool(picked) and _same_laps(laps_before, self._lap_windows())
         self.rebuild_derived_views(reselect=not same)
         if same:
             self.table.select(picked)   # programmatic: no seek, the charts already draw the pick
