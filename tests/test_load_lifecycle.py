@@ -1042,12 +1042,21 @@ def _focus_state(win) -> dict:
 
     Full screen is the widget's flag AND the platform window's state, and they must agree: on the
     bare offscreen screen they parted (see `_shown_window`), and a test reading the flag alone
-    passed on the very defect it pins."""
-    view = win.view
-    flag = win.isFullScreen()
-    platform = bool(win.windowHandle().windowStates() & Qt.WindowFullScreen)
+    passed on the very defect it pins.
+
+    Takes the window, or a `_snapshot` a `loadFinished` slot recorded: an assertion raised INSIDE
+    a slot is swallowed by Qt, and the test then waited out its pump to say "never landed"."""
+    snap = win if isinstance(win, dict) else _snapshot(win)
+    flag, platform = snap["flag"], snap["platform"]
     assert flag == platform, f"isFullScreen() {flag} but the platform window says {platform}"
-    return {"full_screen": flag,
+    return {"full_screen": flag, "menu": snap["menu"], "view_focused": snap["view_focused"]}
+
+
+def _snapshot(win) -> dict:
+    """The raw readings `_focus_state` judges, taken without asserting (safe inside a slot)."""
+    view = win.view
+    return {"flag": win.isFullScreen(),
+            "platform": bool(win.windowHandle().windowStates() & Qt.WindowFullScreen),
             "menu": win._fullscreen_action.text(),
             "view_focused": bool(view is not None and getattr(view, "is_video_focused",
                                                                lambda: False)())}
@@ -1106,10 +1115,14 @@ def _shown_window():
     `showNormal` under test. Every real display is wider than the minimum, so the layout's minimum
     stops being enforced here — the one difference from a real screen, and it is the screen's."""
     win, view = _window(build_menu=True)
-    win.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
-    win.setMinimumSize(0, 0)
-    win.show()
-    assert QTest.qWaitForWindowExposed(win), "the window was never exposed"
+    try:
+        win.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        win.setMinimumSize(0, 0)
+        win.show()
+        assert QTest.qWaitForWindowExposed(win), "the window was never exposed"
+    except BaseException:
+        _teardown(win)
+        raise
     return win, view
 
 
@@ -1117,11 +1130,15 @@ def _focused_window():
     """`_shown_window` with video focus ON, as F leaves it, and the platform settled in full
     screen."""
     win, view = _shown_window()
-    assert _focus_state(win) == {"full_screen": False, "menu": "Enter Full Screen",
-                                 "view_focused": False}
-    _settled_state(win, view.toggle_video_focus)    # F, ⤢ and a double-click all land here
-    assert _focus_state(win) == {"full_screen": True, "menu": "Exit Full Screen",
-                                 "view_focused": True}
+    try:
+        assert _focus_state(win) == {"full_screen": False, "menu": "Enter Full Screen",
+                                     "view_focused": False}
+        _settled_state(win, view.toggle_video_focus)    # F, ⤢ and a double-click all land here
+        assert _focus_state(win) == {"full_screen": True, "menu": "Exit Full Screen",
+                                     "view_focused": True}
+    except BaseException:
+        _teardown(win)
+        raise
     return win, view
 
 
@@ -1132,8 +1149,8 @@ def test_video_focus_ends_with_the_recording_that_entered_it():
     `CentralView.dispose` ended the lap race but not the focus. Now the disposed view leaves focus
     exactly as F or Esc would, so the window is back to normal and the menu says Enter.
 
-    Asserted AT the landing, from a `loadFinished` slot, not after a wait: what the window says
-    the moment the new recording is on screen is the claim. Both reload branches: the card-less one
+    Read AT the landing, in a `loadFinished` slot, not after a wait: what the window says the
+    moment the new recording is on screen is the claim (judged after the pump, see `_focus_state`). Both reload branches: the card-less one
     (the view disposed in `_build_ui`) and the card's (the view disposed when the card goes up)."""
     for card in (False, True):
         _reload_in_focus(card)
@@ -1142,23 +1159,26 @@ def test_video_focus_ends_with_the_recording_that_entered_it():
 
 def _reload_in_focus(card: bool):
     """One reload over a video-focused window, through the branch `card` names."""
-    win, old_view = _focused_window()
-    landed = []
-    win.loadFinished.connect(lambda: landed.append(_focus_state(win)))
-    incoming = _second_session()
+    win = None
     try:
+        win, old_view = _focused_window()
+        landed = []
+        win.loadFinished.connect(lambda: landed.append(_snapshot(win)))
+        incoming = _second_session()
         with _CardDelay(win, card=card) as gate, \
                 _StubLoad(lambda _p: incoming, delay_s=gate.delay):
             win._load(["/tmp/pacer-lifecycle-focus-B.MP4"])
             assert _pump(60.0, lambda: bool(landed)), f"card={card}: the reload never landed"
         assert gate.shown.is_set() is card, f"card={card}: the wrong reload branch ran"
         assert win.session is incoming and win.view is not old_view
-        assert landed[0] == {"full_screen": False, "menu": "Enter Full Screen",
-                             "view_focused": False}, (
-            f"card={card}: at the landing the window is {landed[0]} — the focus of a view that "
+        at_landing = _focus_state(landed[0])
+        assert at_landing == {"full_screen": False, "menu": "Enter Full Screen",
+                              "view_focused": False}, (
+            f"card={card}: at the landing the window is {at_landing} — the focus of a view that "
             f"is gone still owns the screen")
     finally:
-        _teardown(win)
+        if win is not None:
+            _teardown(win)
 
 
 def test_a_failed_open_that_never_left_the_recording_keeps_its_focus():
@@ -1169,34 +1189,38 @@ def test_a_failed_open_that_never_left_the_recording_keeps_its_focus():
     Once the card IS up the outgoing view has already been disposed, and the failure rebuilds the
     session's UI as a NEW view: that one was never in focus, so the window returns to normal with
     it — the same rule as a successful reload, and the half the old code got wrong."""
-    win, view = _focused_window()
-    done = []
-    win.loadFinished.connect(lambda: done.append(_focus_state(win)))
+    win = None
     try:
+        win, view = _focused_window()
+        done = []
+        win.loadFinished.connect(lambda: done.append(_snapshot(win)))
         with _CardDelay(win, card=False) as gate, \
                 _StubLoad(lambda _p: RuntimeError("Failed to open file: x"), delay_s=gate.delay):
             win._load(["/tmp/pacer-lifecycle-focus-bad.MP4"])
             assert _pump(30.0, lambda: bool(done)), "the failed open never reported finished"
         assert not gate.shown.is_set(), "the card went up: this is the other branch"
         assert win.view is view, "a failure that beat the card replaced the view"
-        assert done[0] == {"full_screen": True, "menu": "Exit Full Screen",
+        assert _focus_state(done[0]) == {"full_screen": True, "menu": "Exit Full Screen",
                            "view_focused": True}, done[0]
     finally:
-        _teardown(win)
+        if win is not None:
+            _teardown(win)
 
-    win, view = _focused_window()
-    done = []
-    win.loadFinished.connect(lambda: done.append(_focus_state(win)))
+    win = None
     try:
+        win, view = _focused_window()
+        done = []
+        win.loadFinished.connect(lambda: done.append(_snapshot(win)))
         with _CardDelay(win, card=True) as gate, \
                 _StubLoad(lambda _p: RuntimeError("Failed to open file: x"), delay_s=gate.delay):
             win._load(["/tmp/pacer-lifecycle-focus-bad.MP4"])
             assert _pump(30.0, lambda: bool(done)), "the failed open never reported finished"
         assert gate.shown.is_set() and win.view is not None and win.view is not view
-        assert done[0] == {"full_screen": False, "menu": "Enter Full Screen",
+        assert _focus_state(done[0]) == {"full_screen": False, "menu": "Enter Full Screen",
                            "view_focused": False}, done[0]
     finally:
-        _teardown(win)
+        if win is not None:
+            _teardown(win)
     print("test_a_failed_open_that_never_left_the_recording_keeps_its_focus OK")
 
 
@@ -1205,21 +1229,23 @@ def test_a_full_screen_the_user_chose_outlives_a_reload():
     video focus: a reload has no focus to end, so it leaves that full screen alone. (They are ONE
     window state: F over a window already full screen adds only the maximized video, and leaving F
     — by F, Esc, or now by its view going away — returns the window to normal either way.)"""
-    win, _view = _shown_window()
-    _settled_state(win, win._fullscreen_action.trigger)
-    assert _focus_state(win) == {"full_screen": True, "menu": "Exit Full Screen",
-                                 "view_focused": False}
-    landed = []
-    win.loadFinished.connect(lambda: landed.append(_focus_state(win)))
-    incoming = _second_session()
+    win = None
     try:
+        win, _view = _shown_window()
+        _settled_state(win, win._fullscreen_action.trigger)
+        assert _focus_state(win) == {"full_screen": True, "menu": "Exit Full Screen",
+                                     "view_focused": False}
+        landed = []
+        win.loadFinished.connect(lambda: landed.append(_snapshot(win)))
+        incoming = _second_session()
         with _CardDelay(win, card=True) as gate, _StubLoad(lambda _p: incoming, delay_s=gate.delay):
             win._load(["/tmp/pacer-lifecycle-own-fullscreen.MP4"])
             assert _pump(60.0, lambda: bool(landed)), "the reload never landed"
-        assert landed[0] == {"full_screen": True, "menu": "Exit Full Screen",
-                             "view_focused": False}, landed[0]
+        assert _focus_state(landed[0]) == {"full_screen": True, "menu": "Exit Full Screen",
+                                           "view_focused": False}, landed[0]
     finally:
-        _teardown(win)
+        if win is not None:
+            _teardown(win)
     print("test_a_full_screen_the_user_chose_outlives_a_reload OK")
 
 
