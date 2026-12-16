@@ -2340,8 +2340,20 @@ class OpportunitiesPanel(QWidget):
     def set_focus_report(self, report: focus.Report | None) -> None:
         """Show the focus list and this session's verdict on it (the app builds the report from the
         store + ``Session.focus_report``). Passing an empty report shows the one-line invitation;
-        never calling this at all leaves the page exactly as it was before the feature."""
-        self.focus_block.set_report(report, self.shortlist_cids())
+        never calling this at all leaves the page exactly as it was before the feature.
+
+        The fill shows the whole block, and on a page that is on screen that show resizes the
+        table's viewport synchronously: its Resize ran `_relayout` INSIDE the block's own
+        setVisible(True), the budget hid the block there, and the outer show then finished on top
+        of the hide — a block Qt reports hidden (so the layout gave it no room) and still painted,
+        its headline over the chip that stands in for it. Every list update on a visible page did
+        it (a start-line drag, Undo, Revert, Add, Remove); a fresh window's first fill, made off
+        screen, never did. So the budget waits for the fill: the `_relayout` below decides once."""
+        self._theme_budgeting = True
+        try:
+            self.focus_block.set_report(report, self.shortlist_cids())
+        finally:
+            self._theme_budgeting = False
         self.focus_block.set_selected_corner(self._selected_cid())
         self.hero.set_focus(self.focus_block.covered_cids())   # a Remove re-rings the picture too
         self._sync_debrief_lead()
