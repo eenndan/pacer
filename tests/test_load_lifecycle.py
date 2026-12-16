@@ -51,6 +51,7 @@ import faulthandler
 import os
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 
@@ -61,8 +62,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["PACER_NO_MEDIA"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Signal  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, Qt, Signal  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLayout, QMessageBox, QWidget  # noqa: E402
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -996,6 +998,229 @@ def test_selecting_an_ideal_decomposition_row_rings_the_corner_it_names():
         view.deleteLater()
         _APP.processEvents()
     print("test_selecting_an_ideal_decomposition_row_rings_the_corner_it_names OK")
+
+
+# ==================================================== video focus belongs to its recording
+class _CardDelay:
+    """Context manager: the loading card arms at once (LOAD_PLACEHOLDER_MS → 0, or → an hour with
+    `card=False`), and a stubbed load waits until the card IS on screen before it returns. Both
+    branches of a reload are then forced by events, never by how long a load happens to take: the
+    card's branch disposes the outgoing view when the card goes up, the card-less one only in
+    `_build_ui` (or, on a failure, never)."""
+
+    def __init__(self, win, card: bool):
+        self._win, self._card = win, card
+        self.shown = threading.Event()
+
+    def __enter__(self):
+        self._orig_ms = app_mod.LOAD_PLACEHOLDER_MS
+        app_mod.LOAD_PLACEHOLDER_MS = 0 if self._card else 3_600_000
+        win, real = self._win, self._win._show_loading_placeholder
+        self._real = real
+
+        def show(*a, **k):
+            real(*a, **k)
+            self.shown.set()
+        win._show_loading_placeholder = show
+        return self
+
+    def delay(self, _paths) -> float:
+        """For `_StubLoad(delay_s=...)`: hold the worker until the card is up (card branch only)."""
+        if self._card:
+            assert self.shown.wait(30.0), "the loading card never went up"
+        return 0.0
+
+    def __exit__(self, *_exc):
+        app_mod.LOAD_PLACEHOLDER_MS = self._orig_ms
+        self._win._show_loading_placeholder = self._real
+        return False
+
+
+def _focus_state(win) -> dict:
+    """What the user sees of video focus: the window's full-screen state, the View menu's Enter /
+    Exit Full Screen item, and whether the view on screen is the one in focus.
+
+    Full screen is the widget's flag AND the platform window's state, and they must agree: on the
+    bare offscreen screen they parted (see `_shown_window`), and a test reading the flag alone
+    passed on the very defect it pins."""
+    view = win.view
+    flag = win.isFullScreen()
+    platform = bool(win.windowHandle().windowStates() & Qt.WindowFullScreen)
+    assert flag == platform, f"isFullScreen() {flag} but the platform window says {platform}"
+    return {"full_screen": flag,
+            "menu": win._fullscreen_action.text(),
+            "view_focused": bool(view is not None and getattr(view, "is_video_focused",
+                                                               lambda: False)())}
+
+
+def _second_session():
+    """A second synthetic session the real CentralView can be built over (the shared fixture's own
+    view is deleted: only the session is wanted)."""
+    from shiboken6 import Shiboken
+    view, s, _t0, _t1 = _realqt._real_central_view()
+    view.dispose()
+    Shiboken.delete(view)
+    return s
+
+
+class _PlatformEcho(QObject):
+    """Counts the platform's own (spontaneous) WindowStateChange events on a window's QWindow.
+
+    A window-state request is answered twice: `showFullScreen` sets the state at once, and the
+    platform confirms it later, after resizing the window to the screen, with a spontaneous event
+    that carries the state it confirms. One still queued when the reload starts lands in the
+    middle of it and can put back a state the reload has just left. So a test waits for the echo,
+    an event, never a sleep, before it opens anything."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.count = 0
+        self._handle = win.windowHandle()
+        self._handle.installEventFilter(self)
+
+    def remove(self):
+        self._handle.removeEventFilter(self)
+
+    def eventFilter(self, _obj, event):
+        if event.type() == QEvent.WindowStateChange and event.spontaneous():
+            self.count += 1
+        return False
+
+
+def _settled_state(win, change):
+    """Run `change()` (a window-state request) and pump until the platform has confirmed it."""
+    echo = _PlatformEcho(win)
+    change()
+    assert _pump(10.0, lambda: echo.count > 0), "the platform never confirmed the window state"
+    echo.remove()
+
+
+def _shown_window():
+    """A shown real window (real menu, real CentralView) that FITS the offscreen screen.
+
+    The offscreen screen is 800 px wide and this window's minimum is 1119, so the first layout pass
+    after it goes full screen (the status line `_load` writes is one) resized it back to its minimum,
+    and Qt clears a window's full-screen flag on a resize, with no state-change event: measured,
+    `isFullScreen()` False while the platform window stayed full screen and the menu said "Exit". The
+    window's own `_on_video_focus_changed` reads that flag, so offscreen it skipped the very
+    `showNormal` under test. Every real display is wider than the minimum, so the layout's minimum
+    stops being enforced here — the one difference from a real screen, and it is the screen's."""
+    win, view = _window(build_menu=True)
+    win.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+    win.setMinimumSize(0, 0)
+    win.show()
+    assert QTest.qWaitForWindowExposed(win), "the window was never exposed"
+    return win, view
+
+
+def _focused_window():
+    """`_shown_window` with video focus ON, as F leaves it, and the platform settled in full
+    screen."""
+    win, view = _shown_window()
+    assert _focus_state(win) == {"full_screen": False, "menu": "Enter Full Screen",
+                                 "view_focused": False}
+    _settled_state(win, view.toggle_video_focus)    # F, ⤢ and a double-click all land here
+    assert _focus_state(win) == {"full_screen": True, "menu": "Exit Full Screen",
+                                 "view_focused": True}
+    return win, view
+
+
+def test_video_focus_ends_with_the_recording_that_entered_it():
+    """F fills the screen with the video; opening another recording replaces the view that did it.
+    The window was left full screen over a new view that was NOT in focus and had nothing
+    maximized (W52 study): the full-screen state is video focus's (`_on_video_focus_changed`), and
+    `CentralView.dispose` ended the lap race but not the focus. Now the disposed view leaves focus
+    exactly as F or Esc would, so the window is back to normal and the menu says Enter.
+
+    Asserted AT the landing, from a `loadFinished` slot, not after a wait: what the window says
+    the moment the new recording is on screen is the claim. Both reload branches: the card-less one
+    (the view disposed in `_build_ui`) and the card's (the view disposed when the card goes up)."""
+    for card in (False, True):
+        _reload_in_focus(card)
+    print("test_video_focus_ends_with_the_recording_that_entered_it OK")
+
+
+def _reload_in_focus(card: bool):
+    """One reload over a video-focused window, through the branch `card` names."""
+    win, old_view = _focused_window()
+    landed = []
+    win.loadFinished.connect(lambda: landed.append(_focus_state(win)))
+    incoming = _second_session()
+    try:
+        with _CardDelay(win, card=card) as gate, \
+                _StubLoad(lambda _p: incoming, delay_s=gate.delay):
+            win._load(["/tmp/pacer-lifecycle-focus-B.MP4"])
+            assert _pump(60.0, lambda: bool(landed)), f"card={card}: the reload never landed"
+        assert gate.shown.is_set() is card, f"card={card}: the wrong reload branch ran"
+        assert win.session is incoming and win.view is not old_view
+        assert landed[0] == {"full_screen": False, "menu": "Enter Full Screen",
+                             "view_focused": False}, (
+            f"card={card}: at the landing the window is {landed[0]} — the focus of a view that "
+            f"is gone still owns the screen")
+    finally:
+        _teardown(win)
+
+
+def test_a_failed_open_that_never_left_the_recording_keeps_its_focus():
+    """A failure that beats the loading card never disposes the view (`_on_load_failed`: "a fast
+    failure never disturbs the view at all"), so the recording on screen is still the one that
+    entered focus, and it keeps it: still full screen, menu Exit, the same view focused.
+
+    Once the card IS up the outgoing view has already been disposed, and the failure rebuilds the
+    session's UI as a NEW view: that one was never in focus, so the window returns to normal with
+    it — the same rule as a successful reload, and the half the old code got wrong."""
+    win, view = _focused_window()
+    done = []
+    win.loadFinished.connect(lambda: done.append(_focus_state(win)))
+    try:
+        with _CardDelay(win, card=False) as gate, \
+                _StubLoad(lambda _p: RuntimeError("Failed to open file: x"), delay_s=gate.delay):
+            win._load(["/tmp/pacer-lifecycle-focus-bad.MP4"])
+            assert _pump(30.0, lambda: bool(done)), "the failed open never reported finished"
+        assert not gate.shown.is_set(), "the card went up: this is the other branch"
+        assert win.view is view, "a failure that beat the card replaced the view"
+        assert done[0] == {"full_screen": True, "menu": "Exit Full Screen",
+                           "view_focused": True}, done[0]
+    finally:
+        _teardown(win)
+
+    win, view = _focused_window()
+    done = []
+    win.loadFinished.connect(lambda: done.append(_focus_state(win)))
+    try:
+        with _CardDelay(win, card=True) as gate, \
+                _StubLoad(lambda _p: RuntimeError("Failed to open file: x"), delay_s=gate.delay):
+            win._load(["/tmp/pacer-lifecycle-focus-bad.MP4"])
+            assert _pump(30.0, lambda: bool(done)), "the failed open never reported finished"
+        assert gate.shown.is_set() and win.view is not None and win.view is not view
+        assert done[0] == {"full_screen": False, "menu": "Enter Full Screen",
+                           "view_focused": False}, done[0]
+    finally:
+        _teardown(win)
+    print("test_a_failed_open_that_never_left_the_recording_keeps_its_focus OK")
+
+
+def test_a_full_screen_the_user_chose_outlives_a_reload():
+    """View ▸ Enter Full Screen (⌘⌃F, the green button) is the window's own state, entered with no
+    video focus: a reload has no focus to end, so it leaves that full screen alone. (They are ONE
+    window state: F over a window already full screen adds only the maximized video, and leaving F
+    — by F, Esc, or now by its view going away — returns the window to normal either way.)"""
+    win, _view = _shown_window()
+    _settled_state(win, win._fullscreen_action.trigger)
+    assert _focus_state(win) == {"full_screen": True, "menu": "Exit Full Screen",
+                                 "view_focused": False}
+    landed = []
+    win.loadFinished.connect(lambda: landed.append(_focus_state(win)))
+    incoming = _second_session()
+    try:
+        with _CardDelay(win, card=True) as gate, _StubLoad(lambda _p: incoming, delay_s=gate.delay):
+            win._load(["/tmp/pacer-lifecycle-own-fullscreen.MP4"])
+            assert _pump(60.0, lambda: bool(landed)), "the reload never landed"
+        assert landed[0] == {"full_screen": True, "menu": "Exit Full Screen",
+                             "view_focused": False}, landed[0]
+    finally:
+        _teardown(win)
+    print("test_a_full_screen_the_user_chose_outlives_a_reload OK")
 
 
 # ==================================================== §3.8 · the loading card's determinism

@@ -995,6 +995,10 @@ class CentralView(QWidget):
         for kind in (_HELD_PASS, _HELD_CORNER):
             self._release_status(kind)    # a reload: nothing this view said about its state holds
         self.end_lap_race()
+        # Video focus is THIS view's, and it owns the window's full screen (videoFocusChanged):
+        # left on, the next recording landed in a full-screen window with nothing in focus. Leave it
+        # as F or Esc would, so the window goes back to how it was before F.
+        self.set_video_focus(False)
         self._finish_diff_roll()          # no readout frame from a view on its way out
         video = getattr(self, "video", None)
         if video is not None:
