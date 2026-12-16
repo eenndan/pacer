@@ -1128,7 +1128,7 @@ class LibraryController:
                             # names. `backup_info` is what the confirm shows, so the user sees
                             # both sides of the swap before it happens.
                             restore_library=self._restore_library,
-                            backup_info=library.backup_summary,
+                            backup_info=self._restore_summary,
                             # What a Clear, Restore… or Forget that stopped short says, shown in
                             # the dialog itself: the status bar is behind the modal.
                             act_notice=self.last_act_notice,
@@ -1213,6 +1213,25 @@ class LibraryController:
             self.win._start_reference_load(paths)
 
     # -------------------------------------------------------- privacy: restore / forget / clear
+    @staticmethod
+    def _restore_summary() -> dict | None:
+        """What Restore… would put back, for its button and its confirm: `library.backup_summary`
+        (None: nothing to restore), plus ``records`` / ``marks`` — whether that store's own
+        ``restore_plan`` has anything to write. The plan skips a missing or empty backup, so the
+        confirm names a store only when the act it confirms will put that store back. A plan that
+        cannot be read claims nothing."""
+        info = library.backup_summary()
+        if info is None:
+            return None
+        for key, store, path in (("records", session_record, session_record.records_path()),
+                                 ("marks", marks_model, marks_model.marks_path())):
+            try:
+                info[key] = bool(store.restore_plan(path)[0])
+            except Exception:  # noqa: BLE001 — a preview must never break the Library
+                _log.warning("restore preview: %s not read", key, exc_info=True)
+                info[key] = False
+        return info
+
     def _restore_library(self) -> dict:
         """Put the automatic backup back as the live index and return the result, for the dialog to
         re-render. Mirrors `_clear_library`, its inverse, exactly: guarded, returns an index either
@@ -1407,7 +1426,10 @@ class LibraryController:
                                        _jsonstore.shown(os.path.dirname(os.path.abspath(dest)))),
                 self._status_ms)
             return
-        self.win.statusBar().showMessage(f"library backed up to {dest}", self._status_ms)
+        # The index only, said before the path so a long path cannot push it off the bar.
+        self.win.statusBar().showMessage(
+            f"library backed up — the index only, not your session records or marks — to {dest}",
+            self._status_ms)
 
     # ----------------------------------------------------------------------- File ▸ Open Recent
     # Open Recent: recently analyzed recordings (most-recent-first), each re-opened via the guarded
