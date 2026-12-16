@@ -50,6 +50,7 @@ from test_debrief_landing import (  # noqa: E402
     _open,
     _settle,
     _two_recordings,
+    three_habits,
 )
 
 _DEMO_CIRCUIT = "Synthetic demo circuit"
@@ -570,6 +571,146 @@ def test_a_timing_edit_ends_the_pb_card():
                     f"the card still says the load's best after the edit moved the ★ "
                     f"(lap {best} -> {win.session.best_lap_id()}; pointer on it: {held})")
     print("ok W52: a timing edit ends the PB card it outdated, with the pointer on it or not")
+
+
+# ------------------------------------------------------------- the debrief and a timing edit
+def _open_the_grid_by_hand(win) -> None:
+    """How a start line is reachable while the debrief is up: the maximized grid keeps its 8 px
+    main handle at the window's edge, and a mouse drag of it brings the map column back into view
+    with the debrief still on."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    view = win.view
+    handle = view._main_splitter.handle(1)
+    at = handle.rect().center()
+    QTest.mousePress(handle, Qt.LeftButton, Qt.NoModifier, at)
+    for dx in range(40, 640, 40):
+        QTest.mouseMove(handle, at - QPoint(dx, 0))
+    QTest.mouseRelease(handle, Qt.LeftButton, Qt.NoModifier, at - QPoint(600, 0))
+    _settle(0.2)
+    assert view.is_debrief() and view.map.width() > 300, (
+        "the handle did not bring the map back beside the debrief", view._main_splitter.sizes())
+
+
+def _five_lap_recording(folder: str) -> str:
+    """Five laps of the demo circuit with `three_habits` planted: its first open ranks ONE corner
+    (C5), and a start line moved 30 % of the way round the lap leaves none ranked — the recording
+    would then open on the ordinary view, not on a debrief. Its own number and start clock."""
+    import datetime as dt
+
+    from studio.dev import make_demo as md
+    from studio.dev import synth_gopro as sg
+    keep = (sg.RECORDING_NUMBER, sg.START_UTC)
+    try:
+        sg.RECORDING_NUMBER = 7522
+        sg.START_UTC = dt.datetime(2026, 10, 2, 11, 0, tzinfo=dt.UTC)
+        return sg.generate(folder, md.DEMO_SEED, 5, chapters=1, origin=md.DEMO_ORIGIN,
+                           habit=three_habits()).paths[0]
+    finally:
+        sg.RECORDING_NUMBER, sg.START_UTC = keep
+
+
+def _coaching_texts(win) -> set[str]:
+    """Every visible text on the Coaching page: labels, buttons, the ranking's cells."""
+    from PySide6.QtWidgets import QAbstractButton, QLabel, QTableWidget
+    page = win.view.opportunities
+    out = {w.text() for w in page.findChildren(QLabel) + page.findChildren(QAbstractButton)
+           if w.isVisible() and w.text()}
+    for table in page.findChildren(QTableWidget):
+        if table.isVisible():
+            out |= {table.item(r, c).text() for r in range(table.rowCount())
+                    for c in range(table.columnCount()) if table.item(r, c) is not None}
+    return out
+
+
+def _ranking(win) -> list[tuple[str, ...]]:
+    """The shortlist's rows as the page draws them: corner, time on offer, laps matched."""
+    page = win.view.opportunities
+    n = len(page.shortlist_cids())
+    return [tuple(page.table.item(r, c).text() for c in range(3)) for r in range(n)]
+
+
+def test_a_timing_edit_ends_the_debrief_it_outdated():
+    """W52: the debrief's lead quotes the best lap the load timed ("First session logged at … best
+    lap 0:44.949") and names the corners it put on the focus list. With the map dragged back beside
+    it, a start line moved 15 % round the lap re-timed every lap (best 0:45.113) and renumbered
+    every corner, and the debrief went on saying 0:44.949 and "C1, C5 and C6" until Esc; a first
+    open of the edited recording says 0:45.113 and ranks C7, C4 and C5. The edit now ends the
+    debrief as Esc does, and nothing on the page contradicts that first open: no old best, the
+    same ranking. A sector line moves no lap, and the debrief stays (live == fresh, measured)."""
+    from studio.session import fmt_time
+    with tempfile.TemporaryDirectory(prefix="landsright_") as folder:
+        a, _b = _two_recordings(folder)
+        with _fresh_app_support(), _window() as win:
+            _open(win, a)
+            view = win.view
+            old = fmt_time(win.session.lap_time(win.session.best_lap_id()))
+            assert view.is_debrief() and old in view.opportunities.debrief_block.full_text()
+            _open_the_grid_by_hand(win)
+            win.add_sector()                            # moves no lap: the debrief stays
+            _settle(0.3)
+            assert view.is_debrief(), "a sector line ended a debrief it changed nothing on"
+            _move_start_line(win, 0.15)
+            new = fmt_time(win.session.lap_time(win.session.best_lap_id()))
+            assert new != old, "the drag did not move the best lap"
+            stale = [t for t in _coaching_texts(win) if old in t]
+            assert not view.is_debrief() and not stale, (
+                f"the debrief still states the load's best {old} after the edit made it {new}",
+                stale)
+            assert view._maximized_panel is None and view.tab_bar.currentIndex() == 3, (
+                "not left as Esc leaves it: the grid back, on the Coaching page")
+            live = _ranking(win)
+        with _fresh_app_support(), _window() as win:
+            _open(win, a)                                # the edit's sidecar is beside it
+            assert win.view.is_debrief(), "the edited recording no longer lands on its debrief"
+            lead = win.view.opportunities.debrief_block.full_text()
+            assert f"best lap {new}" in lead, lead
+            assert live == _ranking(win), (live, _ranking(win))
+    print(f"ok W52: a start-line edit ends the debrief ({old} -> {new}); the ranking left on the "
+          f"page is the edited recording's first open's, {live}")
+
+
+def test_an_edit_after_which_it_would_not_land_ends_the_debrief():
+    """W52: on five laps one corner is ranked and the first open lands on the debrief; a start line
+    moved 30 % round the lap leaves no corner past the step, so a first open of the edited
+    recording opens on the ordinary view. The debrief must not stay up over a page it would not
+    have landed on, still stating the load's best lap."""
+    with tempfile.TemporaryDirectory(prefix="landsright_") as folder:
+        path = _five_lap_recording(os.path.join(folder, "five"))
+        with _fresh_app_support(), _window() as win:
+            _open(win, path)
+            view = win.view
+            assert view.is_debrief() and view.opportunities.shortlist_cids(), "no landing"
+            _open_the_grid_by_hand(win)
+            _move_start_line(win, 0.3)
+            assert not view.opportunities.shortlist_cids(), "the edit left a corner ranked"
+            assert not view.is_debrief(), (
+                "the debrief stays up after an edit that leaves nothing ranked",
+                view.opportunities.debrief_block.full_text())
+        with _fresh_app_support(), _window() as win:
+            _open(win, path)
+            assert not win.view.is_debrief(), "the edited recording lands on a debrief after all"
+    print("ok W52: an edit that leaves nothing ranked ends the debrief; a first open lands nowhere")
+
+
+def test_undoing_the_drag_that_landed_the_debrief_ends_it():
+    """W52: at a circuit Pacer does not know, the drag that places the line lands the debrief
+    (NEW-4), and Edit ▸ Undo (⌘Z, no map needed) or Edit ▸ Revert puts the loader's own line back
+    while it is up: the timing is provisional again, a first open on it lands nowhere (NEW-3b),
+    and the debrief stayed. Each gesture now ends it."""
+    for gesture in ("_undo_timing", "_revert_timing_to_fitted"):
+        with tempfile.TemporaryDirectory(prefix="landsright_") as folder, _fresh_app_support(), \
+                _unknown_circuit() as line, _window() as win:
+            a, _b = _two_recordings(folder)
+            _open(win, a)
+            _drag_start_line(win, line)
+            assert win.view.is_debrief(), "the drag did not land the debrief"
+            getattr(win, gesture)()
+            _settle(0.3)
+            assert not win.session.timing_verified, gesture
+            assert not win.view.is_debrief(), (
+                f"{gesture} put the fitted line back and the debrief stayed up over it")
+    print("ok W52: Undo and Revert of the drag that landed the debrief end it")
 
 
 if __name__ == "__main__":
