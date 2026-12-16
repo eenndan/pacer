@@ -19,7 +19,9 @@ Pinned here, on the real StudioWindow (offscreen, jailed):
      playhead is in no lap; inside one, the charts follow it (wave 43);
   4. changing your mind WHILE comparing two videos: ⌘Z back to a line with fewer laps, and Edit ▸
      Revert, leave compare before the laps change — no exception, compare off, and the Laps table
-     (rows and pick) the same as a fresh window's on that timing.
+     (rows and pick) the same as a fresh window's on that timing. An Undo or Revert with nothing
+     to take back leaves compare on, on its pair; and leaving compare redraws the brake glyphs,
+     coast shading and brake/throttle band of the single lap shown, not the pair's.
 
 Run: python tests/test_change_of_mind.py   (~15 s)
 """
@@ -173,6 +175,15 @@ def _laps_table(win):
     return rows, win.view.table.selected_lap_ids()
 
 
+def _driving_marks(view):
+    """What the pair-dependent driving marks paint: the map's brake ▼ glyphs (one set per drawn
+    lap, by position), and how many laps the speed chart shades for coasting and for the
+    estimated brake/throttle band."""
+    glyphs = tuple(tuple(round(float(c), 2) for xy in it.getData() for c in xy)
+                   for it in view.map._brake_markers._items)
+    return glyphs, len(view.plots._coast_data), len(view.plots._brake_throttle_data)
+
+
 def _fresh_twin_table(path, t):
     """The Laps table of a FRESH window on `path` (its sidecar holds the timing on screen), with
     its playhead moved to `t` (a fresh open lands it in the best lap)."""
@@ -214,6 +225,33 @@ def test_undo_and_revert_while_comparing_leave_compare_before_the_laps_change():
         with _session_window() as win:
             s, v = win.session, win.view
             path = win._paths[0]
+
+            # Nothing to undo, nothing to revert (a fresh open): the press changes nothing, so it
+            # must not leave compare either — `_retime` would tear it down before the session said no.
+            single = _driving_marks(v)
+            v.video.compare_btn.click()
+            _settle(0.1)
+            pair = (v.compare.lap_a, v.compare.lap_b)
+            assert v.compare.active and not s.can_undo_timing() and not s.can_revert_timing()
+            assert _driving_marks(v) != single, "compare drew no pair glyphs: nothing to restore"
+            win._undo_timing()
+            win._revert_timing_to_fitted()
+            _settle(0.1)
+            assert v.compare.active and (v.compare.lap_a, v.compare.lap_b) == pair, \
+                f"a no-op Undo/Revert changed compare: active={v.compare.active} " \
+                f"pair={(v.compare.lap_a, v.compare.lap_b)}, was {pair}"
+            # ...and leaving it puts the single-lap brake ▼ / coast / band marks back on the map and
+            # the speed chart, not the pair's (the shown lap is the same one as before compare).
+            # Left by a seek to before the first lap (a Marks row there): the road on which the
+            # exit itself is the only redraw — the button's own toggle-off redraws once more when
+            # it restores the pick from before compare, and that would hide a missing one.
+            assert s.lap_at_time(0.0) not in s.valid_lap_ids()
+            v.leave_compare_for_seek(0.0)
+            _settle(0.1)
+            assert not v.compare.active
+            assert _driving_marks(v) == single, (f"after compare: {_driving_marks(v)[0]}\n"
+                                                 f"before it: {single[0]}")
+
             xs, ys = (np.array(z) for z in s.lap_trace_xy(s.best_lap_id()))
             v.map._rebuild(Seg(*_seg_across(xs, ys, 0.1, 0.0, 0.6)), [])
             v.map._emit()
