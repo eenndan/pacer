@@ -6,6 +6,34 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.57.0] — 2026-12-16
+
+### Highlights
+
+- **The Corners caption names no lap as the best on provisional timing**: it reads "The best lap,
+  0:44.951, is this lap", as the exports do, and its hover says the timing is provisional (#911)
+- **The speed chart says "best lap", not a lap number**: on an auto-fitted line its legend and
+  its "quicker here" / "slower here" rows name the best lap by its time, as the report's does (#912)
+- **A provisional compare wears no ★**: the compare panes' lap pickers and captions drop the star,
+  as the Laps table and the video's lap ruler already did; a verified session keeps it (#913)
+- **Inspect says when the line is unconfirmed**: on a lap time, sector split or corner best it
+  shows the provisional-timing sentence its copied CSV already carried, in the same words (#914)
+- **Open Recent says what the Library says**: a provisional best says so, a track driven both ways
+  names the way round, and an "&" in a track name shows instead of vanishing (#915)
+
+### Fixed
+
+- File ▸ Open Recent names each recording as the Library does: a provisional best says so, a track
+  driven both ways round names the way, and an "&" in a track name shows. (#915)
+- On an auto-fitted start/finish line, Inspect on a lap time, split or corner best now says the
+  timing is provisional, in the words its copied CSV already used. (#914)
+- On an auto-fitted start/finish line the compare panes' lap pickers and captions no longer star the
+  quickest lap, as the Laps table and the video's lap ruler already did not. (#913)
+- On an auto-fitted start/finish line the speed chart's legend, shading rows included, no longer
+  names the best lap by number: it reads "best lap <time>", as the report's chart does. (#912)
+- On an auto-fitted start/finish line the Corners caption no longer calls a lap number the session
+  best: it names the best lap by its time, as exports do, and flags the timing provisional. (#911)
+
 ## [0.56.0] — 2026-12-16
 
 ### Highlights
@@ -4046,7 +4074,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/eenndan/pacer/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/eenndan/pacer/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/eenndan/pacer/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/eenndan/pacer/compare/v0.53.0...v0.54.0
