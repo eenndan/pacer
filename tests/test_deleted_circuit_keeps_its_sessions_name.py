@@ -14,8 +14,10 @@ own measurement, trust flags included. A name the reopen DOES detect still repla
 
   * U1 times on its own sidecar line (the line its owner placed, then saved as the circuit): its
     reopen re-measures the same verified best, under the name.
-  * U2 was timed on the circuit's line; with the circuit gone its reopen auto-fits one, and the
-    row says what that measured: 0:45.103, provisional (it was 0:45.082 verified), under the name.
+  * U2 was timed on the circuit's line; with the circuit gone its reopen auto-fits one and
+    measures 0:45.103 provisional. Its verified 0:45.082 row stays whole (a later ruling,
+    cool/a-verified-best-survives-an-unverified-reopen), until a line placed in its window
+    confirms the timing and writes what that line measures, under the name.
 
 Real `StudioWindow`s on two `synth_gopro` recordings (one chapter each, their own numbers and
 start clocks), every store in this file's own temp folder; plus the store rule itself, Qt-free.
@@ -162,15 +164,34 @@ def test_u2_on_the_deleted_circuits_line_keeps_the_name():
         _close(w)
         row = _row("GX7662")
         assert row["track"] == CIRCUIT, row
-        # The figures are what this open measured, as before the fix: provisional, re-timed.
-        assert row["verified"] is False and row["best"] != u2["best"], (row, u2)
-        assert library.trust_label(row) == "provisional"
-        # The circuit's history: both rows (U1's kept by the test above, or by its own open now),
-        # U2's left off the PB chart as provisional.
+        # This open measured only provisional times on an auto-fitted line, and the stored row is
+        # verified: it stays WHOLE (`library._verified_row_outlives`, cool/a-verified-best-
+        # survives-an-unverified-reopen). #906 alone stored 0:45.103 provisional here.
+        assert row == u2, (row, u2)
         idx = library.load()
-        assert library.pb_left_out(idx, CIRCUIT)["provisional"] == 1, library.pb_left_out(
+        assert library.pb_left_out(idx, CIRCUIT)["provisional"] == 0, library.pb_left_out(
             idx, CIRCUIT)
     print("test_u2_on_the_deleted_circuits_line_keeps_the_name OK")
+
+
+def test_a_line_placed_in_the_reopened_window_still_writes_the_row():
+    """The user drags U2's line into place: the timing is confirmed (verified), so the drag's
+    `refresh_library_entry` replaces the kept row with what that line measures, under the name."""
+    with _Stores():
+        u2 = _world()["before"]["GX7662"]
+        w = _open("U2")
+        m = w.view.map
+        _, sectors = m._current()
+        m._rebuild(w.session._sector_seg_at(0.4), sectors)
+        m._emit()
+        settle(0.3)
+        assert w.session.timing_verified
+        best = w.session.lap_time(w.session.best_lap_id())
+        _close(w)
+        row = _row("GX7662")
+        assert row["track"] == CIRCUIT and row["verified"], row
+        assert abs(row["best"] - best) < 1e-6 and abs(row["best"] - u2["best"]) > 1e-3, (row, best)
+    print("test_a_line_placed_in_the_reopened_window_still_writes_the_row OK")
 
 
 def test_a_circuit_the_reopen_detects_still_names_the_row():
@@ -199,12 +220,14 @@ def _entry(track, *, best=45.0, chapters=("GX017661.MP4",), verified=True):
 def test_the_store_rule():
     """`library.upsert`, Qt-free: a same-recording replacement with no circuit keeps the row's
     name and takes every other field; a detected name replaces it; a row with no name stays
-    nameless; a strict subset still never displaces the row (`_keeps`, unchanged)."""
+    nameless; a strict subset still never displaces the row (`_keeps`, unchanged). (A verified
+    named row is not replaced by a provisional, circuit-less one at all:
+    tests/test_a_verified_best_survives_an_unverified_reopen.py.)"""
     idx = {"entries": []}
     library.upsert(idx, _entry(CIRCUIT, best=45.047))
-    library.upsert(idx, _entry(None, best=45.103, verified=False))
+    library.upsert(idx, _entry(None, best=45.103))                 # verified, no circuit
     (row,) = idx["entries"]
-    assert (row["track"], row["best"], row["verified"]) == (CIRCUIT, 45.103, False), row
+    assert (row["track"], row["best"], row["verified"]) == (CIRCUIT, 45.103, True), row
     library.upsert(idx, _entry(NEW_CIRCUIT, best=45.082))
     assert idx["entries"][0]["track"] == NEW_CIRCUIT
     nameless = {"entries": []}

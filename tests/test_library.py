@@ -257,11 +257,13 @@ def test_upsert_keeps_the_fuller_measurement_of_one_outing():
     what a measurement COVERED, never by what it measured:
 
       * a strict subset of the stored chapters never displaces them (the owner's case);
-      * the SAME chapter set always replaces, whatever its lap count — that is a re-measurement (a
+      * the SAME chapter set replaces, whatever its lap count — that is a re-measurement (a
         re-open, a start-line drag, Save as track), and the latest timing is the truth. Lap count
         cannot stand in for coverage: Sandown 3h's chapter 1 alone counts four ~85 s laps valid
         that the full chain's band rejects, so a part can out-count its own share of the whole;
-      * a superset always replaces (Load full recording after a chapter);
+      * a superset replaces (Load full recording after a chapter);
+      * (both but for one case: a provisional measurement that detected no circuit leaves a
+        verified named row whole — tests/test_a_verified_best_survives_an_unverified_reopen.py);
       * two partials that don't contain each other (chapter 1 alone, chapter 2 alone): more
         chapters, then more laps; a tie goes to the newer."""
     def row(**kw):
