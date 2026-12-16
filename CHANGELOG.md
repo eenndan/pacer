@@ -6,6 +6,34 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.56.0] — 2026-12-16
+
+### Highlights
+
+- **The rotation check counts the laps you see**: after a start/finish line is moved or restored
+  on reopen, Stats ▸ DATA TRUST's rotation row counts the laps in the table, not the loader's (#905)
+- **A deleted circuit's sessions keep its name**: reopening one of its recordings no longer wipes
+  the circuit name from its Library row, as the track manager promises (#906)
+- **A verified best survives a reopen**: a reopen that can only measure provisional times on an
+  auto-fitted line keeps the row's verified best; placing the line still updates it (#909)
+- **Forget takes the focus list too**: forgetting a recording also takes the focus-list corners set
+  on it (a copy is kept), so Coaching stops asking about a recording that is gone (#907)
+- **Restore and Back up say what they hold**: Restore… says your marks come back too, and Back up…
+  says it copies the library index only, not your session records, marks or saved tracks (#908)
+
+### Fixed
+
+- Reopening a recording whose circuit was deleted no longer swaps its verified Library row for the
+  provisional times of an auto-fitted line; placing the line again still updates it. (#909)
+- Library ▸ Restore… now says your marks come back with your session records, and Back up… says it
+  copies the library index only, not your session records, marks or saved tracks. (#908)
+- Library ▸ Forget this recording now also takes the focus-list corners set on it (a copy is kept),
+  so the Coaching page no longer asks about a recording the Library no longer has. (#907)
+- A deleted circuit's sessions keep its name in the Library when they are opened again, as the track
+  manager promises; a circuit the reopen detects still renames the row. (#906)
+- Stats ▸ DATA TRUST's rotation cross-check now counts the laps on screen after a start/finish line
+  is moved, undone or restored on reopen, instead of the laps the loader first cut. (#905)
+
 ## [0.55.0] — 2026-12-16
 
 ### Highlights
@@ -4018,7 +4046,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.55.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/eenndan/pacer/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/eenndan/pacer/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/eenndan/pacer/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/eenndan/pacer/compare/v0.52.0...v0.53.0
