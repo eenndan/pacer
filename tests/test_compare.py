@@ -782,6 +782,27 @@ def test_compare_captions_and_picker_labels_are_one_based():
     print("test_compare_captions_and_picker_labels_are_one_based OK")
 
 
+def test_a_provisional_compare_wears_no_star():
+    """On an auto-fitted start/finish line the Laps table withholds the ★ (no best lap against an
+    arbitrary line), and so does the video's lap ruler, which reads the table's marks. The compare
+    panes' captions and pickers printed it all the same. They now ask the table's question
+    (`timing_verified`); a verified session's strings are exactly what they were."""
+    from types import SimpleNamespace
+
+    from studio.compare_controller import CompareController
+
+    c = CompareController.__new__(CompareController)
+    for verified, star in ((True, True), (False, False)):
+        c.session = SimpleNamespace(best_lap_id=lambda: 12, timing_verified=verified,
+                                    lap_time=lambda i: 44.951 if i == 12 else 45.178)
+        want_cap = "lap 13 · 0:44.951" + (" ★" if star else "")
+        want_item = "lap 13  (0:44.951)" + ("  ★" if star else "")
+        assert c._lap_caption(12) == want_cap, (verified, c._lap_caption(12))
+        assert c._lap_choice_labels([8, 12]) == ["lap 9  (0:45.178)", want_item], verified
+        assert c._lap_caption(8) == "lap 9 · 0:45.178", verified
+    print("test_a_provisional_compare_wears_no_star OK")
+
+
 # ------------------------------------------------ cool/compare-live-delta: the seam's live Δ
 def _parse_delta(text):
     """The signed number out of a formatted Δ run (`Δ +0.12 s ▼`, `Δ −0.30 s`)."""
