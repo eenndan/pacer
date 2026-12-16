@@ -3545,6 +3545,10 @@ class CentralView(QWidget):
         # Keep the best lap as the reference overlay; current lap first so it's the primary curve.
         best = self.session.best_lap_id()
         ids = [lap_id] if best is None or best == lap_id else [lap_id, best]
+        # The ▶ mark BEFORE the select, so the select already knows which row to keep in view: the
+        # other way round scrolled twice per lap change on a long session (up to the best lap,
+        # then down to the ▶). _apply_readout's own set_current_lap after this is then a no-op.
+        self.table.set_current_lap(lap_id)
         self.table.select(ids)   # programmatic (signals blocked) → no seek, won't fight playback
         self.plots.set_laps(ids)
         self._set_corner_lap(lap_id)  # the Corners view follows the playhead's lap too

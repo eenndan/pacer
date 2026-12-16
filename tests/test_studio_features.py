@@ -1037,6 +1037,7 @@ class _Recorder:
 
     def __init__(self):
         self.selected = []      # every table.select(ids)
+        self.table_calls = []   # table.set_current_lap / select, in call order
         self.lap_sets = []      # every plots.set_laps(ids)
         self.seeks = []         # any video.seek(...) — must stay EMPTY (no playback fight)
         self.placed = []        # plots.set_playhead_time(t, force=True) while dragging
@@ -1045,6 +1046,10 @@ class _Recorder:
     # table
     def select(self, ids):
         self.selected.append(list(ids))
+        self.table_calls.append("select")
+
+    def set_current_lap(self, lap_id):
+        self.table_calls.append(f"current {lap_id}")
 
     # plots
     def set_laps(self, ids):
@@ -1149,6 +1154,9 @@ def test_follow_switches_only_on_lap_edge():
     for lid in (2, 3, 4):
         w._follow_current_lap(lid, t=100.0 + lid)
     assert len(rec.lap_sets) - base == 3
+    # The ▶ mark lands BEFORE each select, so the table's select knows the ▶ row and scrolls
+    # once per lap change, not up to the best lap and back down (cool/the-current-lap-row-...).
+    assert rec.table_calls[-2:] == ["current 4", "select"], rec.table_calls
     # No seek was EVER emitted by the follow (it must not fight playback).
     assert rec.seeks == [], rec.seeks
     print("test_follow_switches_only_on_lap_edge OK")
