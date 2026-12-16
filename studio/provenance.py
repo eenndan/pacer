@@ -121,11 +121,14 @@ BRACKET = "brackets the boundary"
 # table's own words for the state ("Provisional timing"), then what it means for THIS number. True
 # of all three numbers: a lap time is cut at the line, and a split's or a corner's lap is a lap the
 # line cut (move it and the laps are re-cut and re-numbered). ASCII, like the code's own meaning in
-# `data_quality.MARK_MEANING`: this text is pasted into spreadsheets. Empty on verified timing —
-# the window says nothing there either.
-PROVISIONAL_TIMING = (f"{data_quality.MARK_PROVISIONAL} provisional timing: this recording's "
-                      "start/finish line was auto-fitted and not confirmed, and every lap is cut "
-                      "at it, so this number can change when the line is moved")
+# `data_quality.MARK_MEANING`: this text is pasted into spreadsheets. Empty on verified timing.
+# The Inspect panel states the same words under the value (`Provenance.provisional_note`), without
+# the laps CSV's code, which nothing in the panel explains: one sentence, so the panel and the
+# CSV it copies cannot disagree.
+PROVISIONAL_TIMING_WORDS = ("provisional timing: this recording's start/finish line was "
+                            "auto-fitted and not confirmed, and every lap is cut at it, so this "
+                            "number can change when the line is moved")
+PROVISIONAL_TIMING = f"{data_quality.MARK_PROVISIONAL} {PROVISIONAL_TIMING_WORDS}"
 
 # What the load pipeline's quality gate rejected before any of this ran — stated in the panel so
 # "every fix here is a 3D lock" reads as the gate's doing rather than as luck.
@@ -300,6 +303,14 @@ class Provenance:
     # named by, and whether the start/finish line every lap is cut at was ever confirmed.
     recording: str = ""
     provisional: bool = False
+
+    @property
+    def provisional_note(self) -> str:
+        """The panel's line for an unconfirmed start/finish line (PROVISIONAL_TIMING_WORDS as a
+        sentence), or "" on verified timing."""
+        if not self.provisional:
+            return ""
+        return f"{PROVISIONAL_TIMING_WORDS[:1].upper()}{PROVISIONAL_TIMING_WORDS[1:]}."
 
     @property
     def method(self) -> str:

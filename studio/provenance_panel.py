@@ -194,6 +194,11 @@ class ProvenancePanel(QDialog):
         head.setProperty("role", "Title")
         head.setTextInteractionFlags(Qt.TextSelectableByMouse)
         column.addWidget(head)
+        # ...and the footing it stands on: on an auto-fitted start/finish line every lap is cut at
+        # an unconfirmed line, which the arithmetic below cannot show (exact as it is). The words
+        # of the CSV's own `timing` row, so the panel and what it copies say one thing.
+        if p.provisional_note:
+            column.addWidget(_note(p.provisional_note))
 
         # 2. THE METHOD, in one sentence, straight out of provenance.METHODS.
         column.addWidget(_note(p.method))
