@@ -2223,18 +2223,9 @@ class LapTable(QWidget):
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         menu.deleteLater()    # parented to this table: left alone, one QMenu per right-click stays
         if chosen is act:
-            self._inspect_cell(item.row(), item.column())
-
-    def _inspect_cell(self, r: int, c: int):
-        """Open the Inspect panel on cell (r, c)'s number (None when it is not inspectable).
-
-        Parented to this table, not its window: the panel then dies with the view that stated the
-        number (CentralView.close_inspect_panels), never outliving the recording. Every
-        inspectable cell is a Time or S-split cell, read from the start/finish line; on
-        provisional timing that line is the auto-fitted one, and the panel says so in this
-        table's own words — its arithmetic is exact either way."""
-        caveat = "" if getattr(self.session, "timing_verified", True) else PROVISIONAL_TOOLTIP
-        return provenance_panel.open_for(self._provenance_at(r, c), self, caveat)
+            # Parented to this table, not its window: the panel then dies with the view that
+            # stated the number (CentralView.close_inspect_panels), never outliving the recording.
+            provenance_panel.open_for(prov, self)
 
     # ------------------------------------------------------------- highlights
     def _lap_id(self, r: int) -> int:

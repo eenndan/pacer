@@ -391,46 +391,67 @@ def _is_docstring(tree, node) -> bool:
 # the old "Lap 1 · lap time" stayed on screen over a session with its own lap 1 (Copy as CSV still
 # copying the old figure); commit a start-line drag and it kept the pre-drag time. Closed, not
 # refreshed (the ruling): when the view that stated it goes, or its lines are edited, it goes.
-def test_a_provisional_lap_time_says_its_line_is_unconfirmed():
-    """On an auto-fitted start/finish line the Laps table mutes every Time and S-split cell under
-    "Provisional timing — see the map to set the start/finish line.", but the Inspect panel opened
-    from those cells said nothing of it: it re-derived 0:44.951 "exact, bit for bit" (true) over a
-    line nobody had placed. Through the real right-click slot it now carries the table's sentence
-    under the value; on verified timing the panel is exactly the panel it was."""
+def test_a_provisional_number_says_its_line_is_unconfirmed():
+    """On an auto-fitted start/finish line every lap is cut at a line nobody placed, and the copied
+    CSV already says so in its `timing` row (`provenance.PROVISIONAL_TIMING`). The panel itself
+    re-derived 0:44.951 "exact, bit for bit" (true) and said nothing of it. It now states the CSV's
+    own words under the value, for all three numbers it explains: a lap time and a split through
+    the Laps table's real right-click slot, a corner best through `open_for` as the CORNERS table
+    calls it. On verified timing the panel goes from the value straight to its method, as before.
+    One session, its confirmation flipped: the flag `set_timing_lines` sets on a hand-placed line."""
     from studio import lap_table as lap_table_module
-    from studio.lap_table import _TIME_COL, PROVISIONAL_TOOLTIP
+    from studio.lap_table import _TIME_COL
 
     def texts(panel):
         return [lb.text() for lb in panel.findChildren(QLabel)]
 
+    s = _with_sectors(_session())
+    cid = s.corners.corner_list()[0].cid
     saved = _pick_inspect(lap_table_module)
     try:
+        table = LapTable(s)
+        table.refresh()
+        seen = {}
         for verified in (True, False):
-            s = _with_sectors(_session())
             s._timing_user_confirmed = verified        # placed by hand, or left auto-fitted
             assert s.timing_verified is verified
-            table = LapTable(s)
-            table.refresh()
-            for col in (_TIME_COL, len(COLUMNS)):      # a lap time and the S1 split
+            for entry in ("lap time", "split", "corner best"):
                 before = set(_live_panels())
-                _inspect_cell(table.table, 0, col, table._on_context_menu)
-                (panel,) = [p for p in _live_panels() if p not in before]
-                plain = provenance_panel.ProvenancePanel(panel.prov)    # no caveat at all
-                if verified:
-                    assert texts(panel) == texts(plain), (col, texts(panel)[:3])
+                if entry == "corner best":
+                    provenance_panel.open_for(s.corner_best_provenance(cid), table)
                 else:
-                    got = texts(panel)
-                    assert got[1] == PROVISIONAL_TOOLTIP, (col, got[:3])
-                    assert got[:1] + got[2:] == texts(plain), col
-                    assert panel.caveat_label.isVisible()
-                for p in (panel, plain):
-                    p.close()
-                    p.deleteLater()
-            table.deleteLater()
+                    col = _TIME_COL if entry == "lap time" else len(COLUMNS)
+                    _inspect_cell(table.table, 0, col, table._on_context_menu)
+                (panel,) = [p for p in _live_panels() if p not in before]
+                got = texts(panel)
+                assert panel.prov.provisional is not verified, entry
+                if verified:
+                    # the value, then straight to the method: nothing added
+                    assert got[1] == panel.prov.method, (entry, got[:3])
+                    assert all("provisional" not in t.lower() for t in got[:3]), (entry, got[:3])
+                else:
+                    note = got[1]
+                    assert note == ("Provisional timing: this recording's start/finish line was "
+                                    "auto-fitted and not confirmed, and every lap is cut at it, "
+                                    "so this number can change when the line is moved."), note
+                    # the panel and the CSV it copies say one thing
+                    assert note[:-1].lower() in panel.prov.to_csv().lower(), entry
+                    assert got[:1] + got[2:] == seen[entry], entry   # nothing else moved
+                    # At the panel's narrowest the note wraps inside it, never cut off.
+                    panel.resize(panel.minimumWidth(), panel.height())
+                    _APP.processEvents()
+                    label = [lb for lb in panel.findChildren(QLabel) if lb.text() == note][0]
+                    body = label.parentWidget()
+                    assert label.width() <= body.width(), (label.width(), body.width())
+                    line = label.fontMetrics().height()
+                    assert label.height() >= 2 * line, (label.height(), line)
+                seen[entry] = got
+                panel.close()
+        table.deleteLater()
     finally:
         _restore_menus(saved)
     assert not [p for p in _live_panels() if p.isVisible()]
-    print("test_a_provisional_lap_time_says_its_line_is_unconfirmed OK")
+    print("test_a_provisional_number_says_its_line_is_unconfirmed OK")
 
 
 def _pick_inspect(*modules):

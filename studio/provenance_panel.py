@@ -156,14 +156,9 @@ class ProvenancePanel(QDialog):
     Constructible headlessly from a bare `Provenance` (no Session, no pacer, no telemetry file),
     which is what `tests/test_provenance_panel.py` builds it from."""
 
-    def __init__(self, prov, parent=None, caveat: str = ""):
+    def __init__(self, prov, parent=None):
         super().__init__(parent)
         self.prov = prov
-        # What the SURFACE knows about this number and the provenance cannot: a lap time's
-        # arithmetic is exact either way, but on an auto-fitted start/finish line the line it rests
-        # on is unconfirmed, and the Laps table says so (`lap_table.PROVISIONAL_TOOLTIP`). Shown
-        # under the value; "" (every other surface, and verified timing) adds nothing.
-        self.caveat = caveat
         self.setWindowTitle(f"{APP_NAME} — {prov.title}")
         self.setMinimumWidth(_MEASURE_PX)
         self.resize(_MEASURE_PX, _HEIGHT_PX)
@@ -199,9 +194,11 @@ class ProvenancePanel(QDialog):
         head.setProperty("role", "Title")
         head.setTextInteractionFlags(Qt.TextSelectableByMouse)
         column.addWidget(head)
-        if self.caveat:
-            self.caveat_label = _note(self.caveat)
-            column.addWidget(self.caveat_label)
+        # ...and the footing it stands on: on an auto-fitted start/finish line every lap is cut at
+        # an unconfirmed line, which the arithmetic below cannot show (exact as it is). The words
+        # of the CSV's own `timing` row, so the panel and what it copies say one thing.
+        if p.provisional_note:
+            column.addWidget(_note(p.provisional_note))
 
         # 2. THE METHOD, in one sentence, straight out of provenance.METHODS.
         column.addWidget(_note(p.method))
@@ -280,7 +277,7 @@ class ProvenancePanel(QDialog):
 
 
 
-def open_for(prov, parent=None, caveat: str = "") -> ProvenancePanel | None:
+def open_for(prov, parent=None) -> ProvenancePanel | None:
     """Open the panel for `prov`, or do nothing when there is no provenance to show.
 
     The ONE entry point every surface calls, so a menu item that cannot be served fails the same
@@ -290,12 +287,10 @@ def open_for(prov, parent=None, caveat: str = "") -> ProvenancePanel | None:
     `parent` is the SURFACE that states the number (the Laps table, the CORNERS table), not its
     window: the panel is a top-level all the same (a QDialog), but as a descendant of the view it
     closes with that view and on a timing-line edit (CentralView.close_inspect_panels). Parented
-    to the window, it outlived both and went on stating the old recording's figure.
-
-    `caveat` is a sentence the surface adds about this number's standing (`ProvenancePanel`)."""
+    to the window, it outlived both and went on stating the old recording's figure."""
     if prov is None:
         return None
-    panel = ProvenancePanel(prov, parent, caveat)
+    panel = ProvenancePanel(prov, parent)
     # Freed on close, not hidden: nobody keeps it, so a closed
     # panel (~53 widgets) stayed until the window went, one more per inspection
     # (tests/test_dialog_census.py). Non-modal, so there is no exec() to deleteLater() after.
