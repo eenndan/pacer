@@ -6217,3 +6217,117 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     in km/h in an mph window (#895).
 
 ---
+
+## 58. Recorded at the 0.55.0 release, 2026-12-16
+
+- **v0.55.0 is a minor release**: 6 product pull requests, #897, #898 and #900 to #903, and one
+  test pull request, #899, of the wave after section 57's. Its theme: what was shown for one
+  recording or one timing no longer outlives it. Lap times do not move, and nor does corner
+  segmentation. No Session, timing, geometry or Δ number changes, the synthetic golden baseline
+  was not re-cut, and no pixel pin was re-pinned. This release's pull request adds no fix.
+  - **#897**: a reference belongs to the recording it was picked for. A reference load still
+    running when another recording finished opening was adopted onto it with no message, opened a
+    previous-PB cross compare on it, or raised a modal "these don't look like the same track" over
+    it. A pick now remembers its recording (the sidecar path, `_recording_identity`); a result for
+    a recording no longer open is dropped (`_drop_orphaned_reference`) with one status line,
+    "Reference not loaded — you opened another recording while it was loading.", and a result that
+    arrives before the primary load settles is held, not refused.
+  - **#898**: video focus ends with the view that entered it. F, then opening another recording,
+    left the window full screen over a new view with nothing in focus, and it took Esc twice to get
+    out. `CentralView.dispose` now calls `set_video_focus(False)`, the path F and Esc take. A full
+    screen chosen with ⌘⌃F and no F survives a reload.
+  - **#900**: an Inspect panel closes with its recording. "Inspect this number…" panels were
+    parented to the window, so one for the previous recording stayed on screen over the next
+    ("0:45.752", the old recording's), and a start-line move left three panels stating the old
+    time. They are now parented to their table, and `CentralView.close_inspect_panels` runs at
+    dispose and on `timingEdited`.
+  - **#901**: a timing edit ends the PB card it outdated. A drag that moved the ★ (lap 2 → 4 on a
+    synthetic recording) left the card stating 0:45.195 for the rest of its 6 s, and indefinitely
+    under the pointer. `timingEdited` now calls `LibraryController.clear_pb_card`, connected before
+    the Library refresh, so a card the edit's own retried verdict raises stays up.
+  - **#902**: an expired status line gives the bar back. "Load cancelled — kept the recording
+    already open." (and every timed line over a notice) left the bar empty when it expired.
+    `StudioWindow._give_the_bar_back`, on `QStatusBar.messageChanged`, re-decides the notice
+    whenever the bar empties while the session view is central. A census found 74 timed
+    `showMessage` calls; all are covered with no call site changed. #897's own per-line timer is
+    removed.
+  - **#903**: a timing edit that re-times the laps ends the debrief. A start-line drag under the
+    first-open debrief (best 0:44.949 → 0:45.113, shortlist C1/C5/C6 → C7/C4/C5) left its lead and
+    focus list stating the old figures; at an unknown circuit, Undo or Revert put the auto-fitted
+    line back under a debrief still up. `CentralView._end_outdated_debrief` on `timingEdited`
+    compares the laps the debrief was shown on with the current ones and closes it through Esc's
+    path when they differ; a sector edit leaves it up.
+- **Tests, internal (no changelog entry)**: #899. `test_video_view_compare.py` built parentless
+  views and panes and never deleted them; the cycle collector later emptied them mid-teardown and a
+  `PlayerPane.eventFilter` traceback fired in whatever test ran then (one three-file pytest process
+  failed on main). Every test now releases what it builds, and the file fails if any view it built
+  is left alive or on screen.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) a reference result belongs to the recording it was picked for (#897).** The same
+    recording, by sidecar path, keeps it (a reopen, or Load full recording over a one-chapter
+    subset of it); a pick made during a load belongs to what that load leaves open (the incoming
+    recording if it lands, the kept one if it is cancelled, fails or rolls back); a late result for
+    another recording is dropped with a status line, never a dialog. To reverse:
+    `_drop_orphaned_reference` drops nothing;
+  - **(b) video focus ends when its view is disposed, by the same path as F and Esc (#898).** To
+    reverse: `CentralView.dispose` no longer calls `set_video_focus(False)`;
+  - **(c) the Inspect panel closes when its recording is replaced or a timing line changes; it is
+    not refreshed live (#900).** A closed panel is re-opened by right-clicking the cell again. To
+    reverse: drop `close_inspect_panels` from `CentralView.dispose` and from `timingEdited`;
+  - **(d) a committed timing edit ends the personal-best card; a card the edit itself earns stays
+    (#901).** To reverse: `timingEdited` no longer calls `clear_pb_card`;
+  - **(e) whenever the status bar empties over an open recording, however it was emptied, that
+    recording's own notice comes back; over the loading card or the welcome page it stays empty
+    (#902).** This covers explicit clears too (`_retract_status`, a gate refusal cleared, a load's
+    start while the old view is still central). To reverse: `_give_the_bar_back` returns at once;
+  - **(f) a timing edit that re-times the laps closes the debrief like Esc; it is not rebuilt
+    (#903)**, because a rebuild would rewrite the focus picks saved under the old corner numbers
+    (this open's default is already in `focus.json`, and `pre_promote_focus` fills free slots
+    only). A sector edit leaves it up. To reverse: `_end_outdated_debrief` returns at once.
+- **Baselines re-cut**: none. No test file was added or removed and no bundle or CTest table
+  changed, so CTest registers 351 tests at 0.55.0, as at 0.54.0 (counted from the file list, not
+  from a build).
+- **Process.** Each product pull request measured its branch against main on synthetic recordings
+  only, offscreen, with the app support jailed, and watched its new tests fail on the unfixed tree
+  (except one #902 test: a failed open already kept its notice on main). #897 also planted three
+  mutants (all killed), #902 two (both killed), and #903 one that survived and is argued in it
+  (slot order does not matter; the snapshot does). No pull request used real footage or a real
+  display. The release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.55.0; every still is kept under a waiver renewed at 0.55.0.
+  None of the six pull requests changes a still at rest: each acts on a reload, a reference load,
+  a timing edit, an Inspect panel, F, or a status line's expiry, and no shot does any of these
+  (argued from the code and the published pixels, not checked by a render). The known stale
+  stay stale: `hero.png` and `og.png` (93.3 where the app prints 93.2), `quickest.png` (69.0 where
+  it prints 69.3), `ideal-lap.png`, `lapstrip.png`, `overlay.jpg`, `best-lap.jpg`, `best-lap.mp4`,
+  and `data-trust.png`. `og.png` is not re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 57's, carried
+  forward). Lines 1 to 17 stand as section 57 lists them. Added at 0.55.0, the items of line 8
+  below and lines 18 to 21:
+  - line 8, new at 0.55.0: `test_export_probe` failed once in CI on its probe timing
+    (`test_the_first_export_click_opens_at_once_and_the_hint_waits_for_the_h264_probe`, on #898's
+    run) and passed 5 of 5 runs locally at the release; F, then a slow open, then Cancel on the
+    loading card returns to the same recording out of full screen (by reading the code; Cancel is
+    not driven by a test); the Inspect panel's title does not name its recording; the re-parented
+    Inspect panel was only run offscreen, so its stacking above the main window on a real display
+    was not checked; the outgoing recording's notice stays on the bar while another recording
+    loads (#902).
+  18. At an unknown circuit, placing the line lands the debrief; Undo closes it (#903); placing the
+      line again does not bring it back, because the landing's retries are spent, and no command
+      re-enters it.
+  19. Every committed timing edit, a sector edit included, ends the PB card even when the best lap
+      did not change (#901). Should only an edit that moves the best end it?
+  20. A recording moved or copied to another folder counts as another recording for a pending
+      reference pick (the identity is the first chapter's sidecar path, #897).
+  21. A window maximized before F is not restored to maximized when F, Esc or a reload ends the
+      focus: `showNormal` clears it (#898). Restoring the pre-F state would belong in `app.py`.
+  - **Closed this release**: nothing on the list; not on it, a reference landing on the wrong
+    recording (#897), a reload landing full screen with nothing in focus (#898), an Inspect panel
+    outliving its recording or timing (#900), a PB card stating a best the ★ had left (#901), an
+    empty bar after a timed line (#902), and a debrief stating the old best and corners after a
+    re-timing edit (#903).
+
+---
