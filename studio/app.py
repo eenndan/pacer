@@ -2586,6 +2586,11 @@ class StudioWindow(QMainWindow):
         # asserting a state the drag just answered (QA MAP-06).
         self.view.timingEdited.connect(self._forget_carried_lines)   # before the notice re-decides
         self.view.timingEdited.connect(self._apply_session_notice)
+        # The PB card quotes the best lap as the load timed it; an edit re-times every lap, so a
+        # card still up would state a best the Laps table's ★ no longer shows. The edit ends it as
+        # a load does (`_end_session_transients`) — BEFORE the library refresh, whose deferred
+        # verdict (`_land_deferred_verdict`) may raise the card this very edit has earned.
+        self.view.timingEdited.connect(self.library_ctl.clear_pb_card)
         # A drag re-times every lap AND confirms the start line, so the library's frozen-at-load row
         # (its `best`, and its provisional flag) is stale the moment the handle is released — the
         # same gap Save-as-track had (QA W7-02). Re-upsert from the same seam; guarded, never a PB.

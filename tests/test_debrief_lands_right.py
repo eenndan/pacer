@@ -354,6 +354,9 @@ def test_a_refused_write_at_the_load_shows_its_card_once():
         assert len(_rows()) == 1 and ctl.verdict is Verdict.DECIDED, (_rows(), ctl.verdict)
         assert len(cards) == 1 and cards[0]["kind"] == "first", (
             "the retry that wrote the row did not show its card once", cards)
+        # ...and it is still up: the edit ends the card it outdated BEFORE the retry raises this
+        # one (W52: `clear_pb_card` is connected ahead of `refresh_library_entry`).
+        assert _card_up(win), "the drag's own edit took down the card its verdict raised"
         _drag_start_line(win, line)                           # decided now: nothing again
         assert len(cards) == 1, cards
     print("ok CODE-6: a refused load shows no card; the retry that writes the row shows it once")
@@ -500,6 +503,73 @@ def test_the_demo_never_reads_or_writes_his_focus_list():
             assert win.view.opportunities.focus_block.cids() == his, (
                 "his list after the demo", win.view.opportunities.focus_block.cids(), his)
     print(f"ok EVAL-2: his list {his} at the demo's circuit, untouched by the demo's own {short}")
+
+
+# ------------------------------------------------------------ the PB card and a timing edit
+def _unranked_recording(folder: str) -> str:
+    """A first open that lands on the CARD, not the debrief: seven laps of the demo circuit with
+    no habit, so no corner is ranked (`LibraryController.landing` is None) and the load's tail
+    raises "First session logged here" instead. Its own recording number and start clock."""
+    import datetime as dt
+
+    from studio.dev import make_demo
+    from studio.dev import synth_gopro as sg
+    keep = (sg.RECORDING_NUMBER, sg.START_UTC)
+    try:
+        sg.RECORDING_NUMBER = 7521
+        sg.START_UTC = dt.datetime(2026, 10, 2, 10, 0, tzinfo=dt.UTC)
+        return sg.generate(folder, 501, 7, chapters=1, origin=make_demo.DEMO_ORIGIN).paths[0]
+    finally:
+        sg.RECORDING_NUMBER, sg.START_UTC = keep
+
+
+def _move_start_line(win, frac: float) -> None:
+    """A start-line drag's commit, onto the racing line `frac` of the way round the lap: the map's
+    handle rebuilt there and the map's lines emitted (CentralView._on_lines), sectors kept."""
+    m = win.view.map
+    _, sectors = m._current()
+    m._rebuild(win.view.session._sector_seg_at(frac), sectors)
+    m._emit()
+    _settle(0.4)
+
+
+def _card_up(win) -> bool:
+    import shiboken6
+    card = win._pb_toast
+    return card is not None and shiboken6.isValid(card) and card.isVisible()
+
+
+def test_a_timing_edit_ends_the_pb_card():
+    """W52: the card quotes the best lap the load timed ("… best lap 0:45.195, the time to beat
+    next time"). A start-line drag while it was up re-timed every lap — the Laps table's ★ moved to
+    0:45.190 — and the card went on stating the old best for the rest of its 6 s, indefinitely
+    while the pointer rested on it (its clock holds). An edit now ends the card as a load does —
+    measured both ways on copies of one recording. The card an edit itself RAISES (a retried
+    verdict) must outlive that edit: `test_a_refused_write_at_the_load_shows_its_card_once`."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QEnterEvent
+    from PySide6.QtWidgets import QApplication
+    with tempfile.TemporaryDirectory(prefix="landsright_") as folder:
+        made = _unranked_recording(os.path.join(folder, "made"))
+        copies = []
+        for name in ("plain", "held"):
+            shutil.copytree(os.path.dirname(made), os.path.join(folder, name))
+            copies.append(os.path.join(folder, name, os.path.basename(made)))
+        for path, held in ((copies[0], False), (copies[1], True)):
+            with _fresh_app_support(), _window() as win:
+                _open(win, path)
+                assert not win.view.is_debrief() and _card_up(win), "no card at the first open"
+                card, best = win._pb_toast, win.session.best_lap_id()
+                if held:
+                    QApplication.sendEvent(card, QEnterEvent(QPointF(5, 5), QPointF(5, 5),
+                                                             QPointF(5, 5)))
+                    assert not card._timer.isActive(), "the pointer did not hold the clock"
+                _move_start_line(win, 0.15)
+                assert win.session.best_lap_id() != best, "the drag did not move the best lap"
+                assert not _card_up(win), (
+                    f"the card still says the load's best after the edit moved the ★ "
+                    f"(lap {best} -> {win.session.best_lap_id()}; pointer on it: {held})")
+    print("ok W52: a timing edit ends the PB card it outdated, with the pointer on it or not")
 
 
 if __name__ == "__main__":
