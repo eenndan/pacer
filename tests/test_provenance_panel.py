@@ -381,6 +381,128 @@ def _is_docstring(tree, node) -> bool:
     return False
 
 
+# ---------------------------------------------------------------------- the panel's lifetime
+# A panel states ONE number of ONE recording under ONE set of timing lines, and its title never
+# names the recording. Parented to the window it outlived every view: open another recording and
+# the old "Lap 1 · lap time" stayed on screen over a session with its own lap 1 (Copy as CSV still
+# copying the old figure); commit a start-line drag and it kept the pre-drag time. Closed, not
+# refreshed (the ruling): when the view that stated it goes, or its lines are edited, it goes.
+def _pick_inspect(*modules):
+    """`_spy_menus`' twin that CHOOSES the item, so the real slot really opens the panel."""
+    class _Picker(QMenu):
+        def exec(self, *_args, **_kwargs):
+            return self.actions()[0]
+
+    saved = [(m, m.QMenu) for m in modules]
+    for m in modules:
+        m.QMenu = _Picker
+    return saved
+
+
+def _live_panels() -> list:
+    """Every ProvenancePanel still in existence once the deferred deletes have run — a panel that
+    is merely hidden, or closed but leaking, still counts."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    for _ in range(2):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        _APP.processEvents()
+    return [w for w in _APP.topLevelWidgets() if isinstance(w, provenance_panel.ProvenancePanel)]
+
+
+def _inspect_cell(table, row: int, col: int, slot) -> None:
+    pos = table.visualItemRect(table.item(row, col)).center()
+    assert table.itemAt(pos) is not None and table.itemAt(pos).column() == col
+    slot(pos)
+
+
+def _shifted(seg, metres: float):
+    """`seg` moved `metres` along its own normal — along the track: a start-line drag."""
+    dx, dy = seg.x2 - seg.x1, seg.y2 - seg.y1
+    n = (dx * dx + dy * dy) ** 0.5
+    ox, oy = -dy / n * metres, dx / n * metres
+    return type(seg)(seg.x1 + ox, seg.y1 + oy, seg.x2 + ox, seg.y2 + oy)
+
+
+def test_an_inspect_panel_closes_with_its_recording_and_its_timing_lines():
+    """Through the REAL right-click slots on a REAL CentralView in a window, and the window's own
+    `_dispose_view` (what opening another recording, a reload and Load full recording all run
+    before the swap): A's panels — two lap times and a CORNERS Best — are gone, not hidden; a
+    panel opened on B afterwards works; a committed start-line move on B closes B's panel."""
+    from PySide6.QtWidgets import QMainWindow
+
+    from studio import lap_table as lap_table_module
+    from studio import stats_corners as stats_corners_module
+    from studio.app import StudioWindow
+    from studio.central_view import CentralView
+    from studio.lap_table import _TIME_COL
+    from studio.stats_corners import _CORNER_BEST_COL
+
+    assert _live_panels() == [], "a panel from an earlier test is still alive"
+    no_media = os.environ.get("PACER_NO_MEDIA")
+    os.environ["PACER_NO_MEDIA"] = "1"            # read per view: no decoder for a /tmp name
+    win = QMainWindow()
+    win.resize(1280, 800)
+    saved = _pick_inspect(lap_table_module, stats_corners_module)
+    try:
+        a = _session()
+        win.view = CentralView(a, ["/tmp/pacer-prov-a.MP4"], sidecar_path=None, parent=win)
+        win.setCentralWidget(win.view)
+        win.show()
+        laps = win.view.table
+        _inspect_cell(laps.table, 0, _TIME_COL, laps._on_context_menu)
+        _inspect_cell(laps.table, 1, _TIME_COL, laps._on_context_menu)
+        corners = win.view._stats.corners
+        corners_table = corners.table
+        if corners_table.rowCount() == 0:          # the Stats page fills when it is shown
+            win.view._stats.refresh()
+        _inspect_cell(corners_table, 0, _CORNER_BEST_COL, corners._on_context_menu)
+        open_a = [p for p in _live_panels() if p.isVisible()]
+        assert len(open_a) == 3, [p.windowTitle() for p in open_a]
+        stated = open_a[0].prov.formatted
+
+        # "Open B": the window's own teardown of the outgoing view, then the swap.
+        StudioWindow._dispose_view(win)
+        assert win.view is None
+        assert not [p for p in _APP.topLevelWidgets()
+                    if isinstance(p, provenance_panel.ProvenancePanel) and p.isVisible()], \
+            "an Inspect panel for the previous recording is still on screen"
+        b = _session(n_laps=5)
+        win.view = CentralView(b, ["/tmp/pacer-prov-b.MP4"], sidecar_path=None, parent=win)
+        win.setCentralWidget(win.view)             # deletes A's view, as the real swap does
+        left = _live_panels()
+        assert left == [], (f"{len(left)} panel(s) of the previous recording survived it "
+                            f"(hidden or leaking), one stating {stated}")
+
+        # A panel on B works, and a committed timing-line edit closes it.
+        laps = win.view.table
+        lap_id = laps._lap_id(0)
+        _inspect_cell(laps.table, 0, _TIME_COL, laps._on_context_menu)
+        (panel,) = _live_panels()
+        assert panel.isVisible() and panel.prov.formatted == laps.table.item(0, _TIME_COL).text() \
+            .replace(" ★", "")
+        before = b.lap_time(lap_id)
+        win.view._on_lines(_shifted(b.start_line, 3.0), b.sector_lines)
+        assert b.lap_time(lap_id) != before, "the edit did not re-time the inspected lap"
+        left = _live_panels()
+        assert left == [], (f"a start-line move re-timed lap {lap_id} ({before:.3f} -> "
+                            f"{b.lap_time(lap_id):.3f} s) and {len(left)} panel(s) still state "
+                            f"{panel.prov.formatted if left else ''}")
+    finally:
+        _restore_menus(saved)
+        if no_media is None:
+            os.environ.pop("PACER_NO_MEDIA", None)
+        else:
+            os.environ["PACER_NO_MEDIA"] = no_media
+        view = getattr(win, "view", None)
+        if view is not None:
+            view.dispose()
+        win.close()
+        win.deleteLater()
+        _live_panels()
+    print("test_an_inspect_panel_closes_with_its_recording_and_its_timing_lines OK — 3 panels "
+          "gone with A's view, B's panel gone on a start-line move")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

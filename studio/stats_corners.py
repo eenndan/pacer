@@ -386,7 +386,8 @@ class CornersSection:
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         menu.deleteLater()    # parented to the table: left alone, one QMenu per right-click stays
         if chosen is act:
-            provenance_panel.open_for(prov, self.table.window())
+            # The table, not its window: the panel dies with the view (see lap_table's twin).
+            provenance_panel.open_for(prov, self.table)
 
     def _on_row_selected(self):
         """Emit the selected row's corner cid (None on deselect) — read from the row's own

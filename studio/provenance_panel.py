@@ -277,11 +277,16 @@ def open_for(prov, parent=None) -> ProvenancePanel | None:
 
     The ONE entry point every surface calls, so a menu item that cannot be served fails the same
     way everywhere — by not opening — rather than by three call sites each inventing an error
-    dialog for a degenerate lap."""
+    dialog for a degenerate lap.
+
+    `parent` is the SURFACE that states the number (the Laps table, the CORNERS table), not its
+    window: the panel is a top-level all the same (a QDialog), but as a descendant of the view it
+    closes with that view and on a timing-line edit (CentralView.close_inspect_panels). Parented
+    to the window, it outlived both and went on stating the old recording's figure."""
     if prov is None:
         return None
     panel = ProvenancePanel(prov, parent)
-    # Freed on close, not hidden: it is parented to the window and nobody keeps it, so a closed
+    # Freed on close, not hidden: nobody keeps it, so a closed
     # panel (~53 widgets) stayed until the window went, one more per inspection
     # (tests/test_dialog_census.py). Non-modal, so there is no exec() to deleteLater() after.
     panel.setAttribute(Qt.WA_DeleteOnClose)

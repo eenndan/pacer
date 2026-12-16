@@ -2223,7 +2223,9 @@ class LapTable(QWidget):
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         menu.deleteLater()    # parented to this table: left alone, one QMenu per right-click stays
         if chosen is act:
-            provenance_panel.open_for(prov, self.window())
+            # Parented to this table, not its window: the panel then dies with the view that
+            # stated the number (CentralView.close_inspect_panels), never outliving the recording.
+            provenance_panel.open_for(prov, self)
 
     # ------------------------------------------------------------- highlights
     def _lap_id(self, r: int) -> int:
