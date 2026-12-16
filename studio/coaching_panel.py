@@ -2121,7 +2121,6 @@ class OpportunitiesPanel(QWidget):
         self._typical: dict = {}
         self._stacked = False   # each row's Compare sits under its Jump (`_sync_stacked`)
         self._stack_ok = False  # ...which every shown row is tall enough for (the column budget)
-        self._parked = False    # put away by the lap panel's stack: laid out narrow (hideEvent)
         # The headline (e.g. "0.60 s across your top 3 corners") — the page's one-line framing.
         self._headline = ""
         # Speed display unit (km/h default) for the reason sentence's apex deficit; pushed by the
@@ -2857,38 +2856,30 @@ class OpportunitiesPanel(QWidget):
         self._relayout()
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt's name
-        """Put away by the lap panel's stack, the page asks only for what it needs at every width:
-        its header and its rows, not the blocks its budgets showed or folded for the size it last
-        had (`hideEvent`)."""
+        """The page's minimum is its NARROWEST layout's, whatever the width it has now: every
+        block of its column but the focus block, which shows whole only where it fits
+        (`_focus_fits`) and otherwise folds to its one-line chip.
+
+        Measured before: the column budget picks the Jump column from the width, the Jump column
+        takes the pair's line away, the focus block then showed whole, and its Remove row ("Remove
+        C6 (old numbering) · Add to focus list") made the page 567 px at least. So any wide width
+        the page passed through — a window resize's first re-split, a page put away in a wide
+        window (Qt's stack takes its minimum from every page) — raised the lap column's floor to
+        567 px and held it there: 1920x1200 → 1125x720 → 1440x900 sitting on Coaching ended at
+        567 px where a fresh window opens at 515, and a resize on the Laps tab did the same. With
+        the minimum fixed, the budget steps back down whenever the column narrows."""
         hint = super().minimumSizeHint()
-        if self._parked:
-            hint.setWidth(max(max(w.minimumWidth(), w.minimumSizeHint().width())
-                              for w in (self._header, self.body, self.more_hint)
-                              if not w.isHidden()))
+        widths = [max(w.minimumWidth(), w.minimumSizeHint().width())
+                  for w in (self._lay.itemAt(i).widget() for i in range(self._lay.count()))
+                  if w is not None and w is not self.focus_block and w.isVisibleTo(self)]
+        if widths:
+            hint.setWidth(max(widths))
         return hint
 
-    def hideEvent(self, event):
-        """Put away by the lap panel's stack (another tab clicked), the page stops asking for room
-        it only needed at the size it last had (`minimumSizeHint`).
-
-        Qt's stack resizes only its current page, yet its minimum is the widest of ALL its pages'.
-        A page shown in a wide window keeps that window's layout while hidden: its Jump column in,
-        so no pair line, so the focus block whole, whose "Both dry?" row makes the page 564 px at
-        least. That pinned the lap column at 564 px through a resize to 1440x900 on another tab,
-        where the window's column is 515 — and once shown at 564, the Jump still fitted, so the
-        column stayed. Nothing is re-laid out here, so a tab click costs what it did: the stack
-        resizes the page to the column before it shows it again, and the page budgets itself for
-        that size then. Hidden with its window (closed), `isHidden()` is False and nothing changes."""
-        super().hideEvent(event)
-        if self.isHidden() and not self._parked:
-            self._parked = True
-            self.updateGeometry()
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        if self._parked:
-            self._parked = False
-            self.updateGeometry()
+    def _focus_fits(self) -> bool:
+        """Whether the focus block's whole form (its widest row is its Remove/Add buttons) fits
+        the page's width — never wider than the page's minimum allows (`minimumSizeHint`)."""
+        return self._column_px() >= self.focus_block.minimumSizeHint().width()
 
     def eventFilter(self, obj, event):
         """Re-lay-out on the table VIEWPORT's resize — the moment the column and row budgets have
@@ -3058,6 +3049,9 @@ class OpportunitiesPanel(QWidget):
             # pair's own line is paid for first, ahead of the block, as the chip's line is.
             pair, chip = self._pair_on(), self.focus_block.line_text()
             self._pair_shown = pair
+            # Too narrow for the block's own rows, it is folded: never a page wider than its
+            # minimum (`minimumSizeHint`), never a clipped Remove.
+            fits = self._focus_fits()
             # A list that was RE-MEASURED is a result, not a paragraph: the owner approved folding
             # the list, never a verdict. Its block stays whole beside the pair's own line while
             # the shortlist keeps its room; else the chip carries the count ("3 of 3
@@ -3065,7 +3059,7 @@ class OpportunitiesPanel(QWidget):
             if pair and chip and self.focus_block.has_news():
                 budget = min(int(height * FOCUS_MAX_FRACTION),
                              max(room - used - self._pair_line_px(), 0))
-                if self.focus_block.full_px(self._column_px()) > budget:
+                if not fits or self.focus_block.full_px(self._column_px()) > budget:
                     budget = 0
                 if budget:
                     chip = ""
@@ -3075,11 +3069,12 @@ class OpportunitiesPanel(QWidget):
                     self.focus_block.fit_into(self._column_px(), 0)
                 else:
                     used += self.focus_block.fit_into(
-                        self._column_px(), min(int(height * FOCUS_MAX_FRACTION), max(room - used, 0)))
+                        self._column_px(), min(int(height * FOCUS_MAX_FRACTION), max(room - used, 0))
+                        if fits else 0)
             else:
                 shown = self.focus_block.fit_into(self._column_px(),
                                                   min(int(height * FOCUS_MAX_FRACTION),
-                                                      max(room - used, 0)))
+                                                      max(room - used, 0)) if fits else 0)
                 used += shown + self._sync_action_line("" if shown else chip, False)
             used += self.theme_block.fit_into(
                 self._column_px(),

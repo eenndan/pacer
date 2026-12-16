@@ -1,4 +1,4 @@
 ### Fixed
 
-- The lap column, map and charts after a window resize no longer depend on the tab that was showing
-  then: a Coaching page last seen in a wide window no longer holds the column wide.
+- The lap column no longer stays wide after Coaching was shown wide; a focus list too wide for the
+  column folds to its one-line chip instead of widening it, whatever tab a resize happened on.

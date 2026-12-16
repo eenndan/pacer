@@ -34,10 +34,11 @@ no drag and no saved layout a resize, and Esc after one, ends at a fresh open's 
 column still grows: 619 px at 1728x1117); once the user drags, or a saved layout is restored, the
 resize is the ratio re-split 0.32.0 had, equal to what a relaunch at that size restores.
 
-Nor does a resize depend on the tab it happened on (0.57.0): a Coaching page last shown in a wide
-window kept asking the stack for that window's room while put away (564 px at 1440x900, after a
-resize on Laps), and the opening split was scaled from a column a page's passing minimum had
-already raised (728 px at 1920x1200, against 688). Both are pinned here without a window.
+Nor does it depend on the widths the Coaching page passed through, or the tab showing (0.57.0):
+the page's minimum followed its own column budget (wide: Jump column, no pair line, the focus
+block whole, 567 px at least), so any wide moment — a resize's first re-split, a page put away in
+a wide window — raised the column's floor and kept it there. Pinned on the real window, with the
+focus list a start-line drag leaves, over four histories and both tabs.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """
@@ -294,7 +295,9 @@ def test_a_resize_ends_at_the_width_a_session_opens_at_that_size():
     at the new size gets: after each resize the recording is opened again (a new view, laid out
     afresh) and must find the column where the resize left it. On 0.32.0 a 1280x800 window widened
     to 1440x900 carried 572 px (and 687 at 1728x1117, against an opening 619): Qt spread the
-    change 40/60 from the 508 px floor the view had opened on."""
+    change 40/60 from the 508 px floor the view had opened on. Then, on the same window, nor does
+    it depend on the widths the Coaching page passed through or the tab showing
+    (`_coaching_histories`)."""
     seen = []
     with tempfile.TemporaryDirectory(prefix="lap_column_resize_") as folder:
         path = _demo_like(folder)
@@ -309,6 +312,9 @@ def test_a_resize_ends_at_the_width_a_session_opens_at_that_size():
                 _out_of_debrief(win)
                 seen.append((size, resized, _column(win)))
                 assert not win._grid_sizes, win._grid_sizes
+            off = _coaching_histories(win)
+    assert not off, ("(history, size, tab, column, Jump as the width says) off the opening width",
+                     off, _OPENING)
     for size, resized, opened in seen[1:]:
         assert resized == opened, (size, "resized", resized, "a session opened there", opened)
         if size in OPENS:
@@ -388,101 +394,77 @@ def test_a_persisted_layout_through_the_debrief_and_esc_is_restored_by_ratio():
     print(f"ok saved: a persisted 650 px column through the debrief and Esc reads {got}")
 
 
-def _settled():
-    """Qt's posted layout passes, run out (no timer the two tests below rely on)."""
-    from PySide6.QtWidgets import QApplication
-    for _ in range(6):
-        QApplication.processEvents()
-
-
-def test_a_page_put_away_in_a_wide_window_does_not_hold_the_column():
-    """The lap column is the window's, whatever tab a resize happened on. The Coaching page shown
-    wide has its Jump column, so no pair line, so its focus block whole, and the "Both dry?" row
-    makes the page that wide at least. Qt's stack resizes only its current page but takes its
-    minimum from every page, so on 0.57.0 the page put away at that width kept asking for it: a
-    window resized from 1920x1200 to 1440x900 on the Laps tab held the column at 564 px (515 in a
-    window that sat on Coaching), and shown there the page's Jump still fitted, so it stayed.
-    The real page in the real stack, with a list as a start-line drag leaves it: one corner under
-    its old number, so the block's Remove row is "Remove C4 · Remove C5 · Remove C6 (old
-    numbering) · Add to focus list", the widest thing on the page."""
+def _a_list_a_line_drag_left(win) -> None:
+    """The focus list as a start-line drag leaves it: one corner under its old number, so the
+    block's Remove row ("Remove C4 · Remove C5 · Remove C6 (old numbering) · Add to focus list") is
+    the widest thing the Coaching page can show — 567 px of it."""
     import dataclasses
 
-    from PySide6.QtWidgets import QWidget
-    from test_coaching_panel_layout import _focus_report, _rows, _Session
-
-    from studio.central_view import LAP_COLUMN_MIN_W, _LapStack
-    from studio.coaching_panel import _PANEL_COL_GO, OpportunitiesPanel
+    from test_coaching_panel_layout import _focus_report
     report = _focus_report((4, 5, 6))
     report = dataclasses.replace(report, outcomes=[
         *report.outcomes[:2], dataclasses.replace(report.outcomes[2], today=())])
-    stack = _LapStack()
-    laps = QWidget()
-    page = OpportunitiesPanel(_Session(_rows(6)))
-    page.set_focus_report(report)
-    stack.addWidget(laps)
-    stack.addWidget(page)
-    stack.resize(688, 740)            # the column and its page at 1920x1200
-    stack.show()
-    try:
-        stack.setCurrentWidget(page)
-        _settled()
-        wide = page.minimumSizeHint().width()
-        assert not page.table.isColumnHidden(_PANEL_COL_GO), "no Jump column at 688 px"
-        assert wide > OPENS[(1440, 900)], (wide, "the wide page asks for no more than 515 px")
-        stack.setCurrentWidget(laps)
-        _settled()
-        stack.resize(OPENS[(1440, 900)], 417)         # the window resized on the Laps tab
-        _settled()
-        put_away = stack.minimumSizeHint().width()
-        stack.setCurrentWidget(page)
-        _settled()
-        shown = (stack.minimumSizeHint().width(), page.table.isColumnHidden(_PANEL_COL_GO))
-    finally:
-        stack.close()
-        stack.deleteLater()
-        _settled()
-    assert put_away == LAP_COLUMN_MIN_W, (put_away, "the put-away page asked for", wide)
-    assert shown == (LAP_COLUMN_MIN_W, True), (shown, "shown at 515 px: no Jump, the floor")
-    print(f"ok put away: a page {wide} px at least when wide asks {put_away} px once put away")
+    win.view.opportunities.set_focus_report(report)
 
 
-def test_the_opening_split_is_scaled_before_the_floor_clamps_it():
-    """A resize's opening split does not depend on the minimum the lap column had at that moment.
-    Qt raises each size it is handed to its column's minimum and only then scales the pair to the
-    width, so 0.57.0 turned 1920x1200's 688 px into 728 whenever the Coaching page had just shown
-    its Jump column (minimum 564 px): sitting on Coaching through 1920 -> 1125 -> 1920 ended at
-    728 px with the Entry·Apex·Exit column, a window that never showed Coaching at 688."""
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QWidget
+# A width the opening split gives each window size (`MAIN_OPENING_SIZES` scaled to the window).
+_OPENING = {(1125, 720): 508, (1440, 900): 515, (1540, 900): 551, (1560, 900): 558}
 
-    from studio.central_view import MAIN_OPENING_SIZES, _MainSplitter
 
-    class _View:
-        _maximized_panel = None
+def _coaching_histories(win) -> list:
+    """The lap column at a window size is one width, whatever the window did before and whichever
+    tab was showing; the reads `test_a_resize_ends_at_the_width_a_session_opens_at_that_size` makes
+    on its own window (one open less), returned as the ones off the opening width.
 
-    got = {}
-    for floor in (0, 564):
-        split = _MainSplitter(Qt.Horizontal, _View())
-        lap, rest = QWidget(), QWidget()
-        split.addWidget(lap)
-        split.addWidget(rest)
-        split.setChildrenCollapsible(False)
-        split.resize(1440, 300)
-        split.show()
-        try:
-            _settled()
-            assert split.sizes() == list(MAIN_OPENING_SIZES), split.sizes()
-            lap.setMinimumWidth(floor)      # the page's minimum of the moment (Jump came in)
-            _settled()
-            split.resize(1920, 300)
-            _settled()
-            got[floor] = split.sizes()[0]
-        finally:
-            split.close()
-            split.deleteLater()
-            _settled()
-    assert got == {0: 688, 564: 688}, got
-    print(f"ok opening: 1920 px reads {got[564]} px under a 564 px floor, as with none")
+    On 0.57.0 the Coaching page's minimum followed its own column budget: wide, it showed its Jump
+    column, so no pair line, so the focus block whole, whose Remove row made the page 567 px at
+    least — and that minimum became the column's floor wherever the page had been wide. Qt's
+    stack takes its minimum from every page, so a resize on the Laps tab with the page last laid
+    out wide ended at 567 px at 1440x900 (585 at 1540), a list arriving on the Laps tab did the
+    same, and a tab click there then moved the column (567 → 547). The page's minimum is now its
+    narrowest layout's (the focus block folds where its rows do not fit), so the budget steps back
+    down: every read below is the opening width, on both tabs."""
+    from studio.coaching_panel import _PANEL_COL_GO
+    laps, coaching = 0, 3
+    v, seen = win.view, []
+
+    def tab(i):
+        v.tab_bar.setCurrentIndex(i)
+        _settle(0.01)
+
+    def at(size, label):
+        win.resize(*size)
+        _settle(0.02)
+        for i in (v.tab_bar.currentIndex(), laps, coaching):
+            tab(i)
+            # the Jump column comes in only above 1440x900's column (551 px at 1540)
+            jump = not v.opportunities.table.isColumnHidden(_PANEL_COL_GO)
+            seen.append((label, size, i, _column(win), i != coaching or jump == (size[0] > 1440)))
+
+    def to(*sizes):
+        for size in sizes:
+            win.resize(*size)
+            _settle(0.02)
+
+    tab(laps)
+    _a_list_a_line_drag_left(win)
+    at((1440, 900), "a list arriving on Laps, then a tab click")
+    tab(coaching)
+    to((1920, 1200))
+    assert not v.opportunities.table.isColumnHidden(_PANEL_COL_GO), "no Jump at 1920"
+    assert v.opportunities.focus_block.isVisible(), "the wide page shows the list whole"
+    at((1440, 900), "on Coaching 1920 -> 1440")
+    to((1920, 1200), (1125, 720))
+    for size in ((1440, 900), (1540, 900)):
+        at(size, "on Coaching 1920 -> 1125 -> 1440, then")
+    to((1920, 1200))       # laid out wide, then put away
+    tab(laps)
+    at((1440, 900), "on Laps, Coaching last laid out at 1920")
+    tab(coaching)
+    to((1920, 1200))
+    tab(laps)
+    at((1540, 900), "on Laps, Coaching last laid out at 1920")
+    return [s for s in seen if s[3] != _OPENING[s[1]] or not s[4]]
 
 
 #: Where the whole sweep runs: its own registration, `slow.<name>`, where PACER_SLOW=1.

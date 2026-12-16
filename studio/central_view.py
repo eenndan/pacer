@@ -722,19 +722,7 @@ class _MainSplitter(QSplitter):
         self.follows_opening = True
 
     def apply_opening(self):
-        """The opening split scaled to the width the splitter has now, computed here rather than
-        left to Qt. Handed `MAIN_OPENING_SIZES` as they are, Qt first raises each to its column's
-        minimum of the moment and only then scales the pair to the width: a Coaching page whose
-        Jump column had just come in (minimum 564 px) turned 1920x1200's 688 px into 728, so the
-        width depended on what the page showed before the resize. Scaled first, the floor is only
-        a clamp: 688 px either way, and 508 / 515 / 619 / 918 at 1280 / 1440 / 1728 / 2560 px as
-        before."""
-        avail = self.width() - self.handleWidth() * (self.count() - 1)
-        if self.count() != 2 or avail <= 0:
-            self.setSizes(list(MAIN_OPENING_SIZES))
-            return
-        lap = round(MAIN_OPENING_SIZES[0] * avail / sum(MAIN_OPENING_SIZES))
-        self.setSizes([lap, avail - lap])
+        self.setSizes(list(MAIN_OPENING_SIZES))
 
     def resizeEvent(self, event):  # noqa: N802 (Qt override)
         super().resizeEvent(event)
