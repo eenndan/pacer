@@ -1,3 +1,3 @@
 ### Fixed
-- A reference picked on one recording no longer lands on the next one you open: it is dropped with
-  one status-bar line, opens no compare and raises no dialog; a cancelled or failed open keeps it.
+- A reference picked on one recording no longer lands on a different one opened before it is ready:
+  it is dropped with a status-bar line, no compare, no dialog; reopening that recording keeps it.

@@ -573,8 +573,10 @@ def test_a_reference_that_lands_while_a_new_recording_is_opening_waits_then_is_d
 
     with _StubLoad(lambda paths: _stub_session(),
                    delay_s=lambda p: 0.8 if p[0] == primary else 0.05), _SwapView(_StubView):
-        win._load([primary])
+        # Picked on the recording on screen, THEN another opened (a pick made after the open
+        # started belongs to the incoming recording: see the ruling-2 test below).
         win._start_reference_load([ref])
+        win._load([primary])
         assert _pump(30.0, lambda: getattr(win, "_held_reference", None) is not None
                      or bool(finished) or bool(DIALOGS)), "the reference never reported back"
         # It lands WHILE the primary is still reading — that is the whole scenario.
@@ -610,9 +612,10 @@ def _pick_then_open_another(win, new_session, other="/tmp/lifecycle-other.MP4", 
     ref_token = win._ref_load_token
     if pb:
         win._pb_compare_token = ref_token      # what _compare_with_previous_pb records
-    win._load([other])
+    paths = list(other) if isinstance(other, list) else [other]   # one file, or a recording's chapters
+    win._load(paths)
     with _SwapView(_StubView):
-        win._on_session_loaded(win._load_token, [other], new_session)
+        win._on_session_loaded(win._load_token, paths, new_session)
     assert win.session is new_session and win._loading_token is None, "the open did not land"
     return ref_token
 
@@ -704,7 +707,7 @@ def test_a_reference_held_over_a_cancelled_or_failed_open_lands_on_the_original(
     win._start_load_worker = lambda _token, _paths: None
     DIALOGS.clear()
     try:
-        for settle in ("cancel", "fail"):
+        for settle in ("cancel", "fail", "rollback"):
             win._start_reference_load([_REF])
             token = win._ref_load_token
             win._load(["/tmp/lifecycle-doomed.MP4"])
@@ -713,9 +716,20 @@ def test_a_reference_held_over_a_cancelled_or_failed_open_lands_on_the_original(
             assert adopted == [] and _reference_dialogs() == [], (settle, adopted, DIALOGS)
             if settle == "cancel":
                 win._cancel_load(win._load_token)
-            else:
+            elif settle == "fail":
                 win._on_load_failed_async(win._load_token, ["/tmp/lifecycle-doomed.MP4"],
                                           RuntimeError("Failed to open file: /tmp/x"))
+            else:   # the open LANDS, its view build raises, and the commit is rolled back
+                doomed = _stub_session()
+
+                class _RaiseForDoomed(_StubView):
+                    def __init__(self, session, *a, _doomed=doomed, **k):
+                        if session is _doomed:
+                            raise ValueError("central-view-blew-up")
+                        super().__init__(session, *a, **k)
+
+                with _SwapView(_RaiseForDoomed):
+                    win._on_session_loaded(win._load_token, ["/tmp/lifecycle-doomed.MP4"], doomed)
             assert win.session is original, f"{settle}: the original session was not kept"
             assert adopted == [ref], f"{settle}: the reference did not land on the original session"
             assert _reference_dialogs() == [], (settle, DIALOGS)
@@ -723,6 +737,153 @@ def test_a_reference_held_over_a_cancelled_or_failed_open_lands_on_the_original(
     finally:
         _teardown(win)
     print("test_a_reference_held_over_a_cancelled_or_failed_open_lands_on_the_original OK")
+
+
+def test_a_reference_arriving_during_the_view_build_waits_for_a_rollback():
+    """`_announce_stage` pumps events while the landed session's view is built: `_loading_token` is
+    already None and the window holds the INCOMING session, yet the build can still raise and roll
+    back. A result arriving there was judged against the half-committed session — dropped with a
+    false line, and the rollback then left the pick gone. It is held until the load has settled.
+    The arrival is forced by delivering it from inside `_announce_stage` itself."""
+    win, _view = _window()
+    win._apply_reference_change = lambda: None
+    original = win.session
+    adopted = []
+    original.set_reference_session = lambda ref, source_label="": (adopted.append(ref), None)[1]
+    win._start_reference_worker = lambda _token, _paths: None
+    win._start_load_worker = lambda _token, _paths: None
+    doomed, ref = _stub_session(), _stub_session()
+
+    class _RaiseForDoomed(_StubView):
+        def __init__(self, session, *a, **k):
+            if session is doomed:
+                raise ValueError("central-view-blew-up")
+            super().__init__(session, *a, **k)
+
+    try:
+        win._start_reference_load([_REF])
+        token = win._ref_load_token
+        win._load(["/tmp/lifecycle-doomed.MP4"])
+        win._announce_stage = lambda _text: win._on_reference_loaded(token, [_REF], ref)
+        with _SwapView(_RaiseForDoomed):
+            win._on_session_loaded(win._load_token, ["/tmp/lifecycle-doomed.MP4"], doomed)
+        assert win.session is original, "the rollback did not restore the original session"
+        assert adopted == [ref], "a result arriving mid-build was not handed to the rolled-back session"
+        assert win.statusBar().currentMessage() != app_mod.REFERENCE_FOR_ANOTHER_RECORDING
+    finally:
+        _teardown(win)
+    print("test_a_reference_arriving_during_the_view_build_waits_for_a_rollback OK")
+
+
+def test_a_failed_reference_held_mid_load_raises_nothing_over_the_recording_that_lands():
+    """A FAILURE result is held like a success: arriving while another recording loads, its
+    "reference not loaded" modal used to pop over the loading recording, about a pick for the one
+    being replaced. It waits, and once that open lands it is dropped with the status line."""
+    win, _view = _window()
+    win._start_reference_worker = lambda _token, _paths: None
+    win._start_load_worker = lambda _token, _paths: None
+    DIALOGS.clear()
+    try:
+        win._start_reference_load([_REF])
+        token = win._ref_load_token
+        win._load(["/tmp/lifecycle-other.MP4"])
+        win._on_reference_load_failed(token, [_REF], RuntimeError("Failed to open file: /tmp/x"))
+        assert _reference_dialogs() == [], f"a modal popped over the loading recording: {DIALOGS}"
+        with _SwapView(_StubView):
+            win._on_session_loaded(win._load_token, ["/tmp/lifecycle-other.MP4"], _stub_session())
+        assert _reference_dialogs() == [], DIALOGS
+        assert win.statusBar().currentMessage() == app_mod.REFERENCE_FOR_ANOTHER_RECORDING
+    finally:
+        _teardown(win)
+    print("test_a_failed_reference_held_mid_load_raises_nothing_over_the_recording_that_lands OK")
+
+
+def test_a_reopen_of_the_same_recording_keeps_its_reference_pick():
+    """Ruling 1: the same RECORDING is not "another recording". Measured on the first cut of this
+    fix (keyed on the Session object): reopening A, or Load full recording over a one-chapter
+    subset of A, dropped the pick with "you opened another recording". Identity is the sidecar
+    path, the reopen test `_on_session_loaded` already uses, which every chapter maps to chapter
+    1's — so chapter 2 alone and the whole recording are one recording."""
+    folder = tempfile.mkdtemp(prefix="pacer-ref-same-")
+    ch1, ch2 = (os.path.join(folder, n) for n in ("GX010042.MP4", "GX020042.MP4"))
+    for p in (ch1, ch2):
+        open(p, "wb").close()
+    win, _view = _window()
+    win._apply_reference_change = lambda: None
+    try:
+        for opened_as, reopened_as in (([ch1, ch2], [ch1, ch2]), ([ch2], [ch1, ch2])):
+            win._sidecar_path = sidecar_mod.sidecar_path(opened_as[0])
+            adopted = []
+            landed = _stub_session(set_reference_session=lambda ref, source_label="", _a=adopted: (
+                _a.append(ref), None)[1])
+            token = _pick_then_open_another(win, landed, other=reopened_as)
+            ref = _stub_session()
+            win._on_reference_loaded(token, [_REF], ref)
+            assert adopted == [ref], f"{opened_as} -> {reopened_as}: the pick was dropped on a reopen"
+            assert win.statusBar().currentMessage() != app_mod.REFERENCE_FOR_ANOTHER_RECORDING
+    finally:
+        _teardown(win)
+    print("test_a_reopen_of_the_same_recording_keeps_its_reference_pick OK")
+
+
+def test_a_pick_made_while_a_recording_loads_belongs_to_the_one_it_leaves_open():
+    """Ruling 2: with the loading card up the reference doors stay enabled and the window still
+    holds the OUTGOING session. A pick made then is for whatever is open once the load settles —
+    the incoming recording if it lands, the kept one if it is cancelled. Measured on the first cut:
+    recorded against the outgoing session, then dropped with "you opened another recording" — the
+    reverse of what happened."""
+    win, _view = _window()
+    win._apply_reference_change = lambda: None
+    original = win.session
+    win._start_reference_worker = lambda _token, _paths: None
+    win._start_load_worker = lambda _token, _paths: None
+    adopted = []
+    record = lambda ref, source_label="": (adopted.append(ref), None)[1]   # noqa: E731
+    original.set_reference_session = record
+    try:
+        # cancelled: the kept recording takes it
+        win._load(["/tmp/lifecycle-doomed.MP4"])
+        win._start_reference_load([_REF])
+        token, ref = win._ref_load_token, _stub_session()
+        win._cancel_load(win._load_token)
+        win._on_reference_loaded(token, [_REF], ref)
+        assert adopted == [ref], "cancelled: the pick did not land on the recording kept open"
+        # landed: the incoming recording takes it, whichever result arrives first
+        adopted.clear()
+        win._load(["/tmp/lifecycle-incoming.MP4"])
+        win._start_reference_load([_REF])
+        token, ref = win._ref_load_token, _stub_session()
+        with _SwapView(_StubView):
+            win._on_session_loaded(win._load_token, ["/tmp/lifecycle-incoming.MP4"],
+                                   _stub_session(set_reference_session=record))
+        win._on_reference_loaded(token, [_REF], ref)
+        assert adopted == [ref], "landed: the pick made during the load was not adopted onto it"
+        assert win.statusBar().currentMessage() != app_mod.REFERENCE_FOR_ANOTHER_RECORDING
+    finally:
+        _teardown(win)
+    print("test_a_pick_made_while_a_recording_loads_belongs_to_the_one_it_leaves_open OK")
+
+
+def test_the_drop_line_gives_the_bar_back_to_the_session_notice():
+    """Ruling 3: the drop line replaced the new recording's own untimed notice ("unknown track —
+    start/finish line was auto-fitted…"), and when it expired the bar was EMPTY. Its expiry puts
+    the notice back. The timer is fired by hand: no clock."""
+    win, _view = _window()
+    win._apply_reference_change = lambda: None
+    notice = "unknown track — start/finish line was auto-fitted"
+    try:
+        token = _pick_then_open_another(win, _stub_session(
+            set_reference_session=lambda ref, source_label="": None))
+        win._session_notice = lambda: notice
+        win._on_reference_loaded(token, [_REF], _stub_session())
+        assert win.statusBar().currentMessage() == app_mod.REFERENCE_FOR_ANOTHER_RECORDING
+        timer = getattr(win, "_ref_drop_timer", None)
+        assert timer is not None, "nothing puts the session notice back after the drop line"
+        timer.timeout.emit()
+        assert win.statusBar().currentMessage() == notice, win.statusBar().currentMessage()
+    finally:
+        _teardown(win)
+    print("test_the_drop_line_gives_the_bar_back_to_the_session_notice OK")
 
 
 def test_a_reference_load_failure_surfaces_the_reason_and_keeps_the_local_best_lap():
