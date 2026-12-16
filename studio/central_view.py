@@ -1695,7 +1695,9 @@ class CentralView(QWidget):
         self._playback = PlaybackState()
         self.video.positionChanged.connect(self._on_position)
         self.map.timing_lines_changed.connect(self._on_lines)
-        # A committed line edit (drag, undo, revert) re-times the laps an open Inspect panel states.
+        # A committed line edit re-times the laps an open Inspect panel states: a drag, Edit ▸ Undo
+        # timing-line edit, or Edit ▸ "Revert start/finish line to auto-fitted" (or "…to the
+        # track's line"), all three of which emit timingEdited.
         self.timingEdited.connect(self.close_inspect_panels)
         self.table.laps_selected.connect(self._on_user_select)
         self.table.selection_capped.connect(self.statusNotice)

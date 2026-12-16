@@ -25,6 +25,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _qtapp import themed_app  # noqa: E402
 
+# The lifetime test builds CentralViews over /tmp names: the inert player, never a real decoder
+# (it tests panels, not video; set, never popped, so the file stays out of test-ciworld).
+os.environ.setdefault("PACER_NO_MEDIA", "1")
+
 _APP = themed_app()            # module scope, BEFORE any widget: the SHIPPING theme
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
@@ -438,8 +442,6 @@ def test_an_inspect_panel_closes_with_its_recording_and_its_timing_lines():
     from studio.stats_corners import _CORNER_BEST_COL
 
     assert _live_panels() == [], "a panel from an earlier test is still alive"
-    no_media = os.environ.get("PACER_NO_MEDIA")
-    os.environ["PACER_NO_MEDIA"] = "1"            # read per view: no decoder for a /tmp name
     win = QMainWindow()
     win.resize(1280, 800)
     saved = _pick_inspect(lap_table_module, stats_corners_module)
@@ -489,11 +491,7 @@ def test_an_inspect_panel_closes_with_its_recording_and_its_timing_lines():
                             f"{panel.prov.formatted if left else ''}")
     finally:
         _restore_menus(saved)
-        if no_media is None:
-            os.environ.pop("PACER_NO_MEDIA", None)
-        else:
-            os.environ["PACER_NO_MEDIA"] = no_media
-        view = getattr(win, "view", None)
+        view =getattr(win, "view", None)
         if view is not None:
             view.dispose()
         win.close()
