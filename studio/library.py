@@ -259,6 +259,27 @@ def _keeps(stored: dict, new: dict, never: frozenset[str] = frozenset()) -> bool
             > (len(got), int(new.get("lap_count") or 0)))
 
 
+def _keeps_its_circuit(stored: dict, new: dict) -> dict:
+    """`new`, carrying `stored`'s circuit name when `new` detected none — what `upsert` writes over
+    a row of the same recording.
+
+    THE PROMISE `track_db.remove_track` MAKES: deleting a circuit removes future auto-detection
+    "and nothing else… every analysed session keeps the name it was driven under". A re-open is a
+    re-measurement of the same outing, and at a circuit that is no longer in the database it
+    detects none, so before this the row's `track` became None on each recording's next open and
+    the circuit's PB history lost a row per open (synthetic study: both rows of a deleted circuit
+    gone after one open each). Owner ruling (W53, reversible): the name stays; every figure is the
+    new measurement's, trust flags included, so a best re-timed on an auto-fitted line is stored
+    unverified as it was before, under the name.
+
+    A DETECTED name still replaces it — a circuit saved anew there, a built-in that now matches:
+    the newer measurement names the place. A rename never reaches here; it re-keys the rows
+    (`rename_track`). No schema change: `track` is the field it always was."""
+    if new.get("track") is None and isinstance(stored.get("track"), str) and stored["track"]:
+        return {**new, "track": stored["track"]}
+    return new
+
+
 def _valid_entry(e) -> bool:
     """True iff `e` is a structurally valid library entry; load() drops invalid rows (keeps the
     rest)."""
@@ -722,7 +743,10 @@ def upsert(index: dict, entry: dict) -> dict:
     one chapter on the three Sandown recordings, and on MK it is the seam lap no chapter alone has.
 
     The cost is deliberate: a drag or Save as track on a partial open leaves a fuller stored row as
-    it was, until the next open that covers at least its chapters rewrites it."""
+    it was, until the next open that covers at least its chapters rewrites it.
+
+    A REPLACEMENT THAT DETECTED NO CIRCUIT KEEPS THE ROW'S (`_keeps_its_circuit`): the figures are
+    the new measurement's, the name the one the session was analysed under."""
     norm = _norm_entry(entry)
     never = never_read(entry)       # transient: `_norm_entry` does not keep it
     entries = index.setdefault("entries", [])
@@ -732,7 +756,7 @@ def upsert(index: dict, entry: dict) -> dict:
                 _log.info("library: kept %s's %d-chapter row over a %d-chapter measurement",
                           norm["fingerprint"], len(_chapters(e)), len(_chapters(norm)))
             else:
-                entries[i] = norm
+                entries[i] = _keeps_its_circuit(e, norm)
             return index
     entries.append(norm)
     return index
