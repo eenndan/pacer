@@ -1343,6 +1343,36 @@ def test_a_programmatic_select_moves_the_keyboard_cursor_with_it():
     print("test_a_programmatic_select_moves_the_keyboard_cursor_with_it OK")
 
 
+def test_a_select_on_the_showing_page_centres_like_one_made_behind_another():
+    """Moving the cursor with a select used to scroll a SHOWING grid by itself (a view scrolls to
+    its new current index, pinning the row to the bottom edge), so `_keep_selection_visible` found
+    the first row already in view and never centred it — a hidden grid does not scroll, and was
+    centred. Measured on the real window: a reference load re-selecting laps 12-13 while the Laps
+    page showed left the ▶ row 16 px under the bottom edge; behind another page, both in view."""
+    sess = _FakeLapSession()
+    sess._times = [70.0 + i * 0.1 for i in range(14)]
+    sess._splits = [[35.0, 20.0, 15.0 + i * 0.1] for i in range(14)]
+    host = _keep(QWidget())
+    lay = QVBoxLayout(host)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lt = LT.LapTable(sess)
+    lay.addWidget(lt)
+    host.resize(520, 330)
+    host.show()
+    _settle()
+    tb = lt.table
+    tb.verticalScrollBar().setValue(0)
+    lt.select([11, 12])
+    _settle()
+    vp = tb.viewport().rect()
+    for lap in (11, 12):
+        rect = tb.visualRect(tb.model().index(lt._row_for_lap(lap), 0))
+        assert vp.contains(rect), (f"lap {lap + 1} at {rect.top()}..{rect.bottom()} in a "
+                                   f"{vp.height()} px viewport, scroll {tb.verticalScrollBar().value()}")
+    host.close()
+    print("test_a_select_on_the_showing_page_centres_like_one_made_behind_another OK")
+
+
 def _run_all():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

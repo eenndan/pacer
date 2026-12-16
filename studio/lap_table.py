@@ -2710,7 +2710,15 @@ class LapTable(QWidget):
         −1 and ↓ landed on lap 2. A current row that is ALREADY selected is left alone — the user
         put it there (⌘↓ then ⌘Space builds a non-adjacent pair from it). NoUpdate, so the selection
         just built is not touched; the column and the horizontal scroll are kept, because moving the
-        cursor scrolls to it and the row's identity is the only thing that changed."""
+        cursor scrolls to it and the row's identity is the only thing that changed.
+
+        The VERTICAL scroll is kept too: where the selection lands on screen is
+        `_keep_selection_visible`'s call alone (centred, laps either side). A visible view scrolls
+        to a new current index by itself (EnsureVisible: the row pinned to the bottom edge) and a
+        hidden one does not, so the cursor got there first only while the Laps page was showing:
+        measured at 1100×720 with laps 12-13 selected by a reference load, the grid stopped 2 rows
+        short of where the same load left it behind another page, and the ▶ row under the cursor
+        row was cut 16 px by the viewport's bottom edge."""
         if first is None:
             return
         tb = self.table
@@ -2718,10 +2726,11 @@ class LapTable(QWidget):
         if cur.isValid() and tb.selectionModel().isRowSelected(cur.row(), QModelIndex()):
             return
         col = cur.column() if cur.isValid() else 0
-        h = tb.horizontalScrollBar().value()
+        h, v = tb.horizontalScrollBar().value(), tb.verticalScrollBar().value()
         tb.selectionModel().setCurrentIndex(tb.model().index(first.row(), col),
                                             QItemSelectionModel.NoUpdate)
         tb.horizontalScrollBar().setValue(h)
+        tb.verticalScrollBar().setValue(v)
 
     def _reveal_last_split(self):
         """L3-04: the map's "Add sector" button silently created columns that landed ENTIRELY off
