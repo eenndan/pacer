@@ -255,6 +255,9 @@ class IdealUpdater(QObject):
         # of the recording gives, so it is remembered for the window's life rather than re-read on
         # every Library open — and only while the files at its paths are those same files.
         self._other_recording: dict[str, tuple | None] = {}
+        # A verified row a provisional measurement left whole (`library.REMEASURE_KEPT`), the same
+        # way: re-reading the same files would only keep it again, so it is not offered again.
+        self._kept_whole: dict[str, tuple | None] = {}
 
     def running(self) -> bool:
         return self._running
@@ -263,6 +266,12 @@ class IdealUpdater(QObject):
         """True when this window's Update found `row`'s paths holding another recording and those
         files have not changed since: it is not offered again (`LibraryDialog`)."""
         then = self._other_recording.get(str(row.get("fingerprint")))
+        return then is not None and then == _files_identity(row.get("paths") or [])
+
+    def kept_whole(self, row: dict) -> bool:
+        """True when this window's Update kept `row` whole (`library.REMEASURE_KEPT`) and its files
+        have not changed since: it is not offered again (`LibraryDialog`)."""
+        then = self._kept_whole.get(str(row.get("fingerprint")))
         return then is not None and then == _files_identity(row.get("paths") or [])
 
     def start(self, rows: list[dict]) -> None:
@@ -275,6 +284,7 @@ class IdealUpdater(QObject):
         self._updated: list[dict] = []
         self._changed: list[tuple[dict, dict]] = []
         self._failed: list[tuple[dict, str]] = []
+        self._kept: list[dict] = []
         self._cancelled = False
         self._index_before = library.load()      # the PBs as they stood, for `library.pb_changes`
         _log.info("library update: re-measuring %d row(s) measured by an older ideal lap",
@@ -333,6 +343,11 @@ class IdealUpdater(QObject):
             self._failed.append((row, exc.sentence if isinstance(exc, _jsonstore.BackupFailed)
                                  else f"the library could not be written ({exc.strerror or exc})"))
             return
+        if written == library.REMEASURE_KEPT:
+            # Measured, and nothing wrong with it: the row it would replace is the truer one.
+            self._kept_whole[fingerprint] = _files_identity(row.get("paths") or [])
+            self._kept.append(row)
+            return
         if isinstance(written, str):
             if written == library.REMEASURE_OTHER:
                 self._other_recording[fingerprint] = _files_identity(row.get("paths") or [])
@@ -369,12 +384,13 @@ class IdealUpdater(QObject):
         index = library.load()
         moved = [r for pair in self._changed for r in pair]
         summary = {"updated": list(self._updated), "changed": list(self._changed),
-                   "failed": list(self._failed), "cancelled": self._cancelled,
+                   "failed": list(self._failed), "kept": list(self._kept), "cancelled": self._cancelled,
                    "total": self._total, "index": index,
                    # A personal best the run moved, said once: the PB chart is read off the rows.
                    "pbs": library.pb_changes(self._index_before, index, moved)}
-        _log.info("library update: %d updated, %d changed beyond the ideal, %d not, of %d%s",
-                  len(self._updated), len(self._changed), len(self._failed), self._total,
+        _log.info("library update: %d updated, %d changed beyond the ideal, %d kept, %d not, of "
+                  "%d%s", len(self._updated), len(self._changed), len(self._kept),
+                  len(self._failed), self._total,
                   " (cancelled)" if self._cancelled else "")
         self.finished.emit(summary)
 
@@ -581,7 +597,9 @@ class LibraryController:
                 moment, standing = self._pb_decision(entry, prior_index)
             if not damaged:
                 self._card = self._decide_card(verdict, entry, prior_index)
-            library.upsert_and_save(entry)
+            # A LOAD's measurement: a verified named row outlives a provisional one that found no
+            # circuit (`library._verified_row_outlives`); `refresh_library_entry` never asks.
+            library.upsert_and_save(entry, reopen=True)
             # Only once the row is WRITTEN: a recording whose row could not be saved would land on
             # the debrief again on every open.
             self.verdict, self.pb_standing = verdict, standing

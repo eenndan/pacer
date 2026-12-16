@@ -266,9 +266,10 @@ UPDATE_BUTTON_TIP = (
 
 def _update_summary_text(summary: dict) -> tuple[str, str]:
     """(line, hover) for a finished or cancelled Update run (`IdealUpdater.finished`): how many
-    rows were updated, how many changed more than their ideal and how, and which could not be
-    measured; the hover names each of those rows."""
+    rows were updated, how many changed more than their ideal and how, which were kept whole
+    (`library.REMEASURE_KEPT`) and which could not be measured; the hover names each of those rows."""
     failed = summary.get("failed") or []
+    kept = summary.get("kept") or []
     diffs = [(a, _library.remeasure_changes(b, a)) for b, a in summary.get("changed") or []]
     parts = [f"{len(summary.get('updated') or [])} updated"]
     # A trust tag that changed, by what the row reads as now: "trusted", or its new tag.
@@ -288,6 +289,11 @@ def _update_summary_text(summary: dict) -> tuple[str, str]:
     pbs = [f"your {track}{', ' + _library.ROTATION_WORDS[way] if way else ''} best is now "
            f"{fmt_time(best)}" for track, way, best in summary.get("pbs") or []]
     parts += pbs
+    if kept:
+        # Not a failure: it measured, and the row it would have replaced is the truer one.
+        parts.append(f"{len(kept)} kept: "
+                     + ("its circuit is" if len(kept) == 1 else "their circuits are")
+                     + " no longer saved")
     if failed:
         parts.append(f"{len(failed)} could not be measured")
     text = " · ".join(parts)
@@ -310,6 +316,9 @@ def _update_summary_text(summary: dict) -> tuple[str, str]:
     if lines:
         lines.insert(0, "Changed beyond the ideal lap, as re-opening would have changed them:")
         lines += [p[:1].upper() + p[1:] + "." for p in pbs]
+    if kept:
+        lines.append("Kept as they were:")
+        lines.extend(f"{_library.entry_name(r)}: {_library.REMEASURE_KEPT}" for r in kept)
     if failed:
         lines.append("Not updated, left as they were:")
         lines.extend(f"{_library.entry_name(r)}: {why}" for r, why in failed)
@@ -338,6 +347,7 @@ def _summary_left(summary: dict, index: dict) -> dict:
             "changed": [(b, a) for b, a in summary.get("changed") or [] if stands(a)],
             "failed": [(r, why) for r, why in summary.get("failed") or []
                        if r.get("fingerprint") in held],
+            "kept": [r for r in summary.get("kept") or [] if r.get("fingerprint") in held],
             "pbs": pbs}
 
 
@@ -1504,12 +1514,17 @@ class LibraryDialog(QDialog):
         other = getattr(self._updater, "another_recording", None)
         elsewhere = [e for e in present if other is not None and other(e)]
         present = [e for e in present if e not in elsewhere]
+        # Nor one a run kept whole: re-reading the same files would only keep it again.
+        whole = getattr(self._updater, "kept_whole", None)
+        kept = [e for e in present if whole is not None and whole(e)]
+        present = [e for e in present if e not in kept]
         self._update_rows = present
         left = _summary_left(summary, self._index) if summary is not None else None
         # A run whose every written row a Clear or a Restore took back has nothing true left to
         # say, and neither has any run over an empty library: the line is the plain count again.
         if left is not None and (not self._index.get("entries") or (
-                summary.get("updated") and not left["updated"] and not left["failed"])):
+                summary.get("updated") and not left["updated"] and not left["failed"]
+                and not left["kept"])):
             summary = left = self._update_summary = None
         if left is not None:
             text, tip = _update_summary_text(left)
@@ -1532,6 +1547,11 @@ class LibraryDialog(QDialog):
         if elsewhere and (present or summary is not None):
             tip += "\n\n" + "\n".join(f"{_entry_name(e)}: {_library.REMEASURE_OTHER}, so its "
                                       "ideal stays as it is." for e in elsewhere)
+        # The last run's hover already names the ones it kept; an earlier run's are said here.
+        said = {r.get("fingerprint") for r in (left or {}).get("kept") or []}
+        kept = [e for e in kept if e.get("fingerprint") not in said]
+        if kept and (present or summary is not None):
+            tip += "\n\n" + "\n".join(f"{_entry_name(e)}: {_library.REMEASURE_KEPT}." for e in kept)
         self.update_line.setText(text)
         self.update_line.setToolTip(tip)
         self.update_line.setVisible(bool(text) and self._updater is not None)

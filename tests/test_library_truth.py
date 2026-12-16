@@ -780,6 +780,74 @@ def test_a_row_whose_file_is_now_another_recording_is_not_offered_again():
         library.save(library.empty_index())
 
 
+def test_a_verified_row_update_keeps_whole_is_counted_kept_and_not_offered_again():
+    """A verified row at a circuit since deleted, whose files now read only on an auto-fitted line
+    (provisional, no circuit), is kept WHOLE by Update as by a re-open
+    (`library._verified_row_outlives`). The line says so — "1 kept: its circuit is no longer
+    saved", not "could not be measured": it measured fine — and the row is not offered again for
+    the window's life, as a REMEASURE_OTHER row is not: re-reading the same files would only keep
+    it again, after every ideal-version bump."""
+    import shutil
+
+    from studio.app import StudioWindow
+    world = _update_world()
+    # 9104's files in a folder of their own, with NO sidecar: no line to time them on but the one
+    # the loader fits, as at the next open of a recording timed on a deleted circuit's line.
+    folder = tempfile.mkdtemp(prefix="w53-kept-", dir=world["root"].name)
+    paths = [shutil.copy(p, folder) for p in world["recs"]["9104"]]
+    kept = dict(_v1(world, "9104"), paths=paths, track="Testring")
+    library.save({"entries": [kept, _v1(world, "9103")]})
+    kept = next(e for e in library.load()["entries"] if e["fingerprint"] == "GX9104")
+    win = StudioWindow([])
+    seen = {}
+
+    def run(dlg):
+        updater = win.library_ctl.ideal_updater()
+        dlg.update_btn.click()
+        _spin_until(lambda: not updater.running())
+        seen["first"] = (dlg.update_line.text(), dlg.update_line.toolTip())
+
+    def again(dlg):
+        seen["again"] = ([e.get("fingerprint") for e in dlg._update_rows],
+                         dlg.update_btn.isVisible(), dlg.update_line.toolTip())
+    try:
+        _in_library(win, run)
+        _spin_until(lambda: not win._load_workers)
+        # Another older row arrives (as a downgrade would leave one): the button shows again,
+        # for it alone.
+        library.save({"entries": library.load()["entries"] + [_v1(world, "9102")]})
+        _in_library(win, again)
+    finally:
+        win.close()
+        win.deleteLater()
+        QApplication.processEvents()
+    try:
+        text, tip = seen["first"]
+        assert text == "1 updated · 1 kept: its circuit is no longer saved", text
+        assert "could not be measured" not in text, text
+        assert f"GX019104.MP4: {library.REMEASURE_KEPT}" in tip, tip
+        offered, button, tip = seen["again"]
+        assert offered == ["GX9102"] and button, seen["again"]
+        assert library.REMEASURE_KEPT in tip, tip
+        rows = {e["fingerprint"]: e for e in library.load()["entries"]}
+        assert rows["GX9104"] == kept, "the kept row was touched"
+        assert rows["GX9103"]["ideal_version"] == _CURRENT
+    finally:
+        library.save(library.empty_index())
+
+
+def test_the_update_line_counts_kept_rows_apart_from_failures():
+    from studio.library_dialog import _update_summary_text
+    a = _entry("GX010061", ["/x/GX010061.MP4"], best=45.0, date="2026-09-01")
+    b = _entry("GX010062", ["/x/GX010062.MP4"], best=44.9, date="2026-09-02")
+    c = _entry("GX010063", ["/x/GX010063.MP4"], best=44.8, date="2026-09-03")
+    line, hover = _update_summary_text({"updated": [], "changed": [], "kept": [a, b],
+                                        "failed": [(c, "its files are no longer there")]})
+    assert line == "0 updated · 2 kept: their circuits are no longer saved · 1 could not be measured", line
+    assert hover.index("Kept as they were:") < hover.index("Not updated, left as they were:"), hover
+    assert f"GX010061.MP4: {library.REMEASURE_KEPT}" in hover, hover
+
+
 def _v1(world: dict, n: str) -> dict:
     return dict(world["measured"][n], ideal_version=1,
                 theoretical=world["measured"][n]["theoretical"] + 0.021)

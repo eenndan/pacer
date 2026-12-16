@@ -269,15 +269,49 @@ def _keeps_its_circuit(stored: dict, new: dict) -> dict:
     detects none, so before this the row's `track` became None on each recording's next open and
     the circuit's PB history lost a row per open (synthetic study: both rows of a deleted circuit
     gone after one open each). Owner ruling (W53, reversible): the name stays; every figure is the
-    new measurement's, trust flags included, so a best re-timed on an auto-fitted line is stored
-    unverified as it was before, under the name.
+    new measurement's, trust flags included. (At a LOAD, a VERIFIED stored row never gets here from
+    an unverified measurement: `_verified_row_outlives` keeps it whole. A timing edit does.)
 
     A DETECTED name still replaces it — a circuit saved anew there, a built-in that now matches:
     the newer measurement names the place. A rename never reaches here; it re-keys the rows
     (`rename_track`). No schema change: `track` is the field it always was."""
-    if new.get("track") is None and isinstance(stored.get("track"), str) and stored["track"]:
+    if new.get("track") is None and _named(stored):
         return {**new, "track": stored["track"]}
     return new
+
+
+def _basenames(row: dict) -> frozenset[str]:
+    return frozenset(os.path.basename(p).casefold() for p in row.get("paths") or [])
+
+
+def _named(row: dict) -> bool:
+    return isinstance(row.get("track"), str) and bool(row["track"])
+
+
+def _verified_row_outlives(stored: dict, new: dict) -> bool:
+    """True when `new` — a measurement of the same recording that `_keeps` would let replace
+    `stored` — must NOT: it is UNVERIFIED and detected NO circuit, while `stored` is VERIFIED and
+    carries a circuit name. Then the whole stored row stays (name, best, trust, laps — never a mix).
+
+    WHY (coordinator ruling, W53, reversible). The track manager promises "your analysed recordings
+    and their personal-best history are kept either way" when a circuit is deleted. A recording
+    timed on the deleted circuit's own line is re-timed on an AUTO-FITTED line at its next open;
+    replacing its row then swapped a verified best for a provisional one (synthetic: 0:45.082
+    verified → 0:45.103 provisional), and a row holding the circuit's PB took that PB off the
+    chart and handed it to another session. Nothing measured that afternoon changed; only the line
+    the app could find did.
+
+    Everything else replaces as before: a VERIFIED re-measurement (the user places the line again),
+    one that DETECTS a circuit, and any stored row that was itself unverified or unnamed — there is
+    no trusted figure to protect.
+
+    ONLY A LOAD ASKS (`upsert(..., reopen=True)`: the load-time `update_library` and Library ▸
+    Update). A timing edit in the open session (`refresh_library_entry`) always writes what the
+    session now measures: measured on a real window, drag → Revert start/finish line left the row
+    at the drag's verified 0:45.204 while the window was back on 0:45.103 provisional, through every
+    later reopen — a line the user disowned kept as a verified PB point."""
+    return (not new.get("verified", _TRUST_UNKNOWN["verified"]) and new.get("track") is None
+            and bool(stored.get("verified", _TRUST_UNKNOWN["verified"])) and _named(stored))
 
 
 def _valid_entry(e) -> bool:
@@ -713,7 +747,7 @@ def save(index: dict, path: str | None = None) -> None:
             True)
 
 
-def upsert(index: dict, entry: dict) -> dict:
+def upsert(index: dict, entry: dict, *, reopen: bool = False) -> dict:
     """Insert `entry`, or REPLACE the existing entry with the same fingerprint — the no-duplicate
     rule — unless `entry` measured LESS of that outing than the stored row did. Mutates and returns
     `index` (entries list). The replacement keeps the entry's POSITION so a re-open doesn't
@@ -728,9 +762,9 @@ def upsert(index: dict, entry: dict) -> dict:
     chart. So (``_keeps``):
 
       * a strict SUBSET of the stored chapters never displaces them;
-      * the SAME chapters always replace, whatever the lap count: a re-open, a start-line drag or
-        Save as track is a re-measurement, and the latest timing is the truth;
-      * a SUPERSET always replaces (Load full recording after a chapter);
+      * the SAME chapters replace, whatever the lap count: a re-open, a start-line drag or Save as
+        track is a re-measurement, and the latest timing is the truth — EXCEPT the one below;
+      * a SUPERSET replaces (Load full recording after a chapter), with the same exception;
       * two partials that don't contain each other: more chapters, then more valid laps; a tie
         goes to the newer.
 
@@ -746,7 +780,11 @@ def upsert(index: dict, entry: dict) -> dict:
     it was, until the next open that covers at least its chapters rewrites it.
 
     A REPLACEMENT THAT DETECTED NO CIRCUIT KEEPS THE ROW'S (`_keeps_its_circuit`): the figures are
-    the new measurement's, the name the one the session was analysed under."""
+    the new measurement's, the name the one the session was analysed under. And an UNVERIFIED one
+    that detected no circuit does not displace a VERIFIED, NAMED row at all
+    (`_verified_row_outlives`): the whole stored row stays — but only when `reopen` says the entry
+    is a LOAD's measurement (the load-time write, Library ▸ Update). A timing edit in the open
+    session leaves it False and writes what the session now measures."""
     norm = _norm_entry(entry)
     never = never_read(entry)       # transient: `_norm_entry` does not keep it
     entries = index.setdefault("entries", [])
@@ -755,6 +793,17 @@ def upsert(index: dict, entry: dict) -> dict:
             if _keeps(e, norm, never):
                 _log.info("library: kept %s's %d-chapter row over a %d-chapter measurement",
                           norm["fingerprint"], len(_chapters(e)), len(_chapters(norm)))
+            elif reopen and _verified_row_outlives(e, norm):
+                _log.info("library: kept %s's verified row at %r over an unverified measurement "
+                          "that detected no circuit", norm["fingerprint"], e.get("track"))
+                # WHERE the recording is, not what it measured: a recording moved to another
+                # folder is reopened from there, and the kept row must point at it, or the Library
+                # says "Footage not found" for the file just opened (VIEW-6's re-point promise).
+                # Only the SAME chapter files, moved: a row's paths are also its coverage
+                # (`_chapters`), and a superset's would claim chapters its figures never read.
+                if (norm.get("paths") and norm["paths"] != e.get("paths")
+                        and _basenames(norm) == _basenames(e)):
+                    entries[i] = {**e, "paths": list(norm["paths"])}
             else:
                 entries[i] = _keeps_its_circuit(e, norm)
             return index
@@ -904,16 +953,16 @@ def keyed(entry: dict, index: dict) -> dict:
     return {**entry, "fingerprint": identity(entry, index)}
 
 
-def upsert_and_save(entry: dict, path: str | None = None) -> dict:
+def upsert_and_save(entry: dict, path: str | None = None, *, reopen: bool = False) -> dict:
     """Load the current index, upsert `entry`, write it back atomically, and return the new
     index — all under the store lock, so a second writer's row can't be lost in between. The one
     call the app makes post-load. Any OSError from the write propagates to the caller, which guards
-    it (a library write must never disrupt the app)."""
+    it (a library write must never disrupt the app). `reopen`: as ``upsert``'s."""
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
         index = load(path)
-        upsert(index, entry)
+        upsert(index, entry, reopen=reopen)
         save(index, path)
     return index
 
@@ -2139,6 +2188,9 @@ def ideal_update_rows(index: dict, current: int) -> tuple[list[dict], list[dict]
 
 REMEASURE_GONE = "its row was forgotten or replaced meanwhile"
 REMEASURE_OTHER = "the file at that path is now a different recording"
+# `_verified_row_outlives` kept the row: Update says so rather than counting it "updated".
+REMEASURE_KEPT = ("its circuit is no longer saved, so it measured only provisional times; its "
+                  "verified row was kept")
 
 
 def remeasure_and_save(fingerprint_key: str, entry: dict,
@@ -2147,7 +2199,8 @@ def remeasure_and_save(fingerprint_key: str, entry: dict,
     one (``keyed`` against the index, then ``upsert``), but only while that row is still there and
     `entry` keys to it: a row forgotten, cleared or restored away meanwhile is not written back
     (``REMEASURE_GONE``), and a measurement that keys elsewhere — another camera's recording, or
-    another outing, now at that path — is not this row's (``REMEASURE_OTHER``). One lock round the
+    another outing, now at that path — is not this row's (``REMEASURE_OTHER``), and a provisional
+    measurement a verified named row outlives writes nothing (``REMEASURE_KEPT``). One lock round the
     read and the write. Returns (before, after) — the stored row and what it is now — or the reason
     nothing was written. Any OSError from the write propagates to the caller, which guards it."""
     if path is None:
@@ -2161,8 +2214,13 @@ def remeasure_and_save(fingerprint_key: str, entry: dict,
         keyed_entry = keyed(entry, index)
         if keyed_entry["fingerprint"] != fingerprint_key:
             return REMEASURE_OTHER
+        # The re-open's rule, so Update moves a row exactly as a re-open would — and says when
+        # that was "not at all" instead of listing the row as updated with nothing new in it.
+        if (not _keeps(before, _norm_entry(keyed_entry), never_read(keyed_entry))
+                and _verified_row_outlives(before, _norm_entry(keyed_entry))):
+            return REMEASURE_KEPT
         before = copy.deepcopy(before)
-        upsert(index, keyed_entry)
+        upsert(index, keyed_entry, reopen=True)
         save(index, path)
         after = next(e for e in index["entries"] if e.get("fingerprint") == fingerprint_key)
     return before, after
