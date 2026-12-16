@@ -1287,6 +1287,19 @@ class LibraryController:
             _log.error("could not forget the marks (%r)", exc)
         except Exception:  # noqa: BLE001 — forgetting marks must never break the forget
             _log.exception("marks not forgotten")
+        # …and the FOCUS-LIST corners set on it, the same way. Each item is that recording's
+        # baseline (its date, medians and fingerprint): left behind, the next session at the
+        # circuit asked "Both dry?" about a recording the Library no longer had, and its one-click
+        # answer would have written a session record for it. Items set on other recordings stay.
+        try:
+            focus.forget_and_save(entry.get("fingerprint") or "")
+        except _jsonstore.BackupFailed as exc:
+            _log.error("the focus list was kept (%r)", exc)
+            refused.append(f"its focus-list corners were kept: {exc.sentence}")
+        except OSError as exc:
+            _log.error("could not forget the focus-list corners (%r)", exc)
+        except Exception:  # noqa: BLE001 — forgetting focus items must never break the forget
+            _log.exception("focus-list corners not forgotten")
         if refused:
             # A store whose copy could not be written kept that recording's part; say which, in the
             # status bar the forget's other outcomes use.

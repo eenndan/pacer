@@ -129,6 +129,9 @@ _METHODS = (METHOD_FRACTION, METHOD_MATCHED)
 
 _FILENAME = "focus.json"
 
+#: The store as a sentence about a refused act names it (`_jsonstore.BackupFailed`).
+NOUN = "your focus list"
+
 # At most three corners. The device this loop is borrowed from lets a driver stack a coaching list
 # until it is a to-do list, which is the failure mode `coaching.session_theme` already refused for
 # the per-session story: twelve findings is not coaching. Three is what a driver can hold for a
@@ -669,6 +672,41 @@ def rename_track_and_save(old: str, new: str, path: str | None = None) -> bool:
         if moved:
             save(store, path)
     return moved
+
+
+def delete_backup_path(path: str | None = None) -> str:
+    """Absolute path of the single-delete slot (``focus.json.delete.bak``): the copy a Forget takes
+    first, as ``marks.delete_backup_path`` is the marks'."""
+    return focus_path(path) + ".delete.bak"
+
+
+def forget_and_save(fingerprint: str, path: str | None = None) -> dict:
+    """Drop every focus item SET ON one recording (its baseline's ``fingerprint``), at any track,
+    and write the store back, KEEPING A COPY — ``marks.forget_and_save``'s twin, reached by the
+    same Library ▸ Forget this recording.
+
+    An item is its baseline: the recording's date, its medians and its fingerprint, which the
+    verdict looks the session record up by. Left behind, the next session at the circuit asked
+    "Both dry?" about a recording the Library no longer had, and its one-click answer would have
+    written a session record for it. Items set on the circuit's OTHER recordings stay; a list left
+    empty goes (``set_for_track``). The copy goes to ``delete_backup_path`` first and RAISES
+    ``_jsonstore.BackupFailed`` when it cannot be written, and then nothing changes. A recording
+    with no item on any list writes nothing and takes no copy, so forgetting rows that never set
+    a corner cannot churn that slot out from under one that did."""
+    path = focus_path(path)
+    with _jsonstore.locked(path):
+        store = load(path)
+        if not fingerprint or not any(d.get("fingerprint") == fingerprint
+                                      for e in store.get("lists", []) for d in e.get("items", [])):
+            return store
+        if os.path.exists(path):
+            _jsonstore.back_up(path, delete_backup_path(path), "focus",
+                               "the focus list before forgetting one recording", NOUN, "deleted")
+        for e in list(store.get("lists", [])):
+            set_for_track(store, e["track"], [i for i in for_track(store, e["track"])
+                                              if i.fingerprint != fingerprint])
+        save(store, path)
+    return store
 
 
 def save_for_track(track: str, items: list[FocusItem], path: str | None = None) -> dict:

@@ -1699,9 +1699,10 @@ def test_writing_both_records_the_refusal_asks_for_lifts_it_without_a_reload():
 
 def test_every_other_write_to_the_record_store_moves_the_verdict_too():
     """The same staleness through each of the store's other writers, all of which the verdict reads
-    through: the Library's Clear (records wiped, backed up), its Restore… (records back), Forget on
-    the other day's row (its record goes with it) and the form's Delete record. Driven through the
-    controller callbacks the Library dialog is handed, one assertion per write."""
+    through: the Library's Clear (records wiped, backed up), its Restore… (records back), the form's
+    Delete record and Forget on the other day's row (its record goes with it, and so does the corner
+    set on it). Driven through the controller callbacks the Library dialog is handed, one assertion
+    per write."""
     from studio import library
     with _own_stores() as folder:
         win, view, entry, _label = _window_with_a_corner_from_another_day()
@@ -1719,17 +1720,161 @@ def test_every_other_write_to_the_record_store_moves_the_verdict_too():
             ctl._restore_library()
             assert "no session record" not in _focus_text(view), \
                 f"Restore… put both records back and the page still reads: {_focus_text(view)!r}"
-            ctl._forget_recording(_then_entry(entry["track"], folder))
-            assert "no session record for 23 Aug," in _focus_text(view), \
-                f"Forget took 23 Aug's record and the page still reads: {_focus_text(view)!r}"
             with _the_record_form_answers(delete=True):
                 ctl.edit_current_record()
             assert session_record.get(session_record.load(), entry["fingerprint"]) is None
-            assert "no session record for 23 Aug and 30 Aug" in _focus_text(view), \
+            assert "no session record for 30 Aug" in _focus_text(view), \
                 f"today's record was deleted and the page still reads: {_focus_text(view)!r}"
+            # Forget the other day's row: its record AND the corner set on it go, so the page has
+            # nothing left to ask about 23 Aug — it re-reads to the empty list's invitation. (It
+            # used to keep the corner and ask about the forgotten day, "no session record for
+            # 23 Aug,": the record had gone, the baseline keyed to it had not.)
+            ctl._forget_recording(_then_entry(entry["track"], folder))
+            after = _focus_text(view)
+            assert "23 Aug" not in after and "no session record" not in after, \
+                f"Forget took 23 Aug's record and its corner and the page still reads: {after!r}"
+            assert after.startswith("Focus list · empty"), after
         finally:
             _dispose(win, view)
-    print("ok window: clear, restore, forget and delete each re-read the verdict")
+    print("ok window: clear, restore, delete and forget each re-read the verdict")
+
+
+# ------------------------------------------------- Forget this recording takes its corners too
+def test_forget_drops_only_the_items_set_on_that_recording_and_keeps_a_copy_first():
+    """`focus.forget_and_save`, Qt-free: every item whose baseline is that recording goes, at any
+    track, and a list left empty goes with it; items set on the circuit's other recordings stay.
+    The store is copied to `focus.json.delete.bak` FIRST; a recording that set nothing writes
+    nothing and takes no copy; a copy that cannot be written stops the forget with the store as it
+    was (`marks.forget_and_save`'s three rules)."""
+    import errno
+
+    from studio import _jsonstore
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "focus.json")
+        F.save_for_track("Daytona MK", [_item(cid=4, fp="GX0060"), _item(cid=7, fp="GX0061")],
+                         path)
+        F.save_for_track("Sandown", [_item(cid=2, fp="GX0060")], path)
+        before = open(path, "rb").read()
+
+        F.forget_and_save("GX0099", path)                      # set nothing: writes nothing
+        assert not os.path.exists(F.delete_backup_path(path)), "a no-op forget took a copy"
+        assert open(path, "rb").read() == before
+
+        real = _jsonstore.copy_file
+
+        def _full(*_a, **_k):
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        _jsonstore.copy_file = _full
+        try:
+            F.forget_and_save("GX0060", path)
+            raise AssertionError("a forget whose copy failed went ahead")
+        except _jsonstore.BackupFailed as exc:
+            assert exc.sentence == ("a copy of your focus list could not be written first "
+                                    "(No space left on device), so nothing was deleted"), exc.sentence
+        finally:
+            _jsonstore.copy_file = real
+        assert open(path, "rb").read() == before, "the copy failed and the store changed anyway"
+
+        F.forget_and_save("GX0060", path)
+        store = F.load(path)
+        assert [(i.cid, i.fingerprint) for i in F.for_track(store, "Daytona MK")] == [(7, "GX0061")]
+        assert [e["track"] for e in store["lists"]] == ["Daytona MK"], store
+        assert open(F.delete_backup_path(path), "rb").read() == before, "no copy, or not the store"
+    print("ok store: forget drops that recording's items only, after a copy")
+
+
+def test_forget_takes_the_corner_set_on_that_recording_off_the_coaching_page():
+    """W53 study: three recordings at one circuit; a corner went onto the focus list at the second
+    one's first open; Library ▸ Forget this recording on that row. The confirm said it removes the
+    row, the sidecar and the marks; focus.json kept the item keyed to it, and the next session's
+    Coaching page asked "Both dry?" — "no session record for 2 Oct and 3 Oct" — about a recording the
+    Library no longer had (its one-click answer would have written a record keyed to it). Here: two
+    corners set on two other days; forget one. Its corner leaves the list and the page, the other
+    day's stays; forget the second and the page is the empty list's invitation, true at last."""
+    from studio import library
+    with _own_stores() as folder:
+        win, view, entry, label = _window_with_a_corner_from_another_day()
+        ctl = win.library_ctl
+        try:
+            second = win.session.corners.corner_list()[1]
+            other = win.session.focus_items([second.cid], entry)[0]
+            F.save_for_track(entry["track"], F.for_track(F.load(), entry["track"]) + [
+                F.FocusItem(**{**vars(other), "fingerprint": "GX0066", "date": "2025-08-24"})])
+            ctl.update_focus_list()
+            then = _then_entry(entry["track"], folder)
+            library.upsert_and_save(then)
+            assert "23 Aug" in _focus_text(view), _focus_text(view)
+
+            ctl._forget_recording(then)
+            kept = [(i.label, i.fingerprint) for i in F.for_track(F.load(), entry["track"])]
+            assert kept == [(other.label, "GX0066")], f"focus.json after the forget: {kept}"
+            after = _focus_text(view)
+            assert "23 Aug" not in after and f"{label} " not in after, (
+                f"the forgotten recording's corner is still on the page: {after!r}")
+            assert f"{other.label} — " in after and "24 Aug" in after, (
+                f"the corner set on another day went too: {after!r}")
+            assert os.path.exists(F.delete_backup_path()), "no copy kept before the forget"
+
+            ctl._forget_recording({**then, "fingerprint": "GX0066"})
+            assert F.load()["lists"] == [], F.load()
+            empty = _focus_text(view)
+            assert empty.startswith("Focus list · empty") and "session record" not in empty, empty
+        finally:
+            _dispose(win, view)
+    print(f"ok window: forget → {after.splitlines()[-1][:70]!r} → {empty.splitlines()[0]!r}")
+
+
+def test_a_forget_whose_focus_copy_fails_keeps_the_corner_and_says_so():
+    """The copy before the focus items go cannot be written: the corner stays on the list (nothing
+    of it was deleted) and the status bar says so beside the rest of the forget, in the words the
+    record's and the marks' refusals use."""
+    import errno
+
+    from studio import _jsonstore
+    with _own_stores() as folder:
+        win, view, entry, _label = _window_with_a_corner_from_another_day()
+        real = _jsonstore.copy_file
+        try:
+            def _full(src, dst):
+                if dst.endswith("focus.json.delete.bak"):
+                    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+                return real(src, dst)
+            _jsonstore.copy_file = _full
+            win.library_ctl._forget_recording(_then_entry(entry["track"], folder))
+            assert [i.fingerprint for i in F.for_track(F.load(), entry["track"])] == [_THEN_FP]
+            said = win.statusBar().currentMessage()
+            assert said == ("Recording forgotten, but its focus-list corners were kept: a copy of "
+                            "your focus list could not be written first (No space left on "
+                            "device), so nothing was deleted."), said
+        finally:
+            _jsonstore.copy_file = real
+            _dispose(win, view)
+    print(f"ok window: {said}")
+
+
+def test_the_forget_confirm_names_the_focus_list_corners():
+    """The confirm is the one place the forget says what it deletes: it names the corners set on
+    the recording, and the copy kept of them, as it names the marks."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from studio import library_dialog as ld
+    row = {"fingerprint": _THEN_FP, "stem": "GX010065", "track": "StadiumLoop",
+           "date": _THEN_DATE, "lap_count": 3, "best": 47.1, "paths": []}
+    asked = []
+    orig = ld.QMessageBox.question
+    ld.QMessageBox.question = staticmethod(lambda *a, **k: asked.append(a[2]) or QMessageBox.No)
+    try:
+        dlg = ld.LibraryDialog({"version": 1, "entries": [row]}, lambda _p: None,
+                               forget_recording=lambda e: {"entries": []})
+        dlg._confirm_and_forget(dlg.table.item(0, 0))
+        dlg.deleteLater()
+    finally:
+        ld.QMessageBox.question = orig
+    assert len(asked) == 1, asked
+    assert ("along with any marks you wrote against it (kept as marks.json.delete.bak) and any "
+            "focus-list corners set on it (kept as focus.json.delete.bak). Your video file is "
+            "not touched.") in asked[0], asked[0]
+    print(f"ok confirm: {asked[0]!r}")
 
 
 # ------------------------------------------------------- the window: two clicks, no form (UX-6)
