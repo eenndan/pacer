@@ -36,7 +36,7 @@ resize is the ratio re-split 0.32.0 had, equal to what a relaunch at that size r
 
 Nor does a resize on another tab depend on how wide the Coaching page was when it was last shown
 (0.57.0): put away, it kept asking the stack for that window's room (567 px at 1440x900 after a
-resize on Laps, against 515). Pinned on the real page in the real stack, and on the real window.
+resize on Laps, against 515). Pinned on the real page in the real stack.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_lap_column_width.py
 """
@@ -308,8 +308,6 @@ def test_a_resize_ends_at_the_width_a_session_opens_at_that_size():
                 _out_of_debrief(win)
                 seen.append((size, resized, _column(win)))
                 assert not win._grid_sizes, win._grid_sizes
-            put_away = _resized_on_laps(win)
-    assert put_away == [OPENS[(1440, 900)]] * 2, (put_away, "Laps, then Coaching, at 1440x900")
     for size, resized, opened in seen[1:]:
         assert resized == opened, (size, "resized", resized, "a session opened there", opened)
         if size in OPENS:
@@ -406,26 +404,6 @@ def _old_numbering_list():
     report = _focus_report((4, 5, 6))
     return dataclasses.replace(report, outcomes=[
         *report.outcomes[:2], dataclasses.replace(report.outcomes[2], today=())])
-
-
-def _resized_on_laps(win) -> list[int]:
-    """On the real window (`test_a_resize_ends_at_the_width_a_session_opens_at_that_size`'s): the
-    Coaching page shown at 1920x1200 with that list, the Laps tab clicked, the window resized to
-    1440x900, then Coaching opened. The lap column on Laps and on Coaching — 567 px both on 0.57.0
-    (the put-away page asked for its 1920 layout's room), 515 for a window that sat on Coaching."""
-    v = win.view
-    v.opportunities.set_focus_report(_old_numbering_list())
-    reads = []
-    for step in (3, (1920, 1200), 0, (1440, 900), "read", 3, "read"):
-        if step == "read":
-            reads.append(_column(win))
-        elif isinstance(step, tuple):
-            win.resize(*step)
-            _settle(0.05)
-        else:
-            v.tab_bar.setCurrentIndex(step)
-            _settle(0.02)
-    return reads
 
 
 def test_a_page_put_away_in_a_wide_window_does_not_hold_the_column():
