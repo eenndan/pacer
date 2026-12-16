@@ -58,9 +58,11 @@ class _StubSession:
     `laps` is {lap_id: (xs, speed_kmh, delta_s)}. Everything else (corner math, timing, media) is
     outside this widget's reach, so it is not faked."""
 
-    def __init__(self, laps, best=None, ideal=True, reference=None, ideal_donor=None):
+    def __init__(self, laps, best=None, ideal=True, reference=None, ideal_donor=None,
+                 verified=True):
         self._laps = {int(k): tuple(np.asarray(a, float) for a in v) for k, v in laps.items()}
         self._best = best
+        self.timing_verified = verified     # False: an auto-fitted start/finish line
         self._ideal = ideal
         # A lap id here means ONE lap won every segment of the corner partition, so the "ideal" IS
         # that lap: neither the baseline swap nor the overlay has a stitched curve to draw. None
@@ -133,10 +135,10 @@ def _laps(n, points=400):
 
 
 def _view(n=6, best=0, ideal=True, size=(900, 520), select=None, reference=None,
-          ideal_donor=None):
+          ideal_donor=None, verified=True):
     """A real, laid-out PlotsView over n stub laps, refreshed and settled."""
     v = plots_view.PlotsView(_StubSession(_laps(n), best=best, ideal=ideal, reference=reference,
-                                          ideal_donor=ideal_donor))
+                                          ideal_donor=ideal_donor, verified=verified))
     v.resize(*size)
     v.show()
     v.set_laps(range(n) if select is None else select)
@@ -576,6 +578,37 @@ def test_pedal_band_names_itself_on_the_chart():
     print("test_pedal_band_names_itself_on_the_chart OK")
 
 
+def _legend_texts(v):
+    return [label.text for _sample, label in v._speed_legend.items]
+
+
+def test_a_provisional_chart_names_the_best_lap_by_its_time_not_its_number():
+    """On an auto-fitted start/finish line the Laps table names no best lap (no ★, no green) and
+    the report's chart names it by its time only (`set_document_still(name_best=False)`). The live
+    legend still read "lap 1 1:10.000 · best". It takes the report's form there now, and goes back
+    the moment the timing is verified; a verified chart's legend is exactly what it was."""
+    v = _view(n=3, best=0, select=[0, 1])
+    assert _legend_texts(v)[:2] == ["lap 1 1:10.000 · best", "lap 2 1:10.100"], _legend_texts(v)
+    v.deleteLater()
+
+    v = _view(n=3, best=0, select=[0, 1], verified=False)
+    assert _legend_texts(v)[:2] == ["best lap 1:10.000", "lap 2 1:10.100"], _legend_texts(v)
+    # ...and the line placed in the open window: the next refresh names the lap again
+    v.session.timing_verified = True
+    v.refresh()
+    assert _legend_texts(v)[0] == "lap 1 1:10.000 · best", _legend_texts(v)
+    v.deleteLater()
+
+    # The best lap alone: the lower chart is Δ-to-ideal and its legend names the curve too.
+    for verified, want in ((True, "lap 1 1:10.000 · Δ to ideal lap"),
+                           (False, "best lap 1:10.000 · Δ to ideal lap")):
+        v = _view(n=3, best=0, select=[0], verified=verified)
+        got = [label.text for _sample, label in v._delta_legend.items]
+        assert v._delta_legend.isVisible() and got == [want], (verified, got)
+        v.deleteLater()
+    print("test_a_provisional_chart_names_the_best_lap_by_its_time_not_its_number OK")
+
+
 # ============================================================================ L6-06
 def test_legend_sits_clear_of_the_lap_start_and_says_it_can_be_moved():
     """The plate is anchored to the emptiest measured corner, and its one escape is hinted.
@@ -940,10 +973,32 @@ def test_gain_shading_takes_its_sign_from_the_maps_delta_rate():
     assert (first == 1).mean() > 0.9, (first == 1).mean()
     assert (second == -1).mean() > 0.9, (second == -1).mean()
     rows = [lab.text for _s, lab in v._speed_legend.items]
-    assert plots_view.GAIN_LEGEND_FASTER.format(lap="2") in rows, rows
-    assert plots_view.GAIN_LEGEND_SLOWER.format(lap="2") in rows, rows
+    assert plots_view.GAIN_LEGEND_FASTER.format(lap="lap 2") in rows, rows
+    assert plots_view.GAIN_LEGEND_SLOWER.format(lap="lap 2") in rows, rows
     v.deleteLater()
     print("test_gain_shading_takes_its_sign_from_the_maps_delta_rate OK")
+
+
+def test_the_shading_rows_call_the_best_lap_what_its_curve_is_called():
+    """The shading rows speak of the pair's first lap. On provisional timing the best lap's curve
+    reads "best lap <time>" (no number), so a row reading "lap 1 quicker here" named a lap no
+    curve was called any more: the rows say "best lap" too, and `document_caption` still filters
+    them out of the curve list. Verified, every row is what it was."""
+    v = _pair_view(select=(0, 1))
+    assert v.gain_pair() == (0, 1), v.gain_pair()
+    assert _legend_texts(v) == ["lap 1 1:10.000 · best", "lap 2 1:10.100",
+                                "lap 1 quicker here", "lap 1 slower here"], _legend_texts(v)
+    v.session.timing_verified = False
+    v.refresh()
+    for _ in range(2):
+        _APP.processEvents()
+    assert _legend_texts(v) == ["best lap 1:10.000", "lap 2 1:10.100",
+                                "best lap quicker here", "best lap slower here"], _legend_texts(v)
+    caption = v.document_caption()
+    assert caption.startswith("Speed of best lap 1:10.000; lap 2 1:10.100. The shading"), caption
+    assert "quicker here" not in caption and "slower here" not in caption, caption
+    v.deleteLater()
+    print("test_the_shading_rows_call_the_best_lap_what_its_curve_is_called OK")
 
 
 def test_gain_shading_leaves_the_speed_noise_unshaded():
@@ -1046,6 +1101,7 @@ def _run_all():
     test_no_pyqtgraph_pen_in_studio_hardcodes_a_device_pixel_width()
     test_speed_axis_never_ticks_inside_the_estimated_pedal_band()
     test_pedal_band_names_itself_on_the_chart()
+    test_a_provisional_chart_names_the_best_lap_by_its_time_not_its_number()
     test_legend_sits_clear_of_the_lap_start_and_says_it_can_be_moved()
     test_legend_hide_threshold_sits_at_the_apps_own_ceiling()
     test_crowded_corner_labels_are_dropped_never_overlapped_and_return_on_zoom()
@@ -1054,6 +1110,7 @@ def _run_all():
     test_coast_bands_are_named_in_the_legend()
     test_empty_state_offers_a_next_action_and_disables_the_inert_controls()
     test_gain_shading_takes_its_sign_from_the_maps_delta_rate()
+    test_the_shading_rows_call_the_best_lap_what_its_curve_is_called()
     test_gain_shading_leaves_the_speed_noise_unshaded()
     test_gain_shading_paints_nothing_on_two_laps_that_differ_only_by_noise()
     test_gain_shading_needs_the_rate_and_the_gap_to_agree()
