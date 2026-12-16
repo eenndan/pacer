@@ -864,6 +864,73 @@ def test_a_pick_made_while_a_recording_loads_belongs_to_the_one_it_leaves_open()
     print("test_a_pick_made_while_a_recording_loads_belongs_to_the_one_it_leaves_open OK")
 
 
+def test_a_pick_awaiting_an_open_that_is_superseded_drops_instead_of_binding_to_the_next():
+    """A pick made while A3 loads awaits A3. If the user then opens B (another circuit) on top,
+    A3 never opens: measured on the second cut, the pick bound to whichever load settled next —
+    B — and B's guard raised "these don't look like the same track" over it (case (c) again). It
+    is tied to the load token in flight at the pick, so B's landing drops it with the line."""
+    win, _view = _window()
+    win._apply_reference_change = lambda: None
+    win._start_reference_worker = lambda _token, _paths: None
+    win._start_load_worker = lambda _token, _paths: None
+    asked = []
+    landed_b = _stub_session(set_reference_session=lambda ref, source_label="": (
+        asked.append(ref), "these don't look like the same track")[1])
+    DIALOGS.clear()
+    try:
+        win._load(["/tmp/lifecycle-a3.MP4"])
+        win._start_reference_load([_REF])           # awaits A3's load
+        token = win._ref_load_token
+        win._load(["/tmp/lifecycle-b.MP4"])         # ...which B supersedes
+        with _SwapView(_StubView):
+            win._on_session_loaded(win._load_token, ["/tmp/lifecycle-b.MP4"], landed_b)
+        win._on_reference_loaded(token, [_REF], _stub_session())
+        assert _reference_dialogs() == [], f"a modal over B about a pick for A3: {DIALOGS}"
+        assert asked == [], "B's guard judged a pick that awaited A3"
+        assert win.statusBar().currentMessage() == app_mod.REFERENCE_FOR_ANOTHER_RECORDING
+    finally:
+        _teardown(win)
+    print("test_a_pick_awaiting_an_open_that_is_superseded_drops_instead_of_binding_to_the_next OK")
+
+
+def test_a_landing_that_raises_still_lets_later_references_land():
+    """The reference hold opened when a load lands was closed only at the end of the commit: a step
+    raising in between (here the library update) left it open for good, and every later reference
+    pick sat on "Loading reference…", never delivered until another load settled. The exception
+    still propagates exactly as before; the hold is closed anyway."""
+    win, _view = _window()
+    win._apply_reference_change = lambda: None
+    win._start_reference_worker = lambda _token, _paths: None
+    win._start_load_worker = lambda _token, _paths: None
+    adopted = []
+    landed = _stub_session(
+        set_reference_session=lambda ref, source_label="": (adopted.append(ref), None)[1])
+
+    def _boom(_paths):
+        raise OSError("library-write-blew-up")
+
+    real_update = win.library_ctl.update_library
+    win.library_ctl.update_library = _boom
+    try:
+        win._load(["/tmp/lifecycle-other.MP4"])
+        raised = None
+        try:
+            with _SwapView(_StubView):
+                win._on_session_loaded(win._load_token, ["/tmp/lifecycle-other.MP4"], landed)
+        except OSError as exc:
+            raised = exc
+        assert raised is not None, "the commit's exception no longer propagates"
+        win.library_ctl.update_library = real_update
+        win._start_reference_load([_REF])
+        token, ref = win._ref_load_token, _stub_session()
+        win._on_reference_loaded(token, [_REF], ref)
+        assert adopted == [ref], "a reference picked after a raising landing was never delivered"
+    finally:
+        win.library_ctl.update_library = real_update
+        _teardown(win)
+    print("test_a_landing_that_raises_still_lets_later_references_land OK")
+
+
 def test_the_drop_line_gives_the_bar_back_to_the_session_notice():
     """Ruling 3: the drop line replaced the new recording's own untimed notice ("unknown track —
     start/finish line was auto-fitted…"), and when it expired the bar was EMPTY. Its expiry puts

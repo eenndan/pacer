@@ -148,9 +148,10 @@ NO_REFERENCE_TO_COMPARE = ("Load a reference recording first (Coaching ▸ Load 
 # would be about a pick made for a recording no longer on screen (_drop_orphaned_reference).
 REFERENCE_FOR_ANOTHER_RECORDING = ("Reference not loaded — you opened another recording while it "
                                    "was loading.")
-# What a reference pick made while a primary load is in flight is FOR until that load settles: the
-# recording it leaves open (StudioWindow._settle_reference_pick binds it).
-_PICK_AWAITS_LOAD = object()
+# What a reference pick made while primary load T is in flight is FOR until T settles: the
+# recording T leaves open — ("awaits", T), bound by StudioWindow._settle_reference_pick. If a
+# later open supersedes T, it becomes ("superseded", T), which no recording ever equals.
+_AWAITS, _SUPERSEDED = "awaits", "superseded"
 # How long a RELOAD may run before the working UI is replaced by the "Loading telemetry…" card
 # (ms). The load runs off the UI thread, so a live session stays usable while its successor is
 # read; blanking it instantly meant even a 0.36 s reload flashed the whole window to an
@@ -1662,6 +1663,17 @@ class StudioWindow(QMainWindow):
         # commit back, and `_announce_stage` pumps events meanwhile, so a result arriving now is
         # held until `_settle_reference_pick` rather than judged against a half-committed session.
         self._ref_hold_open = True
+        try:
+            self._commit_loaded_session(token, paths, session)
+        finally:
+            # Whatever the commit raised (it still propagates), the load is over: a hold left open
+            # here kept every later reference pick on "Loading reference…" until the next load.
+            if self._ref_hold_open:
+                self._settle_reference_pick(token)
+
+    def _commit_loaded_session(self, token: int, paths: list[str], session):
+        """`_on_session_loaded` past its staleness check: commit `session` and build its view.
+        Split out so the caller can settle the reference hold whatever happens in here."""
         self._cancel_placeholder_timer()  # the result beat the card: never blank the window now
         # The OUTGOING session + the recording it belonged to, captured before they are replaced —
         # a re-open of the SAME recording hands its undo history forward (below), and a view build
@@ -1751,7 +1763,7 @@ class StudioWindow(QMainWindow):
             # STILL EMITTED. Anything waiting on this load (the smoke gate, every test, a queued
             # follow-up) waits on loadFinished, and a load that ends in recovery has still ENDED.
             self.loadFinished.emit()
-            self._settle_reference_pick()   # rolled back: a held reference finds its recording again
+            self._settle_reference_pick(token)   # rolled back: a held reference finds its recording again
             return
         self._open_plan_loaded(token)
         self._save_carried_lines()   # beside the opened file, before the notice states the write
@@ -1782,7 +1794,7 @@ class StudioWindow(QMainWindow):
         # AFTER the signal: everything waiting on this load hears it ended even if the adoption of
         # a held reference were to raise.
         self.loadFinished.emit()
-        self._settle_reference_pick()   # landed: a reference held meanwhile now meets this recording
+        self._settle_reference_pick(token)   # landed: a reference held meanwhile now meets this recording
 
     def _carry_lines_over(self, session, paths: list[str]) -> str | None:
         """Apply the timing lines a moved or COPIED recording left beside where the Library last saw
@@ -2133,6 +2145,10 @@ class StudioWindow(QMainWindow):
         # worker path and with no dialog: the user is told once, when the open has settled.
         summary = self._open_plan_failed(token)
         if summary == "":
+            # The same open goes on under a new load token: a pick awaiting this one awaits that.
+            asked = getattr(self, "_ref_asked", None)
+            if asked is not None and asked[1] == (_AWAITS, token):
+                self._ref_asked = (asked[0], (_AWAITS, self._load_token))
             return
         self._loading_token = None
         self._cancel_placeholder_timer()  # the failure beat the card: never blank the window now
@@ -2141,7 +2157,7 @@ class StudioWindow(QMainWindow):
         else:   # the two-argument call every other failure makes (and harnesses stub)
             self._on_load_failed(paths, exc)
         self.loadFinished.emit()
-        self._settle_reference_pick()   # the recording it kept is the one a held reference was for
+        self._settle_reference_pick(token)   # the recording it kept is the one a held reference was for
 
     def _dispose_view(self):
         """Release the current view's decoder + g-meter overlay and drop the reference. Idempotent,
@@ -2328,7 +2344,7 @@ class StudioWindow(QMainWindow):
         else:
             self._show_welcome()
             message = "Load cancelled."
-        self._settle_reference_pick()   # before the line: an adopted reference re-says the notice
+        self._settle_reference_pick(token)   # before the line: an adopted reference re-says the notice
         self.statusBar().showMessage(message, STATUS_MS)
 
     def _on_load_failed(self, paths: list[str], exc: Exception, summary: str | None = None):
@@ -5113,7 +5129,7 @@ class StudioWindow(QMainWindow):
         # The RECORDING this pick is for (see _drop_orphaned_reference) — or, made while a primary
         # load is in flight, whichever recording that load leaves open: the window still holds the
         # outgoing session, but the user is waiting on the incoming one (_settle_reference_pick).
-        self._ref_asked = (token, _PICK_AWAITS_LOAD if self._primary_unsettled()
+        self._ref_asked = (token, (_AWAITS, self._load_token) if self._primary_unsettled()
                            else self._recording_identity())
         if self._ref_load_worker is not None and self._ref_load_worker.isRunning():
             self._pending_reference_load = (token, list(paths))
@@ -5257,17 +5273,22 @@ class StudioWindow(QMainWindow):
         self._held_reference = (slot, token, list(paths), result)
         return True
 
-    def _settle_reference_pick(self) -> None:
-        """The primary load settled (landed, failed, cancelled or rolled back). A pick made while
-        it was in flight now belongs to the recording it left open; then a reference result held
-        meanwhile goes to its own slot, which finds that recording — the one it was picked for
-        (adopted) or another (dropped). Called at every settle point, after `loadFinished`."""
+    def _settle_reference_pick(self, load_token: int) -> None:
+        """Primary load `load_token` settled (landed, failed, cancelled or rolled back). A pick
+        made while THAT load was in flight now belongs to the recording it left open; one made
+        while an EARLIER load was in flight — superseded by this one before it settled — awaited a
+        recording that never opened, and is marked so it drops with the status line. Then a
+        reference result held meanwhile goes to its own slot, which finds that recording — the one
+        it was picked for (adopted) or another (dropped). Called at every settle point, after
+        `loadFinished`."""
         self._ref_hold_open = False
         if getattr(self, "_loading_token", None) is not None:
             return   # a further load already started (a multi-item open's next try): not settled
         asked = getattr(self, "_ref_asked", None)
-        if asked is not None and asked[1] is _PICK_AWAITS_LOAD:
-            self._ref_asked = (asked[0], self._recording_identity())
+        if asked is not None and isinstance(asked[1], tuple) and asked[1][0] == _AWAITS:
+            awaited = asked[1][1]
+            self._ref_asked = (asked[0], self._recording_identity() if awaited == load_token
+                               else (_SUPERSEDED, awaited))
         held = getattr(self, "_held_reference", None)
         self._held_reference = None
         if held is not None:
@@ -5290,7 +5311,8 @@ class StudioWindow(QMainWindow):
         # Settled either way: what the pick remembers is not held past it (a Session kept alive
         # here would outlive every reload after it).
         self._ref_asked = None
-        if asked[1] is _PICK_AWAITS_LOAD or asked[1] == self._recording_identity():
+        awaiting = isinstance(asked[1], tuple) and asked[1][0] == _AWAITS   # (never held: no load)
+        if awaiting or asked[1] == self._recording_identity():
             return False
         _log.info("reference not loaded — the recording it was picked for is no longer open")
         self._say_then_restore_notice(REFERENCE_FOR_ANOTHER_RECORDING)
