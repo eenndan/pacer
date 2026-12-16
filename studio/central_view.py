@@ -4320,18 +4320,52 @@ class CentralView(QWidget):
         # False never un-confirms (a sector edit after a drag stays Verified); Save as track is
         # the confirmation that needs no move.
         prior = getattr(self.session, "start_line", None)
+
+        def apply() -> bool:
+            self.session.set_timing_lines(start, sectors,
+                                          user_confirm=_start_seg_moved(prior, start))
+            return True
+
         with _busy():
             if self.session.valid_lap_ids():
                 self.session.push_timing_history()  # pre-edit state, so a bad drag is undoable
-            if self._comparing():
-                self.video.set_compare_enabled(False)  # un-checks -> compareToggled(False) -> exit
-            laps_before = self._lap_windows()
-            self.session.set_timing_lines(start, sectors,
-                                          user_confirm=_start_seg_moved(prior, start))
-            self._rebuild_keeping_pick(laps_before)
-            self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
-            self._save_sidecar()
+            self._retime(apply, laps_before=self._lap_windows())
         self.timingEdited.emit()  # let the window refresh the Edit ▸ Undo enablement
+
+    def _retime(self, apply, *, laps_before: list | None = None,
+                reload_map: bool = False) -> bool:
+        """The ONE ordered road every timing-line change takes — a map drag (`_on_lines`), Edit ▸
+        Undo (`undo_timing_lines`) and Edit ▸ Revert (`revert_timing_to_fitted`): leave compare,
+        re-segment (`apply`, False = the session refused and is unchanged), pull the map's handles
+        onto the session's lines, rebuild every derived view, re-gate compare, persist.
+
+        The order is the point. Compare must be torn down while the pair it shows still EXISTS:
+        `CompareController.exit` restores the charts from the table's selection and re-draws the
+        pair's glyphs, so an exit run after the re-segment read lap ids the new segmentation no
+        longer has. Undo and Revert used to re-segment first and only then force the exit; on an
+        Undo back to fewer laps while comparing the last two, the exit asked `lap_time` of a lap
+        that was gone, the IndexError reached the excepthook, and the aborted exit skipped its own
+        last step. One helper, so the three callers cannot drift apart on that again.
+
+        `laps_before` given = keep the lap pick when the edit moved no lap
+        (`_rebuild_keeping_pick`); None = re-select the default pair. A refused `apply` leaves the
+        session on its lines, so only the compare toggle is re-gated (compare stays off: it was
+        left before the session could say no)."""
+        if self._comparing():
+            self.video.set_compare_enabled(False)  # un-checks -> compareToggled(False) -> exit
+        if not apply():
+            self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
+            return False
+        if reload_map:
+            # WITHOUT re-emitting timing_lines_changed (that would re-push the restored state).
+            self.map.reload_timing_lines()
+        if laps_before is None:
+            self.rebuild_derived_views(reselect=True)
+        else:
+            self._rebuild_keeping_pick(laps_before)
+        self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
+        self._save_sidecar()
+        return True
 
     def _lap_windows(self) -> list:
         """Every valid lap's (id, window): what a timing-line edit can move under a lap pick."""
@@ -4392,8 +4426,9 @@ class CentralView(QWidget):
         Session.undo_timing_lines (which replays them through the same re-segment/apply path, so
         the segmentation + PB/session-best baseline recompute identically), then re-draws the map
         handles, rebuilds the derived views, and re-persists the restored lines to the sidecar.
-        No-op (returns None) when there's no prior edit to undo. Compare mode is torn down first
-        (a re-segment shifts lap ids, invalidating any pinned pair) — mirrors _on_lines.
+        No-op (returns None) when there's no prior edit to undo. Compare mode is torn down first,
+        BEFORE the restore re-segments (a re-segment shifts lap ids, invalidating the pinned pair
+        the exit still reads) — the same `_retime` road as _on_lines.
 
         Returns an ``UndoOutcome`` naming WHAT came back, measured across the restore, so the
         window can confirm the gesture it actually performed instead of the one string it used to
@@ -4401,17 +4436,13 @@ class CentralView(QWidget):
         `if view.undo_timing_lines():` callers read as before."""
         before_start, before_sectors = self.session.timing_lines_latlon()
         laps_before = self._lap_windows()
+        if not self.session.can_undo_timing():
+            return None  # a no-op press must not leave compare
         with _busy():  # ~440 ms on a 66-lap session, same re-segment path as _on_lines
-            if not self.session.undo_timing_lines():
+            # _retime persists the restored lines so a reload sees the undone state.
+            if not self._retime(self.session.undo_timing_lines, laps_before=laps_before,
+                                reload_map=True):
                 return None
-            if self._comparing():
-                self.video.set_compare_enabled(False)
-            # The session lines are already restored; pull the map's draggable handles onto them
-            # WITHOUT re-emitting timing_lines_changed (that would re-push the undone state).
-            self.map.reload_timing_lines()
-            self._rebuild_keeping_pick(laps_before)
-            self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
-            self._save_sidecar()  # persist the restored lines so a reload sees the undone state
         after_start, after_sectors = self.session.timing_lines_latlon()
         outcome = UndoOutcome(start_moved=_start_moved(before_start, after_start),
                               sector_delta=len(after_sectors) - len(before_sectors))
@@ -4434,15 +4465,11 @@ class CentralView(QWidget):
         The trust surfaces are refreshed explicitly on top of the rebuild: the revert un-confirms
         the timing, and on a session that is Verified through a TRACK NAME the rebuild's banner-only
         refresh would leave the map's canvas cue and the Laps table disagreeing with it."""
+        if not self.session.can_revert_timing():
+            return False  # a no-op press must not leave compare
         with _busy():
-            if not self.session.revert_timing_to_fitted():
+            if not self._retime(self.session.revert_timing_to_fitted, reload_map=True):
                 return False
-            if self._comparing():
-                self.video.set_compare_enabled(False)
-            self.map.reload_timing_lines()
-            self.rebuild_derived_views(reselect=True)
-            self.video.set_compare_enabled(len(self.session.valid_lap_ids()) >= 2)
-            self._save_sidecar()
         self.refresh_timing_trust()
         self.timingEdited.emit()
         return True

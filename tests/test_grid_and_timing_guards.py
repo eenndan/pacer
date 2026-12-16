@@ -335,6 +335,7 @@ def _fake_view(valid_lap_ids, path, start_line=None):
     # every call still counts as one rebuild here.
     view._lap_windows = lambda: []
     view._rebuild_keeping_pick = lambda _laps_before: view.rebuild_derived_views(reselect=True)
+    view._retime = lambda *a, **k: CentralView._retime(view, *a, **k)  # the real ordered road
     return view
 
 
@@ -565,7 +566,9 @@ def _undo_view(before, after, restored=True):
         """The pre-restore read, then the post-restore one (the last state repeats)."""
         return calls.lines.pop(0) if len(calls.lines) > 1 else calls.lines[0]
 
+    # can_undo_timing True even when the replay is refused: the history is there, the guard says no.
     session = SimpleNamespace(undo_timing_lines=lambda: restored,
+                              can_undo_timing=lambda: True,
                               valid_lap_ids=lambda: [0, 1],
                               timing_lines_latlon=lines)
     view = SimpleNamespace(
@@ -579,6 +582,7 @@ def _undo_view(before, after, restored=True):
         _save_sidecar=lambda: None,
         timingEdited=SimpleNamespace(emit=lambda: setattr(calls, "emitted", calls.emitted + 1)),
     )
+    view._retime = lambda *a, **k: CentralView._retime(view, *a, **k)  # the real ordered road
     return view
 
 
