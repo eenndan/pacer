@@ -634,7 +634,7 @@ def _run_all():
     test_the_pages_jump_buttons_are_never_clipped()
     test_compare_sits_under_jump_where_its_column_does_not_fit()
     test_the_docked_pair_says_what_the_rows_say_and_fits_a_two_digit_corner()
-    test_a_focus_block_the_budget_folds_is_not_painted()
+    test_a_block_the_budget_folds_is_not_painted()
     test_the_pair_and_the_rows_actions_never_share_a_width()
     test_a_re_measured_list_is_never_folded_out_of_sight_by_the_pair()
     test_a_refresh_keeps_the_picked_row_or_says_it_went()
@@ -853,25 +853,44 @@ def test_the_docked_pair_says_what_the_rows_say_and_fits_a_two_digit_corner():
           f"{own_line} px; Compare's off-state words are the row's")
 
 
-def test_a_focus_block_the_budget_folds_is_not_painted():
-    """W56: a focus list filled into a page ON SCREEN. The fill shows the whole block, that show
-    resizes the table's viewport synchronously, and the Resize ran the height budget INSIDE the
-    show: the budget hid the block, then the outer show finished on top of the hide. Qt then said
-    the block was hidden (`isHidden`, which the docked-pair test above reads, and the layout gave it
-    no room) and visible (`isVisible`: painted), so the headline "Focus list · 3 corners, ..."
-    sat over the chip that stands in for it — after every start-line drag, Undo or Revert in the
-    real window, and never in a fresh one (its first fill is made off screen). On main the first
-    fill already leaves `isVisible()` True. Every fill must leave the block in ONE state."""
+def _two_states(p) -> list[str]:
+    """Every widget of the page Qt reports hidden AND visible: laid out as absent, still painted."""
+    from PySide6.QtWidgets import QWidget
+    return [type(w).__name__ for w in p.findChildren(QWidget) if w.isHidden() and w.isVisible()]
+
+
+def _folded(p, block) -> None:
+    for _ in range(4):
+        _APP.processEvents()
+    assert block.isVisible() == (not block.isHidden()), (block.isVisible(), block.isHidden())
+    assert not block.isVisible(), f"the {type(block).__name__} the budget folded is still painted"
+    assert not _two_states(p), _two_states(p)
+
+
+def test_a_block_the_budget_folds_is_not_painted():
+    """W56: a budgeted block (focus list, theme, debrief lead) filled into a page ON SCREEN. The
+    fill shows the whole block, that show resizes the table's viewport synchronously, and the
+    Resize ran the height budget INSIDE the show: the budget hid the block, then the outer show
+    finished on top of the hide. Qt then said the block was hidden (`isHidden`, which the
+    docked-pair test above reads, and the layout gave it no room) and visible (`isVisible`:
+    painted) — the focus headline over the chip that stands in for it, the theme's sentence over
+    the table, after every start-line drag, Undo or Revert in the real window and never in a fresh
+    one (its first fill is made off screen). Every fill goes through `_fill_block`; each block here
+    is filled twice (the load's, then an edit's) at a size where the budget folds it."""
     p = _panel(_two_digit_rows(), DOCKED_1280)
-    fb = p.focus_block
-    for _ in range(2):                      # the load's fill, then an edit's
+    for _ in range(2):
         p.set_focus_report(_focus_report((12, 13, 14)))
-        for _ in range(4):
-            _APP.processEvents()
         assert p.focus_line.isVisible(), "the chip carries the list on this page"
-        assert fb.isVisible() == (not fb.isHidden()), (fb.isVisible(), fb.isHidden())
-        assert not fb.isVisible(), "the block the budget folded into the chip is still painted"
-    print("ok focus block: a fill on a visible page leaves the folded block hidden, not painted")
+        _folded(p, p.focus_block)
+    p = _panel(_rows(6), (420, 300))           # the theme yields to the shortlist here
+    for _ in range(2):
+        p.refresh()
+        _folded(p, p.theme_block)
+    p = _panel(_rows(6), (300, 220))           # and so does the debrief's lead
+    for _ in range(2):
+        p.set_debrief(True, "Best lap 0:45.018", [_rows(6)[0].cid], False)
+        _folded(p, p.debrief_block)
+    print("ok blocks: a fill on a visible page leaves a folded focus/theme/debrief block hidden")
 
 
 # The pair's widths, the default docked width to past the stacked threshold, every one of them on
