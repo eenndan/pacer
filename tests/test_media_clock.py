@@ -576,6 +576,8 @@ CROSSINGS = {
         (_P, "a seek's millisecond -> the time the pane will report, as _on_position's map"),
     ("studio/player_pane.py", "PlayerPane._media_end", "to_telemetry"):
         (_P, "the recording's last frame -> where a pass clip must end"),
+    ("studio/player_pane.py", "PlayerPane._resume", "to_telemetry"):
+        (_P, "the recording's first frame -> where ▶ after its end starts it over"),
     ("studio/player_pane.py", "PlayerPane._on_position", "to_telemetry"):
         (_P, "the frame on screen -> the trace sample it shows"),
     ("studio/player_pane.py", "PlayerPane.frame_step_target", "to_media"):

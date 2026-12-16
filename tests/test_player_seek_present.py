@@ -177,11 +177,24 @@ class _FFmpegLikePlayer(QObject):
         if self._status == _S.LoadingMedia:
             self._requested = self.play
             return
+        if self._status == _S.EndOfMedia:
+            # play() on an ended source replays THAT file from its own 0 (measured, wave 56)
+            self._pos = 0
+            self.positionChanged.emit(0)
+            self._set_status(_S.LoadedMedia)
         self._set_state(_P.PlayingState)
         self._decoding = self._pos
 
     def stop(self):
         self._set_state(_P.StoppedState)
+
+    def run_to_end(self, duration_ms: int):
+        """Playback reaching the end of the loaded file: its last position, then StoppedState at
+        EndOfMedia, where the real player sits after a recording plays out (wave 56)."""
+        self._pos = int(duration_ms)
+        self.positionChanged.emit(self._pos)
+        self._set_state(_P.StoppedState)
+        self._set_status(_S.EndOfMedia)
 
     # ---- what reaches the screen
     def present(self) -> bool:
@@ -641,6 +654,42 @@ def test_a_switch_whose_load_never_comes_reopens_on_the_watchdog():
     assert pane.current_global_time() == 150.0, pane.current_global_time()
     print("test_a_switch_whose_load_never_comes_reopens_on_the_watchdog OK")
 
+
+def test_play_after_the_end_starts_the_recording_over_from_chapter_one():
+    """Wave 56: a two-chapter recording played to its end, then ▶. Qt replays the LOADED file from its
+    own 0, so ▶ restarted at chapter 2's start — the middle of the session — while a one-file
+    recording restarted at its top. Both now start over from the first chapter's first frame."""
+    pane, fake = _pane()
+    fake.finish_load()
+    pane.seek(150.0)                         # chapter 2, then played out to its end
+    fake.finish_load()
+    fake.play()
+    fake.run_to_end(100_000)
+    assert pane._pending is None and pane.current_chapter() == 1, "the last chapter's end switches nothing"
+    assert pane.current_global_time() == 200.0 and not pane.is_playing()
+    pane.play()
+    assert fake.source().fileName() == "GX010000.MP4" and pane.current_chapter() == 0, (
+        f"▶ after the end replayed {fake.source().fileName()} from {fake.position()} ms: Qt restarts "
+        "the loaded LAST chapter from its own 0, the middle of the session (wave 56)")
+    fake.finish_load()
+    assert (fake.position(), fake.playbackState()) == (0, _P.PlayingState), (
+        fake.position(), fake.playbackState())
+    assert pane._pending is None
+
+    # one file: the same top, and the same answer
+    with _ffmpeg_like_backend():
+        one = PlayerPane(chapters.ChapterMap(["/nonexistent/GX010001.MP4"], [100.0]))
+    solo = one.player
+    solo.finish_load()
+    one.seek(60.0)
+    solo.play()
+    solo.run_to_end(100_000)
+    one.play()
+    assert (solo.position(), solo.playbackState()) == (0, _P.PlayingState), (
+        solo.position(), solo.playbackState())
+    assert one.current_global_time() == 0.0, one.current_global_time()
+    print("test_play_after_the_end_starts_the_recording_over_from_chapter_one OK")
+
 # ================================================================== the real player (synthetic GoPro)
 _REAL: dict = {}
 _FRAME_TOL_S = 0.05          # one 59.94 fps frame is 16.7 ms; the frame shown for a seek starts at/before it
@@ -868,6 +917,42 @@ def test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put(
     print("test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put OK")
 
 
+def test_real_player_play_after_the_end_starts_the_recording_over():
+    """Wave 56 on a real software-decode player: chapter 2 played out to the end of the recording,
+    then ▶ plays chapter 1's first frames — not chapter 2's, which is where Qt alone restarts."""
+    fx = _real_fixture()
+    s = fx["session"]
+    pane = PlayerPane(s.chapters)
+    pane.resize(320, 180)
+    pane.show()
+    try:
+        picture = _Picture(pane)
+        ch2 = s.chapters.chapters[-1]
+        m_near = ch2.offset + ch2.duration - 0.25
+        pane.seek(float(s.media_clock.to_telemetry(m_near)))
+        assert _pump_until(lambda: pane._pending is None and picture.shows(m_near), 10.0), (
+            f"never parked before the end (media {m_near:.3f} s): frames {picture.frames[-3:]}")
+        t0 = time.monotonic()
+        pane.play()
+        assert _pump_until(lambda: pane.player.mediaStatus() == _S.EndOfMedia, 5.0), (
+            pane.player.mediaStatus())
+        n = len(picture.frames)
+        pane.play()
+        assert _pump_until(lambda: pane._pending is None and len(picture.frames) >= n + 3, 5.0), (
+            f"▶ after the end played nothing: frames {picture.frames[n:]}")
+        restarted = picture.frames[n:]
+        assert pane.current_chapter() == 0 and restarted[0] < 0.2, (
+            f"▶ after the end restarted at media {restarted[0]:.3f} s (chapter "
+            f"{pane.current_chapter() + 1}): Qt replays the LAST chapter's file from its own 0")
+        print(f"  real player: restarted at media {restarted[0]:.3f} s, "
+              f"{1e3 * (time.monotonic() - t0):.0f} ms from the first ▶")
+    finally:
+        pane.dispose()
+        pane.deleteLater()
+        _APP.processEvents()
+    print("test_real_player_play_after_the_end_starts_the_recording_over OK")
+
+
 if __name__ == "__main__":
     test_a_seek_made_while_the_source_loads_lands_on_the_load_and_is_shown()
     test_play_after_the_open_starts_at_the_poster_not_at_zero()
@@ -880,7 +965,9 @@ if __name__ == "__main__":
     test_a_groove_click_across_the_seam_lands_where_it_was_put()
     test_a_marks_row_jump_across_the_seam_names_no_other_lap_on_the_way()
     test_a_switch_whose_load_never_comes_reopens_on_the_watchdog()
+    test_play_after_the_end_starts_the_recording_over_from_chapter_one()
     test_real_player_open_shows_the_best_lap_and_play_starts_there()
     test_real_player_fresh_pane_seeks_land_in_either_chapter()
     test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put()
+    test_real_player_play_after_the_end_starts_the_recording_over()
     print("test_player_seek_present: all OK")

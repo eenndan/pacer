@@ -5,7 +5,8 @@ Owns one QMediaPlayer + QVideoWidget + QAudioOutput plus a g-meter overlay, and 
   * `positionChanged(global_s)` emits global time (local + the current chapter's offset), so the
     telemetry sync sees one clock.
   * `seek(global_t)` maps to (chapter, local); a different chapter switches the source first.
-  * EndOfMedia auto-advances to the next chapter (play from 0).
+  * EndOfMedia auto-advances to the next chapter (play from 0); at the last one it stays at the
+    end, and ▶ from there starts the recording over from chapter 1 (`_resume`).
 A single file is a one-chapter map at offset 0, so global == local.
 
 The friction-circle g-meter is the CANONICAL home of the top-level-window overlay trick: it's drawn
@@ -541,6 +542,12 @@ class PlayerPane(QWidget):
         # explicit play overrides a pause made mid-seam: honour PLAY on the genuine load (else
         # play-after-pause-during-reopen never resumes).
         self._user_paused_during_reopen = False
+        if self._at_recording_end():
+            # ▶ after the recording ran out starts it over from its first frame — one file or many.
+            # Left to Qt, play() replays the LOADED file from its own 0: for a chaptered recording
+            # that is the last chapter's start, the middle of the session. Before the `_pending`
+            # fold below, so the switch back to chapter 1 carries this play.
+            self._seek_to(self._clock().to_telemetry(0.0))
         if self._pending is not None:
             # ▶ while a seek waits for its source to load (the open's poster, a paused chapter
             # jump): play from THAT target once it lands, not from wherever the load starts.
@@ -832,6 +839,19 @@ class PlayerPane(QWidget):
         status = getattr(self.player, "mediaStatus", None)
         return status is not None and status() in (QMediaPlayer.MediaStatus.NoMedia,
                                                     QMediaPlayer.MediaStatus.LoadingMedia)
+
+    def _at_recording_end(self) -> bool:
+        """True while the player sits at the end of the WHOLE recording: EndOfMedia on its last
+        chapter, with nothing deferred (an earlier chapter's end has already switched on, see
+        `_on_end_of_media`). A compare's lap window and a looping pass own their own rewinds
+        (`_resume`, `_on_end_of_media`), so neither counts. The headless null player has no
+        mediaStatus and never ends."""
+        status = getattr(self.player, "mediaStatus", None)
+        return (status is not None and status() == QMediaPlayer.MediaStatus.EndOfMedia
+                and self._chapters is not None
+                and self._current_chapter == len(self._chapters) - 1
+                and self._pending is None and not self._switching
+                and self._lap_window is None and not (self._loop and self.__pass is not None))
 
     def _present_paused(self):
         """Show the frame at the player's position when nothing else will: in StoppedState — the
@@ -1330,7 +1350,8 @@ class PlayerPane(QWidget):
 
     def _on_end_of_media(self):
         """Chapter end: auto-advance to the next chapter (play from 0) via a deferred seek, or stay
-        paused at the true session end. Emits seamLoading(True) for the shell's brief reopen hint."""
+        paused at the true session end (▶ there starts the recording over: `_resume`). Emits
+        seamLoading(True) for the shell's brief reopen hint."""
         if self._chapters is None:
             return
         nxt = self._current_chapter + 1
