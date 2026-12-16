@@ -830,7 +830,6 @@ class StudioWindow(QMainWindow):
         self._ref_asked = None
         self._held_reference = None
         self._ref_hold_open = False   # a landed primary still building its view (_on_session_loaded)
-        self._ref_drop_timer = None   # puts the session notice back after the drop line
         self._tick_timer = None  # created on the first _build_ui; reused across reloads (window-owned)
         # Persisted lap-panel state, loaded from prefs so the choices survive a relaunch and
         # passed into each fresh CentralView: the active tab (Laps/Corners/Stats/Coaching), the
@@ -2110,17 +2109,46 @@ class StudioWindow(QMainWindow):
 
         Connected to the view's timingEdited (in _build_ui) so a timing-line drag or undo re-decides
         it from the same seam that rebuilds the derived views."""
-        notice = self._session_notice()
-        bar = self.statusBar()
-        previous = getattr(self, "_notice", None)
-        if notice:
-            if bar.currentMessage() != notice:
-                bar.showMessage(notice)
-        elif previous and bar.currentMessage() == previous:
-            bar.clearMessage()
-        self._notice = notice
+        self._deciding_notice = True    # its own clear below is not a bar to give back
+        try:
+            notice = self._session_notice()
+            bar = self.statusBar()
+            previous = getattr(self, "_notice", None)
+            if notice:
+                if bar.currentMessage() != notice:
+                    bar.showMessage(notice)
+            elif previous and bar.currentMessage() == previous:
+                bar.clearMessage()
+            self._notice = notice
+        finally:
+            self._deciding_notice = False
         self._sync_delta_pb_offer()
         return notice
+
+    def _give_the_bar_back(self, text: str) -> None:
+        """When the status bar empties, put the session notice back: ONE mechanism for every timed
+        line that replaced it. "Load cancelled — kept the recording already open.", an undo
+        summary, "no verified lap to make a shareable card for" — each was shown with STATUS_MS
+        over the recording's own untimed notice ("unknown track — start/finish line was
+        auto-fitted…"), and when it expired the bar was EMPTY: the notice describing the session
+        still on screen never came back (W52; #897 fixed the one line it added with a timer of its
+        own, which this replaces).
+
+        Hung on QStatusBar.messageChanged, so it covers every caller, the controllers' included,
+        with no call site to route: a timed line expiring is the bar clearing itself, which only
+        happens while that line is still the one shown (a newer message stops its timer). An
+        explicit clear of a transient (`_retract_status`, a load starting) is given back the same
+        way: the notice is the bar's resting state. Re-decided, not replayed, and only while the
+        session view IS the window's central widget: over the welcome or a recovery surface there
+        is no session, and over the loading card nothing is given back — the outgoing recording's
+        notice, if it was on the bar when the card went up, simply stays there (untimed, never
+        cleared by the load's start), but a bar emptied while the card is up stays empty."""
+        if text or getattr(self, "_deciding_notice", False):
+            return
+        view = getattr(self, "view", None)
+        if getattr(self, "session", None) is None or view is None or self.centralWidget() is not view:
+            return
+        self._apply_session_notice()
 
     def _sync_delta_pb_offer(self) -> None:
         """Offer "Compare with your previous PB" on the one-lap Δ chart exactly when the PB card and
@@ -2645,6 +2673,11 @@ class StudioWindow(QMainWindow):
             self._tick_timer.setInterval(33)  # ~30 Hz
             self._tick_timer.timeout.connect(self._tick)
             self._tick_timer.start()
+        # An emptied status bar is the session notice's again (`_give_the_bar_back`). Hung here,
+        # once, with the first session view: before one there is no notice to give back.
+        if not getattr(self, "_bar_gives_back", False):
+            self.statusBar().messageChanged.connect(self._give_the_bar_back)
+            self._bar_gives_back = True
 
         self._sync_full_recording_action()
         # The session-only menu items (and their shortcuts) come alive with the view, not on the
@@ -5320,36 +5353,9 @@ class StudioWindow(QMainWindow):
         if awaiting or asked[1] == self._recording_identity():
             return False
         _log.info("reference not loaded — the recording it was picked for is no longer open")
-        self._say_then_restore_notice(REFERENCE_FOR_ANOTHER_RECORDING)
+        # Timed like every other line; its expiry gives the bar back (`_give_the_bar_back`).
+        self.statusBar().showMessage(REFERENCE_FOR_ANOTHER_RECORDING, STATUS_MS)
         return True
-
-    def _say_then_restore_notice(self, text: str) -> None:
-        """Show `text` for STATUS_MS, then put the session notice back. A plain timed message
-        replaced the recording's own untimed notice ("unknown track — start/finish line was
-        auto-fitted…") and left the bar EMPTY when it expired. The restore runs only if the bar
-        still shows `text`: anything said since is left alone. The timer is kept on the window so
-        a second drop replaces it, and so a test can fire it without waiting."""
-        bar = self.statusBar()
-        bar.showMessage(text)
-        old = getattr(self, "_ref_drop_timer", None)
-        if old is not None:
-            old.stop()
-            old.deleteLater()
-        timer = QTimer(self)
-        timer.setSingleShot(True)
-
-        def back():
-            self._ref_drop_timer = None
-            timer.deleteLater()
-            if bar.currentMessage() != text:
-                return
-            bar.clearMessage()
-            if getattr(self, "session", None) is not None and getattr(self, "view", None) is not None:
-                self._apply_session_notice()
-
-        timer.timeout.connect(back)
-        self._ref_drop_timer = timer
-        timer.start(STATUS_MS)
 
     def _end_reference_status(self) -> None:
         """Take "Loading reference…" down and put the session notice back. Clearing the bar alone
