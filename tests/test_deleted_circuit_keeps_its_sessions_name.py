@@ -17,7 +17,8 @@ own measurement, trust flags included. A name the reopen DOES detect still repla
   * U2 was timed on the circuit's line; with the circuit gone its reopen auto-fits one and
     measures 0:45.103 provisional. Its verified 0:45.082 row stays whole (a later ruling,
     cool/a-verified-best-survives-an-unverified-reopen), until a line placed in its window
-    confirms the timing and writes what that line measures, under the name.
+    confirms the timing and writes what that line measures, under the name. A timing edit always
+    writes what the session now measures: Revert start/finish line stores provisional again.
 
 Real `StudioWindow`s on two `synth_gopro` recordings (one chapter each, their own numbers and
 start clocks), every store in this file's own temp folder; plus the store rule itself, Qt-free.
@@ -192,6 +193,49 @@ def test_a_line_placed_in_the_reopened_window_still_writes_the_row():
         assert row["track"] == CIRCUIT and row["verified"], row
         assert abs(row["best"] - best) < 1e-6 and abs(row["best"] - u2["best"]) > 1e-3, (row, best)
     print("test_a_line_placed_in_the_reopened_window_still_writes_the_row OK")
+
+
+def test_a_revert_in_the_reopened_window_writes_what_the_session_measures():
+    """Drag, then Edit ▸ Revert start/finish line: the window is back on the auto-fitted line,
+    provisional, and so is the row — the keep rule is a LOAD's, never a timing edit's. Without
+    that, the drag's verified best stayed in the row through every later reopen, a line the user
+    disowned counted as a verified PB. A reopen after it replaces the (now provisional) row again."""
+    from studio import corner_model
+    with _Stores():
+        _world()
+        w = _open("U2")
+        m = w.view.map
+        _, sectors = m._current()
+        m._rebuild(w.session._sector_seg_at(0.4), sectors)
+        m._emit()
+        settle(0.3)
+        assert _row("GX7662")["verified"]
+        w._revert_timing_to_fitted()
+        settle(0.3)
+        assert not w.session.timing_verified
+        best = w.session.lap_time(w.session.best_lap_id())
+        _close(w)
+        row = _row("GX7662")
+        assert row["verified"] is False and row["track"] == CIRCUIT, row
+        assert abs(row["best"] - best) < 1e-6, (row, best)
+        # The next reopen replaces it as any reopen of a provisional row does: an old ideal stamp
+        # planted in the row is the reopen's own again.
+        library.save({"entries": [dict(e, ideal_version=1) if e["fingerprint"] == "GX7662" else e
+                                   for e in library.load()["entries"]]})
+        w = _open("U2")
+        again = w.session.lap_time(w.session.best_lap_id())
+        row = _row("GX7662")       # as the load wrote it
+        # Leave U2 as the test before left it, a line placed (Revert kept the auto-fitted line in
+        # its sidecar, which would outrank the circuit the next test saves).
+        m = w.view.map
+        _, sectors = m._current()
+        m._rebuild(w.session._sector_seg_at(0.4), sectors)
+        m._emit()
+        settle(0.3)
+        _close(w)
+        assert row["ideal_version"] == corner_model.IDEAL_VERSION and not row["verified"], row
+        assert row["track"] == CIRCUIT and abs(row["best"] - again) < 1e-6, (row, again)
+    print("test_a_revert_in_the_reopened_window_writes_what_the_session_measures OK")
 
 
 def test_a_circuit_the_reopen_detects_still_names_the_row():

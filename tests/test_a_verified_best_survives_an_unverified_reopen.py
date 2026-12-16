@@ -12,8 +12,12 @@ The ruling (the coordinator's, reversible): a same-recording measurement that is
 detects NO circuit does not replace a stored row that is VERIFIED and NAMED — the whole stored row
 stays. Everything else replaces as before, and each of those is pinned here, because a rule one
 condition wider would silently freeze rows that must move: a verified reopen, a reopen that detects
-a circuit, a stored row that was itself unverified, a stored row with no name. Library ▸ Update
-re-measures through the same rule and says when it kept the row (`library.REMEASURE_KEPT`).
+a circuit, a stored row that was itself unverified, a stored row with no name — and a TIMING EDIT
+in the open session (`upsert` without `reopen`), which writes what the session now measures: a
+drag then Revert start/finish line once left a disowned line's verified best in the row for good.
+Library ▸ Update re-measures through the same rule and says when it kept the row
+(`library.REMEASURE_KEPT`); its summary line and its not-offering-again are in
+tests/test_library_truth.py.
 
 The window side — a line the user places in the reopened window writes the row — is in
 tests/test_deleted_circuit_keeps_its_sessions_name.py, on real windows.
@@ -41,10 +45,10 @@ def _entry(track, *, best, verified, chapters=("GX017662.MP4",), ideal_version=N
     return e
 
 
-def _after(stored: dict, new: dict) -> dict:
+def _after(stored: dict, new: dict, *, reopen: bool = True) -> dict:
     idx = {"entries": []}
     library.upsert(idx, stored)
-    library.upsert(idx, new)
+    library.upsert(idx, new, reopen=reopen)
     (row,) = idx["entries"]
     return row
 
@@ -62,6 +66,31 @@ def test_the_verified_row_is_kept_whole():
     two = _entry(None, best=45.2, verified=False, chapters=("GX017662.MP4", "GX027662.MP4"))
     assert _after(stored, two)["best"] == 44.950
     print("test_the_verified_row_is_kept_whole OK")
+
+
+def test_nothing_of_the_provisional_measurement_is_mixed_into_the_kept_row():
+    """Whole means whole: a provisional entry that differs from the stored row in EVERY field it
+    measures leaves the stored row as it was (its paths aside, which follow a moved file)."""
+    stored = dict(_entry(CIRCUIT, best=44.950, verified=True, ideal_version=2),
+                  start_ms=1_792_658_400_000, rotation=1, degraded=False, dropout=False)
+    new = {"fingerprint": "GX7662", "stem": "GX017662", "track": None, "date": "2026-10-23",
+           "start_ms": 1_792_744_800_000, "rotation": -1, "lap_count": 7, "best": 45.103,
+           "theoretical": 44.701, "ideal_version": 3, "verified": False, "degraded": True,
+           "dropout": True, "paths": ["/moved/GX017662.MP4"]}
+    norm = library._norm_entry(stored)
+    assert all(new[k] != norm[k] for k in norm if k not in ("fingerprint", "stem")), (new, norm)
+    row = _after(stored, new)
+    assert {**row, "paths": None} == {**norm, "paths": None}, (row, norm)
+    assert row["paths"] == ["/moved/GX017662.MP4"]
+    print("test_nothing_of_the_provisional_measurement_is_mixed_into_the_kept_row OK")
+
+
+def test_a_timing_edit_in_the_open_session_still_replaces():
+    """`refresh_library_entry` (a drag, a Revert, Save as track) writes what the session now
+    measures, provisional or not: the keep rule is a LOAD's (`reopen=True`), never an edit's."""
+    row = _after(_entry(CIRCUIT, best=45.204, verified=True), PROVISIONAL_NO_CIRCUIT, reopen=False)
+    assert (row["track"], row["best"], row["verified"]) == (CIRCUIT, 45.103, False), row
+    print("test_a_timing_edit_in_the_open_session_still_replaces OK")
 
 
 def test_a_kept_row_follows_its_recording_to_a_new_folder():

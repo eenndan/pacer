@@ -269,8 +269,8 @@ def _keeps_its_circuit(stored: dict, new: dict) -> dict:
     detects none, so before this the row's `track` became None on each recording's next open and
     the circuit's PB history lost a row per open (synthetic study: both rows of a deleted circuit
     gone after one open each). Owner ruling (W53, reversible): the name stays; every figure is the
-    new measurement's, trust flags included. (A VERIFIED stored row never gets here from an
-    unverified measurement: `_verified_row_outlives` keeps it whole.)
+    new measurement's, trust flags included. (At a LOAD, a VERIFIED stored row never gets here from
+    an unverified measurement: `_verified_row_outlives` keeps it whole. A timing edit does.)
 
     A DETECTED name still replaces it — a circuit saved anew there, a built-in that now matches:
     the newer measurement names the place. A rename never reaches here; it re-keys the rows
@@ -301,9 +301,15 @@ def _verified_row_outlives(stored: dict, new: dict) -> bool:
     chart and handed it to another session. Nothing measured that afternoon changed; only the line
     the app could find did.
 
-    Everything else replaces as before: a VERIFIED re-measurement (the user places the line again;
-    a drag that confirms it, through `refresh_library_entry`), one that DETECTS a circuit, and any
-    stored row that was itself unverified or unnamed — there is no trusted figure to protect."""
+    Everything else replaces as before: a VERIFIED re-measurement (the user places the line again),
+    one that DETECTS a circuit, and any stored row that was itself unverified or unnamed — there is
+    no trusted figure to protect.
+
+    ONLY A LOAD ASKS (`upsert(..., reopen=True)`: the load-time `update_library` and Library ▸
+    Update). A timing edit in the open session (`refresh_library_entry`) always writes what the
+    session now measures: measured on a real window, drag → Revert start/finish line left the row
+    at the drag's verified 0:45.204 while the window was back on 0:45.103 provisional, through every
+    later reopen — a line the user disowned kept as a verified PB point."""
     return (not new.get("verified", _TRUST_UNKNOWN["verified"]) and new.get("track") is None
             and bool(stored.get("verified", _TRUST_UNKNOWN["verified"])) and _named(stored))
 
@@ -741,7 +747,7 @@ def save(index: dict, path: str | None = None) -> None:
             True)
 
 
-def upsert(index: dict, entry: dict) -> dict:
+def upsert(index: dict, entry: dict, *, reopen: bool = False) -> dict:
     """Insert `entry`, or REPLACE the existing entry with the same fingerprint — the no-duplicate
     rule — unless `entry` measured LESS of that outing than the stored row did. Mutates and returns
     `index` (entries list). The replacement keeps the entry's POSITION so a re-open doesn't
@@ -776,7 +782,9 @@ def upsert(index: dict, entry: dict) -> dict:
     A REPLACEMENT THAT DETECTED NO CIRCUIT KEEPS THE ROW'S (`_keeps_its_circuit`): the figures are
     the new measurement's, the name the one the session was analysed under. And an UNVERIFIED one
     that detected no circuit does not displace a VERIFIED, NAMED row at all
-    (`_verified_row_outlives`): the whole stored row stays."""
+    (`_verified_row_outlives`): the whole stored row stays — but only when `reopen` says the entry
+    is a LOAD's measurement (the load-time write, Library ▸ Update). A timing edit in the open
+    session leaves it False and writes what the session now measures."""
     norm = _norm_entry(entry)
     never = never_read(entry)       # transient: `_norm_entry` does not keep it
     entries = index.setdefault("entries", [])
@@ -785,7 +793,7 @@ def upsert(index: dict, entry: dict) -> dict:
             if _keeps(e, norm, never):
                 _log.info("library: kept %s's %d-chapter row over a %d-chapter measurement",
                           norm["fingerprint"], len(_chapters(e)), len(_chapters(norm)))
-            elif _verified_row_outlives(e, norm):
+            elif reopen and _verified_row_outlives(e, norm):
                 _log.info("library: kept %s's verified row at %r over an unverified measurement "
                           "that detected no circuit", norm["fingerprint"], e.get("track"))
                 # WHERE the recording is, not what it measured: a recording moved to another
@@ -945,16 +953,16 @@ def keyed(entry: dict, index: dict) -> dict:
     return {**entry, "fingerprint": identity(entry, index)}
 
 
-def upsert_and_save(entry: dict, path: str | None = None) -> dict:
+def upsert_and_save(entry: dict, path: str | None = None, *, reopen: bool = False) -> dict:
     """Load the current index, upsert `entry`, write it back atomically, and return the new
     index — all under the store lock, so a second writer's row can't be lost in between. The one
     call the app makes post-load. Any OSError from the write propagates to the caller, which guards
-    it (a library write must never disrupt the app)."""
+    it (a library write must never disrupt the app). `reopen`: as ``upsert``'s."""
     if path is None:
         path = library_path()
     with _jsonstore.locked(path):
         index = load(path)
-        upsert(index, entry)
+        upsert(index, entry, reopen=reopen)
         save(index, path)
     return index
 
@@ -2212,7 +2220,7 @@ def remeasure_and_save(fingerprint_key: str, entry: dict,
                 and _verified_row_outlives(before, _norm_entry(keyed_entry))):
             return REMEASURE_KEPT
         before = copy.deepcopy(before)
-        upsert(index, keyed_entry)
+        upsert(index, keyed_entry, reopen=True)
         save(index, path)
         after = next(e for e in index["entries"] if e.get("fingerprint") == fingerprint_key)
     return before, after
