@@ -183,8 +183,11 @@ GAIN_FILL_ALPHA = 110
 # identical motion carry a Δ-rate of float round-off (|rate| ~ 1e-14), whose sign the gap then
 # "agrees" with half the time.
 GAIN_RATE_FLOOR_SS = map_render.RATE_FLAT_EPS_SS
-GAIN_LEGEND_FASTER = "lap {lap} quicker here"
-GAIN_LEGEND_SLOWER = "lap {lap} slower here"
+# `{lap}` is the lap's legend name (`PlotsView._lap_name`): "lap 13", or PROVISIONAL_BEST_NAME.
+GAIN_LEGEND_FASTER = "{lap} quicker here"
+GAIN_LEGEND_SLOWER = "{lap} slower here"
+# The best lap's legend name on provisional timing: its time follows, its number never does.
+PROVISIONAL_BEST_NAME = "best lap"
 GAIN_TIME_MODE_NOTE = "gain shading: x = distance only"
 
 
@@ -1147,8 +1150,10 @@ class PlotsView(QWidget):
         sentence, and the Δ axis's hover (the baseline spelled out). Read from what refresh()
         drew, so it cannot name a lap or a baseline the picture does not show."""
         leg = self._speed_legend
-        shading = {GAIN_LEGEND_FASTER.format(lap=lap_label(lid)) for lid in (self._gain_pair or ())}
-        shading |= {GAIN_LEGEND_SLOWER.format(lap=lap_label(lid)) for lid in (self._gain_pair or ())}
+        shading = {GAIN_LEGEND_FASTER.format(lap=self._lap_name(lid))
+                   for lid in (self._gain_pair or ())}
+        shading |= {GAIN_LEGEND_SLOWER.format(lap=self._lap_name(lid))
+                    for lid in (self._gain_pair or ())}
         names = [label.text for _sample, label in (leg.items if leg is not None else [])
                  if label.text not in shading and label.text != GAIN_TIME_MODE_NOTE]
         text = f"Speed of {'; '.join(names) if names else 'no lap'}."
@@ -1507,7 +1512,7 @@ class PlotsView(QWidget):
             item.setToolTip(gain_tip(self._speed_unit))
             self.p_speed.addItem(item, ignoreBounds=True)
             self._gain_items.append(item)
-            self._add_gain_sample(fill, label.format(lap=lap_label(this)))
+            self._add_gain_sample(fill, label.format(lap=self._lap_name(this)))
 
     @staticmethod
     def _pair_signs(pair, speed, delta, t_src):
@@ -2122,15 +2127,23 @@ class PlotsView(QWidget):
             if tag.endswith(f"best lap {fmt_time(t)}"):
                 return f"ref {tag}"
             return f"ref {tag} {fmt_time(t)} · best"
-        # Provisional timing (an auto-fitted start/finish line): the Laps table names no best lap,
-        # so neither does the live legend; a document still asks for the same (set_document_still).
+        lap = self._lap_name(lid)
+        name = f"{lap} {fmt_time(self.session.lap_time(lid))}"
+        if lap == PROVISIONAL_BEST_NAME:
+            return name     # the time, not the number (and "best" said once)
+        return name + (" · best" if is_baseline else "")
+
+    def _lap_name(self, lid: int) -> str:
+        """How the legend names lap `lid`: "lap N", or "best lap" for the best lap on PROVISIONAL
+        timing (an auto-fitted start/finish line) — the Laps table names no best lap there, and the
+        report's still asks for the same (set_document_still). ONE name for every legend row that
+        speaks of the lap: its curve (`_curve_label`) and the gain shading's two rows (and their
+        filter in `document_caption`), so no row names a lap no curve is called."""
         name_best = (getattr(self, "_name_best", True)
                      and getattr(self.session, "timing_verified", True))
         if not name_best and lid == self.session.best_lap_id():
-            # The time, not the number.
-            return f"best lap {fmt_time(self.session.lap_time(lid))}"
-        return (f"lap {lap_label(lid)} {fmt_time(self.session.lap_time(lid))}"
-                + (" · best" if is_baseline else ""))
+            return PROVISIONAL_BEST_NAME
+        return f"lap {lap_label(lid)}"
 
     def set_playhead_time(self, t: float, *, force: bool = False):
         """Place both cursors from TELEMETRY time t. No-op mid-drag unless force=True (used during a

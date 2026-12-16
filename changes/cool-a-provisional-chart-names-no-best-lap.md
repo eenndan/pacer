@@ -1,3 +1,3 @@
 ### Fixed
-- On an auto-fitted start/finish line the speed chart's legend no longer calls a lap number the
-  best: it reads "best lap <time>", as the report's chart does, until the line is placed (#912).
+- On an auto-fitted start/finish line the speed chart's legend, shading rows included, no longer
+  names the best lap by number: it reads "best lap <time>", as the report's chart does (#912).

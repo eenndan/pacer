@@ -598,6 +598,14 @@ def test_a_provisional_chart_names_the_best_lap_by_its_time_not_its_number():
     v.refresh()
     assert _legend_texts(v)[0] == "lap 1 1:10.000 · best", _legend_texts(v)
     v.deleteLater()
+
+    # The best lap alone: the lower chart is Δ-to-ideal and its legend names the curve too.
+    for verified, want in ((True, "lap 1 1:10.000 · Δ to ideal lap"),
+                           (False, "best lap 1:10.000 · Δ to ideal lap")):
+        v = _view(n=3, best=0, select=[0], verified=verified)
+        got = [label.text for _sample, label in v._delta_legend.items]
+        assert v._delta_legend.isVisible() and got == [want], (verified, got)
+        v.deleteLater()
     print("test_a_provisional_chart_names_the_best_lap_by_its_time_not_its_number OK")
 
 
@@ -965,10 +973,32 @@ def test_gain_shading_takes_its_sign_from_the_maps_delta_rate():
     assert (first == 1).mean() > 0.9, (first == 1).mean()
     assert (second == -1).mean() > 0.9, (second == -1).mean()
     rows = [lab.text for _s, lab in v._speed_legend.items]
-    assert plots_view.GAIN_LEGEND_FASTER.format(lap="2") in rows, rows
-    assert plots_view.GAIN_LEGEND_SLOWER.format(lap="2") in rows, rows
+    assert plots_view.GAIN_LEGEND_FASTER.format(lap="lap 2") in rows, rows
+    assert plots_view.GAIN_LEGEND_SLOWER.format(lap="lap 2") in rows, rows
     v.deleteLater()
     print("test_gain_shading_takes_its_sign_from_the_maps_delta_rate OK")
+
+
+def test_the_shading_rows_call_the_best_lap_what_its_curve_is_called():
+    """The shading rows speak of the pair's first lap. On provisional timing the best lap's curve
+    reads "best lap <time>" (no number), so a row reading "lap 1 quicker here" named a lap no
+    curve was called any more: the rows say "best lap" too, and `document_caption` still filters
+    them out of the curve list. Verified, every row is what it was."""
+    v = _pair_view(select=(0, 1))
+    assert v.gain_pair() == (0, 1), v.gain_pair()
+    assert _legend_texts(v) == ["lap 1 1:10.000 · best", "lap 2 1:10.100",
+                                "lap 1 quicker here", "lap 1 slower here"], _legend_texts(v)
+    v.session.timing_verified = False
+    v.refresh()
+    for _ in range(2):
+        _APP.processEvents()
+    assert _legend_texts(v) == ["best lap 1:10.000", "lap 2 1:10.100",
+                                "best lap quicker here", "best lap slower here"], _legend_texts(v)
+    caption = v.document_caption()
+    assert caption.startswith("Speed of best lap 1:10.000; lap 2 1:10.100. The shading"), caption
+    assert "quicker here" not in caption and "slower here" not in caption, caption
+    v.deleteLater()
+    print("test_the_shading_rows_call_the_best_lap_what_its_curve_is_called OK")
 
 
 def test_gain_shading_leaves_the_speed_noise_unshaded():
@@ -1080,6 +1110,7 @@ def _run_all():
     test_coast_bands_are_named_in_the_legend()
     test_empty_state_offers_a_next_action_and_disables_the_inert_controls()
     test_gain_shading_takes_its_sign_from_the_maps_delta_rate()
+    test_the_shading_rows_call_the_best_lap_what_its_curve_is_called()
     test_gain_shading_leaves_the_speed_noise_unshaded()
     test_gain_shading_paints_nothing_on_two_laps_that_differ_only_by_noise()
     test_gain_shading_needs_the_rate_and_the_gap_to_agree()
