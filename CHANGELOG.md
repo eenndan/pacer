@@ -6,6 +6,40 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.55.0] — 2026-12-16
+
+### Highlights
+
+- **A reference stays with its recording**: a reference picked for one recording no longer lands
+  on, opens a compare on, or raises a dialog over another one opened before it was ready (#897)
+- **Video focus ends with its recording**: opening another recording while the video fills the
+  screen (F) no longer leaves a full-screen window with nothing in focus (#898)
+- **Inspect panels close with their figures**: an "Inspect this number…" panel closes when another
+  recording opens or a timing line moves; before, it went on showing the old lap time (#900)
+- **The PB card ends with a timing edit**: moving the start/finish line closes the personal-best
+  card, which went on quoting a best lap the Laps table's ★ had moved away from (#901)
+- **The status bar gives the notice back**: when a short status line fades over an open recording,
+  its own notice comes back; after "Load cancelled" the bar used to stay empty (#902)
+- **The debrief ends when the laps are re-timed**: a start/finish line moved, undone or reverted
+  under the first-open debrief closes it as Esc does; it kept the old best lap and corners (#903)
+
+### Fixed
+
+- Moving the start/finish line while the personal-best card is up now closes the card, so it no
+  longer states a best lap the Laps table's ★ has moved away from. (#901)
+- Opening another recording while the video fills the screen (F) leaves the video focus first, as F
+  or Esc would: the new recording no longer lands in a full-screen window with nothing in focus.
+  (#898)
+- A reference picked on one recording no longer lands on a different one opened before it is ready:
+  it is dropped with a status-bar line, no compare, no dialog; reopening that recording keeps it.
+  (#897)
+- A start/finish line moved, undone or reverted while the first-open debrief is up now closes the
+  debrief as Esc does, so it no longer states the old best lap and corner numbers. (#903)
+- An "Inspect this number…" panel now closes when you open another recording or reload, and when you
+  move a timing line, instead of going on showing a lap time that is no longer on screen. (#900)
+- A short status-bar line ("Load cancelled — kept the recording already open.", an undo summary) no
+  longer leaves the bar empty when it fades: the open recording's notice comes back. (#902)
+
 ## [0.54.0] — 2026-12-14
 
 ### Highlights
@@ -3984,7 +4018,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/eenndan/pacer/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/eenndan/pacer/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/eenndan/pacer/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/eenndan/pacer/compare/v0.51.0...v0.52.0
