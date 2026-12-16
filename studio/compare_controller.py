@@ -1326,15 +1326,24 @@ class CompareController:
         self._seek_pane_to_lap_start(1, b)
 
     # ------------------------------------------------------------------ pane captions
+    def _starred_lap_id(self) -> int | None:
+        """The lap that wears the ★ in the pane captions and pickers: the best lap, or None while
+        the timing is provisional (an auto-fitted start/finish line). The Laps table's own gate
+        (`LapTable._apply_highlights`: no ★ unless `timing_verified`), so the lap ruler under these
+        panes, which reads the table's marks, and the panes never disagree."""
+        if not getattr(self.session, "timing_verified", True):
+            return None
+        return self.session.best_lap_id()
+
     def _lap_caption(self, lap_id: int) -> str:
         """Per-pane caption "lap N · m:ss.mmm" for a lap id, marking the best lap with a ★, so the
         user can confirm which lap is loaded in each pane without opening the picker."""
-        star = " ★" if lap_id == self.session.best_lap_id() else ""
+        star = " ★" if lap_id == self._starred_lap_id() else ""
         return f"lap {lap_label(lap_id)} · {fmt_time(self.session.lap_time(lap_id))}{star}"
 
     def _lap_choice_labels(self, lap_ids: list[int]) -> list[str]:
         """Picker item labels "lap N  (m:ss.mmm)" (★ on the best lap) so picking the right lap
         doesn't require guessing. Parallel to `lap_ids`; computed once per (re)seed, not per tick."""
-        best = self.session.best_lap_id()
+        best = self._starred_lap_id()
         return [f"lap {lap_label(lid)}  ({fmt_time(self.session.lap_time(lid))})"
                 f"{'  ★' if lid == best else ''}" for lid in lap_ids]
