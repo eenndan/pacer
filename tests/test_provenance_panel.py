@@ -391,6 +391,48 @@ def _is_docstring(tree, node) -> bool:
 # the old "Lap 1 · lap time" stayed on screen over a session with its own lap 1 (Copy as CSV still
 # copying the old figure); commit a start-line drag and it kept the pre-drag time. Closed, not
 # refreshed (the ruling): when the view that stated it goes, or its lines are edited, it goes.
+def test_a_provisional_lap_time_says_its_line_is_unconfirmed():
+    """On an auto-fitted start/finish line the Laps table mutes every Time and S-split cell under
+    "Provisional timing — see the map to set the start/finish line.", but the Inspect panel opened
+    from those cells said nothing of it: it re-derived 0:44.951 "exact, bit for bit" (true) over a
+    line nobody had placed. Through the real right-click slot it now carries the table's sentence
+    under the value; on verified timing the panel is exactly the panel it was."""
+    from studio import lap_table as lap_table_module
+    from studio.lap_table import _TIME_COL, PROVISIONAL_TOOLTIP
+
+    def texts(panel):
+        return [lb.text() for lb in panel.findChildren(QLabel)]
+
+    saved = _pick_inspect(lap_table_module)
+    try:
+        for verified in (True, False):
+            s = _with_sectors(_session())
+            s._timing_user_confirmed = verified        # placed by hand, or left auto-fitted
+            assert s.timing_verified is verified
+            table = LapTable(s)
+            table.refresh()
+            for col in (_TIME_COL, len(COLUMNS)):      # a lap time and the S1 split
+                before = set(_live_panels())
+                _inspect_cell(table.table, 0, col, table._on_context_menu)
+                (panel,) = [p for p in _live_panels() if p not in before]
+                plain = provenance_panel.ProvenancePanel(panel.prov)    # no caveat at all
+                if verified:
+                    assert texts(panel) == texts(plain), (col, texts(panel)[:3])
+                else:
+                    got = texts(panel)
+                    assert got[1] == PROVISIONAL_TOOLTIP, (col, got[:3])
+                    assert got[:1] + got[2:] == texts(plain), col
+                    assert panel.caveat_label.isVisible()
+                for p in (panel, plain):
+                    p.close()
+                    p.deleteLater()
+            table.deleteLater()
+    finally:
+        _restore_menus(saved)
+    assert not [p for p in _live_panels() if p.isVisible()]
+    print("test_a_provisional_lap_time_says_its_line_is_unconfirmed OK")
+
+
 def _pick_inspect(*modules):
     """`_spy_menus`' twin that CHOOSES the item, so the real slot really opens the panel."""
     class _Picker(QMenu):
