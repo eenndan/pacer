@@ -2766,9 +2766,11 @@ class LapTable(QWidget):
         scrollbar still at 0 — the panel that OWNS the selection painted no highlighted row at all.
 
         Centre it: the laps either side are the context that makes the selected one mean something.
-        Only when it is not already fully visible, so re-fitting or a resize never yanks a table the
-        user has scrolled deliberately — and the horizontal offset is restored afterwards, because
-        scrolling to a column-0 cell would otherwise undo the S-column scroll refresh() just made.
+        Only when some selected row is not already fully visible: a re-fit or a resize that leaves
+        the whole selection in view never moves the table. One that runs while the user has
+        scrolled the kept row (below) out of view brings it back, as any programmatic select does —
+        and the horizontal offset is restored afterwards, because scrolling to a column-0 cell
+        would otherwise undo the S-column scroll refresh() just made.
 
         The row it keeps is the ▶ lap's when the selection holds it, not merely the top one: playback
         selects [▶ lap, best lap], and with the best lap above, the top row stayed in view while

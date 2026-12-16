@@ -1374,12 +1374,11 @@ def test_a_select_on_the_showing_page_centres_like_one_made_behind_another():
 
 
 def test_the_playing_lap_row_stays_in_view_below_the_best_lap():
-    """Playback selects [▶ lap, best lap] at every lap edge and marks the ▶ a moment later
-    (`CentralView._apply_readout`), and a compare selects its pair before pane A plays.
-    `_keep_selection_visible` kept only the TOP selected row in view, so with the best lap above,
-    the ▶ row walked off the bottom: measured on the real window, a 45-lap session at 1125×720
-    with the best lap 8, every lap from 11 on played with its row out of sight. Now the ▶ row is
-    the one kept when the pair cannot both fit, and a pair that fits is shown whole."""
+    """Playback selects [▶ lap, best lap] at every lap edge, and a compare selects its pair before
+    pane A plays. `_keep_selection_visible` kept only the TOP selected row in view, so with the
+    best lap above, the ▶ row walked off the bottom: measured on the real window, a 45-lap session
+    at 1125×720 with the best lap 8, the ▶ row was out of view on every lap from 11 on. Now
+    the ▶ row is the one kept when the pair cannot both fit, and a pair that fits is shown whole."""
     sess = _FakeLapSession()
     sess._times = [70.0 + (i != 7) * (0.1 + i * 0.01) for i in range(45)]
     sess._splits = [[35.0, 20.0, t - 55.0] for t in sess._times]
@@ -1399,14 +1398,23 @@ def test_the_playing_lap_row_stays_in_view_below_the_best_lap():
 
     lt.select([7])                                       # the best lap at load
     _settle()
-    for lap in (8, 12, 30, 44, 7, 13):                   # the app's order: select, then the ▶ mark
-        lt.select([lap, 7])
+    scrolls = []
+    tb.verticalScrollBar().valueChanged.connect(scrolls.append)
+    for lap in range(8, 45):                             # playback's order: the ▶ mark, then select
         lt.set_current_lap(lap)
+        lt.select([lap, 7])
         _settle()
         assert shown(lap), f"▶ lap {lap + 1} out of view, scroll {tb.verticalScrollBar().value()}"
-    assert shown(7), "a pair that fits (laps 8 and 14) is shown whole"
-    lt.set_current_lap(40)                               # a compare: ▶ already on lap A, then the pair
-    lt.select([7, 40])
+    # At most one scroll per lap change: never up to the best lap and back down to the ▶ (the
+    # select-then-mark order made 62 over these 37 changes).
+    assert len(scrolls) <= 37, scrolls
+    tb.verticalScrollBar().valueChanged.disconnect(scrolls.append)   # only ours: Qt's own scrolls
+    lt.set_current_lap(13)
+    lt.select([13, 7])
+    _settle()
+    assert shown(13) and shown(7), "a pair that fits (laps 8 and 14) is shown whole"
+    lt.select([7, 40])                                   # a compare: the pair, then pane A's ▶
+    lt.set_current_lap(40)
     _settle()
     assert shown(40), f"compare's ▶ lap 41 out of view, scroll {tb.verticalScrollBar().value()}"
     tb.verticalScrollBar().setValue(20)                  # the user reads laps 21-29, neither pair row...
