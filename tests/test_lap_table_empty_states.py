@@ -117,11 +117,14 @@ class _FakeCornerSession:
     stats it hands back for that lap carry the model's ref=None self-zeros — the exact pairing the
     real corner model produces."""
 
-    def __init__(self, n=4, best=0, valid=(0, 1), reference=False, reference_of_self=False):
+    def __init__(self, n=4, best=0, valid=(0, 1), reference=False, reference_of_self=False,
+                 verified=True):
         # reference_of_self: the reference was loaded from THIS recording, so its lap IS the local
         # best and every Δ against it is a self-zero again (QA-W2R-04). set_reference_session
         # refuses that state; the table must not depend on the refusal existing.
         self.best, self._valid = best, list(valid)
+        self.timing_verified = verified     # False: an auto-fitted start/finish line
+        self._times = {lid: 44.951 + lid for lid in self._valid}
         self._reference = reference or reference_of_self
         self._reference_of_self = reference_of_self
         cl = [SimpleNamespace(label=f"C{i + 1}", direction=1 if i % 2 else -1, cid=i)
@@ -151,6 +154,9 @@ class _FakeCornerSession:
 
     def best_lap_id(self):
         return self.best
+
+    def lap_time(self, lap_id):
+        return self._times[lap_id]
 
     def has_reference(self):
         return self._reference
@@ -187,6 +193,30 @@ def test_corner_deltas_dash_on_the_lap_they_would_compare_with_itself():
     assert tb.item(0, _DELTA_BEST_COL).text() == "+0.11", tb.item(0, _DELTA_BEST_COL).text()
     assert tb.item(0, _DELTA_APEX_COL).text() == "\u22120.9", tb.item(0, _DELTA_APEX_COL).text()
     print("test_corner_deltas_dash_on_the_lap_they_would_compare_with_itself OK")
+
+
+def test_a_provisional_session_names_no_best_lap_by_number():
+    """On an auto-fitted start/finish line the Laps table withholds the ★ and the green, and every
+    export names the best lap by its time, never its number (`export_data.best_lap_cue`). The
+    Corners caption said "Lap 1 is the session best" there all the same. Under the gate it names
+    the Δ baseline the exports' way — "The best lap, <time>" — so the reader still learns why the
+    Δ columns are dashes, and its hover adds the table's provisional line. A verified session's
+    caption and hover stay exactly what they were."""
+    ct = _shown(LT.CornerTable(_FakeCornerSession()))
+    ct.set_lap(0)
+    assert ct.baseline_note.text() == "Lap 1 is the session best — Δ is against itself."
+    assert ct.baseline_note.toolTip() == LT.SELF_DELTA_TOOLTIP
+
+    ct = _shown(LT.CornerTable(_FakeCornerSession(verified=False)))
+    ct.set_lap(0)
+    assert ct.baseline_note.isVisible()
+    text = ct.baseline_note.text()
+    assert "session best" not in text and "Lap 1" not in text, text
+    assert text == "The best lap, 0:44.951, is this lap — Δ is against itself.", text
+    assert ct.baseline_note.toolTip() == f"{LT.SELF_DELTA_TOOLTIP}\n\n{LT.PROVISIONAL_TOOLTIP}"
+    # the dashes themselves are the baseline's, and stay
+    assert ct.table.item(0, _DELTA_BEST_COL).text() == LT.SELF_DELTA
+    print("test_a_provisional_session_names_no_best_lap_by_number OK")
 
 
 def test_a_cross_recording_reference_keeps_every_local_delta():

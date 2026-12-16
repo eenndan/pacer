@@ -3366,12 +3366,22 @@ class CornerTable(QWidget):
         self.baseline_note.setVisible(baseline)
         if baseline:
             self_ref = self._reference_lap_is_this_lap()
+            # On an auto-fitted start/finish line the Laps grid names no best lap (no ★, no green)
+            # and the exports name it by its time, never its number (`export_data.best_lap_cue`):
+            # this caption keeps saying which lap the Δ is against, in the exports' words, and its
+            # hover carries the grid's provisional line.
+            provisional = not self_ref and not getattr(self.session, "timing_verified", True)
             self.baseline_note.setText(
                 f"Lap {lap_label(self._lap_id)} is the reference lap — Δ is against itself."
                 if self_ref else
+                f"The best lap, {fmt_time(self.session.lap_time(self._lap_id))}, is this lap — "
+                "Δ is against itself."
+                if provisional else
                 f"Lap {lap_label(self._lap_id)} is the session best — Δ is against itself.")
             self.baseline_note.setToolTip(
-                SELF_REFERENCE_TOOLTIP if self_ref else SELF_DELTA_TOOLTIP)
+                SELF_REFERENCE_TOOLTIP if self_ref else
+                f"{SELF_DELTA_TOOLTIP}\n\n{PROVISIONAL_TOOLTIP}" if provisional else
+                SELF_DELTA_TOOLTIP)
         # Empty state: name the reason — a bare grid reads as broken. THREE cases, because "nothing
         # is selected" and "there is nothing selectable" are different recordings: on a session with
         # no valid lap at all, "Select a lap" is an instruction that cannot be followed (L3-08), so
