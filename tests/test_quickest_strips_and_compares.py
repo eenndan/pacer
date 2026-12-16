@@ -830,10 +830,23 @@ def test_a_cached_strip_paints_the_same_pixels_as_one_laid_out_afresh():
 
 def test_seventy_laps_repaint_the_table_without_laying_a_strip_out():
     """A 70-lap session (synthetic) at 1440×900: once laid out, a repaint of the whole table lays
-    out no strip — on main every repaint redid seven O(laps²) layouts, 65-85 ms. The time bound is
-    loose (a loaded CI runner); the counter is the gate."""
-    import statistics
+    out no strip — on main every repaint redid seven O(laps²) layouts, 65-85 ms. The counter is the
+    gate; the time bound is its back-up against a per-repaint cost the counter cannot see.
 
+    What the bound is FOR: a cost paid on EVERY repaint, like the one #648 removed. Planted again
+    (each strip laid out on every paint with the pre-#648 full search) it measured 34.6-37.7 ms on
+    every sample on an M-series Mac, against 3.5-4.8 ms today; a cached layout lost with today's
+    windowed search measured 23.2-27.2 ms (its margin is thin: ~3 ms). A cost like that raises every sample, so the FASTEST
+    of the seven still exceeds 20 ms: both fail. A scheduler stall on a loaded runner raises only
+    some: CI failed a median < 30 ms bound twice, last on [9.6, 141.5, 40.4, 57.8, 18.9, 10.8,
+    31.4] (median 31.4, fastest 9.6). So the bound is on the minimum, at 20 ms.
+
+    What it no longer catches: a regression that slows only SOME repaints. Every other repaint
+    ([34.4, 7.1, 33.5, 6.8, 34.5, 7.4, 34.3]) and a cost growing with each repaint ([88.1, 106.8,
+    131.3, 139.9, 5.7, 26.6, 48.1]) failed the median and pass the minimum; no order statistic
+    of seven tells them from CI's stall. The counter still pins that no repaint lays a strip
+    out. The risk the other way: a runner so loaded that even its fastest repaint of the seven
+    exceeds 20 ms (the worst minimum seen in CI is 9.6) fails it."""
     from studio.lap_table import QUICKEST_STRIP_COL, STRIP_ROLE
     many = _sixty_lap_passes(seed=3, laps=70)
     prefs.set_corners_view("quickest")
@@ -859,7 +872,7 @@ def test_seventy_laps_repaint_the_table_without_laying_a_strip_out():
                 ms.append((time.perf_counter() - t0) * 1e3)
             assert d.paints - painted == 7 * 7 and d.layouts == laid, (d.paints, d.layouts)
             print("70-lap full-table repaint, ms", [round(m, 1) for m in ms])
-            assert statistics.median(ms) < 30, ms
+            assert min(ms) < 20, ms  # a per-repaint cost raises every sample; a stall, some
         finally:
             win.session.quickest_passes = saved
     finally:
