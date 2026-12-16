@@ -767,7 +767,9 @@ def test_the_app_wires_the_way_back_from_clear_library():
         "and library.restore() is unreachable from the UI"
     assert callable(captured.get("backup_info")), \
         "no backup_info: the Restore… confirm cannot say what it is about to put back"
-    assert captured["backup_info"] is library.backup_summary
+    # `library.backup_summary` plus what the records' and marks' own restore plans would put back
+    # (the confirm names a store only then: test_the_restore_confirm_names_only_what_comes_back).
+    assert captured["backup_info"] is library_controller.LibraryController._restore_summary
 
 
 def test_restore_is_guarded_and_always_returns_an_index():
@@ -824,8 +826,8 @@ def test_back_up_says_it_holds_the_index_and_not_the_records_or_marks(monkeypatc
         dlg.deleteLater()
     assert tip == ("Save a copy of your library index (library.json), the list of recordings and "
                    "their lap times, to a location you choose. \"Back up…\" does not copy your "
-                   "session records (session_records.json), your marks (marks.json) or your saved "
-                   "tracks (tracks.json)"), tip
+                   "session records (session_records.json), your marks (marks.json), your focus "
+                   "list (focus.json) or your saved tracks (tracks.json)"), tip
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setattr(library, "_app_support_dir", lambda: d)
         library.save({"version": library.VERSION, "entries": [_entry("GX010001")]})
@@ -841,26 +843,48 @@ def test_back_up_says_it_holds_the_index_and_not_the_records_or_marks(monkeypatc
                     f"to {dest}"], said
 
 
-def test_the_restore_confirm_says_the_marks_come_back_too(monkeypatch):
+def test_the_restore_confirm_names_only_what_comes_back(monkeypatch):
     """W53: Clear's confirm names the three stores it wipes and copies (the index, the session
-    records, the marks) and Restore… swaps all three back (measured in a jail: 6 marks before the
-    Clear, 0 after it, 6 after Restore…) — but its confirm said only "Your session records are put
-    back with it." It names the marks as well."""
+    records, the marks), and Restore… swaps each back whose copy holds something (measured in a
+    jail: 6 marks before the Clear, 0 after it, 6 after Restore…) — but its confirm said only
+    "Your session records are put back with it." Each store's `restore_plan` SKIPS a missing or
+    empty backup, so the confirm names the records and the marks each only when the plan puts
+    them back: both, one, or neither, over real stores in a temp folder."""
+    from test_marks import _mark
+
+    from studio import marks, session_record
+    from studio.library_controller import LibraryController
     asked = []
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: asked.append(a[2]) or QMessageBox.No))
     index = {"version": library.VERSION, "entries": [_entry("GX010001")]}
-    dlg = LibraryDialog(index, open_recording=lambda _p: None,
-                        clear_library=lambda: library.empty_index(),
-                        restore_library=lambda: index,
-                        backup_info=lambda: {"entries": 6, "mtime": None})
-    try:
-        dlg._on_restore_library()
-    finally:
-        dlg.deleteLater()
-    assert len(asked) == 1, asked
-    assert "\n\nYour session records and your marks are put back with it. The library you have " \
-        "now is kept as the backup, so you can swap back;" in asked[0], asked[0]
+    said = {}
+    for case, stores in (("both", ("records", "marks")), ("records", ("records",)),
+                         ("marks", ("marks",)), ("neither", ())):
+        with tempfile.TemporaryDirectory() as d:
+            for mod in (library, session_record, marks):
+                monkeypatch.setattr(mod, "_app_support_dir", lambda d=d: d)
+            library.save(index)
+            if "records" in stores:
+                session_record.put_and_save("GX010001", {"tyre_set": "MG Red"})
+            if "marks" in stores:
+                marks.put_and_save("GX010001", _mark(note="baulked at 4"))
+            library.clear()
+            session_record.clear()
+            marks.clear()
+            info = LibraryController._restore_summary()
+        dlg = LibraryDialog(index, open_recording=lambda _p: None,
+                            clear_library=lambda: library.empty_index(),
+                            restore_library=lambda: index, backup_info=lambda i=info: i)
+        try:
+            dlg._on_restore_library()
+        finally:
+            dlg.deleteLater()
+        said[case] = asked.pop().split("\n\n", 1)[1].partition("The library you have now")[0].strip()
+    assert said == {"both": "Your session records and your marks are put back with it.",
+                    "records": "Your session records are put back with it.",
+                    "marks": "Your marks are put back with it.",
+                    "neither": ""}, said
 
 
 # =============================================== C. forget-the-OPEN-recording sidecar seam (app)
