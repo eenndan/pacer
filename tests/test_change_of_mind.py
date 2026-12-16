@@ -16,7 +16,10 @@ Pinned here, on the real StudioWindow (offscreen, jailed):
   2. a multi-lap pick survives a sector edit the same way;
   3. a START-line drag, which re-times every lap, still re-selects the default pair (lap ids can
      shift under it, so a kept pick could name a different lap) — shown as such while the
-     playhead is in no lap; inside one, the charts follow it (wave 43).
+     playhead is in no lap; inside one, the charts follow it (wave 43);
+  4. changing your mind WHILE comparing two videos: ⌘Z back to a line with fewer laps, and Edit ▸
+     Revert, leave compare before the laps change — no exception, compare off, and the Laps table
+     (rows and pick) the same as a fresh window's on that timing.
 
 Run: python tests/test_change_of_mind.py   (~15 s)
 """
@@ -149,6 +152,104 @@ def test_a_start_line_drag_still_reselects_the_default_pair():
         _drag_start_line(win, [(lat, lon + 0.0003) for lat, lon in seed_line])
         assert win.view.table.selected_lap_ids() == _fastest_two(win), _picked(win)
     print("ok drag: a re-timed lap set re-selects the two fastest laps (playhead in no lap)")
+
+
+def _seg_across(xs, ys, frac, lo, hi):
+    """A start line across the best lap's trace at `frac` of it, from `lo` to `hi` metres along the
+    normal: (0.0, 0.6) at 0.1 is a short line off the racing line that closes only 7 of the 14."""
+    import numpy as np
+    i = int(len(xs) * frac)
+    dx, dy = xs[i + 1] - xs[i - 1], ys[i + 1] - ys[i - 1]
+    n = float(np.hypot(dx, dy))
+    nx, ny = -dy / n, dx / n
+    return (xs[i] + nx * lo, ys[i] + ny * lo, xs[i] + nx * hi, ys[i] + ny * hi)
+
+
+def _laps_table(win):
+    """The Laps table as the user reads it: every row's cell texts, and the laps picked."""
+    t = win.view.table.table
+    rows = [tuple((t.item(r, c).text() if t.item(r, c) else "") for c in range(t.columnCount()))
+            for r in range(t.rowCount())]
+    return rows, win.view.table.selected_lap_ids()
+
+
+def _fresh_twin_table(path, t):
+    """The Laps table of a FRESH window on `path` (its sidecar holds the timing on screen), with
+    its playhead moved to `t` (a fresh open lands it in the best lap)."""
+    from studio.app import StudioWindow
+    twin = StudioWindow([])
+    twin.resize(1440, 900)
+    twin.show()
+    try:
+        _open(twin, path)
+        twin._escape_out()
+        twin.view._on_position(t)
+        _settle(0.1)
+        return _laps_table(twin)
+    finally:
+        twin.close()
+        twin.deleteLater()
+        _APP.processEvents()
+
+
+def test_undo_and_revert_while_comparing_leave_compare_before_the_laps_change():
+    """⌘Z and Edit ▸ Revert while two videos are compared (W56). Both used to re-segment FIRST and
+    only then force compare off, so the exit restored the charts against laps that were gone:
+    drag to a 7-lap line, Revert (14 laps), C (laps 13 and 12), ⌘Z -> `IndexError: LapTime: index
+    11 >= size 11` at the excepthook, compare left half torn down. Now all three edits share
+    `CentralView._retime`, which leaves compare while the pair still exists.
+
+    Revert REMOVING laps is not reachable on this recording: it holds 14 laps, the fitted line
+    closes all 14, and no placement tried closes more (22 tried, W56). So the Revert half pins the
+    ORDER itself: compare is already off when the session re-segments."""
+    import traceback
+
+    import numpy as np
+
+    from studio.session import Seg
+    caught = []
+    keep_hook = sys.excepthook
+    sys.excepthook = lambda t, v, tb: caught.append("".join(traceback.format_exception(t, v, tb)))
+    try:
+        with _session_window() as win:
+            s, v = win.session, win.view
+            path = win._paths[0]
+            xs, ys = (np.array(z) for z in s.lap_trace_xy(s.best_lap_id()))
+            v.map._rebuild(Seg(*_seg_across(xs, ys, 0.1, 0.0, 0.6)), [])
+            v.map._emit()
+            _settle(0.1)
+            assert len(s.valid_lap_ids()) == 7, s.valid_lap_ids()
+
+            # Revert, comparing: the session must be asked only once compare is off.
+            v.video.compare_btn.click()
+            _settle(0.1)
+            assert v.compare.active
+            real_revert, seen = s.revert_timing_to_fitted, []
+            s.revert_timing_to_fitted = lambda: (seen.append(v.compare.active), real_revert())[1]
+            try:
+                win._revert_timing_to_fitted()
+            finally:
+                del s.revert_timing_to_fitted
+            _settle(0.1)
+            assert seen == [False], f"Revert re-segmented while comparing: active={seen}"
+            assert len(s.valid_lap_ids()) == 14 and not v.compare.active
+
+            # Undo, comparing the last two laps, back to the 7-lap line: those laps are gone.
+            v.video.compare_btn.click()
+            _settle(0.1)
+            assert v.compare.active and max(v.compare.lap_a, v.compare.lap_b) >= 7
+            win._undo_timing()
+            _settle(0.1)
+            assert not caught, caught[0]
+            assert len(s.valid_lap_ids()) == 7 and not v.compare.active
+            assert v.video.compare_btn.isEnabled()
+            edited = _laps_table(win)
+            fresh = _fresh_twin_table(path, v._playback.latest_t)   # inside: the recording and its jail live till here
+    finally:
+        sys.excepthook = keep_hook
+    assert not caught, caught[0]
+    assert edited == fresh, f"after the Undo: {edited}\nfresh window: {fresh}"
+    print("ok compare: Revert and Undo leave compare first; no exception; table = a fresh window")
 
 
 if __name__ == "__main__":

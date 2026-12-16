@@ -647,9 +647,9 @@ class CompareController:
         pane A (`_watch_place`); pane A (`t_a`, read before the exit) must also still sit within
         half a frame (`SETTLE_SAME_PLACE_S`) of entry's target, which covers a move made after
         the last tick. The lap checks below are DEFENSIVE: no path reaches them today (every
-        timing edit forces the exit first, where `place` is None, and Clear reference restores
-        before the laps change), but they keep a later caller from seeking to a time whose lap
-        has gone. The time restored, or None."""
+        timing edit — a drag, Undo, Revert — forces the exit BEFORE it re-segments, through
+        `CentralView._retime`, and Clear reference restores before the laps change), but they keep
+        a later caller from seeking to a time whose lap has gone. The time restored, or None."""
         if place is None:
             return None
         t, lap, target = place
