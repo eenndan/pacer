@@ -2122,8 +2122,12 @@ class PlotsView(QWidget):
             if tag.endswith(f"best lap {fmt_time(t)}"):
                 return f"ref {tag}"
             return f"ref {tag} {fmt_time(t)} · best"
-        if not getattr(self, "_name_best", True) and lid == self.session.best_lap_id():
-            # A document on provisional timing (set_document_still): the time, not the number.
+        # Provisional timing (an auto-fitted start/finish line): the Laps table names no best lap,
+        # so neither does the live legend; a document still asks for the same (set_document_still).
+        name_best = (getattr(self, "_name_best", True)
+                     and getattr(self.session, "timing_verified", True))
+        if not name_best and lid == self.session.best_lap_id():
+            # The time, not the number.
             return f"best lap {fmt_time(self.session.lap_time(lid))}"
         return (f"lap {lap_label(lid)} {fmt_time(self.session.lap_time(lid))}"
                 + (" · best" if is_baseline else ""))
