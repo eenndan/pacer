@@ -2342,12 +2342,31 @@ class OpportunitiesPanel(QWidget):
         """Show the focus list and this session's verdict on it (the app builds the report from the
         store + ``Session.focus_report``). Passing an empty report shows the one-line invitation;
         never calling this at all leaves the page exactly as it was before the feature."""
-        self.focus_block.set_report(report, self.shortlist_cids())
+        self._fill_block(self.focus_block.set_report, report, self.shortlist_cids())
         self.focus_block.set_selected_corner(self._selected_cid())
         self.hero.set_focus(self.focus_block.covered_cids())   # a Remove re-rings the picture too
         self._sync_debrief_lead()
         self._relayout()
         self._refresh_summary_label()
+
+    def _fill_block(self, fill, *args) -> None:
+        """THE way the page fills one of its budgeted blocks (focus, theme, debrief lead): every
+        `fill` goes through here, and the caller re-runs the height budget after it.
+
+        A block's fill shows the whole block, and on a page that is on screen that show resizes the
+        table's viewport synchronously: its Resize ran `_relayout` INSIDE the block's own
+        setVisible(True), the budget hid the block there, and the outer show then finished on top
+        of the hide — a block Qt reports hidden (so the layout gave it no room) and still painted
+        over what stands in for it (W56: the focus headline over its chip after a start-line drag,
+        Undo or Revert; the theme's "Most of the time on offer…" at 1100x720 and 960x640). A fresh
+        window's first fill, made off screen, never did. So the budget waits for the fill — the
+        same re-entry flag `_apply_theme_budget` holds for itself — and decides once after it."""
+        held = self._theme_budgeting
+        self._theme_budgeting = True
+        try:
+            fill(*args)
+        finally:
+            self._theme_budgeting = held
 
     def _sync_debrief_lead(self) -> None:
         """The lead names only the pre-promoted corners STILL on the list: a Remove below it must
@@ -2356,7 +2375,7 @@ class OpportunitiesPanel(QWidget):
             pb_line, promoted, compare, saved = self._debrief_lead
             kept = [c for c in promoted if c in self.focus_block.covered_cids()]
             note = debrief_note(kept, saved, self.focus_block.now_day, len(self.shortlist_cids()))
-            self.debrief_block.set_lines(pb_line, note, compare)
+            self._fill_block(self.debrief_block.set_lines, pb_line, note, compare)
 
     def shortlist_cids(self) -> list[int]:
         """The corners the headline sums, in rank order — what the debrief pre-promotes, so the
@@ -2385,7 +2404,7 @@ class OpportunitiesPanel(QWidget):
         if on:
             self._sync_debrief_lead()
         else:
-            self.debrief_block.set_lines(None, None)
+            self._fill_block(self.debrief_block.set_lines, None, None)
         self._load_hero()
         if self._all_rows:
             self._tuned_key = None
@@ -2411,7 +2430,7 @@ class OpportunitiesPanel(QWidget):
         and `corner_clicked(None)` says so, so the map's ring and the pair never disagree."""
         opps = self.session.coaching_opportunities()
         directions = self.session.coaching_brake_direction()
-        self.theme_block.set_theme(opps)
+        self._fill_block(self.theme_block.set_theme, opps)
         # L2: only rows above the shown resolution count as opportunities (no "+0.00 s" rows).
         if opps.enough and coaching.shown_rows(opps):
             self._fill_rows(opps, directions)
