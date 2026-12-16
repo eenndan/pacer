@@ -540,6 +540,9 @@ class Session:
             # the pure two-clock fit, whatever has been installed since.
             self._rotation = rotation.compute(gyro, grav, traces or None, device=device,
                                               to_media=self.media_clock.without_gps_lag().to_media)
+            # …and WHICH laps it was taken over, so `rotation_cross` re-takes it once the timing
+            # lines cut different ones (a saved line restored after this, a drag, an Undo).
+            self._rotation_cross_at_load = (self._rotation_laps_key(), self._rotation.cross)
         except Exception:  # noqa: BLE001 — the rotation channel is additive; never break a load
             _log.warning("rotation channel build failed; rotation disabled", exc_info=True)
             return
@@ -4883,16 +4886,64 @@ class Session:
         return bool(getattr(self, "_accl_unorientable", False))
 
     def rotation_cross(self):
-        """The measured-rotation cross-check computed at load (`rotation.RotationCheck`), or None
-        (no GYRO stream, or no clean lap to close a loop over).
+        """The measured-rotation cross-check (`rotation.RotationCheck`) over the laps ON SCREEN,
+        or None (no GYRO stream, or no clean lap to close a loop over).
 
         Its headline is `loop_ratio_gyro`: the integrated yaw over one lap as a multiple of 2*pi.
         Unlike the IMU↔GPS row beside it in DATA TRUST — which compares two ESTIMATES, so its
         correlation and gain describe agreement rather than truth — a closed lap has an EXACT
         target, which is what lets the card say how far from correct the channel is instead of how
-        far from something else. getattr-guarded for the bare-Session (no-__init__) test path."""
+        far from something else. getattr-guarded for the bare-Session (no-__init__) test path.
+
+        WHICH LAPS. The load computes it once, over the laps the LOADER's lines cut — before the
+        window restores a saved line over them — and nothing re-took it, so after a start-line
+        drag left 6 laps in the table the row went on saying "over 7 closed laps", across a quit
+        and reopen too, and the same saved line printed a different percentage depending on which
+        line the loader happened to fit first. So it is re-taken here, lazily, whenever the valid
+        laps' windows differ from the ones it was last taken over (`rotation.recheck`); on the
+        loader's own laps that is the load's object itself, untouched. The clock offset inside it
+        is the load's measurement throughout: that is what `_install_gps_lag` corrected the picture
+        by, and it does not move with a line."""
         rot = getattr(self, "_rotation", None)
-        return None if rot is None else rot.cross
+        if rot is None:
+            return None
+        # No memo: a channel set without `_build_rotation` (a stand-in some tests install), whose
+        # check is all there is — returned as it was.
+        at_load = getattr(self, "_rotation_cross_at_load", None)
+        if at_load is None:
+            return rot.cross
+        key = self._rotation_laps_key()
+        if self._same_rotation_laps(at_load[0], key):
+            return rot.cross            # the loader's laps again (an Undo, a revert): its own check
+        memo = getattr(self, "_rotation_cross_memo", None)
+        if memo is None or not self._same_rotation_laps(memo[0], key):
+            try:
+                cross = rotation.recheck(rot, [self._lap_columns(i) for i in self.valid_lap_ids()])
+            except Exception:  # noqa: BLE001 — additive, like the build: no row rather than a crash
+                _log.warning("rotation cross-check re-take failed", exc_info=True)
+                cross = None
+            memo = self._rotation_cross_memo = (key, cross)
+        return memo[1]
+
+    def _rotation_laps_key(self) -> tuple:
+        """What the rotation cross-check was taken over: each valid lap's id and window. Two
+        segmentations that cut the same laps give the same key, whatever lines cut them."""
+        return tuple((i, self.lap_window(i)) for i in self.valid_lap_ids())
+
+    # Two lap windows this close are the SAME lap. A line restored through the sidecar's lat/lon
+    # (a reopen, an Undo, a sector edit replayed through `apply_timing_lines_latlon`) comes back
+    # ~1e-10 s off the one it was saved from; re-taking the check over it moved no printed figure
+    # but did move a golden leaf by 5e-9 (`gopro_sectors`, whose start line never moved). 1 µs is
+    # four orders above that wobble and far below a GPS sample.
+    _ROTATION_SAME_LAP_S = 1e-6
+
+    @classmethod
+    def _same_rotation_laps(cls, a: tuple, b: tuple) -> bool:
+        tol = cls._ROTATION_SAME_LAP_S
+        return len(a) == len(b) and all(
+            i == j and (u is None) == (v is None)
+            and (u is None or (abs(u[0] - v[0]) <= tol and abs(u[1] - v[1]) <= tol))
+            for (i, u), (j, v) in zip(a, b, strict=True))
 
     def rotation_device(self) -> str:
         """The camera that recorded the rotation channel (GPMF `DVNM`), or "" — the answer to "why

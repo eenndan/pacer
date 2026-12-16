@@ -656,7 +656,11 @@ def _loop_ratios(t_gyro, yaw, path_t, path_w, slices):
     return len(gy), float(np.median(gy)), float(np.median(pa))
 
 
-def _cross_check(t_gyro, yaw, lap_traces, to_media=None) -> RotationCheck | None:
+def _cross_check(t_gyro, yaw, lap_traces, to_media=None, *,
+                 lag_of: RotationCheck | None | bool = True) -> RotationCheck | None:
+    """The check over `lap_traces`. `lag_of=True` (the load) MEASURES the clock offset here;
+    otherwise it is not swept, and the offset fields are copied from `lag_of` (a check measured
+    earlier) or left unmeasured (None) — see `recheck`."""
     path_t, path_w, kappa, slices = _path_reference(lap_traces)
     if len(path_t) < _MIN_LAP_SAMPLES:
         return None
@@ -681,8 +685,13 @@ def _cross_check(t_gyro, yaw, lap_traces, to_media=None) -> RotationCheck | None
     # times onto it — because measuring it on the telemetry axis reads the two clocks' 27 ppm rate
     # difference as a drift (see the module doc). Every finite sample, corners and straights
     # alike; the same set `corr` describes.
-    q = path_t if to_media is None else np.asarray(to_media(path_t), float)
-    lag = measure_lag(t_gyro, yaw, q[finite], path_w[finite])
+    if lag_of is True:
+        q = path_t if to_media is None else np.asarray(to_media(path_t), float)
+        lag = measure_lag(t_gyro, yaw, q[finite], path_w[finite])
+    elif isinstance(lag_of, RotationCheck) and lag_of.gps_lag_s is not None:
+        lag = (lag_of.gps_lag_s, lag_of.lag_corr, lag_of.lag_corr_at_zero)
+    else:
+        lag = None
 
     loop_n, loop_gyro, loop_path = _loop_ratios(t_gyro, yaw, path_t, path_w, slices)
     corner_corr = _corr(at[corner], path_w[corner]) if int(np.sum(corner)) > 2 else 0.0
@@ -741,3 +750,23 @@ def compute(gyro, grav, lap_traces=None, device: str = "", to_media=None) -> Rot
         if traces:
             cross = _cross_check(t, yaw, traces, to_media)
     return Rotation(times=t, yaw_rate=yaw, cross=cross, device=device)
+
+
+def recheck(rot: Rotation, lap_traces) -> RotationCheck | None:
+    """`rot`'s cross-check re-taken over `lap_traces` — the laps on screen after the timing lines
+    moved — with the CLOCK OFFSET carried over from `rot.cross` unchanged.
+
+    Why the offset is not re-measured: it is the number `Session._install_gps_lag` folded into the
+    recording's picture<->trace map at load, and the overlay, the export and the golden figures
+    rest on that map. A row that re-swept it over the new laps could name an offset the picture is
+    not corrected by (0.427 s installed against 0.425 s re-measured on a synthetic whose start line
+    moved), and the sweep is the slow half of this check (module doc). Every other figure — the
+    closed-lap ratios and their count, r, gain, the corner/straight split, `ok` — is re-taken, so
+    the row counts the laps the table shows. A recording with no channel, or no lap left, has no
+    check (None), exactly as at load."""
+    if not rot.has_data:
+        return None
+    traces = list(lap_traces)
+    if not traces:
+        return None
+    return _cross_check(rot.times, rot.yaw_rate, traces, lag_of=rot.cross)
