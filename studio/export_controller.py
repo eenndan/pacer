@@ -1679,7 +1679,9 @@ class ExportController:
         existing = [s for s in specs if self._holds_earlier(s, png)]
         if not existing or (panel_asked and len(specs) == 1):
             return True
-        folder = os.path.dirname(os.path.abspath(existing[0].out_path))
+        # Named from home ("~/Movies/…"), as the app's other notices name a folder (#927): the box
+        # only says where; nothing here opens or copies it.
+        folder = _jsonstore.shown(os.path.dirname(os.path.abspath(existing[0].out_path)))
         # A VIDEO file is never the frames-folder sentence, even alone: an All-laps batch with one
         # valid lap asks about its one file here (no save panel asked), and the folder sentence
         # listed a FILE (main raised NotADirectoryError; this branch said "holds 0 frames").
@@ -2608,20 +2610,22 @@ class ExportController:
         if not paths:
             return
         folder = os.path.dirname(os.path.abspath(paths[0]))
+        # The box names the folder from home (#927); Reveal below opens the full path.
+        shown = _jsonstore.shown(folder)
         what = self._describe_spec(spec, lap) if spec is not None else "an overlay video"
         syncs = list(syncs or [])
         png = bool(getattr(spec, "is_png_sequence", False))
         timed = (len(syncs) == len(paths)
                  and all(s is not None and s.timecode for s in syncs))
         if len(paths) > 1:
-            body = f"{APP_NAME} exported {len(paths)} overlay videos.\n\n{folder}"
+            body = f"{APP_NAME} exported {len(paths)} overlay videos.\n\n{shown}"
             status = f"exported {len(paths)} overlay videos"
             if not png and timed:
                 body += "\n\nEach file carries the timecode of where it starts in the footage."
         else:
             name = os.path.basename(paths[0])
             body = (f"{APP_NAME} exported {what} as {self._video_kind(spec, article=True)}.\n\n"
-                    f"{name}\n{folder}")
+                    f"{name}\n{shown}")
             status = f"exported {name}"
             where = export_video.sync_sentence(syncs[0] if syncs else None, png=png)
             if where:

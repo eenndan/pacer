@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -399,6 +400,18 @@ def _leave_without_destroying(running: list) -> None:
     os._exit(code)
 
 
+def home_shortened(text: str) -> str:
+    """`text` with each path that STARTS with the home folder written from "~" (as
+    `_jsonstore.shown` writes one path), for a sentence that may hold several or none. Only a home
+    prefix that begins a path counts: not one preceded by a path character, so a backup disk's copy
+    of a home folder ("/Volumes/X/Users/<name>/…") or "/private/Users/<name>/…" stays whole, and
+    only where the home folder ends ("/Users/<name>x" is another folder)."""
+    home = os.path.expanduser("~").rstrip(os.sep)
+    if not home:
+        return text
+    return re.sub(r"(?<![\w.~/-])" + re.escape(home) + r"(?![\w.~-])", "~", text)
+
+
 def _show_error_report(exc_type, exc, tb):
     """Show a themed "Something went wrong" dialog for an otherwise-unhandled exception, with the
     traceback tucked behind a collapsible Details and a button that opens the Report-a-problem page
@@ -411,6 +424,10 @@ def _show_error_report(exc_type, exc, tb):
     import traceback
 
     summary = f"{exc_type.__name__}: {exc}" if exc is not None else exc_type.__name__
+    # An OSError's text carries the full path it was about ("… '/Users/<name>/Movies/…'"): the
+    # headline writes the home folder as "~", as the app's other notices do (#927). Details below
+    # keeps the traceback whole, for the report the user copies it into.
+    summary = home_shortened(summary)
     detail = "".join(traceback.format_exception(exc_type, exc, tb))
     text = (f"Something went wrong and {APP_NAME} hit an unexpected error.\n\n"
             "The app is still running — you can keep working, but if this keeps happening, "

@@ -292,7 +292,8 @@ def write_failure_text(path: str, exc: OSError) -> str:
         words.append(step)
     if getattr(exc, "nothing_written", False):
         words.append("Nothing was written.")
-    return f"Could not write {path}\n\n" + " ".join(words)
+    # The path from home ("~/Movies/laps.csv"), as the app's other notices name one (#927).
+    return f"Could not write {_jsonstore.shown(path)}\n\n" + " ".join(words)
 
 
 def write_failure_status(path: str, exc: OSError,
@@ -303,7 +304,7 @@ def write_failure_status(path: str, exc: OSError,
     writer's own sentence as it always was."""
     if exc.errno is None:
         return f"export failed: {exc}"
-    folder = os.path.dirname(os.path.abspath(path))
+    folder = _jsonstore.shown(os.path.dirname(os.path.abspath(path)))
     reason = exc.strerror or os.strerror(exc.errno)
     return f"export failed: {os.path.basename(path)} — {reason} — in {elide(folder)}"
 

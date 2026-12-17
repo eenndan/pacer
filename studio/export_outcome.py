@@ -26,6 +26,7 @@ status line, and decides which outcome it is in. A single-file export never reac
 its words are main's."""
 from __future__ import annotations
 
+from . import _jsonstore
 from ._signal import plural
 
 # What became of the file the queue was on when it ended.
@@ -71,12 +72,14 @@ def in_flight_sentence(outcome: str, name: str, png: bool = False) -> str:
 
 def finished_files(names: list[str], folder: str, noun: str = FILE) -> str:
     """The finished files and the folder they are in: each named up to `NAMED_MAX`, the rest
-    counted ("… and 4 more"), as EXP-9's box listed them (it named five)."""
+    counted ("… and 4 more"), as EXP-9's box listed them (it named five). The folder is named from
+    home (`_jsonstore.shown`, as #927 named a folder); the caller's Reveal opens the full path."""
     listed = "\n".join(names[:NAMED_MAX])
     if len(names) > NAMED_MAX:
         listed += f"\n… and {len(names) - NAMED_MAX} more"
     verb = "was" if len(names) == 1 else "were"
-    return f"The finished {_nouns(len(names), noun)} {verb} kept:\n\n{listed}\n\n{folder}"
+    return (f"The finished {_nouns(len(names), noun)} {verb} kept:\n\n{listed}\n\n"
+            f"{_jsonstore.shown(folder)}")
 
 
 def not_started_clause(not_started: int, noun: str = FILE) -> str:
