@@ -733,7 +733,7 @@ def test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_preten
     fake.run_to_end(100_000)                 # the seam: chapter 2's file will not open
     assert loading == [True] and fake.source().fileName() == "GX020000.MP4", (loading, fake.source())
     fake.fail_load()
-    assert said and "GX020000.MP4" in said[-1] and "chapter 2" in said[-1], (
+    assert said and "GX020000.MP4" in said[-1] and "this chapter" in said[-1], (
         f"the file that would not open was never said: {said}")
     assert "/" not in said[-1], f"the notice prints a path, not the file's name: {said[-1]!r}"
     assert loading == [True, False] and not pane._seam_watchdog.isActive(), (
@@ -755,6 +755,17 @@ def test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_preten
     pane.play()
     fake.fail_load()
     assert len(said) == 3 and not pane.is_playing(), (said, fake.playbackState())
+    # ...from where it stands, press after press: the retry re-sent through `_landing` used to
+    # move the position on by a fraction of a millisecond each time
+    pane.seek(150.0004)
+    fake.fail_load()
+    stood = pane.current_global_time()
+    for _ in range(5):
+        pane.play()
+        fake.fail_load()
+    assert pane.current_global_time() == stood, (
+        f"five ▶ on a dead chapter moved the position {stood} -> {pane.current_global_time()}")
+    del said[3:]
 
     # a healthy chapter recovers, and the notice is taken back
     pane.seek(30.0)
@@ -783,23 +794,26 @@ def test_the_shell_says_a_file_that_will_not_open_and_takes_it_back():
 
     from studio.central_view import CentralView
     shown, taken = [], []
-    paths = ["/r/GX019001.MP4", "/r/GX029001.MP4"]
+    # A recording opened from its 2nd and 3rd files: the chip counts by position ("chapter 1 of
+    # 2"), the camera by name (GX02). The message must not name a second, different number.
+    paths = ["/r/GX029001.MP4", "/r/GX039001.MP4"]
     shell = SimpleNamespace(
         _unopened_said={}, statusNotice=SimpleNamespace(emit=shown.append),
         statusRetracted=SimpleNamespace(emit=taken.append), chapter_label=QLabel(),
         session=SimpleNamespace(chapters=SimpleNamespace(
             chapters=[SimpleNamespace(path=p) for p in paths]), skipped_chapters=[]),
-        video=SimpleNamespace(current_chapter=lambda: 1, is_multi=True))
+        video=SimpleNamespace(current_chapter=lambda: 0, is_multi=True))
     shell._update_chapter_label = lambda i: CentralView._update_chapter_label(shell, i)
-    text = chapters.unopened_notice(paths, 1)
-    assert text.startswith("Couldn't open GX029001.MP4, so chapter 2 has no video"), text
+    text = chapters.unopened_notice(paths, 0)
+    assert text.startswith("Couldn't open GX029001.MP4, so this chapter has no video"), text
     assert "/r" not in text, text
+    assert not re.search(r"chapter \d", text), f"a chapter number the chip may contradict: {text!r}"
     CentralView._on_video_unopened(shell, 0, text)
     CentralView._on_video_unopened(shell, 1, text)
     assert shown == [text, text], shown
-    assert shell.chapter_label.text() == "chapter 2 of 2 · no video", shell.chapter_label.text()
+    assert shell.chapter_label.text() == "chapter 1 of 2 · no video", shell.chapter_label.text()
     CentralView._on_video_unopened(shell, 0, "")
-    assert taken == [text] and shell.chapter_label.text() == "chapter 2 of 2", (
+    assert taken == [text] and shell.chapter_label.text() == "chapter 1 of 2", (
         taken, shell.chapter_label.text())
     CentralView._on_video_unopened(shell, 1, "")
     assert taken == [text, text], taken

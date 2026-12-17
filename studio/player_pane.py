@@ -344,6 +344,7 @@ class PlayerPane(QWidget):
         # this pane lands: while set, the pane has no picture, reports no position of its own, and
         # every seek or ▶ into that chapter opens its file again (`_on_unopened`).
         self._unopened: int | None = None
+        self._retry_at: float | None = None   # ▶ is retrying that chapter from here (`_resume`)
         self._latest_global = 0.0  # last emitted global time (for current_global_time())
         # compare-mode lap window (start_global, end_global): the pane pauses+clamps at end instead
         # of the session end; None in normal mode. See _on_position.
@@ -562,7 +563,10 @@ class PlayerPane(QWidget):
         if self._unopened is not None and self._pending is None:
             # ▶ on a chapter whose file would not open: try it again from where the pane stands
             # (it may be back; if not, the failure is said again rather than ▶ doing nothing)
+            # A failed retry leaves the position as it was: re-sending it through `_landing` moves
+            # it on a fraction of a millisecond per press (`_on_unopened`).
             self._seek_to(self._latest_global)
+            self._retry_at = self._latest_global
         if self._pending is not None:
             # ▶ while a seek waits for its source to load (the open's poster, a paused chapter
             # jump): play from THAT target once it lands, not from wherever the load starts.
@@ -766,6 +770,7 @@ class PlayerPane(QWidget):
 
     def _seek_to(self, seconds: float, end: float | None = None):
         """`seek`'s body without its "the driver went somewhere else": the loop's own rewind."""
+        self._retry_at = None           # a seek goes where it is sent (▶'s retry re-marks after)
         if not self._fs_sending:
             self.cancel_frame_step()    # any other seek of the pane wins over a frame step's rest
             self._fs_heading = None
@@ -1331,7 +1336,7 @@ class PlayerPane(QWidget):
             self._switching = False  # the target's own load, with no LoadingMedia before it
 
         if loaded and self._unopened is not None and self._source_is_chapter(self._current_chapter):
-            self._unopened = None            # a file of this pane opened: the picture is back
+            self._unopened = self._retry_at = None   # a file of this pane opened: the picture is back
             self.unopenedChanged.emit("")
 
         if loaded and self._pending is not None:
@@ -1393,7 +1398,10 @@ class PlayerPane(QWidget):
         self._user_paused_during_reopen = False
         index = self._current_chapter
         self._unopened = index
-        if pending is not None and pending[0] == index:
+        retried, self._retry_at = self._retry_at, None
+        if retried is not None:
+            pass   # ▶'s retry: the pane stays where it stood, not at the re-landed millisecond
+        elif pending is not None and pending[0] == index:
             self._latest_global = self._clock().to_telemetry(self._offset() + pending[1])
             self.positionChanged.emit(self._latest_global)
         self.unopenedChanged.emit(chapters.unopened_notice(
