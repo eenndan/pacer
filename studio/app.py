@@ -3642,8 +3642,9 @@ class StudioWindow(QMainWindow):
             action.setChecked(self._race_follow)
 
     def toggle_mute(self):
-        """Mute / unmute the clip audio (M)."""
-        self._video_do(lambda v: v.toggle_mute())
+        """Mute / unmute the clip audio (M) — or, on a chapter with no sound, say so (the button's
+        own tooltip) rather than do nothing."""
+        self._video_do(lambda v: self._press_or_say(v.mute_btn))
 
     def _press_or_say(self, button) -> None:
         """A key / ⌘K command that IS a transport button: click it, or — the button disabled —
