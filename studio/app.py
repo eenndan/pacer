@@ -3628,11 +3628,24 @@ class StudioWindow(QMainWindow):
 
     def step_frame_forward(self):
         """⌥⇧→: one video frame forward (`VideoView.step_frame`; both panes in a compare)."""
-        self._video_do(lambda v: v.step_frame(1))
+        self._step_frames(1)
 
     def step_frame_back(self):
         """⌥⇧←: one video frame back."""
-        self._video_do(lambda v: v.step_frame(-1))
+        self._step_frames(-1)
+
+    def _step_frames(self, frames: int) -> None:
+        """Both frame-step doors (the keys and ⌘K). WHERE THERE IS NO PICTURE THERE IS NO FRAME: a
+        chapter with no video track (or whose file would not open) has no frame rate to step by
+        (`PlayerPane.frame_period_s` is None) — a one-chapter recording has none anywhere — so
+        the step did nothing and said nothing. It says why, in the shell's own sentence; ← / →
+        still move the playhead there."""
+        view = getattr(self, "view", None)
+        if view is None or view.video.step_frame(frames):
+            return
+        why = view.no_picture_reason() if hasattr(view, "no_picture_reason") else ""
+        if why:
+            self.statusBar().showMessage(f"no frames to step: {why}", STATUS_MS)
 
     def toggle_pass_loop(self):
         """Loop the pass the video is playing (L) — a Corners ▸ Quickest passes row's, or the pair
@@ -4093,7 +4106,7 @@ class StudioWindow(QMainWindow):
             # the key first; the guard is for the field that lets it through at an edge.
             if not _typing_into(QApplication.focusWidget()):
                 frames = 1 if event.key() == Qt.Key_Right else -1
-                self._video_do(lambda v: v.step_frame(frames))
+                self._step_frames(frames)
             event.accept()
             return
         if event.key() in (Qt.Key_Left, Qt.Key_Right):

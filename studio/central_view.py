@@ -2164,16 +2164,33 @@ class CentralView(QWidget):
         It no longer repeats the RECORDING label. That string is in the window title, permanently,
         and the chip is a qualifier on the word VIDEO beside it — "which chapter", not "which
         file". The transport timecode dropped its own copy of the chapter in the same edit, so the
-        fact is now printed once in the window instead of twice."""
+        fact is now printed once in the window instead of twice.
+
+        NO PICTURE IS A STANDING STATE, so the chip carries it for as long as it lasts ("chapter 2
+        of 3 · no video"), the status line's sentence on its tooltip. A ONE-chapter recording has
+        no chapter to name, and its chip used to stay hidden: the only word on a black pane was
+        that status line, gone after six seconds. It now shows the chip alone, "no video", while
+        the state lasts."""
         if getattr(self, "_seam_loading", False):
             return
+        multi = self.video.is_multi
         text = (chapters.chapter_chip([c.path for c in self.session.chapters.chapters],
                                       chapter_index,
                                       getattr(self.session, "skipped_chapters", None) or [])
-                if self.video.is_multi else "")
-        no_video = bool(text) and bool(getattr(self, "_unopened_said", {}).get(PRIMARY))
-        self.chapter_label.setText(f"{text} · {chapters.NO_VIDEO_CHIP}" if no_video else text)
-        set_tone(self.chapter_label, "warn" if no_video else None)
+                if multi else "")
+        said = getattr(self, "_unopened_said", {}).get(PRIMARY) or ""
+        if said:
+            text = f"{text} · {chapters.NO_VIDEO_CHIP}" if text else chapters.NO_VIDEO_CHIP
+        self.chapter_label.setText(text)
+        self.chapter_label.setToolTip(said)
+        set_tone(self.chapter_label, "warn" if said else None)
+        if not multi:
+            self.chapter_label.setVisible(bool(said))
+
+    def no_picture_reason(self) -> str:
+        """Why the primary video shows no picture right now (its file would not open, or has no
+        video track: the status line's own sentence), or "" while it has one."""
+        return getattr(self, "_unopened_said", {}).get(PRIMARY) or ""
 
     def _on_video_unopened(self, side: int, text: str):
         """A pane's chapter file would not open, or opened with no video track (`text`,
