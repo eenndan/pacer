@@ -137,6 +137,67 @@ def test_an_unmute_carries_to_the_next_recording_opened_in_this_run():
     print("test_an_unmute_carries_to_the_next_recording_opened_in_this_run OK")
 
 
+def test_a_chapter_with_no_sound_offers_no_unmute_and_keeps_the_choice():
+    """A recording with no sound track let the mute control "unmute" it, its tooltip then saying
+    "Audio on — click to mute (M)" over silence, and that click overwrote the run's choice
+    (`_audio_on`) the next recording with sound opened with. Measured with a real player, software
+    decode, on synthetic chapters with and without a sound track: `QMediaPlayer.hasAudio()` is the
+    file's answer once it has LOADED, and the old file's before that (`PlayerPane.has_sound`).
+
+    On the stand-in player, which answers `hasAudio()` as the test sets it and gets the load
+    statuses a real one emits: a two-chapter recording whose chapter 2 has no sound, opened after
+    an un-mute earlier in the run. The control follows the chapter on screen and comes back in the
+    state the user left it; the refused toggle changes nothing; and a one-chapter silent recording
+    says "recording" and leaves the choice for the next one."""
+    from PySide6.QtMultimedia import QMediaPlayer
+
+    from studio import chapters
+    loading, loaded = (QMediaPlayer.MediaStatus.LoadingMedia, QMediaPlayer.MediaStatus.LoadedMedia)
+
+    def load(view, has_audio, chapter=None):
+        if chapter is not None:
+            view.pane.seek(chapter * 100.0 + 5.0)       # into that chapter: a real switch
+            view.pane.player.mediaStatusChanged.emit(loading)
+        view.pane.player._has_audio = has_audio
+        view.pane.player.mediaStatusChanged.emit(loaded)
+        btn = view.mute_btn
+        return btn.isEnabled(), btn.toolTip()
+
+    on = (True, "Audio on — click to mute (M)")
+    os.environ["PACER_NO_MEDIA"] = "1"
+    VideoView._audio_on = True                      # un-muted on an earlier recording this run
+    views = []
+    try:
+        views.append(VideoView(chapters.ChapterMap(
+            ["/nonexistent/GX019001.MP4", "/nonexistent/GX029001.MP4"], [100.0, 100.0])))
+        two = views[-1]
+        assert (two.mute_btn.isEnabled(), two.pane.has_sound()) == (True, None), \
+            "nothing loaded yet: no claim about its sound"
+        assert load(two, True) == on
+        assert load(two, False, chapter=1) == (False, "This chapter has no sound"), \
+            "chapter 2 has no sound and the control still offered it"
+        two.toggle_mute()                           # the button is disabled; M reaches this too
+        assert VideoView._audio_on is True and not two.pane.is_muted(), \
+            "a chapter with no sound changed the choice"
+        assert load(two, True, chapter=0) == on, "chapter 1's sound did not give the control back"
+
+        views.append(VideoView(chapters.ChapterMap(["/nonexistent/GX019002.MP4"], [100.0])))
+        assert load(views[-1], False) == (False, "This recording has no sound")
+        views[-1].toggle_mute()
+        assert VideoView._audio_on is True, "a silent recording overwrote the choice"
+        views.append(VideoView(chapters.ChapterMap(["/nonexistent/GX019003.MP4"], [100.0])))
+        assert not views[-1].pane.is_muted() and load(views[-1], True) == on, \
+            "the next recording with sound did not open as the user left it"
+    finally:
+        VideoView._audio_on = False
+        os.environ.pop("PACER_NO_MEDIA", None)
+        for v in views:
+            v.stop_all()
+            v.deleteLater()
+        _APP.processEvents()
+    print("test_a_chapter_with_no_sound_offers_no_unmute_and_keeps_the_choice OK")
+
+
 #: `self.player.positionChanged.connect(` (player_pane.py) and the bare `audio.volumeChanged.connect(`
 #: of the LIFE-1 priming: the media objects the pane owns, by the names it gives them.
 _CONNECT = re.compile(r"\b(player|audio)\.(\w+)\.connect\(")
@@ -184,5 +245,6 @@ def test_the_stand_ins_declare_every_signal_studio_connects():
 if __name__ == "__main__":
     test_the_pane_resolves_its_audio_outputs_notify_overrides_on_the_gui_thread()
     test_an_unmute_carries_to_the_next_recording_opened_in_this_run()
+    test_a_chapter_with_no_sound_offers_no_unmute_and_keeps_the_choice()
     test_the_stand_ins_declare_every_signal_studio_connects()
     print("test_player_audio: all OK")

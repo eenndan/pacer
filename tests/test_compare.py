@@ -150,6 +150,10 @@ class _FakePlayer:
     def playbackRate(self):
         return getattr(self, "rate", 1.0)
 
+    def hasAudio(self):
+        # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
+        return False
+
     def pause(self):
         self.playing = False
         self.pause_calls += 1

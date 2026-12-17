@@ -119,6 +119,10 @@ class _FFmpegLikePlayer(QObject):
     def playbackRate(self):
         return getattr(self, "_rate", 1.0)
 
+    def hasAudio(self):
+        # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
+        return False
+
     def source(self):
         return self._source
 
