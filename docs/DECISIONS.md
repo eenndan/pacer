@@ -6660,4 +6660,136 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     row left at the Laps table's edge (#921), and a playing lap's row scrolled off below the best
     lap (#923).
 
+## 62. Recorded at the 0.59.0 release, 2026-12-17
+
+- **v0.59.0 is a minor release**: 7 product pull requests, #925 to #929, #931 and #932, of the
+  wave after section 61's; #930 was closed unmerged. Its theme: found with a real player, and the
+  open list paid down. #925 and #926 came from running the last waves' fixes with a real media
+  player (Qt's FFmpeg backend, software decode) on synthetic recordings; #927, #928, #929, #931
+  and #932 are items that had sat on the notes' open list. Lap times do not move, and nor does
+  corner segmentation. No Session timing, geometry or Δ number changes; the synthetic golden
+  baseline was not re-cut, and no pixel pin was re-pinned. This release's pull request adds no fix.
+  - **#925**: ▶ after a recording played to its end let Qt replay the LOADED file from its own 0,
+    which on a multi-chapter recording is the last chapter: on a 2-chapter synthetic recording
+    (seam at 370.37 s) playback restarted at 370.770 s, in chapter 2; it now restarts at 0.444 s,
+    in chapter 1, the recording's first frame (`to_telemetry(0.0)`). A one-chapter recording read
+    0.410 s before and after. A compare's lap window and a looping pass own their rewinds and are
+    unchanged.
+  - **#926**: a chapter file Qt cannot open (missing, zero bytes, cut, a garbage header:
+    `errorOccurred`, then `InvalidMedia`, never a load) left the chip on "loading next chapter…"
+    for the 8 s watchdog, then a black picture with nothing said; ▶ did nothing and a seek into
+    that chapter was dropped. It is now said about 10 ms after the seam, the pane is not playing
+    and stands where it was sent, and ▶ or a seek into that chapter opens the file again. Planted
+    defects: 11 of 11 killed.
+  - **#927**: the status-bar notices that named a folder by its full path (Reveal in Finder,
+    accepted and declined; the library folder's refusal; Back up…'s success; the carried-lines
+    notice) name it from home, `~/…`; the refusal builds its reason with `_jsonstore.with_reason`
+    ("— permission denied") where `str(exc)` repeated the path. What is revealed is unchanged.
+  - **#928**: the frames-folder Replace question counts the frames Replace takes out plus any
+    case-variant frame name a new frame overwrites (`export_video.png_frames_in_the_way`): a folder
+    holding only `.DS_Store` asks nothing, and `.DS_Store` beside 2 frames reads "already holds 2
+    frames — replace them?" where it read 3 files. What Replace deletes is unchanged.
+  - **#929**: the HTML report's Recording row reads "9001 · 3 chapters", not "recording 9001 · 3
+    chapters"; a file name from another camera stays whole, and the window title, the page's
+    `<title>` and the copied stats summary are unchanged.
+  - **#931**: the Inspect panel's title reads "Pacer Studio — Lap 18 · lap time · recording 0060",
+    the recording named exactly as the main window's title names it; the copied text is
+    byte-identical.
+  - **#932**: while the "Loading telemetry…" card is up over a reload, the status bar no longer
+    shows the outgoing recording's untimed notice; a timed line runs on its own clock, and Cancel
+    or a failed load gives the outgoing notice back.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) ▶ after the end of the recording restarts from the START OF THE RECORDING, whatever the
+    number of chapters (#925)**; it restarted at the last chapter's start on a multi-chapter
+    recording. To reverse: delete the `if self._at_recording_end():` rewind in
+    `PlayerPane._resume`;
+  - **(b) a chapter whose video cannot be opened is SAID (#926)**: the status bar reads "Couldn't
+    open <file name>, so this chapter has no video; the map, charts and laps still work", the chip
+    "chapter N of M · no video"; the player stops there, ▶ and a seek into it retry the file, and a
+    seek into a healthy chapter clears it. The message names the file, never a path and never a
+    chapter number. To reverse: drop the `InvalidMedia` branch in `PlayerPane._on_media_status`
+    (the pane then waits for the seam watchdog again);
+  - **(c) user-visible messages name a folder from home (`~/…`), not by its full path, and a
+    refusal says its reason without repeating the path (#927).** To reverse: the five sites print
+    the folder itself again in place of `_jsonstore.shown(...)`, and the refusal appends `str(exc)`
+    in place of `_jsonstore.with_reason`;
+  - **(d) the frames-folder Replace question counts frames, case-insensitive on the extension, so
+    a folder holding only `.DS_Store` asks nothing, and a one-lap "All laps" VIDEO export whose
+    file exists asks the existing one-file question where it raised an error before (#928).** To
+    reverse: `_holds_earlier` asks `os.listdir(out)` again, and the one-spec branch drops its
+    `or not png`;
+  - **(e) the Inspect panel's title names its recording exactly as the main window's title does,
+    through a new `recording_label` the session stamps, kept out of the copied text (#931).** To
+    reverse: `provenance_panel.window_title` returns the headline alone;
+  - **(f) while the loading card is up the status bar holds nothing of the outgoing recording;
+    Cancel or a failed load gives its line back (#932)**, amending what #902 left (the notice stayed
+    on the bar under the card). To reverse: delete the `bar.clearMessage()` of the outgoing notice
+    in `StudioWindow._show_loading_placeholder`.
+- **Withdrawn**: #930 (File ▸ Back up library… says on hover what the copy leaves out) was CLOSED
+  unmerged: a native macOS menu action's tooltip is shown by nothing (the measured note in
+  `studio/app.py`), so no user would ever read it, and the open-list item was withdrawn.
+- **Baselines re-cut**: none. Expectations changed on purpose: #928's two-frame pin now reads
+  "already holds 2 frames — replace them?", and the FFmpeg-like fake player models the end of a file
+  (#925) and a file that will not open (#926), as measured with the real one. No test file was
+  added (#925 to #932 each added tests to an existing file), so CTest still registers 354 tests
+  at 0.59.0 (268 Python files), as at 0.58.0 (counted from the file list, not from a build).
+- **Process.** Each product pull request watched its new test fail on the unfixed tree and planted
+  defects against it, offscreen, jailed, on synthetic recordings; #925 and #926 measured a real
+  `QMediaPlayer`, software decode. No pull request used real footage or a real display. The
+  release itself ran no QA window and no capture.
+- **The media.** No capture ran at 0.59.0; every still is kept under a waiver renewed at 0.59.0.
+  Opened for the waivers: `hero.png` shows the video pane of the one-file demo, where the chapter
+  chip is hidden (it shows only on a multi-chapter recording), and an empty status bar;
+  `quickest.png` shows the same pane with no chip and a status bar holding the studied pass's line,
+  which no pull request here changes; `report.png` shows #929's Recording row, reading
+  "pacer-demo.MP4", a file name #929 leaves whole; `debrief.png` is the maximized lap panel, with
+  no video pane and no status bar. No still shows the Inspect panel's title, the loading card or
+  an export's Replace question. The other stills were not opened (`og.png` is cut from
+  `hero.png`). The known stale stay stale, as section 58 lists them. `og.png` is not re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 61's, carried
+  forward and edited). Lines 1 to 7 and 9 to 27 stand as section 61 left them. Line 8 is edited:
+  - **taken out of line 8**: no longer true or never a defect: the 30 ms repaint flake of
+    `test_quickest_strips_and_compares` (its bound was replaced by #916), the Stats corners-by-lap
+    grid starring one lap on a tie (by design), the second of two entries for the broken stub a
+    failed in-place render leaves (one is kept), the "timing flakes" status remark, the File ▸
+    Export items' hover before the menu is first opened (not observable: a hover needs the menu
+    open, and opening it re-syncs), and the File menu's Back up library… tooltip (not observable,
+    #930); fixed: "could not open <folder>" printing a full path (#927), the Replace question
+    counting a folder holding only `.DS_Store` (#928), the report's "Recording · recording 9001"
+    (#929), the Inspect panel's title not naming its recording (#931), and the outgoing recording's
+    notice staying on the bar while another loads (#932);
+  - **moved out of line 8 into owner questions 28 to 31**: the unknown circuit named three ways,
+    the second Forget's `.delete.bak`, the 9:16 export from 540p footage, and pyqtgraph's bound;
+  - line 8, new at 0.59.0: a file cut short WHILE it is playing gives no error, the pane skips
+    silently to the next chapter (#926); a very long file name pushes the end of the "Couldn't
+    open…" line off the status bar (#926); compare was not redesigned for a dead chapter beyond the
+    message (#926); the crash dialog's main text shows an unhandled file error with its full path
+    (by reading the code: it prints the exception), and three more export lines (the Replace
+    question's and the export-finished box's folder line, "Could not write <path>") plus the "disk
+    holding …" messages still print full paths (#927); `tests/test_a_window_is_styled_once.py`
+    failed once in CI ("re-styled 607 times over 396 styled widgets", #927's first run) and passed
+    on re-run, cause unknown; no player handler exists for Stalled or Buffering, `hasVideo` or
+    `hasAudio`, `seekable` or an audio device change (by reading the code), and no pull request
+    reports driving one; not checked for the whole wave: hardware decode, real footage, a real
+    display, sound, a drive actually unplugged.
+  28. An unknown circuit is named three ways: "unknown" in the report's Track row, "Unknown
+      track" on the share card, and left out of the copied Stats summary's head. Which one?
+  29. A second Forget overwrites the first one's `.delete.bak`, for the marks and the focus list
+      alike (one fixed copy per store). Which copy should survive?
+  30. A 9:16 export from 540p footage is 304×540 (no upscale). Should it be scaled up?
+  31. pyqtgraph has only a lower bound in `pyproject.toml` (`>=0.13`); the lock file pins it.
+      Add an upper bound?
+  32. ▶ after a pass or lap played out to the recording's very end with Loop off restarts the
+      whole recording (#925's rule, ruling (a)). Right, or should it replay the pass?
+  33. Playback stops at a chapter whose video cannot be opened and does not skip to the next
+      healthy one: chapter 3 behind a dead chapter 2 is reachable only by a seek (#926). Skip
+      it, or stop as now?
+  - **Closed this release**: on the list, the five fixed items above (#927, #928, #929, #931,
+    #932); not on it, ▶ after the end restarting at the last chapter's start (#925) and a chapter
+    whose video would not open shown as loading, then silent (#926).
+
 ---
