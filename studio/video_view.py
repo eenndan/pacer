@@ -658,7 +658,10 @@ class _QualityStrip(QWidget):
         hole = cls == data_quality.NO_FIX and st["hole"]
         meaning = data_quality.DROPOUT_HOLE_MEANING if hole else data_quality.QUALITY_MEANING[cls]
         shown = self._footage or (lambda s: s)
-        head = (f"{fmt_clock(shown(st['t0']))}–{fmt_clock(shown(st['t1']))} · "
+        # the end is the start plus the span (`marks.with_footage_times`): the map clamps at the
+        # first frame, and converting the end alone shortened a span from the start by the lag
+        start = shown(st["t0"])
+        head = (f"{fmt_clock(start)}–{fmt_clock(start + st['t1'] - st['t0'])} · "
                 f"{data_quality.QUALITY_LABEL[cls]}"
                 f" — {meaning}")
         if cls == data_quality.NO_FIX:

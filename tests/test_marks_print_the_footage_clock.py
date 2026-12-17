@@ -15,6 +15,10 @@ What is pinned, on the demo's telemetry (the real window, offscreen, the stand-i
   * PRINTED ONLY: what B stores is the playhead's telemetry time (anchored to its chapter, as
     on main), and a mark stored in main's format is left byte-for-byte in `marks.json` and
     jumped to at its stored second, the seek main made.
+  * Edit → Save, three times unchanged and once with a new note, leaves the stored `t`
+    bit-identical: the dialog shows the footage time, the save writes the anchor;
+  * a range reads as long as its note says (a 15 s run from the first second is "0:00–0:15"):
+    its end is the start plus its length, as is the quality hover's.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_marks_print_the_footage_clock.py
 """
@@ -169,13 +173,13 @@ def test_the_quality_hover_prints_the_footage_clock():
         t0, t1 = strip._span_s()
         differ = 0
         for i in range(_N):
-            px = int((i + 0.5) * (width - 1) / _N)
+            px = int(i * (width - 1) / (_N - 1))    # pixel 0 too: where the map clamps
             a = t0 + (t1 - t0) * px / width
             b = t0 + (t1 - t0) * (px + 1) / width
             st = tl.stats_between(a, min(b, tl.span_s))
             text = strip.describe_at(x0 + px)
-            want = (f"{fmt_clock(max(0.0, s.media_time(st['t0'])))}–"
-                    f"{fmt_clock(max(0.0, s.media_time(st['t1'])))} · ")
+            start = max(0.0, s.media_time(st["t0"]))
+            want = f"{fmt_clock(start)}–{fmt_clock(start + st['t1'] - st['t0'])} · "
             assert text.startswith(want), (px, text, want)
             differ += not text.startswith(f"{fmt_clock(st['t0'])}–{fmt_clock(st['t1'])} · ")
         assert differ >= 5, f"only {differ} of {_N} pixels tell the clocks apart"
@@ -212,7 +216,63 @@ def test_a_mark_stored_by_the_last_release_is_kept_and_seeks_where_it_did():
     print(f"ok a stored mark: kept, sought at {anchor} s, printed {want}")
 
 
+def _seconds(clock: str) -> int:
+    out = 0
+    for part in clock.split(":"):
+        out = out * 60 + int(part)
+    return out
+
+
+def test_a_range_reads_as_long_as_its_note_says():
+    """A GPS-degraded run from the recording's first second: "0:00–0:15 · … 15 s", not "0:00–0:14"
+    — the media map clamps the start at the first frame, so the end is the start plus the length."""
+    with _window() as win:
+        ranges = [m for m in win._marks if m.get("placed") and m.get("t_end") is not None
+                  and m["type"] == marks_model.TYPE_DEGRADED]
+        assert ranges, "the demo has a degraded run"
+        assert any(m["t"] < 0.5 for m in ranges), "one starts where the clamp bites"
+        for m in ranges:
+            a, b = marks_model.when_text(m).split("–")
+            stated = int(f"{m['t_end'] - m['t']:.0f}")
+            assert f"{stated} s" in m["note"], m["note"]
+            assert _seconds(b) - _seconds(a) == stated, (marks_model.when_text(m), m["note"])
+    print(f"ok {len(ranges)} degraded runs read as long as their notes say")
+
+
+def test_saving_an_unchanged_mark_from_edit_keeps_it_to_the_bit():
+    """Edit → Save writes the stored ANCHOR back, never the footage time the dialog shows: three
+    unchanged saves and a note-only edit leave `t` bit-identical in `marks.json`."""
+    from studio.marks_panel import MarkDialog
+    with _window() as win:
+        _play_to(win, 207.613)
+        mark, _dialog = _add_mark(win)
+        (first,) = [m for m in _stored(win) if m["id"] == mark["id"]]
+        orig_exec, orig_result = MarkDialog.exec, MarkDialog.result_mark
+        note = {"v": None}
+
+        def result(dlg):
+            out = orig_result(dlg)
+            return out if note["v"] is None else {**out, "note": note["v"]}
+        MarkDialog.exec = lambda dlg: QDialog.Accepted
+        MarkDialog.result_mark = result
+        try:
+            for n in range(4):
+                note["v"] = "late on the brakes" if n == 3 else None
+                win._on_mark_edit(mark["id"])
+                settle(0.05)
+                (row,) = [m for m in _stored(win) if m["id"] == mark["id"]]
+                assert row["t"] == first["t"] and row["t_end"] == first["t_end"], \
+                    (n, row["t"].hex(), first["t"].hex())
+                assert row["chapter"] == first["chapter"], row
+            assert row["note"] == "late on the brakes", row
+        finally:
+            MarkDialog.exec, MarkDialog.result_mark = orig_exec, orig_result
+    print(f"ok four Edit saves keep t = {first['t']!r} to the bit")
+
+
 if __name__ == "__main__":
     test_a_mark_prints_the_second_the_timecode_shows_on_every_surface()
     test_the_quality_hover_prints_the_footage_clock()
     test_a_mark_stored_by_the_last_release_is_kept_and_seeks_where_it_did()
+    test_a_range_reads_as_long_as_its_note_says()
+    test_saving_an_unchanged_mark_from_edit_keeps_it_to_the_bit()
