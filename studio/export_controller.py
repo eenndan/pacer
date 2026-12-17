@@ -1680,13 +1680,19 @@ class ExportController:
         if not existing or (panel_asked and len(specs) == 1):
             return True
         folder = os.path.dirname(os.path.abspath(existing[0].out_path))
-        if len(specs) > 1:
-            what = "frame folders already hold files" if png else "files already exist"
+        # A VIDEO file is never the frames-folder sentence, even alone: an All-laps batch with one
+        # valid lap asks about its one file here (no save panel asked), and the folder sentence
+        # listed a FILE (main raised NotADirectoryError; this branch said "holds 0 frames").
+        if len(specs) > 1 or not png:
+            what = "frame folders already hold frames" if png else "files already exist"
             text = (f"{len(existing)} of {len(specs)} {what} — replace them?\n\n{folder}")
         else:
+            # The count is of what the new frames would replace, not of everything in the folder:
+            # Finder's .DS_Store or a note beside them stays, so it is not counted (W56).
             name = os.path.basename(existing[0].out_path)
-            text = (f"{name} already holds {plural(len(os.listdir(existing[0].out_path)), 'file')} — "
-                    f"replace the frames in it?\n\n{folder}")
+            n = len(export_video.png_frames_in_the_way(existing[0].out_path))
+            text = (f"{name} already holds {plural(n, 'frame')} — "
+                    f"replace {'it' if n == 1 else 'them'}?\n\n{folder}")
         box = QMessageBox(QMessageBox.Warning, f"{APP_NAME} — replace existing export?", text,
                           parent=self.win)
         replace_btn = box.addButton("Replace", QMessageBox.DestructiveRole)
@@ -1698,14 +1704,17 @@ class ExportController:
     @staticmethod
     def _holds_earlier(spec, png: bool) -> bool:
         """Whether an export already sits at `spec`'s path: a file, or for a PNG sequence a folder
-        holding something: the Replace question's test (a queue that ended early asks
-        `_has_earlier_export` instead)."""
+        holding FRAMES the new ones would replace (`export_video.png_frames_in_the_way`: the files
+        Replace takes out, and a case-variant `overlay_000001.PNG` a new frame overwrites on a
+        case-insensitive disk): the Replace question's test (a queue that ended early asks
+        `_has_earlier_export` instead).
+
+        Frames, not "anything": a folder Finder had opened holds a `.DS_Store` and nothing of an
+        export, and asking "already holds 1 file — replace the frames in it?" about it asked about
+        frames that were not there (W56)."""
         out = spec.out_path
         if png:
-            try:
-                return os.path.isdir(out) and bool(os.listdir(out))
-            except OSError:
-                return False
+            return bool(export_video.png_frames_in_the_way(out))
         return os.path.exists(out)
     def export_pass_video(self, lap: int, cid: int, label: str) -> None:
         """Export lap `lap`'s pass through corner `cid` (`label`, "C3"), or through a sector (`cid`
@@ -2531,7 +2540,7 @@ class ExportController:
         """Whether an earlier EXPORT sits at a never-started file's path, by the test the "kept"
         sentence uses (`_jsonstore.stage_render`'s `existed`): a file, or for a PNG sequence a
         folder holding frames. A frames folder holding only a `.DS_Store` holds no earlier export,
-        though the Replace question (`_holds_earlier`) still counts it."""
+        by this test and by the Replace question's (`_holds_earlier`)."""
         if self._is_png(spec):
             return bool(export_video.png_frame_files(spec.out_path))
         return os.path.isfile(spec.out_path)
