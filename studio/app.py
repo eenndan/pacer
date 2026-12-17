@@ -4148,11 +4148,17 @@ class StudioWindow(QMainWindow):
 
     def _open_start_dir(self) -> str:
         """The folder the Open / reference dialogs should start in: the persisted last-opened folder
-        if it still exists, else the current recording's folder, else "" (today's fallback)."""
+        if it still exists, else the current recording's folder, else "" (today's fallback).
+
+        NOT THE DEMO'S FOLDER: it is a hidden cache under ~/Library/Application Support, and a
+        stranger who opened the demo first and now looks for a GoPro file of their own started in
+        there. With the demo open the dialog starts where it starts with nothing open ("")."""
         remembered = prefs.last_dir()
         if remembered:
             return remembered
-        return os.path.dirname(self._paths[0]) if getattr(self, "_paths", None) else ""
+        if not getattr(self, "_paths", None) or self._demo_open():
+            return ""
+        return os.path.dirname(self._paths[0])
 
     def _sync_full_recording_action(self):
         """Enable "Load full recording" only when the loaded session is a strict SUBSET of its
@@ -4258,6 +4264,9 @@ class StudioWindow(QMainWindow):
                 merged = [marks_model.with_footage_times(m, footage) for m in merged]
             self._marks = merged
             view.set_marks(merged, suppressed)
+            panel = getattr(view, "marks_panel", None)
+            if panel is not None:   # Delete says what it costs: the demo keeps no copy
+                panel.set_kept(not self._demo_open())
         except Exception:  # noqa: BLE001 — never let the marks surface break a load
             _log.exception("marks not refreshed")
 
@@ -4690,6 +4699,15 @@ class StudioWindow(QMainWindow):
         sync must never raise, and an unreadable index reads as 'nothing to browse'."""
         try:
             return bool(library.load().get("entries"))
+        except Exception:  # noqa: BLE001 — the guard must never raise out of a menu sync
+            return False
+
+    @staticmethod
+    def _has_library_file() -> bool:
+        """True iff the library index FILE exists — what "Reveal library in Finder" shows and "Back up
+        library…" copies (an emptied index is still a file worth either). Guarded like the above."""
+        try:
+            return os.path.isfile(library.library_path())
         except Exception:  # noqa: BLE001 — the guard must never raise out of a menu sync
             return False
 

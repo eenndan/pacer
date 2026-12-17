@@ -71,6 +71,13 @@ _EMPTY_BODY = (
 _FILTERED_TITLE = "No marks match this filter."
 _FILTERED_BODY = "Clear the search box, or switch the filter back to All marks."
 
+# What Delete costs, said as the window's own status line says it after one. It used to add "and
+# File ▸ Library… can put it back", which nothing does: a delete's copy goes to its own slot
+# (`marks.delete_backup_path`) and the Library's Restore… reads the slot a Clear writes. The demo
+# keeps its marks in memory only (`StudioWindow._demo_marks`): there is no copy at all.
+DELETE_TIP = "Delete the selected mark — the marks file is backed up first"
+DELETE_TIP_DEMO = "Delete the selected mark — the synthetic demo saves nothing, so it is gone for good"
+
 
 def _time_text(mark: dict) -> str:
     """A mark's WHEN: a timecode, or a range, or — for a mark this open cannot place — the chapter
@@ -137,9 +144,7 @@ class MarksPanel(QWidget):
                     "something that lasted (a whole corner, a stint behind someone) rather than "
                     "happened")
         self.extend_btn.clicked.connect(lambda: self._emit_for_selection(self.extendRequested))
-        self.delete_btn = icon_button(
-            "ph.trash", tooltip="Delete the selected mark — the whole file is backed up first, and "
-                                "File ▸ Library… can put it back")
+        self.delete_btn = icon_button("ph.trash", tooltip=DELETE_TIP)
         self.delete_btn.clicked.connect(lambda: self._emit_for_selection(self.deleteRequested))
 
         self.toolbar = PanelToolbar(
@@ -203,6 +208,11 @@ class MarksPanel(QWidget):
         self._sync_actions()
 
     # ------------------------------------------------------------------ the data
+    def set_kept(self, kept: bool) -> None:
+        """Whether this recording's marks are saved (False on the synthetic demo): Delete's tooltip
+        says what a delete costs on it."""
+        self.delete_btn.setToolTip(DELETE_TIP if kept else DELETE_TIP_DEMO)
+
     def set_marks(self, marks: list[dict] | None, suppressed: int = 0) -> None:
         """Adopt the merged mark list and the suppressed-stretch count, and refill."""
         self._marks = list(marks or [])

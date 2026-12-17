@@ -1434,7 +1434,11 @@ class LibraryController:
         user via the status bar (a backup failure must never disrupt the app)."""
         src = library.library_path()
         if not os.path.exists(src):
+            # Defensive on the demo: the File menu greys the item there (`ExportController
+            # .sync_menu`), whose open recording was analysed and still started no library.
+            demo_open = getattr(self.win, "_demo_open", lambda: False)()
             self.win.statusBar().showMessage(
+                "no library to back up yet — the synthetic demo saves nothing" if demo_open else
                 "no library to back up yet — analyze a recording first", self._status_ms)
             return
         dest, _ = QFileDialog.getSaveFileName(

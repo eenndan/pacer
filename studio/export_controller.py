@@ -241,6 +241,8 @@ class ExportController:
                         "to promote into a reusable track.")
     _DEMO_TRACK_REASON = ("The synthetic demo saves nothing — its circuit is already a built-in "
                           "track; open a recording of your own to save its circuit as a track.")
+    _DEMO_LIBRARY_REASON = ("The synthetic demo saves nothing — there is no library yet; open a "
+                            "recording of your own and it is remembered there.")
     _NO_LIBRARY_REASON = ("No recordings analysed yet — open a GoPro recording and it is remembered "
                           "here, with its track, date and best lap.")
     _NO_COMPARE_REASON = ("Nothing is being compared — press C (or the ⧉ Compare button over the "
@@ -320,6 +322,16 @@ class ExportController:
         # has a real empty state now (library_dialog), so this gate is belt-and-braces rather than
         # the only defence.
         self.win._gate_action(self.win._library_action, self.win._has_library(), self._NO_LIBRARY_REASON)
+        # Its two portability neighbours act on the library FILE, which is the user's whatever is
+        # open: with one on disk both work on the demo too (it just happens to be open). With none,
+        # on the demo, both were offered and could only mislead — Reveal opened a folder with no
+        # library in it, Back up said "analyze a recording first" over a recording just analysed —
+        # because the demo is the one recording that never starts a library. Elsewhere, with none,
+        # they stay as they were: Back up's notice is true there and Reveal opens the folder the
+        # first save will fill (`LibraryController.reveal_library`).
+        no_file_on_demo = self._demo_open() and not self.win._has_library_file()
+        for action in (self.win._reveal_library_action, self.win._backup_library_action):
+            self.win._gate_action(action, not no_file_on_demo, self._DEMO_LIBRARY_REASON)
     def _no_laps_reason(self) -> str:
         """The no-laps reason for THIS session (the drag reason with none loaded)."""
         session = getattr(self.win, "session", None)
