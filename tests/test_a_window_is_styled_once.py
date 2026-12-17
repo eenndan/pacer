@@ -26,6 +26,20 @@ Counted, not timed: a timing under a loaded suite flakes, a count does not. The 
 were counted by a census that lost track of widgets and so drifted with the heap (`_Census`);
 counted right, today's build re-styles 837 times over 730 styled widgets, 1.15 each.
 
+THE LIMIT, 1.3 (`_RESTYLE_LIMIT`, both counting tests). Measured 2026-12-17 on the held-wrapper
+census, each defect planted alone in `CentralView`; the clean build is 837/730 = 1.147 in every
+run, loaded or not:
+
+    the whole built grid moved into the view once more    1,941/734  2.64   fails
+    the lap stack's subtree given a style sheet             1,323/730  1.81   fails
+    the Stats page built unparented, moved into its stack   1,193/730  1.63   fails
+    the Laps table given a style sheet three times          1,035/730  1.42   fails
+    the Laps table given a style sheet once                   877/730  1.20   passes
+
+1.3 sits 13 % over the clean build, and fails every planted defect but the last: one re-styling
+of one ~40-widget table is under the step this count can see. The earlier limits (3.0 and 1.5)
+let the first and the fourth through.
+
 Run: python tests/test_a_window_is_styled_once.py   (~4 s)
 """
 import ast
@@ -56,6 +70,9 @@ from studio import central_view, coaching_panel, lap_table, map_view, stats_pane
 from studio.app import StudioWindow  # noqa: E402
 
 _STUDIO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio")
+# Re-stylings per styled widget the view build may cost: 1.147 measured, every planted defect but
+# one table's single re-styling over it (the module docstring's table).
+_RESTYLE_LIMIT = 1.3
 
 
 class _Census(QObject):
@@ -147,15 +164,16 @@ def _close(win):
 
 
 def test_the_view_does_not_restyle_what_it_already_styled():
-    """Each styled widget is re-styled at most three times on its way into the grid (1.15 today;
-    6.6-7.8 by the earlier census when the grid was assembled bottom-up)."""
+    """Each styled widget is re-styled at most 1.3 times on its way into the grid (1.15 today;
+    the built grid moved into the view once more, 2.64 — which the 3.0 this used to allow let
+    through; 6.6-7.8 by the earlier census when the grid was assembled bottom-up)."""
     win, census, _built = _open_counted()
     try:
         assert census.styled, "the census saw no widget styled: is the event filter installed?"
         per = census.restyled / len(census.styled)
-        assert per <= 3.0, (
+        assert per <= _RESTYLE_LIMIT, (
             f"the view build re-styled {census.restyled} times over {len(census.styled)} styled "
-            f"widgets ({per:.1f} each): a styled subtree is being moved into the grid after it was "
+            f"widgets ({per:.2f} each): a styled subtree is being moved into the grid after it was "
             f"built — mount its container first (CentralView._build_grid)")
     finally:
         _close(win)
@@ -201,9 +219,10 @@ def test_nothing_at_open_is_built_twice_or_built_to_be_dropped():
             assert vb.getContextMenus(None) == [] and plot.getContextMenus(None) is None, plot
         # The Stats page is ~360 of the 730 styled widgets. Built inside its stack the build
         # re-styles 837 times, 1.15 per styled widget; moved into it after it was built
-        # (`parent=None`), 1,193, 1.63 (2026-12-17, the held-wrapper census; the same every run).
+        # (`parent=None`), 1,193, 1.63 (2026-12-17, the held-wrapper census; the same every run;
+        # the limit's other planted defects: the module docstring).
         per = census.restyled / len(census.styled)
-        assert per <= 1.5, (
+        assert per <= _RESTYLE_LIMIT, (
             f"the view build re-styled {census.restyled} times over {len(census.styled)} styled "
             f"widgets ({per:.2f} each): is the Stats page moved into its stack after it was "
             f"built? Construct it there (CentralView._construct_panels)")
