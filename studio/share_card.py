@@ -240,6 +240,8 @@ class CardData:
     #                       (`no_opportunity_line`), or "" — the row is then left empty
     best_warn: str = ""   # "⚠ GPS dropout — not counted in your bests" when the best shown is
     #                       itself a ⚠ lap (`best_warning`), or ""
+    synthetic: bool = False  # the synthetic demo (the window's `_demo_open`): no camera to name
+    #                          in the footer (`card_footer`)
 
 
 def provenance_line(session) -> str:
@@ -278,19 +280,22 @@ def best_lap_tag(lap_id: int) -> str:
 # (not the video's frame clock, which the degraded state's "estimated timing" stamp covers).
 _REPORT_CLOCK = "GPS9 true clock"
 CARD_CLOCK = "timed on the camera's GPS clock"
+# The same clock on the synthetic demo, which no camera recorded: its GPS track is `make_demo`'s.
+DEMO_CLOCK = "synthetic demo · timed on its generated GPS track"
 
 
-def card_footer(provenance: str) -> str:
+def card_footer(provenance: str, synthetic: bool = False) -> str:
     """The lap card's footer: `provenance` (the report's own `Timing` row, `provenance_line`) with
-    its clock named in words a stranger can read (`CARD_CLOCK`), or the tagline when there is no
-    clean provenance to state. The CLAIM is the report's — only clean timing gets a line at all —
-    so the card still says nothing the app does not; it is the wording that is the card's.
+    its clock named in words a stranger can read (`CARD_CLOCK`; `DEMO_CLOCK` for the `synthetic`
+    demo, where "the camera's" named a camera that never existed), or the tagline when there is
+    no clean provenance to state. The CLAIM is the report's — only clean timing gets a line at
+    all — so the card still says nothing the app does not; it is the wording that is the card's.
 
     Both cards' footer: the lap-strip card carries the same `provenance` and draws it through this
     function, so the two images say one sentence."""
     if not provenance:
         return "race telemetry"
-    return provenance.replace(_REPORT_CLOCK, CARD_CLOCK)
+    return provenance.replace(_REPORT_CLOCK, DEMO_CLOCK if synthetic else CARD_CLOCK)
 
 
 def best_warning(session, best_id: int | None) -> str:
@@ -394,10 +399,11 @@ def _top_opportunity(session, unit: str, opps=None) -> TopOpp | None:
 
 
 def card_data(session, *, unit: str | None = None, pb_standing: dict | None = None,
-              prior_date: str | None = None) -> CardData:
+              prior_date: str | None = None, synthetic: bool = False) -> CardData:
     """Assemble the card's display values from Session accessors ONLY (pure; no Qt, no new math).
     `pb_standing` / `prior_date` are the load's PB verdict and the beaten row's date, for the PB
-    mark (`pb_mark`); the library is the app's to read, not the card's.
+    mark (`pb_mark`); the library is the app's to read, not the card's. `synthetic` is the
+    window's word that this is the demo (`StudioWindow._demo_open`), for the footer.
 
     Honesty verdict (see the module doc): ``blocked`` when the timing is PROVISIONAL (unverified
     start line) or there is no valid best lap — an unverified lap time is not a brag. ``stamp`` is
@@ -460,6 +466,7 @@ def card_data(session, *, unit: str | None = None, pb_standing: dict | None = No
                    prior_date),
         provenance=provenance_line(session),
         best_warn=best_warning(session, best_id),
+        synthetic=synthetic,
     )
 
 
@@ -751,7 +758,8 @@ def _paint(data: CardData, map_png: bytes | None) -> QImage:
     # and keeps the tagline when there is nothing clean to say.
     p.setFont(mark_font)
     foot_avail = right - pad - p.fontMetrics().horizontalAdvance(wordmark) - _OPP_GAP
-    foot, foot_font = _fit_line(p, card_footer(data.provenance), foot_avail, (28, 24, 22))
+    foot, foot_font = _fit_line(p, card_footer(data.provenance, data.synthetic), foot_avail,
+                                (28, 24, 22))
     _draw_text(p, 0, CARD_H - 56, foot, foot_font, theme.C.text_muted, align_right_at=right)
 
     p.end()

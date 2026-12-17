@@ -4971,7 +4971,8 @@ class StudioWindow(QMainWindow):
         ctl = getattr(self, "library_ctl", None)
         standing, prior_date = ctl.card_pb() if ctl is not None else (None, None)
         data = share_card.card_data(
-            self.session, unit=self._speed_unit, pb_standing=standing, prior_date=prior_date)
+            self.session, unit=self._speed_unit, pb_standing=standing, prior_date=prior_date,
+            synthetic=self._demo_open())
         if data.blocked:
             return None
         # The card's map is the BEST LAP'S OWN TRACE, drawn from data (EXP-3) — not a grab of the

@@ -1174,7 +1174,7 @@ class Session:
             trace_times=lambda: self.tt,
             trace_speed_kmh=lambda: self.tv,
             trace_xy=lambda: (self.tx, self.ty),
-            wall_clock_ms=self._wall_clock_ms,
+            wall_clock_ms=self._stats_wall_clock_ms,
             valid_lap_ids=self.valid_lap_ids,
             consistency_lap_ids=self.consistency_lap_ids,
             lap_time=lambda i: self.laps.lap_time(i),
@@ -1812,6 +1812,20 @@ class Session:
         chapter_map = getattr(self, "chapters", None)
         chapter_paths = getattr(chapter_map, "chapters", None) if chapter_map is not None else None
         return chapter_paths[0].path if chapter_paths else getattr(self, "video_path", None)
+
+    def _opened_demo(self) -> bool:
+        """`demo.is_demo` asked of this session's first recording — the one predicate, as
+        `restore_saved_timing_lines` asks it — for the two readings of its clock that would
+        name a day or a time of day the synthetic demo never had (`session_date`, the stats'
+        start/end clock)."""
+        first = self._first_recording_path()
+        return isinstance(first, str) and bool(first) and demo.is_demo([first])
+
+    def _stats_wall_clock_ms(self) -> tuple[int, int]:
+        """`_wall_clock_ms` for the stats service: the no-wall-clock (0, 0) on the synthetic demo,
+        whose first fix is stamped with `make_demo`'s constant, so "on track 11:00–11:12" named a
+        time of day nobody drove. Its durations are untouched (they read the trace's own clock)."""
+        return (0, 0) if self._opened_demo() else self._wall_clock_ms()
 
     def restore_saved_timing_lines(self, path: str | None = None) -> bool | str | None:
         """Apply the start/sector lines the user SAVED for this recording — the one restore seam.
@@ -3207,8 +3221,16 @@ class Session:
         per-track PB-progression axis is correct. Converting the UTC epoch straight to a UTC date
         would roll such a session onto the next day. The one caveat: analysing on a machine in a
         DIFFERENT timezone than where you drove uses the analysis machine's local day — acceptable,
-        and far better than the always-UTC roll-over the raw epoch would give."""
+        and far better than the always-UTC roll-over the raw epoch would give.
+
+        THE SYNTHETIC DEMO HAS NO DAY (`_opened_demo`): its GPS clock starts at `make_demo`'s
+        constant, so "1 Jun" named a day nobody drove. None, the no-wall-clock answer, and every
+        surface prints what it prints for that — no date on the cards, the clip's line or the
+        copied summary, "synthetic demo" in the report, "this session" in the debrief — instead
+        of inventing one. The per-fix timestamps are untouched."""
         if self.laps.point_count() == 0:
+            return None
+        if self._opened_demo():
             return None
         ts = int(self.laps.get_point(0).point.timestamp_ms)
         if ts <= 0:  # no wall clock on this fix (no GPS9 time, no GPSU) — nothing to read
