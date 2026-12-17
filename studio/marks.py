@@ -978,11 +978,7 @@ def duration(mark: dict) -> float | None:
 
 def with_footage_times(mark: dict, to_footage: Callable[[float], float]) -> dict:
     """`mark` (a runtime one, never a stored one) plus where it sits IN THE FOOTAGE:
-    `shown_t`, `to_footage` of its telemetry `t`, and `shown_t_end`, that plus the range's own
-    length. The end is the start plus the length, not a second conversion, so a range reads as
-    long as the length its note states: `to_footage` clamps at the first frame, and a 15 s run
-    from the recording's start read "0:00–0:14" beside "15 s" when its end was converted alone.
-    PRINTED ONLY
+    `shown_t` / `shown_t_end`, `to_footage` of its telemetry `t` / `t_end`. PRINTED ONLY
     (`when_text`): the transport timecode beside every mark surface is the footage's clock
     (`CentralView._transport_readout`), and a mark printed on the telemetry clock read the second
     after it ~40 % of the time. What a mark stores, sorts by and seeks to stays `t`."""
@@ -990,7 +986,7 @@ def with_footage_times(mark: dict, to_footage: Callable[[float], float]) -> dict
         return mark
     out = {**mark, "shown_t": float(to_footage(float(mark["t"])))}
     if mark.get("t_end") is not None:
-        out["shown_t_end"] = out["shown_t"] + (float(mark["t_end"]) - float(mark["t"]))
+        out["shown_t_end"] = float(to_footage(float(mark["t_end"])))
     return out
 
 

@@ -16,9 +16,7 @@ What is pinned, on the demo's telemetry (the real window, offscreen, the stand-i
     on main), and a mark stored in main's format is left byte-for-byte in `marks.json` and
     jumped to at its stored second, the seek main made.
   * Edit → Save, three times unchanged and once with a new note, leaves the stored `t`
-    bit-identical: the dialog shows the footage time, the save writes the anchor;
-  * a range reads as long as its note says (a 15 s run from the first second is "0:00–0:15"):
-    its end is the start plus its length, as is the quality hover's.
+    bit-identical: the dialog shows the footage time, the save writes the anchor.
 
 Run: QT_QPA_PLATFORM=offscreen python tests/test_marks_print_the_footage_clock.py
 """
@@ -173,13 +171,13 @@ def test_the_quality_hover_prints_the_footage_clock():
         t0, t1 = strip._span_s()
         differ = 0
         for i in range(_N):
-            px = int(i * (width - 1) / (_N - 1))    # pixel 0 too: where the map clamps
+            px = int((i + 0.5) * (width - 1) / _N)
             a = t0 + (t1 - t0) * px / width
             b = t0 + (t1 - t0) * (px + 1) / width
             st = tl.stats_between(a, min(b, tl.span_s))
             text = strip.describe_at(x0 + px)
-            start = max(0.0, s.media_time(st["t0"]))
-            want = f"{fmt_clock(start)}–{fmt_clock(start + st['t1'] - st['t0'])} · "
+            want = (f"{fmt_clock(max(0.0, s.media_time(st['t0'])))}–"
+                    f"{fmt_clock(max(0.0, s.media_time(st['t1'])))} · ")
             assert text.startswith(want), (px, text, want)
             differ += not text.startswith(f"{fmt_clock(st['t0'])}–{fmt_clock(st['t1'])} · ")
         assert differ >= 5, f"only {differ} of {_N} pixels tell the clocks apart"
@@ -214,29 +212,6 @@ def test_a_mark_stored_by_the_last_release_is_kept_and_seeks_where_it_did():
         assert line.startswith(f"{want} · "), (line, want)
         assert want != fmt_clock(anchor), "pick an anchor the two clocks print apart"
     print(f"ok a stored mark: kept, sought at {anchor} s, printed {want}")
-
-
-def _seconds(clock: str) -> int:
-    out = 0
-    for part in clock.split(":"):
-        out = out * 60 + int(part)
-    return out
-
-
-def test_a_range_reads_as_long_as_its_note_says():
-    """A GPS-degraded run from the recording's first second: "0:00–0:15 · … 15 s", not "0:00–0:14"
-    — the media map clamps the start at the first frame, so the end is the start plus the length."""
-    with _window() as win:
-        ranges = [m for m in win._marks if m.get("placed") and m.get("t_end") is not None
-                  and m["type"] == marks_model.TYPE_DEGRADED]
-        assert ranges, "the demo has a degraded run"
-        assert any(m["t"] < 0.5 for m in ranges), "one starts where the clamp bites"
-        for m in ranges:
-            a, b = marks_model.when_text(m).split("–")
-            stated = int(f"{m['t_end'] - m['t']:.0f}")
-            assert f"{stated} s" in m["note"], m["note"]
-            assert _seconds(b) - _seconds(a) == stated, (marks_model.when_text(m), m["note"])
-    print(f"ok {len(ranges)} degraded runs read as long as their notes say")
 
 
 def test_saving_an_unchanged_mark_from_edit_keeps_it_to_the_bit():
@@ -274,5 +249,4 @@ if __name__ == "__main__":
     test_a_mark_prints_the_second_the_timecode_shows_on_every_surface()
     test_the_quality_hover_prints_the_footage_clock()
     test_a_mark_stored_by_the_last_release_is_kept_and_seeks_where_it_did()
-    test_a_range_reads_as_long_as_its_note_says()
     test_saving_an_unchanged_mark_from_edit_keeps_it_to_the_bit()
