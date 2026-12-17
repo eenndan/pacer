@@ -884,12 +884,18 @@ def all_tracks(path: str | None = None) -> list[dict]:
     return list(merged.values())
 
 
-def detect(lat: float, lon: float, path: str | None = None) -> dict | None:
+def detect(lat: float, lon: float, path: str | None = None, *,
+           builtin_only: bool = False) -> dict | None:
     """The known track whose detection centroid is within DETECT_RADIUS_M of (lat, lon), or None;
     the NEAREST if several match. Searches the merged SEED+user view, so a built-in and a
-    user-saved track are both auto-detectable. Returns the normalized entry dict (or None)."""
+    user-saved track are both auto-detectable. Returns the normalized entry dict (or None).
+
+    `builtin_only` searches the SEED alone, never reading the user's file: the synthetic demo
+    (`load.load_recording`), which keeps nothing and so opens on its built-in line every time,
+    whatever an earlier version let File ▸ Save as track… write for its circuit."""
     best, best_d = None, DETECT_RADIUS_M
-    for e in all_tracks(path):
+    known = [_norm_entry(e) for e in SEED] if builtin_only else all_tracks(path)
+    for e in known:
         clat, clon = e["centroid"]
         d = equirect_metres(lat, lon, clat, clon)
         if d <= best_d:

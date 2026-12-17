@@ -14,7 +14,7 @@ import numpy as np
 
 import pacer
 
-from . import chapters, data_quality, media_clock, tracks
+from . import chapters, data_quality, demo, media_clock, tracks
 
 # numpy-only signal/clean helpers live in studio/_signal.py (shared with gmeter).
 from ._signal import (
@@ -528,7 +528,9 @@ def load_recording(paths: list[str], smooth_window: int = SMOOTH_WINDOW):
     cs = pacer.CoordinateSystem(pacer.GPSSample(lat=clat, lon=clon, altitude=0))
     laps.set_coordinate_system(cs)
 
-    track = tracks.detect_track(clat, clon)
+    # The synthetic demo detects against the built-in circuits only: it keeps nothing, so a track
+    # an earlier version saved from it must not move its line (`track_db.detect`).
+    track = tracks.detect_track(clat, clon, builtin_only=demo.is_demo(paths))
     if track is not None:
         # Known track: fixed line via _fit_start_line (widens only if passes miss the short segment).
         base = tracks.start_line_segment(track, cs)

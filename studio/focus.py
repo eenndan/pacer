@@ -826,6 +826,9 @@ class Report:
     now_fingerprint: str = ""
     # …and its name in every line about it (`open_day`): "today" only on the day it was recorded.
     now_day: str = THIS_SESSION
+    # False for a list nothing keeps — the synthetic demo's, which dies with the open
+    # (`LibraryController._demo_focus`): its lines promise no next time (`outcome_sentence`).
+    kept: bool = True
 
     @property
     def active(self) -> bool:
@@ -1319,15 +1322,17 @@ def _level_digits(then: float, now: float) -> int:
     return 6
 
 
-def outcome_sentence(o: Outcome) -> str:
+def outcome_sentence(o: Outcome, kept: bool = True) -> str:
     """One focused corner's line — the whole feature in a sentence, and never a number the gate
     did not allow. A refusal SAYS what it would need, because "we can't compare these" is a fact
-    the driver can act on (write the conditions down) and a silent row is not."""
+    the driver can act on (write the conditions down) and a silent row is not. A list nothing
+    keeps (`Report.kept`: the synthetic demo's) promises no next time."""
     label = o.label
     when = _when(o.item.date)
     if o.kind == OUTCOME_SET_HERE:
-        return (f"{label} — on your focus list from this session ({o.item.median_s:.2f} s over "
-                f"{o.item.count_text}). Next time you're here, Pacer will say whether it moved.")
+        said = (f"{label} — on your focus list from this session ({o.item.median_s:.2f} s over "
+                f"{o.item.count_text}).")
+        return f"{said} Next time you're here, Pacer will say whether it moved." if kept else said
     if o.kind == OUTCOME_NO_VERDICT:
         if o.blocker == BLOCK_OLDER:
             return (f"{label} — no verdict: its baseline is from {o.detail}, after this session; "
@@ -1465,10 +1470,10 @@ def report_lines(report: Report) -> list[str]:
                     f"{counts.pop()}")
         else:
             said = ", ".join(f"{o.item.median_s:.2f} s over {o.item.count_text}" for o in outcomes)
-        return [f"{_corner_list(outcomes)} — baselines measured on this session ({said}). Next "
-                f"time you're at this track, Pacer measures the same stretches again and says "
-                f"whether they moved."]
-    return [outcome_sentence(o) for o in outcomes]
+        line = f"{_corner_list(outcomes)} — baselines measured on this session ({said})."
+        return [f"{line} Next time you're at this track, Pacer measures the same stretches again "
+                f"and says whether they moved." if report.kept else line]
+    return [outcome_sentence(o, report.kept) for o in outcomes]
 
 
 def report_line_tips(report: Report) -> list[str]:
