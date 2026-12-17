@@ -1424,6 +1424,9 @@ class VideoView(QWidget):
     clipStarted = Signal()           # ...its twin: a clip end armed (a pass played, Loop replayed it)
     loopChanged = Signal(bool)       # PRIMARY pane: Loop on / off (the toggle, L, or the pass ended)
     seamLoading = Signal(bool)       # PRIMARY pane is reopening the next chapter at a seam (app hint)
+    # (side, sentence): that pane's chapter file would not open, or "" once it has a picture again
+    # (PlayerPane.unopenedChanged, both panes: a compare's lap B says so the same way).
+    videoUnopened = Signal(int, str)
     compareToggled = Signal(bool)    # user INTENT: the compare button flipped (CompareController owns
                                      # the decision and calls back set_compare / exit_compare)
     # A pane's lap picker was used: (side, lap_id) — app repoints that side (lap+window+caption+
@@ -1464,6 +1467,7 @@ class VideoView(QWidget):
         self.pane.playbackStateChanged.connect(self._on_state)
         # Forward only the PRIMARY pane's seam-reopen hint (the secondary is video-only).
         self.pane.seamLoading.connect(self.seamLoading)
+        self.pane.unopenedChanged.connect(lambda text: self.videoUnopened.emit(PRIMARY, text))
         self.pane.clipEnded.connect(self.clipEnded)
         self.pane.clipStarted.connect(self.clipStarted)
         self.pane.passChanged.connect(self._on_pass_changed)
@@ -2204,6 +2208,8 @@ class VideoView(QWidget):
             self.secondary.set_muted(True)  # secondary audio ALWAYS muted (telemetry tool)
             # A double-click on pane B is the ⤢ intent too: refused while comparing, said why.
             self.secondary.videoDoubleClicked.connect(self._on_video_double_clicked)
+            self.secondary.unopenedChanged.connect(
+                lambda text: self.videoUnopened.emit(SECONDARY, text))
             # IMPORTANT: do NOT connect the secondary's positionChanged to _on_pane_position —
             # it must NEVER reach the app's telemetry sync. It is video-only.
             # Seed the fresh secondary with the ACTIVE g-meter visibility so toggling the g-meter
@@ -2402,6 +2408,7 @@ class VideoView(QWidget):
         self._secondary_source = None  # the next (re)create re-records the source it opens on
         if sec is None:
             return
+        self.videoUnopened.emit(SECONDARY, "")   # whatever lap B said about its file is moot now
         sec.dispose()         # stop decoder + detach sinks + deleteLater player/audio/overlay
         sec.setParent(None)
         sec.deleteLater()     # schedule the pane widget itself for deletion on the event loop

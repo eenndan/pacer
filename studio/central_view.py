@@ -68,7 +68,7 @@ from .session import fmt_time
 from .stats import is_level, sector_col, sector_key, with_luck
 from .stats_panel import StatsView
 from .stats_trust import TIMING_TERM, accl_without_gps_reason
-from .video_view import VideoView
+from .video_view import PRIMARY, VideoView
 from .widgets import (
     ActionChip,
     PanelHeader,
@@ -1257,6 +1257,10 @@ class CentralView(QWidget):
         self.video.chapterChanged.connect(self._update_chapter_label)
         # Brief "loading next chapter…" hint on the chip during a seam reopen.
         self.video.seamLoading.connect(self._on_seam_loading)
+        # A pane's chapter file would not open: said on the status line (and on the chip, for the
+        # primary, for as long as it lasts), taken down once that pane has a picture again.
+        self._unopened_said: dict[int, str] = {}
+        self.video.videoUnopened.connect(self._on_video_unopened)
         self.chapter_label.setVisible(self.video.is_multi)
 
         # ...and whether the panel is holding ONE video or TWO. Entering compare replaces the video
@@ -2144,10 +2148,26 @@ class CentralView(QWidget):
         fact is now printed once in the window instead of twice."""
         if getattr(self, "_seam_loading", False):
             return
-        self.chapter_label.setText(
-            chapters.chapter_chip([c.path for c in self.session.chapters.chapters], chapter_index,
-                                  getattr(self.session, "skipped_chapters", None) or [])
-            if self.video.is_multi else "")
+        text = (chapters.chapter_chip([c.path for c in self.session.chapters.chapters],
+                                      chapter_index,
+                                      getattr(self.session, "skipped_chapters", None) or [])
+                if self.video.is_multi else "")
+        no_video = bool(text) and bool(getattr(self, "_unopened_said", {}).get(PRIMARY))
+        self.chapter_label.setText(f"{text} · {chapters.NO_VIDEO_CHIP}" if no_video else text)
+        set_tone(self.chapter_label, "warn" if no_video else None)
+
+    def _on_video_unopened(self, side: int, text: str):
+        """A pane's chapter file would not open (`text`, PlayerPane.unopenedChanged) or opened
+        again (""). Said every time it fails — a seek or ▶ into that chapter tries the file again —
+        and taken off the status line once the picture is back, if it is still the line showing."""
+        said = self._unopened_said.pop(side, "")
+        if said and said != text:
+            self.statusRetracted.emit(said)
+        if text:
+            self._unopened_said[side] = text
+            self.statusNotice.emit(text)
+        if side == PRIMARY:
+            self._update_chapter_label(self.video.current_chapter())
 
     def _on_seam_loading(self, loading: bool):
         """Show/clear a brief "loading next chapter…" hint on the chapter chip during a seam
