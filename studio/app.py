@@ -204,6 +204,16 @@ def _report_key_drops(key) -> set[str]:
 # redo the work it had just thrown away (QA D2-04). Absent stays silent, because absent is normal.
 SIDECAR_UNREADABLE_NOTICE = ("saved timing lines couldn't be read — the .pacer.json next to this "
                              "recording is damaged; place the start/finish line again to rewrite it")
+
+
+def sidecar_newer_notice(path: str) -> str:
+    """The clause for a sidecar a NEWER Pacer wrote (`sidecar.written_by_newer`). It was called
+    damaged and the user told to place the line again "to rewrite it" — an invitation to overwrite
+    lines this build cannot read. It says what the library, marks and session records say of a
+    newer store, names the file by its name only (never its folder), and invites nothing: a line
+    placed anyway is saved only after the file is copied to its ``.bak`` (`sidecar.save`)."""
+    return (f"saved timing lines weren't read — {os.path.basename(path)} was written by a newer "
+            "version of Pacer, so the start/finish line was fitted")
 # The track database is every circuit the user has saved. When the FILE is corrupt, track_db.load
 # returns an empty DB — correct, and it keeps a save from wiping the original (it is copied to
 # tracks.json.damaged.bak first) — but nothing said so at load, so every recording opened as
@@ -1712,7 +1722,11 @@ class StudioWindow(QMainWindow):
             # that is the ordinary case and a notice for it would be noise — but this one is the
             # user's own placed line being dropped, so it goes into the same untimed notice channel
             # the revert guard already uses, and into the session log beside the success line.
-            self._timing_restore_unreadable = True
+            # A newer Pacer's file is recorded as such (`sidecar.NEWER`, truthy like True), so the
+            # notice says so instead of calling it damaged.
+            self._timing_restore_unreadable = (sidecar.NEWER
+                                               if sidecar.written_by_newer(self._sidecar_path)
+                                               else True)
             _log.warning("could not read the saved timing lines in %s — keeping the fitted start "
                          "line", os.path.basename(self._sidecar_path))
         # None beside the file: a moved or copied recording whose lines stayed behind (wave 36).
@@ -2019,8 +2033,10 @@ class StudioWindow(QMainWindow):
         # Its OWN clause, not a branch of the chain above: a detected track keeps timing_verified
         # True, so a discarded sidecar would otherwise be stated nowhere at all on exactly the
         # recording whose saved lines the user cared enough to place by hand.
-        sidecar_notice = (SIDECAR_UNREADABLE_NOTICE
-                          if getattr(self, "_timing_restore_unreadable", False) else None)
+        unreadable = getattr(self, "_timing_restore_unreadable", False)
+        sidecar_notice = (sidecar_newer_notice(getattr(self, "_sidecar_path", None) or "")
+                          if unreadable == sidecar.NEWER
+                          else SIDECAR_UNREADABLE_NOTICE if unreadable else None)
         carried = getattr(self, "_lines_carried_from", None)
         if carried and not sidecar_notice:
             sidecar_notice = lines_carried_notice(carried)
