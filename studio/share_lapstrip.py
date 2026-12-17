@@ -162,6 +162,7 @@ class LapStripData:
     #                              through `share_card.card_footer`, as the lap card draws it
     blocked: bool                # the lap card's verdict: no shareable image at all
     best_warning: str = ""       # the lap card's ⚠ cue when the best lap is itself a ⚠ lap, or ""
+    synthetic: bool = False      # the synthetic demo: the lap card's footer without a camera
 
     @property
     def offered(self) -> bool:
@@ -195,10 +196,10 @@ def best_median_line(median_gap_s: float, clean_laps: int) -> str:
     return f"median of {plural(clean_laps, 'clean lap')}: {where}"
 
 
-def lapstrip_data(session, *, unit: str | None = None) -> LapStripData:
+def lapstrip_data(session, *, unit: str | None = None, synthetic: bool = False) -> LapStripData:
     """The strip's bars and strings from Session accessors (see the module doc for each rule)."""
     unit = units.normalize_unit(unit)
-    card = share_card.card_data(session, unit=unit)
+    card = share_card.card_data(session, unit=unit, synthetic=synthetic)
     rows = list(session.lap_rows())
     # The ⚠ set, each lap under its ONE kind (`lap_warning_kinds`), as laps.csv flags it.
     kinds = data_quality.lap_warning_kinds(session)
@@ -248,7 +249,7 @@ def lapstrip_data(session, *, unit: str | None = None) -> LapStripData:
         clean_laps=sum(1 for lid in times if lid not in dropouts),
         excluded_note=(exclusion_summary(reasons) or f"{len(excluded)} left out") if excluded else "",
         too_brief=too_brief_note(too_brief_count(session, len(times) + len(excluded))),
-        stamp=card.stamp, provenance=card.provenance, blocked=card.blocked,
+        stamp=card.stamp, provenance=card.provenance, blocked=card.blocked, synthetic=synthetic,
         # Every lap ⚠ (the bests fell back to one): the headline says so, as the lap card does.
         best_warning=share_card.best_warning(session, best_id))
 
@@ -660,7 +661,7 @@ def _paint(data: LapStripData) -> QImage:
     # The lap card's own footer sentence (`share_card.card_footer`, W46): the report's claim, its
     # clock in words a stranger reads ("timed on the camera's GPS clock", not "GPS9 true clock").
     # Measured (Inter): 684 px at 28, of the 801 px beside the wordmark.
-    foot, foot_font = _fit_line(p, share_card.card_footer(data.provenance), foot_avail,
+    foot, foot_font = _fit_line(p, share_card.card_footer(data.provenance, data.synthetic), foot_avail,
                                 (28, 24, 22))
     _draw_text(p, 0, FOOTER_Y, foot, foot_font, theme.C.text_muted, align_right_at=RIGHT)
     p.end()

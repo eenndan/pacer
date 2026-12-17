@@ -1027,7 +1027,7 @@ def shot_lapstrip(app: QApplication, out_dir: str) -> str:
     QImage painted from numbers, so two captures are the same bytes."""
     from studio import share_lapstrip
     w = _open_demo(app, "lapstrip")
-    data = share_lapstrip.lapstrip_data(w.session, unit=w._speed_unit)
+    data = share_lapstrip.lapstrip_data(w.session, unit=w._speed_unit, synthetic=w._demo_open())
     if not data.offered:
         raise RuntimeError("the demo offers no lap-strip card (blocked or under two clean laps)")
     image = share_lapstrip.render_lapstrip(data, palette=theme.active_palette())

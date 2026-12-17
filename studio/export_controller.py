@@ -101,7 +101,7 @@ def report_tokens() -> dict[str, str]:
             "ahead": theme.best_lap_colour(), "behind": theme.behind_colour()}
 
 
-def report_lapstrip_png(session, unit) -> bytes | None:
+def report_lapstrip_png(session, unit, synthetic: bool = False) -> bytes | None:
     """The lap-strip card (`share_lapstrip`) as PNG bytes for the report, or None where File ▸
     Export ▸ "Lap-strip card…" is greyed: the lap card's gate (provisional timing) or under two
     clean laps. The same data, render and palette as the card itself.
@@ -110,7 +110,7 @@ def report_lapstrip_png(session, unit) -> bytes | None:
     out (None), so it can never cost the user the whole document."""
     from . import share_lapstrip  # local, like gate_lapstrip's: the strip's Qt render
     try:
-        data = share_lapstrip.lapstrip_data(session, unit=unit)
+        data = share_lapstrip.lapstrip_data(session, unit=unit, synthetic=synthetic)
         if not data.offered:
             return None
         image = share_lapstrip.render_lapstrip(data, palette=theme.active_palette())
@@ -431,7 +431,8 @@ class ExportController:
                 path, self.win.session,
                 source_label=self.win._loaded_label() or "session",
                 images=images, unit=self.win._speed_unit,
-                lapstrip=report_lapstrip_png(self.win.session, self.win._speed_unit),
+                lapstrip=report_lapstrip_png(self.win.session, self.win._speed_unit,
+                                             self._demo_open()),
                 card=report_card_png(self.win), tokens=report_tokens()), path):
             self.win.statusBar().showMessage(f"exported {os.path.basename(path)}", self._status_ms)
     #: Under a figure the report could not draw, where the figure would have been.
@@ -631,7 +632,8 @@ class ExportController:
         """File ▸ Export ▸ "Lap-strip card…": every lap as a bar, saved as a PNG where the dialog
         says. Named for the best lap it highlights, like the lap card: `GX010067_lapstrip_best_lap14.png`."""
         from . import share_lapstrip
-        data = share_lapstrip.lapstrip_data(self.win.session, unit=self.win._speed_unit) \
+        data = share_lapstrip.lapstrip_data(self.win.session, unit=self.win._speed_unit,
+                                            synthetic=self._demo_open()) \
             if hasattr(self.win, "session") else None
         if data is None or not data.offered:
             why = ("fewer than two clean laps — nothing for a lap strip to compare"
@@ -2233,6 +2235,11 @@ class ExportController:
             pair = getattr(spec, "pass_pair", None)
             at = f" through {pair.label}" if pair is not None else ""
             return f"lap {lap_label(lap_id)} against {ref}lap {lap_label(lap_b)}{at}"
+        # A PASS is one corner (or sector) of the lap, and its file says so (`_lap13_C1_overlay`):
+        # "Rendering Lap 13…" / "exported lap 13" called it the whole lap.
+        subject = getattr(spec, "pass_subject", None)
+        if lap_id is not None and subject is not None:
+            return f"{subject.label} of lap {lap_label(lap_id)}"
         return f"lap {lap_label(lap_id)}" if lap_id is not None else "an overlay video"
 
     @staticmethod

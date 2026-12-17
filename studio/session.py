@@ -3207,8 +3207,17 @@ class Session:
         per-track PB-progression axis is correct. Converting the UTC epoch straight to a UTC date
         would roll such a session onto the next day. The one caveat: analysing on a machine in a
         DIFFERENT timezone than where you drove uses the analysis machine's local day — acceptable,
-        and far better than the always-UTC roll-over the raw epoch would give."""
+        and far better than the always-UTC roll-over the raw epoch would give.
+
+        THE SYNTHETIC DEMO HAS NO DAY (`demo.is_demo`, as `restore_saved_timing_lines` asks it):
+        its GPS clock starts at `make_demo`'s constant, so "1 Jun" named a day nobody drove. None,
+        the no-wall-clock answer, and every surface prints what it prints for that — no date on
+        the cards, the clip's line or the copied summary, a dash in the report, "this session"
+        in the debrief — instead of inventing one. The per-fix timestamps are untouched."""
         if self.laps.point_count() == 0:
+            return None
+        first = self._first_recording_path()
+        if isinstance(first, str) and first and demo.is_demo([first]):
             return None
         ts = int(self.laps.get_point(0).point.timestamp_ms)
         if ts <= 0:  # no wall clock on this fix (no GPS9 time, no GPSU) — nothing to read
