@@ -75,12 +75,14 @@ def make_segment(x1: float, y1: float, x2: float, y2: float) -> pacer.Segment:
     return seg
 
 
-def detect_track(lat: float, lon: float, db_path: str | None = None) -> Track | None:
+def detect_track(lat: float, lon: float, db_path: str | None = None, *,
+                 builtin_only: bool = False) -> Track | None:
     """The known track whose detection centroid is within DETECT_RADIUS_M of (lat, lon), or
     None; the nearest if several match. Searches the merged built-in-seed + user database
     (studio/track_db.detect), so a built-in track and a user-saved one are both detectable.
-    `db_path` overrides the DB file (tests point it at a temp dir)."""
-    entry = track_db.detect(lat, lon, db_path)
+    `db_path` overrides the DB file (tests point it at a temp dir); `builtin_only` searches the
+    built-in seed alone (the synthetic demo: `track_db.detect`)."""
+    entry = track_db.detect(lat, lon, db_path, builtin_only=builtin_only)
     return None if entry is None else _from_entry(entry)
 
 

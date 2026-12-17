@@ -2681,8 +2681,13 @@ class StudioWindow(QMainWindow):
         central widget is replaced."""
         self._dispose_view()  # stop the old decoder + close its g-meter overlay before the swap
         #                       (a no-op when the loading card already disposed and dropped it)
-        # The view holds a read alias of session + the paths (banner) + the sidecar path.
-        self.view = CentralView(self.session, self._paths, self._sidecar_path,
+        # The view holds a read alias of session + the paths (banner) + the sidecar path. The
+        # synthetic demo's view gets NONE, so a drag there re-times the session and writes nothing
+        # (`CentralView._save_sidecar` skips a view with no path, silently): its debrief promises
+        # that nothing is saved. The window keeps the path, which is the demo's identity across a
+        # reopen (the undo carry, a reference pick's `_recording_identity`).
+        self.view = CentralView(self.session, self._paths,
+                                None if self._demo_open() else self._sidecar_path,
                                 parent=self,
                                 speed_unit=getattr(self, "_speed_unit", units.DEFAULT_UNIT),
                                 excluded_visible=self._excluded_visible,
@@ -4195,10 +4200,27 @@ class StudioWindow(QMainWindow):
             return key
         return ctl.recording_key(key)
 
-    @staticmethod
-    def _load_marks() -> dict:
+    def _demo_marks(self) -> dict | None:
+        """The synthetic demo's marks store, held in memory for the session open now — or None when
+        the open recording is not the demo. The demo's debrief promises that nothing is saved, so
+        its marks work as on any recording (B, edit, extend, delete, the scrub band) and are never
+        written to marks.json; a mark an earlier version DID write there under the demo's key is
+        not read either (it stays in the file, untouched). Tied to the Session object like the
+        demo's focus list (`LibraryController._demo_focus`): every load builds a new one."""
+        if not self._demo_open():
+            return None
+        held = getattr(self, "_demo_marks_held", None)
+        if held is None or held[0] is not self.session:
+            held = self._demo_marks_held = (self.session, marks_model.empty_store())
+        return held[1]
+
+    def _load_marks(self) -> dict:
         """The marks store, guarded — a read that fails must leave the app usable, and
-        ``marks.load`` already self-heals every corruption it can name."""
+        ``marks.load`` already self-heals every corruption it can name. The demo's is in memory
+        (`_demo_marks`)."""
+        held = self._demo_marks()
+        if held is not None:
+            return held
         try:
             return marks_model.load()
         except Exception:  # noqa: BLE001 — the guard must never raise out of a menu / shortcut
@@ -4282,6 +4304,11 @@ class StudioWindow(QMainWindow):
         """Persist one mark and refresh both surfaces. The single write seam, so every gesture that
         changes a mark reports a failure the same way — and reports it, rather than leaving the user
         believing a note was kept."""
+        held = self._demo_marks()
+        if held is not None:
+            self._refresh_marks(marks_model.put(held, self._marks_key(), mark))
+            self.statusBar().showMessage(ok_message, STATUS_MS)
+            return
         try:
             store = marks_model.put_and_save(self._marks_key(), mark)
         except OSError as exc:
@@ -4355,6 +4382,12 @@ class StudioWindow(QMainWindow):
     def _on_mark_delete(self, mark_id: str) -> None:
         mark = self._mark_by_id(mark_id)
         if mark is None or mark["kind"] != marks_model.KIND_MANUAL:
+            return
+        held = self._demo_marks()
+        if held is not None:       # nothing on disk to back up: the demo's marks are in memory
+            marks_model.remove(held, self._marks_key(), mark_id)
+            self._refresh_marks(held)
+            self.statusBar().showMessage("mark deleted", STATUS_MS)
             return
         try:
             store = marks_model.remove_and_save(self._marks_key(), mark_id)
@@ -4674,6 +4707,15 @@ class StudioWindow(QMainWindow):
         except Exception:  # noqa: BLE001 — a menu sync must never raise
             return True
 
+    def _demo_open(self) -> bool:
+        """True while the open recording is the synthetic demo (`demo.is_demo`), which keeps
+        nothing: no saved line, mark or track. Guarded — a menu sync must never raise."""
+        paths = getattr(self, "_paths", None)
+        try:
+            return bool(paths) and hasattr(self, "session") and demo.is_demo(paths)
+        except Exception:  # noqa: BLE001 — the guard must never raise out of a menu sync
+            return False
+
     def _can_save_track(self) -> bool:
         """True iff the current session has usable timing lines to promote into a track: a session
         is loaded, it has valid laps (the start line really segments this trace), and the trace
@@ -4690,6 +4732,10 @@ class StudioWindow(QMainWindow):
         track in the database, so a future recording at this location auto-detects them. Fully
         guarded — a DB write must never disrupt the session (mirror library.upsert_and_save's
         defensive style)."""
+        if self._demo_open():  # defensive: the menu greys it there (`ExportController.sync_menu`)
+            self.exports.sync_menu()
+            self.statusBar().showMessage(gate_refusal(self._save_track_action), STATUS_MS)
+            return
         if not self._can_save_track():  # defensive: action fired with nothing usable loaded
             self.statusBar().showMessage("no usable timing lines to save as a track", STATUS_MS)
             return

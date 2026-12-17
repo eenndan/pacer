@@ -56,7 +56,7 @@ from __future__ import annotations
 import logging
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import NamedTuple
 
 # The Qt-object liveness probe (PySide6's own runtime): a Python wrapper outlives the C++ object a
@@ -912,14 +912,9 @@ class LibraryController:
 
     @staticmethod
     def _is_demo(paths: list[str]) -> bool:
-        """Whether `paths` is the synthetic demo, at either place `demo.resolve_demo_recording`
-        finds it: the env override and the app-support cache. The cache is matched as its whole
-        folder, <app-support>/demo/: an older tag's copy (`demo.demo_cache_path` leaves it where it
-        is) is the demo too, so opening it by hand keeps nothing either."""
-        env = os.environ.get("PACER_DEMO_MP4")
-        cache = os.path.dirname(os.path.dirname(os.path.abspath(demo.demo_cache_path())))
-        return any((env and p == os.path.abspath(env)) or p.startswith(cache + os.sep)
-                   for p in map(os.path.abspath, paths))
+        """Whether `paths` is the synthetic demo (`demo.is_demo`, the one predicate every store
+        that keeps nothing for the demo asks)."""
+        return demo.is_demo(paths)
 
     def refresh_library_entry(self):
         """Re-write the loaded recording's library entry from the session AS IT NOW STANDS.
@@ -1848,8 +1843,10 @@ class LibraryController:
                 panel.set_focus_report(None)
                 return
             items = self._focus_items(track)
-            panel.set_focus_report(
-                self.win.session.focus_report(items, entry, self._load_records(), track))
+            report = self.win.session.focus_report(items, entry, self._load_records(), track)
+            if self._demo_loaded():     # its list dies with the open: no "next time" to promise
+                report = replace(report, kept=False)
+            panel.set_focus_report(report)
         except Exception:  # noqa: BLE001 — never let the focus block break a load
             _log.warning("focus list not updated", exc_info=True)
 

@@ -131,6 +131,22 @@ def demo_cache_path() -> str:
     return os.path.join(_app_support_dir(), "demo", _DEMO_TAG, _DEMO_FILENAME)
 
 
+def is_demo(paths) -> bool:
+    """Whether `paths` is the synthetic demo, at either place `resolve_demo_recording` finds it:
+    the env override and the app-support cache. The cache is matched as its whole folder,
+    <app-support>/demo/: an older tag's copy (`demo_cache_path` leaves it where it is) is the demo
+    too, so opening it by hand keeps nothing either.
+
+    Here, Qt-free and pacer-free, because the stores that must keep nothing for the demo sit on
+    both sides of the layering: the window's (Library row, marks, focus list) and the loader's
+    (its saved start/finish line and the user's saved circuits, `Session.restore_saved_timing_lines`
+    and `load.load_recording`)."""
+    env = os.environ.get("PACER_DEMO_MP4")
+    cache = os.path.dirname(os.path.dirname(os.path.abspath(demo_cache_path())))
+    return any((env and p == os.path.abspath(env)) or p.startswith(cache + os.sep)
+               for p in map(os.path.abspath, paths))
+
+
 def _try_download_demo(dest: str, url: str | None = None, sha256: str | None = None,
                        cancel: threading.Event | None = None,
                        stall_s: float = _DEMO_TIMEOUT_S) -> bool:

@@ -222,6 +222,8 @@ class ExportController:
     _NO_SESSION_REASON = ("Open a recording first — there is nothing to export yet.")
     _NO_TRACK_REASON = ("Needs a complete lap and a GPS position — there are no usable timing lines "
                         "to promote into a reusable track.")
+    _DEMO_TRACK_REASON = ("The synthetic demo saves nothing — its circuit is already a built-in "
+                          "track; open a recording of your own to save its circuit as a track.")
     _NO_LIBRARY_REASON = ("No recordings analysed yet — open a GoPro recording and it is remembered "
                           "here, with its track, date and best lap.")
     _NO_COMPARE_REASON = ("Nothing is being compared — press C (or the ⧉ Compare button over the "
@@ -286,7 +288,13 @@ class ExportController:
         # segments this trace — the lines are worth promoting to a reusable track). NOT gated on
         # trust: promoting the lines is precisely how a provisional recording becomes verified, and
         # the map's own amber banner sends the user here to do it.
-        self.win._gate_action(self.win._save_track_action, self.win._can_save_track(), self._NO_TRACK_REASON)
+        # On the synthetic demo it is off whatever its lines: its debrief promises that nothing is
+        # saved, and a saved track is the one thing here that every later recording would inherit.
+        if self.win._demo_open():
+            self.win._gate_action(self.win._save_track_action, False, self._DEMO_TRACK_REASON)
+        else:
+            self.win._gate_action(self.win._save_track_action, self.win._can_save_track(),
+                                  self._NO_TRACK_REASON)
         # Library… needs a library. On a genuinely fresh index this item was enabled and opened a
         # 900x520 dialog whose table body was entirely blank, over a PB pane reading "Select a
         # recording to see its track's PB progression" — instructing an action that cannot be

@@ -33,6 +33,7 @@ from . import (
     corner_model,
     cross_reference,
     data_quality,
+    demo,
     driving_channels,
     focus,
     gapfill,
@@ -1798,15 +1799,19 @@ class Session:
         the two can't share one accessor. Best-effort — a path that can't be resolved (an
         unreadable folder, a name `discover_siblings` refuses) has no saved lines, and a session
         that can't name its own recording must never GUESS at one."""
-        chapter_map = getattr(self, "chapters", None)
-        chapter_paths = getattr(chapter_map, "chapters", None) if chapter_map is not None else None
-        first = chapter_paths[0].path if chapter_paths else getattr(self, "video_path", None)
+        first = self._first_recording_path()
         if not first:
             return None
         try:
             return sidecar.sidecar_path(first)
         except Exception:  # noqa: BLE001 — an unresolvable path simply has no saved lines
             return None
+
+    def _first_recording_path(self) -> str | None:
+        """The first chapter's path (or the lone video's), None with no on-disk provenance."""
+        chapter_map = getattr(self, "chapters", None)
+        chapter_paths = getattr(chapter_map, "chapters", None) if chapter_map is not None else None
+        return chapter_paths[0].path if chapter_paths else getattr(self, "video_path", None)
 
     def restore_saved_timing_lines(self, path: str | None = None) -> bool | str | None:
         """Apply the start/sector lines the user SAVED for this recording — the one restore seam.
@@ -1830,7 +1835,15 @@ class Session:
         owner's own pair, which `_lap_length_refusal` then (correctly) refused, advising the user
         to drag a line they had already dragged (QA W9-01). One seam, both callers: the primary
         open passes the path it already resolved; `set_reference_session` calls it with no
-        argument, so a reference restores its own."""
+        argument, so a reference restores its own.
+
+        THE SYNTHETIC DEMO HAS NO SAVED LINES (`demo.is_demo`): it opens on the built-in circuit's
+        line every time, which is what its debrief's "nothing is saved" promises and what makes its
+        published numbers reproducible. A sidecar an earlier version wrote beside the demo's cache
+        is ignored here — never read, never removed (it is a file on the user's disk)."""
+        first = self._first_recording_path()
+        if isinstance(first, str) and first and demo.is_demo([first]):
+            return None
         if path is None:
             path = self.own_sidecar_path()
         if path is None:
