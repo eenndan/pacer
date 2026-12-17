@@ -807,9 +807,11 @@ class PlayerPane(QWidget):
         recording kept with its telemetry and sound but no picture. Measured with a real player,
         software decode, on synthetic chapters with the video track left out: the file loads
         (LoadedMedia, the full duration, no error), `hasVideo()` is False and `videoTracks()` is
-        empty, and ▶ plays — the position, and with it the clock, the map marker and the charts,
-        move on as with a picture. So nothing is stopped (a file that will not OPEN is,
-        `_on_unopened`): the pane is only black, and the shell says why, as it does for that file.
+        empty, and ▶ plays WITHIN the chapter — the position, and with it the clock, the map marker
+        and the charts, move on as with a picture. So nothing is stopped (a file that will not OPEN
+        is, `_on_unopened`): the pane is black, and the shell says why, as it does for that file.
+        Not across its END: with nothing rendered (no picture, and no audio output attached while
+        muted) the player reaches the duration and never reports EndOfMedia, so no seam follows.
         Called past the seam gate, so `hasVideo()` is the loaded file's answer."""
         missing = not self.player.hasVideo()
         index = self._current_chapter

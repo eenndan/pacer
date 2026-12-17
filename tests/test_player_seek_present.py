@@ -841,12 +841,12 @@ def test_the_shell_says_a_file_that_will_not_open_and_takes_it_back():
     print("test_the_shell_says_a_file_that_will_not_open_and_takes_it_back OK")
 
 
-def test_a_chapter_with_no_video_track_is_said_and_still_plays():
+def test_a_chapter_with_no_video_track_is_said_and_plays_within_itself():
     """A chapter whose file has telemetry but NO video track played a black pane in silence: the
     real player (software decode, measured) loads it — LoadedMedia, its full duration, no error —
-    with `hasVideo()` False and no video tracks, and ▶ plays it: the clock, the map and the charts
-    move on. Nothing said why the picture was black. Now the pane says it the way it says a file
-    that will not open (the same sentence voice, the chip's "· no video"), keeps playing, and takes
+    with `hasVideo()` False and no video tracks, and ▶ plays within it: the clock, the map and
+    the charts move on (not across its end: see `PlayerPane._follow_video_track`). Nothing said why the picture was black. Now the pane says it the way it says a file
+    that will not open (the same sentence voice, the chip's "· no video"), plays on in it, and takes
     it back once a chapter with a picture has LOADED — never for a healthy file, at open or at a
     seam, where the player's answer during LoadingMedia is still the old file's, and never on a
     `hasVideoChanged` argument the player's own `hasVideo()` does not back."""
@@ -906,7 +906,7 @@ def test_a_chapter_with_no_video_track_is_said_and_still_plays():
     pane.seek(160.0)
     fake.finish_load()
     assert said == [want, "", want], said
-    print("test_a_chapter_with_no_video_track_is_said_and_still_plays OK")
+    print("test_a_chapter_with_no_video_track_is_said_and_plays_within_itself OK")
 
 # ================================================================== the real player (synthetic GoPro)
 _REAL: dict = {}
@@ -1216,7 +1216,7 @@ if __name__ == "__main__":
     test_play_after_the_end_starts_the_recording_over_from_chapter_one()
     test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_pretend()
     test_the_shell_says_a_file_that_will_not_open_and_takes_it_back()
-    test_a_chapter_with_no_video_track_is_said_and_still_plays()
+    test_a_chapter_with_no_video_track_is_said_and_plays_within_itself()
     test_real_player_open_shows_the_best_lap_and_play_starts_there()
     test_real_player_fresh_pane_seeks_land_in_either_chapter()
     test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put()

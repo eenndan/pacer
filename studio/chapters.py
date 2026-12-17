@@ -1021,7 +1021,7 @@ def unopened_notice(loaded: Sequence[str], index0: int) -> str:
 def no_video_notice(loaded: Sequence[str], index0: int) -> str:
     """`unopened_notice`'s sentence for a chapter whose file OPENED with no video track (telemetry,
     and perhaps sound, but no picture: `PlayerPane._follow_video_track`). The same voice, the same
-    chip ("· no video"), the same rule of the file's name only; and the clock still plays."""
+    chip ("· no video"), the same rule of the file's name only; and the clock plays within it."""
     return _no_picture(f"{os.path.basename(loaded[index0])} has no video track", len(loaded))
 
 
