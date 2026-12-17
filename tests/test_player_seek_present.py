@@ -20,6 +20,12 @@ below copies, each one observed, not assumed):
     8 s watchdog.
   * the historical premise "pause() on a never-played pane makes the next play() restart from 0" is
     false here: pause-then-seek-then-play started at the seek (`CompareController._reset_pair_to_start`).
+  * a file that will not open — missing, zero bytes, cut short before its index — loads to NOTHING:
+    LoadingMedia inside setSource, then, after it returns, errorOccurred (ResourceError for the
+    missing file, FormatError for the others, "Could not open file" for all) and InvalidMedia. Never
+    a LoadedMedia, so a seam waiting for one waited for the 8 s watchdog; play() and setPosition()
+    then do nothing, and setSource with the same URL again is a no-op (an empty source first
+    reloads it). From InvalidMedia, setSource re-emits no old status. The fake: `fail_load`.
   * a paused seek takes 136-410 ms to present on his 4K HEVC (VIEW p9), so a drag that re-seeks every
     ~33 ms tick supersedes each seek before its frame exists.
   * presenting paused builds the FFmpeg engine at LOAD, audio-renderer thread included when an audio
@@ -82,6 +88,7 @@ class _FFmpegLikePlayer(QObject):
     playbackStateChanged = Signal(object)
     mediaStatusChanged = Signal(object)
     durationChanged = Signal("qlonglong")
+    errorOccurred = Signal(object, str)
     PlaybackState = QMediaPlayer.PlaybackState      # player_pane names its enums through the class
     MediaStatus = QMediaPlayer.MediaStatus
     # The real player reports position 0 from INSIDE setSource (wave 44, logged call order). Off by
@@ -137,7 +144,14 @@ class _FFmpegLikePlayer(QObject):
 
     # ---- transport
     def setSource(self, url):
-        if self._status not in (_S.NoMedia, _S.LoadingMedia):
+        if url == self._source:
+            return                                   # the URL it already holds: a no-op (measured)
+        if not url.isValid():                        # emptied: NoMedia, nothing loads
+            self._source, self._pos, self._decoding, self._requested = url, 0, None, None
+            self._set_state(_P.StoppedState)
+            self._set_status(_S.NoMedia)
+            return
+        if self._status not in (_S.NoMedia, _S.LoadingMedia, _S.InvalidMedia):
             # stop() first: StoppedState + a LoadedMedia while source() still names the OLD file
             self._set_state(_P.StoppedState)
             self._set_status(_S.LoadedMedia)
@@ -156,9 +170,18 @@ class _FFmpegLikePlayer(QObject):
         if requested is not None:
             requested()
 
+    def fail_load(self, error=QMediaPlayer.Error.ResourceError):
+        """The load ending in a file that would not open, as the real player reports a missing
+        (ResourceError), empty or truncated (FormatError) file: errorOccurred, then InvalidMedia,
+        both after setSource returned, with nothing presented and no position (measured)."""
+        assert self._status == _S.LoadingMedia, "nothing is loading"
+        self._requested = None
+        self.errorOccurred.emit(error, "Could not open file")
+        self._set_status(_S.InvalidMedia)
+
     def setPosition(self, ms):
-        if self._status == _S.LoadingMedia:
-            return                                   # dropped
+        if self._status in (_S.LoadingMedia, _S.InvalidMedia):
+            return                                   # dropped (InvalidMedia: no media to seek)
         self._pos = int(ms)
         self.landed.append(self._pos)
         self.positionChanged.emit(self._pos)
@@ -170,6 +193,8 @@ class _FFmpegLikePlayer(QObject):
         if self._status == _S.LoadingMedia:
             self._requested = self.pause
             return
+        if self._status == _S.InvalidMedia:
+            return                                   # nothing to pause: stays Stopped, as play()
         self._set_state(_P.PausedState)
         self._decoding = self._pos                   # pause() presents the frame at the position
 
@@ -177,6 +202,8 @@ class _FFmpegLikePlayer(QObject):
         if self._status == _S.LoadingMedia:
             self._requested = self.play
             return
+        if self._status == _S.InvalidMedia:
+            return                                   # nothing to play: stays Stopped (measured)
         if self._status == _S.EndOfMedia:
             # play() on an ended source replays THAT file from its own 0 (measured, wave 56)
             self._pos = 0
@@ -690,6 +717,94 @@ def test_play_after_the_end_starts_the_recording_over_from_chapter_one():
     assert one.current_global_time() == 0.0, one.current_global_time()
     print("test_play_after_the_end_starts_the_recording_over_from_chapter_one OK")
 
+
+def test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_pretend():
+    """The next chapter's file is gone when playback reaches the seam (its drive went away, it was
+    moved). The player says InvalidMedia and never loads; the pane used to wait the 8 s watchdog
+    under "loading next chapter…", then sat at the seam with a black picture, a ▶ that did nothing
+    and a seek into that chapter dropped without a word."""
+    pane, fake = _pane()
+    said, loading = [], []
+    pane.unopenedChanged.connect(said.append)
+    pane.seamLoading.connect(loading.append)
+    fake.finish_load()
+    pane.seek(90.0)
+    pane.play()
+    fake.run_to_end(100_000)                 # the seam: chapter 2's file will not open
+    assert loading == [True] and fake.source().fileName() == "GX020000.MP4", (loading, fake.source())
+    fake.fail_load()
+    assert said and "GX020000.MP4" in said[-1] and "chapter 2" in said[-1], (
+        f"the file that would not open was never said: {said}")
+    assert "/" not in said[-1], f"the notice prints a path, not the file's name: {said[-1]!r}"
+    assert loading == [True, False] and not pane._seam_watchdog.isActive(), (
+        f"the failure is known at once, yet the seam still waits for the watchdog: {loading}")
+    assert pane._pending is None and not pane.is_playing(), "the pane claims to play a file it has not"
+    assert (pane.current_chapter(), pane.current_global_time()) == (1, 100.0), (
+        pane.current_chapter(), pane.current_global_time())
+
+    # a seek into the dead chapter tries the file again and says so again; it goes where it was sent
+    pane.seek(150.0)
+    assert fake.mediaStatus() == _S.LoadingMedia, (
+        f"a seek into the chapter whose file would not open was dropped ({fake.mediaStatus().name})")
+    fake.fail_load()
+    assert len(said) == 2 and said[1] == said[0], said
+    assert pane.current_global_time() == 150.0, pane.current_global_time()
+    fake.positionChanged.emit(0)             # a player with no media has no position to tell
+    assert pane.current_global_time() == 150.0, pane.current_global_time()
+    # ...and so does ▶
+    pane.play()
+    fake.fail_load()
+    assert len(said) == 3 and not pane.is_playing(), (said, fake.playbackState())
+
+    # a healthy chapter recovers, and the notice is taken back
+    pane.seek(30.0)
+    fake.finish_load()
+    fake.present()
+    assert said[-1] == "", f"the picture is back but the notice stands: {said}"
+    assert (pane.current_chapter(), fake.shown_ms(), pane.current_global_time()) == (0, 30_000, 30.0)
+
+    # the file came back: the next seek into its chapter opens it
+    pane.seek(160.0)
+    fake.fail_load()
+    pane.seek(170.0)
+    fake.finish_load()
+    fake.present()
+    assert said[-1] == "" and fake.shown_ms() == 70_000, (said, fake.shown_ms())
+    assert pane.current_global_time() == 170.0, pane.current_global_time()
+    print("test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_pretend OK")
+
+
+def test_the_shell_says_a_file_that_will_not_open_and_takes_it_back():
+    """CentralView's half: the sentence goes on the status line, the chip says "no video" while the
+    primary's chapter has none, and the sentence comes off once its picture is back (lap B's too)."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QLabel
+
+    from studio.central_view import CentralView
+    shown, taken = [], []
+    paths = ["/r/GX019001.MP4", "/r/GX029001.MP4"]
+    shell = SimpleNamespace(
+        _unopened_said={}, statusNotice=SimpleNamespace(emit=shown.append),
+        statusRetracted=SimpleNamespace(emit=taken.append), chapter_label=QLabel(),
+        session=SimpleNamespace(chapters=SimpleNamespace(
+            chapters=[SimpleNamespace(path=p) for p in paths]), skipped_chapters=[]),
+        video=SimpleNamespace(current_chapter=lambda: 1, is_multi=True))
+    shell._update_chapter_label = lambda i: CentralView._update_chapter_label(shell, i)
+    text = chapters.unopened_notice(paths, 1)
+    assert text.startswith("Couldn't open GX029001.MP4, so chapter 2 has no video"), text
+    assert "/r" not in text, text
+    CentralView._on_video_unopened(shell, 0, text)
+    CentralView._on_video_unopened(shell, 1, text)
+    assert shown == [text, text], shown
+    assert shell.chapter_label.text() == "chapter 2 of 2 · no video", shell.chapter_label.text()
+    CentralView._on_video_unopened(shell, 0, "")
+    assert taken == [text] and shell.chapter_label.text() == "chapter 2 of 2", (
+        taken, shell.chapter_label.text())
+    CentralView._on_video_unopened(shell, 1, "")
+    assert taken == [text, text], taken
+    print("test_the_shell_says_a_file_that_will_not_open_and_takes_it_back OK")
+
 # ================================================================== the real player (synthetic GoPro)
 _REAL: dict = {}
 _FRAME_TOL_S = 0.05          # one 59.94 fps frame is 16.7 ms; the frame shown for a seek starts at/before it
@@ -953,6 +1068,36 @@ def test_real_player_play_after_the_end_starts_the_recording_over():
     print("test_real_player_play_after_the_end_starts_the_recording_over OK")
 
 
+def test_real_player_a_chapter_whose_file_is_gone_is_said_at_once():
+    """The fake's `fail_load` on a real software-decode player: a seek into a chapter whose file
+    is not there is said within a load's time, not after the 8 s watchdog, and the pane stands
+    where it was sent, not playing."""
+    fx = _real_fixture()
+    s = fx["session"]
+    cm = s.chapters
+    gone = os.path.join(fx["tmp"].name, "gone", os.path.basename(cm.chapters[1].path))
+    pane = PlayerPane(chapters.ChapterMap([cm.chapters[0].path, gone],
+                                          [c.duration for c in cm.chapters],
+                                          media_clock=s.media_clock))
+    said = []
+    pane.unopenedChanged.connect(said.append)
+    try:
+        target = float(s.media_clock.to_telemetry(cm.chapters[1].offset + 2.0))
+        t0 = time.monotonic()
+        pane.seek(target)
+        assert _pump_until(lambda: bool(said), 3.0), "the missing chapter's file was never said"
+        ms = 1e3 * (time.monotonic() - t0)
+        assert os.path.basename(gone) in said[0] and "gone" not in said[0], said
+        assert pane._pending is None and not pane._seam_watchdog.isActive() and not pane.is_playing()
+        assert abs(pane.current_global_time() - target) < 0.002, (pane.current_global_time(), target)
+        print(f"  real player: the missing chapter said {ms:.0f} ms after the seek")
+    finally:
+        pane.dispose()
+        pane.deleteLater()
+        _APP.processEvents()
+    print("test_real_player_a_chapter_whose_file_is_gone_is_said_at_once OK")
+
+
 if __name__ == "__main__":
     test_a_seek_made_while_the_source_loads_lands_on_the_load_and_is_shown()
     test_play_after_the_open_starts_at_the_poster_not_at_zero()
@@ -966,8 +1111,11 @@ if __name__ == "__main__":
     test_a_marks_row_jump_across_the_seam_names_no_other_lap_on_the_way()
     test_a_switch_whose_load_never_comes_reopens_on_the_watchdog()
     test_play_after_the_end_starts_the_recording_over_from_chapter_one()
+    test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_pretend()
+    test_the_shell_says_a_file_that_will_not_open_and_takes_it_back()
     test_real_player_open_shows_the_best_lap_and_play_starts_there()
     test_real_player_fresh_pane_seeks_land_in_either_chapter()
     test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put()
     test_real_player_play_after_the_end_starts_the_recording_over()
+    test_real_player_a_chapter_whose_file_is_gone_is_said_at_once()
     print("test_player_seek_present: all OK")

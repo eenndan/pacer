@@ -1000,6 +1000,26 @@ def chapter_chip(loaded: list[str], index0: int, skipped: Sequence[str] = ()) ->
     return format_chapter(index0, len(loaded))
 
 
+# The chip's qualifier while the chapter on screen has no picture because its file would not open
+# (`unopened_notice`): the chip is the one surface that stays up while the state lasts.
+NO_VIDEO_CHIP = "no video"
+
+
+def unopened_notice(loaded: Sequence[str], index0: int) -> str:
+    """The status line when the player could not open the `index0`-th chapter's file (`loaded`,
+    the `ChapterMap`'s paths) — missing, empty, unreadable: the player does not say which (it
+    reports "Could not open file" for all three, measured), so neither does this. The file's NAME
+    only, never its folder; and what still works, which is everything but that picture."""
+    path = loaded[index0]
+    name = os.path.basename(path)
+    if len(loaded) < 2:
+        return f"Couldn't open {name}, so there is no video; the map, charts and laps still work"
+    num = _chapter_number(path)
+    number = num[1] if num is not None else index0 + 1
+    return (f"Couldn't open {name}, so chapter {number} has no video; the map, charts and laps "
+            "still work")
+
+
 # How far a chapter's GPMF track may end from its VIDEO track before the recording is reported as
 # desynced. One GPMF payload is one IDR interval — 1.001 s on the 59.94 fps GoPro footage this app
 # was built on, and the granularity the metadata track can end on at all, so nothing SMALLER than a
