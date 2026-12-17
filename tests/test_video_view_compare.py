@@ -450,6 +450,10 @@ class _GatePlayer:
         # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
         return False
 
+    def hasVideo(self):
+        # Read by the pane at every genuine load (`PlayerPane._follow_video_track`): a picture.
+        return True
+
 
 @_releases_what_it_builds
 def test_deferred_seek_waits_for_the_right_chapter_file():

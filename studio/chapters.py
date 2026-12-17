@@ -1015,11 +1015,20 @@ def unopened_notice(loaded: Sequence[str], index0: int) -> str:
     (`chapter_chip`), which is not the camera's number when the first file is not GX01, so a number
     here would disagree with it ("chapter 1 of 2 · no video" over "chapter 2 has no video"). The
     file name says which file; the chip says where it sits."""
-    name = os.path.basename(loaded[index0])
-    if len(loaded) < 2:
-        return f"Couldn't open {name}, so there is no video; the map, charts and laps still work"
-    return (f"Couldn't open {name}, so this chapter has no video; the map, charts and laps "
-            "still work")
+    return _no_picture(f"Couldn't open {os.path.basename(loaded[index0])}", len(loaded))
+
+
+def no_video_notice(loaded: Sequence[str], index0: int) -> str:
+    """`unopened_notice`'s sentence for a chapter whose file OPENED with no video track (telemetry,
+    and perhaps sound, but no picture: `PlayerPane._follow_video_track`). The same voice, the same
+    chip ("· no video"), the same rule of the file's name only; and the clock plays within it."""
+    return _no_picture(f"{os.path.basename(loaded[index0])} has no video track", len(loaded))
+
+
+def _no_picture(why: str, n_loaded: int) -> str:
+    if n_loaded < 2:
+        return f"{why}, so there is no video; the map, charts and laps still work"
+    return f"{why}, so this chapter has no video; the map, charts and laps still work"
 
 
 # How far a chapter's GPMF track may end from its VIDEO track before the recording is reported as

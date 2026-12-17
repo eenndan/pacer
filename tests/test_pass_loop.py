@@ -79,6 +79,10 @@ class _Player:
         # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
         return False
 
+    def hasVideo(self):
+        # Read by the pane at every genuine load (`PlayerPane._follow_video_track`): a picture.
+        return True
+
     def duration(self):
         return getattr(self, "duration_ms", 0)
 

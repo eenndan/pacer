@@ -213,6 +213,7 @@ class _NullMediaPlayer(QObject):
     mediaStatusChanged = Signal(object)
     durationChanged = Signal("qlonglong")
     hasAudioChanged = Signal(bool)
+    hasVideoChanged = Signal(bool)
 
     def setSource(self, url):
         pass
@@ -244,6 +245,11 @@ class _NullMediaPlayer(QObject):
         # mediaStatusChanged itself, as the real player would on opening a file with or without a
         # sound track.
         return getattr(self, "_has_audio", False)
+
+    def hasVideo(self):
+        # What the pane reads at a load to say a file with no video track (`_follow_video_track`);
+        # a stand-in that never loads is never asked, and a test that emits the load sets this.
+        return getattr(self, "_has_video", True)
 
     def setPlaybackRate(self, rate):
         self._rate = float(rate)
@@ -290,8 +296,9 @@ class PlayerPane(QWidget):
     durationChanged = Signal("qlonglong")
     # True while a cross-chapter switch is reopening the next chapter (shell shows a brief loading hint).
     seamLoading = Signal(bool)
-    # The chapter on screen has no picture because its file would not open: the sentence to say
-    # (`chapters.unopened_notice`), or "" once this pane's video opens again (`_on_unopened`).
+    # The chapter on screen has no picture because its file would not open (`chapters.
+    # unopened_notice`, `_on_unopened`) or opened with no video track (`chapters.no_video_notice`,
+    # `_follow_video_track`): the sentence to say, or "" once this pane shows a picture again.
     unopenedChanged = Signal(str)
     # Whether the chapter on screen has sound to play: True / False once its file has loaded, False
     # once it would not open, None before the first answer. See `has_sound`.
@@ -434,6 +441,7 @@ class PlayerPane(QWidget):
         self._audio_attached = False
         self._has_sound: bool | None = None      # see has_sound
         self._sound_loaded: int | None = None    # the chapter whose genuine load was seen (ditto)
+        self._no_video: int | None = None        # the loaded chapter said to have no video track
         self.player.setVideoOutput(self.video)
 
         # The pane is JUST the video surface; the transport chrome lives in the shell.
@@ -445,6 +453,7 @@ class PlayerPane(QWidget):
         self.player.playbackStateChanged.connect(self._on_state)
         self.player.mediaStatusChanged.connect(self._on_media_status)
         self.player.hasAudioChanged.connect(self._on_has_audio_changed)
+        self.player.hasVideoChanged.connect(self._on_has_video_changed)
         self.player.durationChanged.connect(self.durationChanged)  # re-emit on the pane's signal
 
         # Bounded-resume watchdog: a one-shot armed when a cross-chapter switch defers a seek+resume,
@@ -783,6 +792,34 @@ class PlayerPane(QWidget):
         whose `hasAudio()` is False."""
         if self._sound_loaded is not None and self._sound_loaded == self._current_chapter:
             self._set_has_sound(bool(self.player.hasAudio()))
+
+    def _on_has_video_changed(self, _has) -> None:
+        """`_on_has_audio_changed`'s twin for the picture, on the same gate: only a report about
+        the file LOADED for the chapter on screen, and the player asked, never the argument. The
+        real player reports hasVideoChanged(True) during a healthy file's LoadingMedia, before
+        `hasVideo()` of the load is read, and a switch away from it reports False while the next
+        file is still loading: neither may say "no video" over a file that has a picture."""
+        if self._sound_loaded is not None and self._sound_loaded == self._current_chapter:
+            self._follow_video_track()
+
+    def _follow_video_track(self) -> None:
+        """Say once, and take back once, that the chapter LOADED on screen has no video track: a
+        recording kept with its telemetry and sound but no picture. Measured with a real player,
+        software decode, on synthetic chapters with the video track left out: the file loads
+        (LoadedMedia, the full duration, no error), `hasVideo()` is False and `videoTracks()` is
+        empty, and ▶ plays WITHIN the chapter — the position, and with it the clock, the map marker
+        and the charts, move on as with a picture. So nothing is stopped (a file that will not OPEN
+        is, `_on_unopened`): the pane is black, and the shell says why, as it does for that file.
+        Not across its END: with nothing rendered (no picture, and no audio output attached while
+        muted) the player reaches the duration and never reports EndOfMedia, so no seam follows.
+        Called past the seam gate, so `hasVideo()` is the loaded file's answer."""
+        missing = not self.player.hasVideo()
+        index = self._current_chapter
+        if (self._no_video == index) if missing else (self._no_video is None):
+            return                                    # already said, or nothing to take back
+        self._no_video = index if missing else None
+        self.unopenedChanged.emit(chapters.no_video_notice(
+            [c.path for c in self._chapters.chapters], index) if missing else "")
 
     def _clock(self):
         """This pane's telemetry->media conversion — the recording's own, off the ChapterMap it was
@@ -1377,6 +1414,7 @@ class PlayerPane(QWidget):
                 # nothing (`has_sound`). Its next genuine load, a retry's or a healthy chapter's,
                 # answers again.
                 self._sound_loaded = None
+                self._no_video = None             # the unopened sentence replaces that one
                 self._set_has_sound(False)
                 self._on_unopened()
             return
@@ -1397,6 +1435,8 @@ class PlayerPane(QWidget):
         if loaded and self._unopened is not None and self._source_is_chapter(self._current_chapter):
             self._unopened = self._retry_at = None   # a file of this pane opened: the picture is back
             self.unopenedChanged.emit("")
+        if loaded and self._source_is_chapter(self._current_chapter):
+            self._follow_video_track()                # ...unless the file has no video track
 
         if loaded and self._pending is not None:
             index, local, resume = self._pending

@@ -154,6 +154,10 @@ class _FakePlayer:
         # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
         return False
 
+    def hasVideo(self):
+        # Read by the pane at every genuine load (`PlayerPane._follow_video_track`): a picture.
+        return True
+
     def pause(self):
         self.playing = False
         self.pause_calls += 1

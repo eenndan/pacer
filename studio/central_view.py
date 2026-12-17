@@ -2158,9 +2158,11 @@ class CentralView(QWidget):
         set_tone(self.chapter_label, "warn" if no_video else None)
 
     def _on_video_unopened(self, side: int, text: str):
-        """A pane's chapter file would not open (`text`, PlayerPane.unopenedChanged) or opened
-        again (""). Said every time it fails — a seek or ▶ into that chapter tries the file again —
-        and taken off the status line once the picture is back, if it is still the line showing."""
+        """A pane's chapter file would not open, or opened with no video track (`text`,
+        PlayerPane.unopenedChanged), or shows a picture again (""). Said every time it fails — a
+        seek or ▶ into that chapter tries the file again — and once per load of a file with no video
+        track, and taken off the status line once the picture is back, if it is still the line
+        showing."""
         said = self._unopened_said.pop(side, "")
         if said and said != text:
             self.statusRetracted.emit(said)
