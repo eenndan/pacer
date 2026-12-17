@@ -375,27 +375,141 @@ def test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost():
         sidecar.save(side, None, _START, [])
         with open(side + ".bak", "rb") as f:
             assert f.read() == newer, "the newer file was overwritten without a copy"
-        # …and when that copy cannot be written, nothing is saved over it.
+        # …and when that copy cannot be written, nothing is saved over it — what the window says
+        # of that is `test_the_timing_lines_notices_follow_a_save_of_the_unread_file`.
         os.remove(side + ".bak")
         with open(side, "wb") as f:
             f.write(newer)
-        real = sidecar._jsonstore.copy_file
+        with _copies_refused():
+            try:
+                sidecar.save(side, None, _START, [])
+            except OSError:
+                pass
+            else:
+                raise AssertionError("a newer file was saved over with no copy of it made")
+        with open(side, "rb") as f:
+            assert f.read() == newer, "the refused save changed the newer file"
+    print("test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost OK")
+
+
+class _copies_refused:  # noqa: N801 (a context manager read as a phrase)
+    """Every store copy fails as a full disk does, for the `with` block."""
+
+    def __enter__(self):
+        self._real = sidecar._jsonstore.copy_file
 
         def refuse(src, dst):
             raise OSError(28, "No space left on device", dst)
         sidecar._jsonstore.copy_file = refuse
-        try:
-            sidecar.save(side, None, _START, [])
-        except OSError as exc:
-            assert "newer version of Pacer" in exc.sentence, exc.sentence
-            assert root not in exc.sentence, exc.sentence
-        else:
-            raise AssertionError("a newer file was saved over with no copy of it made")
-        finally:
-            sidecar._jsonstore.copy_file = real
-        with open(side, "rb") as f:
-            assert f.read() == newer, "the refused save changed the newer file"
-    print("test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost OK")
+
+    def __exit__(self, *_exc):
+        sidecar._jsonstore.copy_file = self._real
+        return False
+
+
+def test_the_timing_lines_notices_follow_a_save_of_the_unread_file():
+    """#934's two leftovers, on the status bar through the real load slot and a real timing edit
+    (`CentralView._on_lines`, what a drag of a handle calls):
+
+    1. the load-time clause about an unread sidecar ("…was written by a newer version of Pacer, so
+       the start/finish line was fitted", or "…is damaged; place the start/finish line again…")
+       stayed up after the user placed a line and it SAVED — still saying "fitted" over the user's
+       own line. Once a save succeeds it leaves, and only it: the partial-recording clause sharing
+       the same untimed line ("1 of 3 chapters") stays. A save that FAILS leaves it up. And it
+       stays gone when the view is rebuilt over the same recording — a load started and cancelled
+       (the fact was first kept on the view, and the cancel's new view brought the notice back);
+    2. a newer file whose copy could not be made first is refused, and the window said only the
+       generic "your timing lines couldn't be saved next to the recording" with the disk's errno —
+       the refusal (a newer version's file, left untouched) reached no one. It is now its own
+       clause, FIRST in the line, its key words inside what a 1125 px window shows of the bar."""
+    import stat
+
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import QWidget
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
+        paths = _chaptered(root)
+        elsewhere = _chaptered(other, rec="0063")
+        side = sidecar.sidecar_path(paths[0])
+        newer = json.dumps({"version": 2, "start": _START, "corners": [1, 2]}).encode()
+        loaded_clause = ("saved timing lines weren't read — GX010062.pacer.json was written by a "
+                         "newer version of Pacer, so the start/finish line was fitted")
+        key = ("timing lines not saved: GX010062.pacer.json was written by a newer version of "
+               "Pacer and couldn't be copied first, so nothing was saved over it")
+
+        def place_line(read_only=False):
+            v = win.view
+            # The synthetic session has no GPS frame and cannot re-segment: its lines stay where
+            # they are and the sidecar is written with `_START`; everything else is the edit's road.
+            v.session.timing_lines_latlon = lambda: (_START, [])
+            v.session.set_timing_lines = lambda *_a, **_k: None
+            if read_only:
+                os.chmod(root, stat.S_IRUSR | stat.S_IXUSR)
+            try:
+                v._on_lines(v.session.start_line, list(v.session.sector_lines))
+            finally:
+                os.chmod(root, stat.S_IRWXU)
+            _settle()
+            return win.statusBar().currentMessage()
+
+        for content, said in ((newer, loaded_clause), (b'{"version": 1, "start": [[52.04',
+                                                       SIDECAR_UNREADABLE_NOTICE)):
+            with open(side, "wb") as f:
+                f.write(content)
+            if os.path.exists(side + ".bak"):
+                os.remove(side + ".bak")
+            win, _view = _window()
+            try:
+                win.session.point_count = lambda: 0
+                win._on_session_loaded(win._load_token, [paths[0]], win.session)
+                _settle()
+                bar = win.statusBar().currentMessage()
+                assert said in bar and "1 of 3 chapters" in bar, bar
+                # The clause that otherwise leads the line, and which the refusal must come before.
+                win.library_ctl.standing_notice = lambda: "Best lap 1:01.234 — 0.4 s off your PB"
+                # A save that fails (the folder read-only): nothing was replaced, so what the load
+                # said still holds — or, for the newer file, the refusal says it, first.
+                bar = place_line(read_only=True)
+                with open(side, "rb") as f:
+                    assert f.read() == content, "a failed save changed the file"
+                if content == newer:
+                    assert bar.startswith(key + " (Permission denied) · "), bar
+                    assert bar.count("newer version of Pacer") == 1 and root not in bar, bar
+                    assert "1 of 3 chapters" in bar, bar
+                    # Read where the bar clips: measured at 1125 px (and 1440) in the PR.
+                    win.resize(1125, 800)
+                    win.show()
+                    _settle()
+                    sb = win.statusBar()
+                    room = sb.contentsRect().width() - sum(
+                        c.width() for c in sb.findChildren(QWidget)
+                        if c.parent() is sb and c.isVisible())
+                    width = QFontMetrics(sb.font()).horizontalAdvance(key)
+                    assert width <= room, f"the refusal's key words need {width} px of {room}"
+                else:
+                    assert said in bar and "1 of 3 chapters" in bar, bar
+                    assert "couldn't be saved next to the recording" in bar, bar
+                # 1. A save that succeeds: the unread-file clause leaves, nothing else does.
+                bar = place_line()
+                assert win.view.sidecar_saved and sidecar.load(side) is not None
+                assert "weren't read" not in bar and "couldn't be" not in bar, bar
+                assert "newer" not in bar and "damaged" not in bar, bar
+                assert "1 of 3 chapters" in bar, bar
+                if content == newer:
+                    with open(side + ".bak", "rb") as f:
+                        assert f.read() == newer, "the newer file was saved over with no copy"
+                # ...and stays gone when a load of another recording is started and cancelled:
+                # the window rebuilds a NEW view over the same recording, the file still ours.
+                before = win.view
+                win._load([elsewhere[0]])
+                win._cancel_load(win._load_token)
+                _settle()
+                bar = win._session_notice() or ""
+                assert win.view is not before and "weren't read" not in bar, bar
+                assert "damaged" not in bar and "1 of 3 chapters" in bar, bar
+            finally:
+                win.close()
+                _settle()
+    print("test_the_timing_lines_notices_follow_a_save_of_the_unread_file OK")
 
 
 # ==================================================== D2-16 · the track DB that could not be read
@@ -910,6 +1024,7 @@ def _run_all():
     test_an_absent_sidecar_is_silent_and_a_damaged_one_is_not()
     test_the_damaged_sidecar_notice_reaches_the_status_bar_through_the_real_load_slot()
     test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost()
+    test_the_timing_lines_notices_follow_a_save_of_the_unread_file()
     test_an_unreadable_track_database_is_reported_and_a_repairable_one_is_not()
     test_a_drag_over_the_window_lights_the_drop_zone_in_the_composite()
     test_the_failure_frame_and_the_first_run_frame_are_the_same_screen()

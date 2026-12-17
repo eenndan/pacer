@@ -274,6 +274,18 @@ def sidecar_unwritable_notice(code: int | None) -> str:
             + "; the placement holds for now but won't be there next time")
 
 
+def sidecar_refused_notice(path: str, reason: str) -> str:
+    """The clause for a placement `sidecar.save` REFUSED to write: the file beside the recording is
+    a newer Pacer's and its copy could not be made first (`reason`, the system's words), so it was
+    left untouched. The reason goes LAST, after the words that must be read whatever its length.
+    Not `sidecar_unwritable_notice`: that errno's "check that folder" would send the
+    user to fix a folder that is fine. It LEADS the status line (`_session_notice`) and is short,
+    because the bar clips and has no tooltip: what was refused and why must be read before the cut
+    (measured in tests/test_first_run_path.py). The file by its name only, never its folder."""
+    return (f"timing lines not saved: {os.path.basename(path)} was written by a newer version of "
+            f"Pacer and couldn't be copied first, so nothing was saved over it ({reason})")
+
+
 def lines_carried_notice(left: str) -> str:
     """The session notice's clause for an open that carried a moved or copied recording's timing
     lines over from the sidecar beside where the Library last saw it (`StudioWindow.
@@ -1862,6 +1874,15 @@ class StudioWindow(QMainWindow):
         if getattr(self, "_lines_carried_from", None) and view is not None:
             view._save_sidecar()
 
+    def _forget_unread_sidecar(self) -> None:
+        """A save since the load replaced the sidecar this load could not read (a newer one copied
+        to its ``.bak`` first): its notice is no longer true. Kept on the WINDOW, with the other
+        load-commit flags, not read off the view: a cancelled load, a failed reload or a build-
+        failure restore rebuilds the view of the same recording, and the file stays written; a
+        committed load of a recording sets the flag afresh (`_commit_loaded_session`)."""
+        if getattr(getattr(self, "view", None), "sidecar_saved", False):
+            self._timing_restore_unreadable = False
+
     def _forget_carried_lines(self) -> None:
         """The carry is said once: the first timing edit makes the lines the user's own here."""
         self._lines_carried_from = None
@@ -2050,7 +2071,16 @@ class StudioWindow(QMainWindow):
         # Its OWN clause, not a branch of the chain above: a detected track keeps timing_verified
         # True, so a discarded sidecar would otherwise be stated nowhere at all on exactly the
         # recording whose saved lines the user cared enough to place by hand.
+        # Said until it stops being true: a SAVE since the load replaced the file it is about
+        # (`_forget_unread_sidecar`); a newer file the save REFUSED to touch is said by the refusal
+        # clause, which leads the line (below), instead.
+        view = getattr(self, "view", None)
+        refused = getattr(view, "sidecar_write_refused", None)
+        refused_notice = (sidecar_refused_notice(getattr(self, "_sidecar_path", None) or "", refused)
+                          if refused and getattr(view, "sidecar_write_failed", False) else None)
         unreadable = getattr(self, "_timing_restore_unreadable", False)
+        if refused_notice and unreadable == sidecar.NEWER:
+            unreadable = False
         sidecar_notice = (sidecar_newer_notice(getattr(self, "_sidecar_path", None) or "")
                           if unreadable == sidecar.NEWER
                           else SIDECAR_UNREADABLE_NOTICE if unreadable else None)
@@ -2115,16 +2145,18 @@ class StudioWindow(QMainWindow):
                           else LIBRARY_UNWRITABLE_NOTICE if unwritable else None)
         library_damaged_notice = (LIBRARY_UNREADABLE_NOTICE
                                   if getattr(self, "_library_unreadable", False) else None)
-        view = getattr(self, "view", None)
         sidecar_write_notice = (sidecar_unwritable_notice(getattr(view, "sidecar_write_errno", None))
-                                if getattr(view, "sidecar_write_failed", False) else None)
+                                if getattr(view, "sidecar_write_failed", False)
+                                and not refused_notice else None)
         drop_notice = getattr(self, "_drop_notice", None)
         # THE ORDER IS WHAT SURVIVES THE CLIP (wave 42 review): the PB standing first — its figure
         # and, on a session that could not read a chapter, its short qualifier travel together —
         # then the skip clause, its wait first; every later clause is detail DATA TRUST also says.
         # With no standing (none decided, or a whole recording's), nothing moves: the standing
         # only ever stood after clauses that are empty on a verified, named, undegraded session.
-        return " · ".join(p for p in (standing, skipped_notice, notice, sidecar_notice,
+        # A REFUSED save leads it: the user's line was just not written, and the clause is read
+        # before the cut only there (wave 57 review: last in the line, it started past 2800 px).
+        return " · ".join(p for p in (refused_notice, standing, skipped_notice, notice, sidecar_notice,
                                       ref_skipped_notice,
                                       desync_notice, missing_notice, chapter_notice, tracks_notice,
                                       library_damaged_notice, library_notice, sidecar_write_notice,
@@ -2662,6 +2694,7 @@ class StudioWindow(QMainWindow):
         # placing the start/finish line retracts the "drag it into place" line instead of leaving it
         # asserting a state the drag just answered (QA MAP-06).
         self.view.timingEdited.connect(self._forget_carried_lines)   # before the notice re-decides
+        self.view.timingEdited.connect(self._forget_unread_sidecar)  # ditto
         self.view.timingEdited.connect(self._apply_session_notice)
         # The PB card quotes the best lap as the load timed it; an edit re-times every lap, so a
         # card still up would state a best the Laps table's ★ no longer shows. The edit ends it as
