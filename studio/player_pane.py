@@ -450,6 +450,7 @@ class PlayerPane(QWidget):
         self._has_sound: bool | None = None      # see has_sound
         self._sound_loaded: int | None = None    # the chapter whose genuine load was seen (ditto)
         self._no_video: int | None = None        # the loaded chapter said to have no video track
+        self._ran_out_at: int | None = None      # the chapter `_ran_out_check` was armed in
         self.player.setVideoOutput(self.video)
 
         # The pane is JUST the video surface; the transport chrome lives in the shell.
@@ -470,6 +471,16 @@ class PlayerPane(QWidget):
         self._seam_watchdog.setSingleShot(True)
         self._seam_watchdog.setInterval(_SEAM_RESUME_WATCHDOG_MS)
         self._seam_watchdog.timeout.connect(self._on_seam_watchdog)
+
+        # A chapter with no video track that has played out is moved on from HERE, a turn of the
+        # event loop after the report that said so (`_check_ran_out`): the player reports the
+        # position synchronously inside our own setPosition, and a switch made from in there ran
+        # under the seek that was still landing (measured: the pane ended Stopped in the next
+        # chapter with no frame, and named the healthy file as having no video track for a moment).
+        self._ran_out_check = QTimer(self)
+        self._ran_out_check.setSingleShot(True)
+        self._ran_out_check.setInterval(0)
+        self._ran_out_check.timeout.connect(self._check_ran_out)
 
         # The drag's release: the in-flight seek's frame reaching the video sink, or this timer.
         self._drag_release = QTimer(self)
@@ -979,13 +990,26 @@ class PlayerPane(QWidget):
         the state PlayingState, and EndOfMedia never comes, so no seam followed and the clock froze
         under a ▶ that said playing. With a picture, or sound reaching an attached output, the
         player reports EndOfMedia at the same position. Never a healthy chapter (its EndOfMedia
-        comes), a dead one (`_unopened` clears `_no_video`) or a player with no duration."""
+        comes), a dead one (`_unopened` clears `_no_video`) or a player with no duration.
+
+        A compare's lap window, a clip end or a looping pass that ENDS within that tolerance of the
+        chapter's end owns it (a pause, a rewind, `_on_position`), so then only the duration itself
+        counts: measured on the real player, the 50 ms reach otherwise moved on before their own
+        2 ms checks — the window parked in the next chapter, the loop switched chapters each pass."""
         duration = getattr(self.player, "duration", None)
         if (self._no_video is None or self._no_video != self._current_chapter or duration is None
                 or self._pending is not None or self._switching or self._chapters is None):
             return False
         ms = duration()
-        return ms > 0 and self.player.position() >= ms - _NO_PICTURE_END_TOL_MS
+        if ms <= 0:
+            return False
+        reach = _NO_PICTURE_END_TOL_MS
+        chapter_end = self._clock().to_telemetry(self._offset() + ms / 1000.0)
+        loop_end = self.__pass[1] if (self._loop and self.__pass is not None) else None
+        ends = (None if self._lap_window is None else self._lap_window[1], self.__clip_end, loop_end)
+        if any(e is not None and e <= chapter_end + reach / 1000.0 for e in ends):
+            reach = 0
+        return self.player.position() >= ms - reach
 
     def _present_paused(self):
         """Show the frame at the player's position when nothing else will: in StoppedState — the
@@ -1340,6 +1364,7 @@ class PlayerPane(QWidget):
         """Stop the decoder AND close the overlay window — clean disposal for a reload / Phase B
         pane teardown (the overlay is a top-level window with no parent window to close it)."""
         self._seam_watchdog.stop()  # no stray seam timer firing into a torn-down player
+        self._ran_out_check.stop()
         self._drag_release.stop()
         self.player.stop()
         self.gmeter.close()
@@ -1357,6 +1382,7 @@ class PlayerPane(QWidget):
         # deleted C++ object raises at ATTRIBUTE ACCESS, which a tuple of bound methods would do
         # outside the guard — reintroducing the very crash this is here to contain.
         for step in (lambda: self._seam_watchdog.stop(),
+                     lambda: self._ran_out_check.stop(),
                      lambda: self._drag_release.stop(),
                      lambda: self.player.stop(),
                      lambda: self.player.setVideoOutput(None),
@@ -1413,9 +1439,11 @@ class PlayerPane(QWidget):
         # A chapter with no video track that has played out: the EndOfMedia the player never sends
         # (`_ran_out_unseen`). Only while still PLAYING once the loop, the clip end and the lap
         # window have had this report: each of those owns what happens at its own end (a rewind,
-        # a pause), and a paused seek that lands at the end is not playback reaching it.
+        # a pause), and a paused seek that lands at the end is not playback reaching it. Acted on
+        # a turn of the event loop later (`_ran_out_check`), never inside the report.
         if not rewound and self.is_playing() and self._ran_out_unseen():
-            self._on_ran_out_unseen()
+            self._ran_out_at = self._current_chapter
+            self._ran_out_check.start()
 
     def _on_media_status(self, status):
         """Apply the deferred seek once the new source genuinely loads; auto-advance at EndOfMedia.
@@ -1559,6 +1587,15 @@ class PlayerPane(QWidget):
             self._loop_rewinding = True
             self._seek_to(self.__pass[0])
             self._resume()
+
+    def _check_ran_out(self):
+        """`_ran_out_check` fired: move on only if it is all still true — the same chapter, still
+        playing, still at its end, no switch in flight (`_ran_out_unseen`). A seek made since (to
+        the end while playing) leaves it true, and the seam then follows as it would; a pause, a
+        seek away or a chapter switched in between leaves it false."""
+        if (self._ran_out_at == self._current_chapter and self.is_playing()
+                and self._unopened is None and self._ran_out_unseen()):
+            self._on_ran_out_unseen()
 
     def _on_ran_out_unseen(self):
         """`_on_end_of_media` for the chapter with no video track that played out: the next chapter

@@ -259,8 +259,23 @@ class _FFmpegLikePlayer(QObject):
         if not renders:
             self._set_status(_S.BufferingMedia)
         source = self._source
-        self._pos = int(duration_ms)
-        self.positionChanged.emit(self._pos)
+        # The real player reports about every 50 ms (measured 42-65 ms apart), with the event loop
+        # turning between two reports, so the last reports before the end arrive inside any reach
+        # of it a pane might use, and anything the pane queued runs before the next one. Playing
+        # on only while the pane leaves it playing, unmoved, in the same file.
+        playing, last = self._state == _P.PlayingState, self._pos
+        for ms in range(max(self._pos + 1, int(duration_ms) - 200), int(duration_ms), 50):
+            if self._source != source or self._state != _P.PlayingState or self._pos != last:
+                break
+            self._pos = last = ms
+            self.positionChanged.emit(ms)
+            _APP.processEvents()
+        if self._source == source and (self._pos != last or (
+                playing and self._state != _P.PlayingState)):
+            return              # the pane seeked or paused before the end
+        if self._source == source:
+            self._pos = int(duration_ms)
+            self.positionChanged.emit(self._pos)
         if not renders:
             return
         if self._source != source:
@@ -935,6 +950,13 @@ def test_a_chapter_with_no_video_track_is_said_and_plays_within_itself():
     print("test_a_chapter_with_no_video_track_is_said_and_plays_within_itself OK")
 
 
+def _settle():
+    """Let the pane's zero-delay timers run (`PlayerPane._ran_out_check`), as the event loop
+    does between two of the player's reports."""
+    for _ in range(3):
+        _APP.processEvents()
+
+
 def _pane_with_unseen_chapters():
     """Four 100 s chapters, the 2nd and the 4th (the last) with NO video track, the first loaded
     and shown. `changes` collects every chapter the pane switches to."""
@@ -969,6 +991,7 @@ def test_play_moves_on_across_the_end_of_a_chapter_with_no_video_track():
     pane.seek(195.0)
     pane.play()
     fake.run_to_end(100_000)
+    _settle()
     assert fake.mediaStatus() == _S.LoadingMedia and fake.source().fileName() == "GX030000.MP4", (
         f"the end of the chapter with no video track left the player {fake.playbackState().name} "
         f"at {fake.position()} ms of {fake.source().fileName()} ({fake.mediaStatus().name}): the "
@@ -982,7 +1005,9 @@ def test_play_moves_on_across_the_end_of_a_chapter_with_no_video_track():
     pane.seek(395.0)
     fake.finish_load()
     fake.run_to_end(100_000)
-    assert (pane.current_chapter(), pane.current_global_time()) == (3, 400.0)
+    _settle()
+    assert pane.current_chapter() == 3 and pane.current_global_time() >= 400.0 - 0.050, (
+        pane.current_global_time())                  # paused on its last report (real: 43-46 ms)
     assert not pane.is_playing() and pane._pending is None, (
         f"the recording's end left ▶ claiming to play ({fake.playbackState().name})")
     assert pane._at_recording_end()
@@ -1000,6 +1025,54 @@ def test_play_moves_on_across_the_end_of_a_chapter_with_no_video_track():
     print("test_play_moves_on_across_the_end_of_a_chapter_with_no_video_track OK")
 
 
+def test_a_seek_to_the_end_while_playing_moves_on_after_it_has_landed():
+    """While PLAYING, a seek 10 or 30 ms before the end of a chapter with no video track: the real
+    player reports that position synchronously, inside our own setPosition. Acted on in there, the
+    switch to the next chapter ran under the seek still landing, whose `_present_paused` then met
+    the next file loading — the pane ended in the next chapter stopped, with no frame until ▶ was
+    pressed again (and said for a moment that the healthy file had no video track). Now nothing
+    moves on inside the seek; a turn of the event loop later it does, still playing."""
+    pane, fake, changes = _pane_with_unseen_chapters()
+    said = []
+    pane.unopenedChanged.connect(said.append)
+    pane.seek(150.0)
+    fake.finish_load()
+    pane.play()
+    for back in (0.010, 0.030):
+        if pane.current_chapter() != 1:
+            pane.seek(150.0)
+            fake.finish_load()
+            fake.present()
+            pane.play()
+        del changes[:], said[:]
+        pane.seek(200.0 - back)
+        assert (pane.current_chapter(), changes) == (1, []), (
+            f"a seek {back * 1000:.0f} ms before the end moved on inside the seek: {changes}")
+        _settle()
+        assert changes == [2] and fake.mediaStatus() == _S.LoadingMedia, (changes, fake.mediaStatus())
+        fake.finish_load()
+        assert (fake.source().fileName(), fake.playbackState(), fake.position()) == (
+            "GX030000.MP4", _P.PlayingState, 0), (
+            f"a seek {back * 1000:.0f} ms before the end left the next chapter "
+            f"{fake.playbackState().name} at {fake.position()} ms")
+        assert said == [""], f"the healthy file was said to have no video track: {said}"
+
+    # what happens between the report and the turn of the loop that acts on it decides
+    pane.seek(150.0)
+    fake.finish_load()
+    pane.play()
+    del changes[:]
+    for then in (pane.pause, lambda: pane.seek(190.0)):
+        pane.play()
+        fake._pos = 99_960
+        fake.positionChanged.emit(99_960)            # at the end: armed
+        then()                                       # ...then paused, or sought away, at once
+        _settle()
+        assert (pane.current_chapter(), changes) == (1, []), (
+            f"moved on from a chapter end left behind before it was acted on: {changes}")
+    print("test_a_seek_to_the_end_while_playing_moves_on_after_it_has_landed OK")
+
+
 def test_a_chapter_end_moves_on_once_whichever_report_comes():
     """Two reports can say a chapter ended: the position at the duration and EndOfMedia. A
     healthy chapter's position sits at its duration before its EndOfMedia (measured: the same
@@ -1010,6 +1083,7 @@ def test_a_chapter_end_moves_on_once_whichever_report_comes():
     pane.play()
     fake._pos = 100_000
     fake.positionChanged.emit(100_000)              # healthy: at the duration, EndOfMedia to come
+    _settle()
     assert (pane.current_chapter(), changes) == (0, []), (
         f"a healthy chapter moved on before its EndOfMedia: {changes}")
     fake._set_state(_P.StoppedState)
@@ -1019,7 +1093,8 @@ def test_a_chapter_end_moves_on_once_whichever_report_comes():
     assert pane._no_video == 1 and fake.playbackState() == _P.PlayingState
     fake.SOUND = frozenset({"GX020000.MP4"})
     pane.set_muted(False)                           # the first un-mute attaches the output
-    fake.run_to_end(100_000)                        # the position, then the old file's EndOfMedia
+    fake.run_to_end(100_000)                        # the position, then the file's EndOfMedia
+    _settle()                                       # ...and the ran-out check armed before it
     assert changes == [1, 2] and fake.source().fileName() == "GX030000.MP4", (
         f"one chapter end moved on twice: {changes}, {fake.source().fileName()}")
     fake.finish_load()
@@ -1043,17 +1118,28 @@ def test_a_loop_or_a_lap_window_owns_the_end_of_a_chapter_with_no_video_track():
     sent = []
     fake.setPosition = sent.append                  # the rewind still on its way: position() lags
     fake.run_to_end(100_000)
+    _settle()
     assert sent == [50_000] and (pane.current_chapter(), changes) == (1, [1]), (
         f"the loop's rewind and a move to the next chapter both ran: {sent}, {changes}")
     del fake.setPosition
+    fake.setPosition(50_000)                        # ...and it lands
+    _settle()
+    assert (pane.current_chapter(), changes, pane.is_playing()) == (1, [1], True)
+    fake.run_to_end(100_000)                        # a loop ending ON the chapter's end: the
+    _settle()                                       # reports inside the reach come before it
+    assert fake.landed[-1] == 50_000 and (pane.current_chapter(), changes) == (1, [1]), (
+        f"the loop's end on the chapter's end moved on to the next chapter: {changes}")
     pane.set_loop(False)
 
-    pane.set_lap_window(150.0, 199.99)              # compare: lap A ends at the chapter's end
+    pane.set_lap_window(150.0, 200.0)               # compare: lap A ends at the chapter's end
     pane.seek(195.0)
     pane.play()
     fake.run_to_end(100_000)
+    _settle()
     assert not pane.is_playing() and (pane.current_chapter(), changes) == (1, [1]), (
-        f"the lap window paused at its end and the pane moved on anyway: {changes}")
+        f"the lap window ending at the chapter's end left the pane in chapter "
+        f"{pane.current_chapter() + 1} ({changes})")
+    assert pane.current_global_time() == 200.0 - player_pane.LAP_END_INSIDE_S
     pane.clear_lap_window()
 
     fake.DURATION_MS = 99_900                       # the last chapter's file runs out early...
@@ -1066,6 +1152,7 @@ def test_a_loop_or_a_lap_window_owns_the_end_of_a_chapter_with_no_video_track():
     states = []
     fake.playbackStateChanged.connect(states.append)
     fake.run_to_end(99_900)
+    _settle()
     assert states == [] and pane.is_playing() and fake.landed[-1] == 50_000, (
         f"the recording ran out inside a looping pass and it did not come round: "
         f"{fake.playbackState().name}, last seek {fake.landed[-1]}")
@@ -1381,6 +1468,7 @@ if __name__ == "__main__":
     test_the_shell_says_a_file_that_will_not_open_and_takes_it_back()
     test_a_chapter_with_no_video_track_is_said_and_plays_within_itself()
     test_play_moves_on_across_the_end_of_a_chapter_with_no_video_track()
+    test_a_seek_to_the_end_while_playing_moves_on_after_it_has_landed()
     test_a_chapter_end_moves_on_once_whichever_report_comes()
     test_a_loop_or_a_lap_window_owns_the_end_of_a_chapter_with_no_video_track()
     test_real_player_open_shows_the_best_lap_and_play_starts_there()
