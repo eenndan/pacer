@@ -770,14 +770,19 @@ class PlayerPane(QWidget):
             self._has_sound = has
             self.soundChanged.emit(has)
 
-    def _on_has_audio_changed(self, has) -> None:
+    def _on_has_audio_changed(self, _has) -> None:
         """The player changed its answer about the file it has LOADED for the chapter on screen.
         Only then: before that load (a switch's LoadingMedia, the old file's teardown inside
         setSource) the genuine LoadedMedia reads `hasAudio()` itself, and a stale report must not
         answer for the new file. `_sound_loaded` names the chapter whose load was seen; any
-        `_set_source` clears it."""
+        `_set_source` clears it (else a switch A -> B -> A, B never loaded, would take a report
+        made during A's reload for A's answer).
+
+        The player is ASKED, the signal's argument is not trusted: a report queued from the
+        previous file and delivered after a silent file has loaded would say True over a file
+        whose `hasAudio()` is False."""
         if self._sound_loaded is not None and self._sound_loaded == self._current_chapter:
-            self._set_has_sound(bool(has))
+            self._set_has_sound(bool(self.player.hasAudio()))
 
     def _clock(self):
         """This pane's telemetry->media conversion — the recording's own, off the ChapterMap it was

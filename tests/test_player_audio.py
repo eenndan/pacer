@@ -305,6 +305,18 @@ def test_the_control_follows_a_sound_track_reported_after_the_load():
         view.toggle_mute()
         assert VideoView._audio_on is True and not view.pane.is_muted(), \
             "a chapter with no sound changed the choice"
+        # a True queued from an earlier file, delivered over this silent one: the player is asked
+        player.hasAudioChanged.emit(True)
+        assert _status(view, None) == silent, "a stale report turned the control on over silence"
+        # chapter 2 -> 1 -> 2 again, 1 never loaded: chapter 2's reload has not landed, so a
+        # report made meanwhile is not chapter 2's answer
+        _status(view, None, chapter=0)
+        _status(view, None, chapter=1)
+        player._has_audio = True
+        player.hasAudioChanged.emit(True)
+        assert _status(view, None) == silent, "a report made during a reload answered for it"
+        _status(view, s.LoadingMedia)
+        assert _status(view, s.LoadedMedia) == on
     finally:
         VideoView._audio_on = False
         os.environ.pop("PACER_NO_MEDIA", None)
