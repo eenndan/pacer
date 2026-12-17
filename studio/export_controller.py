@@ -1853,26 +1853,34 @@ class ExportController:
             return list(specs), ()
         kept = [spec for spec, name in zip(specs, missing, strict=True) if not name]
         left = [(spec, name) for spec, name in zip(specs, missing, strict=True) if name]
+        overlay = specs[0].config.overlay_only
+        names = list(dict.fromkeys(os.path.basename(name) for _spec, name in left))
+        files = f"{' and '.join(names)} {'has' if len(names) == 1 else 'have'} no video track"
+        n = len(left)
         if batch and kept:
             for spec, _name in left:
                 spec.source.cleanup()
             laps = [lap_label(spec.lap_id) for spec, _name in left]
-            names = list(dict.fromkeys(os.path.basename(name) for _spec, name in left))
-            which = (f"Lap {laps[0]} was" if len(laps) == 1
-                     else f"Laps {', '.join(laps[:-1])} and {laps[-1]} were")
-            has = "has" if len(names) == 1 else "have"
-            why = ("their overlays have no footage to take a size from" if specs[0].config.overlay_only
-                   else "they can't be exported with their footage")
-            if len(laps) == 1:
-                why = ("its overlay has no footage to take a size from"
-                       if specs[0].config.overlay_only else "it can't be exported with its footage")
-            return kept, (f"{which} left out: {' and '.join(names)} {has} no video track, so "
-                          f"{why}.",)
+            which = (f"lap {laps[0]}" if n == 1
+                     else f"laps {', '.join(laps[:-1])} and {laps[-1]}")
+            if n == 1:
+                why = ("its overlay has no footage to take a size from" if overlay
+                       else "it can't be exported with its footage")
+            else:
+                why = ("their overlays have no footage to take a size from" if overlay
+                       else "they can't be exported with their footage")
+            return kept, (f"Left out: {which}. {files}, so {why}.",)
         self._free_spec_sources(specs)
-        spec, name = left[0]
+        if batch and n > 1:
+            # An All-laps batch where no lap has footage: say so of all of them, not of the first.
+            what = (f"none of the {n} laps has footage for an overlay to take its size from"
+                    if overlay else f"none of the {n} laps can be exported with its footage")
+            sentence = f"{files}, so {what}; the data exports still work."
+        else:
+            spec, name = left[0]
+            sentence = self._no_picture_sentence(spec, os.path.basename(name))
         QMessageBox.warning(self.win, self._EXPORT_FAIL_TITLE,
-                            f"{APP_NAME} can't export this:\n"
-                            f"{self._no_picture_sentence(spec, os.path.basename(name))}")
+                            f"{APP_NAME} can't export this:\n{sentence}")
         self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
         return [], ()
 
@@ -2123,11 +2131,39 @@ class ExportController:
             QMessageBox.warning(self.win, self._COMPARE_FAIL_TITLE,
                                 f"{APP_NAME} can't export this comparison:\n{exc}")
             return
+        if (sentence := self._compare_without_picture(spec, lap_a, lap_b, cross)) is not None:
+            spec.cleanup()
+            QMessageBox.warning(self.win, self._COMPARE_FAIL_TITLE,
+                                f"{APP_NAME} can't export this comparison:\n{sentence}")
+            self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
+            return
 
         def make_renderer(session, spec):
             return export_compare.CompareRenderer(session, spec, session_b)
 
         self._run_video_export([spec], make_renderer=make_renderer, scope_text="comparison")
+
+    @staticmethod
+    def _compare_without_picture(spec, lap_a, lap_b, cross: bool) -> str | None:
+        """Why a comparison has no footage to render for one of its panes, by the file's NAME and
+        the pane's lap, or None when both have their picture. Both panes decode every chapter file
+        their windows span (`CompareSpec.spec_b` builds pane B's exactly as pane A's), so the
+        check of `_with_picture` runs on each: before it, a pane inside a chapter with no video
+        track stopped the render with "The encoder stopped" and the file's full path, and pane B
+        running from a picture into such a chapter "exported" with its last frame held."""
+        ref = "reference " if cross else ""
+        missing = [(name, who) for name, who in (
+            (export_video.file_without_picture(spec), f"pane A's lap {lap_label(lap_a)}"),
+            (export_video.file_without_picture(spec.spec_b()),
+             f"pane B's {ref}lap {lap_label(lap_b)}")) if name]
+        if not missing:
+            return None
+        names = list(dict.fromkeys(os.path.basename(name) for name, _who in missing))
+        has = "has" if len(names) == 1 else "have"
+        whose = "its" if len(missing) == 1 else "their"
+        return (f"{' and '.join(names)} {has} no video track, so "
+                f"{' and '.join(who for _name, who in missing)} can't be exported with {whose} "
+                "footage; the data exports still work.")
 
     @staticmethod
     def _describe_spec(spec, lap: int | None = None) -> str:
