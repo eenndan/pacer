@@ -493,6 +493,29 @@ def test_the_crash_dialogs_headline_names_a_path_from_home_and_details_keep_it_w
     print("test_the_crash_dialogs_headline_names_a_path_from_home_and_details_keep_it_whole OK")
 
 
+def test_only_a_home_folder_that_starts_a_path_is_shortened():
+    """Review of #935: the headline replaced the home folder ANYWHERE in the text, so a backup
+    disk's copy of a home folder ("/Volumes/X/Users/<name>/laps.csv") read "/Volumes/X~/laps.csv"
+    and "/private/Users/<name>/x" read "/private~/x". Only a home prefix that begins a path, and
+    ends where the home folder ends, is written from "~". Paths are only named, never opened."""
+    from pathlib import Path
+    home, t, s = str(Path.home()), "~", os.sep
+    cases = {
+        f"/Volumes/X{home}/laps.csv": f"/Volumes/X{home}/laps.csv",       # a backup disk's copy
+        f"/private{home}/x": f"/private{home}/x",
+        f"copy {home}/a.csv to {home}/b.csv": f"copy {t}{s}a.csv to {t}{s}b.csv",   # twice
+        f"No such file or directory: '{home}/Movies/laps.csv'":
+            f"No such file or directory: '{t}{s}Movies/laps.csv'",             # in quotes
+        f"{home}x/laps.csv": f"{home}x/laps.csv",                             # another folder
+        f"{home}": t,
+        "lap 7 has no GPS fix in the timing window": "lap 7 has no GPS fix in the timing window",
+    }
+    got = {text: studio_app.home_shortened(text) for text in cases}
+    assert got == cases, "\n".join(f"{k!r} -> {v!r}, want {cases[k]!r}"
+                                   for k, v in got.items() if v != cases[k])
+    print("test_only_a_home_folder_that_starts_a_path_is_shortened OK")
+
+
 # ============================================================ U3 — menu truth on macOS
 # WHY A TOOLTIP IS NOT AN EXPLANATION HERE. Measured on this machine, on the real screen (cocoa,
 # Built-in Retina Display 1512x982 @2x): `menuBar().isNativeMenuBar()` is True and the bar's
@@ -869,6 +892,7 @@ def _run_all():
         test_jump_does_not_overwrite_the_persisted_lap_panel_tab,
         test_the_crash_dialog_names_the_product,
         test_the_crash_dialogs_headline_names_a_path_from_home_and_details_keep_it_whole,
+        test_only_a_home_folder_that_starts_a_path_is_shortened,
         test_fit_window_to_screens_never_opens_a_window_you_cannot_see,
         test_the_window_reopens_at_the_size_it_was_left_and_only_the_app_arms_that,
         test_quitting_from_full_screen_remembers_the_window_not_the_whole_display,

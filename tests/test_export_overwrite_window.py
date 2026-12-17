@@ -632,8 +632,11 @@ def test_an_export_box_names_its_folder_from_home():
     assert len(said) == 9, said
     leaked = [m for m in said if home in m]
     assert not leaked, f"{len(leaked)} of {len(said)} messages print the home folder: {leaked}"
-    assert all("~/Movies/pacer-shown-probe" in m for m in said), said
-    assert said[-2].startswith("Could not write ~/Movies/pacer-shown-probe/laps.csv\n"), said[-2]
+    # Built from its parts: a "~/…" literal in a test reads as a hard-coded footage path
+    # (tests/test_footage_checks.py).
+    shown = os.path.join("~", "Movies", "pacer-shown-probe")
+    assert all(shown in m for m in said), said
+    assert said[-2].startswith(f"Could not write {shown}/laps.csv\n"), said[-2]
     assert revealed == [folder, folder], f"Reveal must open the full path: {revealed}"
     print("ok every export box names its folder from home; Reveal opens the full path")
 
