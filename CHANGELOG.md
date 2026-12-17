@@ -6,6 +6,45 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.59.0] — 2026-12-17
+
+### Highlights
+
+- **▶ after the end starts the recording over**: on a two-chapter recording ▶ at the end restarted
+  at 370.770 s, the second chapter's start; it now starts at 0.444 s, the recording's first frame
+  (#925)
+- **A chapter whose video won't open is said**: at the seam a missing file showed "loading next
+  chapter…" for 8 s, then a black picture in silence; now the status bar names the file about
+  10 ms after the seam, and the chip reads "chapter 2 of 2 · no video" (#926)
+- **A folder is named from home**: Reveal in Finder, Back up… and the carried-lines notice print
+  `~/Movies/…`, not the full path, and a refused folder says "permission denied" once (#927)
+- **A .DS_Store is no earlier export**: a frames folder holding only Finder's `.DS_Store` asked
+  "already holds 1 file — replace the frames in it?"; it asks nothing now, and beside 2 frames it
+  counts 2 frames, not 3 files (#928)
+- **The report says "recording" once**: its Recording row reads "9001 · 3 chapters", not
+  "recording 9001 · 3 chapters"; a file name from another camera stays whole (#929)
+- **The Inspect panel names its recording**: "Pacer Studio — Lap 18 · lap time · recording 0060",
+  in the main window title's words; the copied text is unchanged (#931)
+- **The outgoing line leaves while loading**: under the "Loading telemetry…" card the status bar no
+  longer shows the previous recording's notice; Cancel or a failed load gives it back (#932)
+
+### Fixed
+
+- The "Loading telemetry…" card takes the previous recording's status line down; Cancel or a failed
+  load puts it back with that recording. (#932)
+- The Inspect panel's title names the recording its number was measured on ("… · recording 0060"),
+  as the main window's title does. (#931)
+- The HTML report's Recording row reads "9001 · 3 chapters", not "recording 9001 · 3 chapters" under
+  its own Recording header. (#929)
+- A PNG frames folder holding only Finder's `.DS_Store` no longer asks to replace an earlier export,
+  and the Replace question counts the frames it would replace, not every file in the folder. (#928)
+- Reveal in Finder, the library folder's refusal, Back up… and the carried-lines notice name a
+  folder from home (`~/…`), not its full path; the refusal no longer repeats the path. (#927)
+- A chapter whose video file won't open is said at once, by file name, with "no video" on the chip;
+  playback stops there, and ▶ or a seek into that chapter tries the file again. (#926)
+- ▶ after a recording plays to its end starts it over from the beginning; a multi-chapter recording
+  restarted at its last chapter's start. (#925)
+
 ## [0.58.0] — 2026-12-16
 
 ### Highlights
@@ -4106,7 +4145,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/eenndan/pacer/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/eenndan/pacer/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/eenndan/pacer/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/eenndan/pacer/compare/v0.55.0...v0.56.0
