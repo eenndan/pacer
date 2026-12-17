@@ -798,6 +798,13 @@ class CentralView(QWidget):
     sidecar_write_failed = False
     #: The errno that failed write raised (None: none, or no failure) — the cause the notice names.
     sidecar_write_errno: int | None = None
+    #: The refused write's own sentence, when it has one: `sidecar.save` refusing to write over a
+    #: newer Pacer's file it could not copy first (`_jsonstore.BackupFailed.sentence`) — the one
+    #: failure whose cause is not the folder's, so the errno alone would blame the wrong thing.
+    sidecar_write_sentence: str | None = None
+    #: True once this view has written the sidecar: the file a load could not read is gone (copied
+    #: to its ``.bak`` first when a newer Pacer wrote it), so the notice about it no longer holds.
+    sidecar_saved = False
 
     timingEdited = Signal()
     # Emitted when the user switches the lap panel's tab (Laps/Corners/Stats/Coaching), so the
@@ -4441,9 +4448,11 @@ class CentralView(QWidget):
             # `StudioWindow._session_notice` (which is already re-decided on every `timingEdited`),
             # so the fact stays on the status bar for as long as it is true.
             self.sidecar_write_failed, self.sidecar_write_errno = True, exc.errno
+            self.sidecar_write_sentence = getattr(exc, "sentence", None)
             _log.exception("could not write timing-line sidecar %s", path)
             return
         self.sidecar_write_failed, self.sidecar_write_errno = False, None
+        self.sidecar_write_sentence, self.sidecar_saved = None, True
         _log.info("timing lines saved to %s", os.path.basename(path))
 
     def undo_timing_lines(self) -> UndoOutcome | None:

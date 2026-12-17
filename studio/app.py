@@ -267,11 +267,15 @@ SIDECAR_UNWRITABLE_NOTICE = ("your timing lines couldn't be saved next to the re
                              "placement holds for now but won't be there next time")
 
 
-def sidecar_unwritable_notice(code: int | None) -> str:
-    """SIDECAR_UNWRITABLE_NOTICE with the cause the failed write's errno `code` names, if any."""
-    return (_jsonstore.not_written("your timing lines couldn't be saved next to the recording",
-                                   code, "that folder")
-            + "; the placement holds for now but won't be there next time")
+def sidecar_unwritable_notice(code: int | None, sentence: str | None = None) -> str:
+    """SIDECAR_UNWRITABLE_NOTICE with the cause the failed write's errno `code` names, if any — or
+    the refusal's own `sentence` when it has one: a newer Pacer's file that could not be copied
+    first was left untouched (`sidecar.save`), and the errno's "check that folder" would send the
+    user to fix a folder that is fine. The sentence names the file by its name only."""
+    head = (f"your timing lines couldn't be saved next to the recording: {sentence}" if sentence
+            else _jsonstore.not_written("your timing lines couldn't be saved next to the recording",
+                                        code, "that folder"))
+    return head + "; the placement holds for now but won't be there next time"
 
 
 def lines_carried_notice(left: str) -> str:
@@ -2050,7 +2054,14 @@ class StudioWindow(QMainWindow):
         # Its OWN clause, not a branch of the chain above: a detected track keeps timing_verified
         # True, so a discarded sidecar would otherwise be stated nowhere at all on exactly the
         # recording whose saved lines the user cared enough to place by hand.
+        # Said until it stops being true: a SAVE since the load replaced the file it is about (a
+        # newer one copied to its .bak first), and the line it calls fitted is the user's own; a
+        # newer file the save refused to touch is said by the write's own clause, below, instead.
+        view = getattr(self, "view", None)
         unreadable = getattr(self, "_timing_restore_unreadable", False)
+        if getattr(view, "sidecar_saved", False) or (
+                unreadable == sidecar.NEWER and getattr(view, "sidecar_write_sentence", None)):
+            unreadable = False
         sidecar_notice = (sidecar_newer_notice(getattr(self, "_sidecar_path", None) or "")
                           if unreadable == sidecar.NEWER
                           else SIDECAR_UNREADABLE_NOTICE if unreadable else None)
@@ -2115,8 +2126,9 @@ class StudioWindow(QMainWindow):
                           else LIBRARY_UNWRITABLE_NOTICE if unwritable else None)
         library_damaged_notice = (LIBRARY_UNREADABLE_NOTICE
                                   if getattr(self, "_library_unreadable", False) else None)
-        view = getattr(self, "view", None)
-        sidecar_write_notice = (sidecar_unwritable_notice(getattr(view, "sidecar_write_errno", None))
+        sidecar_write_notice = (sidecar_unwritable_notice(getattr(view, "sidecar_write_errno", None),
+                                                          getattr(view, "sidecar_write_sentence",
+                                                                  None))
                                 if getattr(view, "sidecar_write_failed", False) else None)
         drop_notice = getattr(self, "_drop_notice", None)
         # THE ORDER IS WHAT SURVIVES THE CLIP (wave 42 review): the PB standing first — its figure
