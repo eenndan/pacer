@@ -68,6 +68,25 @@ class SidecarUnreadable(Exception):
 # rather than a sentinel object because the other three answers are `is`-compared singletons and a
 # fourth falsy/truthy object would make `restored is False` a coin toss to read.
 UNREADABLE = "unreadable"
+# Not a fifth answer of the restore seam (that stays UNREADABLE, so every reader of it is unchanged):
+# what the WINDOW records beside it when the unusable file is a newer Pacer's (`written_by_newer`),
+# so its notice says that rather than "damaged".
+NEWER = "newer"
+
+
+def written_by_newer(path: str) -> bool:
+    """True when the sidecar at `path` is a JSON object whose ``version`` is a schema number above
+    this build's — a file a NEWER Pacer wrote, which ``load`` refuses like a damaged one. Told apart
+    because the two need different words and different care: a damaged file is the app's to replace,
+    a newer one holds lines this build cannot read and must not lose (the library, marks and session
+    records treat a newer store the same way). False for absent, unreadable or any other shape."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return False
+    version = data.get("version") if isinstance(data, dict) else None
+    return isinstance(version, int) and not isinstance(version, bool) and version > VERSION
 
 
 def sidecar_path(recording_path: str) -> str:
@@ -153,12 +172,27 @@ def _backup_unreadable(path: str) -> None:
     another version, a broken line), copy its bytes to ``backup_path`` — the rule the six
     app-support stores keep, which this one alone lacked: the app said the file could not be read,
     and the next drag of the start line overwrote it with no copy. Best-effort; a failed copy only
-    logs, because the lines being saved are the ones the user just placed."""
+    logs, because the lines being saved are the ones the user just placed.
+
+    EXCEPT A NEWER PACER'S FILE (`written_by_newer`): its copy is the rule the library, marks and
+    session records keep for a newer store — `_jsonstore.back_up`, which RAISES (`BackupFailed`, an
+    OSError the caller already reports as a failed save) when the copy cannot be written, so the
+    file is never overwritten without one. Reversible default: delete this branch and a newer file
+    is copied best-effort like a damaged one."""
     try:
         load(path)
         return                               # absent or healthy: nothing to keep
     except SidecarUnreadable as exc:
         reason = exc.reason
+    if written_by_newer(path):
+        name = os.path.basename(path)
+        _jsonstore.back_up(path, backup_path(path), "sidecar",
+                           "a timing-lines file newer than this build", "the timing lines file",
+                           "saved over",
+                           sentence=f"{name} there was written by a newer version of Pacer, and a "
+                                    "copy of it could not be made first ({reason}), so nothing was "
+                                    "saved over it")
+        return
     try:
         shutil.copy2(path, backup_path(path))
     except OSError as exc:
@@ -178,7 +212,8 @@ def save(path: str, track: str | None, start, sectors, confirmed: bool = True) -
     a truncated or interleaved sidecar. No lock: this is a whole-file write, not a read-modify-write,
     so the last writer's complete lines win, and a lock file would sit beside the user's footage.
     An existing sidecar ``load`` rejects is copied to ``backup_path`` first. Raises OSError on an
-    unwritable destination — the caller decides how to surface that."""
+    unwritable destination, or when a newer Pacer's file could not be copied first (nothing is then
+    written) — the caller decides how to surface that."""
     data = {"version": VERSION, "track": track, "confirmed": bool(confirmed),
             "start": _norm_line(start), "sectors": [_norm_line(s) for s in sectors]}
     _backup_unreadable(path)
