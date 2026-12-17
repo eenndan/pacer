@@ -1027,6 +1027,53 @@ def test_a_timed_line_gives_the_bar_back_to_the_session_notice():
     print("test_a_timed_line_gives_the_bar_back_to_the_session_notice OK")
 
 
+def test_the_loading_card_takes_the_outgoing_recordings_line_down_and_cancel_gives_it_back():
+    """W57: the outgoing recording's untimed notice ("unknown track — start/finish line was
+    auto-fitted…") stayed on the bar under "Loading telemetry…", about a recording no longer on
+    screen. The card takes it down as it goes up; the recording it belongs to brings it back when
+    it is on screen again — Cancel (at the expiry of "Load cancelled — kept…", #902's give-back)
+    and a failed load (its rebuild re-applies it). A timed line said before the card is not the
+    notice and is left to its own clock; the drop notice the load holds is untouched."""
+    win, _view = _window()
+    win._start_load_worker = lambda _token, _paths: None
+    notice = "unknown track — start/finish line was auto-fitted"
+    win._session_notice = lambda: notice
+    bar = win.statusBar()
+
+    def card_up(path, drop_notice=None):
+        win._load([path], drop_notice=drop_notice)
+        win._on_placeholder_due(win._load_token, [path])   # LOAD_PLACEHOLDER_MS, with no clock
+        assert win.centralWidget() is win._loading_card, "the loading card never went up"
+
+    try:
+        win._apply_session_notice()
+        assert bar.currentMessage() == notice
+        # 1. Card up over the session: its line is gone. Cancel hands the recording back, and its
+        #    line with it once "Load cancelled — kept…" expires.
+        card_up("/tmp/lifecycle-card-cancelled.MP4", drop_notice="Dropped 2 recordings")
+        assert bar.currentMessage() == "", (
+            f"under the loading card the bar still says {bar.currentMessage()!r}")
+        assert win._pending_notice == (win._load_token, "Dropped 2 recordings"), win._pending_notice
+        win._cancel_load(win._load_token)
+        assert bar.currentMessage().startswith("Load cancelled — kept"), bar.currentMessage()
+        assert _expire_status(win) == 1
+        assert bar.currentMessage() == notice, (
+            f"after Cancel the kept recording's line did not come back: {bar.currentMessage()!r}")
+        # 2. A timed line said before the card stays up over it; a failed load gives the line back.
+        win._load(["/tmp/lifecycle-card-doomed.MP4"])
+        bar.showMessage("lap card copied — paste it into a chat", app_mod.STATUS_MS)
+        win._on_placeholder_due(win._load_token, ["/tmp/lifecycle-card-doomed.MP4"])
+        assert bar.currentMessage() == "lap card copied — paste it into a chat", bar.currentMessage()
+        win._on_load_failed_async(win._load_token, ["/tmp/lifecycle-card-doomed.MP4"],
+                                  ValueError("none of these files is a readable video"))
+        _expire_status(win)
+        assert bar.currentMessage() == notice, (
+            f"after a failed load the kept recording's line is {bar.currentMessage()!r}")
+    finally:
+        _teardown(win)
+    print("test_the_loading_card_takes_the_outgoing_recordings_line_down_and_cancel_gives_it_back OK")
+
+
 def test_no_notice_comes_back_where_no_session_view_is_on_screen():
     """The give-back's guard (W52 review of #902): the notice describes the session VIEW on screen,
     so a timed line expiring over the loading card, or over the welcome with no session, leaves the

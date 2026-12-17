@@ -1380,8 +1380,9 @@ class StudioWindow(QMainWindow):
         over a different session — over a no-laps one too, measured on a synthetic season.
         THE STATUS LINE's transient confirmations (`STATUS_MS`: "lap card copied", an undo summary,
         "mark deleted") are about that session's actions too. The session NOTICE is left alone: it
-        is untimed, it describes the session still on screen while the next one loads, and the
-        load's end re-decides it (`_apply_session_notice`); a drop's notice is shown after this.
+        is untimed, it describes the session still on screen while the next one loads (until the
+        loading card replaces that view and takes it down), and the load's end re-decides it
+        (`_apply_session_notice`); a drop's notice is shown after this.
         Guarded getattrs: partial harnesses build the window without its controllers."""
         ctl = getattr(self, "library_ctl", None)
         if ctl is not None:
@@ -2143,9 +2144,9 @@ class StudioWindow(QMainWindow):
         explicit clear of a transient (`_retract_status`, a load starting) is given back the same
         way: the notice is the bar's resting state. Re-decided, not replayed, and only while the
         session view IS the window's central widget: over the welcome or a recovery surface there
-        is no session, and over the loading card nothing is given back — the outgoing recording's
-        notice, if it was on the bar when the card went up, simply stays there (untimed, never
-        cleared by the load's start), but a bar emptied while the card is up stays empty."""
+        is no session, and over the loading card nothing is given back — the card takes the
+        outgoing recording's notice down as it goes up (`_show_loading_placeholder`), and a bar
+        emptied while the card is up stays empty."""
         if text or getattr(self, "_deciding_notice", False):
             return
         view = getattr(self, "view", None)
@@ -2329,6 +2330,18 @@ class StudioWindow(QMainWindow):
                 _log.info("no place to keep at the loading card (%s)", exc)
         self._dispose_view()
         self.setCentralWidget(container)
+        # THE OUTGOING RECORDING'S LINE GOES WITH ITS VIEW. Its untimed notice ("unknown track —
+        # start/finish line was auto-fitted…") sat on the bar under this card, about a recording no
+        # longer on screen. Taken down only when it is still what the bar shows: a timed line said
+        # meanwhile expires on its own clock, and `_notice` is kept, so the outgoing recording's
+        # line comes back wherever its view does — Cancel's rebuild (`_give_the_bar_back`, at the
+        # expiry of "Load cancelled — …"), a failed load's rebuild (`_on_load_failed` re-applies
+        # it). After setCentralWidget, so this clear is not given straight back: the card is
+        # central now. The drop notice a load holds (`_pending_notice`) is not on the bar yet.
+        bar = self.statusBar()
+        outgoing = getattr(self, "_notice", None)
+        if outgoing and bar.currentMessage() == outgoing:
+            bar.clearMessage()
         if not self.isVisible():
             self.show()
         app = QApplication.instance()
