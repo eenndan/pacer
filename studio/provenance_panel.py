@@ -148,6 +148,21 @@ def _table_widget(table) -> QTableWidget:
     return grid
 
 
+def window_title(prov) -> str:
+    """"Pacer Studio — Lap 18 · lap time · recording 0060": the panel's headline, then WHICH
+    recording it was measured on, EXACTLY as the main window's title names it — the
+    `prov.recording_label` that `Session._stamped` takes from the same helper the window title
+    reads (`chapters.loaded_label`: "recording 0060 · 3 chapters", "hero6.mp4"), never a path. So a
+    panel left open beside the window says what it was measured on. `prov.title` itself is
+    untouched — the copied CSV's first row reads it, and the CSV carries its own "recording" row.
+
+    No recording stamped (`Session._stamped` was not reached: a hand-built value) → the headline
+    alone, as before. A long name is left to the window manager to truncate: it is a title bar,
+    not a laid-out label, and eliding it here would hide the one part that differs."""
+    label = getattr(prov, "recording_label", "")
+    return f"{APP_NAME} — {prov.title} · {label}" if label else f"{APP_NAME} — {prov.title}"
+
+
 class ProvenancePanel(QDialog):
     """One displayed number, opened up. Built fresh per open from an already-built `Provenance`,
     so it holds no session and needs no refresh path: the value it describes was true when the
@@ -159,7 +174,7 @@ class ProvenancePanel(QDialog):
     def __init__(self, prov, parent=None):
         super().__init__(parent)
         self.prov = prov
-        self.setWindowTitle(f"{APP_NAME} — {prov.title}")
+        self.setWindowTitle(window_title(prov))
         self.setMinimumWidth(_MEASURE_PX)
         self.resize(_MEASURE_PX, _HEIGHT_PX)
 

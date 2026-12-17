@@ -2900,7 +2900,15 @@ class Session:
         if prov is None:
             return None
         return dataclasses.replace(prov, recording=self._recording_stem(),
+                                   recording_label=self._recording_label(),
                                    provisional=not self.timing_verified)
+
+    def _recording_label(self) -> str:
+        """The main window title's name for this recording (`chapters.loaded_label` over the
+        chapters this Session holds, the video path without a map), never a path. "" for a Session
+        that knows no file (the synthetic doubles)."""
+        first = getattr(self, "video_path", None)
+        return chapters.loaded_label(getattr(self, "chapters", None), [first] if first else [])
 
     def lap_time_provenance(self, lap_id: int):
         """What produced this lap's time: the fixes, the two crossing chords, the arithmetic."""

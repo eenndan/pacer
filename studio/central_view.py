@@ -1019,8 +1019,9 @@ class CentralView(QWidget):
         """Close every open "Inspect this number…" panel: on the way out (`dispose`) and after a
         committed timing-line edit (`timingEdited`, wired in `_wire_signals`).
 
-        A panel states ONE number of THIS recording under THESE timing lines, and it never names
-        the recording. Parented to the window, it outlived every view: open another recording and
+        A panel states ONE number of THIS recording under THESE timing lines; its title names the
+        recording (`provenance_panel.window_title`), but nothing on it names the timing lines.
+        Parented to the window, it outlived every view: open another recording and
         "Lap 5 · lap time 0:45.198" stayed over a session with its own lap 5, Copy as CSV still
         copying the old figure; drag the start line and it kept the pre-drag time. The surfaces now
         parent it to themselves (studio/provenance_panel.py `open_for`), so every panel is a

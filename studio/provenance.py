@@ -303,6 +303,11 @@ class Provenance:
     # named by, and whether the start/finish line every lap is cut at was ever confirmed.
     recording: str = ""
     provisional: bool = False
+    # The recording as the main window's TITLE names it (`chapters.loaded_label`: "recording 0060 ·
+    # 3 chapters", or "hero6.mp4" for another camera's file) — what the panel's own title ends in,
+    # so the two windows read the same. Stamped beside `recording`; NOT in `to_csv`, whose
+    # `recording` row is the stem the exports are named by.
+    recording_label: str = ""
 
     @property
     def provisional_note(self) -> str:
