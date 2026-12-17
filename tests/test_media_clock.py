@@ -603,8 +603,9 @@ CROSSINGS = {
         (_P, "a pass compare: each pane's frame of its own clip -> the sample its plate reads"),
     ("studio/session.py", "Session.lap_channels", "to_media"):
         (_P, "the channels CSV's t_video_s: where in the footage each row is"),
-    ("studio/central_view.py", "CentralView._transport_readout", "media_time"):
-        (_P, "the transport timecode is the footage's position: 0:00.000 on its first frame"),
+    ("studio/central_view.py", "CentralView._footage_time", "media_time"):
+        (_P, "PRINTED footage positions: the transport timecode (0:00.000 on the first frame), "
+             "the marks and the GPS-quality hover beside it"),
     # --- indexing a series stamped on the camera's clock whose content carries the GPS delay
     ("studio/session.py", "Session.g_at_time", "without_gps_lag"):
         (_S, "ACCL content: +0.072 / +0.040 s stamp vs -0.409 / -0.418 s picture (#309, T9)"),

@@ -76,7 +76,7 @@ from . import (
 from . import (
     marks as marks_model,
 )
-from ._signal import PRINT_DECIMALS, fmt_hms, fmt_time, lap_label, plural
+from ._signal import PRINT_DECIMALS, fmt_time, lap_label, plural
 from .central_view import CentralView, undo_summary
 from .coaching_panel import DEBRIEF_COMPARE, DEBRIEF_COMPARE_TIP
 from .command_palette import CommandPalette
@@ -4229,6 +4229,11 @@ class StudioWindow(QMainWindow):
             for mark in merged:
                 if mark.get("placed") and mark.get("lap") is None:
                     mark["lap"] = self.session.lap_at_time(mark["t"])
+            # Every surface PRINTS a mark on the footage clock the transport timecode shows
+            # (`CentralView._footage_time`); what it stores, sorts by and seeks to stays `t`.
+            footage = getattr(view, "_footage_time", None)
+            if callable(footage):
+                merged = [marks_model.with_footage_times(m, footage) for m in merged]
             self._marks = merged
             view.set_marks(merged, suppressed)
         except Exception:  # noqa: BLE001 — never let the marks surface break a load
@@ -4270,6 +4275,8 @@ class StudioWindow(QMainWindow):
         # The dialog needs to SHOW where it is, and the stored anchor is chapter-relative — hand it
         # the resolved global time for display only; `result_mark` never touches the anchor.
         shown = {**mark, "t": t, "t_end": None, "placed": True}
+        if callable(getattr(view, "_footage_time", None)):
+            shown = marks_model.with_footage_times(shown, view._footage_time)
         dlg = MarkDialog(shown, self, title="Add a mark")
         if dlg.exec() != QDialog.Accepted:
             return
@@ -4393,7 +4400,7 @@ class StudioWindow(QMainWindow):
             panel.select_mark(target["id"])
         self.statusBar().showMessage(
             ("compare ended; " if was_comparing and not view._comparing() else "") +
-            f"{fmt_hms(target['t'])} · {marks_model.TYPE_LABEL.get(target['type'], 'Mark')} — "
+            f"{marks_model.when_text(target, start_only=True)} · {marks_model.TYPE_LABEL.get(target['type'], 'Mark')} — "
             f"{marks_model.summary(target)}", STATUS_MS)
 
     # ------------------------------------------------- reveal in Finder (both controllers use it)

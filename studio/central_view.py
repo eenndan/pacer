@@ -3512,7 +3512,7 @@ class CentralView(QWidget):
         video.set_lap_segments(segments)
         # …and the same bar's GPS-quality strip: it holds the laps' dropout holes
         # (`Session.quality_timeline`), so a re-cut that moves them re-pushes it with the ticks.
-        video.set_quality_timeline(self.session.quality_timeline)
+        video.set_quality_timeline(self.session.quality_timeline, self._footage_time)
 
     def _push_live_lap(self, t: float, lap_id: int | None):
         """The fullscreen readout's lap line and pass line (its Δ run comes from _set_diff_text).
@@ -3579,11 +3579,18 @@ class CentralView(QWidget):
         map every seek goes through, so this is the footage's own elapsed time — 0:00.000 on the
         first frame, the recording's length on the last, running on across chapter seams. Only
         the printed text moves: the playhead, the charts, the map and every lap stay on `t`."""
+        return fmt_time(self._footage_time(t))
+
+    def _footage_time(self, t: float) -> float:
+        """Telemetry instant `t` as a FOOTAGE position, the clock every time printed on or beside
+        the transport bar shows: the timecode, the marks (`marks.with_footage_times`) and the
+        GPS-quality hover. `Session.media_time`, clamped at the first frame; `t` itself on a
+        session that has no picture map (a stand-in). Printing only, never a seek."""
         try:
             media = float(self.session.media_time(t))
         except Exception:  # noqa: BLE001 — a timecode must never break the tick that prints it
-            media = t
-        return fmt_time(max(0.0, media))
+            media = float(t)
+        return max(0.0, media)
 
     def _follow_current_lap(self, lap_id: int | None, t: float):
         """Auto-follow the playhead's lap on the charts (current vs best). Acts only on a real

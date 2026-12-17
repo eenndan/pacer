@@ -117,6 +117,7 @@ import uuid
 from collections.abc import Callable
 
 from . import _jsonstore, app_support, data_quality
+from ._signal import fmt_clock
 
 _log = logging.getLogger(__name__)
 
@@ -973,6 +974,29 @@ def is_range(mark: dict) -> bool:
 def duration(mark: dict) -> float | None:
     """A range mark's length in seconds, or None for a moment."""
     return (mark["t_end"] - mark["t"]) if is_range(mark) else None
+
+
+def with_footage_times(mark: dict, to_footage: Callable[[float], float]) -> dict:
+    """`mark` (a runtime one, never a stored one) plus where it sits IN THE FOOTAGE:
+    `shown_t` / `shown_t_end`, `to_footage` of its telemetry `t` / `t_end`. PRINTED ONLY
+    (`when_text`): the transport timecode beside every mark surface is the footage's clock
+    (`CentralView._transport_readout`), and a mark printed on the telemetry clock read the second
+    after it ~40 % of the time. What a mark stores, sorts by and seeks to stays `t`."""
+    if not mark.get("placed", True) or mark.get("t") is None:
+        return mark
+    out = {**mark, "shown_t": float(to_footage(float(mark["t"])))}
+    if mark.get("t_end") is not None:
+        out["shown_t_end"] = float(to_footage(float(mark["t_end"])))
+    return out
+
+
+def when_text(mark: dict, start_only: bool = False) -> str:
+    """A placed mark's WHEN as every surface prints it: the footage second (`fmt_clock`) of its
+    `shown_t` — its telemetry `t` when nothing converted it — and of its end for a range."""
+    text = fmt_clock(mark.get("shown_t", mark["t"]))
+    if not start_only and mark.get("t_end") is not None:
+        text = f"{text}–{fmt_clock(mark.get('shown_t_end', mark['t_end']))}"
+    return text
 
 
 def summary(mark: dict) -> str:

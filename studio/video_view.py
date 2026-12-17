@@ -72,7 +72,7 @@ from PySide6.QtWidgets import (
 
 from . import chapters, compare_layout, data_quality, gmeter_overlay, theme
 from . import marks as marks_model
-from ._signal import fmt_hms, plural
+from ._signal import fmt_clock, plural
 from .player_pane import _WINDOW_STOP_TOL_S, PlayerPane, ReadoutLines
 from .timeline import LAP_END_INSIDE_S
 from .widgets import PanelToolbar, ToggleButton, icon_button
@@ -534,6 +534,8 @@ class _QualityStrip(QWidget):
         super().__init__(parent)
         self._slider = slider
         self._timeline = data_quality.empty_timeline()
+        # The timeline's seconds -> the footage's, for the hover's PRINTED span only (`set_timeline`).
+        self._footage = None
         self.setFixedHeight(self.INK_H)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setMouseTracking(True)   # the hover readout is the exact-numbers half of the surface
@@ -548,9 +550,13 @@ class _QualityStrip(QWidget):
     def _on_slider_range_changed(self, *_args) -> None:
         self.update()
 
-    def set_timeline(self, timeline) -> None:
-        """Adopt a `data_quality.QualityTimeline` (None / empty clears the band)."""
+    def set_timeline(self, timeline, footage=None) -> None:
+        """Adopt a `data_quality.QualityTimeline` (None / empty clears the band). `footage` maps
+        its (telemetry) seconds to the footage position the hover PRINTS, the clock of the
+        transport timecode beside it (`marks.with_footage_times`); the band itself is drawn and
+        graded on the slider's own axis, unchanged. None prints the timeline's seconds."""
         self._timeline = timeline if timeline is not None else data_quality.empty_timeline()
+        self._footage = footage
         self._refresh_tooltip()
         self.update()
 
@@ -651,7 +657,9 @@ class _QualityStrip(QWidget):
         cls = st["cls"]
         hole = cls == data_quality.NO_FIX and st["hole"]
         meaning = data_quality.DROPOUT_HOLE_MEANING if hole else data_quality.QUALITY_MEANING[cls]
-        head = (f"{fmt_hms(st['t0'])}–{fmt_hms(st['t1'])} · {data_quality.QUALITY_LABEL[cls]}"
+        shown = self._footage or (lambda s: s)
+        head = (f"{fmt_clock(shown(st['t0']))}–{fmt_clock(shown(st['t1']))} · "
+                f"{data_quality.QUALITY_LABEL[cls]}"
                 f" — {meaning}")
         if cls == data_quality.NO_FIX:
             # A dropout hole still says what landed around it: "no fix arrived" would be false.
@@ -860,9 +868,7 @@ class _MarksBand(QWidget):
             return ""
         lines = []
         for m in hits:
-            when = fmt_hms(m["t"])
-            if m.get("t_end") is not None:
-                when = f"{when}–{fmt_hms(m['t_end'])}"
+            when = marks_model.when_text(m)
             lines.append(f"{when} · {marks_model.TYPE_LABEL.get(m['type'], 'Mark')} — "
                          f"{marks_model.summary(m)}")
         return "\n".join(lines)
@@ -1992,9 +1998,10 @@ class VideoView(QWidget):
         self._lap_boundaries_s = list(boundaries_s)
         self._apply_lap_ticks()
 
-    def set_quality_timeline(self, timeline) -> None:
-        """Feed the scrub bar's GPS-quality strip (`data_quality.QualityTimeline`, or None)."""
-        self.quality_strip.set_timeline(timeline)
+    def set_quality_timeline(self, timeline, footage=None) -> None:
+        """Feed the scrub bar's GPS-quality strip (`data_quality.QualityTimeline`, or None) and the
+        map its hover prints the footage position through (`_QualityStrip.set_timeline`)."""
+        self.quality_strip.set_timeline(timeline, footage)
 
     def set_marks(self, marks: list[dict] | None) -> None:
         """Feed the scrub bar's marks band the merged mark list (`marks.merge`, or None)."""

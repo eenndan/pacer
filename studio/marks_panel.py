@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, theme
 from . import marks as marks_model
-from ._signal import DASH, fmt_hms, lap_label
+from ._signal import DASH, lap_label
 from .widgets import NUM_ROLE, EmptyState, NumItem, PanelToolbar, icon_button, pass_step_arrows
 
 # The filter's three senses. WHOSE, not which type: the type filter is a second control, and the
@@ -77,10 +77,7 @@ def _time_text(mark: dict) -> str:
     it belongs to instead. Never a number pretending to be a position it does not have."""
     if not mark.get("placed"):
         return f"in {mark.get('chapter') or 'another chapter'}"
-    text = fmt_hms(mark["t"])
-    if mark.get("t_end") is not None:
-        text = f"{text}–{fmt_hms(mark['t_end'])}"
-    return text
+    return marks_model.when_text(mark)
 
 
 class MarksPanel(QWidget):
