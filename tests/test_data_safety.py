@@ -843,6 +843,60 @@ def test_back_up_says_it_holds_the_index_and_not_the_records_or_marks(monkeypatc
                     f"to {dest}"], said
 
 
+def test_a_folder_is_named_from_home_not_by_its_full_path(monkeypatch):
+    """W56: a folder a notice names is written from home ("~/…"), as the app's other store notices
+    name one (`_jsonstore.shown`) — on main the reveal's both outcomes, the library folder's
+    refusal (which added `str(exc)`, the full path a second time), the backup's success line and
+    the carried-lines notice that STAYS on the status bar each printed "/Users/<name>/…".
+
+    Nothing is created or opened: `openUrl` and `os.makedirs` are stand-ins, so the folders under
+    the real home are only named. What is REVEALED is still the full path (`opened`)."""
+    import errno
+    from pathlib import Path
+
+    from PySide6.QtGui import QDesktopServices
+
+    from studio import _jsonstore
+    from studio import app as studio_app
+    home = str(Path.home())
+    folder = os.path.join(home, "Movies", "pacer-shown-probe")
+    monkeypatch.setattr(library, "library_path", lambda: os.path.join(folder, "library.json"))
+    win = _stub_window()
+    said, opened = [], []
+    win.statusBar = lambda: type(
+        "SB", (), {"showMessage": staticmethod(lambda m, *_a: said.append(m))})()
+    ctl = _stub_ctl(win)
+    monkeypatch.setattr(os, "makedirs", lambda *_a, **_k: None)
+    for answer in (True, False):
+        monkeypatch.setattr(QDesktopServices, "openUrl",
+                            staticmethod(lambda url, a=answer: opened.append(url.toLocalFile()) or a))
+        ctl.reveal_library()
+
+    def refuse(path, *_a, **_k):
+        raise OSError(errno.EACCES, "Permission denied", path)
+    monkeypatch.setattr(os, "makedirs", refuse)
+    ctl.reveal_library()
+    monkeypatch.setattr(os, "makedirs", lambda *_a, **_k: None)
+    said.append(studio_app.lines_carried_notice(os.path.join(folder, "GX010001.pacer.json")))
+    with tempfile.TemporaryDirectory() as d:     # the backup's copy goes to a temp; it is NAMED
+        monkeypatch.setattr(library, "library_path", lambda: os.path.join(d, "library.json"))
+        with open(library.library_path(), "w") as f:
+            f.write("{}")
+        dest = os.path.join(folder, "backup.json")
+        monkeypatch.setattr(_jsonstore, "copy_file", lambda _src, _dst: None)
+        monkeypatch.setattr(studio_app.QFileDialog, "getSaveFileName",
+                            staticmethod(lambda *a, **k: (dest, "")))
+        ctl.backup_library()
+    assert opened == [folder, folder], opened
+    assert said == ["revealed ~/Movies/pacer-shown-probe in Finder",
+                    "could not open ~/Movies/pacer-shown-probe in Finder",
+                    "could not open ~/Movies/pacer-shown-probe — permission denied",
+                    "brought this recording's timing lines over from ~/Movies/pacer-shown-probe",
+                    "library backed up — the index only, not your session records or marks — "
+                    "to ~/Movies/pacer-shown-probe/backup.json"], said
+    assert not any(home in m for m in said), said
+
+
 def test_the_restore_confirm_names_only_what_comes_back(monkeypatch):
     """W53: Clear's confirm names the three stores it wipes and copies (the index, the session
     records, the marks), and Restore… swaps each back whose copy holds something (measured in a

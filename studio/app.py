@@ -266,8 +266,11 @@ def sidecar_unwritable_notice(code: int | None) -> str:
 def lines_carried_notice(left: str) -> str:
     """The session notice's clause for an open that carried a moved or copied recording's timing
     lines over from the sidecar beside where the Library last saw it (`StudioWindow.
-    _carry_lines_over`). Said until the first timing edit; the old sidecar is never touched."""
-    return f"brought this recording's timing lines over from {os.path.dirname(left)}"
+    _carry_lines_over`). Said until the first timing edit; the old sidecar is never touched. The
+    folder as the app's other notices name one (`_jsonstore.shown`): the home folder as ``~``, so
+    a line that stays up on the status bar does not carry the user's name."""
+    folder = _jsonstore.shown(os.path.dirname(left))
+    return f"brought this recording's timing lines over from {folder}"
 
 
 # A recording that READ cleanly and whose view then refused to build. Deliberately blames the app,
@@ -4326,12 +4329,16 @@ class StudioWindow(QMainWindow):
 
         A DIRECTORY, never a file: ``openUrl`` on an .mp4 would *play* it in QuickTime, which is not
         what "Reveal in Finder" means. Both callers hand it a folder — the library index's folder,
-        and the folder an overlay export just wrote into."""
+        and the folder an overlay export just wrote into.
+
+        The folder is NAMED as the app's other notices name one (`_jsonstore.shown`, home as ``~``);
+        what is revealed is the full path, unchanged."""
+        shown = _jsonstore.shown(directory)
         if QDesktopServices.openUrl(QUrl.fromLocalFile(directory)):
-            self.statusBar().showMessage(f"revealed {directory} in Finder", STATUS_MS)
+            self.statusBar().showMessage(f"revealed {shown} in Finder", STATUS_MS)
             return True
         _log.warning("the system declined to open %r", directory)
-        self.statusBar().showMessage(f"could not open {directory} in Finder", STATUS_MS)
+        self.statusBar().showMessage(f"could not open {shown} in Finder", STATUS_MS)
         return False
 
     # -------------------------------------------------- auto coaching summary (F10)

@@ -1424,8 +1424,11 @@ class LibraryController:
             os.makedirs(directory, exist_ok=True)
         except OSError as exc:
             _log.error("could not open the library folder (%r)", exc)
-            self.win.statusBar().showMessage(f"could not open {directory}: {exc}",
-                                             self._status_ms)
+            # The folder named once, from home (`_jsonstore.shown`), and the reason without
+            # `str(exc)`, which carried the whole path a second time (`with_reason`).
+            self.win.statusBar().showMessage(
+                _jsonstore.with_reason(f"could not open {_jsonstore.shown(directory)}", exc),
+                self._status_ms)
             return
         self.win._reveal_in_finder(directory)
 
@@ -1459,7 +1462,8 @@ class LibraryController:
             return
         # The index only, said before the path so a long path cannot push it off the bar.
         self.win.statusBar().showMessage(
-            f"library backed up — the index only, not your session records or marks — to {dest}",
+            "library backed up — the index only, not your session records or marks — to "
+            + _jsonstore.shown(dest),
             self._status_ms)
 
     # ----------------------------------------------------------------------- File ▸ Open Recent
