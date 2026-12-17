@@ -336,6 +336,68 @@ def test_the_damaged_sidecar_notice_reaches_the_status_bar_through_the_real_load
     print("test_the_damaged_sidecar_notice_reaches_the_status_bar_through_the_real_load_slot OK")
 
 
+def test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost():
+    """A sidecar a NEWER Pacer wrote was called "damaged", with "place the start/finish line again
+    to rewrite it": an invitation to overwrite lines this build cannot read. Through the real load
+    slot it must say a newer version wrote it, name the file by its name only, and invite nothing;
+    and a line placed anyway (`sidecar.save`, what a drag calls) must leave the newer bytes in the
+    ``.bak`` — or, when that copy cannot be made, refuse and leave the file byte-identical, as the
+    library, marks and session records do for a newer store."""
+    with tempfile.TemporaryDirectory() as root:
+        paths = _chaptered(root)
+        side = sidecar.sidecar_path(paths[0])
+        newer = json.dumps({"version": 2, "start": _START, "corners": [1, 2]}).encode()
+        with open(side, "wb") as f:
+            f.write(newer)
+        win, _view = _window()
+        try:
+            win.session.point_count = lambda: 0
+            win._on_session_loaded(win._load_token, [paths[0]], win.session)
+            _settle()
+            bar = win.statusBar().currentMessage()
+            want = ("saved timing lines weren't read — GX010062.pacer.json was written by a newer "
+                    "version of Pacer, so the start/finish line was fitted")
+            assert want in bar, bar
+            assert "damaged" not in bar and "again" not in bar and root not in bar, bar
+            # A damaged file keeps its own words (the negative control).
+            with open(side, "w", encoding="utf-8") as f:
+                f.write('{"version": 1, "start": [[52.04')
+            win._on_session_loaded(win._load_token, [paths[0]], win.session)
+            _settle()
+            bar = win.statusBar().currentMessage()
+            assert SIDECAR_UNREADABLE_NOTICE in bar and "newer" not in bar, bar
+        finally:
+            win.close()
+            _settle()
+        # A line placed over the newer file: its bytes go to the .bak first.
+        with open(side, "wb") as f:
+            f.write(newer)
+        sidecar.save(side, None, _START, [])
+        with open(side + ".bak", "rb") as f:
+            assert f.read() == newer, "the newer file was overwritten without a copy"
+        # …and when that copy cannot be written, nothing is saved over it.
+        os.remove(side + ".bak")
+        with open(side, "wb") as f:
+            f.write(newer)
+        real = sidecar._jsonstore.copy_file
+
+        def refuse(src, dst):
+            raise OSError(28, "No space left on device", dst)
+        sidecar._jsonstore.copy_file = refuse
+        try:
+            sidecar.save(side, None, _START, [])
+        except OSError as exc:
+            assert "newer version of Pacer" in exc.sentence, exc.sentence
+            assert root not in exc.sentence, exc.sentence
+        else:
+            raise AssertionError("a newer file was saved over with no copy of it made")
+        finally:
+            sidecar._jsonstore.copy_file = real
+        with open(side, "rb") as f:
+            assert f.read() == newer, "the refused save changed the newer file"
+    print("test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost OK")
+
+
 # ==================================================== D2-16 · the track DB that could not be read
 def test_an_unreadable_track_database_is_reported_and_a_repairable_one_is_not():
     """`track_db.load` answers empty_db() for a corrupt FILE — correct, and save() keeps a .bak —
@@ -847,6 +909,7 @@ def _run_all():
     test_the_partial_notice_survives_alongside_the_other_clauses()
     test_an_absent_sidecar_is_silent_and_a_damaged_one_is_not()
     test_the_damaged_sidecar_notice_reaches_the_status_bar_through_the_real_load_slot()
+    test_a_newer_pacers_sidecar_is_said_as_newer_and_is_never_lost()
     test_an_unreadable_track_database_is_reported_and_a_repairable_one_is_not()
     test_a_drag_over_the_window_lights_the_drop_zone_in_the_composite()
     test_the_failure_frame_and_the_first_run_frame_are_the_same_screen()

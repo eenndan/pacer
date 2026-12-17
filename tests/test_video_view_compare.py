@@ -446,6 +446,10 @@ class _GatePlayer:
     def mediaStatus(self):
         return self._status
 
+    def hasAudio(self):
+        # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
+        return False
+
 
 @_releases_what_it_builds
 def test_deferred_seek_waits_for_the_right_chapter_file():

@@ -238,6 +238,12 @@ class _NullMediaPlayer(QObject):
         # enum access needs no backend
         return QMediaPlayer.PlaybackState.StoppedState
 
+    def hasAudio(self):
+        # What `PlayerPane.has_sound` reads at a load. A test sets `_has_audio` and emits
+        # mediaStatusChanged itself, as the real player would on opening a file with or without a
+        # sound track.
+        return getattr(self, "_has_audio", False)
+
     def setPlaybackRate(self, rate):
         self._rate = float(rate)
 
@@ -286,6 +292,9 @@ class PlayerPane(QWidget):
     # The chapter on screen has no picture because its file would not open: the sentence to say
     # (`chapters.unopened_notice`), or "" once this pane's video opens again (`_on_unopened`).
     unopenedChanged = Signal(str)
+    # Whether the chapter on screen has a sound track: True / False once its file has loaded, None
+    # while that is not known (nothing loaded yet, or the file would not open). See `has_sound`.
+    soundChanged = Signal(object)
     # A double-click landed on the VIDEO CONTENT itself (not a panel header) — the shell turns this
     # into the "make the video fill the screen" (video-focus) toggle, like a normal video player.
     videoDoubleClicked = Signal()
@@ -422,6 +431,7 @@ class PlayerPane(QWidget):
         # a chapter switch, which joins the engine synchronously), is closed at construction by
         # _resolve_notify_overrides, so an un-mute is safe on every path that later tears it down.
         self._audio_attached = False
+        self._has_sound: bool | None = None      # see has_sound
         self.player.setVideoOutput(self.video)
 
         # The pane is JUST the video surface; the transport chrome lives in the shell.
@@ -734,6 +744,25 @@ class PlayerPane(QWidget):
             # and a muted output plays nothing anyway.
             self._audio_attached = True
             self.player.setAudioOutput(self.audio)
+
+    def has_sound(self) -> bool | None:
+        """Whether the chapter on screen has a sound track: True or False once its file has
+        LOADED, None before that or when it would not open. The mute control reads it, so a
+        recording with no sound does not offer to un-mute it.
+
+        Read off `QMediaPlayer.hasAudio()` at the genuine load only (`_on_media_status`, past the
+        seam gate). Measured with a real player, software decode, on synthetic chapters with and
+        without a sound track: hasAudio() is False until the file loads (also for one WITH sound),
+        and through a chapter switch's LoadingMedia it still holds the OLD file's answer; at
+        LoadedMedia it is the new file's (hasAudioChanged fires just before it, and never for a
+        file that has none). So no earlier status is read, and between two loads the last answer
+        stands."""
+        return self._has_sound
+
+    def _set_has_sound(self, has: bool | None) -> None:
+        if has != self._has_sound:
+            self._has_sound = has
+            self.soundChanged.emit(has)
 
     def _clock(self):
         """This pane's telemetry->media conversion — the recording's own, off the ChapterMap it was
@@ -1324,6 +1353,7 @@ class PlayerPane(QWidget):
             # setSource has returned and the player names the file we asked for.
             if not self._in_set_source and self._source_is_chapter(self._current_chapter,
                                                                    strict=True):
+                self._set_has_sound(None)   # no file open: nothing to say about its sound
                 self._on_unopened()
             return
         if self._switching:
@@ -1334,6 +1364,10 @@ class PlayerPane(QWidget):
                     and self._source_is_chapter(self._current_chapter, strict=True)):
                 return  # ignore the spurious statuses emitted before the real load
             self._switching = False  # the target's own load, with no LoadingMedia before it
+
+        # Past the seam gate, so a leftover LoadedMedia of the OLD file never answers for the new.
+        if loaded and self._source_is_chapter(self._current_chapter):
+            self._set_has_sound(bool(self.player.hasAudio()))
 
         if loaded and self._unopened is not None and self._source_is_chapter(self._current_chapter):
             self._unopened = self._retry_at = None   # a file of this pane opened: the picture is back

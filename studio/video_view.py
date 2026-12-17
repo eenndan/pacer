@@ -1542,6 +1542,8 @@ class VideoView(QWidget):
         if VideoView._audio_on:          # un-muted earlier in this run: the new recording is too
             self.pane.set_muted(False)
             self._sync_mute_button()
+        # Each chapter's load says whether it has a sound track (`PlayerPane.has_sound`).
+        self.pane.soundChanged.connect(self._on_sound_changed)
 
         # Playback-speed picker, in the PLAYBACK group beside ▶ and 🔇 rather than with the view
         # toggles: it changes what the transport does, not what the panel shows. A QComboBox and
@@ -2767,7 +2769,13 @@ class VideoView(QWidget):
     def toggle_mute(self):
         """F4: flip the PRIMARY audio mute state and update the button icon/tooltip. The secondary
         pane stays ALWAYS muted (a telemetry tool — never two audio streams at once). The choice
-        carries to the next recording opened in this run (see _audio_on)."""
+        carries to the next recording opened in this run (see _audio_on).
+
+        A chapter with no sound track refuses (the button is disabled and says so, and M puts that
+        on the status line): un-muting there played nothing, and it would have overwritten the
+        choice the user made on a recording that has sound."""
+        if self.pane.has_sound() is False:
+            return
         muted = not self.pane.is_muted()
         self.pane.set_muted(muted)
         VideoView._audio_on = not muted
@@ -2776,8 +2784,23 @@ class VideoView(QWidget):
             self.secondary.set_muted(True)
         self._sync_mute_button()
 
+    def _on_sound_changed(self, _has) -> None:
+        self._sync_mute_button()
+
     def _sync_mute_button(self):
-        """The mute button's glyph + tooltip, from the PRIMARY pane's actual state."""
+        """The mute button's glyph + tooltip, from the PRIMARY pane's actual state — and, when the
+        chapter on screen has no sound track (`PlayerPane.has_sound`, known once its file loads),
+        disabled, muted-looking, and saying so. Re-decided on every load (`soundChanged`), so a
+        chapter with sound gives the control back in the state the user left it; the pane's own
+        mute state and `_audio_on` are never touched here. Only the PRIMARY: a compare's pane B is
+        always muted and has no control of its own."""
+        if self.pane.has_sound() is False:
+            self.mute_btn.setEnabled(False)
+            self.mute_btn.setIcon(theme.icon("ph.speaker-simple-x"))
+            several = len(getattr(self._source, "chapters", ()) or ()) > 1
+            self.mute_btn.setToolTip(f"This {'chapter' if several else 'recording'} has no sound")
+            return
+        self.mute_btn.setEnabled(True)
         muted = self.pane.is_muted()
         self.mute_btn.setIcon(theme.icon("ph.speaker-simple-x" if muted
                                          else "ph.speaker-simple-high"))

@@ -75,6 +75,10 @@ class _Player:
     def setSource(self, url):
         self.url = url
 
+    def hasAudio(self):
+        # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
+        return False
+
     def duration(self):
         return getattr(self, "duration_ms", 0)
 
