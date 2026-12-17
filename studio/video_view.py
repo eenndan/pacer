@@ -2790,7 +2790,10 @@ class VideoView(QWidget):
     def _sync_mute_button(self):
         """The mute button's glyph + tooltip, from the PRIMARY pane's actual state — and, when the
         chapter on screen has no sound track (`PlayerPane.has_sound`, known once its file loads),
-        disabled, muted-looking, and saying so. Re-decided on every load (`soundChanged`), so a
+        disabled, muted-looking, and saying so. A chapter whose file would not open is the same
+        case and says the same sentence: the status line already says "Couldn't open <file>, so
+        this chapter has no video", and in that same sense it has no sound — nothing of it plays.
+        Re-decided on every load and failed open (`soundChanged`), so a
         chapter with sound gives the control back in the state the user left it; the pane's own
         mute state and `_audio_on` are never touched here. Only the PRIMARY: a compare's pane B is
         always muted and has no control of its own."""

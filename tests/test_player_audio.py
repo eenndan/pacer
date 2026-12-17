@@ -198,6 +198,123 @@ def test_a_chapter_with_no_sound_offers_no_unmute_and_keeps_the_choice():
     print("test_a_chapter_with_no_sound_offers_no_unmute_and_keeps_the_choice OK")
 
 
+def _sourced_view(paths):
+    """A VideoView over the stand-in player, which is given the `source()` the real one has, so
+    the pane's file checks (`_source_is_chapter`, strict at InvalidMedia) see the file asked for."""
+    from PySide6.QtCore import QUrl
+
+    from studio import chapters
+    view = VideoView(chapters.ChapterMap(paths, [100.0] * len(paths)))
+    player = view.pane.player
+    player._url = QUrl.fromLocalFile(os.path.abspath(paths[0]))
+    player.source = lambda: player._url
+    return view
+
+
+def _status(view, status, chapter=None, has_audio=None):
+    """Into `chapter` (a real switch: the pane's own setSource, its file then named by the player),
+    then the player's `status`; returns the control as the user sees it."""
+    from PySide6.QtCore import QUrl
+    player = view.pane.player
+    if chapter is not None:
+        view.pane.seek(chapter * 100.0 + 5.0)
+        player._url = QUrl.fromLocalFile(os.path.abspath(view.pane._chapters.chapters[chapter].path))
+    if has_audio is not None:
+        player._has_audio = has_audio
+    if status is not None:
+        player.mediaStatusChanged.emit(status)
+    return view.mute_btn.isEnabled(), view.mute_btn.toolTip()
+
+
+def test_a_chapter_whose_file_will_not_open_offers_no_unmute_and_keeps_the_choice():
+    """#926's "no video" chapter: the player says InvalidMedia and nothing of the file plays. The
+    control used to stay enabled saying "Audio on — click to mute (M)", and a toggle there wrote
+    the run's choice over nothing. It now reads as a chapter with no sound, and comes back when a
+    healthy chapter loads or a retry of the same file does."""
+    from PySide6.QtMultimedia import QMediaPlayer
+    s = QMediaPlayer.MediaStatus
+    on, dead = (True, "Audio on — click to mute (M)"), (False, "This chapter has no sound")
+    os.environ["PACER_NO_MEDIA"] = "1"
+    VideoView._audio_on = True                      # un-muted on an earlier recording this run
+    views = []
+    try:
+        views.append(_sourced_view(["/nonexistent/GX019011.MP4", "/nonexistent/GX029011.MP4"]))
+        view = views[-1]
+        assert _status(view, s.LoadedMedia, has_audio=True) == on
+        _status(view, s.LoadingMedia, chapter=1)
+        assert _status(view, s.InvalidMedia) == dead, \
+            "a chapter whose file would not open still offers its sound"
+        view.toggle_mute()                          # M reaches this with the button disabled
+        assert VideoView._audio_on is True and not view.pane.is_muted(), \
+            "a chapter whose file would not open changed the choice"
+        _status(view, s.LoadingMedia, chapter=0)
+        assert _status(view, s.LoadedMedia) == on, "a healthy chapter did not give the control back"
+        _status(view, s.LoadingMedia, chapter=1)
+        assert _status(view, s.InvalidMedia) == dead
+        _status(view, s.LoadingMedia, chapter=1)    # the retry: a seek into it opens it again
+        assert _status(view, s.LoadedMedia, has_audio=True) == on, \
+            "the file came back and the control did not"
+
+        views.append(_sourced_view(["/nonexistent/GX019012.MP4"]))
+        _status(views[-1], s.LoadingMedia)
+        assert _status(views[-1], s.InvalidMedia) == (False, "This recording has no sound")
+        views[-1].toggle_mute()
+        assert VideoView._audio_on is True, "a recording that would not open overwrote the choice"
+    finally:
+        VideoView._audio_on = False
+        os.environ.pop("PACER_NO_MEDIA", None)
+        for v in views:
+            v.stop_all()
+            v.deleteLater()
+        _APP.processEvents()
+    print("test_a_chapter_whose_file_will_not_open_offers_no_unmute_and_keeps_the_choice OK")
+
+
+def test_the_control_follows_a_sound_track_reported_after_the_load():
+    """The real player (software decode, measured for #936) reports `hasAudioChanged(True)` just
+    BEFORE LoadedMedia. A backend that reports it AFTER left the control disabled until the next
+    BufferedMedia; the pane now follows the change at once. Both orders, and a report made before
+    the new file's load (the old file's, inside a switch) is not taken for the new one."""
+    from PySide6.QtMultimedia import QMediaPlayer
+    s = QMediaPlayer.MediaStatus
+    on, silent = (True, "Audio on — click to mute (M)"), (False, "This chapter has no sound")
+    os.environ["PACER_NO_MEDIA"] = "1"
+    VideoView._audio_on = True
+    views = []
+    try:
+        views.append(_sourced_view(["/nonexistent/GX019013.MP4", "/nonexistent/GX029013.MP4"]))
+        view, player = views[-1], views[-1].pane.player
+        # after: loaded without a track, then the track is found
+        assert _status(view, s.LoadedMedia, has_audio=False) == silent
+        player._has_audio = True
+        player.hasAudioChanged.emit(True)
+        assert _status(view, None) == on, "the sound found after the load left the control disabled"
+        # before: inside a switch to chapter 2, the old file's False and the new file's True
+        # arrive before its load; only the load's answer stands
+        _status(view, None, chapter=1)
+        player._has_audio = False
+        player.hasAudioChanged.emit(False)
+        assert _status(view, None) == on, "a report made before the load answered for the new file"
+        _status(view, s.LoadingMedia)
+        player._has_audio = True
+        player.hasAudioChanged.emit(True)
+        assert _status(view, s.LoadedMedia) == on
+        player._has_audio = False
+        player.hasAudioChanged.emit(False)          # the loaded file loses its track
+        assert _status(view, None) == silent
+        view.toggle_mute()
+        assert VideoView._audio_on is True and not view.pane.is_muted(), \
+            "a chapter with no sound changed the choice"
+    finally:
+        VideoView._audio_on = False
+        os.environ.pop("PACER_NO_MEDIA", None)
+        for v in views:
+            v.stop_all()
+            v.deleteLater()
+        _APP.processEvents()
+    print("test_the_control_follows_a_sound_track_reported_after_the_load OK")
+
+
 #: `self.player.positionChanged.connect(` (player_pane.py) and the bare `audio.volumeChanged.connect(`
 #: of the LIFE-1 priming: the media objects the pane owns, by the names it gives them.
 _CONNECT = re.compile(r"\b(player|audio)\.(\w+)\.connect\(")
@@ -246,5 +363,7 @@ if __name__ == "__main__":
     test_the_pane_resolves_its_audio_outputs_notify_overrides_on_the_gui_thread()
     test_an_unmute_carries_to_the_next_recording_opened_in_this_run()
     test_a_chapter_with_no_sound_offers_no_unmute_and_keeps_the_choice()
+    test_a_chapter_whose_file_will_not_open_offers_no_unmute_and_keeps_the_choice()
+    test_the_control_follows_a_sound_track_reported_after_the_load()
     test_the_stand_ins_declare_every_signal_studio_connects()
     print("test_player_audio: all OK")
