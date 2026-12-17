@@ -1347,13 +1347,9 @@ class LibraryDialog(QDialog):
             buttons.addWidget(self.reveal_btn)
         if self._backup_library is not None:
             self.backup_btn = QPushButton("Back up…")
-            # Say what the copy holds AND what it does not: it is library.json alone, so a reader
-            # who took "Back up…" for the whole library would believe his records and marks safe.
-            self.backup_btn.setToolTip(
-                "Save a copy of your library index (library.json), the list of recordings and "
-                "their lap times, to a location you choose. \"Back up…\" does not copy your "
-                "session records (session_records.json), your marks (marks.json), your focus list "
-                "(focus.json) or your saved tracks (tracks.json)")
+            # Say what the copy holds AND what it does not (`library.BACKUP_TIP`, shared with the
+            # File menu's "Back up library…").
+            self.backup_btn.setToolTip(_library.BACKUP_TIP)
             self.backup_btn.clicked.connect(lambda: self._backup_library())
             buttons.addWidget(self.backup_btn)
         # The saved CIRCUITS behind the Track column: rename one that was mistyped, delete one that

@@ -136,6 +136,16 @@ _log = logging.getLogger(__name__)
 #: The store as a sentence about a refused act names it (`_jsonstore.BackupFailed`).
 NOUN = "the library index"
 
+#: What a backup of the index holds AND what it does not: it is library.json alone, so a reader who
+#: took "Back up…" for the whole library would believe his records and marks safe. ONE string for
+#: both places the action is offered — the Library dialog's "Back up…" button and File ▸ "Back up
+#: library…" — so the two hovers cannot drift apart again (the menu's once named only the index).
+BACKUP_TIP = (
+    "Save a copy of your library index (library.json), the list of recordings and their lap times, "
+    "to a location you choose. \"Back up…\" does not copy your session records "
+    "(session_records.json), your marks (marks.json), your focus list (focus.json) or your saved "
+    "tracks (tracks.json)")
+
 VERSION = 4
 
 # v1→v2 back-compat default for the three trust flags on a LEGACY (pre-flags) entry. A schema-v1

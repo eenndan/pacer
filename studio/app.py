@@ -2991,8 +2991,8 @@ class StudioWindow(QMainWindow):
             "or back it up yourself")
         self._reveal_library_action.triggered.connect(self.library_ctl.reveal_library)
         self._backup_library_action = menu.addAction("Back up library…")
-        self._backup_library_action.setToolTip(
-            "Save a copy of your library index (library.json) to a location you choose")
+        # The dialog's own wording: what the copy holds AND what it leaves out.
+        self._backup_library_action.setToolTip(library.BACKUP_TIP)
         self._backup_library_action.triggered.connect(self.library_ctl.backup_library)
         # Save the current placed start/sector lines as a named, reusable track in the database,
         # so a future recording at this location auto-detects with these timing lines in place.

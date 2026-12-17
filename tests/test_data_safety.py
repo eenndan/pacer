@@ -815,7 +815,8 @@ def test_back_up_says_it_holds_the_index_and_not_the_records_or_marks(monkeypatc
     """W53: "Back up…" copies library.json and nothing else (measured: the copy is byte-identical
     to the index, rows only), yet its tooltip named only tracks.json as left out — a reader would
     take his session records and marks to be in the backup. The tooltip names what the copy holds
-    and all three files it does not; the done-message says "the index only", before the path."""
+    and all three files it does not; the done-message says "the index only", before the path. W57:
+    File ▸ "Back up library…" — the same backup — shows the same words."""
     from studio import app as studio_app
     from studio.library_dialog import LibraryDialog
     dlg = LibraryDialog({"version": 3, "entries": []}, lambda paths: None,
@@ -828,6 +829,28 @@ def test_back_up_says_it_holds_the_index_and_not_the_records_or_marks(monkeypatc
                    "their lap times, to a location you choose. \"Back up…\" does not copy your "
                    "session records (session_records.json), your marks (marks.json), your focus "
                    "list (focus.json) or your saved tracks (tracks.json)"), tip
+    # W57: File ▸ "Back up library…" runs the SAME backup, yet its hover still read "Save a copy of
+    # your library index (library.json) to a location you choose" — nothing about what it leaves
+    # out. Built through the real `_build_menu` (no `__init__`, no recording), as the palette's
+    # tests build it; both stores are diverted because the menu primes Open Recent from the index.
+    from PySide6.QtWidgets import QMainWindow
+
+    from studio import prefs, units
+    from studio.export_controller import ExportController
+    with tempfile.TemporaryDirectory() as d:
+        monkeypatch.setattr(library, "_app_support_dir", lambda: d)
+        monkeypatch.setattr(prefs, "_app_support_dir", lambda: d)
+        win = studio_app.StudioWindow.__new__(studio_app.StudioWindow)
+        QMainWindow.__init__(win)
+        win._excluded_visible, win._colorblind, win._speed_unit = True, False, units.KMH
+        win.exports = ExportController(win, studio_app.STATUS_MS)
+        _stub_ctl(win)
+        try:
+            win._build_menu()
+            menu_tip = win._backup_library_action.toolTip()
+        finally:
+            win.deleteLater()
+    assert menu_tip == tip, f"File ▸ Back up library… hover differs from the dialog's: {menu_tip!r}"
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setattr(library, "_app_support_dir", lambda: d)
         library.save({"version": library.VERSION, "entries": [_entry("GX010001")]})
