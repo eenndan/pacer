@@ -1672,6 +1672,17 @@ def best_lap_cue(session) -> int | None:
     return session.best_lap_id()
 
 
+def _recording_value(label: str) -> str:
+    """The report's `Recording` row VALUE for `label` (`chapters.recording_label`, as the window
+    title reads it): "9001 · 3 chapters" for "recording 9001 · 3 chapters", because the row's own
+    header already says Recording, and the page read "Recording · recording 9001 · 3 chapters".
+    Only that label's own forms lose the word; a non-GoPro clip's label is its file name and stays
+    whole. The page's <title>, the window title and the copied summary keep the label as it is."""
+    rest = label.removeprefix("recording ")
+    number = rest.split(" · ", 1)[0]
+    return rest if rest != label and len(number) == 4 and number.isdigit() else label
+
+
 def write_report_html(path: str, session, source_label: str = "",
                       images: Sequence[tuple[str, bytes] | tuple[str, bytes, int | None]
                                        | tuple[str, bytes, int | None, str | None]] = (),
@@ -1733,7 +1744,7 @@ def write_report_html(path: str, session, source_label: str = "",
         if cue_lap is not None:
             best_txt = f"{best_txt} (lap {lap_label(best)})"
     meta = [
-        ("Recording", source_label or DASH),
+        ("Recording", _recording_value(source_label) or DASH),
         # The chapters the load could not read, which and where (`data_quality.unread_line`): the
         # Recording row counts the ones that loaded, and every figure below is theirs (wave 42).
         *([("Not read", unread)] if (unread := data_quality.unread_line(session)) else []),

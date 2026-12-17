@@ -847,6 +847,34 @@ def _meta_rows(root):
             for tr in root.findall('.//table[@class="meta"]/tr')}
 
 
+def test_the_recording_row_says_recording_once():
+    """W56: the report's meta row read "Recording · recording 9001 · 3 chapters" — the header and
+    the label's own first word. The row's value drops the word; the label itself, which the window
+    title (`StudioWindow._loaded_label` → `chapters.recording_label`), the page's <title> and the
+    copied stats summary print, is unchanged. A non-GoPro clip's file name stays whole."""
+    from studio import APP_NAME, chapters
+    s = make_session(with_sectors=False, with_corners=False, with_g=False)
+    names = [f"GX0{c}9001.MP4" for c in (1, 2, 3)]
+    label = chapters.recording_label(names)
+    assert label == "recording 9001 · 3 chapters", label       # the window title's label
+    assert chapters.recording_label(names[:1]) == "recording 9001"
+    seen = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "report.html")
+        for source in (label, "recording 9001", "recording day.mp4", ""):
+            export_data.write_report_html(path, s, source_label=source)
+            with open(path, encoding="utf-8") as f:
+                root = ET.fromstring(f.read())
+            seen[source] = _meta_rows(root)["Recording"]
+            if source == label:
+                title = root.findtext(".//title")
+                assert title == f"{APP_NAME} — {label}", title
+    assert seen == {label: "9001 · 3 chapters", "recording 9001": "9001",
+                    "recording day.mp4": "recording day.mp4", "": DASH}, seen
+    summary = export_data.stats_summary_text(s, title=label)
+    assert summary.splitlines()[1].startswith(f"{label} · "), summary.splitlines()[:2]  # copied
+
+
 def test_provisional_timing_withholds_the_best_lap_cue_the_app_withholds():
     """PROVISIONAL timing (an auto-fitted start line nobody confirmed — the state every
     unrecognised circuit loads in) makes "the best lap" an assertion about an arbitrary point,
@@ -1288,6 +1316,7 @@ if __name__ == "__main__":
     test_report_table_follows_the_display_unit()
     test_write_laps_csv_stays_si_whatever_the_report_does()
     test_report_html_no_images_no_corners()
+    test_the_recording_row_says_recording_once()
     test_provisional_timing_withholds_the_best_lap_cue_the_app_withholds()
     test_the_report_tells_the_apps_story_in_its_order_and_words()
     test_a_tie_is_named_level_and_a_lone_untied_best_is_no_moments_section()
