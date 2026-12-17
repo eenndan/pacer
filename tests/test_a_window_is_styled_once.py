@@ -22,7 +22,9 @@ costs in that build bought nothing:
      first rebuild (~11 ms); the map's corner labels were laid out twice; the Stats page was
      re-styled whole when `addWidget` moved it into its stack (13.6 ms), and is now built there.
 
-Counted, not timed: a timing under a loaded suite flakes, a count does not.
+Counted, not timed: a timing under a loaded suite flakes, a count does not. The figures in (1)
+were counted by a census that lost track of widgets and so drifted with the heap (`_Census`);
+counted right, today's build re-styles 837 times over 730 styled widgets, 1.15 each.
 
 Run: python tests/test_a_window_is_styled_once.py   (~4 s)
 """
@@ -58,18 +60,28 @@ _STUDIO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 class _Census(QObject):
     """While on: which widgets were styled (QEvent.Polish), and how many times a widget ALREADY
-    styled was handed a StyleChange — Qt's re-styling of it."""
+    styled was handed a StyleChange — Qt's re-styling of it.
+
+    It HOLDS the wrapper of every widget it saw styled. A widget Qt builds in C++ (a scroll
+    area's bars and viewport, a table's headers) reaches Python as a wrapper made for that one
+    call and freed after it, and the next such wrapper often lands at the same address: keyed by
+    a bare `id()`, the census merged hundreds of widgets into one, and counted a StyleChange as a
+    re-styling whenever its passing wrapper happened to reuse a remembered address. That count
+    followed the heap, not the build (2026-12-17, the same tree: 473-572 re-stylings over
+    397-404 "widgets" run alone, 490-800 beside one busy test process, so 1.17-2.00 each against
+    the 1.5 below). A held wrapper is the one Qt hands back for that widget until it is
+    destroyed, so its `id()` names that widget alone: 837 over 730, every run, loaded or not."""
 
     def __init__(self):
         super().__init__()
         self.on = False
-        self.styled: set[int] = set()
+        self.styled: dict[int, QObject] = {}
         self.restyled = 0
 
     def eventFilter(self, obj, event):  # noqa: N802 (Qt override)
         if self.on:
             if event.type() == QEvent.Polish:
-                self.styled.add(id(obj))
+                self.styled[id(obj)] = obj
             elif event.type() == QEvent.StyleChange and id(obj) in self.styled:
                 self.restyled += 1
         return False
@@ -135,8 +147,8 @@ def _close(win):
 
 
 def test_the_view_does_not_restyle_what_it_already_styled():
-    """Each styled widget is re-styled at most three times on its way into the grid (2.0-2.2
-    measured; 6.6-7.8 when the grid was assembled bottom-up)."""
+    """Each styled widget is re-styled at most three times on its way into the grid (1.15 today;
+    6.6-7.8 by the earlier census when the grid was assembled bottom-up)."""
     win, census, _built = _open_counted()
     try:
         assert census.styled, "the census saw no widget styled: is the event filter installed?"
@@ -187,8 +199,9 @@ def test_nothing_at_open_is_built_twice_or_built_to_be_dropped():
             # a right-click on any of them opens nothing, as when the menu was built and dropped
             assert vb.menu is None and not vb.menuEnabled() and not plot.menuEnabled(), plot
             assert vb.getContextMenus(None) == [] and plot.getContextMenus(None) is None, plot
-        # The Stats page is ~360 of the ~400 styled widgets. Built inside its stack the build
-        # re-styles 1.2 times per styled widget; moved into it after it was built, 1.9.
+        # The Stats page is ~360 of the 730 styled widgets. Built inside its stack the build
+        # re-styles 837 times, 1.15 per styled widget; moved into it after it was built
+        # (`parent=None`), 1,193, 1.63 (2026-12-17, the held-wrapper census; the same every run).
         per = census.restyled / len(census.styled)
         assert per <= 1.5, (
             f"the view build re-styled {census.restyled} times over {len(census.styled)} styled "
