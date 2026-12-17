@@ -433,7 +433,8 @@ class ExportController:
                 images=images, unit=self.win._speed_unit,
                 lapstrip=report_lapstrip_png(self.win.session, self.win._speed_unit,
                                              self._demo_open()),
-                card=report_card_png(self.win), tokens=report_tokens()), path):
+                card=report_card_png(self.win), tokens=report_tokens(),
+                synthetic=self._demo_open()), path):
             self.win.statusBar().showMessage(f"exported {os.path.basename(path)}", self._status_ms)
     #: Under a figure the report could not draw, where the figure would have been.
     FIGURE_FAILED_NOTE = ("This figure could not be drawn (the session log has the reason); the "

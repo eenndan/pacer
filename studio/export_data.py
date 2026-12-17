@@ -848,9 +848,12 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
                  # None below stats.MIN_KEPT_FRAC: the trace was too broken for a path length to
                  # mean anything, and the page dashes it rather than printing a fiction.
                  ("distance", "" if tot.distance_m is None
-                  else f"{tot.distance_m / 1000.0:.1f} km"),
-                 ("on track", f"{tot.start_clock}–{tot.end_clock}"
-                  if tot.start_clock and tot.end_clock else "")]
+                  else f"{tot.distance_m / 1000.0:.1f} km")]
+        # The time of day, where there is one. A trace with a duration and no wall clock is the
+        # synthetic demo (`Session._stats_wall_clock_ms`: its clock is a generator constant); its
+        # duration is the row above, and a dash here would read as a time that went missing.
+        if tot.start_clock and tot.end_clock:
+            rows.append(("on track", f"{tot.start_clock}–{tot.end_clock}"))
         note = _distance_note(tot)
     else:
         rows += [(stats_service.DURATION_CAPTION, ""), ("moving", ""), ("distance", ""),
@@ -1013,6 +1016,9 @@ def stats_summary(session, unit: str | None = None) -> list[SummarySection]:
             ], note=note))
     return out
 
+
+#: The report's Date row on the synthetic demo, which has no day (`write_report_html`).
+SYNTHETIC_DATE = "synthetic demo"
 
 #: Between the track and the date wherever the two share a line (the clipboard summary, the
 #: exported clip's line).
@@ -1689,7 +1695,7 @@ def write_report_html(path: str, session, source_label: str = "",
                                        | tuple[str, bytes, int | None, str | None]] = (),
                       unit: str | None = None, *, lapstrip: bytes | None = None,
                       card: bytes | None = None,
-                      tokens: Mapping[str, str] | None = None) -> None:
+                      tokens: Mapping[str, str] | None = None, synthetic: bool = False) -> None:
     """One SELF-CONTAINED page telling the session the way the app does, in the app's order:
     the header (recording, track, date, lap count, best lap, and the `Timing` stamp), then the
     debrief's answer — the lap card beside the COACHING section (`_front`) — then the passed
@@ -1750,7 +1756,9 @@ def write_report_html(path: str, session, source_label: str = "",
         # Recording row counts the ones that loaded, and every figure below is theirs (wave 42).
         *([("Not read", unread)] if (unread := data_quality.unread_line(session)) else []),
         ("Track", session.track_name or "unknown"),
-        ("Date", session.session_date() or DASH),
+        # The synthetic demo has no day (`Session.session_date`): said so, not a dash that reads
+        # as a date gone missing. `synthetic` is the window's `_demo_open`.
+        ("Date", SYNTHETIC_DATE if synthetic else session.session_date() or DASH),
         ("Laps", str(len(rows))),
         ("Best lap", best_txt),
         ("Timing", _timing_meta(session)),

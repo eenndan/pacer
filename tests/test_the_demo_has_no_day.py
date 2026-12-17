@@ -24,6 +24,7 @@ Run: QT_QPA_PLATFORM=offscreen python tests/test_the_demo_has_no_day.py
 
 import contextlib
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -93,6 +94,16 @@ def _drawn(render) -> list[str]:
     return seen
 
 
+_CLOCK_RANGE = re.compile(r"\d\d:\d\d–\d\d:\d\d")    # "on track 11:00–11:12"
+
+
+def _stats_clock(win) -> tuple[bool, str]:
+    """The Stats page's "on track" tile, rebuilt now: (shown, its value)."""
+    page = win.view._stats
+    page.refresh()
+    return not page.t_clock.isHidden(), page.t_clock.value.text()
+
+
 def _surfaces(win, out_dir: str) -> dict:
     """What each surface says, read through the paths the app itself uses."""
     from PySide6.QtWidgets import QLabel
@@ -104,7 +115,7 @@ def _surfaces(win, out_dir: str) -> dict:
     report = os.path.join(out_dir, "report.html")
     export_data.write_report_html(report, s, source_label=win._loaded_label() or "", unit=unit,
                                   lapstrip=report_lapstrip_png(s, unit, synthetic),
-                                  card=report_card_png(win))
+                                  card=report_card_png(win), synthetic=synthetic)
     with open(report, encoding="utf-8") as f:
         html = f.read()
     return {
@@ -116,6 +127,7 @@ def _surfaces(win, out_dir: str) -> dict:
         "clipboard": export_data.stats_summary_text(s, unit, title=win._loaded_label() or ""),
         "clip_line": export_data.track_date_line(s),
         "clip_note": win.exports._track_date_note(s),
+        "stats_clock": _stats_clock(win),
     }
 
 
@@ -139,7 +151,11 @@ def test_the_demo_names_no_day_and_no_camera_and_an_own_recording_is_unchanged()
                 assert _DEMO_FOOT in got[name], (name, got[name])   # drawn whole, not elided
             assert got["strip_footer"] == _DEMO_FOOT
             assert _DAY not in got["html"] and "camera" not in got["html"]
-            assert "<tr><th>Date</th><td>—</td></tr>" in got["html"], "the Date row is not a dash"
+            assert "<tr><th>Date</th><td>synthetic demo</td></tr>" in got["html"], "no Date word"
+            # No time of day either: its clock is the generator's constant (durations stay).
+            for name in ("clipboard", "html"):
+                assert not _CLOCK_RANGE.search(got[name]), (name, _CLOCK_RANGE.search(got[name]))
+            assert got["stats_clock"][0] is False, got["stats_clock"]
             assert _DAY not in got["clipboard"], got["clipboard"].splitlines()[:3]
             assert got["clip_line"] == "Synthetic demo circuit", got["clip_line"]
             assert got["clip_note"] == " Every frame also names the track.", got["clip_note"]
@@ -157,6 +173,10 @@ def test_the_demo_names_no_day_and_no_camera_and_an_own_recording_is_unchanged()
             assert f"Synthetic demo circuit · {_DAY}" in got["clipboard"]
             assert got["clip_line"] == f"Synthetic demo circuit · {_DAY}", got["clip_line"]
             assert got["clip_note"] == " Every frame also names the track and the date."
+            for name in ("html", "clipboard"):
+                assert _CLOCK_RANGE.search(got[name]), (name, "no on-track clock range")
+            shown, value = got["stats_clock"]
+            assert shown and _CLOCK_RANGE.fullmatch(value), got["stats_clock"]
         finally:
             win.close()
             win.deleteLater()

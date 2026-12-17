@@ -2396,8 +2396,12 @@ class StatsView(QWidget):
             clock = (f"{tot.start_clock}–{tot.end_clock}"
                      if tot.start_clock and tot.end_clock else None)
             self.t_clock.set(clock)
+            # A duration with no wall clock is the synthetic demo (`Session._stats_wall_clock_ms`):
+            # no time of day to print, and "on track —" would read as one gone missing.
+            self.t_clock.setVisible(clock is not None)
         else:
             self.t_moving.setVisible(True)          # a later refresh may need the twin back
+            self.t_clock.setVisible(True)
             for t in (self.t_duration, self.t_moving, self.t_distance, self.t_clock):
                 t.set(None)
 
