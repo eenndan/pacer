@@ -5632,6 +5632,20 @@ def png_frame_files(folder: str) -> list[str]:
     return sorted(os.path.join(folder, n) for n in names if is_png_frame(n))
 
 
+def png_frames_in_the_way(folder: str) -> list[str]:
+    """What a PNG-sequence render into `folder` may replace, for the question asked before it: the
+    frames Replace takes out (`png_frame_files`) AND a frame name in another case,
+    `overlay_000001.PNG`, which on a case-insensitive disk (APFS's default) the new
+    `overlay_000001.png` overwrites when it is moved in. Replace still deletes only
+    `png_frame_files`; the case-variant is overwritten, never deleted. Sorted; [] for a folder
+    that is not there."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return sorted(os.path.join(folder, n) for n in names if is_png_frame(n.lower()))
+
+
 def output_bytes(path: str) -> int:
     """What an export put on disk: the file's size, or a PNG sequence's frames summed. 0 when
     there is nothing there."""

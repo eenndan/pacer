@@ -255,6 +255,40 @@ def test_a_frames_folder_holding_only_a_ds_store_is_no_earlier_export():
     print("ok W56: a frames folder holding only a .DS_Store asks nothing")
 
 
+def test_a_frame_in_another_case_asks_and_one_lap_of_all_laps_asks_about_its_file():
+    """W56 review. (1) `overlay_000001.PNG`: Replace does not delete it (`is_png_frame` is
+    case-sensitive, as on main), but on a case-insensitive disk the new `overlay_000001.png`
+    overwrites it when moved in, so the question is asked, and counts it; one frame reads
+    "replace it?". (2) All laps as a VIDEO with one valid lap whose file exists: one spec, no save
+    panel, so the single-spec branch, which must not use the frames-folder sentence (main raised
+    NotADirectoryError there; round 1 said "holds 0 frames")."""
+    _clear_export_preset()
+    with tempfile.TemporaryDirectory() as td:
+        src = _recording(td)
+        win = _window(FakeSession(laps=(0, 1, 2)), paths=(src,))
+        sub = os.path.join(td, "GX010067_lap3_overlay_png")
+        os.makedirs(sub)
+        open(os.path.join(sub, "overlay_000001.PNG"), "wb").close()
+        _p, boxes, renders = _drive(win, SCOPE["this"], CONTENT["png"], td, replace=False)
+        assert boxes == [f"GX010067_lap3_overlay_png already holds 1 frame — replace it?\n\n{td}"], \
+            boxes
+        assert renders == [] and os.listdir(sub) == ["overlay_000001.PNG"], os.listdir(sub)
+        win.hide()
+    _clear_export_preset()
+    with tempfile.TemporaryDirectory() as td:
+        src = _recording(td)
+        win = _window(FakeSession(laps=(THIS_LAP,)), paths=(src,))
+        old = os.path.join(td, "GX010067_lap3_overlay.mp4")
+        with open(old, "wb") as fh:
+            fh.write(b"SENTINEL")
+        _p, boxes, renders = _drive(win, SCOPE["all"], CONTENT["burned"], td, replace=False)
+        assert boxes == [f"1 of 1 files already exist — replace them?\n\n{td}"], boxes
+        assert renders == [] and open(old, "rb").read() == b"SENTINEL", renders
+        win.hide()
+    _clear_export_preset()
+    print("ok W56: a case-variant frame and a one-lap All laps are both asked about")
+
+
 # ===================================== EXP-9 — a cancelled batch names the files it kept
 def test_a_cancelled_batch_says_which_finished_files_it_kept():
     win = _window(FakeSession())
@@ -490,6 +524,7 @@ if __name__ == "__main__":
     test_all_laps_asks_once_before_replacing_files_it_will_write()
     test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away()
     test_a_frames_folder_holding_only_a_ds_store_is_no_earlier_export()
+    test_a_frame_in_another_case_asks_and_one_lap_of_all_laps_asks_about_its_file()
     test_a_cancelled_batch_says_which_finished_files_it_kept()
     test_the_space_refusal_reads_as_one_sentence_and_is_not_repeated_behind_details()
     test_an_export_logs_one_line_when_it_starts_and_one_when_it_ends()
