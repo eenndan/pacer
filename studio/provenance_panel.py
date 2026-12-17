@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_NAME, chapters, theme
+from . import APP_NAME, theme
 from ._signal import plural
 from .widgets import WrapLabel
 
@@ -149,23 +149,18 @@ def _table_widget(table) -> QTableWidget:
 
 
 def window_title(prov) -> str:
-    """"Pacer Studio — Lap 18 · lap time · recording 0060": the panel's headline, then WHICH recording it
-    was measured on, named as the main window's title names it (`chapters.recording_label`, never a
-    path), so a panel left open beside the window says what it was measured on without the body
-    having to. `prov.title` itself is untouched — the copied CSV's first row reads it, and the CSV
-    already carries its own "recording" row.
+    """"Pacer Studio — Lap 18 · lap time · recording 0060": the panel's headline, then WHICH
+    recording it was measured on, EXACTLY as the main window's title names it — the
+    `prov.recording_label` that `Session._stamped` takes from the same helper the window title
+    reads (`chapters.loaded_label`: "recording 0060 · 3 chapters", "hero6.mp4"), never a path. So a
+    panel left open beside the window says what it was measured on. `prov.title` itself is
+    untouched — the copied CSV's first row reads it, and the CSV carries its own "recording" row.
 
     No recording stamped (`Session._stamped` was not reached: a hand-built value) → the headline
-    alone, as before. A long non-GoPro stem is left to the window manager to truncate: it is a
-    title bar, not a laid-out label, and eliding it here would hide the one part that differs."""
-    stem = getattr(prov, "recording", "")
-    if not stem:
-        return f"{APP_NAME} — {prov.title}"
-    # `recording_label` reads a file NAME; the stem has had its extension taken off, so put one
-    # back for the GoPro parse and fall back to the bare stem for any other camera's file.
-    name = stem + ".MP4"
-    label = chapters.recording_label([name]) if chapters.parse_gopro_name(name) else stem
-    return f"{APP_NAME} — {prov.title} · {label}"
+    alone, as before. A long name is left to the window manager to truncate: it is a title bar,
+    not a laid-out label, and eliding it here would hide the one part that differs."""
+    label = getattr(prov, "recording_label", "")
+    return f"{APP_NAME} — {prov.title} · {label}" if label else f"{APP_NAME} — {prov.title}"
 
 
 class ProvenancePanel(QDialog):

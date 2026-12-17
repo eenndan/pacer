@@ -133,24 +133,41 @@ def test_a_long_table_is_truncated_on_screen_but_never_in_the_csv():
 
 
 def test_the_title_names_its_recording_and_the_copy_is_unchanged():
-    """W57: the title read "pacer — Lap 18 · lap time" — which recording, it did not say. With a
-    stamped recording it ends in the recording's label as the main window names it; without one it
-    is the headline alone. `prov.title` and the copied CSV are the same either way (the CSV's
-    "recording" row is the stamp itself, not the label)."""
-    import dataclasses
+    """W57: the title read "Pacer Studio — Lap 18 · lap time" — which recording, it did not say.
+    Stamped by a Session, it ends in the recording EXACTLY as the main window's title names it
+    (`StudioWindow._label_for`, the title's own helper: "recording 0060 · 2 chapters", "hero6.mp4"
+    with its extension); unstamped, it is the headline alone. `prov.title` and the copied CSV are
+    the same either way (the CSV's "recording" row is the stem, not the label)."""
+    from types import SimpleNamespace
+
+    from studio.app import StudioWindow
+    from studio.session import Session
     bare = _fake_provenance()
     head = f"{provenance_panel.APP_NAME} — {bare.title}"
-    for stem, label in (("", None), ("GX010060", "recording 0060"), ("hero6", "hero6")):
-        prov = dataclasses.replace(bare, recording=stem)
+    gopro = ["/r/GX010060.MP4", "/r/GX020060.MP4"]
+    cases = ((None, None),
+             (SimpleNamespace(chapters=[SimpleNamespace(path=p) for p in gopro]),
+              gopro[0]),
+             (None, "/r/hero6.mp4"))
+    titles = []
+    for chapter_list, video in cases:
+        chapter_map = None if chapter_list is None else SimpleNamespace(chapters=chapter_list.chapters)
+        double = SimpleNamespace(chapters=chapter_map, video_path=video, timing_verified=True)
+        double._recording_stem = lambda d=double: Session._recording_stem(d)
+        double._recording_label = lambda d=double: Session._recording_label(d)
+        prov = Session._stamped(double, bare)
+        window = StudioWindow._label_for(double, [video] if video else [])
         panel = provenance_panel.ProvenancePanel(prov)
         try:
-            want = head if label is None else f"{head} · {label}"
-            assert panel.windowTitle() == want, (stem, panel.windowTitle())
+            want = f"{head} · {window}" if window else head
+            assert panel.windowTitle() == want, (video, panel.windowTitle(), window)
+            titles.append(panel.windowTitle())
             assert panel.prov.title == bare.title
             assert panel.copy_csv() == prov.to_csv()
             assert panel.copy_csv().splitlines()[0] == f"pacer provenance,{bare.title}"
         finally:
             panel.close()
+    assert titles == [head, f"{head} · recording 0060 · 2 chapters", f"{head} · hero6.mp4"], titles
     print("test_the_title_names_its_recording_and_the_copy_is_unchanged OK")
 
 
