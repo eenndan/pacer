@@ -90,11 +90,17 @@ class _FFmpegLikePlayer(QObject):
     durationChanged = Signal("qlonglong")
     errorOccurred = Signal(object, str)
     hasAudioChanged = Signal(bool)                  # never fires: these files have no sound track
+    hasVideoChanged = Signal(bool)
     PlaybackState = QMediaPlayer.PlaybackState      # player_pane names its enums through the class
     MediaStatus = QMediaPlayer.MediaStatus
     # The real player reports position 0 from INSIDE setSource (wave 44, logged call order). Off by
     # default so every test written before it keeps its double; `_ffmpeg_like_backend(echo=True)`.
     ECHO_ZERO_IN_SET_SOURCE = False
+    # File names whose video track is missing (telemetry only). Measured on the real player,
+    # software decode: through a switch's LoadingMedia `hasVideo()` still answers for the OLD file;
+    # hasVideoChanged(new answer) fires while still loading, then LoadedMedia — and the leftover
+    # LoadedMedia re-emitted inside setSource names the old file with the old answer.
+    NO_VIDEO: frozenset = frozenset()
 
     def __init__(self):
         super().__init__()
@@ -105,6 +111,7 @@ class _FFmpegLikePlayer(QObject):
         self._requested = None       # play/pause asked for while loading: applied after the load
         self._decoding = None        # the position of a frame on its way to the screen
         self._sink = None
+        self._has_video = False
         self.landed = []             # every setPosition that LANDED (a dropped one is not here)
 
     # ---- wiring the pane does
@@ -123,6 +130,14 @@ class _FFmpegLikePlayer(QObject):
     def hasAudio(self):
         # Read by the pane at every genuine load (`PlayerPane.has_sound`): no sound track.
         return False
+
+    def hasVideo(self):
+        return self._has_video
+
+    def _set_has_video(self, has: bool):
+        if has != self._has_video:
+            self._has_video = has
+            self.hasVideoChanged.emit(has)
 
     def source(self):
         return self._source
@@ -170,6 +185,7 @@ class _FFmpegLikePlayer(QObject):
 
     def finish_load(self):
         assert self._status == _S.LoadingMedia, "nothing is loading"
+        self._set_has_video(self._source.fileName() not in self.NO_VIDEO)   # still LoadingMedia
         self._set_status(_S.LoadedMedia)
         requested, self._requested = self._requested, None
         if requested is not None:
@@ -824,6 +840,74 @@ def test_the_shell_says_a_file_that_will_not_open_and_takes_it_back():
     assert taken == [text, text], taken
     print("test_the_shell_says_a_file_that_will_not_open_and_takes_it_back OK")
 
+
+def test_a_chapter_with_no_video_track_is_said_and_still_plays():
+    """A chapter whose file has telemetry but NO video track played a black pane in silence: the
+    real player (software decode, measured) loads it — LoadedMedia, its full duration, no error —
+    with `hasVideo()` False and no video tracks, and ▶ plays it: the clock, the map and the charts
+    move on. Nothing said why the picture was black. Now the pane says it the way it says a file
+    that will not open (the same sentence voice, the chip's "· no video"), keeps playing, and takes
+    it back once a chapter with a picture has LOADED — never for a healthy file, at open or at a
+    seam, where the player's answer during LoadingMedia is still the old file's, and never on a
+    `hasVideoChanged` argument the player's own `hasVideo()` does not back."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QLabel
+
+    from studio.central_view import CentralView
+    from studio.video_view import PRIMARY
+    pane, fake = _pane()
+    fake.NO_VIDEO = frozenset({"GX020000.MP4"})     # chapter 2: telemetry, no picture
+    paths = [c.path for c in pane._chapters.chapters]
+    said, shown, taken = [], [], []
+    shell = SimpleNamespace(
+        _unopened_said={}, statusNotice=SimpleNamespace(emit=shown.append),
+        statusRetracted=SimpleNamespace(emit=taken.append), chapter_label=QLabel(),
+        session=SimpleNamespace(chapters=pane._chapters, skipped_chapters=[]),
+        video=SimpleNamespace(current_chapter=pane.current_chapter, is_multi=True))
+    shell._update_chapter_label = lambda i: CentralView._update_chapter_label(shell, i)
+    pane.unopenedChanged.connect(said.append)
+    pane.unopenedChanged.connect(lambda t: CentralView._on_video_unopened(shell, PRIMARY, t))
+    want = chapters.no_video_notice(paths, 1)
+    assert want == ("GX020000.MP4 has no video track, so this chapter has no video; the map, "
+                    "charts and laps still work"), want
+
+    # the open: a healthy chapter, its pre-load answer False (a fresh player's), says nothing
+    fake.hasVideoChanged.emit(False)                 # a stale report before any load
+    fake.finish_load()
+    pane.seek(90.0)
+    fake.present()
+    fake.hasVideoChanged.emit(True)
+    assert said == [] and shell.chapter_label.text() == "", said
+    # the seam into the chapter with no video track: nothing while it loads...
+    pane.play()
+    fake.run_to_end(100_000)
+    fake.hasVideoChanged.emit(False)                 # the switch's report, ahead of the load
+    assert said == [] and fake.mediaStatus() == _S.LoadingMedia, (said, fake.mediaStatus())
+    # ...said once it has loaded, and it plays on: nothing is stopped as for a file that won't open
+    fake.finish_load()
+    assert said == [want] and shown == [want], (said, shown)
+    assert shell.chapter_label.text() == "chapter 2 of 2 · no video", shell.chapter_label.text()
+    assert pane.is_playing() and pane._unopened is None, (fake.playbackState(), pane._unopened)
+    fake.positionChanged.emit(5_000)
+    assert pane.current_global_time() == 105.0, pane.current_global_time()
+    # a stale True does not take it back (the player is asked), and a seek inside it says no more
+    fake.hasVideoChanged.emit(True)
+    pane.seek(150.0)
+    assert said == [want], said
+    # back to the chapter with a picture: still said while it loads, taken back once it has
+    pane.seek(30.0)
+    assert said == [want] and shell.chapter_label.text() != "chapter 1 of 2", said
+    fake.finish_load()
+    fake.present()
+    assert said == [want, ""] and taken == [want], (said, taken)
+    assert shell.chapter_label.text() == "chapter 1 of 2", shell.chapter_label.text()
+    # ...and the chapter with no video track, loaded again, is said again
+    pane.seek(160.0)
+    fake.finish_load()
+    assert said == [want, "", want], said
+    print("test_a_chapter_with_no_video_track_is_said_and_still_plays OK")
+
 # ================================================================== the real player (synthetic GoPro)
 _REAL: dict = {}
 _FRAME_TOL_S = 0.05          # one 59.94 fps frame is 16.7 ms; the frame shown for a seek starts at/before it
@@ -1132,6 +1216,7 @@ if __name__ == "__main__":
     test_play_after_the_end_starts_the_recording_over_from_chapter_one()
     test_a_chapter_whose_file_will_not_open_is_said_and_the_pane_does_not_pretend()
     test_the_shell_says_a_file_that_will_not_open_and_takes_it_back()
+    test_a_chapter_with_no_video_track_is_said_and_still_plays()
     test_real_player_open_shows_the_best_lap_and_play_starts_there()
     test_real_player_fresh_pane_seeks_land_in_either_chapter()
     test_real_player_a_groove_click_back_across_the_seam_lands_where_it_was_put()
