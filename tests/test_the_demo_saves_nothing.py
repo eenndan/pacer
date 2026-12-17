@@ -246,6 +246,81 @@ def test_the_same_recording_anywhere_else_still_saves_everything():
     print("ok an ordinary recording: line, mark and track saved")
 
 
+def _open_in(win, path: str) -> None:
+    done = {"v": False}
+    conn = win.loadFinished.connect(lambda: done.__setitem__("v", True))
+    win._open_recordings([path])
+    try:
+        pump_until(lambda: done["v"], 120, f"{path} to load")
+    finally:
+        win.loadFinished.disconnect(conn)
+    settle(0.4)
+
+
+def _stored_marks() -> int:
+    if not os.path.isfile(marks.marks_path()):
+        return 0
+    with open(marks.marks_path()) as f:
+        return sum(len(r.get("marks", [])) for r in json.load(f).get("recordings", {}).values())
+
+
+def test_one_window_keeps_nothing_for_the_demo_and_everything_for_the_rest():
+    """ONE window, the way a person moves: a recording of theirs, then the demo, then another of
+    theirs — and the demo first, then theirs. The demo decision is per OPEN: a flag that outlived
+    the demo would silently stop the next recording keeping its line, its marks and Save as track…,
+    and a test that opens a fresh window per recording cannot see that."""
+    from studio.app import StudioWindow
+
+    def keeps_everything(win, mine, marks_before):
+        focus = _focus_lines(win)
+        assert any("Next time" in ln for ln in focus), (mine, focus)
+        _drag(win)
+        assert os.path.isfile(sidecar.sidecar_path(mine)), f"{mine}: the line was not saved"
+        _add_mark(win)
+        assert _stored_marks() == marks_before + 1, f"{mine}: the mark was not saved"
+        win.exports.sync_menu()
+        assert win._save_track_action.isEnabled(), (mine, win._save_track_action.text())
+
+    def keeps_nothing(win, root):
+        before = _tree(root)
+        assert win.library_ctl.debrief_pb_line() == DEMO_DEBRIEF_LINE
+        assert _best(win) == _PUBLISHED_BEST, _best(win)
+        _drag(win)
+        _add_mark(win)
+        assert _manual_marks(win) == 1, "a mark works in the demo session"
+        win.exports.sync_menu()
+        assert not win._save_track_action.isEnabled(), "Save as track… is offered on the demo"
+        after = _tree(root)
+        assert after == before, ("the demo wrote", sorted(set(after) ^ set(before)),
+                                 sorted(k for k in set(after) & set(before)
+                                        if after[k] != before[k]))
+
+    with _app_support() as root, tempfile.TemporaryDirectory(prefix="demo_saves_own_") as own:
+        a, b = (os.path.join(own, n, f"GX01{n}.MP4") for n in ("9004", "9005"))
+        for p in (a, b):
+            os.makedirs(os.path.dirname(p))
+            shutil.copyfile(_generated(), p)
+        win = StudioWindow([])
+        win.resize(1440, 900)
+        win.show()
+        try:
+            _open_in(win, demo.demo_cache_path())       # the demo first …
+            keeps_nothing(win, root)
+            _open_in(win, a)                            # … then his: normal → demo → normal
+            keeps_everything(win, a, 0)
+            _save_as_track(win)
+            assert track_db.user_names(), "the track was not saved"
+            _open_in(win, demo.demo_cache_path())
+            keeps_nothing(win, root)
+            _open_in(win, b)
+            keeps_everything(win, b, 1)
+        finally:
+            win.close()
+            win.deleteLater()
+            _APP.processEvents()
+    print("ok one window: demo → his → demo → his — nothing kept for the demo, all kept for his")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

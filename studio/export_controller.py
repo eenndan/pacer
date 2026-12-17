@@ -307,7 +307,7 @@ class ExportController:
         # the map's own amber banner sends the user here to do it.
         # On the synthetic demo it is off whatever its lines: its debrief promises that nothing is
         # saved, and a saved track is the one thing here that every later recording would inherit.
-        if self.win._demo_open():
+        if self._demo_open():
             self.win._gate_action(self.win._save_track_action, False, self._DEMO_TRACK_REASON)
         else:
             self.win._gate_action(self.win._save_track_action, self.win._can_save_track(),
@@ -342,10 +342,13 @@ class ExportController:
             folder = _demo_export_folder(video) or folder
         return os.path.join(folder, f"{stem}{suffix}")
     def _demo_open(self) -> bool:
-        """True when the open recording is the synthetic demo (`LibraryController._is_demo`)."""
-        paths = getattr(self.win, "_paths", None)
+        """True when the open recording is the synthetic demo: the WINDOW's one predicate
+        (`StudioWindow._demo_open`, itself `demo.is_demo`), so the save prompts and the stores
+        that keep nothing for the demo cannot disagree about which recording it is. False on a
+        stand-in window that has none."""
+        ask = getattr(self.win, "_demo_open", None)
         try:
-            return bool(paths) and self.win.library_ctl._is_demo(paths)
+            return bool(ask()) if callable(ask) else False
         except Exception:  # noqa: BLE001 — a default path must never block the export it names
             return False
     def _export_save_path(self, title: str, suffix: str, filt: str) -> str | None:
