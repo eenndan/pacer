@@ -30,7 +30,7 @@ import os
 import time
 from typing import NamedTuple
 
-from PySide6.QtCore import QBuffer, QIODevice, Qt, QTimer
+from PySide6.QtCore import QBuffer, QIODevice, QStandardPaths, Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -68,6 +68,23 @@ from .stats import corner_delta_step, sector_col
 from .workers import VideoExportWorker
 
 _log = logging.getLogger(__name__)
+
+
+def _demo_export_folder(video: bool) -> str:
+    """Where an export of the synthetic demo is offered: the user's Movies folder for a video, their
+    Documents folder for everything else (the CSVs, the report, the PNG cards) — the folders the
+    system itself names for those, and the ones Finder's sidebar shows a stranger. Never the demo's
+    own folder, a cache under ~/Library/Application Support that nobody opens. Pacer remembers no
+    export folder to prefer (`prefs.last_dir` is File ▸ Open…'s). The first that exists, Documents
+    then home as the fallbacks; "" when none does (the caller keeps its own folder)."""
+    where = QStandardPaths.StandardLocation
+    kinds = ((where.MoviesLocation,) if video else ()) + (where.DocumentsLocation,
+                                                         where.HomeLocation)
+    for kind in kinds:
+        folder = QStandardPaths.writableLocation(kind)
+        if folder and os.path.isdir(folder):
+            return folder
+    return ""
 
 
 def _pass_noun(cid: int) -> str:
@@ -300,16 +317,35 @@ class ExportController:
         session = getattr(self.win, "session", None)
         return (data_quality.no_laps_export_reason(session) if session is not None
                 else self._NO_LAPS_REASON)
-    def _export_default(self, suffix: str) -> str:
+    def _export_default(self, suffix: str, video: bool = False) -> str:
         """Default save path: next to the recording, named `<stem><suffix>` (e.g.
         `GX010060_laps.csv`). Falls back to just the suffix-derived name in the CWD when
-        nothing is loaded from a real path (the bundled sample)."""
+        nothing is loaded from a real path (the bundled sample).
+
+        THE SYNTHETIC DEMO'S EXPORTS GO WHERE A STRANGER LOOKS (`_demo_export_folder`), not next
+        to the recording: the demo lives in a hidden cache under ~/Library/Application Support,
+        and every save panel proposed that folder, so a first Save put the file where no one
+        would find it again. The NAME is the same (`pacer-synthetic-demo_laps.csv`); `video`
+        picks the folder a video goes to."""
         first = self.win._paths[0] if getattr(self.win, "_paths", None) else ""
         stem = os.path.splitext(os.path.basename(first))[0]
-        return os.path.join(os.path.dirname(first), f"{stem}{suffix}")
+        folder = os.path.dirname(first)
+        if first and self._demo_open():
+            folder = _demo_export_folder(video) or folder
+        return os.path.join(folder, f"{stem}{suffix}")
+    def _demo_open(self) -> bool:
+        """True when the open recording is the synthetic demo (`LibraryController._is_demo`)."""
+        paths = getattr(self.win, "_paths", None)
+        try:
+            return bool(paths) and self.win.library_ctl._is_demo(paths)
+        except Exception:  # noqa: BLE001 — a default path must never block the export it names
+            return False
     def _export_save_path(self, title: str, suffix: str, filt: str) -> str | None:
-        """One save prompt; None when the user cancels (⇒ the caller writes nothing)."""
-        path, _ = QFileDialog.getSaveFileName(self.win, title, self._export_default(suffix), filt)
+        """One save prompt; None when the user cancels (⇒ the caller writes nothing). A video (an
+        .mp4 or .mov) is a video for the demo's folder (`_export_default`)."""
+        video = suffix.lower().endswith((".mp4", ".mov"))
+        path, _ = QFileDialog.getSaveFileName(self.win, title,
+                                              self._export_default(suffix, video), filt)
         return path or None
     def _export_folder_path(self, title: str, start: str) -> str | None:
         """One folder prompt, `_export_save_path`'s twin for the exports whose output is a folder's
@@ -1791,7 +1827,7 @@ class ExportController:
         except Exception:  # noqa: BLE001 — a name must never block the export it names
             ids = [lap]
         name_lap = None if scope == export_video.SCOPE_SESSION else (ids[0] if ids else lap)
-        home = os.path.dirname(self._export_default(""))
+        home = os.path.dirname(self._export_default("", video=True))
         lap_path = None
         if batch or png:
             # ASKED FOR AS A FOLDER, because a folder is what the user is choosing. A PNG sequence
