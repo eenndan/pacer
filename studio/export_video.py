@@ -672,16 +672,23 @@ def resolve_video_source(chapter_map, t0: float, t1: float,
 def _source_names(source) -> str:
     """The footage a `VideoSource` reads, by file name — `GX010067.MP4+GX020067.MP4` for a span
     over a seam — for the session log. Best effort: an unreadable list names its first file."""
-    names = [os.path.basename(getattr(source, "probe_path", "") or "?")]
+    return "+".join(os.path.basename(p) for p in source_files(source)) or "?"
+
+
+def source_files(source) -> list[str]:
+    """Every file a `VideoSource` reads, in order: the concat list's entries for a span over a
+    seam, else its one file. Best effort: an unreadable list gives its first file."""
+    first = getattr(source, "probe_path", "") or ""
+    files = [first] if first else []
     listed = getattr(source, "concat_list_path", None)
     if listed:
         try:
             with open(listed, encoding="utf-8") as f:
-                files = [ln.strip()[len("file '"):-1] for ln in f if ln.startswith("file '")]
-            names = [os.path.basename(p) for p in files] or names
+                files = [ln.strip()[len("file '"):-1].replace("'\\''", "'")   # `_mk_concat_list`
+                         for ln in f if ln.startswith("file '")] or files
         except OSError:
             pass
-    return "+".join(names)
+    return files
 
 
 def _mk_concat_list(chapters_span, tmp_dir: str) -> str:
@@ -2280,6 +2287,61 @@ def remember_video_size(path: str | None) -> tuple[int, int, float] | None:
         finally:
             _PROBE_TIMEOUT.reset(bound)
     return _VIDEO_SIZE_CACHE[key]
+
+
+# --------------------------------------------------------------------------- a file with no picture
+# A chapter file can hold the telemetry (and perhaps the sound) with NO video track: the app loads
+# and times it, and says so (`chapters.no_video_notice`). Measured on synthetic chapters with the
+# video track left out, through the real door, before anything here existed:
+#   * a lap inside such a chapter, burned-in, overlay-only (ProRes or PNG) or the file of an
+#     All-laps batch: `probe_video_size` raised "ffprobe could not read video stream size from
+#     <full path>", shown as "The encoder stopped partway through" with the path behind Details
+#     (an All-laps batch stopped there, its earlier files kept);
+#   * a burned-in lap spanning a chapter with a picture INTO one without: "The footage stops
+#     partway through this clip … may still be copying from the camera": the concat demuxer hands
+#     the gpmd packets to the H.264 decoder, which refuses them ("Invalid data found");
+#   * the burned-in FULL SESSION over such a chapter "finished": the decoded frames jump the
+#     whole chapter (125.13 s -> 249.27 s) and the fps filter holds the frame before it under a
+#     running overlay for two minutes;
+#   * overlay-only over a span whose FIRST file has a picture (a lap, the session) worked: it
+#     decodes nothing, and sizes its frame from that one file.
+# Nothing partial was left on disk in any case (the render is staged, `_jsonstore.stage_render`).
+_HAS_VIDEO_CACHE: dict[tuple[str, int, int], bool] = {}
+
+
+def has_video_track(path: str | None) -> bool | None:
+    """Whether the file at `path` has a video stream: False only when ffprobe READ it and listed
+    streams with no video among them; None when it could not be asked (missing, unreadable, no
+    ffprobe, no answer in `HINT_PROBE_TIMEOUT_S`), which refuses nothing — the render's own
+    failure then speaks. An answer is remembered per file (path, size, mtime)."""
+    key = _video_size_key(path) if path else None
+    if key is None:
+        return None
+    if key not in _HAS_VIDEO_CACHE:
+        try:
+            kinds = _run_probe(
+                [FFPROBE, "-v", "error", "-show_entries", "stream=codec_type",
+                 "-of", "csv=p=0", key[0]],
+                text=True, check=True, timeout=HINT_PROBE_TIMEOUT_S).stdout.split()
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        if not kinds:
+            return None
+        _HAS_VIDEO_CACHE[key] = "video" in kinds
+    return _HAS_VIDEO_CACHE[key]
+
+
+def file_without_picture(spec) -> str | None:
+    """The file this export needs a picture from that has no video track, or None. A burned-in
+    render decodes every chapter file its window spans; an overlay-only one decodes none and asks
+    only the file its frame is sized from (`Renderer`: `probe_video_size(spec.source.
+    probe_path)`), so it is refused only when that file has no picture."""
+    source = getattr(spec, "source", None)
+    if source is None:
+        return None
+    overlay_only = bool(getattr(getattr(spec, "config", None), "overlay_only", False))
+    files = [source.probe_path] if overlay_only else source_files(source)
+    return next((f for f in files if has_video_track(f) is False), None)
 
 
 def known_alpha_encoder(choice: str = "auto") -> str | None:
