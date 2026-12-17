@@ -45,7 +45,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import chapters, data_quality, motion, plots_view, provenance_panel, sidecar, theme, units
+from . import (
+    _jsonstore,
+    chapters,
+    data_quality,
+    motion,
+    plots_view,
+    provenance_panel,
+    sidecar,
+    theme,
+    units,
+)
 from ._signal import PRINT_DECIMALS, PrintedGap, lap_label, plural, prints_level
 from .coaching_panel import OpportunitiesPanel, compare_status
 from .compare_controller import CompareController
@@ -798,12 +808,13 @@ class CentralView(QWidget):
     sidecar_write_failed = False
     #: The errno that failed write raised (None: none, or no failure) — the cause the notice names.
     sidecar_write_errno: int | None = None
-    #: The refused write's own sentence, when it has one: `sidecar.save` refusing to write over a
-    #: newer Pacer's file it could not copy first (`_jsonstore.BackupFailed.sentence`) — the one
+    #: The system's reason when the write was REFUSED rather than failed: `sidecar.save` will not
+    #: write over a newer Pacer's file it could not copy first (`_jsonstore.BackupFailed`) — the one
     #: failure whose cause is not the folder's, so the errno alone would blame the wrong thing.
-    sidecar_write_sentence: str | None = None
-    #: True once this view has written the sidecar: the file a load could not read is gone (copied
-    #: to its ``.bak`` first when a newer Pacer wrote it), so the notice about it no longer holds.
+    sidecar_write_refused: str | None = None
+    #: True once this view has written the sidecar. The WINDOW reads it on `timingEdited` and keeps
+    #: the fact (`StudioWindow._forget_unread_sidecar`): this view is rebuilt by a cancelled load or
+    #: a restore of the same recording, and the file it wrote stays written.
     sidecar_saved = False
 
     timingEdited = Signal()
@@ -4448,11 +4459,12 @@ class CentralView(QWidget):
             # `StudioWindow._session_notice` (which is already re-decided on every `timingEdited`),
             # so the fact stays on the status bar for as long as it is true.
             self.sidecar_write_failed, self.sidecar_write_errno = True, exc.errno
-            self.sidecar_write_sentence = getattr(exc, "sentence", None)
+            self.sidecar_write_refused = (exc.reason if isinstance(exc, _jsonstore.BackupFailed)
+                                          else None)
             _log.exception("could not write timing-line sidecar %s", path)
             return
         self.sidecar_write_failed, self.sidecar_write_errno = False, None
-        self.sidecar_write_sentence, self.sidecar_saved = None, True
+        self.sidecar_write_refused, self.sidecar_saved = None, True
         _log.info("timing lines saved to %s", os.path.basename(path))
 
     def undo_timing_lines(self) -> UndoOutcome | None:
