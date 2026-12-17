@@ -401,7 +401,13 @@ def _show_error_report(exc_type, exc, tb):
     import traceback
 
     summary = f"{exc_type.__name__}: {exc}" if exc is not None else exc_type.__name__
-    detail = "".join(traceback.format_exception(exc_type, exc, tb))
+    # An OSError's text carries the full path it was about ("… '/Users/<name>/Movies/…'"): the
+    # headline writes the home folder as "~", as the app's other notices do (#927). Details below
+    # keeps the traceback whole, for the report the user copies it into.
+    home = os.path.expanduser("~").rstrip(os.sep)
+    if home:
+        summary = summary.replace(home + os.sep, "~" + os.sep)
+    detail ="".join(traceback.format_exception(exc_type, exc, tb))
     text = (f"Something went wrong and {APP_NAME} hit an unexpected error.\n\n"
             "The app is still running — you can keep working, but if this keeps happening, "
             "please report it so it can be fixed.\n\n"

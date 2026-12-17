@@ -585,6 +585,59 @@ def test_cancel_during_file_one_of_a_batch_says_what_was_not_started():
     print("ok Cancel during file 1 of 3: no box, and the status says what was not started")
 
 
+def test_an_export_box_names_its_folder_from_home():
+    """The leftovers #927 listed: the Replace question's folder line, the finished box's, the kept
+    files of a stopped or failed batch (`export_outcome`) and a failed CSV/report write's box and
+    status line each printed the full "/Users/<name>/…". Each now writes home as "~", as the app's
+    other notices do (`_jsonstore.shown`), and Reveal in Finder still opens the FULL path.
+
+    Nothing is created: the folder under the real home is only named (as #927's test does), every
+    box's `exec` is a stand-in, and so is the reveal."""
+    from pathlib import Path
+
+    from studio import export_data
+    home = str(Path.home())
+    folder = os.path.join(home, "Movies", "pacer-shown-probe")
+    outs = [os.path.join(folder, f"GX010001_lap{i}_overlay.mp4") for i in (1, 2)]
+    win = _the_window()
+    ctl = win.exports
+    boxes, revealed = [], []
+    saved = (QMessageBox.exec, QMessageBox.clickedButton, ev.png_frames_in_the_way)
+    QMessageBox.exec = lambda box, *_a, **_k: boxes.append(box.text()) or 0
+    # Reveal is the button "clicked", so the finished box's reveal is driven too.
+    QMessageBox.clickedButton = lambda box: next(
+        (b for b in box.buttons() if b.text() == "Reveal in Finder"), None)
+    ev.png_frames_in_the_way = lambda _path: ["overlay_000001.png", "overlay_000002.png"]
+    # On the instances, and deleted after, so the class's own methods are never replaced.
+    assert "_holds_earlier" not in vars(ctl) and "_reveal_in_finder" not in vars(win)
+    ctl._holds_earlier = lambda _spec, _png: True
+    win._reveal_in_finder = lambda d: revealed.append(d) or True
+    try:
+        specs = [SimpleNamespace(out_path=p) for p in outs]
+        ctl._confirm_replace(specs, False, False)                       # a batch over files
+        ctl._confirm_replace(specs[:1], False, False)                   # one file, unasked
+        ctl._confirm_replace([SimpleNamespace(out_path=os.path.join(folder, "lap1_png"))], True,
+                             False)                                     # one frames folder
+        ctl._video_export_finished(outs[:1])
+        ctl._video_export_finished(outs)
+    finally:
+        QMessageBox.exec, QMessageBox.clickedButton, ev.png_frames_in_the_way = saved
+        del ctl._holds_earlier, win._reveal_in_finder
+    said = list(boxes)
+    said += [eo.stopped_batch(APP_NAME, 3, ["a.mp4"], folder, eo.NOTHING, "b.mp4", False, 1, 0)[0],
+             eo.failed_batch(2, 3, ["a.mp4"], folder, 1, 0)[0]]
+    exc = OSError(errno.ENOSPC, "No space left on device")
+    said += [export_data.write_failure_text(os.path.join(folder, "laps.csv"), exc),
+             export_data.write_failure_status(os.path.join(folder, "laps.csv"), exc)]
+    assert len(said) == 9, said
+    leaked = [m for m in said if home in m]
+    assert not leaked, f"{len(leaked)} of {len(said)} messages print the home folder: {leaked}"
+    assert all("~/Movies/pacer-shown-probe" in m for m in said), said
+    assert said[-2].startswith("Could not write ~/Movies/pacer-shown-probe/laps.csv\n"), said[-2]
+    assert revealed == [folder, folder], f"Reveal must open the full path: {revealed}"
+    print("ok every export box names its folder from home; Reveal opens the full path")
+
+
 if __name__ == "__main__":
     test_a_failed_export_over_an_earlier_one_keeps_it_and_says_so()
     test_cancel_clicked_over_an_earlier_export_keeps_it_and_the_status_says_so()
@@ -603,4 +656,5 @@ if __name__ == "__main__":
     test_a_failed_batch_says_what_its_finished_files_renders_said()
     test_a_png_batch_says_one_noun_and_counts_only_frames_as_earlier()
     test_cancel_during_file_one_of_a_batch_says_what_was_not_started()
+    test_an_export_box_names_its_folder_from_home()
     print("ALL OK")

@@ -466,6 +466,33 @@ def test_the_crash_dialog_names_the_product():
     print("test_the_crash_dialog_names_the_product OK")
 
 
+def test_the_crash_dialogs_headline_names_a_path_from_home_and_details_keep_it_whole():
+    """An unhandled OSError's text carries its full path, and the crash dialog's headline printed
+    it ("FileNotFoundError: [Errno 2] … '/Users/<name>/Movies/…'"). The headline writes home as
+    "~", as the app's other notices do (#927); Details, which the user copies into a report, keeps
+    the full text. The path is only named: nothing is opened."""
+    from pathlib import Path
+    home = str(Path.home())
+    where = os.path.join(home, "Movies", "pacer-shown-probe", "laps.csv")
+    try:
+        raise FileNotFoundError(2, "No such file or directory", where)
+    except FileNotFoundError:
+        et, ev, tb = sys.exc_info()
+    saved = QMessageBox.exec
+    QMessageBox.exec = lambda self, *a, **k: 0
+    try:
+        box = studio_app._show_error_report(et, ev, tb)
+    finally:
+        QMessageBox.exec = saved
+    head = box.text().split(f"\n\n{studio_app.CRASH_LOG_LINE}")[0]
+    assert home not in head, head
+    assert ("FileNotFoundError: [Errno 2] No such file or directory: "
+            "'~/Movies/pacer-shown-probe/laps.csv'") in head, head
+    assert where in box.detailedText(), "Details must keep the full path for a bug report"
+    box.close()
+    print("test_the_crash_dialogs_headline_names_a_path_from_home_and_details_keep_it_whole OK")
+
+
 # ============================================================ U3 — menu truth on macOS
 # WHY A TOOLTIP IS NOT AN EXPLANATION HERE. Measured on this machine, on the real screen (cocoa,
 # Built-in Retina Display 1512x982 @2x): `menuBar().isNativeMenuBar()` is True and the bar's
@@ -841,6 +868,7 @@ def _run_all():
         test_jump_marks_and_reveals_the_corner_row_it_landed_on,
         test_jump_does_not_overwrite_the_persisted_lap_panel_tab,
         test_the_crash_dialog_names_the_product,
+        test_the_crash_dialogs_headline_names_a_path_from_home_and_details_keep_it_whole,
         test_fit_window_to_screens_never_opens_a_window_you_cannot_see,
         test_the_window_reopens_at_the_size_it_was_left_and_only_the_app_arms_that,
         test_quitting_from_full_screen_remembers_the_window_not_the_whole_display,
