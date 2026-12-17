@@ -132,6 +132,28 @@ def test_a_long_table_is_truncated_on_screen_but_never_in_the_csv():
           f"{provenance_panel.MAX_ROWS}, CSV carried all {len(prov.samples.rows)}")
 
 
+def test_the_title_names_its_recording_and_the_copy_is_unchanged():
+    """W57: the title read "pacer — Lap 18 · lap time" — which recording, it did not say. With a
+    stamped recording it ends in the recording's label as the main window names it; without one it
+    is the headline alone. `prov.title` and the copied CSV are the same either way (the CSV's
+    "recording" row is the stamp itself, not the label)."""
+    import dataclasses
+    bare = _fake_provenance()
+    head = f"{provenance_panel.APP_NAME} — {bare.title}"
+    for stem, label in (("", None), ("GX010060", "recording 0060"), ("hero6", "hero6")):
+        prov = dataclasses.replace(bare, recording=stem)
+        panel = provenance_panel.ProvenancePanel(prov)
+        try:
+            want = head if label is None else f"{head} · {label}"
+            assert panel.windowTitle() == want, (stem, panel.windowTitle())
+            assert panel.prov.title == bare.title
+            assert panel.copy_csv() == prov.to_csv()
+            assert panel.copy_csv().splitlines()[0] == f"pacer provenance,{bare.title}"
+        finally:
+            panel.close()
+    print("test_the_title_names_its_recording_and_the_copy_is_unchanged OK")
+
+
 def test_copy_as_csv_returns_what_it_puts_on_the_clipboard():
     """The button's whole job. Returned as well as copied so this can assert what a user would
     paste — an offscreen platform may have no clipboard at all, and the text is the claim."""

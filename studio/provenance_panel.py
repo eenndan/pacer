@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_NAME, theme
+from . import APP_NAME, chapters, theme
 from ._signal import plural
 from .widgets import WrapLabel
 
@@ -148,6 +148,26 @@ def _table_widget(table) -> QTableWidget:
     return grid
 
 
+def window_title(prov) -> str:
+    """"Pacer Studio — Lap 18 · lap time · recording 0060": the panel's headline, then WHICH recording it
+    was measured on, named as the main window's title names it (`chapters.recording_label`, never a
+    path), so a panel left open beside the window says what it was measured on without the body
+    having to. `prov.title` itself is untouched — the copied CSV's first row reads it, and the CSV
+    already carries its own "recording" row.
+
+    No recording stamped (`Session._stamped` was not reached: a hand-built value) → the headline
+    alone, as before. A long non-GoPro stem is left to the window manager to truncate: it is a
+    title bar, not a laid-out label, and eliding it here would hide the one part that differs."""
+    stem = getattr(prov, "recording", "")
+    if not stem:
+        return f"{APP_NAME} — {prov.title}"
+    # `recording_label` reads a file NAME; the stem has had its extension taken off, so put one
+    # back for the GoPro parse and fall back to the bare stem for any other camera's file.
+    name = stem + ".MP4"
+    label = chapters.recording_label([name]) if chapters.parse_gopro_name(name) else stem
+    return f"{APP_NAME} — {prov.title} · {label}"
+
+
 class ProvenancePanel(QDialog):
     """One displayed number, opened up. Built fresh per open from an already-built `Provenance`,
     so it holds no session and needs no refresh path: the value it describes was true when the
@@ -159,7 +179,7 @@ class ProvenancePanel(QDialog):
     def __init__(self, prov, parent=None):
         super().__init__(parent)
         self.prov = prov
-        self.setWindowTitle(f"{APP_NAME} — {prov.title}")
+        self.setWindowTitle(window_title(prov))
         self.setMinimumWidth(_MEASURE_PX)
         self.resize(_MEASURE_PX, _HEIGHT_PX)
 
