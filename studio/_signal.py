@@ -253,6 +253,18 @@ def fmt_time(seconds: float) -> str:
     return f"{int(m)}:{text}"
 
 
+def fmt_clock(seconds: float) -> str:
+    """A FOOTAGE POSITION in whole seconds, `m:ss` (`h:mm:ss` from an hour up): the second the
+    transport timecode beside it is in. TRUNCATED, not rounded, like any clock's seconds field:
+    the timecode 0:34.370 is in second 34, so a mark there prints "0:34" (`fmt_hms` rounds a
+    DURATION, and printed "0:35" there half the time). Truncated after rounding to the
+    millisecond the timecode prints, so 34.9996 s — "0:35.000" on the timecode — is "0:35" here."""
+    s = max(int(math.floor(round(float(seconds), 3))), 0) if math.isfinite(seconds) else 0
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
 def fmt_hms(seconds: float) -> str:
     """A DURATION as `m:ss`, or `h:mm:ss` from an hour up — session totals span both.
 
