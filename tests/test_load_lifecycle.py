@@ -1032,8 +1032,9 @@ def test_the_loading_card_takes_the_outgoing_recordings_line_down_and_cancel_giv
     auto-fitted…") stayed on the bar under "Loading telemetry…", about a recording no longer on
     screen. The card takes it down as it goes up; the recording it belongs to brings it back when
     it is on screen again — Cancel (at the expiry of "Load cancelled — kept…", #902's give-back)
-    and a failed load (its rebuild re-applies it). A timed line said before the card is not the
-    notice and is left to its own clock; the drop notice the load holds is untouched."""
+    and a failed load (its rebuild re-applies it) — and never on a load that LANDS: the new
+    recording shows its own notice or none. A timed line said before the card is not the notice
+    and is left to its own clock; the drop notice the load holds is untouched."""
     win, _view = _window()
     win._start_load_worker = lambda _token, _paths: None
     notice = "unknown track — start/finish line was auto-fitted"
@@ -1069,6 +1070,21 @@ def test_the_loading_card_takes_the_outgoing_recordings_line_down_and_cancel_giv
         _expire_status(win)
         assert bar.currentMessage() == notice, (
             f"after a failed load the kept recording's line is {bar.currentMessage()!r}")
+        # 3. The load SUCCEEDS: nothing of the outgoing recording comes back on the NEW one — an
+        #    empty bar when the incoming recording has no notice of its own, its own when it has.
+        with _SwapView(_StubView):
+            for incoming in (None, "the incoming recording's own notice"):
+                win._session_notice = lambda: notice
+                win._apply_session_notice()
+                card_up("/tmp/lifecycle-card-lands.MP4")
+                assert bar.currentMessage() == "", bar.currentMessage()
+                win._session_notice = lambda incoming=incoming: incoming
+                win._on_session_loaded(win._load_token, ["/tmp/lifecycle-card-lands.MP4"],
+                                       _stub_session())
+                assert win.centralWidget() is win.view, "the landed recording is not on screen"
+                _expire_status(win)
+                assert bar.currentMessage() == (incoming or ""), (
+                    f"over the landed recording the bar says {bar.currentMessage()!r}")
     finally:
         _teardown(win)
     print("test_the_loading_card_takes_the_outgoing_recordings_line_down_and_cancel_gives_it_back OK")
