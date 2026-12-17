@@ -139,6 +139,50 @@ def test_a_one_chapter_recording_with_no_video_keeps_saying_so_and_frame_step_sa
     print("ok one chapter, no video: the chip keeps saying so; frame-step says why")
 
 
+def test_a_multi_chapter_recording_keeps_its_chapter_chip_and_adds_no_video_to_it():
+    """The chip's MULTI-chapter half, which the one-chapter visibility rule must not touch: with
+    pictures it names the chapter ("chapter 2 of 3") and stays shown; on a chapter with no picture
+    it reads "chapter 2 of 3 · no video" as ONE chip; and it stays shown when the picture is back.
+    Through `CentralView._update_chapter_label` and `_on_video_unopened` on a shell of their own
+    (a review planted "always `setVisible(bool(said))`", which hid the chapter chip of every
+    multi-chapter recording with a picture, and the one-chapter test above could not see it)."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QLabel
+
+    from studio import chapters
+    from studio.central_view import CentralView
+    from studio.video_view import PRIMARY
+    paths = [f"/r/GX0{i}9001.MP4" for i in (1, 2, 3)]
+    at = {"i": 1}
+    shell = SimpleNamespace(
+        _unopened_said={}, chapter_label=QLabel(),
+        statusNotice=SimpleNamespace(emit=lambda _t: None),
+        statusRetracted=SimpleNamespace(emit=lambda _t: None),
+        session=SimpleNamespace(chapters=SimpleNamespace(
+            chapters=[SimpleNamespace(path=p) for p in paths]), skipped_chapters=[]),
+        video=SimpleNamespace(current_chapter=lambda: at["i"], is_multi=True))
+    shell._update_chapter_label = lambda i: CentralView._update_chapter_label(shell, i)
+    chip = shell.chapter_label
+    chip.setVisible(True)          # as CentralView builds it for a multi-chapter recording
+
+    CentralView._update_chapter_label(shell, 1)       # chapter 2, with a picture
+    assert not chip.isHidden() and chip.text() == "chapter 2 of 3", (chip.isHidden(), chip.text())
+    assert chip.toolTip() == "", chip.toolTip()
+
+    said = chapters.no_video_notice(paths, 1)         # chapter 2 has no video track
+    CentralView._on_video_unopened(shell, PRIMARY, said)
+    assert not chip.isHidden() and chip.text() == "chapter 2 of 3 · no video", (
+        chip.isHidden(), chip.text())
+    assert chip.toolTip() == said, chip.toolTip()
+
+    CentralView._on_video_unopened(shell, PRIMARY, "")   # its picture is back
+    at["i"] = 2
+    CentralView._update_chapter_label(shell, 2)
+    assert not chip.isHidden() and chip.text() == "chapter 3 of 3", (chip.isHidden(), chip.text())
+    print("ok several chapters: the chapter chip stays, 'no video' joins it as one chip")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
