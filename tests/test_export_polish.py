@@ -193,8 +193,9 @@ def test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away():
         for name in ("overlay_000001.png", "overlay_002025.png", "notes.txt"):
             open(os.path.join(sub, name), "wb").close()
         _p, boxes, renders = _drive(win, SCOPE["this"], CONTENT["png"], td, replace=False)
+        # The count is the FRAMES Replace takes out; notes.txt stays, so it is not counted (W56).
         assert len(boxes) == 1 and boxes[0].startswith(
-            "GX010067_lap3_overlay_png already holds 3 files — replace the frames in it?"), boxes
+            "GX010067_lap3_overlay_png already holds 2 frames — replace them?"), boxes
         assert renders == [] and len(os.listdir(sub)) == 3, "Cancel must leave the folder as it was"
         _p, boxes, renders = _drive(win, SCOPE["this"], CONTENT["png"], td, replace=True)
         assert renders == [[sub]], renders
@@ -229,6 +230,29 @@ def test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away():
         assert ended == [(False, "cancelled")], ended
         assert not os.path.exists(out), f"a cancelled sequence left {os.listdir(out)}"
     print("ok EXP-5: a PNG sequence asks before replacing, and a cancel removes what it wrote")
+
+
+def test_a_frames_folder_holding_only_a_ds_store_is_no_earlier_export():
+    """W56: Finder leaves a `.DS_Store` in a folder it has shown. The Replace question counted it
+    as an earlier export ("…_png already holds 1 file — replace the frames in it?") about frames
+    that were not there. The question and `_has_earlier_export` now test the same thing: the
+    frames Replace would take out (`export_video.png_frame_files`). The video branch is as it
+    was: any file at the path."""
+    png = ev.OverlayConfig(overlay_only=True, alpha_codec=ev.ALPHA_PNG)
+    with tempfile.TemporaryDirectory() as td:
+        folder = os.path.join(td, "GX010067_lap3_overlay_png")
+        spec = SimpleNamespace(out_path=folder, config=png)
+        assert not ExportController._holds_earlier(spec, True), "no folder: nothing to replace"
+        os.makedirs(folder)
+        open(os.path.join(folder, ".DS_Store"), "wb").close()
+        assert not ExportController._holds_earlier(spec, True), "a .DS_Store is no earlier export"
+        open(os.path.join(folder, "overlay_000001.png"), "wb").close()
+        assert ExportController._holds_earlier(spec, True), "a frame is an earlier export"
+        video = SimpleNamespace(out_path=os.path.join(td, "GX010067_lap3_overlay.mp4"))
+        assert not ExportController._holds_earlier(video, False)
+        open(video.out_path, "wb").close()
+        assert ExportController._holds_earlier(video, False), "a file at the path is replaced"
+    print("ok W56: a frames folder holding only a .DS_Store asks nothing")
 
 
 # ===================================== EXP-9 — a cancelled batch names the files it kept
@@ -465,6 +489,7 @@ if __name__ == "__main__":
     test_every_export_proposes_a_name_that_says_which_lap()
     test_all_laps_asks_once_before_replacing_files_it_will_write()
     test_a_png_sequence_replaces_old_frames_and_a_cancel_takes_its_own_away()
+    test_a_frames_folder_holding_only_a_ds_store_is_no_earlier_export()
     test_a_cancelled_batch_says_which_finished_files_it_kept()
     test_the_space_refusal_reads_as_one_sentence_and_is_not_repeated_behind_details()
     test_an_export_logs_one_line_when_it_starts_and_one_when_it_ends()
