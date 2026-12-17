@@ -6,6 +6,50 @@ All notable changes to Pacer are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.60.0] — 2026-12-17
+
+### Highlights
+
+- **A chapter with no video track plays on to the next**: the clock froze at its end under a ▶
+  that said playing, the next chapter never loading; it now moves on about 45 ms before the end,
+  and at the recording's last chapter it stops there (#942)
+- **A chapter with no video track is said**: a black pane and no word became "GX029001.MP4 has no
+  video track, so this chapter has no video; the map, charts and laps still work", and the chip
+  reads "chapter 2 of 2 · no video"; playback is not stopped (#941)
+- **An export with no footage is refused at the door**: the full session "exported" 374.4 s with
+  chapter 1's last frame held for a 124 s chapter; it and a lap are now refused by file name, and
+  All laps names the laps it left out (#943)
+- **A chapter with no sound offers no unmute**: the button said "Audio on" and a press overwrote
+  the run's choice; it is now disabled, "This chapter has no sound", on a silent chapter and on one
+  whose file will not open (#936, #938)
+- **A newer Pacer's timing-lines file is not called damaged**: it is named as written by a newer
+  version, and if its copy cannot be made the save is refused, where it was overwritten (#934)
+- **The timing-lines notice leaves once a line is saved**, and a refused save leads the status
+  line: its key words end at 876 px, inside the bar's ~1108 px at a 1125 px window (#940)
+- **Export boxes and the crash headline name a folder from home**: 9 of 9 messages printed the
+  home folder; they print `~/…`, and Reveal and Details keep the full path (#935)
+
+### Fixed
+
+- A video export of a lap with no footage (its chapter file has no video track) is refused up front,
+  naming the file; All laps exports the laps that have footage and says which it left out. (#943)
+- A comparison video whose lap A or lap B has no footage is refused up front, naming the file and
+  the pane, instead of failing partway or freezing pane B's picture. (#943)
+- Playing past the end of a chapter with no video track moves on to the next chapter instead of
+  freezing the clock under ▶; at the recording's end it stops there, and ▶ starts it over. (#942)
+- A chapter whose file has telemetry but no video track says so on the status line and the chip ("·
+  no video") instead of showing a black picture without a word. (#941)
+- The notice about unread timing lines leaves once a placed line is saved, and a newer version's
+  file that could not be copied first is named as the reason nothing was saved. (#940)
+- On a chapter whose file would not open, the mute control is disabled as on a silent one, and a
+  press there no longer changes the mute choice; it comes back when a chapter's file opens. (#938)
+- On a chapter with no sound track the mute control is disabled and says "This chapter has no sound"
+  (or "recording"), where it offered "Audio on"; the choice made elsewhere is kept. (#936)
+- An export's Replace question, finished box and failed-write box, and the crash dialog's headline,
+  name a folder from home (`~/…`), not its full path; Reveal and Details keep the full path. (#935)
+- A timing-lines file a newer Pacer wrote is said as such, not "damaged", and is never saved over
+  unless a copy of it was made first. (#934)
+
 ## [0.59.0] — 2026-12-17
 
 ### Highlights
@@ -4145,7 +4189,8 @@ recording into a full telemetry workstation — no transponder, no extra hardwar
 - Crash-safety guards for degenerate input: a co-located reference pair no longer produces a
   NaN start line, and non-finite GPS coordinates are dropped at the quality gate.
 
-[Unreleased]: https://github.com/eenndan/pacer/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/eenndan/pacer/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/eenndan/pacer/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/eenndan/pacer/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/eenndan/pacer/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/eenndan/pacer/compare/v0.56.0...v0.57.0

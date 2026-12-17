@@ -6792,4 +6792,151 @@ write each decision down, and keep going." Each item below is recorded 2026-11-1
     #932); not on it, ▶ after the end restarting at the last chapter's start (#925) and a chapter
     whose video would not open shown as loading, then silent (#926).
 
+## 63. Recorded at the 0.60.0 release, 2026-12-17
+
+- **v0.60.0 is a minor release**: 8 product pull requests, #934 to #936, #938 and #940 to #943,
+  and two test-only pull requests, #937 and #939, of the wave after section 62's. Its theme: what
+  the player and the files never told you. Every item came from the notes' open list or from this
+  wave's own reviews, and the player items were measured with a real media player (Qt's FFmpeg
+  backend, software decode) on synthetic recordings. Lap times do not move, and nor does corner
+  segmentation. No Session timing, geometry or Δ number changes; the synthetic golden baseline was
+  not re-cut, and no pixel pin was re-pinned. This release's pull request adds no fix.
+  - **#934**: a `.pacer.json` whose schema version is above this build's was called "damaged;
+    place the start/finish line again to rewrite it"; it is now named as "written by a newer
+    version of Pacer, so the start/finish line was fitted", by file name only. Its `.bak` copy is
+    made by `_jsonstore.back_up`, which raises when the copy cannot be written, so the save is
+    refused and the file is byte-identical; before, a failed copy was only logged and the file was
+    overwritten.
+  - **#935**: the export Replace question, the export-finished box, the kept-files text of a batch
+    that ended early, the failed-write box and its status line, and the crash dialog's headline
+    name a folder from home (`~/…`): 9 of 9 messages printed the home folder on main. Reveal in
+    Finder and the crash dialog's Details keep the full path. `app.home_shortened` shortens a home
+    prefix only where it starts a path.
+  - **#936**: on a chapter with no sound track the PRIMARY pane's mute button was enabled, said
+    "Audio on — click to mute (M)", and a click flipped the run's choice; it is now disabled and
+    says "This chapter has no sound" ("recording" for one chapter), and the choice is kept. Read
+    off `hasAudio()` at the genuine load, past the seam gate (measured: False until the file loads,
+    the old file's answer through a switch's LoadingMedia). M and the ⌘K row put the tooltip on the
+    status bar.
+  - **#937** (test only): the styled-once census keyed widgets by the address of wrappers PySide
+    frees after each call, so it saw about 400 of 730 styled widgets and counted 1.17 to 2.00
+    re-stylings each, depending on the heap. It now holds every wrapper: 837 over 730 (1.147) in
+    every run, alone or beside a busy process. Both counting tests share a limit of 1.3, which
+    fails the planted defects that passed at the old 1.5 and 3.0.
+  - **#938**: on a chapter whose file will not open the mute button is disabled and a press keeps
+    the choice; the button follows `hasAudioChanged` for the loaded file only, asking the player
+    rather than trusting the signal's argument.
+  - **#939** (test only): two sweeps (`test_focus_cues.py`, `test_compare_pane_speed.py`) no longer
+    key what they saw by a freed wrapper's address. The count is unchanged (18 buttons; 3760
+    strings).
+  - **#940**: the unread-file timing-lines clause leaves the status line once a placed line is
+    saved, and stays gone after a cancelled load; a save refused over a newer file says so in its
+    own clause, which leads the line: its key words end at 876 px, inside about 1108 px of room at a
+    1125 px window.
+  - **#941**: a chapter with telemetry but no video track played a black pane with nothing said;
+    the status bar now says "<file> has no video track, so this chapter has no video; the map,
+    charts and laps still work" for 6 s, and the chip reads "chapter N of M · no video". Playback
+    is not stopped.
+  - **#942**: playing across the end of such a chapter froze: the position reached the duration,
+    the status stayed BufferingMedia and the state PlayingState, and EndOfMedia never came (no
+    audio output attached, or no sound track). `PlayerPane._ran_out_unseen` now moves on when the
+    position is within 50 ms of the duration; at the last chapter the pane pauses and ▶ restarts
+    the recording. A healthy chapter still waits for its EndOfMedia. Planted defects: 8 of 8
+    killed.
+  - **#943**: a video export that needs a picture from a file with no video track is refused at
+    the door, before the Replace question and the render, by file name. Before, a lap failed with
+    "The encoder stopped partway through" and the full path behind Details, an All-laps batch
+    stopped at the first such lap, and the full session "exported" 374.4 s with chapter 1's last
+    frame held for the whole 124 s chapter. A comparison checks both panes. A new test file,
+    `tests/test_export_no_video_track.py`.
+- **Rulings this wave** (the coordinator's defaults, acting as CTO under the owner's standing
+  delegation, section 32; NOT owner rulings; the owner can reverse each):
+  - **(a) a save over a newer Pacer's timing-lines file is REFUSED when its backup copy cannot be
+    made (#934)**, as the library, marks and session records refuse; a damaged file keeps its
+    best-effort copy. To reverse: delete the `if written_by_newer(path):` branch in
+    `sidecar._backup_unreadable` (the newer file is copied best-effort and overwritten again);
+  - **(b) a chapter with no sound, or whose file will not open, DISABLES the mute button rather
+    than letting it toggle (#936, #938)**; the button says "This chapter has no sound" and the run's
+    choice is never written there. To reverse: drop the `if self.pane.has_sound() is False:`
+    branches in `VideoView._sync_mute_button` and `VideoView.toggle_mute`;
+  - **(c) a chapter with no video track is NOT stopped: it plays on a black pane with a sentence
+    (#941), and counts as ended when the player stands within 50 ms of its duration (#942)**: about
+    45 ms early at 1×, about 190 ms of wall time at 0.25×. To reverse the first: stop the player in
+    `PlayerPane._follow_video_track` when `missing`, as `_on_unopened` does; the second: set
+    `_NO_PICTURE_END_TOL_MS = 0` in `studio/player_pane.py` (only a report that lands exactly on the
+    duration then moves on; every measured run did);
+  - **(d) exports that need a picture REFUSE a lap with no footage; an overlay-only export still
+    renders when the file its frame is sized from has a picture; All laps exports the rest and
+    names those left out (#943).** To reverse the batch rule: in `ExportController._with_picture`,
+    drop the `if batch and kept:` branch so a batch with any lap lacking footage is refused whole;
+    to reverse the refusal itself: delete the `self._with_picture(specs, batch)` call in
+    `_overlay_door` (and `_compare_without_picture`'s in `_compare_door`);
+  - **(e) the styled-once limits, 1.5 and 3.0, become one `_RESTYLE_LIMIT = 1.3` (#937)**, set on
+    the exact census. To reverse: put the two old numbers back in
+    `tests/test_a_window_is_styled_once.py`;
+  - **(f) while a refused save stands, its clause LEADS the status line and the clauses after it
+    are cut by the bar first (#940).** To reverse: move `refused_notice` from the head of the
+    clause tuple in `StudioWindow._session_notice` (the `" · ".join(...)` it returns) to after
+    `sidecar_notice`.
+- **Baselines re-cut**: none. Expectations changed on purpose: the stand-in and FFmpeg-like fake
+  players model `hasAudio`/`hasVideo` and their change signals, the no-video file's missing
+  EndOfMedia and its `duration()`, as measured with the real one; the styled-once limit is 1.3.
+  One test file was added (#943), so CTest registers 355 tests at 0.60.0 (269 Python files),
+  against 354 at 0.59.0 (counted from the file list, not from a build).
+- **Process.** Each product pull request watched its new test fail on the unfixed tree and
+  planted defects against it, offscreen, jailed, on synthetic recordings; #936, #938, #941, #942
+  and #943 measured a real `QMediaPlayer` with software decode or a real offscreen window. No pull
+  request used real footage, a real display or sound heard. The release itself ran no QA window
+  and no capture.
+- **The media.** No capture ran at 0.60.0; every still is kept under a waiver renewed at 0.60.0.
+  Opened for the waivers: `hero.png` and `quickest.png`, which show the video pane's mute button
+  (the muted glyph, drawn enabled), no chapter chip, and a status bar that is empty or holds the
+  studied pass's line. The demo has no sound track, so in the running app its mute button is now
+  disabled once the file loads; the capture harness's inert player never loads, so a capture draws
+  it enabled, as published. No still shows an export box, the crash dialog or a timing-lines
+  notice. The other stills were not opened (`og.png` is cut from `hero.png`). The known stale stay
+  stale, as section 58 lists them. `og.png` is not re-uploaded.
+- **What could not run for it.** The release used no real footage, so every `footage.*` check
+  reports Skipped by name in its runs. The full gate, the soak, the slow tier and the smoke run
+  after this pull request, on its CI and once locally by the coordinator.
+- **Open, and waiting for the owner or real footage** (the standing list, section 62's, carried
+  forward and edited). Lines 1 to 7 and 9 to 33 stand as section 62 left them. Line 8 is edited:
+  - **closed on line 8**: the crash dialog's headline and the three export lines printing full
+    paths (#935; the "disk holding …" messages and `share_card.py`'s "could not write <path>",
+    which a failed write box shows after the file name, still print full paths and stay);
+    `tests/test_a_window_is_styled_once.py` failing once in CI, cause unknown (#937: the census
+    keyed freed wrappers' addresses); no player handler for `hasVideo` or `hasAudio` (#936, #938,
+    #941 added them; Stalled, Buffering, `seekable` and an audio device change stay); from 0.51.0,
+    a timing-lines file written by a newer version called "damaged" (#934); from the 0.59.0 "seen
+    and not acted on" item, unmute accepted on a recording with no audio track (#936) and a
+    telemetry-only file playing a black pane with no message (#941), its other two parts stay;
+  - line 8, new at 0.60.0: a damaged and a newer timing-lines file share one `.bak`
+    (`sidecar.backup_path`), so a later damage-then-save can replace the newer bytes (#934's review;
+    older than this wave); after a REFUSED save, cancelling a load drops the refusal clause and the
+    old "was fitted" clause returns while the unsaved line is on screen (#940's re-review); while a
+    refusal stands the PB standing is cut at 1125 and 1280 px, and "1 of 3 chapters — Load full
+    recording" even at 1440 px (#940's re-review); a loop or compare lap window set to end up to
+    50 ms AFTER a no-video chapter's end can freeze if the player's last report is 1 ms short of
+    the duration (reproduced on the stand-in only; the real player reported the exact duration;
+    #942's re-review); at 0.25× a no-video chapter's last 50 ms of session time is skipped (#942);
+    frame-step does nothing in a no-video chapter (seen in #942's review, on main too); a
+    one-chapter recording with no video track says its sentence for 6 s and then nothing says why
+    the pane is black, as for #926 (#941's review); on a dead chapter M's status line replaces
+    "Couldn't open…" with "This chapter has no sound" (#938's review, by reading the code); the
+    export check reads each chapter file once on the GUI thread, 434 ms for 12 files cold, 0 ms
+    cached (#943's review); a MISSING file at export still gets the old render failure (#943); not
+    measured: the pass-compare door, the comparison's before (#943), and an un-muted pane with an
+    audio output attached at a no-video chapter's end after #942's review round (#942's and #943's
+    re-reviews); not checked for the whole wave: hardware decode, real footage, a real display,
+    sound heard, a real camera file with no video track (every fixture was made by stripping a
+    synthetic file);
+  34. A chapter with no video track plays on a black pane with a sentence (ruling (c)). Should
+      playback skip it instead, as question 33 asks for a dead chapter?
+  35. All laps with some laps lacking footage exports the rest and names those left out (ruling
+      (d)). Should it refuse the whole batch instead?
+  - **Closed this release**: on the list, the five items above (#934, #935, #936, #937, #941);
+    not on it, a chapter whose file will not open offering unmute (#938), the unread-file notice
+    outliving the save that answered it (#940), the freeze at a no-video chapter's end (#942), and
+    an export of a lap with no footage failing in the renderer or exporting a frozen frame (#943).
+
 ---
