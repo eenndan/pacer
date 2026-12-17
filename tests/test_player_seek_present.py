@@ -89,6 +89,7 @@ class _FFmpegLikePlayer(QObject):
     mediaStatusChanged = Signal(object)
     durationChanged = Signal("qlonglong")
     errorOccurred = Signal(object, str)
+    hasAudioChanged = Signal(bool)                  # never fires: these files have no sound track
     PlaybackState = QMediaPlayer.PlaybackState      # player_pane names its enums through the class
     MediaStatus = QMediaPlayer.MediaStatus
     # The real player reports position 0 from INSIDE setSource (wave 44, logged call order). Off by
