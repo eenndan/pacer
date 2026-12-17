@@ -512,7 +512,11 @@ def test_every_button_on_every_page_presses_from_the_keyboard():
     "Remove" are plain StrongFocus QPushButtons), which is why the rule lives in one place."""
     win = _demo_window()
     tb = win.view.tab_bar
-    failed, seen, unreachable = [], set(), []
+    # `seen` HOLDS each wrapper: a button Qt built in C++ reaches Python as a wrapper freed after
+    # its page, and a later page's button can land at the freed address — keyed by a bare `id()`
+    # it would be skipped as already pressed (the census flaw tests/test_a_window_is_styled_once.py
+    # fixed). A held wrapper is the one Qt hands back for that button until it is destroyed.
+    failed, seen, unreachable = [], {}, []
     try:
         for page in range(tb.count()):
             tb.setCurrentIndex(page)
@@ -520,7 +524,7 @@ def test_every_button_on_every_page_presses_from_the_keyboard():
             for b in _visible_buttons(win):
                 if id(b) in seen or not (b.isVisible() and b.isEnabled()):
                     continue
-                seen.add(id(b))
+                seen[id(b)] = b
                 name = f"{tb.tabText(page)}: {_label(b)}"
                 if not _tab_to(win, b):
                     unreachable.append(name)

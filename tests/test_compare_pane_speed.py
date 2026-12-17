@@ -85,19 +85,24 @@ def _speech(win) -> dict:
     out = {}
     roles = (Qt.DisplayRole, Qt.ToolTipRole, Qt.StatusTipRole, Qt.WhatsThisRole,
              Qt.AccessibleTextRole, Qt.AccessibleDescriptionRole)
-    for w in [win, *win.findChildren(QWidget)]:
+    # Keyed by each object's place in its walk, never by `id()`: the widget walk's wrappers are
+    # freed before the action walk, and a wrapper PySide makes for a C++-built object can land on
+    # a freed address — an action's `(id, "text")` then overwrote a widget's, and that widget's
+    # string went unscanned (the flaw tests/test_a_window_is_styled_once.py fixed for its census).
+    for n, w in enumerate([win, *win.findChildren(QWidget)]):
+        site = ("widget", n)
         for attr in ("toolTip", "statusTip", "whatsThis", "accessibleName",
                      "accessibleDescription", "windowTitle"):
-            out[(id(w), attr)] = getattr(QWidget, attr)(w)
+            out[(site, attr)] = getattr(QWidget, attr)(w)
         if isinstance(w, (QLabel, QAbstractButton)):
-            out[(id(w), "text")] = w.text()
+            out[(site, "text")] = w.text()
         elif isinstance(w, QLineEdit):
-            out[(id(w), "text")] = w.text()
-            out[(id(w), "placeholder")] = w.placeholderText()
+            out[(site, "text")] = w.text()
+            out[(site, "placeholder")] = w.placeholderText()
         elif isinstance(w, QTabBar):
             for i in range(w.count()):
-                out[(id(w), "tab", i)] = w.tabText(i)
-                out[(id(w), "tabTip", i)] = w.tabToolTip(i)
+                out[(site, "tab", i)] = w.tabText(i)
+                out[(site, "tabTip", i)] = w.tabToolTip(i)
         if isinstance(w, QAbstractItemView) and w.model() is not None:
             m = w.model()
             try:
@@ -107,28 +112,29 @@ def _speech(win) -> dict:
             for r in range(m.rowCount(QModelIndex())):
                 for c in range(cols):
                     for role in roles:
-                        out[(id(w), r, c, role)] = m.data(m.index(r, c), role)
+                        out[(site, r, c, role)] = m.data(m.index(r, c), role)
             for c in range(cols):
                 for role in (Qt.DisplayRole, Qt.ToolTipRole):
-                    out[(id(w), "header", c, role)] = m.headerData(c, Qt.Horizontal, role)
+                    out[(site, "header", c, role)] = m.headerData(c, Qt.Horizontal, role)
         if isinstance(w, QGraphicsView) and w.scene() is not None:
             for k, it in enumerate(w.scene().items()):
-                out[(id(w), "item", k)] = it.toolTip()
+                out[(site, "item", k)] = it.toolTip()
                 if hasattr(it, "toPlainText"):          # chart text: labels, legends, markers
-                    out[(id(w), "itemText", k)] = it.toPlainText()
+                    out[(site, "itemText", k)] = it.toPlainText()
                 if isinstance(it, pg.AxisItem):         # the axis titles ("speed (km/h)")
-                    out[(id(w), "axis", k)] = it.labelText
+                    out[(site, "axis", k)] = it.labelText
     kmh_choice = win._unit_actions[units.KMH]           # the one site a bare "km/h" may sit
-    for a in win.findChildren(QAction):
+    for n, a in enumerate(win.findChildren(QAction)):
         if a is kmh_choice:
             continue
-        out[(id(a), "text")] = a.text()
-        out[(id(a), "toolTip")] = a.toolTip()
-        out[(id(a), "statusTip")] = a.statusTip()
-        out[(id(a), "whatsThis")] = a.whatsThis()
+        site = ("action", n)
+        out[(site, "text")] = a.text()
+        out[(site, "toolTip")] = a.toolTip()
+        out[(site, "statusTip")] = a.statusTip()
+        out[(site, "whatsThis")] = a.whatsThis()
         # A gated menu item keeps its own hover here while its tooltip says why it is off
         # (StudioWindow._gate_action), and the gate re-syncs only when its menu opens.
-        out[(id(a), "featureTip")] = a.property("featureTip")
+        out[(site, "featureTip")] = a.property("featureTip")
     return {k: v for k, v in out.items() if isinstance(v, str) and v}
 
 
