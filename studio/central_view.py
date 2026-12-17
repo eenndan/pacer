@@ -3569,8 +3569,21 @@ class CentralView(QWidget):
         the instant, and it is a chip in the panel's identity row now. Keeping both copies would
         have put the same string twice in one panel AND made this label the transport bar's widest
         child (274 px of a 408 px bar at the window's own minimum), which is the width that decides
-        whether the timecode can sit inline beside the ▶ it describes at all."""
-        return fmt_time(t)
+        whether the timecode can sit inline beside the ▶ it describes at all.
+
+        THE MEDIA POSITION, NOT THE PLAYHEAD'S `t`. `t` is a TELEMETRY time, the clock laps are
+        timed on, and since the GPS-lag correction (#320) it sits the measured lag (~0.4-0.5 s)
+        and the two clocks' drift away from the footage: this printed it, so the timecode read
+        0:00.411 on the first frame of the synthetic demo and 12:20.128 at the end of a 12:19.739
+        file, ~0.4 s off the clock burned into its picture. `Session.media_time` is the one picture
+        map every seek goes through, so this is the footage's own elapsed time — 0:00.000 on the
+        first frame, the recording's length on the last, running on across chapter seams. Only
+        the printed text moves: the playhead, the charts, the map and every lap stay on `t`."""
+        try:
+            media = float(self.session.media_time(t))
+        except Exception:  # noqa: BLE001 — a timecode must never break the tick that prints it
+            media = t
+        return fmt_time(max(0.0, media))
 
     def _follow_current_lap(self, lap_id: int | None, t: float):
         """Auto-follow the playhead's lap on the charts (current vs best). Acts only on a real
