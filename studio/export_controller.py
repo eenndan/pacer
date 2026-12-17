@@ -1826,12 +1826,78 @@ class ExportController:
             QMessageBox.warning(self.win, self._EXPORT_FAIL_TITLE,
                                 f"{APP_NAME} can't export this:\n{exc}")
             return
+        specs, notes = self._with_picture(specs, batch)
+        if not specs:
+            return
         if not self._confirm_replace(specs, png, panel_asked=not (batch or png)):
             for spec in specs:
                 spec.source.cleanup()
             self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
             return
-        self._run_video_export(specs, scope_text=self._SCOPE_LOG_WORDS.get(scope, scope))
+        self._run_video_export(specs, scope_text=self._SCOPE_LOG_WORDS.get(scope, scope),
+                               notes=notes)
+
+    def _with_picture(self, specs, batch: bool) -> tuple[list, tuple[str, ...]]:
+        """The specs that have the picture they need, and the note an All-laps batch adds for the
+        laps it leaves out; ([], ()) once the export has been refused, said and freed.
+
+        A chapter file with telemetry but no video track (`chapters.no_video_notice`) has no
+        footage to render from: before this, the export failed in the renderer with the file's
+        full path behind "The encoder stopped partway through", stopped an All-laps batch, or —
+        the full session — finished with one frame held under the overlay across the whole chapter
+        (`export_video.file_without_picture`). Refused HERE, after the scope has a window and
+        before the replace question and the render, so nothing is asked, replaced or written. An
+        overlay-only export whose frame comes from a file with a picture renders, as it did."""
+        missing = [export_video.file_without_picture(spec) for spec in specs]
+        if not any(missing):
+            return list(specs), ()
+        kept = [spec for spec, name in zip(specs, missing, strict=True) if not name]
+        left = [(spec, name) for spec, name in zip(specs, missing, strict=True) if name]
+        overlay = specs[0].config.overlay_only
+        names = list(dict.fromkeys(os.path.basename(name) for _spec, name in left))
+        files = f"{' and '.join(names)} {'has' if len(names) == 1 else 'have'} no video track"
+        n = len(left)
+        if batch and kept:
+            for spec, _name in left:
+                spec.source.cleanup()
+            laps = [lap_label(spec.lap_id) for spec, _name in left]
+            which = (f"lap {laps[0]}" if n == 1
+                     else f"laps {', '.join(laps[:-1])} and {laps[-1]}")
+            if n == 1:
+                why = ("its overlay has no footage to take a size from" if overlay
+                       else "it can't be exported with its footage")
+            else:
+                why = ("their overlays have no footage to take a size from" if overlay
+                       else "they can't be exported with their footage")
+            return kept, (f"Left out: {which}. {files}, so {why}.",)
+        self._free_spec_sources(specs)
+        if batch and n > 1:
+            # An All-laps batch where no lap has footage: say so of all of them, not of the first.
+            what = (f"none of the {n} laps has footage for an overlay to take its size from"
+                    if overlay else f"none of the {n} laps can be exported with its footage")
+            sentence = f"{files}, so {what}; the data exports still work."
+        else:
+            spec, name = left[0]
+            sentence = self._no_picture_sentence(spec, os.path.basename(name))
+        QMessageBox.warning(self.win, self._EXPORT_FAIL_TITLE,
+                            f"{APP_NAME} can't export this:\n{sentence}")
+        self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
+        return [], ()
+
+    @staticmethod
+    def _no_picture_sentence(spec, name: str) -> str:
+        """Why an export has nothing to render, by the file's NAME (never its path): the voice of
+        `chapters.no_video_notice`, which says the same of the chapter on screen."""
+        subject = getattr(spec, "pass_subject", None)
+        if getattr(spec, "follow_laps", False):
+            what = "the full session"
+        elif subject is not None:
+            what = f"the {subject.label} pass of lap {lap_label(spec.lap_id)}"
+        else:
+            what = f"lap {lap_label(spec.lap_id)}"
+        why = (f"an overlay of {what} has no footage to take its size from"
+               if spec.config.overlay_only else f"{what} can't be exported with its footage")
+        return f"{name} has no video track, so {why}; the data exports still work."
     # ------------------------------------------------------------------ compare export
     _COMPARE_FAIL_TITLE = f"{APP_NAME} — could not export the comparison"
 
@@ -2065,11 +2131,39 @@ class ExportController:
             QMessageBox.warning(self.win, self._COMPARE_FAIL_TITLE,
                                 f"{APP_NAME} can't export this comparison:\n{exc}")
             return
+        if (sentence := self._compare_without_picture(spec, lap_a, lap_b, cross)) is not None:
+            spec.cleanup()
+            QMessageBox.warning(self.win, self._COMPARE_FAIL_TITLE,
+                                f"{APP_NAME} can't export this comparison:\n{sentence}")
+            self.win.statusBar().showMessage(export_outcome.NOT_STARTED_STATUS, self._status_ms)
+            return
 
         def make_renderer(session, spec):
             return export_compare.CompareRenderer(session, spec, session_b)
 
         self._run_video_export([spec], make_renderer=make_renderer, scope_text="comparison")
+
+    @staticmethod
+    def _compare_without_picture(spec, lap_a, lap_b, cross: bool) -> str | None:
+        """Why a comparison has no footage to render for one of its panes, by the file's NAME and
+        the pane's lap, or None when both have their picture. Both panes decode every chapter file
+        their windows span (`CompareSpec.spec_b` builds pane B's exactly as pane A's), so the
+        check of `_with_picture` runs on each: before it, a pane inside a chapter with no video
+        track stopped the render with "The encoder stopped" and the file's full path, and pane B
+        running from a picture into such a chapter "exported" with its last frame held."""
+        ref = "reference " if cross else ""
+        missing = [(name, who) for name, who in (
+            (export_video.file_without_picture(spec), f"pane A's lap {lap_label(lap_a)}"),
+            (export_video.file_without_picture(spec.spec_b()),
+             f"pane B's {ref}lap {lap_label(lap_b)}")) if name]
+        if not missing:
+            return None
+        names = list(dict.fromkeys(os.path.basename(name) for name, _who in missing))
+        has = "has" if len(names) == 1 else "have"
+        whose = "its" if len(missing) == 1 else "their"
+        return (f"{' and '.join(names)} {has} no video track, so "
+                f"{' and '.join(who for _name, who in missing)} can't be exported with {whose} "
+                "footage; the data exports still work.")
 
     @staticmethod
     def _describe_spec(spec, lap: int | None = None) -> str:
@@ -2156,7 +2250,7 @@ class ExportController:
                 spec.source.cleanup()
 
     def _run_video_export(self, specs, lap: int | None = None, make_renderer=None,
-                          scope_text: str = ""):
+                          scope_text: str = "", notes=()):
         """Run `specs` on a worker QThread behind ONE cancellable modal dialog, in order. Starts
         indeterminate ("Preparing…"), flips to a determinate bar on the first frame's progress, and
         ALWAYS reaches a terminal state: the modal comes down the moment the render stops, whatever
@@ -2192,7 +2286,9 @@ class ExportController:
         export reuses this whole apparatus — one modal, one cancel, one failure dialog, one
         completion card — instead of growing a second copy of it.
 
-        `scope_text` is the scope row in words, for the session log's start line (HEALTH-3)."""
+        `scope_text` is the scope row in words, for the session log's start line (HEALTH-3).
+        `notes`: what the finished box says beside its renders' own notes from the start (the
+        laps an All-laps batch left out, `_with_picture`)."""
         specs = list(specs) if isinstance(specs, (list, tuple)) else [specs]
         if not specs:
             return
@@ -2206,7 +2302,8 @@ class ExportController:
         total_files = len(specs)
         done_paths: list[str] = []
         done_syncs: list = []      # each finished file's `SourceSync` (None for a composite)
-        done_notes: list = []      # what an asked-for extra that sat out said (RenderResult.notes)
+        # what an asked-for extra that sat out said (RenderResult.notes), after the caller's own
+        done_notes: list = list(notes)
         # "closing": the window is closing (`stop_for_close`), so the batch is cancelled AND says
         # nothing when it ends.
         state = {"index": 0, "worker": None, "cancelled": False, "closing": False}
