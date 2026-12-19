@@ -5,20 +5,35 @@
 // Journey step 5: a POINTER click on a lap row plays that lap from its start; ↑/↓ and the
 // fastest-lap selection at scan end only show its first frame, paused (the Player's lap effect).
 // Space plays the selected lap from its start if nothing has played for it yet, else toggles.
+//
+// WEB-23: at drop the capability probe asks whether the original plays smoothly; if not (or the
+// <video> errors, or drops > 10 % of its frames, or `?proxy=1`), a 720p H.264 proxy is made in
+// a worker, the selected lap's span first, and the Player moves onto it. Where neither works the
+// panel says so in one line and the rest of the page carries on.
 
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
 import { Player } from '../video/Player'
+import { codecName, type ProbeResult, probeVideo } from '../video/probe'
+import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
 import type { VideoSync } from '../video/videoSync'
 import { setLapClickHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
-import { store, useStore } from './store'
+import { selectedLap, store, useStore } from './store'
 
 export default function VideoPanel() {
   const session = useStore((s) => s.session)
   const files = useStore((s) => s.files)
   const lapN = useStore((s) => s.selectedLapN)
   const codec = useStore((s) => s.video?.[0]?.codec)
+  const video = useStore((s) => s.video)
+  const [alternates, setAlternates] = useState<ProxySource[]>([])
+  const [status, setStatus] = useState<string | null>(null)
+  const [failLine, setFailLine] = useState<string | null>(null)
+  // Per session: the probe's answer, whether the original failed, the running proxy.
+  const run = useRef<{ probe: ProbeResult | null; nativeFailed: boolean; proxy: ProxyHandle | null; asked: boolean }>({
+    probe: null, nativeFailed: false, proxy: null, asked: false,
+  })
   const api = useRef<VideoSync | null>(null)
   // The lap last started with playLap: Space toggles it from there on.
   const played = useRef<number | null>(null)
@@ -43,6 +58,9 @@ export default function VideoPanel() {
       if (played.current !== n || sync.lapN !== n) playFromStart(n)
       else sync.toggle()
     })
+    const dbg = debug()
+    dbg.t = () => api.current?.currentT
+    dbg.kind = () => api.current?.sourceKind
     setScrubHandler((idx) => {
       const t = store.get().session?.mediaT[idx]
       if (t !== undefined) api.current?.seek(t)
@@ -59,6 +77,122 @@ export default function VideoPanel() {
     if (played.current !== lapN) played.current = null
   }, [lapN])
 
+  const cantPlay = `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`
+
+  /** Make the proxy if it can be made; if not, and the original can't play, the one line. */
+  const wantProxy = (why: string): void => {
+    const r = run.current
+    const dbg = debug()
+    if (!r.probe) { r.asked = true; return } // decided when the probe lands
+    if (!r.probe.canProxy) {
+      if (r.nativeFailed || r.probe.native === 'no') setFailLine(cantPlay)
+      return
+    }
+    if (r.proxy || !session) return
+    dbg.events.push({ what: `proxy-start (${why})`, at: performance.now() })
+    const st = store.get()
+    const lap = selectedLap(st) ?? session.laps.find((l) => l.n === session.summary?.fastestN) ?? null
+    let lapReady = false
+    r.proxy = startProxy(files, session, lap, {
+      onSource(src, info) {
+        dbg.events.push({ what: `ready ${src.kind}${src.kind === 'lap' ? src.lapN : src.chapter}${info.reused ? ' (reused)' : ''}`, at: performance.now(), ...info })
+        if (src.kind === 'lap' || src.chapter === 0) lapReady = true
+        if (lapReady) setStatus(null)
+        setAlternates((prev) => {
+          // A whole chapter supersedes the lap files inside it.
+          const keep = src.kind === 'chapter' ? prev.filter((a) => a.chapter !== src.chapter) : prev
+          return [...keep, src]
+        })
+      },
+      onProgress(p) {
+        dbg.progress = p
+        if (lapReady) return
+        const pct = Math.round(p.fraction * 100)
+        const eta = Number.isFinite(p.etaS) ? ` · ${Math.max(1, Math.round(p.etaS))} s left` : ''
+        setStatus(`Making a lighter copy for smooth playback… ${pct}%${eta}`)
+      },
+      onDone(encoder) {
+        dbg.events.push({ what: `done (${encoder})`, at: performance.now() })
+        setStatus(null)
+      },
+      onError(line) {
+        dbg.events.push({ what: line, at: performance.now() })
+        setStatus(null)
+        if (r.nativeFailed || r.probe?.native === 'no') setFailLine(cantPlay)
+      },
+    })
+  }
+  const wantRef = useRef(wantProxy)
+  wantRef.current = wantProxy
+
+  // The probe, once per session: its answer decides whether the original is enough.
+  useEffect(() => {
+    const r = { probe: null, nativeFailed: false, proxy: null, asked: false }
+    run.current = r
+    setAlternates([])
+    setStatus(null)
+    setFailLine(null)
+    const info = video?.[0]
+    if (!session || !files.length || !info) return
+    let live = true
+    const dbg = debug()
+    dbg.events = [{ what: 'probe-start', at: performance.now() }]
+    probeVideo(files[0]!.file, info).then(
+      (p) => {
+        if (!live) return
+        dbg.probe = p
+        dbg.events.push({ what: `probe ${p.native} canProxy=${p.canProxy} ${p.codecString}`, at: performance.now() })
+        ;(r as { probe: ProbeResult | null }).probe = p
+        if (proxyForced()) wantRef.current('?proxy=1')
+        else if (p.native !== 'smooth' || r.nativeFailed || r.asked) wantRef.current(`probe: ${p.native}`)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+      run.current.proxy?.cancel()
+    }
+  }, [session, files, video])
+
   if (!session) return null
-  return <Player session={session} files={files} lapN={lapN} codec={codec} apiRef={api} onFrame={setMarker} />
+  return (
+    <Player
+      session={session}
+      files={files}
+      lapN={lapN}
+      codec={codec}
+      apiRef={api}
+      onFrame={setMarker}
+      alternates={alternates}
+      status={status}
+      failLine={failLine}
+      onUnsupported={(reason) => {
+        debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
+        run.current.nativeFailed = true
+        wantRef.current('error')
+      }}
+      onRough={() => {
+        debug().events.push({ what: 'native rough', at: performance.now() })
+        wantRef.current('dropped frames')
+      }}
+    />
+  )
+}
+
+// A handle for probes (scripts/proxy-check.mjs) and for anyone curious: the probe's answer, the
+// proxy's events (performance.now() stamps) and the sync's clock.
+interface ProxyDebug {
+  probe?: ProbeResult
+  events: { what: string; at: number; [k: string]: unknown }[]
+  progress?: unknown
+  t?: () => number | undefined
+  kind?: () => string | undefined
+}
+declare global {
+  interface Window {
+    __pacerProxy?: ProxyDebug
+  }
+}
+function debug(): ProxyDebug {
+  return (window.__pacerProxy ??= { events: [] })
 }

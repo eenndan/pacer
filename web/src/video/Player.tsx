@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Session } from '../contracts'
 import { formatLapTime } from './mediaClock'
+import type { ProxySource } from './proxy.protocol'
 import { VideoSync } from './videoSync'
 
 export interface PlayerProps {
@@ -15,9 +16,18 @@ export interface PlayerProps {
   lapN: number | null
   onFrame?: (sampleIdx: number) => void
   apiRef?: { current: VideoSync | null }
-  onUnsupported?: () => void
+  onUnsupported?: (reason: string) => void
+  /** Persistent dropped frames on the original (> 10 % over 3 s of play). */
+  onRough?: () => void
   /** The codec string for the one-line failure, when the demuxer knows it (e.g. "hvc1"). */
   codec?: string
+  /** Proxy files to play instead of the originals where they cover the position (WEB-23). */
+  alternates?: ProxySource[]
+  /** A small line under the picture ("Making a lighter copy… 40% · 12 s left"), null for none. */
+  status?: string | null
+  /** When the caller owns the failure: a string replaces the picture with it, null shows the
+   * picture whatever the original did (a proxy is on its way). Undefined: the Player's own line. */
+  failLine?: string | null
 }
 
 const S = {
@@ -29,6 +39,7 @@ const S = {
     'border:1px solid #2a2f36;background:#1b1f24;color:#e8eaed;cursor:pointer',
   clock: 'margin-left:auto;font:600 15px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8eaed;font-variant-numeric:tabular-nums',
   fail: 'padding:16px;color:#ffb4a8;font-size:14px;background:#14171b',
+  status: 'padding:3px 8px;font-size:12px;color:#9aa0a6;background:#14171b',
 }
 
 export function Player(props: PlayerProps) {
@@ -51,14 +62,18 @@ export function Player(props: PlayerProps) {
     setFailed(null)
     sync.onUnsupported = (reason) => {
       setFailed(reason)
-      propsRef.current.onUnsupported?.()
+      propsRef.current.onUnsupported?.(reason)
     }
+    sync.onRough = () => propsRef.current.onRough?.()
+    if (props.alternates?.length) sync.setAlternates(props.alternates)
     const off = sync.onFrame((idx, t) => {
       const p = propsRef.current
       p.onFrame?.(idx)
       const lap = p.lapN === null ? undefined : p.session.laps.find((l) => l.n === p.lapN)
       const el = clockRef.current
-      if (el) el.textContent = lap ? formatLapTime(t - lap.startMediaT) : formatLapTime(t)
+      // Clamped at 0: a lap's first frame can start a few ms before the lap does (the seek lands
+      // 10 ms in, and the frame covering that time began up to a frame earlier).
+      if (el) el.textContent = lap ? formatLapTime(Math.max(0, t - lap.startMediaT)) : formatLapTime(t)
     })
     // Load the first chapter at once (a lap effect below may retarget it before it lands): the
     // picture shows, and an unplayable codec is reported now rather than on the first click.
@@ -91,27 +106,38 @@ export function Player(props: PlayerProps) {
     }
   }, [props.lapN, props.session, props.files])
 
+  // New proxy files: the sync moves onto them, keeping its position.
+  useEffect(() => {
+    syncRef.current?.setAlternates(props.alternates ?? [])
+  }, [props.alternates])
+
   const toggle = (): void => {
     syncRef.current?.toggle()
   }
 
   // The <video> stays mounted after a failure (hidden) so a new session can try again.
+  const line =
+    props.failLine !== undefined
+      ? props.failLine
+      : failed !== null
+        ? `This browser can't play this video (codec ${props.codec ?? 'unknown'}). Laps, map and chart still work.`
+        : null
+  const hidden = line !== null
   return (
     <div style={S.box}>
-      {failed !== null && (
-        <div style={S.fail} role="status" title={failed}>
-          This browser can't play this video (codec {props.codec ?? 'unknown'}). Laps, map and chart
-          still work.
+      {line !== null && (
+        <div style={S.fail} role="status" title={failed ?? undefined}>
+          {line}
         </div>
       )}
       <video
         ref={videoRef}
-        style={failed !== null ? 'display:none' : S.video}
+        style={hidden ? 'display:none' : S.video}
         playsInline
         muted
         onClick={toggle}
       />
-      <div style={failed !== null ? 'display:none' : S.row}>
+      <div style={hidden ? 'display:none' : S.row}>
         <button type="button" style={S.btn} onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
           {playing ? '❚❚' : '▶'}
         </button>
@@ -127,6 +153,11 @@ export function Player(props: PlayerProps) {
           0:00.000
         </span>
       </div>
+      {props.status && !hidden && (
+        <div style={S.status} role="status" data-proxy-status>
+          {props.status}
+        </div>
+      )}
     </div>
   )
 }

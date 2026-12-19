@@ -3,10 +3,16 @@
 // master clock: every presented frame reports its sample index, read from the `mediaTime` of
 // requestVideoFrameCallback — never `currentTime`, which the spike found one frame behind.
 // A plain seek is fast enough (spike: ≤ 80 ms p95), so there is no keyframe-then-refine step.
+//
+// A chapter may also have alternate sources (WEB-23): the 720p proxy of the whole chapter, or of
+// one lap's span. Each maps onto the same chained clock through its own offset — its media time 0
+// shows chapter-local `startLocal` — so the marker, the lap clock and seeks never know which file
+// is on screen. A whole-chapter proxy beats a lap file, which beats the original.
 
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { mark } from '../perf'
 import { type ChapterTable, chainedT, chapterAt, chapterEnd, sampleIdxAt } from './mediaClock'
+import type { ProxySource } from './proxy.protocol'
 
 /** The desktop's LAP_SEEK_NUDGE_S: a lap seek lands 10 ms past the lap start so the frame shown
  * (and the sample it looks up) is already inside the lap, not the last frame of the one before. */
@@ -28,11 +34,13 @@ export class VideoSync {
   private readonly files: ChapterFile[]
   private readonly session: Session
   private readonly table: ChapterTable
-  private readonly urls: (string | null)[]
+  private readonly urls = new Map<File, string>()
   private chapter = -1 // the chapter whose source is loaded (or loading)
+  private alt: ProxySource | null = null // the alternate source loaded for it, null = the original
+  private alts: ProxySource[] = []
   private loading = false // a source switch is in flight: seeks wait for loadedmetadata
   private seekBusy = false // a currentTime seek is in flight: the next one waits for `seeked`
-  private pending: { chapter: number; localT: number } | null = null
+  private pending: { chapter: number; localT: number; alt: ProxySource | null } | null = null
   private wantPlay = false // play once the pending seek lands (a lap seek, or a chapter roll)
   private stopAtT: number | null = null
   private listeners: FrameListener[] = []
@@ -55,6 +63,11 @@ export class VideoSync {
   onSeekFrame: ((ms: number) => void) | null = null
   /** Called once if the browser cannot play a chapter (error event, or no video track). */
   onUnsupported: ((reason: string) => void) | null = null
+  /** Called once if the original drops > 10 % of its frames over 3 s of play. */
+  onRough: ((dropped: number, total: number) => void) | null = null
+  private roughTimer = 0
+  private roughWin: { at: number; total: number; dropped: number }[] = []
+  private roughSent = false
 
   constructor(video: HTMLVideoElement, files: ChapterFile[], session: Session) {
     this.video = video
@@ -64,7 +77,6 @@ export class VideoSync {
       starts: session.raw.chapterMediaStartS,
       durations: session.raw.chapterDurationS,
     }
-    this.urls = files.map(() => null)
     video.muted = true // autoplay is never blocked while muted
     video.playsInline = true
     video.preload = 'auto'
@@ -73,6 +85,7 @@ export class VideoSync {
     video.addEventListener('ended', this.onEnded)
     video.addEventListener('error', this.onError)
     this.armFrameLoop()
+    this.roughTimer = window.setInterval(this.sampleQuality, 500)
   }
 
   // ---- public API --------------------------------------------------------------------------
@@ -97,12 +110,44 @@ export class VideoSync {
     return this.lastT
   }
 
+  /** What is on screen: the original file, or a proxy of a lap or of the whole chapter. */
+  get sourceKind(): 'original' | 'lap' | 'chapter' {
+    return this.alt?.kind ?? 'original'
+  }
+
+  /** Replace the alternate sources (an empty list goes back to the originals). The picture moves
+   * to the best source for the current position at once, keeping the position and play state —
+   * unless what is on screen is already a proxy covering it (the next seek picks the better). */
+  setAlternates(alts: ProxySource[]): void {
+    this.alts = alts.slice()
+    if (this.destroyed || this.chapter < 0) return
+    const failed = this.unsupportedSent
+    this.unsupportedSent = false
+    const local = this.lastT - chainedT(this.table, this.chapter, 0)
+    const want = this.pick(this.chapter, local)
+    if (want === this.alt && !failed) return
+    if (!failed && this.alt && alts.includes(this.alt) && this.covers(this.alt, local)) return
+    const resume = this.playing || this.wantPlay
+    this.video.pause()
+    this.pending = { chapter: this.chapter, localT: local, alt: want }
+    this.wantPlay = resume
+    this.firstFrameT0 = performance.now()
+    this.firstFrameAim = { chapter: this.chapter, localT: local }
+    if (failed) {
+      // The source that failed is loaded afresh, even if the pick is the same file.
+      this.loading = false
+      this.seekBusy = false
+      this.chapter = -1
+    }
+    this.pump()
+  }
+
   /** Show chained time `t`: switches chapter source when needed. While a seek is in flight only
    * the latest target is kept, and issued once the previous `seeked` fires (scrub coalescing). */
   seek(t: number): void {
     const pos = chapterAt(this.table, t)
     const chapter = Math.min(pos.chapter, Math.max(0, this.files.length - 1))
-    this.pending = { chapter, localT: pos.localT }
+    this.pending = { chapter, localT: pos.localT, alt: this.pick(chapter, pos.localT) }
     this.lastT = t
     this.firstFrameT0 = performance.now()
     this.firstFrameAim = { chapter, localT: pos.localT }
@@ -160,6 +205,7 @@ export class VideoSync {
     const v = this.video as VideoWithRVFC
     if (this.frameHandle && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(this.frameHandle)
     if (this.rafHandle) cancelAnimationFrame(this.rafHandle)
+    clearInterval(this.roughTimer)
     v.removeEventListener('seeked', this.onSeeked)
     v.removeEventListener('loadedmetadata', this.onLoadedMetadata)
     v.removeEventListener('ended', this.onEnded)
@@ -167,20 +213,35 @@ export class VideoSync {
     v.pause()
     v.removeAttribute('src')
     v.load()
-    for (const u of this.urls) if (u) URL.revokeObjectURL(u)
-    this.urls.fill(null)
+    for (const u of this.urls.values()) URL.revokeObjectURL(u)
+    this.urls.clear()
     this.listeners = []
   }
 
   // ---- seeking -----------------------------------------------------------------------------
 
-  private url(k: number): string {
-    let u = this.urls[k]
+  private url(file: File): string {
+    let u = this.urls.get(file)
     if (!u) {
-      u = URL.createObjectURL(this.files[k]!.file)
-      this.urls[k] = u
+      u = URL.createObjectURL(file)
+      this.urls.set(file, u)
     }
     return u
+  }
+
+  private covers(a: ProxySource, localT: number): boolean {
+    // A lap file is left 50 ms before its end, so a seek never lands on its very last frame.
+    return localT >= a.startLocal - 1e-3 && localT < a.endLocal - (a.kind === 'lap' ? 0.05 : -1e-3)
+  }
+
+  /** The best source for chapter-local `localT`: the whole-chapter proxy, a lap file, the original. */
+  private pick(chapter: number, localT: number): ProxySource | null {
+    let best: ProxySource | null = null
+    for (const a of this.alts) {
+      if (a.chapter !== chapter || !this.covers(a, localT)) continue
+      if (!best || (a.kind === 'chapter' && best.kind === 'lap')) best = a
+    }
+    return best
   }
 
   /** Issue the pending seek if nothing is in flight; start playing once nothing is pending. */
@@ -189,16 +250,18 @@ export class VideoSync {
     const p = this.pending
     const v = this.video
     if (p) {
-      if (p.chapter !== this.chapter) {
+      if (p.chapter !== this.chapter || p.alt !== this.alt) {
         // A new source: the seek is issued on loadedmetadata.
         this.chapter = p.chapter
+        this.alt = p.alt
         this.loading = true
-        v.src = this.url(p.chapter)
+        this.roughWin = []
+        v.src = this.url(p.alt ? p.alt.file : this.files[p.chapter]!.file)
         return
       }
       this.pending = null
       this.seekBusy = true
-      v.currentTime = p.localT
+      v.currentTime = Math.max(0, p.localT - (this.alt?.startLocal ?? 0))
     }
     if (this.wantPlay && v.paused) this.startPlay()
   }
@@ -226,12 +289,23 @@ export class VideoSync {
 
   /** The end of a chapter: roll into the next one from its start, still playing. */
   private onEnded = (): void => {
+    const a = this.alt
+    const dur = this.table.durations[this.chapter] ?? Infinity
+    if (a && a.kind === 'lap' && a.endLocal < dur - 0.05) {
+      // The end of a lap file: on in the same chapter, from the original (or a newer proxy).
+      if (this.stopAtT !== null && chainedT(this.table, this.chapter, a.endLocal) >= this.stopAtT) return
+      this.wantPlay = true
+      const pick = this.pick(this.chapter, a.endLocal)
+      this.pending = { chapter: this.chapter, localT: a.endLocal, alt: pick === a ? null : pick }
+      this.pump()
+      return
+    }
     const next = this.chapter + 1
     if (next >= this.files.length) return
     if (this.stopAtT !== null && chainedT(this.table, next, 0) >= this.stopAtT) return
     this.chapterRollT0 = performance.now()
     this.wantPlay = true
-    this.pending = { chapter: next, localT: 0 }
+    this.pending = { chapter: next, localT: 0, alt: this.pick(next, 0) }
     this.pump()
   }
 
@@ -276,8 +350,9 @@ export class VideoSync {
     }
   }
 
-  private frame(localT: number): void {
+  private frame(mediaTime: number): void {
     if (this.loading) return // a stale frame of the previous source
+    const localT = mediaTime + (this.alt?.startLocal ?? 0)
     const t = chainedT(this.table, this.chapter, localT)
     const now = performance.now()
     const aim = this.firstFrameAim
@@ -306,6 +381,28 @@ export class VideoSync {
     const idx = sampleIdxAt(this.session.mediaT, Math.min(t, end))
     this.lastIdx = idx
     for (const l of this.listeners) l(idx, t)
+  }
+
+  /** Dropped frames over the last 3 s of play of the original: > 10 % fires onRough once. */
+  private sampleQuality = (): void => {
+    const v = this.video
+    if (this.roughSent || this.alt || !this.playing || v.seeking || this.loading) {
+      if (!this.playing) this.roughWin = []
+      return
+    }
+    const q = v.getVideoPlaybackQuality?.()
+    if (!q) return
+    const now = performance.now()
+    this.roughWin.push({ at: now, total: q.totalVideoFrames, dropped: q.droppedVideoFrames })
+    while (this.roughWin.length > 1 && now - this.roughWin[1]!.at >= 3000) this.roughWin.shift()
+    const a = this.roughWin[0]!
+    if (now - a.at < 3000) return
+    const total = q.totalVideoFrames - a.total
+    const dropped = q.droppedVideoFrames - a.dropped
+    if (total > 0 && dropped / total > 0.1) {
+      this.roughSent = true
+      this.onRough?.(dropped, total)
+    }
   }
 
   /** The sample index of the last presented frame (-1 before any). */
