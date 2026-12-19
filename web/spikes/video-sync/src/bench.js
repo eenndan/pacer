@@ -166,7 +166,14 @@ async function measureRaf() {
 
 // ---- proxy: demux (File.slice) → VideoDecoder → canvas 720p → VideoEncoder → mux → OPFS ----
 async function opfsWritable(name) {
-  const root = await navigator.storage.getDirectory();
+  let root;
+  try { root = await navigator.storage.getDirectory(); } catch (e) {
+    // Playwright WebKit refuses OPFS (real Safari has it): count bytes instead, flagged in the result
+    let bytes = 0;
+    const w = new WritableStream({ write(c) { bytes = Math.max(bytes, c.position + c.data.byteLength); } });
+    w.close = WritableStream.prototype.close; w.noOpfs = String(e);
+    return { fh: { getFile: async () => ({ size: bytes }) }, w };
+  }
   const fh = await root.getFileHandle(name, { create: true });
   return { fh, w: await fh.createWritable() };
 }
@@ -245,7 +252,7 @@ async function proxy(muxer = 'mediabunny', start = 0, end = Infinity, scale = 'c
     muxer, scale, span: [start, round(end, 2)], encHw: encCfg.hardwareAcceleration, encSupported: encSupport.supported,
     frames: n, encoded, wallS: round(ms / 1000, 2), xRealtime: round((end - start) / (ms / 1000), 2),
     firstChunkMs: round(firstOut), outMB: round(out.size / 2 ** 20, 2), peakHeapMB: peakHeap && round(peakHeap / 2 ** 20),
-    error: err ? String(err) : null,
+    error: err ? String(err) : null, opfs: w.noOpfs ? `no (${w.noOpfs.slice(0, 40)}) - bytes counted only` : 'yes',
   };
 }
 

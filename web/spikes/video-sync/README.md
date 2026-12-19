@@ -16,7 +16,7 @@ node summarize.mjs results/*.json                     # markdown tables
 ```
 
 `run.mjs` flags: `--only a,b` (clip basenames), `--no-play` (proxy only), `--console` (page logs),
-`--headless`. Results land in `results/` (git-ignored). Headed runs open browser windows.
+`--headless`. Results land in `results/`; the JSON of the runs reported for the spike is committed there. Headed runs open browser windows.
 
 Notes on the measures (`src/bench.js`):
 - seek: `currentTime = t; play()` → first `rVFC` callback (wall `performance.now()` in the callback;

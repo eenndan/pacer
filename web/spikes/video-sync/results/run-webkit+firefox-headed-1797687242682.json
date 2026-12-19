@@ -1,0 +1,363 @@
+[
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "h264_4k30.mp4",
+  "info": {
+   "name": "h264_4k30.mp4",
+   "sizeMB": 423,
+   "codec": "avc",
+   "codecString": "avc1.640033",
+   "width": 3840,
+   "height": 2160,
+   "fps": 30,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640033\"": "probably",
+    "video/mp4; codecs=\"avc1.640033,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 900,
+   "encoded": 900,
+   "wallS": 8.8,
+   "xRealtime": 3.41,
+   "firstChunkMs": 248,
+   "outMB": 28.68,
+   "peakHeapMB": null,
+   "error": null,
+   "opfs": "no (UnknownError: The operation failed for a) - bytes counted only"
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "hevc_main10_4k60.mp4",
+  "info": {
+   "name": "hevc_main10_4k60.mp4",
+   "sizeMB": 718,
+   "codec": "hevc",
+   "codecString": "hvc1.2.4.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 1800,
+   "encoded": 1800,
+   "wallS": 16.36,
+   "xRealtime": 1.83,
+   "firstChunkMs": 169,
+   "outMB": 28.65,
+   "peakHeapMB": null,
+   "error": null,
+   "opfs": "no (UnknownError: The operation failed for a) - bytes counted only"
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  }
+ },
+ {
+  "browser": "Playwright webkit 27.2 (headed)",
+  "clip": "hevc_main_4k60.mp4",
+  "info": {
+   "name": "hevc_main_4k60.mp4",
+   "sizeMB": 717.1,
+   "codec": "hevc",
+   "codecString": "hvc1.1.6.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 1800,
+   "encoded": 1800,
+   "wallS": 15.72,
+   "xRealtime": 1.91,
+   "firstChunkMs": 176,
+   "outMB": 28.71,
+   "peakHeapMB": null,
+   "error": null,
+   "opfs": "no (UnknownError: The operation failed for a) - bytes counted only"
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)."
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "h264_4k30.mp4",
+  "info": {
+   "name": "h264_4k30.mp4",
+   "sizeMB": 423,
+   "codec": "avc",
+   "codecString": "avc1.640033",
+   "width": 3840,
+   "height": 2160,
+   "fps": 30,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"avc1.640033\"": "probably",
+    "video/mp4; codecs=\"avc1.640033,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": true,
+    "prefer-hardware": true,
+    "prefer-software": true
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "muxer": "mediabunny",
+   "scale": "canvas",
+   "span": [
+    0,
+    30
+   ],
+   "encHw": "prefer-hardware",
+   "encSupported": true,
+   "frames": 900,
+   "encoded": 900,
+   "wallS": 7.64,
+   "xRealtime": 3.93,
+   "firstChunkMs": 218,
+   "outMB": 28.73,
+   "peakHeapMB": null,
+   "error": null,
+   "opfs": "yes"
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "hevc_main10_4k60.mp4",
+  "info": {
+   "name": "hevc_main10_4k60.mp4",
+   "sizeMB": 718,
+   "codec": "hevc",
+   "codecString": "hvc1.2.4.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.2.4.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": false,
+    "prefer-hardware": false,
+    "prefer-software": false
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "error": "page.evaluate: An attempt was made to use an object that is not, or is no longer, usable"
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: No modification allowed"
+  }
+ },
+ {
+  "browser": "Playwright firefox 162.0.1 (headed)",
+  "clip": "hevc_main_4k60.mp4",
+  "info": {
+   "name": "hevc_main_4k60.mp4",
+   "sizeMB": 717.1,
+   "codec": "hevc",
+   "codecString": "hvc1.1.6.L183.B0",
+   "width": 3840,
+   "height": 2160,
+   "fps": 60,
+   "duration": 60,
+   "audioCodec": "mp4a.40.2",
+   "videoLoaded": true,
+   "videoError": null,
+   "videoWH": [
+    3840,
+    2160
+   ]
+  },
+  "probe": {
+   "canPlayType": {
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0\"": "probably",
+    "video/mp4; codecs=\"hvc1.1.6.L183.B0,mp4a.40.2\"": "probably"
+   },
+   "decodingInfo": {
+    "supported": true,
+    "smooth": true,
+    "powerEfficient": true
+   },
+   "isConfigSupported": {
+    "no-preference": false,
+    "prefer-hardware": false,
+    "prefer-software": false
+   },
+   "audio": {
+    "isConfigSupported": true
+   },
+   "rVFC": true,
+   "fastSeek": true,
+   "VideoEncoder": true,
+   "opfs": true
+  },
+  "proxyFirst30_mediabunny": {
+   "error": "page.evaluate: An attempt was made to use an object that is not, or is no longer, usable"
+  },
+  "clearOpfs": {
+   "error": "page.evaluate: No modification allowed"
+  }
+ }
+]
