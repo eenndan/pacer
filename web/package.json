@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
+    "budgets": "node scripts/budgets.mjs",
+    "lighthouse": "node scripts/lighthouse.mjs",
     "check:core": "node core/check.mjs",
     "check:analysis": "node src/analysis/check.mjs",
     "check:demux": "tsx src/demux/check.ts",
@@ -21,6 +23,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.9.1",
     "playwright": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.0",
