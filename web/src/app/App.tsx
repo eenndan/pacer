@@ -9,6 +9,7 @@ import { installKeys } from './keys'
 import { LapTable } from './LapTable'
 import { useStore } from './store'
 import { SummaryStrip } from './SummaryStrip'
+import { WhereTime } from './WhereTime'
 
 export interface AppProps {
   mapSlot?: VNode
@@ -110,6 +111,7 @@ export function App(props: AppProps) {
             <Slot area="chart" label="Speed chart" child={props.chartSlot} />
             <LapTable session={session} />
           </div>
+          <WhereTime session={session} />
         </>
       ) : error ? null : (
         <Scanning />
