@@ -148,8 +148,10 @@ try {
       // The whole chapters, in the background.
       if (oneChapter) {
         const t0 = Date.now()
-        await page.waitForFunction(() => (window.__pacerProxy?.events ?? []).some((e) => e.what.startsWith('ready chapter') || e.what.startsWith('Proxy failed')), null, { timeout: 3600000, polling: 1000 })
+        await page.waitForFunction(() => (window.__pacerProxy?.events ?? []).some((e) => /^(ready chapter|Proxy failed|Not enough)/.test(e.what)), null, { timeout: 3600000, polling: 1000 })
         ev = await events(page)
+        const st = await state(page)
+        console.log(`after:         kind=${st.kind}; status line ${JSON.stringify(st.status)}; fail line ${JSON.stringify(await page.evaluate(() => document.querySelector('.video-fail, [role=alert]')?.textContent ?? null))}`)
         for (const e of ev) console.log(`  ${e.what.padEnd(22)} +${fmt(e.at - d0)} ms${e.wallS ? `  ${fmt(e.mediaS, 1)} s in ${fmt(e.wallS, 1)} s = ${fmt(e.mediaS / e.wallS, 2)}× real time` : ''}`)
         const opfs = await page.evaluate(async () => {
           const out = []

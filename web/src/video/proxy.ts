@@ -18,7 +18,8 @@ export interface ProxyCallbacks {
   onSource(src: ProxySource, info: { reused: boolean; wallS: number; mediaS: number }): void
   onProgress(p: ProxyProgress): void
   onDone(encoder: string): void
-  onError(line: string): void
+  /** `quota`: the browser's storage ran out (the line is PROXY_QUOTA_LINE); finished proxies stay. */
+  onError(line: string, quota?: boolean): void
 }
 
 export interface ProxyHandle {
@@ -67,7 +68,7 @@ export function startProxy(files: ChapterFile[], session: Session, lap: Lap | nu
     if (m.type === 'ready') cb.onSource(m.source, { reused: m.reused, wallS: m.wallS, mediaS: m.mediaS })
     else if (m.type === 'progress') cb.onProgress({ phase: m.phase, fraction: m.total ? m.done / m.total : 0, etaS: m.etaS })
     else if (m.type === 'done') { cb.onDone(m.encoder); end() }
-    else if (m.type === 'error') { cb.onError(m.line); end() }
+    else if (m.type === 'error') { cb.onError(m.line, m.quota); end() }
     else if (m.type === 'cancelled') end()
   }
   w.onerror = (e) => {

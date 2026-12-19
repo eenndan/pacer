@@ -5,13 +5,14 @@
 // same height, so the summary strip never moves; lazySlots.tsx's stand-in has the same markup.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { ChapterFile, Session } from '../contracts'
+import type { ChapterFile, Lap, Session } from '../contracts'
+import { useStore } from '../app/store'
 import { canExport, startExport, type ExportHandle, type ExportMode, type ExportProgress } from './index'
 
 type State =
   | { kind: 'idle' }
-  | { kind: 'running'; mode: ExportMode; p: ExportProgress | null }
-  | { kind: 'saved'; mode: ExportMode }
+  | { kind: 'running'; mode: ExportMode; p: ExportProgress | null; sel?: boolean }
+  | { kind: 'saved'; mode: ExportMode; sel?: boolean }
   | { kind: 'error'; line: string }
 
 const fmtEta = (s: number) => {
@@ -32,6 +33,7 @@ export function ExportButton({ session, files, autoStart, more }: {
 }) {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const job = useRef<ExportHandle | null>(null)
+  const selectedN = useStore((s) => s.selectedLapN)
   useEffect(() => {
     // `go` exists only past the early returns below; they hold for the button's whole life.
     if (autoStart && canExport() && session.laps.some((l) => l.n === session.summary.fastestN)) go(autoStart)
@@ -42,20 +44,24 @@ export function ExportButton({ session, files, autoStart, more }: {
   const lap = session.laps.find((l) => l.n === session.summary.fastestN) ?? null
   if (!lap) return null
 
-  const go = (mode: ExportMode) => {
+  // WEB-31: a selected lap that is not the fastest exports too, its overlay carrying the Δ.
+  const selLap = selectedN !== lap.n ? session.laps.find((l) => l.n === selectedN && l.valid) ?? null : null
+
+  const go = (mode: ExportMode, which: Lap = lap) => {
     if (state.kind === 'running') return
+    const sel = which !== lap
     // called straight from the click: startExport opens the save picker before anything awaits
     let h: ExportHandle
     try {
-      h = startExport({ files, session, lap, mode, onProgress: (p) => setState({ kind: 'running', mode, p }) })
+      h = startExport({ files, session, lap: which, mode, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
     } catch (e) {
       setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
       return
     }
     job.current = h
-    setState({ kind: 'running', mode, p: null })
+    setState({ kind: 'running', mode, p: null, sel })
     h.done.then(
-      () => setState({ kind: 'saved', mode }),
+      () => setState({ kind: 'saved', mode, sel }),
       (e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') setState({ kind: 'idle' })
         else setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
@@ -83,15 +89,21 @@ export function ExportButton({ session, files, autoStart, more }: {
   return (
     <div class="export" data-export={state.kind}>
       <button type="button" class="primary" onClick={() => go('overlay')}>
-        {state.kind === 'saved' && state.mode === 'overlay' ? 'Saved ✓' : 'Export fastest lap'}
+        {state.kind === 'saved' && state.mode === 'overlay' && !state.sel ? 'Saved ✓' : 'Export fastest lap'}
       </button>
       <div class="export-foot">
-        <details class="more">
+        {/* reopened on a selected lap's "saved", which only shows in here */}
+        <details class="more" open={state.kind === 'saved' && state.sel}>
           <summary>More</summary>
           <div class="more-body">
             <button type="button" onClick={() => go('quick')}>
               {state.kind === 'saved' && state.mode === 'quick' ? 'Clip saved ✓' : 'Quick clip (no overlay)'}
             </button>
+            {selLap && (
+              <button type="button" onClick={() => go('overlay', selLap)}>
+                {state.kind === 'saved' && state.sel ? 'Lap saved ✓' : `Export selected lap (${selLap.n})`}
+              </button>
+            )}
             {more}
           </div>
         </details>

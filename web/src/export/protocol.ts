@@ -20,6 +20,9 @@ export interface ExportJob {
   x: Float32Array
   y: Float32Array
   speed: Float32Array
+  /** WEB-31: the Δ to the fastest lap along a lap that is not it, by the lap's elapsed time (s),
+   *  and the lap table's gap it ends on. Absent for the fastest lap (it prints ★ BEST). */
+  delta?: { elapsed: Float64Array; deltaS: Float64Array; gapS: number }
   out: FileSystemFileHandle | null
 }
 

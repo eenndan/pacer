@@ -133,10 +133,13 @@ export default function VideoPanel() {
         dbg.events.push({ what: `done (${encoder})`, at: performance.now() })
         setStatus(null)
       },
-      onError(line) {
+      onError(line, quota) {
         dbg.events.push({ what: line, at: performance.now() })
         setStatus(null)
-        if (r.nativeFailed || r.probe?.native === 'no') setFailLine(cantPlay)
+        if (r.nativeFailed || r.probe?.native === 'no') {
+          // Out of storage after the lap proxy finished: that lap still plays, so no dead end.
+          if (!(quota && lapReady)) setFailLine(cantPlay)
+        } else if (quota) setStatus(line)
       },
     })
   }

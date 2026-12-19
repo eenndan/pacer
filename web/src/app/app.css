@@ -133,7 +133,7 @@
 .laps tr.fastest .star { color: var(--acc); }
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
-.laps .mark { color: var(--dim); }
+.laps .mark { color: var(--dim); font-size: 0.85em; }
 .laps:focus-visible { outline-offset: -2px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */

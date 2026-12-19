@@ -14,7 +14,7 @@ import {
   BlobSource, MP4, QTFF, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input,
   Mp4OutputFormat, Output, StreamTarget, type InputVideoTrack, type StreamTargetChunk,
 } from 'mediabunny'
-import type { ProxyChapter, ProxyFromWorker, ProxySource, ProxyToWorker } from './proxy.protocol'
+import { PROXY_QUOTA_LINE, type ProxyChapter, type ProxyFromWorker, type ProxySource, type ProxyToWorker } from './proxy.protocol'
 
 const Q_DECODE = 8
 const Q_FRAMES = 3
@@ -30,6 +30,15 @@ const KEY_EVERY_S = 1 // a 1 s GOP: a seek into the proxy decodes at most a seco
 const LAP_PAD_S = 0.5 // the lap file starts this much before the lap, so its first frame is inside
 
 class Cancelled extends Error {}
+/** Not started: the estimate says the chapter's proxy would not fit (WEB-40). */
+class NoRoom extends Error {}
+
+// OPFS hygiene (WEB-40): a 4K chapter's proxy is ~1.5 GB (6.8 Mb/s measured on a HERO13), and
+// nothing else ever deletes one. Only the proxies of the KEEP_RECORDINGS most recently used
+// recordings are kept, and a whole-chapter proxy is not started unless its estimated size
+// (duration × MAX_BITRATE, the encoder's ceiling) fits in ROOM_SHARE of the free quota.
+const KEEP_RECORDINGS = 2
+const ROOM_SHARE = 0.6
 
 let cancelled = false
 let wake: (() => void) | null = null
@@ -48,8 +57,17 @@ self.onmessage = (ev: MessageEvent<ProxyToWorker>) => {
   cancelled = false
   make(msg.key, msg.chapters, msg.lap).then(
     (encoder) => post({ type: 'done', encoder }),
-    (e) => post(e instanceof Cancelled ? { type: 'cancelled' } : { type: 'error', line: oneLine(e) }),
+    (e) => post(e instanceof Cancelled ? { type: 'cancelled' }
+      : isQuota(e) ? { type: 'error', line: PROXY_QUOTA_LINE, quota: true }
+      : { type: 'error', line: oneLine(e) }),
   )
+}
+
+/** The storage is full: OPFS throws a QuotaExceededError (Chrome's message: "...exceed its
+ * storage quota"). Measured on a real 4K recording in an off-the-record profile (WEB-40). */
+function isQuota(e: unknown): boolean {
+  return e instanceof NoRoom || (e instanceof DOMException && e.name === 'QuotaExceededError') ||
+    /quota/i.test(e instanceof Error ? e.message : String(e))
 }
 
 function oneLine(e: unknown): string {
@@ -114,6 +132,39 @@ async function dirFor(key: string): Promise<FileSystemDirectoryHandle> {
   return proxy.getDirectoryHandle(key, { create: true })
 }
 
+/** Record `key` as just used in proxy/index.json and delete every other recording's proxy folder
+ * past the KEEP_RECORDINGS most recently used (a folder missing from the index counts as oldest). */
+async function keepRecent(key: string): Promise<void> {
+  const proxy = await (await navigator.storage.getDirectory()).getDirectoryHandle('proxy', { create: true })
+  let used: Record<string, number> = {}
+  try {
+    used = JSON.parse(await (await (await proxy.getFileHandle('index.json')).getFile()).text()) as Record<string, number>
+  } catch { /* first run, or unreadable: start afresh */ }
+  used[key] = Date.now()
+  const names: string[] = []
+  for await (const [name, h] of (proxy as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+    if (h.kind === 'directory') names.push(name)
+  }
+  names.sort((a, b) => (used[b] ?? 0) - (used[a] ?? 0))
+  for (const name of names.slice(KEEP_RECORDINGS)) {
+    if (name === key) continue
+    await proxy.removeEntry(name, { recursive: true }).catch(() => {})
+    delete used[name]
+  }
+  for (const k of Object.keys(used)) if (!names.includes(k) && k !== key) delete used[k]
+  const w = await (await proxy.getFileHandle('index.json', { create: true })).createWritable()
+  await w.write(JSON.stringify(used))
+  await w.close()
+}
+
+/** Would a proxy of `seconds` fit in ROOM_SHARE of what the origin may still write? */
+async function hasRoom(seconds: number): Promise<boolean> {
+  const est = await navigator.storage?.estimate?.().catch(() => null)
+  if (!est?.quota) return true // no estimate: try, and let a quota error stop it
+  const need = (seconds * MAX_BITRATE) / 8
+  return need <= ROOM_SHARE * Math.max(0, est.quota - (est.usage ?? 0))
+}
+
 /** A finished proxy (its manifest exists), or null. */
 async function existing(dir: FileSystemDirectoryHandle, name: string): Promise<ProxySource | null> {
   try {
@@ -149,6 +200,7 @@ async function make(
   lap: { n: number; chapter: number; fromLocal: number; toLocal: number } | null,
 ): Promise<string> {
   const dir = await dirFor(key)
+  await keepRecent(key).catch(() => {}) // hygiene only: never a reason not to make the proxy
   const jobs: Job[] = []
   const done: (ProxySource | null)[] = await Promise.all(chapters.map((_, k) => existing(dir, `ch${k}`)))
   // Lap files are only a head start: once every chapter is whole (a later visit), they go. Not
@@ -183,8 +235,18 @@ async function make(
         continue
       }
     }
+    // Not even started when the estimate says it would not fit: the lap file (made first) stays.
+    if (job.kind === 'chapter' && !(await hasRoom(job.to - job.from))) throw new NoRoom()
     const t0 = performance.now()
-    const r = await encode(dir, job, chapters[job.chapter]!)
+    let r: Awaited<ReturnType<typeof encode>>
+    try {
+      r = await encode(dir, job, chapters[job.chapter]!)
+    } catch (e) {
+      // Out of storage: give back what the unfinished file took, then stop making proxies. The
+      // ones already finished (the lap's, earlier chapters) stay, and the page keeps them.
+      if (isQuota(e)) await dir.removeEntry(`${job.name}.mp4`).catch(() => {})
+      throw e
+    }
     encoder = r.encoder
     const src = await finish(dir, job.name, {
       kind: job.kind, chapter: job.chapter, startLocal: r.firstT, endLocal: r.lastT, lapN: job.lapN,
