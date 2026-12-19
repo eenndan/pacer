@@ -32,7 +32,7 @@ function DemoSlot(props: DemoPlayerProps) {
   useEffect(() => {
     void import('../demo/DemoPlayer').then((m) => setP(() => m.default))
   }, [])
-  return P ? <P {...props} /> : <div style="width:100%;height:100%;background:#000" />
+  return P ? <P {...props} /> : <div class="player" />
 }
 
 export default function VideoPanel() {
