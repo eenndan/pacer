@@ -563,25 +563,40 @@ function anchorOffsets(dRef: number[], g: Geometry | null, refId: number, ref: T
 /** One lap's columns as the corner stats read them: odometer, speed (m/s), seconds from its start. */
 export interface LapArrays { d: Float64Array; v: Float64Array; elapsed: Float64Array }
 
-/** corners.lap_corner_stats, the deltas left to the reader (they are one subtraction). */
-function lapCornerStats(list: DetectedCorner[], totalRef: number, L: LapArrays, align: Alignment): CornerStat[] {
+/** One lap's corner/straight PARTITION (corners.segment_times; CornerModel.lap_edge_resolved):
+ *  the 2N+1 segment times, the lap-odometer span of each, and whether each of the 2N interior
+ *  edges was matched on track (a knot of the lap's warp). What the ideal lap and the coaching
+ *  ranking (./ideal.ts, ./coaching.ts) read; the corner stats are the odd segments of `times`. */
+export interface LapSegments { times: Float64Array; spans: Float64Array; edgeOk: boolean[]; totalLap: number }
+
+/** corners.lap_corner_stats, the deltas left to the reader (they are one subtraction), and the
+ *  lap's partition (segment_times over [0, …edges, total], one interpolation shared). */
+function lapCornerStats(list: DetectedCorner[], totalRef: number, L: LapArrays, align: Alignment):
+  { stats: CornerStat[]; seg: LapSegments } {
   const totalLap = L.d[L.d.length - 1]
   const interior: number[] = []
   for (const c of list) interior.push(c.enter, c.exit)
   const proj = align ? interp(interior, align[0], align[1])
     : interior.map((v) => totalRef > 0 ? v * (totalLap / totalRef) : v)
-  const tAt = interp(proj, L.d, L.elapsed)
-  // segment_times' edges are [0, …proj, total]; a corner's slice is between its own two.
-  return list.map((_, i) => {
+  const edges = [0.0, ...proj, totalLap]
+  const tAt = interp(edges, L.d, L.elapsed)
+  const times = new Float64Array(edges.length - 1), spans = new Float64Array(edges.length - 1)
+  for (let j = 0; j + 1 < edges.length; j++) { times[j] = tAt[j + 1] - tAt[j]; spans[j] = edges[j + 1] - edges[j] }
+  // np.isin(edges, align[0]): an edge is resolved when the warp kept it as a knot.
+  const knots = new Set(align ? Array.from(align[0]) : [])
+  const edgeOk = align ? interior.map((v) => knots.has(v)) : interior.map(() => false)
+  // A corner's slice is between its own two edges (segment 2i+1).
+  const stats = list.map((_, i) => {
     const d0 = proj[2 * i], d1 = proj[2 * i + 1]
     let j = -1
     for (let q = 0; q < L.d.length; q++) if (L.d[q] >= d0 && L.d[q] <= d1 && (j < 0 || L.v[q] < L.v[j])) j = q
     let minSpeed: number, minSpeedDist: number
     if (j >= 0) { minSpeed = L.v[j]; minSpeedDist = L.d[j] }
     else { minSpeedDist = (d0 + d1) / 2.0; minSpeed = interp1(minSpeedDist, L.d, L.v) }
-    return { timeS: tAt[2 * i + 1] - tAt[2 * i], minSpeed, minSpeedDist,
+    return { timeS: times[2 * i + 1], minSpeed, minSpeedDist,
       entrySpeed: interp1(d0, L.d, L.v), exitSpeed: interp1(d1, L.d, L.v) }
   })
+  return { stats, seg: { times, spans, edgeOk, totalLap } }
 }
 
 export interface CornerAnalysis {
@@ -593,6 +608,8 @@ export interface CornerAnalysis {
   /** Each other lap's warp onto the best lap (CornerModel.lap_alignment, the knots best-odometer →
    *  lap-odometer); absent where none could be built (Session._warp_to_best's normalized map). */
   warps: Map<number, [Float64Array, Float64Array]>
+  /** Per lap of `statIds`, its partition (LapSegments); absent where its stats are []. */
+  segs: Map<number, LapSegments>
 }
 
 /** CornerModel.basis + lap_corner_stats over `statIds` and lap_alignment over `statIds` and
@@ -610,7 +627,7 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
   const apexes = list.map((c) => c.apex)
   const ax = interp(apexes, bt.d, bt.x), ay = interp(apexes, bt.d, bt.y)
   const out: CornerAnalysis = { totalRef, list, apexXY: list.map((_, i) => [ax[i], ay[i]]), stats: new Map(),
-    warps: new Map() }
+    warps: new Map(), segs: new Map() }
   if (!list.length) return out
   // CornerModel.geometry: the clean laps' consensus, the best lap's trace as the reference.
   const geoTraces = new Map<number, Trace>()
@@ -637,7 +654,11 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
     }
     const align = lapAlignment(frame, totalRef, L.d[L.d.length - 1], bt, usable ? lt : null, shift, anc)
     if (align && id !== best) out.warps.set(id, align)
-    if (statSet.has(id)) out.stats.set(id, lapCornerStats(list, totalRef, L, align))
+    if (statSet.has(id)) {
+      const r = lapCornerStats(list, totalRef, L, align)
+      out.stats.set(id, r.stats)
+      out.segs.set(id, r.seg)
+    }
   }
   return out
 }
@@ -658,6 +679,7 @@ export interface SessionCorners {
   offLine: Map<number, number>     // off_line_metres
   best: number | null              // Bests.best_lap_id
   corners: CornerAnalysis | null   // CornerModel.basis + per-lap stats over the valid laps
+  clean: number[]                  // consistency_lap_ids: valid, no dropout, on the line
 }
 
 /** The valid laps' dropout and off-line verdicts, the best lap they leave, and the corners.
@@ -695,5 +717,5 @@ export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols
     const t0 = c.t[0]
     return { d: c.dist.subarray(0, m), v: c.fullSpeed.subarray(0, m), elapsed: c.t.subarray(0, m).map((v) => v - t0) }
   }
-  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays, closed) }
+  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays, closed), clean }
 }

@@ -193,6 +193,31 @@ async function demoSteps(page) {
   const m4 = await page.evaluate(() => window.__pacerMarkerIdx?.())
   console.log(`Space:         marker ${m3} → ${m4} after pausing`)
   if (m3 !== m4) throw new Error('Space did not pause the demo')
+  // WEB-32: "Where the time is", collapsed below the panels; its first corner row goes to that
+  // corner on the fastest lap. The demo plants a habit at C1, so the sentence must name C1.
+  const where = await page.evaluate(() => {
+    const d = document.querySelector('details.where')
+    if (!d) return null
+    const closed = !d.open
+    const below = d.getBoundingClientRect().top >= (document.querySelector('.main')?.getBoundingClientRect().bottom ?? 0)
+    d.open = true
+    const rows = [...d.querySelectorAll('.where-rows button')]
+    return { closed, below, head: d.querySelector('.where-head')?.textContent,
+      sentence: d.querySelector('.where-sentence')?.textContent, rows: rows.map((b) => b.textContent),
+      minRowPx: Math.min(...rows.map((b) => b.getBoundingClientRect().height)) }
+  })
+  if (!where) throw new Error('no "Where the time is" panel')
+  console.log(`where:         ${where.closed ? 'collapsed' : 'OPEN'}, ${where.below ? 'below the panels' : 'NOT below'}; "${where.head}"`)
+  console.log(`               "${where.sentence}" · rows ${JSON.stringify(where.rows)} (≥ ${where.minRowPx.toFixed(0)} px)`)
+  if (!where.closed || !where.below) throw new Error('the panel must start collapsed, below the main panels')
+  if (!/\bC1\b/.test(where.sentence ?? '')) throw new Error('the demo sentence does not name its planted C1 habit')
+  if (!(where.minRowPx >= 44)) throw new Error('a corner row is under 44 px')
+  await page.click('details.where .where-rows button')
+  await page.waitForTimeout(600)
+  const went = await page.evaluate(() => ({ sel: document.querySelector('section.laps tr.sel')?.classList.contains('fastest'),
+    m: window.__pacerMarkerIdx?.() }))
+  console.log(`corner row:    fastest lap selected ${went.sel}, marker at ${went.m}`)
+  if (!went.sel || went.m == null) throw new Error('the corner row did not go to the fastest lap')
   // Nothing kept: the start screen, reloaded, lists no session.
   await page.waitForTimeout(500)
   await page.goto(page.url().replace(/[?&]demo\b/, ''))

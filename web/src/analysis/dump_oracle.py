@@ -199,7 +199,37 @@ def corners_of(s):
         "laps": out_laps, "clean_count": len(clean_times),
         "spread_s": None if pace is None else pace.spread,
         "sigma_s": None if pace is None else pace.sigma,
+        **coaching_of(s),
     }
+
+
+def coaching_of(s):
+    """WEB-32: the desktop's ideal lap as the Stats page shows it (stats_ideal.IdealSection: hidden
+    with no composite or one donor), every closed lap's printed gap to it (Session.ideal_gap), and
+    the coaching page's text (coaching.page_text's headline, theme sentence, its "Start with" line
+    — theme_actions' line naming the lead corner — the shortlist, and the empty state) over the
+    whole ranking (Session.coaching_opportunities)."""
+    from studio import coaching
+    sb = s.ideal_segment_bests()
+    best = s.best_lap_id()
+    ideal = None
+    if sb is not None and best is not None and s.ideal_donor_lap_id() is None:
+        ideal = {"total_s": sb.total, "gap_ms": s.ideal_gap(best).ms, "laps": len(sb.lap_ids),
+                 "donors": len(sb.donor_ids()), "corners": len(sb.cids),
+                 "lap_gaps_ms": {i + 1: s.ideal_gap(i).ms for i in s.valid_lap_ids()}}
+    opps = s.coaching_opportunities()
+    theme, actions = coaching.theme_lines(opps)
+    shown = coaching.shown_rows(opps) if opps.enough else []
+    top = coaching.shortlist(opps) if shown else []
+    return {"ideal": ideal, "coaching": {
+        "enough": opps.enough, "n_laps": opps.n_laps, "headline": coaching.headline(opps),
+        "sentence": theme, "start": next((a for a in actions if a.startswith("Start with")), ""),
+        "rows": [{"n": r.cid, "lost_s": r.time_lost, "abstain": r.evidence.abstain,
+                  "reach": r.evidence.reach} for r in opps.rows],
+        "shortlist": [r.cid for r in top], "lost": [coaching.lost_text(r) for r in top],
+        "done_it": [coaching.done_it_text(r) for r in top],
+        "empty": (list(coaching.empty_state_copy(opps, s)) if not opps.enough or not shown
+                  else None)}}
 
 
 def raw_of(paths, with_imu=False):
@@ -329,6 +359,25 @@ CASES = [
 CUT_CASE = ("cut", {"seed": 20260927, "laps": 10, "chapters": 1, "origin": (46.0, -31.0)})
 
 
+def habit_of(tmp):
+    """WEB-32's planted habit: the demo's own recording (web/scripts/make_demo.py: the desktop's
+    demo seed, its habit at C1), loaded by the desktop. Only its corners, coaching and lap times go
+    into corners.json; check.mjs reads the raw from public/demo/demo.bin, and the lap times prove
+    the two are one recording."""
+    sys.path.insert(0, os.path.join(ROOT, "web", "scripts"))
+    import make_demo as wd
+    from studio.dev import make_demo as md
+    rec = sg.generate(os.path.join(tmp, "habit"), md.DEMO_SEED, wd.DEMO_LAPS, chapters=1,
+                      origin=md.DEMO_ORIGIN, habit=wd.HABIT)
+    s = Session.load(list(rec.paths))
+    out = corners_of(s)
+    out["lap_times"] = [s.laps.lap_time(i) for i in _signal.closed_lap_ids(s.laps.laps_count())]
+    c = out["coaching"]
+    print(f"habit: {len(out['lap_times'])} laps, ideal {out['ideal'] and out['ideal']['total_s']}, "
+          f"{c['headline']!r} {c['sentence']!r} {c['start']!r}")
+    return out
+
+
 def main(out_path):
     cases, extra, corner_cases = [], [], {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -363,6 +412,8 @@ def main(out_path):
                   f"track {e['track_name']!r}, clean {e['clean_count']}, "
                   f"gps lag {e['gps_lag_s']} (installed {e['media_clock']['gps_lag']})")
             (extra if name == "cut" else cases).append(case)
+        ingest.read_recording = load.read_recording = READ
+        corner_cases["habit"] = habit_of(tmp)
     ingest.read_recording = load.read_recording = READ
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as f:

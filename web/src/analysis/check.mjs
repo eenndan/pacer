@@ -37,8 +37,10 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed, fma, lapDelta
+let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo
 try {
+  ;({ idealGapMs } = await import(pathToFileURL(join(here, 'ideal.ts')).href))
+  ;({ decodeDemo } = await import(pathToFileURL(join(web, 'src', 'demo', 'format.ts')).href))
   ;({ lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href))
   ;({ loadCore } = await import(pathToFileURL(join(web, 'src', 'core', 'index.ts')).href))
   ;({ fma } = await import(pathToFileURL(join(web, 'src', 'demux', 'gpmf.ts')).href))
@@ -161,7 +163,7 @@ for (const c of fixture.cases) {
   same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
   same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(ce.clean_count >= 3 ? ce.spread_s : null))
   same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(ce.clean_count >= 3 ? ce.sigma_s : null))
-  const cornerLine = checkCorners(c.name, s, ce)
+  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis)
   let maxLine = 0
   for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
   if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
@@ -236,6 +238,46 @@ for (const c of fixture.cases) {
     + `offset ${dOff.toExponential(2)} s; ${lagLine}${deltaLine}; ${cornerLine}; ${ms.toFixed(1)} ms`)
 }
 
+/** WEB-32: the ideal lap (its total, every lap's printed gap to it, the hide rule) and where the
+ * time is (the ranking, the headline, the theme sentence, the Start line, the refusal) against the
+ * desktop's. The ideal |Δ| ≤ 1e-6 s; every string equal. */
+function checkCoaching(name, s, ce, analysis) {
+  const want = ce.ideal, got = s.ideal
+  same(`${name} ideal shown`, Boolean(got), Boolean(want))
+  let dIdeal = 0
+  if (got && want) {
+    dIdeal = Math.abs(got.totalS - want.total_s)
+    if (!(dIdeal <= 1e-6)) fail(`${name} ideal total: got ${got.totalS} want ${want.total_s}`)
+    same(`${name} ideal gap ms`, got.gapMs, want.gap_ms)
+    for (const k of ['laps', 'donors', 'corners']) same(`${name} ideal ${k}`, got[k], want[k])
+    for (const L of s.laps) {
+      const w = want.lap_gaps_ms[L.n]
+      if (w !== undefined) same(`${name} lap ${L.n} gap to ideal (ms)`, idealGapMs(L.timeS, got.totalS), w)
+    }
+  }
+  const wc = ce.coaching, gc = s.coaching
+  if (!wc || !ce.corners.length) { same(`${name} coaching present`, Boolean(gc), false); return `ideal ${got ? 'shown' : 'hidden'}, no coaching` }
+  if (!gc) { fail(`${name} coaching missing`); return 'coaching missing' }
+  same(`${name} coaching headline`, gc.headline, wc.headline)
+  same(`${name} coaching sentence`, gc.sentence, wc.sentence)
+  same(`${name} coaching start`, gc.start, wc.start)
+  same(`${name} coaching shortlist`, gc.rows.map((r) => r.n).join(','), wc.shortlist.join(','))
+  same(`${name} coaching done-it`, gc.rows.map((r) => r.doneIt).join('|'), wc.done_it.join('|'))
+  same(`${name} coaching lost`, gc.rows.map((r) => r.lost).join('|'), wc.lost.join('|'))
+  same(`${name} coaching empty`, JSON.stringify(gc.empty ?? null), JSON.stringify(wc.empty ? { title: wc.empty[0], body: wc.empty[1] } : null))
+  // The whole ranking, not only the three shown: order, loss and the evidence gate's verdict.
+  const sc = analysis.opportunities
+  let dLoss = 0
+  if (sc) {
+    same(`${name} coaching ranking`, sc.rows.map((r) => `C${r.cid}:${r.evidence.abstain || 'ranked'}:${r.evidence.reach}`).join(' '),
+      wc.rows.map((r) => `C${r.n}:${r.abstain || 'ranked'}:${r.reach}`).join(' '))
+    for (let k = 0; k < Math.min(sc.rows.length, wc.rows.length); k++) dLoss = Math.max(dLoss, Math.abs(sc.rows[k].timeLost - wc.rows[k].lost_s))
+    if (!(dLoss <= 1e-6)) fail(`${name} coaching losses |Δ| ${dLoss}`)
+  }
+  return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms)` : 'hidden'}, `
+    + `coaching ${wc.rows.length} rows (loss |Δ| ${dLoss.toExponential(2)} s): ${JSON.stringify(gc.sentence || gc.empty?.title)} ${JSON.stringify(gc.start)}`
+}
+
 /** WEB-30: the corners and every lap's reason against the desktop's (corners.json). */
 function checkCorners(name, s, ce) {
   const got = s.corners
@@ -274,6 +316,22 @@ function checkCorners(name, s, ce) {
   if (!(dStat <= 1e-6)) fail(`${name} corner stats: max |Δ| ${dStat}`)
   return `${list.length} corners (|Δ| pos ${dPos.toExponential(2)} m, apex x/y ${dXY.toExponential(2)} m, `
     + `turn ${dTurn.toExponential(2)}°, stats ${dStat.toExponential(2)}), ${off} off the line`
+}
+
+// WEB-32's planted habit: the demo itself (public/demo/demo.bin, make_demo.py's habit at C1),
+// against the desktop's load of the same synthetic GoPro (corners.json "habit": its laps prove
+// the two are the same recording).
+if (cornersFx.corners.habit && !realFiles.length) {
+  const buf = readFileSync(join(web, 'public', 'demo', 'demo.bin'))
+  const raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: 'demo', name: 'demo', bytes: 0 }, { gpsLagS: 0 })
+  const ce = cornersFx.corners.habit
+  same('habit lap count', s.laps.length, ce.lap_times.length)
+  let d = 0
+  for (let i = 0; i < Math.min(s.laps.length, ce.lap_times.length); i++) d = Math.max(d, Math.abs(s.laps[i].timeS - ce.lap_times[i]))
+  if (!(d <= 1e-6)) fail(`habit: the demo is not the desktop's recording (lap time |Δ| ${d})`)
+  same('habit best lap', s.corners?.refLapN ?? null, ce.best_n)
+  console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}`)
 }
 
 // The no-GPS refusal.
