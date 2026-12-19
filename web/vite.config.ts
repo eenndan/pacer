@@ -1,4 +1,6 @@
 import { defineConfig } from 'vite'
+// @ts-expect-error a plain .mjs build script, no declarations
+import { swPlugin } from './scripts/sw-plugin.mjs'
 
 // The dev server and preview send the same isolation headers public/_headers gives the
 // static site, so SharedArrayBuffer / cross-origin behaviour matches production locally.
@@ -11,6 +13,8 @@ export default defineConfig({
   // Relative asset URLs: the page works from any path (a Pages preview, a sub-folder), and
   // core.wasm (public/) resolves against BASE_URL in the page and the worker alike.
   base: './',
+  // dist/sw.js with the precache manifest (WEB-21), written after everything else.
+  plugins: [swPlugin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',

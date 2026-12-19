@@ -61,3 +61,8 @@ if (enabled) {
   if (document.body) render()
   else addEventListener('DOMContentLoaded', render, { once: true })
 }
+
+/** The drop screen is interactive (WEB-21): the entry module evaluated and the drop handler
+ *  attached. A plain mark from navigation start, apart from the drop-relative ones above;
+ *  scripts/startup.mjs reads it. */
+export const markInteractive = (): void => void performance.mark('pacer:interactive')
