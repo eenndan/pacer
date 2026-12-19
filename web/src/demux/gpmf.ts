@@ -78,7 +78,8 @@ interface Strm { scal: number[] | null; typ: string | null; gpsu: number }
 // of equal length becomes a ±1 permutation; a HERO13 writes ORIN with no ORIO, so nothing is
 // applied there), elements clamped to x/y/z, and row s of n stamped
 // `spanIn + (spanOut - spanIn) * (s / n)` on the chapter's own clock, the chapter's start added
-// AFTER (SequentialGPSSource::ReadShifted). Compressed ('#') streams are not decoded.
+// AFTER (SequentialGPSSource::ReadShifted) — the
+// stamp FUSED (`fma`), because that is how the native reader's expression compiles on arm64. Compressed ('#') streams are not decoded.
 
 export type ImuKey = 'GYRO' | 'GRAV';
 
@@ -170,6 +171,26 @@ function scaledRows(dv: DataView, d: number, type: string, ssize: number, rep: n
   return { rows, elements };
 }
 
+/** Veltkamp split of a double into two 26-bit halves (exact: hi + lo === a). */
+function split(a: number): [number, number] {
+  const c = 134217729 * a;          // 2^27 + 1
+  const hi = c - (c - a);
+  return [hi, a - hi];
+}
+
+/** a * b + c with ONE rounding, as the C++ reader's `span_in + (span_out - span_in) * (s / n)`
+ *  compiles on arm64 (clang contracts it to an fmadd). Dekker's exact product + a two-sum; the
+ *  last addition can double-round only on an exact tie, which a span sum does not produce. */
+export function fma(a: number, b: number, c: number): number {
+  const p = a * b;
+  const [ah, al] = split(a), [bh, bl] = split(b);
+  const e = ((ah * bh - p) + ah * bl + al * bh) + al * bl;   // p + e === a * b exactly
+  const s = p + c;
+  const bb = s - p;
+  const t = (p - (s - bb)) + (c - bb);                       // s + t === p + c exactly
+  return s + (t + e);
+}
+
 /** Decode the requested IMU streams of one payload into `sink`, stamped on [spanIn, spanOut]. */
 export function decodeImu(dv: DataView, spanIn: number, spanOut: number, sink: ImuSink): void {
   const want = new Set(Object.keys(sink) as ImuKey[]);
@@ -201,7 +222,7 @@ export function decodeImu(dv: DataView, spanIn: number, spanOut: number, sink: I
             const out = sink[key as ImuKey]!;
             const e = r.elements;
             for (let s = 0; s < rep; s++) {
-              const t = spanIn + (spanOut - spanIn) * (s / rep);
+              const t = fma(spanOut - spanIn, s / rep, spanIn);
               out.push(t, r.rows[s * e], e > 1 ? r.rows[s * e + 1] : 0, e > 2 ? r.rows[s * e + 2] : 0);
             }
           }
