@@ -1,6 +1,6 @@
 // Dev page for the Player (web/dev-video.html, `npm run dev` → /dev-video.html). Choose one or
 // more video files (taken as chapters in name order): a fake Session is built over their
-// durations — 10 Hz samples with mediaT = t, a lap every 20 s — and each lap click reports the
+// durations — 10 Hz samples with mediaT = t, a lap every 19.7 s from 0.5 s — and each lap click reports the
 // ms from the click to the first presented frame. Not part of the production build.
 
 import { h, render } from 'preact'
@@ -10,7 +10,8 @@ import { mark } from '../perf'
 import { Player } from './Player'
 import type { VideoSync } from './videoSync'
 
-const LAP_S = 20
+const LAP_S = 19.7 // not a multiple of the GOP: lap starts land mid-GOP, as on real footage
+const FIRST_LAP_S = 0.5
 const HZ = 10
 
 function durationOf(file: File): Promise<number> {
@@ -38,10 +39,10 @@ function fakeSession(files: ChapterFile[], durations: number[]): Session {
   const starts = new Float64Array(durations.length)
   for (let k = 1; k < durations.length; k++) starts[k] = starts[k - 1]! + durations[k - 1]!
   const laps: Lap[] = []
-  for (let s = 0, k = 1; s + LAP_S <= total + 1e-6; s += LAP_S, k++) {
+  for (let s = FIRST_LAP_S, k = 1; s + LAP_S <= total + 1e-6; s += LAP_S, k++) {
     laps.push({
       n: k, startT: s, endT: s + LAP_S, timeS: LAP_S, startMediaT: s, endMediaT: s + LAP_S,
-      startIdx: s * HZ, endIdx: (s + LAP_S) * HZ, distanceM: 0, valid: true, clean: true,
+      startIdx: Math.round(s * HZ), endIdx: Math.round((s + LAP_S) * HZ), distanceM: 0, valid: true, clean: true,
     })
   }
   const z = new Float64Array(n)
@@ -66,8 +67,11 @@ function Dev() {
   const api = useRef<VideoSync | null>(null)
   const idxRef = useRef<HTMLSpanElement>(null)
 
+  // Each choice ADDS chapters (one picker per file works too); "reset" starts over.
+  const chosen = useRef<File[]>([])
   const choose = async (e: Event): Promise<void> => {
-    const list = [...((e.target as HTMLInputElement).files ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+    chosen.current = [...chosen.current, ...((e.target as HTMLInputElement).files ?? [])]
+    const list = [...chosen.current].sort((a, b) => a.name.localeCompare(b.name))
     const files = list.map((file) => ({ file, name: file.name }))
     const durations = await Promise.all(list.map(durationOf))
     setState({ session: fakeSession(files, durations), files })
@@ -93,10 +97,11 @@ function Dev() {
     if (s) setLog((l) => [`chapter gap: ${s.lastChapterGapMs?.toFixed(0) ?? '—'} ms`, ...l])
   }
 
-  if (!state) {
-    return h('div', null, h('p', null, 'Choose a video (several = chapters, in name order):'),
-      h('input', { type: 'file', multiple: true, accept: 'video/*', onChange: choose }))
-  }
+  const picker = h('div', null,
+    h('span', null, 'Add video(s) — chapters, in name order: '),
+    h('input', { type: 'file', multiple: true, accept: 'video/*', onChange: choose }),
+    h('button', { type: 'button', onClick: () => { chosen.current = []; setState(null); setLapN(null) } }, 'reset'))
+  if (!state) return picker
   return [
     h('div', { style: 'min-height:0;display:flex' },
       h(Player, {
@@ -108,12 +113,13 @@ function Dev() {
         onUnsupported: () => setLog((l) => ['unsupported', ...l]),
       })),
     h('div', { style: 'overflow:auto' },
+      picker,
       h('div', null, 'sample ', h('span', { ref: idxRef, id: 'idx' }, String(idx))),
       h('button', { type: 'button', onClick: gap }, 'show chapter gap'),
       h('ol', { style: 'padding-left:20px' }, state.session.laps.map((lap) =>
         h('li', { key: lap.n },
           h('button', { type: 'button', onClick: () => clickLap(lap), 'data-lap': lap.n },
-            `Lap ${lap.n} (${lap.startMediaT}–${lap.endMediaT} s)`)))),
+            `Lap ${lap.n} (${lap.startMediaT.toFixed(1)}–${lap.endMediaT.toFixed(1)} s)`)))),
       h('pre', { id: 'log', style: 'white-space:pre-wrap;font-size:12px' }, log.join('\n'))),
   ]
 }

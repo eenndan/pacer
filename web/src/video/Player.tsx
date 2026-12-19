@@ -60,6 +60,9 @@ export function Player(props: PlayerProps) {
       const el = clockRef.current
       if (el) el.textContent = lap ? formatLapTime(t - lap.startMediaT) : formatLapTime(t)
     })
+    // Load the first chapter at once (a lap effect below may retarget it before it lands): the
+    // picture shows, and an unplayable codec is reported now rather than on the first click.
+    sync.seek(props.session.mediaT[0] ?? 0)
     const sync1 = (): void => setPlaying(!v.paused)
     v.addEventListener('play', sync1)
     v.addEventListener('pause', sync1)
@@ -96,8 +99,8 @@ export function Player(props: PlayerProps) {
   return (
     <div style={S.box}>
       {failed !== null && (
-        <div style={S.fail} role="status">
-          This browser can't play this video (codec {props.codec ?? failed}). Laps, map and chart
+        <div style={S.fail} role="status" title={failed}>
+          This browser can't play this video (codec {props.codec ?? 'unknown'}). Laps, map and chart
           still work.
         </div>
       )}
