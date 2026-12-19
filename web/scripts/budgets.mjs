@@ -264,7 +264,8 @@ for (const [k, xs] of [...samples].sort(([a], [b]) => {
   return x.map((v, i) => v - y[i]).find((d) => d !== 0) ?? 0
 })) {
   const [step, rec, kind, rate] = k.split('|')
-  const b = B[step]
+  // A per-recording ceiling replaces the step's own (budgets.json: first-lap on the 4 GB chapter).
+  const b = { ...B[step], ...(B[step].byRecording?.[rec] !== undefined && { max: B[step].byRecording[rec] }) }
   const med = xs.some((x) => !Number.isFinite(x)) ? NaN : median(xs)
   const worst = b.unit === 'x' ? Math.min(...xs) : Math.max(...xs)
   const ok = Number.isFinite(med) && (b.unit === 'x' ? med > b.min : med < b.max)
