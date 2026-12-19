@@ -18,6 +18,16 @@
 //
 // A recording with real video for --full: scripts/make_journey_gopro.py.
 //
+// With --measure (WEB-40, real footage) it times instead: --runs N drops of the files, each in a
+// fresh browser context (no Recent cache), ack / first-lap / scan-done as median and max; the
+// probe's verdict; --clicks N lap clicks → first frame; the frame each click LANDS on (its
+// requestVideoFrameCallback mediaTime) against the lap start --oracle gives (dump_oracle.py
+// --real: the desktop's Session.load), and the marker's sample against the desktop's lap start
+// index; 10 s of play: dropped frames and the marker; a lap that crosses a chapter boundary played
+// across it. With --keep-export DIR the export goes to DIR (yours to delete) instead of a temp dir;
+// --quick also exports the Quick clip. Prints counts, Δ and ms only: nothing that shows where or
+// when the recording was made. Files are only ever read (Playwright hands Chrome their paths).
+//
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
 import { spawn } from 'node:child_process'
@@ -32,6 +42,12 @@ let lateExport = false
 let reopen = false
 let ffprobe = null
 let demo = false
+let measure = false
+let runs = 5
+let clicks = 10
+let oracle = null
+let keepExport = null
+let quick = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -42,6 +58,12 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--ffprobe') ffprobe = args[++i]
   else if (args[i] === '--reopen') reopen = true
   else if (args[i] === '--demo') demo = true
+  else if (args[i] === '--measure') measure = true
+  else if (args[i] === '--runs') runs = Number(args[++i])
+  else if (args[i] === '--clicks') clicks = Number(args[++i])
+  else if (args[i] === '--oracle') oracle = args[++i]
+  else if (args[i] === '--keep-export') keepExport = args[++i]
+  else if (args[i] === '--quick') quick = true
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -122,7 +144,7 @@ async function steps5and6(page) {
       for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000))
       return btoa(s)
     })
-    const tmp = mkdtempSync(join(tmpdir(), 'pacer-journey-'))
+    const tmp = keepExport ?? mkdtempSync(join(tmpdir(), 'pacer-journey-'))
     try {
       const out = join(tmp, 'export.mp4')
       writeFileSync(out, Buffer.from(b64, 'base64'))
@@ -135,7 +157,7 @@ async function steps5and6(page) {
         `audio ${as ? `${as.codec_name} ${Number(as.duration).toFixed(3)} s` : 'NONE'}`)
       if (!vs || !as || Math.abs(Number(probe.format.duration) - lapS) > 0.2) throw new Error('the exported file is not the lap')
     } finally {
-      rmSync(tmp, { recursive: true, force: true })
+      if (!keepExport) rmSync(tmp, { recursive: true, force: true })
     }
   }
 }
@@ -255,6 +277,182 @@ async function step7(page, names, before) {
   console.log(`forget:        × → ${left} entries left`)
 }
 
+
+const med = (a) => { const b = [...a].sort((x, y) => x - y); return b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2 }
+const stub = () => {
+  window.showSaveFilePicker = async (o) => {
+    const dir = await navigator.storage.getDirectory()
+    window.__savedAs = o?.suggestedName ?? 'export.mp4'
+    window.__pickerActivation = navigator.userActivation?.isActive ?? null
+    return dir.getFileHandle(window.__savedAs, { create: true })
+  }
+}
+
+/** Copy the OPFS file the stubbed picker wrote out to `dir/name` (base64 through evaluate). */
+async function saveOut(page, dir, name) {
+  const { writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const b64 = await page.evaluate(async () => {
+    const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()
+    const u8 = new Uint8Array(await f.arrayBuffer())
+    let s = ''
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000))
+    return btoa(s)
+  })
+  const out = join(dir, name)
+  writeFileSync(out, Buffer.from(b64, 'base64'))
+  return out
+}
+
+async function probeFile(out) {
+  const { execFileSync } = await import('node:child_process')
+  const p = JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-count_frames', '-show_entries',
+    'stream=codec_type,codec_name,width,height,r_frame_rate,nb_read_frames,duration:format=duration,size', '-of', 'json', out]))
+  const vs = p.streams.find((s) => s.codec_type === 'video'), as = p.streams.find((s) => s.codec_type === 'audio')
+  return `${(p.format.size / 1e6).toFixed(1)} MB, ${Number(p.format.duration).toFixed(3)} s; video ${vs?.codec_name} ${vs?.width}x${vs?.height} ` +
+    `${vs?.r_frame_rate} ${vs?.nb_read_frames} frames; audio ${as ? `${as.codec_name} ${Number(as.duration).toFixed(3)} s` : 'NONE'}`
+}
+
+async function measureRun(browser, url) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  await ctx.addInitScript(stub)
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => console.error('page error:', e.message))
+  await page.goto(`${url}/?perf`)
+  await page.waitForTimeout(500)
+  await page.setInputFiles('#file', files)
+  await page.waitForSelector('section.laps tbody tr', { timeout: 60000 })
+  await page.waitForFunction(() => window.__pacerPerf()['scan-done'] !== undefined, null, { timeout: 60000 })
+  return { ctx, page, perf: await perfOf(page) }
+}
+
+async function measureAll(browser, url) {
+  const { readFileSync } = await import('node:fs')
+  const want = oracle ? JSON.parse(readFileSync(oracle, 'utf8')).cases[0].expect : null
+  const marks = { ack: [], 'first-lap': [], 'scan-done': [] }
+  let last = null
+  for (let r = 0; r < runs; r++) {
+    if (last) await last.ctx.close()
+    last = await measureRun(browser, url)
+    for (const k of Object.keys(marks)) marks[k].push(last.perf[k])
+    console.log(`run ${r + 1}:         ` + Object.keys(marks).map((k) => `${k} ${last.perf[k].toFixed(0)}`).join(', ') + ' ms' + (r === 0 ? ' (cold OS file cache or not: not controlled)' : ''))
+  }
+  console.log(`runs ${runs}:        ` + Object.entries(marks).map(([k, v]) => `${k} median ${med(v).toFixed(0)} max ${Math.max(...v).toFixed(0)}`).join('; ') + ' ms')
+  const page = last.page
+  const nRows = await page.$$eval('section.laps tbody tr', (t) => t.length)
+  console.log(`laps in table: ${nRows}` + (want ? ` (desktop ${want.lap_count})` : ''))
+
+  await page.waitForFunction(() => window.__pacerProxy?.probe, null, { timeout: 15000 }).catch(() => {})
+  const probe = await page.evaluate(() => {
+    const v = document.querySelector('video')
+    return { probe: window.__pacerProxy?.probe, events: (window.__pacerProxy?.events ?? []).map((e) => e.what), w: v?.videoWidth, h: v?.videoHeight }
+  })
+  console.log(`probe:         ${JSON.stringify(probe.probe)}; <video> ${probe.w}x${probe.h}`)
+  console.log(`proxy events:  ${probe.events.join(' | ')}`)
+
+  // Which laps to click: spread over the session, plus every lap that crosses a chapter boundary
+  // and the first lap starting in each later chapter.
+  const starts = want?.chapter_starts ?? [0]
+  const chapterOf = (t) => starts.reduce((c, s, i) => (t >= s ? i : c), 0)
+  const laps = want?.laps ?? []
+  const picks = new Set()
+  for (const L of laps) if (chapterOf(L.start_media_t) !== chapterOf(L.end_media_t)) picks.add(L.n)
+  for (let c = 1; c < starts.length; c++) { const L = laps.find((l) => chapterOf(l.start_media_t) === c); if (L) picks.add(L.n) }
+  for (let k = 0; picks.size < Math.min(clicks, nRows); k++) picks.add(1 + Math.round((k * (nRows - 1)) / Math.max(1, clicks - 1)) % nRows)
+  const firstMs = []
+  const syncMs = []
+  const idxD = []
+  for (const n of [...picks].slice(0, clicks)) {
+    const L = laps.find((l) => l.n === n)
+    const ch = L ? chapterOf(L.start_media_t) : -1
+    const aimLocal = L ? L.start_media_t - starts[ch] + 0.01 : NaN
+    await page.evaluate(() => {
+      const v = document.querySelector('video')
+      window.__frames = []
+      const arm = () => v.requestVideoFrameCallback((now, m) => { window.__frames.push([m.mediaTime, v.duration]); if (window.__frames.length < 90) arm() })
+      arm()
+      v.addEventListener('loadedmetadata', arm, { once: true })
+    })
+    const row = (await page.$$('section.laps tbody tr'))[n - 1]
+    const rowN = parseInt((await row.$eval('td', (td) => td.textContent)).trim().match(/\d+/)?.[0] ?? 'NaN', 10)
+    await row.click()
+    await page.waitForFunction(() => { const p = window.__pacerPerf(); return p.play !== undefined && p['first-frame'] > p.play }, null, { timeout: 15000 })
+    const p = await perfOf(page)
+    const marker = await page.evaluate(() => window.__pacerMarkerIdx?.())
+    await page.waitForTimeout(400)
+    const frames = await page.evaluate(() => window.__frames)
+    const land = frames.find(([mt]) => Math.abs(mt - aimLocal) < 2)
+    firstMs.push(p['first-frame'] - p.play)
+    let line = `click lap ${rowN}${rowN !== n ? ` (WANTED ${n})` : ''} [chapter ${ch + 1}${L && chapterOf(L.end_media_t) !== ch ? `→${chapterOf(L.end_media_t) + 1}` : ''}]: first frame ${(p['first-frame'] - p.play).toFixed(0)} ms`
+    if (L) {
+      if (land) { const d = (land[0] - aimLocal) * 1000; syncMs.push(d); line += `; landed frame − desktop lap start (+10 ms) ${d.toFixed(1)} ms` }
+      else line += `; NO frame near the desktop's lap start (frames at ${frames.slice(0, 3).map((f) => f[0].toFixed(2)).join(', ')}…)`
+      idxD.push(marker - L.start_idx)
+      line += `; marker − desktop start idx ${marker - L.start_idx} samples`
+    }
+    console.log(line)
+  }
+  console.log(`clicks ${firstMs.length}:     first frame median ${med(firstMs).toFixed(0)} max ${Math.max(...firstMs).toFixed(0)} ms` +
+    (syncMs.length ? `; landed − desktop start: min ${Math.min(...syncMs).toFixed(1)} max ${Math.max(...syncMs).toFixed(1)} ms (one frame = 16.7 ms)` : '') +
+    (idxD.length ? `; marker Δ samples min ${Math.min(...idxD)} max ${Math.max(...idxD)}` : ''))
+
+  // 10 s of play from a lap in the middle: dropped frames, the marker.
+  const mid = Math.max(1, Math.round(nRows / 3))
+  await (await page.$$('section.laps tbody tr'))[mid - 1].click()
+  await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
+  await page.waitForTimeout(500)
+  const q0 = await page.evaluate(() => { const q = document.querySelector('video').getVideoPlaybackQuality(); return { d: q.droppedVideoFrames, t: q.totalVideoFrames, m: window.__pacerMarkerIdx(), c: document.querySelector('video').currentTime } })
+  await page.waitForTimeout(10000)
+  const q1 = await page.evaluate(() => { const v = document.querySelector('video'); const q = v.getVideoPlaybackQuality(); return { d: q.droppedVideoFrames, t: q.totalVideoFrames, m: window.__pacerMarkerIdx(), c: v.currentTime, paused: v.paused } })
+  console.log(`10 s of play:  lap ${mid}: ${q1.t - q0.t} frames presented, ${q1.d - q0.d} dropped; video advanced ${(q1.c - q0.c).toFixed(2)} s; marker ${q0.m} → ${q1.m}; paused=${q1.paused}`)
+
+  // A lap that crosses a chapter boundary, played across it.
+  const cross = laps.find((l) => chapterOf(l.start_media_t) !== chapterOf(l.end_media_t))
+  if (cross && !process.env.JOURNEY_NO_ROLL) {
+    const b = starts[chapterOf(cross.end_media_t)]
+    const row = (await page.$$('section.laps tbody tr'))[cross.n - 1]
+    await row.click()
+    await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
+    // Jump to 3 s before the boundary by playing from there: seek through a scrub is not scripted,
+    // so wait out the lap's own run-up to the boundary (+3 s).
+    const waitS = b - cross.start_media_t + 3
+    const m0 = await page.evaluate(() => window.__pacerMarkerIdx())
+    await page.waitForTimeout(waitS * 1000)
+    const st = await page.evaluate(() => { const v = document.querySelector('video'); return { m: window.__pacerMarkerIdx(), c: v.currentTime, d: v.duration, paused: v.paused } })
+    const st2 = await (async () => { await page.waitForTimeout(1000); return page.evaluate(() => window.__pacerMarkerIdx()) })()
+    console.log(`chapter roll:  lap ${cross.n} played ${waitS.toFixed(0)} s across the boundary: marker ${m0} → ${st.m} → ${st2} (1 s later); ` +
+      `element now at ${st.c.toFixed(2)} s of a ${st.d.toFixed(1)} s chapter, paused=${st.paused}`)
+  } else console.log('chapter roll:  no lap crosses a chapter boundary')
+
+  if (full) {
+    if (keepExport) console.log('export:        (kept in --keep-export dir)')
+    await page.keyboard.press('Space')
+    await page.click('text=Export fastest lap')
+    await page.waitForFunction(() => window.__pacerPerf()['export-done'] !== undefined || !!document.querySelector('[data-export=error]'), null, { timeout: 600000 })
+    const p6 = await perfOf(page)
+    const lapS = await page.evaluate(() => {
+      const t = document.querySelector('.strip .stat .stat-value')?.textContent ?? ''
+      const m = t.match(/(?:(\d+):)?(\d+(?:\.\d+)?)/)
+      return m ? Number(m[1] ?? 0) * 60 + Number(m[2]) : NaN
+    })
+    const wallS = (p6['export-done'] - p6['export-start']) / 1000
+    console.log(`export:        overlay, ${wallS.toFixed(2)} s for the fastest lap = ${(lapS / wallS).toFixed(2)}× real time`)
+    if (keepExport && ffprobe) console.log(`export file:   ${await probeFile(await saveOut(page, keepExport, 'overlay.mp4'))} (lap ${lapS.toFixed(3)} s)`)
+    if (quick) {
+      await page.click('details.more summary')
+      const t0 = Date.now()
+      await page.click('button:has-text("Quick clip")')
+      await page.waitForFunction(() => /Clip saved/.test(document.querySelector('details.more')?.textContent ?? '') || !!document.querySelector('[data-export=error]'), null, { timeout: 600000 })
+      const err = await page.$('[data-export=error] [role=alert]')
+      if (err) throw new Error(`quick clip failed: ${await err.textContent()}`)
+      const qs = (Date.now() - t0) / 1000
+      console.log(`quick clip:    ${qs.toFixed(2)} s = ${(lapS / qs).toFixed(2)}× real time (click → saved, measured from node)`)
+      if (keepExport && ffprobe) console.log(`quick file:    ${await probeFile(await saveOut(page, keepExport, 'quick.mp4'))}`)
+    }
+  }
+  await last.ctx.close()
+}
+
 const freePort = () =>
   new Promise((res, rej) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
@@ -277,6 +475,18 @@ await new Promise((res, rej) => {
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 let code = 0
+if (measure) {
+  try {
+    await measureAll(browser, `http://127.0.0.1:${port}`)
+  } catch (e) {
+    console.error(e)
+    code = 1
+  } finally {
+    await browser.close()
+    server.kill()
+  }
+  process.exit(code)
+}
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
   page.on('pageerror', (e) => console.error('page error:', e.message))

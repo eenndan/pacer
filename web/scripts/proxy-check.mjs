@@ -7,6 +7,11 @@
 //   npm run build && node scripts/proxy-check.mjs [--probe OTHER.mp4] FILE.MP4 [FILE2.MP4 ...]
 //
 // A recording with real video: scripts/make_journey_gopro.py. Not a gate; a probe.
+// --one-chapter (WEB-40, real footage: an hour of 4K is long to transcode) stops after the first
+// whole-chapter proxy: its × real time and the OPFS it took, then clears OPFS; no reload check.
+// --persistent runs in a real (temporary, deleted after) profile instead of Playwright's default
+// off-the-record context, whose OPFS is held in memory under a far smaller quota than a user's:
+// a 4K chapter's proxy hit "exceed its storage quota" there at ~0.7 GB written.
 
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
@@ -14,9 +19,13 @@ import { chromium } from 'playwright'
 
 const args = process.argv.slice(2)
 let probeFile = null
+let oneChapter = false
+let persistent = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--probe') probeFile = args[++i]
+  else if (args[i] === '--one-chapter') oneChapter = true
+  else if (args[i] === '--persistent') persistent = true
   else files.push(args[i])
 }
 if (!files.length && !probeFile) {
@@ -72,7 +81,16 @@ async function drop(page, url) {
 
 const fmt = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : String(x))
 let code = 0
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const { mkdtempSync, rmSync } = await import('node:fs')
+const { tmpdir } = await import('node:os')
+const { join } = await import('node:path')
+const profile = persistent ? mkdtempSync(join(tmpdir(), 'pacer-proxy-profile-')) : null
+const pctx = persistent
+  ? await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: { width: 1400, height: 900 } })
+  : null
+const browser = pctx
+  ? { newContext: async () => pctx, newPage: () => pctx.newPage(), close: () => pctx.close().finally(() => rmSync(profile, { recursive: true, force: true })) }
+  : await chromium.launch({ channel: 'chrome', headless: true })
 try {
   if (files.length) {
     const srv = await serve(false)
@@ -128,6 +146,25 @@ try {
       if (!(playing.t > after.t + 1) || !(playing.marker > after.marker)) { console.error('playback on the proxy does not advance the clock'); code = 1 }
 
       // The whole chapters, in the background.
+      if (oneChapter) {
+        const t0 = Date.now()
+        await page.waitForFunction(() => (window.__pacerProxy?.events ?? []).some((e) => e.what.startsWith('ready chapter') || e.what.startsWith('Proxy failed')), null, { timeout: 3600000, polling: 1000 })
+        ev = await events(page)
+        for (const e of ev) console.log(`  ${e.what.padEnd(22)} +${fmt(e.at - d0)} ms${e.wallS ? `  ${fmt(e.mediaS, 1)} s in ${fmt(e.wallS, 1)} s = ${fmt(e.mediaS / e.wallS, 2)}× real time` : ''}`)
+        const opfs = await page.evaluate(async () => {
+          const out = []
+          let total = 0
+          const root = await navigator.storage.getDirectory()
+          const p = await root.getDirectoryHandle('proxy')
+          for await (const [k, d] of p.entries()) for await (const [n, h] of d.entries()) if (h.kind === 'file') { const z = (await h.getFile()).size; total += z; out.push(`${k.length}-char key/${n} ${(z / 1e6).toFixed(1)} MB`) }
+          return { out, total, est: await navigator.storage.estimate() }
+        })
+        console.log(`OPFS:          ${opfs.out.join(', ')}; total ${(opfs.total / 1e6).toFixed(1)} MB; storage.estimate usage ${(opfs.est.usage / 1e6).toFixed(1)} MB of quota ${(opfs.est.quota / 1e9).toFixed(1)} GB`)
+        console.log(`one chapter:   stopped after ${((Date.now() - t0) / 1000).toFixed(0)} s of waiting`)
+        await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('proxy', { recursive: true }).catch(() => {}))
+        await ctx.close()
+        throw Object.assign(new Error('one-chapter stop'), { oneChapter: true })
+      }
       await page.waitForFunction(() => (window.__pacerProxy?.events ?? []).some((e) => e.what.startsWith('done') || e.what.startsWith('Proxy failed')), null, { timeout: 600000 })
       ev = await events(page)
       for (const e of ev.filter((e) => e.what.startsWith('ready chapter') || e.what.startsWith('done') || e.what.startsWith('Proxy'))) {
@@ -147,9 +184,12 @@ try {
         const P = window.__pacerProxy
         const sync = P.sync()
         const alts = P.alternates
-        const T = (k) => (k * 1001) / 30000 + 0.5 * 1001 / 30000
+        // Frame centres at the recording's own rate (a real GoPro is 59.94: centres on a 29.97
+        // grid would be frame BOUNDARIES there, where any rounding tips the frame).
+        const fps = sync.session?.raw?.video?.[0]?.fps || 30000 / 1001
+        const T = (k) => (k + 0.5) / fps
         const span = sync.video.duration || 60
-        const ks = [30, 997, 2001, 3333, 4999].map((k) => k % Math.floor(span * 29.97))
+        const ks = [30, 997, 2001, 3333, 4999].map((k) => k % Math.floor(span * fps))
         const settle = async (t) => {
           sync.seek(t)
           for (let i = 0; i < 100; i++) {
@@ -230,8 +270,10 @@ try {
     }
   }
 } catch (e) {
-  console.error(e)
-  code = 1
+  if (!e?.oneChapter) {
+    console.error(e)
+    code = 1
+  }
 } finally {
   await browser.close()
 }
