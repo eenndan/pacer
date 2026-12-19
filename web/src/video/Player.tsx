@@ -30,17 +30,19 @@ export interface PlayerProps {
   failLine?: string | null
 }
 
-const S = {
-  box: 'position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:#000',
-  video: 'flex:1;min-height:0;width:100%;object-fit:contain;background:#000;cursor:pointer;display:block',
-  row: 'display:flex;align-items:center;gap:8px;padding:6px 8px;background:#14171b;border-top:1px solid #2a2f36',
-  btn:
-    'font:inherit;font-size:15px;min-width:44px;min-height:36px;padding:4px 12px;border-radius:6px;' +
-    'border:1px solid #2a2f36;background:#1b1f24;color:#e8eaed;cursor:pointer',
-  clock: 'margin-left:auto;font:600 15px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8eaed;font-variant-numeric:tabular-nums',
-  fail: 'padding:16px;color:#ffb4a8;font-size:14px;background:#14171b',
-  status: 'padding:3px 8px;font-size:12px;color:#9aa0a6;background:#14171b',
-}
+// The look is app.css's `.player` (WEB-27), shared with the demo's drawn player.
+const PLAY = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" /></svg>
+const PAUSE = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></svg>
+const SOUND = (on: boolean) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 9v6h4l5 4V5L7 9z" />
+    {on ? (
+      <path d="M15 8.5a5 5 0 0 1 0 7M17.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    ) : (
+      <path d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    )}
+  </svg>
+)
 
 export function Player(props: PlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -124,37 +126,31 @@ export function Player(props: PlayerProps) {
         : null
   const hidden = line !== null
   return (
-    <div style={S.box}>
+    <div class="player">
       {line !== null && (
-        <div style={S.fail} role="status" title={failed ?? undefined}>
+        <div class="player-fail" role="status" title={failed ?? undefined}>
           {line}
         </div>
       )}
-      <video
-        ref={videoRef}
-        style={hidden ? 'display:none' : S.video}
-        playsInline
-        muted
-        onClick={toggle}
-      />
-      <div style={hidden ? 'display:none' : S.row}>
-        <button type="button" style={S.btn} onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? '❚❚' : '▶'}
+      <video ref={videoRef} class="player-pic" hidden={hidden} playsInline muted onClick={toggle} />
+      <div class="player-row" hidden={hidden}>
+        <button type="button" class="player-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
+          {playing ? PAUSE : PLAY}
         </button>
         <button
           type="button"
-          style={S.btn}
+          class="player-btn"
           onClick={() => syncRef.current?.toggleMute()}
           aria-label={muted ? 'Unmute' : 'Mute'}
         >
-          {muted ? 'Sound off' : 'Sound on'}
+          {SOUND(!muted)}
         </button>
-        <span ref={clockRef} style={S.clock} aria-label="lap time">
+        <span ref={clockRef} class="player-clock" aria-label="lap time">
           0:00.000
         </span>
       </div>
       {props.status && !hidden && (
-        <div style={S.status} role="status" data-proxy-status>
+        <div class="player-status" role="status" aria-live="polite" data-proxy-status>
           {props.status}
         </div>
       )}

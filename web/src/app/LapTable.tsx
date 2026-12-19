@@ -27,7 +27,8 @@ export function LapTable(props: { session: Session }) {
   }, [selected])
 
   return (
-    <section class="laps" aria-label="Laps" ref={boxRef}>
+    // tabIndex: the box scrolls on its own, so it takes focus (↑/↓ select rows from anywhere).
+    <section class="laps" aria-label="Laps" ref={boxRef} tabIndex={0}>
       <table>
         <thead>
           <tr>
@@ -63,9 +64,13 @@ export function LapTable(props: { session: Session }) {
                     </span>
                   ) : null}
                 </td>
-                <td class="num">{lapTime(l.timeS)}</td>
                 <td class="num">
-                  {!l.valid ? 'invalid' : fastest ? '' : summary.fastestS !== null ? gap(l.timeS - summary.fastestS) : '—'}
+                  <span class="t">{lapTime(l.timeS)}</span>
+                </td>
+                {/* Every gap is to the fastest lap, so it is slower by construction: red, the
+                    fastest itself green. An invalid lap says so in words, not only by its grey. */}
+                <td class={`num gap${!l.valid ? '' : fastest ? ' faster' : summary.fastestS !== null ? ' slower' : ''}`}>
+                  {!l.valid ? 'invalid' : fastest ? 'best' : summary.fastestS !== null ? gap(l.timeS - summary.fastestS) : '—'}
                 </td>
               </tr>
             )

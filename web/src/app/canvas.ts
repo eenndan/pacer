@@ -124,13 +124,14 @@ export function niceStep(span: number, target: number): number {
 }
 
 export const THEME = {
-  bg: '#0e1013',
-  fg: '#e8eaed',
-  dim: '#8a9099',
-  line: '#2a2f36',
+  // index.html's :root tokens (WEB-27): canvases can't read CSS variables cheaply per frame.
+  bg: '#1e222a',
+  fg: '#dde1e8',
+  dim: '#9aa1ad',
+  line: '#2d323c',
   accent: '#FFB21E',
   marker: '#FF5A36',
   secondary: 'rgba(200, 205, 212, 0.75)',
-  font: '11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  font: '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   fontBold: '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 } as const
