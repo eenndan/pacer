@@ -284,3 +284,38 @@ Merges go in dependency order; `main` is merged in, never rebased onto.
 - Real Safari.
 - Clean-lap counts: the MVP has no corridor test, so a lap the desktop calls off-line can be
   counted clean here.
+
+## 9. Status, 2026-12-19
+
+Built and merged on `web/main`: WEB-10 to WEB-18, WEB-20 to WEB-25, WEB-27, and WEB-28 (the
+GPS-to-video lag measured from the gyro, added after the plan). Not done: WEB-26, the deploy,
+which waits for the owner to authorize Cloudflare; and WEB-30 upward.
+
+Measured on an Apple M3 Pro in Chrome 159, synthetic recordings, median of 5 (`npm run budgets`):
+
+| step | 1× | 4× CPU (page only) | budget |
+|---|---|---|---|
+| interactive, cold / warm (loopback) | 18 / 7 ms | 33 / 17 ms | < 1000 / < 300 ms |
+| drop → acknowledgement | 8 ms | 16 ms | < 100 ms |
+| drop → laps, 2 and 3 chapters | 104 ms | 142 ms | < 1 s |
+| drop → laps, one 4.2 GB chapter | 232 ms | 274 ms | < 1 s first lap, < 3 s scan |
+| lap click → first frame | 65 ms | 115 ms | < 300 ms |
+| export with overlay, 1080p | 6.75× | 6.90× | faster than real time |
+| reopen → lap table | 51 ms | 56 ms | < 1 s |
+| critical path | 6.9 KB gz | | ≤ 50 KB |
+| Lighthouse, drop screen | 100, TBT 0 ms | | ≥ 95, < 50 ms |
+
+Parity with the desktop: the WASM core equals the portable native build bit for bit (104,658
+values) and is within 1.9e-11 s of the desktop core's lap times; the demux equals
+`pacer.GPMFSource` on every column; the TypeScript pipeline gives the same laps, flags and best
+lap on three synthetic recordings, lap times within 1e-11 s, and the GPS lag within 3.6e-11 s.
+
+What the figures do not cover:
+- Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of
+  the 4.2 GB chapter is about 0.9 s.
+- On GitHub's runners the 4.2 GB chapter's first lap is held to 3 s, not 1 s: a 4× run there
+  measured 1.0 s. On the reference Mac it is 0.27 s.
+- Cold start is on loopback, with no network.
+- Every recording is synthetic; §8 lists what only the owner's footage can confirm.
+- Safari and Firefox were not run. The demo has no video (a drawn view stands in), and its export
+  is off.

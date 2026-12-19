@@ -17,6 +17,7 @@ import {
   EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, StreamTarget,
   type InputAudioTrack, type InputVideoTrack, type StreamTargetChunk, type Target,
 } from 'mediabunny'
+import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { CROSSES_FILES, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker } from './protocol'
 
@@ -194,6 +195,8 @@ function makeTelemetry(job: ExportJob, fps: number) {
     return { i, u }
   }
   const lap = job.lap
+  const dl = job.delta
+  const dGuess = { j: 0 }
   return (t: number) => {
     const { i, u } = at(t)
     const mx = n ? lerp(x, i, u) : NaN, my = n ? lerp(y, i, u) : NaN
@@ -203,11 +206,16 @@ function makeTelemetry(job: ExportJob, fps: number) {
     const tailX = new Float32Array(m + 1), tailY = new Float32Array(m + 1)
     for (let k = 0; k < m; k++) { tailX[k] = x[j0 + k]; tailY[k] = y[j0 + k] }
     tailX[m] = mx; tailY[m] = my
+    // the lap's last frame (the one the finish falls inside or after) shows the lap's own time,
+    // not the media-clock span, so the clip ends on the number in the lap table
+    const lapElapsedS = t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(t - lap.startMediaT, lap.timeS - 0.001)
+    // Δ to the fastest lap (WEB-31): none before the start line; the lap table's gap at the flag
+    const deltaS = !dl || t < lap.startMediaT ? null
+      : lapElapsedS >= lap.timeS ? dl.gapS : interpAt(lapElapsedS, dl.elapsed, dl.deltaS, dGuess)
     return {
       lapN: lap.n,
-      // the lap's last frame (the one the finish falls inside or after) shows the lap's own time,
-      // not the media-clock span, so the clip ends on the number in the lap table
-      lapElapsedS: t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(t - lap.startMediaT, lap.timeS - 0.001),
+      lapElapsedS,
+      deltaS,
       lapTimeS: lap.timeS,
       isBest: lap.isBest,
       speedMs: n ? lerp(speed, i, u) : NaN,

@@ -68,7 +68,7 @@ export function pyRound(x: number): number {
 }
 
 /** np.interp(x, xp, fp) at one x (xp increasing). */
-function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess: { j: number }): number {
+export function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess: { j: number }): number {
   const n = xp.length
   if (!(x >= xp[0])) return x < xp[0] ? fp[0] : NaN
   if (x >= xp[n - 1]) return fp[n - 1]

@@ -2,6 +2,7 @@
 // click, so this must run inside one), then hands the lap to export.worker.ts and reports back.
 // The worker — and mediabunny with it — is only fetched when an export starts.
 import type { ChapterFile, Lap, Session } from '../contracts'
+import { deltaAlongLap } from '../analysis/delta'
 import { mark } from '../perf'
 import { fmtLapTime } from './overlay'
 import type { ExportChapter, ExportFromWorker, ExportJob, ExportMode, ExportProgress } from './protocol'
@@ -81,7 +82,8 @@ export function startExport(opts: ExportOptions): ExportHandle {
         else reject(new Error(m.line))
       }
       w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
-      w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer])
+      w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
+        ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])])
     }).finally(() => w.terminate())
 
     if (blob) download(blob, name)
@@ -116,6 +118,9 @@ function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportM
   // the lap's samples plus one either side, so the first and last frames interpolate
   const i0 = Math.max(0, lap.startIdx - 1)
   const i1 = Math.min(session.mediaT.length, lap.endIdx + 2)
+  const best = session.summary
+  const along = best.fastestN !== null && best.fastestS !== null && best.fastestN !== lap.n
+    ? deltaAlongLap(session, lap.n, best.fastestN) : null
   return {
     type: 'start',
     mode,
@@ -126,6 +131,7 @@ function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportM
     x: Float32Array.from(session.x.subarray(i0, i1)),
     y: Float32Array.from(session.y.subarray(i0, i1)),
     speed: Float32Array.from(session.speed.subarray(i0, i1)),
+    ...(along ? { delta: { ...along, gapS: lap.timeS - best.fastestS! } } : {}),
     out,
   }
 }

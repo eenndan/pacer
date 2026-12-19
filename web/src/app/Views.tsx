@@ -17,16 +17,28 @@ function useLapStartMarker(): void {
   }, [session, lapN])
 }
 
+/** WEB-31: the fastest lap, drawn thin beside a selected lap that is not it (null otherwise). */
+function useBestBeside(): number | null {
+  const session = useStore((s) => s.session)
+  const lapN = useStore((s) => s.selectedLapN)
+  const best = session?.summary.fastestN ?? null
+  return lapN !== null && best !== null && lapN !== best ? best : null
+}
+
 export function MapView() {
   const session = useStore((s) => s.session)
   const lapN = useStore((s) => s.selectedLapN)
+  const best = useBestBeside()
   useLapStartMarker()
-  return session ? <TrackMap session={session} lapN={lapN} markerRef={mapMarker} /> : null
+  return session ? <TrackMap session={session} lapN={lapN} secondaryLapN={best} markerRef={mapMarker} /> : null
 }
 
 export function ChartView() {
   const session = useStore((s) => s.session)
   const lapN = useStore((s) => s.selectedLapN)
+  const best = useBestBeside()
   useLapStartMarker()
-  return session ? <SpeedChart session={session} lapN={lapN} markerRef={chartMarker} onScrub={scrubTo} /> : null
+  return session ? (
+    <SpeedChart session={session} lapN={lapN} secondaryLapN={best} markerRef={chartMarker} onScrub={scrubTo} />
+  ) : null
 }

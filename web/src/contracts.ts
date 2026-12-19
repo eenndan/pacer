@@ -71,6 +71,10 @@ export interface Session {
   gpsLagS?: number
   /** The corners (WEB-30), detected on the best lap's odometer; absent with no best lap. */
   corners?: { refLapN: number; refDistM: number; list: Corner[] }
+  /** WEB-31: per lap (Session.laps order) [startChordM, finishChordM, startSpeed, finishSpeed] —
+   *  the interpolated crossings the track columns lack, so analysis/delta.ts can rebuild the
+   *  core's lap columns. Absent from an older Session: no Δ is drawn. */
+  lapEdges?: Float64Array
 }
 
 export type ScanMessage =
