@@ -4,9 +4,13 @@
 // With --full it goes on through steps 5 and 6: clicks a lap row and waits for its first frame,
 // checks the marker follows the playing video, pauses with Space, then exports the fastest lap
 // into OPFS (the save picker stubbed) and, with --ffprobe, checks the file.
+// With --reopen (step 7, WEB-20) the files are first copied into OPFS and opened through OPFS
+// file handles — stand-ins for a real picker's, which can't be scripted — then the page is
+// reloaded ("tomorrow"), the Recent entry is clicked and reopen → lap table is timed; then a
+// chapter is deleted from OPFS and the click must give the one-line "Can't find" and keep the entry.
 //
-//   npm run build && node scripts/journey.mjs [--dev] [--shot out.png] [--full] [--ffprobe BIN]
-//        FILE.MP4 [FILE2.MP4 ...]
+//   npm run build && node scripts/journey.mjs [--dev] [--shot out.png] [--full] [--reopen]
+//        [--ffprobe BIN] FILE.MP4 [FILE2.MP4 ...]
 //
 // A recording with real video for --full: scripts/make_journey_gopro.py.
 //
@@ -21,6 +25,7 @@ let shot = null
 let dev = false
 let full = false
 let lateExport = false
+let reopen = false
 let ffprobe = null
 const files = []
 for (let i = 0; i < args.length; i++) {
@@ -30,6 +35,7 @@ for (let i = 0; i < args.length; i++) {
   // Hold the export chunk back until the button is clicked: the stand-in's load-then-start path.
   else if (args[i] === '--late-export') lateExport = true
   else if (args[i] === '--ffprobe') ffprobe = args[++i]
+  else if (args[i] === '--reopen') reopen = true
   else files.push(args[i])
 }
 if (!files.length) {
@@ -128,6 +134,81 @@ async function steps5and6(page) {
   }
 }
 
+/** Copies the recording into OPFS from a throwaway <input>, then opens it through OPFS handles. */
+async function openThroughOpfs(page) {
+  await page.evaluate(() => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.multiple = true
+    i.id = '__opfs'
+    i.hidden = true
+    document.body.append(i)
+  })
+  await page.setInputFiles('#__opfs', files)
+  const names = await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory()
+    const out = []
+    for (const f of document.getElementById('__opfs').files) {
+      const w = await (await dir.getFileHandle(f.name, { create: true })).createWritable()
+      await f.stream().pipeTo(w)
+      out.push(f.name)
+    }
+    document.getElementById('__opfs').remove()
+    return out
+  })
+  console.log(`opfs:          ${names.join(', ')} copied; opened through their handles`)
+  await page.evaluate((n) => void window.__pacerOpenOpfs(n), names)
+  return names
+}
+
+async function step7(page, names, before) {
+  // "Comes back tomorrow": a fresh load of the page, the session on the start screen.
+  await page.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => {
+      const r = document.getElementById('choose')?.getBoundingClientRect()
+      window.__chooseTop = r?.top
+      window.__recentReserved = document.getElementById('recent')?.style.minHeight
+    })
+  })
+  await page.reload()
+  await page.waitForSelector('#recent .recent-open', { timeout: 10000 })
+  const list = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('#recent .recent-open')].map((b) => [...b.children].map((c) => c.textContent).join(' | ')),
+    reserved: window.__recentReserved,
+    moved: document.getElementById('choose').getBoundingClientRect().top - window.__chooseTop,
+  }))
+  console.log(`start screen:  Recent: ${list.rows.join(' ;; ')}`)
+  console.log(`layout:        ${list.reserved || 'no'} reserved before paint; Choose files moved ${list.moved.toFixed(1)} px when the list arrived`)
+  await page.click('#recent .recent-open')
+  await page.waitForSelector('section.laps tbody tr', { timeout: 10000 })
+  await page.waitForFunction(() => window.__pacerPerf()['first-lap'] !== undefined, null, { timeout: 5000 })
+  const p = await perfOf(page)
+  const after = await page.evaluate(() => ({
+    laps: document.querySelectorAll('section.laps tbody tr').length,
+    fastest: document.querySelector('.strip .stat .stat-value')?.textContent,
+    why: document.querySelector('.strip .stat .stat-why')?.textContent,
+  }))
+  console.log(`step 7:        click on the Recent entry → lap table in ${p['first-lap'].toFixed(0)} ms (budget 1000); ` +
+    `${after.laps} laps (before: ${before.laps}), fastest ${after.fastest} (${after.why})`)
+  if (after.laps !== before.laps || after.fastest !== before.fastest) throw new Error('the reopened session differs')
+  await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+  console.log(`video:         first frame ${((await perfOf(page))['first-frame']).toFixed(0)} ms after the click (the files re-attached)`)
+
+  // The file gone: one line, the entry kept.
+  await page.evaluate(async (n) => (await navigator.storage.getDirectory()).removeEntry(n), names.at(-1))
+  await page.reload()
+  await page.waitForSelector('#recent .recent-open', { timeout: 10000 })
+  await page.click('#recent .recent-open')
+  await page.waitForFunction(() => document.getElementById('msg')?.textContent, null, { timeout: 5000 })
+  const gone = await page.evaluate(() => ({ line: document.getElementById('msg').textContent, kept: document.querySelectorAll('#recent .recent-open').length }))
+  console.log(`file gone:     "${gone.line}"; entries still listed: ${gone.kept}`)
+  if (!/^Can't find /.test(gone.line) || !gone.kept) throw new Error('a missing file is not one line, or its entry was dropped')
+  // Forget: the × takes it off the list (and the reserved space with it on the next load).
+  await page.click('#recent .recent-x')
+  const left = await page.evaluate(() => document.querySelectorAll('#recent .recent-open').length)
+  console.log(`forget:        × → ${left} entries left`)
+}
+
 const freePort = () =>
   new Promise((res, rej) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
@@ -180,7 +261,8 @@ try {
   await page.goto(`http://127.0.0.1:${port}/?perf`)
   // Let the idle prefetch run, as it would for a user reading the drop screen.
   await page.waitForTimeout(500)
-  await page.setInputFiles('#file', files)
+  const opfsNames = reopen ? await openThroughOpfs(page) : null
+  if (!reopen) await page.setInputFiles('#file', files)
   const outcome = await Promise.race([
     page.waitForSelector('section.laps tbody tr', { timeout: 30000 }).then(() => 'laps'),
     page.waitForSelector('.error', { timeout: 30000 }).then(() => 'error'),
@@ -209,6 +291,15 @@ try {
   if (outcome === 'laps' && full) await steps5and6(page)
   const perf = await page.evaluate(() => window.__pacerPerf())
   console.log('perf (ms from drop):', JSON.stringify(Object.fromEntries(Object.entries(perf).map(([k, v]) => [k, Math.round(v)]))))
+  if (outcome === 'laps' && reopen) {
+    const before = await page.evaluate(() => ({
+      laps: document.querySelectorAll('section.laps tbody tr').length,
+      fastest: document.querySelector('.strip .stat .stat-value')?.textContent,
+    }))
+    // The Recent record and its cached Session are written a frame after the view shows.
+    await page.waitForTimeout(500)
+    await step7(page, opfsNames, before)
+  }
   if (shot) {
     await page.screenshot({ path: shot.replace(/\.png$/, '') + (full ? '-after.png' : '.png') })
     console.log(`screenshot:    ${shot.replace(/\.png$/, '') + (full ? '-after.png' : '.png')}`)
