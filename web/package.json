@@ -23,6 +23,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.9.1",
     "playwright": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.0",
