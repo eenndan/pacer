@@ -1,0 +1,207 @@
+// The burned-in overlay of an exported lap: the desktop's Classic look (studio/export_video.py,
+// studio/export_palette.py) cut to what the fastest lap needs — lap strip with a running clock
+// and ★ BEST, speed, a mini-map inset with marker and comet tail, and a small honesty stamp. No
+// delta bar (the fastest lap has nothing to be compared with) and no g-meter in the MVP (§3.5).
+//
+// Every size is a fraction of the frame's SHORT side u (k = u / 1080), so a portrait or 4K frame
+// reads the same. Legibility comes from a dark halo under every glyph, not from boxes. Runs in a
+// worker on an OffscreenCanvas and on the main thread alike: no DOM.
+
+export const HALO = '#0A0C10'
+export const TEXT = '#FFFFFF'
+export const ACCENT = '#FFB21E'
+export const MARKER = '#FF5A36'
+
+// The system stack: no web font to fetch, and the platform's own bold tabular-capable face.
+const STACK = '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+
+export interface OverlayFrame {
+  lapN: number
+  lapElapsedS: number
+  lapTimeS: number
+  isBest: boolean
+  speedMs: number
+  trackX: Float32Array
+  trackY: Float32Array
+  markerX: number
+  markerY: number
+  tailX?: Float32Array
+  tailY?: Float32Array
+}
+
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+
+export function fmtLapTime(s: number): string {
+  if (!Number.isFinite(s)) return '—'
+  const ms = Math.max(0, Math.round(s * 1000))
+  const m = Math.floor(ms / 60000)
+  const r = ms - m * 60000
+  const sec = Math.floor(r / 1000)
+  return `${m}:${String(sec).padStart(2, '0')}.${String(r % 1000).padStart(3, '0')}`
+}
+
+const font = (px: number, weight = 700) => `${weight} ${Math.max(1, Math.round(px))}px ${STACK}`
+
+// Canvas has no font-variant-numeric, so tabular figures are drawn by hand: every digit sits
+// centred in a cell as wide as the widest digit, so a running clock does not jitter.
+function tabularWidths(ctx: Ctx, text: string): { cell: number; widths: number[] } {
+  let cell = 0
+  for (let d = 0; d <= 9; d++) cell = Math.max(cell, ctx.measureText(String(d)).width)
+  const widths = [...text].map((ch) => (ch >= '0' && ch <= '9' ? cell : ctx.measureText(ch).width))
+  return { cell, widths }
+}
+
+/** Draws `text` with its left (or right, `align`) edge at x on the baseline y, haloed. */
+function drawTabular(ctx: Ctx, text: string, x: number, y: number, color: string, halo: number,
+  align: 'left' | 'right' | 'center' = 'left'): number {
+  const { widths } = tabularWidths(ctx, text)
+  const total = widths.reduce((a, b) => a + b, 0)
+  let x0 = align === 'left' ? x : align === 'right' ? x - total : x - total / 2
+  const chars = [...text]
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = halo * 2
+  ctx.strokeStyle = HALO
+  // halo pass first, then the ink, so a glyph's halo never covers its neighbour's ink
+  for (let pass = 0; pass < 2; pass++) {
+    let cx = x0
+    for (let i = 0; i < chars.length; i++) {
+      const mid = cx + widths[i] / 2
+      if (pass === 0) ctx.strokeText(chars[i], mid, y)
+      else ctx.fillText(chars[i], mid, y)
+      cx += widths[i]
+    }
+    ctx.fillStyle = color
+  }
+  return total
+}
+
+interface MapCache {
+  key: string
+  img: OffscreenCanvas
+  // track metres -> inset pixels (relative to the inset's top-left)
+  sx: number
+  ox: number
+  oy: number
+  size: number
+}
+
+// The static map path is rendered once per (track arrays, frame size), then blitted each frame.
+const mapCaches = new WeakMap<Float32Array, MapCache>()
+
+function mapFor(trackX: Float32Array, trackY: Float32Array, size: number, k: number): MapCache {
+  const key = `${size}|${trackX.length}`
+  const hit = mapCaches.get(trackX)
+  if (hit && hit.key === key) return hit
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (let i = 0; i < trackX.length; i++) {
+    const x = trackX[i], y = trackY[i]
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+    if (x < x0) x0 = x
+    if (x > x1) x1 = x
+    if (y < y0) y0 = y
+    if (y > y1) y1 = y
+  }
+  const pad = size * 0.08
+  const span = Math.max(x1 - x0, y1 - y0, 1e-6)
+  const sx = (size - 2 * pad) / span
+  // centre the shorter axis; y is north-up, so it is flipped on screen
+  const ox = pad + ((size - 2 * pad) - (x1 - x0) * sx) / 2 - x0 * sx
+  const oy = pad + ((size - 2 * pad) - (y1 - y0) * sx) / 2 + y1 * sx
+  const img = new OffscreenCanvas(Math.ceil(size), Math.ceil(size))
+  const c = img.getContext('2d')!
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  const path = new Path2D()
+  let started = false
+  for (let i = 0; i < trackX.length; i++) {
+    const x = trackX[i], y = trackY[i]
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+    const px = ox + x * sx, py = oy - y * sx
+    if (!started) { path.moveTo(px, py); started = true } else path.lineTo(px, py)
+  }
+  c.strokeStyle = HALO
+  c.globalAlpha = 0.85
+  c.lineWidth = 9 * k
+  c.stroke(path)
+  c.globalAlpha = 1
+  c.strokeStyle = TEXT
+  c.lineWidth = 4 * k
+  c.stroke(path)
+  const out: MapCache = { key, img, sx, ox, oy, size }
+  mapCaches.set(trackX, out)
+  return out
+}
+
+export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame): void {
+  const u = Math.min(w, h)
+  const k = u / 1080
+  const m = 48 * k // the margin every corner keeps
+  const halo = 3.2 * k
+  ctx.save()
+
+  // ---- lap strip, top-left: "LAP n" then the running clock; ★ BEST under it in amber ----------
+  const done = frame.lapElapsedS >= frame.lapTimeS
+  const clock = fmtLapTime(done ? frame.lapTimeS : Math.max(0, frame.lapElapsedS))
+  const base = m + 68 * k
+  ctx.font = font(44 * k)
+  const label = `LAP ${frame.lapN}`
+  const lw = drawTabular(ctx, label, m, base, TEXT, halo)
+  ctx.font = font(72 * k)
+  drawTabular(ctx, clock, m + lw + 26 * k, base, done ? ACCENT : TEXT, halo)
+  if (frame.isBest) {
+    ctx.font = font(38 * k)
+    drawTabular(ctx, '★ BEST', m, base + 56 * k, ACCENT, halo)
+  }
+
+  // ---- speed, bottom-left: big number, small unit (the only ×3.6 in the export) ---------------
+  const kmh = Number.isFinite(frame.speedMs) ? Math.round(frame.speedMs * 3.6) : NaN
+  ctx.font = font(150 * k)
+  const sw = drawTabular(ctx, Number.isFinite(kmh) ? String(kmh) : '—', m, h - m, TEXT, halo * 1.4)
+  ctx.font = font(46 * k)
+  drawTabular(ctx, 'km/h', m + sw + 14 * k, h - m, TEXT, halo)
+
+  // ---- mini-map, bottom-right: static line + comet tail + coral marker --------------------------
+  if (frame.trackX.length > 1) {
+    const size = 0.22 * u
+    const mx = w - m - size, my = h - m - size
+    const map = mapFor(frame.trackX, frame.trackY, size, k)
+    ctx.drawImage(map.img, mx, my)
+    const P = (x: number, y: number): [number, number] => [mx + map.ox + x * map.sx, my + map.oy - y * map.sx]
+    if (frame.tailX && frame.tailY && frame.tailX.length > 1) {
+      const n = frame.tailX.length
+      ctx.lineCap = 'round'
+      ctx.strokeStyle = MARKER
+      for (let i = 1; i < n; i++) {
+        // fades in from the tail's end to the marker
+        const a = i / (n - 1)
+        ctx.globalAlpha = 0.15 + 0.85 * a
+        ctx.lineWidth = (2 + 5 * a) * k
+        const [ax, ay] = P(frame.tailX[i - 1], frame.tailY[i - 1])
+        const [bx, by] = P(frame.tailX[i], frame.tailY[i])
+        ctx.beginPath()
+        ctx.moveTo(ax, ay)
+        ctx.lineTo(bx, by)
+        ctx.stroke()
+      }
+      ctx.globalAlpha = 1
+    }
+    if (Number.isFinite(frame.markerX) && Number.isFinite(frame.markerY)) {
+      const [px, py] = P(frame.markerX, frame.markerY)
+      ctx.beginPath()
+      ctx.arc(px, py, 11 * k, 0, 2 * Math.PI)
+      ctx.fillStyle = MARKER
+      ctx.fill()
+      ctx.lineWidth = 3 * k
+      ctx.strokeStyle = HALO
+      ctx.stroke()
+    }
+  }
+
+  // ---- honesty stamp, bottom-centre -------------------------------------------------------------
+  ctx.font = font(24 * k, 600)
+  ctx.globalAlpha = 0.8
+  drawTabular(ctx, 'GPS timing · Pacer', w / 2, h - m + 4 * k, TEXT, halo * 0.8, 'center')
+  ctx.restore()
+}
