@@ -9,6 +9,11 @@
 // line and the per-sample x/y/speed within 1e-6 (m, m/s). Where the fixture carries the gyro
 // (WEB-28), the GPS lag measured from it within 1e-6 s of the desktop's, and every lap's start
 // and end on the lag-corrected media clock within 1e-6 s.
+//
+// WEB-30 (fixtures/corners.json, one more case "cut" with a lap across the infield): `clean` is the
+// desktop's consistency set (valid, no dropout, on the line), each lap's reason (dropout / off
+// line) identical, the corner count and directions identical, enter/apex/exit within 1e-6 m, and
+// every valid lap's corner time, minimum speed and its place, entry and exit speed within 1e-6.
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -66,6 +71,8 @@ function imuOf(m) {
   return { gyro: one(m.gyro), grav: one(m.grav) }
 }
 const fixture = JSON.parse(readFileSync(join(here, 'fixtures', 'oracle.json'), 'utf8'))
+const cornersFx = JSON.parse(readFileSync(join(here, 'fixtures', 'corners.json'), 'utf8'))
+fixture.cases.push(...cornersFx.cases)
 const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
 
 let failures = 0
@@ -88,17 +95,18 @@ for (const c of fixture.cases) {
   const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
   const ms = performance.now() - t0
   const e = c.expect
+  const ce = cornersFx.corners[c.name]
   let maxLap = 0, maxXY = 0, maxV = 0
   same(`${c.name} lap count`, s.laps.length, e.lap_count)
   same(`${c.name} track`, s.track.name, e.track_name)
   same(`${c.name} provisional`, s.track.provisional, !e.timing_verified)
   for (let i = 0; i < Math.min(s.laps.length, e.laps.length); i++) {
     const a = s.laps[i], b = e.laps[i], w = `${c.name} lap ${b.n}`
-    for (const k of ['n', 'startIdx', 'endIdx', 'valid', 'clean']) {
-      const bk = { n: 'n', startIdx: 'start_idx', endIdx: 'end_idx', valid: 'valid', clean: 'clean' }[k]
+    for (const k of ['n', 'startIdx', 'endIdx', 'valid']) {
+      const bk = { n: 'n', startIdx: 'start_idx', endIdx: 'end_idx', valid: 'valid' }[k]
       same(`${w} ${k}`, a[k], b[bk])
     }
-    if (b.clean !== b.desktop_clean) console.log(`note ${w}: desktop's consistency set differs (corridor/chapter gap)`)
+    same(`${w} clean`, a.clean, b.desktop_clean)
     for (const [k, bk] of [['timeS', 'time_s'], ['startT', 'start_t'], ['endT', 'end_t']]) {
       const d = Math.abs(a[k] - b[bk])
       maxLap = Math.max(maxLap, d)
@@ -108,11 +116,12 @@ for (const c of fixture.cases) {
     if (!(dd <= 1e-6)) fail(`${w} distance: got ${a.distanceM} want ${b.distance_m}`)
   }
   same(`${c.name} best lap`, s.summary.fastestN, e.best_n)
-  same(`${c.name} clean count`, s.summary.cleanCount, e.clean_count)
+  same(`${c.name} clean count`, s.summary.cleanCount, ce.clean_count)
   const p2 = (v) => (v == null ? null : v.toFixed(2))
   same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
-  same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(e.clean_count >= 3 ? e.spread_s : null))
-  same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(e.clean_count >= 3 ? e.sigma_s : null))
+  same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(ce.clean_count >= 3 ? ce.spread_s : null))
+  same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(ce.clean_count >= 3 ? ce.sigma_s : null))
+  const cornerLine = checkCorners(c.name, s, ce)
   let maxLine = 0
   for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
   if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
@@ -149,7 +158,47 @@ for (const c of fixture.cases) {
     + `${s.summary.fastestS?.toFixed(3)} s, track ${JSON.stringify(s.track.name)}; max|Δ| lap time/crossing `
     + `${maxLap.toExponential(2)} s, start line ${maxLine.toExponential(2)} m, x/y ${maxXY.toExponential(2)} m, `
     + `speed ${maxV.toExponential(2)} m/s, t ${maxT.toExponential(2)} s, clock rate ${dRate.toExponential(2)} `
-    + `offset ${dOff.toExponential(2)} s; ${lagLine}; ${ms.toFixed(1)} ms`)
+    + `offset ${dOff.toExponential(2)} s; ${lagLine}; ${cornerLine}; ${ms.toFixed(1)} ms`)
+}
+
+/** WEB-30: the corners and every lap's reason against the desktop's (corners.json). */
+function checkCorners(name, s, ce) {
+  const got = s.corners
+  same(`${name} corners ref lap`, got?.refLapN ?? null, ce.best_n)
+  if (ce.ref_dist_m != null && !(Math.abs(got.refDistM - ce.ref_dist_m) <= 1e-6)) fail(`${name} corners ref distance`)
+  const list = got?.list ?? []
+  same(`${name} corner count`, list.length, ce.corners.length)
+  let dPos = 0, dXY = 0, dTurn = 0, dStat = 0
+  for (let k = 0; k < Math.min(list.length, ce.corners.length); k++) {
+    const a = list[k], b = ce.corners[k]
+    same(`${name} C${b.n} n`, a.n, b.n)
+    same(`${name} C${b.n} direction`, a.direction, b.direction > 0 ? 'left' : 'right')
+    dPos = Math.max(dPos, Math.abs(a.startDist - b.enter), Math.abs(a.apexDist - b.apex), Math.abs(a.endDist - b.exit))
+    dXY = Math.max(dXY, Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+    dTurn = Math.max(dTurn, Math.abs(a.turnDeg - b.turn_deg))
+  }
+  if (!(dPos <= 1e-6)) fail(`${name} corner enter/apex/exit: max |Δ| ${dPos} m`)
+  if (!(dXY <= 1e-6)) fail(`${name} corner apex x/y: max |Δ| ${dXY} m`)
+  if (!(dTurn <= 1e-6)) fail(`${name} corner turn: max |Δ| ${dTurn} deg`)
+  let off = 0
+  for (const b of ce.laps) {
+    const a = s.laps.find((l) => l.n === b.n), w = `${name} lap ${b.n}`
+    if (!a) continue
+    const why = !b.valid || b.clean ? undefined : b.off_line_m != null ? 'off-line' : 'dropout'
+    same(`${w} excludedBy`, a.excludedBy, why)
+    same(`${w} offLine`, !!a.offLine, b.off_line_m != null)
+    if (b.off_line_m != null) off++
+    if (!b.stats) continue
+    same(`${w} corner stats count`, a.corners?.length ?? 0, b.stats.length)
+    for (let k = 0; k < Math.min(a.corners?.length ?? 0, b.stats.length); k++) {
+      const x = a.corners[k], y = b.stats[k]
+      const d = [x.timeS - y[0], x.minSpeed - y[1], x.minSpeedDist - y[2], x.entrySpeed - y[3], x.exitSpeed - y[4]]
+      dStat = Math.max(dStat, ...d.map(Math.abs))
+    }
+  }
+  if (!(dStat <= 1e-6)) fail(`${name} corner stats: max |Δ| ${dStat}`)
+  return `${list.length} corners (|Δ| pos ${dPos.toExponential(2)} m, apex x/y ${dXY.toExponential(2)} m, `
+    + `turn ${dTurn.toExponential(2)}°, stats ${dStat.toExponential(2)}), ${off} off the line`
 }
 
 // The no-GPS refusal.
