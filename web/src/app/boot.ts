@@ -7,15 +7,20 @@ import { h, render } from 'preact'
 import type { ChapterFile, Session } from '../contracts'
 import { hideAck, setProgress } from '../ack'
 import { mark } from '../perf'
+import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { App, type AppProps } from './App'
 import { store } from './store'
+import { ChartView, MapView } from './Views'
+// The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
+// prefetched on idle by main.ts through prefetchScan().
+import scanWorkerUrl from '../worker/scan.worker?worker&url'
 
 let root: HTMLElement | null = null
 let mounted = false
 let unwatchScan: (() => void) | null = null
 
 /** Slots the integration package fills (map, chart, video, export); empty until then. */
-export const slots: AppProps = {}
+export const slots: AppProps = { mapSlot: h(MapView, {}), chartSlot: h(ChartView, {}) }
 
 function mount(): void {
   if (mounted || !root) return
@@ -30,8 +35,66 @@ export function onSessionReady(session: Session): void {
   store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
   hideAck()
   mount()
-  mark('first-lap')
-  mark('scan-done')
+  // Preact renders synchronously here; mark once that frame has actually been painted, so
+  // the numbers include layout and the canvases' first draw.
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      mark('first-lap')
+      mark('scan-done')
+    }),
+  )
+}
+
+let worker: Worker | null = null
+
+/** Warms the HTTP cache with the scan worker and core.wasm, so a drop starts without a fetch. */
+export function prefetchScan(): void {
+  for (const href of [new URL(scanWorkerUrl, document.baseURI).href, coreUrl()]) {
+    if (document.querySelector(`link[rel=prefetch][href="${href}"]`)) continue
+    const l = document.createElement('link')
+    l.rel = 'prefetch'
+    l.href = href
+    document.head.append(l)
+  }
+}
+
+/** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. */
+export const coreUrl = (): string => new URL('core.wasm', document.baseURI).href
+
+function startScan(files: ChapterFile[]): void {
+  worker?.terminate()
+  const w = new Worker(scanWorkerUrl, { type: 'module' })
+  worker = w
+  w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
+    const m = e.data
+    if (m.type === 'progress') {
+      store.set({ scan: { done: m.done, total: m.total } })
+      return
+    }
+    w.terminate()
+    if (worker === w) worker = null
+    if (m.type === 'session') {
+      // Keep only the opened recording's files, in chapter order (the video plays these).
+      const byName = new Map(files.map((f) => [f.name, f]))
+      const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
+      onSessionReady(m.session)
+    } else {
+      store.set({ error: m.line, scan: null })
+      showView()
+    }
+  }
+  w.onerror = (e) => {
+    if (worker === w) worker = null
+    store.set({ error: `Couldn't read ${files[0]?.name ?? 'the file'}: ${e.message || 'the scan stopped'}`, scan: null })
+    showView()
+  }
+  // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
+  const req: ScanRequest = {
+    files: files.map((f) => ({ file: f.file, name: f.name })),
+    coreUrl: coreUrl(),
+  }
+  w.postMessage(req)
 }
 
 export async function boot(files: ChapterFile[], el: HTMLElement): Promise<void> {
@@ -46,8 +109,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement): Promise<void>
   unwatchScan = store.subscribe((s) => {
     if (s.scan) setProgress(s.scan.done, s.scan.total)
   })
-  // WEB-18: start scan worker here — post `files`; on `progress` store.set({ scan }), on
-  // `session` call onSessionReady(session), on `error` store.set({ error: line }) and mount().
+  startScan(files)
 }
 
 /** Shows the view without a session (its own scanning state, and any error line). */

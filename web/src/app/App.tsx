@@ -51,6 +51,12 @@ export function App(props: AppProps) {
       {error ? (
         <div class="error" role="alert">
           {error}
+          {session ? null : (
+            // Never a dead end: back to the drop screen (a reload is the simplest clean slate).
+            <button type="button" class="again" onClick={() => location.reload()}>
+              Choose another file
+            </button>
+          )}
         </div>
       ) : null}
       {session ? (
@@ -68,7 +74,7 @@ export function App(props: AppProps) {
             <LapTable session={session} />
           </div>
         </>
-      ) : (
+      ) : error ? null : (
         <Scanning />
       )}
     </div>

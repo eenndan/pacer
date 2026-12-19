@@ -8,6 +8,9 @@ const isolation = {
 }
 
 export default defineConfig({
+  // Relative asset URLs: the page works from any path (a Pages preview, a sub-folder), and
+  // core.wasm (public/) resolves against BASE_URL in the page and the worker alike.
+  base: './',
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   build: {
     target: 'es2022',
@@ -15,6 +18,8 @@ export default defineConfig({
     // and every lazy chunk is fetched on idle by main.ts anyway.
     modulePreload: { polyfill: false },
   },
+  // The scan worker imports modules; an ES-module worker keeps its chunks shared and small.
+  worker: { format: 'es' },
   server: { headers: isolation },
   preview: { headers: isolation },
 })

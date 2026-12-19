@@ -189,7 +189,8 @@ const idle = (fn: () => void) =>
   'requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200)
 requestAnimationFrame(() =>
   idle(() => {
-    // Each later package adds its chunk here (scan worker, WASM core, video, export).
-    void import('./app/boot')
+    // Each later package adds its chunk here (video, export). The boot chunk warms the scan
+    // worker and core.wasm; it is loaded already when a drop beat the idle callback.
+    void import('./app/boot').then((m) => m.prefetchScan()).catch(() => {})
   }),
 )
