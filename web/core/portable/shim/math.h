@@ -1,6 +1,7 @@
-/* A minimal <math.h> for compiling musl's cos/sin/atan2 natively: exactly what those files and
-   musl's internal libm.h need. Not the host's: glibc's math.h declares __cos, __sin, __tan, ...
-   with other signatures than musl's internal helpers of the same names, and fails the build. */
+/* A minimal <math.h> for compiling musl's cos/sin/atan2 natively: exactly what
+   those files and musl's internal libm.h need. Not the host's: glibc's math.h
+   declares __cos, __sin, __tan, ... with other signatures than musl's internal
+   helpers of the same names, and fails the build. */
 #pragma once
 typedef double double_t;
 typedef float float_t;

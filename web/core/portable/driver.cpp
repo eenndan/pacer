@@ -1,14 +1,15 @@
-// The native half of the portable gate (WEB-25, WEB-PLAN §3.3 part 1): drive web/core/api.cpp's
-// C ABI — the same sources core.wasm is built from, linked natively by build.sh — through the
-// call sequence check.mjs replays on core.wasm, and write every output double.
+// The native half of the portable gate (WEB-25, WEB-PLAN §3.3 part 1): drive
+// web/core/api.cpp's C ABI — the same sources core.wasm is built from, linked
+// natively by build.sh — through the call sequence check.mjs replays on
+// core.wasm, and write every output double.
 //
 //   driver IN.f64 OUT.f64
 //
 // IN (little-endian float64s, written by check.mjs): ncases, then per case
 //   n, lat[n], lon[n], alt[n], full_speed[n], t[n], origin[3], nruns,
 //   per run: nsec, start[4], sectors[4 * nsec].
-// OUT: the doubles of run() below, in order. KEEP IT IN STEP WITH replay() IN check.mjs: the two
-// are the same program, one per target.
+// OUT: the doubles of run() below, in order. KEEP IT IN STEP WITH replay() IN
+// check.mjs: the two are the same program, one per target.
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -16,8 +17,9 @@
 extern "C" {
 void *pc_laps_new();
 void pc_laps_free(void *);
-void pc_laps_set_points(void *, const double *, const double *, const double *, const double *,
-                        const double *, const double *, const double *, uint32_t);
+void pc_laps_set_points(void *, const double *, const double *, const double *,
+                        const double *, const double *, const double *,
+                        const double *, uint32_t);
 void pc_laps_set_origin(void *, double, double, double);
 void pc_laps_min_max(const void *, double *);
 uint32_t pc_laps_set_lines(void *, const double *, const double *, uint32_t);
@@ -29,10 +31,10 @@ void pc_lap_columns(const void *, uint32_t, double *);
 void pc_track_columns(const void *, double *);
 uint32_t pc_sectors_recorded(const void *);
 void pc_sector_info(const void *, uint32_t, double *);
-void pc_cs_local(double, double, double, const double *, const double *, const double *, uint32_t,
-                 double *, double *, double *);
-void pc_cs_global(double, double, double, const double *, const double *, const double *,
-                  uint32_t, double *, double *, double *);
+void pc_cs_local(double, double, double, const double *, const double *,
+                 const double *, uint32_t, double *, double *, double *);
+void pc_cs_global(double, double, double, const double *, const double *,
+                  const double *, uint32_t, double *, double *, double *);
 double pc_segment_ratio(const double *, double, double, double, double);
 }
 
@@ -52,7 +54,9 @@ int main(int argc, char **argv) {
     std::fclose(f);
   }
   std::vector<double> out;
-  auto emit = [&](const double *p, size_t k) { out.insert(out.end(), p, p + k); };
+  auto emit = [&](const double *p, size_t k) {
+    out.insert(out.end(), p, p + k);
+  };
   size_t at = 0;
   auto take = [&](size_t k) {
     const double *p = in.data() + at;
@@ -62,7 +66,8 @@ int main(int argc, char **argv) {
   const auto ncases = uint32_t(*take(1));
   for (uint32_t c = 0; c < ncases; ++c) {
     const auto n = uint32_t(*take(1));
-    const double *lat = take(n), *lon = take(n), *alt = take(n), *fs = take(n), *t = take(n);
+    const double *lat = take(n), *lon = take(n), *alt = take(n), *fs = take(n),
+                 *t = take(n);
     const double *o = take(3);
     const auto nruns = uint32_t(*take(1));
     void *l = pc_laps_new();
@@ -74,7 +79,8 @@ int main(int argc, char **argv) {
     for (uint32_t r = 0; r < nruns; ++r) {
       const auto nsec = uint32_t(*take(1));
       const double *start = take(4), *sec = take(4 * nsec);
-      const uint32_t m = pc_laps_set_lines(l, start, nsec ? sec : nullptr, nsec);
+      const uint32_t m =
+          pc_laps_set_lines(l, start, nsec ? sec : nullptr, nsec);
       out.push_back(m);
       for (uint32_t i = 0; i < m; ++i) {
         pc_lap_info(l, i, buf);
@@ -101,21 +107,25 @@ int main(int argc, char **argv) {
       // every chord of the local track against the start line
       const double *xs = tc.data() + pc, *ys = tc.data() + 2 * size_t(pc);
       for (uint32_t i = 0; i + 1 < pc; ++i)
-        out.push_back(pc_segment_ratio(start, xs[i], ys[i], xs[i + 1], ys[i + 1]));
+        out.push_back(
+            pc_segment_ratio(start, xs[i], ys[i], xs[i + 1], ys[i + 1]));
     }
     pc_laps_free(l);
     std::vector<double> x(n), y(n), z(n), la(n), lo(n), al(n);
-    pc_cs_local(o[0], o[1], o[2], lat, lon, alt, n, x.data(), y.data(), z.data());
+    pc_cs_local(o[0], o[1], o[2], lat, lon, alt, n, x.data(), y.data(),
+                z.data());
     emit(x.data(), n);
     emit(y.data(), n);
     emit(z.data(), n);
-    pc_cs_global(o[0], o[1], o[2], x.data(), y.data(), z.data(), n, la.data(), lo.data(), al.data());
+    pc_cs_global(o[0], o[1], o[2], x.data(), y.data(), z.data(), n, la.data(),
+                 lo.data(), al.data());
     emit(la.data(), n);
     emit(lo.data(), n);
     emit(al.data(), n);
   }
   if (at != in.size()) {
-    std::fprintf(stderr, "driver: read %zu of %zu input doubles\n", at, in.size());
+    std::fprintf(stderr, "driver: read %zu of %zu input doubles\n", at,
+                 in.size());
     return 2;
   }
   FILE *f = std::fopen(argv[2], "wb");
