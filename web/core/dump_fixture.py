@@ -162,7 +162,10 @@ def drift_case():
     for k, lap in enumerate(drift_noise_laps()):
         t, x, y, v = (np.asarray(c, float) for c in lap["cols"][:4])
         s = slice(1, None) if k else slice(None)  # consecutive laps share the crossing sample
-        T.append(t[s]); X.append(x[s]); Y.append(y[s]); V.append(v[s])
+        T.append(t[s])
+        X.append(x[s])
+        Y.append(y[s])
+        V.append(v[s])
     T, X, Y, V = map(np.concatenate, (T, X, Y, V))
     lat0 = np.radians(ORIGIN[0])
     lat = ORIGIN[0] + np.degrees(Y / R_POLE)
@@ -170,7 +173,7 @@ def drift_case():
     alt = np.full_like(T, 12.5)
     origin = (ORIGIN[0], ORIGIN[1], 0.0)
     cs = pacer.CoordinateSystem(pacer.GPSSample(lat=origin[0], lon=origin[1], altitude=0.0))
-    loc = [cs.local(pacer.GPSSample(lat=float(a), lon=float(b), altitude=12.5)) for a, b in zip(lat, lon)]
+    loc = [cs.local(pacer.GPSSample(lat=float(a), lon=float(b), altitude=12.5)) for a, b in zip(lat, lon, strict=True)]
     xs, ys = np.array([v.x for v in loc]), np.array([v.y for v in loc])
     start = line_across(xs, ys, 7)
     return case("drift_noise", [lat, lon, alt, V, T], origin, [(start, [])])

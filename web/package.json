@@ -8,7 +8,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "size": "node scripts/size.mjs"
+    "size": "node scripts/size.mjs",
+    "check:core": "node core/check.mjs",
+    "check:analysis": "node src/analysis/check.mjs",
+    "check:demux": "tsx src/demux/check.ts",
+    "check": "npm run check:core && npm run check:analysis && npm run check:demux",
+    "check:portable": "bash core/portable/build.sh \"${TMPDIR:-/tmp}/pacer-portable\" && node core/portable/check.mjs \"${TMPDIR:-/tmp}/pacer-portable/driver\""
   },
   "dependencies": {
     "mediabunny": "^1.66.8",
