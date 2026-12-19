@@ -25,6 +25,30 @@ export interface Lap {
   startIdx: number; endIdx: number
   distanceM: number
   valid: boolean; clean: boolean
+  /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
+   *  the other laps drive (the corridor test); absent on a clean or invalid lap. */
+  excludedBy?: 'dropout' | 'off-line' | 'missing-chapter'
+  /** True when the lap left the line, even if a dropout also holds (an off-line lap may never be
+   *  the best, not even when every lap is flagged); absent when it did not. */
+  offLine?: boolean
+  /** Per corner, in Session.corners.list order (valid laps only). */
+  corners?: LapCorner[]
+}
+
+/** One lap through one corner (studio/corners.py CornerStat; speeds m/s, distance on this lap). */
+export interface LapCorner {
+  timeS: number
+  minSpeed: number; minSpeedDist: number
+  entrySpeed: number; exitSpeed: number
+}
+
+/** One detected corner, on the best lap's odometer (m) and in local metres at its apex. */
+export interface Corner {
+  n: number                          // C1… in track order
+  startDist: number; apexDist: number; endDist: number
+  direction: 'left' | 'right'
+  turnDeg: number
+  x: number; y: number
 }
 
 export interface Summary {
@@ -45,6 +69,8 @@ export interface Session {
   /** The GPS stamps' latency behind the picture (s), measured from the gyro and already folded
    *  into mediaT / startMediaT; absent when not measured (the map is then uncorrected). */
   gpsLagS?: number
+  /** The corners (WEB-30), detected on the best lap's odometer; absent with no best lap. */
+  corners?: { refLapN: number; refDistM: number; list: Corner[] }
 }
 
 export type ScanMessage =

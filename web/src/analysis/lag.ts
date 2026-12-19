@@ -62,7 +62,7 @@ function fastMedian(a: Float64Array): number {
 }
 
 /** Python's round(): half to even. */
-function pyRound(x: number): number {
+export function pyRound(x: number): number {
   const r = Math.round(x)
   return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r
 }
@@ -88,7 +88,7 @@ function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess
   return Number.isNaN(r) ? slope * (x - xp[j + 1]) + fp[j + 1] : r
 }
 
-function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
+export function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
   const out = new Float64Array(x.length)
   const g = { j: 0 }
   for (let i = 0; i < x.length; i++) out[i] = interpAt(x[i], xp, fp, g)
@@ -147,7 +147,7 @@ function prefixBoxcar(a: Float64Array, w: number): Float64Array {
 }
 
 /** np.gradient(f, x) with edge_order=1 on a non-uniform axis. */
-function gradient(f: ArrayLike<number>, x: ArrayLike<number>): Float64Array {
+export function gradient(f: ArrayLike<number>, x: ArrayLike<number>): Float64Array {
   const n = f.length
   const out = new Float64Array(n)
   if (n < 2) return out
@@ -172,7 +172,7 @@ function npMod(a: number, b: number): number {
 }
 
 /** np.unwrap (period 2π). */
-function unwrap(p: Float64Array): Float64Array {
+export function unwrap(p: Float64Array): Float64Array {
   const n = p.length
   const out = Float64Array.from(p)
   let cum = 0

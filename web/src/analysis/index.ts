@@ -14,7 +14,8 @@
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, withGpsLag, type MediaClock } from './clock'
-import { classifyLaps, lapHasDropout, missingFixSteps } from './laps'
+import { sessionCorners } from './corners'
+import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
 import { summarize } from './stats'
@@ -114,18 +115,28 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     const validSet = new Set(valid)
     const steps = missingFixSteps(cols.t)
+    // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners.
+    const sc = sessionCorners(valid, (i) => laps.lapColumns(i), (i) => info[i].timeS,
+      (t) => lapHasDropout(t, steps), hasGap)
     const out: Lap[] = []
     // Every piece but the last: the segmenter opens one at each crossing, and the one opened at
     // the final crossing never closes (_signal.closed_lap_ids).
     for (let i = 0; i + 1 < info.length; i++) {
       const L = info[i]
       const v = validSet.has(i)
-      out.push({
+      const off = sc.offLine.has(i), drop = sc.dropout.has(i)
+      const lap: Lap = {
         n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
         startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
         startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
-        valid: v, clean: v && !lapHasDropout(laps.lapColumns(i).t, steps),
-      })
+        valid: v, clean: v && !drop && !off,
+      }
+      // Session.lap_warnings: the off-line sentence wins over the dropout one.
+      if (v && (off || drop)) lap.excludedBy = off ? 'off-line' : 'dropout'
+      if (off) lap.offLine = true
+      const cs = sc.corners?.stats.get(i)
+      if (cs) lap.corners = cs
+      out.push(lap)
     }
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
@@ -138,6 +149,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       raw: rawNoImu,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
+    if (sc.corners && sc.best !== null) {
+      session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
+        list: sc.corners.list.map((c, k) => ({ n: c.cid, startDist: c.enter, apexDist: c.apex,
+          endDist: c.exit, direction: c.direction > 0 ? 'left' as const : 'right' as const,
+          turnDeg: c.turnDeg, x: sc.corners!.apexXY[k][0], y: sc.corners!.apexXY[k][1] })) }
+    }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
     return { session, analysis: { clock, lag, reasons: byN } }
