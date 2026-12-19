@@ -17,10 +17,12 @@
 //       #   cd web && npx tsx src/demux/check.ts --regen \
 //       #     --python <main checkout>/.pixi/envs/default/bin/python
 //
-// fixtures/reference.json stores every column as base64 of little-endian float64: the exact bits.
+// fixtures/reference.json stores every GPS column as base64 of little-endian float64 (the exact
+// bits), and each GYRO/GRAV column as the sha256 of those bytes (size: see dumpPy).
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, openAsBlob, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { ChapterFile } from '../contracts';
@@ -52,10 +54,11 @@ const COLS = ['lat', 'lon', 'alt', 'speed', 'speed3d', 'gpsMs', 'dop', 'fix', 'm
 
 // The desktop's read, dumped as reference.json's shape.
 const dumpPy = `
-import base64, json, os, sys
+import base64, hashlib, json, os, sys
 import numpy as np
 from studio import chapters, ingest
-paths = chapters.load_order(sys.argv[2:])
+digest = sys.argv[2] == "digest"
+paths = chapters.load_order(sys.argv[3:])
 head, owners, durations, meta = ingest.chain_sources(paths)
 samples, spans, naive = ingest._read_gps_over(head)
 cols = {k: [] for k in ${JSON.stringify(COLS)}}
@@ -65,8 +68,18 @@ for s, m in zip(samples, naive):
     cols["gpsMs"].append(s.timestamp_ms); cols["dop"].append(s.dop); cols["fix"].append(s.fix)
     cols["mediaT"].append(m)
 b64 = lambda v: base64.b64encode(np.asarray(v, dtype="<f8").tobytes()).decode()
+# GYRO / GRAV (WEB-28): pacer's read_gyro_columns / read_grav_columns. ~50 000 samples on the
+# fixture, 2.6 MB as base64: the committed reference keeps each column's sha256 of its float64
+# bytes (still an exact test), a --live dump the values themselves (so a failure shows max|Δ|).
+imu = {}
+for k, c in (("gyro", head.read_gyro_columns()), ("grav", head.read_grav_columns())):
+    imu[k] = {"n": len(c.times)}
+    for ck, v in (("t", c.times), ("x", c.xs), ("y", c.ys), ("z", c.zs)):
+        a = np.asarray(v, dtype="<f8")
+        imu[k][ck] = hashlib.sha256(a.tobytes()).hexdigest() if digest else b64(a)
 json.dump({"camera": head.device_name(), "paths": [os.path.basename(p) for p in paths],
-           "durations": list(durations), "cols": {k: b64(v) for k, v in cols.items()}},
+           "durations": list(durations), "cols": {k: b64(v) for k, v in cols.items()},
+           "imu_digest": digest, "imu": imu},
           open(sys.argv[1], "w"), indent=1)
 `;
 
@@ -113,12 +126,13 @@ for src, dst in zip(sys.argv[1::2], sys.argv[2::2]):
         f.write(payload); f.write(moov)
 `;
 
-type Ref = { camera: string; paths: string[]; durations: number[]; cols: Record<string, string> };
+type Ref = { camera: string; paths: string[]; durations: number[]; cols: Record<string, string>;
+  imu_digest: boolean; imu: Record<'gyro' | 'grav', { n: number } & Record<'t' | 'x' | 'y' | 'z', string>> };
 const f64 = (b64: string) => { const b = Buffer.from(b64, 'base64'); return new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
 const mp4s = (dir: string) => readdirSync(dir).filter(f => /\.mp4$/i.test(f)).sort().map(f => join(dir, f));
 const synth = (out: string, n: string) => execFileSync(python, ['-m', 'studio.dev.synth_gopro', '--out', out, '--laps', n, '--chapters', '2'],
   { cwd: repo, env, stdio: ['ignore', 'ignore', 'inherit'] });
-const dump = (out: string, paths: string[]) => execFileSync(python, ['-c', dumpPy, out, ...paths], { cwd: repo, env, stdio: ['ignore', 'inherit', 'inherit'] });
+const dump = (out: string, paths: string[], imu: 'digest' | 'values') => execFileSync(python, ['-c', dumpPy, out, imu, ...paths], { cwd: repo, env, stdio: ['ignore', 'inherit', 'inherit'] });
 
 const tmp = mkdtempSync(join(tmpdir(), 'pacer-web12-'));
 let code = 1;
@@ -132,18 +146,18 @@ try {
     for (const f of mp4s(fixtures)) rmSync(f);
     const dst = src.map(p => join(fixtures, basename(p)));
     execFileSync(python, ['-I', '-c', stripPy, ...src.flatMap((p, i) => [p, dst[i]])], { stdio: 'inherit' });
-    dump(join(fixtures, 'reference.json'), dst);
+    dump(join(fixtures, 'reference.json'), dst, 'digest');
     for (const p of dst) console.log(`wrote ${basename(p)} (${statSync(p).size} bytes)`);
     paths = dst; refPath = join(fixtures, 'reference.json');
   } else if (live || paths.length) {
     if (!paths.length) { synth(join(tmp, 'rec'), laps); paths = mp4s(join(tmp, 'rec')) }
     refPath = join(tmp, 'native.json');
-    dump(refPath, paths);
+    dump(refPath, paths, 'values');
   } else {
     paths = mp4s(fixtures); refPath = join(fixtures, 'reference.json');
   }
   console.log('files:', paths.map(p => basename(p)).join(' '));
-  const ref = JSON.parse(readFileSync(refPath, 'utf8')) as Ref;
+  const ref0 = JSON.parse(readFileSync(refPath, 'utf8')) as Ref, ref = ref0;
   const nat: Record<string, any> = { durations: ref.durations, camera: ref.camera, paths: ref.paths };
   for (const k of COLS) nat[k] = Array.from(f64(ref.cols[k]));
 
@@ -159,9 +173,13 @@ try {
   const natOrder = nat.paths as string[];
   console.log('chapter order:', order.join(' '), order.join() === natOrder.join() ? '(= desktop)' : `(desktop: ${natOrder.join(' ')})`);
   let progressCalls = 0, lastProgress = '';
+  const tg = performance.now();
+  await readRecording(recs[0]);
+  const msGpsOnly = performance.now() - tg;
   const t0 = performance.now();
-  const web = await readRecording(recs[0], (d, t) => { progressCalls++; lastProgress = `${d}/${t}` });
+  const web = await readRecording(recs[0], (d, t) => { progressCalls++; lastProgress = `${d}/${t}` }, { imu: true });
   const ms = performance.now() - t0;
+  console.log(`read: GPS only ${msGpsOnly.toFixed(1)} ms, GPS + GYRO/GRAV ${ms.toFixed(1)} ms (same payload reads)`);
   console.log(`readRecording: ${web.lat.length} fixes in ${ms.toFixed(1)} ms, gps=${web.gps}, camera="${web.camera}", progress calls ${progressCalls} (last ${lastProgress})`);
   console.log('video:', JSON.stringify(web.video));
   console.log('chapterFirstIdx', Array.from(web.chapterFirstIdx), 'chapterMediaStartS', Array.from(web.chapterMediaStartS), 'chapterDurationS', Array.from(web.chapterDurationS));
@@ -198,6 +216,25 @@ try {
     if (!(d <= tm)) tm = Number.isNaN(d) ? Infinity : d;
   }
   report.t = tm; if (tm !== 0) ok = false;
+  // GYRO / GRAV (WEB-28): every column equal to pacer's read_gyro_columns / read_grav_columns —
+  // by value (--live, files), or by the sha256 of its float64 bytes (the committed reference).
+  for (const k of ['gyro', 'grav'] as const) {
+    const ref = ref0.imu[k], got = web.imu?.[k];
+    if (!got || got.t.length !== ref.n) {
+      ok = false; console.log(`${k}: native ${ref.n} samples, web ${got?.t.length ?? 'none'}`); continue;
+    }
+    let m = 0;
+    for (const c of ['t', 'x', 'y', 'z'] as const) {
+      const mine = Float64Array.from(got[c]);
+      if (ref0.imu_digest) {
+        if (createHash('sha256').update(new Uint8Array(mine.buffer)).digest('hex') !== ref[c]) m = Infinity;
+        continue;
+      }
+      const want = f64(ref[c]);
+      for (let i = 0; i < ref.n; i++) { const d = Math.abs(mine[i] - want[i]); if (!(d <= m)) m = Number.isNaN(d) ? Infinity : d }
+    }
+    report[`${k}(${ref.n})${ref0.imu_digest ? ' sha256' : ''}`] = m; if (m !== 0) ok = false;
+  }
   let dm = 0;
   (nat.durations as number[]).forEach((d, i) => { dm = Math.max(dm, Math.abs(d - web.chapterDurationS[i])) });
   report.chapterDurationS = dm; if (dm !== 0) ok = false;

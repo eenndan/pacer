@@ -6,7 +6,9 @@
 //
 // Lap count, crossing indices, valid and clean flags, best lap and track name must be IDENTICAL;
 // lap times and crossings within 1e-6 s; the summary to its printed precision (0.01 s); the start
-// line and the per-sample x/y/speed within 1e-6 (m, m/s).
+// line and the per-sample x/y/speed within 1e-6 (m, m/s). Where the fixture carries the gyro
+// (WEB-28), the GPS lag measured from it within 1e-6 s of the desktop's, and every lap's start
+// and end on the lag-corrected media clock within 1e-6 s.
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -27,9 +29,10 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed
+let analyze, loadCore, analyzeDetailed, fma
 try {
   ;({ loadCore } = await import(pathToFileURL(join(web, 'src', 'core', 'index.ts')).href))
+  ;({ fma } = await import(pathToFileURL(join(web, 'src', 'demux', 'gpmf.ts')).href))
   ;({ analyze, analyzeDetailed } = await import(pathToFileURL(join(here, 'index.ts')).href))
 } catch (e) {
   console.log(`could not load: ${e.stack}`)
@@ -39,6 +42,28 @@ try {
 const f64 = (b64) => {
   const buf = Buffer.from(b64, 'base64')
   return new Float64Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+}
+const typed = (b64, T) => {
+  const buf = Buffer.from(b64, 'base64')
+  return new T(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+}
+/** The desktop's GYRO/GRAV rebuilt from dump_oracle.py's lossless compact form. */
+function imuOf(m) {
+  const spanIn = f64(m.spanIn), spanOut = f64(m.spanOut), off = f64(m.offset)
+  const one = (st) => {
+    const counts = typed(st.counts, Uint16Array), xyz = typed(st.xyz, Int16Array)
+    const n = counts.reduce((a, b) => a + b, 0)
+    const t = new Float64Array(n), x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n)
+    let i = 0
+    counts.forEach((c, p) => {
+      for (let s = 0; s < c; s++, i++) {
+        t[i] = fma(spanOut[p] - spanIn[p], s / c, spanIn[p]) + off[p]
+        x[i] = xyz[3 * i] / st.scal; y[i] = xyz[3 * i + 1] / st.scal; z[i] = xyz[3 * i + 2] / st.scal
+      }
+    })
+    return { t, x, y, z }
+  }
+  return { gyro: one(m.gyro), grav: one(m.grav) }
 }
 const fixture = JSON.parse(readFileSync(join(here, 'fixtures', 'oracle.json'), 'utf8'))
 const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
@@ -57,6 +82,7 @@ for (const c of fixture.cases) {
     chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
     chapterDurationS: Float64Array.from(r.chapterDurationS),
     camera: r.camera, gps: r.gps,
+    ...(r.imu ? { imu: imuOf(r.imu) } : {}),
   }
   const t0 = performance.now()
   const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
@@ -102,13 +128,28 @@ for (const c of fixture.cases) {
   if (!(maxV <= 1e-6)) fail(`${c.name} speed: max |Δ| ${maxV} m/s`)
   if (!(maxT <= 1e-6)) fail(`${c.name} t: max |Δ| ${maxT} s`)
   const mc = e.media_clock
+  let lagLine = `desktop gps lag ${mc.gps_lag.toFixed(3)} s, no IMU in the fixture`
+  if (raw.imu) {
+    // WEB-28: the lag measured from the same gyro, and every lap's start/end on the corrected map.
+    const dLag = Math.abs(analysis.clock.gpsLag - mc.gps_lag)
+    if (!(dLag <= 1e-6)) fail(`${c.name} gps lag: got ${analysis.clock.gpsLag} want ${mc.gps_lag} (|Δ| ${dLag})`)
+    same(`${c.name} session.gpsLagS`, s.gpsLagS, analysis.clock.gpsLag || undefined)
+    let dMedia = 0
+    for (let i = 0; i < Math.min(s.laps.length, e.laps.length); i++) {
+      dMedia = Math.max(dMedia, Math.abs(s.laps[i].startMediaT - e.laps[i].start_media_t),
+        Math.abs(s.laps[i].endMediaT - e.laps[i].end_media_t))
+    }
+    if (!(dMedia <= 1e-6)) fail(`${c.name} lap start/end media t: max |Δ| ${dMedia} s`)
+    lagLine = `gps lag ${analysis.clock.gpsLag.toFixed(6)} s vs desktop ${mc.gps_lag.toFixed(6)} `
+      + `(|Δ| ${dLag.toExponential(2)} s, r ${analysis.lag?.corr.toFixed(3)}), lap media t max|Δ| ${dMedia.toExponential(2)} s`
+  }
   const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
   if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)
   console.log(`${c.name}: ${s.laps.length} laps (${s.summary.cleanCount} clean), best ${s.summary.fastestN} `
     + `${s.summary.fastestS?.toFixed(3)} s, track ${JSON.stringify(s.track.name)}; max|Δ| lap time/crossing `
     + `${maxLap.toExponential(2)} s, start line ${maxLine.toExponential(2)} m, x/y ${maxXY.toExponential(2)} m, `
     + `speed ${maxV.toExponential(2)} m/s, t ${maxT.toExponential(2)} s, clock rate ${dRate.toExponential(2)} `
-    + `offset ${dOff.toExponential(2)} s (desktop gps lag ${mc.gps_lag.toFixed(3)} s not applied); ${ms.toFixed(1)} ms`)
+    + `offset ${dOff.toExponential(2)} s; ${lagLine}; ${ms.toFixed(1)} ms`)
 }
 
 // The no-GPS refusal.

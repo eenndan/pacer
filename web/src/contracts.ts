@@ -42,6 +42,9 @@ export interface Session {
   track: { name: string | null; provisional: boolean; line: [number, number, number, number] }
   summary: Summary
   raw: RawTelemetry
+  /** The GPS stamps' latency behind the picture (s), measured from the gyro and already folded
+   *  into mediaT / startMediaT; absent when not measured (the map is then uncorrected). */
+  gpsLagS?: number
 }
 
 export type ScanMessage =

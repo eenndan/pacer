@@ -15,6 +15,7 @@ import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, withGpsLag, type MediaClock } from './clock'
 import { classifyLaps, lapHasDropout, missingFixSteps } from './laps'
+import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
 import { summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
@@ -34,15 +35,19 @@ export class AnalysisError extends Error {
 export interface RawExtras {
   speed3d?: Float64Array  // m/s, the 3D speed: the desktop's full_speed (gates, start, speed trace)
   gpsMs?: Float64Array    // the raw fix stamps, ms; 0 = unstamped
+  imu?: Imu               // GYRO + GRAV on the media clock: the GPS lag is measured off them
 }
 
 export interface AnalyzeOptions {
-  /** The GPS stamps' latency behind the picture, s (the desktop measures it off the gyro). */
+  /** The GPS stamps' latency behind the picture, s. Omitted: measured from `raw.imu` as the
+   *  desktop does (./lag.ts), else 0. */
   gpsLagS?: number
 }
 
 export interface Analysis {
   clock: MediaClock
+  /** The gyro measurement behind clock.gpsLag; null when not measured (no IMU, or refused). */
+  lag: LagMeasure | null
   reasons: Map<number, 'open' | 'band' | 'stopped'>  // keyed by Lap.n
 }
 
@@ -76,9 +81,13 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   if (f.lat.length === 0) throw noGps(raw)
 
   const times = gps9Times(f.ms, f.naive)
-  const clock = withGpsLag(fit(times, f.naive), opts.gpsLagS)
+  const fitted = fit(times, f.naive)
+  let clock = withGpsLag(fitted, opts.gpsLagS)
+  let lag: LagMeasure | null = null
   f = smoothTrack(f, times)
 
+  // The IMU columns stay in the worker: the Session carries the raw GPS only.
+  const { imu: _imu, ...rawNoImu } = raw
   const laps = core.createLaps()
   try {
     laps.setPoints({ lat: f.lat, lon: f.lon, alt: f.alt, fullSpeed: f.speed3d, t: times,
@@ -97,6 +106,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const cols = laps.trackColumns()
     const info = laps.laps()
     const { valid, reasons } = classifyLaps(laps)
+    if (opts.gpsLagS === undefined && raw.imu) {
+      // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
+      // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
+      lag = measureGpsLag(raw.imu, valid.map((i) => laps.lapColumns(i)), (t) => toMedia(fitted, t))
+      clock = withGpsLag(fitted, lag?.lagS)
+    }
     const validSet = new Set(valid)
     const steps = missingFixSteps(cols.t)
     const out: Lap[] = []
@@ -120,11 +135,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       laps: out,
       track: { name: seed ? seed.name : null, provisional: !seed, line: [line[0], line[1], line[2], line[3]] },
       summary: summarize(out),
-      raw,
+      raw: rawNoImu,
     }
+    if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
-    return { session, analysis: { clock, reasons: byN } }
+    return { session, analysis: { clock, lag, reasons: byN } }
   } finally {
     laps.dispose()
   }
