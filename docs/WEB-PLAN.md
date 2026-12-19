@@ -1,0 +1,286 @@
+# Pacer on the web — the plan
+
+Pacer is rebuilt as a page that runs in the browser, under owner ruling WEB-1
+([DECISIONS.md](DECISIONS.md)). Priority, in order: the speed the user feels, zero friction,
+features. No recording, telemetry or user data ever leaves the machine; the site is static files
+with no analytics and no third-party scripts.
+
+The desktop app (`studio/`) stays as it is, frozen, and stays the oracle for every number the page
+prints. `web/` never imports from `studio/`.
+
+Ids: WEB-1 to WEB-9 are rows in DECISIONS.md. WEB-10 upward are the work packages below.
+
+---
+
+## 1. The journey (the MVP and its acceptance test)
+
+| # | the user does | they see | budget |
+|---|---|---|---|
+| 1 | opens the URL | a full-window drop zone, **Choose files**, **Try the demo** | interactive < 1 s cold, < 300 ms warm |
+| 2 | drops a chapter, several, or the folder | file name, size, "reading GPS…" and a moving bar | < 100 ms |
+| 3 | nothing | the lap table fills and the map draws | first lap < 1 s; a 4 GB chapter < 3 s |
+| 4 | nothing | the summary strip; the fastest lap selected on map and chart | when the scan ends |
+| 5 | Space, or a click on a lap | the video from that lap's start, synced to marker and chart | < 300 ms to first frame |
+| 6 | **Export fastest lap** | a save dialog, then progress with an ETA, in the background | faster than real time |
+| 7 | comes back tomorrow | the session on the start screen; one click reopens it | < 1 s to the lap table |
+
+No question is ever asked. A failure is one line and never a dead end.
+
+## 2. Spike results (Phase 1, 2026-12-19)
+
+Measured on an Apple M3 Pro in Chrome 159, on synthetic files. The code is the draft pull request
+"Web spikes a–d" (branch `web/spikes`), kept as a reference and not merged.
+
+| spike | question | measured | budget | verdict |
+|---|---|---|---|---|
+| a | the C++ core as WASM, equal to native | builds with no source change; lap times within 3.5e-10 s of the desktop core; exactly equal to a portable native build; 32 KB gz at `-O3` | `max|Δ| = 0` | go, two-part gate (§3.3) |
+| b | a 4.0 GB chapter, drop to all GPS | 67–74 ms, 2.48 MB read in 558 slices; 161 ms at 4× CPU throttle; decode bit-identical to the native reader | 3 s | go |
+| c | the original file in `<video>`, synced | seek to first frame ≤ 80 ms at p95; 0 frames of sync error; 0 dropped (H.264 1080p60 and 4K30, HEVC 4K60 and 5.3K30) | 300 ms | go |
+| c | the 720p proxy | HEVC 4K60 at 4.3–5.5× real time, first chunk in 45–170 ms | none | go, Chrome only |
+| d | a 60 s 1080p export with overlay | 3.4× real time (H.264 1080p60, HEVC 4K60), 6.9× (4K30); audio packets bit-identical; 0 main-thread long tasks | > 1× | go |
+
+Not measured, and named again in §8: real GoPro files, an SD card or USB disk, real Safari and
+Firefox, a machine with no hardware HEVC, a slow machine for export.
+
+## 3. Architecture
+
+The brief's defaults stand except where a number below says otherwise.
+
+### 3.1 Loading
+
+- Static site on Cloudflare Pages, with `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp` from `web/public/_headers`.
+- The critical path is the drop screen: `index.html` with inline CSS and one entry script,
+  ≤ 50 KB gz in total. It has no framework in it. Everything else is a lazy chunk, prefetched
+  when the browser is idle after first paint: the scan worker, the WASM core, the session view,
+  the video sync, the export worker.
+- A service worker precaches the shell, the chunks and the WASM.
+- UI layer: Preact (about 4 KB gz), only inside the lazy session view.
+
+### 3.2 Reading the file
+
+- Plain TypeScript reads `moov` (found from the top-level box walk, usually at the tail) and the
+  GPMF samples with `File.slice()`, one slice per sample, 16 at a time. Spike (b): samples are
+  never adjacent, so coalescing reads gains nothing.
+- **Deviation: the MP4 and GPMF reading is TypeScript, not gpmf-parser in WASM.** The spike's
+  JS decode matched `pacer.GPMFSource` bit for bit on 5,540 fixes, and the C reader needs
+  `fopen`/`fseeko`, which would mean WORKERFS and a larger module.
+- One scan worker per recording; inside it, chapters are read in parallel.
+- **Deviation: no streaming lap detection.** All GPS is in memory about 70 ms after the drop and
+  the whole pipeline runs in under 20 ms, so the desktop's whole-trace pipeline runs once.
+  Validity needs the session medians, so a streamed lap could change after it was shown. Step 3
+  is still met: the table and map appear in well under 1 s.
+- Results cross to the main thread as typed arrays, transferred.
+
+### 3.3 Computing
+
+- `pacer/datatypes`, `geometry` and `laps` compile to WASM with emsdk 4.0.9 (`-O3`, no threads:
+  the spike measured no gain from SIMD or threads on 1.5 ms of work), behind a small C ABI. The
+  TypeScript wrapper bounds-checks its inputs, so wasm exceptions stay off (saves about 4 KB gz).
+- The built `core.wasm` is committed under `web/public/`, with the script that builds it. CI
+  rebuilds it and fails on a difference once the gates are in (WEB-25).
+- **Deviation: the golden gate is two-part.** Native arm64 and WASM differ in the last bits
+  (Apple's libm against musl's, and fused multiply-add). (1) WASM equals a portable native build
+  of the same sources (contraction off, musl trig) with `max|Δ| = 0`. (2) WASM lap times are
+  within 1e-9 s of fixtures dumped from the desktop core, the tolerance `golden_compare.py`
+  already uses. Lap counts and crossing indices must be identical.
+- The Python analysis the MVP needs is ported to TypeScript: the signal cleaning and GPS clock
+  (`_signal.py`, `load.py`), chapter chaining (`chapters.py`), the track seeds and the
+  unknown-track start line (`tracks.py`), validity and clean laps, bests, the media clock, and
+  the consistency figures. Python stays the oracle.
+- Pyodide is rejected: its runtime alone is about 10 MB compressed before numpy, against a 50 KB
+  critical path and a 1 s cold budget.
+- The main thread never computes. Views rebuild on an event, never per frame.
+
+### 3.4 Video
+
+- The original file plays from an object URL in `<video>`. Sync reads the `mediaTime` of
+  `requestVideoFrameCallback`, never `currentTime` (the spike found it one frame behind).
+- **Deviation: a plain seek, not keyframe-then-refine.** Plain seeks measured ≤ 80 ms at p95.
+- Chapters are separate `<video>` sources switched at the chapter boundary.
+- A probe (`MediaCapabilities.decodingInfo`, `VideoDecoder.isConfigSupported`) runs at drop. If
+  the file can't play smoothly, a 720p H.264 proxy is made with WebCodecs into OPFS, fastest lap
+  first. Where neither works (Firefox with HEVC), the page says so in one line and the laps, map
+  and chart still work.
+
+### 3.5 Export
+
+- A worker decodes the lap's span, draws the overlay on an `OffscreenCanvas`, encodes with
+  `VideoEncoder` (`prefer-hardware`), and muxes with mediabunny (`fastStart: 'reserve'`). Audio
+  packets are copied. Output goes to `showSaveFilePicker`, or a download.
+- **mediabunny, not mp4-muxer:** mp4-muxer is deprecated, cannot demux, and shifted audio by
+  3.3 ms in the spike. mediabunny costs 71 KB gz, all of it in the lazy export chunk.
+- The overlay: lap timer with "★ BEST", speed, mini-map, the honesty stamp. No delta bar (the
+  fastest lap has none) and no g-meter in the MVP.
+- "Quick clip (no overlay)" is in the MVP as the secondary option: 0.2–0.4 s in the spike, and it
+  loads with the export chunk.
+
+### 3.6 Layout of `web/`
+
+```
+web/
+  package.json, package-lock.json, vite.config.ts, tsconfig.json
+  index.html            the drop screen, inline CSS
+  public/_headers       COOP/COEP
+  public/core.wasm      built by core/build.sh
+  core/                 api.cpp (C ABI over pacer/laps), build.sh
+  src/
+    main.ts             drop, file picking, ack, idle prefetch — the critical path
+    perf.ts             performance.mark helpers and the ?perf overlay
+    contracts.ts        the types below; shared by every package
+    demux/              mp4.ts, gpmf.ts, chapters.ts
+    core/               the WASM wrapper
+    analysis/           signal.ts, clock.ts, track.ts, laps.ts, stats.ts
+    worker/scan.worker.ts
+    app/                store.ts, App.tsx, LapTable, SummaryStrip, TrackMap, SpeedChart
+    video/              mediaClock.ts, Player.tsx
+    export/             export.worker.ts, overlay.ts, ExportButton.tsx
+    store/              IndexedDB: sessions, handles, PBs
+```
+
+### 3.7 The contracts
+
+Every package codes against `web/src/contracts.ts`. Speeds are m/s, angles degrees, times
+seconds; x/y are local metres. Arrays of one object share a length.
+
+```ts
+export interface ChapterFile { file: File; name: string; handle?: FileSystemFileHandle }
+export interface Recording { key: string; chapters: ChapterFile[] }   // chained, in order
+
+export interface RawTelemetry {
+  t: Float64Array        // GPS clock, seconds from the first fix of the recording
+  mediaT: Float64Array   // the same fixes on the chained media clock, seconds
+  lat: Float64Array; lon: Float64Array; alt: Float64Array
+  speed: Float64Array    // m/s, 2D
+  dop: Float32Array; fix: Uint8Array
+  chapterFirstIdx: Uint32Array
+  chapterMediaStartS: Float64Array   // media time at which each chapter starts
+  chapterDurationS: Float64Array     // from the video track
+  camera: string                     // e.g. "HERO11 Black", '' if unknown
+  gps: 'GPS9' | 'GPS5' | 'none'
+}
+
+export interface Lap {
+  n: number                 // 1-based, as shown
+  startT: number; endT: number; timeS: number     // GPS clock
+  startMediaT: number; endMediaT: number
+  startIdx: number; endIdx: number
+  distanceM: number
+  valid: boolean; clean: boolean
+}
+
+export interface Summary {
+  fastestN: number | null; fastestS: number | null
+  gapToSecondS: number | null
+  lapCount: number; cleanCount: number
+  spreadS: number | null; sigmaS: number | null
+}
+
+export interface Session {
+  key: string; name: string; bytes: number
+  t: Float64Array; mediaT: Float64Array
+  x: Float64Array; y: Float64Array; dist: Float64Array; speed: Float64Array
+  laps: Lap[]
+  track: { name: string | null; provisional: boolean; line: [number, number, number, number] }
+  summary: Summary
+  raw: RawTelemetry
+}
+
+export type ScanMessage =
+  | { type: 'progress'; done: number; total: number }
+  | { type: 'session'; session: Session }
+  | { type: 'error'; code: 'no-gps' | 'not-gopro' | 'read-failed'; line: string }
+```
+
+### 3.8 Speed as a gate
+
+`perf.ts` marks `drop`, `ack`, `first-lap`, `scan-done`, `first-frame`, `export-done`. `?perf`
+shows them. Playwright (WEB-24) reads the same marks on synthetic files (one 4 GB chapter, one
+3-chapter recording) in Chrome, once more at 4× CPU throttle, cold and warm, and fails the build
+on a broken budget. CI also holds the bundle sizes and Lighthouse on the drop screen (performance
+≥ 95, TBT < 50 ms). Web CI is its own workflow, `.github/workflows/web.yml`, on Ubuntu.
+
+## 4. The port table
+
+| desktop module | what the page takes | when |
+|---|---|---|
+| `pacer/laps`, `geometry`, `datatypes` | all, as WASM | MVP |
+| `pacer/gps-source`, gpmf-parser | the format knowledge, rewritten in TypeScript | MVP |
+| `load.py`, `_signal.py` | quality gate, cleaning, GPS9 clock, smoothing, local metres | MVP |
+| `chapters.py` | chapter grouping and chaining | MVP |
+| `tracks.py` | the three track seeds, matching, the unknown-track start line | MVP |
+| `bests.py`, part of `stats.py`, `gapfill.find_gaps` | valid and clean laps, best, consistency | MVP |
+| `media_clock.py`, `timeline.py`, `playback_state.py` | the video clock and its lookups | MVP |
+| `map_render.py`, map, chart and lap-table views | rewritten on Canvas 2D | MVP |
+| the Classic export overlay | lap timer, speed, mini-map, honesty stamp | MVP |
+| library and PBs | sessions and PBs in IndexedDB | MVP (step 7) |
+| the demo session | a synthetic session behind **Try the demo** | MVP |
+| `corners.py`, Δ-to-best, compare, coaching and debrief | in this order | later |
+| brake and coast channels, Stats, g-meter, rainbow modes | | later |
+| the corner-anchored chart warp, sectors editor, reports | | later |
+| everything in `studio/docs/refused-2026-09.md` | | dropped |
+| Qt infrastructure, packaging, the app-support stores | | dropped |
+
+The corridor test of `corners.py` (an off-line lap is not clean) is not in the MVP: a clean lap
+is a valid lap with no GPS dropout over 0.35 s. The difference from the desktop is named in §8.
+
+## 5. Packages
+
+Each is one branch and one pull request, about 800 changed lines at most, built by one agent in
+its own worktree. On the owner's instruction of 2026-12-19 ("Don't worry about tests yet —
+develop quickly and save progress") the tests and the separate verifier come in wave 2, not with
+each package.
+
+| id | package | needs | done when | budgets |
+|---|---|---|---|---|
+| WEB-10 | Scaffold: Vite + strict TypeScript, the drop screen, `perf.ts`, `contracts.ts`, `_headers`, a stub session view, `web.yml` building it | — | `npm run build` passes; the drop screen acknowledges a dropped file | 1, 2; critical path ≤ 50 KB gz |
+| WEB-11 | The WASM core: `core/api.cpp`, `build.sh`, `core.wasm`, `src/core/` wrapper | 10 | Node script: laps on a fixture trace match the desktop fixture within 1e-9 s | WASM ≤ 45 KB gz |
+| WEB-12 | Demux: `mp4.ts`, `gpmf.ts`, `chapters.ts` → `RawTelemetry` | 10 | a synthetic two-chapter GoPro decodes to the fixes `pacer.GPMFSource` gives | 3 |
+| WEB-13 | Analysis: cleaning, clock, smoothing, local metres, track and start line, laps through the core, validity, summary; the scan worker | 10, 11, 12 | the synthetic GoPro gives the lap count and lap times of the desktop session | 3, 4 |
+| WEB-14 | Session view: store, lap table, summary strip, selection, keyboard | 10 | a fixture `Session` renders; the fastest lap is selected | 4 |
+| WEB-15 | Track map and speed chart on Canvas 2D, marker API | 10 | the fixture session draws; at most 2 laps on the map | 4 |
+| WEB-16 | Synced video: media clock, chapter switching, Space and lap click, marker drive | 10 | a lap click shows its first frame; marker follows `mediaTime` | 5 |
+| WEB-17 | Export: worker, overlay, mediabunny, Quick clip, the button and progress | 10 | a 60 s lap exports with overlay faster than real time; audio copied | 6 |
+| WEB-18 | Integration: the real session through every view, end to end | 13–17 | the journey 1–6 works by hand on a synthetic recording | all |
+| WEB-20 | Persistence: IndexedDB sessions, file handles, PBs, the start-screen list | 18 | reload shows the session; one click reopens it | 7 |
+| WEB-21 | Service worker and idle prefetch | 18 | second load works offline | 1 warm |
+| WEB-22 | The demo: a synthetic session and clip behind **Try the demo** | 18 | the demo opens with no file | 1 |
+| WEB-23 | Capability probe, 720p proxy to OPFS, the one-line failures | 18 | an undecodable file offers the proxy; no-GPS names the camera | 5 |
+| WEB-24 | The journey in Playwright with budgets, at 1× and 4×; bundle-size and Lighthouse gates | 18 | a broken budget turns CI red | all |
+| WEB-25 | Parity: the two-part WASM gate; TypeScript against Python on synthetic input | 18 | both gates in CI | — |
+| WEB-26 | Deploy: Cloudflare Pages, preview per pull request, production | 18 | the page is live at its URL | 1 |
+| WEB-27 | Layout and look: responsive, pointer-only, the collapsed secondary panels | 18 | usable at 380 px wide | — |
+| WEB-30+ | After the MVP, by the port table: corners and clean-lap corridor, Δ-to-best, compare, coaching | 2x | each with its parity test | — |
+
+## 6. Waves
+
+1. **Scaffold** — WEB-10 alone: every other package builds on its files.
+2. **Skeleton** — WEB-11, 12, 14, 15, 16, 17 in parallel (each owns its folder), then WEB-13,
+   then WEB-18. Ends with the ugly, complete journey.
+3. **MVP** — WEB-20 to WEB-27. WEB-24 and WEB-25 bring the gates the skeleton skipped.
+4. **After the MVP** — WEB-30 upward.
+
+Merges go in dependency order; `main` is merged in, never rebased onto.
+
+## 7. Risks
+
+| risk | what is done about it |
+|---|---|
+| A real GoPro file differs from the synthetic ones (B-frames, GOP length, extra tracks) | the demux skips unknown tracks; the owner's one-line `?perf` check in §8 |
+| An SD card or USB disk makes 558 reads slow (estimate 0.3–1 s) | reads are parallel; the bar moves from the first slice |
+| No hardware HEVC: Chrome has no software decoder | the probe; one line saying the video can't play here; laps still work |
+| Safari and Firefox were measured only through Playwright's builds | WEB-24 runs WebKit; real Safari needs the owner to allow remote automation |
+| The TypeScript port drifts from Python | WEB-25's parity tests; Python stays the oracle |
+| The desktop suite's meta-tests read files under `web/` and `docs/` | web CI is separate; fixes go in with the package that trips one |
+| Cloudflare is not yet authorized on this machine | everything runs from `npm run preview` until it is |
+
+## 8. What only the owner's footage or hardware can confirm
+
+- Lap times on a real recording against the desktop app's, to 0.001 s.
+- The scan time on the real files from the SD card: open the page with `?perf`, drop the folder,
+  read `scan-done`.
+- That his HEVC files play in his Chrome, and seek inside 300 ms: `?perf`, click a lap, read
+  `first-frame`.
+- Real Safari.
+- Clean-lap counts: the MVP has no corridor test, so a lap the desktop calls off-line can be
+  counted clean here.

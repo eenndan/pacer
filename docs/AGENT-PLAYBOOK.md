@@ -18,8 +18,10 @@ or not. The measured stories behind several of them are in [ENGINEERING.md](ENGI
   building a window, or set `PACER_APP_SUPPORT_JAIL=1`. A new harness that boots the real app must
   jail its log too. If user data changes during your run and you cannot show it was you, stop and
   report it with timestamps. Never "fix" it by hand.
-- **App code never writes into the repo** (`tests/test_repo_write_safety.py`), and nothing here
-  opens a network connection.
+- **App code never writes into the repo** (`tests/test_repo_write_safety.py`). The web page
+  (`web/`, WEB-1) is served as static files, and no recording, telemetry or user data ever leaves
+  the machine: no analytics and no third-party scripts. The desktop app opens no network
+  connection.
 - **Generated bindings are regenerated, never edited** (`pixi run gen-bindings`).
 - **The machine's guardrails** (a deny list, the sandbox, a command hook) live in untracked
   config. [AGENT-GUARDRAILS.md](AGENT-GUARDRAILS.md) is their reference copy and restore recipe;

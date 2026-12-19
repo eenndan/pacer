@@ -14,7 +14,8 @@ committed. This file is the tracked record. Three rules:
 On 2026-09-28 the owner said "implement the plan … don't ask me questions, run until done". So no
 ruling below was put to him: every default applied that day, not after the week the plan allowed.
 
-**The ids this page cites.** RUL-n and S1-S6 are defined on this page, and Cn is a corner as the
+**The ids this page cites.** RUL-n, WEB-1 to WEB-9 and S1-S6 are defined on this page (WEB-10
+upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md)), and Cn is a corner as the
 app numbers it, in track order. The others are kept so a row can be traced to where it came from,
 and they name items in the maintainers' private notes, which are not in this repository:
 
@@ -47,9 +48,19 @@ and they name items in the maintainers' private notes, which are not in this rep
 | RUL-10 | Track the agents' `.claude/settings.json` in git, or keep it untracked | untracked | default applied 2026-09-28 on the owner's instruction not to be asked | The settings stay out of git; [AGENT-GUARDRAILS.md](AGENT-GUARDRAILS.md) is their deny rules' reference copy. |
 | RUL-11 | Packaging: keep the macOS `.app` (then CI would launch it on every tag) or drop it (source only) | drop the step and every claim of a working `.app` | default applied 2026-09-28 on the owner's instruction not to be asked: drop | Done 2026-09-30 (LONGEVITY-2, #497): the tag job no longer builds an `.app`, and no page claims one works. `packaging/` stays as an ungated local recipe that no CI job builds or launches ([PACKAGING.md](PACKAGING.md)). |
 | RUL-12 | The showcase release: 0.6 or 1.0 | 0.6 | default applied 2026-09-28 on the owner's instruction not to be asked | The next release is 0.6.0. |
+| WEB-1 | Rebuild Pacer as a web page. His notes of 2026-12-19, translated: "Rebuild the app as a web page, completely. All computation must be very fast. Video must play at the quality that suits the device, so playback is quick. First target: a browser on a computer. Phones come later, and the design must allow for them. For the user it must be as simple as possible: you open the site and point it at your file on the Desktop (drop it, or whatever is quickest and least painful). The data is scanned, and you immediately see the split into laps. Then you immediately see the fastest lap, and you export it with its telemetry together with the video. The page must load as little as possible, and the user must take in all the important information very quickly." | none — a ruling | owner ruling 2026-12-19 | Overrules RUL-7: the page leads with the fastest lap and its export. The plan is [WEB-PLAN.md](WEB-PLAN.md). The site is static files, and no recording, telemetry or user data ever leaves the machine; no analytics, no third-party scripts. The product-freeze rules for `studio/` do not apply to `web/`; every safety rule does. |
+| WEB-2 | The web page's address | the `*.pages.dev` address | default applied 2026-12-19 | No domain is bought or configured. |
+| WEB-3 | Whether the desktop app is retired when the page reaches MVP parity | kept, frozen | default applied 2026-12-19 | `studio/` is untouched except for fixes. |
+| WEB-4 | The look of the web export's overlay | the desktop's Classic overlay, simplified: lap timer with "★ BEST", speed, mini-map, the honesty stamp | default applied 2026-12-19 | No delta bar and no g-meter in the first version. |
+| WEB-5 | Where the web export's save dialog opens | the Movies folder, never the footage folder | default applied 2026-12-19 | "Exports stay beside the footage" (section 4) holds for the desktop app only. |
+| WEB-6 | How closely the WASM core must match the desktop core | exactly equal to a portable native build of the same sources, and within 1e-9 s of the desktop core's lap times | default applied 2026-12-19 | Measured difference 3.5e-10 s (libm and fused multiply-add); the desktop build is not changed. |
+| WEB-7 | A drop that holds several recordings | open the newest, list the others | default applied 2026-12-19 | No question is asked at the drop. |
+| WEB-8 | The web export's frame rate | the source's | default applied 2026-12-19 | The desktop's 30 fps cap is not carried over. |
+| WEB-9 | Tests and the separate verifier during the first web waves. His instruction of 2026-12-19: "save your progress in PRs as you go. Don't worry about tests yet - develop quickly and save progress." | none — an instruction | owner instruction 2026-12-19 | The skeleton packages merge without their gates; WEB-24 and WEB-25 bring them. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
+RUL-7 was overruled on 2026-12-19 by WEB-1, for the web page.
 
 RUL-8, COACHING-4 amendment (1) (a corner one lap short at the two-lap line drops out of the
 ranking): amended 2026-11-28 by coordinator ruling (wave 27, PR #750), see the 0.30.0 release
