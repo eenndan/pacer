@@ -31,6 +31,9 @@ line (corners.py's corridor) or was timed across a missing chapter; it is dumped
       bit-exact here with math.fma). EXPECT then carries the desktop's measured `gps_lag_s` and
       every lap's start/end on the lag-corrected media clock.
 
+  (d) DELTA (WEB-31), for DELTA_CASES only: the desktop's Δ-to-best trace on its 400-point grid
+      for a few laps (`delta_of`).
+
 Float arrays are base64 of little-endian float64 (exact bits); counts are little-endian int16 /
 uint16.
 """
@@ -160,7 +163,34 @@ def raw_of(paths, with_imu=False):
     }
 
 
-def expect_of(paths):
+DELTA_CASES = {"known"}
+DELTA_LAPS = 3   # the first non-best closed laps whose Δ trace is dumped (fixture size)
+
+
+def delta_of(s, closed):
+    """(d) DELTA (WEB-31): the desktop's Δ to the best lap (`Session.delta`, distance mode) for the
+    best lap and the first DELTA_LAPS other closed laps, on the PLAIN distance-fraction alignment —
+    `_warp_to_best` forced to None, which is the desktop's own fallback when no corner warp can be
+    built. The default (corner-warped, TRUTH-10) trace is dumped beside it as `delta_warped`, so the
+    check can say how far the two alignments differ inside the lap (they agree at both ends)."""
+    best = s.best_lap_id()
+    ids = [best] + [i for i in closed if i != best][:DELTA_LAPS]
+    out = []
+    _b, speed_w, delta_w = s.delta(ids, "distance")
+    warp = s._warp_to_best
+    s._warp_to_best = lambda lap_id: None
+    try:
+        b, speed, delta = s.delta(ids, "distance")
+    finally:
+        s._warp_to_best = warp
+    assert b == best
+    for i in ids:
+        out.append({"n": i + 1, "x": b64(delta[i][0]), "delta": b64(delta[i][1]),
+                    "speed_kmh": b64(speed[i][1]), "delta_warped": b64(delta_w[i][1])})
+    return out
+
+
+def expect_of(paths, with_delta=False):
     s = Session.load(list(paths))
     laps = s.laps
     tc = laps.track_columns()
@@ -209,6 +239,7 @@ def expect_of(paths):
             "rate": mc.rate, "offset": mc.offset, "gps_lag": mc.gps_lag},
         "t": b64(raw_t), "x": b64(tc.xs), "y": b64(tc.ys),
         "speed": b64(tc.full_speed),
+        **({"delta": delta_of(s, _signal.closed_lap_ids(laps.laps_count()))} if with_delta else {}),
     }
 
 
@@ -234,7 +265,7 @@ def main(out_path):
                 ingest.read_recording = load.read_recording = READ
             case = {"name": name, "args": {k: list(v) if isinstance(v, tuple) else v
                                            for k, v in args.items()},
-                    "raw": raw_of(paths, name in IMU_CASES), "expect": expect_of(paths)}
+                    "raw": raw_of(paths, name in IMU_CASES), "expect": expect_of(paths, name in DELTA_CASES)}
             e = case["expect"]
             print(f"{name}: {e['lap_count']} laps, best {e['best_n']} {e['best_s']}, "
                   f"track {e['track_name']!r}, clean {e['clean_count']}, "

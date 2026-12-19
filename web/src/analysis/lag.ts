@@ -68,7 +68,7 @@ function pyRound(x: number): number {
 }
 
 /** np.interp(x, xp, fp) at one x (xp increasing). */
-function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess: { j: number }): number {
+export function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess: { j: number }): number {
   const n = xp.length
   if (!(x >= xp[0])) return x < xp[0] ? fp[0] : NaN
   if (x >= xp[n - 1]) return fp[n - 1]
@@ -88,7 +88,7 @@ function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess
   return Number.isNaN(r) ? slope * (x - xp[j + 1]) + fp[j + 1] : r
 }
 
-function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
+export function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
   const out = new Float64Array(x.length)
   const g = { j: 0 }
   for (let i = 0; i < x.length; i++) out[i] = interpAt(x[i], xp, fp, g)
