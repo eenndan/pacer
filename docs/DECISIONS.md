@@ -62,6 +62,11 @@ RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze end
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
 RUL-7 was overruled on 2026-12-19 by WEB-1, for the web page.
 
+Smaller web decisions taken while building, defaults applied 2026-12-19 and none put to the owner:
+PBs are kept only on named tracks; the demo has a drawn view in place of a video and cannot
+export; a lap whose chapters' codecs differ cannot be exported; the page keeps the 20 most recent
+sessions in the browser's own storage. Each is one line in its package's pull request.
+
 RUL-8, COACHING-4 amendment (1) (a corner one lap short at the two-lap line drops out of the
 ranking): amended 2026-11-28 by coordinator ruling (wave 27, PR #750), see the 0.30.0 release
 section. Reversible by one constant, `coaching.SECOND_PASS_STEP_S = None`.
