@@ -1,0 +1,14 @@
+{
+  "name": "spike-video-sync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node run.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "mediabunny": "^1.66.8",
+    "mp4-muxer": "^5.2.2",
+    "playwright": "^1.66.1"
+  }
+}

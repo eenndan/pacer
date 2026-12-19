@@ -1,0 +1,19 @@
+{
+  "name": "pacer-spike-d-export",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.8",
+    "mp4-muxer": "5.2.2",
+    "mp4box": "2.6.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
+  }
+}
