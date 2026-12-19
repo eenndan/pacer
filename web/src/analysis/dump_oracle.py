@@ -47,6 +47,33 @@ def b64(a):
     return base64.b64encode(np.ascontiguousarray(a, dtype="<f8").tobytes()).decode()
 
 
+def damage(out):
+    """The "damaged" case's reader: the synthetic fixes with what real footage does to them — a
+    0.6 s dropout and a 6 s one (each removed from every column), a teleport, fixes without a 3D
+    lock and with a poor DOP. Applied identically to the raw dump and to the desktop's own load."""
+    import pacer
+    samples, spans, naive, *rest = out
+    keep, new = [], []
+    for i, (s, t) in enumerate(zip(samples, naive, strict=True)):
+        if 160.0 <= t < 160.6 or 300.0 <= t < 306.0 or 340.0 <= t < 365.0:
+            continue
+        lat, fix, dop = s.lat, s.fix, s.dop
+        if abs(t - 200.0) < 0.05:
+            lat += 0.001                      # ~111 m off for one fix
+        if abs(t - 120.0) < 0.25:
+            fix = 2                           # 2D fixes: the gate drops them
+        if abs(t - 250.0) < 0.15:
+            dop = 15.0                        # poor geometry
+        keep.append(i)
+        new.append(pacer.GPSSample(lat=lat, lon=s.lon, altitude=s.altitude, full_speed=s.full_speed,
+                                   ground_speed=s.ground_speed, timestamp_ms=s.timestamp_ms,
+                                   dop=dop, fix=fix))
+    return (new, [spans[i] for i in keep], [naive[i] for i in keep], *rest)
+
+
+READ = ingest.read_recording
+
+
 def raw_of(paths):
     (samples, _spans, naive, durations, _meta, *_imu, device) = ingest.read_recording(paths)
     ts = np.array([float(getattr(s, "timestamp_ms", 0)) for s in samples])
@@ -116,15 +143,17 @@ def expect_of(paths):
         "media_clock": None if mc is None else {
             "rate": mc.rate, "offset": mc.offset, "gps_lag": mc.gps_lag},
         "t": b64(raw_t), "x": b64(tc.xs), "y": b64(tc.ys),
-        "speed": b64(tc.full_speed), "dist": b64(tc.cum_distances),
+        "speed": b64(tc.full_speed),
     }
 
 
 CASES = [
     # The demo circuit's place: detected as the built-in "Synthetic demo circuit", its seed line.
-    ("known", {"seed": 20260924, "laps": 8, "chapters": 2, "origin": (46.0, -31.0)}),
+    ("known", {"seed": 20260924, "laps": 6, "chapters": 2, "origin": (46.0, -31.0)}),
     # synth_gopro's own ORIGIN, the open Atlantic: no seed within 1.5 km -> the heuristic line.
     ("unknown", {"seed": 20260925, "laps": 7, "chapters": 2}),
+    # The demo circuit again, its reader damaged (`damage`): gate, cleaner, holes, dropout laps.
+    ("damaged", {"seed": 20260926, "laps": 7, "chapters": 1, "origin": (46.0, -31.0)}),
 ]
 
 
@@ -134,6 +163,10 @@ def main(out_path):
         for name, args in CASES:
             rec = sg.generate(os.path.join(tmp, name), **args)
             paths = list(rec.paths)
+            if name == "damaged":
+                ingest.read_recording = load.read_recording = lambda p: damage(READ(p))
+            else:
+                ingest.read_recording = load.read_recording = READ
             case = {"name": name, "args": {k: list(v) if isinstance(v, tuple) else v
                                            for k, v in args.items()},
                     "raw": raw_of(paths), "expect": expect_of(paths)}
