@@ -4,6 +4,7 @@
 import type { ChapterFile, Session } from './contracts'
 import { mark } from './perf'
 import { hideAck, showAck } from './ack'
+import type { BootOptions } from './store/keep'
 
 // Not yet in TypeScript's DOM lib (Chromium-only APIs).
 interface HandleItem extends DataTransferItem {
@@ -14,6 +15,12 @@ declare global {
     /** Set by `?fixture` before boot runs (src/fixtures/session.ts). */
     __fixtureSession?: Session
     showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
+    showOpenFilePicker?: (opts?: {
+      multiple?: boolean
+      types?: { description?: string; accept: Record<string, string[]> }[]
+    }) => Promise<FileSystemFileHandle[]>
+    /** `?perf` only: opens OPFS files as if picked, so a script can test the reopen (journey.mjs). */
+    __pacerOpenOpfs?: (names: string[]) => Promise<void>
   }
 }
 
@@ -22,6 +29,9 @@ const msg = document.getElementById('msg') as HTMLElement
 const input = document.getElementById('file') as HTMLInputElement
 const isMp4 = (name: string) => /\.mp4$/i.test(name)
 let busy = false
+
+/** What a pick or drop gives: the files, and the folder's handle when one folder was chosen. */
+type Collected = { files: ChapterFile[] } & BootOptions
 
 // ---- collecting files ------------------------------------------------------------------
 
@@ -64,21 +74,23 @@ async function fromEntry(e: FileSystemEntry, out: ChapterFile[]): Promise<void> 
 }
 
 /** Every DataTransferItem accessor must be called synchronously inside the drop event. */
-function collectDrop(dt: DataTransfer): Promise<ChapterFile[]> {
+function collectDrop(dt: DataTransfer): Promise<Collected> {
   const out: ChapterFile[] = []
   const items = [...dt.items].filter((i) => i.kind === 'file') as HandleItem[]
   if (items.length && items[0]?.getAsFileSystemHandle) {
     const hs = items.map((i) => i.getAsFileSystemHandle!())
     return Promise.all(hs).then(async (handles) => {
       await Promise.all(handles.map((h) => (h ? fromHandle(h, out) : undefined)))
-      return out
+      // One folder dropped: keep its handle, so a reopen asks one permission for every chapter.
+      const only = handles.length === 1 ? handles[0] : null
+      return { files: out, dir: only?.kind === 'directory' ? (only as FileSystemDirectoryHandle) : undefined }
     })
   }
   const entries = items.map((i) => i.webkitGetAsEntry())
   if (entries.some((e) => e)) {
-    return Promise.all(entries.map((e) => (e ? fromEntry(e, out) : undefined))).then(() => out)
+    return Promise.all(entries.map((e) => (e ? fromEntry(e, out) : undefined))).then(() => ({ files: out }))
   }
-  return Promise.resolve(fromFileList(dt.files))
+  return Promise.resolve({ files: fromFileList(dt.files) })
 }
 
 function fromFileList(list: FileList | null): ChapterFile[] {
@@ -87,13 +99,14 @@ function fromFileList(list: FileList | null): ChapterFile[] {
 
 // ---- the hand-off ----------------------------------------------------------------------
 
-async function start(collect: Promise<ChapterFile[]>): Promise<void> {
+async function start(collect: Promise<Collected>): Promise<void> {
   if (busy) return
   busy = true
   msg.textContent = ''
   let files: ChapterFile[]
+  let opts: BootOptions = {}
   try {
-    files = await collect
+    ;({ files, ...opts } = await collect)
   } catch {
     files = []
   }
@@ -111,7 +124,7 @@ async function start(collect: Promise<ChapterFile[]>): Promise<void> {
   requestAnimationFrame(() => mark('ack'))
   try {
     const { boot } = await import('./app/boot')
-    await boot(files, root)
+    await boot(files, root, opts)
   } catch (err) {
     console.error(err)
     hideAck()
@@ -147,13 +160,31 @@ addEventListener('drop', (e) => {
   void start(collectDrop(e.dataTransfer))
 })
 
-document.getElementById('choose')!.addEventListener('click', () => input.click())
+// The file picker gives handles (kept for a one-click reopen, WEB-20) where it exists; the
+// <input> elsewhere (Safari, Firefox), whose Files carry no handle.
+document.getElementById('choose')!.addEventListener('click', async () => {
+  if (!window.showOpenFilePicker) return input.click()
+  let picked: FileSystemFileHandle[]
+  try {
+    picked = await window.showOpenFilePicker({
+      multiple: true,
+      types: [{ description: 'GoPro video', accept: { 'video/mp4': ['.mp4', '.MP4'] } }],
+    })
+  } catch (e) {
+    // Cancelled; anything else (a policy block, say) falls back to the plain input.
+    if ((e as DOMException)?.name !== 'AbortError') input.click()
+    return
+  }
+  mark('drop')
+  const out: ChapterFile[] = []
+  void start(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
+})
 input.addEventListener('change', () => {
   if (!input.files?.length) return
   mark('drop')
   const files = fromFileList(input.files)
   input.value = ''
-  void start(Promise.resolve(files))
+  void start(Promise.resolve({ files }))
 })
 
 const dirButton = document.getElementById('choose-dir') as HTMLButtonElement
@@ -168,8 +199,43 @@ if (window.showDirectoryPicker) {
     }
     mark('drop')
     const out: ChapterFile[] = []
-    void start(fromHandle(dir, out).then(() => out))
+    void start(fromHandle(dir, out).then(() => ({ files: out, dir })))
   })
+}
+
+// ---- the Recent list (WEB-20): a lazy chunk, right after first paint ----------------------
+
+const recentBox = document.getElementById('recent') as HTMLElement
+let kept = 1
+try {
+  kept = Number(localStorage.getItem('pacer.recent') ?? 0)
+} catch {
+  /* storage unreadable: look anyway */
+}
+if (kept > 0) {
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      void import('./store/recent')
+        .then((m) =>
+          m.mountRecent(
+            recentBox,
+            (line) => (msg.textContent = line),
+            (files, opts) => void start(Promise.resolve({ files, ...opts })),
+          ),
+        )
+        .catch(() => (recentBox.hidden = true))
+    }),
+  )
+}
+
+if (new URLSearchParams(location.search).has('perf')) {
+  // Inert unless a script calls it: OPFS handles stand in for picked ones (a picker can't be scripted).
+  window.__pacerOpenOpfs = async (names) => {
+    const dir = await navigator.storage.getDirectory()
+    mark('drop')
+    const out: ChapterFile[] = []
+    await start(Promise.all(names.map((n) => dir.getFileHandle(n).then((h) => fromHandle(h, out)))).then(() => ({ files: out })))
+  }
 }
 
 // ---- dev fixture: ?fixture boots the stub view on a synthetic session -------------------

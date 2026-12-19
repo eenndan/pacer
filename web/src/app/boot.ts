@@ -12,6 +12,7 @@ import { App, type AppProps } from './App'
 import { store } from './store'
 import { ChartView, MapView } from './Views'
 import { LazyExport, LazyVideo, loadExport, loadVideo } from './lazySlots'
+import { cachedFor, keep, type BootOptions } from '../store/keep'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
 // prefetched on idle by main.ts through prefetchScan().
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
@@ -92,6 +93,7 @@ function startScan(files: ChapterFile[]): void {
       const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
       onSessionReady(m.session)
+      keep(m.session, bootOpts) // WEB-20: the Recent list and the PB
     } else {
       store.set({ error: m.line, scan: null })
       showView()
@@ -110,12 +112,23 @@ function startScan(files: ChapterFile[]): void {
   w.postMessage(req)
 }
 
-export async function boot(files: ChapterFile[], el: HTMLElement): Promise<void> {
+let bootOpts: BootOptions = {}
+
+export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}): Promise<void> {
   root = el
+  bootOpts = opts
   store.set({ files })
   const fixture = window.__fixtureSession
   if (fixture) {
     onSessionReady(fixture)
+    return
+  }
+  // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
+  const cached = await cachedFor(opts)
+  if (cached) {
+    store.set({ video: cached.video, otherRecordings: cached.otherRecordings })
+    onSessionReady(cached.session)
+    keep(cached.session, opts)
     return
   }
   // The ack's bar follows the scan until the view mounts.

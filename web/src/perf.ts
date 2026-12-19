@@ -4,9 +4,12 @@
 
 // `play` is the click (or Space) that asked for a lap to play: first-frame − play is the step-5
 // figure. `export-start` is the export's click, so export-done − export-start is its wall time.
-export type PerfMark = 'drop' | 'ack' | 'first-lap' | 'scan-done' | 'play' | 'first-frame' | 'export-start' | 'export-done'
+// `reopen` is a click on a Recent entry (WEB-20): like `drop` it starts a run, and every later
+// mark counts from it, so first-lap after a reopen is the step-7 figure.
+export type PerfMark = 'drop' | 'reopen' | 'ack' | 'first-lap' | 'scan-done' | 'play' | 'first-frame' | 'export-start' | 'export-done'
 
-const NAMES: readonly PerfMark[] = ['drop', 'ack', 'first-lap', 'scan-done', 'play', 'first-frame', 'export-start', 'export-done']
+const NAMES: readonly PerfMark[] = ['drop', 'reopen', 'ack', 'first-lap', 'scan-done', 'play', 'first-frame', 'export-start', 'export-done']
+let start: 'drop' | 'reopen' = 'drop'
 const PREFIX = 'pacer:'
 const seen: Partial<Record<PerfMark, number>> = {}
 let box: HTMLElement | null = null
@@ -19,15 +22,16 @@ declare global {
 
 export function mark(name: PerfMark): void {
   const m = performance.mark(PREFIX + name)
-  if (name === 'drop') {
-    // A new drop starts a new run: forget the previous one's marks.
+  if (name === 'drop' || name === 'reopen') {
+    // A new drop (or reopen) starts a new run: forget the previous one's marks.
     for (const k of NAMES) delete seen[k]
-    seen.drop = 0
+    seen[name] = 0
+    start = name
   } else {
-    const drop = performance.getEntriesByName(PREFIX + 'drop', 'mark').at(-1)
-    if (drop) {
-      performance.measure(PREFIX + name, PREFIX + 'drop', PREFIX + name)
-      seen[name] = m.startTime - drop.startTime
+    const from = performance.getEntriesByName(PREFIX + start, 'mark').at(-1)
+    if (from) {
+      performance.measure(PREFIX + name, PREFIX + start, PREFIX + name)
+      seen[name] = m.startTime - from.startTime
     }
   }
   render()
