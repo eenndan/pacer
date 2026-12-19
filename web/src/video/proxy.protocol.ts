@@ -49,4 +49,8 @@ export type ProxyFromWorker =
   | { type: 'progress'; phase: 'lap' | 'chapter'; done: number; total: number; etaS: number }
   | { type: 'done'; encoder: string }
   | { type: 'cancelled' }
-  | { type: 'error'; line: string }
+  | { type: 'error'; line: string; quota?: boolean }
+
+/** WEB-40: the browser's storage is full (a 4K chapter's proxy is ~1.5 GB; an Incognito window's
+ * OPFS gives out far sooner than its reported quota). Finished proxies stay; the rest is the original. */
+export const PROXY_QUOTA_LINE = 'Not enough browser storage for a lighter copy — playing the original.'

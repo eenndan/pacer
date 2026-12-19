@@ -2,6 +2,12 @@
 
     PACER_APP_SUPPORT_JAIL=1 QT_QPA_PLATFORM=offscreen <main checkout env python> \
         web/src/analysis/dump_oracle.py [web/src/analysis/fixtures/oracle.json]
+    ... dump_oracle.py --real OUT.json FILE.MP4 [FILE2.MP4 ...]    (WEB-40)
+
+`--real` dumps only EXPECT for the recording you name (files only ever READ; OUT must be a new
+file, never beside the footage): `check.mjs --oracle OUT.json FILE...` then feeds analyze() the
+web demux's own read of the same files, so no raw columns are needed (the demux check proves
+them equal), and real IMU counts are not synth_gopro's scale.
 
 Run with the main checkout's pixi env (it imports the desktop's `pacer` and `studio`). Each case
 is the synthetic GoPro (studio/dev/synth_gopro.py) written into a fresh temporary directory, then:
@@ -370,5 +376,28 @@ def main(out_path):
     print(f"wrote {cpath}: {os.path.getsize(cpath)} bytes")
 
 
+def main_real(out_path, paths):
+    from studio.dev._jail import divert_app_support
+    divert_app_support("pacer-web-oracle-")
+    assert not os.path.exists(out_path), f"{out_path} exists: --real writes a NEW file only"
+    import time
+    t0 = time.perf_counter()
+    e = expect_of(paths, with_delta=True)
+    ms = (time.perf_counter() - t0) * 1000
+    corners = corners_of(Session.load(list(paths)))
+    from studio import chapters
+    _h, _o, durations, _m = ingest.chain_sources(chapters.load_order(paths))
+    e["chapter_starts"] = [float(v) for v in np.concatenate([[0.0], np.cumsum(durations)[:-1]])]
+    print(f"real: {e['lap_count']} laps, clean {e['clean_count']}, track {e['track_name']!r}, "
+          f"gps lag {e['gps_lag_s']} (installed {e['media_clock']['gps_lag']}); Session.load {ms:.0f} ms")
+    with open(out_path, "x") as f:
+        json.dump({"generator": "web/src/analysis/dump_oracle.py --real", "load_ms": ms,
+                   "cases": [{"name": "real", "files": [os.path.basename(p) for p in paths],
+                              "expect": e}], "corners": {"real": corners}}, f, separators=(",", ":"))
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--real":
+        main_real(sys.argv[2], sys.argv[3:])
+        sys.exit(0)
     main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "fixtures", "oracle.json"))

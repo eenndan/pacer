@@ -3,6 +3,9 @@
 // analyze() on web/public/core.wasm (Node >= 22.15 strips the types), and compare.
 //
 //   node web/src/analysis/check.mjs        exit 0 = pass, 1 = a mismatch, 2 = could not run
+//   node web/src/analysis/check.mjs --oracle OUT.json FILE.MP4 [...]   (WEB-40: real footage)
+//       OUT.json from `dump_oracle.py --real`; the raw columns are the web demux's own read of
+//       the files (only ever READ), so this is the whole web pipeline against Session.load.
 //
 // Lap count, crossing indices, valid and clean flags, best lap and track name must be IDENTICAL;
 // lap times and crossings within 1e-6 s; the summary to its printed precision (0.01 s); the start
@@ -71,9 +74,45 @@ function imuOf(m) {
   }
   return { gyro: one(m.gyro), grav: one(m.grav) }
 }
-const fixture = JSON.parse(readFileSync(join(here, 'fixtures', 'oracle.json'), 'utf8'))
-const cornersFx = JSON.parse(readFileSync(join(here, 'fixtures', 'corners.json'), 'utf8'))
-fixture.cases.push(...cornersFx.cases)
+const argv = process.argv.slice(2)
+const oi = argv.indexOf('--oracle')
+const oraclePath = oi >= 0 ? argv.splice(oi, 2)[1] : join(here, 'fixtures', 'oracle.json')
+const realFiles = argv
+const fixture = JSON.parse(readFileSync(oraclePath, 'utf8'))
+// A --real oracle carries its own corners (dump_oracle.py --real); the fixture's are beside it.
+const cornersFx = fixture.corners ? { corners: fixture.corners }
+  : JSON.parse(readFileSync(join(here, 'fixtures', 'corners.json'), 'utf8'))
+if (!fixture.corners) fixture.cases.push(...cornersFx.cases)
+
+/** The web demux's read of real files: File stand-ins on read-only handles (not fs.openAsBlob,
+ * whose size wraps at 2^32 on Node 22 — see demux/check.ts). */
+async function readReal(paths) {
+  const { open } = await import('node:fs/promises')
+  const { statSync } = await import('node:fs')
+  const { basename } = await import('node:path')
+  const { groupRecordings, readRecording } = await import(pathToFileURL(join(web, 'src', 'demux', 'index.ts')).href)
+  const handles = []
+  const files = await Promise.all(paths.map(async (p) => {
+    const fh = await open(p, 'r'); handles.push(fh)
+    const st = statSync(p)
+    const slice = (s = 0, e = st.size) => ({
+      async arrayBuffer() {
+        const a = Math.max(0, Math.min(s, st.size)), n = Math.max(0, Math.min(e, st.size) - a)
+        const buf = Buffer.alloc(n)
+        let got = 0
+        while (got < n) { const r = await fh.read(buf, got, n - got, a + got); if (!r.bytesRead) break; got += r.bytesRead }
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + got)
+      },
+    })
+    return { file: { size: st.size, name: basename(p), lastModified: st.mtimeMs, slice }, name: basename(p) }
+  }))
+  const recs = groupRecordings(files)
+  const t0 = performance.now()
+  const raw = await readRecording(recs[0], undefined, { imu: true })
+  console.log(`web demux: ${raw.lat.length} fixes, ${raw.gps}, in ${(performance.now() - t0).toFixed(0)} ms`)
+  for (const fh of handles) await fh.close()
+  return raw
+}
 const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
 
 let failures = 0
@@ -82,7 +121,7 @@ const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got
 
 for (const c of fixture.cases) {
   const r = c.raw
-  const raw = {
+  const raw = realFiles.length ? await readReal(realFiles) : {
     t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
     speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
     dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),

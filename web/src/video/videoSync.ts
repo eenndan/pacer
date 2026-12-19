@@ -18,6 +18,12 @@ import type { ProxySource } from './proxy.protocol'
  * (and the sample it looks up) is already inside the lap, not the last frame of the one before. */
 export const LAP_SEEK_NUDGE_S = 0.01
 
+/** A switch of source re-seeks to the frame on screen, whose time IS its start: through the float
+ * chain (chapter start in, the proxy's startLocal out) that can come out a hair before it, and the
+ * new source then shows the frame before (WEB-40: −16.7 ms on a 59.94 fps GoPro's lap proxy).
+ * 1 ms in stays inside the frame at any rate below 1000 fps. */
+export const SWITCH_SEEK_INTO_FRAME_S = 0.001
+
 export type FrameListener = (sampleIdx: number, chainedT: number) => void
 
 interface FrameMeta {
@@ -129,7 +135,7 @@ export class VideoSync {
     if (!failed && this.alt && alts.includes(this.alt) && this.covers(this.alt, local)) return
     const resume = this.playing || this.wantPlay
     this.video.pause()
-    this.pending = { chapter: this.chapter, localT: local, alt: want }
+    this.pending = { chapter: this.chapter, localT: local + SWITCH_SEEK_INTO_FRAME_S, alt: want }
     this.wantPlay = resume
     this.firstFrameT0 = performance.now()
     this.firstFrameAim = { chapter: this.chapter, localT: local }
