@@ -13,7 +13,7 @@
 
 import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
 import { groupRecordings } from './chapters';
-import { readGpmf, type GpsKind } from './gpmf';
+import { readGpmf, Vec3s, type GpsKind, type ImuKey } from './gpmf';
 import { gpmfTable, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
 
 export { groupRecordings, parseGoProName } from './chapters';
@@ -32,6 +32,18 @@ export type DemuxedRecording = RawTelemetry & {
   speed3d: Float64Array
   /** The receiver's fix time, ms since the Unix epoch, 0 where the stream carries none. */
   gpsMs: Float64Array
+  /** GYRO (rad/s) and GRAV (unit vector), raw element order, on the chained media clock — only
+   *  when `readRecording` was asked for them; a stream the camera does not write is empty. */
+  imu?: { gyro: ImuColumns; grav: ImuColumns }
+}
+
+/** One IMU stream as columns: the desktop's (N,4) [t, x, y, z] array (studio/ingest.py). */
+export interface ImuColumns { t: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array }
+
+export interface ReadOptions {
+  /** Also decode GYRO + GRAV from the payloads already being read (the GPS-lag measurement's
+   *  inputs, WEB-28): no extra I/O, a few ms of decoding. */
+  imu?: boolean
 }
 
 async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durationS: number; table: GpmfTable | null }> {
@@ -44,8 +56,9 @@ async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durat
 }
 
 export async function readRecording(
-  rec: Recording, onProgress?: (done: number, total: number) => void,
+  rec: Recording, onProgress?: (done: number, total: number) => void, opts: ReadOptions = {},
 ): Promise<DemuxedRecording> {
+  const imuKeys: ImuKey[] = opts.imu ? ['GYRO', 'GRAV'] : [];
   const done = new Array<number>(rec.chapters.length).fill(0);
   const total = new Array<number>(rec.chapters.length).fill(0);
   const report = () => onProgress?.(done.reduce((a, b) => a + b, 0), total.reduce((a, b) => a + b, 0));
@@ -57,7 +70,7 @@ export async function readRecording(
   let acc = 0;
   for (const h of heads) { starts.push(acc); acc += h.durationS }
   const gpss = await Promise.all(heads.map((h, k) => h.table
-    ? readGpmf(rec.chapters[k].file, h.table, (d, t) => { done[k] = d; total[k] = t; report() }, 16, starts[k])
+    ? readGpmf(rec.chapters[k].file, h.table, (d, t) => { done[k] = d; total[k] = t; report() }, 16, starts[k], imuKeys)
     : Promise.resolve(null)));
   const reads = heads.map((h, k) => ({ ...h, gps: gpss[k] }));
 
@@ -95,9 +108,21 @@ export async function readRecording(
   for (let i = 0; i < n; i++) if (gpsMs[i] > 0) { t0 = gpsMs[i]; break }
   for (let i = 0; i < n; i++) t[i] = gpsMs[i] > 0 ? (gpsMs[i] - t0) / 1000 : NaN;
   if (n === 0) kind = 'none';
+  let imu: DemuxedRecording['imu'];
+  if (opts.imu) {
+    // Chapter k's samples shifted by the earlier chapters' video durations, AFTER they were laid
+    // on the chapter's own span (SequentialGPSSource::ReadShifted).
+    const gyro = new Vec3s(), grav = new Vec3s();
+    reads.forEach((r, c) => {
+      if (r.gps?.imu?.GYRO) gyro.append(r.gps.imu.GYRO, c ? starts[c] : 0);
+      if (r.gps?.imu?.GRAV) grav.append(r.gps.imu.GRAV, c ? starts[c] : 0);
+    });
+    imu = { gyro: gyro.trimmed(), grav: grav.trimmed() };
+  }
   return {
     t, mediaT, lat, lon, alt, speed, dop, fix, chapterFirstIdx, chapterMediaStartS, chapterDurationS,
     camera, gps: kind, video: reads.map(r => r.video), speed3d, gpsMs,
+    ...(imu ? { imu } : {}),
   };
 }
 

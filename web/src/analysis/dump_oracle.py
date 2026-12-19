@@ -23,7 +23,16 @@ is the synthetic GoPro (studio/dev/synth_gopro.py) written into a fresh temporar
 line (corners.py's corridor) or was timed across a missing chapter; it is dumped beside it as
 `desktop_clean` so the check can say where the two differ.
 
-Float arrays are base64 of little-endian float64 (exact bits).
+  (c) IMU (WEB-28), for the cases listed in IMU_CASES only (fixture size): the GYRO and GRAV
+      samples exactly as `ingest.read_recording` returns them, stored LOSSLESSLY and small — each
+      value as its int16 count (value * SCAL, asserted to round-trip exactly) and each payload's
+      chapter-local span, sample count and chapter offset, from which a sample's time is
+      `fma(out - in, s / n, in) + offset` (the native reader's fused expression; asserted
+      bit-exact here with math.fma). EXPECT then carries the desktop's measured `gps_lag_s` and
+      every lap's start/end on the lag-corrected media clock.
+
+Float arrays are base64 of little-endian float64 (exact bits); counts are little-endian int16 /
+uint16.
 """
 import base64
 import json
@@ -43,8 +52,55 @@ from studio.dev import synth_gopro as sg  # noqa: E402
 from studio.session import Session  # noqa: E402
 
 
-def b64(a):
-    return base64.b64encode(np.ascontiguousarray(a, dtype="<f8").tobytes()).decode()
+def b64(a, dtype="<f8"):
+    return base64.b64encode(np.ascontiguousarray(a, dtype=dtype).tobytes()).decode()
+
+
+IMU_CASES = {"known"}
+IMU_SCAL = {"gyro": 939.0, "grav": 32767.0}   # synth_gopro.GYRO_SCAL / UNIT_SCAL
+
+
+def payload_spans(paths, durations):
+    """Every chapter's payload spans on its OWN clock, with the chapter's offset on the chain."""
+    import math
+    spans, offs = [], []
+    off = 0.0
+    for k, p in enumerate(paths):
+        src = ingest._open_source(p)
+        src.seek(0)
+        while not src.is_end():
+            spans.append(src.current_time_span())
+            offs.append(off)
+            src.next()
+        off = off + durations[k]
+    return spans, offs, math.fma
+
+
+def imu_of(paths, durations, arrays):
+    """GYRO/GRAV (N,4) arrays -> the lossless compact form described in the module doc."""
+    spans, offs, fma = payload_spans(paths, durations)
+    out = {"spanIn": b64([a for a, _ in spans]), "spanOut": b64([b for _, b in spans]),
+           "offset": b64(offs)}
+    for key, arr in arrays.items():
+        t = arr[:, 0]
+        # A payload's samples run from its first stamp up to the next payload's opening time;
+        # the rebuild below proves the split.
+        starts = [a + o for (a, _), o in zip(spans, offs, strict=True)] + [np.inf]
+        counts, i = [], 0
+        for k in range(len(spans)):
+            j = int(np.searchsorted(t, starts[k + 1], "left"))
+            counts.append(j - i)
+            i = j
+        assert i == len(t), (key, i, len(t))
+        rebuilt, i = [], 0
+        for (a, b), o, n in zip(spans, offs, counts, strict=True):
+            rebuilt += [fma(b - a, s / n, a) + o for s in range(n)]
+        assert np.array_equal(np.asarray(rebuilt), t), f"{key}: times do not rebuild bit-exactly"
+        sc = IMU_SCAL[key]
+        q = np.rint(arr[:, 1:] * sc)
+        assert np.array_equal(q / sc, arr[:, 1:]), f"{key}: values are not count / {sc}"
+        out[key] = {"scal": sc, "counts": b64(counts, "<u2"), "xyz": b64(q.ravel(), "<i2")}
+    return out
 
 
 def damage(out):
@@ -74,8 +130,9 @@ def damage(out):
 READ = ingest.read_recording
 
 
-def raw_of(paths):
-    (samples, _spans, naive, durations, _meta, *_imu, device) = ingest.read_recording(paths)
+def raw_of(paths, with_imu=False):
+    (samples, _spans, naive, durations, _meta, _accl, grav, _cori, gyro, device) = \
+        ingest.read_recording(paths)
     ts = np.array([float(getattr(s, "timestamp_ms", 0)) for s in samples])
     have = ts > 0
     t0 = ts[have][0] if have.any() else 0.0
@@ -97,6 +154,9 @@ def raw_of(paths):
         "chapterDurationS": [float(v) for v in durations],
         "camera": device or "",
         "gps": "GPS9" if load._used_gps9_trueclock(samples) else "GPS5",
+        **({"imu": imu_of(paths, durations, {"gyro": np.asarray(gyro, float),
+                                               "grav": np.asarray(grav, float)})}
+           if with_imu else {}),
     }
 
 
@@ -117,7 +177,10 @@ def expect_of(paths):
         else:
             si = int(np.searchsorted(raw_t, times[0], side="right"))
         v = i in valid
+        mc_ = s.media_clock
         out_laps.append({
+            "start_media_t": float(mc_.to_media(laps.start_timestamp(i))),
+            "end_media_t": float(mc_.to_media(float(times[-1]))),
             "n": i + 1, "start_t": laps.start_timestamp(i), "end_t": float(times[-1]),
             "time_s": laps.lap_time(i), "distance_m": laps.get_lap_distance(i),
             "start_idx": si, "end_idx": si + n - 2, "sample_count": n,
@@ -140,6 +203,8 @@ def expect_of(paths):
         "sigma_s": None if pace is None else pace.sigma,
         "start_line": [seg.first.x, seg.first.y, seg.second.x, seg.second.y],
         "track_name": s.track_name, "timing_verified": bool(s.timing_verified),
+        "gps_lag_s": (None if getattr(getattr(s, "_rotation", None), "cross", None) is None
+                      else s._rotation.cross.gps_lag_s),
         "media_clock": None if mc is None else {
             "rate": mc.rate, "offset": mc.offset, "gps_lag": mc.gps_lag},
         "t": b64(raw_t), "x": b64(tc.xs), "y": b64(tc.ys),
@@ -169,10 +234,11 @@ def main(out_path):
                 ingest.read_recording = load.read_recording = READ
             case = {"name": name, "args": {k: list(v) if isinstance(v, tuple) else v
                                            for k, v in args.items()},
-                    "raw": raw_of(paths), "expect": expect_of(paths)}
+                    "raw": raw_of(paths, name in IMU_CASES), "expect": expect_of(paths)}
             e = case["expect"]
             print(f"{name}: {e['lap_count']} laps, best {e['best_n']} {e['best_s']}, "
-                  f"track {e['track_name']!r}, clean {e['clean_count']}")
+                  f"track {e['track_name']!r}, clean {e['clean_count']}, "
+                  f"gps lag {e['gps_lag_s']} (installed {e['media_clock']['gps_lag']})")
             cases.append(case)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as f:
