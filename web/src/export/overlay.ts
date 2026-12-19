@@ -176,8 +176,8 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
       for (let i = 1; i < n; i++) {
         // fades in from the tail's end to the marker
         const a = i / (n - 1)
-        ctx.globalAlpha = 0.15 + 0.85 * a
-        ctx.lineWidth = (2 + 5 * a) * k
+        ctx.globalAlpha = 0.35 + 0.65 * a
+        ctx.lineWidth = (4 + 6 * a) * k
         const [ax, ay] = P(frame.tailX[i - 1], frame.tailY[i - 1])
         const [bx, by] = P(frame.tailX[i], frame.tailY[i])
         ctx.beginPath()

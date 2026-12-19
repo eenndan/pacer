@@ -12,7 +12,7 @@ canvas{max-width:640px;border:1px solid #2a2f36;display:block;margin:12px 0}</st
      ?opfs makes the save picker return an OPFS file so an automated run needs no native dialog;
      ?nopicker hides the picker to exercise the <a download> fallback. -->
 <h3>Export dev page</h3>
-<input type="file" id="pick" accept="video/mp4,video/quicktime">
+<input type="file" id="pick" multiple accept="video/mp4,video/quicktime">
 <div id="ui"></div>
 <canvas id="preview" width="1920" height="1080"></canvas>
 <script type="module" src="/src/export/devExport.ts"></script>

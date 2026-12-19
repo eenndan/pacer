@@ -176,7 +176,7 @@ function packetBudget(durS: number, fps: number, sampleRate: number) {
 }
 
 // ---- telemetry lookup -------------------------------------------------------------------------
-function makeTelemetry(job: ExportJob) {
+function makeTelemetry(job: ExportJob, fps: number) {
   const { mediaT: T, x, y, speed } = job
   const n = T.length
   const find = (t: number) => {
@@ -205,8 +205,9 @@ function makeTelemetry(job: ExportJob) {
     tailX[m] = mx; tailY[m] = my
     return {
       lapN: lap.n,
-      // the final frames show the lap's own time, not the media-clock span
-      lapElapsedS: t >= lap.endMediaT - EPS ? lap.timeS : Math.min(t - lap.startMediaT, lap.timeS - 0.001),
+      // the lap's last frame (the one the finish falls inside or after) shows the lap's own time,
+      // not the media-clock span, so the clip ends on the number in the lap table
+      lapElapsedS: t + 1 / fps >= lap.endMediaT - EPS ? lap.timeS : Math.min(t - lap.startMediaT, lap.timeS - 0.001),
       lapTimeS: lap.timeS,
       isBest: lap.isBest,
       speedMs: n ? lerp(speed, i, u) : NaN,
@@ -318,7 +319,7 @@ async function overlay(job: ExportJob, segs: Seg[]) {
   const aCodec = first.at ? await first.at.getCodec() : null
   const total = Math.max(1, Math.round((T1 - T0) * fps))
   const progress = makeProgress(total)
-  const telemetry = makeTelemetry(job)
+  const telemetry = makeTelemetry(job, fps)
 
   // ---- encoder: hardware if the platform has one, anything otherwise ----
   const encBase: VideoEncoderConfig = {

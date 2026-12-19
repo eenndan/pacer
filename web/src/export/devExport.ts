@@ -1,6 +1,7 @@
 // Dev page (web/dev-export.html, not a production build input): pick a video, lay a fake one-lap
 // Session over it — 60 s from 5 s in, a 100 m circle, a sinusoidal speed — and export it through
-// the real ExportButton. Also draws one overlay frame on a canvas for a look at the design.
+// the real ExportButton. Several files are chained as chapters. Also draws one overlay frame on a canvas for a look at the design.
+import { BlobSource, Input, MP4, QTFF } from 'mediabunny'
 import { h, render } from 'preact'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { ExportButton } from './ExportButton'
@@ -28,17 +29,18 @@ declare global {
 }
 window.__devExportFile = async () => (await (await navigator.storage.getDirectory()).getFileHandle(OPFS_NAME)).getFile()
 
-function videoDuration(file: File): Promise<number> {
-  return new Promise((resolve) => {
-    const v = document.createElement('video')
-    v.preload = 'metadata'
-    v.onloadedmetadata = () => { resolve(v.duration); URL.revokeObjectURL(v.src) }
-    v.onerror = () => resolve(LAP0 + LAP_S + 5)
-    v.src = URL.createObjectURL(file)
-  })
+// The VIDEO track's duration, as the scan's chapterDurationS is: the container's (which a
+// <video> reports) also counts audio that runs a packet past the last frame, and chaining on it
+// would open a gap at every seam. Dev page only, so mediabunny is imported here directly.
+async function videoDuration(file: File): Promise<number> {
+  const input = new Input({ source: new BlobSource(file), formats: [MP4, QTFF] })
+  const vt = await input.getPrimaryVideoTrack()
+  return vt ? input.computeDuration([vt]) : LAP0 + LAP_S + 5
 }
 
-function fakeSession(file: File, durS: number): Session {
+function fakeSession(file: File, durs: number[]): Session {
+  const durS = durs.reduce((a, b) => a + b, 0)
+  const starts = durs.map((_, i) => durs.slice(0, i).reduce((a, b) => a + b, 0))
   const n = Math.floor(durS * HZ) + 1
   const t = new Float64Array(n), mediaT = new Float64Array(n)
   const x = new Float64Array(n), y = new Float64Array(n), dist = new Float64Array(n), speed = new Float64Array(n)
@@ -60,8 +62,8 @@ function fakeSession(file: File, durS: number): Session {
     summary: { fastestN: 1, fastestS: LAP_S, gapToSecondS: null, lapCount: 1, cleanCount: 1, spreadS: null, sigmaS: null },
     raw: {
       t, mediaT, lat: new Float64Array(n), lon: new Float64Array(n), alt: new Float64Array(n), speed,
-      dop: new Float32Array(n), fix: new Uint8Array(n).fill(3), chapterFirstIdx: Uint32Array.of(0),
-      chapterMediaStartS: Float64Array.of(0), chapterDurationS: Float64Array.of(durS), camera: '', gps: 'GPS9',
+      dop: new Float32Array(n), fix: new Uint8Array(n).fill(3), chapterFirstIdx: Uint32Array.from(starts, (s) => Math.round(s * HZ)),
+      chapterMediaStartS: Float64Array.from(starts), chapterDurationS: Float64Array.from(durs), camera: '', gps: 'GPS9',
     },
   }
 }
@@ -84,10 +86,12 @@ function preview(s: Session) {
 }
 
 document.getElementById('pick')!.addEventListener('change', async (ev) => {
-  const file = (ev.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  const session = fakeSession(file, await videoDuration(file))
-  const files: ChapterFile[] = [{ file, name: file.name }]
+  // several files are chapters of one recording, chained in name order (a lap may cross a seam)
+  const picked = [...((ev.target as HTMLInputElement).files ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  if (!picked.length) return
+  const durs = await Promise.all(picked.map(videoDuration))
+  const session = fakeSession(picked[0], durs)
+  const files: ChapterFile[] = picked.map((file) => ({ file, name: file.name }))
   preview(session)
   render(h(ExportButton, { session, files }), document.getElementById('ui')!)
 })
