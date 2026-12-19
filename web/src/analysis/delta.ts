@@ -112,3 +112,19 @@ export function deltaAt(delta: LapDelta, d: number): number {
   const f = (d - x[i]) / (x[i + 1] - x[i])
   return delta.deltaS[i] + f * (delta.deltaS[i + 1] - delta.deltaS[i])
 }
+
+/** Δ at every sample of lap `lapN`'s own columns, keyed by its elapsed time — what the desktop's
+ *  per-frame delta_at_lap reads (elapsed_lap(t) − the reference's elapsed at the same distance
+ *  fraction): the export's overlay interpolates it by time. Null as lapDelta. */
+export function deltaAlongLap(session: Session, lapN: number, refLapN: number):
+  { elapsed: Float64Array; deltaS: Float64Array } | null {
+  const lap = session.laps.find((l) => l.n === lapN)
+  const ref = session.laps.find((l) => l.n === refLapN)
+  if (!lap || !ref) return null
+  const lc = lapColumnsOf(session, lap), rc = lapColumnsOf(session, ref)
+  if (!lc || !rc || !(lc.dist[lc.dist.length - 1] > 0) || !(rc.dist[rc.dist.length - 1] > 0)) return null
+  const refAt = interp(fraction(lc.dist), fraction(rc.dist), rc.elapsed)
+  const deltaS = new Float64Array(refAt.length)
+  for (let i = 0; i < deltaS.length; i++) deltaS[i] = lc.elapsed[i] - refAt[i]
+  return { elapsed: lc.elapsed, deltaS }
+}
