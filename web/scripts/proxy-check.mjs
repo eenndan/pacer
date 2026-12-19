@@ -93,7 +93,18 @@ try {
       // The original's own first frame of the lap, before the proxy lands (if it is not there yet).
       await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined || window.__pacerProxy?.kind?.() !== 'original', null, { timeout: 20000 })
       const before = await state(page)
-      await page.waitForFunction(() => (window.__pacerProxy?.events ?? []).some((e) => e.what.startsWith('ready lap') || e.what.startsWith('ready chapter')), null, { timeout: 120000 })
+      // The status line while the lap file is made: every distinct text, polled.
+      const seen = []
+      for (let i = 0; i < 600; i++) {
+        const s = await page.evaluate(() => ({
+          text: document.querySelector('[data-proxy-status]')?.textContent ?? null,
+          ready: (window.__pacerProxy?.events ?? []).some((e) => e.what.startsWith('ready lap') || e.what.startsWith('ready chapter')),
+        }))
+        if (s.text && seen.at(-1) !== s.text) seen.push(s.text)
+        if (s.ready) break
+        await page.waitForTimeout(200)
+      }
+      console.log(`status line:   ${seen.length ? seen.slice(0, 2).concat(seen.length > 3 ? ['…'] : [], seen.slice(-1)).map((x) => JSON.stringify(x)).join(' → ') : '(never shown)'}`)
       const d0 = await dropAt(page)
       let ev = await events(page)
       const probe = await page.evaluate(() => window.__pacerProxy?.probe)
