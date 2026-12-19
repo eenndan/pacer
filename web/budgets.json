@@ -6,7 +6,7 @@
     "4x DECISION (from the 2026-12-19 run on the dev Mac, M-series, Chrome 159, table in PR WEB-24): ack, first-lap, scan-done, interactive and reopen hold at 4x with >2x margin and are enforced there. first-frame (play -> first frame) is decoder-bound and export runs in a worker CDP cannot throttle, so at 4x they are reported only.",
     "CI DECISION: GitHub's ubuntu-latest runner decodes video in software (no VideoToolbox / VA-API in a headless VM) and its timing is noisy, so first-frame and export are report-only on CI and enforced locally. The scan steps, reopen and interactive are enforced on CI.",
     "THROTTLE CAVEAT: Emulation.setCPUThrottlingRate slows the PAGE's main thread only. The scan, proxy and export run in dedicated workers it does not slow; attaching to the worker target (Target.setAutoAttach) and sending it the same command returns 'Operation is only supported for pages, not workers'. budgets.mjs therefore also reports, for scan-done, a projection '4x (worker too)' = 4 x the 1x median: an upper bound, report-only.",
-    "BUNDLE. gzip -9 sizes in bytes. 'critical' is index.html + the entry chunk and CSS it loads. Every lazy chunk is matched by its name before the content hash; its ceiling is ~15% over the size measured on 2026-12-19. A new chunk with no row fails size.mjs: give it one.",
+    "BUNDLE. gzip -9 sizes in bytes. 'critical' is index.html + the entry chunk and CSS it loads. Every lazy chunk is matched by its name before the content hash; its ceiling is ~15% over the size measured on 2026-12-19 (web/main after the WEB-21 restyle). A new chunk with no row fails size.mjs: give it one.",
     "LIGHTHOUSE. The drop screen, served by vite preview, desktop and mobile (default) presets; local run, nothing uploaded."
   ],
   "journey": {
@@ -23,18 +23,18 @@
     "critical": 51200,
     "core.wasm": 46080,
     "chunks": {
-      "boot.js": 16000,
-      "boot.css": 1450,
-      "format.js": 1100,
+      "boot.js": 15700,
+      "boot.css": 2950,
+      "format.js": 1050,
       "session.js": 1350,
       "recent.js": 1400,
       "sessions.js": 1500,
-      "DemoPlayer.js": 2850,
-      "ExportPanel.js": 2900,
-      "VideoPanel.js": 7450,
+      "DemoPlayer.js": 2550,
+      "ExportPanel.js": 2800,
+      "VideoPanel.js": 7250,
       "scan.worker.js": 18300,
-      "proxy.worker.js": 85000,
-      "export.worker.js": 87000
+      "proxy.worker.js": 84550,
+      "export.worker.js": 87250
     }
   },
   "lighthouse": {
