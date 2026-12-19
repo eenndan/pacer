@@ -3,9 +3,18 @@
 
 import { lapClicked } from './keys'
 import { useEffect, useRef } from 'preact/hooks'
-import type { Session } from '../contracts'
+import type { Lap, Session } from '../contracts'
 import { gap, lapTime } from './format'
 import { store, useStore } from './store'
+
+// Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
+type Why = NonNullable<Lap['excludedBy']>
+const WORD: Record<Why, string> = { dropout: 'dropout', 'off-line': 'off line', 'missing-chapter': 'chapter gap' }
+const WHY: Record<Why, string> = {
+  dropout: 'GPS dropped out in this lap, so its time is in doubt: kept out of the bests',
+  'off-line': 'This lap left the line your other laps drive: kept out of the bests',
+  'missing-chapter': 'This lap was timed across a missing chapter: kept out of the bests',
+}
 
 export function LapTable(props: { session: Session }) {
   const { laps, summary } = props.session
@@ -58,9 +67,9 @@ export function LapTable(props: { session: Session }) {
                   {l.n}
                   {fastest ? <span class="star" title="fastest lap"> ★</span> : null}
                   {l.valid && !l.clean ? (
-                    <span class="mark" title="not a clean lap">
+                    <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>
                       {' '}
-                      ◦
+                      {WORD[l.excludedBy ?? 'dropout']}
                     </span>
                   ) : null}
                 </td>

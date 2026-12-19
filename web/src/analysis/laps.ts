@@ -10,8 +10,9 @@
 // CLEAN (WEB-PLAN §4): valid, and no GPS dropout its time can feel — an interior gap over
 // GAP_TIME_S, or a hole the smoother cannot close at its line (two or more fixes missing within
 // LINE_HOLE_REACH_FIXES periods of a crossing, or the trace's own end within SMOOTH_REACH_FIXES).
-// The desktop also keeps a lap that left the line (corners.py's corridor) or was timed across a
-// missing chapter out of its bests; neither is in the MVP.
+// And (WEB-30, ./corners.ts) it did not leave the line the other laps drive (corners.py's
+// corridor). The desktop's third exclusion, a lap timed across a missing chapter, needs the
+// chapter file names, which RawTelemetry does not carry: not ported.
 
 import type { Columns, Laps } from '../core/index'
 import { median } from './np'

@@ -250,6 +250,23 @@ export class SpeedChartView {
     ctx.textBaseline = 'top'
     ctx.fillText('km/h', 4, 2)
 
+    // Corner ticks (WEB-30): each corner's apex, scaled from the best lap's odometer onto the
+    // primary lap's (the normalized projection), a faint line under a small label.
+    const ref = this.primary ?? laps[0]!
+    if (s.corners && s.corners.refDistM > 0) {
+      const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / s.corners.refDistM
+      ctx.strokeStyle = 'rgba(138, 144, 153, 0.18)'
+      ctx.textAlign = 'center'
+      for (const c of s.corners.list) {
+        const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
+        ctx.beginPath()
+        ctx.moveTo(x, y0 + 12)
+        ctx.lineTo(x, y1)
+        ctx.stroke()
+        ctx.fillText(`C${c.n}`, x, y0 - 2)
+      }
+    }
+
     ctx.save()
     ctx.beginPath()
     ctx.rect(x0, y0 - 4, x1 - x0, y1 - y0 + 8)
