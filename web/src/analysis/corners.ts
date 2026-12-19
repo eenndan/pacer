@@ -657,8 +657,15 @@ export interface SessionCorners {
  *  `hasDropout` is Session.lap_has_dropout; `gapInside` Session.lap_has_gap_inside (a lap whose
  *  trace is broken is neither measured for the line nor votes). No missing-chapter rule: the
  *  chapter file names it needs are not in RawTelemetry. */
-export function sessionCorners(valid: number[], cols: (id: number) => LapCols, lapTime: (id: number) => number,
+export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols, lapTime: (id: number) => number,
   hasDropout: (t: Float64Array) => boolean, gapInside: (t: Float64Array) => boolean): SessionCorners {
+  // One crossing into the core per lap: every read below shares it.
+  const memo = new Map<number, LapCols>()
+  const cols = (id: number): LapCols => {
+    let c = memo.get(id)
+    if (!c) { c = lapCols(id); memo.set(id, c) }
+    return c
+  }
   const trace = (id: number): Trace => { const c = cols(id); return { x: c.x, y: c.y, d: c.dist } }
   const dropout = new Set<number>()
   const measured = new Map<number, Trace>()
