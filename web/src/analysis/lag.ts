@@ -32,6 +32,35 @@ export const MIN_GRAV_NORM = 0.5        // gmeter.MIN_GRAV_NORM
 export const GRAV_PERM = [1, 0, 2]      // gmeter.GRAV_PERM: GRAV's element order onto GYRO's
 export const KAPPA_SMOOTH_M = 8.0       // corners.KAPPA_SMOOTH_M
 
+/** np.median without the sort: two quickselects (the same order statistics, so the same value). */
+function fastMedian(a: Float64Array): number {
+  const n = a.length
+  if (n === 0) return NaN
+  const w = Float64Array.from(a)
+  const select = (k: number): number => {
+    let lo = 0, hi = n - 1
+    while (hi > lo) {
+      const pivot = w[(lo + hi) >> 1]
+      let i = lo, j = hi
+      while (i <= j) {
+        while (w[i] < pivot) i++
+        while (w[j] > pivot) j--
+        if (i <= j) { const t = w[i]; w[i] = w[j]; w[j] = t; i++; j-- }
+      }
+      if (k <= j) hi = j
+      else if (k >= i) lo = i
+      else return w[k]
+    }
+    return w[k]
+  }
+  const m = n >> 1
+  if (n % 2) return select(m)
+  const hiV = select(m)
+  let loV = -Infinity
+  for (let i = 0; i < m; i++) if (w[i] > loV) loV = w[i]   // after select(m), w[0..m) <= w[m]
+  return (loV + hiV) / 2
+}
+
 /** Python's round(): half to even. */
 function pyRound(x: number): number {
   const r = Math.round(x)
@@ -71,6 +100,10 @@ export function centredBoxcar(a: Float64Array, w: number): Float64Array {
   const n = a.length
   if (w < 2 || n < 2) return a
   w = Math.min(Math.trunc(w), n)
+  // A long series with a wide window (the 200 Hz gyro, 60 taps) goes through prefix sums: the
+  // same windows, differently rounded (~1e-13 rad/s here), where numpy's own convolve is BLAS-
+  // ordered anyway; the per-lap curvature windows (a few taps) keep the direct sums.
+  if (w >= 16 && n >= 4096) return prefixBoxcar(a, w)
   if (w % 2) return boxcar(a, w)
   if (w + 1 > n) return w - 1 >= 2 ? boxcar(a, w - 1) : a
   const h = w >> 1
@@ -85,6 +118,30 @@ export function centredBoxcar(a: Float64Array, w: number): Float64Array {
       den += k
     }
     out[i] = num / den
+  }
+  return out
+}
+
+/** `centredBoxcar` through one prefix sum: windows clipped to the array, the even width's two end
+ *  taps at half weight. */
+function prefixBoxcar(a: Float64Array, w: number): Float64Array {
+  const n = a.length
+  const c = new Float64Array(n + 1)
+  for (let i = 0; i < n; i++) c[i + 1] = c[i] + a[i]
+  const out = new Float64Array(n)
+  const sum = (lo: number, hi: number) => c[Math.min(hi, n - 1) + 1] - c[Math.max(lo, 0)]  // a[lo..hi]
+  const cnt = (lo: number, hi: number) => Math.min(hi, n - 1) - Math.max(lo, 0) + 1
+  if (w % 2) {
+    const h = (w - 1) >> 1
+    for (let i = 0; i < n; i++) out[i] = sum(i - h, i + h) / cnt(i - h, i + h)
+  } else {
+    const h = w >> 1
+    for (let i = 0; i < n; i++) {
+      let num = sum(i - h + 1, i + h - 1), den = cnt(i - h + 1, i + h - 1)
+      if (i - h >= 0) { num += 0.5 * a[i - h]; den += 0.5 }
+      if (i + h < n) { num += 0.5 * a[i + h]; den += 0.5 }
+      out[i] = num / den
+    }
   }
   return out
 }
@@ -166,7 +223,7 @@ export function yawRateSeries(imu: Imu, lowpassS = LOWPASS_S): { t: Float64Array
   const up = GRAV_PERM.map((k) => interp(t, grav.t, gcols[k]))
   const norms = new Float64Array(n)
   for (let i = 0; i < n; i++) norms[i] = Math.sqrt(up[0][i] * up[0][i] + up[1][i] * up[1][i] + up[2][i] * up[2][i])
-  if (median(norms) < MIN_GRAV_NORM) return null
+  if (fastMedian(norms) < MIN_GRAV_NORM) return null
   let yaw: Float64Array = new Float64Array(n)
   for (let i = 0; i < n; i++) {
     const s = Math.max(norms[i], 1e-12)

@@ -171,19 +171,13 @@ function scaledRows(dv: DataView, d: number, type: string, ssize: number, rep: n
   return { rows, elements };
 }
 
-/** Veltkamp split of a double into two 26-bit halves (exact: hi + lo === a). */
-function split(a: number): [number, number] {
-  const c = 134217729 * a;          // 2^27 + 1
-  const hi = c - (c - a);
-  return [hi, a - hi];
-}
-
 /** a * b + c with ONE rounding, as the C++ reader's `span_in + (span_out - span_in) * (s / n)`
  *  compiles on arm64 (clang contracts it to an fmadd). Dekker's exact product + a two-sum; the
  *  last addition can double-round only on an exact tie, which a span sum does not produce. */
 export function fma(a: number, b: number, c: number): number {
   const p = a * b;
-  const [ah, al] = split(a), [bh, bl] = split(b);
+  const ca = 134217729 * a, cb = 134217729 * b;         // Veltkamp: 2^27 + 1
+  const ah = ca - (ca - a), al = a - ah, bh = cb - (cb - b), bl = b - bh;
   const e = ((ah * bh - p) + ah * bl + al * bh) + al * bl;   // p + e === a * b exactly
   const s = p + c;
   const bb = s - p;
@@ -216,7 +210,19 @@ export function decodeImu(dv: DataView, spanIn: number, spanOut: number, sink: I
         c.typ = expandType(s);
       } else if (want.has(key as ImuKey)) {
         want.delete(key as ImuKey);       // FindNext stops at the first one, decoded or not
-        if (rep && ssize) {
+        const out0 = sink[key as ImuKey]!;
+        if (rep && type === 's' && ssize === 6 && !c.mtrx && !(c.orin && c.orio)
+            && (!c.scal || c.scal.length === 1 || c.scal.length === 3)) {
+          // The common case (every GoPro's GYRO and GRAV): three int16 per row, no matrix.
+          const sc = c.scal ?? [1];
+          const s0 = sc[0], s1 = sc.length > 1 ? sc[1] : s0, s2 = sc.length > 1 ? sc[2] : s0;
+          const span = spanOut - spanIn;
+          for (let s = 0; s < rep; s++) {
+            const row = d + s * 6;
+            out0.push(fma(span, s / rep, spanIn), dv.getInt16(row) / s0, dv.getInt16(row + 2) / s1,
+              dv.getInt16(row + 4) / s2);
+          }
+        } else if (rep && ssize) {
           const r = scaledRows(dv, d, type, ssize, rep, c);
           if (r) {
             const out = sink[key as ImuKey]!;
