@@ -59,6 +59,11 @@ export class VideoSync {
   private chapterRollT0 = 0 // when `ended` fired, to time the gap into the next chapter
   private lastT = 0
   private lastIdx = -1
+  // WEB-42: the source's frame interval, the smallest step seen between two presented frames
+  // (1/24 s until one is seen; reset with the source). A seek's first frame must COVER its target:
+  // WebKit, playing while it seeks, presents a frame or two before the target first.
+  private frameDt = 1 / 24
+  private lastLocal = NaN
   /** The lap last asked for by showLap()/playLap() (the Player skips re-showing it). */
   lapN: number | null = null
   /** ms from the last seek()/playLap() call to its first presented frame. */
@@ -165,7 +170,11 @@ export class VideoSync {
     this.showLap(lap)
     this.wantPlay = true
     this.firstFrameDue = true
-    // Calling play() inside the click's task keeps the user activation for an unmuted play.
+    // Calling play() inside the click's task keeps the user activation for an unmuted play. WEB-42:
+    // it is called now, while the seek showLap issued resolves, not on its `seeked` (pump returns
+    // early while a seek is in flight, so before this the play waited for it). Not while a new
+    // source loads: playing before its seek would flash the chapter's first frames.
+    if (!this.loading && this.video.paused) this.startPlay()
     this.pump()
   }
 
@@ -174,8 +183,9 @@ export class VideoSync {
     this.lapN = lap.n
     this.wantPlay = false
     this.video.pause()
-    this.seek(lap.startMediaT + LAP_SEEK_NUDGE_S)
+    // Before the seek: one that is skipped (the frame already shown) marks its first frame at once.
     this.firstFrameDue = true
+    this.seek(lap.startMediaT + LAP_SEEK_NUDGE_S)
   }
 
   play(): void {
@@ -257,17 +267,34 @@ export class VideoSync {
     const v = this.video
     if (p) {
       if (p.chapter !== this.chapter || p.alt !== this.alt) {
+        // A session with no chapter files (a ?fixture= session, or one whose files the store has
+        // not handed over): nothing to load, so the seek is dropped rather than read files[0].
+        const file = p.alt ? p.alt.file : this.files[p.chapter]?.file
+        if (!file) {
+          this.pending = null
+          return
+        }
         // A new source: the seek is issued on loadedmetadata.
+        this.frameDt = 1 / 24
+        this.lastLocal = NaN
         this.chapter = p.chapter
         this.alt = p.alt
         this.loading = true
         this.roughWin = []
-        v.src = this.url(p.alt ? p.alt.file : this.files[p.chapter]!.file)
+        v.src = this.url(file)
         return
       }
       this.pending = null
-      this.seekBusy = true
-      v.currentTime = Math.max(0, p.localT - (this.alt?.startLocal ?? 0))
+      const to = Math.max(0, p.localT - (this.alt?.startLocal ?? 0))
+      // WEB-42: the frame asked for is already the one on screen (a click on the lap whose first
+      // frame the selection showed): no seek — a seek re-decodes from the keyframe before it,
+      // ~70 ms in WebKit. Within a millisecond, so only the same target ever matches.
+      if (v.paused && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - to) < 1e-3) {
+        if (this.firstFrameAim) this.frame(v.currentTime)
+      } else {
+        this.seekBusy = true
+        v.currentTime = to
+      }
     }
     if (this.wantPlay && v.paused) this.startPlay()
   }
@@ -361,10 +388,15 @@ export class VideoSync {
     const localT = mediaTime + (this.alt?.startLocal ?? 0)
     const t = chainedT(this.table, this.chapter, localT)
     const now = performance.now()
+    const step = localT - this.lastLocal
+    if (step > 1e-4 && step < this.frameDt) this.frameDt = step
+    this.lastLocal = localT
     const aim = this.firstFrameAim
     // A frame is the seek's first only once it shows the target: one presented before the seek
-    // lands (playback still running, or the old chapter) must not stop the clock.
-    if (this.firstFrameT0 && aim && aim.chapter === this.chapter && Math.abs(localT - aim.localT) < 0.25) {
+    // lands (playback still running, the old chapter, or a frame before the target) must not stop
+    // the clock. A frame starting up to one interval before the target covers it.
+    const off = aim ? localT - aim.localT : NaN
+    if (this.firstFrameT0 && aim && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25) {
       this.firstFrameAim = null
       this.lastSeekMs = now - this.firstFrameT0
       this.firstFrameT0 = 0

@@ -73,7 +73,14 @@ export function startExport(opts: ExportOptions): ExportHandle {
   mark('export-start')
   let picked: FileSystemFileHandle | null = null
   let completed = false
-  // A reload or a closed tab mid-export: the removal is started; it may or may not finish.
+  // A reload or a closed tab mid-export: the removal is started; it may or may not finish. What
+  // it can leave is the EMPTY file the picker created, never a partial one: the writable writes a
+  // swap file that replaces the picked file only on close (edge case reload-mid-export). WEB-42
+  // measured the alternative — export into an OPFS temp file, copy to the handle at the end: the
+  // copy is cheap (113 MB, a 60 s lap at 15 Mbit/s: ~140 ms OPFS to OPFS, under 1 % of a 18–27 s
+  // export) but it changes nothing, since the picker has already created the empty file by then,
+  // and it doubles the disk use. So the write stays direct, and a later start does nothing: the
+  // page holds no permission to the user's folder after a reload.
   const onHide = () => { if (picked && !completed) void removeUnfinished(picked) }
   addEventListener('pagehide', onHide)
   const done = (async () => {

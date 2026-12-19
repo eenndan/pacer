@@ -26,7 +26,10 @@
 /* ---- header: where this is, and the way out -------------------------------------------- */
 .track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;
   font-size: 14px; }
-.track-name { font-weight: 650; }
+.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; }
+.track-name:focus { outline: none; } /* focused once by script (App.tsx), not a control */
+/* The live region holds the error and notice lines in the column as if it were not there. */
+.live { display: contents; }
 .track .note { font-size: var(--t-s); }
 .track .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .demo-tag { padding: 2px var(--s2); border-radius: 999px; font-size: var(--t-xs); font-weight: 600;

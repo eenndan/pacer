@@ -28,11 +28,16 @@
 // --quick also exports the Quick clip. Prints counts, Δ and ms only: nothing that shows where or
 // when the recording was made. Files are only ever read (Playwright hands Chrome their paths).
 //
+// --browser webkit|firefox (WEB-42) drives Playwright's own WebKit or Firefox instead of the
+// installed Chrome; --no-export stops --full after step 5 (drop → laps → lap click → first frame);
+// --clicks N given with --full clicks N laps in turn after step 5 and prints the first-frame
+// median and max (budgets.mjs reads that line for its report-only WebKit/Firefox rows).
+//
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 
 const args = process.argv.slice(2)
 let shot = null
@@ -48,6 +53,9 @@ let clicks = 10
 let oracle = null
 let keepExport = null
 let quick = false
+let browserName = 'chrome'
+let noExport = false
+let clicksGiven = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -60,7 +68,9 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--demo') demo = true
   else if (args[i] === '--measure') measure = true
   else if (args[i] === '--runs') runs = Number(args[++i])
-  else if (args[i] === '--clicks') clicks = Number(args[++i])
+  else if (args[i] === '--clicks') { clicks = Number(args[++i]); clicksGiven = true }
+  else if (args[i] === '--browser') browserName = args[++i]
+  else if (args[i] === '--no-export') noExport = true
   else if (args[i] === '--oracle') oracle = args[++i]
   else if (args[i] === '--keep-export') keepExport = args[++i]
   else if (args[i] === '--quick') quick = true
@@ -73,6 +83,24 @@ if (!files.length && !demo) {
 
 let releaseExport = null
 const perfOf = (page) => page.evaluate(() => window.__pacerPerf())
+
+/** --clicks N: N lap clicks in turn (every valid lap but the fastest, round robin), each timed
+ *  play → first-frame, with a short play between so each click interrupts a playing video. */
+async function clickLaps(page) {
+  const idx = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr, i) => (tr.classList.contains('invalid') ? -1 : i)).filter((i) => i >= 0))
+  const ms = []
+  for (let k = 0; k < clicks; k++) {
+    const row = (await page.$$('section.laps tbody tr'))[idx[k % idx.length]]
+    const before = (await perfOf(page)).play ?? -1
+    await row.click()
+    await page.waitForFunction((b) => { const p = window.__pacerPerf(); return p.play > b && p['first-frame'] > p.play }, before, { timeout: 10000 })
+    const p = await perfOf(page)
+    ms.push(p['first-frame'] - p.play)
+    await page.waitForTimeout(300)
+  }
+  const s = [...ms].sort((a, b) => a - b)
+  console.log(`clicks ${ms.length}:     first frame median ${med(ms).toFixed(0)} max ${s.at(-1).toFixed(0)} ms (p90 ${s[Math.floor(0.9 * (s.length - 1))].toFixed(0)}; all: ${ms.map((m) => m.toFixed(0)).join(' ')})`)
+}
 
 async function steps5and6(page) {
   // Scan end selects the fastest lap and shows its first frame, paused (not played).
@@ -96,6 +124,7 @@ async function steps5and6(page) {
   }, null, { timeout: 10000 })
   const p5 = await perfOf(page)
   console.log(`step 5:        click on lap ${lapN} → first frame in ${(p5['first-frame'] - p5.play).toFixed(0)} ms (budget 300)`)
+  if (clicksGiven) await clickLaps(page)
   const m1 = await page.evaluate(() => window.__pacerMarkerIdx?.())
   await page.waitForTimeout(1500)
   const m2 = await page.evaluate(() => window.__pacerMarkerIdx?.())
@@ -109,6 +138,7 @@ async function steps5and6(page) {
   const paused = await page.evaluate(() => document.querySelector('video').paused)
   console.log(`Space:         paused=${paused}`)
   if (!paused) throw new Error('Space did not pause')
+  if (noExport) return
 
   // Step 6: Export fastest lap, into the stubbed picker's OPFS file.
   if (lateExport) {
@@ -498,7 +528,10 @@ await new Promise((res, rej) => {
   server.on('exit', (c) => rej(new Error(`vite preview exited ${c}`)))
 })
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = browserName === 'webkit' ? await webkit.launch({ headless: true })
+  : browserName === 'firefox' ? await firefox.launch({ headless: true })
+  : await chromium.launch({ channel: 'chrome', headless: true })
+console.log(`browser:       ${browserName} ${browser.version()}`)
 let code = 0
 if (measure) {
   try {

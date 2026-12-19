@@ -57,6 +57,8 @@ jobs:
       - run: pip install numpy
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: npm ci
+      # WEB-42: budgets.mjs adds report-only WebKit and Firefox passes of the default journey.
+      - run: npx playwright install --with-deps webkit firefox
       - run: df -h "$RUNNER_TEMP" /tmp
       - run: npm run budgets
         env:

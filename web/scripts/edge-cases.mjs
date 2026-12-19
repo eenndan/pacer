@@ -113,7 +113,12 @@ let site = null
 async function newPage(base = site.url) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true })
   const page = await ctx.newPage()
-  page.on('pageerror', (e) => console.error(`  page error: ${e.message}`))
+  // Every uncaught page error and console error fails the case (checked after it, and after a
+  // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
+  // a case that provokes an error on purpose catches it in the page instead.
+  page.errors = []
+  page.on('pageerror', (e) => page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
+  page.on('console', (m) => m.type() === 'error' && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
   await page.addInitScript(() => {
     window.__csp = []
     addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
@@ -263,6 +268,31 @@ const cases = {
     return `"${line}"; after Cancel no file is left`
   },
 
+  // 4b. A reload mid-export (WEB-42): the picked file is never left PARTIAL. The writable writes
+  //    to a swap file that only replaces the picked one on close, so what can be left is the empty
+  //    file the picker created (when the pagehide removal does not finish) — or nothing.
+  async 'reload-mid-export'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await exportStart(page)
+    await page.waitForFunction(() => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    const name = await page.evaluate(() => window.__savedAs)
+    await page.reload()
+    await page.waitForTimeout(500)
+    const left = await page.evaluate(async (n) => {
+      const dir = await navigator.storage.getDirectory()
+      const names = []
+      for await (const k of dir.keys()) names.push(k)
+      try {
+        return { size: (await (await dir.getFileHandle(n)).getFile()).size, names }
+      } catch {
+        return { size: null, names }
+      }
+    }, name)
+    expect(left.size === null || left.size === 0, `a reload left ${name} at ${left.size} bytes`)
+    expect(!left.names.some((k) => k.endsWith('.crswap')), `a swap file was left: ${left.names.join(', ')}`)
+    return `after the reload ${name} is ${left.size === null ? 'gone' : 'empty (0 bytes)'}; no swap file`
+  },
+
   // 5. A touch that scrolls the lap table (pointerdown, no click) selects nothing.
   async 'touch-scroll-no-select'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
@@ -304,6 +334,17 @@ const cases = {
     expect(got === 'video-only' && line === 'The kart never moved in this recording, so there are no laps.',
       `showed ${got}: ${line ?? (await text(page, '.error'))}`)
     return `"${line}"`
+  },
+
+  // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
+  //    and must not read files[0] (it threw "reading 'file'" from VideoSync.pump; the error gate
+  //    after every case now fails it).
+  async 'fixture-no-files'(page) {
+    await page.goto(page.base + '?fixture=invalid')
+    await page.waitForSelector(LAPS, { timeout: 10000 })
+    await page.click(`${LAPS}:nth-child(2)`)
+    await page.waitForTimeout(300)
+    return `${await lapCount(page)} laps, a lap clicked, no page error`
   },
 
   // 10 + 12. The strip's words agree with its numbers: the consistency minimum is stats.ts's,
@@ -372,6 +413,81 @@ const cases = {
     return `keys ${two.map((r) => r.key).join(', ')}; a duplicate name keeps the 99-byte copy`
   },
 
+  // 14b. Legacy and HERO5-era names, as studio/chapters.py reads them: GH/GX/GL/GP group by prefix
+  //    and NNNN; GOPRnnnn is chapter 1 of the GP recording for the missing-chapter rules only (the
+  //    desktop's grouping keeps it a single-chapter recording, and so does this one).
+  async 'legacy-names'() {
+    const { tsImport } = await import('tsx/esm/api')
+    const { groupRecordings, gapJoins, missingChapters, chapterNumber } = await tsImport('../src/demux/chapters.ts', import.meta.url)
+    const f = (name) => ({ name, file: { size: 1, lastModified: 0, name } })
+    const recs = groupRecordings(['GP020042.MP4', 'GOPR0042.MP4', 'GP010042.MP4', 'GH010042.MP4', 'GL020042.mp4', 'GL010042.MP4'].map(f))
+    const shape = recs.map((r) => r.chapters.map((c) => c.name).join('+')).sort().join(' | ')
+    expect(shape === 'GH010042.MP4 | GL010042.MP4+GL020042.mp4 | GOPR0042.MP4 | GP010042.MP4+GP020042.MP4', `groups: ${shape}`)
+    expect(chapterNumber('GOPR0042.MP4').n === 1 && chapterNumber('GP010042.MP4').n === 2 && chapterNumber('GX010042.MP4').n === 1, 'numbering')
+    expect(chapterNumber('GOPR00420.MP4') === null && chapterNumber('hero6.mp4') === null, 'non-names')
+    const gap = gapJoins(['GOPR0042.MP4', 'GP020042.MP4'])
+    expect(JSON.stringify(gap) === '[{"k":1,"names":["GP010042.MP4"]}]', `legacy gap: ${JSON.stringify(gap)}`)
+    expect(JSON.stringify(gapJoins(['GH010042.MP4', 'GH030042.MP4'])) === '[{"k":1,"names":["GH020042.MP4"]}]', 'GH gap')
+    expect(!gapJoins(['GP010042.MP4', 'GP020042.MP4']).length && !gapJoins(['GH010042.MP4', 'GX030042.MP4']).length, 'no gap')
+    const lead = missingChapters('GP020042.MP4', ['GP020042.MP4'])
+    expect(JSON.stringify(lead) === '[[1,"GOPR0042.MP4"],[2,"GP010042.MP4"]]', `legacy missing: ${JSON.stringify(lead)}`)
+    expect(!missingChapters('GP010042.MP4', ['GOPR0042.MP4', 'GP010042.MP4']).length, 'whole legacy recording')
+    expect(JSON.stringify(missingChapters('GX030042.MP4', ['GX030042.MP4', 'GX010042.MP4'])) === '[[2,"GX020042.MP4"]]', 'GX middle')
+    expect(!missingChapters('GX010042.MP4', ['GX010042.MP4']).length && !missingChapters('clip.mp4', []).length, 'lone')
+    return `${recs.length} recordings from 6 names; GOPR+GP02 gap names GP010042.MP4; GP02 alone misses GOPR0042 and GP01`
+  },
+
+  // 16. Accessibility (WEB-42): the chart says in words what it draws, focus lands on the session's
+  //    heading, the view has one live region, "More" and the Recent list work from the keyboard,
+  //    and the Quick clip says it starts early.
+  async 'a11y-session'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
+    expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
+    const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
+      (l) => l.filter((e) => !e.closest('.slot-video, .export')).map((e) => e.className))
+    expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
+    await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
+    await page.waitForTimeout(100)
+    const n = await selected(page)
+    const label = await page.$eval('.slot-chart canvas', (c) => c.getAttribute('aria-label'))
+    const want = `Speed against distance, lap ${n}; Δ to best (lap `
+    expect(label?.startsWith(want) && /\) [+−]\d+\.\d{3} s at the line(; corners? C\d+(–C\d+)? marked)?$/.test(label), `chart label: ${label}`)
+    await page.focus('.export summary')
+    await page.keyboard.press('Enter')
+    expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
+    await page.keyboard.press('Tab')
+    const quick = await page.evaluate(() => document.activeElement?.textContent ?? '')
+    expect(quick === 'Quick clip (no overlay, starts up to 1 s early)', `Tab from More: "${quick}"`)
+    await page.goto(page.base)
+    await page.waitForSelector('.recent-open', { timeout: 10000 })
+    let tabs = 0
+    while (tabs++ < 15 && !(await page.evaluate(() => document.activeElement?.matches('.recent-open')))) await page.keyboard.press('Tab')
+    expect(tabs <= 15, 'Tab never reached the Recent list')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('#msg')?.textContent || document.querySelector('section.laps'), null, { timeout: 10000 })
+    return `focus on the heading; one live region; "${label}"; More + Quick clip and Recent by keyboard (${tabs} Tabs)`
+  },
+
+  // 17. A click on the lap whose first frame is already on screen (WEB-42): it plays from there
+  //    with no seek (a seek re-decodes from the keyframe before it), and first-frame is marked.
+  async 'click-shown-lap'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.paused && !v.seeking && v.readyState >= 2 }, null, { timeout: 10000 })
+    await page.evaluate(() => {
+      window.__seeks = 0
+      document.querySelector('video').addEventListener('seeking', () => window.__seeks++)
+    })
+    await page.click(`${LAPS}.fastest`)
+    await page.waitForFunction(() => { const p = window.__pacerPerf(); return p.play !== undefined && p['first-frame'] > p.play }, null, { timeout: 10000 })
+    await page.waitForTimeout(300)
+    const r = await page.evaluate(() => ({ seeks: window.__seeks, paused: document.querySelector('video').paused,
+      ms: window.__pacerPerf()['first-frame'] - window.__pacerPerf().play }))
+    expect(r.seeks === 0 && !r.paused, `seeks ${r.seeks}, paused ${r.paused}`)
+    return `no seek, playing; first frame marked ${r.ms.toFixed(0)} ms after the click`
+  },
+
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
@@ -393,6 +509,8 @@ try {
       const said = await run(page)
       const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
       expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
+      if (page && !page.isClosed()) await page.waitForTimeout(300)
+      expect(!page?.errors.length, page?.errors.join(' | '))
       console.log(`ok    ${name}: ${said}`)
     } catch (e) {
       failed++

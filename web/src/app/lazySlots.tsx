@@ -77,7 +77,7 @@ function RealExport() {
           <summary>More</summary>
           <div class="more-body">
             <button type="button" onClick={click('quick')}>
-              Quick clip (no overlay)
+              Quick clip (no overlay, starts up to 1 s early)
             </button>
           </div>
         </details>
