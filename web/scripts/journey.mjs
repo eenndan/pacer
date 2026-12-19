@@ -20,12 +20,15 @@ const args = process.argv.slice(2)
 let shot = null
 let dev = false
 let full = false
+let lateExport = false
 let ffprobe = null
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
   else if (args[i] === '--dev') dev = true // the dev server instead of the built site
   else if (args[i] === '--full') full = true
+  // Hold the export chunk back until the button is clicked: the stand-in's load-then-start path.
+  else if (args[i] === '--late-export') lateExport = true
   else if (args[i] === '--ffprobe') ffprobe = args[++i]
   else files.push(args[i])
 }
@@ -34,6 +37,7 @@ if (!files.length) {
   process.exit(2)
 }
 
+let releaseExport = null
 const perfOf = (page) => page.evaluate(() => window.__pacerPerf())
 
 async function steps5and6(page) {
@@ -73,11 +77,17 @@ async function steps5and6(page) {
   if (!paused) throw new Error('Space did not pause')
 
   // Step 6: Export fastest lap, into the stubbed picker's OPFS file.
+  if (lateExport) {
+    const real = await page.evaluate(() => document.querySelector('[data-export]') !== null)
+    console.log(`export chunk:  ${real ? 'ALREADY LOADED (the hold-back failed)' : 'held back; the stand-in button is showing'}`)
+    releaseExport?.()
+  }
   await page.click('text=Export fastest lap')
   await page.waitForFunction(() => window.__pacerPerf()['export-done'] !== undefined || !!document.querySelector('[data-export=error]'), null, { timeout: 180000 })
   const err = await page.$('[data-export=error] [role=alert]')
   if (err) throw new Error(`export failed: ${await err.textContent()}`)
   const p6 = await perfOf(page)
+  console.log(`save picker:   called with transient user activation = ${await page.evaluate(() => window.__pickerActivation)}`)
   const lapS = await page.evaluate(() => {
     const t = document.querySelector('.strip .stat .stat-value')?.textContent ?? ''
     const m = t.match(/(?:(\d+):)?(\d+(?:\.\d+)?)/)
@@ -143,6 +153,17 @@ let code = 0
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
   page.on('pageerror', (e) => console.error('page error:', e.message))
+  if (lateExport) {
+    // Released 1 s after the click starts (the route handler awaits the click's promise).
+    let release
+    const clicked = new Promise((r) => (release = r))
+    releaseExport = () => setTimeout(release, 0)
+    await page.route(/ExportPanel-.*\.js$/, async (route) => {
+      await clicked
+      await new Promise((r) => setTimeout(r, 1000))
+      await route.continue()
+    })
+  }
   page.on('console', (m) => m.text().startsWith('[export]') && console.log(`console:       ${m.text()}`))
   // The save picker, stubbed as the export package's dev checks did: an OPFS file stands in for
   // the file the user would pick (a headless browser shows no picker).
@@ -150,6 +171,8 @@ try {
     window.showSaveFilePicker = async (o) => {
       const dir = await navigator.storage.getDirectory()
       window.__savedAs = o?.suggestedName ?? 'export.mp4'
+      // The real picker throws without a transient user activation: record whether it had one.
+      window.__pickerActivation = navigator.userActivation?.isActive ?? null
       return dir.getFileHandle(window.__savedAs, { create: true })
     }
   })
