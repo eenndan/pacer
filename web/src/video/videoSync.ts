@@ -257,12 +257,19 @@ export class VideoSync {
     const v = this.video
     if (p) {
       if (p.chapter !== this.chapter || p.alt !== this.alt) {
+        // A session with no chapter files (a ?fixture= session, or one whose files the store has
+        // not handed over): nothing to load, so the seek is dropped rather than read files[0].
+        const file = p.alt ? p.alt.file : this.files[p.chapter]?.file
+        if (!file) {
+          this.pending = null
+          return
+        }
         // A new source: the seek is issued on loadedmetadata.
         this.chapter = p.chapter
         this.alt = p.alt
         this.loading = true
         this.roughWin = []
-        v.src = this.url(p.alt ? p.alt.file : this.files[p.chapter]!.file)
+        v.src = this.url(file)
         return
       }
       this.pending = null

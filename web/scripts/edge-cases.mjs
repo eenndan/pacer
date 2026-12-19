@@ -113,7 +113,12 @@ let site = null
 async function newPage(base = site.url) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true })
   const page = await ctx.newPage()
-  page.on('pageerror', (e) => console.error(`  page error: ${e.message}`))
+  // Every uncaught page error and console error fails the case (checked after it, and after a
+  // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
+  // a case that provokes an error on purpose catches it in the page instead.
+  page.errors = []
+  page.on('pageerror', (e) => page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
+  page.on('console', (m) => m.type() === 'error' && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
   await page.addInitScript(() => {
     window.__csp = []
     addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
@@ -306,6 +311,17 @@ const cases = {
     return `"${line}"`
   },
 
+  // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
+  //    and must not read files[0] (it threw "reading 'file'" from VideoSync.pump; the error gate
+  //    after every case now fails it).
+  async 'fixture-no-files'(page) {
+    await page.goto(page.base + '?fixture=invalid')
+    await page.waitForSelector(LAPS, { timeout: 10000 })
+    await page.click(`${LAPS}:nth-child(2)`)
+    await page.waitForTimeout(300)
+    return `${await lapCount(page)} laps, a lap clicked, no page error`
+  },
+
   // 10 + 12. The strip's words agree with its numbers: the consistency minimum is stats.ts's,
   //    and a session with laps none of which passed says "No timed lap" with the reason.
   async 'strip-texts'(page) {
@@ -372,6 +388,30 @@ const cases = {
     return `keys ${two.map((r) => r.key).join(', ')}; a duplicate name keeps the 99-byte copy`
   },
 
+  // 14b. Legacy and HERO5-era names, as studio/chapters.py reads them: GH/GX/GL/GP group by prefix
+  //    and NNNN; GOPRnnnn is chapter 1 of the GP recording for the missing-chapter rules only (the
+  //    desktop's grouping keeps it a single-chapter recording, and so does this one).
+  async 'legacy-names'() {
+    const { tsImport } = await import('tsx/esm/api')
+    const { groupRecordings, gapJoins, missingChapters, chapterNumber } = await tsImport('../src/demux/chapters.ts', import.meta.url)
+    const f = (name) => ({ name, file: { size: 1, lastModified: 0, name } })
+    const recs = groupRecordings(['GP020042.MP4', 'GOPR0042.MP4', 'GP010042.MP4', 'GH010042.MP4', 'GL020042.mp4', 'GL010042.MP4'].map(f))
+    const shape = recs.map((r) => r.chapters.map((c) => c.name).join('+')).sort().join(' | ')
+    expect(shape === 'GH010042.MP4 | GL010042.MP4+GL020042.mp4 | GOPR0042.MP4 | GP010042.MP4+GP020042.MP4', `groups: ${shape}`)
+    expect(chapterNumber('GOPR0042.MP4').n === 1 && chapterNumber('GP010042.MP4').n === 2 && chapterNumber('GX010042.MP4').n === 1, 'numbering')
+    expect(chapterNumber('GOPR00420.MP4') === null && chapterNumber('hero6.mp4') === null, 'non-names')
+    const gap = gapJoins(['GOPR0042.MP4', 'GP020042.MP4'])
+    expect(JSON.stringify(gap) === '[{"k":1,"names":["GP010042.MP4"]}]', `legacy gap: ${JSON.stringify(gap)}`)
+    expect(JSON.stringify(gapJoins(['GH010042.MP4', 'GH030042.MP4'])) === '[{"k":1,"names":["GH020042.MP4"]}]', 'GH gap')
+    expect(!gapJoins(['GP010042.MP4', 'GP020042.MP4']).length && !gapJoins(['GH010042.MP4', 'GX030042.MP4']).length, 'no gap')
+    const lead = missingChapters('GP020042.MP4', ['GP020042.MP4'])
+    expect(JSON.stringify(lead) === '[[1,"GOPR0042.MP4"],[2,"GP010042.MP4"]]', `legacy missing: ${JSON.stringify(lead)}`)
+    expect(!missingChapters('GP010042.MP4', ['GOPR0042.MP4', 'GP010042.MP4']).length, 'whole legacy recording')
+    expect(JSON.stringify(missingChapters('GX030042.MP4', ['GX030042.MP4', 'GX010042.MP4'])) === '[[2,"GX020042.MP4"]]', 'GX middle')
+    expect(!missingChapters('GX010042.MP4', ['GX010042.MP4']).length && !missingChapters('clip.mp4', []).length, 'lone')
+    return `${recs.length} recordings from 6 names; GOPR+GP02 gap names GP010042.MP4; GP02 alone misses GOPR0042 and GP01`
+  },
+
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
@@ -393,6 +433,8 @@ try {
       const said = await run(page)
       const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
       expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
+      if (page && !page.isClosed()) await page.waitForTimeout(300)
+      expect(!page?.errors.length, page?.errors.join(' | '))
       console.log(`ok    ${name}: ${said}`)
     } catch (e) {
       failed++
