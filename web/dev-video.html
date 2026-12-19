@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Pacer — video dev page</title>
+<style>
+  body { margin: 0; background: #0e1013; color: #e8eaed; font: 14px/1.4 system-ui, sans-serif; }
+  #root { display: grid; grid-template-columns: 1fr 280px; gap: 12px; padding: 12px; height: 100vh; box-sizing: border-box; }
+  button { font: inherit; }
+</style>
+</head>
+<body>
+<!-- Dev only: served by `npm run dev` at /dev-video.html, never a build input. -->
+<div id="root"></div>
+<script type="module" src="/src/video/devVideo.ts"></script>
+</body>
+</html>
