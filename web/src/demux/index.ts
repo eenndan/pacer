@@ -1,0 +1,110 @@
+// The demux's public face: group dropped files into recordings, and read one recording's GPS into
+// the `RawTelemetry` contract. Runs in a Worker and in Node 22 (Blob.slice only; no DOM).
+//
+// What is done HERE, exactly as the desktop's ingest does it (studio/ingest.py + the C++ chain):
+//   * fixes in payload order, chapters concatenated in chapter order;
+//   * `mediaT` = the desktop's "naive" clock: each fix laid evenly across its payload's span, and
+//     chapter k shifted by the sum of the earlier chapters' VIDEO durations (SequentialGPSSource);
+//   * `t` = the receiver's own fix time (GPS9 per fix; GPS5 the payload's GPSU), in seconds from
+//     the recording's first stamped fix. RAW: the desktop's GPS9 "true clock" (`load._gps9_times`:
+//     GPS9 spacing re-anchored per run to `mediaT`) and every gate/clean step are the analysis
+//     package's, not this one's.
+// Nothing is gated, cleaned or smoothed.
+
+import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
+import { groupRecordings } from './chapters';
+import { readGpmf, type GpsKind } from './gpmf';
+import { gpmfTable, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
+
+export { groupRecordings, parseGoProName } from './chapters';
+export { NotMp4Error } from './mp4';
+export { FIX_UNKNOWN } from './gpmf';
+
+export interface ChapterVideo {
+  codec: string; width: number; height: number; fps: number; hasAudio: boolean
+  /** false when the chapter has no GoPro metadata (meta/gpmd) track: the desktop refuses it. */
+  hasGpmf: boolean
+}
+
+export type DemuxedRecording = RawTelemetry & {
+  video: ChapterVideo[]
+  /** 3D speed (m/s) per fix — the desktop's `full_speed`, which its moving/start gates read. */
+  speed3d: Float64Array
+  /** The receiver's fix time, ms since the Unix epoch, 0 where the stream carries none. */
+  gpsMs: Float64Array
+}
+
+async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durationS: number; table: GpmfTable | null }> {
+  const moov = parseMoov(await readMoov(c.file));
+  const table = gpmfTable(moov);
+  // GetVideoDuration falls back to GetTotalDuration, a float in gpmf-parser.
+  const v = videoInfo(moov, table ? Math.fround(table.durationS) : 0);
+  const video: ChapterVideo = { codec: v.codec, width: v.width, height: v.height, fps: v.fps, hasAudio: v.hasAudio, hasGpmf: !!table };
+  return { video, durationS: v.durationS, table };
+}
+
+export async function readRecording(
+  rec: Recording, onProgress?: (done: number, total: number) => void,
+): Promise<DemuxedRecording> {
+  const done = new Array<number>(rec.chapters.length).fill(0);
+  const total = new Array<number>(rec.chapters.length).fill(0);
+  const report = () => onProgress?.(done.reduce((a, b) => a + b, 0), total.reduce((a, b) => a + b, 0));
+  // Every moov first (small, and it fixes each chapter's place on the chained clock: chapter k
+  // starts at the sum of the earlier chapters' VIDEO durations), then all payloads in parallel.
+  const heads = await Promise.all(rec.chapters.map(readChapter));
+  heads.forEach((h, k) => { total[k] = h.table?.n ?? 0 });
+  const starts: number[] = [];
+  let acc = 0;
+  for (const h of heads) { starts.push(acc); acc += h.durationS }
+  const gpss = await Promise.all(heads.map((h, k) => h.table
+    ? readGpmf(rec.chapters[k].file, h.table, (d, t) => { done[k] = d; total[k] = t; report() }, 16, starts[k])
+    : Promise.resolve(null)));
+  const reads = heads.map((h, k) => ({ ...h, gps: gpss[k] }));
+
+  let n = 0;
+  for (const r of reads) n += r.gps?.fixes.n ?? 0;
+  const t = new Float64Array(n), mediaT = new Float64Array(n);
+  const lat = new Float64Array(n), lon = new Float64Array(n), alt = new Float64Array(n);
+  const speed = new Float64Array(n), speed3d = new Float64Array(n), gpsMs = new Float64Array(n);
+  const dop = new Float32Array(n), fix = new Uint8Array(n);
+  const k = reads.length;
+  const chapterFirstIdx = new Uint32Array(k);
+  const chapterMediaStartS = new Float64Array(k), chapterDurationS = new Float64Array(k);
+  let kind: GpsKind = 'none', camera = '';
+  let at = 0, start = 0;
+  reads.forEach((r, c) => {
+    chapterFirstIdx[c] = at;
+    chapterMediaStartS[c] = start;
+    chapterDurationS[c] = r.durationS;
+    const g = r.gps;
+    if (g) {
+      const f = g.fixes;
+      lat.set(f.lat.subarray(0, f.n), at); lon.set(f.lon.subarray(0, f.n), at);
+      alt.set(f.alt.subarray(0, f.n), at);
+      speed.set(f.speed2d.subarray(0, f.n), at); speed3d.set(f.speed3d.subarray(0, f.n), at);
+      gpsMs.set(f.gpsMs.subarray(0, f.n), at);
+      dop.set(f.dop.subarray(0, f.n), at); fix.set(f.fix.subarray(0, f.n), at);
+      mediaT.set(f.mediaT.subarray(0, f.n), at);
+      at += f.n;
+      if (g.kind === 'GPS9' || (g.kind === 'GPS5' && kind === 'none')) kind = g.kind;
+      if (!camera) camera = g.camera;
+    }
+    start += r.durationS;
+  });
+  let t0 = NaN;
+  for (let i = 0; i < n; i++) if (gpsMs[i] > 0) { t0 = gpsMs[i]; break }
+  for (let i = 0; i < n; i++) t[i] = gpsMs[i] > 0 ? (gpsMs[i] - t0) / 1000 : NaN;
+  if (n === 0) kind = 'none';
+  return {
+    t, mediaT, lat, lon, alt, speed, dop, fix, chapterFirstIdx, chapterMediaStartS, chapterDurationS,
+    camera, gps: kind, video: reads.map(r => r.video), speed3d, gpsMs,
+  };
+}
+
+/** Convenience for one-off callers: group, then read the newest recording. */
+export async function readFiles(files: ChapterFile[], onProgress?: (done: number, total: number) => void) {
+  const recs = groupRecordings(files);
+  return recs.length ? readRecording(recs[0], onProgress) : null;
+}
+
+export const DOP_UNKNOWN = -1;
