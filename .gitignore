@@ -36,3 +36,7 @@ EXECUTION_PLAN.md
 
 # ctest scratch output (running ctest from the repo root drops it here)
 Testing/
+
+# the web page (web/): npm deps and the Vite build output
+node_modules/
+web/dist/
