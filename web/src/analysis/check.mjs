@@ -1,0 +1,128 @@
+// The lap pipeline's parity gate (WEB-13): replay web/src/analysis/fixtures/oracle.json — raw fixes
+// and the DESKTOP's answers, dumped by dump_oracle.py from studio's real Session.load — through
+// analyze() on web/public/core.wasm (Node >= 22.15 strips the types), and compare.
+//
+//   node web/src/analysis/check.mjs        exit 0 = pass, 1 = a mismatch, 2 = could not run
+//
+// Lap count, crossing indices, valid and clean flags, best lap and track name must be IDENTICAL;
+// lap times and crossings within 1e-6 s; the summary to its printed precision (0.01 s); the start
+// line and the per-sample x/y/speed within 1e-6 (m, m/s).
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { existsSync } from 'node:fs'
+
+process.removeAllListeners('warning') // the type-stripping notice
+// The sources import extensionless (Vite's bundler resolution); resolve './x' to './x.ts' here.
+registerHooks({
+  resolve(spec, ctx, next) {
+    if ((spec.startsWith('./') || spec.startsWith('../')) && !/\.[cm]?[jt]s$/.test(spec) && ctx.parentURL) {
+      const u = new URL(spec + '.ts', ctx.parentURL)
+      if (existsSync(fileURLToPath(u))) return next(u.href, ctx)
+    }
+    return next(spec, ctx)
+  },
+})
+
+const here = dirname(fileURLToPath(import.meta.url))
+const web = join(here, '..', '..')
+let analyze, loadCore, analyzeDetailed
+try {
+  ;({ loadCore } = await import(pathToFileURL(join(web, 'src', 'core', 'index.ts')).href))
+  ;({ analyze, analyzeDetailed } = await import(pathToFileURL(join(here, 'index.ts')).href))
+} catch (e) {
+  console.log(`could not load: ${e.stack}`)
+  process.exit(2)
+}
+
+const f64 = (b64) => {
+  const buf = Buffer.from(b64, 'base64')
+  return new Float64Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+}
+const fixture = JSON.parse(readFileSync(join(here, 'fixtures', 'oracle.json'), 'utf8'))
+const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
+
+let failures = 0
+const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
+const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got} want ${want}`) }
+
+for (const c of fixture.cases) {
+  const r = c.raw
+  const raw = {
+    t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
+    speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
+    dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),
+    chapterFirstIdx: Uint32Array.from(r.chapterFirstIdx),
+    chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
+    chapterDurationS: Float64Array.from(r.chapterDurationS),
+    camera: r.camera, gps: r.gps,
+  }
+  const t0 = performance.now()
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
+  const ms = performance.now() - t0
+  const e = c.expect
+  let maxLap = 0, maxXY = 0, maxV = 0
+  same(`${c.name} lap count`, s.laps.length, e.lap_count)
+  same(`${c.name} track`, s.track.name, e.track_name)
+  same(`${c.name} provisional`, s.track.provisional, !e.timing_verified)
+  for (let i = 0; i < Math.min(s.laps.length, e.laps.length); i++) {
+    const a = s.laps[i], b = e.laps[i], w = `${c.name} lap ${b.n}`
+    for (const k of ['n', 'startIdx', 'endIdx', 'valid', 'clean']) {
+      const bk = { n: 'n', startIdx: 'start_idx', endIdx: 'end_idx', valid: 'valid', clean: 'clean' }[k]
+      same(`${w} ${k}`, a[k], b[bk])
+    }
+    if (b.clean !== b.desktop_clean) console.log(`note ${w}: desktop's consistency set differs (corridor/chapter gap)`)
+    for (const [k, bk] of [['timeS', 'time_s'], ['startT', 'start_t'], ['endT', 'end_t']]) {
+      const d = Math.abs(a[k] - b[bk])
+      maxLap = Math.max(maxLap, d)
+      if (!(d <= 1e-6)) fail(`${w} ${k}: got ${a[k]} want ${b[bk]} (|Δ| ${d})`)
+    }
+    const dd = Math.abs(a.distanceM - b.distance_m)
+    if (!(dd <= 1e-6)) fail(`${w} distance: got ${a.distanceM} want ${b.distance_m}`)
+  }
+  same(`${c.name} best lap`, s.summary.fastestN, e.best_n)
+  same(`${c.name} clean count`, s.summary.cleanCount, e.clean_count)
+  const p2 = (v) => (v == null ? null : v.toFixed(2))
+  same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
+  same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(e.clean_count >= 3 ? e.spread_s : null))
+  same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(e.clean_count >= 3 ? e.sigma_s : null))
+  let maxLine = 0
+  for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
+  if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
+  const [tx, ty, tv, tt] = [f64(e.x), f64(e.y), f64(e.speed), f64(e.t)]
+  same(`${c.name} sample count`, s.x.length, tx.length)
+  let maxT = 0
+  for (let i = 0; i < Math.min(tx.length, s.x.length); i++) {
+    maxXY = Math.max(maxXY, Math.abs(s.x[i] - tx[i]), Math.abs(s.y[i] - ty[i]))
+    maxV = Math.max(maxV, Math.abs(s.speed[i] - tv[i]))
+    maxT = Math.max(maxT, Math.abs(s.t[i] - tt[i]))
+  }
+  if (!(maxXY <= 1e-6)) fail(`${c.name} x/y: max |Δ| ${maxXY} m`)
+  if (!(maxV <= 1e-6)) fail(`${c.name} speed: max |Δ| ${maxV} m/s`)
+  if (!(maxT <= 1e-6)) fail(`${c.name} t: max |Δ| ${maxT} s`)
+  const mc = e.media_clock
+  const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
+  if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)
+  console.log(`${c.name}: ${s.laps.length} laps (${s.summary.cleanCount} clean), best ${s.summary.fastestN} `
+    + `${s.summary.fastestS?.toFixed(3)} s, track ${JSON.stringify(s.track.name)}; max|Δ| lap time/crossing `
+    + `${maxLap.toExponential(2)} s, start line ${maxLine.toExponential(2)} m, x/y ${maxXY.toExponential(2)} m, `
+    + `speed ${maxV.toExponential(2)} m/s, t ${maxT.toExponential(2)} s, clock rate ${dRate.toExponential(2)} `
+    + `offset ${dOff.toExponential(2)} s (desktop gps lag ${mc.gps_lag.toFixed(3)} s not applied); ${ms.toFixed(1)} ms`)
+}
+
+// The no-GPS refusal.
+try {
+  const z = new Float64Array(0)
+  await analyze({ t: z, mediaT: z, lat: z, lon: z, alt: z, speed: z, dop: new Float32Array(0),
+    fix: new Uint8Array(0), chapterFirstIdx: new Uint32Array(1), chapterMediaStartS: new Float64Array(1),
+    chapterDurationS: new Float64Array(1), camera: 'HERO5 Session', gps: 'none' }, core, { key: '', name: '', bytes: 0 })
+  fail('no-gps: analyze did not throw')
+} catch (err) {
+  same('no-gps code', err.code, 'no-gps')
+  same('no-gps line', err.message,
+    'No GPS in this recording (HERO5 Session), so no lap can be timed; the video still plays.')
+}
+
+console.log(failures ? `${failures} FAILURES` : 'PASS')
+process.exit(failures ? 1 : 0)

@@ -1,0 +1,136 @@
+// The lap pipeline (WEB-13): RawTelemetry in, Session out — the TypeScript port of the desktop's
+// studio/load.py load_recording + the parts of session.py / bests.py / stats.py the MVP shows.
+// Pure TypeScript over typed arrays and the WASM lap core: runs in a Worker and in Node.
+//
+//   raw fixes ─ quality gate ─ trim/clean ─ GPS9 true-clock axis ─ media-clock fit
+//             ─ smoothing ─ core (points, origin, start line) ─ laps, validity, clean ─ summary
+//
+// THE TIME AXIS. Session.t, every Lap's startT/endT and timeS are on the desktop's telemetry axis:
+// the GPS stamps' SPACING (gpsMs, else raw.t) re-anchored to the media clock at the start of each
+// contiguous run of sane 0.02-0.40 s steps (load._gps9_times). A GPS5 camera never forms a run and
+// stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
+// the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
+
+import type { Lap, RawTelemetry, Session } from '../contracts'
+import type { Core, Line } from '../core/index'
+import { fit, toMedia, withGpsLag, type MediaClock } from './clock'
+import { classifyLaps, lapHasDropout, missingFixSteps } from './laps'
+import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
+import { summarize } from './stats'
+import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
+
+export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed'
+
+export class AnalysisError extends Error {
+  readonly code: AnalysisErrorCode
+  constructor(code: AnalysisErrorCode, message: string) {
+    super(message)
+    this.name = 'AnalysisError'
+    this.code = code
+  }
+}
+
+/** What web/src/demux's readRecording adds to RawTelemetry; both optional here. */
+export interface RawExtras {
+  speed3d?: Float64Array  // m/s, the 3D speed: the desktop's full_speed (gates, start, speed trace)
+  gpsMs?: Float64Array    // the raw fix stamps, ms; 0 = unstamped
+}
+
+export interface AnalyzeOptions {
+  /** The GPS stamps' latency behind the picture, s (the desktop measures it off the gyro). */
+  gpsLagS?: number
+}
+
+export interface Analysis {
+  clock: MediaClock
+  reasons: Map<number, 'open' | 'band' | 'stopped'>  // keyed by Lap.n
+}
+
+function noGps(raw: RawTelemetry): AnalysisError {
+  const cam = raw.camera ? raw.camera : 'this camera'
+  return new AnalysisError('no-gps',
+    `No GPS in this recording (${cam}), so no lap can be timed; the video still plays.`)
+}
+
+function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
+  const n = raw.lat.length
+  const ms = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    if (raw.gpsMs) ms[i] = raw.gpsMs[i] > 0 ? raw.gpsMs[i] : NaN
+    else ms[i] = Number.isFinite(raw.t[i]) ? raw.t[i] * 1000 : NaN
+  }
+  return {
+    ms, naive: raw.mediaT, lat: raw.lat, lon: raw.lon, alt: raw.alt,
+    speed3d: raw.speed3d ?? raw.speed, speed2d: raw.speed, dop: raw.dop, fix: raw.fix,
+  }
+}
+
+/** Run the whole pipeline; also returns what the Session has no field for. */
+export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
+  meta: { key: string; name: string; bytes: number }, opts: AnalyzeOptions = {}):
+  { session: Session; analysis: Analysis } {
+  if (raw.gps === 'none' || raw.lat.length === 0) throw noGps(raw)
+  let f = gateQuality(fixesOf(raw))
+  f = clean(f, core)
+  if (f.lat.length === 0) throw noGps(raw)
+
+  const times = gps9Times(f.ms, f.naive)
+  const clock = withGpsLag(fit(times, f.naive), opts.gpsLagS)
+  f = smoothTrack(f, times)
+
+  const laps = core.createLaps()
+  try {
+    laps.setPoints({ lat: f.lat, lon: f.lon, alt: f.alt, fullSpeed: f.speed3d, t: times,
+      groundSpeed: f.speed2d })
+    const origin = laps.centreOrigin()
+    laps.setOrigin(origin)
+    const seed = detectTrack(origin.lat, origin.lon)
+    let line: Line
+    if (seed) {
+      line = fitStartLine(laps, seedLine(core, origin, seed))
+    } else {
+      const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
+      line = placeUnknownStartLine(laps, x, y, f.speed3d)
+    }
+
+    const cols = laps.trackColumns()
+    const info = laps.laps()
+    const { valid, reasons } = classifyLaps(laps)
+    const validSet = new Set(valid)
+    const steps = missingFixSteps(cols.t)
+    const out: Lap[] = []
+    // Every piece but the last: the segmenter opens one at each crossing, and the one opened at
+    // the final crossing never closes (_signal.closed_lap_ids).
+    for (let i = 0; i + 1 < info.length; i++) {
+      const L = info[i]
+      const v = validSet.has(i)
+      out.push({
+        n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
+        startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
+        startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
+        valid: v, clean: v && !lapHasDropout(laps.lapColumns(i).t, steps),
+      })
+    }
+    const mediaT = new Float64Array(cols.t.length)
+    for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
+    const session: Session = {
+      key: meta.key, name: meta.name, bytes: meta.bytes,
+      t: cols.t, mediaT, x: cols.x, y: cols.y, dist: cols.dist, speed: cols.fullSpeed,
+      laps: out,
+      track: { name: seed ? seed.name : null, provisional: !seed, line: [line[0], line[1], line[2], line[3]] },
+      summary: summarize(out),
+      raw,
+    }
+    const byN = new Map<number, 'open' | 'band' | 'stopped'>()
+    for (const [i, r] of reasons) byN.set(i + 1, r)
+    return { session, analysis: { clock, reasons: byN } }
+  } finally {
+    laps.dispose()
+  }
+}
+
+/** RawTelemetry -> Session. Throws AnalysisError('no-gps') when no fix survives. */
+export async function analyze(raw: RawTelemetry & RawExtras, core: Core,
+  meta: { key: string; name: string; bytes: number }, opts: AnalyzeOptions = {}): Promise<Session> {
+  return analyzeDetailed(raw, core, meta, opts).session
+}
