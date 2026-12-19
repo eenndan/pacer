@@ -43,3 +43,4 @@ web/core/.emsdk/
 # the web page (web/): npm deps and the Vite build output
 node_modules/
 web/dist/
+web/dist-report/

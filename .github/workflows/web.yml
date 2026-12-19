@@ -33,6 +33,44 @@ jobs:
       # and the demux against pacer.GPMFSource's dump of the committed synthetic GoPro.
       - run: npm run check
 
+  # The journey's budgets (WEB-24, WEB-PLAN §1 and §3.8), web/budgets.json: the journey in the
+  # runner's preinstalled Chrome on synthetic recordings (2 and 3 chapters with real video, one
+  # sparse 4.2 GB chapter, a small one for reopen), cold/warm × 1×/4×, then Lighthouse on the drop
+  # screen. The generators need numpy only (studio/dev/synth_gopro.py) and ffmpeg (libx264 +
+  # drawtext) for the picture. On this runner video decodes in software and timing is noisy:
+  # budgets.json says which budgets CI enforces and which it only reports.
+  journey:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install numpy
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: npm ci
+      - run: df -h "$RUNNER_TEMP" /tmp
+      - run: npm run budgets
+        env:
+          PACER_PYTHON: python
+      - run: npm run lighthouse
+      - run: df -h /tmp
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: budgets-report
+          path: web/dist-report/
+          retention-days: 14
+
   # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
   # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
   core:
