@@ -132,6 +132,8 @@ export const THEME = {
   accent: '#FFB21E',
   marker: '#FF5A36',
   secondary: 'rgba(200, 205, 212, 0.75)',
+  ahead: '#26e07a',  // index.html's --faster: Δ below zero
+  behind: '#ff4d4d', // --slower: Δ above zero
   font: '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   fontBold: '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 } as const
