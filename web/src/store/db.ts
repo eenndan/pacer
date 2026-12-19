@@ -1,0 +1,78 @@
+// A tiny promise wrapper over IndexedDB (WEB-20): no dependency, three object stores.
+// Everything stays in this browser profile — nothing here is ever sent anywhere.
+//
+//   sessions  the Recent list's compact records (with the files' handles), key `id`
+//   cache     the computed Session of each record (its typed arrays), key `id` — read only on
+//             reopen, so listing the Recent sessions never loads the heavy arrays
+//   pbs       per named track, the best clean lap ever, key `track`
+
+export type StoreName = 'sessions' | 'cache' | 'pbs'
+
+const NAME = 'pacer'
+const VERSION = 1
+let opening: Promise<IDBDatabase> | null = null
+
+function open(): Promise<IDBDatabase> {
+  if (opening) return opening
+  opening = new Promise<IDBDatabase>((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('no IndexedDB'))
+    const req = indexedDB.open(NAME, VERSION)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'id' })
+      if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache', { keyPath: 'id' })
+      if (!db.objectStoreNames.contains('pbs')) db.createObjectStore('pbs', { keyPath: 'track' })
+    }
+    req.onsuccess = () => {
+      const db = req.result
+      // Another tab upgrading the schema: step aside rather than block it.
+      db.onversionchange = () => {
+        db.close()
+        opening = null
+      }
+      resolve(db)
+    }
+    req.onerror = () => reject(req.error)
+    req.onblocked = () => reject(new Error('IndexedDB blocked'))
+  })
+  opening.catch(() => (opening = null))
+  return opening
+}
+
+const done = <T>(req: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+
+const finished = (tx: IDBTransaction): Promise<void> =>
+  new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error ?? new Error('aborted'))
+  })
+
+export async function get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
+  const db = await open()
+  return done(db.transaction(store).objectStore(store).get(key)) as Promise<T | undefined>
+}
+
+export async function getAll<T>(store: StoreName): Promise<T[]> {
+  const db = await open()
+  return done(db.transaction(store).objectStore(store).getAll()) as Promise<T[]>
+}
+
+/** Puts and deletes across stores in one transaction: all or nothing. */
+export async function write(
+  ops: { store: StoreName; put?: unknown; del?: IDBValidKey }[],
+): Promise<void> {
+  if (!ops.length) return
+  const db = await open()
+  const tx = db.transaction([...new Set(ops.map((o) => o.store))], 'readwrite')
+  for (const o of ops) {
+    const s = tx.objectStore(o.store)
+    if (o.put !== undefined) s.put(o.put)
+    if (o.del !== undefined) s.delete(o.del)
+  }
+  await finished(tx)
+}
