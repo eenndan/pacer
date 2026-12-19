@@ -50,6 +50,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
   let cancelledEarly = false
   let rejectDone: ((e: unknown) => void) | null = null
 
+  mark('export-start')
   const done = (async () => {
     const name = suggestedName(lap, mode)
     // The picker opens before anything else awaits, while the click still counts as a gesture.

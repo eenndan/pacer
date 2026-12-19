@@ -24,6 +24,14 @@ export function markerIdx(): number | null {
   return lastIdx
 }
 
+declare global {
+  interface Window {
+    /** markerIdx() for scripts/journey.mjs: proves the marker follows the playing video. */
+    __pacerMarkerIdx?: () => number | null
+  }
+}
+window.__pacerMarkerIdx = markerIdx
+
 /** WEB-16 registers its seek here; called when the user scrubs the chart. Null clears it. */
 export function setScrubHandler(fn: ((sampleIdx: number) => void) | null): void {
   scrubHandler = fn

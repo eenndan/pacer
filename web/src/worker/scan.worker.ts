@@ -70,6 +70,11 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
     key: rec.key,
     name: first.name + extra,
     bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0),
+  }, {
+    // The desktop applies a GPS lag only when it MEASURES one from the gyro
+    // (studio/session.py `_install_gps_lag`); unmeasured, it keeps the pure two-clock map, i.e.
+    // `MediaClock.gps_lag = 0.0` (studio/media_clock.py). Measuring it here is a later package.
+    gpsLagS: 0,
   })
   post(
     {

@@ -18,6 +18,7 @@
 .stat-why { color: var(--dim); font-size: 13px; }
 .stat-why small { font-size: 11px; }
 .strip-action { align-self: center; }
+.strip-action button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
 
 /* main area: video and map side by side, chart under them, the lap table down the right */
 .main { flex: 1; display: grid; gap: 12px; min-height: 0;

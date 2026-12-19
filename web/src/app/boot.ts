@@ -11,6 +11,7 @@ import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { App, type AppProps } from './App'
 import { store } from './store'
 import { ChartView, MapView } from './Views'
+import { LazyExport, LazyVideo, loadExport, loadVideo } from './lazySlots'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
 // prefetched on idle by main.ts through prefetchScan().
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
@@ -19,8 +20,19 @@ let root: HTMLElement | null = null
 let mounted = false
 let unwatchScan: (() => void) | null = null
 
-/** Slots the integration package fills (map, chart, video, export); empty until then. */
-export const slots: AppProps = { mapSlot: h(MapView, {}), chartSlot: h(ChartView, {}) }
+/** The session view's four slots; video and export are lazy chunks (lazySlots.tsx). */
+export const slots: AppProps = {
+  mapSlot: h(MapView, {}),
+  chartSlot: h(ChartView, {}),
+  videoSlot: h(LazyVideo, {}),
+  exportSlot: h(LazyExport, {}),
+}
+
+/** Fetches the video and export chunks (idle prefetch from main.ts; again at session ready). */
+export function prefetchPanels(): void {
+  void loadVideo().catch(() => {})
+  void loadExport().catch(() => {})
+}
 
 function mount(): void {
   if (mounted || !root) return
@@ -35,6 +47,7 @@ export function onSessionReady(session: Session): void {
   store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
   hideAck()
   mount()
+  prefetchPanels() // usually already in from the idle prefetch
   // Preact renders synchronously here; mark once that frame has actually been painted, so
   // the numbers include layout and the canvases' first draw.
   requestAnimationFrame(() =>
