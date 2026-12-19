@@ -3,7 +3,7 @@
 // slots; an unfilled slot shows a labelled placeholder box so the layout holds.
 
 import type { VNode } from 'preact'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
 import './app.css'
 import { installKeys } from './keys'
 import { LapTable } from './LapTable'
@@ -30,7 +30,7 @@ function Scanning() {
   const files = useStore((s) => s.files)
   const pct = scan && scan.total > 0 ? Math.min(100, (100 * scan.done) / scan.total) : null
   return (
-    <div class="scanning" aria-live="polite">
+    <div class="scanning">
       <div>{files.length ? files.map((f) => f.name).join(', ') : 'scanning…'}</div>
       <div class="note">reading GPS…</div>
       <div class={`bar${pct !== null ? ' determinate' : ''}`}>
@@ -47,10 +47,23 @@ export function App(props: AppProps) {
 
   useEffect(() => installKeys(), [])
 
+  // WEB-42: when a session view mounts, focus goes to its heading once — only if it was lost (on
+  // the page body, or on a drop-screen control that is now hidden), never taken from a control.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const el = heading.current
+    const a = document.activeElement as HTMLElement | null
+    const lost = !a || a === document.body || !a.isConnected || a.offsetParent === null
+    if (el && lost) el.focus({ preventScroll: true })
+  }, [session])
+
   return (
     <div class="session">
+      {/* WEB-42: the one live region of the view — the error line and the session's notice are
+          announced from here, politely; it is always in the DOM so a change is heard. */}
+      <div class="live" aria-live="polite">
       {error ? (
-        <div class={session ? 'error' : 'error alone'} role="alert" aria-live="polite">
+        <div class={session ? 'error' : 'error alone'}>
           <span title={error}>{error}</span>
           {session ? null : (
             // Never a dead end: back to the drop screen (a reload is the simplest clean slate).
@@ -61,27 +74,27 @@ export function App(props: AppProps) {
         </div>
       ) : null}
       {session?.videoOnly ? (
+        <div class="notice video-only-line">
+          <span>{session.notice}</span>
+          <button type="button" class="again" onClick={() => location.reload()}>
+            Choose another file
+          </button>
+        </div>
+      ) : session?.notice ? (
+        <div class="notice">
+          <span>{session.notice}</span>
+        </div>
+      ) : null}
+      </div>
+      {session?.videoOnly ? (
         // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
-        <>
-          <div class="notice video-only-line" role="status">
-            <span>{session.notice}</span>
-            <button type="button" class="again" onClick={() => location.reload()}>
-              Choose another file
-            </button>
-          </div>
-          <div class="main video-only">
-            <Slot area="video" label="Video" child={props.videoSlot} />
-          </div>
-        </>
+        <div class="main video-only">
+          <Slot area="video" label="Video" child={props.videoSlot} />
+        </div>
       ) : session ? (
         <>
-          {session.notice ? (
-            <div class="notice" role="status">
-              <span>{session.notice}</span>
-            </div>
-          ) : null}
           <header class="track">
-            <span class="track-name">{session.track.name ?? 'Unknown track'}</span>
+            <h2 class="track-name" ref={heading} tabIndex={-1}>{session.track.name ?? 'Unknown track'}</h2>
             {session.track.provisional ? <span class="note">(provisional timing)</span> : null}
             <span class="note file">· {session.name}</span>
             {demo ? (

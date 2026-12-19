@@ -75,6 +75,23 @@ export class SpeedChartView {
     this.rebuild()
   }
 
+  /** The canvas's text alternative (WEB-42): what the plot, the Δ strip and the corner labels show,
+   *  in words — "Speed against distance, lap 5; Δ to best (lap 3) +0.410 s at the line; corners
+   *  C1–C9 marked". The Δ is the strip's own end figure, through the same formatter. */
+  describe(): string {
+    const s = this.session
+    if (!s || !s.laps.length) return 'Speed against distance: no lap'
+    const parts = [this.primary ? `Speed against distance, lap ${this.primary.n}` : 'Speed against distance, all laps']
+    const d = this.delta
+    if (d && this.secondary && d.deltaS.length) {
+      const best = this.secondary.n === s.summary.fastestN ? 'best' : 'lap'
+      parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+    }
+    const cs = s.corners?.list ?? []
+    if (cs.length) parts.push(cs.length === 1 ? `corner C${cs[0]!.n} marked` : `corners C${cs[0]!.n}–C${cs[cs.length - 1]!.n} marked`)
+    return parts.join('; ')
+  }
+
   /** Cheap: one blit, a cursor line, a dot and a readout. Safe at 60 calls a second. */
   setMarker(sampleIdx: number | null): void {
     this.marker = sampleIdx

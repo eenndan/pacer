@@ -412,6 +412,38 @@ const cases = {
     return `${recs.length} recordings from 6 names; GOPR+GP02 gap names GP010042.MP4; GP02 alone misses GOPR0042 and GP01`
   },
 
+  // 16. Accessibility (WEB-42): the chart says in words what it draws, focus lands on the session's
+  //    heading, the view has one live region, "More" and the Recent list work from the keyboard,
+  //    and the Quick clip says it starts early.
+  async 'a11y-session'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
+    expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
+    const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
+      (l) => l.filter((e) => !e.closest('.slot-video, .export')).map((e) => e.className))
+    expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
+    await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
+    await page.waitForTimeout(100)
+    const n = await selected(page)
+    const label = await page.$eval('.slot-chart canvas', (c) => c.getAttribute('aria-label'))
+    const want = `Speed against distance, lap ${n}; Δ to best (lap `
+    expect(label?.startsWith(want) && /\) [+−]\d+\.\d{3} s at the line(; corners? C\d+(–C\d+)? marked)?$/.test(label), `chart label: ${label}`)
+    await page.focus('.export summary')
+    await page.keyboard.press('Enter')
+    expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
+    await page.keyboard.press('Tab')
+    const quick = await page.evaluate(() => document.activeElement?.textContent ?? '')
+    expect(quick === 'Quick clip (no overlay, starts up to 1 s early)', `Tab from More: "${quick}"`)
+    await page.goto(page.base)
+    await page.waitForSelector('.recent-open', { timeout: 10000 })
+    let tabs = 0
+    while (tabs++ < 15 && !(await page.evaluate(() => document.activeElement?.matches('.recent-open')))) await page.keyboard.press('Tab')
+    expect(tabs <= 15, 'Tab never reached the Recent list')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('#msg')?.textContent || document.querySelector('section.laps'), null, { timeout: 10000 })
+    return `focus on the heading; one live region; "${label}"; More + Quick clip and Recent by keyboard (${tabs} Tabs)`
+  },
+
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
