@@ -4,6 +4,7 @@
 import type { ComponentChildren, VNode } from 'preact'
 import type { Session } from '../contracts'
 import { gap, lapTime, seconds } from './format'
+import { useStore } from './store'
 
 function Stat(props: { label: string; value: string; why?: ComponentChildren }) {
   return (
@@ -15,6 +16,23 @@ function Stat(props: { label: string; value: string; why?: ComponentChildren }) 
   )
 }
 
+/** The track's personal best (WEB-20), kept in IndexedDB: a badge, or the standing PB and the
+ *  gap. Inline in the fastest lap's reason line, so its late arrival moves nothing. */
+function Pb() {
+  const pb = useStore((s) => s.pb)
+  if (!pb) return null
+  return pb.kind === 'pb' ? (
+    <>
+      {' · '}
+      <span class="pb-badge" title="Best clean lap ever on this track">PB</span>
+    </>
+  ) : (
+    <span class="pb" title="Your best clean lap ever on this track, and this session's gap to it">
+      {' · '}PB {lapTime(pb.bestS)} · {gap(pb.gapS)}
+    </span>
+  )
+}
+
 export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
   const { summary, laps } = props.session
   return (
@@ -22,7 +40,12 @@ export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
       <Stat
         label="Fastest lap"
         value={lapTime(summary.fastestS)}
-        why={summary.fastestN !== null ? `lap ${summary.fastestN} of ${laps.length}` : 'no timed lap'}
+        why={
+          <>
+            {summary.fastestN !== null ? `lap ${summary.fastestN} of ${laps.length}` : 'no timed lap'}
+            <Pb />
+          </>
+        }
       />
       <Stat
         label="Gap to 2nd"

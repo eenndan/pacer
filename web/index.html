@@ -39,6 +39,25 @@
   .bar.determinate > i { animation: none; transition: width .15s; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   @media (prefers-reduced-motion: reduce) { .bar > i { animation-duration: 3s; } }
+  /* The Recent list (WEB-20): filled by a lazy chunk; its rows' space is reserved below before
+     paint from a count in localStorage, so nothing jumps when it arrives. */
+  #recent { width: min(680px, 100%); text-align: left; }
+  #recent[hidden] { display: none; }
+  .recent-h { margin: 0 0 6px; height: 24px; line-height: 24px; font-size: 13px; font-weight: 600;
+    color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  .recent-list { list-style: none; margin: 0; padding: 0; max-height: 288px; overflow-y: auto; }
+  .recent-row { display: flex; height: 48px; border-top: 1px solid var(--line); }
+  .recent-open { flex: 1; min-width: 0; display: grid; align-items: center; gap: 10px; text-align: left;
+    grid-template-columns: 1.7fr 1.5fr 1.1fr .7fr .9fr; padding: 0 8px; font-size: 14px;
+    background: none; border: 0; border-radius: 6px; }
+  .recent-open:hover { background: #1b1f24; }
+  .recent-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r-track, .r-date, .r-laps { color: var(--dim); }
+  .r-best { text-align: right; font-variant-numeric: tabular-nums; }
+  .recent-x { flex: none; width: 44px; height: 44px; margin: 2px 0; padding: 0; font-size: 22px; line-height: 1;
+    background: none; border: 0; color: var(--dim); }
+  .recent-x:hover { color: var(--fg); }
+  @media (max-width: 560px) { .r-date { display: none; } .recent-open { grid-template-columns: 1.6fr 1.4fr .7fr .9fr; } }
 </style>
 </head>
 <body>
@@ -47,12 +66,14 @@
     <h1>Drop your GoPro video, or the folder it's in</h1>
     <div class="row">
       <button id="choose" class="primary" type="button">Choose files</button>
-      <button id="demo" type="button" disabled title="coming soon">Try the demo</button>
+      <button id="demo" type="button" disabled>Try the demo</button>
     </div>
     <button id="choose-dir" class="link" type="button" hidden>or choose a folder</button>
     <p id="msg" role="status"></p>
     <p class="note">Runs in your browser. Your video never leaves this machine.</p>
     <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
+    <section id="recent" aria-label="Recent sessions" hidden></section>
+    <script>try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
   </section>
   <section id="ack" aria-live="polite">
     <div id="ack-names"></div>

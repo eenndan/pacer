@@ -1,0 +1,105 @@
+// The service worker (WEB-21, WEB-PLAN §3.1): precaches the shell, every chunk, the workers and
+// core.wasm, so after the first visit the page opens with no network at all. Hand-written, no
+// Workbox: scripts/sw-plugin.mjs copies this file to dist/sw.js at build end and replaces the two
+// placeholders below with the precache manifest and a cache name derived from its hash. Plain JS
+// on purpose: it is not part of the page's TypeScript program and is never bundled.
+
+/** @type {{ url: string, hash: string, late?: boolean }[]} url relative to this file. */
+const MANIFEST = self.__PACER_MANIFEST__
+/** @type {string} pacer-<hash of the manifest>: a new deploy is a new cache. */
+const CACHE = self.__PACER_CACHE__
+const PREFIX = 'pacer-'
+
+const scope = new URL('./', self.location.href)
+const abs = (u) => new URL(u, scope).href
+// index.html is cached under the scope URL itself ("./"): Cloudflare Pages redirects
+// /index.html to /, and a redirected response cannot answer a navigation.
+const INDEX = scope.href
+const URLS = new Set(MANIFEST.map((e) => abs(e.url)))
+
+// The page is cross-origin isolated (SharedArrayBuffer for the scan and export workers). A
+// response served from here stands in for the server's, so it must carry the same two headers
+// or isolation is lost offline; workers take their policy from their script's response too.
+const ISOLATION = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+}
+
+function isolated(res) {
+  if (!res || res.type === 'opaque' || res.type === 'opaqueredirect') return res
+  const h = res.headers
+  if (h.get('cross-origin-opener-policy') && h.get('cross-origin-embedder-policy')) return res
+  const headers = new Headers(h)
+  for (const [k, v] of Object.entries(ISOLATION)) headers.set(k, v)
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
+/** Fetch one manifest entry and store it. Unhashed names (index.html, core.wasm) skip the HTTP cache. */
+async function put(cache, entry) {
+  const url = abs(entry.url)
+  const hashedName = /-[\w-]{8}\.\w+$/.test(entry.url)
+  const res = await fetch(new Request(url, { cache: hashedName ? 'default' : 'reload' }))
+  if (!res.ok || res.redirected) throw new Error(`precache ${url}: HTTP ${res.status}`)
+  await cache.put(url, isolated(res))
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE)
+      // The shell and the scan path first: install fails (and retries next visit) only if
+      // these fail. The export worker (mediabunny, the largest file) comes after and may fail
+      // on a flaky first visit; the fetch handler fills it in the first time it is used.
+      await Promise.all(MANIFEST.filter((e) => !e.late).map((e) => put(cache, e)))
+      await Promise.all(MANIFEST.filter((e) => e.late).map((e) => put(cache, e).catch(() => {})))
+      // Take over at once: a new version serves the next load with no prompt and no reload.
+      // A page still open on the previous version keeps working: its chunks stay in the
+      // previous cache, which activate keeps.
+      await self.skipWaiting()
+    })(),
+  )
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      // caches.keys() is in creation order: keep this version's cache and the one before it.
+      const ours = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE)
+      const keep = ours.at(-1)
+      await Promise.all(ours.filter((k) => k !== keep).map((k) => caches.delete(k)))
+      await self.clients.claim()
+    })(),
+  )
+})
+
+async function serve(key, request) {
+  const cache = await caches.open(CACHE)
+  const hit = (await cache.match(key)) ?? (await caches.match(key))
+  if (hit) return isolated(hit)
+  // Not cached yet (a late entry that failed at install, or a cache evicted): the network,
+  // and keep the answer so the next load is offline-safe.
+  const res = await fetch(request)
+  if (res.ok && !res.redirected && URLS.has(key)) await cache.put(key, isolated(res.clone()))
+  return res
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  // Only same-origin GETs for files we precached. Range requests (a <video> reading a file)
+  // and everything else go straight through; blob: URLs never reach a service worker.
+  if (req.method !== 'GET' || req.headers.has('range')) return
+  const url = new URL(req.url)
+  if (url.origin !== scope.origin) return
+  let key
+  if (req.mode === 'navigate') {
+    // The drop screen at any query string (?perf, ?fixture) is the cached index.html.
+    if (url.pathname !== scope.pathname && url.pathname !== scope.pathname + 'index.html') return
+    key = INDEX
+  } else {
+    url.search = ''
+    url.hash = ''
+    if (!URLS.has(url.href)) return
+    key = url.href
+  }
+  event.respondWith(serve(key, req))
+})

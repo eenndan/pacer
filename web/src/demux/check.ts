@@ -56,6 +56,8 @@ for s, m in zip(samples, naive):
     cols["gpsMs"].append(s.timestamp_ms); cols["dop"].append(s.dop); cols["fix"].append(s.fix)
     cols["mediaT"].append(m)
 cols["durations"] = list(durations); cols["camera"] = head.device_name(); cols["paths"] = paths
+for k, c in (("gyro", head.read_gyro_columns()), ("grav", head.read_grav_columns())):
+    cols[k] = {"t": list(c.times), "x": list(c.xs), "y": list(c.ys), "z": list(c.zs)}
 json.dump(cols, open(sys.argv[1], "w"))
 `;
   const dumpPath = join(tmp, 'native.json');
@@ -74,9 +76,13 @@ json.dump(cols, open(sys.argv[1], "w"))
   const natOrder = (nat.paths as string[]).map(p => basename(p));
   console.log('chapter order:', order.join(' '), order.join() === natOrder.join() ? '(= desktop)' : `(desktop: ${natOrder.join(' ')})`);
   let progressCalls = 0, lastProgress = '';
+  const tg = performance.now();
+  await readRecording(recs[0]);
+  const msGpsOnly = performance.now() - tg;
   const t0 = performance.now();
-  const web = await readRecording(recs[0], (d, t) => { progressCalls++; lastProgress = `${d}/${t}` });
+  const web = await readRecording(recs[0], (d, t) => { progressCalls++; lastProgress = `${d}/${t}` }, { imu: true });
   const ms = performance.now() - t0;
+  console.log(`read: GPS only ${msGpsOnly.toFixed(1)} ms, GPS + GYRO/GRAV ${ms.toFixed(1)} ms (same payload reads)`);
   console.log(`readRecording: ${web.lat.length} fixes in ${ms.toFixed(1)} ms, gps=${web.gps}, camera="${web.camera}", progress calls ${progressCalls} (last ${lastProgress})`);
   console.log('video:', JSON.stringify(web.video));
   console.log('chapterFirstIdx', Array.from(web.chapterFirstIdx), 'chapterMediaStartS', Array.from(web.chapterMediaStartS), 'chapterDurationS', Array.from(web.chapterDurationS));
@@ -113,6 +119,18 @@ json.dump(cols, open(sys.argv[1], "w"))
     if (!(d <= tm)) tm = Number.isNaN(d) ? Infinity : d;
   }
   report.t = tm; if (tm !== 0) ok = false;
+  // GYRO / GRAV (WEB-28): every column equal to pacer's read_gyro_columns / read_grav_columns.
+  for (const k of ['gyro', 'grav'] as const) {
+    const ref = nat[k], got = web.imu?.[k];
+    if (!got || got.t.length !== ref.t.length) {
+      ok = false; console.log(`${k}: native ${ref.t.length} samples, web ${got?.t.length ?? 'none'}`); continue;
+    }
+    let m = 0;
+    for (const c of ['t', 'x', 'y', 'z'] as const) {
+      for (let i = 0; i < ref.t.length; i++) { const d = Math.abs(got[c][i] - ref[c][i]); if (!(d <= m)) m = Number.isNaN(d) ? Infinity : d }
+    }
+    report[`${k}(${ref.t.length})`] = m; if (m !== 0) ok = false;
+  }
   let dm = 0;
   (nat.durations as number[]).forEach((d, i) => { dm = Math.max(dm, Math.abs(d - web.chapterDurationS[i])) });
   report.chapterDurationS = dm; if (dm !== 0) ok = false;

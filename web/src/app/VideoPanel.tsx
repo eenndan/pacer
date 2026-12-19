@@ -11,15 +11,29 @@
 // a worker, the selected lap's span first, and the Player moves onto it. Where neither works the
 // panel says so in one line and the rest of the page carries on.
 
+import type { ComponentType } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
 import { Player } from '../video/Player'
 import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
 import type { VideoSync } from '../video/videoSync'
+import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { setLapClickHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { selectedLap, store, useStore } from './store'
+
+/** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
+type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'seek' | 'lapN'>
+
+/** The demo's drawn player: its own chunk, fetched only when the demo is open. */
+function DemoSlot(props: DemoPlayerProps) {
+  const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
+  useEffect(() => {
+    void import('../demo/DemoPlayer').then((m) => setP(() => m.default))
+  }, [])
+  return P ? <P {...props} /> : <div style="width:100%;height:100%;background:#000" />
+}
 
 export default function VideoPanel() {
   const session = useStore((s) => s.session)
@@ -34,7 +48,8 @@ export default function VideoPanel() {
   const run = useRef<{ probe: ProbeResult | null; nativeFailed: boolean; proxy: ProxyHandle | null; asked: boolean }>({
     probe: null, nativeFailed: false, proxy: null, asked: false,
   })
-  const api = useRef<VideoSync | null>(null)
+  const demo = useStore((s) => !!s.demo)
+  const api = useRef<SyncApi | null>(null)
   // The lap last started with playLap: Space toggles it from there on.
   const played = useRef<number | null>(null)
 
@@ -59,9 +74,11 @@ export default function VideoPanel() {
       else sync.toggle()
     })
     const dbg = debug()
-    dbg.t = () => api.current?.currentT
-    dbg.kind = () => api.current?.sourceKind
-    dbg.sync = () => api.current
+    // Only a real VideoSync has a source; the demo's virtual clock answers undefined.
+    const real = (): VideoSync | null => (api.current && 'sourceKind' in api.current ? (api.current as VideoSync) : null)
+    dbg.t = () => real()?.currentT
+    dbg.kind = () => real()?.sourceKind
+    dbg.sync = real
     setScrubHandler((idx) => {
       const t = store.get().session?.mediaT[idx]
       if (t !== undefined) api.current?.seek(t)
@@ -134,7 +151,8 @@ export default function VideoPanel() {
     setStatus(null)
     setFailLine(null)
     const info = video?.[0]
-    if (!session || !files.length || !info) return
+    // The demo draws its picture (WEB-22): nothing to probe, no proxy.
+    if (demo || !session || !files.length || !info) return
     let live = true
     const dbg = debug()
     dbg.events = [{ what: 'probe-start', at: performance.now() }]
@@ -153,17 +171,18 @@ export default function VideoPanel() {
       live = false
       run.current.proxy?.cancel()
     }
-  }, [session, files, video])
+  }, [session, files, video, demo])
 
   debug().alternates = alternates
   if (!session) return null
+  if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={setMarker} />
   return (
     <Player
       session={session}
       files={files}
       lapN={lapN}
       codec={codec}
-      apiRef={api}
+      apiRef={api as { current: VideoSync | null }}
       onFrame={setMarker}
       alternates={alternates}
       status={status}

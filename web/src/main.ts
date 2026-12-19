@@ -2,8 +2,9 @@
 // session view and everything heavy are lazy chunks, fetched on idle after first paint.
 
 import type { ChapterFile, Session } from './contracts'
-import { mark } from './perf'
+import { mark, markInteractive } from './perf'
 import { hideAck, showAck } from './ack'
+import type { BootOptions } from './store/keep'
 
 // Not yet in TypeScript's DOM lib (Chromium-only APIs).
 interface HandleItem extends DataTransferItem {
@@ -14,6 +15,12 @@ declare global {
     /** Set by `?fixture` before boot runs (src/fixtures/session.ts). */
     __fixtureSession?: Session
     showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
+    showOpenFilePicker?: (opts?: {
+      multiple?: boolean
+      types?: { description?: string; accept: Record<string, string[]> }[]
+    }) => Promise<FileSystemFileHandle[]>
+    /** `?perf` only: opens OPFS files as if picked, so a script can test the reopen (journey.mjs). */
+    __pacerOpenOpfs?: (names: string[]) => Promise<void>
   }
 }
 
@@ -22,6 +29,9 @@ const msg = document.getElementById('msg') as HTMLElement
 const input = document.getElementById('file') as HTMLInputElement
 const isMp4 = (name: string) => /\.mp4$/i.test(name)
 let busy = false
+
+/** What a pick or drop gives: the files, and the folder's handle when one folder was chosen. */
+type Collected = { files: ChapterFile[] } & BootOptions
 
 // ---- collecting files ------------------------------------------------------------------
 
@@ -64,21 +74,23 @@ async function fromEntry(e: FileSystemEntry, out: ChapterFile[]): Promise<void> 
 }
 
 /** Every DataTransferItem accessor must be called synchronously inside the drop event. */
-function collectDrop(dt: DataTransfer): Promise<ChapterFile[]> {
+function collectDrop(dt: DataTransfer): Promise<Collected> {
   const out: ChapterFile[] = []
   const items = [...dt.items].filter((i) => i.kind === 'file') as HandleItem[]
   if (items.length && items[0]?.getAsFileSystemHandle) {
     const hs = items.map((i) => i.getAsFileSystemHandle!())
     return Promise.all(hs).then(async (handles) => {
       await Promise.all(handles.map((h) => (h ? fromHandle(h, out) : undefined)))
-      return out
+      // One folder dropped: keep its handle, so a reopen asks one permission for every chapter.
+      const only = handles.length === 1 ? handles[0] : null
+      return { files: out, dir: only?.kind === 'directory' ? (only as FileSystemDirectoryHandle) : undefined }
     })
   }
   const entries = items.map((i) => i.webkitGetAsEntry())
   if (entries.some((e) => e)) {
-    return Promise.all(entries.map((e) => (e ? fromEntry(e, out) : undefined))).then(() => out)
+    return Promise.all(entries.map((e) => (e ? fromEntry(e, out) : undefined))).then(() => ({ files: out }))
   }
-  return Promise.resolve(fromFileList(dt.files))
+  return Promise.resolve({ files: fromFileList(dt.files) })
 }
 
 function fromFileList(list: FileList | null): ChapterFile[] {
@@ -87,13 +99,14 @@ function fromFileList(list: FileList | null): ChapterFile[] {
 
 // ---- the hand-off ----------------------------------------------------------------------
 
-async function start(collect: Promise<ChapterFile[]>): Promise<void> {
+async function start(collect: Promise<Collected>): Promise<void> {
   if (busy) return
   busy = true
   msg.textContent = ''
   let files: ChapterFile[]
+  let opts: BootOptions = {}
   try {
-    files = await collect
+    ;({ files, ...opts } = await collect)
   } catch {
     files = []
   }
@@ -111,7 +124,7 @@ async function start(collect: Promise<ChapterFile[]>): Promise<void> {
   requestAnimationFrame(() => mark('ack'))
   try {
     const { boot } = await import('./app/boot')
-    await boot(files, root)
+    await boot(files, root, opts)
   } catch (err) {
     console.error(err)
     hideAck()
@@ -147,13 +160,31 @@ addEventListener('drop', (e) => {
   void start(collectDrop(e.dataTransfer))
 })
 
-document.getElementById('choose')!.addEventListener('click', () => input.click())
+// The file picker gives handles (kept for a one-click reopen, WEB-20) where it exists; the
+// <input> elsewhere (Safari, Firefox), whose Files carry no handle.
+document.getElementById('choose')!.addEventListener('click', async () => {
+  if (!window.showOpenFilePicker) return input.click()
+  let picked: FileSystemFileHandle[]
+  try {
+    picked = await window.showOpenFilePicker({
+      multiple: true,
+      types: [{ description: 'GoPro video', accept: { 'video/mp4': ['.mp4', '.MP4'] } }],
+    })
+  } catch (e) {
+    // Cancelled; anything else (a policy block, say) falls back to the plain input.
+    if ((e as DOMException)?.name !== 'AbortError') input.click()
+    return
+  }
+  mark('drop')
+  const out: ChapterFile[] = []
+  void start(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
+})
 input.addEventListener('change', () => {
   if (!input.files?.length) return
   mark('drop')
   const files = fromFileList(input.files)
   input.value = ''
-  void start(Promise.resolve(files))
+  void start(Promise.resolve({ files }))
 })
 
 const dirButton = document.getElementById('choose-dir') as HTMLButtonElement
@@ -168,8 +199,77 @@ if (window.showDirectoryPicker) {
     }
     mark('drop')
     const out: ChapterFile[] = []
-    void start(fromHandle(dir, out).then(() => out))
+    void start(fromHandle(dir, out).then(() => ({ files: out, dir })))
   })
+}
+
+// ---- the demo (WEB-22): a synthetic session through the real pipeline ---------------------
+// Nothing of it is on the critical path: its ~50 KB (gz) of telemetry is fetched at the click (or
+// prefetched on idle below), the scan worker and core.wasm are the ones a drop uses.
+
+const demoUrl = (): string => new URL('demo/demo.bin', document.baseURI).href
+async function startDemo(): Promise<void> {
+  if (busy) return
+  busy = true
+  mark('drop')
+  msg.textContent = ''
+  const data = fetch(demoUrl()).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.arrayBuffer()
+  })
+  data.catch(() => {}) // surfaced through bootDemo
+  showAck(['Synthetic demo'], 0)
+  ;(document.getElementById('ack-size') as HTMLElement).textContent = 'generated, not filmed'
+  requestAnimationFrame(() => mark('ack'))
+  try {
+    const { bootDemo } = await import('./app/boot')
+    await bootDemo(root, data)
+  } catch (err) {
+    console.error(err)
+    hideAck()
+    busy = false
+    msg.textContent = "The demo didn't load — check the connection and try again."
+  }
+}
+const demoButton = document.getElementById('demo') as HTMLButtonElement
+demoButton.disabled = false
+demoButton.removeAttribute('title')
+demoButton.addEventListener('click', () => void startDemo())
+if (new URLSearchParams(location.search).has('demo')) void startDemo()
+
+// ---- the Recent list (WEB-20): a lazy chunk, right after first paint ----------------------
+
+const recentBox = document.getElementById('recent') as HTMLElement
+let kept = 1
+try {
+  kept = Number(localStorage.getItem('pacer.recent') ?? 0)
+} catch {
+  /* storage unreadable: look anyway */
+}
+if (kept > 0) {
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      void import('./store/recent')
+        .then((m) =>
+          m.mountRecent(
+            recentBox,
+            (line) => (msg.textContent = line),
+            (files, opts) => void start(Promise.resolve({ files, ...opts })),
+          ),
+        )
+        .catch(() => (recentBox.hidden = true))
+    }),
+  )
+}
+
+if (new URLSearchParams(location.search).has('perf')) {
+  // Inert unless a script calls it: OPFS handles stand in for picked ones (a picker can't be scripted).
+  window.__pacerOpenOpfs = async (names) => {
+    const dir = await navigator.storage.getDirectory()
+    mark('drop')
+    const out: ChapterFile[] = []
+    await start(Promise.all(names.map((n) => dir.getFileHandle(n).then((h) => fromHandle(h, out)))).then(() => ({ files: out })))
+  }
 }
 
 // ---- dev fixture: ?fixture boots the stub view on a synthetic session -------------------
@@ -181,6 +281,14 @@ if (new URLSearchParams(location.search).has('fixture')) {
     const { boot } = await import('./app/boot')
     await boot([], root)
   })
+}
+
+/** The demo's telemetry is small (~50 KB gz): warm it with the rest on idle. */
+function prefetchDemo(): void {
+  const l = document.createElement('link')
+  l.rel = 'prefetch'
+  l.href = demoUrl()
+  document.head.append(l)
 }
 
 // ---- idle prefetch of the lazy chunks, after first paint ---------------------------------
@@ -195,7 +303,18 @@ requestAnimationFrame(() =>
       .then((m) => {
         m.prefetchScan()
         m.prefetchPanels()
+        prefetchDemo()
       })
       .catch(() => {})
   }),
 )
+
+// ---- interactive, then the service worker (WEB-21) -------------------------------------
+
+markInteractive()
+// Registered on idle after first paint, so precaching never competes with the drop screen.
+// Production only (the dev server's modules aren't the precached files), and only where a
+// service worker may run: https, or a loopback host.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
+  requestAnimationFrame(() => idle(() => void navigator.serviceWorker.register('./sw.js').catch(() => {})))
+}

@@ -12,6 +12,7 @@ import { App, type AppProps } from './App'
 import { store } from './store'
 import { ChartView, MapView } from './Views'
 import { LazyExport, LazyVideo, loadExport, loadVideo } from './lazySlots'
+import { cachedFor, keep, type BootOptions } from '../store/keep'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
 // prefetched on idle by main.ts through prefetchScan().
 import scanWorkerUrl from '../worker/scan.worker?worker&url'
@@ -74,7 +75,7 @@ export function prefetchScan(): void {
 /** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. */
 export const coreUrl = (): string => new URL('core.wasm', document.baseURI).href
 
-function startScan(files: ChapterFile[]): void {
+function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
   worker?.terminate()
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
@@ -92,6 +93,8 @@ function startScan(files: ChapterFile[]): void {
       const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
       onSessionReady(m.session)
+      // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session.
+      if (!demo) keep(m.session, bootOpts)
     } else {
       store.set({ error: m.line, scan: null })
       showView()
@@ -106,16 +109,28 @@ function startScan(files: ChapterFile[]): void {
   const req: ScanRequest = {
     files: files.map((f) => ({ file: f.file, name: f.name })),
     coreUrl: coreUrl(),
+    demo,
   }
-  w.postMessage(req)
+  w.postMessage(req, demo ? [demo] : [])
 }
 
-export async function boot(files: ChapterFile[], el: HTMLElement): Promise<void> {
+let bootOpts: BootOptions = {}
+
+export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}): Promise<void> {
   root = el
+  bootOpts = opts
   store.set({ files })
   const fixture = window.__fixtureSession
   if (fixture) {
     onSessionReady(fixture)
+    return
+  }
+  // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
+  const cached = await cachedFor(opts)
+  if (cached) {
+    store.set({ video: cached.video, otherRecordings: cached.otherRecordings })
+    onSessionReady(cached.session)
+    keep(cached.session, opts)
     return
   }
   // The ack's bar follows the scan until the view mounts.
@@ -123,6 +138,14 @@ export async function boot(files: ChapterFile[], el: HTMLElement): Promise<void>
     if (s.scan) setProgress(s.scan.done, s.scan.total)
   })
   startScan(files)
+}
+
+/** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
+export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {
+  root = el
+  bootOpts = {}
+  store.set({ files: [], demo: true })
+  startScan([], await data)
 }
 
 /** Shows the view without a session (its own scanning state, and any error line). */

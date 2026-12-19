@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
+import type { PbView } from '../store/pbs'
 
 export interface AppState {
   session: Session | null
@@ -16,6 +17,10 @@ export interface AppState {
   video?: ChapterVideo[]
   /** Keys of the other recordings in the drop, not opened (WEB-7 opens the newest). */
   otherRecordings?: string[]
+  /** The track's personal best against this session (WEB-20); null on an unnamed track. */
+  pb?: PbView | null
+  /** The synthetic demo (WEB-22): no files, no video, nothing kept. */
+  demo?: boolean
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }
