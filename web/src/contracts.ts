@@ -71,6 +71,25 @@ export interface Summary {
   spreadS: number | null; sigmaS: number | null
 }
 
+/** WEB-32: the ideal lap (studio corner_model.SegmentBests): the quickest time through each corner
+ *  and each straight over the clean laps, stitched. Present only where the desktop shows one. */
+export interface Ideal {
+  totalS: number
+  /** The best lap's printed time minus the ideal's (ms, ≥ 0): "on the table". */
+  gapMs: number
+  laps: number; donors: number; corners: number
+}
+
+/** WEB-32: where the time is (studio/coaching.py): the desktop's headline, theme sentence and its
+ *  "Start with" line, and up to three ranked corners; `empty` when it ranks nothing. */
+export interface Coaching {
+  headline: string
+  sentence: string
+  start: string
+  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number }[]
+  empty?: { title: string; body: string }
+}
+
 export interface Session {
   key: string; name: string; bytes: number
   t: Float64Array; mediaT: Float64Array
@@ -94,6 +113,10 @@ export interface Session {
    *  the interpolated crossings the track columns lack, so analysis/delta.ts can rebuild the
    *  core's lap columns. Absent from an older Session: no Δ is drawn. */
   lapEdges?: Float64Array
+  /** WEB-32: absent with no corner partition, or where one lap holds every segment. */
+  ideal?: Ideal
+  /** WEB-32: absent with no corners (nothing to rank). */
+  coaching?: Coaching
 }
 
 export type ScanMessage =

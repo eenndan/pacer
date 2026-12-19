@@ -14,6 +14,7 @@
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
+import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { sessionCorners } from './corners'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
@@ -50,6 +51,8 @@ export interface Analysis {
   /** The gyro measurement behind clock.gpsLag; null when not measured (no IMU, or refused). */
   lag: LagMeasure | null
   reasons: Map<number, 'open' | 'band' | 'stopped'>  // keyed by Lap.n
+  /** WEB-32: the whole coaching ranking behind Session.coaching (which keeps three rows). */
+  opportunities: Opportunities | null
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -194,15 +197,21 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
+    let opportunities: Opportunities | null = null
     if (sc.corners && sc.best !== null) {
       session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
         list: sc.corners.list.map((c, k) => ({ n: c.cid, startDist: c.enter, apexDist: c.apex,
           endDist: c.exit, direction: c.direction > 0 ? 'left' as const : 'right' as const,
           turnDeg: c.turnDeg, x: sc.corners!.apexXY[k][0], y: sc.corners!.apexXY[k][1] })) }
+      // WEB-32: the ideal lap and where the time is, off the same partition.
+      const ideal = idealField(idealOf(sc), info[sc.best].timeS)
+      if (ideal) session.ideal = ideal
+      const opps = opportunities = opportunitiesOf(sc)
+      if (opps && sc.corners.list.length) session.coaching = coachingField(opps, valid.length, sc.dropout.size)
     }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
-    return { session, analysis: { clock, lag, reasons: byN } }
+    return { session, analysis: { clock, lag, reasons: byN, opportunities } }
   } finally {
     laps.dispose()
   }
