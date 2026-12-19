@@ -151,6 +151,13 @@ async function make(
   const dir = await dirFor(key)
   const jobs: Job[] = []
   const done: (ProxySource | null)[] = await Promise.all(chapters.map((_, k) => existing(dir, `ch${k}`)))
+  // Lap files are only a head start: once every chapter is whole (a later visit), they go. Not
+  // sooner — the page may still be playing one from its File.
+  if (done.every(Boolean)) {
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) {
+      if (name.startsWith('lap')) await dir.removeEntry(name).catch(() => {})
+    }
+  }
   // The lap first, unless its whole chapter is already there.
   if (lap && !done[lap.chapter]) {
     const from = Math.max(0, lap.fromLocal - LAP_PAD_S)
@@ -183,12 +190,6 @@ async function make(
       kind: job.kind, chapter: job.chapter, startLocal: r.firstT, endLocal: r.lastT, lapN: job.lapN,
     })
     post({ type: 'ready', source: src, reused: false, wallS: (performance.now() - t0) / 1000, mediaS: r.lastT - r.firstT })
-    // The lap's own file is not needed once its chapter is whole.
-    if (job.kind === 'chapter') {
-      for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) {
-        if (name.startsWith('lap')) await dir.removeEntry(name).catch(() => {})
-      }
-    }
   }
   return encoder
 }

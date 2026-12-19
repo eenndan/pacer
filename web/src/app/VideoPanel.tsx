@@ -61,6 +61,7 @@ export default function VideoPanel() {
     const dbg = debug()
     dbg.t = () => api.current?.currentT
     dbg.kind = () => api.current?.sourceKind
+    dbg.sync = () => api.current
     setScrubHandler((idx) => {
       const t = store.get().session?.mediaT[idx]
       if (t !== undefined) api.current?.seek(t)
@@ -154,6 +155,7 @@ export default function VideoPanel() {
     }
   }, [session, files, video])
 
+  debug().alternates = alternates
   if (!session) return null
   return (
     <Player
@@ -186,6 +188,8 @@ interface ProxyDebug {
   events: { what: string; at: number; [k: string]: unknown }[]
   progress?: unknown
   t?: () => number | undefined
+  sync?: () => VideoSync | null
+  alternates?: ProxySource[]
   kind?: () => string | undefined
 }
 declare global {
