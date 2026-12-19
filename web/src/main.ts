@@ -2,7 +2,7 @@
 // session view and everything heavy are lazy chunks, fetched on idle after first paint.
 
 import type { ChapterFile, Session } from './contracts'
-import { mark } from './perf'
+import { mark, markInteractive } from './perf'
 import { hideAck, showAck } from './ack'
 import type { BootOptions } from './store/keep'
 
@@ -265,3 +265,13 @@ requestAnimationFrame(() =>
       .catch(() => {})
   }),
 )
+
+// ---- interactive, then the service worker (WEB-21) -------------------------------------
+
+markInteractive()
+// Registered on idle after first paint, so precaching never competes with the drop screen.
+// Production only (the dev server's modules aren't the precached files), and only where a
+// service worker may run: https, or a loopback host.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
+  requestAnimationFrame(() => idle(() => void navigator.serviceWorker.register('./sw.js').catch(() => {})))
+}
