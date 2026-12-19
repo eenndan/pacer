@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Pacer — map and chart (dev)</title>
+<!-- Dev only: served by `npm run dev` at /dev-map.html, not a rollup input of the build. -->
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { background: #0e1013; color: #e8eaed; font: 13px/1.4 system-ui, sans-serif;
+    display: grid; grid-template-rows: auto 1fr 220px; gap: 12px; padding: 12px; box-sizing: border-box; }
+  .panel { background: #14171b; border: 1px solid #2a2f36; border-radius: 10px; padding: 8px; min-height: 0; }
+  #info { color: #8a9099; }
+</style>
+</head>
+<body>
+<div id="info">…</div>
+<div class="panel" id="map"></div>
+<div class="panel" id="chart"></div>
+<script type="module" src="/src/app/devMap.ts"></script>
+</body>
+</html>
