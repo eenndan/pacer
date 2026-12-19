@@ -268,6 +268,31 @@ const cases = {
     return `"${line}"; after Cancel no file is left`
   },
 
+  // 4b. A reload mid-export (WEB-42): the picked file is never left PARTIAL. The writable writes
+  //    to a swap file that only replaces the picked one on close, so what can be left is the empty
+  //    file the picker created (when the pagehide removal does not finish) — or nothing.
+  async 'reload-mid-export'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await exportStart(page)
+    await page.waitForFunction(() => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    const name = await page.evaluate(() => window.__savedAs)
+    await page.reload()
+    await page.waitForTimeout(500)
+    const left = await page.evaluate(async (n) => {
+      const dir = await navigator.storage.getDirectory()
+      const names = []
+      for await (const k of dir.keys()) names.push(k)
+      try {
+        return { size: (await (await dir.getFileHandle(n)).getFile()).size, names }
+      } catch {
+        return { size: null, names }
+      }
+    }, name)
+    expect(left.size === null || left.size === 0, `a reload left ${name} at ${left.size} bytes`)
+    expect(!left.names.some((k) => k.endsWith('.crswap')), `a swap file was left: ${left.names.join(', ')}`)
+    return `after the reload ${name} is ${left.size === null ? 'gone' : 'empty (0 bytes)'}; no swap file`
+  },
+
   // 5. A touch that scrolls the lap table (pointerdown, no click) selects nothing.
   async 'touch-scroll-no-select'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
@@ -442,6 +467,25 @@ const cases = {
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('#msg')?.textContent || document.querySelector('section.laps'), null, { timeout: 10000 })
     return `focus on the heading; one live region; "${label}"; More + Quick clip and Recent by keyboard (${tabs} Tabs)`
+  },
+
+  // 17. A click on the lap whose first frame is already on screen (WEB-42): it plays from there
+  //    with no seek (a seek re-decodes from the keyframe before it), and first-frame is marked.
+  async 'click-shown-lap'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.paused && !v.seeking && v.readyState >= 2 }, null, { timeout: 10000 })
+    await page.evaluate(() => {
+      window.__seeks = 0
+      document.querySelector('video').addEventListener('seeking', () => window.__seeks++)
+    })
+    await page.click(`${LAPS}.fastest`)
+    await page.waitForFunction(() => { const p = window.__pacerPerf(); return p.play !== undefined && p['first-frame'] > p.play }, null, { timeout: 10000 })
+    await page.waitForTimeout(300)
+    const r = await page.evaluate(() => ({ seeks: window.__seeks, paused: document.querySelector('video').paused,
+      ms: window.__pacerPerf()['first-frame'] - window.__pacerPerf().play }))
+    expect(r.seeks === 0 && !r.paused, `seeks ${r.seeks}, paused ${r.paused}`)
+    return `no seek, playing; first frame marked ${r.ms.toFixed(0)} ms after the click`
   },
 
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).

@@ -212,6 +212,7 @@ const add = (step, rec, kind, rate, v) => {
   samples.get(k).push(v)
 }
 let code = 0
+const others = [] // WEB-42: report-only passes in other browsers
 try {
   for (const rate of [1, 4]) {
     for (const kind of ['cold', 'warm']) {
@@ -237,6 +238,26 @@ try {
         }
         log(`${kind} ${rate}× run ${r + 1}/${runs} done`)
       }
+    }
+  }
+  // WEB-42: the default journey in Playwright's WebKit and Firefox — drop → laps → lap click →
+  // first frame, no export — as REPORT-ONLY rows: neither is the browser a user runs (Safari,
+  // Firefox proper), so their numbers inform and never gate. One journey.mjs run each, 10 clicks.
+  if (recs['2ch']) {
+    for (const name of ['webkit', 'firefox']) {
+      let out = ''
+      try {
+        out = execFileSync('node', [join(web, 'scripts', 'journey.mjs'), '--browser', name, '--full', '--no-export', '--clicks', '10', ...recs['2ch'].files],
+          { cwd: web, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000 })
+      } catch (e) {
+        console.error(`  ${name} journey: ${String(e.stderr || e.message).split('\n').filter(Boolean).at(-1)}`)
+      }
+      const perfLine = /perf \(ms from drop\): (\{.*\})/.exec(out)
+      const firstLap = perfLine ? JSON.parse(perfLine[1])['first-lap'] : NaN
+      const ff = /clicks \d+: +first frame median (\d+) max (\d+)/.exec(out)
+      const version = /browser: +\S+ (\S+)/.exec(out)?.[1] ?? '?'
+      others.push({ name: `${name === 'webkit' ? 'WebKit' : 'Firefox'} ${version}`, firstLap, ffMed: ff ? +ff[1] : NaN, ffMax: ff ? +ff[2] : NaN })
+      log(`${name} journey done`)
     }
   }
 } finally {
@@ -279,6 +300,12 @@ for (const [k, xs] of [...samples].sort(([a], [b]) => {
   }
 }
 rows.splice(rows.findLastIndex((r) => r.step === B['scan-done'].label) + 1, 0, ...bounds)
+for (const o of others) {
+  rows.push({ step: B['first-lap'].label, recording: `2-chapter, ${o.name}`, kind: 'cold', rate: '1×', median: o.firstLap, max: o.firstLap, n: 1,
+    budget: `< ${B['first-lap'].max} ms`, unit: 'ms', ok: o.firstLap < B['first-lap'].max, enforced: false })
+  rows.push({ step: B['first-frame'].label, recording: `2-chapter, ${o.name}`, kind: 'cold', rate: '1×', median: o.ffMed, max: o.ffMax, n: 10,
+    budget: `< ${B['first-frame'].max} ms`, unit: 'ms', ok: o.ffMed < B['first-frame'].max, enforced: false })
+}
 const head = ['step', 'recording', 'cold/warm', '1×/4×', 'median', 'max', 'budget', 'ok']
 const cells = rows.map((r) => [r.step, r.recording, r.kind, r.rate, fmt(r.median, r.unit), fmt(r.max, r.unit), r.budget,
   `${r.ok ? 'ok' : 'OVER'}${r.enforced ? '' : ' (reported)'}`])
