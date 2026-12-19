@@ -10,14 +10,23 @@ export function LapTable(props: { session: Session }) {
   const { laps, summary } = props.session
   const selected = useStore((s) => s.selectedLapN)
   const body = useRef<HTMLTableSectionElement>(null)
+  const boxRef = useRef<HTMLElement>(null)
 
+  // Scroll the table's own box only: scrollIntoView would also scroll the page, which on a
+  // phone (one column, the table last) jumps past the summary as soon as a session arrives.
   useEffect(() => {
+    const box = boxRef.current
     const row = body.current?.querySelector<HTMLElement>('tr.sel')
-    row?.scrollIntoView({ block: 'nearest' })
+    if (!box || !row || box.scrollHeight <= box.clientHeight) return
+    const head = box.querySelector('thead')?.offsetHeight ?? 0
+    const top = row.offsetTop - head
+    const bottom = row.offsetTop + row.offsetHeight - box.clientHeight
+    if (box.scrollTop > top) box.scrollTop = top
+    else if (box.scrollTop < bottom) box.scrollTop = bottom
   }, [selected])
 
   return (
-    <section class="laps" aria-label="Laps">
+    <section class="laps" aria-label="Laps" ref={boxRef}>
       <table>
         <thead>
           <tr>

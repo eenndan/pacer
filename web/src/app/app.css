@@ -29,7 +29,7 @@
   color: var(--dim); border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
 
 /* lap table */
-.laps { grid-area: laps; min-height: 0; max-height: 70vh; overflow: auto; border: 1px solid var(--line);
+.laps { grid-area: laps; position: relative; min-height: 0; max-height: 70vh; overflow: auto; border: 1px solid var(--line);
   border-radius: 12px; background: #15181c; }
 .laps table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .laps th { position: sticky; top: 0; background: #15181c; color: var(--dim); font-size: 12px;
