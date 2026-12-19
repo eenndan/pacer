@@ -13,6 +13,8 @@ import { groupRecordings, NotMp4Error, readRecording, type ChapterVideo } from '
 
 export interface ScanRequest {
   files: { file: File; name: string }[]
+  /** WEB-22: the demo's packed telemetry (src/demo/format.ts) instead of files. */
+  demo?: ArrayBuffer
   /** Absolute URL of core.wasm: the page knows its base, a worker in assets/ does not. */
   coreUrl: string
 }
@@ -85,7 +87,23 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   )
 }
 
+/** The demo (WEB-22): the packed synthetic telemetry through the same `analyze` as a drop. */
+async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
+  const [{ decodeDemo }, core] = await Promise.all([import('../demo/format'), loadCore(coreUrl)])
+  const raw = decodeDemo(buf)
+  const session = await analyze(raw, core, { key: 'demo', name: 'Synthetic demo', bytes: buf.byteLength }, { gpsLagS: 0 })
+  post({ type: 'session', session, video: [], chapterNames: [], otherRecordings: [] }, buffersOf(session, session.raw, raw))
+}
+
 scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
+  if (e.data.demo) {
+    try {
+      await scanDemo(e.data.demo, e.data.coreUrl)
+    } catch (err) {
+      post({ type: 'error', code: 'read-failed', line: `The demo didn't load: ${err instanceof Error ? err.message : String(err)}` })
+    }
+    return
+  }
   const files: ChapterFile[] = e.data.files.map((f) => ({ file: f.file, name: f.name }))
   try {
     await scan(files, e.data.coreUrl)

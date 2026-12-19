@@ -75,7 +75,7 @@ export function prefetchScan(): void {
 /** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. */
 export const coreUrl = (): string => new URL('core.wasm', document.baseURI).href
 
-function startScan(files: ChapterFile[]): void {
+function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
   worker?.terminate()
   const w = new Worker(scanWorkerUrl, { type: 'module' })
   worker = w
@@ -93,7 +93,8 @@ function startScan(files: ChapterFile[]): void {
       const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
       onSessionReady(m.session)
-      keep(m.session, bootOpts) // WEB-20: the Recent list and the PB
+      // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session.
+      if (!demo) keep(m.session, bootOpts)
     } else {
       store.set({ error: m.line, scan: null })
       showView()
@@ -108,8 +109,9 @@ function startScan(files: ChapterFile[]): void {
   const req: ScanRequest = {
     files: files.map((f) => ({ file: f.file, name: f.name })),
     coreUrl: coreUrl(),
+    demo,
   }
-  w.postMessage(req)
+  w.postMessage(req, demo ? [demo] : [])
 }
 
 let bootOpts: BootOptions = {}
@@ -136,6 +138,14 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
     if (s.scan) setProgress(s.scan.done, s.scan.total)
   })
   startScan(files)
+}
+
+/** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
+export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {
+  root = el
+  bootOpts = {}
+  store.set({ files: [], demo: true })
+  startScan([], await data)
 }
 
 /** Shows the view without a session (its own scanning state, and any error line). */

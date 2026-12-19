@@ -11,6 +11,7 @@
 import type { ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { ExportMode } from '../export/index'
+import { useStore } from './store'
 
 type VideoMod = { default: ComponentType }
 type ExportMod = { default: ComponentType<{ autoStart?: ExportMode }> }
@@ -45,7 +46,23 @@ const css = {
   secondary: 'padding:2px 0;border:0;background:none;color:#8a9099;text-decoration:underline;cursor:pointer;font-size:13px',
 }
 
+/** The demo has no video to export (WEB-22): one line instead of the buttons. */
+function DemoExport() {
+  return (
+    <div style={css.wrap}>
+      <button type="button" style={css.primary + ';opacity:.45;cursor:default'} disabled>
+        Export fastest lap
+      </button>
+      <span style="color:#8a9099;font-size:13px">Export needs your own video — drop a GoPro file to try it.</span>
+    </div>
+  )
+}
+
 export function LazyExport() {
+  return useStore((s) => !!s.demo) ? <DemoExport /> : <RealExport />
+}
+
+function RealExport() {
   const mod = useLoaded(loadExport)
   const [pending, setPending] = useState<ExportMode | undefined>(undefined)
   if (mod) {

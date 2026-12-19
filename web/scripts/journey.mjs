@@ -12,6 +12,10 @@
 //   npm run build && node scripts/journey.mjs [--dev] [--shot out.png] [--full] [--reopen]
 //        [--ffprobe BIN] FILE.MP4 [FILE2.MP4 ...]
 //
+// With --demo (WEB-22) no file is given: it clicks **Try the demo**, waits for the laps, clicks a
+// lap, checks the marker moves while the drawn player plays, pauses with Space, and checks the demo
+// was not kept in the Recent list.
+//
 // A recording with real video for --full: scripts/make_journey_gopro.py.
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
@@ -27,6 +31,7 @@ let full = false
 let lateExport = false
 let reopen = false
 let ffprobe = null
+let demo = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -36,9 +41,10 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--late-export') lateExport = true
   else if (args[i] === '--ffprobe') ffprobe = args[++i]
   else if (args[i] === '--reopen') reopen = true
+  else if (args[i] === '--demo') demo = true
   else files.push(args[i])
 }
-if (!files.length) {
+if (!files.length && !demo) {
   console.error('usage: node scripts/journey.mjs [--dev] [--shot out.png] FILE.MP4 [...]')
   process.exit(2)
 }
@@ -51,7 +57,7 @@ async function steps5and6(page) {
   await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
   const shown = await page.evaluate(() => ({ paused: document.querySelector('video')?.paused, t: document.querySelector('video')?.currentTime }))
   console.log(`scan end:      fastest lap's first frame shown, paused=${shown.paused} at ${shown.t?.toFixed(3)} s`)
-  if (shot) {
+  if (shot && !demo) {
     await page.screenshot({ path: shot.replace(/\.png$/, '') + '-before.png' })
     console.log(`screenshot:    ${shot.replace(/\.png$/, '')}-before.png`)
   }
@@ -132,6 +138,46 @@ async function steps5and6(page) {
       rmSync(tmp, { recursive: true, force: true })
     }
   }
+}
+
+async function demoSteps(page) {
+  const head = await page.evaluate(() => ({
+    tag: document.querySelector('.demo-tag')?.textContent,
+    own: document.querySelector('.demo-own')?.textContent,
+    exportLine: document.querySelector('.strip-action')?.textContent,
+  }))
+  console.log(`demo header:   "${head.tag}" · link "${head.own}" · export: "${head.exportLine}"`)
+  if (!head.tag || !head.own) throw new Error('the demo is not labelled')
+  const rows = await page.$$('section.laps tbody tr')
+  const pick = await page.$$eval('section.laps tbody tr', (trs) => trs.findIndex((tr) => !tr.classList.contains('fastest') && !tr.classList.contains('invalid')))
+  const row = rows[Math.max(0, pick)]
+  const lapN = (await row.$eval('td', (td) => td.textContent)).trim()
+  await row.click()
+  await page.waitForFunction(() => {
+    const p = window.__pacerPerf()
+    return p.play !== undefined && p['first-frame'] !== undefined && p['first-frame'] > p.play
+  }, null, { timeout: 10000 })
+  const p5 = await perfOf(page)
+  console.log(`step 5:        click on lap ${lapN} → first drawn frame in ${(p5['first-frame'] - p5.play).toFixed(0)} ms`)
+  const m1 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  await page.waitForTimeout(1500)
+  const m2 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  console.log(`playing:       marker ${m1} → ${m2} over 1.5 s ${m2 > m1 ? '(follows the clock)' : '(DID NOT MOVE)'}`)
+  if (!(m2 > m1)) throw new Error('the marker does not follow the demo clock')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  const m3 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  await page.waitForTimeout(400)
+  const m4 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  console.log(`Space:         marker ${m3} → ${m4} after pausing`)
+  if (m3 !== m4) throw new Error('Space did not pause the demo')
+  // Nothing kept: the start screen, reloaded, lists no session.
+  await page.waitForTimeout(500)
+  await page.goto(page.url().replace(/[?&]demo\b/, ''))
+  await page.waitForTimeout(800)
+  const recent = await page.evaluate(() => document.querySelectorAll('#recent .recent-open').length)
+  console.log(`kept:          ${recent} Recent entries after the demo (expect 0)`)
+  if (recent) throw new Error('the demo was saved to Recent')
 }
 
 /** Copies the recording into OPFS from a throwaway <input>, then opens it through OPFS handles. */
@@ -262,7 +308,8 @@ try {
   // Let the idle prefetch run, as it would for a user reading the drop screen.
   await page.waitForTimeout(500)
   const opfsNames = reopen ? await openThroughOpfs(page) : null
-  if (!reopen) await page.setInputFiles('#file', files)
+  if (demo) await page.click('#demo')
+  else if (!reopen) await page.setInputFiles('#file', files)
   const outcome = await Promise.race([
     page.waitForSelector('section.laps tbody tr', { timeout: 30000 }).then(() => 'laps'),
     page.waitForSelector('.error', { timeout: 30000 }).then(() => 'error'),
@@ -288,9 +335,14 @@ try {
     await page.waitForSelector('#drop', { state: 'visible', timeout: 10000 })
     console.log('way back:      "Choose another file" shows the drop screen again')
   }
-  if (outcome === 'laps' && full) await steps5and6(page)
+  if (outcome === 'laps' && full && !demo) await steps5and6(page)
   const perf = await page.evaluate(() => window.__pacerPerf())
   console.log('perf (ms from drop):', JSON.stringify(Object.fromEntries(Object.entries(perf).map(([k, v]) => [k, Math.round(v)]))))
+  if (shot && demo) {
+    await page.screenshot({ path: shot })
+    console.log(`screenshot:    ${shot}`)
+  }
+  if (outcome === 'laps' && demo) await demoSteps(page)
   if (outcome === 'laps' && reopen) {
     const before = await page.evaluate(() => ({
       laps: document.querySelectorAll('section.laps tbody tr').length,
@@ -300,7 +352,7 @@ try {
     await page.waitForTimeout(500)
     await step7(page, opfsNames, before)
   }
-  if (shot) {
+  if (shot && !demo) {
     await page.screenshot({ path: shot.replace(/\.png$/, '') + (full ? '-after.png' : '.png') })
     console.log(`screenshot:    ${shot.replace(/\.png$/, '') + (full ? '-after.png' : '.png')}`)
   }
