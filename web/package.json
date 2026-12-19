@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
+    "budgets": "node scripts/budgets.mjs",
+    "lighthouse": "node scripts/lighthouse.mjs",
     "check:core": "node core/check.mjs",
     "check:analysis": "node src/analysis/check.mjs",
     "check:demux": "tsx src/demux/check.ts",
