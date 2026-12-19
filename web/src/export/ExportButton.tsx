@@ -2,7 +2,7 @@
 // progress bar with %, ETA and Cancel while it runs, then "Saved ✓". "Quick clip (no overlay)"
 // is the quiet secondary. A failure is one line under the button, never a dead end: the button
 // stays usable.
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Session } from '../contracts'
 import { canExport, startExport, type ExportHandle, type ExportMode, type ExportProgress } from './index'
 
@@ -26,9 +26,19 @@ const css = {
   line: 'color:#8a9099;font-size:13px',
 }
 
-export function ExportButton({ session, files }: { session: Session; files: ChapterFile[] }) {
+export function ExportButton({ session, files, autoStart }: {
+  session: Session
+  files: ChapterFile[]
+  /** Start this export on mount: the lazy stand-in was clicked before this chunk arrived (the
+   * click's transient activation still covers the save picker). */
+  autoStart?: ExportMode
+}) {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const job = useRef<ExportHandle | null>(null)
+  useEffect(() => {
+    // `go` exists only past the early returns below; they hold for the button's whole life.
+    if (autoStart && canExport() && session.laps.some((l) => l.n === session.summary.fastestN)) go(autoStart)
+  }, [])
 
   if (!canExport()) return <div style={css.line}>Export needs Chrome, Edge or Safari 17+</div>
 

@@ -5,6 +5,18 @@
 import { store } from './store'
 
 let spaceHandler: (() => void) | null = null
+let lapClickHandler: ((lapN: number) => void) | null = null
+
+/** The video registers "play this lap from its start" here; LapTable calls it on a pointer
+ * click, inside the event (so play() keeps the user activation). Null clears it. */
+export function setLapClickHandler(fn: ((lapN: number) => void) | null): void {
+  lapClickHandler = fn
+}
+
+/** A lap row was clicked with the pointer (after the selection was set). */
+export function lapClicked(lapN: number): void {
+  lapClickHandler?.(lapN)
+}
 
 /** WEB-16 registers play/pause here; pass null to clear. */
 export function setSpaceHandler(fn: (() => void) | null): void {

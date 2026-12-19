@@ -47,7 +47,8 @@ export interface Analysis {
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
-  const cam = raw.camera ? raw.camera : 'this camera'
+  // "Camera" is the demuxer's generic stand-in, not a model name: say nothing rather than it.
+  const cam = raw.camera && raw.camera !== 'Camera' ? raw.camera : 'this camera'
   return new AnalysisError('no-gps',
     `No GPS in this recording (${cam}), so no lap can be timed; the video still plays.`)
 }
