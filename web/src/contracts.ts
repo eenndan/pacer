@@ -33,6 +33,10 @@ export interface Lap {
   offLine?: boolean
   /** Per corner, in Session.corners.list order (valid laps only). */
   corners?: LapCorner[]
+  /** The corner-anchored warp onto the best lap (studio CornerModel.lap_alignment): knots of a
+   *  monotone piecewise-linear map, best-lap odometer (m) → this lap's odometer (m). Absent on
+   *  the best lap itself and where no warp could be built (the Δ then pairs equal fractions). */
+  warpToBest?: { best: Float64Array; lap: Float64Array }
 }
 
 /** One lap through one corner (studio/corners.py CornerStat; speeds m/s, distance on this lap). */

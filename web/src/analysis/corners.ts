@@ -590,12 +590,16 @@ export interface CornerAnalysis {
   /** The apex in local metres on the best lap (corner_model.corner_map_markers). */
   apexXY: Array<[number, number]>
   stats: Map<number, CornerStat[]>
+  /** Each other lap's warp onto the best lap (CornerModel.lap_alignment, the knots best-odometer →
+   *  lap-odometer); absent where none could be built (Session._warp_to_best's normalized map). */
+  warps: Map<number, [Float64Array, Float64Array]>
 }
 
-/** CornerModel.basis + lap_corner_stats over `statIds`, for a session whose best lap is `best`
- *  and whose clean laps (`_clean_lap_ids`, the best appended) are `clean`. */
+/** CornerModel.basis + lap_corner_stats over `statIds` and lap_alignment over `statIds` and
+ *  `warpIds`, for a session whose best lap is `best` and whose clean laps (`_clean_lap_ids`, the
+ *  best appended) are `clean`. */
 export function analyzeCorners(best: number | null, clean: number[], statIds: number[],
-  trace: (id: number) => Trace, arrays: (id: number) => LapArrays): CornerAnalysis | null {
+  trace: (id: number) => Trace, arrays: (id: number) => LapArrays, warpIds: number[] = []): CornerAnalysis | null {
   if (best === null) return null
   const bt = trace(best)
   const n = bt.d.length
@@ -605,7 +609,8 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
   const list = detectCorners(pooled.d, pooled.kappa)
   const apexes = list.map((c) => c.apex)
   const ax = interp(apexes, bt.d, bt.x), ay = interp(apexes, bt.d, bt.y)
-  const out: CornerAnalysis = { totalRef, list, apexXY: list.map((_, i) => [ax[i], ay[i]]), stats: new Map() }
+  const out: CornerAnalysis = { totalRef, list, apexXY: list.map((_, i) => [ax[i], ay[i]]), stats: new Map(),
+    warps: new Map() }
   if (!list.length) return out
   // CornerModel.geometry: the clean laps' consensus, the best lap's trace as the reference.
   const geoTraces = new Map<number, Trace>()
@@ -613,9 +618,10 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
   const g = sessionGeometry(bt, geoTraces)
   const frame = list.flatMap((c) => [c.enter, c.exit])
   const anchor = anchorOffsets(frame, g, best, bt)
-  for (const id of statIds) {
+  const statSet = new Set(statIds)
+  for (const id of [...statIds, ...warpIds.filter((i) => !statSet.has(i))]) {
     const L = arrays(id)
-    if (L.d.length < 2 || !(L.d[L.d.length - 1] > 0)) { out.stats.set(id, []); continue }
+    if (L.d.length < 2 || !(L.d[L.d.length - 1] > 0)) { if (statSet.has(id)) out.stats.set(id, []); continue }
     const lt = trace(id)
     const usable = lt.d.length >= 2 && lt.d[lt.d.length - 1] > 0
     let shift: [number, number] = [0, 0], anc: Array<[number, number]> | null = null
@@ -630,7 +636,8 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
       anc = anchor
     }
     const align = lapAlignment(frame, totalRef, L.d[L.d.length - 1], bt, usable ? lt : null, shift, anc)
-    out.stats.set(id, lapCornerStats(list, totalRef, L, align))
+    if (align && id !== best) out.warps.set(id, align)
+    if (statSet.has(id)) out.stats.set(id, lapCornerStats(list, totalRef, L, align))
   }
   return out
 }
@@ -658,7 +665,8 @@ export interface SessionCorners {
  *  trace is broken is neither measured for the line nor votes). No missing-chapter rule: the
  *  chapter file names it needs are not in RawTelemetry. */
 export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols, lapTime: (id: number) => number,
-  hasDropout: (t: Float64Array) => boolean, gapInside: (t: Float64Array) => boolean): SessionCorners {
+  hasDropout: (t: Float64Array) => boolean, gapInside: (t: Float64Array) => boolean,
+  closed: number[] = []): SessionCorners {
   // One crossing into the core per lap: every read below shares it.
   const memo = new Map<number, LapCols>()
   const cols = (id: number): LapCols => {
@@ -687,5 +695,5 @@ export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols
     const t0 = c.t[0]
     return { d: c.dist.subarray(0, m), v: c.fullSpeed.subarray(0, m), elapsed: c.t.subarray(0, m).map((v) => v - t0) }
   }
-  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays) }
+  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays, closed) }
 }

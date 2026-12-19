@@ -155,20 +155,23 @@ for (const c of fixture.cases) {
   }
   let deltaLine = ''
   if (e.delta) {
-    // WEB-31: the Δ-to-best trace on the 400-point grid, against the desktop's distance-fraction
-    // Session.delta; the default corner-warped trace is reported beside it, not gated.
-    let dX = 0, dD = 0, dV = 0, dEnd = 0, dW = 0, worst = 0
+    // WEB-31: the Δ-to-best trace on the 400-point grid, the plain distance-fraction one against
+    // the desktop's with its warp forced off; WEB-30: the default (corner-warped) one against the
+    // desktop's default.
+    let dX = 0, dD = 0, dV = 0, dEnd = 0, dW = 0, dGap = 0, worst = 0
     const t1 = performance.now()
     for (const L of e.delta) {
-      const got = lapDelta(s, L.n, e.best_n)
-      if (!got) { fail(`${c.name} lap ${L.n}: no Δ`); continue }
+      const got = lapDelta(s, L.n, e.best_n, true)
+      const warped = lapDelta(s, L.n, e.best_n)
+      if (!got || !warped) { fail(`${c.name} lap ${L.n}: no Δ`); continue }
       const [x, d, v, w] = [f64(L.x), f64(L.delta), f64(L.speed_kmh), f64(L.delta_warped)]
       same(`${c.name} lap ${L.n} Δ grid`, got.dist.length, x.length)
       for (let i = 0; i < x.length; i++) {
         dX = Math.max(dX, Math.abs(got.dist[i] - x[i]))
         dD = Math.max(dD, Math.abs(got.deltaS[i] - d[i]))
         dV = Math.max(dV, Math.abs(got.speed[i] * 3.6 - v[i]))
-        dW = Math.max(dW, Math.abs(d[i] - w[i]))
+        dW = Math.max(dW, Math.abs(warped.deltaS[i] - w[i]))
+        dGap = Math.max(dGap, Math.abs(d[i] - w[i]))
       }
       // The trace's end is the lap table's gap: the two lap times' difference, exactly.
       const lapT = s.laps.find((l) => l.n === L.n).timeS, bestT = s.summary.fastestS
@@ -180,9 +183,10 @@ for (const c of fixture.cases) {
     if (!(dX <= 1e-6)) fail(`${c.name} Δ x: max |Δ| ${dX} m`)
     if (!(dV <= 1e-6)) fail(`${c.name} Δ speed: max |Δ| ${dV} km/h`)
     if (!(dEnd <= 1e-9)) fail(`${c.name} Δ end vs lap-time gap: ${dEnd} s`)
+    if (!(dW <= 1e-6)) fail(`${c.name} warped Δ: max |Δ| ${dW} s`)
     deltaLine = `; Δ-to-best (${e.delta.length} laps, end up to ${worst.toFixed(3)} s) max|Δ| ${dD.toExponential(2)} s, `
       + `x ${dX.toExponential(2)} m, speed ${dV.toExponential(2)} km/h, end vs gap ${dEnd.toExponential(2)} s, `
-      + `${per.toFixed(2)} ms/lap; the desktop's corner warp moves it up to ${dW.toFixed(3)} s inside the lap (not ported)`
+      + `${per.toFixed(2)} ms/lap; default (corner-warped) Δ max|Δ| ${dW.toExponential(2)} s (the warp moves it up to ${dGap.toFixed(3)} s inside the lap)`
   }
   const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
   if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)

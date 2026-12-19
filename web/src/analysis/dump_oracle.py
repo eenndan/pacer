@@ -226,7 +226,7 @@ def raw_of(paths, with_imu=False):
     }
 
 
-DELTA_CASES = {"known"}
+DELTA_CASES = {"known", "cut"}   # "cut": ten laps (the warp's anchor) and an off-line lap
 DELTA_LAPS = 3   # the first non-best closed laps whose Δ trace is dumped (fixture size)
 
 
@@ -234,10 +234,12 @@ def delta_of(s, closed):
     """(d) DELTA (WEB-31): the desktop's Δ to the best lap (`Session.delta`, distance mode) for the
     best lap and the first DELTA_LAPS other closed laps, on the PLAIN distance-fraction alignment —
     `_warp_to_best` forced to None, which is the desktop's own fallback when no corner warp can be
-    built. The default (corner-warped, TRUTH-10) trace is dumped beside it as `delta_warped`, so the
-    check can say how far the two alignments differ inside the lap (they agree at both ends)."""
+    built. The default (corner-warped, TRUTH-10) trace is dumped beside it as `delta_warped`,
+    which check.mjs gates as the web's default Δ (WEB-30). A lap off the line is added too: it
+    keeps its warp, and the "cut" case's is past the first DELTA_LAPS."""
     best = s.best_lap_id()
     ids = [best] + [i for i in closed if i != best][:DELTA_LAPS]
+    ids += [i for i in sorted(s.off_line_metres()) if i not in ids]
     out = []
     _b, speed_w, delta_w = s.delta(ids, "distance")
     warp = s._warp_to_best

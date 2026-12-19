@@ -117,7 +117,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const steps = missingFixSteps(cols.t)
     // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners.
     const sc = sessionCorners(valid, (i) => laps.lapColumns(i), (i) => info[i].timeS,
-      (t) => lapHasDropout(t, steps), hasGap)
+      (t) => lapHasDropout(t, steps), hasGap,
+      Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i))
     const out: Lap[] = []
     // Per lap: the two crossing chords and speeds the track columns lack (./delta.ts rebuilds
     // lapColumns from them): [startChord, finishChord, startSpeed, finishSpeed].
@@ -143,6 +144,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (off) lap.offLine = true
       const cs = sc.corners?.stats.get(i)
       if (cs) lap.corners = cs
+      const wp = sc.corners?.warps.get(i)
+      if (wp) lap.warpToBest = { best: wp[0], lap: wp[1] }
       out.push(lap)
     }
     const mediaT = new Float64Array(cols.t.length)
