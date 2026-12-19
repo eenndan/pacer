@@ -11,7 +11,7 @@
 // header, so the journeys run under it. The dev server sends none (Vite injects its own inline code).
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const PLACEHOLDER = '__PACER_CSP__'
 
@@ -39,7 +39,7 @@ export function cspPlugin() {
   return {
     name: 'pacer-csp',
     configResolved(c) {
-      outDir = join(c.root, c.build.outDir)
+      outDir = resolve(c.root, c.build.outDir)
     },
     closeBundle() {
       const headers = join(outDir, '_headers')

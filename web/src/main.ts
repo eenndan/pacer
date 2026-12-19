@@ -83,7 +83,7 @@ function collectDrop(dt: DataTransfer): Promise<Collected> {
   const plain = fromFileList(dt.files)
   const items = [...dt.items].filter((i) => i.kind === 'file') as HandleItem[]
   if (items.length && items[0]?.getAsFileSystemHandle) {
-    const hs = items.map((i) => i.getAsFileSystemHandle!())
+    const hs = items.map((i) => i.getAsFileSystemHandle!().catch(() => null))
     return Promise.all(hs).then(async (handles) => {
       await Promise.all(handles.map((h) => (h ? fromHandle(h, out) : undefined)))
       if (!handles.some((h) => h)) return { files: plain }

@@ -98,7 +98,8 @@ export function makeFixtureSession(): Session {
   for (let k = 0; k + 1 < crossT.length; k++) {
     const startT = crossT[k]!
     const endT = crossT[k + 1]!
-    const valid = k !== 0
+    // `?fixture=invalid` (WEB-41, scripts/edge-cases.mjs): every lap fails the checks.
+    const valid = k !== 0 && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('fixture')?.includes('invalid'))
     laps.push({
       n: k + 1,
       startT,
