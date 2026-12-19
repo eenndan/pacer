@@ -50,8 +50,8 @@ export function App(props: AppProps) {
   return (
     <div class="session">
       {error ? (
-        <div class="error" role="alert">
-          {error}
+        <div class={session ? 'error' : 'error alone'} role="alert" aria-live="polite">
+          <span title={error}>{error}</span>
           {session ? null : (
             // Never a dead end: back to the drop screen (a reload is the simplest clean slate).
             <button type="button" class="again" onClick={() => location.reload()}>
@@ -64,20 +64,26 @@ export function App(props: AppProps) {
         <>
           <header class="track">
             <span class="track-name">{session.track.name ?? 'Unknown track'}</span>
-            {session.track.provisional ? <span class="note"> (provisional timing)</span> : null}
-            <span class="note file"> · {session.name}</span>
+            {session.track.provisional ? <span class="note">(provisional timing)</span> : null}
+            <span class="note file">· {session.name}</span>
             {demo ? (
-              <>
-                {' '}
-                <span class="demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">
-                  Demo — synthetic data
-                </span>{' '}
-                {/* Back to the drop screen: the page without ?demo is the clean slate. */}
+              <span class="demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">
+                Demo — synthetic data
+              </span>
+            ) : null}
+            <span class="track-end">
+              {/* Back to the drop screen: the page without its query is the clean slate (a real
+                  session stays in the Recent list there). */}
+              {demo ? (
                 <a class="demo-own" href={location.pathname}>
                   Use your own file
                 </a>
-              </>
-            ) : null}
+              ) : (
+                <a class="open-other" href={location.pathname}>
+                  Open another
+                </a>
+              )}
+            </span>
           </header>
           <SummaryStrip session={session} exportSlot={props.exportSlot} />
           <div class="main">

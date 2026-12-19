@@ -33,27 +33,24 @@ function useLoaded<M>(load: () => Promise<M>): M | null {
 
 export function LazyVideo() {
   const mod = useLoaded(loadVideo)
-  if (!mod) return <div style="width:100%;height:100%;background:#000" />
+  if (!mod) return <div class="player" />
   const P = mod.default
   return <P />
 }
 
-// The same look as ExportButton's own (export/ExportButton.tsx `css`), kept in step by hand: the
-// stand-in must not shift the strip when the real one replaces it.
-const css = {
-  wrap: 'display:flex;flex-direction:column;gap:6px;align-items:flex-start;font:14px/1.4 system-ui,-apple-system,sans-serif',
-  primary: 'padding:9px 16px;border:0;border-radius:8px;background:#3ea6ff;color:#0e1013;font-weight:600;cursor:pointer',
-  secondary: 'padding:2px 0;border:0;background:none;color:#8a9099;text-decoration:underline;cursor:pointer;font-size:13px',
-}
+// The same markup as ExportButton's idle state (export/ExportButton.tsx), styled by app.css's
+// `.export`: the stand-in must not shift the strip when the real one replaces it.
 
-/** The demo has no video to export (WEB-22): one line instead of the buttons. */
+/** The demo has no video to export (WEB-22): one line instead of "More". */
 function DemoExport() {
   return (
-    <div style={css.wrap}>
-      <button type="button" style={css.primary + ';opacity:.45;cursor:default'} disabled>
+    <div class="export">
+      <button type="button" class="primary" disabled>
         Export fastest lap
       </button>
-      <span style="color:#8a9099;font-size:13px">Export needs your own video — drop a GoPro file to try it.</span>
+      <div class="export-line wrap">
+        Export needs your own video — drop a GoPro file to try it.
+      </div>
     </div>
   )
 }
@@ -71,13 +68,20 @@ function RealExport() {
   }
   const click = (m: ExportMode) => () => setPending(m)
   return (
-    <div style={css.wrap} onPointerDown={() => void loadExport()}>
-      <button type="button" style={css.primary} onClick={click('overlay')}>
+    <div class="export" onPointerDown={() => void loadExport()}>
+      <button type="button" class="primary" onClick={click('overlay')}>
         Export fastest lap
       </button>
-      <button type="button" style={css.secondary} onClick={click('quick')}>
-        Quick clip (no overlay)
-      </button>
+      <div class="export-foot">
+        <details class="more">
+          <summary>More</summary>
+          <div class="more-body">
+            <button type="button" onClick={click('quick')}>
+              Quick clip (no overlay)
+            </button>
+          </div>
+        </details>
+      </div>
     </div>
   )
 }

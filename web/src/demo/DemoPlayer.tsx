@@ -15,16 +15,9 @@ export interface DemoPlayerProps {
   apiRef?: { current: VirtualClockSync | null }
 }
 
-const S = {
-  box: 'position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:#000',
-  canvas: 'flex:1;min-height:0;width:100%;display:block;cursor:pointer',
-  row: 'display:flex;align-items:center;gap:8px;padding:6px 8px;background:#14171b;border-top:1px solid #2a2f36',
-  btn:
-    'font:inherit;font-size:15px;min-width:44px;min-height:36px;padding:4px 12px;border-radius:6px;' +
-    'border:1px solid #2a2f36;background:#1b1f24;color:#e8eaed;cursor:pointer',
-  note: 'font-size:12px;color:#8a9099',
-  clock: 'margin-left:auto;font:600 15px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8eaed;font-variant-numeric:tabular-nums',
-}
+// The look is app.css's `.player` (WEB-27), the same as the real Player's.
+const PLAY = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" /></svg>
+const PAUSE = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></svg>
 
 const AHEAD_M = 140 // how far up the road is drawn
 const HALF_W = 4.5 // half the track's width, m
@@ -164,14 +157,14 @@ export default function DemoPlayer(props: DemoPlayerProps) {
 
   const toggle = (): void => syncRef.current?.toggle()
   return (
-    <div style={S.box}>
-      <canvas ref={canvasRef} style={S.canvas} onClick={toggle} aria-label="Synthetic onboard view" />
-      <div style={S.row}>
-        <button type="button" style={S.btn} onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? '❚❚' : '▶'}
+    <div class="player">
+      <canvas ref={canvasRef} class="player-pic" onClick={toggle} aria-label="Synthetic onboard view" />
+      <div class="player-row">
+        <button type="button" class="player-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
+          {playing ? PAUSE : PLAY}
         </button>
-        <span style={S.note}>No video in the demo</span>
-        <span ref={clockRef} style={S.clock} aria-label="lap time">
+        <span class="player-note">No video in the demo</span>
+        <span ref={clockRef} class="player-clock" aria-label="lap time">
           0:00.000
         </span>
       </div>
