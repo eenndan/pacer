@@ -13,7 +13,7 @@
 
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
-import { fit, toMedia, withGpsLag, type MediaClock } from './clock'
+import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
 import { sessionCorners } from './corners'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
@@ -21,7 +21,7 @@ import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal
 import { summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
-export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed'
+export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
 
 export class AnalysisError extends Error {
   readonly code: AnalysisErrorCode
@@ -59,6 +59,24 @@ function noGps(raw: RawTelemetry): AnalysisError {
     `No GPS in this recording (${cam}), so no lap can be timed; the video still plays.`)
 }
 
+/** WEB-41: every surviving fix at one point (or only one fix): no start line can be placed and no
+ *  lap exists. The view shows the video with this line, not the core's "zero-length line". */
+export const NEVER_MOVED = 'The kart never moved in this recording, so there are no laps.'
+
+function neverMoved(f: Fixes): boolean {
+  for (let i = 1; i < f.lat.length; i++) if (f.lat[i] !== f.lat[0] || f.lon[i] !== f.lon[0]) return false
+  return true
+}
+
+/** "Chapter 2 is missing (GX020070.MP4) — laps around the gap are not counted." */
+export function missingChapterLine(gaps: { names: string[] }[]): string {
+  const names = gaps.flatMap((g) => g.names)
+  const nums = names.map((n) => Number(/^G[XHLP](\d{2})/i.exec(n)?.[1] ?? NaN))
+  const one = names.length === 1
+  return `Chapter${one ? '' : 's'} ${nums.join(', ')} ${one ? 'is' : 'are'} missing (${names.join(', ')})` +
+    ' — laps around the gap are not counted.'
+}
+
 function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
   const n = raw.lat.length
   const ms = new Float64Array(n)
@@ -80,6 +98,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   let f = gateQuality(fixesOf(raw))
   f = clean(f, core)
   if (f.lat.length === 0) throw noGps(raw)
+  if (neverMoved(f)) throw new AnalysisError('never-moved', NEVER_MOVED)
 
   const times = gps9Times(f.ms, f.naive)
   const fitted = fit(times, f.naive)
@@ -97,11 +116,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     laps.setOrigin(origin)
     const seed = detectTrack(origin.lat, origin.lon)
     let line: Line
-    if (seed) {
-      line = fitStartLine(laps, seedLine(core, origin, seed))
-    } else {
-      const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
-      line = placeUnknownStartLine(laps, x, y, f.speed3d)
+    try {
+      if (seed) {
+        line = fitStartLine(laps, seedLine(core, origin, seed))
+      } else {
+        const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
+        line = placeUnknownStartLine(laps, x, y, f.speed3d)
+      }
+    } catch (e) {
+      // Fixes that differ only in the last bits (a kart parked with the camera on): the line
+      // placement finds no direction of travel. The same sentence as identical fixes.
+      if (e instanceof Error && /zero-length line/.test(e.message)) throw new AnalysisError('never-moved', NEVER_MOVED)
+      throw e
     }
 
     const cols = laps.trackColumns()
@@ -114,9 +140,15 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       clock = withGpsLag(fitted, lag?.lagS)
     }
     const validSet = new Set(valid)
+    // WEB-41, Session.chapter_gap_notes: a valid lap holding a join across a missing chapter is
+    // short by that chapter. The join sits at the next chapter's media start, on the telemetry
+    // axis through the STAMP map (the fitted clock, no GPS lag).
+    const joins = (raw.missingChapters ?? []).map((g) => toTelemetry(fitted, raw.chapterMediaStartS[g.k] ?? NaN))
+    const gapLaps = new Set(valid.filter((i) => joins.some((tj) => info[i].startT < tj && tj < info[i].endT)))
     const steps = missingFixSteps(cols.t)
-    // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners.
-    const sc = sessionCorners(valid, (i) => laps.lapColumns(i), (i) => info[i].timeS,
+    // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners — over
+    // the laps a chapter gap leaves, so the reference lap is never one timed across a gap.
+    const sc = sessionCorners(valid.filter((i) => !gapLaps.has(i)), (i) => laps.lapColumns(i), (i) => info[i].timeS,
       (t) => lapHasDropout(t, steps), hasGap,
       Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i))
     const out: Lap[] = []
@@ -132,15 +164,16 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const m = lc.dist.length
       lapEdges.set([lc.dist[1], lc.dist[m - 1] - lc.dist[m - 2],
         lc.fullSpeed[0], lc.fullSpeed[m - 1]], 4 * i)
-      const off = sc.offLine.has(i), drop = sc.dropout.has(i)
+      const off = sc.offLine.has(i), drop = sc.dropout.has(i), gapped = gapLaps.has(i)
       const lap: Lap = {
         n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
         startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
         startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
-        valid: v, clean: v && !drop && !off,
+        valid: v, clean: v && !drop && !off && !gapped,
       }
-      // Session.lap_warnings: the off-line sentence wins over the dropout one.
-      if (v && (off || drop)) lap.excludedBy = off ? 'off-line' : 'dropout'
+      // Session.lap_warnings: the chapter gap wins (it says why the time is wrong), then the
+      // off-line sentence over the dropout one.
+      if (v && (gapped || off || drop)) lap.excludedBy = gapped ? 'missing-chapter' : off ? 'off-line' : 'dropout'
       if (off) lap.offLine = true
       const cs = sc.corners?.stats.get(i)
       if (cs) lap.corners = cs
@@ -160,6 +193,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       lapEdges,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
+    if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
     if (sc.corners && sc.best !== null) {
       session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
         list: sc.corners.list.map((c, k) => ({ n: c.cid, startDist: c.enter, apexDist: c.apex,

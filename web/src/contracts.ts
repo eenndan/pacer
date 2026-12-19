@@ -2,7 +2,12 @@
 // Speeds are m/s, angles degrees, times seconds; x/y are local metres.
 // Arrays of one object share a length.
 
-export interface ChapterFile { file: File; name: string; handle?: FileSystemFileHandle }
+export interface ChapterFile {
+  file: File; name: string; handle?: FileSystemFileHandle
+  /** The folder it came from, when the pick or drop said (a folder dropped, webkitRelativePath):
+   *  part of the recording's key, so GX010070 from two cards stays two recordings (WEB-41). */
+  dir?: string
+}
 export interface Recording { key: string; chapters: ChapterFile[] }   // chained, in order
 
 export interface RawTelemetry {
@@ -16,6 +21,10 @@ export interface RawTelemetry {
   chapterDurationS: Float64Array     // from the video track
   camera: string                     // e.g. "HERO11 Black", '' if unknown
   gps: 'GPS9' | 'GPS5' | 'none'
+  /** WEB-41: where the chained chapters jump across chapters that are not among them (GX01 +
+   *  GX03): k = the index of the chapter AFTER the jump, names = the missing chapters' file
+   *  names (studio/chapters.py gap_joins). Absent when the chapters are consecutive. */
+  missingChapters?: { k: number; names: string[] }[]
 }
 
 export interface Lap {
@@ -75,6 +84,12 @@ export interface Session {
   gpsLagS?: number
   /** The corners (WEB-30), detected on the best lap's odometer; absent with no best lap. */
   corners?: { refLapN: number; refDistM: number; list: Corner[] }
+  /** WEB-41: the one line the view shows above the session (a missing chapter; no laps because
+   *  the kart never moved; no GPS). Absent when there is nothing to say. */
+  notice?: string
+  /** WEB-41: no lap can be timed (no GPS, or the kart never moved): the view shows the video
+   *  and the notice only. */
+  videoOnly?: boolean
   /** WEB-31: per lap (Session.laps order) [startChordM, finishChordM, startSpeed, finishSpeed] —
    *  the interpolated crossings the track columns lack, so analysis/delta.ts can rebuild the
    *  core's lap columns. Absent from an older Session: no Δ is drawn. */

@@ -45,6 +45,25 @@ export function suggestedName(lap: Lap, mode: ExportMode): string {
 
 const abortError = () => new DOMException('The export was cancelled.', 'AbortError')
 
+/** WEB-41: the picked file is created (empty) by the picker; an export that never completed must
+ *  not leave it behind. FileSystemHandle.remove() where the browser has it, else the entry is
+ *  removed from its folder when that folder is the origin's private one (resolve() finds it);
+ *  anywhere else the file stays — nothing else can reach it. Never called after a completion. */
+async function removeUnfinished(handle: FileSystemFileHandle): Promise<void> {
+  const h = handle as FileSystemFileHandle & { remove?: () => Promise<void> }
+  try {
+    if (h.remove) return await h.remove()
+    const root = await navigator.storage?.getDirectory?.()
+    const path = root ? await root.resolve(handle) : null
+    if (!root || !path?.length) return
+    let dir = root
+    for (const part of path.slice(0, -1)) dir = await dir.getDirectoryHandle(part)
+    await dir.removeEntry(path.at(-1)!)
+  } catch {
+    /* gone already, or not ours to remove: leave it */
+  }
+}
+
 export function startExport(opts: ExportOptions): ExportHandle {
   const { session, lap, files, mode } = opts
   let worker: Worker | null = null
@@ -52,6 +71,11 @@ export function startExport(opts: ExportOptions): ExportHandle {
   let rejectDone: ((e: unknown) => void) | null = null
 
   mark('export-start')
+  let picked: FileSystemFileHandle | null = null
+  let completed = false
+  // A reload or a closed tab mid-export: the removal is started; it may or may not finish.
+  const onHide = () => { if (picked && !completed) void removeUnfinished(picked) }
+  addEventListener('pagehide', onHide)
   const done = (async () => {
     const name = suggestedName(lap, mode)
     // The picker opens before anything else awaits, while the click still counts as a gesture.
@@ -63,6 +87,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
         startIn: 'videos',
         types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }],
       }) // an AbortError here is the user closing the picker; it propagates as-is
+      picked = handle
     }
     if (cancelledEarly) throw abortError()
 
@@ -85,10 +110,14 @@ export function startExport(opts: ExportOptions): ExportHandle {
       w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
         ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])])
     }).finally(() => w.terminate())
+    completed = true
 
     if (blob) download(blob, name)
     mark('export-done')
-  })()
+  })().catch(async (e) => {
+    if (picked && !completed) await removeUnfinished(picked)
+    throw e
+  }).finally(() => removeEventListener('pagehide', onHide))
 
   return {
     done,

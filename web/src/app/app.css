@@ -18,7 +18,10 @@
 .error > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .error.alone { position: static; transform: none; align-self: center; margin-top: 30vh; white-space: normal; }
 .error.alone > span { white-space: normal; }
-.error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
+.notice { display: flex; align-items: center; gap: var(--s3); color: var(--fg); font-size: var(--t-s); }
+.notice > span { min-width: 0; }
+.main.video-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr); grid-template-areas: "video"; }
+.notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
 /* ---- header: where this is, and the way out -------------------------------------------- */
 .track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;

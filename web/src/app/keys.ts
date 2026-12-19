@@ -29,6 +29,27 @@ function typing(t: EventTarget | null): boolean {
   return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)
 }
 
+/** WEB-41: Space belongs to a focused control (a button, a <summary>, a link, a field) or anything
+ *  inside one: it activates it, and the player does not take it. */
+function ownsSpace(t: EventTarget | null): boolean {
+  const el = t as Element | null
+  return !!el?.closest?.('button, summary, a[href], input, textarea, select, [role=button], [contenteditable]')
+}
+
+/** WEB-41: ↑/↓ scroll a focused scrollable box or move in a form control; the lap table's own box
+ *  is the exception, its arrows ARE the selection. */
+function ownsArrows(t: EventTarget | null): boolean {
+  let el = t as HTMLElement | null
+  if (!el?.closest) return false
+  if (el.closest('select, textarea, input, [contenteditable]')) return true
+  for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.matches('section.laps')) return false
+    const oy = getComputedStyle(el).overflowY
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return true
+  }
+  return false
+}
+
 /** Moves the selection by `step` laps (clamped), or to the fastest when none is selected. */
 export function moveSelection(step: number): void {
   const s = store.get()
@@ -44,15 +65,13 @@ function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
   switch (e.key) {
     case 'ArrowUp':
-      e.preventDefault()
-      moveSelection(-1)
-      break
     case 'ArrowDown':
+      if (ownsArrows(e.target)) return
       e.preventDefault()
-      moveSelection(1)
+      moveSelection(e.key === 'ArrowUp' ? -1 : 1)
       break
     case ' ':
-      // A focused button would also "click" on Space; the player wins.
+      if (ownsSpace(e.target)) return
       e.preventDefault()
       spaceHandler?.()
       break

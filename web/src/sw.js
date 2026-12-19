@@ -72,6 +72,17 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+/** WEB-41: a hashed asset of an EARLIER deploy, asked for by a tab still open on it (its lazy
+ *  chunks, its export worker): the earlier cache that activate kept has it; the network may not. */
+async function servePrevious(key, request) {
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(PREFIX)) continue
+    const hit = await (await caches.open(name)).match(key)
+    if (hit) return isolated(hit)
+  }
+  return fetch(request)
+}
+
 async function serve(key, request) {
   const cache = await caches.open(CACHE)
   const hit = (await cache.match(key)) ?? (await caches.match(key))
@@ -98,7 +109,10 @@ self.addEventListener('fetch', (event) => {
   } else {
     url.search = ''
     url.hash = ''
-    if (!URLS.has(url.href)) return
+    if (!URLS.has(url.href)) {
+      if (url.pathname.startsWith(scope.pathname + 'assets/')) event.respondWith(servePrevious(url.href, req))
+      return
+    }
     key = url.href
   }
   event.respondWith(serve(key, req))
