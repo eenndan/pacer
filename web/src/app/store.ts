@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
+import type { ChapterVideo } from '../demux/index'
 
 export interface AppState {
   session: Session | null
@@ -11,6 +12,10 @@ export interface AppState {
   selectedLapN: number | null // 1-based lap number, null = none
   scan: { done: number; total: number } | null
   error: string | null // one line
+  /** Per chapter of the opened recording, from its moov: codec, size, fps (WEB-18). */
+  video?: ChapterVideo[]
+  /** Keys of the other recordings in the drop, not opened (WEB-7 opens the newest). */
+  otherRecordings?: string[]
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }

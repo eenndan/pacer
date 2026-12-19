@@ -152,7 +152,8 @@ export async function loadCore(source: CoreSource = defaultUrl()): Promise<Core>
     const bytes = ArrayBuffer.isView(source)
       ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
       : new Uint8Array(source)
-    mod = await WebAssembly.compile(bytes)
+    // TS 5.9's DOM lib takes only ArrayBuffer-backed views; a SharedArrayBuffer view compiles too.
+    mod = await WebAssembly.compile(bytes as Uint8Array<ArrayBuffer>)
   }
   const fail = (what: string) => () => { throw new Error(`core.wasm called ${what}`) }
   const imports: WebAssembly.Imports = {

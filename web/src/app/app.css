@@ -3,6 +3,7 @@
   min-width: 0; max-width: 1600px; margin: 0 auto; width: 100%; }
 .error { background: #3a1c1a; color: #ffb4a8; border: 1px solid #6b2b25; border-radius: 8px;
   padding: 8px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.error .again { margin-left: 12px; padding: 4px 10px; font-size: 13px; }
 .track { font-size: 14px; }
 .track-name { font-weight: 600; }
 .track .file { font-size: 13px; }

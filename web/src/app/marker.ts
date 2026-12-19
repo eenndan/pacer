@@ -1,0 +1,36 @@
+// The one marker of the session view: a sample index of Session.x/y/speed shown on the map
+// and the chart at once. The views register their setters here (Views.tsx); the video package
+// calls setMarker from its frame callback, and registers a scrub handler to seek when the
+// chart is scrubbed. No framework, no re-render: each call goes straight to the canvases.
+
+import type { MarkerRef } from './TrackMap'
+
+/** The views' setters; Views.tsx hands these refs to TrackMap and SpeedChart. */
+export const mapMarker: MarkerRef = { current: null }
+export const chartMarker: MarkerRef = { current: null }
+
+let scrubHandler: ((sampleIdx: number) => void) | null = null
+let lastIdx: number | null = null
+
+/** Puts the marker at `sampleIdx` (null hides it) on the map and the chart. */
+export function setMarker(sampleIdx: number | null): void {
+  lastIdx = sampleIdx
+  mapMarker.current?.(sampleIdx)
+  chartMarker.current?.(sampleIdx)
+}
+
+/** The marker's last position (null = hidden). */
+export function markerIdx(): number | null {
+  return lastIdx
+}
+
+/** WEB-16 registers its seek here; called when the user scrubs the chart. Null clears it. */
+export function setScrubHandler(fn: ((sampleIdx: number) => void) | null): void {
+  scrubHandler = fn
+}
+
+/** The chart's onScrub: move the marker, then let the video follow. */
+export function scrubTo(sampleIdx: number): void {
+  setMarker(sampleIdx)
+  scrubHandler?.(sampleIdx)
+}

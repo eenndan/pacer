@@ -10,7 +10,7 @@ const gz = (b) => gzipSync(b, { level: 9 }).length
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`
 
 const html = readFileSync(join(dist, 'index.html'))
-const entries = [...html.toString().matchAll(/<(?:script|link)[^>]+(?:src|href)="\/?([^"]+\.(?:js|css))"/g)].map((m) => m[1])
+const entries = [...html.toString().matchAll(/<(?:script|link)[^>]+(?:src|href)="(?:\.\/|\/)?([^"]+\.(?:js|css))"/g)].map((m) => m[1])
 let total = gz(html)
 console.log(`index.html                        ${kb(html.length)} raw  ${kb(gz(html))} gz`)
 for (const e of entries) {
