@@ -1,0 +1,221 @@
+// The video slot, connected (WEB-18b): the Player on the store's session, files and selected
+// lap, driving the shared marker from every presented frame and following the chart's scrub.
+// Its own lazy chunk (lazySlots.tsx), so the session view paints without waiting for it.
+//
+// Journey step 5: a POINTER click on a lap row plays that lap from its start; ↑/↓ and the
+// fastest-lap selection at scan end only show its first frame, paused (the Player's lap effect).
+// Space plays the selected lap from its start if nothing has played for it yet, else toggles.
+//
+// WEB-23: at drop the capability probe asks whether the original plays smoothly; if not (or the
+// <video> errors, or drops > 10 % of its frames, or `?proxy=1`), a 720p H.264 proxy is made in
+// a worker, the selected lap's span first, and the Player moves onto it. Where neither works the
+// panel says so in one line and the rest of the page carries on.
+
+import type { ComponentType } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { mark } from '../perf'
+import { Player } from '../video/Player'
+import { codecName, type ProbeResult, probeVideo } from '../video/probe'
+import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
+import type { VideoSync } from '../video/videoSync'
+import type { DemoPlayerProps } from '../demo/DemoPlayer'
+import { setLapClickHandler, setSpaceHandler } from './keys'
+import { setMarker, setScrubHandler } from './marker'
+import { selectedLap, store, useStore } from './store'
+
+/** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
+type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'seek' | 'lapN'>
+
+/** The demo's drawn player: its own chunk, fetched only when the demo is open. */
+function DemoSlot(props: DemoPlayerProps) {
+  const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
+  useEffect(() => {
+    void import('../demo/DemoPlayer').then((m) => setP(() => m.default))
+  }, [])
+  return P ? <P {...props} /> : <div class="player" />
+}
+
+export default function VideoPanel() {
+  const session = useStore((s) => s.session)
+  const files = useStore((s) => s.files)
+  const lapN = useStore((s) => s.selectedLapN)
+  const codec = useStore((s) => s.video?.[0]?.codec)
+  const video = useStore((s) => s.video)
+  const [alternates, setAlternates] = useState<ProxySource[]>([])
+  const [status, setStatus] = useState<string | null>(null)
+  const [failLine, setFailLine] = useState<string | null>(null)
+  // Per session: the probe's answer, whether the original failed, the running proxy.
+  const run = useRef<{ probe: ProbeResult | null; nativeFailed: boolean; proxy: ProxyHandle | null; asked: boolean }>({
+    probe: null, nativeFailed: false, proxy: null, asked: false,
+  })
+  const demo = useStore((s) => !!s.demo)
+  const api = useRef<SyncApi | null>(null)
+  // The lap last started with playLap: Space toggles it from there on.
+  const played = useRef<number | null>(null)
+
+  useEffect(() => {
+    const lapOf = (n: number | null) => store.get().session?.laps.find((l) => l.n === n) ?? null
+    const playFromStart = (n: number): void => {
+      const sync = api.current
+      const lap = lapOf(n)
+      if (!sync || !lap) return
+      mark('play')
+      played.current = lap.n
+      sync.playLap(lap)
+    }
+    // Called synchronously inside the row's pointerdown, before the store's re-render reaches
+    // the Player: playLap sets sync.lapN, so the Player's lap effect does not re-show it paused.
+    setLapClickHandler(playFromStart)
+    setSpaceHandler(() => {
+      const sync = api.current
+      const n = store.get().selectedLapN
+      if (!sync || n === null) return
+      if (played.current !== n || sync.lapN !== n) playFromStart(n)
+      else sync.toggle()
+    })
+    const dbg = debug()
+    // Only a real VideoSync has a source; the demo's virtual clock answers undefined.
+    const real = (): VideoSync | null => (api.current && 'sourceKind' in api.current ? (api.current as VideoSync) : null)
+    dbg.t = () => real()?.currentT
+    dbg.kind = () => real()?.sourceKind
+    dbg.sync = real
+    setScrubHandler((idx) => {
+      const t = store.get().session?.mediaT[idx]
+      if (t !== undefined) api.current?.seek(t)
+    })
+    return () => {
+      setLapClickHandler(null)
+      setSpaceHandler(null)
+      setScrubHandler(null)
+    }
+  }, [])
+
+  // A selection that did not come from a click (↑/↓, `f`, scan end) is shown, not played.
+  useEffect(() => {
+    if (played.current !== lapN) played.current = null
+  }, [lapN])
+
+  const cantPlay = `This browser can't play this video (${codecName(codec)}). Laps, map and chart still work — Chrome or Safari can play it.`
+
+  /** Make the proxy if it can be made; if not, and the original can't play, the one line. */
+  const wantProxy = (why: string): void => {
+    const r = run.current
+    const dbg = debug()
+    if (!r.probe) { r.asked = true; return } // decided when the probe lands
+    if (!r.probe.canProxy) {
+      if (r.nativeFailed || r.probe.native === 'no') setFailLine(cantPlay)
+      return
+    }
+    if (r.proxy || !session) return
+    dbg.events.push({ what: `proxy-start (${why})`, at: performance.now() })
+    const st = store.get()
+    const lap = selectedLap(st) ?? session.laps.find((l) => l.n === session.summary?.fastestN) ?? null
+    let lapReady = false
+    r.proxy = startProxy(files, session, lap, {
+      onSource(src, info) {
+        dbg.events.push({ what: `ready ${src.kind}${src.kind === 'lap' ? src.lapN : src.chapter}${info.reused ? ' (reused)' : ''}`, at: performance.now(), ...info })
+        if (src.kind === 'lap' || src.chapter === 0) lapReady = true
+        if (lapReady) setStatus(null)
+        setAlternates((prev) => {
+          // A whole chapter supersedes the lap files inside it.
+          const keep = src.kind === 'chapter' ? prev.filter((a) => a.chapter !== src.chapter) : prev
+          return [...keep, src]
+        })
+      },
+      onProgress(p) {
+        dbg.progress = p
+        if (lapReady) return
+        const pct = Math.round(p.fraction * 100)
+        const eta = Number.isFinite(p.etaS) ? ` · ${Math.max(1, Math.round(p.etaS))} s left` : ''
+        setStatus(`Making a lighter copy for smooth playback… ${pct}%${eta}`)
+      },
+      onDone(encoder) {
+        dbg.events.push({ what: `done (${encoder})`, at: performance.now() })
+        setStatus(null)
+      },
+      onError(line) {
+        dbg.events.push({ what: line, at: performance.now() })
+        setStatus(null)
+        if (r.nativeFailed || r.probe?.native === 'no') setFailLine(cantPlay)
+      },
+    })
+  }
+  const wantRef = useRef(wantProxy)
+  wantRef.current = wantProxy
+
+  // The probe, once per session: its answer decides whether the original is enough.
+  useEffect(() => {
+    const r = { probe: null, nativeFailed: false, proxy: null, asked: false }
+    run.current = r
+    setAlternates([])
+    setStatus(null)
+    setFailLine(null)
+    const info = video?.[0]
+    // The demo draws its picture (WEB-22): nothing to probe, no proxy.
+    if (demo || !session || !files.length || !info) return
+    let live = true
+    const dbg = debug()
+    dbg.events = [{ what: 'probe-start', at: performance.now() }]
+    probeVideo(files[0]!.file, info).then(
+      (p) => {
+        if (!live) return
+        dbg.probe = p
+        dbg.events.push({ what: `probe ${p.native} canProxy=${p.canProxy} ${p.codecString}`, at: performance.now() })
+        ;(r as { probe: ProbeResult | null }).probe = p
+        if (proxyForced()) wantRef.current('?proxy=1')
+        else if (p.native !== 'smooth' || r.nativeFailed || r.asked) wantRef.current(`probe: ${p.native}`)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+      run.current.proxy?.cancel()
+    }
+  }, [session, files, video, demo])
+
+  debug().alternates = alternates
+  if (!session) return null
+  if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={setMarker} />
+  return (
+    <Player
+      session={session}
+      files={files}
+      lapN={lapN}
+      codec={codec}
+      apiRef={api as { current: VideoSync | null }}
+      onFrame={setMarker}
+      alternates={alternates}
+      status={status}
+      failLine={failLine}
+      onUnsupported={(reason) => {
+        debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
+        run.current.nativeFailed = true
+        wantRef.current('error')
+      }}
+      onRough={() => {
+        debug().events.push({ what: 'native rough', at: performance.now() })
+        wantRef.current('dropped frames')
+      }}
+    />
+  )
+}
+
+// A handle for probes (scripts/proxy-check.mjs) and for anyone curious: the probe's answer, the
+// proxy's events (performance.now() stamps) and the sync's clock.
+interface ProxyDebug {
+  probe?: ProbeResult
+  events: { what: string; at: number; [k: string]: unknown }[]
+  progress?: unknown
+  t?: () => number | undefined
+  sync?: () => VideoSync | null
+  alternates?: ProxySource[]
+  kind?: () => string | undefined
+}
+declare global {
+  interface Window {
+    __pacerProxy?: ProxyDebug
+  }
+}
+function debug(): ProxyDebug {
+  return (window.__pacerProxy ??= { events: [] })
+}

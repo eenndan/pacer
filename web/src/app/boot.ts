@@ -1,0 +1,155 @@
+// The lazy entry of the session view (WEB-PLAN §3.1). While the scan runs, the ack screen of
+// index.html stays up (it is already painted and costs no script), driven by `store.scan`;
+// when a session arrives — `onSessionReady`, called by the scan wiring (WEB-18), or at once
+// under `?fixture` — Preact takes over #app and the fastest lap is selected.
+
+import { h, render } from 'preact'
+import type { ChapterFile, Session } from '../contracts'
+import { hideAck, setProgress } from '../ack'
+import { mark } from '../perf'
+import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
+import { App, type AppProps } from './App'
+import { store } from './store'
+import { ChartView, MapView } from './Views'
+import { LazyExport, LazyVideo, loadExport, loadVideo } from './lazySlots'
+import { cachedFor, keep, type BootOptions } from '../store/keep'
+// The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
+// prefetched on idle by main.ts through prefetchScan().
+import scanWorkerUrl from '../worker/scan.worker?worker&url'
+
+let root: HTMLElement | null = null
+let mounted = false
+let unwatchScan: (() => void) | null = null
+
+/** The session view's four slots; video and export are lazy chunks (lazySlots.tsx). */
+export const slots: AppProps = {
+  mapSlot: h(MapView, {}),
+  chartSlot: h(ChartView, {}),
+  videoSlot: h(LazyVideo, {}),
+  exportSlot: h(LazyExport, {}),
+}
+
+/** Fetches the video and export chunks (idle prefetch from main.ts; again at session ready). */
+export function prefetchPanels(): void {
+  void loadVideo().catch(() => {})
+  void loadExport().catch(() => {})
+}
+
+function mount(): void {
+  if (mounted || !root) return
+  mounted = true
+  unwatchScan?.()
+  root.textContent = '' // drop the static drop/ack markup; Preact owns #app from here
+  render(h(App, slots), root)
+}
+
+/** A session has arrived: show it and select the fastest lap. */
+export function onSessionReady(session: Session): void {
+  store.set({ session, selectedLapN: session.summary.fastestN, scan: null, error: null })
+  hideAck()
+  mount()
+  prefetchPanels() // usually already in from the idle prefetch
+  // Preact renders synchronously here; mark once that frame has actually been painted, so
+  // the numbers include layout and the canvases' first draw.
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      mark('first-lap')
+      mark('scan-done')
+    }),
+  )
+}
+
+let worker: Worker | null = null
+
+/** Warms the HTTP cache with the scan worker and core.wasm, so a drop starts without a fetch. */
+export function prefetchScan(): void {
+  for (const href of [new URL(scanWorkerUrl, document.baseURI).href, coreUrl()]) {
+    if (document.querySelector(`link[rel=prefetch][href="${href}"]`)) continue
+    const l = document.createElement('link')
+    l.rel = 'prefetch'
+    l.href = href
+    document.head.append(l)
+  }
+}
+
+/** core.wasm sits beside index.html (public/), in dev, preview and the built site alike. */
+export const coreUrl = (): string => new URL('core.wasm', document.baseURI).href
+
+function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
+  worker?.terminate()
+  const w = new Worker(scanWorkerUrl, { type: 'module' })
+  worker = w
+  w.onmessage = (e: MessageEvent<ScanWorkerMessage>) => {
+    const m = e.data
+    if (m.type === 'progress') {
+      store.set({ scan: { done: m.done, total: m.total } })
+      return
+    }
+    w.terminate()
+    if (worker === w) worker = null
+    if (m.type === 'session') {
+      // Keep only the opened recording's files, in chapter order (the video plays these).
+      const byName = new Map(files.map((f) => [f.name, f]))
+      const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
+      store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
+      onSessionReady(m.session)
+      // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session.
+      if (!demo) keep(m.session, bootOpts)
+    } else {
+      store.set({ error: m.line, scan: null })
+      showView()
+    }
+  }
+  w.onerror = (e) => {
+    if (worker === w) worker = null
+    store.set({ error: `Couldn't read ${files[0]?.name ?? 'the file'}: ${e.message || 'the scan stopped'}`, scan: null })
+    showView()
+  }
+  // Only File objects cross: a FileSystemFileHandle is not cloneable everywhere.
+  const req: ScanRequest = {
+    files: files.map((f) => ({ file: f.file, name: f.name })),
+    coreUrl: coreUrl(),
+    demo,
+  }
+  w.postMessage(req, demo ? [demo] : [])
+}
+
+let bootOpts: BootOptions = {}
+
+export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}): Promise<void> {
+  root = el
+  bootOpts = opts
+  store.set({ files })
+  const fixture = window.__fixtureSession
+  if (fixture) {
+    onSessionReady(fixture)
+    return
+  }
+  // A reopen from the Recent list whose files are unchanged: the stored Session, at once.
+  const cached = await cachedFor(opts)
+  if (cached) {
+    store.set({ video: cached.video, otherRecordings: cached.otherRecordings })
+    onSessionReady(cached.session)
+    keep(cached.session, opts)
+    return
+  }
+  // The ack's bar follows the scan until the view mounts.
+  unwatchScan = store.subscribe((s) => {
+    if (s.scan) setProgress(s.scan.done, s.scan.total)
+  })
+  startScan(files)
+}
+
+/** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
+export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {
+  root = el
+  bootOpts = {}
+  store.set({ files: [], demo: true })
+  startScan([], await data)
+}
+
+/** Shows the view without a session (its own scanning state, and any error line). */
+export function showView(): void {
+  hideAck()
+  mount()
+}

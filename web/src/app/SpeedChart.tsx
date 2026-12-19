@@ -1,0 +1,61 @@
+// Thin Preact wrapper over SpeedChartView. markerRef.current is set to the view's setMarker so a
+// video-sync loop can move the cursor every frame without re-rendering; onScrub is read through a
+// ref so a new callback each render does not rebuild the view.
+
+import { useEffect, useRef } from 'preact/hooks'
+import type { Session } from '../contracts'
+import { SpeedChartView } from './speedChartView'
+import type { MarkerRef } from './TrackMap'
+
+export interface SpeedChartProps {
+  session: Session
+  lapN: number | null
+  secondaryLapN?: number | null
+  markerRef: MarkerRef
+  onScrub?: (sampleIdx: number) => void
+  class?: string
+}
+
+export function SpeedChart({
+  session,
+  lapN,
+  secondaryLapN = null,
+  markerRef,
+  onScrub,
+  class: cls,
+}: SpeedChartProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const viewRef = useRef<SpeedChartView | null>(null)
+  const scrubRef = useRef(onScrub)
+  scrubRef.current = onScrub
+
+  useEffect(() => {
+    const view = new SpeedChartView(canvasRef.current!)
+    view.onScrub = (i) => scrubRef.current?.(i)
+    viewRef.current = view
+    markerRef.current = view.setMarker.bind(view)
+    return () => {
+      if (viewRef.current === view) viewRef.current = null
+      markerRef.current = null
+      view.destroy()
+    }
+  }, [markerRef])
+
+  useEffect(() => {
+    viewRef.current?.setSession(session)
+  }, [session])
+
+  useEffect(() => {
+    viewRef.current?.setLaps(lapN, secondaryLapN)
+  }, [session, lapN, secondaryLapN])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      class={cls}
+      role="img"
+      aria-label="Speed against distance"
+      style={{ display: 'block', width: '100%', height: '100%', cursor: 'crosshair' }}
+    />
+  )
+}

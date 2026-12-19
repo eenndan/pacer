@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>Pacer — export dev page</title>
+<style>body{background:#0e1013;color:#e8eaed;font:14px/1.45 system-ui,-apple-system,sans-serif;margin:24px}
+canvas{max-width:640px;border:1px solid #2a2f36;display:block;margin:12px 0}</style>
+</head>
+<body>
+<!-- Dev only (not a build input): pick a video, a fake one-lap Session is laid over it, export.
+     ?opfs makes the save picker return an OPFS file so an automated run needs no native dialog;
+     ?nopicker hides the picker to exercise the <a download> fallback. -->
+<h3>Export dev page</h3>
+<input type="file" id="pick" multiple accept="video/mp4,video/quicktime">
+<div id="ui"></div>
+<canvas id="preview" width="1920" height="1080"></canvas>
+<script type="module" src="/src/export/devExport.ts"></script>
+</body>
+</html>

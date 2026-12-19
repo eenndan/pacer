@@ -1,0 +1,320 @@
+// The critical path (WEB-PLAN §3.1): the drop screen's behaviour. No framework here — the
+// session view and everything heavy are lazy chunks, fetched on idle after first paint.
+
+import type { ChapterFile, Session } from './contracts'
+import { mark, markInteractive } from './perf'
+import { hideAck, showAck } from './ack'
+import type { BootOptions } from './store/keep'
+
+// Not yet in TypeScript's DOM lib (Chromium-only APIs).
+interface HandleItem extends DataTransferItem {
+  getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>
+}
+declare global {
+  interface Window {
+    /** Set by `?fixture` before boot runs (src/fixtures/session.ts). */
+    __fixtureSession?: Session
+    showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
+    showOpenFilePicker?: (opts?: {
+      multiple?: boolean
+      types?: { description?: string; accept: Record<string, string[]> }[]
+    }) => Promise<FileSystemFileHandle[]>
+    /** `?perf` only: opens OPFS files as if picked, so a script can test the reopen (journey.mjs). */
+    __pacerOpenOpfs?: (names: string[]) => Promise<void>
+  }
+}
+
+const root = document.getElementById('app') as HTMLElement
+const msg = document.getElementById('msg') as HTMLElement
+const input = document.getElementById('file') as HTMLInputElement
+const isMp4 = (name: string) => /\.mp4$/i.test(name)
+let busy = false
+
+/** What a pick or drop gives: the files, and the folder's handle when one folder was chosen. */
+type Collected = { files: ChapterFile[] } & BootOptions
+
+// ---- collecting files ------------------------------------------------------------------
+
+async function fromHandle(h: FileSystemHandle, out: ChapterFile[]): Promise<void> {
+  if (h.kind === 'file') {
+    if (!isMp4(h.name)) return
+    const fh = h as FileSystemFileHandle
+    out.push({ file: await fh.getFile(), name: h.name, handle: fh })
+  } else {
+    const jobs: Promise<void>[] = []
+    for await (const child of (h as FileSystemDirectoryHandle).values()) jobs.push(fromHandle(child, out))
+    await Promise.all(jobs)
+  }
+}
+
+function readAllEntries(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+  const reader = dir.createReader()
+  const all: FileSystemEntry[] = []
+  return new Promise((resolve, reject) => {
+    // readEntries returns at most ~100 per call; read until it returns none.
+    const next = () =>
+      reader.readEntries((batch) => {
+        if (!batch.length) return resolve(all)
+        all.push(...batch)
+        next()
+      }, reject)
+    next()
+  })
+}
+
+async function fromEntry(e: FileSystemEntry, out: ChapterFile[]): Promise<void> {
+  if (e.isFile) {
+    if (!isMp4(e.name)) return
+    const file = await new Promise<File>((res, rej) => (e as FileSystemFileEntry).file(res, rej))
+    out.push({ file, name: e.name })
+  } else if (e.isDirectory) {
+    const kids = await readAllEntries(e as FileSystemDirectoryEntry)
+    await Promise.all(kids.map((k) => fromEntry(k, out)))
+  }
+}
+
+/** Every DataTransferItem accessor must be called synchronously inside the drop event. */
+function collectDrop(dt: DataTransfer): Promise<Collected> {
+  const out: ChapterFile[] = []
+  const items = [...dt.items].filter((i) => i.kind === 'file') as HandleItem[]
+  if (items.length && items[0]?.getAsFileSystemHandle) {
+    const hs = items.map((i) => i.getAsFileSystemHandle!())
+    return Promise.all(hs).then(async (handles) => {
+      await Promise.all(handles.map((h) => (h ? fromHandle(h, out) : undefined)))
+      // One folder dropped: keep its handle, so a reopen asks one permission for every chapter.
+      const only = handles.length === 1 ? handles[0] : null
+      return { files: out, dir: only?.kind === 'directory' ? (only as FileSystemDirectoryHandle) : undefined }
+    })
+  }
+  const entries = items.map((i) => i.webkitGetAsEntry())
+  if (entries.some((e) => e)) {
+    return Promise.all(entries.map((e) => (e ? fromEntry(e, out) : undefined))).then(() => ({ files: out }))
+  }
+  return Promise.resolve({ files: fromFileList(dt.files) })
+}
+
+function fromFileList(list: FileList | null): ChapterFile[] {
+  return [...(list ?? [])].filter((f) => isMp4(f.name)).map((file) => ({ file, name: file.name }))
+}
+
+// ---- the hand-off ----------------------------------------------------------------------
+
+async function start(collect: Promise<Collected>): Promise<void> {
+  if (busy) return
+  busy = true
+  msg.textContent = ''
+  let files: ChapterFile[]
+  let opts: BootOptions = {}
+  try {
+    ;({ files, ...opts } = await collect)
+  } catch {
+    files = []
+  }
+  if (!files.length) {
+    busy = false
+    msg.textContent = 'No .MP4 file in what you chose — drop the GoPro video or its folder.'
+    return
+  }
+  files.sort((a, b) => a.name.localeCompare(b.name))
+  showAck(
+    files.map((f) => f.name),
+    files.reduce((s, f) => s + f.file.size, 0),
+  )
+  // Mark once the acknowledgement has been painted, not merely scheduled.
+  requestAnimationFrame(() => mark('ack'))
+  try {
+    const { boot } = await import('./app/boot')
+    await boot(files, root, opts)
+  } catch (err) {
+    console.error(err)
+    hideAck()
+    busy = false
+    msg.textContent = 'Something went wrong loading the app — reload the page and try again.'
+  }
+}
+
+// ---- wiring ----------------------------------------------------------------------------
+
+// A drop anywhere on the window counts.
+let depth = 0
+addEventListener('dragenter', (e) => {
+  e.preventDefault()
+  if (++depth === 1) document.body.classList.add('over')
+})
+addEventListener('dragleave', () => {
+  if (--depth <= 0) {
+    depth = 0
+    document.body.classList.remove('over')
+  }
+})
+addEventListener('dragover', (e) => {
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+})
+addEventListener('drop', (e) => {
+  e.preventDefault()
+  depth = 0
+  document.body.classList.remove('over')
+  if (!e.dataTransfer || busy) return
+  mark('drop')
+  void start(collectDrop(e.dataTransfer))
+})
+
+// The file picker gives handles (kept for a one-click reopen, WEB-20) where it exists; the
+// <input> elsewhere (Safari, Firefox), whose Files carry no handle.
+document.getElementById('choose')!.addEventListener('click', async () => {
+  if (!window.showOpenFilePicker) return input.click()
+  let picked: FileSystemFileHandle[]
+  try {
+    picked = await window.showOpenFilePicker({
+      multiple: true,
+      types: [{ description: 'GoPro video', accept: { 'video/mp4': ['.mp4', '.MP4'] } }],
+    })
+  } catch (e) {
+    // Cancelled; anything else (a policy block, say) falls back to the plain input.
+    if ((e as DOMException)?.name !== 'AbortError') input.click()
+    return
+  }
+  mark('drop')
+  const out: ChapterFile[] = []
+  void start(Promise.all(picked.map((h) => fromHandle(h, out))).then(() => ({ files: out })))
+})
+input.addEventListener('change', () => {
+  if (!input.files?.length) return
+  mark('drop')
+  const files = fromFileList(input.files)
+  input.value = ''
+  void start(Promise.resolve({ files }))
+})
+
+const dirButton = document.getElementById('choose-dir') as HTMLButtonElement
+if (window.showDirectoryPicker) {
+  dirButton.hidden = false
+  dirButton.addEventListener('click', async () => {
+    let dir: FileSystemDirectoryHandle
+    try {
+      dir = await window.showDirectoryPicker!({ mode: 'read' })
+    } catch {
+      return // cancelled
+    }
+    mark('drop')
+    const out: ChapterFile[] = []
+    void start(fromHandle(dir, out).then(() => ({ files: out, dir })))
+  })
+}
+
+// ---- the demo (WEB-22): a synthetic session through the real pipeline ---------------------
+// Nothing of it is on the critical path: its ~50 KB (gz) of telemetry is fetched at the click (or
+// prefetched on idle below), the scan worker and core.wasm are the ones a drop uses.
+
+const demoUrl = (): string => new URL('demo/demo.bin', document.baseURI).href
+async function startDemo(): Promise<void> {
+  if (busy) return
+  busy = true
+  mark('drop')
+  msg.textContent = ''
+  const data = fetch(demoUrl()).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.arrayBuffer()
+  })
+  data.catch(() => {}) // surfaced through bootDemo
+  showAck(['Synthetic demo'], 0)
+  ;(document.getElementById('ack-size') as HTMLElement).textContent = 'generated, not filmed'
+  requestAnimationFrame(() => mark('ack'))
+  try {
+    const { bootDemo } = await import('./app/boot')
+    await bootDemo(root, data)
+  } catch (err) {
+    console.error(err)
+    hideAck()
+    busy = false
+    msg.textContent = "The demo didn't load — check the connection and try again."
+  }
+}
+const demoButton = document.getElementById('demo') as HTMLButtonElement
+demoButton.disabled = false
+demoButton.removeAttribute('title')
+demoButton.addEventListener('click', () => void startDemo())
+if (new URLSearchParams(location.search).has('demo')) void startDemo()
+
+// ---- the Recent list (WEB-20): a lazy chunk, right after first paint ----------------------
+
+const recentBox = document.getElementById('recent') as HTMLElement
+let kept = 1
+try {
+  kept = Number(localStorage.getItem('pacer.recent') ?? 0)
+} catch {
+  /* storage unreadable: look anyway */
+}
+if (kept > 0) {
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      void import('./store/recent')
+        .then((m) =>
+          m.mountRecent(
+            recentBox,
+            (line) => (msg.textContent = line),
+            (files, opts) => void start(Promise.resolve({ files, ...opts })),
+          ),
+        )
+        .catch(() => (recentBox.hidden = true))
+    }),
+  )
+}
+
+if (new URLSearchParams(location.search).has('perf')) {
+  // Inert unless a script calls it: OPFS handles stand in for picked ones (a picker can't be scripted).
+  window.__pacerOpenOpfs = async (names) => {
+    const dir = await navigator.storage.getDirectory()
+    mark('drop')
+    const out: ChapterFile[] = []
+    await start(Promise.all(names.map((n) => dir.getFileHandle(n).then((h) => fromHandle(h, out)))).then(() => ({ files: out })))
+  }
+}
+
+// ---- dev fixture: ?fixture boots the stub view on a synthetic session -------------------
+
+if (new URLSearchParams(location.search).has('fixture')) {
+  void import('./fixtures/session').then(async ({ makeFixtureSession }) => {
+    const s = makeFixtureSession()
+    window.__fixtureSession = s
+    const { boot } = await import('./app/boot')
+    await boot([], root)
+  })
+}
+
+/** The demo's telemetry is small (~50 KB gz): warm it with the rest on idle. */
+function prefetchDemo(): void {
+  const l = document.createElement('link')
+  l.rel = 'prefetch'
+  l.href = demoUrl()
+  document.head.append(l)
+}
+
+// ---- idle prefetch of the lazy chunks, after first paint ---------------------------------
+
+const idle = (fn: () => void) =>
+  'requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200)
+requestAnimationFrame(() =>
+  idle(() => {
+    // The video and export panels load as their own chunks (boot.prefetchPanels). The boot chunk warms the scan
+    // worker and core.wasm; it is loaded already when a drop beat the idle callback.
+    void import('./app/boot')
+      .then((m) => {
+        m.prefetchScan()
+        m.prefetchPanels()
+        prefetchDemo()
+      })
+      .catch(() => {})
+  }),
+)
+
+// ---- interactive, then the service worker (WEB-21) -------------------------------------
+
+markInteractive()
+// Registered on idle after first paint, so precaching never competes with the drop screen.
+// Production only (the dev server's modules aren't the precached files), and only where a
+// service worker may run: https, or a loopback host.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
+  requestAnimationFrame(() => idle(() => void navigator.serviceWorker.register('./sw.js').catch(() => {})))
+}

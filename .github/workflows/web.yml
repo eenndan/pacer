@@ -1,0 +1,68 @@
+# The web page's own CI (WEB-PLAN §3.8): separate from ci.yml, on Ubuntu, only when web/ moves —
+# or pacer/, whose laps/geometry/datatypes sources are compiled into web/public/core.wasm.
+name: web
+
+on:
+  push:
+    paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', 'pacer/**', '.github/workflows/web.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run size
+      # The parity gates that need no Python (WEB-25): the WASM core within 1e-9 of the desktop
+      # core's dumped answers (golden gate part 2), the lap pipeline against the desktop oracle,
+      # and the demux against pacer.GPMFSource's dump of the committed synthetic GoPro.
+      - run: npm run check
+
+  # The WASM core itself (WEB-25, WEB-PLAN §3.3): core.wasm rebuilt from the sources must be the
+  # committed file byte for byte, and equal its portable native twin bit for bit (part 1).
+  core:
+    runs-on: ubuntu-latest
+    env:
+      EMSDK: ${{ github.workspace }}/.emsdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        id: emsdk
+        with:
+          path: .emsdk
+          key: emsdk-4.0.9-${{ runner.os }}-${{ runner.arch }}
+      - name: emsdk 4.0.9
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
+          "$EMSDK/emsdk" install 4.0.9 >/dev/null
+          "$EMSDK/emsdk" activate 4.0.9 >/dev/null
+      - name: core.wasm rebuilds to the committed bytes
+        run: |
+          cp web/public/core.wasm "$RUNNER_TEMP/committed.wasm"
+          bash web/core/build.sh
+          sha256sum "$RUNNER_TEMP/committed.wasm" web/public/core.wasm
+          cmp "$RUNNER_TEMP/committed.wasm" web/public/core.wasm
+      - name: core.wasm equals its portable native twin (max|Δ| = 0)
+        run: |
+          clang --version | head -1
+          bash web/core/portable/build.sh "$RUNNER_TEMP/portable"
+          node web/core/portable/check.mjs "$RUNNER_TEMP/portable/driver"
