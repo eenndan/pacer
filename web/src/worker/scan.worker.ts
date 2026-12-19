@@ -6,10 +6,11 @@
 //      structured-cloneable in every browser, so main.ts strips it)
 // Out: ScanWorkerMessage, below.
 
-import type { ChapterFile, Session } from '../contracts'
+import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
 import { AnalysisError, analyze } from '../analysis/index'
+import { summarize } from '../analysis/stats'
 import { loadCore } from '../core/index'
-import { groupRecordings, NotMp4Error, readRecording, type ChapterVideo } from '../demux/index'
+import { groupRecordings, hasGpmfTrack, IncompleteMp4Error, NotMp4Error, readRecording, type ChapterVideo } from '../demux/index'
 
 export interface ScanRequest {
   files: { file: File; name: string }[]
@@ -51,9 +52,32 @@ function buffersOf(...objs: object[]): ArrayBuffer[] {
   return [...out]
 }
 
+/** WEB-41: the recording to open — the newest whose first chapter has a GoPro metadata track (a
+ *  newer phone clip in the same drop must not hide the GoPro one), else the newest. The moovs
+ *  are read newest first and the search stops at the first hit. */
+async function pick(recs: Recording[]): Promise<Recording | undefined> {
+  if (recs.length < 2) return recs[0]
+  for (const r of recs) if (await hasGpmfTrack(r)) return r
+  return recs[0]
+}
+
+/** WEB-41: no lap can be timed (no GPS, or the kart never moved), but the video plays: a Session
+ *  with no laps and the reason as its notice; the view shows the video and that line only. */
+function videoOnly(raw: RawTelemetry, meta: { key: string; name: string; bytes: number }, notice: string): Session {
+  const none = new Float64Array(0)
+  return {
+    ...meta, t: none, mediaT: none, x: none, y: none, dist: none, speed: none, laps: [],
+    track: { name: null, provisional: true, line: [0, 0, 0, 0] },
+    summary: summarize([]),
+    raw: { ...raw, t: none, mediaT: none, lat: none, lon: none, alt: none, speed: none,
+      dop: new Float32Array(0), fix: new Uint8Array(0) },
+    notice, videoOnly: true,
+  }
+}
+
 async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   const recs = groupRecordings(files)
-  const rec = recs[0]
+  const rec = await pick(recs)
   if (!rec) throw new NotMp4Error('no recording')
   const first = rec.chapters[0]!
   // The core compiles while the file is read.
@@ -68,11 +92,16 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
     post({ type: 'progress', done, total })
   }, { imu: true }) // GYRO + GRAV from the same payloads: the GPS lag is measured off them
   const extra = rec.chapters.length > 1 ? ` +${rec.chapters.length - 1}` : ''
-  const session = await analyze(raw, await core, {
-    key: rec.key,
-    name: first.name + extra,
-    bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0),
-  })
+  const meta = { key: rec.key, name: first.name + extra, bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
+  let session: Session
+  try {
+    session = await analyze(raw, await core, meta)
+  } catch (err) {
+    // Nothing to time, but the picture is there: the video-only view (only when there is video).
+    const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
+    if (!(err instanceof AnalysisError) || !(err.code === 'no-gps' || err.code === 'never-moved') || !plays) throw err
+    session = videoOnly(raw, meta, err.message)
+  }
   // No gpsLagS: analyze measures it from raw.imu as the desktop does (studio/session.py
   // `_install_gps_lag`), and keeps the pure two-clock map where that measurement refuses.
   post(
@@ -81,7 +110,7 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
       session,
       video: raw.video,
       chapterNames: rec.chapters.map((c) => c.name),
-      otherRecordings: recs.slice(1).map((r) => r.key),
+      otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
     },
     buffersOf(session, session.raw, raw.video),
   )
@@ -109,7 +138,9 @@ scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
     await scan(files, e.data.coreUrl)
   } catch (err) {
     if (err instanceof AnalysisError) {
-      post({ type: 'error', code: err.code, line: err.message })
+      post({ type: 'error', code: err.code === 'never-moved' ? 'no-gps' : err.code, line: err.message })
+    } else if (err instanceof IncompleteMp4Error) {
+      post({ type: 'error', code: 'not-gopro', line: `${err.fileName ?? nameOf(files)} looks incomplete — copy it from the card again.` })
     } else if (err instanceof NotMp4Error) {
       post({ type: 'error', code: 'not-gopro', line: `This isn't a GoPro MP4 (${nameOf(files)}).` })
     } else {

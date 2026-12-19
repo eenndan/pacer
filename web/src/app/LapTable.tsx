@@ -1,5 +1,5 @@
-// The laps, one row each: number, time, gap to the fastest. A click selects (pointer events,
-// so touch and pen work the same); the selected row is kept in view.
+// The laps, one row each: number, time, gap to the fastest. A click selects (mouse, touch and pen
+// alike: a touch that scrolls the table is no click, WEB-41); the selected row is kept in view.
 
 import { lapClicked } from './keys'
 import { useEffect, useRef } from 'preact/hooks'
@@ -57,10 +57,10 @@ export function LapTable(props: { session: Session }) {
                 key={l.n}
                 class={cls}
                 aria-selected={l.n === selected}
-                onPointerDown={(e) => {
+                onClick={(e) => {
                   if (e.button !== 0) return
                   store.set({ selectedLapN: l.n })
-                  lapClicked(l.n) // the video plays this lap from its start
+                  lapClicked(l.n) // the video plays this lap from its start (click keeps the activation)
                 }}
               >
                 <td>

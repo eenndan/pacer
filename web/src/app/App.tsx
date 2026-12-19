@@ -60,8 +60,26 @@ export function App(props: AppProps) {
           )}
         </div>
       ) : null}
-      {session ? (
+      {session?.videoOnly ? (
+        // WEB-41: nothing to time (no GPS, or the kart never moved): the reason, the video, a way out.
         <>
+          <div class="notice video-only-line" role="status">
+            <span>{session.notice}</span>
+            <button type="button" class="again" onClick={() => location.reload()}>
+              Choose another file
+            </button>
+          </div>
+          <div class="main video-only">
+            <Slot area="video" label="Video" child={props.videoSlot} />
+          </div>
+        </>
+      ) : session ? (
+        <>
+          {session.notice ? (
+            <div class="notice" role="status">
+              <span>{session.notice}</span>
+            </div>
+          ) : null}
           <header class="track">
             <span class="track-name">{session.track.name ?? 'Unknown track'}</span>
             {session.track.provisional ? <span class="note">(provisional timing)</span> : null}

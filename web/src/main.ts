@@ -35,14 +35,16 @@ type Collected = { files: ChapterFile[] } & BootOptions
 
 // ---- collecting files ------------------------------------------------------------------
 
-async function fromHandle(h: FileSystemHandle, out: ChapterFile[]): Promise<void> {
+/** `dir`: the folder path the handle was found under ('' at the top of the pick or drop). */
+async function fromHandle(h: FileSystemHandle, out: ChapterFile[], dir = ''): Promise<void> {
   if (h.kind === 'file') {
     if (!isMp4(h.name)) return
     const fh = h as FileSystemFileHandle
-    out.push({ file: await fh.getFile(), name: h.name, handle: fh })
+    out.push({ file: await fh.getFile(), name: h.name, handle: fh, ...(dir ? { dir } : {}) })
   } else {
     const jobs: Promise<void>[] = []
-    for await (const child of (h as FileSystemDirectoryHandle).values()) jobs.push(fromHandle(child, out))
+    const sub = dir ? `${dir}/${h.name}` : h.name
+    for await (const child of (h as FileSystemDirectoryHandle).values()) jobs.push(fromHandle(child, out, sub))
     await Promise.all(jobs)
   }
 }
@@ -66,7 +68,8 @@ async function fromEntry(e: FileSystemEntry, out: ChapterFile[]): Promise<void> 
   if (e.isFile) {
     if (!isMp4(e.name)) return
     const file = await new Promise<File>((res, rej) => (e as FileSystemFileEntry).file(res, rej))
-    out.push({ file, name: e.name })
+    const dir = e.fullPath.slice(1, Math.max(1, e.fullPath.lastIndexOf('/')))
+    out.push({ file, name: e.name, ...(dir ? { dir } : {}) })
   } else if (e.isDirectory) {
     const kids = await readAllEntries(e as FileSystemDirectoryEntry)
     await Promise.all(kids.map((k) => fromEntry(k, out)))
@@ -76,11 +79,14 @@ async function fromEntry(e: FileSystemEntry, out: ChapterFile[]): Promise<void> 
 /** Every DataTransferItem accessor must be called synchronously inside the drop event. */
 function collectDrop(dt: DataTransfer): Promise<Collected> {
   const out: ChapterFile[] = []
+  // The plain list too, read now: a DataTransfer built by a page (no handles, no entries) has only it.
+  const plain = fromFileList(dt.files)
   const items = [...dt.items].filter((i) => i.kind === 'file') as HandleItem[]
   if (items.length && items[0]?.getAsFileSystemHandle) {
     const hs = items.map((i) => i.getAsFileSystemHandle!())
     return Promise.all(hs).then(async (handles) => {
       await Promise.all(handles.map((h) => (h ? fromHandle(h, out) : undefined)))
+      if (!handles.some((h) => h)) return { files: plain }
       // One folder dropped: keep its handle, so a reopen asks one permission for every chapter.
       const only = handles.length === 1 ? handles[0] : null
       return { files: out, dir: only?.kind === 'directory' ? (only as FileSystemDirectoryHandle) : undefined }
@@ -90,11 +96,22 @@ function collectDrop(dt: DataTransfer): Promise<Collected> {
   if (entries.some((e) => e)) {
     return Promise.all(entries.map((e) => (e ? fromEntry(e, out) : undefined))).then(() => ({ files: out }))
   }
-  return Promise.resolve({ files: fromFileList(dt.files) })
+  return Promise.resolve({ files: plain })
 }
 
 function fromFileList(list: FileList | null): ChapterFile[] {
-  return [...(list ?? [])].filter((f) => isMp4(f.name)).map((file) => ({ file, name: file.name }))
+  return [...(list ?? [])].filter((f) => isMp4(f.name)).map((file) => {
+    const rel = file.webkitRelativePath ?? ''
+    const dir = rel.slice(0, Math.max(0, rel.lastIndexOf('/')))
+    return { file, name: file.name, ...(dir ? { dir } : {}) }
+  })
+}
+
+/** WEB-41: the folder is part of a recording's key only when the files came from two or more
+ *  folders (two cards' GX010070); from one, the key stays what it always was. */
+function keepDirsIfMany(files: ChapterFile[]): void {
+  if (new Set(files.map((f) => f.dir ?? '')).size > 1) return
+  for (const f of files) delete f.dir
 }
 
 // ---- the hand-off ----------------------------------------------------------------------
@@ -115,6 +132,7 @@ async function start(collect: Promise<Collected>): Promise<void> {
     msg.textContent = 'No .MP4 file in what you chose — drop the GoPro video or its folder.'
     return
   }
+  keepDirsIfMany(files)
   files.sort((a, b) => a.name.localeCompare(b.name))
   showAck(
     files.map((f) => f.name),
@@ -155,7 +173,32 @@ addEventListener('drop', (e) => {
   e.preventDefault()
   depth = 0
   document.body.classList.remove('over')
-  if (!e.dataTransfer || busy) return
+  if (!e.dataTransfer) return
+  if (busy) {
+    // WEB-41: a drop on an open session opens the new recording, as "Open another" then a drop
+    // would — but never under a running export (it would lose the export): one line, not queued.
+    if (document.querySelector('[data-export=running]')) {
+      void import('./app/boot').then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
+      return
+    }
+    const collect = collectDrop(e.dataTransfer)
+    void import('./app/boot').then(async (m) => {
+      if (!m.booted()) return // still loading the first: that one wins, as before
+      let files: ChapterFile[] = []
+      let opts: BootOptions = {}
+      try {
+        ;({ files, ...opts } = await collect)
+      } catch {
+        files = []
+      }
+      if (!files.length) return m.say('No .MP4 file in what you dropped — drop the GoPro video or its folder.')
+      keepDirsIfMany(files)
+      files.sort((a, b) => a.name.localeCompare(b.name))
+      mark('drop')
+      await m.reboot(files, opts)
+    })
+    return
+  }
   mark('drop')
   void start(collectDrop(e.dataTransfer))
 })

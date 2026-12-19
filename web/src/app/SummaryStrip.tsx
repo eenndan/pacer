@@ -4,7 +4,11 @@
 
 import type { ComponentChildren, VNode } from 'preact'
 import type { Session } from '../contracts'
+import { MIN_SPREAD_LAPS } from '../analysis/stats'
 import { gap, lapTime, seconds } from './format'
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six']
+const count = (n: number) => WORDS[n] ?? String(n)
 import { useStore } from './store'
 
 function Stat(props: { label: string; value: string; why?: ComponentChildren; cls?: string }) {
@@ -35,26 +39,35 @@ function Pb() {
   )
 }
 
+/** Why there is no fastest lap (WEB-41): none found, or found and none passed the checks. */
+function noLapWhy(lapCount: number): string {
+  if (lapCount === 0) return 'no lap found'
+  return lapCount === 1 ? '1 lap found, it did not pass the checks' : `${lapCount} laps found, none passed the checks`
+}
+
 export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
   const { summary, laps } = props.session
+  const timed = summary.fastestN !== null
+  // A second timed lap exists only when there is a gap to it (summarize: the second best candidate).
+  const gapWhy = summary.gapToSecondS !== null ? 'next-best lap' : timed ? 'only one timed lap' : 'no timed lap'
   return (
     <section class="strip" aria-label="Session summary">
       <Stat
         cls="hero"
         label="Fastest lap"
-        value={lapTime(summary.fastestS)}
+        value={timed ? lapTime(summary.fastestS) : 'No timed lap'}
         why={
-          <>
-            {summary.fastestN !== null ? `lap ${summary.fastestN} of ${laps.length}` : 'no timed lap'}
-            <Pb />
-          </>
+          timed ? (
+            <>
+              {`lap ${summary.fastestN} of ${laps.length}`}
+              <Pb />
+            </>
+          ) : (
+            noLapWhy(summary.lapCount)
+          )
         }
       />
-      <Stat
-        label="Gap to 2nd"
-        value={gap(summary.gapToSecondS)}
-        why={summary.gapToSecondS === null ? 'only one timed lap' : 'next-best lap'}
-      />
+      <Stat label="Gap to 2nd" value={gap(summary.gapToSecondS)} why={gapWhy} />
       <Stat
         label="Laps"
         value={`${summary.cleanCount}/${summary.lapCount}`}
@@ -66,7 +79,7 @@ export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
         value={summary.spreadS === null ? '—' : seconds(summary.spreadS)}
         why={
           summary.spreadS === null ? (
-            'needs two clean laps'
+            `needs ${count(MIN_SPREAD_LAPS)} clean laps`
           ) : (
             <>
               spread of clean laps{summary.sigmaS !== null ? <small> · σ {seconds(summary.sigmaS)}</small> : null}
@@ -74,12 +87,15 @@ export function SummaryStrip(props: { session: Session; exportSlot?: VNode }) {
           )
         }
       />
+      {/* No timed lap, nothing to export (WEB-41): the slot stays, empty, so the strip holds. */}
       <div class="strip-action">
-        {props.exportSlot ?? (
-          <button class="primary" type="button" disabled title="Export arrives with WEB-17">
-            Export fastest lap
-          </button>
-        )}
+        {!timed
+          ? null
+          : (props.exportSlot ?? (
+              <button class="primary" type="button" disabled title="Export arrives with WEB-17">
+                Export fastest lap
+              </button>
+            ))}
       </div>
     </section>
   )

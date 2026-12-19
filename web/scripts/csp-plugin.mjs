@@ -1,0 +1,62 @@
+// The Content-Security-Policy (WEB-41): the page sends nothing anywhere, and the policy says so to
+// the browser too — every fetch, worker, script and style from this origin only (plus the blob:
+// URLs the video and the workers use, and the WASM compile). index.html has one inline <script>
+// (the Recent list's space, before first paint) and one inline <style> (the drop screen): both
+// are allowed by their sha256, computed here from the BUILT index.html, so an edit to either can
+// never ship with a stale hash. Preact's style props go through the CSSOM, which style-src does not
+// govern, so no 'unsafe-inline' is needed.
+//
+// One plugin, two places: at build end it writes the policy into dist/_headers (Cloudflare Pages)
+// in place of the placeholder public/_headers carries; under `vite preview` it sends the same
+// header, so the journeys run under it. The dev server sends none (Vite injects its own inline code).
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const PLACEHOLDER = '__PACER_CSP__'
+
+const hashes = (html, tag) =>
+  [...html.matchAll(new RegExp(`<${tag}(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)</${tag}>`, 'g'))]
+    .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
+
+/** The policy for this index.html. */
+export function contentSecurityPolicy(html) {
+  return [
+    "default-src 'self'",
+    "connect-src 'self'",
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "img-src 'self' data: blob:",
+    `script-src 'self' 'wasm-unsafe-eval' ${hashes(html, 'script').join(' ')}`.trim(),
+    `style-src 'self' ${hashes(html, 'style').join(' ')}`.trim(),
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join('; ')
+}
+
+export function cspPlugin() {
+  let outDir = 'dist'
+  return {
+    name: 'pacer-csp',
+    configResolved(c) {
+      outDir = join(c.root, c.build.outDir)
+    },
+    closeBundle() {
+      const headers = join(outDir, '_headers')
+      if (!existsSync(headers)) return // a dev-page build without public/
+      const csp = contentSecurityPolicy(readFileSync(join(outDir, 'index.html'), 'utf8'))
+      const src = readFileSync(headers, 'utf8')
+      if (!src.includes(PLACEHOLDER)) throw new Error('csp-plugin: no CSP placeholder in _headers')
+      writeFileSync(headers, src.replace(PLACEHOLDER, csp))
+    },
+    configurePreviewServer(server) {
+      const index = join(outDir, 'index.html')
+      if (!existsSync(index)) return
+      const csp = contentSecurityPolicy(readFileSync(index, 'utf8'))
+      server.middlewares.use((_req, res, next) => {
+        res.setHeader('Content-Security-Policy', csp)
+        next()
+      })
+    },
+  }
+}
