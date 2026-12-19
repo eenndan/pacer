@@ -192,7 +192,8 @@ async function run(opt) {
         if (noMux) return;
         muxPending++;
         // audio rides its own chain: mediabunny's add() may wait for the other track to catch
-        // up, so awaiting audio inside the video chain stalls both (measured: 0.33x vs 1.4x)
+        // up, so awaiting audio inside the video chain can stall both (first seen 0.33x vs 1.3x,
+        // but measured while ffmpeg also held VideoToolbox: not re-verified clean)
         if (asink) audioChain = audioChain.then(() => feedAudio(p.timestamp + 0.25));
         muxChain = muxChain.then(async () => {
           await mx.addVideo(p, m);

@@ -1,3 +1,4 @@
+// Reproduce: npm ci && npm run build && SRCDIR=<synthetic sources> OUTDIR=<fresh mktemp -d> node bench.mjs plan.json [--headed]
 // Drive the spike page in the installed Google Chrome (channel 'chrome': Playwright's bundled
 // Chromium has no H.264/AAC/HEVC). Usage:
 //   SRCDIR=<dir of synthetic sources> OUTDIR=<fresh mktemp -d> node bench.mjs <plan.json> [--headed]

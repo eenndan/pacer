@@ -6,7 +6,7 @@ DUR = float(sys.argv[5]) if len(sys.argv) > 5 else 60.0
 probe = lambda *a: json.loads(subprocess.run([f'{FB}/ffprobe', '-v', 'error', '-of', 'json', *a], capture_output=True, text=True).stdout or '{}')
 
 def pkts(path, sel):
-    r = probe('-select_streams', sel, '-show_packets', '-show_entries', 'packet=pts_time,dts_time,duration_time,size,flags', '-show_data_hash', 'MD5', path)
+    r = probe('-select_streams', sel, '-show_packets', '-show_entries', 'packet=pts_time,dts_time,duration_time,size,flags,data_hash', '-show_data_hash', 'MD5', path)
     return r.get('packets', [])
 
 def top_boxes(path):
