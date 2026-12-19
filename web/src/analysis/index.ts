@@ -115,16 +115,23 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const validSet = new Set(valid)
     const steps = missingFixSteps(cols.t)
     const out: Lap[] = []
+    // Per lap: the two crossing chords and speeds the track columns lack (./delta.ts rebuilds
+    // lapColumns from them): [startChord, finishChord, startSpeed, finishSpeed].
+    const lapEdges = new Float64Array(4 * Math.max(0, info.length - 1))
     // Every piece but the last: the segmenter opens one at each crossing, and the one opened at
     // the final crossing never closes (_signal.closed_lap_ids).
     for (let i = 0; i + 1 < info.length; i++) {
       const L = info[i]
       const v = validSet.has(i)
+      const lc = laps.lapColumns(i)
+      const m = lc.dist.length
+      lapEdges.set([lc.dist[1], lc.dist[m - 1] - lc.dist[m - 2],
+        lc.fullSpeed[0], lc.fullSpeed[m - 1]], 4 * i)
       out.push({
         n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
         startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
         startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
-        valid: v, clean: v && !lapHasDropout(laps.lapColumns(i).t, steps),
+        valid: v, clean: v && !lapHasDropout(lc.t, steps),
       })
     }
     const mediaT = new Float64Array(cols.t.length)
@@ -136,6 +143,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       track: { name: seed ? seed.name : null, provisional: !seed, line: [line[0], line[1], line[2], line[3]] },
       summary: summarize(out),
       raw: rawNoImu,
+      lapEdges,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()

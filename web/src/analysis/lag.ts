@@ -88,7 +88,7 @@ function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>, guess
   return Number.isNaN(r) ? slope * (x - xp[j + 1]) + fp[j + 1] : r
 }
 
-function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
+export function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
   const out = new Float64Array(x.length)
   const g = { j: 0 }
   for (let i = 0; i < x.length; i++) out[i] = interpAt(x[i], xp, fp, g)

@@ -29,8 +29,9 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed, fma
+let analyze, loadCore, analyzeDetailed, fma, lapDelta
 try {
+  ;({ lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href))
   ;({ loadCore } = await import(pathToFileURL(join(web, 'src', 'core', 'index.ts')).href))
   ;({ fma } = await import(pathToFileURL(join(web, 'src', 'demux', 'gpmf.ts')).href))
   ;({ analyze, analyzeDetailed } = await import(pathToFileURL(join(here, 'index.ts')).href))
@@ -143,13 +144,44 @@ for (const c of fixture.cases) {
     lagLine = `gps lag ${analysis.clock.gpsLag.toFixed(6)} s vs desktop ${mc.gps_lag.toFixed(6)} `
       + `(|Δ| ${dLag.toExponential(2)} s, r ${analysis.lag?.corr.toFixed(3)}), lap media t max|Δ| ${dMedia.toExponential(2)} s`
   }
+  let deltaLine = ''
+  if (e.delta) {
+    // WEB-31: the Δ-to-best trace on the 400-point grid, against the desktop's distance-fraction
+    // Session.delta; the default corner-warped trace is reported beside it, not gated.
+    let dX = 0, dD = 0, dV = 0, dEnd = 0, dW = 0, worst = 0
+    const t1 = performance.now()
+    for (const L of e.delta) {
+      const got = lapDelta(s, L.n, e.best_n)
+      if (!got) { fail(`${c.name} lap ${L.n}: no Δ`); continue }
+      const [x, d, v, w] = [f64(L.x), f64(L.delta), f64(L.speed_kmh), f64(L.delta_warped)]
+      same(`${c.name} lap ${L.n} Δ grid`, got.dist.length, x.length)
+      for (let i = 0; i < x.length; i++) {
+        dX = Math.max(dX, Math.abs(got.dist[i] - x[i]))
+        dD = Math.max(dD, Math.abs(got.deltaS[i] - d[i]))
+        dV = Math.max(dV, Math.abs(got.speed[i] * 3.6 - v[i]))
+        dW = Math.max(dW, Math.abs(d[i] - w[i]))
+      }
+      // The trace's end is the lap table's gap: the two lap times' difference, exactly.
+      const lapT = s.laps.find((l) => l.n === L.n).timeS, bestT = s.summary.fastestS
+      dEnd = Math.max(dEnd, Math.abs(got.deltaS[x.length - 1] - (lapT - bestT)))
+      worst = Math.max(worst, Math.abs(got.deltaS[x.length - 1]))
+    }
+    const per = (performance.now() - t1) / e.delta.length
+    if (!(dD <= 1e-6)) fail(`${c.name} Δ: max |Δ| ${dD} s`)
+    if (!(dX <= 1e-6)) fail(`${c.name} Δ x: max |Δ| ${dX} m`)
+    if (!(dV <= 1e-6)) fail(`${c.name} Δ speed: max |Δ| ${dV} km/h`)
+    if (!(dEnd <= 1e-9)) fail(`${c.name} Δ end vs lap-time gap: ${dEnd} s`)
+    deltaLine = `; Δ-to-best (${e.delta.length} laps, end up to ${worst.toFixed(3)} s) max|Δ| ${dD.toExponential(2)} s, `
+      + `x ${dX.toExponential(2)} m, speed ${dV.toExponential(2)} km/h, end vs gap ${dEnd.toExponential(2)} s, `
+      + `${per.toFixed(2)} ms/lap; the desktop's corner warp moves it up to ${dW.toFixed(3)} s inside the lap (not ported)`
+  }
   const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
   if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)
   console.log(`${c.name}: ${s.laps.length} laps (${s.summary.cleanCount} clean), best ${s.summary.fastestN} `
     + `${s.summary.fastestS?.toFixed(3)} s, track ${JSON.stringify(s.track.name)}; max|Δ| lap time/crossing `
     + `${maxLap.toExponential(2)} s, start line ${maxLine.toExponential(2)} m, x/y ${maxXY.toExponential(2)} m, `
     + `speed ${maxV.toExponential(2)} m/s, t ${maxT.toExponential(2)} s, clock rate ${dRate.toExponential(2)} `
-    + `offset ${dOff.toExponential(2)} s; ${lagLine}; ${ms.toFixed(1)} ms`)
+    + `offset ${dOff.toExponential(2)} s; ${lagLine}${deltaLine}; ${ms.toFixed(1)} ms`)
 }
 
 // The no-GPS refusal.
