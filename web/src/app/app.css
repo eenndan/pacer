@@ -1,0 +1,184 @@
+/* The session view, lazy with its chunk. Every colour, space, radius and size is one of
+   index.html's :root tokens (WEB-27), so the drop screen and the view are one system. */
+
+/* Wide: the whole view fits the window — strip on top, then video + map, chart under them,
+   the laps down the right. Narrow (≤ 700 px, at the end): one column that scrolls as a page. */
+.session { flex: 1; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3) var(--s4) var(--s4);
+  min-width: 0; max-width: 1680px; margin: 0 auto; width: 100%; }
+@media (min-width: 701px) and (min-height: 600px) {
+  .session { height: 100vh; height: 100dvh; }
+}
+
+/* ---- the one-line states -------------------------------------------------------------- */
+/* Floats over the view, so its arrival moves nothing; alone (no session) it sits in the flow. */
+.error { position: fixed; z-index: 20; top: var(--s3); left: 50%; transform: translateX(-50%);
+  max-width: calc(100vw - 2 * var(--s3)); display: flex; align-items: center; gap: var(--s3);
+  background: var(--err-bg); color: var(--err); border: 1px solid #6b2f2a; border-radius: var(--r2);
+  padding: var(--s2) var(--s4); box-shadow: 0 6px 24px #0008; font-size: 14px; }
+.error > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.error.alone { position: static; transform: none; align-self: center; margin-top: 30vh; white-space: normal; }
+.error.alone > span { white-space: normal; }
+.error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
+
+/* ---- header: where this is, and the way out -------------------------------------------- */
+.track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;
+  font-size: 14px; }
+.track-name { font-weight: 650; }
+.track .note { font-size: var(--t-s); }
+.track .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.demo-tag { padding: 2px var(--s2); border-radius: 999px; font-size: var(--t-xs); font-weight: 600;
+  background: var(--sel); color: var(--acc); white-space: nowrap; }
+.track-end { margin-left: auto; display: flex; align-items: center; gap: var(--s3); }
+.demo-own, .open-other { font-size: var(--t-s); color: var(--dim); text-decoration: underline;
+  text-underline-offset: 3px; white-space: nowrap; }
+.demo-own:hover, .open-other:hover { color: var(--fg); }
+.demo-own { color: var(--acc); }
+
+/* ---- the summary strip: the fastest lap is the largest thing on the page ------------- */
+.strip { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)) minmax(220px, 260px);
+  gap: var(--s2) var(--s6); align-items: center; padding: var(--s3) var(--s5); background: var(--panel);
+  border: 1px solid var(--line); border-radius: var(--r3); }
+.stat { min-width: 0; }
+.stat-label { color: var(--dim); font-size: var(--t-xs); font-weight: 600; text-transform: uppercase;
+  letter-spacing: .06em; }
+.stat-value { font-size: var(--t-xl); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums;
+  white-space: nowrap; }
+.stat-why { color: var(--dim); font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-why small { font-size: var(--t-xs); }
+.stat.hero .stat-value { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.05; letter-spacing: -.01em; }
+.stat.hero .stat-why { color: var(--fg); font-size: 14px; }
+.stat.hero { padding-right: var(--s3); border-right: 1px solid var(--line); }
+.pb-badge { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--acc); color: var(--on-acc);
+  font-size: 11px; font-weight: 750; line-height: 16px; vertical-align: 1px; }
+.pb .faster, .laps .faster { color: var(--faster); }
+.pb .slower, .laps .slower { color: var(--slower); }
+.strip-action { min-width: 0; align-self: center; }
+
+/* The export control: one primary button, the secondary things behind "More". Its height is
+   the same in every state (idle, running, saved, the stand-in, the demo), so nothing moves. */
+.export { position: relative; display: flex; flex-direction: column; gap: var(--s1); width: 100%;
+  font-size: 14px; }
+.export > .primary { width: 100%; }
+.export-run { position: relative; height: var(--tap); display: flex; align-items: center; gap: var(--s2);
+  padding: 0 var(--s1) 0 var(--s3); border: 1px solid var(--acc); border-radius: var(--r2); overflow: hidden;
+  background: var(--raise); }
+.export-run > i { position: absolute; inset: 0 auto 0 0; background: #ffb21e38; transition: width .2s; }
+.export-run > span { position: relative; flex: 1; min-width: 0; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.export-run > button { position: relative; min-height: 34px; padding: 0 var(--s3); font-size: var(--t-s); }
+.export-line { min-height: 24px; line-height: 24px; font-size: var(--t-s); color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.export-line.err { color: var(--err); }
+.export-line.wrap { white-space: normal; line-height: 1.35; }
+.more { position: relative; min-height: 24px; font-size: var(--t-s); }
+.more > summary { list-style: none; cursor: pointer; color: var(--dim); display: inline-flex; align-items: center;
+  gap: var(--s1); min-height: 24px; padding: 0 var(--s1); border-radius: var(--r1); user-select: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg); }
+.more[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.more > summary:hover { color: var(--fg); }
+.more-body { position: absolute; z-index: 15; top: calc(100% + var(--s1)); left: 0; min-width: 240px;
+  max-width: min(320px, calc(100vw - 2 * var(--s3))); display: flex; flex-direction: column; gap: var(--s2);
+  padding: var(--s2); background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2);
+  box-shadow: 0 8px 28px #0009; }
+.more-body button { width: 100%; text-align: left; background: var(--panel); }
+.more-body .note { padding: 0 var(--s1); }
+
+/* ---- the panels ------------------------------------------------------------------------ */
+.main { flex: 1; display: grid; gap: var(--s3); min-height: 0;
+  grid-template-columns: minmax(0, 16fr) minmax(0, 10fr) minmax(240px, 300px);
+  grid-template-rows: minmax(240px, 1fr) clamp(150px, 24vh, 230px);
+  grid-template-areas: "video map laps" "chart chart laps"; }
+.slot { min-width: 0; min-height: 0; border-radius: var(--r3); overflow: hidden; background: var(--panel);
+  border: 1px solid var(--line); }
+.slot-video { grid-area: video; background: #000; } .slot-map { grid-area: map; } .slot-chart { grid-area: chart; }
+.placeholder { height: 100%; min-height: 180px; display: flex; align-items: center; justify-content: center;
+  color: var(--dim); font-size: 14px; }
+
+/* The player (video/Player.tsx) and the demo's drawn one (demo/DemoPlayer.tsx). */
+.player { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+  background: #000; }
+.player [hidden] { display: none !important; }
+.player-pic { flex: 1; min-height: 0; width: 100%; object-fit: contain; display: block; cursor: pointer; background: #000; }
+.player-row { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2);
+  background: var(--panel); border-top: 1px solid var(--line); }
+.player-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
+  min-width: var(--tap); padding: 0 var(--s3); font-size: var(--t-s); background: transparent; border-color: transparent; }
+.player-btn:hover { background: var(--raise); border-color: var(--line-2); }
+.player-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.player-note { font-size: var(--t-xs); color: var(--dim); }
+.player-clock { margin-left: auto; padding-right: var(--s2); font-size: var(--t-l); font-weight: 650;
+  font-variant-numeric: tabular-nums; }
+.player-status { position: absolute; z-index: 2; left: var(--s2); top: var(--s2); max-width: calc(100% - 2 * var(--s2));
+  padding: var(--s1) var(--s3); border-radius: 999px; font-size: var(--t-xs); color: var(--fg); background: #15181ed9;
+  border: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
+.player-fail { margin: auto; padding: var(--s5); max-width: 36em; color: var(--err); font-size: 14px; text-align: center; }
+
+/* ---- lap table ------------------------------------------------------------------------ */
+.laps { grid-area: laps; position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line); border-radius: var(--r3); background: var(--panel); }
+.laps table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.laps th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--dim); font-size: var(--t-xs);
+  font-weight: 600; text-transform: uppercase; letter-spacing: .06em; text-align: left; padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line); }
+.laps td { height: var(--tap); padding: 0 var(--s3); border-bottom: 1px solid var(--line); font-size: var(--t-m); }
+.laps td.num { text-align: right; } .laps th:not(:first-child) { text-align: right; }
+.laps td.gap { font-size: 14px; }
+.laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.laps tbody tr:hover td { background: var(--raise); }
+.laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--sel); }
+.laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
+.laps tr.fastest td { font-weight: 650; }
+.laps tr.fastest .star { color: var(--acc); }
+.laps tr.invalid td { color: var(--dim); }
+.laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
+.laps .mark { color: var(--dim); }
+.laps:focus-visible { outline-offset: -2px; }
+
+/* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */
+.scanning { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--s3); text-align: center; }
+.scanning > :first-child { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; }
+
+/* ---- medium: the strip wraps onto two rows ------------------------------------------- */
+@media (max-width: 1100px) {
+  .strip { grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: var(--s2) var(--s5); }
+  .strip-action { grid-column: 1 / -1; display: flex; }
+  .export { flex-direction: row; align-items: center; gap: var(--s3); }
+  .export > .primary, .export > .export-run { width: auto; flex: 0 0 260px; }
+  .export-line { flex: 1; min-width: 0; }
+  .main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(200px, 240px); }
+}
+
+/* ---- phone: one column — strip, video, map, chart, laps ----------------------------- */
+@media (max-width: 700px) {
+  .session { padding: var(--s2) var(--s3) var(--s5); gap: var(--s3); }
+  .track { font-size: var(--t-s); }
+  .demo-own, .open-other { display: inline-flex; align-items: center; min-height: var(--tap); }
+  .strip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }
+  .stat.hero { grid-column: 1 / -1; border-right: 0; padding-right: 0; }
+  .stat.hero .stat-value { font-size: 52px; }
+  .stat:not(.hero) .stat-value { font-size: 20px; }
+  .stat.c-hide { display: none; }
+  .strip-action { grid-column: 1 / -1; display: block; }
+  .export { flex-direction: column; align-items: stretch; gap: var(--s1); }
+  .export > .primary, .export > .export-run { width: 100%; flex: none; }
+  .more > summary { min-height: var(--tap); }
+  .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto;
+    grid-template-areas: "video" "map" "chart" "laps"; }
+  /* 16:9 picture plus its 53 px control row. */
+  .slot-video { height: calc((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px); }
+  .slot-map { height: min(72vw, 300px); }
+  .slot-chart { height: 220px; }
+  .laps { overflow: visible; }
+  .laps th { position: static; }
+  .error { top: auto; bottom: var(--s3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .export-run > i { transition: none; }
+}
+.export-foot { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 24px; }
+.export-foot > .export-line { flex: 1; }
+.more-body .note { margin: 0; }

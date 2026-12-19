@@ -36,3 +36,11 @@ EXECUTION_PLAN.md
 
 # ctest scratch output (running ctest from the repo root drops it here)
 Testing/
+
+# web core build (web/core/build.sh): the emsdk it installs when $EMSDK is unset
+web/core/.emsdk/
+
+# the web page (web/): npm deps and the Vite build output
+node_modules/
+web/dist/
+web/dist-report/

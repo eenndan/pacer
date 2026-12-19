@@ -1,0 +1,142 @@
+// startExport: the page side of an export. Asks where to save FIRST (the picker needs the user's
+// click, so this must run inside one), then hands the lap to export.worker.ts and reports back.
+// The worker — and mediabunny with it — is only fetched when an export starts.
+import type { ChapterFile, Lap, Session } from '../contracts'
+import { mark } from '../perf'
+import { fmtLapTime } from './overlay'
+import type { ExportChapter, ExportFromWorker, ExportJob, ExportMode, ExportProgress } from './protocol'
+
+export type { ExportMode, ExportProgress } from './protocol'
+
+export interface ExportOptions {
+  files: ChapterFile[]
+  session: Session
+  lap: Lap
+  mode: ExportMode
+  onProgress(p: ExportProgress): void
+}
+
+export interface ExportHandle {
+  done: Promise<void>
+  cancel(): void
+}
+
+interface SavePickerOptions {
+  suggestedName?: string
+  startIn?: string
+  types?: { description?: string; accept: Record<string, string[]> }[]
+}
+declare global {
+  interface Window {
+    showSaveFilePicker?: (o?: SavePickerOptions) => Promise<FileSystemFileHandle>
+  }
+}
+
+/** True when this browser can run an export at all. */
+export const canExport = (): boolean =>
+  typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+
+/** pacer-lap3-0.51.874.mp4 */
+export function suggestedName(lap: Lap, mode: ExportMode): string {
+  const t = fmtLapTime(lap.timeS).replace(':', '.')
+  return `pacer-lap${lap.n}-${t}${mode === 'quick' ? '-clip' : ''}.mp4`
+}
+
+const abortError = () => new DOMException('The export was cancelled.', 'AbortError')
+
+export function startExport(opts: ExportOptions): ExportHandle {
+  const { session, lap, files, mode } = opts
+  let worker: Worker | null = null
+  let cancelledEarly = false
+  let rejectDone: ((e: unknown) => void) | null = null
+
+  mark('export-start')
+  const done = (async () => {
+    const name = suggestedName(lap, mode)
+    // The picker opens before anything else awaits, while the click still counts as a gesture.
+    // startIn 'videos', never the footage's folder: an export must not land beside the source.
+    let handle: FileSystemFileHandle | null = null
+    if (window.showSaveFilePicker) {
+      handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        startIn: 'videos',
+        types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }],
+      }) // an AbortError here is the user closing the picker; it propagates as-is
+    }
+    if (cancelledEarly) throw abortError()
+
+    const job = makeJob(session, lap, files, mode, handle)
+    worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
+    const w = worker
+    const blob = await new Promise<Blob | undefined>((resolve, reject) => {
+      rejectDone = reject
+      w.onmessage = (ev: MessageEvent<ExportFromWorker>) => {
+        const m = ev.data
+        if (m.type === 'progress') opts.onProgress({ done: m.done, total: m.total, etaS: m.etaS })
+        else if (m.type === 'done') {
+          console.info(`[export] ${mode} lap ${lap.n}: ${m.frames} frames in ${m.wallS.toFixed(2)} s (${m.encoder}),` +
+            ` ${(Math.max(lap.endMediaT - lap.startMediaT, 0) / m.wallS).toFixed(2)}x real time`)
+          resolve(m.blob)
+        } else if (m.type === 'cancelled') reject(abortError())
+        else reject(new Error(m.line))
+      }
+      w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
+      w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer])
+    }).finally(() => w.terminate())
+
+    if (blob) download(blob, name)
+    mark('export-done')
+  })()
+
+  return {
+    done,
+    cancel() {
+      cancelledEarly = true
+      if (worker) {
+        worker.postMessage({ type: 'cancel' })
+        // a worker stuck inside a codec call still has to let go
+        const w = worker, rej = rejectDone
+        setTimeout(() => { w.terminate(); rej?.(abortError()) }, 3000)
+      }
+    },
+  }
+}
+
+function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportMode,
+  out: FileSystemFileHandle | null): ExportJob {
+  const raw = session.raw
+  const chapters: ExportChapter[] = []
+  for (let i = 0; i < files.length; i++) {
+    const start = raw.chapterMediaStartS[i] ?? 0
+    const dur = raw.chapterDurationS[i] ?? Infinity
+    if (start + dur <= lap.startMediaT || start >= lap.endMediaT) continue
+    chapters.push({ file: files[i].file, mediaStartS: start, durationS: dur })
+  }
+  if (!chapters.length) throw new Error('This lap has no video.')
+  // the lap's samples plus one either side, so the first and last frames interpolate
+  const i0 = Math.max(0, lap.startIdx - 1)
+  const i1 = Math.min(session.mediaT.length, lap.endIdx + 2)
+  return {
+    type: 'start',
+    mode,
+    chapters,
+    lap: { n: lap.n, timeS: lap.timeS, startMediaT: lap.startMediaT, endMediaT: lap.endMediaT,
+      isBest: session.summary.fastestN === lap.n },
+    mediaT: session.mediaT.slice(i0, i1),
+    x: Float32Array.from(session.x.subarray(i0, i1)),
+    y: Float32Array.from(session.y.subarray(i0, i1)),
+    speed: Float32Array.from(session.speed.subarray(i0, i1)),
+    out,
+  }
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}

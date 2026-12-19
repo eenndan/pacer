@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#15181e">
+<meta name="description" content="Lap times, track map and synced video from your GoPro, in the browser. Your video never leaves this computer.">
+<title>Pacer — lap times from your GoPro video</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315181e'/%3E%3Cpath d='M7 23a10 10 0 1 1 18 0' fill='none' stroke='%23ffb21e' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 19l5-7' stroke='%23dde1e8' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  /* The one visual system (WEB-27): every colour, space, radius and type size of the page and of
+     the lazy session view (app.css) is one of these. Palette: the desktop's (studio/theme.py). */
+  :root {
+    --bg:#15181e; --panel:#1e222a; --raise:#272c36; --line:#2d323c; --line-2:#3a414d;
+    --fg:#dde1e8; --dim:#9aa1ad; --acc:#ffb21e; --on-acc:#15181e; --marker:#ff5a36;
+    --faster:#26e07a; --slower:#ff4d4d; --sel:#3a3326; --err:#ffb4a8; --err-bg:#3a201e;
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s8:48px;
+    --r1:6px; --r2:10px; --r3:14px;
+    --t-xs:12px; --t-s:13px; --t-m:15px; --t-l:18px; --t-xl:28px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --tap:44px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: var(--t-m)/1.45 var(--font);
+    -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+  #app { min-height: 100%; display: flex; }
+  button { font: inherit; font-size: var(--t-m); min-height: var(--tap); padding: 0 var(--s4);
+    border-radius: var(--r2); cursor: pointer; border: 1px solid var(--line-2); background: var(--raise);
+    color: var(--fg); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button:hover { border-color: #4a5260; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 650; }
+  button.primary:hover { background: #ffc24d; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary:disabled { opacity: 1; background: var(--raise); border-color: var(--line-2); color: var(--dim); }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .link { background: none; border: 0; color: var(--dim); text-decoration: underline;
+    text-underline-offset: 3px; padding: 0 var(--s2); }
+  .link:hover { color: var(--fg); }
+  .note { color: var(--dim); font-size: var(--t-s); margin: 0; }
+  .num, .tnum { font-variant-numeric: tabular-nums; }
+
+  /* The drop screen: the whole window is the target; the card is where to look. */
+  #drop { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: var(--s5); padding: var(--s6) var(--s4); text-align: center; }
+  .brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-l); font-weight: 700;
+    letter-spacing: .01em; margin: 0; }
+  .brand svg { width: 28px; height: 28px; }
+  .lede { margin: calc(-1 * var(--s3)) 0 0; color: var(--dim); max-width: 30em; }
+  .target { width: min(640px, 100%); display: flex; flex-direction: column; align-items: center;
+    gap: var(--s4); padding: var(--s6) var(--s5); border: 2px dashed var(--line-2); border-radius: var(--r3);
+    background: var(--panel); }
+  .target svg { width: 40px; height: 40px; color: var(--acc); }
+  h1 { margin: 0; font-size: clamp(20px, 3.4vw, 26px); font-weight: 650; line-height: 1.25; max-width: 20em; }
+  .row { display: flex; gap: var(--s3); flex-wrap: wrap; justify-content: center; }
+  #msg { color: var(--err); min-height: 1.45em; margin: 0; font-size: var(--t-s); }
+  .privacy { display: flex; align-items: center; gap: var(--s2); }
+  .privacy svg { width: 14px; height: 14px; flex: none; }
+  /* Dragging anything over the window: the whole window lights up. */
+  body.over::after { content: "Drop to open"; position: fixed; inset: var(--s2); z-index: 9;
+    display: flex; align-items: center; justify-content: center; font-size: var(--t-xl); font-weight: 650;
+    color: var(--acc); border: 3px dashed var(--acc); border-radius: var(--r3); background: #15181ee6;
+    pointer-events: none; }
+  @media (max-width: 480px) { .row { width: 100%; } .row button { flex: 1 1 0; } .target { padding: var(--s5) var(--s4); } }
+
+  /* The acknowledgement (journey step 2). */
+  #ack { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: var(--s3); padding: var(--s5); text-align: center; }
+  body.acked #drop { display: none; }
+  body.acked #ack { display: flex; }
+  #ack-names { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; max-width: 40em; }
+  #ack-status { color: var(--dim); }
+  .bar { width: min(420px, 80vw); height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 30%; background: var(--acc); border-radius: 2px;
+    animation: slide 1.1s ease-in-out infinite; }
+  .bar.determinate > i { animation: none; transition: width .15s; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .bar > i { animation-duration: 4s; } *, ::after { transition: none !important; } }
+
+  /* The Recent list (WEB-20): filled by a lazy chunk; its rows' space is reserved below before
+     paint from a count in localStorage, so nothing jumps when it arrives. Heights: 24 + 6 + 48n. */
+  #recent { width: min(640px, 100%); text-align: left; }
+  #recent[hidden] { display: none; }
+  .recent-h { margin: 0 0 6px; height: 24px; line-height: 24px; font-size: var(--t-xs); font-weight: 650;
+    color: var(--dim); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--s2); }
+  .recent-list { list-style: none; margin: 0; padding: 0; max-height: 288px; overflow-y: auto; }
+  .recent-row { display: flex; height: 48px; border-top: 1px solid var(--line); }
+  .recent-open { flex: 1; min-width: 0; display: grid; align-items: center; gap: var(--s3); text-align: left;
+    grid-template-columns: 1.7fr 1.5fr 1.1fr .7fr .9fr; padding: 0 var(--s2); font-size: 14px;
+    background: none; border: 0; border-radius: var(--r1); }
+  .recent-open:hover { background: var(--panel); }
+  .recent-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r-name { font-weight: 600; }
+  .r-track, .r-date, .r-laps { color: var(--dim); }
+  .r-best { text-align: right; font-variant-numeric: tabular-nums; color: var(--acc); font-weight: 600; }
+  .recent-x { flex: none; width: var(--tap); height: var(--tap); margin: 2px 0; padding: 0; font-size: 22px;
+    line-height: 1; background: none; border: 0; color: var(--dim); }
+  .recent-x:hover { color: var(--fg); }
+  @media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: 1.6fr .7fr .9fr; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="drop">
+    <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1e222a"/><path d="M7 23a10 10 0 1 1 18 0" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/><path d="M16 19l5-7" stroke="#dde1e8" stroke-width="3" stroke-linecap="round"/></svg>Pacer</p>
+    <p class="lede">Lap times, track map and synced video of every lap, from your GoPro.</p>
+    <div class="target">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+      <h1>Drop your GoPro video, or the folder it's in</h1>
+      <div class="row">
+        <button id="choose" class="primary" type="button">Choose files</button>
+        <button id="demo" type="button" disabled>Try the demo</button>
+      </div>
+      <button id="choose-dir" class="link" type="button" hidden>or choose a folder</button>
+      <p id="msg" role="status" aria-live="polite"></p>
+    </div>
+    <p class="note privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Your video never leaves this computer.</p>
+    <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
+    <section id="recent" aria-label="Recent sessions" hidden></section>
+    <script>try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
+  </section>
+  <section id="ack" aria-live="polite">
+    <div id="ack-names"></div>
+    <div id="ack-size" class="note"></div>
+    <div id="ack-status">reading GPS…</div>
+    <div class="bar" id="ack-bar"><i></i></div>
+  </section>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
