@@ -1,0 +1,62 @@
+/* The session view, lazy with its chunk. Colours are index.html's :root variables. */
+.session { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px;
+  min-width: 0; max-width: 1600px; margin: 0 auto; width: 100%; }
+.error { background: #3a1c1a; color: #ffb4a8; border: 1px solid #6b2b25; border-radius: 8px;
+  padding: 8px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track { font-size: 14px; }
+.track-name { font-weight: 600; }
+.track .file { font-size: 13px; }
+
+/* summary strip */
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 8px 24px;
+  align-items: end; padding: 12px 16px; background: #15181c; border: 1px solid var(--line);
+  border-radius: 12px; }
+.stat-label { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.stat-value { font-size: clamp(22px, 3.2vw, 36px); font-weight: 600; line-height: 1.15;
+  font-variant-numeric: tabular-nums; }
+.stat-why { color: var(--dim); font-size: 13px; }
+.stat-why small { font-size: 11px; }
+.strip-action { align-self: center; }
+
+/* main area: video and map side by side, chart under them, the lap table down the right */
+.main { flex: 1; display: grid; gap: 12px; min-height: 0;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(220px, 280px);
+  grid-template-rows: minmax(240px, 1fr) minmax(180px, auto);
+  grid-template-areas: "video map laps" "chart chart laps"; }
+.slot { min-width: 0; min-height: 0; border-radius: 12px; overflow: hidden; }
+.slot-video { grid-area: video; } .slot-map { grid-area: map; } .slot-chart { grid-area: chart; }
+.placeholder { height: 100%; min-height: 180px; display: flex; align-items: center; justify-content: center;
+  color: var(--dim); border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+
+/* lap table */
+.laps { grid-area: laps; min-height: 0; max-height: 70vh; overflow: auto; border: 1px solid var(--line);
+  border-radius: 12px; background: #15181c; }
+.laps table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.laps th { position: sticky; top: 0; background: #15181c; color: var(--dim); font-size: 12px;
+  font-weight: 500; text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.laps td { height: 44px; padding: 0 12px; border-bottom: 1px solid #1f2328; }
+.laps td.num { text-align: right; } .laps th:not(:first-child) { text-align: right; }
+.laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.laps tr.sel td { background: #3ea6ff22; }
+.laps tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
+.laps tr.invalid td { color: var(--dim); opacity: .6; }
+.laps tr.fastest .star { color: #f5c542; }
+.laps .mark { color: var(--dim); }
+
+/* the scanning state, before a session */
+.scanning { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; }
+
+/* narrow: one column — strip, video, map, chart, table */
+@media (max-width: 1000px) {
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip-action { grid-column: 1 / -1; }
+  .strip-action > * { width: 100%; }
+}
+@media (max-width: 700px) {
+  .session { padding: 8px; }
+  .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto;
+    grid-template-areas: "video" "map" "chart" "laps"; }
+  .slot-video .placeholder, .slot-map .placeholder { min-height: 200px; }
+  .laps { max-height: none; }
+}
