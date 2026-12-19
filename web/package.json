@@ -11,6 +11,7 @@
     "size": "node scripts/size.mjs"
   },
   "dependencies": {
+    "mediabunny": "^1.66.8",
     "preact": "^10.29.0"
   },
   "devDependencies": {
