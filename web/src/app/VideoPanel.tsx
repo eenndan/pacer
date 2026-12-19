@@ -6,20 +6,35 @@
 // fastest-lap selection at scan end only show its first frame, paused (the Player's lap effect).
 // Space plays the selected lap from its start if nothing has played for it yet, else toggles.
 
-import { useEffect, useRef } from 'preact/hooks'
+import type { ComponentType } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
 import { Player } from '../video/Player'
 import type { VideoSync } from '../video/videoSync'
+import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { setLapClickHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { store, useStore } from './store'
+
+/** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
+type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'seek' | 'lapN'>
+
+/** The demo's drawn player: its own chunk, fetched only when the demo is open. */
+function DemoSlot(props: DemoPlayerProps) {
+  const [P, setP] = useState<ComponentType<DemoPlayerProps> | null>(null)
+  useEffect(() => {
+    void import('../demo/DemoPlayer').then((m) => setP(() => m.default))
+  }, [])
+  return P ? <P {...props} /> : <div style="width:100%;height:100%;background:#000" />
+}
 
 export default function VideoPanel() {
   const session = useStore((s) => s.session)
   const files = useStore((s) => s.files)
   const lapN = useStore((s) => s.selectedLapN)
   const codec = useStore((s) => s.video?.[0]?.codec)
-  const api = useRef<VideoSync | null>(null)
+  const demo = useStore((s) => !!s.demo)
+  const api = useRef<SyncApi | null>(null)
   // The lap last started with playLap: Space toggles it from there on.
   const played = useRef<number | null>(null)
 
@@ -60,5 +75,6 @@ export default function VideoPanel() {
   }, [lapN])
 
   if (!session) return null
-  return <Player session={session} files={files} lapN={lapN} codec={codec} apiRef={api} onFrame={setMarker} />
+  if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={setMarker} />
+  return <Player session={session} files={files} lapN={lapN} codec={codec} apiRef={api as { current: VideoSync | null }} onFrame={setMarker} />
 }

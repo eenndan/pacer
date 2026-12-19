@@ -19,6 +19,8 @@ export interface AppState {
   otherRecordings?: string[]
   /** The track's personal best against this session (WEB-20); null on an unnamed track. */
   pb?: PbView | null
+  /** The synthetic demo (WEB-22): no files, no video, nothing kept. */
+  demo?: boolean
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }

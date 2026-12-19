@@ -64,3 +64,8 @@
   .slot-video .placeholder, .slot-map .placeholder { min-height: 200px; }
   .laps { max-height: none; }
 }
+
+/* WEB-22: the demo's tag and its way out. */
+.demo-tag { margin-left: 8px; padding: 2px 8px; border-radius: 10px; font-size: 12px;
+  background: #3a2f12; color: #ffcf6e; white-space: nowrap; }
+.demo-own { margin-left: 8px; font-size: 13px; color: #8ab4f8; }

@@ -43,6 +43,7 @@ function Scanning() {
 export function App(props: AppProps) {
   const session = useStore((s) => s.session)
   const error = useStore((s) => s.error)
+  const demo = useStore((s) => !!s.demo)
 
   useEffect(() => installKeys(), [])
 
@@ -65,6 +66,18 @@ export function App(props: AppProps) {
             <span class="track-name">{session.track.name ?? 'Unknown track'}</span>
             {session.track.provisional ? <span class="note"> (provisional timing)</span> : null}
             <span class="note file"> · {session.name}</span>
+            {demo ? (
+              <>
+                {' '}
+                <span class="demo-tag" title="Generated, not filmed: a simulated kart on a fictional circuit">
+                  Demo — synthetic data
+                </span>{' '}
+                {/* Back to the drop screen: the page without ?demo is the clean slate. */}
+                <a class="demo-own" href={location.pathname}>
+                  Use your own file
+                </a>
+              </>
+            ) : null}
           </header>
           <SummaryStrip session={session} exportSlot={props.exportSlot} />
           <div class="main">

@@ -203,6 +203,40 @@ if (window.showDirectoryPicker) {
   })
 }
 
+// ---- the demo (WEB-22): a synthetic session through the real pipeline ---------------------
+// Nothing of it is on the critical path: its ~50 KB (gz) of telemetry is fetched at the click (or
+// prefetched on idle below), the scan worker and core.wasm are the ones a drop uses.
+
+const demoUrl = (): string => new URL('demo/demo.bin', document.baseURI).href
+async function startDemo(): Promise<void> {
+  if (busy) return
+  busy = true
+  mark('drop')
+  msg.textContent = ''
+  const data = fetch(demoUrl()).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.arrayBuffer()
+  })
+  data.catch(() => {}) // surfaced through bootDemo
+  showAck(['Synthetic demo'], 0)
+  ;(document.getElementById('ack-size') as HTMLElement).textContent = 'generated, not filmed'
+  requestAnimationFrame(() => mark('ack'))
+  try {
+    const { bootDemo } = await import('./app/boot')
+    await bootDemo(root, data)
+  } catch (err) {
+    console.error(err)
+    hideAck()
+    busy = false
+    msg.textContent = "The demo didn't load — check the connection and try again."
+  }
+}
+const demoButton = document.getElementById('demo') as HTMLButtonElement
+demoButton.disabled = false
+demoButton.removeAttribute('title')
+demoButton.addEventListener('click', () => void startDemo())
+if (new URLSearchParams(location.search).has('demo')) void startDemo()
+
 // ---- the Recent list (WEB-20): a lazy chunk, right after first paint ----------------------
 
 const recentBox = document.getElementById('recent') as HTMLElement
@@ -249,6 +283,14 @@ if (new URLSearchParams(location.search).has('fixture')) {
   })
 }
 
+/** The demo's telemetry is small (~50 KB gz): warm it with the rest on idle. */
+function prefetchDemo(): void {
+  const l = document.createElement('link')
+  l.rel = 'prefetch'
+  l.href = demoUrl()
+  document.head.append(l)
+}
+
 // ---- idle prefetch of the lazy chunks, after first paint ---------------------------------
 
 const idle = (fn: () => void) =>
@@ -261,6 +303,7 @@ requestAnimationFrame(() =>
       .then((m) => {
         m.prefetchScan()
         m.prefetchPanels()
+        prefetchDemo()
       })
       .catch(() => {})
   }),
