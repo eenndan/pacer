@@ -14,8 +14,15 @@
 // When the machine cannot decode two originals at once (pane B drops > 5 % of its frames over 3 s
 // of play), pane B uses the 720p proxy where there is one, else shows the settled still only and
 // says so in one line. One VideoSync, so its object URLs are revoked when the pane goes.
+//
+// WEB-58: pane B's first frame is a seek decoded from the keyframe before it, ~3 ms a frame on a
+// 4K HEVC GoPro (a keyframe each 60 frames: 20-200 ms by where the frame falls), and its <video> is
+// made before it is laid out (layout effects: the source loads and the seek goes out before the
+// first paint). While the pointer rests on (or focus is on) a row's "vs" with pane A paused, hint()
+// makes that <video> detached and seeks it to where the pick would; the pane adopts it, decoded or
+// on its way. Never at load and never while A plays: no second decoder when compare is not used.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { comparable, deltaBetween, pairFlagged, refElapsedAt } from '../analysis/compare'
 import { interpAt } from '../analysis/lag'
 import type { ChapterFile, Lap, Session } from '../contracts'
@@ -90,23 +97,71 @@ declare global {
   }
 }
 
+/** One frame at the recording's rate, halved: a paused seek aims this far past its target. */
+const halfFrame = (): number => 0.5 / (store.get().video?.[0]?.fps || 30)
+const makeVideo = (): HTMLVideoElement => Object.assign(document.createElement('video'), { className: 'player-pic' })
+
+/** WEB-58: the pane B made ahead of a pick (hint), the reference it shows and where it was sought. */
+let warm: { sync: VideoSync; s: Session; files: ChapterFile[]; bN: number; target: number; shownAt: number | null; off: () => void } | null = null
+let live = 0 // panes mounted: a hint then makes nothing (a pick moves the pane that is there)
+
+/** Drop the pane B made ahead (its source and object URL with it). */
+export function cool(): void {
+  warm?.off()
+  warm?.sync.destroy()
+  warm = null
+}
+
+/** The pointer is on (or focus on) the "vs" of lap `n`; null: it left. Pane A paused and no pane
+ *  shown: pane B is made detached and sought to where picking `n` would put it. */
+export function hint(n: number | null, s: Session, files: ChapterFile[], alternates: ProxySource[], aN: number | null, syncA: { current: unknown }): void {
+  if (warm && warm.bN === n && warm.s === s && warm.files === files) return
+  cool()
+  const A = syncA.current as VideoSync | null
+  const a = s.laps.find((l) => l.n === aN)
+  const b = s.laps.find((l) => l.n === n)
+  if (live || !A || !('video' in A) || A.playWanted || !files.length || !a || !b || a === b || !comparable(s, a.n, b.n)) return
+  const target = settleTarget(s, a, b, A.currentT)
+  if (target === null) return
+  const sync = new VideoSync(makeVideo(), files, s)
+  sync.setAlternates(alternates)
+  // A lap click or a play starts pane A's decoder: this one stops first (WEB-52's rule).
+  const offLap = A.onPlayLap(cool)
+  A.video.addEventListener('play', cool)
+  const w: NonNullable<typeof warm> = (warm = { sync, s, files, bN: b.n, target, shownAt: null, off: () => (offLap(), A.video.removeEventListener('play', cool)) })
+  sync.onSeekFrame = () => (w.shownAt = performance.now())
+  sync.seek(target + halfFrame())
+}
+
 export default function ComparePane(props: ComparePaneProps) {
   const { session: s } = props
   const a = s.laps.find((l) => l.n === props.aN)
   const b = s.laps.find((l) => l.n === props.bN)
   const ok = !!a && !!b && comparable(s, a.n, b.n)
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const adopted = useRef(NaN) // the target a pane B made ahead was sought to (NaN: none)
   const badgeRef = useRef<HTMLDivElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
   const syncRef = useRef<VideoSync | null>(null)
   const [still, setStill] = useState(false)
   const stillRef = useRef(false)
 
-  // One VideoSync per (session, files): the reference lap shown, paused, at once.
-  useEffect(() => {
-    const v = videoRef.current
-    if (!v || !ok) return
-    const sync = new VideoSync(v, props.files, s)
+  // One VideoSync per (session, files): the reference lap shown, paused, at once. Layout effects
+  // (here and the pair's below): pane B's source and seek go out before the first paint.
+  useLayoutEffect(() => {
+    const box = slotRef.current
+    if (!box || !ok) return
+    live++
+    const w = warm && warm.s === s && warm.files === props.files && warm.bN === props.bN ? warm : null
+    if (w) {
+      w.off()
+      warm = null
+    } else cool()
+    adopted.current = w ? w.target : NaN
+    const sync = w?.sync ?? new VideoSync(makeVideo(), props.files, s)
+    const v = sync.video
+    v.onclick = () => (props.syncA.current as VideoSync | null)?.toggle()
+    box.append(v)
     syncRef.current = sync
     sync.setAlternates(props.alternates)
     const dbg: CompareDebug = (window.__pacerCompare = {
@@ -119,7 +174,11 @@ export default function ComparePane(props: ComparePaneProps) {
       dbg.firstFrameAt ??= performance.now()
       if (dbg.settle && dbg.settle.ms === null) Object.assign(dbg.settle, { ms, doneAt: performance.now() })
     }
+    // Made ahead and already decoded: its frame is on screen with this paint.
+    if (w?.shownAt) requestAnimationFrame(() => (dbg.firstFrameAt ??= performance.now()))
     return () => {
+      live--
+      v.remove()
       sync.destroy()
       syncRef.current = null
       if (window.__pacerCompare === dbg) window.__pacerCompare = null
@@ -137,15 +196,17 @@ export default function ComparePane(props: ComparePaneProps) {
   }, [props.alternates])
 
   // Slaved to pane A, for this pair.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const B = syncRef.current
     const A = props.syncA.current as VideoSync | null
     if (!B || !A || !a || !b || !('video' in A)) return
     const va = A.video
     const dbg = window.__pacerCompare
     const flagged = pairFlagged(s, a.n, b.n)
-    let lastTarget = NaN
-    const halfFrame = 0.5 / (store.get().video?.[0]?.fps || 30)
+    // A pane B made ahead (hint) is already sought to pane A's place: not again.
+    let lastTarget = adopted.current
+    adopted.current = NaN
+    B.video.setAttribute('aria-label', `Lap ${b.n}, the reference: muted, it follows the main video`)
     if (dbg) Object.assign(dbg, { aN: a.n, bN: b.n, aT: () => A.currentT })
 
     // Pane A's badge lives in pane A's box while the pair is on.
@@ -178,7 +239,7 @@ export default function ComparePane(props: ComparePaneProps) {
       lastTarget = target
       // A paused seek shows the frame starting at or before its target: aim half a frame past
       // it, so the frame shown is the one NEAREST pane A's place (fanout_seek_b does the same).
-      B.seek(target + halfFrame)
+      B.seek(target + halfFrame())
       if (dbg) {
         dbg.settles++
         dbg.settleLog.push(performance.now())
@@ -288,14 +349,8 @@ export default function ComparePane(props: ComparePaneProps) {
   if (!ok || !b) return null
   return (
     <div class="player cmp-pane" data-compare-pane>
-      <video
-        ref={videoRef}
-        class="player-pic"
-        playsInline
-        muted
-        onClick={() => (props.syncA.current as VideoSync | null)?.toggle()}
-        aria-label={`Lap ${b.n}, the reference: muted, it follows the main video`}
-      />
+      {/* pane B's <video>, made in the layout effect (or ahead, by hint): no box of its own */}
+      <div ref={slotRef} style={{ display: 'contents' }} />
       <div ref={badgeRef} class="cmp-badge" data-badge="b">Δ —</div>
       <div class="player-row">
         <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>

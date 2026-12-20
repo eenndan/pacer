@@ -18,6 +18,14 @@ export function lapClicked(lapN: number): void {
   lapClickHandler?.(lapN)
 }
 
+let refHintHandler: ((lapN: number | null) => void) | null = null
+/** WEB-58: compare's pane B registers here; LapTable calls it while the pointer (or focus) is on a
+ * row's "vs", null once it leaves, so the pane can be made ready ahead of the pick. */
+export function setRefHintHandler(fn: ((lapN: number | null) => void) | null): void {
+  refHintHandler = fn
+}
+export const refHint = (lapN: number | null): void => refHintHandler?.(lapN)
+
 /** WEB-16 registers play/pause here; pass null to clear. */
 export function setSpaceHandler(fn: (() => void) | null): void {
   spaceHandler = fn
