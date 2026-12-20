@@ -1721,7 +1721,7 @@ if (!realExtra) {
     : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells } } : null
   const str = (w) => (fx.strings ? fx.strings[w] : w)
   const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
-  const rowsOf = { perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [] }
+  const rowsOf = { perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [], momentsTable: (st) => st.moments?.rows ?? [] }
   let n = 0, total = 0, chars = 0
   const each = (label, want, s) => {
     for (const [table, rows] of Object.entries(want)) {
@@ -1739,6 +1739,22 @@ if (!realExtra) {
     const s = statsSeen.get(name)
     if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
     each(name, want, s)
+  }
+  // MOMENTS: the heading's hover per session, then seeded moments through the web's momentsView
+  const { momentsHead } = await import('./statsHoverCells.ts')
+  const { momentsView } = await import('./statsMoments.ts')
+  const head = (label, s, w) => {
+    const got = momentsHead(s) ?? ''
+    total++
+    if (got !== w) fail(`hover MOMENTS heading ${label}: ${firstDiff(got, w)}`)
+    else { n++; chars += w.length }
+  }
+  for (const [name, w] of Object.entries(fx?.heads ?? {})) { const s = statsSeen.get(name); if (s) head(name, s, w) }
+  for (const c of fx?.moments ?? []) {
+    const moments = momentsView(new Map(c.times), null, c.best, c.provisional, false) ?? undefined
+    const s = { track: { provisional: c.provisional }, stats: { moments } }
+    head(`case "${c.name}"`, s, c.head)
+    each(`case "${c.name}"`, c.want, s)
   }
   const known = statsSeen.get('known')
   for (const c of fx?.cases ?? []) {
@@ -1759,7 +1775,7 @@ if (!realExtra) {
     each(`case "${c.name}"`, c.want, s)
   }
   if (fx) console.log(`hovers: cells ${n} of ${total} string-equal (${Object.keys(fx.sessions ?? {}).length} sessions × ` +
-    `${Object.keys(rowsOf).join(', ')}; ${(fx.cases ?? []).length} cases; ${chars} chars)`)
+    `${Object.keys(rowsOf).join(', ')}, MOMENTS heading; ${(fx.cases ?? []).length + (fx.moments ?? []).length} cases; ${chars} chars)`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

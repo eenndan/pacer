@@ -505,9 +505,9 @@ export default function StatsPanel(props: { session: Session }) {
           </> : null}
           {/* WEB-65: MOMENTS (statsMoments.ts): a row selects its lap (and moves to the corner of the corner moment) */}
           {cur.id === 'moments' ? <>
-            <h3 class="stats-h">MOMENTS</h3>
+            <h3 class="stats-h" data-hover="momentsHead" tabIndex={0}>MOMENTS</h3>
             <p class="note stats-cap" id="stats-cap-moments">{st!.moments!.note}</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table" data-hover="momentsTable">
               <table class="stats-table stats-facts stats-moments" aria-describedby="stats-cap-moments">
                 <thead>
                   <tr><th scope="col">Moment</th><th scope="col">Where</th></tr>

@@ -27,7 +27,7 @@ const TILE_KEY = /^(tile:|bandNote:|bands$|gg$|driving$)/
 type Cells = typeof import('../analysis/statsHoverCells')
 let cells: Cells | null = null
 let cellsP: Promise<void> | null = null
-const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal'])
+const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable'])
 
 /** The body cell of a cell-hover table that `e` is over, or null. */
 function cellAt(t: EventTarget | null): HTMLTableCellElement | null {
@@ -47,6 +47,7 @@ function cellText(cell: HTMLTableCellElement, s: Session): string | null | undef
  *  is still on its way). */
 function hoverText(key: string, s: Session): string | null | undefined {
   if (TILE_KEY.test(key)) return !tiles ? undefined : key.startsWith('tile:') ? tiles.tileHover(key.slice(5), s) : tiles.chartHover(key, s)
+  if (key === 'momentsHead') return cells ? cells.momentsHead(s) : undefined
   if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
   if (key === 'perlap') return lapTableHover(s.g)
   return TABLE_TIP[key] ?? null
@@ -82,7 +83,7 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     if (words === undefined) {
       hide()
       want = el
-      const load = el.dataset.hover ? (tilesP ??= import('../analysis/statsHoverTiles').then((m) => { tiles = m }))
+      const load = el.dataset.hover && el.dataset.hover !== 'momentsHead' ? (tilesP ??= import('../analysis/statsHoverTiles').then((m) => { tiles = m }))
         : (cellsP ??= import('../analysis/statsHoverCells').then((m) => { cells = m }))
       void load.then(() => { if (want === el) show(el, fallback) })
       return

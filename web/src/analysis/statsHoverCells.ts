@@ -104,5 +104,20 @@ export function cellHover(table: string, r: number, c: number, s: Session): stri
     return c === 4 && n < 3 ? `σ needs 3 laps; this run has ${n}.` : null
   }
   if (table === 'ideal') return st?.idealLap?.rows[r]?.tip ?? null
+  if (table === 'momentsTable') {
+    // stats_moments: the row's words (story._worded, the label's hover); the web's row header is
+    // the desktop's Jump button, so it says the button's
+    const m = st?.moments?.rows[r]
+    if (!m) return null
+    if (c === 0 && m.lapN !== null) return `Jump: select Lap ${m.lapN}${m.cid !== null ? ` and ring C${m.cid} on the map` : ''}`
+    return `${m.label}: ${m.value}`
+  }
   return null
+}
+
+/** The MOMENTS heading's hover: what the desktop's heading shows (StatsView's own refresh leaves it
+ *  story.moments_note without the Jump clause, read off the real widget) — the web's caption. */
+export function momentsHead(s: Session): string | null {
+  const m = s.stats?.moments
+  return m?.rows.length ? m.note : null
 }

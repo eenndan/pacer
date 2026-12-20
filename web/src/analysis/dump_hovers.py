@@ -357,13 +357,44 @@ def cell_tips(v):
     """Every body cell's item toolTip() of the per-cell tables on a refreshed StatsView `v`, by the
     web's data-hover key: rows × cells ("" where an item has none; [] for a hidden table)."""
     w = {"perlap": v.lap_table, "bylap": v.corner_grid_table, "stints": v.stints_table, "ideal": v.ideal.table}
-    out = {}
+    out = {"momentsTable": moment_tips(v.moments)} if hasattr(v, "moments") else {}
     for k, t in w.items():
         rows = []
         if not t.isHidden():
             for r in range(t.rowCount()):
                 rows.append([(t.item(r, c).toolTip() if t.item(r, c) is not None else "") for c in range(t.columnCount())])
         out[k] = rows
+    return out
+
+
+def moment_tips(sec):
+    """MOMENTS' rows as the web lays them out: [the Jump button's hover (the label's where the row
+    has no button), the row's label hover] per shown row; the heading's apart (moment_head)."""
+    if sec.body.isHidden():
+        return []
+    return [[(sec.buttons[i].toolTip() if not sec.buttons[i].isHidden() else sec.labels[i].toolTip()), sec.labels[i].toolTip()]
+            for i in range(len(sec.rows)) if not sec.rows[i].isHidden()]
+
+
+def moment_head(sec):
+    return "" if sec.heading.isHidden() else sec.heading.toolTip()
+
+
+def moment_cases():
+    """MOMENTS on seeded moments (dump_stats_more's _MomentsSession through the real section): one
+    row (a tied best lap and no 5-lap window), and a provisional session (no best-lap row)."""
+    import dump_stats_more as dsm
+    from studio import story
+    from studio.stats_moments import MomentsSection
+    out = []
+    base = [45.30, 45.12, 45.05, 45.40, 45.20, 45.18, 45.90, 45.10, 45.08, 45.35, 45.22, 45.60]
+    for name, times, prov in (("one row", {0: 45.0, 1: 45.03, 2: 45.5}, False), ("provisional", dict(enumerate(base)), True)):
+        best = min(times, key=times.get)
+        sm = story.session_moments(times, None, best, provisional=prov, clock_estimated=False)
+        sec = MomentsSection(lambda *_: None)
+        sec.refresh(dsm._MomentsSession(sm, False))
+        out.append({"name": name, "times": [[i, t] for i, t in times.items()], "best": best, "provisional": prov,
+                    "want": {"momentsTable": moment_tips(sec)}, "head": moment_head(sec)})
     return out
 
 
@@ -400,6 +431,7 @@ def cell_cases(known):
             v = StatsView(s)
             v.refresh()
             want = cell_tips(v)
+            want.pop("momentsTable", None)   # MOMENTS has its own cases (moment_cases)
             lap_text = [v.lap_table.item(r, 0).text() for r in range(v.lap_table.rowCount())]
         out.append({"name": name, "input": {**inp, "lapText": lap_text}, "want": want})
     # CORNERS BY LAP: the real _refresh_corner_grid over a seeded stats.CornerMatrix — every shade
@@ -446,7 +478,7 @@ def main(out_path):
     divert_app_support("pacer-web-hovers-")
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (the card is a widget)
-    bases, tables, tiles, cells = {}, {}, {}, {}
+    bases, tables, tiles, cells, heads = {}, {}, {}, {}, {}
 
     def one(name, s):
         # the GPS-derived meter, as the gate's web sessions have (dump_gmeter.per_lap_cells)
@@ -463,6 +495,7 @@ def main(out_path):
         tables[name] = table_tips(v)
         tiles[name] = tile_tips(v)
         cells[name] = cell_tips(v)
+        heads[name] = moment_head(v.moments)
         return {"tip": tip, "noGyro": no_gyro}
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -472,6 +505,7 @@ def main(out_path):
         tpc = tile_prov_cases(bases["known"])
         tsd = tile_seeded(bases["known"])
         ccs = cell_cases(bases["known"])
+        mcs = moment_cases()
     # the tiles' texts repeat across sessions and cases: each is stored once, in `tiles.strings`,
     # and a want holds its index there
     strings, at = [], {}
@@ -503,13 +537,13 @@ def main(out_path):
     cref("")
     for name in cells:
         cells[name] = crefs(cells[name])
-    for c in ccs:
+    for c in [*ccs, *mcs]:
         c["want"] = crefs(c["want"])
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_hovers.py", "trust": {"sessions": sessions, "cases": cases},
                    "tables": {"sessions": tables, "perLapCases": plc},
                    "tiles": {"sessions": tiles, "provCases": tpc, "seeded": tsd, "strings": strings},
-                   "cells": {"sessions": cells, "cases": ccs, "strings": cstr}},
+                   "cells": {"sessions": cells, "cases": ccs, "moments": mcs, "heads": heads, "strings": cstr}},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(sessions)} sessions, {len(cases)} trust cases")
 
