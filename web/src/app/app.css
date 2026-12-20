@@ -83,6 +83,11 @@
 .where-lost { flex: none; width: 5em; color: var(--slower); }
 .where-done { min-width: 0; color: var(--dim); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
+/* WEB-33: a row's measured reason wraps onto a second line under its numbers; the cause line sits
+   under the theme sentence. */
+.where-rows button:has(.where-reason) { flex-wrap: wrap; row-gap: 0; padding-block: var(--s1); }
+.where-reason { flex-basis: 100%; min-width: 0; color: var(--dim); font-size: var(--t-s); overflow-wrap: anywhere; }
+.where-cause { color: var(--dim); }
 /* Wide, the view fills the window: the panel hangs just under it, so nothing above the fold moves. */
 @media (min-width: 701px) and (min-height: 600px) {
   .session { position: relative; }

@@ -301,10 +301,51 @@ export class SpeedChartView {
       strokePolyline(ctx, this.polyline(s, this.primary))
     }
     ctx.restore()
+    if (this.primary) this.drawPedalBands(ctx, s, this.primary, x0, x1)
     if (dl && this.primary) this.drawStrip(ctx, dl, this.primary, x0, x1)
 
     this.layer = layer
     this.setMarker(this.marker)
+  }
+
+  /** WEB-33: the primary lap's braking and coasting (Session.brake / .coast, studio/driving.py's
+   *  brake events and coasting spans) as two thin bands along the bottom of the speed plot, and a
+   *  legend whose words say which is which (the colour is not the only cue). */
+  private drawPedalBands(ctx: CanvasRenderingContext2D, s: Session, lap: Lap, x0: number, x1: number): void {
+    if (!s.brake || !s.coast) return
+    const yb = Math.round(this.yPx(this.vMin))
+    const d0 = s.dist[lap.startIdx]!
+    const bands = [[s.brake, THEME.marker, yb - 7] as const, [s.coast, THEME.dim, yb - 3] as const]
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x0, 0, x1 - x0, this.size.h)
+    ctx.clip()
+    for (const [on, colour, y] of bands) {
+      ctx.fillStyle = colour
+      for (let i = lap.startIdx; i < lap.endIdx; i++) {
+        if (!on[i]) continue
+        let j = i
+        while (j + 1 < lap.endIdx && on[j + 1]) j++
+        const a = this.xPx(s.dist[i]! - d0), b = this.xPx(s.dist[Math.min(j + 1, lap.endIdx)]! - d0)
+        ctx.fillRect(a, y, Math.max(1, b - a), 3)
+        i = j
+      }
+    }
+    ctx.restore()
+    // The legend, top right on the axis-label row: a swatch beside each word.
+    ctx.font = THEME.font
+    ctx.textBaseline = 'top'
+    ctx.textAlign = 'left'
+    let x = x1
+    for (const [label, colour] of [['Coasting', THEME.dim], ['Braking', THEME.marker]] as const) {
+      x -= ctx.measureText(label).width
+      ctx.fillStyle = THEME.dim
+      ctx.fillText(label, x, 2)
+      x -= 14
+      ctx.fillStyle = colour
+      ctx.fillRect(x, 7, 10, 3)
+      x -= 10
+    }
   }
 
   /** The Δ strip: zero line, the trace filled green below zero (ahead) and red above (behind),

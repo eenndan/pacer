@@ -51,6 +51,7 @@ export function WhereTime(props: { session: Session }) {
       <div class="where-body">
         {c.empty ? <p>{c.empty.body}</p> : null}
         {c.sentence ? <p class="where-sentence">{c.sentence}</p> : null}
+        {c.cause ? <p class="where-cause">{c.cause}</p> : null}
         {c.start ? <p>{c.start}</p> : null}
         {c.rows.length ? (
           <ul class="where-rows" aria-label="Corners losing the most time vs your best lap">
@@ -61,6 +62,7 @@ export function WhereTime(props: { session: Session }) {
                   <span class="where-c">C{r.n}</span>
                   <span class="where-lost">{r.lost}</span>
                   <span class="where-done">matched on {r.doneIt}</span>
+                  {r.reason ? <span class="where-reason">{r.reason}</span> : null}
                 </button>
               </li>
             ))}
