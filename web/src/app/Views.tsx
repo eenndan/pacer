@@ -24,7 +24,7 @@ function useLapStartMarker(): void {
  *  it), not after Preact's next render and effects — measured two frames later that way. */
 function useSectorRedraw(): void {
   useEffect(() => store.subscribe((s) => {
-    if (s.sectorsRev !== undefined) mapSectors.current?.(s.session?.sectorLines ?? null)
+    if (s.sectorsRev !== undefined) mapSectors.current?.setSectors(s.session?.sectorLines ?? null)
   }), [])
 }
 

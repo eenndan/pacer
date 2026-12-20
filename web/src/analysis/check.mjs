@@ -789,7 +789,8 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
 // real_extra_of carries both since WEB-50; older ones lack them).
 {
   const rs = realExtra?.stats
-  const fx = realExtra ? { ...(rs.pace ? { pace: { real: rs.pace } } : {}), ...(rs.trust ? { trust: { real: rs.trust } } : {}) }
+  const fx = realExtra ? { ...(rs.pace ? { pace: { real: rs.pace } } : {}), ...(rs.trust ? { trust: { real: rs.trust } } : {}),
+    ...('cornersNote' in rs ? { cornersNote: { real: rs.cornersNote } } : {}) }
     : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const { TRUST_NOT_PORTED } = await import('./statsPace.ts')
   for (const [name, want] of Object.entries(fx.pace ?? {})) {
@@ -877,8 +878,11 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
 // WEB-53: sector timing and the SECTORS / SPLITS tables (fixtures/sectors.json, dump_sectors.py):
 // per session and line set — the lines passed explicitly, as an editor would — every valid lap's
 // splits (max |Δ|), the collapsed lines, and every cell, column and note string-equal.
-if (oi < 0) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+// WEB-56: a --real oracle carries its own (dump_sectors.real_of; older ones lack them).
+const sectorsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8')) : realExtra?.sectors
+if (sectorsFx) {
+  const fx = sectorsFx
+  if (fx.drift_counts) console.log(`sectors real: the desktop's de-drift words over the valid laps ${JSON.stringify(fx.drift_counts)}`)
   for (const [name, sets] of Object.entries(fx.cases)) {
     const a = analysisSeen.get(name)
     if (!a?.sectors) { fail(`sectors: no session for ${name}`); continue }
@@ -908,17 +912,39 @@ if (oi < 0) {
         if (got.splits.columns.join('|') !== c.grid.columns.join('|')) bad.push(`columns ${got.splits.columns} ≠ ${c.grid.columns}`)
         if (got.splits.note !== c.grid.note) bad.push(`note "${got.splits.note}" ≠ "${c.grid.note}"`)
       }
+      // WEB-55: the lap table's S columns (the real LapTable's texts, ★ included) and the charts'
+      // boundary guides (sector_plot_positions('distance'), no reference: S/F at 0 then the bounds).
+      let sCells = 0, gmax = 0
+      if (c.lap_s) {
+        const ls = got.lapS
+        if (!ls || ls.cols !== c.lap_s.columns.length) bad.push(`S columns: web ${ls?.cols}, desktop ${c.lap_s.columns.length}`)
+        else {
+          if (c.lap_s.columns.join() !== Array.from({ length: ls.cols }, (_, i) => `S${i + 1}`).join()) bad.push(`S headers ${c.lap_s.columns}`)
+          if (Object.keys(ls.byN).length !== Object.keys(c.lap_s.rows).length) bad.push(`S rows: web ${Object.keys(ls.byN).length}, desktop ${Object.keys(c.lap_s.rows).length}`)
+          for (const [n, want] of Object.entries(c.lap_s.rows)) {
+            want.forEach((x, k) => { sCells++; if (ls.byN[n]?.[k] !== x) bad.push(`S lap ${n} col ${k}: web "${ls.byN[n]?.[k]}" ≠ "${x}"`) })
+          }
+        }
+        const want = c.guides.slice(1).map((g) => g[1])
+        const gd = got.guides?.d ?? []
+        if (c.guides[0]?.[0] !== 'S/F' || gd.length !== want.length) bad.push(`guides: web ${gd.length}, desktop ${want.length}`)
+        else want.forEach((x, k) => { gmax = Math.max(gmax, Math.abs(gd[k] - x)) })
+        // 1e-8 m, as suggest's endpoints: the local frame itself differs by ~1e-9 m (WEB-6).
+        if (!(gmax <= 1e-8)) bad.push(`guides max |Δ| ${gmax}`)
+        c.guides.forEach((g, k) => { if (g[0] !== (k ? `S${k}` : 'S/F')) bad.push(`guide label ${g[0]}`) })
+      }
       if (bad.length) fail(`sectors ${name} "${c.label}": ${bad.slice(0, 6).join('; ')}`)
       else console.log(`sectors ${name} "${c.label}": ${nSplits} splits max |Δ| ${dmax.toExponential(2)} s, ` +
         `collapsed [${c.collapsed}], ${cells} SECTORS/SPLITS cells${c.grid ? ', columns and note' : ''} string-equal` +
-        `${c.grid ? '' : ' (SPLITS absent on both)'}`)
+        `${c.grid ? '' : ' (SPLITS absent on both)'}; ${sCells} lap-table S cells (${c.verified ? 'verified' : 'provisional'}) ` +
+        `string-equal; ${c.guides.length} chart guides max |Δ| ${gmax.toExponential(2)} m`)
     }
   }
 }
 
 // WEB-54: Session.suggest_sectors(n), n = 1..4 — the lines Add sector places — endpoint by endpoint.
-if (oi < 0) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+if (sectorsFx) {
+  const fx = sectorsFx
   for (const [name, byN] of Object.entries(fx.suggest ?? {})) {
     const a = analysisSeen.get(name)
     if (!a?.suggestSectors) { fail(`suggest: no session for ${name}`); continue }

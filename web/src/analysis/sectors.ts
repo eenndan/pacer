@@ -16,8 +16,10 @@
 // elapsed). A line that lands within 0.2 % of the lap odometer of an earlier line on ANY valid lap
 // is dropped for the whole session. N surviving lines give N+1 splits summing to the lap time.
 //
-// NOT PORTED: every hover (the as-measured clause included), the lap table's S columns, the
-// charts' boundary guides, Quickest passes' sector rows, dragging a line.
+// WEB-55: the lap table's S cells (lap_table.LapTable.refresh + _apply_highlights' texts) and the
+// charts' boundary guides (Session.sector_plot_positions' best-lap odometer metres) ride here too.
+//
+// NOT PORTED: every hover (the as-measured clause included), Quickest passes' sector rows.
 
 import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geometry, type LapCols,
   type SessionCorners, type Trace } from './corners'
@@ -48,6 +50,14 @@ export interface SectorTables {
   byLap: Map<number, number[]>
   /** Lines that collapsed onto an earlier one (Session.collapsed_sector_lines). */
   collapsed: number[]
+  /** WEB-55, the lap table's S columns: one per line plus one (sector_count() + 1, collapsed lines
+   *  included: their trailing column is blank on every lap), and per valid lap number (1-based)
+   *  its cells as the desktop prints them — the split to the hundredth, " ★" on a session best. */
+  lapS: { cols: number; byN: Record<number, string[]> } | null
+  /** WEB-55, the charts' boundary guides: the best lap's ascending boundary odometer metres
+   *  (sector_boundary_distances(best), the desktop's 'distance' positions with no reference) and
+   *  that lap's length; null with no line or no best lap. */
+  guides: { d: number[]; refDistM: number } | null
 }
 
 /** Python's round() to an integer: half to even. */
@@ -125,7 +135,7 @@ function columnsOf(rows: number[][]): number[][] {
 /** The sector timing and both tables for `lines` on a session. `valid` is Session.valid_lap_ids
  *  (the laps whose columns `sc` memoized); `lapTime` the core's lap time. */
 export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: number) => number,
-  lines: readonly SectorLine[]): SectorTables {
+  lines: readonly SectorLine[], verified = true): SectorTables {
   // CornerModel.geometry: the clean laps (the best appended) against the best lap's trace.
   const best = sc.best
   const trace = (id: number): Trace => { const c = sc.cols(id); return { x: c.x, y: c.y, d: c.dist } }
@@ -185,8 +195,13 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
     const tAt = interp([0.0, ...bounds, cum[m - 1]], cum, elapsed)
     byLap.set(id, Array.from({ length: bounds.length + 1 }, (_, k) => tAt[k + 1] - tAt[k]))
   }
-  const out: SectorTables = { sectors: null, splits: null, byLap, collapsed: [...dropped].sort((a, b) => a - b) }
+  const out: SectorTables = { sectors: null, splits: null, byLap, collapsed: [...dropped].sort((a, b) => a - b),
+    lapS: null, guides: null }
   if (!lines.length) return out
+  if (best !== null) {
+    const p = project(best), c = sc.cols(best), m = Math.min(c.t.length, c.dist.length)
+    if (p && m >= 2) out.guides = { d: p.d.filter((_, k) => !dropped.has(k)).sort((a, b) => a - b), refDistM: c.dist[m - 1] }
+  }
   const clean = sc.clean
   const cleanRows = clean.map((id) => byLap.get(id) ?? [])
   // Bests.best_candidate_ids (no missing-chapter rule here: `valid` already leaves those laps out).
@@ -196,6 +211,7 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
     const vals = cands.map((id) => byLap.get(id) ?? []).filter((r) => k < r.length && Number.isFinite(r[k]) && r[k] > 0).map((r) => r[k])
     bests.push(vals.length ? Math.min(...vals) : null)
   }
+  out.lapS = lapCells(valid, byLap, bests, lines.length + 1, verified && clean.length ? new Set(clean) : null, verified)
   const cols = columnsOf(cleanRows)
   // Session.sector_sigmas: no clean lap, no column — the section hides as with no line.
   out.sectors = !cols.length ? null : cols.map((col, k) => {
@@ -208,6 +224,28 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
   })
   out.splits = splitsGrid(clean, cleanRows, effective + 1, lapTime)
   return out
+}
+
+/** Python's f"{v:.2f}" (round half to even on an exact tie, which toFixed rounds up). */
+const fixed2 = (v: number) => pyRound(v, 2).toFixed(2)
+
+/** lap_table's S cells: the split to PRINT_DECIMALS, blank past a lap's splits; " ★" where it
+ *  prints the column's session best (_signal.is_best_at_print), only on verified timing and never
+ *  on a ⚠ lap while any lap is clean (`eligible`: the clean laps, or null for every lap). */
+function lapCells(valid: number[], byLap: Map<number, number[]>, bests: (number | null)[], cols: number,
+  eligible: Set<number> | null, verified: boolean): SectorTables['lapS'] {
+  const byN: Record<number, string[]> = {}
+  for (const id of valid) {
+    const sp = byLap.get(id) ?? []
+    byN[id + 1] = Array.from({ length: cols }, (_, i) => {
+      if (i >= sp.length) return ''
+      const v = sp[i]!, b = i < bests.length ? bests[i] : null
+      if (!Number.isFinite(v)) return ''
+      const star = verified && (!eligible || eligible.has(id)) && b != null && Number.isFinite(b) && pyRound(v, 2) <= pyRound(b, 2)
+      return fixed2(v) + (star ? BEST_SECTOR_MARK : '')
+    })
+  }
+  return { cols, byN }
 }
 
 const printedGap = (a: number, b: number) => pyRound(pyRound(a, 2) - pyRound(b, 2), 2)

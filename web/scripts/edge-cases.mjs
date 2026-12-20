@@ -739,6 +739,22 @@ const cases = {
     const lines = () => page.evaluate(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length ?? 0)
     const tabIds = () => page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
     expect((await lines()) === 0, 'sector lines before any click')
+    // WEB-55: the chart's redraw with and without guides — a lap click → the frame after, the
+    // median of 9 clicks alternating two rows (the whole lap switch: table, map, chart).
+    const guides = () => page.evaluate(() => document.querySelector('.slot-chart canvas')?.dataset.sectorGuides?.split(' ').map(Number) ?? [])
+    const redraw = () => page.evaluate(() => new Promise((ok) => {
+      const rows = [...document.querySelectorAll('section.laps tbody tr:not(.invalid)')].slice(0, 2)
+      const out = []
+      const one = (k) => {
+        if (k === 9) { out.sort((a, b) => a - b); return ok(out[4]) }
+        const t0 = performance.now()
+        rows[k % 2].dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }))
+        requestAnimationFrame(() => requestAnimationFrame(() => { out.push(performance.now() - t0); setTimeout(() => one(k + 1), 50) }))
+      }
+      one(0)
+    }))
+    expect((await guides()).length === 0, 'chart guides before any line')
+    const before = await redraw()
     await page.waitForSelector('details.stats', { timeout: 15000 })
     await page.click('details.stats > summary')
     await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })   // after the late message
@@ -776,6 +792,24 @@ const cases = {
       }
     }
     const splits = (await tabIds()).includes('stats-tab-splits')
+    // WEB-55: the chart's guides, S/F then S1–S3, in order, inside the plot.
+    const gx = await guides()
+    const cw = await page.$eval('.slot-chart canvas', (c) => c.clientWidth)
+    expect(gx.length === 4 && gx.every((x, i) => x >= 0 && x <= cw && (i === 0 || x > gx[i - 1])), `chart guides ${gx} (width ${cw})`)
+    const label = await page.$eval('.slot-chart canvas', (c) => c.getAttribute('aria-label'))
+    expect(/sector boundaries S\/F, S1–S3 marked/.test(label), `chart label: ${label}`)
+    const after = await redraw()
+    // WEB-55: the lap table's S columns, one per line plus one, a cell per row (blank on an invalid
+    // lap), every filled cell the hundredth-second split; at least one ★ in purple.
+    const sCols = () => page.$$eval('section.laps thead th.s', (h) => h.map((x) => x.textContent))
+    const lapS = await page.$$eval('section.laps tbody tr', (rows) => rows.map((r) => [r.classList.contains('invalid'), [...r.querySelectorAll('td.s')].map((c) => c.textContent)]))
+    expect((await sCols()).join() === 'S1,S2,S3,S4', `lap-table S headers ${await sCols()}`)
+    expect(lapS.every(([inv, c]) => c.length === 4 && c.every((t) => inv ? t === '' : /^\d+\.\d\d( ★)?$/.test(t))), `lap-table S cells ${JSON.stringify(lapS.slice(0, 3))}`)
+    const starred = await page.$$eval('section.laps td.sbest', (c) => c.map((x) => getComputedStyle(x).color))
+    // Provisional timing (no known track: this synthetic one) marks no best, as lap_table does.
+    const prov = await page.evaluate(() => /provisional timing/.test(document.querySelector('.track')?.textContent ?? ''))
+    expect(prov ? starred.length === 0 : starred.length > 0 && starred.every((c) => c === 'rgb(183, 148, 246)'),
+      `best splits ${JSON.stringify(starred)} (provisional ${prov})`)
     // The lines are where the desktop puts them: inside the map, apart from one another.
     const segs = await page.evaluate(() => document.querySelector('.slot-map canvas').dataset.sectorLines.split(' ').map((s) => s.split(',').map(Number)))
     const box = await page.$eval('.slot-map canvas', (c) => [c.clientWidth, c.clientHeight])
@@ -786,6 +820,9 @@ const cases = {
     const left = [await lines(), await tabIds()]
     expect(left[0] === 0 && !left[1].some((i) => /sectors|splits/.test(i)), `Reset left lines or tabs: ${JSON.stringify(left)}`)
     expect(await page.$eval('.sector-ctl button:has-text("Reset sectors")', (b) => b.disabled), 'Reset still enabled with no line')
+    expect((await sCols()).length === 0, `S columns after Reset: ${await sCols()}`)
+    await page.waitForFunction(() => !document.querySelector('.slot-chart canvas').dataset.sectorGuides, null, { timeout: 5000 })
+      .catch(() => { throw new Error('chart guides left after Reset') })
     // Two lines, then the same files opened again (a fresh scan): restored with no click.
     for (let n = 1; n <= 2; n++) {
       await page.click('.sector-ctl button:has-text("Add sector")')
@@ -803,9 +840,13 @@ const cases = {
     await page.click('#stats-tab-sectors')
     const back = await page.$$eval('table.stats-sectors tbody tr', (r) => r.length)
     expect(back === 3, `restored SECTORS rows ${back}`)
+    expect((await sCols()).join() === 'S1,S2,S3', `restored S headers ${await sCols()}`)
+    await page.waitForFunction(() => document.querySelector('.slot-chart canvas').dataset.sectorGuides?.split(' ').length === 3, null, { timeout: 5000 })
+      .catch(() => { throw new Error('the reopened chart never drew 3 guides') })
     const ms = (k) => timed.map((t) => t[k].toFixed(0)).join('/')
-    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows` +
-      `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS restored`
+    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows; lap table S1–S4 on ${lapS.length} rows (${prov ? 'provisional: no ★' : `${starred.length} ★`})` +
+      `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS + S1–S3 + 3 guides restored; Reset drops the S columns and guides; ` +
+      `chart guides S/F–S3 at ${gx.map((x) => x.toFixed(0)).join('/')} px; lap click → frame ${before.toFixed(1)} ms with no guide, ${after.toFixed(1)} ms with 4`
   },
 
   // WEB-54. At 360 px the sector controls sit inside the map with 44 px targets, and the whole
@@ -827,6 +868,22 @@ const cases = {
     expect(tabs <= 60, 'Tab never reached Add sector')
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === 1, null, { timeout: 5000 })
+    // WEB-55: at 360 px the lap table takes its S columns without widening the page: 4 lines (5 S
+    // columns) fit or scroll inside the table, the Lap and Time columns stay readable.
+    const focused = await page.evaluate(() => document.activeElement?.textContent)
+    for (let k = 0; k < 3; k++) await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction(() => document.querySelectorAll('section.laps thead th.s').length === 5, null, { timeout: 10000 })
+      .catch(() => { throw new Error('360: the 5 S columns never shown') })
+    const lay = await page.evaluate(() => {
+      const sec = document.querySelector('section.laps'), ths = [...sec.querySelectorAll('thead th')]
+      return { page: document.documentElement.scrollWidth, box: sec.clientWidth, table: sec.scrollWidth,
+        lap: ths[0].getBoundingClientRect().width, time: ths[1].getBoundingClientRect().width,
+        s: [...sec.querySelectorAll('tbody tr:first-child td.s')].map((c) => c.scrollWidth <= c.clientWidth + 1) }
+    })
+    expect(lay.page <= 360, `page ${lay.page} px wide with S columns at 360`)
+    expect(lay.lap >= 40 && lay.time >= 60 && lay.s.every(Boolean), `360 layout ${JSON.stringify(lay)}`)
+    await page.focus('.sector-ctl button:has-text("Add sector")')
+    expect(focused === 'Add sector', `focus after Enter: ${focused}`)
     await page.keyboard.press('Tab')
     expect(await page.evaluate(() => document.activeElement?.textContent === 'Reset sectors'), 'Tab from Add sector')
     await page.keyboard.press('Enter')
@@ -834,7 +891,120 @@ const cases = {
     expect(await page.evaluate(() => document.activeElement?.textContent === 'Add sector'), 'focus after Reset')
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `two 44 px controls inside the map at 360 px; Add sector by keyboard (${tabs} Tabs), Enter, Tab, Reset; focus back on Add sector`
+    return `two 44 px controls inside the map at 360 px; 5 S columns: page ${lay.page} px, table ${lay.table}/${lay.box} px ` +
+      `(${lay.table > lay.box ? 'scrolls inside its box' : 'fits'}), Lap ${lay.lap.toFixed(0)} px, Time ${lay.time.toFixed(0)} px; Add sector by keyboard (${tabs} Tabs), Enter, Tab, Reset; focus back on Add sector`
+  },
+
+  // WEB-55. Dragging a sector line's end on the map: by mouse (the line follows every move, the
+  //    lap table's S cells and SECTORS follow on release), by touch (synthetic touch pointer events:
+  //    pointermove → line drawn, timed), by keyboard (a focused end, arrow keys); Esc mid-drag puts
+  //    it back; Add sector after a move appends one line and leaves the others; ⌘Z / Ctrl+Z undoes
+  //    add, the keyboard run (one step) and the drag; a fresh open restores the moved lines.
+  async 'sector-drag'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-ctl button', { timeout: 15000 })
+    const segs = () => page.evaluate(() => (document.querySelector('.slot-map canvas').dataset.sectorLines ?? '').split(' ').filter(Boolean))
+    const cells = () => page.$$eval('section.laps tbody tr:not(.invalid) td.s', (c) => c.map((x) => x.textContent).join('|'))
+    const until = async (f, what, ms = 8000) => {
+      const t0 = Date.now()
+      for (;;) {
+        const v = await f()
+        if (v) return v
+        if (Date.now() - t0 > ms) throw new Error(what)
+        await page.waitForTimeout(50)
+      }
+    }
+    const nS = async () => (await page.$$('section.laps thead th.s')).length
+    for (let n = 1; n <= 2; n++) {
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await until(async () => (await nS()) === n + 1, `S columns for ${n} lines`)
+    }
+    const even = await segs()
+    const cells0 = await cells()
+    expect(even.length === 2 && (await page.$$('.sector-h')).length === 4, `2 lines, 4 handles: ${even}`)
+    const centre = (sel) => page.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    // Mouse: drag line 1's second end 40 px right in 8 steps.
+    await page.hover('.slot-map canvas')
+    const h = await centre('.sector-h[data-line="0"][data-end="1"]')
+    await page.mouse.move(h[0], h[1])
+    await page.mouse.down()
+    await page.mouse.move(h[0] + 40, h[1], { steps: 8 })
+    const mid = await page.evaluate(() => document.querySelector('.sector-h.on') !== null)
+    await page.mouse.up()
+    const dragged = await until(async () => { const g = await segs(); return g[0] !== even[0] && g }, 'the dragged line never committed')
+    const e0 = even[0].split(',').map(Number)
+    const d0 = dragged[0].split(',').map(Number)
+    expect(Math.abs(d0[2] - e0[2] - 40) < 1.5 && Math.abs(d0[3] - e0[3]) < 1.5 && d0[0] === e0[0] && d0[1] === e0[1] && dragged[1] === even[1],
+      `drag moved ${even[0]} → ${dragged[0]}`)
+    const cells1 = await until(async () => { const c = await cells(); return c !== cells0 && c }, 'S cells never followed the drag')
+    // Touch: synthetic touch pointer events on line 2's first end; pointermove → line drawn (the
+    // handler: one blit and the line, synchronous) and → the next frame, over 20 moves.
+    const touch = await page.evaluate(async () => {
+      const el = document.querySelector('.sector-h[data-line="1"][data-end="0"]')
+      const r = el.getBoundingClientRect()
+      const at = (type, dx) => new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true,
+        button: type === 'pointermove' ? -1 : 0, clientX: r.x + r.width / 2 + dx, clientY: r.y + r.height / 2 + dx / 2 })
+      el.dispatchEvent(at('pointerdown', 0))
+      const handler = []
+      const frame = []
+      for (let k = 1; k <= 20; k++) {
+        const t0 = performance.now()
+        el.dispatchEvent(at('pointermove', k))
+        handler.push(performance.now() - t0)
+        await new Promise((ok) => requestAnimationFrame(ok))
+        frame.push(performance.now() - t0)
+      }
+      el.dispatchEvent(at('pointerup', 20))
+      const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
+      return { handler: med(handler), handlerMax: Math.max(...handler), frame: med(frame) }
+    })
+    const touched = await until(async () => { const g = await segs(); return g[1] !== even[1] && g }, 'the touch drag never committed')
+    expect(touched[0] === dragged[0], 'the touch drag moved the other line')
+    // Esc mid-drag: back where it was, nothing committed.
+    const h2 = await centre('.sector-h[data-line="0"][data-end="0"]')
+    await page.mouse.move(h2[0], h2[1])
+    await page.mouse.down()
+    await page.mouse.move(h2[0] - 30, h2[1] + 20, { steps: 4 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await page.waitForTimeout(150)
+    expect((await segs()).join(' ') === touched.join(' '), `Esc left ${await segs()} (was ${touched})`)
+    // Keyboard: line 2's second end, 3 × ArrowRight.
+    await page.focus('.sector-h[data-line="1"][data-end="1"]')
+    const tk = touched[1].split(',').map(Number)
+    for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(150)
+    const keyed = await until(async () => { const g = await segs(); return g[1] !== touched[1] && g }, 'the arrow keys never moved the line')
+    const kk = keyed[1].split(',').map(Number)
+    expect(kk[2] > tk[2] && Math.abs(kk[3] - tk[3]) < 0.05 && kk[0] === tk[0], `keys moved ${touched[1]} → ${keyed[1]}`)
+    expect(await page.evaluate(() => document.activeElement?.dataset.line === '1'), 'focus left the handle')
+    await page.waitForTimeout(300)
+    // Add sector after a move: one line appended, the moved two untouched.
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    const three = await until(async () => { const g = await segs(); return g.length === 3 && g }, 'Add sector after a move')
+    expect(three[0] === keyed[0] && three[1] === keyed[1], `Add sector moved a placed line: ${keyed} → ${three}`)
+    await until(async () => (await nS()) === 4, 'S4 after the append')
+    // Undo ×3: the append, the keyboard run (one step), the touch drag.
+    const undo = async (want, what) => {
+      await page.keyboard.press('ControlOrMeta+z')
+      return until(async () => (await segs()).join(' ') === want.join(' '), `undo of ${what}: ${await segs()}`)
+    }
+    await page.click('section.laps thead th')   // focus off the handle, as a user would
+    await undo(keyed, 'the append')
+    await undo(touched, 'the arrow keys')
+    await undo(dragged, 'the touch drag')
+    await until(async () => (await nS()) === 3, 'S columns after the undos')
+    const cellsU = await until(async () => { const c = await cells(); return c === cells1 && c }, 'S cells after the undos')
+    // Persisted: the same files opened again draw the moved lines and their cells.
+    await page.waitForTimeout(400)
+    expect((await open(page, gp())) === 'laps', 'no laps on the second open')
+    const back = await until(async () => { const g = await segs(); return g.length === 2 && g }, 'the reopened map never drew the moved lines')
+    expect(back.join(' ') === dragged.join(' '), `reopened ${back} ≠ ${dragged}`)
+    await until(async () => (await cells()) === cellsU, 'reopened S cells')
+    return `mouse drag 40 px → the end moved ${(d0[2] - e0[2]).toFixed(1)} px (handle lit mid-drag: ${mid}), S cells followed; ` +
+      `touch pointermove → line drawn ${touch.handler.toFixed(2)} ms median (max ${touch.handlerMax.toFixed(2)}), → next frame ${touch.frame.toFixed(1)} ms; ` +
+      `Esc put it back; 3 × → moved it ${(kk[2] - tk[2]).toFixed(1)} px; Add sector after a move appended one; 3 × ⌘Z undid append, keys, drag; ` +
+      'reopen restored the moved lines and cells'
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and

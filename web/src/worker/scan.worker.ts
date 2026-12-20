@@ -33,6 +33,9 @@ export interface SectorsRequest {
   lines?: SectorLine[]
   /** Place this many evenly spaced lines (Session.suggest_sectors) instead of `lines`. */
   suggest?: number
+  /** WEB-55: with `suggest` = n + 1, keep these n lines and append only the last suggested one
+   *  (Session.suggest_sector(n): Add sector once a line has been moved). */
+  keep?: SectorLine[]
 }
 
 export type ScanWorkerMessage =
@@ -162,7 +165,7 @@ async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
   if (late) postLate(session.key, late)
 }
 
-export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits'>
+export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides'>
 
 // WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
 let held: { key: string; analysis: Analysis } | null = null
@@ -177,11 +180,13 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
       { key: r.key, name: '', bytes: 0 }, { gpsLagS: 0 }).analysis }
   }
   const a = held.analysis
-  const lines = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : (r.lines ?? [])
+  const sug = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : null
+  const lines = sug ? (r.keep ? [...r.keep, ...sug.slice(-1)] : sug) : (r.lines ?? [])
   let tables: SectorStats | null = null
   if (a.sectors && lines.length) {
     const t = a.sectors(lines)
-    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}) }
+    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}),
+      ...(t.lapS ? { lapS: t.lapS } : {}), ...(t.guides ? { sectorGuides: t.guides } : {}) }
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ms: performance.now() - t0 })
