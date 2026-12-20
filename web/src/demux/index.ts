@@ -14,10 +14,10 @@
 import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
 import { gapJoins, groupRecordings, missingChapters } from './chapters';
 import { readGpmf, Quats, Vec3s, type GpsKind, type ImuKey } from './gpmf';
-import { gpmfTable, IncompleteMp4Error, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
+import { gpmfTable, IncompleteMp4Error, parseMoov, readMoov, refusalOf, videoInfo, type GpmfTable, type SkipReason } from './mp4';
 
 export { gapJoins, groupRecordings, parseGoProName } from './chapters';
-export { IncompleteMp4Error, NotMp4Error } from './mp4';
+export { IncompleteMp4Error, NotMp4Error, type SkipReason } from './mp4';
 export { FIX_UNKNOWN } from './gpmf';
 
 export interface ChapterVideo {
@@ -86,13 +86,31 @@ export async function readRecording(
   const report = () => onProgress?.(done.reduce((a, b) => a + b, 0), total.reduce((a, b) => a + b, 0));
   // Every moov first (small, and it fixes each chapter's place on the chained clock: chapter k
   // starts at the sum of the earlier chapters' VIDEO durations), then all payloads in parallel.
-  const heads = await Promise.all(rec.chapters.map(readChapter));
+  // WEB-74, Session.load: a chapter that cannot be chained (its moov unreadable or cut, or no GoPro
+  // metadata track) is SKIPPED with its reason while another carries telemetry; the rest chain as
+  // if it were not in the drop. With none chainable, the recording fails (or plays video-only) as
+  // before. A healthy recording takes exactly the path it always took.
+  const tried = await Promise.all(rec.chapters.map((c) => readChapter(c).catch((e: unknown) => e)));
+  let chapters = rec.chapters, heads = tried as Awaited<ReturnType<typeof readChapter>>[];
+  let unread: [string, SkipReason][] | undefined;
+  const ok = (h: unknown): h is Awaited<ReturnType<typeof readChapter>> => !(h instanceof Error) && !!h && typeof h === 'object' && 'durationS' in h;
+  if (tried.some((h) => !ok(h) || !h.table)) {
+    if (tried.some((h) => ok(h) && h.table)) {
+      const keep = tried.map((h) => ok(h) && !!h.table);
+      unread = await Promise.all(rec.chapters.flatMap((c, k) => keep[k] ? [] : [refusalOf(c.file).then((w) => [c.name, w] as [string, SkipReason])]));
+      chapters = rec.chapters.filter((_c, k) => keep[k]);
+      heads = tried.filter((_h, k) => keep[k]) as typeof heads;
+    } else {
+      const bad = tried.find((h) => !ok(h));
+      if (bad !== undefined) throw bad;
+    }
+  }
   heads.forEach((h, k) => { total[k] = h.table?.n ?? 0 });
   const starts: number[] = [];
   let acc = 0;
   for (const h of heads) { starts.push(acc); acc += h.durationS }
   const gpss = await Promise.all(heads.map((h, k) => h.table
-    ? readGpmf(rec.chapters[k].file, h.table, (d, t) => { done[k] = d; total[k] = t; report() }, 16, starts[k], imuKeys)
+    ? readGpmf(chapters[k].file, h.table, (d, t) => { done[k] = d; total[k] = t; report() }, 16, starts[k], imuKeys)
     : Promise.resolve(null)));
   const reads = heads.map((h, k) => ({ ...h, gps: gpss[k] }));
 
@@ -144,17 +162,24 @@ export async function readRecording(
     });
     imu = { gyro: gyro.trimmed(), grav: grav.trimmed(), accl: accl.trimmed(), cori: cori.trimmedQ() };
   }
-  const names = rec.chapters.map(c => c.name);
+  const names = chapters.map(c => c.name);
   const gaps = gapJoins(names);
   // WEB-48: every chapter of the recording that is not among these, the leading ones included (a
   // drop that starts at chapter 2): the notice's input, as studio/chapters.py missing_chapters.
-  const absent = names.length ? missingChapters(names[0], names) : [];
+  // WEB-74: over every DROPPED name — a skipped chapter is in the drop, so it is never "missing"
+  // (the desktop's folder listing has it too); its gap is a join of the chained names above.
+  const all = rec.chapters.map(c => c.name);
+  const absent = all.length ? missingChapters(all[0], all) : [];
   return {
     t, mediaT, lat, lon, alt, speed, dop, fix, chapterFirstIdx, chapterMediaStartS, chapterDurationS,
     camera, gps: kind, video: reads.map(r => r.video), speed3d, gpsMs,
     ...(imu ? { imu } : {}),
     ...(gaps.length ? { missingChapters: gaps } : {}),
     ...(absent.length ? { absentChapters: absent } : {}),
+    // WEB-74: the chained chapters' names and GPMF lengths (GetTotalDuration, a float) for
+    // ChapterMap.desynced_chapters, and the skipped ones with their reasons, in chapter order.
+    chapterNames: names, chapterMetaS: Float64Array.from(heads, h => h.table ? Math.fround(h.table.durationS) : 0),
+    ...(unread ? { unreadChapters: unread } : {}),
   };
 }
 

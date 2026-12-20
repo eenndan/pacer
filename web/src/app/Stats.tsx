@@ -191,7 +191,7 @@ export default function StatsPanel(props: { session: Session }) {
           {cur.id === 'trust' ? <>
             <h3 class="stats-h">DATA TRUST</h3>
             <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
-              the data came from. Not stated here yet: the video sync, chapter breaks and the rotation cross-check.</p>
+              the data came from. Not stated here yet: the rotation cross-check.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table">
               <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
                 <thead>
