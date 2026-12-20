@@ -18,6 +18,9 @@
 // have a blank cell) and the legend "Level = within 0.07 s[ · sectors 0.15 s]"; with corners but no
 // grid, the view's empty state. NOT PORTED: the "Every lap" strip, every hover, the status line.
 
+import { pyFixed } from './ideal'
+import { pyRound } from './statsTables'
+
 export const LEVEL_S = 0.07            // library.PB_PRECISION_S
 const ESTIMATED_CLOCK_TIE_S = 0.15     // lap_race.ESTIMATED_CLOCK_TIE_S
 const SECTOR_LEVEL_S = 0.15            // stats.SECTOR_LEVEL_S
@@ -35,19 +38,9 @@ function pyRoundInt(x: number): number {
   return r - x === 0.5 && r % 2 !== 0 ? r - 1 : r
 }
 
-/** Python's round(x, 3) on the binary value (half to even on an exact tie). */
-function round3(x: number): number {
-  const k = x * 1000
-  if (Math.abs(k - Math.trunc(k)) === 0.5 && Number.isInteger(k * 2)) return pyRoundInt(k) / 1000
-  return Number(x.toFixed(3))
-}
-
-/** f"{v:.2f}" (half to even on an exact binary tie, which toFixed rounds up). */
-function fixed(v: number, d: number): string {
-  const k = v * 10 ** d
-  if (Math.abs(k - Math.trunc(k)) === 0.5 && Number.isInteger(k * 2)) return (pyRoundInt(k) / 10 ** d).toFixed(d)
-  return v.toFixed(d)
-}
+/** Python's round(x, 3) and f"{v:.2f}": the shared exact formatter (WEB-66). */
+const round3 = (x: number) => pyRound(x, 3)
+const fixed = pyFixed
 
 /** statistics.NormalDist().inv_cdf(p) for 0.5 < p < 1 − 1.4e-11: Wichura's AS241, CPython's coefficients. */
 export function invNormCdf(p: number): number {

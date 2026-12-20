@@ -8,26 +8,22 @@
 // sparkline's neighbours and the friction circle are not ported (hovers and charts, not cells).
 //
 // Per lap the reductions are stats.lap_stats' (the PER LAP grid's, statsTables.perLapRows), over
-// the same PerLapInput, but cut by Session.lap_window's TELEMETRY clock as the desktop cuts them
-// (perLapRows cuts by the media window: on the synthetic sessions both print the same peaks; the
-// envelope's p98 moved, 1.455 against 1.4549, so it needs the desktop's window). DOM-free: the view
+// the same PerLapInput, cut by Session.lap_window's TELEMETRY clock as the desktop cuts them (the
+// envelope's p98 moved, 1.455 against 1.4549, on the media window perLapRows used before WEB-66,
+// which now cuts by the same telemetry window). DOM-free: the view
 // only lays the tiles out.
 
 import { median, percentile } from './np'
+import { pyFixed } from './ideal'
 import { pyRound, type PerLapInput } from './statsTables'
 import { stints } from './statsStints'
 
-/** f"{x:.{d}f}": both round the exact binary value, but Python takes an EXACT tie to even where
- *  toFixed rounds it away from zero — so a tie is found on the exact expansion (toFixed(100) holds
- *  every digit of a double at these magnitudes), never on x·10^d, whose own rounding makes ties. */
-export function fx(x: number, d: number): string {
-  if (!Number.isFinite(x)) return x.toFixed(d)
-  const e = Math.abs(x).toFixed(100), at = e.indexOf('.') + 1 + d
-  if (e[at] !== '5' || !/^0*$/.test(e.slice(at + 1))) return x.toFixed(d)
-  const kept = e.slice(0, d ? at : at - 1), last = Number(kept[kept.length - 1])
-  if (last % 2) return x.toFixed(d)          // odd: away from zero is the even neighbour
-  return (x < 0 && /[1-9]/.test(kept) ? '-' : '') + kept
-}
+/** f"{x:.{d}f}": ideal.pyFixed, the one exact formatter every Python-rounded cell shares (WEB-66). */
+export const fx = pyFixed
+
+/** Session.lap_window: (start_timestamp, + lap time) on the TELEMETRY clock, which lap_stats' g
+ *  peaks, the stints and the envelope's cloud are cut by (perLapRows builds the same, WEB-66). */
+const lapWindow = (p: TilesInput, i: number): [number, number] => [p.start(i), p.start(i) + p.lapTime(i)]
 
 const DASH = '—'
 const MOVING_MS = 4.0, MAX_SAMPLE_GAP_S = 1.0, CHORD_SPEED_TOL = 1.5, MIN_KEPT_FRAC = 0.5   // stats.py
@@ -102,7 +98,7 @@ function lapStats(p: TilesInput): LapStat[] {
     if (v.length) { vmax = -Infinity; vmin = Infinity; for (const x of v) { if (x > vmax) vmax = x; if (x < vmin) vmin = x } }
     let lat: number | null = null, brk: number | null = null, brakeS: number | null = null, brakeN: number | null = null, coastS: number | null = null
     if (p.g) {
-      const [t0, t1] = (p.lapWindow ?? p.window)(i)
+      const [t0, t1] = lapWindow(p, i)
       let la = -Infinity, lo = Infinity, nla = 0, nlo = 0
       for (let k = 0; k < p.g.t.length; k++) {
         const t = p.g.t[k]!
@@ -138,9 +134,6 @@ export interface TilesInput extends PerLapInput {
   /** Session.excluded_lap_ids (⊘, closed), and the clean laps (consistency_lap_ids) in order. */
   excluded: number
   clean: number[]
-  /** Session.lap_window on the telemetry clock (start_timestamp, + lap time), which lap_stats' g
-   *  peaks, the stints and the envelope's cloud are cut by; `window` when absent. */
-  lapWindow?: (i: number) => [number, number]
 }
 
 /** StatsView.refresh's SESSION, SPEED · G and DRIVING groups. */
@@ -172,7 +165,7 @@ export function statsTiles(p: TilesInput): StatsTiles {
     for (const c of [DURATION_CAPTION, 'moving', 'distance', 'on track']) session.push({ caption: c, value: DASH })
   }
   // stats.stint_count: WEB-65's stints() (statsStints.ts), the STINTS table's own split
-  const lw = p.lapWindow ?? p.window
+  const lw = (i: number) => lapWindow(p, i)
   const runs = stints({ ids: p.clean, times: p.clean.map(p.lapTime), starts: p.clean.map((i) => lw(i)[0]),
     ends: p.clean.map((i) => lw(i)[1]), vmins: p.clean.map(() => null) }).length
   session.push({ caption: runs !== 1 ? 'runs' : 'runs · one continuous', value: runs ? String(runs) : DASH })
@@ -225,7 +218,7 @@ export function statsTiles(p: TilesInput): StatsTiles {
 function gripEnvelope(p: TilesInput): number | null {
   const g = p.g
   if (!g || !p.clean.length) return null
-  const ws = p.clean.map((i) => (p.lapWindow ?? p.window)(i))
+  const ws = p.clean.map((i) => lapWindow(p, i))
   const lat: number[] = [], lon: number[] = []
   for (let k = 0; k < g.t.length; k++) {
     const t = g.t[k]!

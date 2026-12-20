@@ -377,7 +377,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats'],
       cross: CrossCheck | null): Session['stats'] => {
       const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
-      const lapIn = { valid, lapTime: (i: number) => info[i].timeS, window: (i: number): [number, number] => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
+      const lapIn = { valid, lapTime: (i: number) => info[i].timeS, start: (i: number) => info[i].startT,
         arrays: (i: number) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i: number) => channels?.laps.get(i), g: g ?? null,
         brakeTime: (i: number) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
         best: session.track.provisional ? null : sc.best, warned }
@@ -396,8 +396,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross })
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
-        excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1),
-        lapWindow: (i) => [info[i].startT, info[i].startT + info[i].timeS] })
+        excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })
       // WEB-65: STINTS, MOMENTS and the IDEAL LAP section — no g read, but built here so nothing new
       // runs before the first lap is posted.
       const ids65 = sc.clean, prov65 = session.track.provisional
