@@ -5,10 +5,12 @@
 // `mktemp -d` directory that is deleted at the end: studio/dev/synth_gopro.py (numpy + ffmpeg)
 // for the GoPro files, ffmpeg for a clip with no GPS.
 //
-//   npm run build && npm run edge [-- --only name,name] [--dist DIR]
+//   npm run build && npm run edge [-- --only name,name] [--dist DIR] [--repeat N] [--throttle X]
 //   PACER_PYTHON=<python with numpy>  (default python3)
 //
 // --dist previews another build (e.g. the base branch's, to see a case fail before its fix).
+// --repeat runs each chosen case N times, --throttle slows each page's CPU X× (CDP): a flake that
+// shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -20,9 +22,13 @@ import { chromium } from 'playwright'
 const args = process.argv.slice(2)
 let only = null
 let dist = null
+let repeat = 1
+let throttle = 1
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--only') only = new Set(args[++i].split(','))
   else if (args[i] === '--dist') dist = args[++i]
+  else if (args[i] === '--repeat') repeat = Number(args[++i])
+  else if (args[i] === '--throttle') throttle = Number(args[++i])
 }
 const web = new URL('..', import.meta.url).pathname
 const root = join(web, '..')
@@ -113,6 +119,7 @@ let site = null
 async function newPage(base = site.url, ctxOpts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts })
   const page = await ctx.newPage()
+  if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
   // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
   // a case that provokes an error on purpose catches it in the page instead.
@@ -797,7 +804,17 @@ const cases = {
     const dbg = (f) => page.evaluate(f)
     await page.click(`${row(a)} td:nth-child(2)`)  // plays lap a
     await page.click(`${row(b)} button.vs`)
-    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 }).catch(async (e) => { throw new Error(`no pane B frame: ${await page.evaluate(() => JSON.stringify({ d: window.__pacerCompare, n: document.querySelectorAll("video").length, src: [...document.querySelectorAll("video")].map((v) => [v.readyState, v.currentTime, v.paused, v.error?.code]) }))}`) })
+    // Pane B's first frame, or on a timeout what the page held: its debug object (functions read),
+    // and each <video>'s readyState, currentTime, paused, seeking, error and source.
+    const paneFrame = (what) => page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`no pane B frame${what}: ${await page.evaluate(() => {
+        const d = window.__pacerCompare
+        const r = d && Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'function' ? v() : k === 'chapterStarts' ? undefined : v]))
+        return JSON.stringify({ d: r, n: document.querySelectorAll('video').length, panes: document.querySelectorAll('[data-compare-pane]').length,
+          src: [...document.querySelectorAll('video')].map((v) => [v.readyState, v.currentTime, v.paused, v.seeking, v.error?.code, v.src.slice(-8)]) })
+      })}`)
+    })
+    await paneFrame('')
     expect((await videos()) === 2, `${await videos()} <video>s with a reference`)
     const BADGE = /^Δ (—|0\.00 s|[+−]\d+\.\d\d s [▲▼])$/
     await page.waitForTimeout(1000)
@@ -830,16 +847,18 @@ const cases = {
     await page.click('.vs-chip')
     await page.waitForFunction(() => !document.querySelector('[data-compare-pane], .cmp-badge'), null, { timeout: 5000 })
     expect((await videos()) === 1, 'reset left a second <video>')
+    let fallbacks = 0  // picks whose frame rVFC had not reported in time (WEB-46)
     for (let k = 0; k < 50; k++) {
       await page.click(`${row(b)} button.vs`)
-      await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+      await paneFrame(` (cycle ${k + 1} of 50)`)
+      fallbacks += await dbg(() => window.__pacerCompare.fallbacks())
       await page.click('.vs-chip')
       await page.waitForFunction(() => !document.querySelector('[data-compare-pane]'), null, { timeout: 5000 })
     }
     const end = await dbg(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls.size }))
     expect(end.v === 1 && end.u <= urls0, `after 50 cycles: ${end.v} <video>, ${end.u} live URLs (was ${urls0})`)
     return `lap ${a} vs ${b} (chapters ${p.chA + 1}/${p.chB + 1}): ${badges.join(' | ')}; pause B ${(p.bErr * 1000).toFixed(1)} ms, `
-      + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms); 50 cycles: ${end.v} <video>, ${end.u} live URLs`
+      + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms); 50 cycles: ${end.v} <video>, ${end.u} live URLs, ${fallbacks} landing(s) read from currentTime`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
@@ -860,7 +879,7 @@ const cases = {
 let failed = 0
 try {
   site = await preview(dist)
-  for (const [name, run] of Object.entries(cases)) {
+  for (const [name, run] of Object.entries(cases).flatMap((c) => Array(repeat).fill(c))) {
     if (!want(name)) continue
     const page = run.length ? await newPage() : null
     try {

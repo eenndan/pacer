@@ -79,6 +79,8 @@ interface CompareDebug {
   quality: () => { dropped: number; total: number } | null
   /** performance.now() of pane B's first frame, and of the last settle's frame. */
   firstFrameAt: number | null
+  /** Pane B's seeks whose landing was read from currentTime, rVFC silent (VideoSync, WEB-46). */
+  fallbacks: () => number
 }
 declare global {
   interface Window {
@@ -108,7 +110,7 @@ export default function ComparePane(props: ComparePaneProps) {
     const dbg: CompareDebug = (window.__pacerCompare = {
       aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
       frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, still: false, firstFrameAt: null,
-      bT: () => sync.currentT, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
+      bT: () => sync.currentT, fallbacks: () => sync.seekFallbacks, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
       quality: () => {
         const q = v.getVideoPlaybackQuality?.()
         return q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null
@@ -218,7 +220,12 @@ export default function ComparePane(props: ComparePaneProps) {
     const offA = A.onFrame((_i, t) => {
       paintA(t)
       // Paused (↑/↓, a scrub, a seek landing): settle on pane A's frame, never while playing.
-      if (!A.playing) settle(t)
+      // WEB-46: A's frame after a pause can run before A's `pause` event (onPause), with B still
+      // playing: B is paused first, or its seek lands and it rolls on past the target.
+      if (!A.playing) {
+        if (B.playing) B.pause()
+        settle(t)
+      }
       // Playing: B starts on A's first frame at the place it was asked for (not a stale one).
       else if (startAim !== null && t > startAim - 0.05 && t < startAim + 0.5) start(t)
     })
