@@ -265,21 +265,28 @@ export function cornerMatrix(sc: SessionCorners): { ids: number[]; cells: (numbe
   return { ids, cells, resolved }
 }
 
+/** Per corner of the grid: [its typical pass (the median of the resolved cells; null under
+ *  MATRIX_MIN_LAPS of them), how many cells were resolved, its ▼ step (null with no typical)] —
+ *  stats.CornerMatrix's medians / n_resolved / scales. */
+export function gridCols(matrix: { ids: number[]; cells: (number | null)[][]; resolved: boolean[][] }, nc: number): [number | null, number, number | null][] {
+  const out: [number | null, number, number | null][] = []
+  for (let c = 0; c < nc; c++) {
+    const col: number[] = []
+    for (let r = 0; r < matrix.ids.length; r++) { const v = matrix.cells[r][c]; if (v !== null && matrix.resolved[r][c]) col.push(v) }
+    if (col.length < MATRIX_MIN_LAPS) { out.push([null, col.length, null]); continue }
+    const m = median(col)
+    out.push([m, col.length, Math.max(MATRIX_SCALE_MIN_S, percentile(col.map((v) => v - m), MATRIX_SCALE_PCT))])
+  }
+  return out
+}
+
 export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, verified: boolean,
   matrix = cornerMatrix(sc), left: GridLeftOut = { excluded: 0, kinds: [] }): CornerGrid | null {
   if (!matrix) return null
   const ca = sc.corners!
   const { ids, cells, resolved } = matrix
   const nc = ca.list.length
-  const med: (number | null)[] = [], scale: (number | null)[] = []
-  for (let c = 0; c < nc; c++) {
-    const col: number[] = []
-    for (let r = 0; r < ids.length; r++) { const v = cells[r][c]; if (v !== null && resolved[r][c]) col.push(v) }
-    if (col.length < MATRIX_MIN_LAPS) { med.push(null); scale.push(null); continue }
-    const m = median(col)
-    med.push(m)
-    scale.push(Math.max(MATRIX_SCALE_MIN_S, percentile(col.map((v) => v - m), MATRIX_SCALE_PCT)))
-  }
+  const cols = gridCols(matrix, nc), med = cols.map((x) => x[0]), scale = cols.map((x) => x[2])
   const best = verified ? sc.best : null
   const rows = ids.map((id, r) => {
     let complete = true

@@ -29,7 +29,10 @@ export interface StintInput { ids: number[]; times: number[]; starts: number[]; 
 
 export interface StintTable {
   heading: string
-  rows: { cells: string[]; first: number; last: number }[]
+  rows: { cells: string[]; first: number; last: number
+    /** WEB-79: [the run's span on track, the unanalysed seconds before it (null on the first)] (s),
+     *  for its label's hover. */
+    span: [number, number | null] }[]
   note: string
 }
 
@@ -60,7 +63,7 @@ export function fmtHms(seconds: number): string {
   return h ? `${h}:${p2(m)}:${p2(sec)}` : `${m}:${p2(sec)}`
 }
 
-interface Stint { index: number; ids: number[]; best: number; median: number; sigma: number | null
+interface Stint { index: number; ids: number[]; span: [number, number | null]; best: number; median: number; sigma: number | null
   trend: number | null; vminMedian: number | null; vminTrend: number | null }
 
 /** stats.stint_rows (split_stints inside) */
@@ -74,10 +77,12 @@ export function stints(p: StintInput, gapS = stintGapS(p.times)): Stint[] {
   }
   return runs.map((ks, n) => {
     const ids = ks.map((k) => p.ids[k]!), t = ks.map((k) => p.times[k]!)
+    const start = p.starts[ks[0]!]!, end = p.ends[ks[ks.length - 1]!]!
+    const prev = n ? runs[n - 1]! : null
     const v = ks.map((k) => p.vmins[k] ?? NaN)
     const fin = v.filter(Number.isFinite)
     const long = ids.length >= TREND_MIN_LAPS
-    return { index: n + 1, ids, best: Math.min(...t), median: median(t), sigma: sigma(t),
+    return { index: n + 1, ids, span: [end - start, prev ? start - p.ends[prev[prev.length - 1]!]! : null] as [number, number | null], best: Math.min(...t), median: median(t), sigma: sigma(t),
       trend: long ? theilSen(t, ids) : null,
       vminMedian: fin.length ? median(fin) : null,
       vminTrend: fin.length && long ? theilSen(v, ids) : null }
@@ -95,7 +100,7 @@ export function stintTable(p: StintInput): StintTable | null {
     rows: rows.map((s) => {
       const sig = s.ids.length >= MIN_SPREAD_LAPS ? s.sigma : null
       const slope = s.vminTrend
-      return { first: s.ids[0]! + 1, last: s.ids[s.ids.length - 1]! + 1, cells: [
+      return { first: s.ids[0]! + 1, last: s.ids[s.ids.length - 1]! + 1, span: s.span, cells: [
         `R${s.index}`, String(s.ids.length), fmtTime(s.best), fmtTime(s.median),
         sig === null ? DASH : pyFixed(sig, 2),
         s.trend === null ? DASH : `${fmtSigned(s.trend, 2)} s/lap`,

@@ -20,7 +20,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
+import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, gridCols, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
 import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps } from './laps'
 import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
@@ -467,7 +467,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-68: the tiles' mute is set_target_tile's, provisional or a degraded clock (GPS-low too)
       const idealLap = idealSection(segmentBests, sc.best, prov65, timingDegraded(timing))
       stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(idealLap ? { idealLap } : {}) }
-      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles }
+      // WEB-79: the per-cell hovers' worker-only figures (the texts are built on a hover, on the page)
+      const absent = new Map((raw.absentChapters ?? []).map(([k, f]) => [f, k]))
+      const unread = new Set((raw.unreadChapters ?? []).map(([f]) => f.split(/[\\/]/).pop()))
+      const warn: NonNullable<NonNullable<Session['stats']>['cellTip']>['warn'] = []
+      for (const i of valid) {
+        if (gapLaps.has(i)) {
+          const g = (raw.missingChapters ?? []).find((_, k) => info[i].startT < joins[k]! && joins[k]! < info[i].endT)!
+          warn.push([i + 1, g.names.map((f) => [absent.get(f) ?? 0, f] as [number, string]), g.names.every((f) => unread.has(f)) ? 1 : 0])
+        } else if (sc.offLine.has(i)) warn.push([i + 1, sc.offLine.get(i)!, 0])
+      }
+      const cellTip = { warn, grid: m65 && sc.corners ? gridCols(m65, sc.corners.list.length) : null }
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label

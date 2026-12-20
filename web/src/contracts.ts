@@ -237,6 +237,12 @@ export interface Session {
      *  nothing to say) and the IDEAL LAP section (statsIdeal.ts, absent where the desktop hides
      *  it); all three ride the late message. */
     stints?: StintTable
+    /** WEB-79: the per-cell hovers' figures only the worker has (statsHoverCells.ts builds every
+     *  text on demand): `warn`, each ⚠ lap that is not a plain dropout — [lap n, the metres it left
+     *  the line by] or [lap n, the missing chapters it was timed across as [number, file], 1 when
+     *  all of them are unreadable] (Session.lap_warnings); `grid`, CORNERS BY LAP's per-corner
+     *  [typical pass (null: too few), laps matched on track, ▼ step (null)]. Late message only. */
+    cellTip?: { warn: [number, number | [number, string][], 0 | 1][]; grid: [number | null, number, number | null][] | null }
     moments?: MomentsView
     idealLap?: IdealSectionView
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its

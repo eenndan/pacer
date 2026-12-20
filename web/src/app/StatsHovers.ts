@@ -20,10 +20,34 @@ let tiles: Tiles | null = null
 let tilesP: Promise<void> | null = null
 const TILE_KEY = /^(tile:|bandNote:|bands$|gg$|driving$)/
 
+// WEB-79: the per-cell hovers are a third lazy chunk (statsHoverCells.js), fetched on the first
+// cell hover. A cell carries nothing: the table's box (its data-hover key, one of CELL_TABLES) is the
+// one delegated target, and the cell under the pointer is addressed by its row and cell index when
+// its hover is asked for — the text built then, for that cell alone.
+type Cells = typeof import('../analysis/statsHoverCells')
+let cells: Cells | null = null
+let cellsP: Promise<void> | null = null
+const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable'])
+
+/** The body cell of a cell-hover table that `e` is over, or null. */
+function cellAt(t: EventTarget | null): HTMLTableCellElement | null {
+  const cell = (t as Element | null)?.closest?.('td, th') as HTMLTableCellElement | null
+  const box = cell?.closest('[data-hover]') as HTMLElement | null
+  return cell && box && CELL_TABLES.has(box.dataset.hover!) && cell.parentElement?.parentElement?.tagName === 'TBODY' ? cell : null
+}
+
+/** A cell's own text (null: none; undefined: the chunk is on its way). */
+function cellText(cell: HTMLTableCellElement, s: Session): string | null | undefined {
+  if (!cells) return undefined
+  const box = cell.closest('[data-hover]') as HTMLElement
+  return cells.cellHover(box.dataset.hover!, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, cell.cellIndex, s)
+}
+
 /** A hover key's text off the page's current session (null: no hover there; undefined: its chunk
  *  is still on its way). */
 function hoverText(key: string, s: Session): string | null | undefined {
   if (TILE_KEY.test(key)) return !tiles ? undefined : key.startsWith('tile:') ? tiles.tileHover(key.slice(5), s) : tiles.chartHover(key, s)
+  if (key === 'momentsHead') return cells ? cells.momentsHead(s) : undefined
   if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
   if (key === 'perlap') return lapTableHover(s.g)
   return TABLE_TIP[key] ?? null
@@ -46,13 +70,22 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     on = null
     if (tip) tip.hidden = true
   }
-  const show = (el: HTMLElement) => {
+  // A cell's text, else (`fallback`: a mouse or a tap, not a focus) its table's explanation.
+  const textOf = (el: HTMLElement, fallback: boolean): string | null | undefined => {
+    if (el.dataset.hover) return hoverText(el.dataset.hover, session())
+    const own = cellText(el as HTMLTableCellElement, session())
+    if (own !== null || !fallback) return own
+    return hoverText((el.closest('[data-hover]') as HTMLElement).dataset.hover!, session())
+  }
+  const show = (el: HTMLElement, fallback = true) => {
     if (!el.isConnected) return
-    const words = hoverText(el.dataset.hover!, session())
+    const words = textOf(el, fallback)
     if (words === undefined) {
       hide()
       want = el
-      void (tilesP ??= import('../analysis/statsHoverTiles').then((m) => { tiles = m })).then(() => { if (want === el) show(el) })
+      const load = el.dataset.hover && el.dataset.hover !== 'momentsHead' ? (tilesP ??= import('../analysis/statsHoverTiles').then((m) => { tiles = m }))
+        : (cellsP ??= import('../analysis/statsHoverCells').then((m) => { cells = m }))
+      void load.then(() => { if (want === el) show(el, fallback) })
       return
     }
     if (!words) return hide()
@@ -77,20 +110,33 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     tip.style.left = `${Math.max(4, Math.min(r.left, vw - w - 4))}px`
     tip.style.top = `${top}px`
   }
-  const target = (e: Event) => (e.target as Element | null)?.closest?.('[data-hover]') as HTMLElement | null
+  const target = (e: Event) => cellAt(e.target) ?? (e.target as Element | null)?.closest?.('[data-hover]') as HTMLElement | null
   const over = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return
     const el = target(e)
     if (el === on) return
+    // Across a table's plain cells its explanation stays up rather than blinking per cell.
+    if (el && on && tip && !tip.hidden && !el.dataset.hover && cells && textOf(el, true) === tip.textContent) {
+      on.removeAttribute('aria-describedby'); on = el; el.setAttribute('aria-describedby', TIP_ID)
+      return
+    }
     hide()
     if (el) timer = window.setTimeout(() => show(el), DELAY_MS)
   }
   const out = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return
     const el = target(e)
+    const to = cellAt(e.relatedTarget)
+    if (to && to.closest('[data-hover]') === el?.closest('[data-hover]')) return   // over() decides
     if (el && !el.contains(e.relatedTarget as Node | null) && document.activeElement !== el) hide()
   }
-  const focus = (e: FocusEvent) => { const el = target(e); if (el && el === e.target) show(el) }
+  // Keyboard: an element with its own key, or a row's lap button showing its cell's own hover (the
+  // ⚠ reason); never a table's explanation per button, and no cell gets a tab stop (WEB-79.k).
+  const focus = (e: FocusEvent) => {
+    const el = target(e)
+    if (el && el === e.target) show(el)
+    else if (el && !el.dataset.hover && (e.target as Element).matches('.stats-go')) show(el, false)
+  }
   const blur = (e: FocusEvent) => { if (target(e) === on) hide() }
   const tap = (e: PointerEvent) => {
     if (e.pointerType !== 'touch') return
