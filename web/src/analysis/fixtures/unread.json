@@ -1,0 +1,1028 @@
+{
+ "generator": "web/src/analysis/dump_unread.py",
+ "cases": [
+  {
+   "name": "none",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "first, incomplete",
+   "input": {
+    "skipped": [
+     [
+      "GX010068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 1, GX010068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording starts at chapter 2 and its first minutes are missing"
+    ],
+    "skippedNotice": "Skipped GX010068.MP4 (incomplete copy): the recording starts at chapter 2",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "middle, incomplete",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 2, GX020068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 2 can be read"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped GX020068.MP4 (incomplete copy): the recording jumps across it, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "last, incomplete",
+   "input": {
+    "skipped": [
+     [
+      "GX030068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 3, GX030068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording ends at chapter 2 and its last minutes are missing"
+    ],
+    "skippedNotice": "Skipped GX030068.MP4 (incomplete copy): the recording ends at chapter 2",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "middle, not video",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "not_video"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 2, GX020068.MP4: not a readable video file), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 2 can be read"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped GX020068.MP4 (not video): the recording jumps across it, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "first, no telemetry",
+   "input": {
+    "skipped": [
+     [
+      "GX010068.MP4",
+      "no_telemetry"
+     ]
+    ],
+    "loaded": [
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 1, GX010068.MP4: a video with no GoPro telemetry in it, such as an edited or exported copy), so the recording starts at chapter 2 and its first minutes are missing"
+    ],
+    "skippedNotice": "Skipped GX010068.MP4 (no GoPro telemetry): the recording starts at chapter 2",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "last, no permission",
+   "input": {
+    "skipped": [
+     [
+      "GX030068.MP4",
+      "no_permission"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 3, GX030068.MP4: Pacer has no permission to read it), so the recording ends at chapter 2 and its last minutes are missing"
+    ],
+    "skippedNotice": "Skipped GX030068.MP4 (no permission to read it): the recording ends at chapter 2",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "middle, gone",
+   "input": {
+    "skipped": [
+     [
+      "GX030068.MP4",
+      "gone"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX040068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 3, GX030068.MP4: the file isn't there any more), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 3 can be read"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped GX030068.MP4 (not there any more): the recording jumps across it, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "last, unreadable",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "unreadable"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4"
+    ],
+    "durationS": [
+     60.0
+    ],
+    "metaS": [
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 2, GX020068.MP4: it couldn't be read), so the recording ends at chapter 1 and its last minutes are missing"
+    ],
+    "skippedNotice": "Skipped GX020068.MP4 (unreadable): the recording ends at chapter 1",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "two middle, one reason",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "incomplete"
+     ],
+     [
+      "GX040068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX030068.MP4",
+     "GX050068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "2 chapters",
+     " could not be read and were left out (chapters 2 and 4, GX020068.MP4, GX040068.MP4: their telemetry tracks couldn't be read, so the copies are probably incomplete), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapters 2 and 4 can be read"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped 2 files (GX020068.MP4, GX040068.MP4; incomplete copies): the recording jumps across a gap, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "first and middle, one reason",
+   "input": {
+    "skipped": [
+     [
+      "GX010068.MP4",
+      "no_permission"
+     ],
+     [
+      "GX030068.MP4",
+      "no_permission"
+     ]
+    ],
+    "loaded": [
+     "GX020068.MP4",
+     "GX040068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 3, GX030068.MP4: Pacer has no permission to read it), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 3 can be read"
+    ],
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 1, GX010068.MP4: Pacer has no permission to read it), so the recording starts at chapter 2 and its first minutes are missing"
+    ],
+    "skippedNotice": "Skipped 2 files (GX010068.MP4, GX030068.MP4; no permission to read them): the recording jumps across a gap, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "middle and last, two reasons",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "incomplete"
+     ],
+     [
+      "GX050068.MP4",
+      "gone"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX030068.MP4",
+     "GX040068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 2, GX020068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 2 can be read"
+    ],
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 5, GX050068.MP4: the file isn't there any more), so the recording ends at chapter 4 and its last minutes are missing"
+    ],
+    "skippedNotice": "Skipped 2 files (GX020068.MP4, GX050068.MP4; unreadable): the recording jumps across a gap, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "first and last",
+   "input": {
+    "skipped": [
+     [
+      "GX010068.MP4",
+      "not_video"
+     ],
+     [
+      "GX040068.MP4",
+      "not_video"
+     ]
+    ],
+    "loaded": [
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "2 chapters",
+     " could not be read and were left out (chapters 1 and 4, GX010068.MP4, GX040068.MP4: not readable video files), so the recording is missing its first and last minutes"
+    ],
+    "skippedNotice": "Skipped 2 files (GX010068.MP4, GX040068.MP4; not video): the recording is missing its first and last minutes",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "first two",
+   "input": {
+    "skipped": [
+     [
+      "GX010068.MP4",
+      "incomplete"
+     ],
+     [
+      "GX020068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX030068.MP4",
+     "GX040068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "2 chapters",
+     " could not be read and were left out (chapters 1 and 2, GX010068.MP4, GX020068.MP4: their telemetry tracks couldn't be read, so the copies are probably incomplete), so the recording starts at chapter 3 and its first minutes are missing"
+    ],
+    "skippedNotice": "Skipped 2 files (GX010068.MP4, GX020068.MP4; incomplete copies): the recording starts at chapter 3",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "four middle, more than three named",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "unreadable"
+     ],
+     [
+      "GX030068.MP4",
+      "unreadable"
+     ],
+     [
+      "GX040068.MP4",
+      "unreadable"
+     ],
+     [
+      "GX050068.MP4",
+      "unreadable"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX060068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "4 chapters",
+     " could not be read and were left out (chapters 2, 3, 4 and 5, GX020068.MP4, GX030068.MP4, GX040068.MP4, +1 more: they couldn't be read), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapters 2, 3, 4 and 5 can be read"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped 4 files (GX020068.MP4, GX030068.MP4, GX040068.MP4, +1 more; unreadable): the recording jumps across a gap, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "four, three reasons",
+   "input": {
+    "skipped": [
+     [
+      "GX020068.MP4",
+      "gone"
+     ],
+     [
+      "GX030068.MP4",
+      "not_video"
+     ],
+     [
+      "GX040068.MP4",
+      "gone"
+     ],
+     [
+      "GX060068.MP4",
+      "no_telemetry"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX050068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "3 chapters",
+     " could not be read and were left out (chapter 2, GX020068.MP4: the file isn't there any more; chapter 3, GX030068.MP4: not a readable video file; chapter 4, GX040068.MP4: the file isn't there any more), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapters 2, 3 and 4 can be read"
+    ],
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 6, GX060068.MP4: a video with no GoPro telemetry in it, such as an edited or exported copy), so the recording ends at chapter 5 and its last minutes are missing"
+    ],
+    "skippedNotice": "Skipped 4 files (GX020068.MP4, GX030068.MP4, GX040068.MP4, +1 more; unreadable): the recording jumps across a gap, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "legacy GOPR, middle",
+   "input": {
+    "skipped": [
+     [
+      "GP010068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GOPR0068.MP4",
+     "GP020068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 2, GP010068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 2 can be read"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped GP010068.MP4 (incomplete copy): the recording jumps across it, so a lap timed across the gap is wrong",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "legacy GOPR, first",
+   "input": {
+    "skipped": [
+     [
+      "GOPR0068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GP010068.MP4"
+    ],
+    "durationS": [
+     60.0
+    ],
+    "metaS": [
+     60.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 1, GOPR0068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording starts at chapter 2 and its first minutes are missing"
+    ],
+    "skippedNotice": "Skipped GOPR0068.MP4 (incomplete copy): the recording starts at chapter 2",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "another recording's chapter",
+   "input": {
+    "skipped": [
+     [
+      "GX010070.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 1, GX010070.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording closes over the gap"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped GX010070.MP4 (incomplete copy); analysed the rest of the recording",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "a name with no chapter",
+   "input": {
+    "skipped": [
+     [
+      "clip.mp4",
+      "not_video"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     60.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (clip.mp4: not a readable video file), so the recording closes over the gap"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped clip.mp4 (not video); analysed the rest of the recording",
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "desynced first",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     30.0
+    ],
+    "metaS": [
+     61.5,
+     60.4,
+     32.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " carries more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [
+     [
+      "GX010068.MP4",
+      1.5
+     ]
+    ],
+    "desyncNotice": "GX010068.MP4 carries 1.5 s more telemetry than video — timing after that chapter may not line up with the picture"
+   }
+  },
+  {
+   "name": "desynced short, the last exempt",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     30.0
+    ],
+    "metaS": [
+     60.0,
+     57.25,
+     25.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " carries more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [
+     [
+      "GX020068.MP4",
+      -2.75
+     ]
+    ],
+    "desyncNotice": "GX020068.MP4 carries 2.8 s less telemetry than video — timing after that chapter may not line up with the picture"
+   }
+  },
+  {
+   "name": "desync tie prints to even",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4"
+    ],
+    "durationS": [
+     10.0,
+     5.0
+    ],
+    "metaS": [
+     11.25,
+     5.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " carries more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [
+     [
+      "GX010068.MP4",
+      1.25
+     ]
+    ],
+    "desyncNotice": "GX010068.MP4 carries 1.2 s more telemetry than video — timing after that chapter may not line up with the picture"
+   }
+  },
+  {
+   "name": "desync at the tolerance",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     30.0
+    ],
+    "metaS": [
+     61.001,
+     58.9989,
+     30.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " carries more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [
+     [
+      "GX020068.MP4",
+      -1.001100000000001
+     ]
+    ],
+    "desyncNotice": "GX020068.MP4 carries 1.0 s less telemetry than video — timing after that chapter may not line up with the picture"
+   }
+  },
+  {
+   "name": "no GPMF length",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX030068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     30.0
+    ],
+    "metaS": [
+     0.0,
+     60.0,
+     30.0
+    ]
+   },
+   "want": {
+    "brk": null,
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [],
+    "desyncNotice": null
+   }
+  },
+  {
+   "name": "two desynced, one skipped between",
+   "input": {
+    "skipped": [
+     [
+      "GX030068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX040068.MP4",
+     "GX050068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     60.0,
+     30.0
+    ],
+    "metaS": [
+     62.0,
+     58.0,
+     60.0,
+     30.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " could not be read and was left out (chapter 3, GX030068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 3 can be read; 2 chapters carry more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": null,
+    "skippedNotice": "Skipped GX030068.MP4 (incomplete copy): the recording jumps across it, so a lap timed across the gap is wrong",
+    "desynced": [
+     [
+      "GX010068.MP4",
+      2.0
+     ],
+     [
+      "GX020068.MP4",
+      -2.0
+     ]
+    ],
+    "desyncNotice": "2 chapters carry more or less telemetry than video (GX010068.MP4, GX020068.MP4) — timing may not line up with the picture"
+   }
+  },
+  {
+   "name": "four desynced",
+   "input": {
+    "skipped": [],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4",
+     "GX030068.MP4",
+     "GX040068.MP4",
+     "GX050068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0,
+     60.0,
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     63.0,
+     63.0,
+     63.0,
+     63.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "4 chapters",
+     " carry more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": null,
+    "skippedNotice": null,
+    "desynced": [
+     [
+      "GX010068.MP4",
+      3.0
+     ],
+     [
+      "GX020068.MP4",
+      3.0
+     ],
+     [
+      "GX030068.MP4",
+      3.0
+     ],
+     [
+      "GX040068.MP4",
+      3.0
+     ]
+    ],
+    "desyncNotice": "4 chapters carry more or less telemetry than video (GX010068.MP4, GX020068.MP4, GX030068.MP4, +1 more) — timing may not line up with the picture"
+   }
+  },
+  {
+   "name": "desynced, skipped last",
+   "input": {
+    "skipped": [
+     [
+      "GX030068.MP4",
+      "incomplete"
+     ]
+    ],
+    "loaded": [
+     "GX010068.MP4",
+     "GX020068.MP4"
+    ],
+    "durationS": [
+     60.0,
+     60.0
+    ],
+    "metaS": [
+     64.0,
+     60.0
+    ]
+   },
+   "want": {
+    "brk": [
+     "1 chapter",
+     " carries more or less telemetry than video, so the timing after it stops matching the picture"
+    ],
+    "ends": [
+     "1 chapter",
+     " could not be read and was left out (chapter 3, GX030068.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording ends at chapter 2 and its last minutes are missing"
+    ],
+    "skippedNotice": "Skipped GX030068.MP4 (incomplete copy): the recording ends at chapter 2",
+    "desynced": [
+     [
+      "GX010068.MP4",
+      4.0
+     ]
+    ],
+    "desyncNotice": "GX010068.MP4 carries 4.0 s more telemetry than video — timing after that chapter may not line up with the picture"
+   }
+  }
+ ]
+}

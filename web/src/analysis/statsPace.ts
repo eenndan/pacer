@@ -9,12 +9,13 @@
 // the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
 // g-meter's source, and (WEB-68) Timing: the clock and the quality gate's rejected-fix share
 // (./timing.ts), and (WEB-71) Video sync (the fit's drift reading beside the GPS lag applied) and GPS
-// quality over time (the per-second quality strip, ./quality.ts). NOT ported, for want of the data:
-// Break in series and Chapter not read (desynced / unreadable chapters), and the Rotation
-// cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
+// quality over time (the per-second quality strip, ./quality.ts), and (WEB-74) Break in series and
+// Chapter not read (skipped / desynced chapters, ./unread.ts). NOT ported, for want of the data: the
+// Rotation cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
 // g-meter's own CrossCheck; WEB-71 its PARTIAL-GPS clauses (gmeter.ts GpsCoverage). DOM-free: the
 // view only lays the rows out.
 
+import { chapterTrustRows, type ChapterTrust } from './unread'
 import type { Lap, TimingQuality } from '../contracts'
 import { degraded as timingDegraded, timingRow } from './timing'
 import { median, percentile, sigma } from './np'
@@ -279,8 +280,7 @@ export type Tone = 'good' | 'caution' | 'bad' | 'neutral'
 export interface TrustRow { term: string; value: string; caveat: boolean; lead?: string; words?: string; tone?: Tone }
 
 /** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
-export const TRUST_NOT_PORTED = ['Break in series',
-  'Chapter not read', 'Rotation cross-check'] as const
+export const TRUST_NOT_PORTED = ['Rotation cross-check'] as const
 
 const AGREE_MIN_CORR = 0.7   // gmeter.AGREE_MIN_CORR: under it (printed r) an agreement is a "loose fit"
 /** f"{n:,}" */
@@ -320,6 +320,8 @@ export interface TrustInput {
   coverage?: GpsCoverage | null
   /** WEB-71: the quality strip's verdict and the valid laps it grades (./quality.ts); absent: no row. */
   strip?: StripRow | null
+  /** WEB-74: the skipped and desynced chapters (./unread.ts); absent: neither row. */
+  chapters?: ChapterTrust | null
 }
 
 /** _signal.exclusion_summary: "2 don't end where they started, 1 off the session median". */
@@ -359,6 +361,8 @@ export function trustRows(p: TrustInput): TrustRow[] {
   if (dropouts.length) say('GPS dropout', true, `at ${dropouts.length} of ${plural(valid.length, 'lap')}`, 'caution', ` — flagged ⚠ and ${LEFT_OUT}`)
   if (offLine.length) say('Off the line', true, named(offLine), 'caution', ` left the line the other laps drive — flagged ⚠ and ${LEFT_OUT}`)
   if (gap.length) say('Missing chapter', true, named(gap), 'caution', ` ${gap.length === 1 ? 'was' : 'were'} timed across a missing chapter — flagged ⚠ and ${LEFT_OUT}`)
+  // WEB-74: Break in series, then Chapter not read (data_quality.break_in_series_parts / unread_end_parts)
+  if (p.chapters) for (const [term, count, rest] of chapterTrustRows(p.chapters)) say(term, true, count, 'caution', rest)
   if (brief && !nx) {
     const note = tooBriefNote(brief)
     const count = note.slice(0, note.indexOf(brief === 1 ? ' was ' : ' were '))

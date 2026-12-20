@@ -603,7 +603,7 @@ def real_extra_of(s, paths):
     cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`).
     WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST;
     WEB-63 the map line's channels and Quickest passes; WEB-64 the Stats tile groups; WEB-65 STINTS,
-    MOMENTS and IDEAL LAP; WEB-68 the GPS timing quality."""
+    MOMENTS and IDEAL LAP; WEB-68 the GPS timing quality; WEB-74 the skipped / desynced chapters."""
     sys.path.insert(0, HERE)
     import dump_charts as dc
     import dump_gmeter as dg
@@ -613,6 +613,7 @@ def real_extra_of(s, paths):
     import dump_stats_more as dsm
     import dump_tiles as dt
     import dump_timing as dtq
+    import dump_unread as du
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (QuickestPassTable is a widget)
     r = ingest.read_recording(list(paths))
@@ -635,6 +636,8 @@ def real_extra_of(s, paths):
                       # WEB-56: the note under CORNERS (dump_gmeter.stats_main's)
                       "cornersNote": dg.section_note(s, "corners")},
             "compare": compare_real_of(s),
+            # WEB-74: the chapters it skipped and the desynced ones (dump_unread.real_of)
+            "unread": du.real_of(s),
             # WEB-63: the map line's six channels (dump_mapline.real_of) and Quickest passes with
             # the CORNERS BY LAP note (dump_quickest.real_of, which moves the lines and puts them back)
             "mapline": dm.real_of(s), "quickest": dq.real_of(s),
