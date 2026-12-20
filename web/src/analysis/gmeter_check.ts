@@ -121,6 +121,23 @@ try {
     console.log(bad.length ? `FAIL ${head}\n  ${bad.slice(0, 8).join('\n  ')}` : `ok   ${head}${refusal ? `\n     refusal: ${refusal}` : ''}`)
     if (bad.length) code = 1
   }
+  // The deferred path (the worker's: Session posted first, analysis.late() after) ends in the SAME
+  // Session as the direct one — the loaded recording, an axis-refused and a cross-refused IMU.
+  for (const [name, imuX] of [['loaded', imu], ['axis', { ...imu, grav: gravBad }], ['cross', { ...imu, accl: acclRev }]] as const) {
+    const r = { ...raw, imu: imuX }
+    const a = analyzeDetailed(r, core, { key: 'k', name, bytes: 0 }).session
+    const d = analyzeDetailed(r, core, { key: 'k', name, bytes: 0 }, { deferG: true })
+    const early = JSON.stringify([d.session.brake && Array.from(d.session.brake), d.session.coaching])
+    const patch = d.analysis.late!()
+    const b = d.session as unknown as Record<string, unknown>
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete b[k]; else b[k] = v }
+    const ser = (x: typeof a) => JSON.stringify([x.g?.source, x.g?.refusal, x.g?.note, x.g && Array.from(x.g.lat), x.g && Array.from(x.g.long),
+      x.brake && Array.from(x.brake), x.coast && Array.from(x.coast), x.coaching, x.stats, x.ideal])
+    const same = ser(a) === ser(d.session)
+    const moved = early !== JSON.stringify([d.session.brake && Array.from(d.session.brake), d.session.coaching])
+    console.log(`${same ? 'ok  ' : 'FAIL'} deferred = direct (${name}: ${Object.keys(patch).join(', ')}${moved ? '; channels re-derived late' : ''})`)
+    if (!same) code = 1
+  }
   // The brake threshold analyze() used is the one on the loaded meter's grid.
   if (analysis.channels && Math.abs(analysis.channels.thetaB - ref.cases.loaded.theta_b) > SERIES_TOL) { console.log('analyze() theta_b differs'); code = 1 }
   console.log(`cost: analyze() ${tAll.toFixed(0)} ms in all; one g-meter (one-span fit, ${imu.accl.t.length} ACCL samples) ${msOne.toFixed(0)} ms`)

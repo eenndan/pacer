@@ -46,6 +46,7 @@ export function App(props: AppProps) {
   const session = useStore((s) => s.session)
   const error = useStore((s) => s.error)
   const demo = useStore((s) => !!s.demo)
+  useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
 
   useEffect(() => installKeys(), [])
 

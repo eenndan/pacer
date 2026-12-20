@@ -7,7 +7,7 @@
 // Out: ScanWorkerMessage, below.
 
 import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
-import { AnalysisError, analyze } from '../analysis/index'
+import { AnalysisError, analyzeDetailed, type LatePatch } from '../analysis/index'
 import { summarize } from '../analysis/stats'
 import { loadCore } from '../core/index'
 import { groupRecordings, hasGpmfTrack, IncompleteMp4Error, NotMp4Error, readRecording, type ChapterVideo } from '../demux/index'
@@ -22,9 +22,14 @@ export interface ScanRequest {
 
 export type ScanWorkerMessage =
   | { type: 'progress'; done: number; total: number }
+  /** WEB-36: Session.g (and, only where the cross-check refused, the re-derived brake / coast /
+   *  coaching) for the session posted just before, by its key. */
+  | { type: 'late'; key: string; patch: LatePatch }
   | {
       type: 'session'
       session: Session
+      /** WEB-36: a 'late' message follows (the g-meter, computed after this one is shown). */
+      more?: boolean
       video: ChapterVideo[]
       /** The opened recording's chapter file names, in chapter order. */
       chapterNames: string[]
@@ -94,8 +99,9 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
   const extra = rec.chapters.length > 1 ? ` +${rec.chapters.length - 1}` : ''
   const meta = { key: rec.key, name: first.name + extra, bytes: rec.chapters.reduce((s, c) => s + c.file.size, 0) }
   let session: Session
+  let late: (() => LatePatch) | undefined
   try {
-    session = await analyze(raw, await core, meta)
+    ;({ session, analysis: { late } } = analyzeDetailed(raw, await core, meta, { deferG: true }))
   } catch (err) {
     // Nothing to time, but the picture is there: the video-only view (only when there is video).
     const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
@@ -108,20 +114,30 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
     {
       type: 'session',
       session,
+      ...(late ? { more: true } : {}),
       video: raw.video,
       chapterNames: rec.chapters.map((c) => c.name),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
     },
     buffersOf(session, session.raw, raw.video),
   )
+  if (late) postLate(session.key, late)
+}
+
+/** WEB-36: the g-meter after the session is on screen (the first lap does not wait for it). */
+function postLate(key: string, late: () => LatePatch): void {
+  let patch: LatePatch = {}
+  try { patch = late() } catch (e) { console.error(e) }
+  post({ type: 'late', key, patch }, buffersOf(patch))
 }
 
 /** The demo (WEB-22): the packed synthetic telemetry through the same `analyze` as a drop. */
 async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
   const [{ decodeDemo }, core] = await Promise.all([import('../demo/format'), loadCore(coreUrl)])
   const raw = decodeDemo(buf)
-  const session = await analyze(raw, core, { key: 'demo', name: 'Synthetic demo', bytes: buf.byteLength }, { gpsLagS: 0 })
-  post({ type: 'session', session, video: [], chapterNames: [], otherRecordings: [] }, buffersOf(session, session.raw, raw))
+  const { session, analysis: { late } } = analyzeDetailed(raw, core, { key: 'demo', name: 'Synthetic demo', bytes: buf.byteLength }, { gpsLagS: 0, deferG: true })
+  post({ type: 'session', session, more: true, video: [], chapterNames: [], otherRecordings: [] }, buffersOf(session, session.raw, raw))
+  if (late) postLate(session.key, late)
 }
 
 scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
