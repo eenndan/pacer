@@ -40,7 +40,11 @@ export interface Tile { caption: string; value: string }
 export interface TileGroup { heading: string; tiles: Tile[]; note?: string }
 export interface StatsTiles { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null
   /** WEB-67: the grip envelope unprinted (gg_envelope), the friction circle's dashed ring. */
-  env: number | null }
+  env: number | null
+  /** WEB-77: what the tiles' hovers need that only the worker has — the distance's kept share
+   *  (null with no trace span), the slowest point's [clean laps, slowest km/h, its lap id] and,
+   *  set by the caller, the degraded clock's sentence the stitched targets lead with. */
+  tip: { kept: number | null; slow: [number, number, number] | null; mute?: string } }
 
 /** _signal.fmt_hms: m:ss, or h:mm:ss from an hour up (Python's round: half to even). */
 export function fmtHms(seconds: number): string {
@@ -152,6 +156,7 @@ export function statsTiles(p: TilesInput): StatsTiles {
   session.push({ caption: 'laps', value: valid.length ? bits.join(' · ') : DASH })
   const { t, x, y, speed } = p.trace
   const dur = t.length >= 2 ? t[t.length - 1]! - t[0]! : 0
+  let keptShare: number | null = null
   if (dur > 0) {
     // the desktop hands the trace as Session.tv (km/h) and divides it back
     const v = Float64Array.from(speed, (s) => (s * 3.6) / 3.6)
@@ -160,6 +165,7 @@ export function statsTiles(p: TilesInput): StatsTiles {
     session.push({ caption: same ? `${DURATION_CAPTION} · all moving` : DURATION_CAPTION, value: recorded })
     if (!same) session.push({ caption: 'moving', value: moving })
     const [m, kept] = pathDistance(x, y, t, v)
+    keptShare = kept
     session.push({ caption: 'distance', value: kept >= MIN_KEPT_FRAC ? `${fx(m / 1000, 1)} km` : DASH })
     const a = clockHhmm(p.wallMs[0]), b = clockHhmm(p.wallMs[1])
     if (a && b) session.push({ caption: 'on track', value: `${a}–${b}` })
@@ -174,6 +180,10 @@ export function statsTiles(p: TilesInput): StatsTiles {
 
   // --- SPEED · G (hidden, heading and tiles, with no valid lap)
   let speedG: TileGroup | null = null
+  // stats.slowest_corner's (laps, lowest, its lap): min() over (vmin, id) pairs
+  let slow: [number, number, number] | null = null
+  for (const r of cleanRows) if (r.vmin !== null) slow = slow === null ? [1, r.vmin, r.idx]
+    : [slow[0] + 1, ...(r.vmin < slow[1] || (r.vmin === slow[1] && r.idx < slow[2]) ? [r.vmin, r.idx] : [slow[1], slow[2]])] as [number, number, number]
   if (valid.length) {
     let top: [number, number] | null = null
     for (const r of rows) if (r.vmax !== null && (top === null || r.vmax > top[0])) top = [r.vmax, r.idx]
@@ -212,7 +222,7 @@ export function statsTiles(p: TilesInput): StatsTiles {
       { caption: GRIP_CAPTION, value: env === null ? DASH : `${fx(env, 2)} g` },
     ] }
   }
-  return { session: { heading: 'SESSION', tiles: session }, speed: speedG, driving, env }
+  return { session: { heading: 'SESSION', tiles: session }, speed: speedG, driving, env, tip: { kept: keptShare, slow } }
 }
 
 /** stats.SessionStats.gg_envelope: p98 of the combined g over the clean laps' windows, the cloud

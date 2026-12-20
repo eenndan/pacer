@@ -179,7 +179,7 @@ function drawBand(b: BandChart) {
 
 function BandCanvas(props: { b: BandChart; name: string; width: number }) {
   const ref = useCanvas(props.name, props.b, drawBand(props.b))
-  return <canvas ref={ref} class="stats-chart" role="img" aria-label={props.b.label}
+  return <canvas ref={ref} class="stats-chart" role="img" aria-label={props.b.label} data-hover="bands" tabIndex={0}
     style={{ display: 'block', width: '100%', height: `${BAND_H}px`, maxWidth: `${props.width}px` }} />
 }
 
@@ -190,10 +190,10 @@ export function Distributions(props: { session: Session }) {
   const width = BAND_AXIS_W + Math.max(d.speed ? d.speed.edges.length - 1 : 1, d.lat ? d.lat.edges.length - 1 : 1) * BAND_PX_PER_BAND
   return (
     <div class="stats-charts">
-      <h3 class="stats-h">{d.heading}</h3>
+      <h3 class="stats-h" data-hover="bands" tabIndex={0}>{d.heading}</h3>
       {d.speed ? <BandCanvas b={d.speed} name="speed-bands" width={width} /> : null}
       {d.lat ? <BandCanvas b={d.lat} name="lat-bands" width={width} /> : null}
-      <p class="note stats-cap">{d.note}</p>
+      <p class="note stats-cap" data-hover={`bandNote:${+!!d.speed}${+!!d.lat}`} tabIndex={0}>{d.note}</p>
     </div>
   )
 }
@@ -235,7 +235,7 @@ export function FrictionCircle(props: { session: Session }) {
   if (!g) return null
   return (
     <div class="stats-charts">
-      <canvas ref={ref} class="stats-chart" role="img" aria-label={g.label}
+      <canvas ref={ref} class="stats-chart" role="img" aria-label={g.label} data-hover="gg" tabIndex={0}
         style={{ display: 'block', width: '100%', height: `${GG_H + GG_BOTTOM - 20}px`, maxWidth: `${GG_LEFT + GG_H + 6}px` }} />
       <p class="note stats-cap">{g.key}</p>
     </div>

@@ -77,7 +77,7 @@ type G = { source: 'accl' | 'gps'; refusal?: string; notShown?: string } | null 
 /** stats_panel.gps_lateral_clause — the same three lines as statsCharts.gpsLateralClause, which
  *  sits in the StatsCharts chunk; importing it would split a shared chunk off both. check.mjs holds
  *  both to the desktop. */
-const lateralWhy = (g: G): string | null => !g || g.source !== 'gps' ? null
+export const lateralWhy = (g: G): string | null => !g || g.source !== 'gps' ? null
   : g.refusal ? `this recording's accelerometer was not used: ${g.refusal}`
     : g.notShown ? `this recording's accelerometer is not shown: ${g.notShown}` : 'no usable accelerometer'
 /** The PER LAP table's hover (_refresh_g_provenance): no g-meter, a GPS-derived one, the IMU's.

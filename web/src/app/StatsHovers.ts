@@ -13,8 +13,17 @@
 import type { Session } from '../contracts'
 import { TABLE_TIP, lapTableHover, trustHover } from '../analysis/statsHovers'
 
-/** A hover key's text off the page's current session (null: no hover there). */
-function hoverText(key: string, s: Session): string | null {
+// WEB-77: the tiles' and charts' prose is a second lazy chunk (StatsHoverTiles.js), fetched the
+// first time one of them is hovered, so the first table hover costs no more than WEB-76's.
+type Tiles = typeof import('../analysis/statsHoverTiles')
+let tiles: Tiles | null = null
+let tilesP: Promise<void> | null = null
+const TILE_KEY = /^(tile:|bandNote:|bands$|gg$|driving$)/
+
+/** A hover key's text off the page's current session (null: no hover there; undefined: its chunk
+ *  is still on its way). */
+function hoverText(key: string, s: Session): string | null | undefined {
+  if (TILE_KEY.test(key)) return !tiles ? undefined : key.startsWith('tile:') ? tiles.tileHover(key.slice(5), s) : tiles.chartHover(key, s)
   if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
   if (key === 'perlap') return lapTableHover(s.g)
   return TABLE_TIP[key] ?? null
@@ -26,9 +35,10 @@ const TIP_ID = 'stats-hover'
 /** Wire the hovers under `root`, reading the page's current session through `session`, and handle
  *  `first`, the event that asked for them. Returns the teardown. */
 export function attachHovers(root: HTMLElement, session: () => Session, first: Event): () => void {
-  let tip: HTMLDivElement | null = null, on: HTMLElement | null = null, timer = 0
+  let tip: HTMLDivElement | null = null, on: HTMLElement | null = null, timer = 0, want: HTMLElement | null = null
   const hide = () => {
     clearTimeout(timer)
+    want = null
     if (on) {
       const ids = (on.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== TIP_ID)
       if (ids.length) on.setAttribute('aria-describedby', ids.join(' ')); else on.removeAttribute('aria-describedby')
@@ -39,6 +49,12 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
   const show = (el: HTMLElement) => {
     if (!el.isConnected) return
     const words = hoverText(el.dataset.hover!, session())
+    if (words === undefined) {
+      hide()
+      want = el
+      void (tilesP ??= import('../analysis/statsHoverTiles').then((m) => { tiles = m })).then(() => { if (want === el) show(el) })
+      return
+    }
     if (!words) return hide()
     if (!tip) {
       tip = document.createElement('div')
