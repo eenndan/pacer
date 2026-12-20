@@ -19,7 +19,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, cornerGrid, cornerRows, perLapRows } from './statsTables'
+import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRows, perLapRows, straightsTable } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
@@ -250,6 +250,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-38: CORNERS BY LAP, the laps × corners grid.
       const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional)
       if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
+      // WEB-39: STRAIGHTS, the partition's even segments.
+      const straights = straightsTable(sc)
+      if (straights) session.stats = { ...session.stats, corners: session.stats?.corners ?? [], straights }
     }
     let segmentBests: SegmentBests | null = null
     if (sc.corners && sc.best !== null) {
@@ -288,7 +291,11 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         if (opps && sc.corners.list.length) into.coaching = coachingField(opps, valid.length, sc.dropout.size, brakes)
         // WEB-36: the Stats page's BRAKING table, beside CORNERS.
         const braking = brakeRowsTable(sc.corners.list.map((c) => c.cid), brakeRows, detail)
-        if (braking.length || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
+        // WEB-39: COASTING, off the same channels' coast spans.
+        const cr = coastRows(sc, channels)
+        const coasting = cr ? coastTable(sc.corners.list.map((c) => c.cid), cr) : null
+        if (braking.length || coasting || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [],
+          ...(braking.length ? { braking } : {}), coasting: coasting ?? undefined }
       }
       return { channels, opportunities, brakes, brakeRows }
     }
@@ -308,7 +315,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         arrays: (i) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i) => channels?.laps.get(i), g: g ?? null,
         brakeTime: (i) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
         best: session.track.provisional ? null : sc.best, warned })
-      return rows.length ? { ...stats, corners: stats?.corners ?? [], perLap: rows } : stats
+      // WEB-39: CORNERS' eighth column, Grip (est), off the same meter.
+      const grip = stats?.corners.length ? gripCells(sc, g ?? null, C.t, Float64Array.from(C.fullSpeed, (v) => v * 3.6)) : null
+      const corners = grip && stats ? stats.corners.map((r, k) => ({ ...r, cells: [...r.cells.slice(0, 7), grip[k]] })) : stats?.corners
+      return rows.length ? { ...stats, corners: corners ?? [], perLap: rows } : stats && { ...stats, corners: corners ?? [] }
     }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)

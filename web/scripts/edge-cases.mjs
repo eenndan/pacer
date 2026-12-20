@@ -110,8 +110,8 @@ let site = null
 
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. */
-async function newPage(base = site.url) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true })
+async function newPage(base = site.url, ctxOpts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts })
   const page = await ctx.newPage()
   // Every uncaught page error and console error fails the case (checked after it, and after a
   // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
@@ -146,6 +146,26 @@ async function open(page, files, query = '?perf') {
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.trim()).catch(() => null)
 const lapCount = (page) => page.$$eval(LAPS, (r) => r.length)
 const selected = (page) => page.$eval('section.laps tr.sel td', (td) => td.firstChild.textContent.trim()).catch(() => null)
+
+/** Stages a drop of `files` in the page: `window.__fireDrop()` then dispatches it synchronously,
+ *  so a case can drop in the same task as a click (drop() needs a round trip first). */
+async function stageDrop(page, files) {
+  await page.evaluate(() => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.multiple = true
+    i.id = '__stage'
+    i.hidden = true
+    document.body.append(i)
+  })
+  await page.setInputFiles('#__stage', files)
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    for (const f of document.getElementById('__stage').files) dt.items.add(f)
+    document.getElementById('__stage').remove()
+    window.__fireDrop = () => dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+}
 
 /** A drop of `files` built inside the page (a DataTransfer of File objects, no handles). */
 async function drop(page, files) {
@@ -245,6 +265,10 @@ const cases = {
 
   // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left.
   async 'export-cancel-and-drop'(page) {
+    // WEB-39: the dropped recording is made BEFORE the export starts. short() is lazy and its
+    // first call runs synth_gopro synchronously, which blocked this script for as long as a CI
+    // runner's whole export took: the export was saved, the drop rightly accepted, no line shown.
+    short()
     expect((await open(page, gp())) === 'laps', 'no laps')
     const before = await lapCount(page)
     await exportStart(page)
@@ -266,6 +290,52 @@ const cases = {
     })
     expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
     return `"${line}"; after Cancel no file is left`
+  },
+
+  // 4a. WEB-39: the export counts as in progress from the click that starts it — a drop at 0, 10,
+  //    50 or 200 ms after the click, on a CPU throttled 8x, is refused with the line. Each delay
+  //    runs twice: on the real button, and on the lazy stand-in whose chunk is held back 1.5 s
+  //    (its click only queues the export, which the chunk starts on mount). Service workers are
+  //    blocked here: a cached chunk would not pass through the route that holds it back.
+  async 'export-drop-right-after-click'() {
+    short()
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    const seen = []
+    const bad = []
+    for (const standIn of [false, true]) {
+      for (const ms of [0, 10, 50, 200]) {
+        if (standIn) await page.route(/ExportPanel-[^/]*\.js$/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue() })
+        else await page.unrouteAll()
+        expect((await open(page, gp())) === 'laps', 'no laps')
+        const before = await lapCount(page)
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 })
+        expect(!!(await page.$('.export:not([data-export]) button.primary')) === standIn, `stand-in shown: ${!standIn}`)
+        await stageDrop(page, short())
+        await page.evaluate(async (wait) => {
+          document.querySelector('.export button.primary').click()
+          if (wait) await new Promise((ok) => setTimeout(ok, wait))
+          window.__fireDrop()
+        }, ms)
+        await page.waitForSelector('.error', { timeout: 10000 }).catch(() => null)
+        const line = await text(page, '.error span')
+        const at = `${standIn ? 's' : 'b'}${ms}`
+        if (line !== 'Export in progress — the new recording opens when it finishes or you cancel.') bad.push(`${at}: line ${line}`)
+        else if (!(await page.waitForSelector('[data-export=running] button', { timeout: 15000 }).catch(() => null))) bad.push(`${at}: no export running`)
+        else if ((await lapCount(page)) !== before) bad.push(`${at}: the drop replaced the session`)
+        else {
+          await page.click('[data-export=running] button')
+          await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 15000 })
+          seen.push(at)
+        }
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+        await cdp.detach()
+      }
+    }
+    await page.context().close()
+    expect(!bad.length, bad.join('; '))
+    expect(!page.errors.length, page.errors.join(' | '))
+    return `refused at ${seen.join(' ')} ms after the click (8x CPU throttle; s = the lazy stand-in)`
   },
 
   // 4b. A reload mid-export (WEB-42): the picked file is never left PARTIAL. The writable writes
@@ -551,13 +621,17 @@ const cases = {
         const panel = document.querySelector('[role="tabpanel"]')
         const cap = panel.querySelector('.stats-cap'), scroller = panel.querySelector('.stats-scroll')
         const c = cap.getBoundingClientRect()
+        const table = panel.querySelector('table'), note = panel.querySelector('#stats-note-coasting')
         return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
-          tables: document.querySelectorAll('table.stats-table').length, capInScroller: scroller.contains(cap),
+          tables: document.querySelectorAll('table.stats-table').length, capInScroller: !!scroller && scroller.contains(cap),
           capOk: c.left >= 0 && c.right <= window.innerWidth + 0.5 && cap.scrollWidth <= cap.clientWidth + 1,
-          described: !!document.getElementById(panel.querySelector('table').getAttribute('aria-describedby')) }
+          note: note?.textContent ?? null,
+          described: table ? table.getAttribute('aria-describedby').split(' ').every((d) => !!document.getElementById(d)) : !!note }
       })
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
-      expect(r.tables === 1 && r.rows >= 1, `${r.id}: ${r.tables} tables, ${r.rows} rows`)
+      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast)
+      expect((r.tables === 1 && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+        `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
       await page.keyboard.press('ArrowRight')

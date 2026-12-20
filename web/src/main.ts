@@ -5,6 +5,7 @@ import type { ChapterFile, Session } from './contracts'
 import { mark, markInteractive } from './perf'
 import { hideAck, showAck } from './ack'
 import type { BootOptions } from './store/keep'
+import { exporting } from './exporting'
 
 // Not yet in TypeScript's DOM lib (Chromium-only APIs).
 interface HandleItem extends DataTransferItem {
@@ -177,7 +178,7 @@ addEventListener('drop', (e) => {
   if (busy) {
     // WEB-41: a drop on an open session opens the new recording, as "Open another" then a drop
     // would — but never under a running export (it would lose the export): one line, not queued.
-    if (document.querySelector('[data-export=running]')) {
+    if (exporting()) {
       void import('./app/boot').then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
       return
     }

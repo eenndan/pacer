@@ -730,5 +730,47 @@ try {
   }
 }
 
+// WEB-39: STRAIGHTS and COASTING on the sessions (heading, note, every cell), then COASTING's ranking
+// on seeded matrices (the synthetic laps never coast) and coast_seconds_by_piece on seeded spans.
+{
+  const fx = realExtra ? {} : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const table = (what, name, want, got) => {
+    if (!want || !got) {
+      if (!want !== !got) fail(`stats ${what} ${name}: web ${got ? 'has' : 'lacks'} it, desktop ${want ? 'has' : 'lacks'} it`)
+      else console.log(`stats ${name}: ${what} absent on both`)
+      return
+    }
+    const bad = []
+    if (got.heading !== want.heading) bad.push(`heading "${got.heading}" ≠ "${want.heading}"`)
+    if ((got.note ?? null) !== (want.note ?? null)) bad.push(`note "${got.note}" ≠ "${want.note}"`)
+    if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
+    let cells = 0
+    for (let i = 0; i < Math.min(got.rows.length, want.rows.length); i++) {
+      if (got.rows[i].n !== want.rows[i].n) bad.push(`row ${i} rings C${got.rows[i].n} ≠ C${want.rows[i].n}`)
+      want.rows[i].cells.forEach((c, k) => { cells++; if (got.rows[i].cells[k] !== c) bad.push(`row ${i} col ${k}: web "${got.rows[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats ${what} ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: ${what} ${want.rows.length} rows, ${cells} cells, heading${want.note !== undefined ? ' and note' : ''} string-equal`)
+  }
+  for (const [name, want] of Object.entries(fx.straights ?? {})) { const s = statsSeen.get(name); if (s) table('STRAIGHTS', name, want, s.stats?.straights ?? null) }
+  for (const [name, want] of Object.entries(fx.coasting ?? {})) { const s = statsSeen.get(name); if (s) table('COASTING', name, want, s.stats?.coasting ?? null) }
+  for (const [name, want] of Object.entries(fx.grip ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = (s.stats?.corners ?? []).map((r) => r.cells[7])
+    if (got.join() !== want.join()) fail(`stats grip ${name}: web ${got.join(' ')} ≠ desktop ${want.join(' ')}`)
+    else console.log(`stats ${name}: CORNERS Grip (est) ${want.length} cells string-equal (${want.join(' ')})`)
+  }
+  if (fx.coastCases) {
+    const { coastTable, coastSecondsByPiece } = await import('./statsTables.ts')
+    fx.coastCases.reports.forEach((c, i) => table('COASTING', `matrix ${i + 1}`, c.want, coastTable(c.cids, c.rows)))
+    const p = fx.coastCases.pieces
+    const got = coastSecondsByPiece(p.spans.map(([a, b]) => ({ startDist: a, endDist: b })), p.edges, Float64Array.from(p.dist), Float64Array.from(p.elapsed))
+    const d = Math.max(...got.map((v, j) => Math.abs(v - p.want[j])))
+    if (!(d <= 1e-12) || got.length !== p.want.length) fail(`coast_seconds_by_piece: max |Δ| ${d}`)
+    else console.log(`coast_seconds_by_piece: ${got.length} pieces, max |Δ| ${d.toExponential(2)} s`)
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

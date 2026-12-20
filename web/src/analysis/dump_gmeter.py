@@ -104,7 +104,9 @@ def main(out_path):
     }
     out = {"generator": "web/src/analysis/dump_gmeter.py", "stride": STRIDE,
            "files": [os.path.basename(p) for p in paths], "bounds": bounds,
-           "cases": {k: case_of(gm, s) for k, gm in cases.items()}}
+           "cases": {k: case_of(gm, s) for k, gm in cases.items()},
+           # WEB-39: the g-dependent Stats cells on the loaded meter's own (ACCL) grid
+           "stats": {"coasting": coasting_cells(s), "grip": grip_cells(s)}}
     for k, c in out["cases"].items():
         print(f"{k}: {c['source']}, {c['n']} samples, refusal={c['refusal']!r}")
     with open(out_path, "w") as f:
@@ -145,6 +147,100 @@ def braking_cells(s):
         f"C{bc.cid}", cell(bc.n, "{:d}"), cell(stats_service.spread_shown(bc.sigma_m, bc.n), "{:.1f}"),
         cell(bc.span_m if bc.n >= 2 else None, "{:.1f}"), cell(bc.commit_pct, "{:.0f}"),
         cell(bc.metres_later_med, "{:.1f}")]} for bc in report]
+
+
+def straights_cells(s):
+    """WEB-39: stats_straights.StraightsSection.refresh — the heading and the cell texts (km/h), or
+    None where the section hides. The exit-leverage note under it is not dumped (not ported)."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, fmt_signed
+    report = s.straights_report() or []
+    full_n = len(report)
+    report = [st for st in report
+              if (st.n == 0 and st.n_laps) or max(st.best_s or 0.0, st.median_s or 0.0) >= 0.05]
+    if not report:
+        return None
+    stubs = full_n - len(report)
+
+    def cell(val, f):
+        return DASH if val is None else (f(val) if callable(f) else f.format(val))
+    rows = []
+    for st in report:
+        n_exit = st.n_exit if st.n_exit is not None else st.n
+        exit_delta = st.exit_delta_kmh if n_exit >= 2 else None
+        rows.append({"n": st.ring_cid, "cells": [
+            st.label, cell(st.best_s, "{:.2f}"), cell(st.median_s, "{:.2f}"),
+            cell(stats_service.spread_shown(st.sigma_s, st.n), "{:.2f}"),
+            cell(st.trap_best_kmh, "{:.1f}"), cell(st.trap_median_kmh, "{:.1f}"),
+            cell(exit_delta, lambda v: fmt_signed(v, 1))]})
+    return {"heading": f"STRAIGHTS · speeds in km/h{f' · {stubs} too short to list' if stubs else ''}",
+            "rows": rows}
+
+
+def coasting_cells(s, report=False):
+    """WEB-39: stats_coasting.CoastingSection.refresh — heading, note and the listed rows' cells, or
+    None where the section hides (no corners / clean lap / g signal). `report`: one given instead of
+    the Session's (coast_cases)."""
+    from studio import stats_coasting as sc
+    report = s.coast_report() if report is False else report
+    if report is None:
+        return None
+    listed = [p for p in report.places if p.s_per_lap >= sc.COAST_LIST_MIN_S]
+    unlisted = len(report.places) - len(listed)
+    heading = (f"COASTING · {unlisted} {'place' if unlisted == 1 else 'places'} under "
+               f"{sc.COAST_LIST_MIN_S:.2f} s/lap not listed" if unlisted else "COASTING")
+    return {"heading": heading, "note": sc.coast_note(report), "rows": [
+        {"n": p.ring_cid, "cells": [
+            p.label, f"{p.s_per_lap:.2f}", f"{p.laps}/{report.n_laps}", f"{p.share * 100.0:.0f}",
+            sc.COAST_LESS if not p.tied else sc.COAST_TOP if report.lead_separable else sc.COAST_TIED]}
+        for p in listed]}
+
+
+def grip_cells(s):
+    """WEB-39: the CORNERS table's eighth column, "Grip (est)" — stats_corners' cell over
+    Session.corner_report's grip_median, one per corner in track order."""
+    from studio._signal import DASH
+    return [DASH if cr.grip_median is None else f"{cr.grip_median * 100.0:.0f}"
+            for cr in (s.corner_report() or [])]
+
+
+def coast_cases():
+    """WEB-39: stats.coast_report on seeded matrices (the synthetic sessions do not coast, so the
+    ranking, the sign-flip ties and every note form are compared here), and coast_seconds_by_piece
+    on seeded spans."""
+    from studio import stats
+    rng = np.random.default_rng(39)
+    cases = []
+
+    def add(cids, m):
+        m = np.round(np.asarray(m, float), 4)
+        cases.append({"cids": cids, "rows": m.tolist(),
+                      "want": coasting_cells(None, stats.coast_report(cids, m.tolist()))})
+    base = rng.uniform(0.0, 0.3, size=(9, 7))
+    lead = base.copy()
+    lead[:, 3] += 1.2
+    add([1, 2, 3], lead)                                        # one leader, separable
+    tie = base.copy()
+    tie[:, 3] += 0.5
+    tie[:, 5] += 0.5 + rng.normal(0, 0.2, 9)
+    add([1, 2, 3], tie)                                         # tied at the top
+    one = np.zeros((4, 7))
+    one[:, 2] = rng.uniform(0.3, 0.6, 4)
+    add([1, 2, 3], one)                                         # one place only
+    add([1, 2, 3], np.where(base > 0.29, 0.01, 0.0))            # too little to list
+    add([4, 7], rng.uniform(0.0, 1.0, size=(1, 5)))            # one lap
+    add([1, 2, 3, 4, 5], rng.uniform(0.2, 0.25, size=(5, 11)))  # tied, "and N more"
+    add([1, 2, 3, 4, 5], rng.uniform(0.0, 0.2, size=(12, 11)) * (rng.uniform(size=(12, 11)) > 0.4))
+    dist = np.cumsum(rng.uniform(0.5, 1.5, 400))
+    elapsed = np.cumsum(rng.uniform(0.04, 0.06, 400))
+    spans = []
+    for a in sorted(rng.uniform(0, dist[-1], 12)):
+        spans.append(type("Span", (), {"start_dist": float(a), "end_dist": float(a + rng.uniform(2, 60))}))
+    edges = [0.0, *sorted(rng.uniform(0, dist[-1], 6).tolist()), float(dist[-1])]
+    pieces = {"dist": dist.tolist(), "elapsed": elapsed.tolist(), "edges": edges,
+              "spans": [[sp.start_dist, sp.end_dist] for sp in spans],
+              "want": stats.coast_seconds_by_piece(spans, edges, dist, elapsed).tolist()}
+    return {"reports": cases, "pieces": pieces}
 
 
 def corner_grid_cells(s):
@@ -208,7 +304,7 @@ def stats_main(out_path):
 
     from studio import load
     from studio.dev import synth_gopro as sg
-    out, braking, by_lap, per_lap = {}, {}, {}, {}
+    out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -230,11 +326,21 @@ def stats_main(out_path):
             out[name] = corner_cells(sess)
             braking[name] = braking_cells(sess)
             by_lap[name] = corner_grid_cells(sess)
+            straights[name] = straights_cells(sess)
             per_lap[name] = per_lap_cells(sess, gps_only=True)
+            # after per_lap_cells: the meter is the GPS one there, as on the gate's web sessions
+            coasting[name] = coasting_cells(sess)
+            # the grip caches (the envelope, each lap's corners) were filled on the IMU meter by
+            # corner_cells above, and the gps_only rebuild keeps them: drop them first
+            from studio import driving_channels
+            sess.driving.invalidate()
+            sess.driving._grip_env_cache = driving_channels._UNSET
+            grip[name] = grip_cells(sess)
         ingest.read_recording = load.read_recording = do.READ
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
-                   "byLap": by_lap, "perLap": per_lap}, f,
+                   "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
+                   "coastCases": coast_cases()}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

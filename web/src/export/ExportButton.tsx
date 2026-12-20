@@ -9,6 +9,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { useStore } from '../app/store'
+import { setExporting } from '../exporting'
 import { canExport, startExport, type ExportHandle, type ExportMode, type ExportProgress } from './index'
 
 type State =
@@ -39,6 +40,7 @@ export function ExportButton({ session, files, autoStart, more }: {
   useEffect(() => {
     // `go` exists only past the early returns below; they hold for the button's whole life.
     if (autoStart && canExport() && session.laps.some((l) => l.n === session.summary.fastestN)) go(autoStart)
+    else if (autoStart) setExporting(false) // the stand-in's click set it; nothing to start
   }, [])
 
   if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge or Safari 17+</div>
@@ -54,9 +56,11 @@ export function ExportButton({ session, files, autoStart, more }: {
     const sel = which !== lap
     // called straight from the click: startExport opens the save picker before anything awaits
     let h: ExportHandle
+    setExporting(true)
     try {
       h = startExport({ files, session, lap: which, mode, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
     } catch (e) {
+      setExporting(false)
       setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
       return
     }
@@ -68,7 +72,10 @@ export function ExportButton({ session, files, autoStart, more }: {
         if (e instanceof DOMException && e.name === 'AbortError') setState({ kind: 'idle' })
         else setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
       },
-    ).finally(() => { if (job.current === h) job.current = null })
+    ).finally(() => {
+      if (job.current === h) job.current = null
+      setExporting(false)
+    })
   }
 
   if (state.kind === 'running') {

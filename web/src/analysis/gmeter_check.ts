@@ -39,7 +39,7 @@ interface Case {
 let code = 0
 try {
   const ref = JSON.parse(readFileSync(join(here, 'fixtures', 'gmeter.json'), 'utf8')) as
-    { stride: number; files: string[]; cases: Record<string, Case> }
+    { stride: number; files: string[]; cases: Record<string, Case>; stats?: { coasting: unknown; grip: string[] } }
   const dir = join(web, 'src', 'demux', 'fixtures')
   const names = readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).sort()
   if (names.join() !== ref.files.join()) throw new Error(`fixtures ${names} ≠ the dump's ${ref.files}`)
@@ -137,6 +137,16 @@ try {
     const moved = early !== JSON.stringify([d.session.brake && Array.from(d.session.brake), d.session.coaching])
     console.log(`${same ? 'ok  ' : 'FAIL'} deferred = direct (${name}: ${Object.keys(patch).join(', ')}${moved ? '; channels re-derived late' : ''})`)
     if (!same) code = 1
+  }
+  // WEB-39: the g-dependent Stats table on the accelerometer's grid — COASTING, heading, note and
+  // cells, against the desktop's loaded Session (the synthetic gate compares the GPS-grid path).
+  if (ref.stats) {
+    const got = JSON.stringify(session.stats?.coasting ?? null), want = JSON.stringify(ref.stats.coasting)
+    console.log(got === want ? `ok   COASTING on the ACCL grid string-equal: ${want.slice(0, 120)}` : `FAIL COASTING on the ACCL grid: web ${got} ≠ ${want}`)
+    if (got !== want) code = 1
+    const grip = (session.stats?.corners ?? []).map((r) => r.cells[7]).join(' '), wantG = ref.stats.grip.join(' ')
+    console.log(grip === wantG ? `ok   CORNERS Grip (est) on the ACCL meter string-equal: ${wantG}` : `FAIL CORNERS Grip (est) on the ACCL meter: web ${grip} ≠ ${wantG}`)
+    if (grip !== wantG) code = 1
   }
   // The brake threshold analyze() used is the one on the loaded meter's grid.
   if (analysis.channels && Math.abs(analysis.channels.thetaB - ref.cases.loaded.theta_b) > SERIES_TOL) { console.log('analyze() theta_b differs'); code = 1 }
