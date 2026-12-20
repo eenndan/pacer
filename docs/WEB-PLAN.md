@@ -321,8 +321,26 @@ counts and timings only):
 - Missing chapters (WEB-50, chapters 1+3 and 2+3 opened alone): the desktop's notice (in the web's
   "not among these files" wording), its laps, ⊘ and ⚠ marks and fastest lap; no page error.
 - Drop → laps: 640 ms median, 685 ms max of 7, then 618 / 627 ms of 5 (WEB-56, load average about
-  4); the late g-meter message 1,004 / 1,070 ms.
-- Lap click → first frame: 97 ms median, 196 ms max of 12 (WEB-56).
+  4); the late g-meter message 1,004 / 1,070 ms. WEB-63, every module in: 632 / 640 ms of 7 (load
+  about 2), 636 / 643 ms traced; the late message 976 / 1,003 ms. The scan worker's script (from the
+  HTTP cache the idle prefetch filled) arrives about 9 ms after the drop, compiles in 3.0 ms and
+  handles its first message at 16.6 ms; 10.0 ms after a reload. Chrome writes its code cache on
+  every drop and never reads it back, so the 3–3.6 ms compile repeats.
+- Lap click → first frame: 97 ms median, 196 ms max of 12 (WEB-56); 84 / 148 ms of 7 (WEB-63).
+- Map line (WEB-63): the six channels on all 49 valid laps — Grip on the ACCL g-meter and Elevation
+  on the recording's altitude, neither reachable synthetically — have the desktop's statuses, hints
+  and legends, all 142,432 segment buckets, limits within 7.9e-11 relative and values within
+  2.5e-10, the grip envelope within 4.8e-12. In Chrome each mode draws with its legend and the
+  desktop's legend and bucket count; Grip and Pedal are disabled at the first lap and offered after
+  the late message; a pick repaints the map in the next frame (0.6–1.2 ms in the change event); the
+  marker's blit while a coloured lap plays is 0.02 ms median, 0.06 max; the mode survives a re-drop.
+- Quickest passes (WEB-63): with no line and over seven line sets, 89 rows (39 ★), 518 cells and
+  cycling texts, the legend, "laps not counted" and the CORNERS BY LAP note string-equal; in Chrome
+  the table after each Add sector (1–4) matches cell for cell, a row selects its lap with the first
+  frame in 101–122 ms, and the second click's "Level with" text is the desktop's.
+- Everything on (WEB-63: Grip, four lines, a reference, Stats open): 10 s of play drops 0 of ~600
+  frames in each pane; rAF frames 16.7 ms at p95 and max, no long task; map and chart draws
+  0.03 and 0.01 ms a frame.
 - Sectors (WEB-56): for 1 to 4 suggested lines the endpoints are within 1.1e-9 m of the desktop's;
   over seven line sets (even 1–4, one collapsing onto another, two slanted, four 2 m short) every
   valid lap's splits are within 8.5e-11 s, the collapsed line is the same, and all 1,699 SECTORS and
@@ -365,6 +383,28 @@ On the real recording (59.94 fps, 12 clicks each way, two runs): pane A's first 
 median with the reference on against 77 / 79 ms with none (max 164 / 163 against 179 / 164); pane
 B never seeks before pane A's first frame (0 of 24 clicks). Pane B's first frame after "vs" took
 247–347 ms (one of six over the 300 ms budget, the first pick of a run, load average about 4).
+
+Pane B's first frame after "vs" (WEB-58, `journey.mjs --compare-video --picks 14`, pointerdown →
+its frame, pane A paused). Most of it is one seek, decoded from the keyframe before the frame:
+about 3 ms a frame for this 4K HEVC (60 frames between keyframes: 20 ms on a keyframe, 195 ms 57
+frames past one), the same for a new `<video>` as for one already open. Before it: the pane's
+render (~17 ms), its object URL and `loadedmetadata` (12 ms), the lazy chunk's fetch (~20 ms on
+the first pick). Pane B is now made in layout effects (its source and seek go out before the first
+paint), its chunk is fetched when idle after pane A's first frame, and with pane A paused a pointer
+resting on "vs" (or focus on it) makes the pane detached and seeks it to where the pick would; the
+pick adopts it. Real recording, 14 picks a run (12 same chapter, 6 other, 21 repeats in all), two
+of the three runs each way interleaved, load average 2.1–3.3:
+
+| pick (median / max, ms) | first | same chapter | other chapter | repeat |
+|---|---|---|---|---|
+| before, press with no hover, 3 runs | 264, 331, 300 | 190 / 247 | 197 / 199 | 198 / 266 |
+| after, press with no hover, 3 runs | 296, 246, 230 | 173 / 231 | 182 / 197 | 182 / 246 |
+| after, pointer on "vs" 250 ms first | 32 | 32 / 33 | 30 / 31 | 30 / 33 |
+
+On the 2-chapter synthetic recording (1080p): 62 ms median, 64 max before; 44–49 ms after over
+10 runs of 12 picks (load average 2.7–5.4). The journey fails above 100 ms there (300 with
+--throttle). While pane A plays, nothing is made ahead (its decoder is not shared), so a pick then
+is the no-hover row.
 
 What the figures do not cover:
 - Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of

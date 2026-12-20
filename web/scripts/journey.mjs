@@ -53,6 +53,25 @@
 // each way (6 by default); a with-reference click fails the run if pane B seeks between the click
 // and pane A's first frame (B waits for A's frame, so the two never seek at once); --throttle N
 // slows Chrome's page N× (CDP), as budgets.mjs's 4× rows do.
+// WEB-58: --picks N (12) references picked with "vs", each timed pointerdown → pane B's first frame,
+// printed by class (first of the run / same chapter as pane A / other chapter / a repeat), broken
+// down (chunk, <video>, object URL, loadedmetadata, seeking, seeked, frame) with the frames from the
+// keyframe before (--gop N, 60). The run FAILS when one takes over --pick-max ms: 100 by default,
+// twice the worst of 120 picks on the 2-chapter synthetic recording (10 runs: max 44-49 ms, load
+// average 2.7-5.4), 300 (the budget) with --throttle; give 300 on 4K footage.
+// --hover-ms N rests the pointer on "vs" N ms before pressing (0: Playwright's move-and-press).
+// WEB-63, with --measure: --trace-worker traces each drop (CDP) for the scan worker's script — the
+// worker started, its script in, V8's compile / evaluate / code-cache write, its first message
+// handled, all from the drop — and prints median / max over the runs (each a fresh context) and for
+// three reloads + drops in the last run's context (warm: its HTTP and code caches). --modes then drives the map line and Quickest passes: the "Line:"
+// options offered at the first lap and after the late message, each mode picked (pick → map
+// redrawn, median of 5), its bucket count and legend against the --oracle's (dump_oracle.py --real:
+// real_extra.mapline, equal or not), the setMarker blit while a coloured lap plays, the mode kept
+// over a fresh drop of the same files; Quickest passes with no line and after each Add sector
+// (1-4) against real_extra.quickest's states (rows, cells, ★, legend, not-counted), a row click →
+// the lap it names selected, the video's first frame, the second click's cycling text; and 10 s of
+// play with a coloured mode, the lines, a reference (C) and Stats open: dropped frames per pane,
+// rAF frame times, long tasks, and the draw time per canvas. Counts, ms and equal / not equal only.
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
@@ -81,6 +100,12 @@ let browserName = 'chrome'
 let noExport = false
 let clicksGiven = false
 let throttle = 1
+let pickN = 12
+let pickBound = null
+let hoverMs = 0
+let gop = 60
+let modes = false
+let traceWorker = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -103,12 +128,19 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--panels') panels = true
   else if (args[i] === '--compare-video') compareVideo = true
   else if (args[i] === '--throttle') throttle = Number(args[++i])
+  else if (args[i] === '--picks') pickN = Number(args[++i])
+  else if (args[i] === '--pick-max') pickBound = Number(args[++i])
+  else if (args[i] === '--hover-ms') hoverMs = Number(args[++i])
+  else if (args[i] === '--gop') gop = Number(args[++i])
+  else if (args[i] === '--modes') modes = true
+  else if (args[i] === '--trace-worker') traceWorker = true
   else files.push(args[i])
 }
 if (!files.length && !demo) {
   console.error('usage: node scripts/journey.mjs [--dev] [--shot out.png] FILE.MP4 [...]')
   process.exit(2)
 }
+pickBound ??= throttle > 1 ? 300 : 100
 if (throttle > 1 && browserName !== 'chrome') {
   console.error('--throttle is CDP: Chrome only')
   process.exit(2)
@@ -415,29 +447,88 @@ async function measureRun(browser, url) {
   page.on('pageerror', (e) => console.error('page error:', e.message))
   await page.goto(`${url}/?perf`)
   await page.waitForTimeout(500)
+  const { perf, worker, offered } = await dropOnce(browser, page)
+  return { ctx, page, perf, worker, offered }
+}
+
+/** One drop of `files` into `page`, timed; with --trace-worker the scan worker's fetch and
+ *  compile + evaluate (ms from the drop); with --modes the "Line:" options offered at the first lap. */
+async function dropOnce(browser, page) {
+  if (traceWorker) await browser.startTracing(page, { categories: ['devtools.timeline', 'v8', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'loading'] })
   await page.setInputFiles('#file', files)
   await page.waitForSelector('section.laps tbody tr', { timeout: 60000 })
+  const offered = modes ? await page.evaluate(() => ({ late: window.__pacerPerf()['g-late'] !== undefined,
+    off: [...document.querySelectorAll('.line-ctl option')].filter((o) => o.disabled).map((o) => o.value) })) : null
   await page.waitForFunction(() => window.__pacerPerf()['scan-done'] !== undefined, null, { timeout: 60000 })
   // WEB-44: the late g-meter message (none on a recording without an IMU: then NaN).
   await page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }).catch(() => {})
   const perf = await perfOf(page)
   perf['g-late'] ??= NaN
-  return { ctx, page, perf }
+  let worker = null
+  if (traceWorker) {
+    worker = workerCost(JSON.parse(String(await browser.stopTracing())).traceEvents ?? [])
+  }
+  return { perf, worker, offered }
+}
+
+/** --trace-worker: from a trace, the scan worker's start (its host created), its script's
+ *  response, V8's compile / evaluate / code-cache work on its thread, and its first message
+ *  handler (the drop's files): ms from the `pacer:drop` mark. */
+function workerCost(ev) {
+  const drop = ev.filter((e) => e.name === 'pacer:drop').map((e) => e.ts).sort((a, b) => b - a)[0]
+  const isScan = (e) => /scan\.worker/.test(JSON.stringify(e.args ?? {}))
+  const one = (name) => ev.find((e) => e.name === name && isScan(e))
+  const host = one('DedicatedWorkerHostFactoryImpl::CreateWorkerHostAndStartScriptLoad')
+  const resp = one('DedicatedWorkerHost::DidStartScriptLoad')
+  const comp = one('v8.compileModule'), evalM = one('v8.evaluateModule'), cache = one('v8.produceModuleCache')
+  const msg = comp && ev.filter((e) => e.tid === comp.tid && e.name === 'v8.callFunction' && /onmessage/.test(JSON.stringify(e.args ?? {})))
+    .sort((a, b) => a.ts - b.ts)[0]
+  const ms = (us) => (us == null || drop == null ? NaN : (us - drop) / 1000)
+  return {
+    start: ms(host?.ts), response: ms(resp && resp.ts + resp.dur), compileMs: comp ? comp.dur / 1000 : NaN,
+    consumed: comp ? /consumedCacheSize|cacheConsume/.test(JSON.stringify(comp.args)) : false,
+    evalMs: evalM ? evalM.dur / 1000 : NaN, cacheMs: cache ? cache.dur / 1000 : 0, ready: ms(msg?.ts),
+  }
 }
 
 async function measureAll(browser, url) {
   const { readFileSync } = await import('node:fs')
   const want = oracle ? JSON.parse(readFileSync(oracle, 'utf8')).cases[0].expect : null
   const marks = { ack: [], 'first-lap': [], 'scan-done': [], 'g-late': [] }
+  const workers = [], offered = []
   let last = null
   for (let r = 0; r < runs; r++) {
     if (last) await last.ctx.close()
     last = await measureRun(browser, url)
     for (const k of Object.keys(marks)) marks[k].push(last.perf[k])
     console.log(`run ${r + 1}:         ` + Object.keys(marks).map((k) => `${k} ${last.perf[k].toFixed(0)}`).join(', ') + ' ms' + (r === 0 ? ' (cold OS file cache or not: not controlled)' : ''))
+    if (last.worker) { workers.push(last.worker); console.log(`  worker:      ${fmtWorker(last.worker)}`) }
+    if (last.offered) offered.push(last.offered)
   }
   console.log(`runs ${runs}:        ` + Object.entries(marks).map(([k, v]) => `${k} median ${med(v).toFixed(0)} max ${Math.max(...v).toFixed(0)}`).join('; ') + ' ms')
+  if (workers.length) {
+    const st = (k) => `median ${med(workers.map((w) => w[k])).toFixed(2)} max ${Math.max(...workers.map((w) => w[k])).toFixed(2)}`
+    console.log(`worker cold:   ${workers.length} fresh contexts: script in ${st('response')}, compile ${st('compileMs')}, evaluate ${st('evalMs')}, cache written ${st('cacheMs')}, first message ${st('ready')} ms from the drop`)
+  }
   const page = last.page
+  if (traceWorker) {
+    // warm: a second drop of the same files in the same page (HTTP and V8 code caches warm)
+    const warm = []
+    for (let k = 0; k < 3; k++) {
+      // the drop screen again: a reload in the same context (its HTTP and V8 code caches)
+      await page.reload(); await page.waitForTimeout(500)
+      const d = await dropOnce(browser, page)
+      warm.push(d.worker)
+      console.log(`  warm drop ${k + 1}: first-lap ${d.perf['first-lap'].toFixed(0)} ms; worker ${fmtWorker(d.worker)}`)
+    }
+    const st = (k) => `median ${med(warm.map((w) => w[k])).toFixed(2)} max ${Math.max(...warm.map((w) => w[k])).toFixed(2)}`
+    console.log(`worker warm:   ${warm.length} reloads + drops in one context: script in ${st('response')}, compile ${st('compileMs')}, evaluate ${st('evalMs')}, cache written ${st('cacheMs')}, first message ${st('ready')} ms from the drop`)
+  }
+  if (offered.length) {
+    const lateOff = await page.evaluate(() => [...document.querySelectorAll('.line-ctl option')].filter((o) => o.disabled).map((o) => o.value))
+    console.log(`line options:  at the first lap (${offered.length} runs, late message in before it in ${offered.filter((o) => o.late).length}): disabled ` +
+      `${[...new Set(offered.map((o) => o.off.join('+') || 'none'))].join(' / ')}; after the late message: disabled ${lateOff.join('+') || 'none'}`)
+  }
   const nRows = await page.$$eval('section.laps tbody tr', (t) => t.length)
   console.log(`laps in table: ${nRows}` + (want ? ` (desktop ${want.lap_count})` : ''))
   // WEB-50: the speed chart has ink once the late message has landed (WEB-45 found it blank).
@@ -573,6 +664,7 @@ async function measureAll(browser, url) {
   } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : 'no lap crosses a chapter boundary'}`)
 
   if (panels) await panelsStep(page, want)
+  if (modes) await modesStep(browser, page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
 
   if (full) {
     if (keepExport) console.log('export:        (kept in --keep-export dir)')
@@ -707,7 +799,7 @@ async function compareVideoStep(page) {
   await page.evaluate(() => {
     const live = (window.__liveUrls = new Set())
     const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL)
-    URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
+    URL.createObjectURL = (o) => { const u = c(o); live.add(u); window.__urlAt = performance.now(); return u }
     URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
     window.__lt = []
     try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration) }).observe({ type: 'longtask' }) } catch {}
@@ -744,16 +836,70 @@ async function compareVideoStep(page) {
   const refI = valid.at(-1)
   const base = await clickTimes(cmpClicks, refI)
   console.log(`cmp baseline:  lap click → first frame, no reference: ${fmt(base)}`)
-  // Pick the last valid lap as the reference with its row's "vs": pane B's first frame.
-  const pickMs = []
-  for (let k = 0; k < 3; k++) {
-    await page.evaluate(() => { window.__pickAt = 0; addEventListener('pointerdown', () => (window.__pickAt = performance.now()), { capture: true, once: true }) })
+  // WEB-58: --picks N references picked with a row's "vs", each timed pointerdown → pane B's first
+  // frame and classed: "first" (the first pick of the run), "repeat" (the lap just picked, picked
+  // again), else "same" / "other" chapter (pane B's frame against pane A's). Each is broken down on
+  // the same clock: the chunk's fetch (resource timing), pane B's <video> in the DOM, its object
+  // URL, loadedmetadata, the seek's `seeking` / `seeked`, and the frame (rVFC, VideoSync).
+  await page.evaluate(() => {
+    const ev = (window.__cmpEv = [])
+    for (const n of ['loadedmetadata', 'seeking', 'seeked'])
+      document.addEventListener(n, (e) => e.target.closest?.('[data-compare-pane]') && ev.push([n, performance.now()]), true)
+    new MutationObserver(() => {
+      const v = document.querySelector('[data-compare-pane] video')
+      if (v && v !== window.__cmpV) { window.__cmpV = v; ev.push(['mount', performance.now()]) }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  const chapterOf = (starts, t) => { let c = 0; for (let i = 0; i < starts.length; i++) if (starts[i] <= t + 1e-6) c = i; return c }
+  const aRowI = await page.$$eval('section.laps tbody tr', (trs) => trs.findIndex((tr) => tr.classList.contains('sel')))
+  const pool = valid.filter((j) => j !== aRowI)
+  // Each reference twice running (the second a repeat), spread over the laps, the last valid first.
+  const refs = []
+  for (let k = 0; refs.length < pickN; k++) {
+    const r = pool[pool.length - 1 - (Math.round((k * (pool.length - 1)) / Math.max(1, Math.ceil(pickN / 2) - 1)) % pool.length)]
+    refs.push(r, r)
+  }
+  refs.length = pickN
+  const picks = []
+  for (let k = 0; k < pickN; k++) {
+    if (await page.$('.vs-chip[aria-pressed="true"], [data-compare-pane]')) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
+    await page.evaluate(() => { window.__pickAt = 0; window.__cmpEv.length = 0; addEventListener('pointerdown', () => (window.__pickAt = performance.now()), { capture: true, once: true }) })
+    const vs = await (await rowsOf())[refs[k]].$('button.vs')
+    // --hover-ms N: the pointer rests on "vs" N ms before the press, as a hand's does (0: Playwright's
+    // click, which moves and presses at once).
+    if (hoverMs) { await vs.hover(); await page.waitForTimeout(hoverMs) }
+    await vs.click()
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    await page.waitForTimeout(50)
+    const r = await page.evaluate(() => {
+      const c = window.__pacerCompare, t0 = window.__pickAt
+      const at = (n) => (window.__cmpEv.find((e) => e[0] === n)?.[1] ?? NaN) - t0
+      const chunk = performance.getEntriesByType('resource').find((e) => /ComparePane-/.test(e.name) && e.startTime >= t0)
+      return { ms: c.firstFrameAt - t0, chunk: chunk ? chunk.responseEnd - t0 : null, mount: at('mount'), meta: at('loadedmetadata'), seeking: at('seeking'), seeked: at('seeked'),
+        url: (window.__urlAt ?? NaN) - t0, aT: c.aT(), bT: c.bT(), starts: [...c.chapterStarts], frameS: c.frameS }
+    })
+    const same = chapterOf(r.starts, r.aT) === chapterOf(r.starts, r.bT)
+    r.cls = k === 0 ? 'first' : refs[k] === refs[k - 1] ? 'repeat' : same ? 'same' : 'other'
+    // Frames from the chapter's last keyframe to pane B's frame, IF keyframes fall every --gop N
+    // frames from 0 (a GoPro's 60 at 59.94 fps): what the decoder had to decode for the seek.
+    r.gop = Math.round((r.bT - r.starts[chapterOf(r.starts, r.bT)]) / r.frameS) % gop
+    picks.push(r)
+  }
+  const f0 = (v) => (Number.isFinite(v) ? v.toFixed(0) : '-')
+  for (const [k, r] of picks.entries())
+    console.log(`cmp pick ${String(k + 1).padStart(2)}:   ${r.cls.padEnd(6)} ${f0(r.ms)} ms  (chunk ${r.chunk === null ? 'cached' : f0(r.chunk)}, <video> ${f0(r.mount)}, url ${f0(r.url)}, metadata ${f0(r.meta)}, seeking ${f0(r.seeking)}, seeked ${f0(r.seeked)}, frame ${f0(r.ms)}; keyframe +${r.gop})`)
+  for (const cls of ['first', 'same', 'other', 'repeat']) {
+    const ms = picks.filter((r) => r.cls === cls).map((r) => r.ms)
+    if (ms.length) console.log(`cmp pick ${cls.padEnd(6)} "vs" → pane B's first frame: ${ms.length} picks, median ${med(ms).toFixed(0)} max ${Math.max(...ms).toFixed(0)} ms`)
+  }
+  const pickMax = Math.max(...picks.map((r) => r.ms))
+  console.log(`cmp pick:      all ${picks.length}: median ${med(picks.map((r) => r.ms)).toFixed(0)} max ${pickMax.toFixed(0)} ms (budget 300; the run fails above ${pickBound})`)
+  if (pickMax > pickBound) throw new Error(`pane B's first frame took ${pickMax.toFixed(0)} ms after "vs", over ${pickBound} ms (WEB-58)`)
+  if (refs.at(-1) !== refI) {
+    await page.click('.vs-chip'); await page.waitForTimeout(300)
     await (await (await rowsOf())[refI].$('button.vs')).click()
     await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
-    pickMs.push(await page.evaluate(() => window.__pacerCompare.firstFrameAt - window.__pickAt))
-    if (k < 2) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
   }
-  console.log(`cmp pick:      "vs" → pane B's first frame ${pickMs.map((m) => m.toFixed(0)).join(' ')} ms (budget 300)`)
   early = 0
   const withRef = await clickTimes(cmpClicks, refI)
   console.log(`cmp lap click: with the reference on, pane A's first frame ${fmt(withRef)} (${((med2(withRef) / med2(base) - 1) * 100).toFixed(0)} % vs no reference; budget +10 %); `
@@ -860,6 +1006,179 @@ async function compareAcrossChapter(page, refI) {
     // the 50 cycles that follow start by clicking the chip off: leave the last reference on
     if (lap !== span.at(-1)) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
   }
+}
+
+const fmtWorker = (w) => `started ${w.start.toFixed(1)}, script in ${w.response.toFixed(1)}, compile ${w.compileMs.toFixed(2)}${w.consumed ? ' (code cache)' : ''} + evaluate ${w.evalMs.toFixed(2)}` +
+  ` + code cache written ${w.cacheMs.toFixed(2)} ms, first message handled ${w.ready.toFixed(1)} ms after the drop`
+
+/** WEB-63 --modes (the header): the map line, Quickest passes, and play with everything on. */
+async function modesStep(browser, page, extra) {
+  const pctl = (a, q) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * (b.length - 1)))] : NaN }
+  const pause = () => page.evaluate(() => { for (const v of document.querySelectorAll('video')) if (!v.paused) v.pause() })
+  const selN = () => page.evaluate(() => parseInt(document.querySelector('section.laps tr.sel td')?.textContent ?? '', 10))
+  // Per-canvas draw time: drawImage (the marker blit), stroke and fill, by the canvas's aria-label.
+  const wrapDraw = () => page.evaluate(() => {
+    window.__draw = {}
+    const P = CanvasRenderingContext2D.prototype
+    for (const f of ['drawImage', 'stroke', 'fill', 'fillRect', 'clearRect']) {
+      const o = P[f]
+      P[f] = function (...a) {
+        const t = performance.now(); const r = o.apply(this, a); const d = performance.now() - t
+        const el = this.canvas
+        const k = el.closest?.('.slot-map') ? 'map' : (el.getAttribute?.('aria-label') ?? 'offscreen').split(/[,:(]/)[0].slice(0, 28)
+        const w = (window.__draw[k] ??= { calls: 0, ms: 0, blit: [] })
+        w.calls++; w.ms += d
+        if (f === 'drawImage' && el.closest?.('.slot-map')) w.blit.push(d)
+        return r
+      }
+    }
+  })
+  await wrapDraw()
+  await pause()
+  const lapN = await selN()
+  const want = extra?.mapline?.cases?.real?.[String(lapN)] ?? null
+  // (1) each mode: pick → the map's layer rebuilt in the change event, then the frame it shows in
+  const ORDER = ['speed', 'delta', 'delta_rate', 'grip', 'brake_throttle', 'elevation', 'off']
+  const rows = []
+  for (const m of ORDER) {
+    const ms = []
+    let got = null
+    for (let k = 0; k < 10; k++) {
+      const to = k % 2 ? 'off' : m
+      if (m === 'off' && k % 2) continue
+      const r = await page.evaluate((to) => new Promise((res) => {
+        const sel = document.querySelector('.line-ctl select')
+        if (sel.value === to) { sel.value = to === 'speed' ? 'off' : 'speed'; sel.dispatchEvent(new Event('change', { bubbles: true })) }
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const t0 = performance.now()
+          sel.value = to
+          sel.dispatchEvent(new Event('change', { bubbles: true }))
+          const sync = performance.now() - t0
+          requestAnimationFrame(() => setTimeout(() => {
+            const c = document.querySelector('.slot-map canvas'), key = document.querySelector('.line-key')
+            res({ sync, frame: performance.now() - t0, buckets: c?.dataset.lineBuckets ?? null,
+              legend: key?.dataset.lineLegend ?? null, shown: !!key && key.getBoundingClientRect().width > 0, opt: sel.selectedOptions[0]?.disabled })
+          }))
+        }))
+      }), to)
+      if (to === m) { ms.push(r.frame); got = { ...r, sync: r.sync } }
+    }
+    await page.waitForTimeout(150)
+    const w = want?.[m]
+    const wantLegend = w ? (w.status === 'painted' ? `${w.loText}|${w.hiText}` : w.status === 'hint' ? 'hint' : null) : undefined
+    const wantB = w?.status === 'painted' ? new Set([...w.buckets].filter((c) => c !== '-')).size : 0
+    const eq = m === 'off' ? (got.buckets === '0' && got.legend === null) : w === undefined ? null
+      : (got.legend === wantLegend && Number(got.buckets) === wantB)
+    rows.push(`${m} ${got.buckets} buckets, legend ${got.shown ? 'shown' : 'none'}, pick → frame median ${med(ms).toFixed(1)} max ${Math.max(...ms).toFixed(1)} ms (sync ${got.sync.toFixed(1)})${eq === null ? '' : eq ? ', = desktop' : ', ≠ DESKTOP'}`)
+  }
+  console.log(`line modes:    lap ${lapN}: ${rows.join('; ')}`)
+
+  // (2) the setMarker blit while a coloured lap plays (Grip)
+  await page.selectOption('.line-ctl select', 'grip')
+  const nRows = await page.$$eval('section.laps tbody tr', (t) => t.length)
+  const playRow = Math.max(1, Math.round(nRows / 2))
+  await (await page.$$('section.laps tbody tr'))[playRow - 1].click()
+  await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
+  await page.evaluate(() => { window.__draw.map = { calls: 0, ms: 0, blit: [] } })
+  await page.waitForTimeout(5000)
+  const blit = await page.evaluate(() => window.__draw.map?.blit ?? [])
+  console.log(`marker blit:   5 s of play, Grip on: ${blit.length} map blits, median ${med(blit).toFixed(2)} p95 ${pctl(blit, 0.95).toFixed(2)} max ${Math.max(...blit).toFixed(2)} ms`)
+  await pause()
+  // (3) the mode kept over a fresh drop of the same files
+  await page.waitForTimeout(800)
+  await page.reload(); await page.waitForTimeout(500)
+  await dropOnce(browser, page)
+  await page.waitForTimeout(500)
+  await wrapDraw()
+  console.log(`mode kept:     after a fresh drop of the same files the line reads ${JSON.stringify(await page.$eval('.line-ctl select', (e) => e.value))} (picked "grip")`)
+
+  // (4) Quickest passes: no line, then Add sector 1..4
+  await page.evaluate(() => { const d = document.querySelector('details.stats'); if (d) d.open = true })
+  await page.click('#stats-tab-corners').catch(() => {})
+  await page.waitForTimeout(300)
+  const states = extra?.quickest?.sessions?.real ?? []
+  const readQ = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll('table.stats-quickest tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\s*[↰↱]\s*$/, '').trim()))
+    const cap = document.querySelector('#stats-cap-quickest')?.textContent ?? ''
+    return { rows, level: document.querySelector('.stats-level')?.textContent ?? null, cap }
+  })
+  const cmpQ = (label, got) => {
+    const st = states.find((x) => x.label === label)
+    if (!st) return `${label}: ${got.rows.length} rows (no oracle)`
+    let cells = 0, bad = 0
+    st.rows.forEach((r, i) => r.cells.forEach((c, k) => { cells++; if ((got.rows[i]?.[k] ?? '').replace(/\s+/g, ' ') !== c.replace(/\s+/g, ' ')) bad++ }))
+    const stars = got.rows.filter((r) => r[1]?.endsWith('★')).length
+    const legend = got.level === st.level && (!st.notCounted || got.cap.includes(st.notCounted))
+    return `${label}: ${got.rows.length} rows (desktop ${st.rows.length}), ${stars} ★, ${cells - bad}/${cells} cells equal, legend + not-counted ${legend ? 'equal' : 'DIFFER'}`
+  }
+  const qOut = [cmpQ('no lines', await readQ())]
+  for (let n = 1; n <= 4; n++) {
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction((w) => document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length === w, n, { timeout: 10000 })
+    await page.waitForTimeout(600)
+    await page.click('#stats-tab-corners').catch(() => {})
+    qOut.push(cmpQ(`even ${n}`, await readQ()))
+  }
+  console.log(`quickest:      ${qOut.join('; ')}`)
+  // a row click: the lap it names selected, the video's first frame there; again: the cycle text
+  const pick = await page.evaluate(() => [...document.querySelectorAll('table.stats-quickest tbody tr')].findIndex((tr) => /\d/.test(tr.children[2]?.textContent ?? '') && !tr.querySelector('button[disabled]')))
+  if (pick >= 0) {
+    const rowLap = await page.evaluate((i) => Number(document.querySelectorAll('table.stats-quickest tbody tr')[i].children[2].textContent.trim()), pick)
+    const t = []
+    for (let k = 0; k < 2; k++) {
+      await pause()
+      const r = await page.evaluate((i) => new Promise((res) => {
+        const v = document.querySelector('.slot-video video')
+        const t0 = performance.now()
+        let done = false
+        v.requestVideoFrameCallback(() => { if (!done) { done = true; res({ ms: performance.now() - t0 }) } })
+        document.querySelectorAll('table.stats-quickest tbody tr')[i].querySelector('button.stats-go').click()
+        setTimeout(() => { if (!done) { done = true; res({ ms: NaN }) } }, 3000)
+      }), pick)
+      await page.waitForTimeout(300)
+      const st = await page.evaluate((i) => ({ sel: parseInt(document.querySelector('section.laps tr.sel td')?.textContent ?? '', 10), m: window.__pacerMarkerIdx?.(),
+        level: document.querySelectorAll('table.stats-quickest tbody tr')[i].children[3].textContent.trim() }), pick)
+      t.push({ ...r, ...st })
+    }
+    const st = states.find((x) => x.label === 'even 4')
+    const wantCycle = st?.rows[pick]?.cycle ?? []
+    const okCycle = wantCycle.length < 2 || t[1].level === wantCycle[1]
+    console.log(`quickest row:  row ${pick + 1} (lap ${rowLap}): click 1 → lap ${t[0].sel} selected (${t[0].sel === rowLap ? 'the row\'s' : 'NOT the row\'s'}), first frame ${t[0].ms.toFixed(0)} ms; ` +
+      `click 2 → lap ${t[1].sel}, first frame ${t[1].ms.toFixed(0)} ms, Level with text ${okCycle ? '= desktop cycle' : '≠ DESKTOP cycle'} (${wantCycle.length} steps)`)
+  } else console.log('quickest row:  NO clickable row')
+
+  // (5) everything on: Grip + 4 lines + a reference (C) + Stats open; 10 s of play
+  const valid = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr, i) => (tr.classList.contains('invalid') || tr.classList.contains('fastest') ? -1 : i)).filter((i) => i >= 0))
+  await (await page.$$('section.laps tbody tr'))[valid[Math.floor(valid.length / 2)]].click()
+  await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
+  await pause()
+  await page.locator('section.laps').focus()
+  await page.keyboard.press('c')
+  await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length >= 2, null, { timeout: 10000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  const on = await page.evaluate(() => ({ mode: document.querySelector('.line-ctl select')?.value, lines: document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0,
+    chip: !!document.querySelector('.vs-chip'), stats: !!document.querySelector('details.stats[open]'), panes: document.querySelectorAll('.slot-video video').length }))
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(500)
+  await page.evaluate(() => {
+    window.__ft = []; window.__lt = []; window.__run = true
+    for (const v of Object.values(window.__draw)) { v.calls = 0; v.ms = 0; v.blit = [] }
+    let last = performance.now()
+    const tick = (t) => { window.__ft.push(t - last); last = t; if (window.__run) requestAnimationFrame(tick) }
+    requestAnimationFrame(tick)
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration) }).observe({ type: 'longtask' }) } catch {}
+  })
+  const q = () => page.evaluate(() => [...document.querySelectorAll('.slot-video video')].map((v) => { const k = v.getVideoPlaybackQuality(); return { d: k.droppedVideoFrames, n: k.totalVideoFrames, t: v.currentTime, p: v.paused } }))
+  const q0 = await q(), m0 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  await page.waitForTimeout(10000)
+  const q1 = await q(), m1 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  const r = await page.evaluate(() => { window.__run = false; return { ft: window.__ft.slice(2), lt: window.__lt, draw: window.__draw } })
+  await pause()
+  console.log(`all on:        line ${on.mode}, ${on.lines} sector lines, reference ${on.chip}, Stats open ${on.stats}, ${on.panes} panes`)
+  console.log(`10 s all on:   ` + q1.map((b, i) => `pane ${'AB'[i]}: ${b.n - (q0[i]?.n ?? 0)} frames, ${b.d - (q0[i]?.d ?? 0)} dropped, advanced ${(b.t - (q0[i]?.t ?? 0)).toFixed(2)} s, paused=${b.p}`).join('; ') +
+    `; marker ${m0} → ${m1}`)
+  console.log(`frames:        ${r.ft.length} rAF, p50 ${pctl(r.ft, 0.5).toFixed(1)} p95 ${pctl(r.ft, 0.95).toFixed(1)} max ${Math.max(...r.ft).toFixed(1)} ms, ${r.ft.filter((x) => x > 25).length} over 25 ms; long tasks ${r.lt.length}${r.lt.length ? ` (max ${Math.max(...r.lt).toFixed(0)} ms)` : ''}`)
+  console.log(`draw / canvas: ` + Object.entries(r.draw).filter(([, v]) => v.calls).map(([k, v]) => `${k} ${v.calls} calls ${v.ms.toFixed(0)} ms (${(v.ms / Math.max(1, r.ft.length)).toFixed(2)} ms/frame)`).join('; '))
 }
 
 const freePort = () =>

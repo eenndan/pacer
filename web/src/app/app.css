@@ -198,6 +198,12 @@
 .sector-ctl { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: flex; gap: 6px; }
 .sector-ctl button { padding: 0 var(--s3); font-size: var(--t-s); background: var(--raise); }
 .sector-ctl button:disabled { opacity: .5; }
+/* WEB-59: the map line's mode (the desktop's "Line:" combo) and its legend, over the map's top left. */
+.line-ctl { position: absolute; left: 6px; top: 6px; z-index: 2; max-width: calc(100% - 12px); }
+.line-ctl select { min-height: 44px; font-size: var(--t-s); background: var(--raise); color: inherit; border-radius: 6px; }
+.line-key { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding: 2px 6px; font-size: var(--t-s);
+  background: rgba(8, 10, 12, .7); border-radius: 4px; width: max-content; max-width: 100%; }
+.line-key i { width: 96px; height: 8px; flex: 0 1 auto; border-radius: 1px; }
 /* WEB-55: the sector lines' end handles: a 10 px ring in the line's grey inside a 32 px target
    (44 px where there is no hover), shown while the pointer is over the map, on focus, mid-drag. */
 .sector-hs { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
@@ -295,6 +301,10 @@
 .stats-table td.heatp2 { background: color-mix(in srgb, var(--slower) 28%, transparent); }
 .stats-table td.heatn1 { background: color-mix(in srgb, var(--faster) 14%, transparent); }
 .stats-table td.heatn2 { background: color-mix(in srgb, var(--faster) 28%, transparent); }
+/* WEB-61: Quickest passes — the ★ in the best-sector purple, "Level with" words left, a rule over S1. */
+.stats-quickest { min-width: 24em; } .stats-quickest td.q-star { color: #b794f6; font-weight: 650; }
+.stats-quickest td.q-level { text-align: left; } .stats-quickest td.q-dim { color: var(--dim); } .stats-quickest thead th:last-child { text-align: left; }
+.stats-quickest tr.group > * { border-top: 1px solid var(--dim); } .stats-level { white-space: nowrap; }
 
 /* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first, stacked at ≤ 700 px;
    each pane's "Δ vs other" badge top right. Without a reference none of this matches. */

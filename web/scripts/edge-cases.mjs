@@ -211,6 +211,36 @@ async function exportStart(page) {
 
 // ---- the cases ----------------------------------------------------------------------------------
 
+// WEB-61: on the Corners tab, Quickest passes under the CORNERS table and its note: a row per corner
+// (C1…, track order) with a legend; a row click selects its quickest lap and moves the marker, the
+// same row again moves to the next level lap ("lap N (t) · 2 of M") and selects it.
+async function quickestPasses(page) {
+  const sel = () => page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent?.match(/\d+/)?.[0] ?? null)
+  const state = () => page.evaluate(() => {
+    const t = document.querySelector('table.stats-quickest'), under = document.getElementById('stats-note-corners')
+    const rows = [...(t?.querySelectorAll('tbody tr') ?? [])].map((r) => [...r.querySelectorAll('th, td')].map((c) => c.textContent.trim()))
+    return { rows, legend: document.querySelector('#stats-cap-quickest .stats-level')?.textContent ?? null,
+      afterNote: !!t && !!under && !!(under.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING),
+      minH: Math.min(...[...(t?.querySelectorAll('tbody tr') ?? [])].map((r) => r.getBoundingClientRect().height)),
+      marker: window.__pacerMarkerIdx?.() }
+  })
+  const a = await state()
+  expect(a.rows.length >= 1 && a.rows.every((r, i) => r[0].startsWith(`C${i + 1}`) && /^(\d+\.\d\d( ★)?|–)$/.test(r[1])), `Quickest rows ${JSON.stringify(a.rows)}`)
+  expect(a.legend === 'Level = within 0.07 s' && a.afterNote && a.minH >= 44, `Quickest legend/place/height ${JSON.stringify([a.legend, a.afterNote, a.minH])}`)
+  const k = a.rows.findIndex((r) => /more laps?$/.test(r[3]))
+  expect(k >= 0, `no Quickest row with a level lap: ${JSON.stringify(a.rows)}`)
+  await page.click(`table.stats-quickest tbody tr:nth-child(${k + 1}) th button`)
+  await page.waitForTimeout(150)
+  const b = await state(), lap1 = await sel()
+  expect(lap1 === a.rows[k][2] && b.marker != null, `first click selected lap ${lap1}, quickest ${a.rows[k][2]}, marker ${b.marker}`)
+  await page.click(`table.stats-quickest tbody tr:nth-child(${k + 1}) th button`)
+  await page.waitForTimeout(150)
+  const c = await state(), lap2 = await sel()
+  const m = c.rows[k][3].match(/^lap (\d+) \(\d+\.\d\d\) · 2 of (\d+)$/)
+  expect(!!m && m[1] === lap2 && lap2 !== lap1 && c.marker !== b.marker, `second click: "${c.rows[k][3]}", selected ${lap2}, marker ${b.marker} -> ${c.marker}`)
+  return `Quickest passes ${a.rows.length} rows (${a.rows.filter((r) => r[1].endsWith('★')).length} ★), ${a.rows[k][0]} click → lap ${lap1}, again → "${c.rows[k][3]}"`
+}
+
 const cases = {
   // 1. A GoPro recording plus a NEWER clip with no GPS: the GoPro one opens.
   async 'mixed-drop-newer-clip'(page) {
@@ -679,6 +709,7 @@ const cases = {
       `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.focus(`#${ids[0]}`)
     const seen = [], notes = []
+    let quick = ''
     for (let k = 0; k < ids.length; k++) {
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
@@ -687,7 +718,7 @@ const cases = {
         const c = cap.getBoundingClientRect()
         const table = panel.querySelector('table'), note = panel.querySelector('#stats-note-coasting')
         // WEB-51: the notes under CORNERS and STRAIGHTS (the desktop's sentences), when the session has one
-        const under = panel.querySelector('#stats-note-corners, #stats-note-straights')
+        const under = panel.querySelector('#stats-note-corners, #stats-note-straights, #stats-note-bylap')
         const u = under?.getBoundingClientRect()
         return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
           tables: document.querySelectorAll('table.stats-table').length, capInScroller: !!scroller && scroller.contains(cap),
@@ -699,8 +730,9 @@ const cases = {
           described: table ? table.getAttribute('aria-describedby').split(' ').every((d) => !!document.getElementById(d)) : !!note }
       })
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
-      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast)
-      expect((r.tables === 1 && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast);
+      // WEB-61: Corners carries a second table, Quickest passes, under CORNERS and its note
+      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
         `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       if (r.id === 'stats-tab-corners') {
@@ -708,8 +740,14 @@ const cases = {
           && r.under.text.endsWith('Different baselines, different questions — not three estimates of one.'),
           `CORNERS note: ${JSON.stringify(r.under)}`)
         notes.push(`CORNERS note ${r.under.text.length} chars`)
+        quick = await quickestPasses(page)
+        await page.focus('#stats-tab-corners')   // the row clicks took the focus; the walk goes on by keyboard
       }
       if (r.under) expect(!r.under.inScroller && r.under.ok && r.under.afterTable, `${r.id}: note ${JSON.stringify(r.under)}`)
+      if (r.id === 'stats-tab-bylap') {   // WEB-61: the desktop's line under the grid
+        expect(r.under && /^\d+ clean laps × \d+ corners\. ▼ = well off your usual time for that corner/.test(r.under.text), `CORNERS BY LAP note: ${JSON.stringify(r.under)}`)
+        notes.push(`CORNERS BY LAP note ${r.under.text.length} chars`)
+      }
       if (r.id === 'stats-tab-straights') {
         // the synthetic straights are level (no slow exit ranks), so the note may be absent: when shown
         // it is one of the desktop's two openings (check.mjs proves the wording)
@@ -726,7 +764,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next
@@ -792,6 +830,22 @@ const cases = {
       }
     }
     const splits = (await tabIds()).includes('stats-tab-splits')
+    // WEB-61: with SPLITS, Corners ▸ Quickest passes lists S1–S4 under its corners, a rule over S1, and
+    // the legend names the sectors' step: the SPLITS note's "Quickest passes, on the Corners tab" is true.
+    let qs = 'no SPLITS: no sector rows'
+    if (splits) {
+      await page.click('#stats-tab-splits')
+      const note = await page.$eval('#stats-cap-splits', (p) => p.textContent)
+      expect(/Quickest passes, on the Corners tab/.test(note), `SPLITS note: ${note}`)
+      await page.click('#stats-tab-corners')
+      const q = await page.evaluate(() => ({ rows: [...document.querySelectorAll('table.stats-quickest tbody tr')].map((r) => [r.querySelector('th').textContent.trim(), r.classList.contains('group')]),
+        legend: document.querySelector('#stats-cap-quickest .stats-level')?.textContent }))
+      const sRows = q.rows.filter(([c]) => /^S\d$/.test(c))
+      expect(sRows.map(([c]) => c).join() === 'S1,S2,S3,S4' && sRows[0][1] && q.rows.filter(([, g]) => g).length === 1,
+        `Quickest passes sector rows ${JSON.stringify(q.rows)}`)
+      expect(q.legend === 'Level = within 0.07 s · sectors 0.15 s', `Quickest legend ${q.legend}`)
+      qs = `Quickest passes ${q.rows.length - 4} corners + S1–S4, "${q.legend}"`
+    }
     // WEB-55: the chart's guides, S/F then S1–S3, in order, inside the plot.
     const gx = await guides()
     const cw = await page.$eval('.slot-chart canvas', (c) => c.clientWidth)
@@ -844,7 +898,7 @@ const cases = {
     await page.waitForFunction(() => document.querySelector('.slot-chart canvas').dataset.sectorGuides?.split(' ').length === 3, null, { timeout: 5000 })
       .catch(() => { throw new Error('the reopened chart never drew 3 guides') })
     const ms = (k) => timed.map((t) => t[k].toFixed(0)).join('/')
-    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows; lap table S1–S4 on ${lapS.length} rows (${prov ? 'provisional: no ★' : `${starred.length} ★`})` +
+    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows; ${qs}; lap table S1–S4 on ${lapS.length} rows (${prov ? 'provisional: no ★' : `${starred.length} ★`})` +
       `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS + S1–S3 + 3 guides restored; Reset drops the S columns and guides; ` +
       `chart guides S/F–S3 at ${gx.map((x) => x.toFixed(0)).join('/')} px; lap click → frame ${before.toFixed(1)} ms with no guide, ${after.toFixed(1)} ms with 4`
   },
@@ -1191,6 +1245,202 @@ const cases = {
     expect(end.v === 1 && end.u <= urls0, `after 50 cycles: ${end.v} <video>, ${end.u} live URLs (was ${urls0})`)
     return `lap ${a} vs ${b} (chapters ${p.chA + 1}/${p.chB + 1}): ${badges.join(' | ')}; pause B ${(p.bErr * 1000).toFixed(1)} ms, `
       + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms), fine scrub ${(fine.bErr * 1000).toFixed(1)} ms, ${fb} from currentTime${dual}; 50 cycles: ${end.v} <video>, ${end.u} live URLs, ${fallbacks} landing(s) read from currentTime`
+  },
+
+  // WEB-59. The map line's modes (the desktop's "Line:" combo): each draws (the canvas's bucket
+  // count and its pixels in the ramp's two end colours), Pedal waits for the late message, the
+  // legend follows; a marker move stays one blit; the pick survives a reload and a second open.
+  // WEB-60: all seven in the desktop's order; Grip (est) waits for the late message as Pedal does,
+  // Elevation draws with its "GPS altitude" legend and the noise tooltip.
+  async 'map-line-modes'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.line-ctl select', { timeout: 15000 })
+    const labels = await page.$$eval('.line-ctl option', (o) => o.map((x) => x.textContent))
+    expect(labels.length === 7 && labels.slice(0, 4).join('|') === 'Line: Off|Line: Speed|Line: Δ to best|Line: Δ rate' &&
+      /^Line: Grip \(est\)/.test(labels[4]) && /^Line: Pedal \(est\)/.test(labels[5]) && labels[6] === 'Line: Elevation',
+      `modes: ${labels}`)
+    expect(await page.$eval('.line-ctl select', (s) => s.value) === 'speed', 'did not open on Speed (the desktop default)')
+    // a lap that is not the fastest, so Δ has something to paint
+    const rows = await page.$$eval(LAPS, (r) => r.map((tr) => ({ n: Number(tr.firstChild.firstChild.textContent),
+      fastest: tr.classList.contains('fastest'), invalid: tr.classList.contains('invalid') })))
+    const k = rows.findIndex((r) => !r.fastest && !r.invalid)
+    await page.click(`${LAPS}:nth-child(${k + 1}) td:nth-child(2)`)
+    await page.waitForFunction(() => !document.querySelector('.line-ctl option[value=brake_throttle]').disabled &&
+      !document.querySelector('.line-ctl option[value=grip]').disabled, null, { timeout: 15000 })
+    const state = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => {
+      const c = document.querySelector('.slot-map canvas')
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      const near = (i, [r, g, b]) => Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 12
+      // theme.rainbow_colors(16), the desktop's ramp (its two ends counted on their own)
+      const ramp = ['E8746B', 'E98369', 'EA9266', 'EBA164', 'ECB062', 'EDBF60', 'EECE5D', 'EFDD5B', 'E5E35F', 'D2E168', 'BEDF71',
+        'ABDD7B', '97DC84', '84DA8D', '70D897', '5DD6A0'].map((h) => [0, 2, 4].map((j) => parseInt(h.slice(j, j + 2), 16)))
+      let red = 0, green = 0, accent = 0, inRamp = 0
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue
+        if (near(i, ramp[0])) red++
+        else if (near(i, ramp[15])) green++
+        else if (near(i, [0xFF, 0xB2, 0x1E])) accent++
+        if (ramp.some((q) => near(i, q))) inRamp++
+      }
+      ok({ buckets: Number(c.dataset.lineBuckets ?? -1), red, green, accent, inRamp,
+        legend: document.querySelector('[data-line-legend]')?.dataset.lineLegend ?? null })
+    })))
+    const pick = async (m) => {
+      await page.selectOption('.line-ctl select', m)
+      await page.waitForTimeout(80)
+      return state()
+    }
+    const said = []
+    for (const [m, min] of [['speed', 8], ['delta', 4], ['delta_rate', 4], ['grip', 3], ['brake_throttle', 2], ['elevation', 4]]) {
+      const s = await pick(m)
+      expect(s.buckets >= min && s.inRamp > 200 && s.legend && s.legend.includes('|'), `${m}: ${JSON.stringify(s)}`)
+      if (m === 'grip') expect(s.legend === 'committed|unused (est)', `grip legend: ${s.legend}`)
+      if (m === 'elevation') {
+        const tip = await page.$eval('.line-key', (e) => e.title)
+        expect(/^GPS altitude: lowest\|\+\d+ m · noise not measured$/.test(s.legend) && /noise is not measured on this recording/.test(tip),
+          `elevation legend: ${s.legend} / ${tip}`)
+      }
+      said.push(`${m} ${s.buckets} buckets (${s.inRamp} px in the ramp, ${s.red} at its red end, ${s.green} at its green), legend "${s.legend}"`)
+    }
+    const off = await pick('off')
+    expect(off.buckets === 0 && off.accent > 20 && off.inRamp < 50 && off.legend === null, `off: ${JSON.stringify(off)}`)
+    // The fastest lap under Δ: the desktop's hint, the plain line.
+    await page.selectOption('.line-ctl select', 'delta')
+    await page.click(`${LAPS}.fastest td:nth-child(2)`)
+    await page.waitForTimeout(80)
+    const best = await state()
+    expect(best.buckets === 0 && best.legend === 'hint' && /best lap — no delta/.test(await text(page, '.line-key')), `Δ on the best lap: ${JSON.stringify(best)}`)
+    // Redraw cost: a marker move (one blit and a dot) and a full rebuild that recomputes the Δ.
+    const t = await page.evaluate(() => {
+      const v = document.querySelector('.slot-map canvas').__map, lap = v.primary
+      const med = (a) => (a.sort((x, y) => x - y), a[a.length >> 1])
+      const mm = [], fr = []
+      for (let k = 0; k < 300; k++) { const t0 = performance.now(); v.setMarker(lap.startIdx + (k % (lap.endIdx - lap.startIdx))); mm.push(performance.now() - t0) }
+      const c = v.colourer
+      for (let k = 0; k < 30; k++) { const t0 = performance.now(); v.setColourer((...a) => c(...a)); fr.push(performance.now() - t0) }
+      v.setColourer(c)
+      return { marker: med(mm), full: med(fr) }
+    })
+    expect(t.marker < 4 && t.full < 16, `redraws: ${JSON.stringify(t)}`)
+    // Remembered: Δ rate picked, the page reloaded, the same files opened again.
+    await page.selectOption('.line-ctl select', 'delta_rate')
+    await page.waitForTimeout(500)
+    await page.reload()
+    expect((await open(page, gp())) === 'laps', 'no laps on the second open')
+    await page.waitForFunction(() => document.querySelector('.line-ctl select')?.value === 'delta_rate', null, { timeout: 10000 })
+      .catch(async () => { throw new Error(`reopened on ${await page.$eval('.line-ctl select', (s) => s.value).catch(() => 'none')}`) })
+    return `${said.join('; ')}; off: the plain line, no legend; Δ on the best lap: the hint; ` +
+      `marker move ${t.marker.toFixed(3)} ms, full redraw with a Δ recompute ${t.full.toFixed(2)} ms (medians); Δ rate kept across a reload`
+  },
+
+  // WEB-59. At 360 px: the control is ≥ 44 px, inside the map, reached by Tab and switched by key.
+  async 'map-line-360-keyboard'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.line-ctl select', { timeout: 15000 })
+    const geo = await page.evaluate(() => {
+      const m = document.querySelector('.slot-map').getBoundingClientRect()
+      const r = document.querySelector('.line-ctl select').getBoundingClientRect()
+      const k = document.querySelector('.line-key')?.getBoundingClientRect()
+      return { h: r.height, w: r.width, inside: r.left >= m.left && r.right <= m.right && r.top >= m.top,
+        key: k ? k.right <= m.right + 0.5 : false }
+    })
+    expect(geo.h >= 44 && geo.w >= 44 && geo.inside && geo.key, `control at 360: ${JSON.stringify(geo)}`)
+    let tabs = 0
+    while (tabs++ < 60 && !(await page.evaluate(() => document.activeElement?.matches('.line-ctl select')))) await page.keyboard.press('Tab')
+    expect(tabs <= 60, 'Tab never reached the line control')
+    // A focused, closed <select> takes the arrow keys (Chrome on Linux and Windows); a platform
+    // whose arrow opens the popup is switched by typing the option's first letters instead.
+    await page.keyboard.press('ArrowDown')
+    let v = await page.$eval('.line-ctl select', (s) => s.value)
+    if (v === 'speed') { await page.keyboard.press('Escape'); await page.keyboard.type('Line: Δ t'); await page.keyboard.press('Enter'); v = await page.$eval('.line-ctl select', (s) => s.value) }
+    expect(v === 'delta', `the keyboard left the mode on ${v}`)
+    // WEB-60: Elevation's full labels do not fit beside the strip at 360 px: the desktop's short
+    // pair, the full wording in the tooltip, the legend inside the map.
+    await page.selectOption('.line-ctl select', 'elevation')
+    await page.waitForTimeout(150)
+    const el = await page.evaluate(() => {
+      const m = document.querySelector('.slot-map').getBoundingClientRect()
+      const k = document.querySelector('.line-key')
+      return { text: k?.textContent ?? '', tip: k?.title ?? '', inside: k ? k.getBoundingClientRect().right <= m.right + 0.5 : false }
+    })
+    expect(/^GPS: lowest\+\d+ m ±\?$/.test(el.text) && /^GPS altitude: lowest → \+\d+ m · noise not measured\n/.test(el.tip) && el.inside,
+      `elevation at 360: ${JSON.stringify(el)}`)
+    return `${geo.w.toFixed(0)}×${geo.h.toFixed(0)} px inside the map at 360 px, legend inside; Tab ×${tabs} reached it; the keyboard picked Δ to best; ` +
+      `Elevation's legend took the short pair ("${el.text}"), the full wording in its tooltip`
+  },
+
+  // WEB-59. Compare on and sector lines on: the line keeps its colours, the ghost and lines draw.
+  async 'map-line-compare-sectors'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.line-ctl select', { timeout: 15000 })
+    const rows = await page.$$eval(LAPS, (r) => r.map((tr) => ({ fastest: tr.classList.contains('fastest'), vs: !!tr.querySelector('button.vs') })))
+    const others = rows.map((r, i) => ({ ...r, i })).filter((r) => !r.fastest && r.vs)
+    expect(others.length >= 2, `laps to compare: ${others.length}`)
+    await page.click(`${LAPS}:nth-child(${others[0].i + 1}) td:nth-child(2)`)
+    await page.click(`${LAPS}:nth-child(${others[1].i + 1}) button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    await page.selectOption('.line-ctl select', 'delta')
+    await page.waitForTimeout(100)
+    const legend = () => page.$eval('[data-line-legend]', (e) => e.dataset.lineLegend).catch(() => null)
+    const buckets = () => page.$eval('.slot-map canvas', (c) => Number(c.dataset.lineBuckets ?? -1))
+    const vsRef = await legend()
+    expect((await buckets()) >= 2 && vsRef?.includes('|'), `Δ in compare: ${await buckets()} buckets, legend ${vsRef}`)
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === 1, null, { timeout: 5000 })
+    expect((await buckets()) >= 2 && (await legend()) === vsRef, 'the line lost its colours with a sector line')
+    await page.click('.vs-chip')   // compare off: Δ against the fastest again
+    await page.waitForTimeout(100)
+    const vsBest = await legend()
+    expect(vsBest?.includes('|') && (await buckets()) >= 2, `after compare: ${vsBest}`)
+    return `Δ against the picked lap "${vsRef}" with the ghost and a sector line drawn; against the fastest again "${vsBest}"`
+  },
+
+  // WEB-62. A pick inside pane A's chapter switch: a lap click in the other chapter loads that
+  // chapter's file, and between its loadedmetadata and the seek's own frame Chrome can present the
+  // new file's media time 0, which VideoSync reports (currentT 0). Pane B, picked there, aimed its
+  // start at that 0 and waited for a frame of A's near it, which never came: no source, no frame
+  // (1-3 of 40 unthrottled on compare-video-pane). Chrome's frame 0 is not on cue, so here it is
+  // handed to VideoSync from loadedmetadata, A's later frames held 250 ms (a slow 4K seek), and the
+  // pick clicked right after: the same interleaving every run.
+  async 'compare-pick-in-chapter-switch'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid)
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    const a = ok[0].n, b = ok.at(-1).n
+    // Pane A as the scan left it: the fastest lap's first frame, paused, in the other chapter.
+    await page.waitForTimeout(300)
+    const chB = await page.evaluate(() => window.__pacerProxy.sync().chapter)
+    expect(chB > 0, `pane A shows chapter ${chB + 1}: lap ${a}'s click would not switch its file`)
+    await page.evaluate((sel) => {
+      const S = window.__pacerProxy.sync(), v = S.video, btn = document.querySelector(sel)
+      const from = S.chapter
+      // After VideoSync's own loadedmetadata listener (registered first) has issued lap a's seek:
+      // the new file's frame at media time 0, as Chrome presents it there now and then (handed to
+      // VideoSync as its rVFC callback would), and the pick inside it.
+      v.addEventListener('loadedmetadata', () => {
+        if (S.chapter === from || !S.seekBusy) return
+        S.frame(0)
+        // The seek's own frame 250 ms late, as a 4K seek decodes (~200 ms 57 frames past a
+        // keyframe): the pane mounts while A's clock still reads that 0. Frames are held, not lost.
+        const f = S.frame, held = []
+        S.frame = (...x) => void held.push(x)
+        setTimeout(() => { S.frame = f; for (const x of held) f.apply(S, x) }, 250)
+        window.__pickedAt = { t: performance.now(), aT: S.currentT }
+        btn.click()
+      }, { once: true })
+    }, `${row(b)} button.vs`)
+    await page.click(`${row(a)} td:nth-child(2)`)
+    const hit = await page.waitForFunction(() => window.__pickedAt, null, { timeout: 5000 }).then(() => true, () => false)
+    const aCh = await page.evaluate(() => window.__pacerProxy.sync().chapter)
+    expect(hit, `the pick never landed in pane A's chapter switch (chapter ${chB} → ${aCh}): no frame at media time 0 between its metadata and its seek`)
+    const picked = await page.evaluate(() => window.__pickedAt)
+    const got = await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 }).then(() => true, () => false)
+    const d = await page.evaluate(() => ({ settles: window.__pacerCompare?.settles, bT: window.__pacerCompare?.bT(), src: !!document.querySelectorAll('video')[1]?.src, playing: window.__pacerCompare?.bPlaying() }))
+    expect(got, `no pane B frame after a pick in pane A's chapter switch (A's clock read ${picked.aT.toFixed(2)} s then): ${JSON.stringify(d)}`)
+    return `picked with pane A between chapter ${chB + 1}'s and ${aCh + 1}'s first frames (its clock ${picked.aT.toFixed(2)} s); pane B framed and ${d.playing ? 'playing' : 'NOT playing'}, ${d.settles} seek(s)`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.

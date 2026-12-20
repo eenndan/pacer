@@ -19,7 +19,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
+import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
@@ -27,6 +27,7 @@ import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from
 import { bestRollingLap, paceTable, trustRows } from './statsPace'
 import { bestCandidates, summarize } from './stats'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
+import { quickestCorners } from './quickest'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
@@ -57,7 +58,7 @@ export interface AnalyzeOptions {
 
 /** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
  *  accelerometer — the brake / coast channels, coaching and BRAKING re-derived on the GPS grid (a key present with `undefined` means the field is now absent). */
-export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats'>>
+export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats' | 'thetaB'>>
 
 /** The early path's grid: the ACCL stamps wherever the g-meter could use the IMU at all
  *  (gmeter.compute's have_imu). Either refusal — the axis check, the cross-check — is left to
@@ -220,6 +221,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const sc = sessionCorners(valid.filter((i) => !gapLaps.has(i)), (i) => laps.lapColumns(i), (i) => info[i].timeS,
       (t) => lapHasDropout(t, steps), hasGap,
       Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i))
+    // WEB-61: the laps a reader could expect counted (Session.valid_lap_ids ∪ excluded_lap_ids, the
+    // excluded ones closed), which Quickest passes reports "not counted" when no grid row has them.
+    const expectedLaps = [...new Set([...valid, ...[...reasons.keys()].filter((i) => i + 1 < info.length)])]
     const out: Lap[] = []
     // Per lap: the two crossing chords and speeds the track columns lack (./delta.ts rebuilds
     // lapColumns from them): [startChord, finishChord, startSpeed, finishSpeed].
@@ -260,6 +264,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       summary: summarize(out),
       raw: rawNoImu,
       lapEdges,
+      // WEB-60: the altitude the core's points carry (smoothTrack's), index-aligned with t.
+      alt: f.alt,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
@@ -283,8 +289,15 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const rows = cRows = cornerRows(sc)
       if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
       // WEB-38: CORNERS BY LAP, the laps × corners grid.
-      const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional)
+      const matrix = cornerMatrix(sc)
+      const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional, matrix,
+        // WEB-61: the note's left-out laps — ⊘ excluded (closed) and each ⚠ lap's kind
+        { excluded: expectedLaps.length - valid.length, kinds: out.flatMap((l) => l.valid && l.excludedBy ? [l.excludedBy] : []) })
       if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
+      // WEB-61: Corners ▸ Quickest passes, off the same grid (its sector rows come with the sector tables).
+      const quickest = { corners: quickestCorners(matrix, session.corners.list.map((c) => ({ cid: c.n, direction: c.direction })),
+        expectedLaps, estimated, !session.track.provisional), counted: sc.clean.length }
+      session.stats = { ...session.stats, corners: session.stats?.corners ?? [], quickest }
       // WEB-39: STRAIGHTS, the partition's even segments.
       const st = straightsTable(sc)
       if (st) {
@@ -317,6 +330,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         }
         into.brake = brake
         into.coast = coast
+        into.thetaB = channels.thetaB
       }
       let opportunities: Opportunities | null = null
       let brakes: Map<number, BrakeDirection> = new Map()
@@ -378,7 +392,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))
     const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines,
-      !session.track.provisional)
+      !session.track.provisional, { expected: expectedLaps, estimated })
     // The full trace only as the no-best-lap fallback: kept as a reference, never copied.
     const fullXY = { x: session.x, y: session.y }
     const suggest = (count: number) => suggestSectors(sc, count, fullXY)
@@ -407,7 +421,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
           // The meter refused the accelerometer: the threshold moves to the GPS grid.
           const into: Partial<Session> = {}
           redo = derive(!early, into)
-          patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching; patch.stats = into.stats
+          patch.brake = into.brake; patch.coast = into.coast; patch.thetaB = into.thetaB; patch.coaching = into.coaching; patch.stats = into.stats
           const st = perLap(g, redo!.channels, into.stats, gmeter?.cross ?? null)
           if (st) patch.stats = st
         } else {

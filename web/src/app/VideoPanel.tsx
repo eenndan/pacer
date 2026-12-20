@@ -19,18 +19,20 @@ import { codecName, type ProbeResult, probeVideo } from '../video/probe'
 import { type ProxyHandle, type ProxySource, proxyForced, startProxy } from '../video/proxy'
 import type { VideoSync } from '../video/videoSync'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
-import { setLapClickHandler, setSpaceHandler } from './keys'
+import { setLapClickHandler, setRefHintHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
 import { pickedRef, selectedLap, store, useStore } from './store'
 import type { ComparePaneProps } from './ComparePane'
 
-// WEB-37: compare's second pane, its own chunk — fetched once a reference is picked, never before.
-let compareP: Promise<{ default: ComponentType<ComparePaneProps> }> | null = null
+// WEB-37: compare's second pane, its own chunk. WEB-58: fetched when the page is idle after pane A's
+// first frame (or by a "vs" hint, or the pick), so the first pick does not wait for it.
+let compareP: Promise<typeof import('./ComparePane')> | null = null
+const loadCompare = (): Promise<typeof import('./ComparePane')> => (compareP ??= import('./ComparePane'))
 function CompareSlot(props: ComparePaneProps) {
   const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
   useEffect(() => {
     let live = true
-    void (compareP ??= import('./ComparePane')).then((m) => live && setP(() => m.default))
+    void loadCompare().then((m) => live && setP(() => m.default))
     return () => void (live = false)
   }, [])
   return P ? <P {...props} /> : null
@@ -55,6 +57,8 @@ export default function VideoPanel() {
   const codec = useStore((s) => s.video?.[0]?.codec)
   const video = useStore((s) => s.video)
   const [alternates, setAlternates] = useState<ProxySource[]>([])
+  const altRef = useRef(alternates)
+  altRef.current = alternates
   const [status, setStatus] = useState<string | null>(null)
   const [failLine, setFailLine] = useState<string | null>(null)
   // Per session: the probe's answer, whether the original failed, the running proxy.
@@ -101,7 +105,14 @@ export default function VideoPanel() {
       const t = store.get().session?.mediaT[idx]
       if (t !== undefined) api.current?.seek(t)
     })
+    // WEB-58: a "vs" hint makes pane B ready ahead of the pick (ComparePane's hint).
+    setRefHintHandler((n) => void loadCompare().then((m) => {
+      const st = store.get()
+      if (st.session && !st.demo) m.hint(n, st.session, st.files, altRef.current, st.selectedLapN, api)
+    }))
     return () => {
+      setRefHintHandler(null)
+      void compareP?.then((m) => m.cool())
       setLapClickHandler(null)
       setSpaceHandler(null)
       setScrubHandler(null)
@@ -205,7 +216,11 @@ export default function VideoPanel() {
         lapN={lapN}
         codec={codec}
         apiRef={api as { current: VideoSync | null }}
-        onFrame={setMarker}
+        onFrame={(i) => {
+          setMarker(i)
+          // WEB-58: compare's chunk, once, when the page is idle after pane A's first frame.
+          if (!compareP) (window.requestIdleCallback ?? setTimeout)(() => void loadCompare())
+        }}
         alternates={alternates}
         status={status}
         failLine={failLine}
