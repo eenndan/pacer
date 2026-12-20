@@ -46,22 +46,17 @@ export interface CornerRow {
   half: number | null
 }
 
-/** Python's round(x, d) on the binary value (half to even where the double is an exact tie). */
-export function pyRound(x: number, d: number): number {
-  const s = x.toFixed(d), r = Number(s)
-  const f = 10 ** d, k = x * f
-  if (Math.abs(k - Math.trunc(k)) === 0.5 && Number.isInteger(k * 2)) {
-    const lo = Math.floor(k), even = lo % 2 === 0 ? lo : lo + 1
-    return even / f
-  }
-  return r
-}
+/** Python's round(x, d): the double nearest ideal.pyFixed's decimal, as CPython's round builds it.
+ *  WEB-66: every Python-rounded cell goes through that ONE exact formatter. This used to detect a
+ *  tie on x·10^d, whose own rounding makes false ties: 3.45 (3.4500000000000001776…) gave 3.4,
+ *  Python 3.5 — 19 155 of 1.35 M differential cases wrong, none now (dump_round.py). */
+export function pyRound(x: number, d: number): number { return Number(pyFixed(x, d)) }
 
-function fixed(v: number | null, d: number): string { return v === null ? DASH : v.toFixed(d) }
+function fixed(v: number | null, d: number): string { return v === null ? DASH : pyFixed(v, d) }
 
 /** _signal.fmt_signed(v, 2). */
 export function fmtSigned(v: number, d = 2): string {
-  const text = Math.abs(v).toFixed(d)
+  const text = pyFixed(Math.abs(v), d)
   return pyRound(v, d) !== 0 ? (v > 0 ? '+' : MINUS) + text : text
 }
 
@@ -207,7 +202,7 @@ export interface CornerGrid {
 export interface GridLeftOut { excluded: number; kinds: ('dropout' | 'off-line' | 'missing-chapter')[] }
 
 const gridPlural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-const fixed2 = (v: number) => pyRound(v, 2).toFixed(2)
+const fixed2 = (v: number) => pyFixed(v, 2)
 
 /** stats_panel._corner_grid_note_text, in the standard palette's hue words (the web has no other). */
 export function cornerGridNote(nLaps: number, cids: number[], med: (number | null)[], scale: (number | null)[],
@@ -291,7 +286,7 @@ export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, 
     const out: string[] = [], heat: number[] = [], muted: boolean[] = []
     for (let c = 0; c < nc; c++) {
       const v = cells[r][c], m = med[c], sc_ = scale[c]
-      let text = v === null ? DASH : v.toFixed(2), level = 0
+      let text = v === null ? DASH : pyFixed(v, 2), level = 0
       if (v === null) complete = false
       else if (resolved[r][c] && m !== null && sc_ !== null) {
         const g = printedGap(v, m)
@@ -322,13 +317,14 @@ const WARN_SUFFIX = ' ⚠'
 /** _signal.printed_ms: the whole milliseconds fmt_time prints. */
 function printedMs(sec: number): number {
   const m = Math.floor(sec / 60), s = sec - 60 * m
-  return m * 60000 + Math.round(Number(s.toFixed(3)) * 1000)
+  return m * 60000 + Math.round(Number(pyFixed(s, 3)) * 1000)
 }
 
 export interface PerLapInput {
   valid: number[]
   lapTime: (id: number) => number
-  window: (id: number) => [number, number]
+  /** The lap's start on the TELEMETRY clock (Session.lap_window's t0: laps.start_timestamp). */
+  start: (id: number) => number
   arrays: (id: number) => { d: Float64Array; v: Float64Array; elapsed: Float64Array }
   /** The lap's brake events, indicator and coast spans; undefined without a g signal. */
   channel: (id: number) => { events: import('./channels').BrakeEvent[]; on: Float64Array; coasts: { duration: number }[] } | undefined
@@ -339,7 +335,7 @@ export interface PerLapInput {
 }
 
 export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
-  const f = (v: number | null, d: number) => (v === null ? DASH : v.toFixed(d))
+  const f = (v: number | null, d: number) => (v === null ? DASH : pyFixed(v, d))
   const times = new Map(p.valid.map((i) => [i, p.lapTime(i)]))
   // best_lap_mark_ids
   const starred = new Set<number>()
@@ -359,7 +355,13 @@ export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
     const avg = d.length && lt > 0 ? (d[d.length - 1] / lt) * 3.6 : null
     let lat: number | null = null, brk: number | null = null, brakeS: number | null = null, coastS: number | null = null
     if (p.g) {
-      const [t0, t1] = p.window(i)
+      // WEB-66: stats.lap_stats cuts gm.times by Session.lap_window — the TELEMETRY window
+      // [start, start + lap time), t1 exclusive — with NO clock conversion, on either meter: the
+      // GPS meter's times ARE the telemetry axis, and the accelerometer's media stamps are joined
+      // to it BY LABEL (gmeter.ts). This took the lap's media window (toMedia: rate, offset, minus
+      // the GPS lag — 0.43 s on the owner's recording); peaks rarely sit that close to the line,
+      // but a seeded case (fixtures/lapwindow.json) moved one, and the grip p98 moved on a session.
+      const t0 = p.start(i), t1 = t0 + lt
       let la = -Infinity, lo = Infinity, nla = 0, nlo = 0
       for (let k = 0; k < p.g.t.length; k++) {
         const t = p.g.t[k]

@@ -374,7 +374,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats'],
       cross: CrossCheck | null): Session['stats'] => {
       const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
-      const rows = perLapRows({ valid, lapTime: (i) => info[i].timeS, window: (i) => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
+      const rows = perLapRows({ valid, lapTime: (i) => info[i].timeS, start: (i) => info[i].startT,
         arrays: (i) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i) => channels?.laps.get(i), g: g ?? null,
         brakeTime: (i) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
         best: session.track.provisional ? null : sc.best, warned })

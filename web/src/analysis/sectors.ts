@@ -25,6 +25,7 @@ import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geom
   type SessionCorners, type Trace } from './corners'
 import { interp } from './lag'
 import { median, percentile, sigma } from './np'
+import { pyFixed } from './ideal'
 import { fmtTime, MATRIX_MIN_LAPS, pyRound } from './statsTables'
 import { quickestSectors, type QuickestPart } from './quickest'
 
@@ -233,7 +234,7 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
 }
 
 /** Python's f"{v:.2f}" (round half to even on an exact tie, which toFixed rounds up). */
-const fixed2 = (v: number) => pyRound(v, 2).toFixed(2)
+const fixed2 = (v: number) => pyFixed(v, 2)
 
 /** lap_table's S cells: the split to PRINT_DECIMALS, blank past a lap's splits; " ★" where it
  *  prints the column's session best (_signal.is_best_at_print), only on verified timing and never
