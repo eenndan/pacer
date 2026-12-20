@@ -22,7 +22,7 @@ import { sessionCorners } from './corners'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRows, perLapRows, straightsTable } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
-import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
+import { axisRefusal, computeGMeter, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
 import { bestRollingLap, paceTable, trustRows } from './statsPace'
 import { bestCandidates, summarize } from './stats'
@@ -336,7 +336,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     for (const [i, r] of reasons) byN.set(i + 1, r)
     // WEB-38: the Stats page's PER LAP table — its g, brake and coast cells read the g-meter, so it
     // is built once the meter is (with the late message when deferred).
-    const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats']): Session['stats'] => {
+    const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats'],
+      cross: CrossCheck | null): Session['stats'] => {
       const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
       const rows = perLapRows({ valid, lapTime: (i) => info[i].timeS, window: (i) => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
         arrays: (i) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i) => channels?.laps.get(i), g: g ?? null,
@@ -353,7 +354,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
-        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null })
+        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross })
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust }
     }
     if (!opts.deferG) {
@@ -361,7 +362,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const g = gField(gmeter)
       if (g) session.g = g
       const d = derive(gmeter?.source === 'accl', session)
-      const st = perLap(g, d.channels, session.stats)
+      const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null)
       if (st) session.stats = st
       return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d } }
     }
@@ -382,10 +383,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
           const into: Partial<Session> = {}
           redo = derive(!early, into)
           patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching; patch.stats = into.stats
-          const st = perLap(g, redo!.channels, into.stats)
+          const st = perLap(g, redo!.channels, into.stats, gmeter?.cross ?? null)
           if (st) patch.stats = st
         } else {
-          const st = perLap(g, d.channels, earlyStats)
+          const st = perLap(g, d.channels, earlyStats, gmeter?.cross ?? null)
           if (st) patch.stats = st
         }
         return patch
