@@ -652,6 +652,88 @@ const cases = {
     await page.waitForSelector(LAPS, { timeout: 30000 })
     return `${csp.split(';').length} directives; the demo runs under them`
   },
+
+  // WEB-37. Compare's second video pane: a reference picked shows it (a frame, both badges), it
+  // plays and pauses with pane A, a pause or a scrub settles it at pane A's place (≤ 1 frame from
+  // compare.ts's mapping), the reference lap here lies in the other chapter, a reset removes it,
+  // and 50 pick/reset cycles leave one <video> and no live object URL behind.
+  async 'compare-video-pane'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    await page.evaluate(() => {
+      const live = (window.__liveUrls = new Set())
+      const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL)
+      URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
+      URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
+    })
+    const videos = () => page.$$eval('video', (v) => v.length)
+    const urls0 = await page.evaluate(() => window.__liveUrls.size)  // pane A's own were made before the count
+    expect((await videos()) === 1 && !(await page.$('[data-compare-pane], .cmp-badge')), 'a second pane before any pick')
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid)
+    const a = ok[0].n, b = ok.at(-1).n
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    const dbg = (f) => page.evaluate(f)
+    await page.click(`${row(a)} td:nth-child(2)`)  // plays lap a
+    await page.click(`${row(b)} button.vs`)
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 }).catch(async (e) => { throw new Error(`no pane B frame: ${await page.evaluate(() => JSON.stringify({ d: window.__pacerCompare, n: document.querySelectorAll("video").length, src: [...document.querySelectorAll("video")].map((v) => [v.readyState, v.currentTime, v.paused, v.error?.code]) }))}`) })
+    expect((await videos()) === 2, `${await videos()} <video>s with a reference`)
+    const BADGE = /^Δ (—|0\.00 s|[+−]\d+\.\d\d s [▲▼])$/
+    await page.waitForTimeout(1000)
+    const badges = await page.$$eval('.cmp-badge', (e) => e.map((x) => x.textContent))
+    expect(badges.length === 2 && badges.every((t) => BADGE.test(t)), `badges ${JSON.stringify(badges)}`)
+    // Slaved: playing with A, paused with A.
+    const play = await dbg(() => ({ a: !document.querySelectorAll('video')[0].paused, b: window.__pacerCompare.bPlaying() }))
+    expect(play.a && play.b, `play: A ${play.a} B ${play.b}`)
+    await page.locator('section.laps').focus()
+    await page.keyboard.press('Space')
+    await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1].paused, null, { timeout: 5000 })
+    await page.waitForTimeout(300)
+    const at = () => dbg(() => {
+      const d = window.__pacerCompare, ch = (t) => [...d.chapterStarts].filter((s) => s <= t + 1e-6).length - 1
+      return { aErr: d.settle.tA - d.aT(), bErr: d.bT() - d.settle.target, f: d.frameS, chA: ch(d.aT()), chB: ch(d.bT()), bPaused: document.querySelectorAll('video')[1].paused }
+    })
+    const p = await at()
+    expect(p.bPaused && Math.abs(p.aErr) <= p.f && Math.abs(p.bErr) <= p.f, `pause: ${JSON.stringify(p)}`)
+    expect(p.chA !== p.chB, `the pair is in one chapter (${p.chA})`)
+    // A scrub across the speed chart, paused: B settles where A stops.
+    const box = await (await page.$('canvas[aria-label^="Speed against distance"]')).boundingBox()
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width * 0.2, y); await page.mouse.down()
+    for (let k = 0; k <= 20; k++) { await page.mouse.move(box.x + box.width * (0.2 + 0.03 * k), y); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await page.waitForTimeout(1000)
+    const s = await at()
+    expect(s.bPaused && Math.abs(s.aErr) <= s.f && Math.abs(s.bErr) <= s.f, `scrub: ${JSON.stringify(s)}`)
+    // Reset removes it; 50 cycles leave nothing behind.
+    await page.click('.vs-chip')
+    await page.waitForFunction(() => !document.querySelector('[data-compare-pane], .cmp-badge'), null, { timeout: 5000 })
+    expect((await videos()) === 1, 'reset left a second <video>')
+    for (let k = 0; k < 50; k++) {
+      await page.click(`${row(b)} button.vs`)
+      await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+      await page.click('.vs-chip')
+      await page.waitForFunction(() => !document.querySelector('[data-compare-pane]'), null, { timeout: 5000 })
+    }
+    const end = await dbg(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls.size }))
+    expect(end.v === 1 && end.u <= urls0, `after 50 cycles: ${end.v} <video>, ${end.u} live URLs (was ${urls0})`)
+    return `lap ${a} vs ${b} (chapters ${p.chA + 1}/${p.chB + 1}): ${badges.join(' | ')}; pause B ${(p.bErr * 1000).toFixed(1)} ms, `
+      + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms); 50 cycles: ${end.v} <video>, ${end.u} live URLs`
+  },
+
+  // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
+  async 'compare-video-demo'(page) {
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    const rows = await page.$$(LAPS)
+    await rows[0].click()
+    await (await rows[rows.length - 1].$('button.vs')).click()
+    await page.waitForSelector('.vs-chip')
+    await page.waitForTimeout(800)
+    expect(!(await page.$('[data-compare-pane], .cmp-badge')) && !(await page.evaluate(() => window.__pacerCompare)), 'a second pane in the demo')
+    return 'a reference picked; no second pane, no error'
+  },
 }
 
 let failed = 0
