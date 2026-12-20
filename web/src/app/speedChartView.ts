@@ -20,6 +20,7 @@ import {
 
 const KMH = 3.6
 const M = { l: 38, r: 10, t: 22, b: 22 } // plot margins, CSS px
+const LABEL_GAP = 6 // plots_view.CORNER_LABEL_GAP_PX: the air kept between two corner labels
 const STRIP_GAP = 8 // between the speed plot and the Δ strip, CSS px
 
 export class SpeedChartView {
@@ -34,6 +35,8 @@ export class SpeedChartView {
   private primary: Lap | null = null
   private secondary: Lap | null = null
   private marker: number | null = null
+  /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
+  private cornerLabels: { l: number; r: number; t: number; b: number }[] = []
   // data → CSS px
   private xMax = 1
   private vMin = 0
@@ -148,12 +151,15 @@ export class SpeedChartView {
     const tw = ctx.measureText(label).width
     const right = this.size.w - M.r
     const lx = px + 8 + tw > right ? px - 8 - tw : px + 8
+    // WEB-38: the readout never covers a corner label — on the label row it drops just below it.
+    const hits = (y: number) => this.cornerLabels.some((b) => lx - 4 < b.r && lx + tw + 4 > b.l && y < b.b && y + 18 > b.t)
+    const ry = hits(top) ? Math.max(top, ...this.cornerLabels.map((b) => b.b)) + 2 : top
     ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
-    ctx.fillRect(lx - 4, top, tw + 8, 18)
+    ctx.fillRect(lx - 4, ry, tw + 8, 18)
     ctx.fillStyle = THEME.fg
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
-    ctx.fillText(label, lx, top + 9)
+    ctx.fillText(label, lx, ry + 9)
     if (dv !== null) {
       const dy = this.dPx(dv)
       ctx.beginPath()
@@ -286,14 +292,31 @@ export class SpeedChartView {
       const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / s.corners.refDistM
       ctx.strokeStyle = 'rgba(138, 144, 153, 0.18)'
       ctx.textAlign = 'center'
+      ctx.textBaseline = 'top'
+      // WEB-38: plots_view._declutter_corner_labels' rule — walking in track order, a label is kept
+      // only inside the plot and CORNER_LABEL_GAP_PX clear of the labels already kept, by its
+      // measured width; the rest are dropped, never overlapped or nudged off their apex ("C6C7" at
+      // 360 px). The tick line stays for every corner.
+      const kept: { l: number; r: number }[] = []
       for (const c of s.corners.list) {
         const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
         ctx.beginPath()
         ctx.moveTo(x, y0 + 12)
         ctx.lineTo(x, y1)
         ctx.stroke()
-        ctx.fillText(`C${c.n}`, x, y0 - 2)
+        const text = `C${c.n}`
+        const half = ctx.measureText(text).width / 2
+        const box = { l: x - half - LABEL_GAP, r: x + half + LABEL_GAP }
+        if (box.l < x0 - LABEL_GAP || box.r > x1 + LABEL_GAP) continue
+        if (kept.some((k) => box.l < k.r && box.r > k.l)) continue
+        kept.push({ l: x - half, r: x + half })
+        ctx.fillText(text, x, y0 - 2)
       }
+      this.cornerLabels = kept.map((k) => ({ l: k.l, r: k.r, t: y0 - 2, b: y0 + 12 }))
+      // For scripts/edge-cases.mjs: the kept labels' boxes, compared for overlap at 360 px.
+      this.canvas.dataset.cornerLabels = this.cornerLabels.map((b) => `${b.l.toFixed(1)},${b.r.toFixed(1)}`).join(' ')
+    } else {
+      this.cornerLabels = []
     }
 
     ctx.save()

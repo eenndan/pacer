@@ -251,7 +251,7 @@
 .stats-scroll { overflow-x: auto; max-width: 100%; }
 .stats-table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 34em; }
 .stats-braking { min-width: 30em; }
-.stats-table caption { caption-side: bottom; text-align: left; padding-top: var(--s2); white-space: normal; }
+.stats-cap { margin: 0 0 var(--s2); max-width: 60em; }  /* WEB-38: outside the sideways scroller, so 360 px shows all of it */
 .stats-table th, .stats-table td { height: var(--tap); padding: 0 var(--s3); text-align: right; border-bottom: 1px solid var(--line); }
 .stats-table thead th { font-weight: 600; color: var(--dim); font-size: var(--t-s); }
 .stats-table th[scope="row"] { text-align: left; padding: 0; }
@@ -260,6 +260,16 @@
 .stats-table tr.marked td:nth-child(5) { color: var(--slower); }
 .stats-go { min-height: var(--tap); min-width: 5em; padding: 0 var(--s3); text-align: left; background: none; font-weight: 650; }
 .stats-dir { color: var(--dim); }
+.stats-tabs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }  /* WEB-38 */
+.stats-tab { min-height: var(--tap); padding: 0 var(--s3); background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--dim); }
+.stats-tab[aria-selected="true"] { color: var(--fg); border-color: var(--fg); font-weight: 650; }
+.stats-perlap { min-width: 36em; }
+.stats-table tr.current { background: var(--raise); }
+.stats-table td.muted { color: var(--dim); font-style: italic; }
+.stats-table td.heatp1 { background: color-mix(in srgb, var(--slower) 14%, transparent); }
+.stats-table td.heatp2 { background: color-mix(in srgb, var(--slower) 28%, transparent); }
+.stats-table td.heatn1 { background: color-mix(in srgb, var(--faster) 14%, transparent); }
+.stats-table td.heatn2 { background: color-mix(in srgb, var(--faster) 28%, transparent); }
 
 /* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first, stacked at ≤ 700 px;
    each pane's "Δ vs other" badge top right. Without a reference none of this matches. */

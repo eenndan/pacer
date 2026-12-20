@@ -503,8 +503,10 @@ const cases = {
     await page.click('details.stats > summary')
     const rows = await page.$$('table.stats-table tbody tr')
     expect(rows.length >= 2, `${rows.length} Stats rows`)
+    await page.click('#stats-tab-braking')   // WEB-38: one table at a time, behind a tab row
     const braking = await page.$$eval('table.stats-braking tbody tr', (r) => r.length)
     expect(braking >= 1, 'no BRAKING rows')
+    await page.click('#stats-tab-corners')
     const minH = await page.$$eval('table.stats-table tbody tr', (r) => Math.min(...r.map((x) => x.getBoundingClientRect().height)))
     expect(minH >= 44, `row height ${minH}`)
     const at = []
@@ -523,6 +525,51 @@ const cases = {
     expect(sw[0] <= 360 && sw[1], `at 360 px: page ${sw[0]} px wide, table scrolls ${sw[1]}`)
     const d = await page.evaluate(() => window.__pacerGDraw)
     return `collapsed at load; marker ${at[0].idx} -> ${at[1].idx}, dot (${at[0].g.map((v) => v.toFixed(2))}) -> (${at[1].g.map((v) => v.toFixed(2))}), "${at[1].readout}"; ${d.n} draws, ${(d.ms / d.n).toFixed(2)} ms each`
+  },
+
+  // WEB-38. The Stats tab row is a keyboard-operable tablist; every table has rows on the journey
+  // recording; at 360 px each table's explanation is fully visible (outside its sideways scroller)
+  // and the speed chart's corner labels do not overlap.
+  async 'stats-tabs-captions-labels'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    const got = await open(page, gp())
+    expect(got === 'laps', `showed ${got}: ${await text(page, '.error')}`)
+    await page.waitForSelector('details.stats', { timeout: 15000 })
+    await page.waitForFunction(() => !!document.querySelector('canvas[data-corner-labels]'), null, { timeout: 15000 })
+    const boxes = await page.evaluate(() => document.querySelector('canvas[data-corner-labels]').dataset.cornerLabels.split(' ').map((b) => b.split(',').map(Number)))
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i][0] >= boxes[i - 1][1], `corner labels overlap at 360 px: ${JSON.stringify(boxes)}`)
+    await page.click('details.stats > summary')
+    // the late message brings PER LAP; wait for its tab
+    await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })
+    const ids = await page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
+    expect(ids.length >= 4, `tabs: ${ids}`)
+    await page.focus(`#${ids[0]}`)
+    const seen = []
+    for (let k = 0; k < ids.length; k++) {
+      const r = await page.evaluate(() => {
+        const sel = document.querySelector('[role="tab"][aria-selected="true"]')
+        const panel = document.querySelector('[role="tabpanel"]')
+        const cap = panel.querySelector('.stats-cap'), scroller = panel.querySelector('.stats-scroll')
+        const c = cap.getBoundingClientRect()
+        return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
+          tables: document.querySelectorAll('table.stats-table').length, capInScroller: scroller.contains(cap),
+          capOk: c.left >= 0 && c.right <= window.innerWidth + 0.5 && cap.scrollWidth <= cap.clientWidth + 1,
+          described: !!document.getElementById(panel.querySelector('table').getAttribute('aria-describedby')) }
+      })
+      expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
+      expect(r.tables === 1 && r.rows >= 1, `${r.id}: ${r.tables} tables, ${r.rows} rows`)
+      expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
+      seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
+      await page.keyboard.press('ArrowRight')
+    }
+    const wrapped = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
+    expect(wrapped === ids[0], `ArrowRight past the end selected ${wrapped}`)
+    await page.keyboard.press('End')
+    const end = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
+    expect(end === ids[ids.length - 1], `End selected ${end}`)
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(sw <= 360, `page ${sw} px wide at 360`)
+    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
