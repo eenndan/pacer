@@ -87,6 +87,10 @@ const fixture = JSON.parse(readFileSync(oraclePath, 'utf8'))
 const cornersFx = fixture.corners ? { corners: fixture.corners }
   : JSON.parse(readFileSync(join(here, 'fixtures', 'corners.json'), 'utf8'))
 if (!fixture.corners) fixture.cases.push(...cornersFx.cases)
+// WEB-35: the compare fixture (dump_oracle.py compare_of), beside the others.
+const compareFx = fixture.corners ? { cases: {} }
+  : JSON.parse(readFileSync(join(here, 'fixtures', 'compare.json'), 'utf8'))
+const compareMod = await import(pathToFileURL(join(here, 'compare.ts')).href)
 
 /** The web demux's read of real files: File stand-ins on read-only handles (not fs.openAsBlob,
  * whose size wraps at 2^32 on Node 22 — see demux/check.ts). */
@@ -232,6 +236,7 @@ for (const c of fixture.cases) {
       + `x ${dX.toExponential(2)} m, speed ${dV.toExponential(2)} km/h, end vs gap ${dEnd.toExponential(2)} s, `
       + `${per.toFixed(2)} ms/lap; default (corner-warped) Δ max|Δ| ${dW.toExponential(2)} s (the warp moves it up to ${dGap.toFixed(3)} s inside the lap)`
   }
+  if (compareFx.cases[c.name]) console.log(`${c.name} ${checkCompare(c.name, s, compareFx.cases[c.name])}`)
   const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
   if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)
   console.log(`${c.name}: ${s.laps.length} laps (${s.summary.cleanCount} clean), best ${s.summary.fastestN} `
@@ -432,6 +437,43 @@ function checkCorners(name, s, ce) {
     + `turn ${dTurn.toExponential(2)}°, stats ${dStat.toExponential(2)}), ${off} off the line`
 }
 
+/** WEB-35: any lap against any other (compare.ts) against the desktop's Session.delta_between at
+ * every sample of lap A, the pair's 400-point trace (its two Δ-to-best curves' difference), the map
+ * ghost's sample (CompareController.tick) and enter_pair's refusals. */
+function checkCompare(name, s, cf) {
+  const { deltaBetween, pairDeltaAlongLap, pairDelta, refSampleAt, comparable, pairFlagged } = compareMod
+  let dAlong = 0, dGrid = 0, dEnd = 0, dOne = 0, ghosts = 0, ghostOff = 0, ms = 0
+  for (const P of cf.pairs) {
+    const t0 = performance.now()
+    const along = pairDeltaAlongLap(s, P.a, P.b), grid = pairDelta(s, P.a, P.b)
+    ms = Math.max(ms, performance.now() - t0)
+    if (!along || !grid) { fail(`${name} compare ${P.a} vs ${P.b}: no Δ`); continue }
+    const [wa, wg] = [f64(P.along), f64(P.grid)]
+    same(`${name} compare ${P.a} vs ${P.b} samples`, along.deltaS.length, wa.length)
+    for (let i = 0; i < wa.length; i++) dAlong = Math.max(dAlong, Math.abs(along.deltaS[i] - wa[i]))
+    for (let i = 0; i < wg.length; i++) dGrid = Math.max(dGrid, Math.abs(grid.deltaS[i] - wg[i]))
+    // The scalar reader at every sample is the vector one; the finish is the two lap times apart.
+    for (let i = 0; i < wa.length; i += 7) dOne = Math.max(dOne, Math.abs(deltaBetween(s, P.a, P.b, along.elapsed[i]) - wa[i]))
+    const ta = s.laps.find((l) => l.n === P.a).timeS, tb = s.laps.find((l) => l.n === P.b).timeS
+    dEnd = Math.max(dEnd, Math.abs(along.deltaS[wa.length - 1] - (ta - tb)))
+    same(`${name} compare ${P.a} vs ${P.b} flagged`, pairFlagged(s, P.a, P.b), P.flagged)
+    const la = s.laps.find((l) => l.n === P.a)
+    for (const [k, want] of P.ghost) {
+      ghosts++
+      const got = refSampleAt(s, P.a, P.b, la.startIdx + k - 1)
+      if (got !== want) { ghostOff = Math.max(ghostOff, Math.abs(got - want)); if (Math.abs(got - want) > 1) fail(`${name} ghost ${P.a} vs ${P.b} at ${k}: ${got} want ${want}`) }
+    }
+  }
+  for (const [a, b, ok] of cf.refusals) same(`${name} compare ${a} vs ${b} allowed`, comparable(s, a, b), ok)
+  if (!(dAlong <= 1e-9)) fail(`${name} compare Δ along lap: max |Δ| ${dAlong} s`)
+  if (!(dOne <= 1e-9)) fail(`${name} compare Δ scalar: max |Δ| ${dOne} s`)
+  if (!(dGrid <= 1e-9)) fail(`${name} compare Δ grid: max |Δ| ${dGrid} s`)
+  if (!(dEnd <= 1e-9)) fail(`${name} compare Δ end vs lap-time gap: ${dEnd} s`)
+  return `compare (${cf.pairs.map((P) => `${P.a} vs ${P.b}`).join(', ')}): Δ along lap max|Δ| ${dAlong.toExponential(2)} s, `
+    + `scalar ${dOne.toExponential(2)} s, grid ${dGrid.toExponential(2)} s, end vs gap ${dEnd.toExponential(2)} s; `
+    + `ghost ${ghosts} samples, max off ${ghostOff}; ${cf.refusals.length} refusals equal; ≤ ${ms.toFixed(2)} ms/pair`
+}
+
 // WEB-32's planted habit: the demo itself (public/demo/demo.bin, make_demo.py's habit at C1),
 // against the desktop's load of the same synthetic GoPro (corners.json "habit": its laps prove
 // the two are the same recording).
@@ -445,6 +487,7 @@ if (cornersFx.corners.habit && !realFiles.length) {
   for (let i = 0; i < Math.min(s.laps.length, ce.lap_times.length); i++) d = Math.max(d, Math.abs(s.laps[i].timeS - ce.lap_times[i]))
   if (!(d <= 1e-6)) fail(`habit: the demo is not the desktop's recording (lap time |Δ| ${d})`)
   same('habit best lap', s.corners?.refLapN ?? null, ce.best_n)
+  if (compareFx.cases.habit) console.log(`habit ${checkCompare('habit', s, compareFx.cases.habit)}`)
   console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}; ${checkChannels('habit', ce, analysis)}`)
 }
 
