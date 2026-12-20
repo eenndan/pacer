@@ -7,7 +7,8 @@
 // Out: ScanWorkerMessage, below.
 
 import type { ChapterFile, RawTelemetry, Recording, Session } from '../contracts'
-import { AnalysisError, analyzeDetailed, type LatePatch } from '../analysis/index'
+import { AnalysisError, analyzeDetailed, type Analysis, type LatePatch } from '../analysis/index'
+import type { SectorLine } from '../analysis/sectors'
 import { summarize } from '../analysis/stats'
 import { loadCore } from '../core/index'
 import { groupRecordings, hasGpmfTrack, IncompleteMp4Error, NotMp4Error, readRecording, type ChapterVideo } from '../demux/index'
@@ -18,6 +19,20 @@ export interface ScanRequest {
   demo?: ArrayBuffer
   /** Absolute URL of core.wasm: the page knows its base, a worker in assets/ does not. */
   coreUrl: string
+  /** WEB-54: the SECTORS / SPLITS tables for these lines (or, with `suggest`, for the lines Add
+   *  sector places, chosen here). The worker re-derives the session's laps from `raw` (the stored
+   *  Session's GPS) once, then answers every later request for the same key from memory. */
+  sectors?: SectorsRequest
+}
+
+export interface SectorsRequest {
+  seq: number
+  key: string
+  /** Sent with the first request only (and again if the worker answers 'need-raw'). */
+  raw?: RawTelemetry
+  lines?: SectorLine[]
+  /** Place this many evenly spaced lines (Session.suggest_sectors) instead of `lines`. */
+  suggest?: number
 }
 
 export type ScanWorkerMessage =
@@ -38,10 +53,17 @@ export type ScanWorkerMessage =
     }
   | { type: 'error'; code: 'no-gps' | 'not-gopro' | 'read-failed'; line: string }
 
+/** WEB-54: the answer to a SectorsRequest (a sectors-only worker posts nothing else); `tables`
+ *  null when there is nothing to time. */
+export type SectorsWorkerMessage =
+  | { type: 'sectors'; seq: number; key: string; lines: SectorLine[]; tables: SectorStats | null; ms: number }
+  | { type: 'sectors'; seq: number; key: string; needRaw: true }
+
 // The DOM lib's Worker has the same postMessage/onmessage shape as the worker scope (whose
 // lib clashes with DOM's in one tsconfig).
 const scope = self as unknown as Worker
 const post = (m: ScanWorkerMessage, transfer: Transferable[] = []) => scope.postMessage(m, transfer)
+const postSectors = (m: SectorsWorkerMessage) => scope.postMessage(m)
 
 /** Every distinct ArrayBuffer under `obj`'s typed arrays (one level of nesting is all a Session has). */
 function buffersOf(...objs: object[]): ArrayBuffer[] {
@@ -140,7 +162,42 @@ async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
   if (late) postLate(session.key, late)
 }
 
+export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits'>
+
+// WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
+let held: { key: string; analysis: Analysis } | null = null
+
+async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
+  const t0 = performance.now()
+  if (held?.key !== r.key) {
+    if (!r.raw) { postSectors({ type: 'sectors', seq: r.seq, key: r.key, needRaw: true }); return }
+    // The same pipeline as the scan, on the same GPS: the same laps, the same local frame (check.mjs
+    // proves the tables string-equal). No IMU in a stored Session, so no lag: sectors never read it.
+    held = { key: r.key, analysis: analyzeDetailed({ ...r.raw, imu: undefined }, await loadCore(coreUrl),
+      { key: r.key, name: '', bytes: 0 }, { gpsLagS: 0 }).analysis }
+  }
+  const a = held.analysis
+  const lines = r.suggest !== undefined ? (a.suggestSectors?.(r.suggest) ?? []) : (r.lines ?? [])
+  let tables: SectorStats | null = null
+  if (a.sectors && lines.length) {
+    const t = a.sectors(lines)
+    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}) }
+  }
+  postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
+    ms: performance.now() - t0 })
+}
+
 scope.onmessage = async (e: MessageEvent<ScanRequest>) => {
+  if (e.data.sectors) {
+    try {
+      await sectors(e.data.sectors, e.data.coreUrl)
+    } catch (err) {
+      // No tables: the lines stay drawn; the console says why.
+      console.error(err)
+      postSectors({ type: 'sectors', seq: e.data.sectors.seq, key: e.data.sectors.key, lines: [], tables: null, ms: 0 })
+    }
+    return
+  }
   if (e.data.demo) {
     try {
       await scanDemo(e.data.demo, e.data.coreUrl)

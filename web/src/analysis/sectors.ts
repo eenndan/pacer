@@ -6,9 +6,9 @@
 //
 // LINES ARE INPUT. The desktop has sector lines only when the driver adds them (the map's "Add
 // sector", which places evenly spaced lines he then drags) or a saved track / the recording's
-// sidecar carries them; with none, both tables are hidden. The web has no editor and no store for
-// them yet, so nothing in the app calls this: `Analysis.sectors(lines)` is the data path an editor
-// will feed. Lines are [x1, y1, x2, y2] in the session's LOCAL metres (Session.x / y's frame).
+// sidecar carries them; with none, both tables are hidden. WEB-54: the web's map has Add sector /
+// Reset sectors (app/Sectors.tsx), which feed `Analysis.sectors(lines)` through a sectors-only
+// worker. Lines are [x1, y1, x2, y2] in the session's LOCAL metres (Session.x / y's frame).
 //
 // THE SPLITS. Each line's lap distance is where the lap's trace — first shifted onto the session's
 // consensus line (the robust receiver de-drift) — crosses the line's INFINITE extension inside a
@@ -16,8 +16,8 @@
 // elapsed). A line that lands within 0.2 % of the lap odometer of an earlier line on ANY valid lap
 // is dropped for the whole session. N surviving lines give N+1 splits summing to the lap time.
 //
-// NOT PORTED: every hover (the as-measured clause included), the lap table's S columns, the map's
-// lines and the charts' boundary guides, Quickest passes' sector rows.
+// NOT PORTED: every hover (the as-measured clause included), the lap table's S columns, the
+// charts' boundary guides, Quickest passes' sector rows, dragging a line.
 
 import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geometry, type LapCols,
   type SessionCorners, type Trace } from './corners'

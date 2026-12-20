@@ -124,6 +124,10 @@ export interface Session {
    *  the interpolated crossings the track columns lack, so analysis/delta.ts can rebuild the
    *  core's lap columns. Absent from an older Session: no Δ is drawn. */
   lapEdges?: Float64Array
+  /** WEB-54: the sector lines the user placed (the map's Add sector), [x1, y1, x2, y2] in this
+   *  Session's LOCAL metres; absent with none. Kept in the cached Session and the Recent record, so
+   *  a reopen draws them, and their tables (stats.sectors / splits), with no extra work. */
+  sectorLines?: [number, number, number, number][]
   /** WEB-32: absent with no corner partition, or where one lap holds every segment. */
   ideal?: Ideal
   /** WEB-32: absent with no corners (nothing to rank). */
@@ -173,7 +177,8 @@ export interface Session {
       tone?: 'good' | 'caution' | 'bad' | 'neutral' }[]
     /** WEB-53: SECTORS (stats_panel._refresh_sectors): Sector · Best · Median · σ (s) per split
      *  column, and SPLITS (_refresh_splits): Lap · S1… · Lap time per clean lap with its note —
-     *  analysis/sectors.ts. Only with sector lines, which the web cannot place yet: never set today. */
+     *  analysis/sectors.ts. Only with sector lines (WEB-54: set by the map's Add sector, through the
+     *  worker; cleared by Reset sectors). */
     sectors?: { n: number; cells: string[] }[]
     splits?: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }

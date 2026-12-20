@@ -27,6 +27,8 @@ export interface AppState {
   /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
    *  brake / coast / coaching) onto the shown Session, in place. */
   late?: number
+  /** WEB-54: bumped when Session.sectorLines or its SECTORS / SPLITS tables change, in place. */
+  sectorsRev?: number
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }

@@ -54,7 +54,7 @@ export default function StatsPanel(props: { session: Session }) {
   if (st?.straights?.rows.length) tabs.push({ id: 'straights', label: 'Straights' })
   if (st?.perLap?.length) tabs.push({ id: 'perlap', label: 'Per lap' })
   if (st?.byLap?.rows.length) tabs.push({ id: 'bylap', label: 'Corners by lap' })
-  // WEB-53: only with sector lines (the desktop hides both without), which nothing sets yet.
+  // WEB-53: only with sector lines (the desktop hides both without): the map's Add sector (WEB-54).
   if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
   if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
   const [picked, setPicked] = useState<TabId>('corners')

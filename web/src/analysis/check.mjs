@@ -40,8 +40,9 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo, reasonSentence
+let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo, reasonSentence, suggestFromSession
 try {
+  ;({ suggestFromSession } = await import(pathToFileURL(join(here, 'sectorSuggest.ts')).href))
   ;({ idealGapMs } = await import(pathToFileURL(join(here, 'ideal.ts')).href))
   ;({ reasonSentence } = await import(pathToFileURL(join(here, 'coaching.ts')).href))
   ;({ decodeDemo } = await import(pathToFileURL(join(web, 'src', 'demo', 'format.ts')).href))
@@ -931,8 +932,30 @@ if (oi < 0) {
     // 1e-8 m: the local frame itself differs from the desktop core's by ~1e-9 m (libm and fused
     // multiply-add in the WASM build, WEB-6); a different sample index would be metres off.
     if (!(dmax <= 1e-8)) bad.push(`endpoints max |Δ| ${dmax}`)
+    // The main thread's copy (sectorSuggest.ts), from the Session alone: bit-equal to the worker's
+    // where it answers.
+    const sess = statsSeen.get(name)
+    let answered = 0, mism = 0
+    for (const n of Object.keys(byN)) {
+      const m = suggestFromSession(sess, Number(n))
+      if (!m) continue
+      answered++
+      const w = a.suggestSectors(Number(n))
+      m.forEach((l, k) => l.forEach((v, e) => { if (v !== w[k][e]) mism++ }))
+    }
+    if (mism) bad.push(`main-thread suggestion differs from the worker's in ${mism} values`)
+    if (answered === 0) bad.push('the main-thread suggestion never answered')
+    // The worker's re-derivation from the stored Session's raw GPS (a reopen, or a Session whose
+    // scan worker is gone): the same tables, string for string.
+    {
+      const re = analyzeDetailed(sess.raw, core, { key: `${name}-re`, name, bytes: 0 }, { gpsLagS: 0 }).analysis
+      const lines = a.suggestSectors(3)
+      const t0 = a.sectors(lines), t1 = re.sectors(lines)
+      if (JSON.stringify([t0.sectors, t0.splits]) !== JSON.stringify([t1.sectors, t1.splits])) bad.push('re-derived tables differ')
+    }
     if (bad.length) fail(`suggest ${name}: ${bad.join('; ')}`)
-    else console.log(`suggest ${name}: n = 1..4, ${vals} endpoint values max |Δ| ${dmax.toExponential(2)} m`)
+    else console.log(`suggest ${name}: n = 1..4, ${vals} endpoint values max |Δ| ${dmax.toExponential(2)} m; ` +
+      `main thread bit-equal on ${answered}/4; tables re-derived from Session.raw string-equal`)
   }
 }
 

@@ -89,8 +89,8 @@ export interface Analysis {
   /** WEB-36: with `deferG`, the g-meter and what it changes; call once (it frees the lap core). */
   late?: () => LatePatch
   /** WEB-53: sector timing and the SECTORS / SPLITS tables for lines in the session's local metres
-   *  (./sectors.ts). Nothing calls it before the first lap — nothing in the app calls it at all
-   *  until there is a sector-line editor; it reads only the lap columns already memoized. */
+   *  (./sectors.ts); it reads only the lap columns already memoized. WEB-54: called by a
+   *  sectors-only worker (worker/scan.worker.ts) after an Add sector click, never before a lap. */
   sectors?: (lines: readonly SectorLine[]) => SectorTables
   /** WEB-54: Session.suggest_sectors(count) — the evenly spaced lines Add sector places. */
   suggestSectors?: (count: number) => SectorLine[]

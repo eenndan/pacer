@@ -661,7 +661,7 @@ const cases = {
     const ids = await page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
     expect(ids.length >= 4, `tabs: ${ids}`)
     // WEB-53: SECTORS and SPLITS exist only with sector lines (the desktop hides both without), and
-    // the web has no way to place one yet: a dropped recording must show neither tab.
+    // none is placed until the user adds one (WEB-54): a dropped recording must show neither tab.
     expect(!ids.includes('stats-tab-sectors') && !ids.includes('stats-tab-splits'), `sector tabs without sector lines: ${ids}`)
     // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
     // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
@@ -727,6 +727,114 @@ const cases = {
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
     return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+  },
+
+  // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next
+  //    frame), the Sectors and Splits tabs follow from the worker with n + 1 split columns; Reset
+  //    sectors removes the lines and both tabs; a fresh scan of the same files restores the lines
+  //    and their tables with no click. Click → line drawn and click → tables are timed in the page.
+  async 'sector-lines'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-ctl button', { timeout: 15000 })
+    const lines = () => page.evaluate(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length ?? 0)
+    const tabIds = () => page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
+    expect((await lines()) === 0, 'sector lines before any click')
+    await page.waitForSelector('details.stats', { timeout: 15000 })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })   // after the late message
+    expect(!(await tabIds()).some((i) => /sectors|splits/.test(i)), 'sector tabs before any line')
+    const timed = []
+    for (let n = 1; n <= 3; n++) {
+      if (n > 1) await page.click('#stats-tab-sectors')   // its rows say when the new tables are in
+      const t = await page.evaluate((want) => new Promise((ok, no) => {
+        const btn = [...document.querySelectorAll('.sector-ctl button')].find((b) => b.textContent === 'Add sector')
+        const canvas = document.querySelector('.slot-map canvas')
+        const t0 = performance.now()
+        let line = null
+        btn.click()
+        const tick = () => {
+          const k = canvas.dataset.sectorLines?.split(' ').length ?? 0
+          if (line === null && k === want) line = performance.now() - t0
+          const rows = document.querySelectorAll('table.stats-sectors tbody tr').length
+          const tab = document.getElementById('stats-tab-sectors')
+          if (line !== null && tab && (want === 1 || rows === want + 1)) return ok({ line, tables: performance.now() - t0 })
+          if (performance.now() - t0 > 10000) return no(new Error(`lines ${k}, tab ${!!tab}`))
+          requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }), n)
+      timed.push(t)
+      await page.click('#stats-tab-sectors')
+      const rows = await page.$$eval('table.stats-sectors tbody tr', (r) => r.map((x) => x.querySelector('th, td').textContent))
+      expect(rows.length === n + 1 && rows[n] === `S${n + 1}`, `n=${n}: SECTORS rows ${rows}`)
+      const ids = await tabIds()
+      expect(ids.indexOf('stats-tab-sectors') === ids.indexOf('stats-tab-bylap') + 1, `tab order ${ids}`)
+      if (ids.includes('stats-tab-splits')) {
+        await page.click('#stats-tab-splits')
+        const cols = await page.$$eval('table.stats-splits thead th', (h) => h.map((x) => x.textContent))
+        expect(cols.length === n + 3 && cols[0] === 'Lap' && cols.at(-1) === 'Lap time', `n=${n}: SPLITS columns ${cols}`)
+      }
+    }
+    const splits = (await tabIds()).includes('stats-tab-splits')
+    // The lines are where the desktop puts them: inside the map, apart from one another.
+    const segs = await page.evaluate(() => document.querySelector('.slot-map canvas').dataset.sectorLines.split(' ').map((s) => s.split(',').map(Number)))
+    const box = await page.$eval('.slot-map canvas', (c) => [c.clientWidth, c.clientHeight])
+    expect(segs.every((q) => q.every((v, i) => v >= 0 && v <= box[i % 2])), `lines off the map: ${JSON.stringify(segs)}`)
+    // Reset: no line, no tab, Reset disabled, focus back on Add sector.
+    await page.click('.sector-ctl button:has-text("Reset sectors")')
+    await page.waitForFunction(() => !document.getElementById('stats-tab-sectors'), null, { timeout: 5000 })
+    const left = [await lines(), await tabIds()]
+    expect(left[0] === 0 && !left[1].some((i) => /sectors|splits/.test(i)), `Reset left lines or tabs: ${JSON.stringify(left)}`)
+    expect(await page.$eval('.sector-ctl button:has-text("Reset sectors")', (b) => b.disabled), 'Reset still enabled with no line')
+    // Two lines, then the same files opened again (a fresh scan): restored with no click.
+    for (let n = 1; n <= 2; n++) {
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await page.waitForSelector('#stats-tab-sectors', { timeout: 10000 })
+      await page.click('#stats-tab-sectors')
+      await page.waitForFunction((w) => document.querySelectorAll('table.stats-sectors tbody tr').length === w + 1, n, { timeout: 10000 })
+        .catch(() => { throw new Error(`re-add ${n}: ${n + 1} SECTORS rows never shown`) })
+    }
+    await page.waitForTimeout(300)   // the save runs after the frame that shows the tables
+    expect((await open(page, gp())) === 'laps', 'no laps on the second open')
+    await page.waitForFunction(() => document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length === 2, null, { timeout: 10000 })
+      .catch(() => { throw new Error('the reopened map never drew the 2 stored lines') })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('#stats-tab-sectors', { timeout: 10000 })
+    await page.click('#stats-tab-sectors')
+    const back = await page.$$eval('table.stats-sectors tbody tr', (r) => r.length)
+    expect(back === 3, `restored SECTORS rows ${back}`)
+    const ms = (k) => timed.map((t) => t[k].toFixed(0)).join('/')
+    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows` +
+      `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS restored`
+  },
+
+  // WEB-54. At 360 px the sector controls sit inside the map with 44 px targets, and the whole
+  //    edit works from the keyboard: Tab reaches Add sector, Enter adds a line, Reset clears it.
+  async 'sector-lines-360-keyboard'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-ctl button', { timeout: 15000 })
+    const geo = await page.evaluate(() => {
+      const m = document.querySelector('.slot-map').getBoundingClientRect()
+      return [...document.querySelectorAll('.sector-ctl button')].map((b) => {
+        const r = b.getBoundingClientRect()
+        return { h: r.height, w: r.width, inside: r.left >= m.left && r.right <= m.right && r.top >= m.top && r.bottom <= m.bottom }
+      })
+    })
+    expect(geo.length === 2 && geo.every((g) => g.h >= 44 && g.w >= 44 && g.inside), `controls at 360: ${JSON.stringify(geo)}`)
+    let tabs = 0
+    while (tabs++ < 60 && !(await page.evaluate(() => document.activeElement?.textContent === 'Add sector'))) await page.keyboard.press('Tab')
+    expect(tabs <= 60, 'Tab never reached Add sector')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === 1, null, { timeout: 5000 })
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.textContent === 'Reset sectors'), 'Tab from Add sector')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => !document.querySelector('.slot-map canvas').dataset.sectorLines, null, { timeout: 5000 })
+    expect(await page.evaluate(() => document.activeElement?.textContent === 'Add sector'), 'focus after Reset')
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(sw <= 360, `page ${sw} px wide at 360`)
+    return `two 44 px controls inside the map at 360 px; Add sector by keyboard (${tabs} Tabs), Enter, Tab, Reset; focus back on Add sector`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
