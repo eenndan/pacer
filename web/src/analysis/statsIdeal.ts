@@ -9,9 +9,8 @@
 //
 // Off the SegmentBests ideal.ts already builds (the summary strip's number): nothing recomputed.
 // Hidden where the desktop hides it: no partition, one lap winning every segment, or a best lap
-// with no row. The tiles' mute (set_target_tile) is provisional OR a degraded clock; the web knows
-// the media clock but not GPS-low (the rejected-fix share is not ported), so `muted` misses that one
-// case. A row click rings its corner (a straight: the corner feeding it), `ring`. DOM-free.
+// with no row. The tiles' mute (set_target_tile) is provisional OR a degraded clock — the media
+// clock or GPS-low timing (WEB-68: timing.ts `degraded`, passed as `estimated`). A row click rings its corner (a straight: the corner feeding it), `ring`. DOM-free.
 
 import type { SegmentBests } from './ideal'
 import { donorIds, idealGapMs, msText, pyFixed } from './ideal'
