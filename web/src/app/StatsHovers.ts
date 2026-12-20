@@ -11,20 +11,21 @@
 // one lazy chunk: StatsHovers.js), which takes over and replays that first event.
 
 import type { Session } from '../contracts'
-import { trustHover } from '../analysis/statsHovers'
+import { TABLE_TIP, lapTableHover, trustHover } from '../analysis/statsHovers'
 
-/** A hover key's text off the page's current stats (null: no hover there). */
-function hoverText(key: string, st: Session['stats']): string | null {
-  if (key === 'trust') return st?.trustTip?.length ? trustHover(st.trustTip) : null
-  return null
+/** A hover key's text off the page's current session (null: no hover there). */
+function hoverText(key: string, s: Session): string | null {
+  if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
+  if (key === 'perlap') return lapTableHover(s.g)
+  return TABLE_TIP[key] ?? null
 }
 
 const DELAY_MS = 500          // a mouse rests this long first (Chrome's native title waits ~0.5-1 s)
 const TIP_ID = 'stats-hover'
 
-/** Wire the hovers under `root`, reading the page's current stats through `stats`, and handle
+/** Wire the hovers under `root`, reading the page's current session through `session`, and handle
  *  `first`, the event that asked for them. Returns the teardown. */
-export function attachHovers(root: HTMLElement, stats: () => Session['stats'], first: Event): () => void {
+export function attachHovers(root: HTMLElement, session: () => Session, first: Event): () => void {
   let tip: HTMLDivElement | null = null, on: HTMLElement | null = null, timer = 0
   const hide = () => {
     clearTimeout(timer)
@@ -37,7 +38,7 @@ export function attachHovers(root: HTMLElement, stats: () => Session['stats'], f
   }
   const show = (el: HTMLElement) => {
     if (!el.isConnected) return
-    const words = hoverText(el.dataset.hover!, stats())
+    const words = hoverText(el.dataset.hover!, session())
     if (!words) return hide()
     if (!tip) {
       tip = document.createElement('div')

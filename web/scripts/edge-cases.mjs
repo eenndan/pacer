@@ -623,13 +623,14 @@ print(dq.no_laps_body_for(s))
   },
 
   // 9d. WEB-76: the Stats page's hovers, in the desktop's words. The DATA TRUST card's tooltip on a
-  //    mouse rest and on keyboard focus, string-equal to the desktop card's own (asked where the
+  //    mouse rest and on keyboard focus, and the PER LAP table's on keyboard focus, each
+  //    string-equal to the desktop widget's own (asked where the
   //    desktop can be imported; else held to its kept answer, a sha-256 of the text, since CI's
   //    journey Python has numpy only); the tooltip moves nothing and takes no click: with it up, a
   //    PER LAP row still selects its lap.
   async 'stats-hovers'(page) {
     const files = gp()
-    const KEPT = { trust: '8f91364d8c485272' }
+    const KEPT = { trust: '8f91364d8c485272', perlap: '308c6f289a273323' }
     let desk = null
     try {
       desk = JSON.parse(execFileSync(python, ['-c', `
@@ -642,16 +643,19 @@ app = QApplication.instance() or QApplication([])
 from studio.session import Session
 from studio.stats_trust import TrustSection
 s = Session.load(sys.argv[2:])
+from studio.stats_panel import StatsView
 sec = TrustSection()
 sec.refresh(s)
-print(json.dumps({"trust": sec.card.toolTip()}, ensure_ascii=False))
+v = StatsView(s)
+v.refresh()
+print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip()}, ensure_ascii=False))
 `, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
     } catch (e) {
       if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
     }
     const sha = (x) => createHash('sha256').update(x).digest('hex').slice(0, 16)
-    if (desk) expect(sha(desk.trust) === KEPT.trust, `the desktop's DATA TRUST tooltip is now sha ${sha(desk.trust)}: update KEPT`)
-    const same = (got) => desk ? got === desk.trust : sha(got) === KEPT.trust
+    for (const k of ['trust', 'perlap']) if (desk) expect(sha(desk[k]) === KEPT[k], `the desktop's ${k} tooltip is now sha ${sha(desk[k])}: update KEPT`)
+    const same = (got, k = 'trust') => desk ? got === desk[k] : sha(got) === KEPT[k]
     expect((await open(page, files)) === 'laps', 'no laps')
     await page.click('details.stats > summary')
     await page.waitForSelector('#stats-tab-perlap', { timeout: 30000 })
@@ -682,6 +686,12 @@ print(json.dumps({"trust": sec.card.toolTip()}, ensure_ascii=False))
     await card.hover()
     await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
     await page.click('#stats-tab-perlap')
+    // the PER LAP table's explanation on keyboard focus (the tooltip moves to the focused box)
+    const box = page.locator('[data-hover="perlap"]')
+    await box.focus()
+    await page.waitForFunction(() => document.querySelector('[data-hover="perlap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 })
+    const perlap = await text(page, '#stats-hover')
+    expect(same(perlap, 'perlap'), `PER LAP: web "${perlap.slice(0, 120)}…" (${perlap.length} chars, sha ${sha(perlap)}) ≠ the desktop's`)
     const rows = page.locator('#stats-panel-perlap tbody tr')
     const sel0 = await selected(page)
     const k = (await rows.count()) - 1
@@ -690,7 +700,7 @@ print(json.dumps({"trust": sec.card.toolTip()}, ensure_ascii=False))
     await page.waitForTimeout(200)
     const sel1 = await selected(page)
     expect(sel1 === lapN && sel1 !== sel0, `a PER LAP row click selected lap ${sel1} (row lap ${lapN}, before ${sel0})`)
-    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a PER LAP row selected lap ${sel1}`
+    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) by keyboard, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a PER LAP row selected lap ${sel1}`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load

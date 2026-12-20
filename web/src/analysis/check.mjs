@@ -1624,6 +1624,29 @@ if (!realExtra) {
     if (got !== c.want) fail(`hover DATA TRUST case "${c.name}": ${firstDiff(got, c.want)}`)
     else { n++; chars += c.want.length }
   }
+  // WEB-76 area 2: the tables' and sections' explanations by data-hover key (TABLE_TIP; PER LAP
+  // through lapTableHover on the session's own g), and PER LAP's provenance forms on a patched view.
+  const { TABLE_TIP, lapTableHover } = await import('./statsHovers.ts')
+  const tfx = oi < 0 ? hfx?.tables : realExtra?.hovers?.tables ? { sessions: { real: realExtra.hovers.tables } } : null
+  let tn = 0, tt = 0
+  for (const [name, want] of Object.entries(tfx?.sessions ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
+    for (const [key, w] of Object.entries(want)) {
+      tt++
+      const got = key === 'perlap' ? lapTableHover(s.g) : TABLE_TIP[key]
+      if (got !== w) fail(`hover ${key} ${name}: ${got === undefined ? 'no web hover' : firstDiff(got, w)}`)
+      else { tn++; chars += w.length }
+    }
+  }
+  for (const c of tfx?.perLapCases ?? []) {
+    tt++
+    const got = lapTableHover(c.g)
+    if (got !== c.want) fail(`hover perlap case "${c.name}": ${firstDiff(got, c.want)}`)
+    else { tn++; chars += c.want.length }
+  }
+  if (tfx) console.log(`hovers: tables' explanations ${tn} of ${tt} string-equal (${Object.keys(tfx.sessions ?? {}).length} sessions × ` +
+    `${Object.keys(Object.values(tfx.sessions ?? {})[0] ?? {}).length} keys; ${(tfx.perLapCases ?? []).length} PER LAP provenance cases)`)
   if (hfx) console.log(`hovers: DATA TRUST tooltip ${n} of ${total} string-equal (${Object.keys(hfx.trust?.sessions ?? {}).join(', ')}; ` +
     `${(hfx.trust?.cases ?? []).length} patched-card cases; ${chars} chars)`)
 }

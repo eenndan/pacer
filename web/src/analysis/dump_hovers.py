@@ -15,6 +15,13 @@ partial-GPS coverage, the IMU↔GPS cross-check in each word (agree, loose fit, 
 disagree, reflected), and the rotation cross-check (agrees, disagrees, path off, no offset
 measured, an offset under 0.01 s, no camera name) — beside the inputs statsPace.trustTips reads.
 
+`tables`: the tables' and sections' explanations (WEB-76 area 2), off the real `StatsView` after
+its own `refresh()` (km/h) on the same sessions — PACE's heading, the STINTS, IDEAL LAP, CORNERS,
+BRAKING, COASTING, STRAIGHTS (and its note), PER LAP, CORNERS BY LAP and SPLITS tables — and
+`tables.perLapCases`: the PER LAP hover's provenance forms the GPS-derived sessions do not reach
+(no g-meter, an IMU meter, a refused accelerometer, one not shown on partial GPS), the real
+`_refresh_g_provenance` on the "known" session's view with the meter's accessors patched.
+
 Run from the repo root, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python \
       web/src/analysis/dump_hovers.py [out.json]
@@ -157,12 +164,62 @@ def trust_cases(known):
     return out
 
 
+def table_tips(v):
+    """The explanations on a refreshed StatsView `v`, by the web's data-hover key."""
+    w = {"pace": v._pace_section, "stints": v.stints_table, "ideal": v.ideal.table, "corners": v.corners.table,
+         "braking": v.braking.table, "coasting": v.coasting.table, "straights": v.straights.table,
+         "straightsNote": v.straights.note, "perlap": v.lap_table, "bylap": v.corner_grid_table,
+         "splits": v.splits_table}
+    return {k: x.toolTip() for k, x in w.items()}
+
+
+class _Axis:
+    def __init__(self, why):
+        self.why = why
+
+    def refusal(self):
+        return self.why
+
+
+def per_lap_cases(known):
+    from studio.stats_panel import StatsView
+    v = StatsView(known)
+    v.refresh()
+    refused = "its gravity reading points 31.5° away from its own accelerometer (the limit is 20°), so its axes cannot be trusted"
+    cov = gmeter.GpsCoverage(footage_s=4000.0, no_fix_share=0.875, moving_s=39.96, judged=True, explains_source=True)
+    specs = [
+        ("no g-meter", dict(has_gmeter=False), None),
+        ("IMU meter", dict(gmeter_source="accl"), {"source": "accl"}),
+        ("GPS: refused accelerometer", dict(gmeter_source="gps", gmeter_axis=_Axis(refused)),
+         {"source": "gps", "refusal": refused}),
+        ("GPS: not shown on partial GPS", dict(gmeter_source="gps", gmeter_axis=None, gmeter_coverage=cov),
+         {"source": "gps", "notShown": cov.refusal()}),
+        ("GPS: no usable accelerometer", dict(gmeter_source="gps", gmeter_axis=None, gmeter_coverage=None),
+         {"source": "gps"}),
+    ]
+    out = []
+    for name, acc, g in specs:
+        has = acc.pop("has_gmeter", True)
+        cls = type(known)
+        prop = cls.__dict__.get("has_gmeter")
+        try:
+            if not has:
+                cls.has_gmeter = property(lambda _s: False)
+            with patched(known, **acc) as s:
+                v._refresh_g_provenance(s)
+                out.append({"name": name, "g": g, "want": v.lap_table.toolTip()})
+        finally:
+            if prop is not None:
+                cls.has_gmeter = prop
+    return out
+
+
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-hovers-")
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (the card is a widget)
-    bases = {}
+    bases, tables = {}, {}
 
     def one(name, s):
         # the GPS-derived meter, as the gate's web sessions have (dump_gmeter.per_lap_cells)
@@ -173,20 +230,29 @@ def main(out_path):
         tip = trust_tip(s)
         with patched(s, rotation_cross=None):
             no_gyro = trust_tip(s)
+        from studio.stats_panel import StatsView
+        v = StatsView(s)
+        v.refresh()
+        tables[name] = table_tips(v)
         return {"tip": tip, "noGyro": no_gyro}
 
     with tempfile.TemporaryDirectory() as tmp:
         sessions = dt.load_sessions(tmp, one)
         cases = trust_cases(bases["known"])
+        plc = per_lap_cases(bases["known"])
     with open(out_path, "w") as f:
-        json.dump({"generator": "web/src/analysis/dump_hovers.py", "trust": {"sessions": sessions, "cases": cases}},
+        json.dump({"generator": "web/src/analysis/dump_hovers.py", "trust": {"sessions": sessions, "cases": cases},
+                   "tables": {"sessions": tables, "perLapCases": plc}},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(sessions)} sessions, {len(cases)} trust cases")
 
 
 def real_of(s):
     """For `dump_oracle.py --real` only: the hovers on the recording you name, as loaded."""
-    return {"trust": trust_tip(s)}
+    from studio.stats_panel import StatsView
+    v = StatsView(s)
+    v.refresh()
+    return {"trust": trust_tip(s), "tables": table_tips(v)}
 
 
 if __name__ == "__main__":
