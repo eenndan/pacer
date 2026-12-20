@@ -25,6 +25,7 @@ import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
 import { bestRollingLap, paceTable, trustRows } from './statsPace'
+import { statsTiles } from './statsTiles'
 import { bestCandidates, summarize } from './stats'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
 import { quickestCorners } from './quickest'
@@ -172,6 +173,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   if (neverMoved(f)) throw new AnalysisError('never-moved', NEVER_MOVED)
 
   const times = gps9Times(f.ms, f.naive)
+  // WEB-64: the first and last kept fix's wall clock (Session._wall_clock_ms; 0 = unstamped)
+  const wallMs: [number, number] = [f.ms[0] || 0, f.ms[f.ms.length - 1] || 0]
   const estimated = !usedGps9(f.ms)
   const fitted = fit(times, f.naive)
   let clock = withGpsLag(fitted, opts.gpsLagS)
@@ -374,10 +377,11 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats'],
       cross: CrossCheck | null): Session['stats'] => {
       const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
-      const rows = perLapRows({ valid, lapTime: (i) => info[i].timeS, window: (i) => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
-        arrays: (i) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i) => channels?.laps.get(i), g: g ?? null,
-        brakeTime: (i) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
-        best: session.track.provisional ? null : sc.best, warned })
+      const lapIn = { valid, lapTime: (i: number) => info[i].timeS, window: (i: number): [number, number] => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
+        arrays: (i: number) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i: number) => channels?.laps.get(i), g: g ?? null,
+        brakeTime: (i: number) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
+        best: session.track.provisional ? null : sc.best, warned }
+      const rows = perLapRows(lapIn)
       // WEB-39: CORNERS' eighth column, Grip (est), off the same meter.
       const grip = stats?.corners.length ? gripCells(sc, g ?? null, C.t, Float64Array.from(C.fullSpeed, (v) => v * 3.6)) : null
       const corners = grip && stats ? stats.corners.map((r, k) => ({ ...r, cells: [...r.cells.slice(0, 7), grip[k]] })) : stats?.corners
@@ -390,6 +394,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
         provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross })
+      // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
+      const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
+        excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1),
+        lapWindow: (i) => [info[i].startT, info[i].startT + info[i].timeS] })
       // WEB-65: STINTS, MOMENTS and the IDEAL LAP section — no g read, but built here so nothing new
       // runs before the first lap is posted.
       const ids65 = sc.clean, prov65 = session.track.provisional
@@ -401,7 +409,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         m65 && sc.corners ? withScales(m65, sc.corners.list.map((c) => c.cid)) : null, sc.best, prov65, estimated)
       const idealLap = idealSection(segmentBests, sc.best, prov65, estimated)
       stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(idealLap ? { idealLap } : {}) }
-      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust }
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, tiles }
     }
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))

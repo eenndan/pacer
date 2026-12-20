@@ -3,6 +3,7 @@
 // Arrays of one object share a length.
 
 import type { QuickestPart } from './analysis/quickest'
+import type { TileGroup } from './analysis/statsTiles'
 import type { StintTable } from './analysis/statsStints'
 import type { MomentsView } from './analysis/statsMoments'
 import type { IdealSectionView } from './analysis/statsIdeal'
@@ -213,7 +214,11 @@ export interface Session {
      *  it); all three ride the late message. */
     stints?: StintTable
     moments?: MomentsView
-    idealLap?: IdealSectionView }
+    idealLap?: IdealSectionView
+    /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
+     *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
+     *  the late message (it reads the g-meter). */
+    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

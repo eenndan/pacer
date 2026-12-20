@@ -51,16 +51,21 @@ function bestDistSample(s: Session, lapN: number, dBest: number): number | null 
 
 type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap' | 'sectors' | 'splits'
   | 'stints' | 'moments' | 'ideal'   // WEB-65
+// WEB-64: the desktop page's SESSION, SPEED · G and DRIVING tile groups, one tab (analysis/statsTiles.ts).
+type TilesTabId = TabId | 'session'
 const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 
-interface Tab { id: TabId; label: string }
+interface Tab { id: TilesTabId; label: string }
 
 export default function StatsPanel(props: { session: Session }) {
   const s = props.session
   const st = s.stats
   const lapN = useStore((x) => x.selectedLapN)
+  const demo = useStore((x) => !!x.demo)
   const grip = (st?.corners[0]?.cells.length ?? 0) > 7
   const tabs: Tab[] = []
+  // WEB-64: SESSION heads the desktop page, above DATA TRUST
+  if (st?.tiles) tabs.push({ id: 'session', label: 'Session' })
   if (st?.trust?.length) tabs.push({ id: 'trust', label: 'Data trust' })
   if (st?.pace) tabs.push({ id: 'pace', label: 'Pace' })
   // WEB-65: the desktop page's next three, in its order (each absent where the desktop hides it)
@@ -76,7 +81,7 @@ export default function StatsPanel(props: { session: Session }) {
   // WEB-53: only with sector lines (the desktop hides both without): the map's Add sector (WEB-54).
   if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
   if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
-  const [picked, setPicked] = useState<TabId>('corners')
+  const [picked, setPicked] = useState<TilesTabId>('corners')
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
   if (!tabs.length) return null
@@ -138,6 +143,30 @@ export default function StatsPanel(props: { session: Session }) {
           ))}
         </div>
         <div role="tabpanel" id={`stats-panel-${cur.id}`} aria-labelledby={`stats-tab-${cur.id}`} class="stats-panel">
+          {cur.id === 'session' ? <>
+            <p class="note stats-cap" id="stats-cap-session">The recording as a whole, then its speed and g peaks and how much of
+              each lap is spent on the brakes and coasting — medians and peaks over your clean laps, top speed over every valid
+              lap. A dash says what the figure lacks.</p>
+            {[st!.tiles!.session, st!.tiles!.speed, st!.tiles!.driving].map((grp, k) => grp ? (
+              <div key={k} class="stats-tiles">
+                <h3 class="stats-h" id={`stats-h-tiles-${k}`}>{grp.heading}</h3>
+                <div class="stats-scroll" tabIndex={0} role="region" aria-labelledby={`stats-h-tiles-${k}`}>
+                  <table class="stats-table stats-facts stats-tilegroup" aria-describedby="stats-cap-session">
+                    <thead>
+                      <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
+                    </thead>
+                    <tbody>
+                      {/* the desktop has no time of day on the demo (Session._stats_wall_clock_ms) */}
+                      {grp.tiles.filter((t) => !(demo && t.caption === 'on track')).map((t) => (
+                        <tr key={t.caption}><th scope="row">{t.caption}</th><td>{t.value}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {grp.note ? <p class="note stats-cap">{grp.note}</p> : null}
+              </div>
+            ) : null)}
+          </> : null}
           {cur.id === 'trust' ? <>
             <h3 class="stats-h">DATA TRUST</h3>
             <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
