@@ -910,7 +910,7 @@ print(dq.no_laps_body_for(s))
     // none is placed until the user adds one (WEB-54): a dropped recording must show neither tab.
     expect(!ids.includes('stats-tab-sectors') && !ids.includes('stats-tab-splits'), `sector tabs without sector lines: ${ids}`)
     // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
-    // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
+    // opens on Corners. PACE is the six tiles; DATA TRUST states every row (its caption names none unstated).
     // WEB-64: SESSION (its three tile groups) heads the row, as it heads the desktop page
     expect(ids[0] === 'stats-tab-session' && ids[1] === 'stats-tab-trust' && ids[2] === 'stats-tab-pace', `tab order: ${ids}`)
     const opened = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
@@ -933,7 +933,7 @@ print(dq.no_laps_body_for(s))
     await page.click('#stats-tab-trust')
     const trust = await page.evaluate(() => ({ cap: document.getElementById('stats-cap-trust').textContent,
       rows: [...document.querySelectorAll('table.stats-trust tbody tr')].map((x) => [x.querySelector('th').textContent, x.getBoundingClientRect().height]) }))
-    expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
+    expect(!/Not stated/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
       `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.click(`#${ids[0]}`)   // WEB-64: the walk starts on the first tab, Session, selected and focused
     const seen = [], notes = []
