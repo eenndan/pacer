@@ -12,6 +12,9 @@
 // WEB-61: the Corners tab carries the desktop Corners tab's Quickest passes under the CORNERS table
 // (analysis/quickest.ts): a row selects the quickest lap and moves to the start of that corner or
 // sector on it; the same row again moves on to the next lap level with it, wrapping.
+// WEB-65: Stints, Moments and Ideal lap tabs after Pace, the desktop page's next three sections
+// (analysis/statsStints.ts, statsMoments.ts, statsIdeal.ts): a moment row selects its lap (and moves
+// to its corner), an ideal-lap row moves to its corner on the selected lap; a stint row does nothing.
 
 import { useState } from 'preact/hooks'
 import type { Session } from '../contracts'
@@ -20,6 +23,8 @@ import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
 import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/quickest'
+import { STINT_COLUMNS } from '../analysis/statsStints'
+import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
 
 const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
@@ -45,6 +50,7 @@ function bestDistSample(s: Session, lapN: number, dBest: number): number | null 
 }
 
 type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap' | 'sectors' | 'splits'
+  | 'stints' | 'moments' | 'ideal'   // WEB-65
 const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 
 interface Tab { id: TabId; label: string }
@@ -57,6 +63,10 @@ export default function StatsPanel(props: { session: Session }) {
   const tabs: Tab[] = []
   if (st?.trust?.length) tabs.push({ id: 'trust', label: 'Data trust' })
   if (st?.pace) tabs.push({ id: 'pace', label: 'Pace' })
+  // WEB-65: the desktop page's next three, in its order (each absent where the desktop hides it)
+  if (st?.stints) tabs.push({ id: 'stints', label: 'Stints' })
+  if (st?.moments) tabs.push({ id: 'moments', label: 'Moments' })
+  if (st?.idealLap) tabs.push({ id: 'ideal', label: 'Ideal lap' })
   if (st?.corners?.length) tabs.push({ id: 'corners', label: 'Corners' })
   if (st?.braking?.length) tabs.push({ id: 'braking', label: 'Braking' })
   if (st?.coasting) tabs.push({ id: 'coasting', label: 'Coasting' })
@@ -80,6 +90,13 @@ export default function StatsPanel(props: { session: Session }) {
     scrubTo(idx)
   }
   const pickLap = (n: number) => { if (s.laps.some((l) => l.n === n)) store.set({ selectedLapN: n }) }
+  // WEB-65: a MOMENTS row selects its lap and, for the corner moment, moves to that corner on it
+  const jump = (lapN: number | null, cid: number | null) => {
+    if (lapN === null || !s.laps.some((l) => l.n === lapN)) return
+    if (store.get().selectedLapN !== lapN) store.set({ selectedLapN: lapN })
+    const idx = cid === null ? null : cornerSample(s, lapN, cid)
+    if (idx !== null) scrubTo(idx)
+  }
   const quick = st?.quickest ? quickestView(st.quickest.corners, st.quickestS ?? null, st.quickest.counted) : null
   // The cycle holds while the lap it names stays selected (QuickestPassTable.forget_cycle otherwise).
   const cycled = (r: QuickestRow) => cyc && cyc.key === r.key && r.laps[cyc.k] === lapN ? cyc.k : null
@@ -396,6 +413,93 @@ export default function StatsPanel(props: { session: Session }) {
                 </tbody>
               </table>
             </div>
+          </> : null}
+          {/* WEB-65: STINTS (statsStints.ts): one row per run on track; no row action (the desktop has none) */}
+          {cur.id === 'stints' ? <>
+            <h3 class="stats-h">{st!.stints!.heading}</h3>
+            <p class="note stats-cap" id="stats-cap-stints">Each run on track and how it went: a run ends where the recording holds
+              unanalysed time (a pit stop, a spin, laps a GPS dropout flagged). The last two columns, side by side and with no
+              verdict, say whether the lap time and your slowest-point speed moved together through the run.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Stints table, scrolls sideways">
+              <table class="stats-table stats-stints" aria-describedby="stats-cap-stints stats-note-stints">
+                <thead>
+                  <tr>{STINT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.stints!.rows.map((r) => (
+                    <tr key={r.cells[0]}><th scope="row" title={`Laps ${r.first}–${r.last}`}>{r.cells[0]}</th>
+                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p class="note stats-cap" id="stats-note-stints">{st!.stints!.note}</p>
+          </> : null}
+          {/* WEB-65: MOMENTS (statsMoments.ts): a row selects its lap (and moves to the corner of the corner moment) */}
+          {cur.id === 'moments' ? <>
+            <h3 class="stats-h">MOMENTS</h3>
+            <p class="note stats-cap" id="stats-cap-moments">{st!.moments!.note}</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table">
+              <table class="stats-table stats-facts stats-moments" aria-describedby="stats-cap-moments">
+                <thead>
+                  <tr><th scope="col">Moment</th><th scope="col">Where</th></tr>
+                </thead>
+                <tbody>
+                  {st!.moments!.rows.map((r) => (
+                    <tr key={r.label} onClick={() => jump(r.lapN, r.cid)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" disabled={r.lapN === null}
+                          onClick={(e) => { e.stopPropagation(); jump(r.lapN, r.cid) }}
+                          aria-label={`${r.label}: select lap ${r.lapN ?? ''}${r.cid !== null ? `, show C${r.cid}` : ''}`}>{r.label}</button>
+                      </th>
+                      <td>{r.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {st!.moments!.caveat.map((c) => <p class="note stats-cap" key={c}>{c}</p>)}
+          </> : null}
+          {/* WEB-65: IDEAL LAP (statsIdeal.ts): the two target tiles, the sample, the decomposition; a row shows its corner */}
+          {cur.id === 'ideal' ? <>
+            <h3 class="stats-h">IDEAL LAP</h3>
+            <p class="note stats-cap" id="stats-cap-ideal">{st!.idealLap!.sample}</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap figures">
+              <table class="stats-table stats-facts stats-ideal-tiles" aria-describedby="stats-cap-ideal">
+                <thead>
+                  <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
+                </thead>
+                <tbody>
+                  {st!.idealLap!.tiles.map((t) => (
+                    <tr key={t.caption}><th scope="row">{t.caption}</th>
+                      <td title={st!.idealLap!.muted ? 'Provisional or estimated timing: a stitched target shares the lap timing\'s authority' : undefined}>
+                        {st!.idealLap!.muted ? <em>{t.value}</em> : t.value}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {st!.idealLap!.rows.length ? (
+              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap segments table, scrolls sideways">
+                <table class="stats-table stats-ideal" aria-describedby="stats-note-ideal">
+                  <thead>
+                    <tr>{IDEAL_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {st!.idealLap!.rows.map((r) => (
+                      <tr key={r.cells[0]} title={r.tip} onClick={() => r.ring !== null && go(r.ring)}>
+                        <th scope="row">
+                          <button type="button" class="stats-go" disabled={r.ring === null}
+                            onClick={(e) => { e.stopPropagation(); if (r.ring !== null) go(r.ring) }}
+                            aria-label={`${r.cells[0]}: show C${r.ring ?? ''} on lap ${target ?? ''}`}>{r.cells[0]}</button>
+                        </th>
+                        {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            <p class="note stats-cap" id="stats-note-ideal">{st!.idealLap!.note}</p>
           </> : null}
         </div>
       </div>
