@@ -426,7 +426,7 @@ function tieMargin(a: Opportunity, b: Opportunity): number {
   return Math.max(spread, Math.min(se, Math.max(ea.iqr, eb.iqr)))
 }
 
-function leadTies(rows: Opportunity[], leadCid: number | null): Opportunity[] {
+export function leadTies(rows: Opportunity[], leadCid: number | null): Opportunity[] {
   const rk = rows.filter((r) => ranked(r.evidence)).sort((a, b) => b.timeLost - a.timeLost)
   const lead = rk.find((r) => r.cid === leadCid)
   if (!lead) return []
@@ -434,7 +434,7 @@ function leadTies(rows: Opportunity[], leadCid: number | null): Opportunity[] {
     Math.abs(lead.timeLost - r.timeLost) < tieMargin(lead, r))]
 }
 
-function cornerNames(cids: number[]): string {
+export function cornerNames(cids: number[]): string {
   const n = cids.map((c) => `C${c}`)
   return n.length > 1 ? `${n.slice(0, -1).join(', ')} or ${n[n.length - 1]}` : n.join('')
 }

@@ -421,6 +421,102 @@ def corners_note_cases(s):
     ]
 
 
+def straights_note_cases(s):
+    """WEB-51: the STRAIGHTS note's branches (the synthetic straights are all level, so the sessions
+    reach only its empty state) — each the real section's _note_text on `s`'s own straights report,
+    ideal-lap composite and Coaching ranking with fields replaced: a straight made slower than its
+    best, the IDEAL LAP's give-back planted on another straight's donor, the Coaching lead moved or
+    tied, none at all, an estimated clock. Beside each, the statsTables.straightsNote input."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    from studio import units
+    from studio.stats_straights import StraightsSection
+    _app = QApplication.instance() or QApplication([])
+    sec = StraightsSection(lambda _cid: None)
+    base = [st for st in s.straights_report()
+            if (st.n == 0 and st.n_laps) or max(st.best_s or 0.0, st.median_s or 0.0) >= 0.05]
+    sb0 = s.ideal_segment_bests()
+    best = s.best_lap_id()
+    opps0 = s.coaching_opportunities()
+
+    def slower(report, by):
+        """`report` with straight k's median `by[k][0]` s over its best and its exit Δ `by[k][1]`."""
+        out = []
+        for st in report:
+            if st.index in by:
+                spread, delta = by[st.index]
+                st = replace(st, median_s=st.best_s + spread, exit_delta_kmh=delta,
+                             leverage=max(0.0, -delta) * spread)
+            out.append(st)
+        return out
+
+    def gave_back(js):
+        """sb0 with the best lap 0.1 s off the donor on each piece in `js`, and the donor 0.2 s
+        slower than the best lap on the piece before it: its net lead across the three is gone."""
+        t = np.array(sb0.times, float)
+        a = sb0.lap_ids.index(best)
+        for j in js:
+            b = sb0.lap_ids.index(sb0.donors[j])
+            t[a, j] = sb0.bests[j] + 0.1
+            t[b, j - 1] = t[a, j - 1] + 0.2
+            if j + 1 < t.shape[1]:
+                t[b, j + 1] = t[a, j + 1]
+        ones = np.ones_like(sb0.admitted, bool)
+        return replace(sb0, times=t, admitted=ones, resolved=ones)
+
+    def tied():
+        """opps0 with C3 ranked 0.01 s under the lead C5, both spreads wide: lead_ties names both."""
+        rows = []
+        for r in opps0.rows:
+            if r.cid in (5, 3):
+                r = replace(r, time_lost=0.093 if r.cid == 5 else 0.083,
+                            evidence=replace(r.evidence, abstain="", iqr=0.2))
+            rows.append(r)
+        return replace(opps0, rows=sorted(rows, key=lambda r: (bool(r.evidence.abstain), -r.time_lost)))
+
+    def case(name, report, sb=None, opps=opps0, estimated=False):
+        sb = sb or sb0
+        stub = SimpleNamespace(ideal_segment_bests=lambda: sb, best_lap_id=lambda: best,
+                               coaching_opportunities=lambda: opps,
+                               timing_quality=SimpleNamespace(media_clock=estimated))
+        want = sec._note_text(stub, report, units.KMH, "km/h")
+        ev = lambda e: {"nLaps": e.n_laps, "reachLaps": e.reach_laps, "reach": e.reach, "iqr": e.iqr,
+                        "abstain": e.abstain, "oneOffS": e.one_off_s}
+        return {"name": name, "input": {
+            "report": [{"index": st.index, "label": st.label, "ring": st.ring_cid, "best": st.best_s,
+                        "med": st.median_s, "delta": st.exit_delta_kmh, "leverage": st.leverage}
+                       for st in report],
+            "sb": {"cids": list(sb.cids), "lapIds": list(sb.lap_ids),
+                   "times": np.asarray(sb.times, float).tolist(),
+                   "admitted": np.asarray(sb.admitted, bool).tolist(),
+                   "resolved": np.asarray(sb.resolved, bool).tolist(),
+                   "bests": [float(v) for v in sb.bests], "donors": list(sb.donors)},
+            "best": best, "estimated": estimated,
+            "opps": None if opps is None else {"enough": opps.enough, "nLaps": opps.n_laps, "rows": [
+                {"cid": r.cid, "timeLost": r.time_lost, "evidence": ev(r.evidence)} for r in opps.rows]}},
+            "want": want}
+    # straight k is partition piece 2k; on the known session C5 leads Coaching, and pieces 2, 12
+    # and 14 (C1 → C2, C6 → C7, C7 → S/F) are donated by laps other than the best.
+    return [
+        case("Coaching starts there", slower(base, {5: (0.12, -2.85)})),
+        case("Coaching starts elsewhere", slower(base, {3: (0.15, -1.9)})),
+        case("Coaching's tie includes it", slower(base, {3: (0.15, -1.9)}), opps=tied()),
+        case("no Coaching ranking", slower(base, {3: (0.15, -1.9)}), opps=None),
+        case("one given back above it", slower(base, {1: (0.2, -2.0), 5: (0.12, -2.85)}), sb=gave_back([2])),
+        case("two given back above it", slower(base, {1: (0.2, -2.0), 6: (0.3, -1.5), 5: (0.12, -2.85)}),
+             sb=gave_back([2, 12])),
+        case("only one, given back", slower(base, {1: (0.2, -2.0)}), sb=gave_back([2])),
+        case("three, all given back", slower(base, {1: (0.2, -2.0), 6: (0.3, -1.5), 7: (0.25, -1.0)}),
+             sb=gave_back([2, 12, 14])),
+        case("estimated clock: 0.12 s is level", slower(base, {5: (0.12, -2.85), 3: (0.16, -0.5)}), estimated=True),
+        case("estimated clock: 0.149 s level, 0.151 s not", slower(base, {5: (0.1494, -2.85), 3: (0.1506, -0.5)}),
+             estimated=True),
+    ]
+
+
 def trust_rows(s):
     """WEB-47: the DATA TRUST card itself — stats_trust.TrustSection.refresh on an offscreen widget,
     its rows as (term, value, caveat)."""
@@ -554,6 +650,7 @@ def stats_main(out_path):
             if name == "known":
                 tcases = trust_cases(sess)
                 ncases = corners_note_cases(sess)
+                scases = straights_note_cases(sess)
             # after per_lap_cells: the meter is the GPS one there, as on the gate's web sessions
             coasting[name] = coasting_cells(sess)
             # the grip caches (the envelope, each lap's corners) were filled on the IMU meter by
@@ -567,7 +664,8 @@ def stats_main(out_path):
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
                    "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
-                   "cornersNote": corners_note, "cornersNoteCases": ncases}, f,
+                   "cornersNote": corners_note, "cornersNoteCases": ncases,
+                   "straightsNoteCases": scases}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

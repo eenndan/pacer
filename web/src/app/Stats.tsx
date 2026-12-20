@@ -214,7 +214,7 @@ export default function StatsPanel(props: { session: Session }) {
               its end (trap), and how the corner before it is exited: your usual exit against your best lap's. A row shows
               the corner feeding that straight on lap {target ?? '—'}.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Straights table, scrolls sideways">
-              <table class="stats-table stats-straights" aria-describedby="stats-cap-straights">
+              <table class="stats-table stats-straights" aria-describedby={st!.straights!.note ? 'stats-cap-straights stats-note-straights' : 'stats-cap-straights'}>
                 <thead>
                   <tr>{STRAIGHT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
                 </thead>
@@ -231,6 +231,8 @@ export default function StatsPanel(props: { session: Session }) {
                 </tbody>
               </table>
             </div>
+            {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
+            {st!.straights!.note ? <p class="note stats-cap" id="stats-note-straights">{st!.straights!.note}</p> : null}
           </> : null}
           {cur.id === 'perlap' ? <>
             <h3 class="stats-h">PER LAP · speeds in km/h</h3>

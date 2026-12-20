@@ -838,6 +838,16 @@ if (!realExtra) {
     if (got !== c.want) fail(`stats CORNERS note case "${c.name}": web "${got}" ≠ desktop "${c.want}"`)
     else console.log(`stats CORNERS note case "${c.name}": string-equal (${got.length} chars)`)
   }
+  // WEB-51: the STRAIGHTS note's branches (the sessions' straights are all level, so they reach only
+  // its empty state, checked with the table above): the real _note_text on replaced fields
+  // (dump_gmeter.straights_note_cases), through straightsNote itself.
+  const { straightsNote } = await import('./statsTables.ts')
+  for (const c of fx.straightsNoteCases ?? []) {
+    const i = c.input
+    const got = straightsNote(i.report, i.sb, i.best, i.opps, i.estimated)
+    if (got !== c.want) fail(`stats STRAIGHTS note case "${c.name}": web "${got}" ≠ desktop "${c.want}"`)
+    else console.log(`stats STRAIGHTS note case "${c.name}": string-equal (${got.length} chars)`)
+  }
   // ...and the rows the synthetic sessions never reach, on the real card with one accessor patched
   // (dump_gmeter.trust_cases), through trustRows itself.
   const { trustRows } = await import('./statsPace.ts')
