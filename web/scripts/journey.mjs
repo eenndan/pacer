@@ -31,6 +31,13 @@
 // --quick also exports the Quick clip. Prints counts, Δ and ms only: nothing that shows where or
 // when the recording was made. Files are only ever read (Playwright hands Chrome their paths).
 //
+// WEB-44: --measure also waits for the late g-meter message (perf mark g-late, median/max), and
+// with --panels it then drives compare, the g-meter and Stats: a reference picked with C and with
+// a row's "vs" (the chip, the dashed trace and the pair's Δ in the chart's description), a scrub
+// across the speed chart with the reference and the g-meter open (rAF frame time p50/p95, long
+// tasks > 50 ms), 5 s of play with the g-meter open (draws, the dot, the readout), and a BRAKING
+// row clicked (the marker moves). With --shot, PREFIX-{compare,gmeter,stats}-{1400,360}.png.
+//
 // --browser webkit|firefox (WEB-42) drives Playwright's own WebKit or Firefox instead of the
 // installed Chrome; --no-export stops --full after step 5 (drop → laps → lap click → first frame);
 // --clicks N given with --full clicks N laps in turn after step 5 and prints the first-frame
@@ -56,6 +63,7 @@ let clicks = 10
 let oracle = null
 let keepExport = null
 let quick = false
+let panels = false
 let browserName = 'chrome'
 let noExport = false
 let clicksGiven = false
@@ -77,6 +85,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--oracle') oracle = args[++i]
   else if (args[i] === '--keep-export') keepExport = args[++i]
   else if (args[i] === '--quick') quick = true
+  else if (args[i] === '--panels') panels = true
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -381,13 +390,17 @@ async function measureRun(browser, url) {
   await page.setInputFiles('#file', files)
   await page.waitForSelector('section.laps tbody tr', { timeout: 60000 })
   await page.waitForFunction(() => window.__pacerPerf()['scan-done'] !== undefined, null, { timeout: 60000 })
-  return { ctx, page, perf: await perfOf(page) }
+  // WEB-44: the late g-meter message (none on a recording without an IMU: then NaN).
+  await page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }).catch(() => {})
+  const perf = await perfOf(page)
+  perf['g-late'] ??= NaN
+  return { ctx, page, perf }
 }
 
 async function measureAll(browser, url) {
   const { readFileSync } = await import('node:fs')
   const want = oracle ? JSON.parse(readFileSync(oracle, 'utf8')).cases[0].expect : null
-  const marks = { ack: [], 'first-lap': [], 'scan-done': [] }
+  const marks = { ack: [], 'first-lap': [], 'scan-done': [], 'g-late': [] }
   let last = null
   for (let r = 0; r < runs; r++) {
     if (last) await last.ctx.close()
@@ -519,7 +532,9 @@ async function measureAll(browser, url) {
     const st2 = await (async () => { await page.waitForTimeout(1000); return page.evaluate(() => window.__pacerMarkerIdx()) })()
     console.log(`chapter roll:  lap ${cross.n} played ${waitS.toFixed(0)} s across the boundary: marker ${m0} → ${st.m} → ${st2} (1 s later); ` +
       `element now at ${st.c.toFixed(2)} s of a ${st.d.toFixed(1)} s chapter, paused=${st.paused}`)
-  } else console.log('chapter roll:  no lap crosses a chapter boundary')
+  } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : 'no lap crosses a chapter boundary'}`)
+
+  if (panels) await panelsStep(page, want)
 
   if (full) {
     if (keepExport) console.log('export:        (kept in --keep-export dir)')
@@ -548,6 +563,103 @@ async function measureAll(browser, url) {
     }
   }
   await last.ctx.close()
+}
+
+/** WEB-44 (--panels): compare, the g-meter and Stats on the opened session (see the header). */
+async function panelsStep(page, want) {
+  const shotAt = async (name) => {
+    if (!shot) return
+    for (const w of [1400, 360]) {
+      await page.setViewportSize({ width: w, height: 900 })
+      await page.waitForTimeout(400)
+      const p = `${shot.replace(/\.png$/, '')}-${name}-${w}.png`
+      await page.screenshot({ path: p, fullPage: true })
+      console.log(`screenshot:    ${p}`)
+    }
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await page.waitForTimeout(300)
+  }
+  const pause = () => page.evaluate(() => { const v = document.querySelector('video'); if (v && !v.paused) v.pause() })
+  const state = () => page.evaluate(() => ({
+    sel: document.querySelector('section.laps tr.sel td')?.textContent?.trim(),
+    chip: document.querySelector('.vs-chip')?.getAttribute('aria-label') ?? null,
+    chart: document.querySelector('canvas[aria-label^="Speed against distance"]')?.getAttribute('aria-label') ?? null,
+    pressed: [...document.querySelectorAll('section.laps button.vs[aria-pressed=true]')].length,
+  }))
+  const laps = want?.laps ?? []
+  const best = want?.best_n
+  const rowsOf = () => page.$$('section.laps tbody tr')
+  // (a) C on a non-best lap: the reference is the fastest lap; C again clears it.
+  const nRows = (await rowsOf()).length
+  const a = laps.find((l) => l.valid && l.n !== best && l.n > nRows / 2)?.n ?? 2
+  await (await rowsOf())[a - 1].click()
+  await page.waitForTimeout(300); await pause()
+  await page.locator('section.laps').focus()
+  await page.keyboard.press('c'); await page.waitForTimeout(300)
+  let st = await state()
+  console.log(`C on lap ${a}:   selected ${st.sel}; chip ${JSON.stringify(st.chip)}; chart ${JSON.stringify(st.chart)}`)
+  await page.keyboard.press('c'); await page.waitForTimeout(200)
+  console.log(`C again:       chip ${JSON.stringify((await state()).chip)}`)
+  // (b) a row's "vs": compare lap a with another valid lap.
+  const b = laps.find((l) => l.valid && l.n !== best && l.n !== a && l.n > 3)?.n ?? 3
+  await (await (await rowsOf())[b - 1].$('button.vs')).click(); await page.waitForTimeout(300)
+  st = await state()
+  const la = laps.find((l) => l.n === a), lb = laps.find((l) => l.n === b)
+  console.log(`vs lap ${b}:      chip ${JSON.stringify(st.chip)}; vs pressed ${st.pressed}; chart ${JSON.stringify(st.chart)}`
+    + (la && lb ? `; desktop lap-time gap ${(la.time_s - lb.time_s).toFixed(3)} s` : ''))
+  await shotAt('compare')
+  // (c) open the g-meter, scrub the speed chart with the reference on.
+  await page.click('details.gmeter summary'); await page.waitForTimeout(300)
+  const chart = await page.$('canvas[aria-label^="Speed against distance"]')
+  const box = await chart.boundingBox()
+  await page.evaluate(() => {
+    window.__ft = []; window.__lt = []; window.__run = true
+    let last = performance.now()
+    const f = (t) => { window.__ft.push(t - last); last = t; if (window.__run) requestAnimationFrame(f) }
+    requestAnimationFrame(f)
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration) }).observe({ type: 'longtask' }) } catch {}
+  })
+  const d0 = await page.evaluate(() => ({ n: 0, ms: 0, ...(window.__pacerGDraw ?? {}) }))
+  const m0 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + 8, y); await page.mouse.down()
+  for (let pass = 0; pass < 3; pass++) {
+    for (let k = 0; k <= 60; k++) {
+      const f = pass % 2 ? 1 - k / 60 : k / 60
+      await page.mouse.move(box.x + 8 + f * (box.width - 16), y)
+      await page.waitForTimeout(16)
+    }
+  }
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+  const sc = await page.evaluate(() => { window.__run = false; return { ft: window.__ft.slice(2), lt: window.__lt, g: { n: 0, ms: 0, ...window.__pacerGDraw }, m: window.__pacerMarkerIdx?.() } })
+  const q = (v, p) => { const s2 = [...v].sort((x, y2) => x - y2); return s2[Math.min(s2.length - 1, Math.floor(p * s2.length))] }
+  console.log(`scrub:         ${sc.ft.length} frames, frame time p50 ${q(sc.ft, 0.5).toFixed(1)} p95 ${q(sc.ft, 0.95).toFixed(1)} max ${Math.max(...sc.ft).toFixed(1)} ms; `
+    + `long tasks > 50 ms: ${sc.lt.length}${sc.lt.length ? ` (max ${Math.max(...sc.lt).toFixed(0)} ms)` : ''}; g-meter draws ${sc.g.n - d0.n} `
+    + `(${((sc.g.ms - d0.ms) / Math.max(1, sc.g.n - d0.n)).toFixed(2)} ms each); marker ${m0} → ${sc.m}`)
+  // (d) 5 s of play with the g-meter open.
+  await (await rowsOf())[a - 1].click()
+  await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
+  const read = () => page.evaluate(() => ({ ...window.__pacerGDraw, r: document.querySelector('.gmeter-readout')?.textContent, m: window.__pacerMarkerIdx() }))
+  const g0 = await read()
+  const seen = new Set()
+  for (let k = 0; k < 10; k++) { await page.waitForTimeout(500); seen.add(await page.evaluate(() => document.querySelector('.gmeter-readout')?.textContent)) }
+  const g1 = await read()
+  await pause()
+  console.log(`g-meter play:  5 s: ${g1.n - g0.n} draws, dot (${g0.lat?.toFixed(2)}, ${g0.long?.toFixed(2)}) → (${g1.lat?.toFixed(2)}, ${g1.long?.toFixed(2)}) g, `
+    + `${seen.size} distinct readouts in 10 polls, marker ${g0.m} → ${g1.m}; readout now ${JSON.stringify(g1.r)}`)
+  await shotAt('gmeter')
+  // (e) Stats: a BRAKING row moves the marker.
+  await page.click('details.stats summary'); await page.waitForTimeout(300)
+  const rows = await page.$$('table.stats-braking tbody tr')
+  const s0 = await page.evaluate(() => window.__pacerMarkerIdx())
+  const moved = []
+  for (const r of rows.slice(0, 3)) {
+    await r.click(); await page.waitForTimeout(250)
+    moved.push(await page.evaluate(() => window.__pacerMarkerIdx()))
+  }
+  console.log(`stats:         BRAKING ${rows.length} rows; marker ${s0} → ${moved.join(' → ')} after clicking rows 1–3; selected lap ${(await state()).sel}`)
+  await shotAt('stats')
 }
 
 const freePort = () =>

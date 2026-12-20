@@ -97,6 +97,7 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
         else (s as unknown as Record<string, unknown>)[k] = v
       }
       store.set({ late: (store.get().late ?? 0) + 1 })
+      requestAnimationFrame(() => setTimeout(() => mark('g-late')))
       if (!demo && !s.videoOnly) keep(s, bootOpts)
       return
     }
