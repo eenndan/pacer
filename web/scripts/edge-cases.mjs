@@ -337,7 +337,8 @@ const cases = {
     }
   },
 
-  // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left.
+  // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left, and
+  //    the held drop opens (WEB-69).
   async 'export-cancel-and-drop'(page) {
     // WEB-39: the dropped recording is made BEFORE the export starts. short() is lazy and its
     // first call runs synth_gopro synchronously, which blocked this script for as long as a CI
@@ -363,7 +364,11 @@ const cases = {
       }
     })
     expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
-    return `"${line}"; after Cancel no file is left`
+    // WEB-69: the line's promise kept — the held drop opens once the export ends, the line goes.
+    const opened = await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n &&
+      !document.querySelector('.error'), [LAPS, before], { timeout: 15000 }).then(() => true, () => false)
+    expect(opened, `after Cancel the dropped recording did not open (${await lapCount(page)} laps, was ${before}; line: ${await text(page, '.error span')})`)
+    return `"${line}"; after Cancel no file is left, and the dropped recording opens (${before} → ${await lapCount(page)} laps)`
   },
 
   // 4a. WEB-39: the export counts as in progress from the click that starts it — a drop at 0, 10,
