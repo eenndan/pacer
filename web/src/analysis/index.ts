@@ -23,8 +23,9 @@ import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRow
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
-import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
-import { summarize } from './stats'
+import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
+import { bestRollingLap, paceTable, trustRows } from './statsPace'
+import { bestCandidates, summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
@@ -160,6 +161,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   if (neverMoved(f)) throw new AnalysisError('never-moved', NEVER_MOVED)
 
   const times = gps9Times(f.ms, f.naive)
+  const estimated = !usedGps9(f.ms)
   const fitted = fit(times, f.naive)
   let clock = withGpsLag(fitted, opts.gpsLagS)
   let lag: LagMeasure | null = null
@@ -343,7 +345,16 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-39: CORNERS' eighth column, Grip (est), off the same meter.
       const grip = stats?.corners.length ? gripCells(sc, g ?? null, C.t, Float64Array.from(C.fullSpeed, (v) => v * 3.6)) : null
       const corners = grip && stats ? stats.corners.map((r, k) => ({ ...r, cells: [...r.cells.slice(0, 7), grip[k]] })) : stats?.corners
-      return rows.length ? { ...stats, corners: corners ?? [], perLap: rows } : stats && { ...stats, corners: corners ?? [] }
+      // WEB-47: PACE and DATA TRUST, built here so they ride the late message (the rolling best
+      // walks every consecutive clean pair's columns; DATA TRUST names the g source).
+      const closedValid = valid.filter((i) => i + 1 < info.length)
+      const rolling = bestRollingLap(closedValid, bestCandidates(out).map((l) => l.n - 1), (i) => info[i].timeS,
+        (i) => !out[i]!.clean, (i) => sc.cols(i))
+      const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
+      const pace = paceTable(out, rolling, estimated)
+      const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
+        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null })
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust }
     }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)

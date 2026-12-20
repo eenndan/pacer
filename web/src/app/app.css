@@ -255,6 +255,11 @@
 .stats-table th, .stats-table td { height: var(--tap); padding: 0 var(--s3); text-align: right; border-bottom: 1px solid var(--line); }
 .stats-table thead th { font-weight: 600; color: var(--dim); font-size: var(--t-s); }
 .stats-table th[scope="row"] { text-align: left; padding: 0; }
+/* WEB-47: PACE and DATA TRUST are label/value facts, not clickable rows; a trust sentence wraps */
+.stats-facts { min-width: 0; } .stats-facts th[scope="row"] { padding: 0 var(--s3); } .stats-facts tbody tr { cursor: default; }
+.stats-trust { white-space: normal; } .stats-trust td { text-align: left; padding: var(--s2) var(--s3); }
+.stats-trust th[scope="row"] { vertical-align: top; padding-top: var(--s2); white-space: nowrap; } .stats-trust tr.caveat th { color: var(--slower); }
+.stats-trust .tone-caution { color: var(--slower); } .stats-trust .tone-bad { color: var(--slower); } .stats-trust .tone-good { color: var(--faster, inherit); }
 .stats-table tbody tr { cursor: pointer; }
 .stats-table tbody tr:hover { background: var(--raise); }
 .stats-table tr.marked td:nth-child(5) { color: var(--slower); }

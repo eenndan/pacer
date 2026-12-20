@@ -157,7 +157,14 @@ export interface Session {
     /** WEB-39: COASTING (studio/stats_coasting.py): Where · s / lap · Laps · Share % · vs the top
      *  place, its heading and note; `n` = the corner a row rings. Reads the coast channel, so it is
      *  re-sent with the late message when the threshold moves. */
-    coasting?: { heading: string; note: string; rows: { n: number; cells: string[] }[] } }
+    coasting?: { heading: string; note: string; rows: { n: number; cells: string[] }[] }
+    /** WEB-47: PACE (stats_panel's six tiles): the heading ("PACE · needs 1 clean lap" with none) and
+     *  per tile its caption and value as printed. Arrives with the late message. */
+    pace?: { heading: string; rows: { caption: string; value: string }[] }
+    /** WEB-47: DATA TRUST (stats_trust.TrustSection), the rows the browser can state (statsPace.ts
+     *  names the rest): value = lead + words + the rest, `words` the verdict in its tone. */
+    trust?: { term: string; value: string; caveat: boolean; lead?: string; words?: string
+      tone?: 'good' | 'caution' | 'bad' | 'neutral' }[] }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 
