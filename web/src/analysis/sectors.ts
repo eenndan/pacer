@@ -250,3 +250,37 @@ function splitsGrid(ids: number[], rows: number[][], nCols: number, lapTime: (id
       "slower than that sector's own typical lap, each sector scaled by its own spread.",
   }
 }
+
+/** Session._sector_seg_at: a ±15 m line perpendicular to the trace at `frac` of its SAMPLE count
+ *  (not its distance), the direction taken over the next five samples. */
+function segAt(xs: ArrayLike<number>, ys: ArrayLike<number>, frac: number): SectorLine {
+  const n = xs.length
+  const i = Math.min(Math.trunc(n * frac), n - 2)
+  const j = Math.min(i + 5, n - 1)
+  const dx = xs[j] - xs[i], dy = ys[j] - ys[i]
+  const length = Math.hypot(dx, dy) || 1.0
+  const nx = -dy / length, ny = dx / length
+  const cx = xs[i], cy = ys[i]
+  return [cx - nx * 15, cy - ny * 15, cx + nx * 15, cy + ny * 15]
+}
+
+/** WEB-54, Session.suggest_sectors: `count` lines evenly subdividing the lap, the k-th at
+ *  k/(count+1) of the way round the BEST lap's trace (the full trace when there is no best lap
+ *  yet; zero lines when there is not even that). The map's Add sector replaces the whole set with
+ *  `suggestSectors(n + 1)` while the lines are still the suggested ones (map_view._add_sector). */
+export function suggestSectors(sc: SessionCorners, count: number,
+  full: { x: ArrayLike<number>; y: ArrayLike<number> }): SectorLine[] {
+  if (count < 1) return []
+  let xs: ArrayLike<number> | null = null, ys: ArrayLike<number> = []
+  if (sc.best !== null) {
+    const c = sc.cols(sc.best)
+    if (c.x.length >= 4) { xs = c.x; ys = c.y }
+  }
+  if (xs === null) {
+    if (full.x.length < 4) return Array.from({ length: count }, () => [0, 0, 0, 0] as const)
+    xs = full.x; ys = full.y
+  }
+  const out: SectorLine[] = []
+  for (let k = 1; k <= count; k++) out.push(segAt(xs, ys, k / (count + 1)))
+  return out
+}

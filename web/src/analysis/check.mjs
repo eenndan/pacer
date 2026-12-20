@@ -915,5 +915,26 @@ if (oi < 0) {
   }
 }
 
+// WEB-54: Session.suggest_sectors(n), n = 1..4 — the lines Add sector places — endpoint by endpoint.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+  for (const [name, byN] of Object.entries(fx.suggest ?? {})) {
+    const a = analysisSeen.get(name)
+    if (!a?.suggestSectors) { fail(`suggest: no session for ${name}`); continue }
+    let dmax = 0, vals = 0
+    const bad = []
+    for (const [n, want] of Object.entries(byN)) {
+      const got = a.suggestSectors(Number(n))
+      if (got.length !== want.length) { bad.push(`n=${n}: ${got.length} lines, desktop ${want.length}`); continue }
+      want.forEach((w, k) => w.forEach((v, e) => { vals++; dmax = Math.max(dmax, Math.abs(got[k][e] - v)) }))
+    }
+    // 1e-8 m: the local frame itself differs from the desktop core's by ~1e-9 m (libm and fused
+    // multiply-add in the WASM build, WEB-6); a different sample index would be metres off.
+    if (!(dmax <= 1e-8)) bad.push(`endpoints max |Δ| ${dmax}`)
+    if (bad.length) fail(`suggest ${name}: ${bad.join('; ')}`)
+    else console.log(`suggest ${name}: n = 1..4, ${vals} endpoint values max |Δ| ${dmax.toExponential(2)} m`)
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

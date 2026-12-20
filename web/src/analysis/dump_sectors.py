@@ -10,6 +10,10 @@ the lines in local metres, every valid lap's `lap_sector_splits`, `collapsed_sec
 the SECTORS and SPLITS cells as `stats_panel._refresh_sectors` / `_refresh_splits` print them
 (their hovers are not ported).
 
+WEB-54 adds `suggest`: per session, `Session.suggest_sectors(n)` for n = 1..4 in local metres — the
+lines the map's Add sector places (it replaces the whole set with `suggest_sectors(n + 1)` while
+the lines are still the suggested ones, `map_view._add_sector`).
+
 Run from the repo root, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python \
       web/src/analysis/dump_sectors.py [out.json]
@@ -119,7 +123,7 @@ def case_of(s):
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-sectors-")
-    cases = {}
+    cases, suggest = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -137,10 +141,13 @@ def main(out_path):
                 ingest.read_recording = load.read_recording = do.cut(tuple(span))
             else:
                 ingest.read_recording = load.read_recording = do.READ
-            cases[name] = case_of(Session.load(paths))
+            s = Session.load(paths)
+            suggest[name] = {str(n): [[x.x1, x.y1, x.x2, x.y2] for x in s.suggest_sectors(n)]
+                             for n in range(1, 5)}
+            cases[name] = case_of(s)
         ingest.read_recording = load.read_recording = do.READ
     with open(out_path, "w") as f:
-        json.dump({"generator": "web/src/analysis/dump_sectors.py", "cases": cases}, f,
+        json.dump({"generator": "web/src/analysis/dump_sectors.py", "cases": cases, "suggest": suggest}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} line sets" for k, v in cases.items()))
