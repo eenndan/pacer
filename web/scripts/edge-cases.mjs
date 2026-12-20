@@ -11,24 +11,29 @@
 // --dist previews another build (e.g. the base branch's, to see a case fail before its fix).
 // --repeat runs each chosen case N times, --throttle slows each page's CPU X× (CDP): a flake that
 // shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
+// --browser webkit (WEB-49) drives Playwright's WebKit instead (no --throttle: that is CDP). A
+// local mode, not CI's: its Linux WebKit decodes through GStreamer, not the Mac's AVFoundation that
+// the WebKit-only checks (compare-video-pane's) were measured on.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 
 const args = process.argv.slice(2)
 let only = null
 let dist = null
 let repeat = 1
 let throttle = 1
+let browserName = 'chrome'
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--only') only = new Set(args[++i].split(','))
   else if (args[i] === '--dist') dist = args[++i]
   else if (args[i] === '--repeat') repeat = Number(args[++i])
   else if (args[i] === '--throttle') throttle = Number(args[++i])
+  else if (args[i] === '--browser') browserName = args[++i]
 }
 const web = new URL('..', import.meta.url).pathname
 const root = join(web, '..')
@@ -111,7 +116,9 @@ async function preview(outDir) {
 }
 
 const LAPS = 'section.laps tbody tr'
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+if (!['chrome', 'webkit'].includes(browserName)) throw new Error(`--browser chrome|webkit, not ${browserName}`)
+if (browserName === 'webkit' && throttle > 1) throw new Error('--throttle is Chrome-only (CDP)')
+const browser = browserName === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
 let site = null
 
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
@@ -823,6 +830,17 @@ const cases = {
     // Slaved: playing with A, paused with A.
     const play = await dbg(() => ({ a: !document.querySelectorAll('video')[0].paused, b: window.__pacerCompare.bPlaying() }))
     expect(play.a && play.b, `play: A ${play.a} B ${play.b}`)
+    // WEB-49, WebKit: 4 s more of dual play (past the 3 s window) must leave pane B playing the
+    // original: WebKit's getVideoPlaybackQuality calls 10-13 % of 1× frames dropped with every
+    // frame on screen, which sent the pane to still frames. VideoSync counts from rVFC.
+    let dual = ''
+    if (browserName === 'webkit') {
+      await page.waitForTimeout(4000)
+      const d = await dbg(() => ({ still: window.__pacerCompare.still, q: window.__pacerCompare.quality(), b: window.__pacerCompare.bPlaying() }))
+      expect(!d.still && d.b, `dual play: pane B went to still frames (${JSON.stringify(d)})`)
+      dual = `; 5 s dual play: B ${d.q.dropped}/${d.q.total} dropped, playing`
+    }
+    const fb0 = await dbg(() => window.__pacerCompare.fallbacks())
     await page.locator('section.laps').focus()
     await page.keyboard.press('Space')
     await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1].paused, null, { timeout: 5000 })
@@ -843,6 +861,20 @@ const cases = {
     await page.waitForTimeout(1000)
     const s = await at()
     expect(s.bPaused && Math.abs(s.aErr) <= s.f && Math.abs(s.bErr) <= s.f, `scrub: ${JSON.stringify(s)}`)
+    // And a fine scrub, a pixel (a frame or two of pane B) at a time: each settle chained behind
+    // the last, as a hand creeping to a braking point does.
+    await page.mouse.move(box.x + box.width * 0.5, y); await page.mouse.down()
+    for (let k = 1; k <= 12; k++) { await page.mouse.move(box.x + box.width * 0.5 + k, y); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await page.waitForTimeout(1000)
+    const fine = await at()
+    expect(fine.bPaused && Math.abs(fine.aErr) <= fine.f && Math.abs(fine.bErr) <= fine.f, `fine scrub: ${JSON.stringify(fine)}`)
+    // WEB-49, WebKit: the pause and the scrubs settle through rVFC, each landing's own frame: none
+    // read from currentTime after the 250 ms wait. In WebKit that wait meant a frame stamped before
+    // its seek (turned away as stale) or a chained paused seek WebKit never painted (B 1-2 frames
+    // early on screen). Chrome keeps WEB-46's fallback for a slow runner, so only WebKit is held.
+    const fb = (await dbg(() => window.__pacerCompare.fallbacks())) - fb0
+    if (browserName === 'webkit') expect(fb === 0, `pause + scrubs: ${fb} landing(s) read from currentTime, not rVFC`)
     // Reset removes it; 50 cycles leave nothing behind.
     await page.click('.vs-chip')
     await page.waitForFunction(() => !document.querySelector('[data-compare-pane], .cmp-badge'), null, { timeout: 5000 })
@@ -858,7 +890,7 @@ const cases = {
     const end = await dbg(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls.size }))
     expect(end.v === 1 && end.u <= urls0, `after 50 cycles: ${end.v} <video>, ${end.u} live URLs (was ${urls0})`)
     return `lap ${a} vs ${b} (chapters ${p.chA + 1}/${p.chB + 1}): ${badges.join(' | ')}; pause B ${(p.bErr * 1000).toFixed(1)} ms, `
-      + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms); 50 cycles: ${end.v} <video>, ${end.u} live URLs, ${fallbacks} landing(s) read from currentTime`
+      + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms), fine scrub ${(fine.bErr * 1000).toFixed(1)} ms, ${fb} from currentTime${dual}; 50 cycles: ${end.v} <video>, ${end.u} live URLs, ${fallbacks} landing(s) read from currentTime`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.

@@ -75,7 +75,7 @@ interface CompareDebug {
   bKind: () => string
   bPlaying: () => boolean
   still: boolean
-  /** Pane B's dropped / total frames since it was made. */
+  /** Pane B's dropped / total frames since it was made (VideoSync.quality: rVFC's count). */
   quality: () => { dropped: number; total: number } | null
   /** performance.now() of pane B's first frame, and of the last settle's frame. */
   firstFrameAt: number | null
@@ -111,10 +111,7 @@ export default function ComparePane(props: ComparePaneProps) {
       aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
       frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, still: false, firstFrameAt: null,
       bT: () => sync.currentT, fallbacks: () => sync.seekFallbacks, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
-      quality: () => {
-        const q = v.getVideoPlaybackQuality?.()
-        return q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null
-      },
+      quality: () => sync.quality(),
     })
     sync.onSeekFrame = (ms) => {
       dbg.firstFrameAt ??= performance.now()
@@ -243,14 +240,16 @@ export default function ComparePane(props: ComparePaneProps) {
     // Dual decode: dropped frames over the last 3 s of pane B playing the original.
     let win: { at: number; total: number; dropped: number }[] = []
     const timer = window.setInterval(() => {
-      const q = B.video.getVideoPlaybackQuality?.()
+      // WEB-49: VideoSync's count (rVFC), not WebKit's getVideoPlaybackQuality, which called 1×
+      // dual play of a 1080p pair 9-12 % dropped with every frame on screen: still-only for nothing.
+      const q = B.quality()
       if (!q || stillRef.current || !B.playing || B.sourceKind !== 'original') { win = []; return }
       const now = performance.now()
-      win.push({ at: now, total: q.totalVideoFrames, dropped: q.droppedVideoFrames })
+      win.push({ at: now, total: q.total, dropped: q.dropped })
       while (win.length > 1 && now - win[1]!.at >= 3000) win.shift()
       const w = win[0]!
-      const total = q.totalVideoFrames - w.total
-      if (now - w.at >= 3000 && total > 0 && (q.droppedVideoFrames - w.dropped) / total > DUAL_DROP_MAX) {
+      const total = q.total - w.total
+      if (now - w.at >= 3000 && total > 0 && (q.dropped - w.dropped) / total > DUAL_DROP_MAX) {
         stillRef.current = true
         setStill(true)
         if (dbg) dbg.still = true
