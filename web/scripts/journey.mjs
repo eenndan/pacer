@@ -24,7 +24,10 @@
 // requestVideoFrameCallback mediaTime) against the lap start --oracle gives (dump_oracle.py
 // --real: the desktop's Session.load), and the marker's sample against the desktop's lap start
 // index; 10 s of play: dropped frames and the marker; a lap that crosses a chapter boundary played
-// across it. With --keep-export DIR the export goes to DIR (yours to delete) instead of a temp dir;
+// across it. WEB-43: then the first "Where the time is" row: the lap it selects, the marker, and the
+// video's time against the desktop's entry to that corner on the fastest lap (the oracle's
+// best_entry_media_t); with --shot, the speed chart (its braking/coasting bands) saved there.
+// With --keep-export DIR the export goes to DIR (yours to delete) instead of a temp dir;
 // --quick also exports the Quick clip. Prints counts, Δ and ms only: nothing that shows where or
 // when the recording was made. Files are only ever read (Playwright hands Chrome their paths).
 //
@@ -450,6 +453,45 @@ async function measureAll(browser, url) {
   console.log(`clicks ${firstMs.length}:     first frame median ${med(firstMs).toFixed(0)} max ${Math.max(...firstMs).toFixed(0)} ms` +
     (syncMs.length ? `; landed − desktop start: min ${Math.min(...syncMs).toFixed(1)} max ${Math.max(...syncMs).toFixed(1)} ms (one frame = 16.7 ms)` : '') +
     (idxD.length ? `; marker Δ samples min ${Math.min(...idxD)} max ${Math.max(...idxD)}` : ''))
+
+  // WEB-43: "Where the time is" — its first corner row selects the fastest lap and puts the marker
+  // and the video at that corner's entry; the frame it lands on against the desktop's entry on the
+  // same lap (dump_oracle.py --real: best_entry_media_t), and the braking/coasting bands drawn.
+  const dOnly = oracle ? JSON.parse(readFileSync(oracle, 'utf8')).corners?.real?.desktop_only : null
+  await page.evaluate(() => { const v = document.querySelector('video'); if (!v.paused) v.pause() })
+  const where = await page.evaluate(() => {
+    const d = document.querySelector('details.where')
+    if (!d) return null
+    d.open = true
+    return { rows: [...d.querySelectorAll('.where-rows button')].map((b) => b.querySelector('.where-c')?.textContent) }
+  })
+  if (!where?.rows.length) console.log('where:         NO "Where the time is" rows')
+  else {
+    await page.evaluate(() => {
+      const v = document.querySelector('video')
+      window.__frames = []
+      const arm = () => v.requestVideoFrameCallback((now, m) => { window.__frames.push(m.mediaTime); arm() })
+      arm()
+    })
+    await page.click('details.where .where-rows button')
+    await page.waitForTimeout(1500)
+    const went = await page.evaluate(() => {
+      const v = document.querySelector('video')
+      return { sel: document.querySelector('section.laps tr.sel td')?.textContent?.trim(),
+        fastest: document.querySelector('section.laps tr.sel')?.classList.contains('fastest'),
+        m: window.__pacerMarkerIdx?.(), cur: v.currentTime, paused: v.paused, frames: window.__frames }
+    })
+    const cid = Number(where.rows[0].slice(1))
+    const entry = dOnly?.best_entry_media_t?.[cid]
+    const starts = want?.chapter_starts ?? [0]
+    const ch = entry == null ? 0 : starts.reduce((c, s, i) => (entry >= s ? i : c), 0)
+    const landed = went.paused ? went.cur : went.frames[0]
+    let line = `where row:     ${where.rows.join(' ')}; clicked ${where.rows[0]} → lap ${went.sel} selected (fastest ${went.fastest}), marker at ${went.m}, video paused=${went.paused}`
+    if (entry != null && landed != null) line += `; video at − desktop ${where.rows[0]} entry on lap ${want.best_n} = ${((landed + starts[ch] - entry) * 1000).toFixed(1)} ms`
+    console.log(line)
+    const chart = await page.$('canvas[aria-label^="Speed against distance"]')
+    if (chart && shot) { await chart.screenshot({ path: shot }); console.log(`speed chart:   ${shot}`) }
+  }
 
   // 10 s of play from a lap in the middle: dropped frames, the marker.
   const mid = Math.max(1, Math.round(nRows / 3))

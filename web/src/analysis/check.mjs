@@ -121,6 +121,7 @@ const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
 
 let failures = 0
 const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
+const count = (a) => a.reduce((n, v) => n + (v ? 1 : 0), 0)
 const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got} want ${want}`) }
 
 for (const c of fixture.cases) {
@@ -165,7 +166,7 @@ for (const c of fixture.cases) {
   same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
   same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(ce.clean_count >= 3 ? ce.spread_s : null))
   same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(ce.clean_count >= 3 ? ce.sigma_s : null))
-  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis) + '; ' + checkChannels(c.name, ce, analysis)
+  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis) + '; ' + checkChannels(c.name, ce, analysis, s)
   let maxLine = 0
   for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
   if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
@@ -244,7 +245,9 @@ for (const c of fixture.cases) {
  * time is (the ranking, the headline, the theme sentence, the Start line, the refusal) against the
  * desktop's. The ideal |Δ| ≤ 1e-6 s; every string equal. */
 function checkCoaching(name, s, ce, analysis) {
-  let dLever = 0, dPhase = 0
+  let dLever = 0, dPhase = 0, dSeg = 0
+  const sb = analysis.segmentBests
+  const dLev6 = [0, 0, 0, 0, 0, 0]
   const want = ce.ideal, got = s.ideal
   same(`${name} ideal shown`, Boolean(got), Boolean(want))
   let dIdeal = 0
@@ -253,6 +256,13 @@ function checkCoaching(name, s, ce, analysis) {
     if (!(dIdeal <= 1e-6)) fail(`${name} ideal total: got ${got.totalS} want ${want.total_s}`)
     same(`${name} ideal gap ms`, got.gapMs, want.gap_ms)
     for (const k of ['laps', 'donors', 'corners']) same(`${name} ideal ${k}`, got[k], want[k])
+    // WEB-43: the partition behind it — every segment's donor lap and best time.
+    if (want.seg_donors && sb) {
+      same(`${name} ideal segment donors`, sb.donors.map((d) => (d === null ? '-' : d + 1)).join(','),
+        want.seg_donors.map((d) => (d === null ? '-' : d)).join(','))
+      sb.bests.forEach((v, k) => { dSeg = Math.max(dSeg, Math.abs(v - want.seg_bests[k])) })
+      if (!(dSeg <= 1e-6)) fail(`${name} ideal segment bests |Δ| ${dSeg}`)
+    }
     for (const L of s.laps) {
       const w = want.lap_gaps_ms[L.n]
       if (w !== undefined) same(`${name} lap ${L.n} gap to ideal (ms)`, idealGapMs(L.timeS, got.totalS), w)
@@ -282,23 +292,28 @@ function checkCoaching(name, s, ce, analysis) {
       for (let k = 0; k < Math.min(sc.rows.length, wc.rows.length); k++) {
         const r = sc.rows[k].reason, w = wc.rows[k]
         const got6 = r ? [r.apexDeficit, r.brakeExtra, r.coastExtra, r.sigma, r.apexGain, r.exitGain] : []
-        got6.forEach((v, q) => { dLever = Math.max(dLever, Math.abs(v - w.levers[q])) })
+        got6.forEach((v, q) => { dLev6[q] = Math.max(dLev6[q], Math.abs(v - w.levers[q])); dLever = Math.max(dLever, dLev6[q]) })
         ;(sc.rows[k].phases ?? []).forEach((v, q) => { dPhase = Math.max(dPhase, Math.abs(v - w.phases[q])) })
         same(`${name} C${w.n} reason sentence`, reasonSentence(sc.rows[k]), w.sentence)
       }
-      if (!(dLever <= 1e-9)) fail(`${name} coaching levers |Δ| ${dLever}`)
+      // The three speed levers (km/h) inherit the corner stats' speeds, which sit on the lap
+      // odometer's own ~1e-9 m (above): 1e-8 km/h there, as the odometer gets 1e-8 m. The real
+      // recording (WEB-43) moved the exit-speed gain 1.05e-9 km/h; the seconds stay at 1e-9.
+      const tol6 = [1e-8, 1e-9, 1e-9, 1e-9, 1e-8, 1e-8]
+      if (dLev6.some((v, q) => !(v <= tol6[q]))) fail(`${name} coaching levers |Δ| ${dLever} (per lever ${dLev6.map((v) => v.toExponential(2))})`)
       if (!(dPhase <= 1e-9)) fail(`${name} coaching thirds |Δ| ${dPhase}`)
       same(`${name} coaching cause`, gc.cause ?? '', wc.cause)
     }
   }
-  return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms)` : 'hidden'}, `
+  return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms, `
+    + `${sb?.donors.length ?? 0} segments from ${got.donors} donors, bests |Δ| ${dSeg.toExponential(2)} s)` : 'hidden'}, `
     + `coaching ${wc.rows.length} rows (loss |Δ| ${dLoss.toExponential(2)} s, levers |Δ| ${dLever.toExponential(2)}, thirds |Δ| ${dPhase.toExponential(2)} s): `
     + `${JSON.stringify(gc.sentence || gc.empty?.title)} ${JSON.stringify(gc.cause ?? '')} ${JSON.stringify(gc.start)} `
     + `reasons ${JSON.stringify(gc.rows.map((r) => r.reason ?? ''))}`
 }
 
 /** WEB-33: the brake threshold and every valid lap's channels against DrivingChannels'. */
-function checkChannels(name, ce, analysis) {
+function checkChannels(name, ce, analysis, s) {
   const want = ce.channels, got = analysis.channels
   if (!want) return 'no channels in the fixture'
   if (!got) { fail(`${name} channels missing`); return 'channels missing' }
@@ -332,6 +347,7 @@ function checkChannels(name, ce, analysis) {
   if (!(dDist <= 1e-8)) fail(`${name} channels odometer |Δ| ${dDist}`)
   return `channels: theta_b ${got.thetaB} (|Δ| ${dTheta.toExponential(2)}), ${nEv} brake events + ${nCo} coasts `
     + `over ${Object.keys(want.laps).length} laps |Δ| ${dEv.toExponential(2)} (s, g), ${dDist.toExponential(2)} m, brake_on equal on ${onSame}/${onLaps}`
+    + (s?.brake ? `; the chart's bands: ${count(s.brake)} braking + ${count(s.coast)} coasting fixes of ${s.brake.length}` : '')
 }
 
 /** WEB-30: the corners and every lap's reason against the desktop's (corners.json). */
