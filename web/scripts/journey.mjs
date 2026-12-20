@@ -53,6 +53,13 @@
 // each way (6 by default); a with-reference click fails the run if pane B seeks between the click
 // and pane A's first frame (B waits for A's frame, so the two never seek at once); --throttle N
 // slows Chrome's page N× (CDP), as budgets.mjs's 4× rows do.
+// WEB-58: --picks N (12) references picked with "vs", each timed pointerdown → pane B's first frame,
+// printed by class (first of the run / same chapter as pane A / other chapter / a repeat), broken
+// down (chunk, <video>, object URL, loadedmetadata, seeking, seeked, frame) with the frames from the
+// keyframe before (--gop N, 60). The run FAILS when one takes over --pick-max ms: 100 by default,
+// twice the worst of 120 picks on the 2-chapter synthetic recording (10 runs: max 44-49 ms, load
+// average 2.7-5.4), 300 (the budget) with --throttle; give 300 on 4K footage.
+// --hover-ms N rests the pointer on "vs" N ms before pressing (0: Playwright's move-and-press).
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
@@ -81,6 +88,10 @@ let browserName = 'chrome'
 let noExport = false
 let clicksGiven = false
 let throttle = 1
+let pickN = 12
+let pickBound = null
+let hoverMs = 0
+let gop = 60
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -103,12 +114,17 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--panels') panels = true
   else if (args[i] === '--compare-video') compareVideo = true
   else if (args[i] === '--throttle') throttle = Number(args[++i])
+  else if (args[i] === '--picks') pickN = Number(args[++i])
+  else if (args[i] === '--pick-max') pickBound = Number(args[++i])
+  else if (args[i] === '--hover-ms') hoverMs = Number(args[++i])
+  else if (args[i] === '--gop') gop = Number(args[++i])
   else files.push(args[i])
 }
 if (!files.length && !demo) {
   console.error('usage: node scripts/journey.mjs [--dev] [--shot out.png] FILE.MP4 [...]')
   process.exit(2)
 }
+pickBound ??= throttle > 1 ? 300 : 100
 if (throttle > 1 && browserName !== 'chrome') {
   console.error('--throttle is CDP: Chrome only')
   process.exit(2)
@@ -707,7 +723,7 @@ async function compareVideoStep(page) {
   await page.evaluate(() => {
     const live = (window.__liveUrls = new Set())
     const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL)
-    URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
+    URL.createObjectURL = (o) => { const u = c(o); live.add(u); window.__urlAt = performance.now(); return u }
     URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
     window.__lt = []
     try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration) }).observe({ type: 'longtask' }) } catch {}
@@ -744,16 +760,70 @@ async function compareVideoStep(page) {
   const refI = valid.at(-1)
   const base = await clickTimes(cmpClicks, refI)
   console.log(`cmp baseline:  lap click → first frame, no reference: ${fmt(base)}`)
-  // Pick the last valid lap as the reference with its row's "vs": pane B's first frame.
-  const pickMs = []
-  for (let k = 0; k < 3; k++) {
-    await page.evaluate(() => { window.__pickAt = 0; addEventListener('pointerdown', () => (window.__pickAt = performance.now()), { capture: true, once: true }) })
+  // WEB-58: --picks N references picked with a row's "vs", each timed pointerdown → pane B's first
+  // frame and classed: "first" (the first pick of the run), "repeat" (the lap just picked, picked
+  // again), else "same" / "other" chapter (pane B's frame against pane A's). Each is broken down on
+  // the same clock: the chunk's fetch (resource timing), pane B's <video> in the DOM, its object
+  // URL, loadedmetadata, the seek's `seeking` / `seeked`, and the frame (rVFC, VideoSync).
+  await page.evaluate(() => {
+    const ev = (window.__cmpEv = [])
+    for (const n of ['loadedmetadata', 'seeking', 'seeked'])
+      document.addEventListener(n, (e) => e.target.closest?.('[data-compare-pane]') && ev.push([n, performance.now()]), true)
+    new MutationObserver(() => {
+      const v = document.querySelector('[data-compare-pane] video')
+      if (v && v !== window.__cmpV) { window.__cmpV = v; ev.push(['mount', performance.now()]) }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  const chapterOf = (starts, t) => { let c = 0; for (let i = 0; i < starts.length; i++) if (starts[i] <= t + 1e-6) c = i; return c }
+  const aRowI = await page.$$eval('section.laps tbody tr', (trs) => trs.findIndex((tr) => tr.classList.contains('sel')))
+  const pool = valid.filter((j) => j !== aRowI)
+  // Each reference twice running (the second a repeat), spread over the laps, the last valid first.
+  const refs = []
+  for (let k = 0; refs.length < pickN; k++) {
+    const r = pool[pool.length - 1 - (Math.round((k * (pool.length - 1)) / Math.max(1, Math.ceil(pickN / 2) - 1)) % pool.length)]
+    refs.push(r, r)
+  }
+  refs.length = pickN
+  const picks = []
+  for (let k = 0; k < pickN; k++) {
+    if (await page.$('.vs-chip[aria-pressed="true"], [data-compare-pane]')) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
+    await page.evaluate(() => { window.__pickAt = 0; window.__cmpEv.length = 0; addEventListener('pointerdown', () => (window.__pickAt = performance.now()), { capture: true, once: true }) })
+    const vs = await (await rowsOf())[refs[k]].$('button.vs')
+    // --hover-ms N: the pointer rests on "vs" N ms before the press, as a hand's does (0: Playwright's
+    // click, which moves and presses at once).
+    if (hoverMs) { await vs.hover(); await page.waitForTimeout(hoverMs) }
+    await vs.click()
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    await page.waitForTimeout(50)
+    const r = await page.evaluate(() => {
+      const c = window.__pacerCompare, t0 = window.__pickAt
+      const at = (n) => (window.__cmpEv.find((e) => e[0] === n)?.[1] ?? NaN) - t0
+      const chunk = performance.getEntriesByType('resource').find((e) => /ComparePane-/.test(e.name) && e.startTime >= t0)
+      return { ms: c.firstFrameAt - t0, chunk: chunk ? chunk.responseEnd - t0 : null, mount: at('mount'), meta: at('loadedmetadata'), seeking: at('seeking'), seeked: at('seeked'),
+        url: (window.__urlAt ?? NaN) - t0, aT: c.aT(), bT: c.bT(), starts: [...c.chapterStarts], frameS: c.frameS }
+    })
+    const same = chapterOf(r.starts, r.aT) === chapterOf(r.starts, r.bT)
+    r.cls = k === 0 ? 'first' : refs[k] === refs[k - 1] ? 'repeat' : same ? 'same' : 'other'
+    // Frames from the chapter's last keyframe to pane B's frame, IF keyframes fall every --gop N
+    // frames from 0 (a GoPro's 60 at 59.94 fps): what the decoder had to decode for the seek.
+    r.gop = Math.round((r.bT - r.starts[chapterOf(r.starts, r.bT)]) / r.frameS) % gop
+    picks.push(r)
+  }
+  const f0 = (v) => (Number.isFinite(v) ? v.toFixed(0) : '-')
+  for (const [k, r] of picks.entries())
+    console.log(`cmp pick ${String(k + 1).padStart(2)}:   ${r.cls.padEnd(6)} ${f0(r.ms)} ms  (chunk ${r.chunk === null ? 'cached' : f0(r.chunk)}, <video> ${f0(r.mount)}, url ${f0(r.url)}, metadata ${f0(r.meta)}, seeking ${f0(r.seeking)}, seeked ${f0(r.seeked)}, frame ${f0(r.ms)}; keyframe +${r.gop})`)
+  for (const cls of ['first', 'same', 'other', 'repeat']) {
+    const ms = picks.filter((r) => r.cls === cls).map((r) => r.ms)
+    if (ms.length) console.log(`cmp pick ${cls.padEnd(6)} "vs" → pane B's first frame: ${ms.length} picks, median ${med(ms).toFixed(0)} max ${Math.max(...ms).toFixed(0)} ms`)
+  }
+  const pickMax = Math.max(...picks.map((r) => r.ms))
+  console.log(`cmp pick:      all ${picks.length}: median ${med(picks.map((r) => r.ms)).toFixed(0)} max ${pickMax.toFixed(0)} ms (budget 300; the run fails above ${pickBound})`)
+  if (pickMax > pickBound) throw new Error(`pane B's first frame took ${pickMax.toFixed(0)} ms after "vs", over ${pickBound} ms (WEB-58)`)
+  if (refs.at(-1) !== refI) {
+    await page.click('.vs-chip'); await page.waitForTimeout(300)
     await (await (await rowsOf())[refI].$('button.vs')).click()
     await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
-    pickMs.push(await page.evaluate(() => window.__pacerCompare.firstFrameAt - window.__pickAt))
-    if (k < 2) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
   }
-  console.log(`cmp pick:      "vs" → pane B's first frame ${pickMs.map((m) => m.toFixed(0)).join(' ')} ms (budget 300)`)
   early = 0
   const withRef = await clickTimes(cmpClicks, refI)
   console.log(`cmp lap click: with the reference on, pane A's first frame ${fmt(withRef)} (${((med2(withRef) / med2(base) - 1) * 100).toFixed(0)} % vs no reference; budget +10 %); `
