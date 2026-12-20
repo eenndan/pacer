@@ -15,6 +15,7 @@
 
 import { median, percentile } from './np'
 import { pyRound, type PerLapInput } from './statsTables'
+import { stints } from './statsStints'
 
 /** f"{x:.{d}f}": both round the exact binary value, but Python takes an EXACT tie to even where
  *  toFixed rounds it away from zero — so a tie is found on the exact expansion (toFixed(100) holds
@@ -30,7 +31,7 @@ export function fx(x: number, d: number): string {
 
 const DASH = '—'
 const MOVING_MS = 4.0, MAX_SAMPLE_GAP_S = 1.0, CHORD_SPEED_TOL = 1.5, MIN_KEPT_FRAC = 0.5   // stats.py
-const STINT_GAP_LAPS = 3.0, STINT_GAP_MIN_S = 90.0, ENVELOPE_PCT = 98.0, CLOUD_MAX = 4000
+const ENVELOPE_PCT = 98.0, CLOUD_MAX = 4000
 export const DURATION_CAPTION = 'GPS trace'
 export const VMIN_CAPTION = 'slowest point · typical lap'
 const BRAKE_TILE_CAPTION = 'on the brakes / lap · median', BRAKE_N_CAPTION = 'brake events / lap'
@@ -87,16 +88,6 @@ function pathDistance(x: ArrayLike<number>, y: ArrayLike<number>, t: ArrayLike<n
     kept += d
   }
   return [kept, raw > 0 ? kept / raw : 1]
-}
-
-/** stats.stint_count: the runs on track over the clean laps (split_stints at stint_gap_s). */
-function stintCount(ids: number[], lapTime: (i: number) => number, window: (i: number) => [number, number]): number {
-  if (!ids.length) return 0
-  const times = ids.map(lapTime).filter((x) => Number.isFinite(x) && x > 0)
-  const gap = times.length ? Math.max(STINT_GAP_MIN_S, STINT_GAP_LAPS * median(times)) : STINT_GAP_MIN_S
-  let runs = 1
-  for (let k = 1; k < ids.length; k++) if (window(ids[k]!)[0] - window(ids[k - 1]!)[1] >= gap) runs++
-  return runs
 }
 
 /** One valid lap's stats.LapStat fields the tiles read (null = no signal, never 0). */
@@ -180,7 +171,10 @@ export function statsTiles(p: TilesInput): StatsTiles {
   } else {
     for (const c of [DURATION_CAPTION, 'moving', 'distance', 'on track']) session.push({ caption: c, value: DASH })
   }
-  const runs = stintCount(p.clean, p.lapTime, p.lapWindow ?? p.window)
+  // stats.stint_count: WEB-65's stints() (statsStints.ts), the STINTS table's own split
+  const lw = p.lapWindow ?? p.window
+  const runs = stints({ ids: p.clean, times: p.clean.map(p.lapTime), starts: p.clean.map((i) => lw(i)[0]),
+    ends: p.clean.map((i) => lw(i)[1]), vmins: p.clean.map(() => null) }).length
   session.push({ caption: runs !== 1 ? 'runs' : 'runs · one continuous', value: runs ? String(runs) : DASH })
 
   // --- SPEED · G (hidden, heading and tiles, with no valid lap)

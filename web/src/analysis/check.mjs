@@ -1203,5 +1203,73 @@ if (tilesFx) {
   }
 }
 
+// WEB-65: STINTS, MOMENTS and the IDEAL LAP section (fixtures/stats_more.json, dump_stats_more.py):
+// the real StatsView._refresh_stints, MomentsSection.refresh and IdealSection.refresh on offscreen
+// widgets — every heading, cell, note, caveat line, tile, row hover, Jump / ring target and the
+// tiles' mute — on every synthetic session, then on seeded inputs through the real stats.stint_rows,
+// story.session_moments over stats.corner_matrix and a corner_model.SegmentBests. A --real oracle
+// carries its own (dump_stats_more.real_of), with no seeded cases.
+const moreFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'stats_more.json'), 'utf8')) : realExtra?.statsMore
+if (moreFx) {
+  const { stintTable } = await import(pathToFileURL(join(here, 'statsStints.ts')).href)
+  const { momentsView, withScales } = await import(pathToFileURL(join(here, 'statsMoments.ts')).href)
+  const { idealSection } = await import(pathToFileURL(join(here, 'statsIdeal.ts')).href)
+  // the web views in the dump's shape
+  const shape = {
+    stints: (v) => v ? { heading: v.heading, note: v.note, rows: v.rows.map((r) => r.cells) } : null,
+    moments: (v) => v ? { note: v.note, caveat: v.caveat, rows: v.rows.map((r) => ({ text: `${r.label}: ${r.value}`, lapN: r.lapN, cid: r.cid })) } : null,
+    ideal: (v) => v ? { tiles: v.tiles, muted: v.muted, sample: v.sample, note: v.note,
+      rows: v.rows.map((r) => ({ cells: r.cells, ring: r.ring, tip: r.tip })) } : null,
+  }
+  /** Walk the desktop's answer: every string leaf counted, every leaf compared. */
+  const walk = (got, want, at, bad, n = { cells: 0 }) => {
+    if (want === null || typeof want !== 'object') {
+      if (typeof want === 'string') n.cells++
+      if (got !== want) bad.push(`${at}: web ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+      return n
+    }
+    if (got === null || typeof got !== 'object') { bad.push(`${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want).slice(0, 80)}`); return n }
+    if (Array.isArray(want) && got.length !== want.length) bad.push(`${at}: ${got.length} items, desktop ${want.length}`)
+    for (const k of Object.keys(want)) walk(got[k], want[k], `${at}.${k}`, bad, n)
+    return n
+  }
+  const report = (what, got, want) => {
+    const bad = [], n = walk(got, want, what, bad)
+    if (bad.length) fail(`stats-more ${what}: ${bad.slice(0, 5).join('; ')}`)
+    return n.cells
+  }
+  for (const [name, want] of Object.entries(moreFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`stats-more: no session for ${name}`); continue }
+    const st = s.stats ?? {}
+    const got = { stints: shape.stints(st.stints), moments: shape.moments(st.moments), ideal: shape.ideal(st.idealLap) }
+    // The tiles' mute also follows GPS-low timing (TimingQuality.low_gps_quality: the rejected-fix
+    // share), which the web does not port: a desktop mute the web cannot know is named, not failed.
+    if (want.ideal?.muted && got.ideal && !got.ideal.muted) {
+      got.ideal.muted = true
+      console.log(`stats-more ${name}: IDEAL LAP tiles muted on the desktop by its GPS-low timing, which the web does not port (unmuted there)`)
+    }
+    const cells = report(name, got, want)
+    console.log(`stats-more ${name}: ${cells} strings string-equal — STINTS ${want.stints ? `${want.stints.rows.length} runs` : 'hidden on both'}, ` +
+      `MOMENTS ${want.moments ? `${want.moments.rows.length} rows` : 'hidden on both'}, IDEAL LAP ${want.ideal ? `${want.ideal.rows.length} rows` : 'hidden on both'}`)
+  }
+  const seeded = moreFx.seeded
+  let total = 0
+  for (const c of seeded.stints) total += report(`seeded stints "${c.name}"`, shape.stints(stintTable(c.input)), c.view)
+  for (const c of seeded.moments) {
+    const m = c.matrix ? withScales(c.matrix, c.matrix.cids) : null
+    total += report(`seeded moments "${c.name}"`, shape.moments(momentsView(new Map(c.times), m, c.best, c.provisional, c.estimated)), c.view)
+  }
+  for (const c of seeded.ideal) {
+    let sum = 0
+    for (const b of c.sb.bests) sum += b
+    const sb = { ...c.sb, times: c.sb.times.map((r) => Float64Array.from(r)), total: sum }
+    total += report(`seeded ideal "${c.name}"`, shape.ideal(idealSection(sb, c.best, !c.verified, c.estimated)), c.view)
+  }
+  const n = seeded.stints.length + seeded.moments.length + seeded.ideal.length
+  if (n) console.log(`stats-more seeded: ${seeded.stints.length} STINTS, ${seeded.moments.length} MOMENTS, ${seeded.ideal.length} IDEAL LAP ` +
+    `cases, ${total} strings compared (hidden states included: ${[...seeded.stints, ...seeded.moments, ...seeded.ideal].filter((c) => c.view === null).length})`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

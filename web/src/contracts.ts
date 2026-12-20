@@ -4,6 +4,9 @@
 
 import type { QuickestPart } from './analysis/quickest'
 import type { TileGroup } from './analysis/statsTiles'
+import type { StintTable } from './analysis/statsStints'
+import type { MomentsView } from './analysis/statsMoments'
+import type { IdealSectionView } from './analysis/statsIdeal'
 
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
@@ -206,6 +209,12 @@ export interface Session {
      *  lines, `quickestS`, its sector rows off SPLITS (set with the sector tables). */
     quickest?: { corners: QuickestPart | null; counted: number }
     quickestS?: QuickestPart
+    /** WEB-65: STINTS (statsStints.ts, absent at one run), MOMENTS (statsMoments.ts, absent with
+     *  nothing to say) and the IDEAL LAP section (statsIdeal.ts, absent where the desktop hides
+     *  it); all three ride the late message. */
+    stints?: StintTable
+    moments?: MomentsView
+    idealLap?: IdealSectionView
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */

@@ -29,6 +29,9 @@ import { statsTiles } from './statsTiles'
 import { bestCandidates, summarize } from './stats'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
 import { quickestCorners } from './quickest'
+import { stintTable } from './statsStints'
+import { momentsView, withScales } from './statsMoments'
+import { idealSection } from './statsIdeal'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
@@ -395,6 +398,17 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1),
         lapWindow: (i) => [info[i].startT, info[i].startT + info[i].timeS] })
+      // WEB-65: STINTS, MOMENTS and the IDEAL LAP section — no g read, but built here so nothing new
+      // runs before the first lap is posted.
+      const ids65 = sc.clean, prov65 = session.track.provisional
+      const vmin65 = (i: number) => { const v = sc.arrays(i).v; let m = Infinity; for (const x of v) if (x < m) m = x; return v.length ? m * 3.6 : null }
+      const stints = stintTable({ ids: ids65, times: ids65.map((i) => info[i].timeS), starts: ids65.map((i) => info[i].startT),
+        ends: ids65.map((i) => info[i].startT + info[i].timeS), vmins: ids65.map(vmin65) })
+      const m65 = cornerMatrix(sc)
+      const moments = momentsView(new Map(ids65.map((i) => [i, info[i].timeS])),
+        m65 && sc.corners ? withScales(m65, sc.corners.list.map((c) => c.cid)) : null, sc.best, prov65, estimated)
+      const idealLap = idealSection(segmentBests, sc.best, prov65, estimated)
+      stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(idealLap ? { idealLap } : {}) }
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, tiles }
     }
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
