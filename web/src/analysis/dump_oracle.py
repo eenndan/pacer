@@ -366,6 +366,7 @@ def habit_of(tmp):
     the two are one recording."""
     sys.path.insert(0, os.path.join(ROOT, "web", "scripts"))
     import make_demo as wd
+
     from studio.dev import make_demo as md
     rec = sg.generate(os.path.join(tmp, "habit"), md.DEMO_SEED, wd.DEMO_LAPS, chapters=1,
                       origin=md.DEMO_ORIGIN, habit=wd.HABIT)
