@@ -657,7 +657,7 @@ try {
 {
   // WEB-44: a --real oracle carries its own cells (dump_gmeter.corner_cells / braking_cells).
   const statsFx = realExtra ? { corners: { real: realExtra.stats.corners }, braking: { real: realExtra.stats.braking },
-    byLap: { real: realExtra.stats.byLap ?? null } }
+    byLap: { real: realExtra.stats.byLap ?? null }, perLap: { real: realExtra.stats.perLap ?? [] } }
     : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const want = statsFx.corners
   for (const [name, rows] of Object.entries(want)) {
@@ -708,6 +708,25 @@ try {
     }
     if (bad.length) fail(`stats by-lap ${name}: ${bad.slice(0, 6).join('; ')}`)
     else console.log(`stats ${name}: CORNERS BY LAP ${want.rows.length} laps × ${want.columns.length}, ${cells} cells string-equal (${marks} ▼), heat and muted equal`)
+  }
+}
+
+// WEB-38: PER LAP, every cell (its g, brake and coast columns read the late g-meter).
+{
+  const fx = realExtra ? { real: realExtra.stats.perLap ?? [] }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).perLap ?? {}
+  for (const [name, rows] of Object.entries(fx)) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.perLap ?? []
+    const bad = []
+    if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
+    let cells = 0
+    for (let i = 0; i < Math.min(got.length, rows.length); i++) {
+      rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`lap ${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats per-lap ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: PER LAP ${rows.length} rows × 9, ${cells} cells string-equal`)
   }
 }
 

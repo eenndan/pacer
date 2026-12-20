@@ -177,6 +177,29 @@ def corner_grid_cells(s):
     return {"columns": ["Lap", "Lap time", *[f"C{c}" for c in m.cids]], "rows": rows}
 
 
+def per_lap_cells(s, gps_only=False):
+    """WEB-38: stats_panel.StatsView._refresh_lap_table, the cell texts only (km/h). `gps_only`: the
+    meter rebuilt without the IMU first — the synthetic gate's web sessions are built from fixes
+    alone (dump_oracle.raw_of), so their g is the GPS-derived meter and this is its desktop twin."""
+    if gps_only:
+        s._build_gmeter(None, None, None)
+        s.stats.invalidate()
+    from studio import data_quality
+    from studio._signal import DASH, best_lap_mark_ids, fmt_time
+    rows = s.stats.lap_stats()
+    best = s.best_lap_id() if s.timing_verified else None
+    warned = data_quality.lap_warnings(s)
+    starred = best_lap_mark_ids({r.idx: r.time for r in rows}, best, set(warned))
+
+    def num(v, f):
+        return f.format(v) if v is not None else DASH
+    return [{"n": r.idx + 1, "cells": [
+        f"{'★ ' if r.idx in starred else ''}{r.idx + 1}{' ⚠' if r.idx in warned else ''}", fmt_time(r.time),
+        num(r.vmax_kmh, "{:.1f}"), num(r.avg_kmh, "{:.1f}"), num(r.vmin_kmh, "{:.1f}"),
+        num(r.peak_lat_g, "{:.2f}"), num(r.peak_brake_g, "{:.2f}"), num(r.brake_s, "{:.1f}"),
+        num(r.coast_s, "{:.1f}")]} for r in rows]
+
+
 def stats_main(out_path):
     import tempfile
 
@@ -185,7 +208,7 @@ def stats_main(out_path):
 
     from studio import load
     from studio.dev import synth_gopro as sg
-    out, braking, by_lap = {}, {}, {}
+    out, braking, by_lap, per_lap = {}, {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -207,10 +230,11 @@ def stats_main(out_path):
             out[name] = corner_cells(sess)
             braking[name] = braking_cells(sess)
             by_lap[name] = corner_grid_cells(sess)
+            per_lap[name] = per_lap_cells(sess, gps_only=True)
         ingest.read_recording = load.read_recording = do.READ
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
-                   "byLap": by_lap}, f,
+                   "byLap": by_lap, "perLap": per_lap}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

@@ -208,3 +208,73 @@ export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, 
   })
   return { columns: ['Lap', 'Lap time', ...ca.list.map((c) => `C${c.cid}`)], rows }
 }
+
+// ---- PER LAP (studio/stats_panel.py _refresh_lap_table over SessionStats.lap_stats) ------------
+// One row per VALID lap, session order: Lap ("★ " on the best lap and any lap printing its time,
+// best_lap_mark_ids; " ⚠" on a dropout, off-line or missing-chapter lap) · Time (fmt_time) · Vmax ·
+// Avg (odometer / lap time) · Min, km/h · Lat g · Brk g (the g-meter's peaks inside the lap's
+// window, t0 inclusive, t1 exclusive) · Brake s (the brake indicator's trapezoid inside the events)
+// · Coast s (the coast spans summed). The g, brake and coast cells wait for the g-meter (Session.g),
+// so the table is computed with the late message; without a g signal they are dashes, as there.
+
+export const LAP_COLUMNS = ['Lap', 'Time', 'Vmax', 'Avg', 'Min', 'Lat g', 'Brk g', 'Brake s', 'Coast s'] as const
+const WARN_SUFFIX = ' ⚠'
+
+/** _signal.printed_ms: the whole milliseconds fmt_time prints. */
+function printedMs(sec: number): number {
+  const m = Math.floor(sec / 60), s = sec - 60 * m
+  return m * 60000 + Math.round(Number(s.toFixed(3)) * 1000)
+}
+
+export interface PerLapInput {
+  valid: number[]
+  lapTime: (id: number) => number
+  window: (id: number) => [number, number]
+  arrays: (id: number) => { d: Float64Array; v: Float64Array; elapsed: Float64Array }
+  /** The lap's brake events, indicator and coast spans; undefined without a g signal. */
+  channel: (id: number) => { events: import('./channels').BrakeEvent[]; on: Float64Array; coasts: { duration: number }[] } | undefined
+  brakeTime: (id: number) => number
+  g: { t: Float64Array; lat: Float64Array; long: Float64Array } | null
+  best: number | null
+  warned: Set<number>
+}
+
+export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
+  const f = (v: number | null, d: number) => (v === null ? DASH : v.toFixed(d))
+  const times = new Map(p.valid.map((i) => [i, p.lapTime(i)]))
+  // best_lap_mark_ids
+  const starred = new Set<number>()
+  if (p.best !== null) {
+    starred.add(p.best)
+    const bt = times.get(p.best)
+    if (bt !== undefined && Number.isFinite(bt)) {
+      const bms = printedMs(bt), clean = p.valid.some((i) => !p.warned.has(i))
+      for (const [i, t] of times) if (Number.isFinite(t) && printedMs(t) === bms && !(p.warned.has(i) && clean)) starred.add(i)
+    }
+  }
+  return p.valid.map((i) => {
+    const lt = times.get(i)!
+    const { d, v } = p.arrays(i)
+    let vmax: number | null = null, vmin: number | null = null
+    if (v.length) { vmax = -Infinity; vmin = Infinity; for (const x of v) { if (x > vmax) vmax = x; if (x < vmin) vmin = x } }
+    const avg = d.length && lt > 0 ? (d[d.length - 1] / lt) * 3.6 : null
+    let lat: number | null = null, brk: number | null = null, brakeS: number | null = null, coastS: number | null = null
+    if (p.g) {
+      const [t0, t1] = p.window(i)
+      let la = -Infinity, lo = Infinity, nla = 0, nlo = 0
+      for (let k = 0; k < p.g.t.length; k++) {
+        const t = p.g.t[k]
+        if (!(t >= t0 && t < t1)) continue
+        const a = p.g.lat[k], b = p.g.long[k]
+        if (Number.isFinite(a)) { nla++; if (Math.abs(a) > la) la = Math.abs(a) }
+        if (Number.isFinite(b)) { nlo++; if (b < lo) lo = b }
+      }
+      if (nla && nlo) { lat = la; brk = Math.max(0.0, -lo) }
+      const ch = p.channel(i)
+      brakeS = ch ? p.brakeTime(i) : 0.0
+      coastS = ch ? ch.coasts.reduce((s, c) => s + c.duration, 0) : 0.0
+    }
+    return { n: i + 1, cells: [`${starred.has(i) ? BEST_MARK : ''}${i + 1}${p.warned.has(i) ? WARN_SUFFIX : ''}`, fmtTime(lt),
+      f(vmax, 1), f(avg, 1), f(vmin, 1), f(lat, 2), f(brk, 2), f(brakeS, 1), f(coastS, 1)] }
+  })
+}
