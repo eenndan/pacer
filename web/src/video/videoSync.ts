@@ -24,6 +24,11 @@ export const LAP_SEEK_NUDGE_S = 0.01
  * 1 ms in stays inside the frame at any rate below 1000 fps. */
 export const SWITCH_SEEK_INTO_FRAME_S = 0.001
 
+/** WEB-46: how long after a paused seek's `seeked` its frame may take to come through
+ * requestVideoFrameCallback before the landing is reported from `currentTime` instead. Far past
+ * rVFC's own latency (a frame or two; ~100 ms on a CPU throttled 6×), so it only ever stands in. */
+export const SEEK_FRAME_FALLBACK_MS = 250
+
 export type FrameListener = (sampleIdx: number, chainedT: number) => void
 
 interface FrameMeta {
@@ -52,6 +57,7 @@ export class VideoSync {
   private listeners: FrameListener[] = []
   private frameHandle = 0
   private rafHandle = 0
+  private seekFallback = 0
   private destroyed = false
   private firstFrameDue = false // mark('first-frame') on the next presented frame after playLap
   private firstFrameT0 = 0
@@ -72,6 +78,8 @@ export class VideoSync {
   lastChapterGapMs: number | null = null
   /** Called with the measured ms whenever a seek's first frame is presented. */
   onSeekFrame: ((ms: number) => void) | null = null
+  /** Paused seeks whose landing was read from currentTime, rVFC silent past the wait (WEB-46). */
+  seekFallbacks = 0
   /** Called once if the browser cannot play a chapter (error event, or no video track). */
   onUnsupported: ((reason: string) => void) | null = null
   /** Called once if the original drops > 10 % of its frames over 3 s of play. */
@@ -222,6 +230,7 @@ export class VideoSync {
     if (this.frameHandle && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(this.frameHandle)
     if (this.rafHandle) cancelAnimationFrame(this.rafHandle)
     clearInterval(this.roughTimer)
+    clearTimeout(this.seekFallback)
     v.removeEventListener('seeked', this.onSeeked)
     v.removeEventListener('loadedmetadata', this.onLoadedMetadata)
     v.removeEventListener('ended', this.onEnded)
@@ -318,6 +327,25 @@ export class VideoSync {
   private onSeeked = (): void => {
     this.seekBusy = false
     this.pump()
+    // WEB-46: a paused seek's frame can be presented without rVFC ever reporting it: a callback
+    // carrying an older frame (a new source's media time 0, or the last frame shown while playing)
+    // runs after the seek's frame replaced it, and the callback it re-arms waits for a NEXT frame,
+    // which a paused video never presents. The picture is right, but the clock and the badges keep
+    // the old frame's time, and a seek whose aim the old frame did not meet never reports its
+    // landing (compare's pane B, captured on a CPU throttled 4-6×). So once the wait is up, if the
+    // frame last reported is not the one on screen (paused: the frame covering currentTime) or the
+    // seek still waits for its frame, report the landing from currentTime; a late rVFC frame then
+    // only refines the time.
+    clearTimeout(this.seekFallback)
+    if (this.seekBusy || this.loading || !this.video.paused) return
+    this.seekFallback = window.setTimeout(() => {
+      const v = this.video
+      if (this.destroyed || this.seekBusy || this.loading || !v.paused || v.seeking || v.readyState < 2) return
+      const off = v.currentTime + (this.alt?.startLocal ?? 0) - this.lastLocal
+      if (!this.firstFrameAim && off > -1e-3 && off < this.frameDt + 1e-3) return
+      this.seekFallbacks++
+      this.frame(v.currentTime, false)
+    }, SEEK_FRAME_FALLBACK_MS)
   }
 
   /** The end of a chapter: roll into the next one from its start, still playing. */
@@ -383,14 +411,16 @@ export class VideoSync {
     }
   }
 
-  private frame(mediaTime: number): void {
+  /** A presented frame; `presented` false: a paused seek's landing read from `currentTime` (the
+   * time asked for, not the frame's start), which must not teach the frame interval. */
+  private frame(mediaTime: number, presented = true): void {
     if (this.loading) return // a stale frame of the previous source
     const localT = mediaTime + (this.alt?.startLocal ?? 0)
     const t = chainedT(this.table, this.chapter, localT)
     const now = performance.now()
     const step = localT - this.lastLocal
-    if (step > 1e-4 && step < this.frameDt) this.frameDt = step
-    this.lastLocal = localT
+    if (presented && step > 1e-4 && step < this.frameDt) this.frameDt = step
+    this.lastLocal = presented ? localT : NaN
     const aim = this.firstFrameAim
     // A frame is the seek's first only once it shows the target: one presented before the seek
     // lands (playback still running, the old chapter, or a frame before the target) must not stop

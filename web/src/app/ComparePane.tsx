@@ -79,6 +79,8 @@ interface CompareDebug {
   quality: () => { dropped: number; total: number } | null
   /** performance.now() of pane B's first frame, and of the last settle's frame. */
   firstFrameAt: number | null
+  /** Pane B's seeks whose landing was read from currentTime, rVFC silent (VideoSync, WEB-46). */
+  fallbacks: () => number
 }
 declare global {
   interface Window {
@@ -108,7 +110,7 @@ export default function ComparePane(props: ComparePaneProps) {
     const dbg: CompareDebug = (window.__pacerCompare = {
       aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
       frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, still: false, firstFrameAt: null,
-      bT: () => sync.currentT, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
+      bT: () => sync.currentT, fallbacks: () => sync.seekFallbacks, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
       quality: () => {
         const q = v.getVideoPlaybackQuality?.()
         return q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null
