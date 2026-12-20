@@ -10,8 +10,8 @@
 // g-meter's source, and (WEB-68) Timing: the clock and the quality gate's rejected-fix share
 // (./timing.ts), and (WEB-71) Video sync (the fit's drift reading beside the GPS lag applied) and GPS
 // quality over time (the per-second quality strip, ./quality.ts). NOT ported, for want of the data:
-// Break in series and Chapter not read (desynced / unreadable chapters), and the Rotation
-// cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
+// Break in series and Chapter not read (desynced / unreadable chapters) (TRUST_NOT_PORTED). WEB-73:
+// the Rotation cross-check (./rotation.ts). WEB-50 ports the IMU↔GPS cross-check row, off the
 // g-meter's own CrossCheck; WEB-71 its PARTIAL-GPS clauses (gmeter.ts GpsCoverage). DOM-free: the
 // view only lays the rows out.
 
@@ -23,6 +23,7 @@ import { pyFixed } from './ideal'
 import type { CrossCheck, GpsCoverage } from './gmeter'
 import { GAIN_MIN_LAT_RMS, checkedOver, coverageRefusal, notChecked } from './gmeter'
 import type { StripRow } from './quality'
+import { rotationRow, type RotationCheck } from './rotation'
 
 const DASH = '—'
 const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
@@ -280,7 +281,7 @@ export interface TrustRow { term: string; value: string; caveat: boolean; lead?:
 
 /** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
 export const TRUST_NOT_PORTED = ['Break in series',
-  'Chapter not read', 'Rotation cross-check'] as const
+  'Chapter not read'] as const
 
 const AGREE_MIN_CORR = 0.7   // gmeter.AGREE_MIN_CORR: under it (printed r) an agreement is a "loose fit"
 /** f"{n:,}" */
@@ -320,6 +321,8 @@ export interface TrustInput {
   coverage?: GpsCoverage | null
   /** WEB-71: the quality strip's verdict and the valid laps it grades (./quality.ts); absent: no row. */
   strip?: StripRow | null
+  /** WEB-73: Session.rotation_cross (./rotation.ts); null / absent: no row. */
+  rotation?: RotationCheck | null
 }
 
 /** _signal.exclusion_summary: "2 don't end where they started, 1 off the session median". */
@@ -420,5 +423,6 @@ export function trustRows(p: TrustInput): TrustRow[] {
   } else if (p.coverage) {
     say('IMU↔GPS cross-check', true, 'not checked', 'caution', ` · ${notChecked(p.coverage)}`)
   }
+  if (p.rotation) { const r = rotationRow(p.rotation); say('Rotation cross-check', r.caveat, r.words, r.tone, r.rest) }
   return rows
 }
