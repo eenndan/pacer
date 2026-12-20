@@ -104,6 +104,16 @@ export function deltaBetween(s: Session, a: number, b: number, tInA: number): nu
   return e - bElapsedAt(p, dA, g)
 }
 
+/** WEB-37: seconds into lap `b` at the place lap `a` is `tInA` seconds in (clamped to lap a) —
+ *  where the compare's second video pane settles (CompareController.fanout_seek_b), the time the
+ *  map ghost's sample is nearest. Null when either lap is missing or degenerate. */
+export function refElapsedAt(s: Session, a: number, b: number, tInA: number): number | null {
+  const p = pairOf(s, a, b)
+  if (!p) return null
+  const g = guesses()
+  return bElapsedAt(p, interpAt(tInA, p.lc.elapsed, p.lc.dist, g[4]), g)
+}
+
 /** delta_between at every sample of lap `a`'s own columns, keyed by its elapsed time. */
 export function pairDeltaAlongLap(s: Session, a: number, b: number):
   { elapsed: Float64Array; deltaS: Float64Array } | null {

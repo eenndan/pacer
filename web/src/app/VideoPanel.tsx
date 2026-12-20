@@ -21,7 +21,20 @@ import type { VideoSync } from '../video/videoSync'
 import type { DemoPlayerProps } from '../demo/DemoPlayer'
 import { setLapClickHandler, setSpaceHandler } from './keys'
 import { setMarker, setScrubHandler } from './marker'
-import { selectedLap, store, useStore } from './store'
+import { pickedRef, selectedLap, store, useStore } from './store'
+import type { ComparePaneProps } from './ComparePane'
+
+// WEB-37: compare's second pane, its own chunk — fetched once a reference is picked, never before.
+let compareP: Promise<{ default: ComponentType<ComparePaneProps> }> | null = null
+function CompareSlot(props: ComparePaneProps) {
+  const [P, setP] = useState<ComponentType<ComparePaneProps> | null>(null)
+  useEffect(() => {
+    let live = true
+    void (compareP ??= import('./ComparePane')).then((m) => live && setP(() => m.default))
+    return () => void (live = false)
+  }, [])
+  return P ? <P {...props} /> : null
+}
 
 /** What this panel drives: VideoSync, or the demo's VirtualClockSync (WEB-22). */
 type SyncApi = Pick<VideoSync, 'playLap' | 'showLap' | 'toggle' | 'seek' | 'lapN'>
@@ -49,6 +62,11 @@ export default function VideoPanel() {
     probe: null, nativeFailed: false, proxy: null, asked: false,
   })
   const demo = useStore((s) => !!s.demo)
+  // WEB-37: the picked reference, while it is not the selected lap itself; null = no second pane.
+  const refN = useStore((s) => {
+    const r = pickedRef(s)
+    return r !== null && r !== s.selectedLapN ? r : null
+  })
   const api = useRef<SyncApi | null>(null)
   // The lap last started with playLap: Space toggles it from there on.
   const played = useRef<number | null>(null)
@@ -180,26 +198,31 @@ export default function VideoPanel() {
   if (!session) return null
   if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={setMarker} />
   return (
-    <Player
-      session={session}
-      files={files}
-      lapN={lapN}
-      codec={codec}
-      apiRef={api as { current: VideoSync | null }}
-      onFrame={setMarker}
-      alternates={alternates}
-      status={status}
-      failLine={failLine}
-      onUnsupported={(reason) => {
-        debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
-        run.current.nativeFailed = true
-        wantRef.current('error')
-      }}
-      onRough={() => {
-        debug().events.push({ what: 'native rough', at: performance.now() })
-        wantRef.current('dropped frames')
-      }}
-    />
+    <>
+      <Player
+        session={session}
+        files={files}
+        lapN={lapN}
+        codec={codec}
+        apiRef={api as { current: VideoSync | null }}
+        onFrame={setMarker}
+        alternates={alternates}
+        status={status}
+        failLine={failLine}
+        onUnsupported={(reason) => {
+          debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
+          run.current.nativeFailed = true
+          wantRef.current('error')
+        }}
+        onRough={() => {
+          debug().events.push({ what: 'native rough', at: performance.now() })
+          wantRef.current('dropped frames')
+        }}
+      />
+      {refN !== null && lapN !== null && (
+        <CompareSlot session={session} files={files} alternates={alternates} aN={lapN} bN={refN} syncA={api} />
+      )}
+    </>
   )
 }
 

@@ -270,3 +270,17 @@
 .stats-table td.heatp2 { background: color-mix(in srgb, var(--slower) 28%, transparent); }
 .stats-table td.heatn1 { background: color-mix(in srgb, var(--faster) 14%, transparent); }
 .stats-table td.heatn2 { background: color-mix(in srgb, var(--faster) 28%, transparent); }
+
+/* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first, stacked at ≤ 700 px;
+   each pane's "Δ vs other" badge top right. Without a reference none of this matches. */
+.slot-video:has(.cmp-pane) { display: flex; gap: 2px; }
+.slot-video:has(.cmp-pane) > .player { flex: 1 1 0; min-width: 0; }
+.cmp-pane .player-row { min-height: calc(var(--tap) + 2 * var(--s1) + 1px); }
+.cmp-cap { font-size: var(--t-xs); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-badge { position: absolute; z-index: 2; right: var(--s2); top: var(--s2); padding: 2px var(--s3); border-radius: 999px;
+  font-size: var(--t-s); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--fg); background: #15181ed9;
+  border: 1px solid var(--line-2); pointer-events: none; }
+.cmp-badge.ahead { color: var(--faster); } .cmp-badge.behind { color: var(--slower); }
+@media (max-width: 700px) {
+  .slot-video:has(.cmp-pane) { flex-direction: column; height: calc(2 * ((100vw - 2 * var(--s3) - 2px) * 9 / 16 + 53px)); }
+}
