@@ -49,6 +49,19 @@ import struct, sys
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg
 out, laps, chapters, still = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == '1'
+park = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
+kw = {'origin': (46.0, -31.0)} if park else {}
+if park:
+    # WEB-68: the kart parks part-way round its one lap (that fix's place, speeds 0 from there):
+    # the trace ends before a second pass of the demo circuit's verified line, no lap.
+    orig = sg._gps_rows
+    def parked(*a, **k):
+        media, rows = orig(*a, **k)
+        cut = int(len(rows) * park)
+        f0 = struct.unpack('>7i2H', rows[cut])
+        return media, rows[:cut] + [struct.pack('>7i2H', f0[0], f0[1], f0[2], 0, 0, *struct.unpack('>7i2H', r)[5:])
+                                    for r in rows[cut:]]
+    sg._gps_rows = parked
 if still:
     orig = sg._gps_rows
     def pinned(*a, **k):
@@ -56,11 +69,12 @@ if still:
         f0 = struct.unpack('>7i2H', rows[0])
         return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
     sg._gps_rows = pinned
-for p in sg.generate(out, laps=laps, chapters=chapters).paths:
+for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
-const gen = (name, laps, chapters, still = false) =>
-  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0'], { encoding: 'utf8' })
+const gen = (name, laps, chapters, still = false, park = 0) =>
+  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0',
+    ...(park ? [String(park)] : [])], { encoding: 'utf8' })
     .trim().split('\n').filter(Boolean)
 const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
   "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
@@ -74,6 +88,7 @@ const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapte
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
+const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
   const p = join(tmp, 'VID_20261219.mp4')
@@ -478,6 +493,36 @@ const cases = {
     expect(got === 'video-only' && line === 'The kart never moved in this recording, so there are no laps.',
       `showed ${got}: ${line ?? (await text(page, '.error'))}`)
     return `"${line}"`
+  },
+
+  // 9c. WEB-68: a recording with no complete lap (the kart parks part-way round): the Stats page's
+  //    banner and its prose, string-equal to the desktop's own load of the same file
+  //    (stats_panel.NO_LAPS_BANNER, data_quality.no_laps_body_for), and no Pace tab.
+  async 'no-laps-prose'(page) {
+    const files = parked()
+    const desk = execFileSync(python, ['-c', `
+import sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from studio.session import Session
+from studio import data_quality as dq, stats_panel as sp
+s = Session.load(sys.argv[2:])
+print(len(s.valid_lap_ids()))
+print(sp.NO_LAPS_BANNER)
+print(dq.no_laps_body_for(s))
+`, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } })
+    const [n, banner, body] = desk.trim().split('\n').slice(-3)
+    expect(n === '0', `the desktop finds ${n} valid laps in the parked recording`)
+    await page.goto(page.base + '?perf')
+    await page.setInputFiles('#file', files)
+    await page.waitForSelector('.stats-nolaps', { state: 'attached', timeout: 30000 })
+    await page.click('details.stats > summary')
+    const got = [await text(page, '.stats-nolaps-banner'), await text(page, '.stats-nolaps .note')]
+    const pace = await page.$('#stats-tab-pace')
+    expect(got[0] === banner && got[1] === body && !pace,
+      `web "${got.join(' | ')}"${pace ? ' (with a Pace tab)' : ''} ≠ desktop "${banner} | ${body}"`)
+    return `"${body}"`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load

@@ -28,6 +28,8 @@ import { interp } from '../analysis/lag'
 import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/quickest'
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
+/** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
+const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
 const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
@@ -79,7 +81,8 @@ export default function StatsPanel(props: { session: Session }) {
   // WEB-64: SESSION heads the desktop page, above DATA TRUST
   if (st?.tiles) tabs.push({ id: 'session', label: 'Session' })
   if (st?.trust?.length) tabs.push({ id: 'trust', label: 'Data trust' })
-  if (st?.pace) tabs.push({ id: 'pace', label: 'Pace' })
+  // WEB-68: with no valid lap the desktop hides PACE behind its banner (_set_no_laps_state)
+  if (st?.pace && !s.noLaps) tabs.push({ id: 'pace', label: 'Pace' })
   // WEB-65: the desktop page's next three, in its order (each absent where the desktop hides it)
   if (st?.stints) tabs.push({ id: 'stints', label: 'Stints' })
   if (st?.moments) tabs.push({ id: 'moments', label: 'Moments' })
@@ -148,6 +151,10 @@ export default function StatsPanel(props: { session: Session }) {
         <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
       </summary>
       <div class="where-body stats-body">
+        {s.noLaps ? <div class="stats-nolaps" role="note">
+          <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>
+          <p class="note">{s.noLaps}</p>
+        </div> : null}
         <div class="stats-tabs" role="tablist" aria-label="Stats tables" onKeyDown={onKey}>
           {tabs.map((t) => (
             <button type="button" role="tab" id={`stats-tab-${t.id}`} key={t.id} aria-selected={t.id === cur.id}
@@ -184,8 +191,8 @@ export default function StatsPanel(props: { session: Session }) {
           {cur.id === 'trust' ? <>
             <h3 class="stats-h">DATA TRUST</h3>
             <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
-              the data came from. Not stated here yet: the timing clock, the video sync, GPS quality over time, chapter breaks,
-              and the IMU↔GPS and rotation cross-checks.</p>
+              the data came from. Not stated here yet: the video sync, GPS quality over time, chapter breaks and the rotation
+              cross-check.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table">
               <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
                 <thead>

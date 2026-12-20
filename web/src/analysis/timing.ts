@@ -167,7 +167,6 @@ const NO_LAPS_ONE_CROSSING_REASON = 'The GPS trace crosses the start/finish line
 const NO_LAPS_NEXT_ACTION = 'If this is the right track, drag the start/finish line on the map to set where a lap begins.'
 const NO_LAPS_ALT_ACTION = 'If it is the wrong recording, open another with ⌘O.'
 const NO_LAPS_LAYOUT_ACTION = 'If this is another layout of the same venue, drag the start/finish line on the map to set where a lap begins.'
-export const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
 /** no_laps_body_for(session): `crossings` = lap_count(), `why` = exclusion_summary of the excluded
  *  laps' reasons ('' for none), `open` = one of them does not end where it started. */
