@@ -623,6 +623,20 @@ const cases = {
     expect(painted > 1000, `the speed chart is blank after the late message (${painted} pixels drawn)`)
     const ids = await page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
     expect(ids.length >= 4, `tabs: ${ids}`)
+    // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
+    // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
+    expect(ids[0] === 'stats-tab-trust' && ids[1] === 'stats-tab-pace', `tab order: ${ids}`)
+    const opened = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
+    expect(opened === 'stats-tab-corners', `opened on ${opened}`)
+    await page.click('#stats-tab-pace')
+    const pace = await page.$$eval('table.stats-pace tbody tr', (r) => r.map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent]))
+    expect(pace.length === 6 && pace[0][0] === 'best lap' && /^\d+:\d\d\.\d{3}$/.test(pace[0][1]) && pace.some(([c]) => c.startsWith('best rolling')),
+      `PACE tiles: ${JSON.stringify(pace)}`)
+    await page.click('#stats-tab-trust')
+    const trust = await page.evaluate(() => ({ cap: document.getElementById('stats-cap-trust').textContent,
+      rows: [...document.querySelectorAll('table.stats-trust tbody tr')].map((x) => [x.querySelector('th').textContent, x.getBoundingClientRect().height]) }))
+    expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
+      `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.focus(`#${ids[0]}`)
     const seen = []
     for (let k = 0; k < ids.length; k++) {
@@ -653,7 +667,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers`
+    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and

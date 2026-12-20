@@ -296,6 +296,141 @@ def per_lap_cells(s, gps_only=False):
         num(r.coast_s, "{:.1f}")]} for r in rows]
 
 
+def pace_cells(s):
+    """WEB-47: stats_panel.StatsView.refresh's PACE tiles, (caption, value) in the grid's order, and
+    the section heading — composed from the same stats_service calls, Qt-free (the sparkline is not)."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, fmt_time
+    st = s.stats
+    figs = stats_service.pace_figures(st)
+    pace = figs.pace
+    tiles = {}
+    if pace is not None:
+        tiles["best"] = ["best lap", fmt_time(pace.best)]
+        tiles["median"] = [f"median · {pace.n} clean lap{'' if pace.n == 1 else 's'}", fmt_time(pace.median)]
+        tiles["sigma"] = [stats_service.sigma_caption(pace.middle_half),
+                          f"{figs.sigma:.2f} s" if figs.sigma is not None else DASH]
+        tiles["race"] = [stats_service.RACE_PACE_CAPTION,
+                         fmt_time(figs.race_pace) if figs.race_pace is not None else DASH]
+        verdict = stats_service.trend_verdict(figs.trend)
+        tiles["trend"] = (["trend", DASH] if verdict is None
+                          else [f"trend · {verdict}", stats_service.fmt_trend(figs.trend)])
+    else:
+        tiles = {"best": ["best lap", DASH], "median": ["median lap", DASH],
+                 "sigma": [stats_service.SIGMA_CAPTION, DASH],
+                 "race": [stats_service.RACE_PACE_CAPTION, DASH], "trend": ["trend", DASH]}
+    whole = figs.why.get(stats_service.BEST)
+    heading = "PACE" if whole is None else f"PACE · {whole.caption}"
+    if whole is None:   # set_shortfall(on_face=True): a dashed tile's caption says what it needs
+        for key, why_key in (("best", stats_service.BEST), ("median", stats_service.MEDIAN),
+                             ("sigma", stats_service.SIGMA), ("race", stats_service.RACE_PACE),
+                             ("trend", stats_service.TREND)):
+            why = figs.why.get(why_key)
+            if why is not None:
+                tiles[key][0] = stats_service.blank_caption(tiles[key][0], why)
+    rolling = stats_service.rolling_shown(s.best_rolling_lap(), figs)
+    best = pace.best if pace is not None else None
+    estimated = bool(s.timing_quality.media_clock)
+    caption = stats_service.rolling_caption(rolling, best, estimated)
+    short = figs.why.get(stats_service.ROLLING)
+    if short is not None:
+        caption = stats_service.blank_caption(stats_service.ROLLING_CAPTION, short)
+    tiles["rolling"] = [caption, fmt_time(rolling) if rolling is not None else DASH]
+    return {"heading": heading, "rows": [{"caption": tiles[k][0], "value": tiles[k][1]}
+                                         for k in ("best", "median", "race", "rolling", "sigma", "trend")]}
+
+
+def trust_rows(s):
+    """WEB-47: the DATA TRUST card itself — stats_trust.TrustSection.refresh on an offscreen widget,
+    its rows as (term, value, caveat)."""
+    from PySide6.QtWidgets import QApplication
+
+    from studio.stats_trust import TrustSection
+    _app = QApplication.instance() or QApplication([])
+    sec = TrustSection()
+    sec.refresh(s)
+    return [[t, v, bool(c)] for t, v, c in sec.card.rows()]
+
+
+def trust_cases(s):
+    """WEB-47: the DATA TRUST rows the synthetic sessions never reach — laps left out (with brief
+    crossings), brief crossings alone, the three ⚠ kinds over several laps, a refused accelerometer,
+    no g at all — each the real card on `s` with the one accessor it reads patched, beside the
+    statsPace.trustRows input that states the same session."""
+    from studio import data_quality
+    from studio import stats_trust as stt
+    valid = s.valid_lap_ids()
+    closed = s.lap_count() - 1
+    real = data_quality.laps_by_kind
+
+    class Axis:
+        def refusal(self):
+            return "its gravity axis points sideways, so its forward and lateral cannot be told apart"
+
+        def summary(self):
+            return "axis check: refused"
+
+    def case(name, excluded=None, extra=0, kinds=None, g="gps", track=True):
+        patches = {}
+        if excluded is not None:
+            patches["excluded_lap_ids"] = lambda: sorted(excluded)
+            patches["excluded_lap_reasons"] = lambda: dict(excluded)
+        if extra:
+            patches["lap_count"] = lambda: closed + 1 + extra
+        if g == "refused":
+            patches["gmeter_axis"] = lambda: Axis()
+            patches["gmeter_source"] = lambda: "gps"
+        if g is None:
+            patches["has_gmeter"] = False
+        if not track:
+            patches["track_name"] = None
+            patches["timing_verified"] = False
+        kinds = kinds or {}
+        if kinds:
+            stt.data_quality.laps_by_kind = lambda _s: {k: list(kinds.get(k, [])) for k in data_quality.WARN_REASON}
+        saved = {k: s.__dict__.get(k, None) for k in patches}
+        cls_props = {}
+        try:
+            for k, v in patches.items():
+                if isinstance(getattr(type(s), k, None), property):
+                    cls_props[k] = getattr(type(s), k)
+                    setattr(type(s), k, property(lambda _self, v=v: v))
+                else:
+                    setattr(s, k, v)
+            rows = trust_rows(s)
+        finally:
+            stt.data_quality.laps_by_kind = real
+            for k, prop in cls_props.items():
+                setattr(type(s), k, prop)
+            for k in patches:
+                if k not in cls_props:
+                    if saved[k] is None:
+                        s.__dict__.pop(k, None)
+                    else:
+                        s.__dict__[k] = saved[k]
+        by = {i: k for k, ids in kinds.items() for i in ids}
+        word = {data_quality.WARN_DROPOUT: "dropout", data_quality.WARN_OFF_LINE: "off-line",
+                data_quality.WARN_CHAPTER_GAP: "missing-chapter"}
+        laps = [{"n": i + 1, "valid": i in valid, **({"excludedBy": word[by[i]]} if i in by else {})}
+                for i in range(closed + extra) if i in valid or i < closed]
+        return {"name": name, "input": {
+            "laps": laps, "closed": closed + extra, "excluded": {str(k): v for k, v in (excluded or {}).items()},
+            "trackName": "synthetic" if track else None, "provisional": not track,
+            "g": None if g is None else {"source": "gps", **({"refusal": Axis().refusal()} if g == "refused" else {})}},
+            "want": rows}
+    W = data_quality
+    return [
+        case("left out + brief", excluded={len(valid): "open", len(valid) + 1: "band", len(valid) + 2: "band"}, extra=5),
+        case("left out, one", excluded={len(valid): "stopped"}),
+        case("brief only", extra=1),
+        case("brief, several", extra=3),
+        case("kinds", kinds={W.WARN_DROPOUT: [0], W.WARN_OFF_LINE: [2, 3, 4], W.WARN_CHAPTER_GAP: [5]}),
+        case("kinds, one each", kinds={W.WARN_DROPOUT: [1, 2], W.WARN_OFF_LINE: [3], W.WARN_CHAPTER_GAP: [4, 5]}),
+        case("refused accelerometer", g="refused"),
+        case("no g, unknown track", g=None, track=False),
+    ]
+
+
 def stats_main(out_path):
     import tempfile
 
@@ -305,6 +440,7 @@ def stats_main(out_path):
     from studio import load
     from studio.dev import synth_gopro as sg
     out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
+    pace, trust = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -327,7 +463,12 @@ def stats_main(out_path):
             braking[name] = braking_cells(sess)
             by_lap[name] = corner_grid_cells(sess)
             straights[name] = straights_cells(sess)
+            pace[name] = pace_cells(sess)
             per_lap[name] = per_lap_cells(sess, gps_only=True)
+            # after per_lap_cells: the g-meter row names the GPS meter the gate's web sessions have
+            trust[name] = trust_rows(sess)
+            if name == "known":
+                tcases = trust_cases(sess)
             # after per_lap_cells: the meter is the GPS one there, as on the gate's web sessions
             coasting[name] = coasting_cells(sess)
             # the grip caches (the envelope, each lap's corners) were filled on the IMU meter by
@@ -340,7 +481,7 @@ def stats_main(out_path):
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
-                   "coastCases": coast_cases()}, f,
+                   "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

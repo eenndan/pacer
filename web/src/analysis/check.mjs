@@ -778,5 +778,67 @@ try {
   }
 }
 
+const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter']
+// WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
+// states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
+// must be one statsPace.ts names as not ported.
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const { TRUST_NOT_PORTED } = await import('./statsPace.ts')
+  for (const [name, want] of Object.entries(fx.pace ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.pace
+    const bad = []
+    if (!got) bad.push('no PACE')
+    else {
+      if (got.heading !== want.heading) bad.push(`heading "${got.heading}" ≠ "${want.heading}"`)
+      if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} tiles, desktop ${want.rows.length}`)
+      want.rows.forEach((w, k) => {
+        const g = got.rows[k] ?? {}
+        if (g.caption !== w.caption) bad.push(`tile ${k} caption "${g.caption}" ≠ "${w.caption}"`)
+        if (g.value !== w.value) bad.push(`tile ${k} (${w.caption}) "${g.value}" ≠ "${w.value}"`)
+      })
+    }
+    if (bad.length) fail(`stats PACE ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: PACE heading + ${want.rows.length} tiles × caption, value: ${1 + 2 * want.rows.length} cells string-equal`)
+  }
+  for (const [name, want] of Object.entries(fx.trust ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const stranger = want.filter(([t]) => !TRUST_NOT_PORTED.includes(t) && !TRUST_PORTED.includes(t)).map(([t]) => t)
+    const ported = want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
+    const got = s.stats?.trust ?? []
+    const bad = stranger.length ? [`desktop rows neither ported nor listed: ${stranger}`] : []
+    if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
+    ported.forEach(([t, v, c], k) => {
+      const g = got[k] ?? {}
+      if (g.term !== t) bad.push(`row ${k} term "${g.term}" ≠ "${t}"`)
+      if (g.value !== v) bad.push(`${t}: "${g.value}" ≠ "${v}"`)
+      if (g.caveat !== c) bad.push(`${t}: caveat ${g.caveat} ≠ ${c}`)
+    })
+    const left = want.length - ported.length
+    if (bad.length) fail(`stats DATA TRUST ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: DATA TRUST ${ported.length} rows × term, value, caveat string-equal (${ported.map((r) => r[0]).join(', ')}); ${left} not ported (${want.filter(([t]) => TRUST_NOT_PORTED.includes(t)).map((r) => r[0]).join(', ')})`)
+  }
+  // ...and the rows the synthetic sessions never reach, on the real card with one accessor patched
+  // (dump_gmeter.trust_cases), through trustRows itself.
+  const { trustRows } = await import('./statsPace.ts')
+  for (const c of fx.trustCases ?? []) {
+    const i = c.input
+    const got = trustRows({ ...i, excluded: new Map(Object.entries(i.excluded).map(([k, v]) => [Number(k), v])) })
+    const ported = c.want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
+    const bad = []
+    if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
+    ported.forEach(([t, v, cv], k) => {
+      const g = got[k] ?? {}
+      if (g.term !== t || g.value !== v || g.caveat !== cv) bad.push(`${t}: web "${g.term}: ${g.value}" (${g.caveat}) ≠ "${v}" (${cv})`)
+      if (g.words && !g.value.startsWith((g.lead ?? '') + g.words)) bad.push(`${t}: the verdict "${g.words}" does not open the value`)
+    })
+    if (bad.length) fail(`stats DATA TRUST case "${c.name}": ${bad.slice(0, 4).join('; ')}`)
+    else console.log(`stats DATA TRUST case "${c.name}": ${ported.length} rows string-equal (${ported.map((r) => r[0]).join(', ')})`)
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

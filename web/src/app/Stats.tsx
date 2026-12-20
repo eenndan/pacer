@@ -1,7 +1,9 @@
 // The Stats panel (WEB-36, WEB-38): the desktop Stats page's tables, their cells computed in the
-// worker by analysis/statsTables.ts and string-equal to the desktop's — CORNERS, BRAKING, COASTING,
-// STRAIGHTS (WEB-39), PER LAP and CORNERS BY LAP, in the desktop page's order (CORNERS, CORNERS BY LAP sit beside each other
-// there; PER LAP comes before CORNERS BY LAP). One secondary panel collapsed by default (WEB-1),
+// worker by analysis/statsTables.ts and string-equal to the desktop's — DATA TRUST and PACE (WEB-47,
+// analysis/statsPace.ts, with the late message), CORNERS, BRAKING, COASTING, STRAIGHTS (WEB-39),
+// PER LAP and CORNERS BY LAP, in the desktop page's order (DATA TRUST and PACE head it; CORNERS,
+// CORNERS BY LAP sit beside each other there; PER LAP comes before CORNERS BY LAP). Corners stays
+// the tab the panel opens on. One secondary panel collapsed by default (WEB-1),
 // below "Where the time is", with a tab row: a real tablist (arrow keys, Home/End), one table
 // shown. Each table is a real <table> with column and row header scopes, rows at least 44 px,
 // scrolling sideways in its own box at 360 px; its explanation sits ABOVE that box (outside the
@@ -33,7 +35,7 @@ export function cornerSample(s: Session, lapN: number, n: number): number | null
   return sampleAtLapDist(s, lapN, d)
 }
 
-type TabId = 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap'
+type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap'
 
 interface Tab { id: TabId; label: string }
 
@@ -43,6 +45,8 @@ export default function StatsPanel(props: { session: Session }) {
   const lapN = useStore((x) => x.selectedLapN)
   const grip = (st?.corners[0]?.cells.length ?? 0) > 7
   const tabs: Tab[] = []
+  if (st?.trust?.length) tabs.push({ id: 'trust', label: 'Data trust' })
+  if (st?.pace) tabs.push({ id: 'pace', label: 'Pace' })
   if (st?.corners?.length) tabs.push({ id: 'corners', label: 'Corners' })
   if (st?.braking?.length) tabs.push({ id: 'braking', label: 'Braking' })
   if (st?.coasting) tabs.push({ id: 'coasting', label: 'Coasting' })
@@ -74,7 +78,7 @@ export default function StatsPanel(props: { session: Session }) {
     <details class="where stats">
       <summary>
         <span class="where-title">Stats</span>
-        <span class="where-head">Corners, braking, coasting, straights and laps: best, typical and spread over your clean laps</span>
+        <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
       </summary>
       <div class="where-body stats-body">
         <div class="stats-tabs" role="tablist" aria-label="Stats tables" onKeyDown={onKey}>
@@ -85,6 +89,46 @@ export default function StatsPanel(props: { session: Session }) {
           ))}
         </div>
         <div role="tabpanel" id={`stats-panel-${cur.id}`} aria-labelledby={`stats-tab-${cur.id}`} class="stats-panel">
+          {cur.id === 'trust' ? <>
+            <h3 class="stats-h">DATA TRUST</h3>
+            <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
+              the data came from. Not stated here yet: the timing clock, the video sync, GPS quality over time, chapter breaks,
+              and the IMU↔GPS and rotation cross-checks.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table">
+              <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
+                <thead>
+                  <tr><th scope="col">Fact</th><th scope="col">What it says</th></tr>
+                </thead>
+                <tbody>
+                  {st!.trust!.map((r) => {
+                    const at = r.words ? r.value.indexOf(r.words, r.lead?.length ?? 0) : -1
+                    return (
+                      <tr key={r.term} class={r.caveat ? 'caveat' : undefined}>
+                        <th scope="row">{r.caveat ? <span aria-hidden="true">⚠ </span> : null}{r.term}</th>
+                        <td>{at < 0 ? r.value : <>{r.value.slice(0, at)}<strong class={`tone-${r.tone}`}>{r.words}</strong>{r.value.slice(at + r.words!.length)}</>}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'pace' ? <>
+            <h3 class="stats-h">{st!.pace!.heading}</h3>
+            <p class="note stats-cap" id="stats-cap-pace">Your lap times over the clean laps (valid; no GPS dropout, not off the
+              line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the
+              fastest complete loop from any point on track — a target, not a lap you drove.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Pace table">
+              <table class="stats-table stats-facts stats-pace" aria-describedby="stats-cap-pace">
+                <thead>
+                  <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
+                </thead>
+                <tbody>
+                  {st!.pace!.rows.map((r) => <tr key={r.caption}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
           {cur.id === 'corners' ? <>
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
             <h3 class="stats-h">{grip ? 'CORNERS · speeds in km/h · grip %' : 'CORNERS · speeds in km/h'}</h3>
