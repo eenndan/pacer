@@ -200,7 +200,30 @@ def corners_of(s):
         "spread_s": None if pace is None else pace.spread,
         "sigma_s": None if pace is None else pace.sigma,
         **coaching_of(s),
+        "channels": channels_of(s),
     }
+
+
+CHANNEL_LAPS = 2   # laps whose brake_on indicator is stored in full; the rest by sha256 (size)
+
+
+def channels_of(s):
+    """WEB-33: the brake threshold and every valid lap's brake events, coasting spans and
+    on-the-brakes indicator (DrivingChannels), the per-sample indicator in full for the first
+    CHANNEL_LAPS valid laps and as the sha256 of its float64 bytes for the rest."""
+    import hashlib
+    th = s.driving.thresholds()
+    laps = {}
+    for k, i in enumerate(s.valid_lap_ids()):
+        on = s.driving.lap_brake_on(i)
+        a = np.asarray(on if on is not None else [], dtype="<f8")
+        laps[i + 1] = {
+            "events": [[e.onset_dist, e.onset_time, e.peak_decel, e.duration]
+                       for e in s.driving.lap_brake_events(i)],
+            "coasts": [[c.start_dist, c.end_dist, c.duration] for c in s.driving.lap_coasting_spans(i)],
+            "on": ("".join("1" if v else "0" for v in a) if k < CHANNEL_LAPS
+                   else hashlib.sha256(a.tobytes()).hexdigest())}
+    return {"theta_b": None if th is None else th.theta_b, "laps": laps}
 
 
 def coaching_of(s):
@@ -225,7 +248,15 @@ def coaching_of(s):
         "enough": opps.enough, "n_laps": opps.n_laps, "headline": coaching.headline(opps),
         "sentence": theme, "start": next((a for a in actions if a.startswith("Start with")), ""),
         "rows": [{"n": r.cid, "lost_s": r.time_lost, "abstain": r.evidence.abstain,
-                  "reach": r.evidence.reach} for r in opps.rows],
+                  "reach": r.evidence.reach, "reason": r.reason.kind,
+                  "levers": [r.reason.apex_speed_deficit, r.reason.brake_extra_s,
+                             r.reason.coast_extra_s, r.reason.sigma, r.reason.apex_speed_gain,
+                             r.reason.exit_speed_gain],
+                  "phases": list(r.phases.as_tuple()),
+                  "sentence": (coaching.reason_sentence(r, reach=False, one_off=False)
+                               if r.evidence.ranked else "")} for r in opps.rows],
+        # WEB-33: theme_actions' cause line (the one that is not the "Start with" line).
+        "cause": next((a for a in actions if not a.startswith("Start with")), ""),
         "shortlist": [r.cid for r in top], "lost": [coaching.lost_text(r) for r in top],
         "done_it": [coaching.done_it_text(r) for r in top],
         "empty": (list(coaching.empty_state_copy(opps, s)) if not opps.enough or not shown
@@ -259,6 +290,9 @@ def raw_of(paths, with_imu=False):
         **({"imu": imu_of(paths, durations, {"gyro": np.asarray(gyro, float),
                                                "grav": np.asarray(grav, float)})}
            if with_imu else {}),
+        # WEB-33: the ACCL stamps' two ends, the g-meter grid the brake threshold is measured on.
+        **({"accl_span": [float(_accl[0, 0]), float(_accl[-1, 0])]}
+           if with_imu and _accl is not None and len(_accl) else {}),
     }
 
 

@@ -4,15 +4,18 @@
 // "Start with C…" line (theme_actions), with every refusal the desktop makes. The text is the
 // desktop's, verbatim: it was ruled on.
 //
-// NOT PORTED (the web has no data for them, or they were refused): the measured REASON per corner
-// (apex speed / braking / coasting / line / consistency) and the cause line built from it, which
-// need the desktop's brake and coasting channels (driving.py) — so the theme's "… is the common
-// thread" line is never printed; the Entry·Apex·Exit phase thirds; the braking-direction test; the
-// focus loop (RUL-6); anything over other sessions. None of these moves the ranking, the headline,
-// the theme or the Start line: summarize orders rows by evidence and loss alone.
+// WEB-33 added what that needed the brake and coasting channels for (./channels.ts, ./levers.ts):
+// the measured REASON per corner (apex speed / braking / coasting / line / consistency, and the
+// level fallback), the Entry·Apex·Exit thirds behind its phase clause, the theme's cause and its
+// "… is the common thread" / "No single cause dominates" line. NOT PORTED: the braking-direction
+// test (coaching.brake_directions: a permutation test drawn from numpy's seeded generator, which
+// the web cannot reproduce draw for draw, over the Stats ▸ BRAKING brake points, which are not
+// ported either); the focus loop (RUL-6); anything over other sessions.
 
 import type { Coaching, Ideal } from '../contracts'
 import type { SessionCorners } from './corners'
+import type { SessionChannels } from './channels'
+import { cornerSigmas, lapCells, phaseReport } from './levers'
 import { donorIds, idealGapMs, pyFixed, segmentBests, type SegmentBests } from './ideal'
 
 export const MIN_LAPS = 3
@@ -43,12 +46,29 @@ export type Abstain = '' | 'few_laps' | 'one_off' | 'spread' | 'level'
 export interface Evidence {
   nLaps: number; reachLaps: number; reach: Reach; iqr: number; abstain: Abstain; oneOffS: number
 }
-export interface Opportunity { cid: number; timeLost: number; entryDist: number; evidence: Evidence }
+export type ReasonKind = 'apex' | 'braking' | 'coasting' | 'line' | 'consistency' | 'none' | 'level'
+/** coaching.Reason: the dominant measured reason and the numbers behind it (km/h, s). */
+export interface Reason {
+  kind: ReasonKind; contribution: number; apexDeficit: number; brakeExtra: number; coastExtra: number
+  sigma: number; apexGain: number; exitGain: number
+}
+export interface Opportunity {
+  cid: number; timeLost: number; entryDist: number; evidence: Evidence
+  reason?: Reason; phases?: [number, number, number]   // WEB-33; absent where summarize had no levers
+}
+/** summarize's lever inputs (Session.coaching_opportunities): per candidate lap and for the best
+ *  lap, the four ./levers.ts rows; the σ per cid; the thirds per cid. */
+export interface Levers {
+  byLap: { brake: number[]; coast: number[]; apex: number[]; exit: number[] }[]
+  best: { brake: number[]; coast: number[]; apex: number[]; exit: number[] }
+  sigmas: Map<number, number>; phases: Map<number, [number, number, number]>
+}
 export interface Opportunities { enough: boolean; nLaps: number; rows: Opportunity[] }
 type ThemeKind = 'execution' | 'pace' | 'split' | 'none'
 export interface Theme {
   kind: ThemeKind; share: number; executionS: number; paceS: number; nRanked: number
   nAbstained: number; leadCid: number | null
+  cause: ReasonKind; causeShare: number; causeCids: number[]
 }
 
 const ranked = (e: Evidence) => !e.abstain
@@ -104,7 +124,7 @@ export function cornerEvidence(times: number[], target: number, lost: number): E
  *  lap's were matched on track at both edges; rows ranked first, biggest loss first. */
 export function summarize(corners: { cid: number; enter: number }[], nCandidates: number,
   timesByLap: number[][], resolvedByLap: boolean[][], best: number[], bestResolved: boolean[],
-  minLaps = MIN_LAPS): Opportunities {
+  minLaps = MIN_LAPS, levers?: Levers): Opportunities {
   if (nCandidates < minLaps || !corners.length) return { enough: false, nLaps: nCandidates, rows: [] }
   const times = timesByLap.map((row, i) => row.map((v, j) => (resolvedByLap[i][j] && bestResolved[j] ? v : NaN)))
   const col = (j: number) => times.map((r) => r[j])
@@ -115,17 +135,161 @@ export function summarize(corners: { cid: number; enter: number }[], nCandidates
     if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) ? (Number.isNaN(y) ? 0 : 1) : -1
     return x - y
   }).filter((i) => losses[i] > 1e-9)
+  // _signed_habit: per corner the median, over exactly the counted cells, of sign·(lap − best).
+  const habit = (key: 'brake' | 'coast' | 'apex' | 'exit', sign: number, floor: boolean) => corners.map((_, j) => {
+    if (!levers) return 0
+    const d: number[] = []
+    levers.byLap.forEach((r, i) => { if (Number.isFinite(times[i][j])) d.push(sign * (r[key][j] - levers.best[key][j])) })
+    const fin = d.filter(Number.isFinite)
+    const m = fin.length ? median(fin) + 0.0 : 0.0
+    return floor ? (m > 0 ? m : 0.0) : m
+  })
+  const brakeX = habit('brake', 1, true), coastX = habit('coast', 1, true)
+  const apexG = habit('apex', -1, false), exitG = habit('exit', -1, false)
   const rows: Opportunity[] = order.map((i) => {
     const evidence = cornerEvidence(col(i), best[i], losses[i])
-    return { cid: corners[i].cid, timeLost: losses[i] - evidence.oneOffS, entryDist: corners[i].enter, evidence }
+    const lost = losses[i] - evidence.oneOffS
+    const row: Opportunity = { cid: corners[i].cid, timeLost: lost, entryDist: corners[i].enter, evidence }
+    if (levers) {
+      let r = pickReason(lost, apexG[i], brakeX[i], coastX[i], levers.sigmas.get(corners[i].cid) ?? 0, exitG[i])
+      const half = middleHalf(col(i))
+      if (r.kind === 'consistency' && half !== null && !(half >= LEVEL_STEP_S)) r = reasonWhenLevel(r, lost)
+      row.reason = r
+      row.phases = levers.phases.get(corners[i].cid) ?? [0, 0, 0]
+    }
+    return row
   })
   const key = (r: Opportunity) => (ranked(r.evidence) ? -r.timeLost : 0)
   rows.sort((a, b) => Number(!ranked(a.evidence)) - Number(!ranked(b.evidence)) || key(a) - key(b))
   return { enough: true, nLaps: nCandidates, rows }
 }
 
+// --- the reasons (WEB-33: coaching._pick_reason, _reason_when_level) ---------------------------
+const APEX_HALF_KMH = 3.0, BRAKE_HALF_S = 0.30, COAST_HALF_S = 0.30, SIGMA_HALF_S = 0.15
+export const LINE_APEX_DELTA_KMH = 1.0, LINE_EXIT_DELTA_KMH = 1.0
+const BRAKE_RIPPLE_S = 0.10
+/** coaching.LEVEL_STEP_S = stats.MARK_MIN_MIDDLE_HALF_S = MIDDLE_HALF_FLOOR_S = PB_PRECISION_S. */
+export const LEVEL_STEP_S = LOSS_STEP_S
+const CORNER_MIDDLE_HALF_FLOOR_S = 0.01
+const MIN_MIDDLE_HALF_N = 5
+const REASON_PRIORITY: ReasonKind[] = ['apex', 'braking', 'coasting', 'line', 'consistency', 'none']
+
+const saturate = (e: number, half: number) => { const x = Math.max(e, 0.0); return x > 0 ? x / (x + half) : 0.0 }
+
+/** stats.middle_half: Q3 − Q1 of the finite values, null under MIN_MIDDLE_HALF_N. */
+function middleHalf(values: number[]): number | null {
+  const a = values.filter(Number.isFinite).sort((p, q) => p - q)
+  return a.length < MIN_MIDDLE_HALF_N ? null : percentile(a, 75) - percentile(a, 25)
+}
+
+function strongest(st: Partial<Record<ReasonKind, number>>, dflt: ReasonKind): [ReasonKind, number] {
+  let kind = dflt, best = 0.0
+  for (const k of REASON_PRIORITY) { const v = st[k] ?? 0.0; if (v > best + 1e-12) { kind = k; best = v } }
+  return [kind, best]
+}
+
+function pickReason(lost: number, apexGain: number, brakeExtra: number, coastExtra: number, sigma: number,
+  exitGain: number): Reason {
+  const apexDeficit = apexGain > 0 ? apexGain : 0.0
+  const brake = Math.max(brakeExtra, 0.0), coast = Math.max(coastExtra, 0.0), sig = Math.max(sigma, 0.0)
+  const lineShaped = apexGain <= -LINE_APEX_DELTA_KMH && exitGain >= LINE_EXIT_DELTA_KMH
+  const lossy = lost > 1e-9
+  const [kind, st] = strongest({
+    apex: lossy ? saturate(apexDeficit, APEX_HALF_KMH) : 0.0,
+    braking: lossy ? saturate(brake, BRAKE_HALF_S) : 0.0,
+    coasting: lossy ? saturate(coast, COAST_HALF_S) : 0.0,
+    line: lossy && lineShaped ? saturate(exitGain, LINE_EXIT_DELTA_KMH) : 0.0,
+    consistency: lossy ? saturate(sig, SIGMA_HALF_S) : 0.0,
+  }, 'none')
+  return { kind, contribution: lost * st, apexDeficit, brakeExtra: brake, coastExtra: coast, sigma: sig,
+    apexGain, exitGain }
+}
+
+function reasonWhenLevel(r: Reason, lost: number): Reason {
+  const lineShaped = r.apexGain <= -LINE_APEX_DELTA_KMH && r.exitGain >= LINE_EXIT_DELTA_KMH
+  const [kind, st] = strongest({
+    apex: r.apexDeficit >= LINE_APEX_DELTA_KMH ? saturate(r.apexDeficit, APEX_HALF_KMH) : 0.0,
+    braking: r.brakeExtra >= BRAKE_RIPPLE_S ? saturate(r.brakeExtra, BRAKE_HALF_S) : 0.0,
+    coasting: r.coastExtra >= COAST_HALF_S ? saturate(r.coastExtra, COAST_HALF_S) : 0.0,
+    line: lineShaped ? saturate(r.exitGain, LINE_EXIT_DELTA_KMH) : 0.0,
+  }, 'level')
+  return { ...r, kind, contribution: lost * st }
+}
+
+// --- the row's sentence (coaching.reason_sentence, reach=False, one_off=False) -----------------
+type Phase = 'entry' | 'apex' | 'exit'
+const PHASE_WORD: Record<Phase, string> = { entry: 'entry', apex: 'the apex', exit: 'exit' }
+const REASON_PHASES: Record<ReasonKind, Phase[]> = {
+  apex: ['apex'], braking: ['entry'], coasting: ['apex', 'exit'], line: ['apex', 'exit'],
+  consistency: ['entry', 'apex', 'exit'], none: ['entry', 'apex', 'exit'], level: ['entry', 'apex', 'exit'],
+}
+
+/** coaching.dominant_phase_clause. */
+export function dominantPhaseClause(o: Opportunity): string {
+  const r = o.reason
+  if (!r || r.kind === 'level' || !o.phases) return ''
+  const [e, a, x] = o.phases
+  const total = e + a + x
+  if (total <= 1e-6) return ''
+  // max(PHASES, key=…): the first of the largest, in track order.
+  const worst: Phase = a > e ? (x > a ? 'exit' : 'apex') : (x > e ? 'exit' : 'entry')
+  const dt = worst === 'entry' ? e : worst === 'apex' ? a : x
+  if (dt < LEVEL_STEP_S || dt < 0.5 * total) return ''
+  return REASON_PHASES[r.kind].includes(worst) ? ` — most of it on ${PHASE_WORD[worst]}` : `, and it carries to ${PHASE_WORD[worst]}`
+}
+
+/** stats.fmt_middle_half. */
+function fmtMiddleHalf(w: number, floor: number): string {
+  if (w < floor) return `< ${pyFixed(floor, 2)} s`
+  if (w < LEVEL_STEP_S && LEVEL_STEP_S <= round2(w)) return `${pyFixed(w, 3)} s`
+  return `${f2(w)} s`
+}
+
+/** The lever a ranked row states (coaching.reason_sentence(opp, reach=False, one_off=False):
+ *  the count is the row's "Done it?" cell), in km/h; '' with no reason measured. */
+export function reasonSentence(o: Opportunity): string {
+  const r = o.reason
+  if (!r || !ranked(o.evidence)) return ''
+  let base: string
+  if (r.kind === 'apex') base = `carry more apex speed (−${pyFixed(r.apexDeficit, 1)} km/h)`
+  else if (r.kind === 'braking') base = `brake later / shorter (~${f2(r.brakeExtra)} s longer on the brakes)`
+  else if (r.kind === 'coasting') base = `back to throttle sooner (~${f2(r.coastExtra)} s longer coasting)`
+  else if (r.kind === 'line') base = `take your best lap's line (its apex −${pyFixed(-r.apexGain, 1)}, exit +${pyFixed(r.exitGain, 1)} km/h)`
+  else if (r.kind === 'consistency') base = o.evidence.nLaps === 0 ? 'consistency' : `consistency: middle half of laps spans ${f2(o.evidence.iqr)} s`
+  else if (r.kind === 'level') base = 'no one habit explains it: your passes here are level with each other '
+    + `(middle half spans ${fmtMiddleHalf(o.evidence.iqr, CORNER_MIDDLE_HALF_FLOOR_S)}, under ${f2(LEVEL_STEP_S)} s)`
+  else base = 'find time here'
+  return base + dominantPhaseClause(o)
+}
+
+const CAUSE_WORD: Partial<Record<ReasonKind, string>> = {
+  apex: 'Apex speed', braking: 'Braking', coasting: 'Coasting', line: 'Line', consistency: 'Consistency' }
+
+/** coaching._printed_cause_share. */
+function printedCauseShare(th: Theme, rows: Opportunity[]): number {
+  if (!rows.length) return th.causeShare
+  const [rk] = sideRows(rows)
+  const cause = rk.filter((r) => th.causeCids.includes(r.cid))
+  const share = printedShare(cause, rk, th.causeShare, THEME_SHARE)
+  if (pct(share) === '100%' && cause.length < rk.length) return th.causeShare
+  return share
+}
+
+/** theme_actions' first line: the cause the ranked time shares, or that none dominates; '' where
+ *  the theme names none, or (a pace theme's consistency) the desktop prints neither. Needs reasons. */
+export function causeLine(th: Theme, rows: Opportunity[]): string {
+  if (th.kind === 'none' || !rows.some((r) => r.reason)) return ''
+  if (th.cause !== 'none' && th.causeCids.length) {
+    if (th.kind === 'pace' && th.cause === 'consistency') return ''
+    return `${CAUSE_WORD[th.cause]} is the common thread — ${pct(printedCauseShare(th, rows))} of that time is in `
+      + `${th.causeCids.map((c) => `C${c}`).join(', ')}.`
+  }
+  return 'No single cause dominates these corners — work them one at a time.'
+}
+
 // --- the theme --------------------------------------------------------------------------------
-const NO_THEME: Theme = { kind: 'none', share: 0, executionS: 0, paceS: 0, nRanked: 0, nAbstained: 0, leadCid: null }
+const NO_THEME: Theme = { kind: 'none', share: 0, executionS: 0, paceS: 0, nRanked: 0, nAbstained: 0, leadCid: null,
+  cause: 'none', causeShare: 0, causeCids: [] }
 
 export function sessionTheme(rows: Opportunity[]): Theme {
   const rk = rows.filter((r) => ranked(r.evidence))
@@ -140,7 +304,17 @@ export function sessionTheme(rows: Opportunity[]): Theme {
   if (ex >= THEME_SHARE * total) { kind = 'execution'; share = ex / total }
   else if (pa >= THEME_SHARE * total) { kind = 'pace'; share = pa / total }
   else { kind = 'split'; share = Math.max(ex, pa) / total }
-  return { kind, share, executionS: ex, paceS: pa, nRanked: rk.length, nAbstained: abst, leadCid: rk[0].cid }
+  // The cause: the reason holding the most ranked time (ties to the earlier), kept at THEME_SHARE.
+  let cause: ReasonKind = 'none', causeS = -Infinity
+  for (const k of REASON_PRIORITY) {
+    let v = 0
+    for (const r of rk) if ((r.reason?.kind ?? 'none') === k) v += r.timeLost
+    if (v > causeS) { cause = k; causeS = v }
+  }
+  let causeShare = causeS / total, causeCids = rk.filter((r) => (r.reason?.kind ?? 'none') === cause).map((r) => r.cid)
+  if (cause === 'none' || causeShare < THEME_SHARE) { cause = 'none'; causeShare = 0; causeCids = [] }
+  return { kind, share, executionS: ex, paceS: pa, nRanked: rk.length, nAbstained: abst, leadCid: rk[0].cid,
+    cause, causeShare, causeCids }
 }
 
 export const shortlistOf = (rows: Opportunity[]) =>
@@ -379,7 +553,7 @@ export function idealField(sb: SegmentBests | null, bestLapS: number): Ideal | u
 
 /** Session.coaching_opportunities' inputs off the corners: the consistency laps whose stats cover
  *  every corner, each cell counted only where both its edges and the best lap's were matched. */
-export function opportunitiesOf(sc: SessionCorners): Opportunities | null {
+export function opportunitiesOf(sc: SessionCorners, ch?: SessionChannels | null): Opportunities | null {
   const ca = sc.corners
   if (!ca || sc.best === null) return null
   if (!ca.list.length) return { enough: false, nLaps: sc.clean.length, rows: [] }
@@ -391,8 +565,17 @@ export function opportunitiesOf(sc: SessionCorners): Opportunities | null {
   const cand = sc.clean.filter((id) => (ca.stats.get(id)?.length ?? 0) === n)
   const best = ca.stats.get(sc.best) ?? []
   if (best.length !== n) return { enough: false, nLaps: cand.length, rows: [] }
+  // WEB-33: the levers (Session._coaching_lap_inputs, corner_consistency, phase_report).
+  const zero = () => ({ brake: ca.list.map(() => 0), coast: ca.list.map(() => 0), apex: ca.list.map(() => 0), exit: ca.list.map(() => 0) })
+  const cells = (id: number) => lapCells(ca, id, sc.arrays(id), ch?.laps.get(id)) ?? zero()
+  const own = (id: number) => { const e = ca.segs.get(id)?.edgeOk ?? []; return ca.list.map((_, i) => Boolean(e[2 * i] && e[2 * i + 1])) }
+  const sigTimes = sc.clean.filter((id) => (ca.stats.get(id)?.length ?? 0) === n)
+    .map((id) => { const r = own(id); return ca.stats.get(id)!.map((s, k) => (r[k] ? s.timeS : NaN)) })
+  const levers: Levers = { byLap: cand.map(cells), best: cells(sc.best),
+    sigmas: cornerSigmas(ca.list.map((c) => c.cid), sigTimes), phases: phaseReport(ca, sc.best, sc.clean, sc.arrays, own) }
   return summarize(ca.list.map((c) => ({ cid: c.cid, enter: c.enter })), cand.length,
-    cand.map((id) => ca.stats.get(id)!.map((s) => s.timeS)), cand.map(pairs), best.map((s) => s.timeS), pairs(sc.best))
+    cand.map((id) => ca.stats.get(id)!.map((s) => s.timeS)), cand.map(pairs), best.map((s) => s.timeS), pairs(sc.best),
+    MIN_LAPS, levers)
 }
 
 /** The panel's text (coaching.page_text, the parts ported): `valid`/`dropouts` for its refusal. */
@@ -401,7 +584,9 @@ export function coachingField(o: Opportunities, valid: number, dropouts: number)
   const shown = o.enough ? shownRows(o) : []
   const out: Coaching = { headline: headline(o), sentence: themeLine(o), start: startLine(th, o.rows),
     rows: (shown.length ? shortlistOf(o.rows) : []).map((r) => ({ n: r.cid, lostS: r.timeLost, lost: lostText(r),
-      doneIt: doneItText(r), entryDist: r.entryDist })) }
+      doneIt: doneItText(r), entryDist: r.entryDist, ...(r.reason ? { reason: reasonSentence(r) } : {}) })) }
+  const cause = causeLine(th, o.rows)
+  if (cause) out.cause = cause
   if (!o.enough || !shown.length) {
     const [title, body] = emptyState(o, valid, dropouts)
     out.empty = { title, body }

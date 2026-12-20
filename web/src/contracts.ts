@@ -86,7 +86,10 @@ export interface Coaching {
   headline: string
   sentence: string
   start: string
-  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number }[]
+  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number; reason?: string }[]
+  /** WEB-33: theme_actions' cause line ("Apex speed is the common thread — …"); absent when the
+   *  desktop prints none. A row's `reason` is its lever (coaching.reason_sentence, no count). */
+  cause?: string
   empty?: { title: string; body: string }
 }
 
@@ -117,6 +120,11 @@ export interface Session {
   ideal?: Ideal
   /** WEB-32: absent with no corners (nothing to rank). */
   coaching?: Coaching
+  /** WEB-33: per track sample (Session.t order), 1 inside a detected brake event / a coasting span
+   *  of a valid lap (studio/driving.py, ./analysis/channels.ts), else 0; absent from an older
+   *  Session. */
+  brake?: Uint8Array
+  coast?: Uint8Array
 }
 
 export type ScanMessage =
