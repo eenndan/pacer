@@ -18,8 +18,9 @@ DATA TRUST card, sectors and the map's line modes. The brief's done criteria are
 Cloudflare Pages) was deferred by the owner, so there is no production URL. Everything was
 measured on `vite preview` over loopback. "Safari" means Playwright's WebKit build, never real
 Safari, and there is no screen recording. One budget line, "+10 % with compare on", fails in
-Chrome on ≤ 30 fps footage, and whether to keep it is the owner's call. Batch 12 (#1030) is open
-and in CI, not merged to `main`.
+Chrome on ≤ 30 fps footage, and whether to keep it is the owner's call. Batch 12 (#1030) merged to `main` on 2026-12-20; this report and the Stats
+hovers (#1032, WEB-76: the DATA TRUST card and the tables' explanations) wait in `web/main` for
+batch 13.
 
 ## Budgets
 
@@ -63,8 +64,8 @@ What the table does not show:
 
 ## Merged pull requests, by wave and batch
 
-There were 78 pull requests. Packages merged one PR each into `web/main`: 66 PRs, 2 of them in
-open batch 12. Batches merged `web/main` into `main`: 11 merged, batch 12 open. #952 went to
+There were 78 pull requests when this was written, #1030 included. Packages merged one PR each
+into `web/main`: 66 PRs. Batches merged `web/main` into `main`: 12 merged, #1030 the last. #952 went to
 `main` directly. Waves 1–3 are the plan's (§6). Batches 1–5 carry no "Web batch" number in their
 titles, and the numbering here is by merge order.
 
@@ -160,7 +161,7 @@ real-footage pass; #1009 WEB-57 the real oracle carries the S cells and guides.
 | #1026 | WEB-71 GPS quality over time, Video sync, partial-GPS clauses |
 | #1027 | WEB-72 the no-laps edge case without the desktop |
 
-**Batch 12, #1030: open, in CI, not merged to `main`.** Both packages are merged into `web/main`:
+**Batch 12, #1030** (merged 2026-12-20, every check green, both journey runs included):
 #1028 WEB-74, which skips an unreadable chapter and adds DATA TRUST's Break in series and Chapter
 not read; and #1029 WEB-73, the Rotation cross-check.
 
