@@ -246,6 +246,7 @@ def coaching_of(s):
                  "seg_bests": [float(v) for v in sb.bests],
                  "lap_gaps_ms": {i + 1: s.ideal_gap(i).ms for i in s.valid_lap_ids()}}
     opps = s.coaching_opportunities()
+    dirs = s.coaching_brake_direction()
     theme, actions = coaching.theme_lines(opps)
     shown = coaching.shown_rows(opps) if opps.enough else []
     top = coaching.shortlist(opps) if shown else []
@@ -265,7 +266,15 @@ def coaching_of(s):
         "shortlist": [r.cid for r in top], "lost": [coaching.lost_text(r) for r in top],
         "done_it": [coaching.done_it_text(r) for r in top],
         "empty": (list(coaching.empty_state_copy(opps, s)) if not opps.enough or not shown
-                  else None)}}
+                  else None),
+        # WEB-34: the braking-direction test (Session.coaching_brake_direction) — every tested
+        # corner's figures, the line under each shortlisted row, and the onsets it ranked.
+        "brake_directions": [{"n": d.cid, "laps": d.n_laps, "rho": d.rho, "p": d.p,
+                              "family": d.family, "p_holm": d.p_holm, "verdict": d.verdict}
+                             for d in dirs.values()],
+        "brake_lines": [coaching.brake_direction_line(dirs.get(r.cid)) or "" for r in top],
+        "brake_onsets": [[i + 1, {int(c): v[0] for c, v in row.items()}]
+                         for i, row in s._brake_rows_by_lap()]}}
 
 
 def raw_of(paths, with_imu=False):
@@ -418,6 +427,38 @@ def habit_of(tmp):
     return out
 
 
+# WEB-34's firing case: the braking-direction line on synthetic laps. A graded habit at circuit
+# corner 4 — each flying lap brakes a little earlier and softer than the one before (eight stacked
+# `Habit`s, lap k carrying k − 1 of them) — so later braking goes with quicker passes there; on this
+# seed the line fires at two detected corners, both shortlisted, with five more tested and silent.
+# Its raw ships as fixtures/brake.bin in the demo's compact format (pack_demo.mjs, ~200 KB), not as
+# base64 columns (~1 MB).
+BRAKE_SEED, BRAKE_LAPS = 20260924 + 7, 9
+BRAKE_HABIT = tuple(sg.Habit(cid=4, grip=0.97, brake=0.9, clean_laps=tuple(range(1, k + 1)))
+                    for k in range(1, BRAKE_LAPS))
+
+
+def brake_of(tmp, bin_path):
+    """WEB-34: the firing case, its recording packed to `bin_path` by the web's own demuxer and
+    loaded by the desktop; only its corners, coaching and lap times go into corners.json."""
+    import shutil
+    import subprocess
+
+    from studio.dev import make_demo as md
+    ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
+    rec = sg.generate(os.path.join(tmp, "brake"), BRAKE_SEED, BRAKE_LAPS, chapters=1,
+                      origin=md.DEMO_ORIGIN, ffmpeg=ffmpeg, habit=BRAKE_HABIT)
+    if os.path.lexists(bin_path):
+        os.remove(bin_path)
+    subprocess.run(["node", os.path.join(ROOT, "web", "scripts", "pack_demo.mjs"), rec.paths[0],
+                    bin_path], check=True)
+    s = Session.load(list(rec.paths))
+    out = corners_of(s)
+    out["lap_times"] = [s.laps.lap_time(i) for i in _signal.closed_lap_ids(s.laps.laps_count())]
+    print(f"brake: {len(out['lap_times'])} laps, lines {out['coaching']['brake_lines']}")
+    return out
+
+
 def main(out_path):
     cases, extra, corner_cases = [], [], {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -454,6 +495,7 @@ def main(out_path):
             (extra if name == "cut" else cases).append(case)
         ingest.read_recording = load.read_recording = READ
         corner_cases["habit"] = habit_of(tmp)
+        corner_cases["brake"] = brake_of(tmp, os.path.join(os.path.dirname(out_path), "brake.bin"))
     ingest.read_recording = load.read_recording = READ
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as f:

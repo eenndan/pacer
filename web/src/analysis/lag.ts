@@ -89,11 +89,66 @@ export function interpAt(x: number, xp: ArrayLike<number>, fp: ArrayLike<number>
   return Number.isNaN(r) ? slope * (x - xp[j + 1]) + fp[j + 1] : r
 }
 
+/** np.interp(x, xp, fp). WEB-34: every caller's queries arrive sorted, so the common case is one
+ *  forward walk of both arrays (`interpMany`); `interpAt`'s answer at every point. */
 export function interp(x: ArrayLike<number>, xp: ArrayLike<number>, fp: ArrayLike<number>): Float64Array {
   const out = new Float64Array(x.length)
-  const g = { j: 0 }
-  for (let i = 0; i < x.length; i++) out[i] = interpAt(x[i], xp, fp, g)
+  const n = xp.length
+  if (!n) return out
+  const x0 = xp[0], xn = xp[n - 1], g = { j: 0 }
+  let j = 0, prev = -Infinity
+  // `interpMany` for one column, written out: the gyro's 200 Hz grid goes through here.
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i]
+    if (!(v >= x0)) { out[i] = v < x0 ? fp[0] : NaN; continue }
+    if (v >= xn) { out[i] = fp[n - 1]; continue }
+    if (v < prev) { g.j = j; out[i] = interpAt(v, xp, fp, g); j = g.j; prev = v; continue }
+    prev = v
+    while (j + 1 < n - 1 && xp[j + 1] <= v) j++
+    const xj = xp[j]
+    if (xj === v) { out[i] = fp[j]; continue }
+    const f0 = fp[j], f1 = fp[j + 1]
+    const slope = (f1 - f0) / (xp[j + 1] - xj)
+    const r = slope * (v - xj) + f0
+    out[i] = Number.isNaN(r) ? slope * (v - xp[j + 1]) + f1 : r
+  }
   return out
+}
+
+/** np.interp of several `fps` on ONE `xp` at the same `x`, into `outs`: the knot search done once
+ *  per query for all of them. A query below the last one (unsorted) falls back to `interpAt`'s
+ *  bisection; NaN queries read NaN, as there. */
+export function interpMany(x: ArrayLike<number>, xp: ArrayLike<number>, fps: ArrayLike<number>[], outs: Float64Array[]): void {
+  const n = xp.length, m = fps.length
+  if (!n) return
+  const x0 = xp[0], xn = xp[n - 1]
+  const g = { j: 0 }
+  let j = 0, prev = -Infinity
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i]
+    if (!(v >= x0)) {
+      for (let c = 0; c < m; c++) outs[c][i] = v < x0 ? fps[c][0] : NaN
+      continue
+    }
+    if (v >= xn) { for (let c = 0; c < m; c++) outs[c][i] = fps[c][n - 1]; continue }
+    if (v < prev) {   // not sorted here: the general path, for every column
+      for (let c = 0; c < m; c++) { g.j = j; outs[c][i] = interpAt(v, xp, fps[c], g) }
+      j = g.j; prev = v
+      continue
+    }
+    prev = v
+    // xp[j] <= v < xp[j+1] (v < xn, so j + 1 < n stays true)
+    while (j + 1 < n - 1 && xp[j + 1] <= v) j++
+    const xj = xp[j]
+    if (xj === v) { for (let c = 0; c < m; c++) outs[c][i] = fps[c][j]; continue }
+    const dx = xp[j + 1] - xj, u = v - xj
+    for (let c = 0; c < m; c++) {
+      const fp = fps[c], f0 = fp[j], f1 = fp[j + 1]
+      const slope = (f1 - f0) / dx
+      const r = slope * u + f0
+      outs[c][i] = Number.isNaN(r) ? slope * (v - xp[j + 1]) + f1 : r
+    }
+  }
 }
 
 /** _signal.centred_boxcar: the boxcar, centred for an even width by a [1/2, 1, …, 1, 1/2] kernel. */
@@ -221,7 +276,8 @@ export function yawRateSeries(imu: Imu, lowpassS = LOWPASS_S): { t: Float64Array
   if (n < 2 || grav.t.length < 2) return null
   const t = gyro.t
   const gcols = [grav.x, grav.y, grav.z]
-  const up = GRAV_PERM.map((k) => interp(t, grav.t, gcols[k]))
+  const up = GRAV_PERM.map(() => new Float64Array(n))
+  interpMany(t, grav.t, GRAV_PERM.map((k) => gcols[k]), up)
   const norms = new Float64Array(n)
   for (let i = 0; i < n; i++) norms[i] = Math.sqrt(up[0][i] * up[0][i] + up[1][i] * up[1][i] + up[2][i] * up[2][i])
   if (fastMedian(norms) < MIN_GRAV_NORM) return null
@@ -246,7 +302,11 @@ export function pathReference(laps: LapTrace[]): { t: Float64Array; w: Float64Ar
     if (n0 < MIN_LAP_SAMPLES) continue
     const keep: number[] = [0]
     for (let i = 1; i < n0; i++) if (L.dist[i] - L.dist[i - 1] > 1e-9) keep.push(i)
-    const pick = (a: Float64Array) => Float64Array.from(keep, (i) => a[i])
+    const pick = (a: Float64Array) => {
+      const out = new Float64Array(keep.length)
+      for (let q = 0; q < keep.length; q++) out[q] = a[keep[q]]
+      return out
+    }
     const t = pick(L.t), x = pick(L.x), y = pick(L.y), d = pick(L.dist)
     if (d.length < MIN_LAP_SAMPLES || !(d[d.length - 1] > 0)) continue
     const k = lapCurvature(x, y, d)
@@ -269,15 +329,23 @@ export function pathReference(laps: LapTrace[]): { t: Float64Array; w: Float64Ar
   return { t: cat(ts), w: cat(ws) }
 }
 
-/** np.std(a) < 1e-9 guards + np.corrcoef(a, b)[0, 1]. */
-function corr(a: Float64Array, b: Float64Array): number {
+/** One side's mean and Σ(x − mean)², summed in `corr`'s order. */
+function corrSide(b: Float64Array): { mean: number; ss: number } {
+  const mb = mean(b)
+  let sbb = 0
+  for (let i = 0; i < b.length; i++) { const db = b[i] - mb; sbb += db * db }
+  return { mean: mb, ss: sbb }
+}
+
+/** np.std(a) < 1e-9 guards + np.corrcoef(a, b)[0, 1]; `bSide` is corrSide(b), precomputed. */
+function corr(a: Float64Array, b: Float64Array, bSide = corrSide(b)): number {
   const n = a.length
   if (n < 2) return 0
-  const ma = mean(a), mb = mean(b)
-  let sab = 0, saa = 0, sbb = 0
+  const ma = mean(a), mb = bSide.mean, sbb = bSide.ss
+  let sab = 0, saa = 0
   for (let i = 0; i < n; i++) {
     const da = a[i] - ma, db = b[i] - mb
-    sab += da * db; saa += da * da; sbb += db * db
+    sab += da * db; saa += da * da
   }
   if (Math.sqrt(saa / n) < 1e-9 || Math.sqrt(sbb / n) < 1e-9) return 0
   const r = (sab / (n - 1)) / Math.sqrt(saa / (n - 1)) / Math.sqrt(sbb / (n - 1))
@@ -321,13 +389,16 @@ export function measureLag(tGyro: Float64Array, yaw: Float64Array, pathT: Float6
   const last = n - 1
   const m = pathT.length
   const at = new Float64Array(m)
+  // The path side of every correlation is the same: its mean and Σ(b − mean)² once (the same
+  // sums `corr` forms, so the same bits).
+  const pb = corrSide(pathW)
   const corrAt = (lag: number) => {
     for (let i = 0; i < m; i++) {
       let k = rint((pathT[i] + lag - t0) * hz)
       if (k < 0) k = 0; else if (k > last) k = last
       at[i] = grid[k]
     }
-    return corr(at, pathW)
+    return corr(at, pathW, pb)
   }
   const coarse = arange(-LAG_SEARCH_S, LAG_SEARCH_S + 1e-9, LAG_COARSE_S)
   const rc = Array.from(coarse, (x) => corrAt(x))
