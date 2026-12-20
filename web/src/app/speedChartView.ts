@@ -101,6 +101,8 @@ export class SpeedChartView {
       parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     }
     const cs = s.corners?.list ?? []
+    const sg = s.stats?.sectorGuides   // WEB-55
+    if (sg) parts.push(`sector boundaries S/F${sg.d.length ? `, S1–S${sg.d.length}` : ''} marked`)
     if (cs.length) parts.push(cs.length === 1 ? `corner C${cs[0]!.n} marked` : `corners C${cs[0]!.n}–C${cs[cs.length - 1]!.n} marked`)
     return parts.join('; ')
   }
@@ -285,9 +287,44 @@ export class SpeedChartView {
     ctx.textBaseline = 'top'
     ctx.fillText('km/h', 4, 2)
 
+    const ref = this.primary ?? laps[0]!
+    // WEB-55: the sector boundary guides (plots_view._draw_sector_lines: a dashed text_muted line
+    // through the speed plot and the Δ strip, its caption — S/F, S1… — on the speed plot's top
+    // edge in text_dim), at the best lap's boundary odometer (Session.sector_plot_positions)
+    // scaled onto the primary lap's as the corner ticks are. Drawn into the static layer: the
+    // per-frame marker blit does not see them. Their captions are kept clear by the corner labels,
+    // as the desktop re-declutters the corners against them.
+    const kept: { l: number; r: number }[] = []
+    const sg = s.stats?.sectorGuides
+    if (sg && sg.refDistM > 0) {
+      const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / sg.refDistM
+      ctx.save()
+      ctx.strokeStyle = '#6B7280'
+      ctx.setLineDash([4, 3])
+      ctx.fillStyle = THEME.dim
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'top'
+      const at: string[] = []
+      ;[0, ...sg.d].forEach((d, k) => {
+        const x = Math.round(this.xPx(d * f)) + 0.5
+        ctx.beginPath()
+        ctx.moveTo(x, y0 + 12)
+        ctx.lineTo(x, y1)
+        ctx.stroke()
+        const text = k ? `S${k}` : 'S/F'
+        const half = ctx.measureText(text).width / 2
+        const cx = Math.min(x1 - half, Math.max(x0 + half, x))
+        ctx.fillText(text, cx, y0 - 2)
+        kept.push({ l: cx - half, r: cx + half })
+        at.push(x.toFixed(1))
+      })
+      ctx.restore()
+      // For scripts/edge-cases.mjs: where each guide landed, CSS px.
+      this.canvas.dataset.sectorGuides = at.join(' ')
+    } else delete this.canvas.dataset.sectorGuides
+
     // Corner ticks (WEB-30): each corner's apex, scaled from the best lap's odometer onto the
     // primary lap's (the normalized projection), a faint line under a small label.
-    const ref = this.primary ?? laps[0]!
     if (s.corners && s.corners.refDistM > 0) {
       const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / s.corners.refDistM
       ctx.strokeStyle = 'rgba(138, 144, 153, 0.18)'
@@ -297,7 +334,7 @@ export class SpeedChartView {
       // only inside the plot and CORNER_LABEL_GAP_PX clear of the labels already kept, by its
       // measured width; the rest are dropped, never overlapped or nudged off their apex ("C6C7" at
       // 360 px). The tick line stays for every corner.
-      const kept: { l: number; r: number }[] = []
+      const guides = kept.length
       for (const c of s.corners.list) {
         const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
         ctx.beginPath()
@@ -312,7 +349,7 @@ export class SpeedChartView {
         kept.push({ l: x - half, r: x + half })
         ctx.fillText(text, x, y0 - 2)
       }
-      this.cornerLabels = kept.map((k) => ({ l: k.l, r: k.r, t: y0 - 2, b: y0 + 12 }))
+      this.cornerLabels = kept.slice(guides).map((k) => ({ l: k.l, r: k.r, t: y0 - 2, b: y0 + 12 }))
       // For scripts/edge-cases.mjs: the kept labels' boxes, compared for overlap at 360 px.
       this.canvas.dataset.cornerLabels = this.cornerLabels.map((b) => `${b.l.toFixed(1)},${b.r.toFixed(1)}`).join(' ')
     } else {

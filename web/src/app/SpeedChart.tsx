@@ -46,6 +46,7 @@ export function SpeedChart({
   }, [markerRef])
 
   const late = useStore((s) => s.late)   // WEB-36: brake / coast re-derived in place
+  const sectorsRev = useStore((s) => s.sectorsRev)   // WEB-55: the boundary guides follow the lines
   useEffect(() => {
     viewRef.current?.setSession(session)
   }, [session, late])
@@ -58,7 +59,7 @@ export function SpeedChart({
     if (!view) return
     view.setLaps(lapN, secondaryLapN, compare)
     canvasRef.current?.setAttribute('aria-label', view.describe())
-  }, [session, late, lapN, secondaryLapN, compare])
+  }, [session, late, lapN, secondaryLapN, compare, sectorsRev])
 
   return (
     <canvas
