@@ -3,6 +3,10 @@
 // Arrays of one object share a length.
 
 import type { QuickestPart } from './analysis/quickest'
+import type { TileGroup } from './analysis/statsTiles'
+import type { StintTable } from './analysis/statsStints'
+import type { MomentsView } from './analysis/statsMoments'
+import type { IdealSectionView } from './analysis/statsIdeal'
 
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
@@ -103,6 +107,16 @@ export interface Coaching {
   empty?: { title: string; body: string }
 }
 
+/** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of
+ *  moving raw fixes the quality gate rejected — over the timed laps (`inLaps`: [moving, rejected]
+ *  there) or, below two crossings or with a rejection at their edge, the whole drive (null) — and
+ *  the laps' GPS-dropout vote ([⚠ laps, valid laps]; [at the line, inside a lap]). */
+export interface TimingQuality {
+  media: boolean; moving: number; rejected: number; spacingS: number
+  droppedFraction: number; inLaps: [number, number] | null; movingFraction: number; outsideS: number
+  lapDropouts: [number, number]; dropoutWhere: [number, number]
+}
+
 export interface Session {
   key: string; name: string; bytes: number
   t: Float64Array; mediaT: Float64Array
@@ -122,6 +136,10 @@ export interface Session {
   /** WEB-41: the one line the view shows above the session (a missing chapter; no laps because
    *  the kart never moved; no GPS). Absent when there is nothing to say. */
   notice?: string
+  /** WEB-68: the GPS timing quality; absent from an older cached Session. */
+  timing?: TimingQuality
+  /** WEB-68: with no valid lap, the Stats page's prose under its banner (no_laps_body_for). */
+  noLaps?: string
   /** WEB-41: no lap can be timed (no GPS, or the kart never moved): the view shows the video
    *  and the notice only. */
   videoOnly?: boolean
@@ -204,8 +222,20 @@ export interface Session {
      *  LAP grid (null without it) and the consistency-lap count its empty state names; with sector
      *  lines, `quickestS`, its sector rows off SPLITS (set with the sector tables). */
     quickest?: { corners: QuickestPart | null; counted: number }
-    quickestS?: QuickestPart }
-  g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
+    quickestS?: QuickestPart
+    /** WEB-65: STINTS (statsStints.ts, absent at one run), MOMENTS (statsMoments.ts, absent with
+     *  nothing to say) and the IDEAL LAP section (statsIdeal.ts, absent where the desktop hides
+     *  it); all three ride the late message. */
+    stints?: StintTable
+    moments?: MomentsView
+    idealLap?: IdealSectionView
+    /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
+     *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
+     *  the late message (it reads the g-meter). */
+    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null } }
+  g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string
+    /** WEB-71: GpsCoverage.refusal() — why a partial-GPS recording's accelerometer is not shown. */
+    notShown?: string }
 }
 
 export type ScanMessage =

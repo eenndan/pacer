@@ -359,6 +359,27 @@ counts and timings only):
   after it; its button says "may start early and end late" (WEB-48: the interval is the file's).
 - The files: moov at the tail; HEVC Main, 4K, 59.94 fps; I and P frames only, a keyframe every 60
   frames; four tracks, a timecode track among them.
+- WEB-69, the whole journey again (`journey.mjs --measure`, load average 2.4–4.6): acknowledgement
+  7 ms median, 8 max of 7; drop → laps 633 / 696 ms; the late message 998 / 1,105 ms; warm (three
+  reloads + drops in one context, traced, load about 4.5) 758 ms median; lap click → first frame
+  112 / 214 ms of 10; export with overlay 3.38× real time, the Quick clip 0.62 s (77× real time);
+  reopen from Recent → lap table 39 / 53 ms of 7 (`--reopen --profile`: OPFS on disk).
+- The Session tab and its neighbours (WEB-69, `--stats`): tiles 6 / 4 / 5 per group, 3 STINTS
+  rows, 3 MOMENTS rows, 2 IDEAL LAP tiles and 10 rows, as `check.mjs --oracle` prints; the three
+  Session charts and the Pace sparkline inked and labelled, drawn 47–63 ms after the tab's click
+  (the charts chunk's fetch included on the first open); a MOMENTS row selects its lap with the
+  first frame in 69–177 ms, an IDEAL LAP row moves the marker (first frame 26–171 ms); no
+  horizontal page scroll at 360 px on any of the five tabs; no console error.
+- Everything on (WEB-69, `--stress`: Grip, four lines, a reference, Stats on the Session tab, the
+  g-meter): 20 s of play drops 0 of 1,190 frames in each pane, and 0 of 1,181 for a lap played
+  across a chapter join (pane A alone: that lap is not valid, so no pair); rAF frames 16.7 ms at
+  p95 and max, no long task. 50 lap clicks and 50 tab switches: the heap after a GC 5.3 → 5.8 →
+  6.0 MB, two `<video>` elements and three live object URLs at the end.
+- Mistakes (WEB-69, `--robust`): the chapters in the wrong order or one twice give the same 58
+  laps; chapter 2 alone gives 30 laps and the missing-chapter notice; Cancel at 40 % leaves no file;
+  a reload mid-scan returns to the drop screen; no page error. A drop during an export showed
+  "…opens when it finishes or you cancel" but never opened, and the line stayed after the export:
+  it is now held and opened when the export ends.
 
 In Playwright's WebKit and Firefox (report-only rows of `npm run budgets`, the 2-chapter synthetic
 recording, 10 lap clicks): lap click → first frame about 30 ms median in WebKit, up to ~125 ms when
@@ -367,6 +388,11 @@ Compare's pane B in WebKit (`journey.mjs --compare-video`, WEB-49): it keeps pla
 beside pane A (WebKit's `getVideoPlaybackQuality` calls 10-13 % of 1× frames dropped with every
 frame presented, so the pane counts from requestVideoFrameCallback), and Space settles it in
 23-57 ms, its frame within 9 ms of the target, none read from `currentTime`.
+On the real recording in Playwright's WebKit (WEB-69, load average 5.9–8.1): drop → laps 925 ms
+median, 1,059 max of 5; lap click → first frame 192 / 244 ms of 4 (51 / 95 ms of 6 in a quieter
+run); pane B's first frame after "vs" 247 / 294 ms of 6; Space settles it in 84–109 ms. Two 4K
+HEVC streams at once drop frames there, so after about 2.4 s of dual play pane B turns to stills
+only, with its line (WebKit has no proxy).
 
 A lap click with a reference on (WEB-52, `journey.mjs --compare-video --clicks 12`, the 2-chapter
 synthetic recording at 29.97 fps): pane A's first frame takes about 60 ms median in Chrome, about

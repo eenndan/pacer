@@ -12,9 +12,10 @@
 // THE TWO FAMILIES ARE JOINED BY LABEL, as on the desktop: the IMU columns are on the chained media
 // clock, the GPS trace on the telemetry axis (Session.t), and neither is moved onto the other.
 //
-// NOT PORTED: the PARTIAL-GPS cross-check (gmeter.PARTIAL_GPS_MIN_SHARE, GpsCoverage). It needs the
-// loader's quality strip, which the web does not build, and it never changes WHICH g is shown
-// (gmeter.py: "THE VERDICT IS NOT THE SOURCE") — only what the DATA TRUST card says about it.
+// WEB-71: the PARTIAL-GPS cross-check (gmeter.PARTIAL_GPS_MIN_SHARE, GpsCoverage): over 25 % of the
+// footage without a usable fix (the quality strip, ./quality.ts), the verdict is re-taken only where
+// both instruments exist. It never changes WHICH g is shown (gmeter.py: "THE VERDICT IS NOT THE
+// SOURCE") — only what DATA TRUST, the lateral-g note and the toggle say about the accelerometer.
 //
 // Parity: web/src/analysis/gmeter_check.ts against the desktop on the committed synthetic GoPro.
 // Not bit-exact by construction — numpy's BLAS dot products, pairwise sums and LAPACK's SVD sum in
@@ -26,6 +27,7 @@ import { interp, interpMany } from './lag'
 import { boxcar as npBoxcar, median } from './np'
 import { G, speedLongG, gGrid } from './channels'
 import { fma } from '../demux/gpmf'
+import { pyFixed as pyFixedExact } from './ideal'
 
 export const GRAV_PERM = [1, 0, 2] as const
 export const OUTPUT_HZ = 50.0
@@ -66,6 +68,52 @@ export interface GMeter {
   source: 'accl' | 'gps'
   axis: AxisCheck | null
   cross: CrossCheck | null
+  /** WEB-71: set only on the partial-GPS path (gmeter.GpsCoverage). */
+  coverage?: GpsCoverage | null
+}
+
+export const PARTIAL_GPS_MIN_SHARE = 0.25
+const PARTIAL_GPS_MAX_GAP_S = 1.0
+export const CROSS_CHECK_MIN_OVERLAP_S = 35.0
+
+/** gmeter.GpsCoverage: what the cross-check could look at on a partial-GPS recording. */
+export interface GpsCoverage { footageS: number; noFixShare: number; movingS: number; judged: boolean; explainsSource: boolean }
+
+/** gmeter.fmt_span: m:ss, `floor` for a measured amount set against a threshold. */
+function fmtSpan(seconds: number, floor = false): string {
+  const x = Math.max(seconds, 0), s = floor ? Math.trunc(x) : pyRound(x)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+const footage = (c: GpsCoverage) =>
+  `${pyFixedExact(c.noFixShare * 100, 0)} % of the ${fmtSpan(c.footageS)} of footage had no usable GPS fix`
+/** GpsCoverage.checked_over */
+export const checkedOver = (c: GpsCoverage) =>
+  `checked over the ${fmtSpan(c.movingS, true)} of driving with GPS; ${footage(c)}`
+/** GpsCoverage.not_checked */
+export const notChecked = (c: GpsCoverage) =>
+  `only ${fmtSpan(c.movingS, true)} of driving has GPS, and a check needs ${fmtSpan(CROSS_CHECK_MIN_OVERLAP_S)}; ${footage(c)}`
+/** GpsCoverage.refusal */
+export const coverageRefusal = (c: GpsCoverage | null | undefined): string | null => c?.explainsSource
+  ? `${footage(c)}, and without GPS its forward and sideways axes cannot be found` : null
+/** GpsCoverage.summary (the load log) */
+export const coverageSummary = (c: GpsCoverage) =>
+  `g cross-check on PARTIAL GPS: ${footage(c)} (the switch is at ${pyFixedExact(PARTIAL_GPS_MIN_SHARE * 100, 0)} %), so it ` +
+  `${c.judged ? 'compared' : 'could not judge'} only the ${fmtSpan(c.movingS, true)} of driving with GPS (a verdict needs ` +
+  `${fmtSpan(CROSS_CHECK_MIN_OVERLAP_S)}).`
+
+/** gmeter._gps_covered: per IMU sample, inside the trace's span and within 1 s of a fix. */
+function gpsCovered(ta: Float64Array, gt: Float64Array): Uint8Array {
+  const n = gt.length, out = new Uint8Array(ta.length)
+  if (n < 2) return out
+  let j = 0
+  for (let i = 0; i < ta.length; i++) {
+    const v = ta[i]
+    while (j < n && gt[j] < v) j++                       // searchsorted, side 'left' (ta increases)
+    const k = Math.min(Math.max(j, 1), n - 1)
+    const near = Math.min(Math.abs(v - gt[k - 1]), Math.abs(v - gt[k]))
+    out[i] = v >= gt[0] && v <= gt[n - 1] && near <= PARTIAL_GPS_MAX_GAP_S ? 1 : 0
+  }
+  return out
 }
 
 /** AxisCheck.refusal(): the clause the g-meter toggle finishes its sentence with; null when the
@@ -549,7 +597,7 @@ const EMPTY = (axis: AxisCheck | null = null): GMeter =>
  *  [t0, t1) per chapter on the media clock, or undefined for one fit over the recording. */
 export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | undefined, cori: QuatColumns | undefined,
   gt: Float64Array, gx: Float64Array, gy: Float64Array, gpsSpeed: Float64Array,
-  segmentBounds?: [number, number][]): GMeter {
+  segmentBounds?: [number, number][], noFixShare: number | null = null, footageS: number | null = null): GMeter {
   const ref = gt.length >= 4 ? gpsDerivedG(gt, gx, gy, gpsSpeed) : null
   const haveImu = !!accl && accl.t.length > 10 && !!grav && grav.t.length > 4 && !!cori && cori.t.length > 4
   if (!haveImu) return ref ? gpsOnly(gt, ref, null) : EMPTY()
@@ -564,6 +612,16 @@ export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | u
   let fxa: Float64Array | null = null, fya: Float64Array | null = null
   if (ref) { fxa = new Float64Array(n); fya = new Float64Array(n); interpMany(ta, gt, [ref.fx, ref.fy], [fxa, fya]) }
   const movingF = ref ? Float64Array.from(ref.moving) : null
+  // PARTIAL GPS: decided once for the recording; `said` collects the check where both exist
+  let covered: Uint8Array | null = null, share = 0
+  const said: CrossCheck[] = []
+  if (ref && n > 1) {
+    const cov = gpsCovered(ta, gt)
+    let k = 0
+    for (const c of cov) k += c
+    share = noFixShare === null ? 1 - k / n : noFixShare
+    if (share > PARTIAL_GPS_MIN_SHARE) covered = cov
+  }
   for (const [t0, t1] of bounds) {
     let i0 = -1, i1 = -1
     for (let i = 0; i < n; i++) if (ta[i] >= t0 && ta[i] < t1) { if (i0 < 0) i0 = i; i1 = i + 1 }
@@ -616,13 +674,31 @@ export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | u
       for (let i = 0; i < k; i++) mv[i] = mvF[i] > 0.5 && Number.isFinite(longG[i0 + i]) && Number.isFinite(latG[i0 + i]) ? 1 : 0
       const lo = longG.subarray(i0, i1), la = latG.subarray(i0, i1)
       const m = pick(lo, mv)
-      if (m.length >= 10) cross = crossOf(m, pick(la, mv), pick(refLong, mv), pick(refLat, mv), cross.alignYawDeg, reflect)
+      const yaw = cross.alignYawDeg
+      if (covered) {
+        const mc = new Uint8Array(k)
+        for (let i = 0; i < k; i++) mc[i] = mv[i] & covered[i0 + i]
+        const mm = pick(lo, mc)
+        if (mm.length >= 10) said.push(crossOf(mm, pick(la, mc), pick(refLong, mc), pick(refLat, mc), yaw, reflect))
+      }
+      if (m.length >= 10) cross = crossOf(m, pick(la, mv), pick(refLong, mv), pick(refLat, mv), yaw, reflect)
     }
     if (cross) crosses.push(cross)
   }
   const cross = mergeCrosses(crosses)
   const [times, lat, long] = resample(ta, latG, longG)
-  if (cross && !cross.ok && ref) return gpsOnly(gt, ref, axis, cross)
+  const useGps = !!cross && !cross.ok && !!ref
+  let shown = cross, coverage: GpsCoverage | null = null
+  if (covered) {
+    const rate = (n - 1) / Math.max(ta[n - 1] - ta[0], 1e-9)
+    const here = mergeCrosses(said)
+    const movingS = (here ? here.n : 0) / rate
+    const judged = movingS >= CROSS_CHECK_MIN_OVERLAP_S
+    shown = judged ? here : null
+    coverage = { footageS: footageS ? footageS : ta[n - 1] - ta[0], noFixShare: share, movingS, judged,
+      explainsSource: useGps && (shown === null || shown.ok) }
+  }
+  if (useGps) return { ...gpsOnly(gt, ref!, axis, shown), coverage }
   let longGps: Float64Array | null = null
   if (gt.length >= 4) {
     const kmh = new Float64Array(gt.length)
@@ -630,5 +706,5 @@ export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | u
     const spdKmh = interp(times, gt, kmh)
     longGps = boxcar(speedLongG(spdKmh, times), Math.max(pyRound(LONG_SMOOTH_S * OUTPUT_HZ), 1))
   }
-  return { times, lat, long, longGps, source: 'accl', axis, cross }
+  return { times, lat, long, longGps, source: 'accl', axis, cross: shown, coverage }
 }

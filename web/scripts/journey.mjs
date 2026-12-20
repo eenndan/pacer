@@ -8,6 +8,7 @@
 // file handles — stand-ins for a real picker's, which can't be scripted — then the page is
 // reloaded ("tomorrow"), the Recent entry is clicked and reopen → lap table is timed; then a
 // chapter is deleted from OPFS and the click must give the one-line "Can't find" and keep the entry.
+// --profile DIR (WEB-69) runs Chrome on that user-data dir, OPFS on disk (needed for a real recording).
 // With --sectors N (WEB-54) N sector lines are added (Add sector) before the reload, and the
 // reopen must show them on the map and their Sectors tab with no click.
 //
@@ -72,6 +73,18 @@
 // the lap it names selected, the video's first frame, the second click's cycling text; and 10 s of
 // play with a coloured mode, the lines, a reference (C) and Stats open: dropped frames per pane,
 // rAF frame times, long tasks, and the draw time per canvas. Counts, ms and equal / not equal only.
+// WEB-69, with --measure: --stats opens Stats and drives the Session tab (tile counts per group,
+// DISTRIBUTIONS and the friction circle: canvases inked, labelled, time to first draw on the first
+// and a later open), Pace (the sparkline), Stints, Moments (each row clicked: the lap it names
+// selected, the video's first frame) and Ideal lap (tiles, rows; a row click moves the marker),
+// counts against --oracle's (real_extra.tiles / statsMore / charts), console errors, and each tab
+// at 360 px (horizontal page scroll or not). --stress: a coloured line, 4 sector lines, a reference,
+// Stats on its Session tab and the g-meter open, 20 s of play (across a chapter join when a lap
+// has one): dropped frames per pane, rAF frame times, long tasks; then 50 lap clicks and 50 tab
+// switches with the JS heap (CDP, after a GC) before and after, live object URLs and <video>s.
+// --robust: fresh contexts, files dropped (a DataTransfer of real Files): in the wrong order, only
+// chapter 2, a chapter twice, a drop while an export runs, an export cancelled midway (whether the
+// picked file is left), a reload mid-scan — what the user reads (digits masked) and any error.
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
@@ -106,6 +119,10 @@ let hoverMs = 0
 let gop = 60
 let modes = false
 let traceWorker = false
+let statsTabs = false
+let stress = false
+let robust = false
+let profileDir = null
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -134,6 +151,10 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--gop') gop = Number(args[++i])
   else if (args[i] === '--modes') modes = true
   else if (args[i] === '--trace-worker') traceWorker = true
+  else if (args[i] === '--stats') statsTabs = true
+  else if (args[i] === '--stress') stress = true
+  else if (args[i] === '--robust') robust = true
+  else if (args[i] === '--profile') profileDir = args[++i]
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -388,6 +409,20 @@ async function step7(page, names, before) {
   }
   await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
   console.log(`video:         first frame ${((await perfOf(page))['first-frame']).toFixed(0)} ms after the click (the files re-attached)`)
+  // WEB-69: --runs N given: N − 1 more reloads + Recent clicks, reopen → lap table each
+  if (runs > 1) {
+    const ms = [p['first-lap']]
+    for (let k = 1; k < runs; k++) {
+      await page.reload()
+      await page.waitForSelector('#recent .recent-open', { timeout: 10000 })
+      await page.waitForTimeout(300)
+      await page.click('#recent .recent-open')
+      await page.waitForSelector('section.laps tbody tr', { timeout: 10000 })
+      await page.waitForFunction(() => window.__pacerPerf()['first-lap'] !== undefined, null, { timeout: 5000 })
+      ms.push((await perfOf(page))['first-lap'])
+    }
+    console.log(`reopens ${ms.length}:    lap table median ${med(ms).toFixed(0)} max ${Math.max(...ms).toFixed(0)} ms (all: ${ms.map((m) => m.toFixed(0)).join(' ')})`)
+  }
 
   // The file gone: one line, the entry kept.
   await page.evaluate(async (n) => (await navigator.storage.getDirectory()).removeEntry(n), names.at(-1))
@@ -443,6 +478,13 @@ async function probeFile(out) {
 async function measureRun(browser, url) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   await ctx.addInitScript(stub)
+  // --stress counts live object URLs from the page's start
+  if (stress) await ctx.addInitScript(() => {
+    const live = (window.__liveUrls = new Set())
+    const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
+    URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
+  })
   const page = await ctx.newPage()
   page.on('pageerror', (e) => console.error('page error:', e.message))
   await page.goto(`${url}/?perf`)
@@ -665,6 +707,8 @@ async function measureAll(browser, url) {
 
   if (panels) await panelsStep(page, want)
   if (modes) await modesStep(browser, page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
+  if (statsTabs) await statsStep(page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
+  if (stress) await stressStep(page, want)
 
   if (full) {
     if (keepExport) console.log('export:        (kept in --keep-export dir)')
@@ -693,6 +737,334 @@ async function measureAll(browser, url) {
     }
   }
   await last.ctx.close()
+  if (robust) await robustStep(browser, url, want)
+}
+
+const pauseAll = (page) => page.evaluate(() => { for (const v of document.querySelectorAll('video')) if (!v.paused) v.pause() })
+const pct = (a, q) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * (b.length - 1)))] : NaN }
+/** What the user reads in the page's status and error lines, file names and digits masked. */
+const userLines = (page) => page.evaluate(() => [...document.querySelectorAll('#msg, .live, .error, [role=alert], .notice, .export-line, .export')]
+  .filter((e) => getComputedStyle(e).display !== 'contents' && e.getClientRects().length && e.textContent.trim())
+  .map((e) => e.textContent.trim().replace(/G[A-Z]\d{6}\.MP4/gi, '<file>').replace(/\d/g, '#').slice(0, 160)))
+
+/** WEB-69 (--stats): the Session, Pace, Stints, Moments and Ideal lap tabs on real data. */
+async function statsStep(page, extra) {
+  const tilesW = extra?.tiles?.sessions?.real ?? null
+  const moreW = extra?.statsMore?.sessions?.real ?? null
+  const chartsW = extra?.charts?.sessions?.real ?? null
+  const errs = []
+  const onCon = (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 120)) }
+  const onErr = (e) => errs.push(`pageerror ${e.message.slice(0, 120)}`)
+  page.on('console', onCon); page.on('pageerror', onErr)
+  await pauseAll(page)
+  await page.waitForSelector('details.stats', { timeout: 15000 })
+  // Each chart draw, timed in the page: StatsCharts' tally creates its entry on the first draw
+  // (`??=` hands back the plain object) and bumps `n` on every later one.
+  await page.evaluate(() => {
+    window.__drawAt = {}
+    const at = (k) => (window.__drawAt[k] ??= []).push(performance.now())
+    const wrap = (k, v) => new Proxy(v, { set(s, f, x) { s[f] = x; if (f === 'n') at(k); return true } })
+    const raw = window.__pacerStatsCharts ?? {}
+    for (const k of Object.keys(raw)) raw[k] = wrap(k, raw[k])
+    window.__pacerStatsCharts = new Proxy(raw, { set(o, k, v) { o[k] = wrap(k, v); at(k); return true } })
+  })
+  if (!(await page.evaluate(() => document.querySelector('details.stats').open))) await page.click('details.stats > summary')
+  await page.waitForSelector('#stats-tab-session', { timeout: 10000 }).catch(() => {})
+  const tabs = await page.$$eval('.stats-tabs [role=tab]', (b) => b.map((x) => x.id.replace('stats-tab-', '')))
+  console.log(`stats tabs:    ${tabs.length}: ${tabs.join(' ')}`)
+  const openTab = async (id) => {
+    const t0 = await page.evaluate((id) => { window.__drawAt = {}; const t = performance.now(); document.getElementById(`stats-tab-${id}`)?.click(); return t }, id)
+    await page.waitForTimeout(1200)
+    return page.evaluate(([id, t0]) => {
+      const panel = document.getElementById(`stats-panel-${id}`)
+      const cvs = [...(panel?.querySelectorAll('canvas') ?? [])].map((c) => {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+        let n = 0
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++
+        return { label: (c.getAttribute('aria-label') ?? '').length, w: c.width, h: c.height, ink: n / Math.max(1, c.width * c.height) }
+      })
+      const first = Object.entries(window.__drawAt).filter(([k]) => !k.endsWith('-build')).map(([k, v]) => `${k} ${(v[0] - t0).toFixed(0)}`)
+      return { ok: !!panel, cvs, first, heads: [...(panel?.querySelectorAll('h3.stats-h') ?? [])].map((h) => h.textContent.replace(/\d/g, '#')),
+        groups: [...(panel?.querySelectorAll('table.stats-tilegroup') ?? [])].map((t) => t.tBodies[0].rows.length),
+        caps: panel?.querySelectorAll('.stats-charts .stats-cap').length ?? 0 }
+    }, [id, t0])
+  }
+  const fmtC = (r) => r.cvs.map((c) => `${c.w}x${c.h} ${(100 * c.ink).toFixed(1)} % inked, label ${c.label ? 'yes' : 'NO'}`).join('; ')
+  if (tabs.includes('session')) {
+    const a = await openTab('session')
+    const want = tilesW ? [tilesW.session?.tiles?.length, tilesW.speed?.tiles?.length, tilesW.driving?.tiles?.length].join('/') : '?'
+    console.log(`session tab:   tiles ${a.groups.join('/')} (desktop ${want}); headings ${a.heads.join(' | ')}; ${a.cvs.length} canvases: ${fmtC(a)}; chart keys/notes ${a.caps}`)
+    console.log(`session draw:  first open (charts chunk fetched): ${a.first.join(', ') || 'NO DRAW'} ms from the click`)
+    if (tabs.includes('pace')) await openTab('pace')
+    const b = await openTab('session')
+    console.log(`session draw:  reopened: ${b.first.join(', ') || 'NO DRAW'} ms from the click`)
+  } else console.log('session tab:   ABSENT')
+  if (tabs.includes('pace')) {
+    const p = await openTab('pace')
+    console.log(`pace tab:      ${p.cvs.length} sparkline canvas: ${fmtC(p)}; drawn ${p.first.join(', ') || 'NO DRAW (or no change)'} ms; desktop spark ${chartsW?.spark ? `${chartsW.spark.laps.length} laps` : 'hidden'}`)
+  } else console.log('pace tab:      ABSENT')
+  if (tabs.includes('stints')) {
+    await openTab('stints')
+    const n = await page.$$eval('table.stats-stints tbody tr', (r) => r.length)
+    console.log(`stints tab:    ${n} rows (desktop ${moreW?.stints?.rows.length ?? 'hidden'})`)
+  } else console.log(`stints tab:    ABSENT (desktop ${moreW?.stints?.rows.length ?? 'hidden'})`)
+  const timedClick = (sel, i) => page.evaluate(([sel, i]) => new Promise((res) => {
+    const v = document.querySelector('.slot-video video') ?? document.querySelector('video')
+    const c0 = v.currentTime, m0 = window.__pacerMarkerIdx?.()
+    const t0 = performance.now()
+    let done = false
+    const end = (ms) => { if (!done) { done = true; res({ ms, moved: v.currentTime !== c0, m0 }) } }
+    v.requestVideoFrameCallback(() => end(performance.now() - t0))
+    document.querySelectorAll(sel)[i].querySelector('button.stats-go').click()
+    setTimeout(() => end(NaN), 3000)
+  }), [sel, i])
+  if (tabs.includes('moments')) {
+    await openTab('moments')
+    const rows = await page.$$eval('table.stats-moments tbody tr', (trs) => trs.map((tr) => {
+      const b = tr.querySelector('button.stats-go')
+      return { off: !b || b.disabled, lap: Number(b?.getAttribute('aria-label')?.match(/select lap (\d+)/)?.[1] ?? NaN), corner: /show C\d/.test(b?.getAttribute('aria-label') ?? '') }
+    }))
+    const out = []
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].off) { out.push(`row ${i + 1} disabled`); continue }
+      // Start from another lap, so the row's click has to move the selection and the video.
+      const sel = await page.evaluate(() => parseInt(document.querySelector('section.laps tr.sel td')?.textContent ?? '', 10))
+      if (sel === rows[i].lap) {
+        const other = await page.$$eval('section.laps tbody tr', (trs, n) => trs.findIndex((tr) => !tr.classList.contains('invalid') && parseInt(tr.querySelector('td')?.textContent ?? '', 10) !== n), rows[i].lap)
+        await (await page.$$('section.laps tbody tr'))[other].click()
+        await page.waitForTimeout(400)
+      }
+      await pauseAll(page)
+      await page.waitForTimeout(300)
+      const r = await timedClick('table.stats-moments tbody tr', i)
+      await page.waitForTimeout(300)
+      const st = await page.evaluate(() => ({ sel: parseInt(document.querySelector('section.laps tr.sel td')?.textContent ?? '', 10), m: window.__pacerMarkerIdx?.() }))
+      out.push(`row ${i + 1}${rows[i].corner ? ' (corner)' : ''}: lap ${st.sel === rows[i].lap ? 'the row\'s' : 'NOT THE ROW\'S'} selected, first frame ${r.ms.toFixed(0)} ms, video moved ${r.moved}, marker moved ${st.m !== r.m0}`)
+    }
+    console.log(`moments tab:   ${rows.length} rows (desktop ${moreW?.moments?.rows.length ?? 'hidden'}); ${out.join('; ')}`)
+  } else console.log(`moments tab:   ABSENT (desktop ${moreW?.moments?.rows.length ?? 'hidden'})`)
+  if (tabs.includes('ideal')) {
+    await openTab('ideal')
+    const n = await page.evaluate(() => ({ tiles: document.querySelectorAll('table.stats-ideal-tiles tbody tr').length,
+      rows: document.querySelectorAll('table.stats-ideal tbody tr').length,
+      on: [...document.querySelectorAll('table.stats-ideal tbody tr')].map((tr, i) => (tr.querySelector('button.stats-go:not([disabled])') ? i : -1)).filter((i) => i >= 0) }))
+    const out = []
+    for (const i of n.on.slice(0, 3)) {
+      await pauseAll(page)
+      await page.waitForTimeout(300)
+      const r = await timedClick('table.stats-ideal tbody tr', i)
+      await page.waitForTimeout(300)
+      const m1 = await page.evaluate(() => window.__pacerMarkerIdx?.())
+      out.push(`row ${i + 1}: marker moved ${m1 !== r.m0}, first frame ${r.ms.toFixed(0)} ms`)
+    }
+    console.log(`ideal tab:     ${n.tiles} tiles (desktop ${moreW?.ideal?.tiles.length ?? 'hidden'}), ${n.rows} rows (desktop ${moreW?.ideal?.rows.length ?? 'hidden'}), ${n.on.length} clickable; ${out.join('; ')}`)
+  } else console.log(`ideal tab:     ABSENT (desktop ${moreW?.ideal ? 'shown' : 'hidden'})`)
+  // 360 px: no horizontal page scroll on any of these tabs (tables scroll inside their own region)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.waitForTimeout(500)
+  const narrow = []
+  for (const id of ['session', 'pace', 'stints', 'moments', 'ideal'].filter((t) => tabs.includes(t))) {
+    await page.evaluate((id) => document.getElementById(`stats-tab-${id}`)?.click(), id)
+    await page.waitForTimeout(500)
+    narrow.push(await page.evaluate((id) => {
+      const cw = document.documentElement.clientWidth, sw = document.documentElement.scrollWidth
+      const over = [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > cw + 0.5 && !e.closest('.stats-scroll') && e.offsetParent !== null)
+      const cv = [...document.querySelectorAll(`#stats-panel-${id} canvas`)].map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) k++; return `${Math.round(c.getBoundingClientRect().width)}px ${k ? 'inked' : 'BLANK'}` })
+      return `${id} ${sw > cw ? `SCROLLS ${sw - cw}px (${[...new Set(over.map((e) => e.className || e.tagName))].slice(0, 4).join(', ')})` : 'no scroll'}${cv.length ? ` [${cv.join(', ')}]` : ''}`
+    }, id))
+  }
+  console.log(`at 360 px:     ${narrow.join('; ')}`)
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.waitForTimeout(500)
+  page.off('console', onCon); page.off('pageerror', onErr)
+  console.log(`stats errors:  ${errs.length}${errs.length ? `: ${errs.slice(0, 3).join(' | ')}` : ''}`)
+}
+
+/** WEB-69 (--stress): everything on at once, 20 s of play, then a leak check. */
+async function stressStep(page, want) {
+  const cdp = await page.context().newCDPSession(page)
+  const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); await page.waitForTimeout(200); await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6 }
+  await pauseAll(page)
+  const mode = await page.evaluate(() => [...document.querySelectorAll('.line-ctl option')].find((o) => !o.disabled && o.value === 'grip')?.value
+    ?? [...document.querySelectorAll('.line-ctl option')].find((o) => !o.disabled && !['off', 'speed'].includes(o.value))?.value)
+  if (mode) await page.selectOption('.line-ctl select', mode)
+  for (let n = await page.evaluate(() => document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').filter(Boolean).length ?? 0); n < 4; n++) {
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction((w) => document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length === w, n + 1, { timeout: 10000 })
+  }
+  if (!(await page.evaluate(() => document.querySelector('details.stats')?.open))) await page.click('details.stats > summary')
+  await page.click('#stats-tab-session')
+  if (!(await page.evaluate(() => document.querySelector('details.gmeter')?.open))) await page.click('details.gmeter summary')
+  // the lap: one crossing a chapter join if the recording has one, else one in the middle
+  const starts = want?.chapter_starts ?? [0]
+  const chapterOf = (t) => starts.reduce((c, s, i) => (t >= s ? i : c), 0)
+  const cross = (want?.laps ?? []).find((l) => chapterOf(l.start_media_t) !== chapterOf(l.end_media_t))
+  const valid = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr, i) => (tr.classList.contains('invalid') || tr.classList.contains('fastest') ? -1 : i)).filter((i) => i >= 0))
+  // 20 s of play with everything on, pane A's frames and drops summed over a source change
+  // (a chapter roll resets getVideoPlaybackQuality), polled every 250 ms
+  const play20 = async (rowI, lead, what) => {
+    await (await page.$$('section.laps tbody tr'))[rowI].click()
+    await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 15000 })
+    await pauseAll(page)
+    await page.locator('section.laps').focus()
+    if (!(await page.$('.vs-chip'))) await page.keyboard.press('c')
+    await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length >= 2, null, { timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(800)
+    const on = await page.evaluate(() => ({ mode: document.querySelector('.line-ctl select')?.value, lines: document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0,
+      chip: !!document.querySelector('.vs-chip'), stats: !!document.querySelector('details.stats[open]'), tab: document.querySelector('.stats-tab[aria-selected=true]')?.id,
+      g: !!document.querySelector('details.gmeter[open]'), panes: document.querySelectorAll('.slot-video video').length,
+      charts: document.querySelectorAll('#stats-panel-session canvas').length }))
+    console.log(`stress on:     ${what}: line ${on.mode}, ${on.lines} sector lines, reference ${on.chip}, Stats open ${on.stats} (${on.tab}, ${on.charts} charts), g-meter open ${on.g}, ${on.panes} panes`)
+    await page.keyboard.press('Space')
+    // Space toggles from the sync's own state, which the element-level pause above bypassed
+    await page.waitForTimeout(300)
+    if (await page.evaluate(() => document.querySelector('.slot-video video')?.paused)) await page.keyboard.press('Space')
+    await page.waitForTimeout(300)
+    // run up to `lead` s unmeasured (a seek is not scripted), then measure 20 s
+    if (lead) await page.waitForTimeout(lead * 1000)
+    await page.evaluate(() => {
+      window.__ft = []; window.__lt2 = []; window.__run = true
+      const acc = (window.__acc = [])
+      const poll = () => {
+        ;[...document.querySelectorAll('.slot-video video')].forEach((v, i) => {
+          const k = v.getVideoPlaybackQuality(), a = (acc[i] ??= { n: 0, d: 0, ln: k.totalVideoFrames, ld: k.droppedVideoFrames, src: v.currentSrc, rolls: 0, t0: v.currentTime, adv: 0, lt: v.currentTime })
+          if (v.currentSrc !== a.src || k.totalVideoFrames < a.ln) { a.rolls++; a.src = v.currentSrc; a.ln = 0; a.ld = 0; a.lt = v.currentTime }
+          a.n += k.totalVideoFrames - a.ln; a.d += k.droppedVideoFrames - a.ld; a.ln = k.totalVideoFrames; a.ld = k.droppedVideoFrames
+          a.adv += Math.max(0, v.currentTime - a.lt); a.lt = v.currentTime; a.p = v.paused
+        })
+        if (window.__run) setTimeout(poll, 250)
+      }
+      poll()
+      let last = performance.now()
+      const tick = (t) => { window.__ft.push(t - last); last = t; if (window.__run) requestAnimationFrame(tick) }
+      requestAnimationFrame(tick)
+      try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt2.push(e.duration) }).observe({ type: 'longtask' }) } catch {}
+    })
+    await page.waitForTimeout(20000)
+    const r = await page.evaluate(() => { window.__run = false; return { ft: window.__ft.slice(2), lt: window.__lt2, acc: window.__acc } })
+    await pauseAll(page)
+    console.log(`stress 20 s:   ${what}: ` + r.acc.map((a, i) => `pane ${'AB'[i]}: ${a.n} frames, ${a.d} dropped, advanced ${a.adv.toFixed(2)} s, ${a.rolls} source change(s), paused=${a.p}`).join('; '))
+    console.log(`stress frames: ${r.ft.length} rAF, p50 ${pct(r.ft, 0.5).toFixed(1)} p95 ${pct(r.ft, 0.95).toFixed(1)} max ${Math.max(...r.ft).toFixed(1)} ms, ${r.ft.filter((x) => x > 25).length} over 25 ms; long tasks ${r.lt.length}${r.lt.length ? ` (max ${Math.max(...r.lt).toFixed(0)} ms)` : ''}`)
+  }
+  const validCross = cross && cross.valid !== false
+  await play20(valid[Math.floor(valid.length / 2)], 0, 'a valid middle lap (compare needs a valid pair)')
+  if (cross) await play20(cross.n - 1, Math.max(0, starts[chapterOf(cross.end_media_t)] - cross.start_media_t - 10), `lap across a chapter join (${validCross ? 'valid' : 'not valid: no second pane'})`)
+  else console.log('stress 20 s:   no lap crosses a chapter join')
+  const u0 = await page.evaluate(() => window.__liveUrls?.size ?? NaN)
+  // leak check: 50 lap clicks, 50 tab switches, heap after a GC each side
+  const hA = await heap()
+  const idx = valid.length ? valid : [0]
+  const ff = []
+  for (let k = 0; k < 50; k++) {
+    const before = (await perfOf(page)).play ?? -1
+    await (await page.$$('section.laps tbody tr'))[idx[k % idx.length]].click()
+    await page.waitForFunction((b) => { const p = window.__pacerPerf(); return p.play > b && p['first-frame'] > p.play }, before, { timeout: 15000 }).catch(() => {})
+    const p = await perfOf(page)
+    ff.push(p['first-frame'] - p.play)
+    await page.waitForTimeout(150)
+  }
+  await pauseAll(page)
+  const hB = await heap()
+  const tabs = await page.$$eval('.stats-tabs [role=tab]', (b) => b.map((x) => x.id))
+  for (let k = 0; k < 50; k++) {
+    await page.evaluate((id) => document.getElementById(id)?.click(), tabs[k % tabs.length])
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  }
+  await page.click('#stats-tab-session')
+  await page.waitForTimeout(500)
+  const hC = await heap()
+  const end = await page.evaluate(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls?.size ?? NaN }))
+  console.log(`leak check:    heap after GC ${hA.toFixed(1)} MB → ${hB.toFixed(1)} after 50 lap clicks (first frame median ${med(ff).toFixed(0)} max ${Math.max(...ff).toFixed(0)} ms) → ` +
+    `${hC.toFixed(1)} after 50 tab switches over ${tabs.length} tabs; at the end ${end.v} <video> elements, live object URLs ${u0} before the clicks → ${end.u}`)
+}
+
+/** WEB-69 (--robust): drops a user can make by mistake, each in a fresh context. */
+async function robustStep(browser, url, want) {
+  const [c1, c2, c3] = files
+  const fresh = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+    await ctx.addInitScript(stub)
+    const page = await ctx.newPage()
+    const errs = []
+    page.on('pageerror', (e) => errs.push(`pageerror ${e.message.slice(0, 100)}`))
+    page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 100)))
+    await page.goto(`${url}/?perf`)
+    await page.waitForTimeout(500)
+    return { ctx, page, errs }
+  }
+  // A real drop: the Files from a stash input (Playwright hands Chrome the paths), in a DataTransfer.
+  const drop = async (page, paths) => {
+    await page.evaluate(() => { if (!document.getElementById('__stash')) { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = '__stash'; i.hidden = true; document.body.append(i) } })
+    await page.setInputFiles('#__stash', paths)
+    return page.evaluate(() => {
+      const dt = new DataTransfer()
+      for (const f of document.getElementById('__stash').files) dt.items.add(f)
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+      return dt.files.length
+    })
+  }
+  const settle = async (page) => {
+    await Promise.race([page.waitForSelector('section.laps tbody tr', { timeout: 30000 }), page.waitForSelector('.error', { timeout: 30000 })]).catch(() => {})
+    await page.waitForFunction(() => window.__pacerPerf()['scan-done'] !== undefined || !!document.querySelector('.error'), null, { timeout: 30000 }).catch(() => {})
+    await page.waitForTimeout(800)
+    return page.evaluate(() => document.querySelectorAll('section.laps tbody tr').length)
+  }
+  const line = async (what, page, errs, extra = '') => console.log(`robust:        ${what}: ${await settle(page)} laps (desktop on all three ${want?.lap_count ?? '?'})${extra}; reads ${JSON.stringify(await userLines(page))}; errors ${errs.length}${errs.length ? ` ${errs.slice(0, 2).join(' | ')}` : ''}`)
+  for (const [what, paths] of [['wrong order 3,1,2', [c3, c1, c2]], ['only chapter 2', [c2]], ['chapter 1 twice', [c1, c1, c2, c3]]]) {
+    const { ctx, page, errs } = await fresh()
+    const n = await drop(page, paths)
+    await line(what, page, errs, `, ${n} files in the drop`)
+    await ctx.close()
+  }
+  // a drop while an export runs, then Cancel midway: the picked file left or not
+  {
+    const { ctx, page, errs } = await fresh()
+    await drop(page, [c1, c2, c3])
+    await settle(page)
+    await pauseAll(page)
+    await page.click('text=Export fastest lap')
+    await page.waitForFunction(() => Number(document.querySelector('.export-run')?.getAttribute('aria-valuenow') ?? 0) >= 10, null, { timeout: 120000 })
+    const lapsBefore = await page.evaluate(() => document.querySelectorAll('section.laps tbody tr').length)
+    await drop(page, [c2])
+    await page.waitForTimeout(1500)
+    const mid = await page.evaluate(() => ({ laps: document.querySelectorAll('section.laps tbody tr').length, running: !!document.querySelector('[data-export=running]'), pct: document.querySelector('.export-run')?.getAttribute('aria-valuenow') }))
+    console.log(`robust:        drop while exporting: laps ${lapsBefore} → ${mid.laps}, export still running ${mid.running}; reads ${JSON.stringify(await userLines(page))}`)
+    await page.waitForFunction(() => window.__pacerPerf()['export-done'] !== undefined || !!document.querySelector('[data-export=error]'), null, { timeout: 300000 })
+    await page.waitForTimeout(2000)
+    console.log(`robust:        that export finished: ${await page.evaluate(() => document.querySelectorAll('section.laps tbody tr').length)} laps (the dropped chapter alone opens 30); reads ${JSON.stringify(await userLines(page))}; errors ${errs.length}`)
+    await ctx.close()
+  }
+  {
+    const { ctx, page, errs } = await fresh()
+    await drop(page, [c1, c2, c3])
+    await settle(page)
+    await pauseAll(page)
+    await page.click('text=Export fastest lap')
+    await page.waitForFunction(() => Number(document.querySelector('.export-run')?.getAttribute('aria-valuenow') ?? 0) >= 40, null, { timeout: 300000 })
+    const name = await page.evaluate(() => window.__savedAs)
+    const sizeAt = await page.evaluate(async (n) => (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).size, name).catch(() => NaN)
+    await page.click('.export-run button:has-text("Cancel")')
+    await page.waitForFunction(() => !document.querySelector('[data-export=running]'), null, { timeout: 30000 }).catch(() => {})
+    await page.waitForTimeout(1500)
+    const left = await page.evaluate(async (n) => { try { return (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).size } catch (e) { return e.name } }, name)
+    const after = await page.evaluate(() => document.querySelector('.export')?.getAttribute('data-export'))
+    console.log(`robust:        export cancelled at >= 40 %: the picked file ${typeof left === 'number' ? `LEFT (${left} bytes)` : `removed (${left})`} (size visible before the cancel: ${sizeAt} bytes); export state ${after}; reads ${JSON.stringify(await userLines(page))}; errors ${errs.length}${errs.length ? ` ${errs.slice(0, 2).join(' | ')}` : ''}`)
+    await ctx.close()
+  }
+  // reload mid-scan
+  {
+    const { ctx, page, errs } = await fresh()
+    await drop(page, [c1, c2, c3])
+    await page.waitForTimeout(150)
+    const laps0 = await page.evaluate(() => document.querySelectorAll('section.laps tbody tr').length)
+    await page.reload()
+    await page.waitForTimeout(1500)
+    const st = await page.evaluate(() => ({ drop: !!document.querySelector('#drop') && document.querySelector('#drop').offsetParent !== null, recent: document.querySelectorAll('.recent li, .recent button').length }))
+    console.log(`robust:        reload 150 ms into the scan (${laps0} laps shown then): drop screen ${st.drop}, Recent entries ${st.recent}; reads ${JSON.stringify(await userLines(page))}`)
+    await drop(page, [c1, c2, c3])
+    await line('the same drop after that reload', page, errs)
+    await ctx.close()
+  }
 }
 
 /** WEB-44 (--panels): compare, the g-meter and Stats on the opened session (see the header). */
@@ -1201,7 +1573,12 @@ await new Promise((res, rej) => {
   server.on('exit', (c) => rej(new Error(`vite preview exited ${c}`)))
 })
 
-const browser = browserName === 'webkit' ? await webkit.launch({ headless: true })
+// --profile DIR (WEB-69): Chrome on a persistent user-data dir (yours to delete), so OPFS is on
+// disk: an off-the-record context keeps it in memory, and --reopen copies the whole recording in.
+const persistent = profileDir && browserName === 'chrome' && !measure
+  ? await chromium.launchPersistentContext(profileDir, { channel: 'chrome', headless: true, viewport: { width: 1400, height: 900 } }) : null
+const browser = persistent ? { newPage: () => persistent.pages()[0] ?? persistent.newPage(), close: () => persistent.close(), version: () => persistent.browser()?.version() ?? 'persistent' }
+  : browserName === 'webkit' ? await webkit.launch({ headless: true })
   : browserName === 'firefox' ? await firefox.launch({ headless: true })
   : await chromium.launch({ channel: 'chrome', headless: true })
 console.log(`browser:       ${browserName} ${browser.version()}${throttle > 1 ? `, page CPU throttled ${throttle}×` : ''}`)

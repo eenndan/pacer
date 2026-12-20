@@ -26,6 +26,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 
+// The "on track" tile prints wall-clock times in the machine's zone; dump_tiles.py cuts its fixture
+// (and the --real dump) in UTC, so the comparison runs in UTC wherever it is run.
+process.env.TZ = 'UTC'
+
 process.removeAllListeners('warning') // the type-stripping notice
 // The sources import extensionless (Vite's bundler resolution); resolve './x' to './x.ts' here.
 registerHooks({
@@ -159,7 +163,10 @@ for (const c of fixture.cases) {
     ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
   }
   const t0 = performance.now()
-  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
+  // WEB-71: a fixture without the gyro is given the desktop's measured lag (the app measures it from
+  // the gyro, proven on "known"), so DATA TRUST's Video sync row states the same correction.
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 },
+    raw.imu || !c.expect?.media_clock?.gps_lag ? {} : { gpsLagS: c.expect.media_clock.gps_lag })
   const ms = performance.now() - t0
   const e = c.expect
   const ce = cornersFx.corners[c.name]
@@ -313,6 +320,11 @@ async function checkRealExtra(name, raw, s, analysis, X) {
     for (const [k, kk] of [['latCorr', 'lat_corr'], ['longCorr', 'long_corr'], ['latRmsAccl', 'lat_rms_accl'], ['latRmsGps', 'lat_rms_gps'],
       ['longRmsAccl', 'long_rms_accl'], ['longRmsGps', 'long_rms_gps'], ['alignYawDeg', 'align_yaw_deg']]) near(`cross.${k}`, g.cross[k], c.cross[kk])
   } else same(`${name} cross present`, !!g.cross, !!c.cross)
+  // WEB-71: the partial-GPS coverage (dump_gmeter.coverage_of; absent from older oracles)
+  if (c.coverage !== undefined) same(`${name} coverage`, JSON.stringify(g.coverage ? { footage_s: g.coverage.footageS,
+    no_fix_share: g.coverage.noFixShare, moving_s: g.coverage.movingS, judged: g.coverage.judged, explains_source: g.coverage.explainsSource } : null),
+    JSON.stringify(c.coverage && { footage_s: c.coverage.footage_s, no_fix_share: c.coverage.no_fix_share, moving_s: c.coverage.moving_s,
+      judged: c.coverage.judged, explains_source: c.coverage.explains_source }))
   same(`${name} g-meter samples`, g.times.length, c.n)
   same(`${name} g-meter t0`, g.times[0], c.t0); same(`${name} g-meter t1`, g.times[g.times.length - 1], c.t1)
   const long = g.longGps ?? g.long
@@ -782,7 +794,7 @@ try {
 }
 
 const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter',
-  'IMU↔GPS cross-check']
+  'IMU↔GPS cross-check', 'Timing', 'GPS quality over time', 'Video sync']
 // WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
 // states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
 // must be one statsPace.ts names as not ported. WEB-50: on a --real oracle too (dump_oracle.py
@@ -861,7 +873,9 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
   const { trustRows } = await import('./statsPace.ts')
   for (const c of fx.trustCases ?? []) {
     const i = c.input
-    const got = trustRows({ ...i, excluded: new Map(Object.entries(i.excluded).map(([k, v]) => [Number(k), v])) })
+    // WEB-68: the cases are the "known" session's card, its Timing row included
+    const got = trustRows({ ...i, excluded: new Map(Object.entries(i.excluded).map(([k, v]) => [Number(k), v])),
+      quality: statsSeen.get('known')?.timing })
     const ported = c.want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
     const bad = []
     if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
@@ -1146,6 +1160,341 @@ if (quickestFx) {
     else console.log(`quickest seeded "${c.name}": ${c.rows.length} rows, ${r.cells} cells and cycle texts string-equal` +
       (c.gridNote ? `, CORNERS BY LAP note string-equal` : ''))
   }
+}
+
+// WEB-64: the Stats page's SESSION, SPEED · G and DRIVING tiles (fixtures/tiles.json, dump_tiles.py):
+// the real StatsView's groups after refresh() — each heading, each visible tile's caption and value
+// in grid order, SPEED · G's no-g note, a hidden group null — string-equal on every synthetic session
+// (the GPS-derived meter, as the gate's web sessions have), then on seeded primitives through
+// statsTiles itself (a real stats.SessionStats over the same primitives on the desktop side).
+// A --real oracle carries its own (dump_tiles.real_of, on the loaded ACCL meter), with no seeded cases.
+const tilesFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'tiles.json'), 'utf8')) : realExtra?.tiles
+if (tilesFx) {
+  const { statsTiles } = await import(pathToFileURL(join(here, 'statsTiles.ts')).href)
+  const compare = (want, got) => {
+    const bad = []
+    let cells = 0
+    for (const k of ['session', 'speed', 'driving']) {
+      const w = want[k], g = got?.[k] ?? null
+      if (!w || !g) { if (!!w !== !!g) bad.push(`${k}: web ${g ? 'shown' : 'hidden'}, desktop ${w ? 'shown' : 'hidden'}`); continue }
+      cells++
+      if (g.heading !== w.heading) bad.push(`${k} heading "${g.heading}" ≠ "${w.heading}"`)
+      if ((g.note ?? null) !== (w.note ?? null)) bad.push(`${k} note ${JSON.stringify(g.note)} ≠ ${JSON.stringify(w.note)}`)
+      if (w.note) cells++
+      if (g.tiles.length !== w.tiles.length) bad.push(`${k}: ${g.tiles.length} tiles (${g.tiles.map((t) => t.caption)}), desktop ${w.tiles.length} (${w.tiles.map((t) => t.caption)})`)
+      w.tiles.forEach((t, i) => {
+        const a = g.tiles[i] ?? {}
+        cells += 2
+        if (a.caption !== t.caption) bad.push(`${k} tile ${i} caption "${a.caption}" ≠ "${t.caption}"`)
+        if (a.value !== t.value) bad.push(`${k} ${t.caption}: "${a.value}" ≠ "${t.value}"`)
+      })
+    }
+    return { bad, cells }
+  }
+  for (const [name, want] of Object.entries(tilesFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`tiles: no session for ${name}`); continue }
+    const r = compare(want, s.stats?.tiles)
+    if (r.bad.length) fail(`tiles ${name}: ${r.bad.slice(0, 6).join('; ')}`)
+    else console.log(`tiles ${name}: SESSION ${want.session.tiles.length}, SPEED · G ${want.speed?.tiles.length ?? 'hidden'}, ` +
+      `DRIVING ${want.driving?.tiles.length ?? 'hidden'} tiles — ${r.cells} headings, notes, captions and values string-equal`)
+  }
+  for (const c of tilesFx.seeded) {
+    const p = c.input, by = new Map(p.laps.map((l) => [l.id, l]))
+    const F = (a) => Float64Array.from(a)
+    const got = statsTiles({
+      valid: p.valid, clean: p.clean, excluded: p.excluded, warned: new Set(p.warned), best: null, wallMs: p.wallMs,
+      trace: { t: F(p.trace.t), x: F(p.trace.x), y: F(p.trace.y), speed: F(p.trace.speed) },
+      lapTime: (i) => by.get(i).time, start: (i) => by.get(i).window[0],   // window = [start, start + time]
+      arrays: (i) => ({ d: F(by.get(i).d), v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
+      channel: (i) => (p.g ? { events: Array(by.get(i).brakeN).fill({}), on: new Float64Array(0), coasts: by.get(i).coasts.map((d) => ({ duration: d })) } : undefined),
+      brakeTime: (i) => by.get(i).brakeS,
+      g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) } : null,
+    })
+    const r = compare(c.want, got)
+    if (r.bad.length) fail(`tiles seeded "${c.name}": ${r.bad.slice(0, 6).join('; ')}`)
+    else console.log(`tiles seeded "${c.name}": ${r.cells} headings, notes, captions and values string-equal`)
+  }
+}
+
+// WEB-65: STINTS, MOMENTS and the IDEAL LAP section (fixtures/stats_more.json, dump_stats_more.py):
+// the real StatsView._refresh_stints, MomentsSection.refresh and IdealSection.refresh on offscreen
+// widgets — every heading, cell, note, caveat line, tile, row hover, Jump / ring target and the
+// tiles' mute — on every synthetic session, then on seeded inputs through the real stats.stint_rows,
+// story.session_moments over stats.corner_matrix and a corner_model.SegmentBests. A --real oracle
+// carries its own (dump_stats_more.real_of), with no seeded cases.
+const moreFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'stats_more.json'), 'utf8')) : realExtra?.statsMore
+if (moreFx) {
+  const { stintTable } = await import(pathToFileURL(join(here, 'statsStints.ts')).href)
+  const { momentsView, withScales } = await import(pathToFileURL(join(here, 'statsMoments.ts')).href)
+  const { idealSection } = await import(pathToFileURL(join(here, 'statsIdeal.ts')).href)
+  // the web views in the dump's shape
+  const shape = {
+    stints: (v) => v ? { heading: v.heading, note: v.note, rows: v.rows.map((r) => r.cells) } : null,
+    moments: (v) => v ? { note: v.note, caveat: v.caveat, rows: v.rows.map((r) => ({ text: `${r.label}: ${r.value}`, lapN: r.lapN, cid: r.cid })) } : null,
+    ideal: (v) => v ? { tiles: v.tiles, muted: v.muted, sample: v.sample, note: v.note,
+      rows: v.rows.map((r) => ({ cells: r.cells, ring: r.ring, tip: r.tip })) } : null,
+  }
+  /** Walk the desktop's answer: every string leaf counted, every leaf compared. */
+  const walk = (got, want, at, bad, n = { cells: 0 }) => {
+    if (want === null || typeof want !== 'object') {
+      if (typeof want === 'string') n.cells++
+      if (got !== want) bad.push(`${at}: web ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+      return n
+    }
+    if (got === null || typeof got !== 'object') { bad.push(`${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want).slice(0, 80)}`); return n }
+    if (Array.isArray(want) && got.length !== want.length) bad.push(`${at}: ${got.length} items, desktop ${want.length}`)
+    for (const k of Object.keys(want)) walk(got[k], want[k], `${at}.${k}`, bad, n)
+    return n
+  }
+  const report = (what, got, want) => {
+    const bad = [], n = walk(got, want, what, bad)
+    if (bad.length) fail(`stats-more ${what}: ${bad.slice(0, 5).join('; ')}`)
+    return n.cells
+  }
+  for (const [name, want] of Object.entries(moreFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`stats-more: no session for ${name}`); continue }
+    const st = s.stats ?? {}
+    const got = { stints: shape.stints(st.stints), moments: shape.moments(st.moments), ideal: shape.ideal(st.idealLap) }
+    // WEB-68: the tiles' mute follows GPS-low timing too (the "damaged" session), compared like the rest.
+    const cells = report(name, got, want)
+    console.log(`stats-more ${name}: ${cells} strings string-equal — STINTS ${want.stints ? `${want.stints.rows.length} runs` : 'hidden on both'}, ` +
+      `MOMENTS ${want.moments ? `${want.moments.rows.length} rows` : 'hidden on both'}, IDEAL LAP ${want.ideal ? `${want.ideal.rows.length} rows` : 'hidden on both'}`)
+  }
+  const seeded = moreFx.seeded
+  let total = 0
+  for (const c of seeded.stints) total += report(`seeded stints "${c.name}"`, shape.stints(stintTable(c.input)), c.view)
+  for (const c of seeded.moments) {
+    const m = c.matrix ? withScales(c.matrix, c.matrix.cids) : null
+    total += report(`seeded moments "${c.name}"`, shape.moments(momentsView(new Map(c.times), m, c.best, c.provisional, c.estimated)), c.view)
+  }
+  for (const c of seeded.ideal) {
+    let sum = 0
+    for (const b of c.sb.bests) sum += b
+    const sb = { ...c.sb, times: c.sb.times.map((r) => Float64Array.from(r)), total: sum }
+    total += report(`seeded ideal "${c.name}"`, shape.ideal(idealSection(sb, c.best, !c.verified, c.estimated)), c.view)
+  }
+  const n = seeded.stints.length + seeded.moments.length + seeded.ideal.length
+  if (n) console.log(`stats-more seeded: ${seeded.stints.length} STINTS, ${seeded.moments.length} MOMENTS, ${seeded.ideal.length} IDEAL LAP ` +
+    `cases, ${total} strings compared (hidden states included: ${[...seeded.stints, ...seeded.moments, ...seeded.ideal].filter((c) => c.view === null).length})`)
+}
+
+// WEB-67: the Stats page's three charts (fixtures/charts.json, dump_charts.py): what the real
+// StatsView handed its plot items after refresh() — the PACE sparkline's curve, PB and plain dots,
+// off-scale triangles, floor, view range, tick labels and tooltip; each DISTRIBUTIONS chart's bars
+// (centres, heights, width), step outlines, view range, tick labels and x label, with the group's
+// heading and note; the friction circle's cloud (count, sums, 41 sampled points), rings, envelope
+// ring, tick labels, range and key — against statsCharts.ts on the same Session (chartsInput), then
+// on seeded primitives. Strings string-equal; numbers within 1e-8 (the GPS-derived g series' own
+// tolerance above, SERIES_TOL; times and band seconds agree to ~1e-13, numpy summing a band in
+// sorted order), the cloud's two sums within 1e-5 (4000 of those 1e-8s). A --real oracle carries
+// its own (dump_charts.real_of), with no seeded cases.
+const chartsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'charts.json'), 'utf8')) : realExtra?.charts
+if (chartsFx) {
+  const C = await import(pathToFileURL(join(here, 'statsCharts.ts')).href)
+  const { gripEnvelope } = await import(pathToFileURL(join(here, 'statsTiles.ts')).href)
+  const shape = (p) => {
+    const sp = C.sparkChart(p), bd = C.bandsChart(p), gg = C.ggChart(p)
+    const band = (b) => b && { centres: b.edges.slice(1).map((e, i) => 0.5 * (b.edges[i] + e)), heights: b.all.seconds,
+      barWidth: (b.edges[1] - b.edges[0]) * C.BAND_BAR_FRAC, range: [b.x, b.y], xTicks: b.xTicks, yTicks: b.yTicks, xLabel: b.xLabel,
+      fast: b.fast && { edges: b.edges, seconds: b.fast.seconds }, slow: b.slow && { edges: b.edges, seconds: b.slow.seconds } }
+    let idx = []
+    if (gg) { const n = gg.lat.length; idx = [...new Set(Array.from({ length: 41 }, (_, k) => Math.trunc(k * ((n - 1) / 40))))].sort((a, b) => a - b) }
+    return {
+      spark: sp && { laps: sp.laps, times: sp.times, dots: [sp.laps.filter((_, i) => !sp.pb[i]), sp.times.filter((_, i) => !sp.pb[i])],
+        pbDots: [sp.laps.filter((_, i) => sp.pb[i]), sp.times.filter((_, i) => sp.pb[i])], over: [sp.over, sp.over.map(() => sp.overY)],
+        baseline: sp.lo, range: [sp.x, sp.y], yTicks: sp.yTicks, xTicks: sp.xTicks, tip: sp.tip },
+      bands: bd && { heading: bd.heading, speed: band(bd.speed), lat: band(bd.lat), note: bd.note },
+      gg: gg && { n: gg.lat.length, sum: [gg.lat.reduce((a, b) => a + b, 0), gg.lon.reduce((a, b) => a + b, 0)],
+        points: idx.map((k) => [k, gg.lat[k], gg.lon[k]]), rings: gg.rings, env: gg.env, ticks: gg.ticks, yTicks: gg.ticks,
+        range: [gg.range, gg.range], key: gg.key },
+    }
+  }
+  const walk = (got, want, at, bad, n) => {
+    if (typeof want === 'number') {
+      n.nums++
+      const tol = /\.sum\./.test(at) ? 1e-5 : 1e-8
+      if (!(typeof got === 'number' && Math.abs(got - want) <= tol)) bad.push(`${at}: web ${got} ≠ ${want}`)
+      return
+    }
+    if (want === null || typeof want !== 'object') {
+      if (typeof want === 'string') n.strs++
+      if (got !== want) bad.push(`${at}: web ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+      return
+    }
+    if (got === null || typeof got !== 'object') { bad.push(`${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want).slice(0, 80)}`); return }
+    if (Array.isArray(want) && got.length !== want.length) { bad.push(`${at}: ${got.length} items, desktop ${want.length}`); return }
+    for (const k of Object.keys(want)) walk(got[k], want[k], `${at}.${k}`, bad, n)
+  }
+  const report = (what, got, want) => {
+    const bad = [], n = { nums: 0, strs: 0 }
+    walk(got, want, what, bad, n)
+    const shown = ['spark', 'bands', 'gg'].map((k) => `${k} ${want[k] ? 'shown' : 'hidden'}`).join(', ')
+    if (bad.length) fail(`charts ${what}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`charts ${what}: ${shown} — ${n.strs} strings string-equal, ${n.nums} numbers within tolerance`)
+  }
+  for (const [name, want] of Object.entries(chartsFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`charts: no session for ${name}`); continue }
+    report(name, shape(C.chartsInput(s)), want)
+  }
+  for (const c of chartsFx.seeded) {
+    const p = c.input, by = new Map(p.laps.map((l) => [l.id, l]))
+    const F = (a) => Float64Array.from(a)
+    report(`seeded "${c.name}"`, shape({ valid: p.valid, clean: p.clean, lapTime: (i) => by.get(i).time, window: (i) => by.get(i).window,
+      speed: (i) => ({ v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
+      g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long), source: p.g.source, ...(p.g.refusal ? { refusal: p.g.refusal } : {}) } : null,
+      // the envelope the worker carries (statsTiles.gripEnvelope over the clean laps' windows)
+      env: p.g ? gripEnvelope({ g: { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) }, clean: p.clean, start: (i) => by.get(i).window[0], lapTime: (i) => by.get(i).time }) : null }), c.want)
+  }
+}
+
+// WEB-66: (a) pyRound / pyFixed against CPython (fixtures/round.json, dump_round.py): every case's
+// format(x, ".{d}f") string-equal and round(x, d) the same double, signed zero included. (b) PER
+// LAP cuts a lap's g by the TELEMETRY window as stats.lap_stats does (fixtures/lapwindow.json,
+// dump_lap_window.py): every cell equal, and the case must discriminate — the old media window
+// (rate·t + offset − GPS lag) must print a different cell, or the case proves nothing.
+{
+  const { pyRound, perLapRows } = await import(pathToFileURL(join(here, 'statsTables.ts')).href)
+  const { pyFixed } = await import(pathToFileURL(join(here, 'ideal.ts')).href)
+  const { toMedia } = await import(pathToFileURL(join(here, 'clock.ts')).href)
+  const rc = JSON.parse(readFileSync(join(here, 'fixtures', 'round.json'), 'utf8')).cases
+  const bad = []
+  for (const [x, d, r, s] of rc) {
+    if (pyFixed(x, d) !== s) bad.push(`pyFixed(${x}, ${d}) "${pyFixed(x, d)}" ≠ "${s}"`)
+    if (!Object.is(pyRound(x, d), r)) bad.push(`pyRound(${x}, ${d}) ${pyRound(x, d)} ≠ ${r}`)
+  }
+  if (bad.length) fail(`round: ${bad.length} of ${rc.length * 2}: ${bad.slice(0, 4).join('; ')}`)
+  else console.log(`round: ${rc.length} CPython cases, pyFixed = format and pyRound = round on every one`)
+
+  const lw = JSON.parse(readFileSync(join(here, 'fixtures', 'lapwindow.json'), 'utf8'))
+  const valid = lw.lapTimes.map((_, i) => i)
+  const rows = (start) => perLapRows({ valid, lapTime: (i) => lw.lapTimes[i], start, channel: () => undefined,
+    arrays: (i) => { const [d, v, elapsed] = lw.arrays[i].map((a) => Float64Array.from(a)); return { d, v, elapsed } },
+    brakeTime: () => 0, best: null, warned: new Set(),
+    g: { t: Float64Array.from(lw.g.t), lat: Float64Array.from(lw.g.lat), long: Float64Array.from(lw.g.long) } })
+  const diff = (got) => lw.rows.flatMap((r, i) => r.cells.flatMap((c, k) => (got[i]?.cells[k] === c ? [] : [`lap ${r.n} col ${k}: web "${got[i]?.cells[k]}" ≠ "${c}"`])))
+  const now = diff(rows((i) => lw.starts[i]))
+  const clock = { rate: lw.clock.rate, offset: lw.clock.offset, gpsLag: lw.clock.gpsLag }
+  const old = diff(rows((i) => toMedia(clock, lw.starts[i])))
+  if (now.length) fail(`lap window: ${now.slice(0, 4).join('; ')}`)
+  else if (!old.length) fail('lap window: the media window prints the same cells — the seeded case no longer discriminates')
+  else console.log(`lap window: PER LAP ${lw.rows.length} rows × 9 string-equal on the telemetry window; the media window would differ in ${old.length} cells`)
+}
+
+
+// WEB-68: the GPS timing quality (fixtures/timing.json, dump_timing.py; a --real oracle's
+// real_extra.timing): per session Session.timing against Session.timing_quality — the census counts
+// (moving raw fixes, rejected ones, both inside the timed window) exactly, the shares and seconds
+// within 1e-12 relative, the lap vote exactly, and detail(), cost_parts(), the lap vote's sentence,
+// the percentage, low_gps_quality and degraded string-equal; then TimingQuality.over_laps on seeded
+// censuses (the edge guard either side), seeded verdicts through the real DATA TRUST card's Timing
+// row and the MOMENTS caveat, and no_laps_body_for on stand-in sessions.
+{
+  const T = await import('./timing.ts')
+  const { exclusionSummary } = await import('./statsPace.ts')
+  const fx = realExtra ? { sessions: realExtra.timing ? { real: realExtra.timing } : {} }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'timing.json'), 'utf8'))
+  const near = (a, b) => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b))
+  const words = (q, w, bad) => {
+    const got = { detail: T.detail(q), costParts: T.costParts(q), low: T.lowGps(q), degraded: T.degraded(q),
+      lineSentence: T.lineSentence(q), pct: T.droppedPct(q) }
+    for (const k of Object.keys(got)) if (JSON.stringify(got[k]) !== JSON.stringify(w[k])) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(w[k])}`)
+  }
+  for (const [name, w] of Object.entries(fx.sessions ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`timing: no session for ${name}`); continue }
+    const q = s.timing, bad = []
+    if (!q) bad.push('no Session.timing')
+    else {
+      for (const k of ['media', 'moving', 'rejected']) if (q[k] !== w[k]) bad.push(`${k}: web ${q[k]} ≠ ${w[k]}`)
+      for (const k of ['lapDropouts', 'dropoutWhere']) if (JSON.stringify(q[k]) !== JSON.stringify(w[k])) bad.push(`${k}: web ${q[k]} ≠ ${w[k]}`)
+      if ((q.inLaps !== null) !== w.inLaps) bad.push(`judged over the laps: web ${q.inLaps !== null} ≠ ${w.inLaps}`)
+      if (w.window && JSON.stringify(q.inLaps) !== JSON.stringify(w.window)) bad.push(`in the window: web ${q.inLaps} ≠ ${w.window}`)
+      for (const k of ['droppedFraction', 'movingFraction', 'outsideS', 'spacingS']) if (!near(q[k], w[k])) bad.push(`${k}: web ${q[k]} ≠ ${w[k]}`)
+      words(q, w, bad)
+    }
+    if (bad.length) fail(`timing ${name}: ${bad.slice(0, 5).join('; ')}`)
+    else console.log(`timing ${name}: ${w.moving} moving fixes, ${w.rejected} rejected${w.window ? ` (${w.window[1]} of ${w.window[0]} inside the laps)` : ''} equal; ` +
+      `share ${w.droppedFraction}, vote ${w.lapDropouts.join('/')}${w.low ? ' — GPS low' : ''}; 6 printed values equal`)
+  }
+  let n = 0
+  for (const c of fx.overLaps ?? []) {
+    const axis = Float64Array.of(0, 1e6)
+    const q = T.judge({ naive: Float64Array.from(c.t), rejected: Uint8Array.from(c.rejected), spacingS: c.spacingS }, axis, axis,
+      c.window, false, { flagged: 0, laps: 0, atLine: 0, inside: 0 })
+    const bad = []
+    if ((q.inLaps !== null) !== c.want.inLaps) bad.push(`judged over the laps: web ${q.inLaps !== null} ≠ ${c.want.inLaps}`)
+    for (const k of ['droppedFraction', 'movingFraction', 'outsideS']) if (!near(q[k], c.want[k])) bad.push(`${k}: web ${q[k]} ≠ ${c.want[k]}`)
+    if (bad.length) fail(`timing over_laps "${c.name}": ${bad.join('; ')}`)
+    else n++
+  }
+  for (const c of fx.text ?? []) {
+    const q = { ...c.q, inLaps: c.q.inLaps ? [0, 0] : null, moving: 0, rejected: 0, spacingS: 0.1 }
+    const bad = []
+    words(q, c, bad)
+    const r = T.timingRow(q), value = r.tone ? r.lead + r.words + r.rest : r.rest
+    if ('Timing' !== c.row[0] || value !== c.row[1] || r.caveat !== c.row[2]) bad.push(`Timing row: web "${value}" (${r.caveat}) ≠ "${c.row[1]}" (${c.row[2]})`)
+    if (q.media && T.detail(q) !== c.caveat[0]) bad.push(`MOMENTS caveat: web "${T.detail(q)}" ≠ "${c.caveat[0]}"`)
+    if (bad.length) fail(`timing text "${c.name}": ${bad.slice(0, 4).join('; ')}`)
+    else n++
+  }
+  for (const c of fx.noLaps ?? []) {
+    const q = { media: false, moving: 0, rejected: 0, spacingS: 0.1, droppedFraction: c.low ? 0.2 : 0, inLaps: [0, 0],
+      movingFraction: 0, outsideS: 0, lapDropouts: [0, 0], dropoutWhere: [0, 0] }
+    const why = exclusionSummary(new Map(Object.entries(c.reasons).map(([k, v]) => [Number(k), v])))
+    const got = T.noLapsBody(q, c.verified, c.crossings, why, c.open)
+    if (why !== c.why || got !== c.want) fail(`timing no-laps "${c.name}": web "${why}" / "${got}" ≠ "${c.why}" / "${c.want}"`)
+    else n++
+  }
+  const total = (fx.overLaps ?? []).length + (fx.text ?? []).length + (fx.noLaps ?? []).length
+  if (total) console.log(`timing seeded: ${n} of ${total} cases equal — ${(fx.overLaps ?? []).length} over_laps, ` +
+    `${(fx.text ?? []).length} verdicts (6 values + the Timing row + the MOMENTS caveat), ${(fx.noLaps ?? []).length} no-laps bodies`)
+}
+
+// WEB-71: the per-second GPS quality strip (fixtures/stats.json stripCases, dump_gmeter.strip_cases):
+// seeded raw fixes graded by build_quality_timeline, the ⚠ holes put in, verdict() string-equal and
+// worst_between exactly (the four sessions' "GPS quality over time" rows are the DATA TRUST block's);
+// and the partial-GPS trust cases' lateral-g note (stats_panel.gps_lateral_clause) and toggle
+// sentence (gmeter_overlay.source_sentence on `refusal or coverage.refusal()`). The coverage itself
+// and its clauses are gmeter_check.ts's (the real IMU on the demux fixture).
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const Q = await import('./quality.ts')
+  const { gpsLateralClause } = await import('./statsCharts.ts')
+  const { sourceNote } = await import('./gmeter.ts')
+  let n = 0, total = 0
+  for (const c of fx.stripCases ?? []) {
+    total++
+    const m = c.t.length, z = () => new Float64Array(m)
+    const f = { ms: z(), naive: Float64Array.from(c.t), lat: z().fill(46), lon: z().fill(-31), alt: z(), speed3d: z().fill(10),
+      speed2d: z().fill(10), dop: Float32Array.from(c.dop), fix: Uint8Array.from(c.fix) }
+    const sp = Q.withHoles(Q.buildStrip(f, c.span), c.holes)
+    const got = { verdict: Q.stripVerdict(sp), cells: sp.cls.length, worst: c.windows.map(([a, b]) => Q.worstBetween(sp, a, b)) }
+    if (JSON.stringify(got) !== JSON.stringify(c.want)) fail(`quality strip "${c.name}": web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(c.want)}`)
+    else n++
+  }
+  for (const c of fx.trustCases ?? []) {
+    if (!c.input.coverage) continue
+    total++
+    const g = c.input.g, lat = gpsLateralClause(g)
+    const note = g.source === 'gps' ? sourceNote('gps', g.refusal ?? g.notShown ?? null) : null
+    if (lat !== c.lateral) fail(`partial GPS "${c.name}": lateral note web ${JSON.stringify(lat)} ≠ desktop ${JSON.stringify(c.lateral)}`)
+    else if (c.note !== undefined && note !== c.note) fail(`partial GPS "${c.name}": toggle web ${JSON.stringify(note)} ≠ desktop ${JSON.stringify(c.note)}`)
+    else n++
+  }
+  // the Video sync row's branches (dump_gmeter.sync_cases: the real _video_sync on stand-ins)
+  const { videoSync } = await import('./statsPace.ts')
+  let ns = 0
+  for (const c of fx.syncCases ?? []) {
+    const r = videoSync(c.input), got = [ 'Video sync', r.lead + r.words + r.rest, r.caveat ]
+    if (JSON.stringify(got) !== JSON.stringify(c.want)) fail(`video sync "${c.name}": web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(c.want)}`)
+    else ns++
+  }
+  if ((fx.syncCases ?? []).length) console.log(`video sync seeded: ${ns} of ${fx.syncCases.length} rows string-equal`)
+  if (total) console.log(`quality strip + partial GPS: ${n} of ${total} seeded cases equal (${(fx.stripCases ?? []).length} strips: verdict, cells, worst_between; ` +
+    `${total - (fx.stripCases ?? []).length} lateral-g notes and toggle sentences)`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

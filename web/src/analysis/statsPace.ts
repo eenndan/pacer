@@ -7,19 +7,22 @@
 //
 // DATA TRUST (stats_trust.TrustSection.refresh): the rows the browser can state from what it has —
 // the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
-// g-meter's source. NOT ported, for want of the data: Timing (data_quality.TimingQuality's
-// rejected-fix share), Video sync, GPS quality over time (the quality strip), Break in series and
-// Chapter not read (unreadable / desynced chapters), and the Rotation cross-check
-// (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the g-meter's own CrossCheck —
-// minus its PARTIAL-GPS clause (gmeter.ts does not port GpsCoverage), so a recording with GPS over
-// only part of it is the one case where that row would differ. DOM-free: the view only lays the
-// rows out.
+// g-meter's source, and (WEB-68) Timing: the clock and the quality gate's rejected-fix share
+// (./timing.ts), and (WEB-71) Video sync (the fit's drift reading beside the GPS lag applied) and GPS
+// quality over time (the per-second quality strip, ./quality.ts). NOT ported, for want of the data:
+// Break in series and Chapter not read (desynced / unreadable chapters), and the Rotation
+// cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
+// g-meter's own CrossCheck; WEB-71 its PARTIAL-GPS clauses (gmeter.ts GpsCoverage). DOM-free: the
+// view only lays the rows out.
 
-import type { Lap } from '../contracts'
+import type { Lap, TimingQuality } from '../contracts'
+import { degraded as timingDegraded, timingRow } from './timing'
 import { median, percentile, sigma } from './np'
 import { fmtSigned, fmtTime, pyRound } from './statsTables'
-import type { CrossCheck } from './gmeter'
-import { GAIN_MIN_LAT_RMS } from './gmeter'
+import { pyFixed } from './ideal'
+import type { CrossCheck, GpsCoverage } from './gmeter'
+import { GAIN_MIN_LAT_RMS, checkedOver, coverageRefusal, notChecked } from './gmeter'
+import type { StripRow } from './quality'
 
 const DASH = '—'
 const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
@@ -194,13 +197,89 @@ export function paceTable(laps: readonly Lap[], rolling: number | null, estimate
 
 // ---- DATA TRUST
 
+/** stats_trust._plus_minus: "28 ± 3", the ± rounded up to one significant figure (two from a 1). */
+function plusMinus(value: number, sigma: number): string {
+  let place = 1
+  if (sigma > 0) {
+    place = -Math.floor(Math.log10(sigma))
+    if (sigma * 10 ** place < 2) place += 1
+    place = Math.min(1, place)
+  }
+  const unit = 10 ** -place
+  const s = Math.max(Math.ceil(sigma / unit - 1e-9) * unit, unit)
+  const v = pyRound(value / unit, 0) * unit
+  const d = Math.max(place, 0)
+  let text = pyFixed(v, d)
+  if (Number(text) === 0) text = pyFixed(0, d)
+  return `${text.replace('-', '−')} ± ${pyFixed(s, d)}`
+}
+
+/** stats_trust._video_sync (the web's clock always comes from media_clock.fit, so a fitted map
+ *  has its drift reading): [caveat, lead, words, rest, tone]; no tone on the plain description. */
+export function videoSync(p: NonNullable<TrustInput['sync']>): { caveat: boolean; lead: string; words: string; rest: string; tone?: Tone } {
+  const c = p.clock, span = p.span !== null && p.span > 0 ? p.span : null
+  const fitted = c.rate !== 1 || c.offset !== 0
+  const reading = c.rateFitted !== undefined && c.rateSigma !== undefined
+    ? { estimate: c.rateFitted * 1e6, uncertainty: Math.abs(c.rateSigma) * 1e6, applied: (c.rate - 1) * 1e6 } : null
+  let rate: string | null = null, secs: string | null = null, measured = true, removedAll = true, removed: string | null = null
+  let removedOf = '', blurred = ''
+  if (reading === null) {
+    const ppm = Math.abs(c.rate - 1) * 1e6
+    rate = `${pyFixed(ppm, 1)} ppm`
+    secs = span ? `${pyFixed(ppm * 1e-6 * span, 2)} s` : null
+    removed = secs
+  } else {
+    const sigma = reading.uncertainty, known = Number.isFinite(sigma) && Number.isFinite(reading.estimate)
+    if (known) rate = `${plusMinus(reading.estimate, sigma)} ppm`
+    measured = known && Number.isFinite(sigma) && Math.abs(reading.estimate) >= 3 * sigma   // DRIFT_RATE_MIN_SIGMAS
+    let small: boolean
+    if (span) {
+      secs = `${pyFixed(Math.abs(reading.estimate) * 1e-6 * span, 2)} s`
+      removed = `${pyFixed(Math.abs(reading.applied) * 1e-6 * span, 2)} s`
+      small = removed === '0.00 s'
+    } else {
+      removed = `${pyFixed(Math.abs(reading.applied), 1)} ppm`
+      small = removed === '0.0 ppm'
+    }
+    removedAll = measured && secs !== null && removed === secs
+    removedOf = small && span ? 'less than 0.01 s of it' : small ? 'less than 0.1 ppm of it' : `${removed} of it`
+    blurred = 'its clock drift cannot be told from zero over this length' + (rate ? ` (${rate})` : '')
+  }
+  if (p.applied) {
+    let tail: string
+    if (!fitted) tail = '; that is removed'
+    else if (measured) {
+      const drifted = rate + (secs ? ` (${secs} across this recording)` : '')
+      tail = removedAll || reading === null ? ` and its clock drifted ${drifted}; both are removed`
+        : ` and its clock drifted ${drifted}; the lag is removed, and ${removed} of the drift`
+    } else tail = `, which is removed; ${blurred}, so ${removedOf} is removed`
+    return { caveat: false, lead: '', words: 'corrected', tone: 'neutral',
+      rest: ` — telemetry is lined up to the frame, in the app and in exports: the GPS ran ${pyFixed(Math.abs(p.applied), 2)} s late${tail}` }
+  }
+  if (fitted) {
+    const taken = !measured ? blurred.replace('its clock drift', "the two clocks' drift") + `, so ${removedOf} is taken out`
+      : removedAll || reading === null ? `the two clocks' ${rate} drift is taken out` + (secs ? `, ${secs} across this recording` : '')
+      : `the two clocks' ${rate} drift` + (secs ? ` (${secs} across this recording)` : '') + ` is measured, and ${removed} of it is taken out`
+    return { caveat: true, lead: `${taken}, but this recording's `, words: 'GPS-timestamp lag could not be measured', tone: 'caution',
+      rest: ' — so the speed, Δ and map dot drawn over the video may trail the picture by the receiver\'s own fix latency, which ' +
+        'measures around half a second on the recordings where it can be measured. Lap times are differences taken on one clock and are unaffected.' }
+  }
+  if (p.media) {
+    return { caveat: false, lead: '', words: '', rest: 'this camera writes no GPS clock of its own, so the telemetry and the picture are ' +
+      'already on one clock — there is nothing to convert, and nothing is shifted.' }
+  }
+  return { caveat: true, lead: '', words: 'the picture↔telemetry map could not be fitted on this recording', tone: 'caution',
+    rest: ', so everything drawn over the video keeps the uncorrected mapping — which drifts from the picture by up to about 0.2 s by ' +
+      'the end of a long session. Lap times are differences taken on one clock and are unaffected.' }
+}
+
 export type Tone = 'good' | 'caution' | 'bad' | 'neutral'
 /** One card row: `value` = lead + words + the rest; `words` (with its `tone`) is the verdict the
  *  desktop sets apart (stats_trust.VERDICT_FIRST); absent on a plain description. */
 export interface TrustRow { term: string; value: string; caveat: boolean; lead?: string; words?: string; tone?: Tone }
 
 /** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
-export const TRUST_NOT_PORTED = ['Timing', 'Video sync', 'GPS quality over time', 'Break in series',
+export const TRUST_NOT_PORTED = ['Break in series',
   'Chapter not read', 'Rotation cross-check'] as const
 
 const AGREE_MIN_CORR = 0.7   // gmeter.AGREE_MIN_CORR: under it (printed r) an agreement is a "loose fit"
@@ -232,6 +311,26 @@ export interface TrustInput {
   /** The g-meter's IMU↔GPS cross-check (gmeter.CrossCheck), or null: no IMU, a refused one, or no
    *  GPS trajectory to check it against. */
   cross?: CrossCheck | null
+  /** WEB-68: the GPS timing quality (Session.timing); absent: no Timing row. */
+  quality?: TimingQuality
+  /** WEB-71: the Video sync row's inputs (stats_trust._video_sync): the fitted map without the GPS
+   *  lag, the lag applied (0: none), the recording's video length, the media-clock fallback. */
+  sync?: { clock: { rate: number; offset: number; rateFitted?: number; rateSigma?: number }; applied: number; span: number | null; media: boolean }
+  /** WEB-71: the partial-GPS coverage (gmeter.GpsCoverage), or null / absent on any other recording. */
+  coverage?: GpsCoverage | null
+  /** WEB-71: the quality strip's verdict and the valid laps it grades (./quality.ts); absent: no row. */
+  strip?: StripRow | null
+}
+
+/** _signal.exclusion_summary: "2 don't end where they started, 1 off the session median". */
+export function exclusionSummary(excluded: ReadonlyMap<number, string>): string {
+  const counts = new Map<string, number>()
+  for (const why of excluded.values()) counts.set(why, (counts.get(why) ?? 0) + 1)
+  const order = ['open', 'band', 'stopped', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
+  return order.filter((k) => counts.has(k)).map((k) => {
+    const c = counts.get(k)!, ph = PHRASE[k] ?? [k, k]
+    return `${c} ${c === 1 ? ph[0] : ph[1]}`
+  }).join(', ')
 }
 
 /** stats_trust.TrustSection.refresh, the ported rows in its order. */
@@ -250,13 +349,7 @@ export function trustRows(p: TrustInput): TrustRow[] {
   const nx = p.excluded.size
   const brief = Math.max(0, p.closed - (valid.length + nx))
   if (nx) {
-    const counts = new Map<string, number>()
-    for (const why of p.excluded.values()) counts.set(why, (counts.get(why) ?? 0) + 1)
-    const order = ['open', 'band', 'stopped', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
-    const why = order.filter((k) => counts.has(k)).map((k) => {
-      const c = counts.get(k)!, ph = PHRASE[k] ?? [k, k]
-      return `${c} ${c === 1 ? ph[0] : ph[1]}`
-    }).join(', ')
+    const why = exclusionSummary(p.excluded)
     say('Statistics use', true, `${valid.length} of the ${plural(valid.length + nx, 'lap')} found`, 'caution',
       ` — ${nx} ⊘ excluded${why ? `: ${why}` : ''} (see the Laps tab).${brief ? ` ${tooBriefNote(brief)}` : ''}`)
   }
@@ -271,9 +364,37 @@ export function trustRows(p: TrustInput): TrustRow[] {
     const count = note.slice(0, note.indexOf(brief === 1 ? ' was ' : ' were '))
     say('Crossings', false, count, 'neutral', note.slice(count.length))
   }
+  // WEB-68: the timing clock and the GPS quality gate's rejected share (TimingQuality, ./timing.ts)
+  if (p.quality) {
+    const r = timingRow(p.quality)
+    if (r.tone) say('Timing', r.caveat, r.words, r.tone, r.rest, r.lead)
+    else rows.push({ term: 'Timing', value: r.rest, caveat: r.caveat })
+  }
+  // WEB-71: Video sync — what the picture↔telemetry map corrected
+  if (p.sync) {
+    const r = videoSync(p.sync)
+    if (r.tone) say('Video sync', r.caveat, r.words, r.tone, r.rest, r.lead)
+    else rows.push({ term: 'Video sync', value: r.rest, caveat: r.caveat })
+  }
+  // WEB-71: GPS quality over time — the strip's verdict, the laps it degrades, and the tone rules
+  const st = p.strip
+  if (st) {
+    const what = st.holes ? 'a dropout or a second below good' : 'a second below good'
+    const note = st.degraded && valid.length
+      ? ` · ${st.degraded} of ${plural(valid.length, 'lap')} contain${st.degraded === 1 ? 's' : ''} ${what}` : ''
+    let { lead, words, rest: said, tone } = st
+    const lapProblem = !!(st.degraded || dropouts.length)
+    if (tone === 'good' && (dropouts.length || (p.quality && timingDegraded(p.quality)))) { said = lead + words + said; lead = ''; words = '' }
+    else if (tone === 'caution' && !lapProblem) tone = 'neutral'
+    const rest = `${said}${note} — the bar under the scrubber shows where`
+    if (words) say('GPS quality over time', st.holed > 0, words, tone, rest, lead)
+    else rows.push({ term: 'GPS quality over time', value: lead + rest, caveat: st.holed > 0 })
+  }
   if (p.g) {
     const value = `${p.g.source === 'accl' ? 'IMU' : 'GPS'} lateral · GPS-derived longitudinal`
+    const notShown = coverageRefusal(p.coverage)
     if (p.g.refusal) say('g-meter', true, 'the accelerometer was not used', 'caution', `: ${p.g.refusal}`, `${value} — `)
+    else if (notShown) rows.push({ term: 'g-meter', value: `${value} — the accelerometer is not shown: ${notShown}`, caveat: false })
     else rows.push({ term: 'g-meter', value, caveat: false })
   } else {
     say('g-meter', true, 'no accelerometer in this recording', 'caution', ' — lateral g, braking g and grip are unavailable.')
@@ -289,11 +410,15 @@ export function trustRows(p: TrustInput): TrustRow[] {
       `r=${fmtSigned(c.longCorr, 2)} · ${grouped(c.n)} samples`
     const tone: Tone = !c.ok ? 'bad' : weighed && !loose ? 'good' : 'neutral'
     const words = !c.ok ? 'DISAGREE' : loose ? 'loose fit' : 'agree'
-    const rest = !c.ok ? ` · ${measured}`
+    let rest = !c.ok ? ` · ${measured}`
       : loose ? ` · the g-meter's cornering follows the GPS path's only loosely (r = ${c.latCorr.toFixed(2)}), so their sizes were not compared`
       : weighed ? ` · the g-meter's cornering force matches the GPS path's within ${Math.max(Math.abs(gain - 1) * 100, 1).toFixed(0)} %`
       : " · the g-meter's cornering follows the GPS path's (its scale could not be weighed: too little cornering)"
+    // WEB-71: checked only where GPS exists — about the ACCELEROMETER, and over how much
+    if (p.coverage) rest = rest.replaceAll("the g-meter's cornering", "the accelerometer's cornering") + ` (${checkedOver(p.coverage)})`
     say('IMU↔GPS cross-check', !c.ok, words, tone, rest)
+  } else if (p.coverage) {
+    say('IMU↔GPS cross-check', true, 'not checked', 'caution', ` · ${notChecked(p.coverage)}`)
   }
   return rows
 }

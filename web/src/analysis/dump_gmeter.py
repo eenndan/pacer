@@ -74,11 +74,28 @@ def case_of(gm, s):
             "lat_rms_accl": cr.lat_rms_accl, "lat_rms_gps": cr.lat_rms_gps,
             "long_rms_accl": cr.long_rms_accl, "long_rms_gps": cr.long_rms_gps,
             "align_yaw_deg": cr.align_yaw_deg, "align_reflect": cr.align_reflect, "ok": cr.ok},
+        # WEB-71: the partial-GPS coverage and every clause it prints (None on every other path)
+        "coverage": coverage_of(gm.coverage),
         "n": len(gm.times), "t0": float(gm.times[0]), "t1": float(gm.times[-1]),
         "t": b64(gm.times[::STRIDE]), "lat": b64(gm.lat_g[::STRIDE]), "long": b64(long_shown[::STRIDE]),
         "sums": [float(np.sum(gm.lat_g)), float(np.sum(gm.lat_g ** 2)),
                  float(np.sum(long_shown)), float(np.sum(long_shown ** 2))],
     }
+
+
+def coverage_of(c):
+    if c is None:
+        return None
+    return {"footage_s": c.footage_s, "no_fix_share": c.no_fix_share, "moving_s": c.moving_s, "judged": c.judged,
+            "explains_source": c.explains_source, "checked_over": c.checked_over(), "not_checked": c.not_checked(),
+            "refusal": c.refusal(), "summary": c.summary()}
+
+
+def strip_of(qt):
+    """WEB-71: the loader's quality strip, whole (classes, fixes per cell) and the g-meter's share."""
+    from studio import data_quality as dq
+    return {"cell_s": qt.cell_s, "cls": qt.cls.tolist(), "n": qt.n.tolist(), "reports": bool(qt.reports_quality),
+            "no_fix_share": float(np.mean(np.isin(qt.cls, (dq.NO_FIX, dq.POOR)))), "span_s": qt.span_s}
 
 
 def main(out_path):
@@ -102,9 +119,30 @@ def main(out_path):
         "cross": gmeter.compute(accl_rev, grav, cori, segment_bounds=bounds, **trace),
         "noimu": gmeter.compute(None, None, None, segment_bounds=bounds, **trace),
     }
+    # WEB-71: the PARTIAL-GPS path (gmeter.PARTIAL_GPS_MIN_SHARE) on the same IMU: the share forced
+    # past the switch (the recording's own strip reads ~0), over the whole trace and over a trace
+    # cut to its first 40 s (39 s of moving GPS: just over CROSS_CHECK_MIN_OVERLAP_S) and 30 s (under it:
+    # no verdict), with the
+    # accelerometer as it is and with its rows reversed (main's check refuses it: the GPS g shown).
+    part = {**trace, "no_fix_share": 0.625, "footage_s": 299.5}
+    keep = s.tt < s.tt[0] + 40.0
+    short = {**part, "gps_t": s.tt[keep], "gps_x": s.tx[keep], "gps_y": s.ty[keep], "gps_speed": s.tv[keep] / 3.6}
+    k30 = s.tt < s.tt[0] + 30.0     # ...and to 30 s: under the floor, no verdict
+    shorter = {**part, "gps_t": s.tt[k30], "gps_x": s.tx[k30], "gps_y": s.ty[k30], "gps_speed": s.tv[k30] / 3.6}
+    cases.update({
+        "partial": gmeter.compute(accl, grav, cori, segment_bounds=bounds, **part),
+        "partial-short": gmeter.compute(accl, grav, cori, segment_bounds=bounds, **short),
+        "partial-cross": gmeter.compute(accl_rev, grav, cori, segment_bounds=bounds, **part),
+        "partial-cross-short": gmeter.compute(accl_rev, grav, cori, segment_bounds=bounds, **shorter),
+        "partial-trace": gmeter.compute(accl, grav, cori, segment_bounds=bounds, **{**shorter, "no_fix_share": None,
+                                                                                     "footage_s": None}),
+    })
+    short_n, shorter_n = int(np.sum(keep)), int(np.sum(k30))
     out = {"generator": "web/src/analysis/dump_gmeter.py", "stride": STRIDE,
            "files": [os.path.basename(p) for p in paths], "bounds": bounds,
            "cases": {k: case_of(gm, s) for k, gm in cases.items()},
+           "partial": {"no_fix_share": part["no_fix_share"], "footage_s": part["footage_s"], "short_n": short_n, "shorter_n": shorter_n},
+           "strip": strip_of(s._quality_timeline),
            # WEB-39: the g-dependent Stats cells on the loaded meter's own (ACCL) grid
            "stats": {"coasting": coasting_cells(s), "grip": grip_cells(s)}}
     for k, c in out["cases"].items():
@@ -531,12 +569,118 @@ def trust_rows(s):
     return [[t, v, bool(c)] for t, v, c in sec.card.rows()]
 
 
+def strip_row(s):
+    """WEB-71: what statsPace.trustRows reads off the strip (quality.ts StripRow): the holed strip's
+    verdict, whether it has holes, and how many valid laps inherit a class below good / at most poor."""
+    from studio import data_quality as dq
+    strip = s.quality_timeline
+    if not len(strip):
+        return None
+    lead, words, rest, tone = strip.verdict()
+    cls = [q for lid in s.valid_lap_ids() if (q := s.lap_quality(lid)) is not None]
+    return {"lead": lead, "words": words, "rest": rest, "tone": tone, "holes": bool(strip.holes_s),
+            "degraded": sum(q < dq.GOOD for q in cls), "holed": sum(q <= dq.POOR for q in cls)}
+
+
+def sync_input(s):
+    """WEB-71: what statsPace.videoSync reads (stats_trust._video_sync's accessors)."""
+    c = s.media_clock.without_gps_lag()
+    span = getattr(getattr(s, "chapters", None), "total_duration", None)
+    return {"clock": {"rate": c.rate, "offset": c.offset,
+                      **({"rateFitted": c.rate_fitted, "rateSigma": c.rate_sigma} if c.rate_sigma is not None else {})},
+            "applied": s.gps_lag_applied_s or 0.0, "span": span, "media": bool(s.timing_quality.media_clock)}
+
+
+def sync_cases():
+    """WEB-71: the Video sync row's branches the four sessions do not reach — the real
+    stats_trust._video_sync on stand-in sessions (a fitted map with a measurable drift, all of it
+    removed or part, no span, a refused lag, a refused fit, the media-clock fallback)."""
+    from types import SimpleNamespace
+
+    from studio import data_quality as dq
+    from studio import media_clock as mc
+    from studio import stats_trust as stt
+    out = []
+
+    def add(name, rate, offset, fitted, sigma, applied, span, media=False):
+        clock = mc.MediaClock(rate=rate, offset=offset, rate_sigma=sigma, rate_fitted=fitted)
+        if applied:
+            clock = clock.with_gps_lag(applied)
+        q = dq.TimingQuality(clock=dq.MEDIA_CLOCK_FALLBACK if media else dq.GPS9_TRUECLOCK)
+        ses = SimpleNamespace(media_clock=clock, timing_quality=q, gps_lag_applied_s=applied or None,
+                              chapters=SimpleNamespace(total_duration=span))
+        row = stt.video_sync_row(ses)
+        out.append({"name": name, "input": {"clock": {"rate": rate, "offset": offset,
+                                                      **({"rateFitted": fitted, "rateSigma": sigma} if sigma is not None else {})},
+                                            "applied": applied or 0.0, "span": span, "media": media},
+                    "want": None if row is None else list(row)})
+    add("measured, all removed", 1 + 26.7e-6, 0.012, 26.73e-6, 0.7e-6, 0.4764, 2684.0)
+    add("measured, part removed", 1 + 20e-6, 0.012, 28e-6, 3e-6, 0.4589, 2684.0)
+    add("measured, no span", 1 + 20e-6, 0.012, 28e-6, 3e-6, 0.4589, None)
+    add("blurred, nothing removed", 1 + 0.2e-6, 0.01, 4e-6, 40e-6, 0.44, 420.0)
+    add("blurred, no span, a leading 1", 1 + 0.04e-6, 0.01, -15e-6, 13e-6, -0.31, None)
+    add("blurred, a large sigma", 1 + 0.01e-6, 0.01, -200e-6, 480e-6, 0.5, 90.0)
+    add("lag refused, measured drift", 1 + 26.7e-6, 0.012, 26.73e-6, 0.7e-6, 0.0, 2684.0)
+    add("lag refused, part removed", 1 + 20e-6, 0.012, 28e-6, 3e-6, 0.0, 2684.0)
+    add("lag refused, blurred", 1 + 0.2e-6, 0.01, 4e-6, 40e-6, 0.0, 420.0)
+    add("fit refused, lag measured", 1.0, 0.0, None, None, 0.43, 420.0)
+    add("fit refused", 1.0, 0.0, None, None, 0.0, 420.0)
+    add("media clock", 1.0, 0.0, None, None, 0.0, 420.0, media=True)
+    add("a zero drift: never -0", 1.0 + 1e-12, 0.01, -0.01e-6, 30e-6, 0.4, 300.0)
+    return out
+
+
+def strip_cases():
+    """WEB-71: seeded raw fixes through the loader's grading (build_quality_timeline, the gate's own
+    _quality_ok on each), the ⚠ holes put in (with_holes), its verdict() and worst_between over a few
+    windows — the branches the four sessions do not reach (nothing graded, no fix at all, all good,
+    holes under a second / overlapping / over a poor second, cells past MAX_CELLS, an unknown span)."""
+    from types import SimpleNamespace
+
+    from studio import data_quality as dq
+    from studio._signal import _quality_ok
+    out = []
+    wins = [(0.0, 10.0), (25.0, 26.0), (29.9, 30.1), (59.0, 70.0), (3.0, 3.0)]
+
+    def add(name, t, fix, dop, span, holes=(), windows=wins):
+        t = [float(v) for v in t]
+        samples = [SimpleNamespace(lat=46.0, lon=-31.0, full_speed=10.0, fix=f, dop=d) for f, d in zip(fix, dop, strict=True)]
+        rej = [not _quality_ok(x) for x in samples]
+        qt = dq.build_quality_timeline(t, rej, [float(d) for d in dop], span_s=span).with_holes(holes)
+        out.append({"name": name, "t": t, "fix": [255 if f < 0 else f for f in fix], "dop": [float(d) for d in dop],
+                    "span": span, "holes": [list(h) for h in holes], "windows": [list(w) for w in windows],
+                    "want": {"verdict": list(qt.verdict()), "cells": len(qt), "worst": [qt.worst_between(*w) for w in windows]}})
+    t = np.round(np.arange(0, 62.3, 0.1), 6)
+    n = len(t)
+    good = ([3] * n, [1.25] * n)
+    add("all good", t, *good, 62.3)
+    fix = [2 if v < 8 else 3 for v in t]
+    dop = [6.5 if 20 <= v < 27 else 1.25 for v in t]
+    add("lead-in poor, a moderate stretch", t, fix, dop, 62.3)
+    keep = [i for i, v in enumerate(t) if not (40 <= v < 41)]
+    dop3 = [11.5 if 30 <= t[i] < 30.3 else 1.25 for i in keep]
+    add("rejected within a second, a second with no fix", t[keep], [3] * len(keep), dop3, 62.3)
+    add("GPS5: nothing graded", t, [-1] * n, [-1.0] * n, 62.3)
+    add("no fixes", [], [], [], 45.0)
+    add("holes: merged, under a second, over a poor second", t, fix, dop, 62.3,
+        holes=((30.2, 30.75), (30.5, 34.0), (50.0, 50.4), (2.0, 5.0), (61.9, 70.0)))
+    add("one short hole", t, *good, 62.3, holes=((10.1, 10.4),))
+    add("holes on a GPS5 stream", t, [-1] * n, [-1.0] * n, 62.3, holes=((10.0, 20.0),))
+    t2 = np.arange(0.0, 9000.0, 1.0)
+    add("over two hours: 1.25 s cells", t2, [3] * len(t2), [7.5 if 100 <= v < 200 else 1.25 for v in t2], 9000.0,
+        holes=((4000.0, 4001.0),), windows=[(0.0, 10.0), (99.0, 101.0), (3999.5, 4002.5)])
+    add("span unknown: the last fix", t, *good, 0.0)
+    t3 = np.round(np.arange(0, 60.95, 0.1), 6)
+    add("fixes past the span", t3, [3] * len(t3), [11.5 if v > 60 else 1.25 for v in t3], 60.0)
+    return out
+
+
 def trust_cases(s):
     """WEB-47: the DATA TRUST rows the synthetic sessions never reach — laps left out (with brief
     crossings), brief crossings alone, the three ⚠ kinds over several laps, a refused accelerometer,
     no g at all — each the real card on `s` with the one accessor it reads patched, beside the
     statsPace.trustRows input that states the same session."""
-    from studio import data_quality
+    from studio import data_quality, stats_panel
     from studio import stats_trust as stt
     valid = s.valid_lap_ids()
     closed = s.lap_count() - 1
@@ -549,8 +693,13 @@ def trust_cases(s):
         def summary(self):
             return "axis check: refused"
 
-    def case(name, excluded=None, extra=0, kinds=None, g="gps", track=True):
+    def case(name, excluded=None, extra=0, kinds=None, g="gps", track=True, coverage=None, cross=None, src="gps"):
         patches = {}
+        if coverage is not None or cross is not None:
+            # WEB-71: the partial-GPS clauses — the coverage, the cross-check it re-took, the g shown
+            patches["gmeter_coverage"] = lambda: coverage
+            patches["gmeter_cross"] = lambda: cross
+            patches["gmeter_source"] = lambda: src
         if excluded is not None:
             patches["excluded_lap_ids"] = lambda: sorted(excluded)
             patches["excluded_lap_reasons"] = lambda: dict(excluded)
@@ -577,6 +726,14 @@ def trust_cases(s):
                 else:
                     setattr(s, k, v)
             rows = trust_rows(s)
+            lateral = stats_panel.gps_lateral_clause(s)
+            src_now = s.gmeter_source()
+            axis = s.gmeter_axis()
+            refused = axis.refusal() if axis is not None else None
+            note = (gmeter_overlay.source_sentence("gps", "gps", refused or (coverage.refusal() if coverage is not None
+                                                                              else None)).split("\n", 1)[1]
+                    if src_now == "gps" else None)
+            strip = strip_row(s)
         finally:
             stt.data_quality.laps_by_kind = real
             for k, prop in cls_props.items():
@@ -595,10 +752,35 @@ def trust_cases(s):
         return {"name": name, "input": {
             "laps": laps, "closed": closed + extra, "excluded": {str(k): v for k, v in (excluded or {}).items()},
             "trackName": "synthetic" if track else None, "provisional": not track,
-            "g": None if g is None else {"source": "gps", **({"refusal": Axis().refusal()} if g == "refused" else {})}},
-            "want": rows}
+            "g": None if g is None else {"source": src, **({"refusal": Axis().refusal()} if g == "refused" else {}),
+                                         **({"notShown": coverage.refusal()} if coverage is not None and coverage.refusal() else {})},
+            "strip": strip, "sync": sync_input(s),
+            **({"coverage": {"footageS": coverage.footage_s, "noFixShare": coverage.no_fix_share, "movingS": coverage.moving_s,
+                             "judged": coverage.judged, "explainsSource": coverage.explains_source}} if coverage is not None else {}),
+            **({"cross": {"n": cross.n, "latCorr": cross.lat_corr, "longCorr": cross.long_corr, "latRmsAccl": cross.lat_rms_accl,
+                          "latRmsGps": cross.lat_rms_gps, "longRmsAccl": cross.long_rms_accl, "longRmsGps": cross.long_rms_gps,
+                          "alignYawDeg": cross.align_yaw_deg, "alignReflect": cross.align_reflect, "ok": cross.ok}}
+               if cross is not None else {})},
+            "want": rows, "lateral": lateral, "note": note}
     W = data_quality
+
+    def cov(moving, judged, explains, share=0.625, footage=299.5):
+        return gmeter.GpsCoverage(footage_s=footage, no_fix_share=share, moving_s=moving, judged=judged,
+                                  explains_source=explains)
+
+    def cc(r, gain, ok, gps_rms=0.4, n=46_600):
+        return gmeter.CrossCheck(n=n, lat_corr=r, long_corr=0.512, lat_rms_accl=gps_rms * gain, lat_rms_gps=gps_rms,
+                                 long_rms_accl=0.3, long_rms_gps=0.2, align_yaw_deg=12.0, align_reflect=False, ok=ok)
     return [
+        case("partial GPS, agree, IMU shown", coverage=cov(191.3, True, False), cross=cc(0.853, 1.1335, True), src="accl"),
+        case("partial GPS, agree, GPS shown", coverage=cov(39.96, True, True, share=0.875, footage=4000.0),
+             cross=cc(0.91, 1.004, True), src="gps"),
+        case("partial GPS, loose fit", coverage=cov(35.0, True, False, share=0.255), cross=cc(0.62, 1.0, True), src="accl"),
+        case("partial GPS, unweighed", coverage=cov(60.0, True, True), cross=cc(0.8, 1.6, True, gps_rms=0.1), src="gps"),
+        case("partial GPS, disagree", coverage=cov(191.3, True, False), cross=cc(0.31, 1.42, False), src="gps"),
+        case("partial GPS, not checked", coverage=cov(34.97, False, True, share=0.5), cross=None, src="gps"),
+        case("partial GPS, not checked, IMU shown", coverage=cov(0.0, False, False, share=0.995, footage=59.5),
+             cross=None, src="accl"),
         case("left out + brief", excluded={len(valid): "open", len(valid) + 1: "band", len(valid) + 2: "band"}, extra=5),
         case("left out, one", excluded={len(valid): "stopped"}),
         case("brief only", extra=1),
@@ -667,7 +849,7 @@ def stats_main(out_path):
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
                    "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
                    "cornersNote": corners_note, "cornersNoteCases": ncases,
-                   "straightsNoteCases": scases}, f,
+                   "straightsNoteCases": scases, "stripCases": strip_cases(), "syncCases": sync_cases()}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

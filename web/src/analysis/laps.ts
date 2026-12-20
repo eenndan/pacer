@@ -145,6 +145,16 @@ export function missingFixSteps(t: Float64Array): Steps {
 
 /** Session.lap_has_dropout over one lap's point times (crossings first and last). */
 export function lapHasDropout(times: Float64Array, steps: Steps): boolean {
+  return holeAtLine(times, steps) || hasGap(times)
+}
+
+/** WEB-68, Session.lap_dropout_kinds: [a hole at a crossing (DROPOUT_AT_LINE), a gap inside the
+ *  lap (DROPOUT_IN_LAP)] — what the GPS-quality lap vote words. */
+export function lapDropoutKinds(times: Float64Array, steps: Steps): [boolean, boolean] {
+  return [holeAtLine(times, steps), hasGap(times)]
+}
+
+function holeAtLine(times: Float64Array, steps: Steps): boolean {
   const { t0, t1, period } = steps
   if (t0.length && times.length >= 2) {
     for (const c of [times[0], times[times.length - 1]]) {
@@ -156,5 +166,5 @@ export function lapHasDropout(times: Float64Array, steps: Steps): boolean {
       }
     }
   }
-  return hasGap(times)
+  return false
 }

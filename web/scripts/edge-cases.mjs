@@ -49,6 +49,19 @@ import struct, sys
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg
 out, laps, chapters, still = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == '1'
+park = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
+kw = {'origin': (46.0, -31.0)} if park else {}
+if park:
+    # WEB-68: the kart parks part-way round its one lap (that fix's place, speeds 0 from there):
+    # the trace ends before a second pass of the demo circuit's verified line, no lap.
+    orig = sg._gps_rows
+    def parked(*a, **k):
+        media, rows = orig(*a, **k)
+        cut = int(len(rows) * park)
+        f0 = struct.unpack('>7i2H', rows[cut])
+        return media, rows[:cut] + [struct.pack('>7i2H', f0[0], f0[1], f0[2], 0, 0, *struct.unpack('>7i2H', r)[5:])
+                                    for r in rows[cut:]]
+    sg._gps_rows = parked
 if still:
     orig = sg._gps_rows
     def pinned(*a, **k):
@@ -56,11 +69,12 @@ if still:
         f0 = struct.unpack('>7i2H', rows[0])
         return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
     sg._gps_rows = pinned
-for p in sg.generate(out, laps=laps, chapters=chapters).paths:
+for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
-const gen = (name, laps, chapters, still = false) =>
-  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0'], { encoding: 'utf8' })
+const gen = (name, laps, chapters, still = false, park = 0) =>
+  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0',
+    ...(park ? [String(park)] : [])], { encoding: 'utf8' })
     .trim().split('\n').filter(Boolean)
 const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
   "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
@@ -74,6 +88,7 @@ const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapte
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
+const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
   const p = join(tmp, 'VID_20261219.mp4')
@@ -214,6 +229,36 @@ async function exportStart(page) {
 // WEB-61: on the Corners tab, Quickest passes under the CORNERS table and its note: a row per corner
 // (C1…, track order) with a legend; a row click selects its quickest lap and moves the marker, the
 // same row again moves to the next level lap ("lap N (t) · 2 of M") and selects it.
+// WEB-65: the Moments tab's rows (label, value) — a row click selects its lap — then the Ideal lap
+// tab's two tiles, its decomposition rows and note, a row click moving the marker; at 360 px.
+async function momentsAndIdeal(page) {
+  const m = await page.$$eval('table.stats-moments tbody tr', (r) => r.map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent]))
+  expect(m.length >= 1 && m.every(([l, v]) => l && v), `Moments rows: ${JSON.stringify(m)}`)
+  const want = Number(/^Laps? (\d+)/.exec(m[0][1])?.[1])
+  await page.click('table.stats-moments tbody tr:nth-child(1) th button')
+  await page.waitForTimeout(150)
+  const sel = await page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent?.match(/\d+/)?.[0] ?? null)
+  expect(Number.isFinite(want) && sel === String(want), `Moments row 1 (${m[0][1]}) selected lap ${sel}`)
+  await page.click('#stats-tab-ideal')
+  const id = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('table.stats-ideal-tiles tbody tr')].map((x) => x.textContent),
+    rows: document.querySelectorAll('table.stats-ideal tbody tr').length, note: document.getElementById('stats-note-ideal')?.textContent ?? '',
+    sample: document.getElementById('stats-cap-ideal')?.textContent ?? '', wide: document.documentElement.scrollWidth }))
+  expect(id.tiles.length === 2 && /^ideal lap · \d+ laps\d+:\d\d\.\d{3}$/.test(id.tiles[0]) && /^on the table · vs your best\d+\.\d\d s$/.test(id.tiles[1]),
+    `Ideal lap tiles: ${JSON.stringify(id.tiles)}`)
+  expect(/^Stitched from \d+ of your \d+ clean laps/.test(id.sample) && /^(This|These|No segment)/.test(id.note) && id.wide <= 360, `Ideal lap: ${JSON.stringify(id)}`)
+  let moved = 'no row over the floor'
+  if (id.rows) {
+    const before = await page.evaluate(() => window.__pacerMarkerIdx?.() ?? null)
+    await page.click('table.stats-ideal tbody tr:nth-child(1) th button')
+    await page.waitForTimeout(150)
+    const after = await page.evaluate(() => window.__pacerMarkerIdx?.() ?? null)
+    expect(after != null && after !== before, `Ideal lap row click moved the marker ${before} → ${after}`)
+    moved = 'a row click moved the marker'
+  }
+  await page.click('#stats-tab-moments')
+  return `Moments ${m.length} rows (row 1 selected lap ${want}); Ideal lap 2 tiles, ${id.rows} rows (${moved})`
+}
+
 async function quickestPasses(page) {
   const sel = () => page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent?.match(/\d+/)?.[0] ?? null)
   const state = () => page.evaluate(() => {
@@ -307,7 +352,8 @@ const cases = {
     }
   },
 
-  // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left.
+  // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left, and
+  //    the held drop opens (WEB-69).
   async 'export-cancel-and-drop'(page) {
     // WEB-39: the dropped recording is made BEFORE the export starts. short() is lazy and its
     // first call runs synth_gopro synchronously, which blocked this script for as long as a CI
@@ -333,7 +379,11 @@ const cases = {
       }
     })
     expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
-    return `"${line}"; after Cancel no file is left`
+    // WEB-69: the line's promise kept — the held drop opens once the export ends, the line goes.
+    const opened = await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n &&
+      !document.querySelector('.error'), [LAPS, before], { timeout: 15000 }).then(() => true, () => false)
+    expect(opened, `after Cancel the dropped recording did not open (${await lapCount(page)} laps, was ${before}; line: ${await text(page, '.error span')})`)
+    return `"${line}"; after Cancel no file is left, and the dropped recording opens (${before} → ${await lapCount(page)} laps)`
   },
 
   // 4a. WEB-39: the export counts as in progress from the click that starts it — a drop at 0, 10,
@@ -448,6 +498,48 @@ const cases = {
     expect(got === 'video-only' && line === 'The kart never moved in this recording, so there are no laps.',
       `showed ${got}: ${line ?? (await text(page, '.error'))}`)
     return `"${line}"`
+  },
+
+  // 9c. WEB-68: a recording with no complete lap (the kart parks part-way round): the Stats page's
+  //    banner and its prose, string-equal to the desktop's own load of the same file
+  //    (stats_panel.NO_LAPS_BANNER, data_quality.no_laps_body_for), and no Pace tab.
+  async 'no-laps-prose'(page) {
+    const files = parked()
+    // The desktop's own answer for this recording, kept here because CI's journey job has numpy but not
+    // the desktop's dependencies (pyqtgraph): where the desktop can be imported it is asked and must
+    // still say exactly this; where it cannot, the web is held to these lines.
+    const KEPT = ['0', 'No complete laps in this recording. There are no lap statistics to show.',
+      'The GPS trace ends before a second pass of the start/finish line, so it holds no complete lap. If it is the wrong recording, open another with ⌘O.']
+    let desk = null
+    try {
+      desk = execFileSync(python, ['-c', `
+import sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from studio.session import Session
+from studio import data_quality as dq, stats_panel as sp
+s = Session.load(sys.argv[2:])
+print(len(s.valid_lap_ids()))
+print(sp.NO_LAPS_BANNER)
+print(dq.no_laps_body_for(s))
+`, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } })
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const asked = desk === null ? KEPT : desk.trim().split('\n').slice(-3)
+    expect(asked.every((x, k) => x === KEPT[k]), `the desktop now says ${JSON.stringify(asked)}: update KEPT`)
+    const [n, banner, body] = asked
+    expect(n === '0', `the desktop finds ${n} valid laps in the parked recording`)
+    await page.goto(page.base + '?perf')
+    await page.setInputFiles('#file', files)
+    await page.waitForSelector('.stats-nolaps', { state: 'attached', timeout: 30000 })
+    await page.click('details.stats > summary')
+    const got = [await text(page, '.stats-nolaps-banner'), await text(page, '.stats-nolaps .note')]
+    const pace = await page.$('#stats-tab-pace')
+    expect(got[0] === banner && got[1] === body && !pace,
+      `web "${got.join(' | ')}"${pace ? ' (with a Pace tab)' : ''} ≠ desktop "${banner} | ${body}"`)
+    return `"${body}"${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
@@ -695,21 +787,38 @@ const cases = {
     expect(!ids.includes('stats-tab-sectors') && !ids.includes('stats-tab-splits'), `sector tabs without sector lines: ${ids}`)
     // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
     // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
-    expect(ids[0] === 'stats-tab-trust' && ids[1] === 'stats-tab-pace', `tab order: ${ids}`)
+    // WEB-64: SESSION (its three tile groups) heads the row, as it heads the desktop page
+    expect(ids[0] === 'stats-tab-session' && ids[1] === 'stats-tab-trust' && ids[2] === 'stats-tab-pace', `tab order: ${ids}`)
     const opened = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
     expect(opened === 'stats-tab-corners', `opened on ${opened}`)
     await page.click('#stats-tab-pace')
     const pace = await page.$$eval('table.stats-pace tbody tr', (r) => r.map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent]))
     expect(pace.length === 6 && pace[0][0] === 'best lap' && /^\d+:\d\d\.\d{3}$/.test(pace[0][1]) && pace.some(([c]) => c.startsWith('best rolling')),
       `PACE tiles: ${JSON.stringify(pace)}`)
+    // WEB-64: the Session tab — SESSION, SPEED · G and DRIVING, each its tiles as (caption, value)
+    // rows, at 360 px inside the page (each table scrolls in its own box)
+    await page.click('#stats-tab-session')
+    const tiles = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.stats-tiles')].map((g) => [g.querySelector('h3').textContent,
+      [...g.querySelectorAll('tbody tr')].map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent])]),
+      wide: document.documentElement.scrollWidth, vw: window.innerWidth }))
+    const [ses, spd, drv] = tiles.groups
+    expect(tiles.groups.length === 3 && ses[0] === 'SESSION' && ses[1].length >= 4 && ses[1][0][0] === 'laps' && /^\d+/.test(ses[1][0][1])
+      && spd[0] === 'SPEED · G' && spd[1].length === 4 && /km\/h$/.test(spd[1][0][1]) && drv[0].startsWith('DRIVING') && drv[1].length === 5
+      && tiles.wide <= tiles.vw, `Session tab: ${JSON.stringify(tiles)}`)
+    const tileNote = `Session tab ${ses[1].length} + ${spd[1].length} + ${drv[1].length} tiles`
     await page.click('#stats-tab-trust')
     const trust = await page.evaluate(() => ({ cap: document.getElementById('stats-cap-trust').textContent,
       rows: [...document.querySelectorAll('table.stats-trust tbody tr')].map((x) => [x.querySelector('th').textContent, x.getBoundingClientRect().height]) }))
     expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
       `DATA TRUST: ${JSON.stringify(trust)}`)
-    await page.focus(`#${ids[0]}`)
+    await page.click(`#${ids[0]}`)   // WEB-64: the walk starts on the first tab, Session, selected and focused
     const seen = [], notes = []
-    let quick = ''
+    let quick = '', more = ''
+    // WEB-65: Stints, Moments and Ideal lap sit after Pace in the desktop page's order
+    const at = (id) => ids.indexOf(`stats-tab-${id}`)
+    expect(at('moments') > at('pace') && (at('ideal') < 0 || at('ideal') > at('moments')) && (at('stints') < 0 || at('stints') === at('pace') + 1),
+      `WEB-65 tab order: ${ids}`)
+    expect(at('moments') > 0 && at('ideal') > 0, `the journey has Moments and Ideal lap tabs: ${ids}`)
     for (let k = 0; k < ids.length; k++) {
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
@@ -732,7 +841,9 @@ const cases = {
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
       // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast);
       // WEB-61: Corners carries a second table, Quickest passes, under CORNERS and its note
-      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+      // WEB-65: Ideal lap is its two tiles' table and, with a row over the floor, the decomposition
+      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : r.id === 'stats-tab-session' ? 3 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note)
+        || (r.id === 'stats-tab-ideal' && r.tables >= 1 && r.rows >= 2),
         `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       if (r.id === 'stats-tab-corners') {
@@ -754,6 +865,7 @@ const cases = {
         expect(!r.under || /^(Slow exit costing the most: C\d+\. |No slow exit to rank: after )/.test(r.under.text), `STRAIGHTS note: ${r.under?.text}`)
         notes.push(r.under ? `STRAIGHTS note ${r.under.text.length} chars` : 'no STRAIGHTS note (no slow exit ranks)')
       }
+      if (r.id === 'stats-tab-moments') { more = await momentsAndIdeal(page); await page.focus('#stats-tab-moments') }
       seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
       await page.keyboard.press('ArrowRight')
     }
@@ -764,7 +876,77 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; ${more}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}; ${tileNote}`
+  },
+
+  // WEB-67. The Stats page's three charts at 360 px: the PACE trend sparkline on the Pace tab, the
+  //    DISTRIBUTIONS band charts and the friction circle on the Session tab between SPEED · G and
+  //    DRIVING. Each canvas is drawn (pixels read), labelled in words and numbers, inside 360 px
+  //    with its backing store at the device pixel ratio; a lap click redraws none of them (the
+  //    desktop draws all three over the session, not the selected lap). Times each tab's open →
+  //    drawn and every build and draw (window.__pacerStatsCharts).
+  async 'stats-charts'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('details.stats', { timeout: 15000 })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })   // the late message is in
+    // open a tab and time it until every canvas it shows has drawn, in the page
+    const openTab = (id, n) => page.evaluate(([id, n]) => new Promise((ok) => {
+      const t0 = performance.now()
+      document.getElementById(id).click()
+      const poll = () => {
+        const cs = [...document.querySelectorAll('[role="tabpanel"] canvas.stats-chart')]
+        if (cs.length >= n && cs.every((c) => c.width > 1)) requestAnimationFrame(() => ok(performance.now() - t0))
+        else requestAnimationFrame(poll)
+      }
+      poll()
+    }), [id, n])
+    const read = () => page.evaluate(() => [...document.querySelectorAll('[role="tabpanel"] canvas.stats-chart')].map((c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let ink = 0
+      for (let i = 3; i < d.length; i += 4) if (d[i]) ink++
+      const r = c.getBoundingClientRect()
+      return { label: c.getAttribute('aria-label') ?? '', role: c.getAttribute('role'), ink, left: r.left, right: r.right,
+        w: c.width, cssW: r.width, dpr: window.devicePixelRatio }
+    }))
+    const check = (what, cs, n, re) => {
+      expect(cs.length === n, `${what}: ${cs.length} canvases, want ${n}`)
+      for (const c of cs) {
+        expect(c.role === 'img' && re.some((x) => x.test(c.label)) && /\d/.test(c.label), `${what}: label ${JSON.stringify(c.label)}`)
+        expect(c.ink > 500, `${what}: blank canvas (${c.ink} pixels drawn) ${c.label.slice(0, 40)}`)
+        expect(c.left >= 0 && c.right <= 360.5 && Math.abs(c.w - Math.round(c.cssW * c.dpr)) <= 1, `${what}: box ${JSON.stringify(c)}`)
+      }
+    }
+    const paceMs = await openTab('stats-tab-pace', 1)
+    const pace = await read()
+    check('Pace', pace, 1, [/^Lap-time trend over \d+ clean laps/])
+    const sessionMs = await openTab('stats-tab-session', 3)
+    const ses = await read()
+    check('Session', ses, 3, [/^Time at speed/, /^Time at lateral g/, /^Friction circle: \d+ g-meter samples/])
+    const order = await page.evaluate(() => {
+      const p = document.querySelector('[role="tabpanel"]'), hs = [...p.querySelectorAll('h3')].map((h) => h.textContent)
+      return { hs, note: [...p.querySelectorAll('.stats-charts .stats-cap')].map((x) => x.textContent) }
+    })
+    expect(order.hs.join('|') === 'SESSION|SPEED · G|DISTRIBUTIONS · s per lap|DRIVING' && /^Bars: your average clean lap/.test(order.note[0])
+      && /solid rings: 0\.5 g steps$/.test(order.note[1]), `Session tab order and notes: ${JSON.stringify(order)}`)
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(sw <= 360, `page ${sw} px wide at 360`)
+    // a lap click: nothing on these charts follows the selected lap, so nothing redraws
+    const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.__pacerStatsCharts)))
+    await page.click(`${LAPS}:not(.invalid):not(.fastest)`)
+    await page.waitForTimeout(300)
+    const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.__pacerStatsCharts)))
+    const ses2 = await read()
+    const draws = (o) => ['speed-bands', 'lat-bands', 'gg'].map((k) => o[k]?.n ?? 0).join(',')
+    // (draw counts and inked pixel counts: a colour hash is not stable across two readbacks of one
+    // canvas — Chrome moves a read canvas off the GPU and its translucent edges round differently)
+    expect(draws(before) === draws(after) && ses2.every((c, i) => c.ink === ses[i].ink), `a lap click redrew: ${draws(before)} → ${draws(after)}`)
+    const ms = (k) => `${after[k].last.toFixed(1)} ms`
+    return `Pace tab open → drawn ${paceMs.toFixed(0)} ms (build ${ms('spark-build')}, draw ${ms('spark')}); Session tab open → drawn ` +
+      `${sessionMs.toFixed(0)} ms (builds: bands ${ms('bands-build')}, circle ${ms('gg-build')}; draws: speed ${ms('speed-bands')}, lateral ` +
+      `${ms('lat-bands')}, circle ${ms('gg')}); ${pace[0].ink + ses.reduce((a, c) => a + c.ink, 0)} pixels inked over 4 canvases at dpr ${pace[0].dpr}, ` +
+      `inside 360 px; a lap click redrew none (draws ${draws(after)})`
   },
 
   // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next
