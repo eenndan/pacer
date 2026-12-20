@@ -669,6 +669,8 @@ try {
     if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
     for (let i = 0; i < Math.min(got.length, rows.length); i++) {
       if (got[i].direction !== rows[i].direction) bad.push(`C${rows[i].n} direction`)
+      // WEB-45: the row's tint flag is the ◆ mark's twin
+      if (!!got[i].marked !== rows[i].cells[4].startsWith('◆')) bad.push(`C${rows[i].n} marked ${got[i].marked}`)
       rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`C${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
     }
     if (bad.length) fail(`stats ${name}: ${bad.slice(0, 6).join('; ')}`)
@@ -733,7 +735,11 @@ try {
 // WEB-39: STRAIGHTS and COASTING on the sessions (heading, note, every cell), then COASTING's ranking
 // on seeded matrices (the synthetic laps never coast) and coast_seconds_by_piece on seeded spans.
 {
-  const fx = realExtra ? {} : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  // WEB-45: a --real oracle carries its own (dump_oracle.py real_extra_of); older ones lack them.
+  const rs = realExtra?.stats
+  const fx = realExtra ? { ...('straights' in rs ? { straights: { real: rs.straights } } : {}),
+    ...('coasting' in rs ? { coasting: { real: rs.coasting } } : {}), ...(rs.grip ? { grip: { real: rs.grip } } : {}) }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const table = (what, name, want, got) => {
     if (!want || !got) {
       if (!want !== !got) fail(`stats ${what} ${name}: web ${got ? 'has' : 'lacks'} it, desktop ${want ? 'has' : 'lacks'} it`)

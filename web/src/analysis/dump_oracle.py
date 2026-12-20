@@ -598,7 +598,8 @@ def real_extra_of(s, paths):
     the g-meter reads (ACCL, GRAV and the CORI quaternion, exactly as ingest.read_recording returns
     them, for the demux equality), the loaded g-meter (dump_gmeter.case_of: source, verdicts,
     refusal / note, strided series, the brake threshold on its grid), the Stats CORNERS and BRAKING
-    cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`)."""
+    cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`).
+    WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column."""
     sys.path.insert(0, HERE)
     import dump_gmeter as dg
     r = ingest.read_recording(list(paths))
@@ -608,7 +609,10 @@ def real_extra_of(s, paths):
         imu[k] = {"n": len(a), **{c: b64(a[:, j]) for j, c in enumerate(cols)}}
     return {"imu": imu, "gmeter": dg.case_of(s._gmeter, s),
             "stats": {"corners": dg.corner_cells(s), "braking": dg.braking_cells(s),
-                      "byLap": dg.corner_grid_cells(s), "perLap": dg.per_lap_cells(s)},
+                      "byLap": dg.corner_grid_cells(s), "perLap": dg.per_lap_cells(s),
+                      # WEB-45: the rest of the page on the loaded (ACCL) meter, as the web's own
+                      "straights": dg.straights_cells(s), "coasting": dg.coasting_cells(s),
+                      "grip": dg.grip_cells(s)},
             "compare": compare_real_of(s)}
 
 

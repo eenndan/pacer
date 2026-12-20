@@ -611,6 +611,16 @@ const cases = {
     await page.click('details.stats > summary')
     // the late message brings PER LAP; wait for its tab
     await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })
+    // WEB-45: the late message re-set the chart's session and left it blank (no laps) until a lap
+    // change; after it the plot must still be drawn.
+    const painted = await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => {
+      const c = document.querySelector('canvas[aria-label^="Speed against distance"]')
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let n = 0
+      for (let i = 3; i < d.length; i += 4) if (d[i]) n++
+      ok(n)
+    })))
+    expect(painted > 1000, `the speed chart is blank after the late message (${painted} pixels drawn)`)
     const ids = await page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
     expect(ids.length >= 4, `tabs: ${ids}`)
     await page.focus(`#${ids[0]}`)

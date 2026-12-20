@@ -51,13 +51,14 @@ export function SpeedChart({
   }, [session, late])
 
   // The label follows the laps drawn (WEB-42): set on the element, not through state, so a lap
-  // change costs no re-render.
+  // change costs no re-render. `late` too (WEB-45): setSession above clears the laps, so the late
+  // message left the chart blank until the next lap change.
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
     view.setLaps(lapN, secondaryLapN, compare)
     canvasRef.current?.setAttribute('aria-label', view.describe())
-  }, [session, lapN, secondaryLapN, compare])
+  }, [session, late, lapN, secondaryLapN, compare])
 
   return (
     <canvas
