@@ -1191,7 +1191,7 @@ if (tilesFx) {
     const got = statsTiles({
       valid: p.valid, clean: p.clean, excluded: p.excluded, warned: new Set(p.warned), best: null, wallMs: p.wallMs,
       trace: { t: F(p.trace.t), x: F(p.trace.x), y: F(p.trace.y), speed: F(p.trace.speed) },
-      lapTime: (i) => by.get(i).time, window: (i) => by.get(i).window,
+      lapTime: (i) => by.get(i).time, start: (i) => by.get(i).window[0],   // window = [start, start + time]
       arrays: (i) => ({ d: F(by.get(i).d), v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
       channel: (i) => (p.g ? { events: Array(by.get(i).brakeN).fill({}), on: new Float64Array(0), coasts: by.get(i).coasts.map((d) => ({ duration: d })) } : undefined),
       brakeTime: (i) => by.get(i).brakeS,
@@ -1337,8 +1337,41 @@ if (chartsFx) {
       speed: (i) => ({ v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
       g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long), source: p.g.source, ...(p.g.refusal ? { refusal: p.g.refusal } : {}) } : null,
       // the envelope the worker carries (statsTiles.gripEnvelope over the clean laps' windows)
-      env: p.g ? gripEnvelope({ g: { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) }, clean: p.clean, window: (i) => by.get(i).window }) : null }), c.want)
+      env: p.g ? gripEnvelope({ g: { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) }, clean: p.clean, start: (i) => by.get(i).window[0], lapTime: (i) => by.get(i).time }) : null }), c.want)
   }
+}
+
+// WEB-66: (a) pyRound / pyFixed against CPython (fixtures/round.json, dump_round.py): every case's
+// format(x, ".{d}f") string-equal and round(x, d) the same double, signed zero included. (b) PER
+// LAP cuts a lap's g by the TELEMETRY window as stats.lap_stats does (fixtures/lapwindow.json,
+// dump_lap_window.py): every cell equal, and the case must discriminate — the old media window
+// (rate·t + offset − GPS lag) must print a different cell, or the case proves nothing.
+{
+  const { pyRound, perLapRows } = await import(pathToFileURL(join(here, 'statsTables.ts')).href)
+  const { pyFixed } = await import(pathToFileURL(join(here, 'ideal.ts')).href)
+  const { toMedia } = await import(pathToFileURL(join(here, 'clock.ts')).href)
+  const rc = JSON.parse(readFileSync(join(here, 'fixtures', 'round.json'), 'utf8')).cases
+  const bad = []
+  for (const [x, d, r, s] of rc) {
+    if (pyFixed(x, d) !== s) bad.push(`pyFixed(${x}, ${d}) "${pyFixed(x, d)}" ≠ "${s}"`)
+    if (!Object.is(pyRound(x, d), r)) bad.push(`pyRound(${x}, ${d}) ${pyRound(x, d)} ≠ ${r}`)
+  }
+  if (bad.length) fail(`round: ${bad.length} of ${rc.length * 2}: ${bad.slice(0, 4).join('; ')}`)
+  else console.log(`round: ${rc.length} CPython cases, pyFixed = format and pyRound = round on every one`)
+
+  const lw = JSON.parse(readFileSync(join(here, 'fixtures', 'lapwindow.json'), 'utf8'))
+  const valid = lw.lapTimes.map((_, i) => i)
+  const rows = (start) => perLapRows({ valid, lapTime: (i) => lw.lapTimes[i], start, channel: () => undefined,
+    arrays: (i) => { const [d, v, elapsed] = lw.arrays[i].map((a) => Float64Array.from(a)); return { d, v, elapsed } },
+    brakeTime: () => 0, best: null, warned: new Set(),
+    g: { t: Float64Array.from(lw.g.t), lat: Float64Array.from(lw.g.lat), long: Float64Array.from(lw.g.long) } })
+  const diff = (got) => lw.rows.flatMap((r, i) => r.cells.flatMap((c, k) => (got[i]?.cells[k] === c ? [] : [`lap ${r.n} col ${k}: web "${got[i]?.cells[k]}" ≠ "${c}"`])))
+  const now = diff(rows((i) => lw.starts[i]))
+  const clock = { rate: lw.clock.rate, offset: lw.clock.offset, gpsLag: lw.clock.gpsLag }
+  const old = diff(rows((i) => toMedia(clock, lw.starts[i])))
+  if (now.length) fail(`lap window: ${now.slice(0, 4).join('; ')}`)
+  else if (!old.length) fail('lap window: the media window prints the same cells — the seeded case no longer discriminates')
+  else console.log(`lap window: PER LAP ${lw.rows.length} rows × 9 string-equal on the telemetry window; the media window would differ in ${old.length} cells`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')
