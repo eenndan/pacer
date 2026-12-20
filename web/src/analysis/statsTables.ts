@@ -19,6 +19,9 @@ import { median, percentile, sigma } from './np'
 import { MIN_COAST_S, MOVING_KMH, pairwiseSum, speedLongG, projectOnLap, type SessionChannels } from './channels'
 import { interp } from './lag'
 import { PCG64 } from './pcg64'
+import { BASELINES_SENTENCE, cornerNames, cornersReconciliation, idealGapSentence, leadTies, shortlistOf,
+  type Opportunities } from './coaching'
+import { pyFixed, type SegmentBests } from './ideal'
 
 export const CORNER_COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med'] as const
 export const CORNERS_HEADING = 'CORNERS · speeds in km/h'
@@ -35,10 +38,16 @@ export interface CornerRow {
   /** The seven cells, as the desktop prints them (CORNER_COLUMNS order). */
   cells: string[]
   marked: boolean
+  /** For the note under the table (WEB-51): counted passes, laps with a row, the printed Med loss
+   *  (null where dashed) and the middle half (null under MIN_MIDDLE_HALF_N passes). */
+  n: number
+  nLaps: number
+  loss: number | null
+  half: number | null
 }
 
 /** Python's round(x, d) on the binary value (half to even where the double is an exact tie). */
-function pyRound(x: number, d: number): number {
+export function pyRound(x: number, d: number): number {
   const s = x.toFixed(d), r = Number(s)
   const f = 10 ** d, k = x * f
   if (Math.abs(k - Math.trunc(k)) === 0.5 && Number.isInteger(k * 2)) {
@@ -68,9 +77,11 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
   const n = ca.list.length
   const times: number[][] = [], apex: number[][] = []
   for (let k = 0; k < n; k++) { times.push([]); apex.push([]) }
+  let nLaps = 0
   for (const id of sc.clean) {
     const st = ca.stats.get(id), seg = ca.segs.get(id)
     if (!st || st.length !== n) continue
+    nLaps++
     for (let k = 0; k < n; k++) {
       const ok = !!seg && seg.edgeOk[2 * k] && seg.edgeOk[2 * k + 1]
       if (!ok) continue
@@ -101,10 +112,41 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
     if (marked.has(i) && printedLoss !== null) loss = '◆ ' + loss
     return {
       cid: r.c.cid, direction: r.c.direction > 0 ? 'left' as const : 'right' as const, marked: marked.has(i),
+      n: r.m, nLaps, loss: printedLoss, half: r.half,
       cells: [`C${r.c.cid}`, fixed(r.best, 2), fixed(r.med, 2), fixed(r.m >= MIN_SPREAD_LAPS ? r.sig : null, 2), loss,
         fixed(r.apexBest, 1), fixed(r.apexMed, 1)],
     }
   })
+}
+
+// ---- the CORNERS note (studio/stats_corners.py CornersSection._note_text, WEB-51) ---------------
+// stats.corner_count_note (page wording), coaching.corners_reconciliation, stats.corner_no_mark_note,
+// coaching.ideal_gap_sentence when the ideal lap is stated, then coaching.BASELINES_SENTENCE.
+
+/** The CORNERS note, from the rows above, the Coaching ranking and the printed ideal gap (ms; null
+ *  where the ideal lap is not stated: coaching.ideal_gap_s). '' without rows (the note hides). */
+export function cornersNote(rows: CornerRow[], opps: Opportunities | null, idealGapMs: number | null): string {
+  if (!rows.length) return ''
+  const printed = rows.map((r) => r.loss).filter((g): g is number => g !== null)
+  let sum = 0
+  for (const g of printed) sum += g
+  const parts = ['Med loss is measured against each corner\'s own Best above — the quickest anyone went through it, ' +
+    `which is usually not your best lap's corner.${printed.length ? ` Summed, that is ${pyFixed(sum, 2)} s.` : ''}`]
+  let leftOut = 0, counted = 0, of = 0
+  for (const r of rows) { leftOut += r.nLaps - r.n; counted += r.n; of += r.nLaps }
+  if (leftOut) {
+    const [was, are] = leftOut === 1 ? ['was', 'is'] : ['were', 'are']
+    parts.push(`Only corners matched on track count: ${counted} of ${of} lap × corner times here; the other ${leftOut} ` +
+      `${was} interpolated between matched points, and ${are} shown muted lap by lap.`)
+    const untimed = rows.filter((r) => r.nLaps && r.n === 0).map((r) => `C${r.cid}`)
+    if (untimed.length) parts.push(`No lap matched ${untimed.join(', ')} on track, so ${untimed.length === 1 ? 'it has' : 'they have'} no times.`)
+  }
+  const coach = cornersReconciliation(opps, leftOut)
+  if (coach) parts.push(coach)
+  if (rows.every((r) => r.half === null)) parts.push(`No ◆ under ${MIN_MIDDLE_HALF_N} counted passes per corner.`)
+  if (idealGapMs !== null) parts.push(idealGapSentence(idealGapMs))
+  parts.push(BASELINES_SENTENCE)
+  return parts.join(' ')
 }
 
 // ---- BRAKING (studio/stats_braking.py BrakingSection.refresh over stats.brake_consistency) -------
@@ -287,11 +329,13 @@ export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
 // cells as StraightsSection.refresh prints them, km/h. Each column counts only the laps whose edges
 // IT reads were matched on track (C4: the time both ends, the trap speed the end, the exit Δ the
 // preceding corner's exit, on the best lap too). A straight under 0.05 s is "too short to list".
-// NOT PORTED: the exit-leverage note under the table (it ranks against the Coaching tab's lead
-// ties and the IDEAL LAP's "gave all of it back" rows), and every hover.
+// The exit-leverage note under the table is straightsNote below (WEB-51). NOT PORTED: every hover.
 
 export const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ'] as const
 export interface LabelledRows { heading: string; rows: { n: number; cells: string[] }[] }
+/** stats.StraightStat, the fields the note reads, for a LISTED straight (index k = partition piece 2k). */
+export interface StraightStat { index: number; label: string; ring: number; best: number | null; med: number | null
+  delta: number | null; leverage: number }
 
 /** stats.straight_label: the k-th straight's label and the corner feeding it. */
 function straightLabel(cids: number[], k: number): [string, number] {
@@ -301,7 +345,7 @@ function straightLabel(cids: number[], k: number): [string, number] {
   return [`C${cids[k - 1]} → C${cids[k]}`, cids[k - 1]]
 }
 
-export function straightsTable(sc: SessionCorners): LabelledRows | null {
+export function straightsTable(sc: SessionCorners): (LabelledRows & { report: StraightStat[] }) | null {
   const ca = sc.corners
   if (!ca || !ca.list.length || sc.best === null || !sc.clean.length) return null
   const cids = ca.list.map((c) => c.cid), n = cids.length
@@ -319,7 +363,7 @@ export function straightsTable(sc: SessionCorners): LabelledRows | null {
   const bst = ca.stats.get(sc.best), bok = ca.segs.get(sc.best)?.edgeOk ?? []
   const bestExits = bst && bst.length === n ? bst.map((s, k) => (bok[2 * k + 1] ? s.exitSpeed * 3.6 : NaN)) : cids.map(() => NaN)
   const col = (rows: number[][], k: number) => rows.map((r) => r[k]).filter((v) => Number.isFinite(v))
-  const all: { label: string; ring: number; n: number; cells: string[]; keep: boolean }[] = []
+  const all: { label: string; ring: number; n: number; cells: string[]; keep: boolean; st: StraightStat }[] = []
   for (let k = 0; k <= n; k++) {
     const t = col(times, k), tr = col(traps, k), m = t.length
     const best = m ? Math.min(...t) : null, med = m ? median(t) : null
@@ -327,7 +371,10 @@ export function straightsTable(sc: SessionCorners): LabelledRows | null {
     const delta = ex && ex.length && Number.isFinite(bestExits[k - 1]) ? median(ex) - bestExits[k - 1] : null
     const nExit = ex ? ex.length : m
     const [label, ring] = straightLabel(cids, k)
-    all.push({ label, ring, n: m, keep: (m === 0 && times.length > 0) || Math.max(best ?? 0, med ?? 0) >= 0.05, cells: [
+    const spread = med !== null && best !== null ? med - best : null
+    const leverage = delta !== null && spread !== null ? Math.max(0.0, -delta) * Math.max(0.0, spread) : 0.0
+    all.push({ label, ring, n: m, st: { index: k, label, ring, best, med, delta, leverage },
+      keep: (m === 0 && times.length > 0) || Math.max(best ?? 0, med ?? 0) >= 0.05, cells: [
       label, fixed(best, 2), fixed(med, 2), fixed(m >= MIN_SPREAD_LAPS ? sigma(t) : null, 2),
       fixed(tr.length ? Math.max(...tr) : null, 1), fixed(tr.length ? median(tr) : null, 1),
       delta !== null && nExit >= 2 ? fmtSigned(delta, 1) : DASH] })
@@ -336,7 +383,80 @@ export function straightsTable(sc: SessionCorners): LabelledRows | null {
   if (!rows.length) return null
   const stubs = all.length - rows.length
   return { heading: `STRAIGHTS · speeds in km/h${stubs ? ` · ${stubs} too short to list` : ''}`,
-    rows: rows.map((r) => ({ n: r.ring, cells: r.cells })) }
+    rows: rows.map((r) => ({ n: r.ring, cells: r.cells })), report: rows.map((r) => r.st) }
+}
+
+// ---- the STRAIGHTS note (StraightsSection._note_text, WEB-51) -------------------------------------
+// The listed straight with the most exit leverage (the preceding corner's exit deficit × the
+// straight's median − best) whose best its lap kept, the ones above it whose lap gave it all back in
+// the IDEAL LAP's rows, and whether the Coaching tab starts at that corner. '' when none has leverage.
+
+const IDEAL_GAIN_FLOOR = 0.05        // stats_ideal.IDEAL_GAIN_FLOOR
+const PB_PRECISION_S = 0.07          // library.PB_PRECISION_S
+const ESTIMATED_CLOCK_TIE_S = 0.15   // lap_race.ESTIMATED_CLOCK_TIE_S
+
+/** stats.is_level at stats.rolling_level_floor(clock_estimated). */
+function isLevel(gap: number, estimated: boolean): boolean {
+  return estimated ? Math.abs(Number(pyFixed(gap, 3))) < ESTIMATED_CLOCK_TIE_S : Math.abs(gap) < PB_PRECISION_S
+}
+
+/** SegmentBests.donor_net: what piece `seg`'s donor still leads `lap` by across it and its admitted,
+ *  resolved neighbours; null on a point piece, the donor's own row, a lap with no row, or an unmatched piece. */
+function donorNet(sb: SegmentBests, seg: number, lap: number): number | null {
+  const donor = sb.donors[seg]
+  if (donor === null || donor === lap || !sb.lapIds.includes(lap)) return null
+  const a = sb.lapIds.indexOf(lap), b = sb.lapIds.indexOf(donor)
+  const ok = (j: number) => sb.admitted[a][j] && sb.resolved[a][j] && sb.admitted[b][j] && sb.resolved[b][j]
+  if (!ok(seg)) return null
+  let net = 0
+  for (const j of [seg, seg - 1, seg + 1]) if (j === seg || (j >= 0 && j < sb.bests.length && ok(j))) net += sb.times[a][j] - sb.times[b][j]
+  return net
+}
+
+/** StraightsSection._given_back: the straights whose best is the ideal lap's own minimum there and
+ *  whose IDEAL LAP row says its lap "gave all of it back" (stats_ideal.gave_all_back, its floor too). */
+function givenBack(sb: SegmentBests | null, report: StraightStat[], best: number | null): Set<number> {
+  const out = new Set<number>()
+  const a = sb && best !== null ? sb.lapIds.indexOf(best) : -1
+  if (!sb || best === null || a < 0) return out
+  for (const st of report) {
+    const j = 2 * st.index
+    if (j >= sb.bests.length || !sb.admitted[a][j] || st.best !== sb.bests[j]) continue
+    const gain = sb.times[a][j] - sb.bests[j]
+    const net = gain >= IDEAL_GAIN_FLOOR ? donorNet(sb, j, best) : null
+    if (net !== null && gain - net >= IDEAL_GAIN_FLOOR && net <= 0) out.add(st.index)
+  }
+  return out
+}
+
+export function straightsNote(report: StraightStat[], sb: SegmentBests | null, best: number | null,
+  opps: Opportunities | null, estimated: boolean): string {
+  const gone = givenBack(sb, report, best)
+  const ranked = report.filter((st) => st.leverage > 0 && st.delta !== null && !isLevel(st.med! - st.best!, estimated))
+    .sort((x, y) => y.leverage - x.leverage)
+  const at = ranked.findIndex((st) => !gone.has(st.index))
+  const top = at < 0 ? null : ranked[at]
+  const above = ranked.slice(0, top ? at : undefined).map((st) => st.ring)
+  const why = 'the lap that set the straight\'s best gave all of that time back in the corners beside it.'
+  if (!top) {
+    if (!above.length) return ''
+    const names = above.map((c) => `C${c}`)
+    const after = names.length === 1 ? names[0] : `each of ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    return `No slow exit to rank: after ${after}, ${why}`
+  }
+  let text = `Slow exit costing the most: C${top.ring}. Your usual exit is ${pyFixed(Math.abs(top.delta!), 1)} ` +
+    `km/h under your best lap's, and the ${top.label} straight after it takes ${pyFixed(top.med! - top.best!, 2)} s longer than its best.`
+  if (above.length) text += ` Not ${cornerNames(above)}: after ${above.length === 1 ? 'it' : 'each'}, ${why}`
+  // The Coaching tab's start: its lead and the ranked rows its theme cannot separate from it.
+  const rows = opps?.enough ? shortlistOf(opps.rows) : []
+  const lead = rows.length ? rows[0].cid : null
+  if (lead === null) return text
+  const tied = leadTies(opps!.rows, lead).map((r) => r.cid)
+  const start = tied.length ? tied : [lead]
+  if (start.length === 1 && start[0] === top.ring) return `${text} C${top.ring} is also where the Coaching tab starts.`
+  const names = cornerNames(start)
+  if (start.includes(top.ring)) return `${text} The Coaching tab starts with ${names} — this is one of them.`
+  return `${text} The Coaching tab starts with ${names}: it ranks the time lost inside the corners, and a straight is outside every corner.`
 }
 
 // ---- WEB-39: COASTING (studio/stats_coasting.py) --------------------------------------------------

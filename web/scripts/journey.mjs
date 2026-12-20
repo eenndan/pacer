@@ -420,6 +420,16 @@ async function measureAll(browser, url) {
   const page = last.page
   const nRows = await page.$$eval('section.laps tbody tr', (t) => t.length)
   console.log(`laps in table: ${nRows}` + (want ? ` (desktop ${want.lap_count})` : ''))
+  // WEB-50: the speed chart has ink once the late message has landed (WEB-45 found it blank).
+  const ink = await page.evaluate(() => {
+    const c = [...document.querySelectorAll('canvas')].find((e) => /^Speed/.test(e.getAttribute('aria-label') ?? ''))
+    if (!c) return null
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let n = 0
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++
+    return { n, of: c.width * c.height, late: window.__pacerPerf()['g-late'] !== undefined }
+  })
+  console.log(`speed chart:   ${ink ? `${ink.n} of ${ink.of} pixels inked (${(100 * ink.n / ink.of).toFixed(1)} %), after the late message: ${ink.late}` : 'NO CANVAS'}`)
 
   await page.waitForFunction(() => window.__pacerProxy?.probe, null, { timeout: 15000 }).catch(() => {})
   const probe = await page.evaluate(() => {
@@ -723,15 +733,20 @@ async function compareVideoStep(page) {
   const q = () => page.evaluate(() => [...document.querySelectorAll('.slot-video video')].map((v) => {
     const k = v.getVideoPlaybackQuality(); return { d: k.droppedVideoFrames, n: k.totalVideoFrames, t: v.currentTime, p: v.paused }
   }))
+  // WEB-49: pane B's own count too (VideoSync.quality: rVFC), the one its still-frame rule reads;
+  // the per-pane line is getVideoPlaybackQuality, which WebKit inflates 10-13 % at 1×.
+  const own = () => page.evaluate(() => window.__pacerCompare.quality())
   const q0 = await q()
+  const o0 = await own()
   const lt0 = await page.evaluate(() => window.__lt.length)
   await page.waitForTimeout(10000)
   const q1 = await q()
+  const o1 = await own()
   const lt = await page.evaluate((n) => window.__lt.slice(n), lt0)
   const badges = await page.$$eval('.cmp-badge', (b) => b.map((e) => `${e.dataset.badge}:"${e.textContent}"${e.classList.length > 1 ? '/' + e.classList[1] : ''}`))
   const bState = await page.evaluate(() => `${window.__pacerCompare.bKind()}${window.__pacerCompare.still ? ' (STILL ONLY)' : ''}`)
   console.log(`cmp dual play: 10 s: ${q1.map((v, i) => `pane ${'AB'[i]} ${v.d - q0[i].d}/${v.n - q0[i].n} dropped (${(100 * (v.d - q0[i].d) / Math.max(1, v.n - q0[i].n)).toFixed(1)} %), t ${q0[i].t.toFixed(2)} → ${v.t.toFixed(2)}${v.p ? ' PAUSED' : ''}`).join('; ')}; `
-    + `long tasks > 50 ms: ${lt.length}${lt.length ? ` (max ${Math.max(...lt).toFixed(0)})` : ''}; badges ${badges.join(' ')}; B on ${bState}`)
+    + `pane B by rVFC ${o1.dropped - o0.dropped}/${o1.total - o0.total} dropped; long tasks > 50 ms: ${lt.length}${lt.length ? ` (max ${Math.max(...lt).toFixed(0)})` : ''}; badges ${badges.join(' ')}; B on ${bState}`)
   // Space → pane B settled at pane A's place.
   const settle = []
   for (let k = 0; k < 3; k++) {
@@ -743,7 +758,12 @@ async function compareVideoStep(page) {
     if (!ok) { console.log(`cmp pause:     NOT SETTLED in 5 s: ${await page.evaluate(() => JSON.stringify({ pauseAt: window.__pauseAt, aPaused: document.querySelector("video").paused, settle: window.__pacerCompare.settle, settles: window.__pacerCompare.settles, bT: window.__pacerCompare.bT(), aT: window.__pacerCompare.aT() }))}`); continue }
     settle.push(await page.evaluate(() => { const s = window.__pacerCompare.settle; return { ms: s.doneAt - window.__pauseAt, err: window.__pacerCompare.bT() - s.target } }))
   }
-  console.log(`cmp pause:     Space → pane B settled in ${settle.map((r) => r.ms.toFixed(0)).join(' ')} ms (budget 300); B's frame vs its target ${settle.map((r) => (r.err * 1000).toFixed(1)).join(' ')} ms`)
+  const frameS = await page.evaluate(() => window.__pacerCompare.frameS)
+  const fallbacks = await page.evaluate(() => window.__pacerCompare.fallbacks())
+  console.log(`cmp pause:     Space → pane B settled in ${settle.map((r) => r.ms.toFixed(0)).join(' ')} ms (budget 300); B's frame vs its target ${settle.map((r) => (r.err * 1000).toFixed(1)).join(' ')} ms`
+    + ` = ${settle.map((r) => (r.err / frameS).toFixed(2)).join(' ')} frames; the 250 ms currentTime fallback fired ${fallbacks}× so far`)
+  // WEB-50, with --oracle: a reference lap that crosses a chapter boundary while it plays.
+  if (oracle) await compareAcrossChapter(page, refI)
   // 50 pick/reset cycles.
   const count = () => page.evaluate(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls.size, h: performance.memory?.usedJSHeapSize ?? NaN }))
   await page.click('.vs-chip'); await page.waitForTimeout(300)
@@ -758,6 +778,55 @@ async function compareVideoStep(page) {
   const c1 = await count()
   console.log(`cmp 50 cycles: <video> ${c0.v} → ${c1.v}; live object URLs ${c0.u} → ${c1.u}; JS heap ${(c0.h / 1e6).toFixed(1)} → ${(c1.h / 1e6).toFixed(1)} MB`)
   if (c1.v !== 1 || c1.u > c0.u) throw new Error('compare pane leaked a <video> or an object URL')
+}
+
+/** WEB-50: pane B on a reference lap that spans a chapter join (the oracle's lap media spans and
+ *  chapter starts), played from pane A's start: does B roll into the next chapter still playing, and
+ *  how long does its clock stand still there (rAF-sampled)? Pane A is the fastest valid lap. */
+async function compareAcrossChapter(page, refI) {
+  const { readFileSync } = await import('node:fs')
+  const want = JSON.parse(readFileSync(oracle, 'utf8')).cases[0].expect
+  const joins = want.chapter_starts.slice(1)
+  const span = want.laps.filter((l) => l.valid && joins.some((j) => l.start_media_t < j && j < l.end_media_t))
+  if (!span.length) { console.log('cmp chapter:   no valid lap spans a chapter join'); return }
+  const nums = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr) => tr.querySelector('td').firstChild.textContent.trim()))
+  if (await page.$('.vs-chip')) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
+  for (const lap of span) {
+    const join = joins.find((j) => lap.start_media_t < j && j < lap.end_media_t)
+    const bRow = nums.indexOf(String(lap.n))
+    await (await (await page.$$('section.laps tbody tr'))[bRow].$('button.vs')).click()
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    const aRow = nums.indexOf(String(want.best_n)) >= 0 && want.best_n !== lap.n ? nums.indexOf(String(want.best_n)) : refI
+    const f0 = await page.evaluate(() => window.__pacerCompare.fallbacks())
+    await page.evaluate(() => {
+      const c = window.__pacerCompare, log = (window.__bLog = [])
+      const tick = () => { if (window.__bLog !== log) return; log.push([performance.now(), c.bT(), c.bPlaying()]); requestAnimationFrame(tick) }
+      requestAnimationFrame(tick)
+    })
+    await (await page.$$('section.laps tbody tr'))[aRow].click()
+    const into = join - lap.start_media_t
+    // B follows A by distance, so it reaches the join about `into` s after A's start.
+    const ok = await page.waitForFunction((j) => window.__bLog.some((r) => r[1] > j + 2), join, { timeout: (into + 20) * 1000, polling: 250 }).then(() => true, () => false)
+    const log = await page.evaluate(() => { const l = window.__bLog; window.__bLog = null; return l })
+    const pre = log.filter((r) => r[1] < join), post = log.filter((r) => r[1] >= join)
+    // The stall: the longest wall time B's clock stood still within 2 s of media time of the join.
+    let stall = 0
+    for (let k = 1; k < log.length; k++) {
+      if (Math.abs(log[k][1] - join) > 2) continue
+      let m = k
+      while (m < log.length && log[m][1] === log[k - 1][1]) m++
+      if (m > k) stall = Math.max(stall, log[Math.min(m, log.length - 1)][0] - log[k - 1][0])
+    }
+    const last = log.at(-1)
+    const rate = post.length > 1 ? (post.at(-1)[1] - post[0][1]) / ((post.at(-1)[0] - post[0][0]) / 1000) : NaN
+    const q = await page.evaluate(() => window.__pacerCompare.quality())
+    console.log(`cmp chapter:   B = a lap spanning join ${joins.indexOf(join) + 1} (${into.toFixed(1)} s in): ${ok ? 'crossed' : 'DID NOT CROSS'}; `
+      + `B playing after it: ${last?.[2]} (clock rate ${rate.toFixed(2)}× over ${post.length} frames, ${pre.length} before); longest stand-still near the join ${stall.toFixed(0)} ms; `
+      + `B dropped ${q?.dropped}/${q?.total}; fallbacks +${(await page.evaluate(() => window.__pacerCompare.fallbacks())) - f0}`)
+    await page.evaluate(() => { const v = document.querySelector('video'); if (v && !v.paused) v.pause() })
+    // the 50 cycles that follow start by clicking the chip off: leave the last reference on
+    if (lap !== span.at(-1)) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
+  }
 }
 
 const freePort = () =>

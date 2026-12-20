@@ -151,7 +151,7 @@ def braking_cells(s):
 
 def straights_cells(s):
     """WEB-39: stats_straights.StraightsSection.refresh — the heading and the cell texts (km/h), or
-    None where the section hides. The exit-leverage note under it is not dumped (not ported)."""
+    None where the section hides. Its exit-leverage note is added by stats_main (WEB-51: section_note)."""
     from studio import stats as stats_service
     from studio._signal import DASH, fmt_signed
     report = s.straights_report() or []
@@ -340,6 +340,185 @@ def pace_cells(s):
                                          for k in ("best", "median", "race", "rolling", "sigma", "trend")]}
 
 
+def section_note(s, which):
+    """WEB-51: the note under CORNERS or STRAIGHTS — the real section's refresh on an offscreen
+    widget (km/h, the default unit), its note's text; None where the note is hidden."""
+    from PySide6.QtWidgets import QApplication
+
+    from studio import units
+    from studio.stats_corners import CornersSection
+    from studio.stats_straights import StraightsSection
+    _app = QApplication.instance() or QApplication([])
+    sec = (CornersSection if which == "corners" else StraightsSection)(lambda _cid: None)
+    sec.refresh(s, units.KMH, "km/h")
+    return sec.note.text() if not sec.note.isHidden() else None
+
+
+def corners_note_cases(s):
+    """WEB-51: the CORNERS note's branches the synthetic sessions never reach — laps left out, a
+    corner no lap matched, every cell a dash, a Coaching ranking measured from the best lap with
+    more ranked and unranked rows, none at all, no ideal lap — each the real section's _note_text
+    on `s`'s own report and ranking with fields replaced, beside the statsTables.cornersNote input
+    that states the same. The session object is a stub carrying only what _note_text reads."""
+    from dataclasses import replace
+
+    from PySide6.QtWidgets import QApplication
+
+    from studio import coaching
+    from studio import stats as stats_service
+    from studio.stats_corners import CornersSection
+    _app = QApplication.instance() or QApplication([])
+    sec = CornersSection(lambda _cid: None)
+    base = s.corner_report()
+    opps0 = s.coaching_opportunities()
+
+    class Stub:
+        def __init__(self, opps, gap):
+            self.coaching_opportunities = lambda: opps
+            if gap:
+                self.ideal_total = lambda: 44.0
+                self.best_lap_id = lambda: 0
+                self.lap_time = lambda _i: 44.0 + gap
+                self.ideal_donor_lap_id = lambda: None
+
+    def untimed(r):
+        return replace(r, n=0, best_s=None, median_s=None, sigma_s=None, median_loss_s=None,
+                       middle_half_s=None)
+
+    def ranked_rows(k, sized=False):
+        """`opps0`'s rows, the first `k` ranked (one_off_s 0 unless `sized`), the rest abstained."""
+        rows = []
+        for j, r in enumerate(opps0.rows):
+            ev = replace(r.evidence, abstain="" if j < k else coaching.ABSTAIN_SPREAD,
+                         one_off_s=(0.05 if sized and j == 0 else 0.0))
+            rows.append(replace(r, evidence=ev, time_lost=0.04 + 0.03 * (len(opps0.rows) - j)))
+        return replace(opps0, rows=rows)
+
+    def case(name, report, opps, gap):
+        stub = Stub(opps, gap)
+        want = sec._note_text(stub, report)
+        g = coaching.ideal_gap_s(stub)
+        return {"name": name, "input": {
+            "rows": [{"cid": r.cid, "n": r.n, "nLaps": r.n_laps, "loss": stats_service.printed_med_loss(r),
+                      "half": r.middle_half_s} for r in report],
+            "opps": None if opps is None else {"enough": opps.enough, "nLaps": opps.n_laps, "rows": [
+                {"cid": r.cid, "timeLost": r.time_lost,
+                 "evidence": {"abstain": r.evidence.abstain, "oneOffS": r.evidence.one_off_s}} for r in opps.rows]},
+            "gapMs": None if g is None else g.ms}, "want": want}
+    one_out = [replace(r, n=r.n - 1) if k == 0 else r for k, r in enumerate(base)]
+    many_out = [untimed(r) if k == 2 else replace(r, n=r.n - 2) if k == 4 else r for k, r in enumerate(base)]
+    two_untimed = [untimed(r) if k in (1, 5) else r for k, r in enumerate(base)]
+    dashes = [replace(r, n=1, middle_half_s=None) for r in base]
+    none = replace(opps0, enough=False, rows=[])
+    return [
+        case("one left out, sized", one_out, ranked_rows(1, sized=True), 0.123),
+        case("left out + one untimed, five ranked", many_out, ranked_rows(5), 0.0896),
+        case("two untimed, four ranked, one unranked", two_untimed,
+             replace(ranked_rows(4), rows=ranked_rows(4).rows[:5]), None),
+        case("every cell a dash, nothing ranked", dashes, none, None),
+        case("two ranked, a half-ms gap", base, ranked_rows(2), 0.125),
+        case("no ranking at all", base, None, 0.31),
+    ]
+
+
+def straights_note_cases(s):
+    """WEB-51: the STRAIGHTS note's branches (the synthetic straights are all level, so the sessions
+    reach only its empty state) — each the real section's _note_text on `s`'s own straights report,
+    ideal-lap composite and Coaching ranking with fields replaced: a straight made slower than its
+    best, the IDEAL LAP's give-back planted on another straight's donor, the Coaching lead moved or
+    tied, none at all, an estimated clock. Beside each, the statsTables.straightsNote input."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    from studio import units
+    from studio.stats_straights import StraightsSection
+    _app = QApplication.instance() or QApplication([])
+    sec = StraightsSection(lambda _cid: None)
+    base = [st for st in s.straights_report()
+            if (st.n == 0 and st.n_laps) or max(st.best_s or 0.0, st.median_s or 0.0) >= 0.05]
+    sb0 = s.ideal_segment_bests()
+    best = s.best_lap_id()
+    opps0 = s.coaching_opportunities()
+
+    def slower(report, by):
+        """`report` with straight k's median `by[k][0]` s over its best and its exit Δ `by[k][1]`."""
+        out = []
+        for st in report:
+            if st.index in by:
+                spread, delta = by[st.index]
+                st = replace(st, median_s=st.best_s + spread, exit_delta_kmh=delta,
+                             leverage=max(0.0, -delta) * spread)
+            out.append(st)
+        return out
+
+    def gave_back(js):
+        """sb0 with the best lap 0.1 s off the donor on each piece in `js`, and the donor 0.2 s
+        slower than the best lap on the piece before it: its net lead across the three is gone."""
+        t = np.array(sb0.times, float)
+        a = sb0.lap_ids.index(best)
+        for j in js:
+            b = sb0.lap_ids.index(sb0.donors[j])
+            t[a, j] = sb0.bests[j] + 0.1
+            t[b, j - 1] = t[a, j - 1] + 0.2
+            if j + 1 < t.shape[1]:
+                t[b, j + 1] = t[a, j + 1]
+        ones = np.ones_like(sb0.admitted, bool)
+        return replace(sb0, times=t, admitted=ones, resolved=ones)
+
+    def tied():
+        """opps0 with C3 ranked 0.01 s under the lead C5, both spreads wide: lead_ties names both."""
+        rows = []
+        for r in opps0.rows:
+            if r.cid in (5, 3):
+                r = replace(r, time_lost=0.093 if r.cid == 5 else 0.083,
+                            evidence=replace(r.evidence, abstain="", iqr=0.2))
+            rows.append(r)
+        return replace(opps0, rows=sorted(rows, key=lambda r: (bool(r.evidence.abstain), -r.time_lost)))
+
+    def case(name, report, sb=None, opps=opps0, estimated=False):
+        sb = sb or sb0
+        stub = SimpleNamespace(ideal_segment_bests=lambda: sb, best_lap_id=lambda: best,
+                               coaching_opportunities=lambda: opps,
+                               timing_quality=SimpleNamespace(media_clock=estimated))
+        want = sec._note_text(stub, report, units.KMH, "km/h")
+
+        def ev(e):
+            return {"nLaps": e.n_laps, "reachLaps": e.reach_laps, "reach": e.reach, "iqr": e.iqr,
+                    "abstain": e.abstain, "oneOffS": e.one_off_s}
+        return {"name": name, "input": {
+            "report": [{"index": st.index, "label": st.label, "ring": st.ring_cid, "best": st.best_s,
+                        "med": st.median_s, "delta": st.exit_delta_kmh, "leverage": st.leverage}
+                       for st in report],
+            "sb": {"cids": list(sb.cids), "lapIds": list(sb.lap_ids),
+                   "times": np.asarray(sb.times, float).tolist(),
+                   "admitted": np.asarray(sb.admitted, bool).tolist(),
+                   "resolved": np.asarray(sb.resolved, bool).tolist(),
+                   "bests": [float(v) for v in sb.bests], "donors": list(sb.donors)},
+            "best": best, "estimated": estimated,
+            "opps": None if opps is None else {"enough": opps.enough, "nLaps": opps.n_laps, "rows": [
+                {"cid": r.cid, "timeLost": r.time_lost, "evidence": ev(r.evidence)} for r in opps.rows]}},
+            "want": want}
+    # straight k is partition piece 2k; on the known session C5 leads Coaching, and pieces 2, 12
+    # and 14 (C1 → C2, C6 → C7, C7 → S/F) are donated by laps other than the best.
+    return [
+        case("Coaching starts there", slower(base, {5: (0.12, -2.85)})),
+        case("Coaching starts elsewhere", slower(base, {3: (0.15, -1.9)})),
+        case("Coaching's tie includes it", slower(base, {3: (0.15, -1.9)}), opps=tied()),
+        case("no Coaching ranking", slower(base, {3: (0.15, -1.9)}), opps=None),
+        case("one given back above it", slower(base, {1: (0.2, -2.0), 5: (0.12, -2.85)}), sb=gave_back([2])),
+        case("two given back above it", slower(base, {1: (0.2, -2.0), 6: (0.3, -1.5), 5: (0.12, -2.85)}),
+             sb=gave_back([2, 12])),
+        case("only one, given back", slower(base, {1: (0.2, -2.0)}), sb=gave_back([2])),
+        case("three, all given back", slower(base, {1: (0.2, -2.0), 6: (0.3, -1.5), 7: (0.25, -1.0)}),
+             sb=gave_back([2, 12, 14])),
+        case("estimated clock: 0.12 s is level", slower(base, {5: (0.12, -2.85), 3: (0.16, -0.5)}), estimated=True),
+        case("estimated clock: 0.149 s level, 0.151 s not", slower(base, {5: (0.1494, -2.85), 3: (0.1506, -0.5)}),
+             estimated=True),
+    ]
+
+
 def trust_rows(s):
     """WEB-47: the DATA TRUST card itself — stats_trust.TrustSection.refresh on an offscreen widget,
     its rows as (term, value, caveat)."""
@@ -440,7 +619,7 @@ def stats_main(out_path):
     from studio import load
     from studio.dev import synth_gopro as sg
     out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
-    pace, trust = {}, {}
+    pace, trust, corners_note = {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -460,15 +639,20 @@ def stats_main(out_path):
                 ingest.read_recording = load.read_recording = do.READ
             sess = Session.load(paths)
             out[name] = corner_cells(sess)
+            corners_note[name] = section_note(sess, "corners")
             braking[name] = braking_cells(sess)
             by_lap[name] = corner_grid_cells(sess)
             straights[name] = straights_cells(sess)
+            if straights[name] is not None and (note := section_note(sess, "straights")):
+                straights[name]["note"] = note
             pace[name] = pace_cells(sess)
             per_lap[name] = per_lap_cells(sess, gps_only=True)
             # after per_lap_cells: the g-meter row names the GPS meter the gate's web sessions have
             trust[name] = trust_rows(sess)
             if name == "known":
                 tcases = trust_cases(sess)
+                ncases = corners_note_cases(sess)
+                scases = straights_note_cases(sess)
             # after per_lap_cells: the meter is the GPS one there, as on the gate's web sessions
             coasting[name] = coasting_cells(sess)
             # the grip caches (the envelope, each lap's corners) were filled on the IMU meter by
@@ -481,7 +665,9 @@ def stats_main(out_path):
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
-                   "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases}, f,
+                   "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
+                   "cornersNote": corners_note, "cornersNoteCases": ncases,
+                   "straightsNoteCases": scases}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

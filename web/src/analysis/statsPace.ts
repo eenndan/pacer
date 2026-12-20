@@ -9,12 +9,17 @@
 // the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
 // g-meter's source. NOT ported, for want of the data: Timing (data_quality.TimingQuality's
 // rejected-fix share), Video sync, GPS quality over time (the quality strip), Break in series and
-// Chapter not read (unreadable / desynced chapters), and the IMU↔GPS and Rotation cross-checks
-// (TRUST_NOT_PORTED). DOM-free: the view only lays the rows out.
+// Chapter not read (unreadable / desynced chapters), and the Rotation cross-check
+// (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the g-meter's own CrossCheck —
+// minus its PARTIAL-GPS clause (gmeter.ts does not port GpsCoverage), so a recording with GPS over
+// only part of it is the one case where that row would differ. DOM-free: the view only lays the
+// rows out.
 
 import type { Lap } from '../contracts'
 import { median, percentile, sigma } from './np'
-import { fmtSigned, fmtTime } from './statsTables'
+import { fmtSigned, fmtTime, pyRound } from './statsTables'
+import type { CrossCheck } from './gmeter'
+import { GAIN_MIN_LAT_RMS } from './gmeter'
 
 const DASH = '—'
 const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
@@ -196,7 +201,11 @@ export interface TrustRow { term: string; value: string; caveat: boolean; lead?:
 
 /** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
 export const TRUST_NOT_PORTED = ['Timing', 'Video sync', 'GPS quality over time', 'Break in series',
-  'Chapter not read', 'IMU↔GPS cross-check', 'Rotation cross-check'] as const
+  'Chapter not read', 'Rotation cross-check'] as const
+
+const AGREE_MIN_CORR = 0.7   // gmeter.AGREE_MIN_CORR: under it (printed r) an agreement is a "loose fit"
+/** f"{n:,}" */
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 const LEFT_OUT = 'left out of bests, σ, pace, g peaks, braking, coasting and grip envelope'
 const PHRASE: Record<string, [string, string]> = {
@@ -220,6 +229,9 @@ export interface TrustInput {
   trackName: string | null
   provisional: boolean
   g: { source: 'accl' | 'gps'; refusal?: string } | null
+  /** The g-meter's IMU↔GPS cross-check (gmeter.CrossCheck), or null: no IMU, a refused one, or no
+   *  GPS trajectory to check it against. */
+  cross?: CrossCheck | null
 }
 
 /** stats_trust.TrustSection.refresh, the ported rows in its order. */
@@ -265,6 +277,23 @@ export function trustRows(p: TrustInput): TrustRow[] {
     else rows.push({ term: 'g-meter', value, caveat: false })
   } else {
     say('g-meter', true, 'no accelerometer in this recording', 'caution', ' — lateral g, braking g and grip are unavailable.')
+  }
+  const c = p.cross
+  if (c) {
+    // stats_trust: the verdict in words, the figures only when the two DISAGREE; a loose fit or an
+    // unweighed agreement is neutral, never green.
+    const gain = c.latRmsAccl / Math.max(c.latRmsGps, 1e-9)                 // CrossCheck.lat_gain
+    const weighed = c.latRmsGps >= GAIN_MIN_LAT_RMS                         // .gain_measurable
+    const loose = c.ok && pyRound(c.latCorr, 2) < AGREE_MIN_CORR            // .loose_fit
+    const measured = `lateral r=${fmtSigned(c.latCorr, 2)} · lateral gain ×${gain.toFixed(2)} · longitudinal ` +
+      `r=${fmtSigned(c.longCorr, 2)} · ${grouped(c.n)} samples`
+    const tone: Tone = !c.ok ? 'bad' : weighed && !loose ? 'good' : 'neutral'
+    const words = !c.ok ? 'DISAGREE' : loose ? 'loose fit' : 'agree'
+    const rest = !c.ok ? ` · ${measured}`
+      : loose ? ` · the g-meter's cornering follows the GPS path's only loosely (r = ${c.latCorr.toFixed(2)}), so their sizes were not compared`
+      : weighed ? ` · the g-meter's cornering force matches the GPS path's within ${Math.max(Math.abs(gain - 1) * 100, 1).toFixed(0)} %`
+      : " · the g-meter's cornering follows the GPS path's (its scale could not be weighed: too little cornering)"
+    say('IMU↔GPS cross-check', !c.ok, words, tone, rest)
   }
   return rows
 }

@@ -35,6 +35,8 @@ interface FrameMeta {
   mediaTime: number
   /** performance.now() clock: when the frame was handed to the compositor. */
   presentationTime?: number
+  /** Frames handed to the compositor since the source loaded, rVFC callbacks run or not. */
+  presentedFrames?: number
 }
 type RVFC = (cb: (now: number, meta: FrameMeta) => void) => number
 type VideoWithRVFC = HTMLVideoElement & {
@@ -60,6 +62,8 @@ export class VideoSync {
   private frameHandle = 0
   private rafHandle = 0
   private seekFallback = 0
+  private deferRaf = 0 // WEB-49: a seek held for the frame before it to be painted (onSeeked)
+  private deferTimer = 0
   private seekIssuedAt = 0 // performance.now() of the last currentTime write
   private destroyed = false
   private firstFrameDue = false // mark('first-frame') on the next presented frame after playLap
@@ -73,6 +77,11 @@ export class VideoSync {
   // WebKit, playing while it seeks, presents a frame or two before the target first.
   private frameDt = 1 / 24
   private lastLocal = NaN
+  // WEB-49: the interval is learned only from a step seen twice running. WebKit's rVFC reports
+  // the first frame after a seek while playing at the time asked for, not the frame's own start
+  // (a lap start + 10 ms), and the step from it to the next frame taught 0.011-0.028 s on a
+  // 29.97 fps file: the seek window, the fallback's check and the frame count all shrank with it.
+  private lastStep = NaN
   /** The lap last asked for by showLap()/playLap() (the Player skips re-showing it). */
   lapN: number | null = null
   /** ms from the last seek()/playLap() call to its first presented frame. */
@@ -90,6 +99,12 @@ export class VideoSync {
   private roughTimer = 0
   private roughWin: { at: number; total: number; dropped: number }[] = []
   private roughSent = false
+  // WEB-49: what the eye got, counted from rVFC: the frames the media time crossed while playing
+  // against the frames presented over the same span (see countFrames).
+  private seen: { total: number; dropped: number } | null = null // null: no rVFC
+  private seenPrev: { local: number; presented: number } | null = null
+  // WEB-49: a paused seek's frame turned away as stale by its stamp, kept for its `seeked`.
+  private heldFrame: { mediaTime: number; shownAt: number } | null = null
 
   constructor(video: HTMLVideoElement, files: ChapterFile[], session: Session) {
     this.video = video
@@ -234,6 +249,8 @@ export class VideoSync {
     if (this.rafHandle) cancelAnimationFrame(this.rafHandle)
     clearInterval(this.roughTimer)
     clearTimeout(this.seekFallback)
+    clearTimeout(this.deferTimer)
+    cancelAnimationFrame(this.deferRaf)
     v.removeEventListener('seeked', this.onSeeked)
     v.removeEventListener('loadedmetadata', this.onLoadedMetadata)
     v.removeEventListener('ended', this.onEnded)
@@ -289,10 +306,13 @@ export class VideoSync {
         // A new source: the seek is issued on loadedmetadata.
         this.frameDt = 1 / 24
         this.lastLocal = NaN
+        this.lastStep = NaN
         this.chapter = p.chapter
         this.alt = p.alt
         this.loading = true
         this.roughWin = []
+        this.seenPrev = null
+        this.heldFrame = null
         v.src = this.url(file)
         return
       }
@@ -306,6 +326,8 @@ export class VideoSync {
       } else {
         this.seekBusy = true
         this.seekIssuedAt = performance.now()
+        this.seenPrev = null
+        this.heldFrame = null
         v.currentTime = to
       }
     }
@@ -329,8 +351,34 @@ export class VideoSync {
   }
 
   private onSeeked = (): void => {
+    // WEB-49: WebKit never paints a paused seek issued before the seek it replaces was painted
+    // (from that seek's `seeked`: rVFC and the picture keep the older frame, 1-2 frames off; a
+    // plain page shows it). So a seek waiting behind one that just landed, paused, goes out on the
+    // next animation frame (50 ms at most: a hidden page has none), the landed frame painted first.
+    if (this.pending && this.video.paused && !this.loading) {
+      const go = (): void => {
+        cancelAnimationFrame(this.deferRaf)
+        clearTimeout(this.deferTimer)
+        if (this.seekBusy) this.landed()
+      }
+      this.deferRaf = requestAnimationFrame(go)
+      this.deferTimer = window.setTimeout(go, 50)
+      return
+    }
+    this.landed()
+  }
+
+  /** The seek in flight has landed: the next one goes out, or the landing is reported. */
+  private landed(): void {
     this.seekBusy = false
     this.pump()
+    // WEB-49: the seek's frame came through rVFC before its `seeked` and was turned away by its
+    // stamp (frame()): now that the seek has landed, a frame covering currentTime is the one shown.
+    const held = this.heldFrame
+    this.heldFrame = null
+    // Only while it is still the last frame reported: an older one must not take the clock back.
+    const last = held && held.mediaTime + (this.alt?.startLocal ?? 0) === this.lastLocal
+    if (held && last && this.firstFrameAim && !this.seekBusy && !this.loading) this.frame(held.mediaTime, true, held.shownAt)
     // WEB-46: a paused seek's frame can be presented without rVFC ever reporting it: a callback
     // carrying an older frame (a new source's media time 0, or the last frame shown while playing)
     // runs after the seek's frame replaced it, and the callback it re-arms waits for a NEXT frame,
@@ -393,8 +441,10 @@ export class VideoSync {
   private armFrameLoop(): void {
     const v = this.video as VideoWithRVFC
     if (typeof v.requestVideoFrameCallback === 'function') {
+      this.seen = { total: 0, dropped: 0 } // quality() counts from rVFC from the start, never mixed
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
+        this.countFrames(meta)
         this.frame(meta.mediaTime, true, meta.presentationTime)
         this.frameHandle = v.requestVideoFrameCallback!(cb)
       }
@@ -424,7 +474,8 @@ export class VideoSync {
     const t = chainedT(this.table, this.chapter, localT)
     const now = performance.now()
     const step = localT - this.lastLocal
-    if (presented && step > 1e-4 && step < this.frameDt) this.frameDt = step
+    if (presented && step > 1e-4 && step < this.frameDt && Math.abs(step - this.lastStep) < 5e-4) this.frameDt = step
+    this.lastStep = presented ? step : NaN
     this.lastLocal = presented ? localT : NaN
     const aim = this.firstFrameAim
     // A frame is the seek's first only once it shows the target: one presented before the seek
@@ -433,7 +484,15 @@ export class VideoSync {
     const off = aim ? localT - aim.localT : NaN
     // WEB-46: nor may a frame handed to the compositor before the seek was issued (the last frame
     // of playback, its callback run late): its time can lie inside the window above.
-    const fresh = shownAt >= this.seekIssuedAt
+    // WEB-49: but WebKit stamps a paused seek's own frame 5-27 ms BEFORE the currentTime write
+    // that asked for it (measured in Playwright's WebKit 27.2), so the stamp alone left every such
+    // seek to the 250 ms fallback. Once the seek has landed, paused, a frame covering currentTime is
+    // the frame on screen whatever its stamp: it counts. One that came before `seeked` is held for it.
+    const v = this.video
+    const lands = presented && v.paused && !v.seeking && !this.seekBusy
+    const covers = v.currentTime - mediaTime > -1e-3 && v.currentTime - mediaTime < this.frameDt + 1e-3
+    const fresh = shownAt >= this.seekIssuedAt || (lands && covers)
+    if (aim && presented && !fresh && v.paused) this.heldFrame = { mediaTime, shownAt }
     if (this.firstFrameT0 && aim && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25) {
       this.firstFrameAim = null
       this.lastSeekMs = now - this.firstFrameT0
@@ -459,6 +518,33 @@ export class VideoSync {
     for (const l of this.listeners) l(idx, t)
   }
 
+  /** WEB-49: one presented frame, counted. Between two frames of uninterrupted play (no seek, no
+   * new source between) the media time crossed round(step / interval) frames and the compositor
+   * presented the difference of presentedFrames; the shortfall is what the eye missed. */
+  private countFrames(meta: FrameMeta): void {
+    const v = this.video
+    if (typeof meta.presentedFrames !== 'number' || this.loading) return
+    const local = meta.mediaTime + (this.alt?.startLocal ?? 0)
+    const prev = this.seenPrev
+    this.seenPrev = { local, presented: meta.presentedFrames }
+    if (!this.seen || !prev || v.paused || v.seeking) return
+    const crossed = Math.round((local - prev.local) / this.frameDt)
+    const shown = meta.presentedFrames - prev.presented
+    if (crossed < 1 || crossed > 600 || shown < 0) return // a jump no play makes: not counted
+    this.seen.total += Math.max(crossed, shown)
+    this.seen.dropped += Math.max(0, crossed - shown)
+  }
+
+  /** Frames dropped and expected since the sync was made. WEB-49: counted from rVFC where it
+   * reports presentedFrames, not getVideoPlaybackQuality: WebKit's counter (Playwright's 27.2)
+   * says 10-13 % dropped while rVFC sees every frame of 1× play, one video or two, and misses
+   * 96 % skipped at 4×; Chrome's agrees with the rVFC count (297 vs 296 at 4×, 0 vs 0 at 1×). */
+  quality(): { dropped: number; total: number } | null {
+    if (this.seen) return { ...this.seen }
+    const q = this.video.getVideoPlaybackQuality?.()
+    return q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null
+  }
+
   /** Dropped frames over the last 3 s of play of the original: > 10 % fires onRough once. */
   private sampleQuality = (): void => {
     const v = this.video
@@ -466,15 +552,15 @@ export class VideoSync {
       if (!this.playing) this.roughWin = []
       return
     }
-    const q = v.getVideoPlaybackQuality?.()
+    const q = this.quality()
     if (!q) return
     const now = performance.now()
-    this.roughWin.push({ at: now, total: q.totalVideoFrames, dropped: q.droppedVideoFrames })
+    this.roughWin.push({ at: now, total: q.total, dropped: q.dropped })
     while (this.roughWin.length > 1 && now - this.roughWin[1]!.at >= 3000) this.roughWin.shift()
     const a = this.roughWin[0]!
     if (now - a.at < 3000) return
-    const total = q.totalVideoFrames - a.total
-    const dropped = q.droppedVideoFrames - a.dropped
+    const total = q.total - a.total
+    const dropped = q.dropped - a.dropped
     if (total > 0 && dropped / total > 0.1) {
       this.roughSent = true
       this.onRough?.(dropped, total)

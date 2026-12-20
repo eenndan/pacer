@@ -599,7 +599,7 @@ def real_extra_of(s, paths):
     them, for the demux equality), the loaded g-meter (dump_gmeter.case_of: source, verdicts,
     refusal / note, strided series, the brake threshold on its grid), the Stats CORNERS and BRAKING
     cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`).
-    WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column."""
+    WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST."""
     sys.path.insert(0, HERE)
     import dump_gmeter as dg
     r = ingest.read_recording(list(paths))
@@ -612,7 +612,9 @@ def real_extra_of(s, paths):
                       "byLap": dg.corner_grid_cells(s), "perLap": dg.per_lap_cells(s),
                       # WEB-45: the rest of the page on the loaded (ACCL) meter, as the web's own
                       "straights": dg.straights_cells(s), "coasting": dg.coasting_cells(s),
-                      "grip": dg.grip_cells(s)},
+                      "grip": dg.grip_cells(s),
+                      # WEB-50: PACE and the DATA TRUST card, on the recording itself
+                      "pace": dg.pace_cells(s), "trust": dg.trust_rows(s)},
             "compare": compare_real_of(s)}
 
 
