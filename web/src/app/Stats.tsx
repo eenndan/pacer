@@ -187,7 +187,7 @@ export default function StatsPanel(props: { session: Session }) {
               lap. A dash says what the figure lacks.</p>
             {[st!.tiles!.session, st!.tiles!.speed, st!.tiles!.driving].map((grp, k) => grp ? (
               <div key={k} class="stats-tiles">
-                <h3 class="stats-h" id={`stats-h-tiles-${k}`}>{grp.heading}</h3>
+                <h3 class="stats-h" id={`stats-h-tiles-${k}`} {...(k === 2 ? { 'data-hover': 'driving', tabIndex: 0 } : {})}>{grp.heading}</h3>
                 <div class="stats-scroll" tabIndex={0} role="region" aria-labelledby={`stats-h-tiles-${k}`}>
                   <table class="stats-table stats-facts stats-tilegroup" aria-describedby="stats-cap-session">
                     <thead>
@@ -196,7 +196,7 @@ export default function StatsPanel(props: { session: Session }) {
                     <tbody>
                       {/* the desktop has no time of day on the demo (Session._stats_wall_clock_ms) */}
                       {grp.tiles.filter((t) => !(demo && t.caption === 'on track')).map((t) => (
-                        <tr key={t.caption}><th scope="row">{t.caption}</th><td>{t.value}</td></tr>
+                        <tr key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}><th scope="row">{t.caption}</th><td>{t.value}</td></tr>
                       ))}
                     </tbody>
                   </table>
@@ -240,7 +240,7 @@ export default function StatsPanel(props: { session: Session }) {
                   <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
                 </thead>
                 <tbody>
-                  {st!.pace!.rows.map((r) => <tr key={r.caption}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
+                  {st!.pace!.rows.map((r) => <tr key={r.caption} data-hover={`tile:${r.caption}`} tabIndex={0}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
                 </tbody>
               </table>
             </div>
@@ -539,9 +539,8 @@ export default function StatsPanel(props: { session: Session }) {
                 </thead>
                 <tbody>
                   {st!.idealLap!.tiles.map((t) => (
-                    <tr key={t.caption}><th scope="row">{t.caption}</th>
-                      <td title={st!.idealLap!.muted ? 'Provisional or estimated timing: a stitched target shares the lap timing\'s authority' : undefined}>
-                        {st!.idealLap!.muted ? <em>{t.value}</em> : t.value}</td></tr>
+                    <tr key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}><th scope="row">{t.caption}</th>
+                      <td>{st!.idealLap!.muted ? <em>{t.value}</em> : t.value}</td></tr>
                   ))}
                 </tbody>
               </table>

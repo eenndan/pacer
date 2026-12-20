@@ -453,6 +453,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })
+      // WEB-77: the stitched targets' hover leads with the degraded clock's sentence (set_target_tile)
+      if (!session.track.provisional && timingDegraded(timing)) tiles.tip.mute = timingDetail(timing)
       // WEB-65: STINTS, MOMENTS and the IDEAL LAP section — no g read, but built here so nothing new
       // runs before the first lap is posted.
       const ids65 = sc.clean, prov65 = session.track.provisional

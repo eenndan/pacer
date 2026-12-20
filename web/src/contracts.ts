@@ -242,7 +242,9 @@ export interface Session {
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */
-    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null } }
+    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null
+      /** WEB-77: the tiles' hovers' worker-only figures (statsTiles.StatsTiles.tip); absent from an older cached Session. */
+      tip?: { kept: number | null; slow: [number, number, number] | null; mute?: string } } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string
     /** WEB-71: GpsCoverage.refusal() — why a partial-GPS recording's accelerometer is not shown. */
     notShown?: string }

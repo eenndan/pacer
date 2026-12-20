@@ -22,6 +22,16 @@ BRAKING, COASTING, STRAIGHTS (and its note), PER LAP, CORNERS BY LAP and SPLITS 
 (no g-meter, an IMU meter, a refused accelerometer, one not shown on partial GPS), the real
 `_refresh_g_provenance` on the "known" session's view with the meter's accessors patched.
 
+`tiles` (WEB-77, area 3): every tile's and chart's tooltip off the same refreshed `StatsView`s, by
+the web's data-hover key — `tile:<caption as printed>` for SESSION, PACE, SPEED · G, DRIVING and the
+IDEAL LAP tiles ("" where the desktop tile has none), `driving` (the heading), `bands`, `gg` and
+`bandNote:<speed shown><lateral shown>`; `tiles.provCases`: the provenance forms (no g-meter, an IMU
+meter, a refused / not-shown / unusable accelerometer, DRIVING's lack) through the real
+`_refresh_g_provenance` and `_refresh_bands` on the "known" view; `tiles.seeded`: dump_tiles' seeded
+primitives plus PACE's shortfall runs and the stitched targets' provisional / degraded mute, through
+dump_tiles.seeded_view (a real stats.SessionStats over them), its PACE, SESSION and slowest-point
+tooltips and the grip envelope's, beside the best rolling lap the view read.
+
 Run from the repo root, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python \
       web/src/analysis/dump_hovers.py [out.json]
@@ -214,12 +224,138 @@ def per_lap_cases(known):
     return out
 
 
+def _tip(w):
+    return w.toolTip()
+
+
+def tile_tips(v, seeded=False):
+    """Every tile's and chart's tooltip on a refreshed StatsView `v`, by the web's data-hover key.
+    `seeded`: a dump_tiles.seeded_view, which skips the provenance and chart refreshes — only the
+    tiles those do not own."""
+    out = {}
+
+    def add(*tiles):
+        for t in tiles:
+            if not t.isHidden():
+                out[f"tile:{t.caption.text()}"] = t.toolTip()
+
+    add(v.t_laps, v.t_duration, v.t_moving, v.t_distance, v.t_clock, v.t_runs)
+    add(v.t_best, v.t_median, v.t_race_pace, v.t_rolling, v.t_sigma, v.t_trend)
+    if not v._speed_section.isHidden():
+        add(v.t_vmax, v.t_vmin) if seeded else add(v.t_vmax, v.t_vmin, v.t_peak_lat, v.t_peak_brake)
+    if not v._driving_section.isHidden():
+        add(v.t_grip_ceiling)
+        if not seeded:
+            add(v.t_brake, v.t_brake_n, v.t_coast, v.t_longest_coast)
+            out["driving"] = v._driving_section.toolTip()
+    if seeded:
+        return out
+    if v.ideal.sample.text():
+        add(v.ideal.t_theoretical, v.ideal.t_gap)
+    if not v._bands_section.isHidden():
+        out["bands"] = v._bands_section.toolTip()
+        out[f"bandNote:{int(not v.speed_bands.isHidden())}{int(not v.lat_bands.isHidden())}"] = v.bands_note.toolTip()
+    out["gg"] = v.gg.toolTip()
+    return out
+
+
+def tile_prov_cases(known):
+    """The tiles' and charts' provenance forms on the "known" view, through the real
+    `_refresh_g_provenance` (and `_refresh_bands` where there is a meter)."""
+    from studio import stats as stats_service
+    from studio.stats_panel import StatsView
+    v = StatsView(known)
+    v.refresh()
+    refused = "its gravity reading points 31.5° away from its own accelerometer (the limit is 20°), so its axes cannot be trusted"
+    cov = gmeter.GpsCoverage(footage_s=4000.0, no_fix_share=0.875, moving_s=39.96, judged=True, explains_source=True)
+    specs = [
+        ("no g-meter, speed bands only", dict(has_gmeter=False), None, False),
+        ("IMU meter", dict(gmeter_source="accl"), {"source": "accl"}, False),
+        ("IMU meter, DRIVING needs a clean lap", dict(gmeter_source="accl"), {"source": "accl"}, True),
+        ("GPS: refused accelerometer", dict(gmeter_source="gps", gmeter_axis=_Axis(refused)),
+         {"source": "gps", "refusal": refused}, False),
+        ("GPS: not shown on partial GPS", dict(gmeter_source="gps", gmeter_axis=None, gmeter_coverage=cov),
+         {"source": "gps", "notShown": cov.refusal()}, False),
+        ("GPS: no usable accelerometer, DRIVING needs a clean lap",
+         dict(gmeter_source="gps", gmeter_axis=None, gmeter_coverage=None), {"source": "gps"}, True),
+    ]
+    out = []
+    cls = type(known)
+    prop = cls.__dict__.get("has_gmeter")
+    st = known.stats
+    for name, acc, g, lack in specs:
+        has = acc.pop("has_gmeter", True)
+        try:
+            if not has:
+                cls.has_gmeter = property(lambda _s: False)
+                st.lateral_g_bands = lambda: None
+            with patched(known, **acc) as s:
+                v._driving_why = stats_service.Shortfall(1, 0) if lack else None
+                v._refresh_g_provenance(s)
+                v._refresh_bands(st, "kmh", "km/h")
+                want = {f"tile:{t.caption.text()}": t.toolTip() for t in
+                        (v.t_peak_lat, v.t_peak_brake, v.t_brake, v.t_brake_n, v.t_coast, v.t_longest_coast)}
+                want["driving"] = v._driving_section.toolTip()
+                want["gg"] = v.gg.toolTip()
+                want[f"bandNote:{int(not v.speed_bands.isHidden())}{int(not v.lat_bands.isHidden())}"] = v.bands_note.toolTip()
+                out.append({"name": name, "g": g, "lack": lack, "want": want})
+        finally:
+            st.__dict__.pop("lateral_g_bands", None)
+            if prop is not None:
+                cls.has_gmeter = prop
+    v._driving_why = None
+    return out
+
+
+def tile_seeded(known):
+    """dump_tiles' seeded primitives, PACE's shortfall runs and the targets' mute, through the real
+    view over a real stats.SessionStats (dump_tiles.seeded_view, its tooltips read instead)."""
+    cases = dt.seeded_cases()
+    n_tiles = len(cases)
+
+    def laps_of(times, gap=0.0):
+        out, t0 = [], 0.0
+        for i, lt in enumerate(times):
+            out.append(dt._lap(i, lt, t0, [40 + i, 80.0 + i * 0.1, 50]))
+            t0 += lt + gap
+        return out
+
+    def add(name, times, clean, **extra):
+        cases.append({"name": name, "input": {"trace": dt._trace(40), "wallMs": [0, 0], "laps": laps_of(times),
+                                               "valid": list(range(len(times))), "clean": clean, "warned": [],
+                                               "excluded": 0, "g": None}, **extra})
+
+    add("PACE: 2 clean laps, at most 1 in a row", [60.0, 61.2, 60.4, 62.0], [0, 2])
+    add("PACE: 4 clean laps in a row", [60.0, 61.2, 60.4, 62.0, 63.0], [0, 1, 2, 3])
+    add("PACE: 7 clean laps", [60.0, 61.2, 60.4, 62.0, 60.9, 61.5, 60.2], list(range(7)))
+    add("target: provisional timing", [60.0, 61.2, 60.4], [0, 1, 2], mute="provisional")
+    add("target: degraded clock", [60.0, 61.2, 60.4], [0, 1, 2], mute="degraded")
+    real_groups = dt.groups_of
+    dt.groups_of = lambda v: tile_tips(v, seeded=True)
+    degraded = next(dtm.verdict(*t[1:]) for t in dtm.TEXT if dtm.verdict(*t[1:]).degraded)
+    try:
+        for c in cases:
+            m = c.get("mute")
+            base = (dt._Proxy(known, timing_verified=False) if m == "provisional"
+                    else dt._Proxy(known, timing_quality=degraded) if m == "degraded" else known)
+            c["want"] = dt.seeded_view(base, c["input"])
+            c["rolling"] = num(known.best_rolling_lap())
+            c["estimated"] = bool(getattr(base.timing_quality, "media_clock", False))
+            if m == "degraded":
+                c["muteText"] = degraded.detail()
+    finally:
+        dt.groups_of = real_groups
+    for c in cases[:n_tiles]:
+        c.pop("input")   # tiles.json carries dump_tiles' own seeded inputs, by the same name
+    return cases
+
+
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-hovers-")
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (the card is a widget)
-    bases, tables = {}, {}
+    bases, tables, tiles = {}, {}, {}
 
     def one(name, s):
         # the GPS-derived meter, as the gate's web sessions have (dump_gmeter.per_lap_cells)
@@ -234,15 +370,36 @@ def main(out_path):
         v = StatsView(s)
         v.refresh()
         tables[name] = table_tips(v)
+        tiles[name] = tile_tips(v)
         return {"tip": tip, "noGyro": no_gyro}
 
     with tempfile.TemporaryDirectory() as tmp:
         sessions = dt.load_sessions(tmp, one)
         cases = trust_cases(bases["known"])
         plc = per_lap_cases(bases["known"])
+        tpc = tile_prov_cases(bases["known"])
+        tsd = tile_seeded(bases["known"])
+    # the tiles' texts repeat across sessions and cases: each is stored once, in `tiles.strings`,
+    # and a want holds its index there
+    strings, at = [], {}
+
+    def one_ref(t):
+        if t not in at:
+            at[t] = len(strings)
+            strings.append(t)
+        return at[t]
+
+    def ref(want):
+        return {k: one_ref(t) for k, t in want.items()}
+
+    for name in tiles:
+        tiles[name] = ref(tiles[name])
+    for c in [*tpc, *tsd]:
+        c["want"] = ref(c["want"])
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_hovers.py", "trust": {"sessions": sessions, "cases": cases},
-                   "tables": {"sessions": tables, "perLapCases": plc}},
+                   "tables": {"sessions": tables, "perLapCases": plc},
+                   "tiles": {"sessions": tiles, "provCases": tpc, "seeded": tsd, "strings": strings}},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(sessions)} sessions, {len(cases)} trust cases")
 
@@ -252,7 +409,7 @@ def real_of(s):
     from studio.stats_panel import StatsView
     v = StatsView(s)
     v.refresh()
-    return {"trust": trust_tip(s), "tables": table_tips(v)}
+    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v)}
 
 
 if __name__ == "__main__":

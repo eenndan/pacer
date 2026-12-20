@@ -1651,5 +1651,63 @@ if (!realExtra) {
     `${(hfx.trust?.cases ?? []).length} patched-card cases; ${chars} chars)`)
 }
 
+// WEB-77 area 3: the tiles' and charts' hovers (statsHoverTiles.ts) by data-hover key, against the
+// real StatsView's toolTip() — every synthetic session (each key a tile caption the web prints, or a
+// chart), the provenance forms on a patched view, and seeded primitives (dump_tiles' own, PACE's
+// shortfall runs, the targets' provisional / degraded mute) through statsTiles and paceTable.
+{
+  const { tileHover, chartHover } = await import('./statsHoverTiles.ts')
+  const { statsTiles } = await import('./statsTiles.ts')
+  const { paceTable } = await import('./statsPace.ts')
+  const fx3 = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8')).tiles
+    : realExtra?.hovers?.tiles ? { sessions: { real: realExtra.hovers.tiles } } : null
+  const str = (w) => (fx3.strings ? fx3.strings[w] : w)
+  const hov = (key, s) => (key.startsWith('tile:') ? tileHover(key.slice(5), s) : chartHover(key, s)) ?? ''
+  const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
+  let n = 0, total = 0, chars = 0
+  const each = (label, want, s) => {
+    for (const [key, w0] of Object.entries(want)) {
+      const w = str(w0), got = hov(key, s)
+      total++
+      if (got !== w) fail(`hover ${key} ${label}: ${firstDiff(got, w)}`)
+      else { n++; chars += w.length }
+    }
+  }
+  for (const [name, want] of Object.entries(fx3?.sessions ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
+    // each tile key is a caption the page prints, so the hover is reachable
+    const st = s.stats ?? {}
+    const shown = new Set([...[st.tiles?.session, st.tiles?.speed, st.tiles?.driving].flatMap((g) => g?.tiles ?? []),
+      ...(st.pace?.rows ?? []), ...(st.idealLap?.tiles ?? [])].map((t) => `tile:${t.caption}`))
+    for (const key of Object.keys(want)) if (key.startsWith('tile:') && !shown.has(key)) fail(`hover ${key} ${name}: the web prints no such tile`)
+    each(name, want, s)
+  }
+  for (const c of fx3?.provCases ?? []) {
+    each(`case "${c.name}"`, c.want, { g: c.g, laps: [], track: { provisional: false },
+      stats: { tiles: { driving: { heading: c.lack ? 'DRIVING · needs 1 clean lap' : 'DRIVING' } } } })
+  }
+  const tilesIn = oi < 0 ? new Map(JSON.parse(readFileSync(join(here, 'fixtures', 'tiles.json'), 'utf8')).seeded.map((c) => [c.name, c.input])) : new Map()
+  for (const c of fx3?.seeded ?? []) {
+    const p = c.input ?? tilesIn.get(c.name), by = new Map(p.laps.map((l) => [l.id, l]))
+    const F = (a) => Float64Array.from(a)
+    const tiles = statsTiles({
+      valid: p.valid, clean: p.clean, excluded: p.excluded, warned: new Set(p.warned), best: null, wallMs: p.wallMs,
+      trace: { t: F(p.trace.t), x: F(p.trace.x), y: F(p.trace.y), speed: F(p.trace.speed) },
+      lapTime: (i) => by.get(i).time, start: (i) => by.get(i).window[0],
+      arrays: (i) => ({ d: F(by.get(i).d), v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
+      channel: (i) => (p.g ? { events: Array(by.get(i).brakeN).fill({}), on: new Float64Array(0), coasts: by.get(i).coasts.map((d) => ({ duration: d })) } : undefined),
+      brakeTime: (i) => by.get(i).brakeS,
+      g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) } : null,
+    })
+    if (c.muteText) tiles.tip.mute = c.muteText
+    const laps = p.valid.map((i) => ({ n: i + 1, timeS: by.get(i).time, clean: p.clean.includes(i) }))
+    each(`seeded "${c.name}"`, c.want, { g: p.g ? { source: 'accl' } : null, laps, track: { provisional: c.mute === 'provisional' },
+      timing: { media: c.estimated }, stats: { tiles, pace: paceTable(laps, c.rolling, c.estimated) } })
+  }
+  if (fx3) console.log(`hovers: tiles and charts ${n} of ${total} string-equal (${Object.keys(fx3.sessions ?? {}).length} sessions; ` +
+    `${(fx3.provCases ?? []).length} provenance cases; ${(fx3.seeded ?? []).length} seeded; ${chars} chars)`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

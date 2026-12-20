@@ -623,14 +623,15 @@ print(dq.no_laps_body_for(s))
   },
 
   // 9d. WEB-76: the Stats page's hovers, in the desktop's words. The DATA TRUST card's tooltip on a
-  //    mouse rest and on keyboard focus, and the PER LAP table's on keyboard focus, each
+  //    mouse rest and on keyboard focus, the PER LAP table's and (WEB-77) the slowest-point tile's
+  //    on keyboard focus, each
   //    string-equal to the desktop widget's own (asked where the
   //    desktop can be imported; else held to its kept answer, a sha-256 of the text, since CI's
   //    journey Python has numpy only); the tooltip moves nothing and takes no click: with it up, a
   //    PER LAP row still selects its lap.
   async 'stats-hovers'(page) {
     const files = gp()
-    const KEPT = { trust: '8f91364d8c485272', perlap: '308c6f289a273323' }
+    const KEPT = { trust: '8f91364d8c485272', perlap: '308c6f289a273323', vmin: 'c29cccdabc078d00' }
     let desk = null
     try {
       desk = JSON.parse(execFileSync(python, ['-c', `
@@ -648,13 +649,13 @@ sec = TrustSection()
 sec.refresh(s)
 v = StatsView(s)
 v.refresh()
-print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip()}, ensure_ascii=False))
+print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), "vmin": v.t_vmin.toolTip()}, ensure_ascii=False))
 `, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
     } catch (e) {
       if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
     }
     const sha = (x) => createHash('sha256').update(x).digest('hex').slice(0, 16)
-    for (const k of ['trust', 'perlap']) if (desk) expect(sha(desk[k]) === KEPT[k], `the desktop's ${k} tooltip is now sha ${sha(desk[k])}: update KEPT`)
+    for (const k of ['trust', 'perlap', 'vmin']) if (desk) expect(sha(desk[k]) === KEPT[k], `the desktop's ${k} tooltip is now sha ${sha(desk[k])}: update KEPT`)
     const same = (got, k = 'trust') => desk ? got === desk[k] : sha(got) === KEPT[k]
     expect((await open(page, files)) === 'laps', 'no laps')
     await page.click('details.stats > summary')
@@ -700,7 +701,15 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip()},
     await page.waitForTimeout(200)
     const sel1 = await selected(page)
     expect(sel1 === lapN && sel1 !== sel0, `a PER LAP row click selected lap ${sel1} (row lap ${lapN}, before ${sel0})`)
-    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) by keyboard, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a PER LAP row selected lap ${sel1}`
+    // WEB-77: a tile — SPEED · G's slowest point (its minimum and lap ride the late message), from
+    // the second lazy chunk, on keyboard focus once it has arrived
+    await page.click('#stats-tab-session')
+    const tile = page.locator('[data-hover="tile:slowest point · typical lap"]')
+    await tile.focus()
+    await page.waitForFunction(() => document.querySelector('[data-hover="tile:slowest point · typical lap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 })
+    const vmin = await text(page, '#stats-hover')
+    expect(same(vmin, 'vmin'), `slowest point: web "${vmin.slice(0, 160)}…" (${vmin.length} chars, sha ${sha(vmin)}) ≠ the desktop's`)
+    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) and the slowest-point tile's (${vmin.length}) by keyboard, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a PER LAP row selected lap ${sel1}`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
