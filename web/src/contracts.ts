@@ -3,6 +3,9 @@
 // Arrays of one object share a length.
 
 import type { QuickestPart } from './analysis/quickest'
+import type { StintTable } from './analysis/statsStints'
+import type { MomentsView } from './analysis/statsMoments'
+import type { IdealSectionView } from './analysis/statsIdeal'
 
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
@@ -204,7 +207,13 @@ export interface Session {
      *  LAP grid (null without it) and the consistency-lap count its empty state names; with sector
      *  lines, `quickestS`, its sector rows off SPLITS (set with the sector tables). */
     quickest?: { corners: QuickestPart | null; counted: number }
-    quickestS?: QuickestPart }
+    quickestS?: QuickestPart
+    /** WEB-65: STINTS (statsStints.ts, absent at one run), MOMENTS (statsMoments.ts, absent with
+     *  nothing to say) and the IDEAL LAP section (statsIdeal.ts, absent where the desktop hides
+     *  it); all three ride the late message. */
+    stints?: StintTable
+    moments?: MomentsView
+    idealLap?: IdealSectionView }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

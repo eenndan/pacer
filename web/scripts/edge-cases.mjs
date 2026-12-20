@@ -214,6 +214,36 @@ async function exportStart(page) {
 // WEB-61: on the Corners tab, Quickest passes under the CORNERS table and its note: a row per corner
 // (C1…, track order) with a legend; a row click selects its quickest lap and moves the marker, the
 // same row again moves to the next level lap ("lap N (t) · 2 of M") and selects it.
+// WEB-65: the Moments tab's rows (label, value) — a row click selects its lap — then the Ideal lap
+// tab's two tiles, its decomposition rows and note, a row click moving the marker; at 360 px.
+async function momentsAndIdeal(page) {
+  const m = await page.$$eval('table.stats-moments tbody tr', (r) => r.map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent]))
+  expect(m.length >= 1 && m.every(([l, v]) => l && v), `Moments rows: ${JSON.stringify(m)}`)
+  const want = Number(/^Laps? (\d+)/.exec(m[0][1])?.[1])
+  await page.click('table.stats-moments tbody tr:nth-child(1) th button')
+  await page.waitForTimeout(150)
+  const sel = await page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent?.match(/\d+/)?.[0] ?? null)
+  expect(Number.isFinite(want) && sel === String(want), `Moments row 1 (${m[0][1]}) selected lap ${sel}`)
+  await page.click('#stats-tab-ideal')
+  const id = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('table.stats-ideal-tiles tbody tr')].map((x) => x.textContent),
+    rows: document.querySelectorAll('table.stats-ideal tbody tr').length, note: document.getElementById('stats-note-ideal')?.textContent ?? '',
+    sample: document.getElementById('stats-cap-ideal')?.textContent ?? '', wide: document.documentElement.scrollWidth }))
+  expect(id.tiles.length === 2 && /^ideal lap · \d+ laps\d+:\d\d\.\d{3}$/.test(id.tiles[0]) && /^on the table · vs your best\d+\.\d\d s$/.test(id.tiles[1]),
+    `Ideal lap tiles: ${JSON.stringify(id.tiles)}`)
+  expect(/^Stitched from \d+ of your \d+ clean laps/.test(id.sample) && /^(This|These|No segment)/.test(id.note) && id.wide <= 360, `Ideal lap: ${JSON.stringify(id)}`)
+  let moved = 'no row over the floor'
+  if (id.rows) {
+    const before = await page.evaluate(() => window.__pacerMarkerIdx?.() ?? null)
+    await page.click('table.stats-ideal tbody tr:nth-child(1) th button')
+    await page.waitForTimeout(150)
+    const after = await page.evaluate(() => window.__pacerMarkerIdx?.() ?? null)
+    expect(after != null && after !== before, `Ideal lap row click moved the marker ${before} → ${after}`)
+    moved = 'a row click moved the marker'
+  }
+  await page.click('#stats-tab-moments')
+  return `Moments ${m.length} rows (row 1 selected lap ${want}); Ideal lap 2 tiles, ${id.rows} rows (${moved})`
+}
+
 async function quickestPasses(page) {
   const sel = () => page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent?.match(/\d+/)?.[0] ?? null)
   const state = () => page.evaluate(() => {
@@ -709,7 +739,12 @@ const cases = {
       `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.focus(`#${ids[0]}`)
     const seen = [], notes = []
-    let quick = ''
+    let quick = '', more = ''
+    // WEB-65: Stints, Moments and Ideal lap sit after Pace in the desktop page's order
+    const at = (id) => ids.indexOf(`stats-tab-${id}`)
+    expect(at('moments') > at('pace') && (at('ideal') < 0 || at('ideal') > at('moments')) && (at('stints') < 0 || at('stints') === at('pace') + 1),
+      `WEB-65 tab order: ${ids}`)
+    expect(at('moments') > 0 && at('ideal') > 0, `the journey has Moments and Ideal lap tabs: ${ids}`)
     for (let k = 0; k < ids.length; k++) {
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
@@ -732,7 +767,9 @@ const cases = {
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
       // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast);
       // WEB-61: Corners carries a second table, Quickest passes, under CORNERS and its note
-      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+      // WEB-65: Ideal lap is its two tiles' table and, with a row over the floor, the decomposition
+      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note)
+        || (r.id === 'stats-tab-ideal' && r.tables >= 1 && r.rows >= 2),
         `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       if (r.id === 'stats-tab-corners') {
@@ -754,6 +791,7 @@ const cases = {
         expect(!r.under || /^(Slow exit costing the most: C\d+\. |No slow exit to rank: after )/.test(r.under.text), `STRAIGHTS note: ${r.under?.text}`)
         notes.push(r.under ? `STRAIGHTS note ${r.under.text.length} chars` : 'no STRAIGHTS note (no slow exit ranks)')
       }
+      if (r.id === 'stats-tab-moments') { more = await momentsAndIdeal(page); await page.focus('#stats-tab-moments') }
       seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
       await page.keyboard.press('ArrowRight')
     }
@@ -764,7 +802,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; ${more}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next

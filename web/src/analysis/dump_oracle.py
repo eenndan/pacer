@@ -602,12 +602,13 @@ def real_extra_of(s, paths):
     refusal / note, strided series, the brake threshold on its grid), the Stats CORNERS and BRAKING
     cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`).
     WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST;
-    WEB-63 the map line's channels and Quickest passes."""
+    WEB-63 the map line's channels and Quickest passes; WEB-65 STINTS, MOMENTS and IDEAL LAP."""
     sys.path.insert(0, HERE)
     import dump_gmeter as dg
     import dump_mapline as dm
     import dump_quickest as dq
     import dump_sectors as ds
+    import dump_stats_more as dsm
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (QuickestPassTable is a widget)
     r = ingest.read_recording(list(paths))
@@ -633,6 +634,8 @@ def real_extra_of(s, paths):
             # WEB-63: the map line's six channels (dump_mapline.real_of) and Quickest passes with
             # the CORNERS BY LAP note (dump_quickest.real_of, which moves the lines and puts them back)
             "mapline": dm.real_of(s), "quickest": dq.real_of(s),
+            # WEB-65: STINTS, MOMENTS and the IDEAL LAP section (dump_stats_more.real_of)
+            "statsMore": dsm.real_of(s),
             # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
             # the session's lines and puts them back
             "sectors": ds.real_of(s)}
