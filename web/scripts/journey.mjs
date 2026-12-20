@@ -53,6 +53,13 @@
 // each way (6 by default); a with-reference click fails the run if pane B seeks between the click
 // and pane A's first frame (B waits for A's frame, so the two never seek at once); --throttle N
 // slows Chrome's page N× (CDP), as budgets.mjs's 4× rows do.
+// WEB-58: --picks N (12) references picked with "vs", each timed pointerdown → pane B's first frame,
+// printed by class (first of the run / same chapter as pane A / other chapter / a repeat), broken
+// down (chunk, <video>, object URL, loadedmetadata, seeking, seeked, frame) with the frames from the
+// keyframe before (--gop N, 60). The run FAILS when one takes over --pick-max ms: 100 by default,
+// twice the worst of 120 picks on the 2-chapter synthetic recording (10 runs: max 44-49 ms, load
+// average 2.7-5.4), 300 (the budget) with --throttle; give 300 on 4K footage.
+// --hover-ms N rests the pointer on "vs" N ms before pressing (0: Playwright's move-and-press).
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
@@ -82,7 +89,7 @@ let noExport = false
 let clicksGiven = false
 let throttle = 1
 let pickN = 12
-let pickBound = 300
+let pickBound = null
 let hoverMs = 0
 let gop = 60
 const files = []
@@ -117,6 +124,7 @@ if (!files.length && !demo) {
   console.error('usage: node scripts/journey.mjs [--dev] [--shot out.png] FILE.MP4 [...]')
   process.exit(2)
 }
+pickBound ??= throttle > 1 ? 300 : 100
 if (throttle > 1 && browserName !== 'chrome') {
   console.error('--throttle is CDP: Chrome only')
   process.exit(2)
