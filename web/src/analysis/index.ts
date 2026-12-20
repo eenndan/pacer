@@ -11,6 +11,7 @@
 // stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
 // the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
 
+import { desyncedChapters, desyncNotice, skippedNotice } from './unread'
 import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
@@ -21,7 +22,8 @@ import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type Bra
 import { sessionCorners } from './corners'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
 import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps } from './laps'
-import { measureGpsLag, type Imu, type LagMeasure } from './lag'
+import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
+import { crossCheck, type RotationCheck } from './rotation'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { buildStrip, lapDropoutSpans, noFixShare, stripRow, type Strip } from './quality'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
@@ -101,6 +103,9 @@ export interface Analysis {
   sectors?: (lines: readonly SectorLine[]) => SectorTables
   /** WEB-54: Session.suggest_sectors(count) — the evenly spaced lines Add sector places. */
   suggestSectors?: (count: number) => SectorLine[]
+  /** WEB-73: the rotation cross-check behind DATA TRUST's row (null: no gyro channel or no check);
+   *  computed with PACE and DATA TRUST, so with the late message when deferred. */
+  rotation?: () => RotationCheck | null
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -188,6 +193,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   const fitted = fit(times, f.naive)
   let clock = withGpsLag(fitted, opts.gpsLagS)
   let lag: LagMeasure | null = null
+  let rotIn: RotationInputs | null = null   // WEB-73: kept for the rotation cross-check (late)
   const keptNaive = f.naive
   f = smoothTrack(f, times)
 
@@ -222,7 +228,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     if (opts.gpsLagS === undefined && raw.imu) {
       // Session._build_rotation + _install_gps_lag: measured on the pure two-clock map, over the
       // valid laps; a refusal (or a lag past 1 s, withGpsLag) keeps the map uncorrected.
-      lag = measureGpsLag(raw.imu, valid.map((i) => laps.lapColumns(i)), (t) => toMedia(fitted, t))
+      rotIn = rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i)))
+      lag = rotIn && lagOf(rotIn, (t) => toMedia(fitted, t))
       clock = withGpsLag(fitted, lag?.lagS)
     }
     const validSet = new Set(valid)
@@ -298,7 +305,16 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
     const missingLine = missingChapterLine(raw.absentChapters ?? [])
-    if (missingLine) session.notice = missingLine
+    // WEB-74: the chapters the scan skipped and the desynced ones, in the desktop's status-line
+    // clauses (chapters.skipped_notice / desync_notice, in its order, each with a full stop), and
+    // the two DATA TRUST rows' inputs.
+    const skipped = raw.unreadChapters ?? [], loadedNames = raw.chapterNames ?? []
+    const desynced = raw.chapterMetaS ? desyncedChapters({ names: loadedNames, durationS: raw.chapterDurationS, metaS: raw.chapterMetaS }) : []
+    const said = [skippedNotice(skipped.map(([n]) => n), new Map(skipped), loadedNames), desyncNotice(desynced)]
+      .flatMap((c) => c ? [`${c}.`] : [])
+    if (missingLine) said.push(missingLine)
+    if (said.length) session.notice = said.join(' ')
+    const chapterTrust = skipped.length || desynced.length ? { skipped, loaded: loadedNames, desynced: desynced.length } : null
     // WEB-33: the brake / coast channels (Session.driving) over the valid laps, laid onto the
     // track samples for the speed chart's bands.
     // WEB-36: the g-meter (Session._build_gmeter): the IMU joined BY LABEL to the trace, one fit per
@@ -394,6 +410,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         ...(refusal ? { refusal } : {}), ...(notShown ? { notShown } : {}),
         ...(gm.source === 'gps' ? { note: sourceNote('gps', refusal ?? notShown)! } : {}) }
     }
+    // WEB-73: Session.rotation_cross — the gyro's closed-lap check over the valid laps, with the
+    // lag sweep's offset (measured here too when a lag was passed in); additive, like the desktop's.
+    let rot: RotationCheck | null | undefined
+    const rotation = (): RotationCheck | null => {
+      if (rot !== undefined) return rot
+      rot = null
+      try {
+        const rin = rotIn ?? (raw.imu ? rotationInputs(raw.imu, valid.map((i) => laps.lapColumns(i))) : null)
+        if (rin) rot = crossCheck(rin, rotIn ? lag : lagOf(rin, (t) => toMedia(fitted, t)))
+      } catch (e) { console.error(e) }
+      return rot
+    }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
     // WEB-38: the Stats page's PER LAP table — its g, brake and coast cells read the g-meter, so it
@@ -418,7 +446,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
         provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
-        quality: timing, coverage, strip: qualityRow(), sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated } })
+        quality: timing, coverage, strip: qualityRow(), rotation: rotation(), sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated }, chapters: chapterTrust })
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })
@@ -459,7 +487,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const d = derive(gmeter?.source === 'accl', session)
       const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage)
       if (st) session.stats = st
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
@@ -489,7 +517,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         laps.dispose()
       }
     }
-    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest } }
+    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors, suggestSectors: suggest, rotation } }
   } finally {
     if (disposeLaps) laps.dispose()
   }

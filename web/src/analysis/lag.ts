@@ -294,9 +294,11 @@ export function yawRateSeries(imu: Imu, lowpassS = LOWPASS_S): { t: Float64Array
 /** One clean lap's columns, as the core's lapColumns gives them (telemetry seconds). */
 export interface LapTrace { t: Float64Array; x: Float64Array; y: Float64Array; dist: Float64Array }
 
-/** rotation._path_reference, times and rates only: κ·ds/dt per lap, concatenated. */
-export function pathReference(laps: LapTrace[]): { t: Float64Array; w: Float64Array } {
-  const ts: Float64Array[] = [], ws: Float64Array[] = []
+/** rotation._path_reference: κ·ds/dt per lap, concatenated, with κ and each lap's sample count
+ *  (its slice; WEB-73's rotation cross-check reads both). */
+export interface PathRef { t: Float64Array; w: Float64Array; k: Float64Array; lens: number[] }
+export function pathReference(laps: LapTrace[]): PathRef {
+  const ts: Float64Array[] = [], ws: Float64Array[] = [], ks: Float64Array[] = []
   for (const L of laps) {
     const n0 = Math.min(L.t.length, L.x.length, L.y.length, L.dist.length)
     if (n0 < MIN_LAP_SAMPLES) continue
@@ -318,7 +320,7 @@ export function pathReference(laps: LapTrace[]): { t: Float64Array; w: Float64Ar
       if (!Number.isFinite(k[i]) || !Number.isFinite(w[i])) ok = false
     }
     if (!ok) continue
-    ts.push(t); ws.push(w)
+    ts.push(t); ws.push(w); ks.push(k)
   }
   const cat = (xs: Float64Array[]) => {
     const out = new Float64Array(xs.reduce((s, a) => s + a.length, 0))
@@ -326,7 +328,7 @@ export function pathReference(laps: LapTrace[]): { t: Float64Array; w: Float64Ar
     for (const a of xs) { out.set(a, o); o += a.length }
     return out
   }
-  return { t: cat(ts), w: cat(ws) }
+  return { t: cat(ts), w: cat(ws), k: cat(ks), lens: ts.map((a) => a.length) }
 }
 
 /** One side's mean and Σ(x − mean)², summed in `corr`'s order. */
@@ -338,7 +340,7 @@ function corrSide(b: Float64Array): { mean: number; ss: number } {
 }
 
 /** np.std(a) < 1e-9 guards + np.corrcoef(a, b)[0, 1]; `bSide` is corrSide(b), precomputed. */
-function corr(a: Float64Array, b: Float64Array, bSide = corrSide(b)): number {
+export function corr(a: Float64Array, b: Float64Array, bSide = corrSide(b)): number {
   const n = a.length
   if (n < 2) return 0
   const ma = mean(a), mb = bSide.mean, sbb = bSide.ss
@@ -420,14 +422,18 @@ export function measureLag(tGyro: Float64Array, yaw: Float64Array, pathT: Float6
   return { lagS: -best, corr: rBest, corrAtZero: corrAt(0) }
 }
 
-/** The whole measurement: IMU + the valid laps' traces + the fitted (lag-free) telemetry->media
- *  map -> the GPS lag in s, or null where the desktop leaves the map uncorrected. */
-export function measureGpsLag(imu: Imu, laps: LapTrace[], toMedia: (t: number) => number): LagMeasure | null {
+/** What the lag sweep and the rotation cross-check (./rotation.ts) both read: the yaw rate and
+ *  the valid laps' path reference; null where the desktop builds no check (no channel, no lap). */
+export interface RotationInputs { yr: { t: Float64Array; yaw: Float64Array }; path: PathRef }
+export function rotationInputs(imu: Imu, laps: LapTrace[]): RotationInputs | null {
   const yr = yawRateSeries(imu)
-  if (!yr || !laps.length) return null
-  const path = pathReference(laps)
+  return yr && laps.length ? { yr, path: pathReference(laps) } : null
+}
+
+/** rotation._cross_check's sweep: the finite samples of the gyro-at-path and the path rate, the GPS
+ *  times put on the gyro's clock by the fitted (lag-free) telemetry->media map. */
+export function lagOf({ yr, path }: RotationInputs, toMedia: (t: number) => number): LagMeasure | null {
   if (path.t.length < MIN_LAP_SAMPLES) return null
-  // rotation._cross_check: the finite samples of the gyro-at-path and the path rate.
   const at = interp(path.t, yr.t, yr.yaw)
   const qt: number[] = [], qw: number[] = []
   for (let i = 0; i < at.length; i++) {
@@ -435,4 +441,11 @@ export function measureGpsLag(imu: Imu, laps: LapTrace[], toMedia: (t: number) =
   }
   if (qt.length < MIN_LAP_SAMPLES) return null
   return measureLag(yr.t, yr.yaw, Float64Array.from(qt), Float64Array.from(qw))
+}
+
+/** The whole measurement: IMU + the valid laps' traces + the fitted (lag-free) telemetry->media
+ *  map -> the GPS lag in s, or null where the desktop leaves the map uncorrected. */
+export function measureGpsLag(imu: Imu, laps: LapTrace[], toMedia: (t: number) => number): LagMeasure | null {
+  const rin = rotationInputs(imu, laps)
+  return rin && lagOf(rin, toMedia)
 }

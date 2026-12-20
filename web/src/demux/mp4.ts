@@ -68,6 +68,40 @@ export async function readMoov(blob: Blob): Promise<DataView> {
   throw new NotMp4Error('no moov box (incomplete copy?)');
 }
 
+// WEB-74: why a chapter cannot be chained — studio/chapters.py SKIP_* codes. Asked only of a chapter
+// whose moov failed or carries no gpmd track, so a healthy recording never reads a byte more.
+export type SkipReason = 'not_video' | 'incomplete' | 'no_telemetry' | 'no_permission' | 'gone' | 'unreadable';
+const ISO_BOX = new Set(['ftyp', 'moov', 'mdat', 'free', 'skip', 'junk', 'wide', 'pnot', 'uuid']);
+
+/** ingest.chapter_refusal after chapters.split_non_mp4: not a container (probe_mp4's 8 bytes), the
+ *  bytes not arriving (a File the browser can no longer read), else chapters.mp4_shape's walk —
+ *  complete: a video with no GoPro telemetry; cut: an incomplete copy; anything else: unreadable. */
+export async function refusalOf(blob: Blob): Promise<SkipReason> {
+  try {
+    const head = await readRange(blob, 0, Math.min(8, blob.size));
+    if (head.byteLength < 8 || !ISO_BOX.has(fourcc(head, 4))) return 'not_video';
+    const end = blob.size;
+    let at = 0, moov = false;
+    for (let k = 0; k < 64; k++) {
+      if (at === end) return moov ? 'no_telemetry' : 'incomplete';
+      if (at + 8 > end) return 'incomplete';
+      const h = await readRange(blob, at, Math.min(at + 16, end));
+      let size = h.getUint32(0);
+      if (size === 1) {
+        if (h.byteLength < 16) return 'incomplete';
+        size = Number(h.getBigUint64(8));
+      } else if (size === 0) size = end - at;
+      if (size < 8) return 'unreadable';
+      if (at + size > end) return 'incomplete';
+      moov ||= fourcc(h, 4) === 'moov';
+      at += size;
+    }
+    return 'unreadable';
+  } catch (e) {
+    return (e as { name?: string })?.name === 'NotFoundError' ? 'gone' : 'unreadable';
+  }
+}
+
 export interface Trak {
   handler: string           // hdlr handler type of the mdia: 'vide' | 'soun' | 'meta' | 'tmcd' ...
   timescale: number; duration: number   // mdhd

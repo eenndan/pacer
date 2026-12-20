@@ -794,17 +794,17 @@ try {
 }
 
 const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter',
-  'IMU↔GPS cross-check', 'Timing', 'GPS quality over time', 'Video sync']
+  'IMU↔GPS cross-check', 'Timing', 'GPS quality over time', 'Video sync',
+  'Break in series', 'Chapter not read', 'Rotation cross-check']
 // WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
-// states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
-// must be one statsPace.ts names as not ported. WEB-50: on a --real oracle too (dump_oracle.py
+// states: term, sentence and caveat flag, in the card's order); since WEB-73 + WEB-74 every desktop row
+// is stated, so one the web does not know fails as a stranger. WEB-50: on a --real oracle too (dump_oracle.py
 // real_extra_of carries both since WEB-50; older ones lack them).
 {
   const rs = realExtra?.stats
   const fx = realExtra ? { ...(rs.pace ? { pace: { real: rs.pace } } : {}), ...(rs.trust ? { trust: { real: rs.trust } } : {}),
     ...('cornersNote' in rs ? { cornersNote: { real: rs.cornersNote } } : {}) }
     : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
-  const { TRUST_NOT_PORTED } = await import('./statsPace.ts')
   for (const [name, want] of Object.entries(fx.pace ?? {})) {
     const s = statsSeen.get(name)
     if (!s) continue
@@ -826,8 +826,10 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
   for (const [name, want] of Object.entries(fx.trust ?? {})) {
     const s = statsSeen.get(name)
     if (!s) continue
-    const stranger = want.filter(([t]) => !TRUST_NOT_PORTED.includes(t) && !TRUST_PORTED.includes(t)).map(([t]) => t)
-    const ported = want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
+    const stranger = want.filter(([t]) => !TRUST_PORTED.includes(t)).map(([t]) => t)
+    // WEB-73.1: a fixture whose gyro was not dumped has no Rotation row on the web (proven on "known")
+    const gyroless = oi < 0 && !fixture.cases.find((c) => c.name === name)?.raw?.imu
+    const ported = want.filter(([t]) => !(gyroless && t === 'Rotation cross-check'))
     const got = s.stats?.trust ?? []
     const bad = stranger.length ? [`desktop rows neither ported nor listed: ${stranger}`] : []
     if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
@@ -839,7 +841,7 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
     })
     const left = want.length - ported.length
     if (bad.length) fail(`stats DATA TRUST ${name}: ${bad.slice(0, 6).join('; ')}`)
-    else console.log(`stats ${name}: DATA TRUST ${ported.length} rows × term, value, caveat string-equal (${ported.map((r) => r[0]).join(', ')}); ${left} not ported (${want.filter(([t]) => TRUST_NOT_PORTED.includes(t)).map((r) => r[0]).join(', ')})`)
+    else console.log(`stats ${name}: DATA TRUST ${ported.length} rows × term, value, caveat string-equal (${ported.map((r) => r[0]).join(', ')})${left ? '; no gyro dumped, so no Rotation row (WEB-73.1)' : ''}`)
   }
   // WEB-51: the note under CORNERS, string-equal to the real section's (dump_gmeter.section_note).
   for (const [name, want] of Object.entries(fx.cornersNote ?? {})) {
@@ -875,8 +877,8 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
     const i = c.input
     // WEB-68: the cases are the "known" session's card, its Timing row included
     const got = trustRows({ ...i, excluded: new Map(Object.entries(i.excluded).map(([k, v]) => [Number(k), v])),
-      quality: statsSeen.get('known')?.timing })
-    const ported = c.want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
+      quality: statsSeen.get('known')?.timing, rotation: analysisSeen.get('known')?.rotation?.() })
+    const ported = c.want
     const bad = []
     if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
     ported.forEach(([t, v, cv], k) => {
@@ -1495,6 +1497,99 @@ if (!realExtra) {
   if ((fx.syncCases ?? []).length) console.log(`video sync seeded: ${ns} of ${fx.syncCases.length} rows string-equal`)
   if (total) console.log(`quality strip + partial GPS: ${n} of ${total} seeded cases equal (${(fx.stripCases ?? []).length} strips: verdict, cells, worst_between; ` +
     `${total - (fx.stripCases ?? []).length} lateral-g notes and toggle sentences)`)
+}
+
+// WEB-74: Break in series / Chapter not read and the status line's skip and desync clauses
+// (fixtures/unread.json, dump_unread.py: the real data_quality / chapters functions on stand-in
+// sessions), through ./unread.ts. A --real oracle carries the loaded Session's own (real_extra.unread),
+// compared against the web demux's read of the same files: what it skipped, why, what it chained.
+{
+  const U = await import('./unread.ts')
+  const read = (i) => {
+    const skipped = i.skipped.map(([n]) => n), reasons = new Map(i.skipped)
+    const desynced = U.desyncedChapters({ names: i.loaded, durationS: i.durationS, metaS: i.metaS })
+    return { brk: U.breakInSeriesParts(skipped, reasons, i.loaded, desynced.length), ends: U.unreadEndParts(skipped, reasons, i.loaded),
+      skippedNotice: U.skippedNotice(skipped, reasons, i.loaded), desynced, desyncNotice: U.desyncNotice(desynced) }
+  }
+  const cmp = (where, got, want) => {
+    const bad = Object.keys(want).filter((k) => JSON.stringify(got[k]) !== JSON.stringify(want[k]))
+    if (bad.length) fail(`${where}: ${bad.map((k) => `${k} web ${JSON.stringify(got[k])} ≠ desktop ${JSON.stringify(want[k])}`).join('; ')}`)
+    return !bad.length
+  }
+  if (realExtra?.unread) {
+    const raw = await readReal(realFiles), w = realExtra.unread
+    const i = { skipped: raw.unreadChapters ?? [], loaded: raw.chapterNames ?? [], durationS: [...raw.chapterDurationS], metaS: [...(raw.chapterMetaS ?? [])] }
+    if (cmp('unread chapters real', { skipped: i.skipped, loaded: i.loaded }, { skipped: w.skipped, loaded: w.loaded }) && cmp('unread chapters real', read(i), w.want)) {
+      console.log(`unread chapters real: ${w.skipped.length} skipped, ${w.loaded.length} chained, both rows and both clauses string-equal`)
+    }
+  } else if (!realExtra) {
+    const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'unread.json'), 'utf8'))
+    let n = 0
+    for (const c of fx.cases) if (cmp(`unread chapters "${c.name}"`, read(c.input), c.want)) n++
+    const rows = fx.cases.reduce((a, c) => a + (c.want.brk ? 1 : 0) + (c.want.ends ? 1 : 0), 0)
+    console.log(`unread chapters seeded: ${n} of ${fx.cases.length} cases equal (${rows} DATA TRUST rows, ` +
+      `${fx.cases.filter((c) => c.want.skippedNotice).length} skip and ${fx.cases.filter((c) => c.want.desyncNotice).length} desync clauses, desynced_chapters)`)
+  }
+}
+
+// WEB-73: the Rotation cross-check (fixtures/rotation.json, dump_rotation.py; a --real oracle's
+// real_extra.rotation): every RotationCheck figure within 1e-9, its counts, verdict and offset-or-none
+// identical, RotationCheck.summary and the DATA TRUST row string-equal — on the gyro-carrying
+// session, the demux fixture through the web's own demux, `_cross_check` on seeded inputs, and
+// stand-in checks through the row and the summary.
+{
+  const R = await import('./rotation.ts')
+  const L = await import('./lag.ts')
+  const rfx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'rotation.json'), 'utf8'))
+    : realExtra?.rotation ? { sessions: { real: realExtra.rotation } } : null
+  const camel = (k) => k.replace(/_([a-z])/g, (_, ch) => ch.toUpperCase())
+  const COUNTS = ['n', 'corner_n', 'straight_n', 'loop_n', 'ok']
+  const checkOf = (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [camel(k), v === null && k !== 'gps_lag_s' ? NaN : v]))
+  const rowOf = (rc) => {
+    const r = trustRowsR({ laps: [], closed: 0, excluded: new Map(), trackName: 'x', provisional: false, g: { source: 'gps' }, rotation: rc })
+      .find((x) => x.term === 'Rotation cross-check')
+    return r ? [r.term, r.value, r.caveat] : null
+  }
+  const { trustRows: trustRowsR } = await import('./statsPace.ts')
+  let worst = 0, worstAt = "", n = 0, total = 0
+  const compare = (where, got, want, fieldsToo = true) => {
+    total++
+    const bad = []
+    if ((got ?? null) === null || want.check === null) {
+      if ((got ?? null) !== want.check) bad.push(`check web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want.check)}`)
+    } else {
+      if (fieldsToo) for (const [k, w] of Object.entries(want.check)) {
+        const g = got[camel(k)]
+        if (COUNTS.includes(k)) { if (g !== w) bad.push(`${k} ${g} ≠ ${w}`) }
+        else if (w === null) { if (!(k === 'gps_lag_s' ? g === null : Number.isNaN(g))) bad.push(`${k} ${g} ≠ ${k === 'gps_lag_s' ? 'None' : 'nan'}`) }
+        else { const d = Math.abs(g - w); if (d > worst) { worst = d; worstAt = `${where} ${k}` } if (!(d <= 1e-9)) bad.push(`${k} |Δ| ${d} (web ${g}, desktop ${w})`) }
+      }
+      if (R.rotationSummary(got) !== want.summary) bad.push(`summary web "${R.rotationSummary(got)}" ≠ "${want.summary}"`)
+    }
+    if ('row' in want && JSON.stringify(got ? rowOf(got) : null) !== JSON.stringify(want.row)) bad.push(`row web ${JSON.stringify(got && rowOf(got))} ≠ ${JSON.stringify(want.row)}`)
+    if (bad.length) fail(`rotation ${where}: ${bad.slice(0, 4).join('; ')}`)
+    else n++
+  }
+  if (rfx) {
+    for (const [name, want] of Object.entries(rfx.sessions ?? {})) {
+      if (name === 'demux') {
+        const raw = await readReal(want.files.map((f) => join(web, 'src', 'demux', 'fixtures', f)))
+        compare('demux fixture', analyzeDetailed(raw, core, { key: 'rotation-demux', name: 'demux', bytes: 0 }).analysis.rotation?.(), want)
+      } else if (analysisSeen.has(name)) compare(`session ${name}`, analysisSeen.get(name).rotation?.(), want)
+    }
+    const sets = Object.fromEntries(Object.entries(rfx.sets ?? {}).map(([k, st]) => [k, {
+      laps: st.laps.map((l) => ({ t: f64(l.t), x: f64(l.x), y: f64(l.y), dist: f64(l.d) })), t: f64(st.gyro_t), yaw: f64(st.yaw) }]))
+    for (const c of rfx.seeded ?? []) {
+      const st = sets[c.set], tf = c.transform, sign = tf.mirror ? -1 : 1, scale = tf.scale ?? 1
+      const laps = (tf.laps ? st.laps.slice(0, tf.laps) : st.laps).map((l) => tf.mirror ? { ...l, y: l.y.map((v) => -v) } : l)
+      const yr = { t: st.t.map((v) => v + (tf.shift ?? 0)), yaw: st.yaw.map((v) => v * scale * sign) }
+      const lag = c.lag ? { lagS: c.lag[0], corr: c.lag[1], corrAtZero: c.lag[2] } : null
+      compare(`seeded "${c.name}"`, R.crossCheck({ yr, path: L.pathReference(laps) }, lag), c)
+    }
+    for (const c of rfx.fields ?? []) compare(`stand-in "${c.name}"`, checkOf(c.check), c, false)
+    console.log(`rotation cross-check: ${n} of ${total} equal (${Object.keys(rfx.sessions ?? {}).join(', ')}; ${(rfx.seeded ?? []).length} seeded ` +
+      `_cross_check cases; ${(rfx.fields ?? []).length} stand-ins) — figures max |Δ| ${worst.toExponential(2)} (${worstAt}), summary and row string-equal`)
+  }
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

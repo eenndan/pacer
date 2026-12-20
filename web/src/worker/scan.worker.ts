@@ -141,7 +141,8 @@ async function scan(files: ChapterFile[], coreUrl: string): Promise<void> {
       session,
       ...(late ? { more: true } : {}),
       video: raw.video,
-      chapterNames: rec.chapters.map((c) => c.name),
+      // WEB-74: the chained chapters only — the video's clock skips an unread one as the laps do
+      chapterNames: raw.chapterNames ?? rec.chapters.map((c) => c.name),
       otherRecordings: recs.filter((r) => r !== rec).map((r) => r.key),
     },
     buffersOf(session, session.raw, raw.video),
