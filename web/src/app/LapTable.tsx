@@ -6,7 +6,7 @@
 // texts preformatted by the sectors worker (Session.stats.lapS: the ★ on a session best included,
 // blank where a lap has no split) so this boot-chunk table only lays them out.
 
-import { lapClicked } from './keys'
+import { lapClicked, refHint } from './keys'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
 import { gap, lapTime } from './format'
@@ -91,7 +91,8 @@ export function LapTable(props: { session: Session }) {
                     <button type="button" class="vs" aria-pressed={l.n === ref} disabled={l.n === selected && l.n !== ref}
                       title={l.n === ref ? 'Compare with the fastest lap again' : `Compare the selected lap with lap ${l.n} (Shift+click)`}
                       aria-label={l.n === ref ? `Stop comparing with lap ${l.n}` : `Compare with lap ${l.n}`}
-                      onClick={(e) => { e.stopPropagation(); setRef(l.n) }}>
+                      onClick={(e) => { e.stopPropagation(); setRef(l.n) }}
+                      onPointerEnter={() => refHint(l.n)} onFocus={() => refHint(l.n)} onPointerLeave={() => refHint(null)} onBlur={() => refHint(null)}>
                       vs
                     </button>
                   ) : null}

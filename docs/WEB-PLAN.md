@@ -366,6 +366,28 @@ median with the reference on against 77 / 79 ms with none (max 164 / 163 against
 B never seeks before pane A's first frame (0 of 24 clicks). Pane B's first frame after "vs" took
 247–347 ms (one of six over the 300 ms budget, the first pick of a run, load average about 4).
 
+Pane B's first frame after "vs" (WEB-58, `journey.mjs --compare-video --picks 14`, pointerdown →
+its frame, pane A paused). Most of it is one seek, decoded from the keyframe before the frame:
+about 3 ms a frame for this 4K HEVC (60 frames between keyframes: 20 ms on a keyframe, 195 ms 57
+frames past one), the same for a new `<video>` as for one already open. Before it: the pane's
+render (~17 ms), its object URL and `loadedmetadata` (12 ms), the lazy chunk's fetch (~20 ms on
+the first pick). Pane B is now made in layout effects (its source and seek go out before the first
+paint), its chunk is fetched when idle after pane A's first frame, and with pane A paused a pointer
+resting on "vs" (or focus on it) makes the pane detached and seeks it to where the pick would; the
+pick adopts it. Real recording, 14 picks a run (12 same chapter, 6 other, 21 repeats in all), two
+of the three runs each way interleaved, load average 2.1–3.3:
+
+| pick (median / max, ms) | first | same chapter | other chapter | repeat |
+|---|---|---|---|---|
+| before, press with no hover, 3 runs | 264, 331, 300 | 190 / 247 | 197 / 199 | 198 / 266 |
+| after, press with no hover, 3 runs | 296, 246, 230 | 173 / 231 | 182 / 197 | 182 / 246 |
+| after, pointer on "vs" 250 ms first | 32 | 32 / 33 | 30 / 31 | 30 / 33 |
+
+On the 2-chapter synthetic recording (1080p): 62 ms median, 64 max before; 44–49 ms after over
+10 runs of 12 picks (load average 2.7–5.4). The journey fails above 100 ms there (300 with
+--throttle). While pane A plays, nothing is made ahead (its decoder is not shared), so a pick then
+is the no-hover row.
+
 What the figures do not cover:
 - Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of
   the 4.2 GB chapter is about 0.9 s.

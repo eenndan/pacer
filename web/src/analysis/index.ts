@@ -264,6 +264,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       summary: summarize(out),
       raw: rawNoImu,
       lapEdges,
+      // WEB-60: the altitude the core's points carry (smoothTrack's), index-aligned with t.
+      alt: f.alt,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.

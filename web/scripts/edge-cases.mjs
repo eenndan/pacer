@@ -1250,11 +1250,14 @@ const cases = {
   // WEB-59. The map line's modes (the desktop's "Line:" combo): each draws (the canvas's bucket
   // count and its pixels in the ramp's two end colours), Pedal waits for the late message, the
   // legend follows; a marker move stays one blit; the pick survives a reload and a second open.
+  // WEB-60: all seven in the desktop's order; Grip (est) waits for the late message as Pedal does,
+  // Elevation draws with its "GPS altitude" legend and the noise tooltip.
   async 'map-line-modes'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
     await page.waitForSelector('.line-ctl select', { timeout: 15000 })
     const labels = await page.$$eval('.line-ctl option', (o) => o.map((x) => x.textContent))
-    expect(labels.slice(0, 4).join('|') === 'Line: Off|Line: Speed|Line: Δ to best|Line: Δ rate' && /^Line: Pedal \(est\)/.test(labels[4]),
+    expect(labels.length === 7 && labels.slice(0, 4).join('|') === 'Line: Off|Line: Speed|Line: Δ to best|Line: Δ rate' &&
+      /^Line: Grip \(est\)/.test(labels[4]) && /^Line: Pedal \(est\)/.test(labels[5]) && labels[6] === 'Line: Elevation',
       `modes: ${labels}`)
     expect(await page.$eval('.line-ctl select', (s) => s.value) === 'speed', 'did not open on Speed (the desktop default)')
     // a lap that is not the fastest, so Δ has something to paint
@@ -1262,7 +1265,8 @@ const cases = {
       fastest: tr.classList.contains('fastest'), invalid: tr.classList.contains('invalid') })))
     const k = rows.findIndex((r) => !r.fastest && !r.invalid)
     await page.click(`${LAPS}:nth-child(${k + 1}) td:nth-child(2)`)
-    await page.waitForFunction(() => !document.querySelector('.line-ctl option[value=brake_throttle]').disabled, null, { timeout: 15000 })
+    await page.waitForFunction(() => !document.querySelector('.line-ctl option[value=brake_throttle]').disabled &&
+      !document.querySelector('.line-ctl option[value=grip]').disabled, null, { timeout: 15000 })
     const state = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => {
       const c = document.querySelector('.slot-map canvas')
       const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
@@ -1287,9 +1291,15 @@ const cases = {
       return state()
     }
     const said = []
-    for (const [m, min] of [['speed', 8], ['delta', 4], ['delta_rate', 4], ['brake_throttle', 2]]) {
+    for (const [m, min] of [['speed', 8], ['delta', 4], ['delta_rate', 4], ['grip', 3], ['brake_throttle', 2], ['elevation', 4]]) {
       const s = await pick(m)
       expect(s.buckets >= min && s.inRamp > 200 && s.legend && s.legend.includes('|'), `${m}: ${JSON.stringify(s)}`)
+      if (m === 'grip') expect(s.legend === 'committed|unused (est)', `grip legend: ${s.legend}`)
+      if (m === 'elevation') {
+        const tip = await page.$eval('.line-key', (e) => e.title)
+        expect(/^GPS altitude: lowest\|\+\d+ m · noise not measured$/.test(s.legend) && /noise is not measured on this recording/.test(tip),
+          `elevation legend: ${s.legend} / ${tip}`)
+      }
       said.push(`${m} ${s.buckets} buckets (${s.inRamp} px in the ramp, ${s.red} at its red end, ${s.green} at its green), legend "${s.legend}"`)
     }
     const off = await pick('off')
@@ -1345,7 +1355,19 @@ const cases = {
     let v = await page.$eval('.line-ctl select', (s) => s.value)
     if (v === 'speed') { await page.keyboard.press('Escape'); await page.keyboard.type('Line: Δ t'); await page.keyboard.press('Enter'); v = await page.$eval('.line-ctl select', (s) => s.value) }
     expect(v === 'delta', `the keyboard left the mode on ${v}`)
-    return `${geo.w.toFixed(0)}×${geo.h.toFixed(0)} px inside the map at 360 px, legend inside; Tab ×${tabs} reached it; the keyboard picked Δ to best`
+    // WEB-60: Elevation's full labels do not fit beside the strip at 360 px: the desktop's short
+    // pair, the full wording in the tooltip, the legend inside the map.
+    await page.selectOption('.line-ctl select', 'elevation')
+    await page.waitForTimeout(150)
+    const el = await page.evaluate(() => {
+      const m = document.querySelector('.slot-map').getBoundingClientRect()
+      const k = document.querySelector('.line-key')
+      return { text: k?.textContent ?? '', tip: k?.title ?? '', inside: k ? k.getBoundingClientRect().right <= m.right + 0.5 : false }
+    })
+    expect(/^GPS: lowest\+\d+ m ±\?$/.test(el.text) && /^GPS altitude: lowest → \+\d+ m · noise not measured\n/.test(el.tip) && el.inside,
+      `elevation at 360: ${JSON.stringify(el)}`)
+    return `${geo.w.toFixed(0)}×${geo.h.toFixed(0)} px inside the map at 360 px, legend inside; Tab ×${tabs} reached it; the keyboard picked Δ to best; ` +
+      `Elevation's legend took the short pair ("${el.text}"), the full wording in its tooltip`
   },
 
   // WEB-59. Compare on and sector lines on: the line keeps its colours, the ghost and lines draw.

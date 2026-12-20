@@ -107,6 +107,9 @@ export interface Session {
   key: string; name: string; bytes: number
   t: Float64Array; mediaT: Float64Array
   x: Float64Array; y: Float64Array; dist: Float64Array; speed: Float64Array
+  /** WEB-60: the smoothed GPS altitude (m) per track sample (load._smooth_track's, the core's
+   *  points' altitude), for the map's Elevation line; absent from an older cached Session. */
+  alt?: Float64Array
   laps: Lap[]
   track: { name: string | null; provisional: boolean; line: [number, number, number, number] }
   summary: Summary
