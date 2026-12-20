@@ -10,6 +10,7 @@ import { LapTable } from './LapTable'
 import { useStore } from './store'
 import { SummaryStrip } from './SummaryStrip'
 import { WhereTime } from './WhereTime'
+import { LazyGMeter, LazyStats } from './lazySlots'
 
 export interface AppProps {
   mapSlot?: VNode
@@ -45,6 +46,7 @@ export function App(props: AppProps) {
   const session = useStore((s) => s.session)
   const error = useStore((s) => s.error)
   const demo = useStore((s) => !!s.demo)
+  useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
 
   useEffect(() => installKeys(), [])
 
@@ -124,7 +126,12 @@ export function App(props: AppProps) {
             <Slot area="chart" label="Speed chart" child={props.chartSlot} />
             <LapTable session={session} />
           </div>
-          <WhereTime session={session} />
+          {/* The secondary panels, collapsed (WEB-1); WEB-36 adds the g-meter and Stats. */}
+          <div class="secondary">
+            <WhereTime session={session} />
+            <LazyStats session={session} />
+            <LazyGMeter session={session} />
+          </div>
         </>
       ) : error ? null : (
         <Scanning />

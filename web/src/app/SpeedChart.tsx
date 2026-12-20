@@ -2,6 +2,7 @@
 // video-sync loop can move the cursor every frame without re-rendering; onScrub is read through a
 // ref so a new callback each render does not rebuild the view.
 
+import { useStore } from './store'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { SpeedChartView } from './speedChartView'
@@ -44,9 +45,10 @@ export function SpeedChart({
     }
   }, [markerRef])
 
+  const late = useStore((s) => s.late)   // WEB-36: brake / coast re-derived in place
   useEffect(() => {
     viewRef.current?.setSession(session)
-  }, [session])
+  }, [session, late])
 
   // The label follows the laps drawn (WEB-42): set on the element, not through state, so a lap
   // change costs no re-render.

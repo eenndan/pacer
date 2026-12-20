@@ -83,7 +83,9 @@ interface Strm { scal: number[] | null; typ: string | null; gpsu: number }
 
 // WEB-33: ACCL too — only its first and last stamps are read (the g-meter's 50 Hz grid, which
 // the brake threshold is measured on: studio/driving_channels.py `thresholds`).
-export type ImuKey = 'GYRO' | 'GRAV' | 'ACCL';
+// WEB-36: CORI too (the camera-orientation quaternion, w x y z): the g-meter rotates ACCL by it
+// (studio/gmeter.py `_horizontal_accel`). Four elements a row, so it lands in a `Quats`.
+export type ImuKey = 'GYRO' | 'GRAV' | 'ACCL' | 'CORI';
 
 /** Growable [t, x, y, z] columns of one IMU stream, in double like the desktop's (N,4) array. */
 export class Vec3s {
@@ -105,6 +107,22 @@ export class Vec3s {
   }
   trimmed(): { t: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array } {
     return { t: this.t.slice(0, this.n), x: this.x.slice(0, this.n), y: this.y.slice(0, this.n), z: this.z.slice(0, this.n) };
+  }
+}
+
+/** CORI's columns: the desktop's (N,5) [t, w, x, y, z] array, w kept beside the x/y/z of Vec3s. */
+export class Quats extends Vec3s {
+  w = new Float64Array(0)
+  push4(t: number, w: number, x: number, y: number, z: number) {
+    if (this.n === this.w.length) { const a = new Float64Array(Math.max(1024, this.w.length * 2)); a.set(this.w.subarray(0, this.n)); this.w = a }
+    this.w[this.n] = w;
+    this.push(t, x, y, z);
+  }
+  appendQ(o: Quats, offset: number) {
+    for (let i = 0; i < o.n; i++) this.push4(o.t[i] + offset, o.w[i], o.x[i], o.y[i], o.z[i]);
+  }
+  trimmedQ(): { t: Float64Array; w: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array } {
+    return { ...this.trimmed(), w: this.w.slice(0, this.n) };
   }
 }
 
@@ -231,6 +249,7 @@ export function decodeImu(dv: DataView, spanIn: number, spanOut: number, sink: I
             const e = r.elements;
             for (let s = 0; s < rep; s++) {
               const t = fma(spanOut - spanIn, s / rep, spanIn);
+              if (out instanceof Quats) { out.push4(t, r.rows[s * e], e > 1 ? r.rows[s * e + 1] : 0, e > 2 ? r.rows[s * e + 2] : 0, e > 3 ? r.rows[s * e + 3] : 0); continue }
               out.push(t, r.rows[s * e], e > 1 ? r.rows[s * e + 1] : 0, e > 2 ? r.rows[s * e + 2] : 0);
             }
           }
@@ -397,7 +416,7 @@ export async function readGpmf(
   const fixes = new Fixes();
   let kind: GpsKind = 'none', camera = '';
   let imu: ImuSink | undefined;
-  if (imuKeys.length) { imu = {}; for (const k of imuKeys) imu[k] = new Vec3s() }
+  if (imuKeys.length) { imu = {}; for (const k of imuKeys) imu[k] = k === 'CORI' ? new Quats() : new Vec3s() }
   for (let i = 0; i < n; i++) {
     const dv = views[i]!;
     // The table's spans carry `mediaOffsetS` for the GPS; the IMU is stamped on the chapter's own

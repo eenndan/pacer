@@ -52,6 +52,17 @@ try {
   process.exit(2)
 }
 
+// WEB-36: every Session the gate builds, by its key, for the Stats cells compared at the end.
+const statsSeen = new Map()
+{
+  const inner = analyzeDetailed
+  analyzeDetailed = (raw, core, meta, opts) => {
+    const r = inner(raw, core, meta, opts)
+    statsSeen.set(meta.key, r.session)
+    return r
+  }
+}
+
 const f64 = (b64) => {
   const buf = Buffer.from(b64, 'base64')
   return new Float64Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
@@ -539,6 +550,41 @@ try {
   same('no-gps code', err.code, 'no-gps')
   same('no-gps line', err.message,
     'No GPS in this recording (HERO5 Session), so no lap can be timed; the video still plays.')
+}
+
+// WEB-36: the Stats page's CORNERS table (fixtures/stats.json, dump_gmeter.py --stats): every cell
+// string-equal to the desktop's, the ◆ marks included.
+{
+  const want = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).corners
+  for (const [name, rows] of Object.entries(want)) {
+    const s = statsSeen.get(name)
+    if (!s) { if (oi < 0) fail(`stats: no session for ${name}`); continue }
+    const got = s.stats?.corners ?? []
+    let cells = 0
+    const bad = []
+    if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
+    for (let i = 0; i < Math.min(got.length, rows.length); i++) {
+      if (got[i].direction !== rows[i].direction) bad.push(`C${rows[i].n} direction`)
+      rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`C${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: CORNERS ${rows.length} rows × 7, ${cells} cells string-equal${rows.some((r) => r.cells[4].startsWith('◆')) ? ' (◆ marks equal)' : ''}`)
+  }
+  // ...and BRAKING, the same way.
+  const wantB = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).braking ?? {}
+  for (const [name, rows] of Object.entries(wantB)) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.braking ?? []
+    const bad = []
+    if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
+    let cells = 0
+    for (let i = 0; i < Math.min(got.length, rows.length); i++) {
+      rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`C${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats braking ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: BRAKING ${rows.length} rows × 6, ${cells} cells string-equal`)
+  }
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

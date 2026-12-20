@@ -8,6 +8,8 @@ import type { MarkerRef } from './TrackMap'
 /** The views' setters; Views.tsx hands these refs to TrackMap and SpeedChart. */
 export const mapMarker: MarkerRef = { current: null }
 export const chartMarker: MarkerRef = { current: null }
+/** WEB-36: the g-meter's setter, set only while its panel is open (GMeter.tsx). */
+export const gMarker: MarkerRef = { current: null }
 
 let scrubHandler: ((sampleIdx: number) => void) | null = null
 let lastIdx: number | null = null
@@ -17,6 +19,7 @@ export function setMarker(sampleIdx: number | null): void {
   lastIdx = sampleIdx
   mapMarker.current?.(sampleIdx)
   chartMarker.current?.(sampleIdx)
+  gMarker.current?.(sampleIdx)
 }
 
 /** The marker's last position (null = hidden). */

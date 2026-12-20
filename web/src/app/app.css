@@ -89,10 +89,17 @@
 .where-reason { flex-basis: 100%; min-width: 0; color: var(--dim); font-size: var(--t-s); overflow-wrap: anywhere; }
 .where-cause { color: var(--dim); }
 /* Wide, the view fills the window: the panel hangs just under it, so nothing above the fold moves. */
+/* WEB-36: the panels stack in `.secondary`, which hangs there as one. */
+.secondary { flex: none; display: flex; flex-direction: column; gap: var(--s2); }
 @media (min-width: 701px) and (min-height: 600px) {
   .session { position: relative; }
-  .where { position: absolute; top: 100%; left: var(--s4); right: var(--s4); margin-bottom: var(--s4); }
+  .secondary { position: absolute; top: 100%; left: var(--s4); right: var(--s4); margin-bottom: var(--s4); }
 }
+/* WEB-36: the g-meter — the circle beside its readout, wrapping under it on a phone. */
+.gmeter-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s4); }
+.gmeter-canvas { flex: none; display: block; }
+.gmeter-text { flex: 1 1 14em; min-width: 0; }
+.gmeter-readout { font-variant-numeric: tabular-nums; font-weight: 650; }
 
 /* The export control: one primary button, the secondary things behind "More". Its height is
    the same in every state (idle, running, saved, the stand-in, the demo), so nothing moves. */
@@ -238,3 +245,18 @@
 .export-foot { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 24px; }
 .export-foot > .export-line { flex: 1; }
 .more-body .note { margin: 0; }
+
+/* WEB-36: the Stats panel's CORNERS table — a real table, 44 px rows, sideways scroll in its box. */
+.stats-h { margin: var(--s2) 0; font-size: var(--t-s); font-weight: 650; letter-spacing: .04em; color: var(--dim); }
+.stats-scroll { overflow-x: auto; max-width: 100%; }
+.stats-table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 34em; }
+.stats-braking { min-width: 30em; }
+.stats-table caption { caption-side: bottom; text-align: left; padding-top: var(--s2); white-space: normal; }
+.stats-table th, .stats-table td { height: var(--tap); padding: 0 var(--s3); text-align: right; border-bottom: 1px solid var(--line); }
+.stats-table thead th { font-weight: 600; color: var(--dim); font-size: var(--t-s); }
+.stats-table th[scope="row"] { text-align: left; padding: 0; }
+.stats-table tbody tr { cursor: pointer; }
+.stats-table tbody tr:hover { background: var(--raise); }
+.stats-table tr.marked td:nth-child(5) { color: var(--slower); }
+.stats-go { min-height: var(--tap); min-width: 5em; padding: 0 var(--s3); text-align: left; background: none; font-weight: 650; }
+.stats-dir { color: var(--dim); }

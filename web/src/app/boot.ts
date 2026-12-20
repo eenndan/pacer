@@ -85,8 +85,25 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       store.set({ scan: { done: m.done, total: m.total } })
       return
     }
-    w.terminate()
-    if (worker === w) worker = null
+    if (m.type === 'late') {
+      // WEB-36: the g-meter, after the session is shown: onto the SAME Session object (a new one
+      // would rebuild the player and the views), then `late` bumped for the panels that read it.
+      w.terminate()
+      if (worker === w) worker = null
+      const s = store.get().session
+      if (!s || s.key !== m.key) return
+      for (const [k, v] of Object.entries(m.patch)) {
+        if (v === undefined) delete (s as unknown as Record<string, unknown>)[k]
+        else (s as unknown as Record<string, unknown>)[k] = v
+      }
+      store.set({ late: (store.get().late ?? 0) + 1 })
+      if (!demo && !s.videoOnly) keep(s, bootOpts)
+      return
+    }
+    if (m.type !== 'session' || !m.more) {
+      w.terminate()
+      if (worker === w) worker = null
+    }
     if (m.type === 'session') {
       // Keep only the opened recording's files, in chapter order (the video plays these).
       const byName = new Map(files.map((f) => [f.name, f]))
@@ -95,7 +112,8 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       onSessionReady(m.session)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
-      if (!demo && !m.session.videoOnly) keep(m.session, bootOpts)
+      // WEB-36: with a late message coming, kept once that has filled in Session.g.
+      if (!demo && !m.session.videoOnly && !m.more) keep(m.session, bootOpts)
     } else {
       store.set({ error: m.line, scan: null })
       showView()
