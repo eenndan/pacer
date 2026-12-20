@@ -538,6 +538,62 @@ const cases = {
     return `"${head}"; "${note}"`
   },
 
+  // WEB-35. Compare: a row's "vs" picks the reference (chip, dashed second trace, the Δ the pair's),
+  // the pick survives a lap selection, the selected lap cannot be its own reference, the chip and
+  // C reset it, Shift+click picks too; nothing on the page moves while none is picked.
+  async compare(page) {
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    const chart = '.slot-chart canvas[role=img]'
+    // Read after a frame or two: the views take the store's change in an effect.
+    const label = () => page.waitForTimeout(120).then(() => page.$eval(chart, (c) => c.getAttribute('aria-label')))
+    const chip = () => page.waitForTimeout(120).then(() => page.$('.vs-chip'))
+    const box = () => page.$eval('.slot-chart', (e) => JSON.stringify(e.getBoundingClientRect()))
+    const rows = await page.$$eval(LAPS, (r) => r.map((tr) => ({ n: Number(tr.firstChild.firstChild.textContent),
+      fastest: tr.classList.contains('fastest'), vs: !!tr.querySelector('button.vs') })))
+    const others = rows.filter((r) => !r.fastest && r.vs)
+    expect(others.length >= 3, `laps to compare: ${others.length}`)
+    const [a, b, c] = others
+    const before = await box()
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    await page.click(`${row(a.n)} td:nth-child(2)`)
+    expect(!(await chip()), 'a chip before any pick')
+    const vsBest = await label()
+    expect(/Δ to best/.test(vsBest), `default label: ${vsBest}`)
+    expect(await page.$eval(`${row(a.n)} button.vs`, (e) => e.disabled), 'the selected lap offers itself as reference')
+    expect((await box()) === before, 'the chart moved with no reference picked')
+    await page.click(`${row(b.n)} button.vs`)
+    await page.waitForSelector('.vs-chip')
+    const chipText = (await text(page, '.vs-chip')).replace(/\s+/g, ' ')
+    expect(chipText.includes(`vs lap ${b.n}`), `chip: ${chipText}`)
+    const vsRef = await label()
+    expect(vsRef.includes(`lap ${a.n} (solid) against lap ${b.n} (dashed)`) && vsRef.includes(`Δ to lap ${b.n}`), `label: ${vsRef}`)
+    expect(await selected(page) === String(a.n), 'the pick moved the selection')
+    // The reference survives selecting another lap; selecting the reference itself keeps it.
+    await page.click(`${row(c.n)} td:nth-child(2)`)
+    expect((await label()).includes(`lap ${c.n} (solid) against lap ${b.n} (dashed)`), `after selection: ${await label()}`)
+    await page.click(`${row(b.n)} td:nth-child(2)`)
+    expect((await text(page, '.vs-chip')).includes('(this lap)'), `chip on the reference: ${await text(page, '.vs-chip')}`)
+    const self = await label()
+    expect(!/dashed|Δ to/.test(self), `a lap against itself: ${self}`)
+    // The chip resets to the fastest lap.
+    await page.click(`${row(a.n)} td:nth-child(2)`)
+    await page.click('.vs-chip')
+    expect(!(await chip()) && (await label()) === vsBest, `after reset: ${await label()}`)
+    // Shift+click picks; C toggles it off, and on again (against the fastest).
+    await page.click(`${row(c.n)} td:nth-child(2)`, { modifiers: ['Shift'] })
+    expect((await label()).includes(`against lap ${c.n}`), `shift+click: ${await label()}`)
+    await page.keyboard.press('c')
+    expect(!(await chip()), 'C left the chip')
+    await page.keyboard.press('c')
+    const fastest = rows.find((r) => r.fastest).n
+    expect((await text(page, '.vs-chip'))?.includes(`vs lap ${fastest}`), `C: ${await text(page, '.vs-chip')}`)
+    await page.keyboard.press('c')
+    expect((await box()) === before, 'the chart moved')
+    return `lap ${a.n} vs ${b.n}: "${vsRef}"; survives selection, refused against itself, chip/C/Shift+click`
+  },
+
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
   async 'csp-header'(page) {
     const res = await page.goto(page.base)

@@ -181,6 +181,22 @@
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
 .laps .mark { color: var(--dim); font-size: 0.85em; }
+/* WEB-35: compare — a row's quiet "vs", and the picked reference's chip over the chart. */
+.laps .vs { margin: 0 0 0 var(--s1); padding: 0 5px; min-width: 0; min-height: 0; height: 20px; line-height: 18px;
+  vertical-align: middle;
+  border: 1px solid transparent; border-radius: var(--r2); background: none; color: var(--dim); font: inherit;
+  font-size: var(--t-xs); cursor: pointer; opacity: 0.55; }
+.laps .vs:hover, .laps .vs:focus-visible { opacity: 1; border-color: var(--line); }
+.laps .vs[aria-pressed="true"] { opacity: 1; color: var(--fg); border: 1px dashed var(--dim); }
+.laps .vs:disabled { visibility: hidden; }
+.slot-chart { position: relative; }
+/* Top left, after the "km/h" label and above the corner labels (y ≥ 20 px): it covers no ink. */
+.vs-chip { position: absolute; top: 1px; left: 40px; z-index: 1; display: inline-flex; min-height: 0;
+  align-items: center; gap: 4px; height: 18px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--raise); color: var(--fg); font: inherit; font-size: var(--t-xs); white-space: nowrap; cursor: pointer; }
+.vs-chip:hover, .vs-chip:focus-visible { border-color: var(--dim); }
+.vs-chip .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc); }
+.vs-chip .sw.dash { border-top: 2px dashed var(--dim); }
 .laps:focus-visible { outline-offset: -2px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */
