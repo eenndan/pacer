@@ -48,10 +48,10 @@ export default function StatsPanel(props: { session: Session }) {
       <div class="where-body stats-body">
         {rows?.length ? <>
         <h3 class="stats-h">CORNERS · speeds in km/h</h3>
+        <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
+          ◆ marks the corners where your passes vary most and cost most.</p>
         <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
-          <table class="stats-table">
-            <caption class="note">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
-              ◆ marks the corners where your passes vary most and cost most.</caption>
+          <table class="stats-table" aria-describedby="stats-cap-corners">
             <thead>
               <tr>{COLUMNS.map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
             </thead>
@@ -73,11 +73,11 @@ export default function StatsPanel(props: { session: Session }) {
         </> : null}
         {braking?.length ? <>
           <h3 class="stats-h">BRAKING</h3>
+          <p class="note stats-cap" id="stats-cap-braking">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
+            the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
+            peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</p>
           <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways">
-            <table class="stats-table stats-braking">
-              <caption class="note">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
-                the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
-                peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</caption>
+            <table class="stats-table stats-braking" aria-describedby="stats-cap-braking">
               <thead>
                 <tr>{BRAKE_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
               </thead>

@@ -338,7 +338,8 @@ export function gmeterOf(raw: RawTelemetry & RawExtras, t: Float64Array, x: Floa
   const st = raw.chapterMediaStartS
   const bounds: [number, number][] | undefined = st.length > 1
     ? Array.from(st, (o, i) => [o, i + 1 < st.length ? st[i + 1] : o + 1e9] as [number, number]) : undefined
-  const v = Float64Array.from(fullSpeed, (s) => (s * 3.6) / 3.6)
+  const v = new Float64Array(fullSpeed.length)
+  for (let i = 0; i < v.length; i++) v[i] = (fullSpeed[i] * 3.6) / 3.6
   const imu = raw.imu
   const g = computeGMeter(imu?.accl, imu?.grav, imu?.cori, t, x, y, v, bounds)
   return g.times.length ? g : null
