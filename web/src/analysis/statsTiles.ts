@@ -42,7 +42,9 @@ export const NO_GMETER_NOTE = 'g-meter: no accelerometer in this recording — l
 
 export interface Tile { caption: string; value: string }
 export interface TileGroup { heading: string; tiles: Tile[]; note?: string }
-export interface StatsTiles { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null }
+export interface StatsTiles { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null
+  /** WEB-67: the grip envelope unprinted (gg_envelope), the friction circle's dashed ring. */
+  env: number | null }
 
 /** _signal.fmt_hms: m:ss, or h:mm:ss from an hour up (Python's round: half to even). */
 export function fmtHms(seconds: number): string {
@@ -199,6 +201,7 @@ export function statsTiles(p: TilesInput): StatsTiles {
 
   // --- DRIVING (hidden without a driving signal on a valid lap)
   let driving: TileGroup | null = null
+  const env = gripEnvelope(p)
   if (rows.some((r) => r.brakeS !== null || r.brakeN !== null || r.coastS !== null)) {
     const pick = (k: 'brakeS' | 'brakeN' | 'coastS') => cleanRows.flatMap((r) => (r[k] === null ? [] : [r[k]!]))
     const brake = pick('brakeS'), counts = pick('brakeN'), coast = pick('coastS')
@@ -208,7 +211,6 @@ export function statsTiles(p: TilesInput): StatsTiles {
       longest = 0
       for (const i of p.clean) for (const c of p.channel(i)?.coasts ?? []) longest = Math.max(longest, c.duration)
     }
-    const env = gripEnvelope(p)
     driving = { heading: lack ? `DRIVING · needs 1 clean lap` : 'DRIVING', tiles: [
       { caption: BRAKE_TILE_CAPTION, value: brake.length ? `${fx(median(brake), 1)} s` : DASH },
       { caption: BRAKE_N_CAPTION, value: counts.length ? fx(median(counts), 0) : DASH },
@@ -217,12 +219,12 @@ export function statsTiles(p: TilesInput): StatsTiles {
       { caption: GRIP_CAPTION, value: env === null ? DASH : `${fx(env, 2)} g` },
     ] }
   }
-  return { session: { heading: 'SESSION', tiles: session }, speed: speedG, driving }
+  return { session: { heading: 'SESSION', tiles: session }, speed: speedG, driving, env }
 }
 
 /** stats.SessionStats.gg_envelope: p98 of the combined g over the clean laps' windows, the cloud
- *  strided to ≤ 4000 points first (_cloud_over). */
-function gripEnvelope(p: TilesInput): number | null {
+ *  strided to ≤ 4000 points first (_cloud_over). WEB-67: the friction circle's dashed ring too. */
+export function gripEnvelope(p: TilesInput): number | null {
   const g = p.g
   if (!g || !p.clean.length) return null
   const ws = p.clean.map((i) => (p.lapWindow ?? p.window)(i))
