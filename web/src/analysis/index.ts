@@ -26,6 +26,7 @@ import { axisRefusal, computeGMeter, sourceNote, type CrossCheck, type GMeter, t
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
 import { bestRollingLap, paceTable, trustRows } from './statsPace'
 import { bestCandidates, summarize } from './stats'
+import { sectorTables, type SectorLine, type SectorTables } from './sectors'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
@@ -87,6 +88,10 @@ export interface Analysis {
   gmeter: GMeter | null
   /** WEB-36: with `deferG`, the g-meter and what it changes; call once (it frees the lap core). */
   late?: () => LatePatch
+  /** WEB-53: sector timing and the SECTORS / SPLITS tables for lines in the session's local metres
+   *  (./sectors.ts). Nothing calls it before the first lap — nothing in the app calls it at all
+   *  until there is a sector-line editor; it reads only the lap columns already memoized. */
+  sectors?: (lines: readonly SectorLine[]) => SectorTables
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -368,6 +373,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross })
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust }
     }
+    // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
+    const scValid = valid.filter((i) => !gapLaps.has(i))
+    const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines)
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)
       const g = gField(gmeter)
@@ -375,7 +383,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const d = derive(gmeter?.source === 'accl', session)
       const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null)
       if (st) session.stats = st
-      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d } }
+      return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
@@ -405,7 +413,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         laps.dispose()
       }
     }
-    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late } }
+    return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter: null, ...d, late, sectors } }
   } finally {
     if (disposeLaps) laps.dispose()
   }

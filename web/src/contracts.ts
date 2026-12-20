@@ -170,7 +170,12 @@ export interface Session {
     /** WEB-47: DATA TRUST (stats_trust.TrustSection), the rows the browser can state (statsPace.ts
      *  names the rest): value = lead + words + the rest, `words` the verdict in its tone. */
     trust?: { term: string; value: string; caveat: boolean; lead?: string; words?: string
-      tone?: 'good' | 'caution' | 'bad' | 'neutral' }[] }
+      tone?: 'good' | 'caution' | 'bad' | 'neutral' }[]
+    /** WEB-53: SECTORS (stats_panel._refresh_sectors): Sector · Best · Median · σ (s) per split
+     *  column, and SPLITS (_refresh_splits): Lap · S1… · Lap time per clean lap with its note —
+     *  analysis/sectors.ts. Only with sector lines, which the web cannot place yet: never set today. */
+    sectors?: { n: number; cells: string[] }[]
+    splits?: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

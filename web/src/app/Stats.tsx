@@ -35,7 +35,8 @@ export function cornerSample(s: Session, lapN: number, n: number): number | null
   return sampleAtLapDist(s, lapN, d)
 }
 
-type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap'
+type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap' | 'sectors' | 'splits'
+const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 
 interface Tab { id: TabId; label: string }
 
@@ -53,6 +54,9 @@ export default function StatsPanel(props: { session: Session }) {
   if (st?.straights?.rows.length) tabs.push({ id: 'straights', label: 'Straights' })
   if (st?.perLap?.length) tabs.push({ id: 'perlap', label: 'Per lap' })
   if (st?.byLap?.rows.length) tabs.push({ id: 'bylap', label: 'Corners by lap' })
+  // WEB-53: only with sector lines (the desktop hides both without), which nothing sets yet.
+  if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
+  if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
   const [picked, setPicked] = useState<TabId>('corners')
   if (!tabs.length) return null
   const cur = tabs.find((t) => t.id === picked) ?? tabs[0]!
@@ -279,6 +283,45 @@ export default function StatsPanel(props: { session: Session }) {
                       {r.cells.slice(2).map((c, k) => (
                         <td key={k} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}>{c}</td>
                       ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'sectors' ? <>
+            <h3 class="stats-h">SECTORS</h3>
+            <p class="note stats-cap" id="stats-cap-sectors">Each sector's best, typical and spread over your clean laps, from
+              your sector lines.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Sectors table">
+              <table class="stats-table stats-sectors" aria-describedby="stats-cap-sectors">
+                <thead>
+                  <tr>{SECTOR_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.sectors!.map((r) => (
+                    <tr key={r.n}><th scope="row">{r.cells[0]}</th>{r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'splits' ? <>
+            <h3 class="stats-h">SPLITS</h3>
+            <p class="note stats-cap" id="stats-cap-splits">{st!.splits!.note} A row selects that lap.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Splits table, scrolls sideways">
+              <table class="stats-table stats-splits" aria-describedby="stats-cap-splits">
+                <thead>
+                  <tr>{st!.splits!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.splits!.rows.map((r) => (
+                    <tr key={r.n} class={r.n === lapN ? 'current' : undefined} onClick={() => pickLap(r.n)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); pickLap(r.n) }}
+                          aria-label={`Lap ${r.n}: select it`} aria-pressed={r.n === lapN}>{r.cells[0]}</button>
+                      </th>
+                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
                     </tr>
                   ))}
                 </tbody>
