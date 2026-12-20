@@ -57,8 +57,14 @@ jobs:
       - run: pip install numpy
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: npm ci
+      # WEB-42: budgets.mjs adds report-only WebKit and Firefox passes of the default journey.
+      - run: npx playwright install --with-deps webkit firefox
       - run: df -h "$RUNNER_TEMP" /tmp
       - run: npm run budgets
+        env:
+          PACER_PYTHON: python
+      # WEB-41: one case per defect the independent verifier found, on the build budgets made.
+      - run: npm run edge
         env:
           PACER_PYTHON: python
       - run: npm run lighthouse

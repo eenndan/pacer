@@ -213,6 +213,23 @@ export class TrackMapView {
     ctx.lineWidth = 3
     ctx.stroke()
 
+    // Corner labels (WEB-30) at their apexes on the best lap, small, with a dark halo.
+    if (s.corners) {
+      ctx.font = THEME.font
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(8, 10, 12, 0.85)'
+      ctx.fillStyle = THEME.dim
+      for (const c of s.corners.list) {
+        const px = ox + k * c.x
+        const py = oy - k * c.y
+        ctx.strokeText(`C${c.n}`, px, py)
+        ctx.fillText(`C${c.n}`, px, py)
+      }
+    }
+
     this.layer = layer
     this.setMarker(this.marker)
   }

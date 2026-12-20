@@ -276,14 +276,13 @@ Merges go in dependency order; `main` is merged in, never rebased onto.
 
 ## 8. What only the owner's footage or hardware can confirm
 
-- Lap times on a real recording against the desktop app's, to 0.001 s.
-- The scan time on the real files from the SD card: open the page with `?perf`, drop the folder,
-  read `scan-done`.
-- That his HEVC files play in his Chrome, and seek inside 300 ms: `?perf`, click a lap, read
-  `first-frame`.
-- Real Safari.
-- Clean-lap counts: the MVP has no corridor test, so a lap the desktop calls off-line can be
-  counted clean here.
+The real recording has answered the rest (§9, "On the real recording"). Still open:
+
+- Reads from an SD card or a USB reader: every real figure so far is from the internal disk.
+- Real Safari and real Firefox: only Playwright's WebKit and Firefox have run the journey.
+- A machine without hardware HEVC decoding: the proxy path is built and tested on synthetic
+  files, not on real 4K footage on such a machine.
+- Other cameras: one GoPro model's files have been measured.
 
 ## 9. Status, 2026-12-19
 
@@ -297,25 +296,43 @@ Measured on an Apple M3 Pro in Chrome 159, synthetic recordings, median of 5 (`n
 |---|---|---|---|
 | interactive, cold / warm (loopback) | 18 / 7 ms | 33 / 17 ms | < 1000 / < 300 ms |
 | drop → acknowledgement | 8 ms | 16 ms | < 100 ms |
-| drop → laps, 2 and 3 chapters | 104 ms | 142 ms | < 1 s |
-| drop → laps, one 4.2 GB chapter | 232 ms | 274 ms | < 1 s first lap, < 3 s scan |
+| drop → laps, 2 and 3 chapters | 104 ms | 150–156 ms | < 1 s |
+| drop → laps, one 4.2 GB chapter | 232 ms | 274 ms | < 3 s first lap and scan |
 | lap click → first frame | 65 ms | 115 ms | < 300 ms |
 | export with overlay, 1080p | 6.75× | 6.90× | faster than real time |
 | reopen → lap table | 51 ms | 56 ms | < 1 s |
 | critical path | 6.9 KB gz | | ≤ 50 KB |
-| Lighthouse, drop screen | 100, TBT 0 ms | | ≥ 95, < 50 ms |
+| Lighthouse, drop screen | 100, TBT 0 ms (median of 3) | | ≥ 95, < 50 ms |
 
 Parity with the desktop: the WASM core equals the portable native build bit for bit (104,658
 values) and is within 1.9e-11 s of the desktop core's lap times; the demux equals
 `pacer.GPMFSource` on every column; the TypeScript pipeline gives the same laps, flags and best
-lap on three synthetic recordings, lap times within 1e-11 s, and the GPS lag within 3.6e-11 s.
+lap on three synthetic recordings, lap times within 2e-11 s (1.02e-11 s measured), and the GPS lag within 3.6e-11 s.
+
+On the real recording (one GoPro recording, 24 GB in three chapters, read from the internal disk;
+counts and timings only):
+
+- Demux: equal to `pacer.GPMFSource` on every sample.
+- Analysis: laps, best lap, clean laps, off-line laps, corners and Δ equal to the desktop app's.
+- Drop → laps: 530 ms median.
+- Lap click → first frame: 114 ms median, 212 ms max.
+- Export, 4K60 HEVC in → 1080p60 out: 2.2–3.4× real time. The Quick clip cuts on keyframes, so it
+  starts up to about 1 s before the lap (0.94 s measured); its button now says so.
+- The files: moov at the tail; HEVC Main, 4K, 59.94 fps; I and P frames only, a keyframe every 60
+  frames; four tracks, a timecode track among them.
+
+In Playwright's WebKit and Firefox (report-only rows of `npm run budgets`, the 2-chapter synthetic
+recording, 10 lap clicks): lap click → first frame about 30 ms median in WebKit, up to ~125 ms when
+the click changes chapter (the new source's metadata load), and about 22 ms median in Firefox.
 
 What the figures do not cover:
 - Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of
   the 4.2 GB chapter is about 0.9 s.
-- On GitHub's runners the 4.2 GB chapter's first lap is held to 3 s, not 1 s: a 4× run there
-  measured 1.0 s. On the reference Mac it is 0.27 s.
+- The 4.2 GB chapter's first lap is held to 3 s, not 1 s, everywhere (`budgets.json`,
+  `byRecording`): one chapter's laps all arrive when its scan ends, so its first lap is its scan.
+  A 4× run on GitHub's runners measured 1.0 s; on the reference Mac it is 0.27 s.
 - Cold start is on loopback, with no network.
-- Every recording is synthetic; §8 lists what only the owner's footage can confirm.
-- Safari and Firefox were not run. The demo has no video (a drawn view stands in), and its export
-  is off.
+- The table's recordings are synthetic; the real recording's figures are above, and §8 lists what
+  is still open.
+- Real Safari and Firefox were not run, only Playwright's builds of their engines. The demo has no
+  video (a drawn view stands in), and its export is off.

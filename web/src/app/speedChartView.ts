@@ -4,6 +4,8 @@
 // drags (mouse or touch, captured) scrub along the primary lap through onScrub.
 
 import type { Lap, Session } from '../contracts'
+import { DELTA_GRID_N, type LapDelta, lapDelta } from '../analysis/delta'
+import { gap } from './format'
 import {
   type CanvasSize,
   THEME,
@@ -17,6 +19,7 @@ import {
 
 const KMH = 3.6
 const M = { l: 38, r: 10, t: 22, b: 22 } // plot margins, CSS px
+const STRIP_GAP = 8 // between the speed plot and the Δ strip, CSS px
 
 export class SpeedChartView {
   /** Called with the primary lap's sample nearest the pointer while the user drags. */
@@ -34,6 +37,12 @@ export class SpeedChartView {
   private xMax = 1
   private vMin = 0
   private vMax = 1
+  // WEB-31: Δ of the primary lap to the secondary (the fastest, Views.tsx), drawn as a strip under
+  // the speed plot on the same x; its height (0 = no strip) and Δ range.
+  private delta: LapDelta | null = null
+  private strip = 0
+  private dMin = -1
+  private dMax = 1
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -52,6 +61,7 @@ export class SpeedChartView {
     this.session = session
     this.primary = null
     this.secondary = null
+    this.delta = null
     this.marker = null
     this.rebuild()
   }
@@ -60,7 +70,26 @@ export class SpeedChartView {
     const laps = this.session?.laps ?? []
     this.primary = laps.find((l) => l.n === primaryN) ?? null
     this.secondary = secondaryN === primaryN ? null : (laps.find((l) => l.n === secondaryN) ?? null)
+    this.delta = this.session && this.primary && this.secondary
+      ? lapDelta(this.session, this.primary.n, this.secondary.n) : null
     this.rebuild()
+  }
+
+  /** The canvas's text alternative (WEB-42): what the plot, the Δ strip and the corner labels show,
+   *  in words — "Speed against distance, lap 5; Δ to best (lap 3) +0.410 s at the line; corners
+   *  C1–C9 marked". The Δ is the strip's own end figure, through the same formatter. */
+  describe(): string {
+    const s = this.session
+    if (!s || !s.laps.length) return 'Speed against distance: no lap'
+    const parts = [this.primary ? `Speed against distance, lap ${this.primary.n}` : 'Speed against distance, all laps']
+    const d = this.delta
+    if (d && this.secondary && d.deltaS.length) {
+      const best = this.secondary.n === s.summary.fastestN ? 'best' : 'lap'
+      parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+    }
+    const cs = s.corners?.list ?? []
+    if (cs.length) parts.push(cs.length === 1 ? `corner C${cs[0]!.n} marked` : `corners C${cs[0]!.n}–C${cs[cs.length - 1]!.n} marked`)
+    return parts.join('; ')
   }
 
   /** Cheap: one blit, a cursor line, a dot and a readout. Safe at 60 calls a second. */
@@ -87,6 +116,7 @@ export class SpeedChartView {
     const py = this.yPx(v)
     const top = M.t
     const bottom = this.size.h - M.b
+    const dv = lap === this.primary ? this.deltaAtSample(s, lap, sampleIdx) : null
     ctx.strokeStyle = 'rgba(255, 90, 54, 0.8)'
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -112,6 +142,36 @@ export class SpeedChartView {
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
     ctx.fillText(label, lx, top + 9)
+    if (dv !== null) {
+      const dy = this.dPx(dv)
+      ctx.beginPath()
+      ctx.arc(px, dy, 3, 0, Math.PI * 2)
+      ctx.fillStyle = THEME.marker
+      ctx.fill()
+      const dl = `Δ ${gap(dv)}`
+      const dw = ctx.measureText(dl).width
+      const dx = px + 8 + dw > right ? px - 8 - dw : px + 8
+      const ty = bottom - 18
+      ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
+      ctx.fillRect(dx - 4, ty, dw + 8, 18)
+      ctx.fillStyle = dv > 0 ? THEME.behind : THEME.ahead
+      ctx.fillText(dl, dx, ty + 9)
+    }
+  }
+
+  /** Δ at a sample of the primary lap: its odometer fraction read off the 400-point grid. */
+  private deltaAtSample(s: Session, lap: Lap, i: number): number | null {
+    const d = this.delta
+    if (!d || !(lap.distanceM > 0)) return null
+    const f = Math.min(1, Math.max(0, (s.dist[i]! - s.dist[lap.startIdx]!) / lap.distanceM))
+    const u = f * (DELTA_GRID_N - 1)
+    const k = Math.min(DELTA_GRID_N - 2, Math.floor(u))
+    return d.deltaS[k]! + (u - k) * (d.deltaS[k + 1]! - d.deltaS[k]!)
+  }
+
+  private dPx(v: number): number {
+    const b = this.size.h - M.b
+    return b - ((v - this.dMin) / (this.dMax - this.dMin)) * this.strip
   }
 
   destroy(): void {
@@ -130,7 +190,8 @@ export class SpeedChartView {
   }
 
   private yPx(v: number): number {
-    return this.size.h - M.b - ((v - this.vMin) / (this.vMax - this.vMin)) * (this.size.h - M.t - M.b)
+    const b = M.b + (this.strip ? this.strip + STRIP_GAP : 0)
+    return this.size.h - b - ((v - this.vMin) / (this.vMax - this.vMin)) * (this.size.h - M.t - b)
   }
 
   private rebuild(): void {
@@ -159,6 +220,15 @@ export class SpeedChartView {
     this.vMax = Math.ceil(v1 / vStep) * vStep
     if (this.vMax <= this.vMin) this.vMax = this.vMin + vStep
     this.xMax = Math.max(1, dMax)
+    const dl = this.delta
+    this.strip = dl ? Math.round(Math.min(70, Math.max(36, (h - M.t - M.b) * 0.3))) : 0
+    if (dl) {
+      let lo = 0, hi = 0
+      for (const v of dl.deltaS) { if (v < lo) lo = v; if (v > hi) hi = v }
+      const pad = Math.max(0.05, (hi - lo) * 0.1)
+      this.dMin = lo - pad
+      this.dMax = hi + pad
+    }
 
     const layer = makeLayer(this.size)
     const ctx = context2d(layer, dpr)
@@ -197,6 +267,23 @@ export class SpeedChartView {
     ctx.textBaseline = 'top'
     ctx.fillText('km/h', 4, 2)
 
+    // Corner ticks (WEB-30): each corner's apex, scaled from the best lap's odometer onto the
+    // primary lap's (the normalized projection), a faint line under a small label.
+    const ref = this.primary ?? laps[0]!
+    if (s.corners && s.corners.refDistM > 0) {
+      const f = (s.dist[ref.endIdx]! - s.dist[ref.startIdx]!) / s.corners.refDistM
+      ctx.strokeStyle = 'rgba(138, 144, 153, 0.18)'
+      ctx.textAlign = 'center'
+      for (const c of s.corners.list) {
+        const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
+        ctx.beginPath()
+        ctx.moveTo(x, y0 + 12)
+        ctx.lineTo(x, y1)
+        ctx.stroke()
+        ctx.fillText(`C${c.n}`, x, y0 - 2)
+      }
+    }
+
     ctx.save()
     ctx.beginPath()
     ctx.rect(x0, y0 - 4, x1 - x0, y1 - y0 + 8)
@@ -214,9 +301,58 @@ export class SpeedChartView {
       strokePolyline(ctx, this.polyline(s, this.primary))
     }
     ctx.restore()
+    if (dl && this.primary) this.drawStrip(ctx, dl, this.primary, x0, x1)
 
     this.layer = layer
     this.setMarker(this.marker)
+  }
+
+  /** The Δ strip: zero line, the trace filled green below zero (ahead) and red above (behind),
+   *  the final Δ — the lap table's gap, the same formatter — printed at the right. */
+  private drawStrip(ctx: CanvasRenderingContext2D, dl: LapDelta, lap: Lap, x0: number, x1: number): void {
+    const yb = this.size.h - M.b
+    const yt = yb - this.strip
+    const z = Math.round(this.dPx(0)) + 0.5
+    const n = dl.deltaS.length
+    const path = new Path2D()
+    path.moveTo(this.xPx(0), z)
+    for (let i = 0; i < n; i++) path.lineTo(this.xPx((i / (n - 1)) * lap.distanceM), this.dPx(dl.deltaS[i]!))
+    path.lineTo(this.xPx(lap.distanceM), z)
+    path.closePath()
+    for (const [y, h, c] of [[yt, z - yt, THEME.behind], [z, yb - z, THEME.ahead]] as const) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x0, y, x1 - x0, h)
+      ctx.clip()
+      ctx.globalAlpha = 0.35
+      ctx.fillStyle = c
+      ctx.fill(path)
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = c
+      ctx.lineWidth = 1.5
+      ctx.stroke(path)
+      ctx.restore()
+    }
+    ctx.strokeStyle = THEME.dim
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x0, z)
+    ctx.lineTo(x1, z)
+    ctx.stroke()
+    ctx.fillStyle = THEME.dim
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    ctx.fillText(`Δ to lap ${this.secondary?.n ?? ''}`, x0 + 4, yt + 1)
+    const end = dl.deltaS[n - 1]!
+    ctx.font = THEME.fontBold
+    ctx.textAlign = 'right'
+    const et = gap(end)
+    const ew = ctx.measureText(et).width
+    ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
+    ctx.fillRect(x1 - ew - 6, yt, ew + 6, 16)
+    ctx.fillStyle = end > 0 ? THEME.behind : THEME.ahead
+    ctx.fillText(et, x1 - 2, yt + 1)
+    ctx.font = THEME.font
   }
 
   private polyline(s: Session, l: Lap): Float32Array {

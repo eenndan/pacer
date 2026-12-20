@@ -12,12 +12,12 @@
 // Nothing is gated, cleaned or smoothed.
 
 import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
-import { groupRecordings } from './chapters';
+import { gapJoins, groupRecordings } from './chapters';
 import { readGpmf, Vec3s, type GpsKind, type ImuKey } from './gpmf';
-import { gpmfTable, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
+import { gpmfTable, IncompleteMp4Error, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
 
-export { groupRecordings, parseGoProName } from './chapters';
-export { NotMp4Error } from './mp4';
+export { gapJoins, groupRecordings, parseGoProName } from './chapters';
+export { IncompleteMp4Error, NotMp4Error } from './mp4';
 export { FIX_UNKNOWN } from './gpmf';
 
 export interface ChapterVideo {
@@ -47,12 +47,31 @@ export interface ReadOptions {
 }
 
 async function readChapter(c: ChapterFile): Promise<{ video: ChapterVideo; durationS: number; table: GpmfTable | null }> {
-  const moov = parseMoov(await readMoov(c.file));
+  let box: DataView;
+  try {
+    box = await readMoov(c.file);
+  } catch (e) {
+    if (e instanceof IncompleteMp4Error) e.fileName = c.name;
+    throw e;
+  }
+  const moov = parseMoov(box);
   const table = gpmfTable(moov);
   // GetVideoDuration falls back to GetTotalDuration, a float in gpmf-parser.
   const v = videoInfo(moov, table ? Math.fround(table.durationS) : 0);
   const video: ChapterVideo = { codec: v.codec, width: v.width, height: v.height, fps: v.fps, hasAudio: v.hasAudio, hasGpmf: !!table };
   return { video, durationS: v.durationS, table };
+}
+
+/** WEB-41: whether the recording's first chapter carries a GoPro metadata (gpmd) track — its moov
+ *  only, a few hundred KB at most. False for a clip that is not an MP4, or is cut short. */
+export async function hasGpmfTrack(rec: Recording): Promise<boolean> {
+  const first = rec.chapters[0];
+  if (!first) return false;
+  try {
+    return gpmfTable(parseMoov(await readMoov(first.file))) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export async function readRecording(
@@ -119,10 +138,12 @@ export async function readRecording(
     });
     imu = { gyro: gyro.trimmed(), grav: grav.trimmed() };
   }
+  const gaps = gapJoins(rec.chapters.map(c => c.name));
   return {
     t, mediaT, lat, lon, alt, speed, dop, fix, chapterFirstIdx, chapterMediaStartS, chapterDurationS,
     camera, gps: kind, video: reads.map(r => r.video), speed3d, gpsMs,
     ...(imu ? { imu } : {}),
+    ...(gaps.length ? { missingChapters: gaps } : {}),
   };
 }
 

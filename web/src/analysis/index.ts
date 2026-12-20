@@ -13,14 +13,16 @@
 
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
-import { fit, toMedia, withGpsLag, type MediaClock } from './clock'
-import { classifyLaps, lapHasDropout, missingFixSteps } from './laps'
+import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
+import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
+import { sessionCorners } from './corners'
+import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
 import { summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
-export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed'
+export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
 
 export class AnalysisError extends Error {
   readonly code: AnalysisErrorCode
@@ -49,6 +51,8 @@ export interface Analysis {
   /** The gyro measurement behind clock.gpsLag; null when not measured (no IMU, or refused). */
   lag: LagMeasure | null
   reasons: Map<number, 'open' | 'band' | 'stopped'>  // keyed by Lap.n
+  /** WEB-32: the whole coaching ranking behind Session.coaching (which keeps three rows). */
+  opportunities: Opportunities | null
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -56,6 +60,24 @@ function noGps(raw: RawTelemetry): AnalysisError {
   const cam = raw.camera && raw.camera !== 'Camera' ? raw.camera : 'this camera'
   return new AnalysisError('no-gps',
     `No GPS in this recording (${cam}), so no lap can be timed; the video still plays.`)
+}
+
+/** WEB-41: every surviving fix at one point (or only one fix): no start line can be placed and no
+ *  lap exists. The view shows the video with this line, not the core's "zero-length line". */
+export const NEVER_MOVED = 'The kart never moved in this recording, so there are no laps.'
+
+function neverMoved(f: Fixes): boolean {
+  for (let i = 1; i < f.lat.length; i++) if (f.lat[i] !== f.lat[0] || f.lon[i] !== f.lon[0]) return false
+  return true
+}
+
+/** "Chapter 2 is missing (GX020070.MP4) — laps around the gap are not counted." */
+export function missingChapterLine(gaps: { names: string[] }[]): string {
+  const names = gaps.flatMap((g) => g.names)
+  const nums = names.map((n) => Number(/^G[XHLP](\d{2})/i.exec(n)?.[1] ?? NaN))
+  const one = names.length === 1
+  return `Chapter${one ? '' : 's'} ${nums.join(', ')} ${one ? 'is' : 'are'} missing (${names.join(', ')})` +
+    ' — laps around the gap are not counted.'
 }
 
 function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
@@ -79,6 +101,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   let f = gateQuality(fixesOf(raw))
   f = clean(f, core)
   if (f.lat.length === 0) throw noGps(raw)
+  if (neverMoved(f)) throw new AnalysisError('never-moved', NEVER_MOVED)
 
   const times = gps9Times(f.ms, f.naive)
   const fitted = fit(times, f.naive)
@@ -96,11 +119,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     laps.setOrigin(origin)
     const seed = detectTrack(origin.lat, origin.lon)
     let line: Line
-    if (seed) {
-      line = fitStartLine(laps, seedLine(core, origin, seed))
-    } else {
-      const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
-      line = placeUnknownStartLine(laps, x, y, f.speed3d)
+    try {
+      if (seed) {
+        line = fitStartLine(laps, seedLine(core, origin, seed))
+      } else {
+        const { x, y } = core.csLocal(origin, f.lat, f.lon, f.alt)
+        line = placeUnknownStartLine(laps, x, y, f.speed3d)
+      }
+    } catch (e) {
+      // Fixes that differ only in the last bits (a kart parked with the camera on): the line
+      // placement finds no direction of travel. The same sentence as identical fixes.
+      if (e instanceof Error && /zero-length line/.test(e.message)) throw new AnalysisError('never-moved', NEVER_MOVED)
+      throw e
     }
 
     const cols = laps.trackColumns()
@@ -113,19 +143,46 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       clock = withGpsLag(fitted, lag?.lagS)
     }
     const validSet = new Set(valid)
+    // WEB-41, Session.chapter_gap_notes: a valid lap holding a join across a missing chapter is
+    // short by that chapter. The join sits at the next chapter's media start, on the telemetry
+    // axis through the STAMP map (the fitted clock, no GPS lag).
+    const joins = (raw.missingChapters ?? []).map((g) => toTelemetry(fitted, raw.chapterMediaStartS[g.k] ?? NaN))
+    const gapLaps = new Set(valid.filter((i) => joins.some((tj) => info[i].startT < tj && tj < info[i].endT)))
     const steps = missingFixSteps(cols.t)
+    // WEB-30: dropout, the corridor (off the line), the best lap they leave, the corners — over
+    // the laps a chapter gap leaves, so the reference lap is never one timed across a gap.
+    const sc = sessionCorners(valid.filter((i) => !gapLaps.has(i)), (i) => laps.lapColumns(i), (i) => info[i].timeS,
+      (t) => lapHasDropout(t, steps), hasGap,
+      Array.from({ length: Math.max(0, info.length - 1) }, (_, i) => i))
     const out: Lap[] = []
+    // Per lap: the two crossing chords and speeds the track columns lack (./delta.ts rebuilds
+    // lapColumns from them): [startChord, finishChord, startSpeed, finishSpeed].
+    const lapEdges = new Float64Array(4 * Math.max(0, info.length - 1))
     // Every piece but the last: the segmenter opens one at each crossing, and the one opened at
     // the final crossing never closes (_signal.closed_lap_ids).
     for (let i = 0; i + 1 < info.length; i++) {
       const L = info[i]
       const v = validSet.has(i)
-      out.push({
+      const lc = laps.lapColumns(i)
+      const m = lc.dist.length
+      lapEdges.set([lc.dist[1], lc.dist[m - 1] - lc.dist[m - 2],
+        lc.fullSpeed[0], lc.fullSpeed[m - 1]], 4 * i)
+      const off = sc.offLine.has(i), drop = sc.dropout.has(i), gapped = gapLaps.has(i)
+      const lap: Lap = {
         n: i + 1, startT: L.startT, endT: L.endT, timeS: L.timeS,
         startMediaT: toMedia(clock, L.startT), endMediaT: toMedia(clock, L.endT),
         startIdx: L.startIdx, endIdx: L.endIdx, distanceM: L.distanceM,
-        valid: v, clean: v && !lapHasDropout(laps.lapColumns(i).t, steps),
-      })
+        valid: v, clean: v && !drop && !off && !gapped,
+      }
+      // Session.lap_warnings: the chapter gap wins (it says why the time is wrong), then the
+      // off-line sentence over the dropout one.
+      if (v && (gapped || off || drop)) lap.excludedBy = gapped ? 'missing-chapter' : off ? 'off-line' : 'dropout'
+      if (off) lap.offLine = true
+      const cs = sc.corners?.stats.get(i)
+      if (cs) lap.corners = cs
+      const wp = sc.corners?.warps.get(i)
+      if (wp) lap.warpToBest = { best: wp[0], lap: wp[1] }
+      out.push(lap)
     }
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
@@ -136,11 +193,25 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       track: { name: seed ? seed.name : null, provisional: !seed, line: [line[0], line[1], line[2], line[3]] },
       summary: summarize(out),
       raw: rawNoImu,
+      lapEdges,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
+    if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
+    let opportunities: Opportunities | null = null
+    if (sc.corners && sc.best !== null) {
+      session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
+        list: sc.corners.list.map((c, k) => ({ n: c.cid, startDist: c.enter, apexDist: c.apex,
+          endDist: c.exit, direction: c.direction > 0 ? 'left' as const : 'right' as const,
+          turnDeg: c.turnDeg, x: sc.corners!.apexXY[k][0], y: sc.corners!.apexXY[k][1] })) }
+      // WEB-32: the ideal lap and where the time is, off the same partition.
+      const ideal = idealField(idealOf(sc), info[sc.best].timeS)
+      if (ideal) session.ideal = ideal
+      const opps = opportunities = opportunitiesOf(sc)
+      if (opps && sc.corners.list.length) session.coaching = coachingField(opps, valid.length, sc.dropout.size)
+    }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
-    return { session, analysis: { clock, lag, reasons: byN } }
+    return { session, analysis: { clock, lag, reasons: byN, opportunities } }
   } finally {
     laps.dispose()
   }

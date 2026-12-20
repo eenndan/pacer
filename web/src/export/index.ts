@@ -2,6 +2,7 @@
 // click, so this must run inside one), then hands the lap to export.worker.ts and reports back.
 // The worker — and mediabunny with it — is only fetched when an export starts.
 import type { ChapterFile, Lap, Session } from '../contracts'
+import { deltaAlongLap } from '../analysis/delta'
 import { mark } from '../perf'
 import { fmtLapTime } from './overlay'
 import type { ExportChapter, ExportFromWorker, ExportJob, ExportMode, ExportProgress } from './protocol'
@@ -44,6 +45,25 @@ export function suggestedName(lap: Lap, mode: ExportMode): string {
 
 const abortError = () => new DOMException('The export was cancelled.', 'AbortError')
 
+/** WEB-41: the picked file is created (empty) by the picker; an export that never completed must
+ *  not leave it behind. FileSystemHandle.remove() where the browser has it, else the entry is
+ *  removed from its folder when that folder is the origin's private one (resolve() finds it);
+ *  anywhere else the file stays — nothing else can reach it. Never called after a completion. */
+async function removeUnfinished(handle: FileSystemFileHandle): Promise<void> {
+  const h = handle as FileSystemFileHandle & { remove?: () => Promise<void> }
+  try {
+    if (h.remove) return await h.remove()
+    const root = await navigator.storage?.getDirectory?.()
+    const path = root ? await root.resolve(handle) : null
+    if (!root || !path?.length) return
+    let dir = root
+    for (const part of path.slice(0, -1)) dir = await dir.getDirectoryHandle(part)
+    await dir.removeEntry(path.at(-1)!)
+  } catch {
+    /* gone already, or not ours to remove: leave it */
+  }
+}
+
 export function startExport(opts: ExportOptions): ExportHandle {
   const { session, lap, files, mode } = opts
   let worker: Worker | null = null
@@ -51,6 +71,18 @@ export function startExport(opts: ExportOptions): ExportHandle {
   let rejectDone: ((e: unknown) => void) | null = null
 
   mark('export-start')
+  let picked: FileSystemFileHandle | null = null
+  let completed = false
+  // A reload or a closed tab mid-export: the removal is started; it may or may not finish. What
+  // it can leave is the EMPTY file the picker created, never a partial one: the writable writes a
+  // swap file that replaces the picked file only on close (edge case reload-mid-export). WEB-42
+  // measured the alternative — export into an OPFS temp file, copy to the handle at the end: the
+  // copy is cheap (113 MB, a 60 s lap at 15 Mbit/s: ~140 ms OPFS to OPFS, under 1 % of a 18–27 s
+  // export) but it changes nothing, since the picker has already created the empty file by then,
+  // and it doubles the disk use. So the write stays direct, and a later start does nothing: the
+  // page holds no permission to the user's folder after a reload.
+  const onHide = () => { if (picked && !completed) void removeUnfinished(picked) }
+  addEventListener('pagehide', onHide)
   const done = (async () => {
     const name = suggestedName(lap, mode)
     // The picker opens before anything else awaits, while the click still counts as a gesture.
@@ -62,6 +94,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
         startIn: 'videos',
         types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }],
       }) // an AbortError here is the user closing the picker; it propagates as-is
+      picked = handle
     }
     if (cancelledEarly) throw abortError()
 
@@ -81,12 +114,17 @@ export function startExport(opts: ExportOptions): ExportHandle {
         else reject(new Error(m.line))
       }
       w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
-      w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer])
+      w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
+        ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])])
     }).finally(() => w.terminate())
+    completed = true
 
     if (blob) download(blob, name)
     mark('export-done')
-  })()
+  })().catch(async (e) => {
+    if (picked && !completed) await removeUnfinished(picked)
+    throw e
+  }).finally(() => removeEventListener('pagehide', onHide))
 
   return {
     done,
@@ -116,6 +154,9 @@ function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportM
   // the lap's samples plus one either side, so the first and last frames interpolate
   const i0 = Math.max(0, lap.startIdx - 1)
   const i1 = Math.min(session.mediaT.length, lap.endIdx + 2)
+  const best = session.summary
+  const along = best.fastestN !== null && best.fastestS !== null && best.fastestN !== lap.n
+    ? deltaAlongLap(session, lap.n, best.fastestN) : null
   return {
     type: 'start',
     mode,
@@ -126,6 +167,7 @@ function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportM
     x: Float32Array.from(session.x.subarray(i0, i1)),
     y: Float32Array.from(session.y.subarray(i0, i1)),
     speed: Float32Array.from(session.speed.subarray(i0, i1)),
+    ...(along ? { delta: { ...along, gapS: lap.timeS - best.fastestS! } } : {}),
     out,
   }
 }

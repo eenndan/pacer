@@ -1,0 +1,528 @@
+// The edge cases (WEB-41): one case per defect an independent verifier found on the built page,
+// each the verifier's own repro made a check. Starts `vite preview` on a free port (so the page
+// runs under the preview's COOP/COEP and Content-Security-Policy headers), drives the installed
+// Chrome, and exits non-zero if any case fails. Synthetic recordings only, written into a
+// `mktemp -d` directory that is deleted at the end: studio/dev/synth_gopro.py (numpy + ffmpeg)
+// for the GoPro files, ffmpeg for a clip with no GPS.
+//
+//   npm run build && npm run edge [-- --only name,name] [--dist DIR]
+//   PACER_PYTHON=<python with numpy>  (default python3)
+//
+// --dist previews another build (e.g. the base branch's, to see a case fail before its fix).
+
+import { execFileSync, spawn } from 'node:child_process'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { chromium } from 'playwright'
+
+const args = process.argv.slice(2)
+let only = null
+let dist = null
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--only') only = new Set(args[++i].split(','))
+  else if (args[i] === '--dist') dist = args[++i]
+}
+const web = new URL('..', import.meta.url).pathname
+const root = join(web, '..')
+const python = process.env.PACER_PYTHON || 'python3'
+const tmp = mkdtempSync(join(tmpdir(), 'pacer-edge-'))
+
+// ---- the recordings -----------------------------------------------------------------------------
+
+// synth_gopro with its flat placeholder picture; `still` pins every fix to the first one's
+// position (a kart parked with the camera on), speeds left as they were.
+const GEN = `
+import struct, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev import synth_gopro as sg
+out, laps, chapters, still = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == '1'
+if still:
+    orig = sg._gps_rows
+    def pinned(*a, **k):
+        media, rows = orig(*a, **k)
+        f0 = struct.unpack('>7i2H', rows[0])
+        return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
+    sg._gps_rows = pinned
+for p in sg.generate(out, laps=laps, chapters=chapters).paths:
+    print(p)
+`
+const gen = (name, laps, chapters, still = false) =>
+  execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0'], { encoding: 'utf8' })
+    .trim().split('\n').filter(Boolean)
+const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
+  "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
+{ encoding: 'utf8' }).trim()
+if (!ffmpeg) throw new Error('ffmpeg not found (PACER_FFMPEG, PATH or the python env)')
+
+const want = (n) => !only || only.has(n)
+const rec = {}
+const need = (k, f) => (rec[k] ??= f())
+const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapters, laps to time
+const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
+const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
+const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
+const clip = () => need('clip', () => {
+  // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
+  const p = join(tmp, 'VID_20261219.mp4')
+  execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30', '-t', '4',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', p])
+  const later = new Date(Date.now() + 3600e3)
+  utimesSync(p, later, later)
+  return [p]
+})
+const cut = () => need('cut', () => {
+  // The first chapter, copied to 60 % of its bytes under its own name (the card pulled mid-copy).
+  const src = gp()[0]
+  const dir = join(tmp, 'cut')
+  execFileSync('mkdir', ['-p', dir])
+  const b = readFileSync(src)
+  writeFileSync(join(dir, basename(src)), b.subarray(0, Math.floor(b.length * 0.6)))
+  return [join(dir, basename(src))]
+})
+
+// ---- the page -----------------------------------------------------------------------------------
+
+const freePort = () =>
+  new Promise((res, rej) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address()
+      s.close(() => res(port))
+    })
+    s.on('error', rej)
+  })
+
+async function preview(outDir) {
+  const port = await freePort()
+  const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1',
+    ...(outDir ? ['--outDir', outDir] : [])], { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise((res, rej) => {
+    server.stdout.on('data', (d) => String(d).includes(String(port)) && res())
+    server.on('exit', (c) => rej(new Error(`vite preview exited ${c}`)))
+  })
+  return { url: `http://127.0.0.1:${port}/`, server }
+}
+
+const LAPS = 'section.laps tbody tr'
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+let site = null
+
+/** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
+ *  OPFS, as journey.mjs does, and every CSP violation recorded. */
+async function newPage(base = site.url) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true })
+  const page = await ctx.newPage()
+  // Every uncaught page error and console error fails the case (checked after it, and after a
+  // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
+  // a case that provokes an error on purpose catches it in the page instead.
+  page.errors = []
+  page.on('pageerror', (e) => page.errors.push(`page error: ${e.message} ${(e.stack ?? '').split('\n')[1]?.trim() ?? ''}`))
+  page.on('console', (m) => m.type() === 'error' && page.errors.push(`console error: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`))
+  await page.addInitScript(() => {
+    window.__csp = []
+    addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`))
+    window.showSaveFilePicker = async (o) => {
+      const dir = await navigator.storage.getDirectory()
+      window.__savedAs = o?.suggestedName ?? 'export.mp4'
+      return dir.getFileHandle(window.__savedAs, { create: true })
+    }
+  })
+  page.base = base
+  return page
+}
+
+/** Opens `files` through the file input; resolves to what the page showed. */
+async function open(page, files, query = '?perf') {
+  await page.goto(page.base + query)
+  await page.setInputFiles('#file', files)
+  return Promise.race([
+    page.waitForSelector(LAPS, { timeout: 30000 }).then(() => 'laps'),
+    page.waitForSelector('.error', { timeout: 30000 }).then(() => 'error'),
+    page.waitForSelector('.video-only-line', { timeout: 30000 }).then(() => 'video-only'),
+  ])
+}
+
+const text = (page, sel) => page.$eval(sel, (e) => e.textContent.trim()).catch(() => null)
+const lapCount = (page) => page.$$eval(LAPS, (r) => r.length)
+const selected = (page) => page.$eval('section.laps tr.sel td', (td) => td.firstChild.textContent.trim()).catch(() => null)
+
+/** A drop of `files` built inside the page (a DataTransfer of File objects, no handles). */
+async function drop(page, files) {
+  await page.evaluate(() => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.multiple = true
+    i.id = '__drop'
+    i.hidden = true
+    document.body.append(i)
+  })
+  await page.setInputFiles('#__drop', files)
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    for (const f of document.getElementById('__drop').files) dt.items.add(f)
+    document.getElementById('__drop').remove()
+    dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+}
+
+function expect(cond, what) {
+  if (!cond) throw new Error(what)
+}
+
+async function exportStart(page) {
+  await page.click('text=Export fastest lap')
+  await page.waitForSelector('[data-export=running]', { timeout: 10000 })
+}
+
+// ---- the cases ----------------------------------------------------------------------------------
+
+const cases = {
+  // 1. A GoPro recording plus a NEWER clip with no GPS: the GoPro one opens.
+  async 'mixed-drop-newer-clip'(page) {
+    const got = await open(page, [...gp(), ...clip()])
+    expect(got === 'laps', `showed ${got}: ${await text(page, '.error')}`)
+    return `${await lapCount(page)} laps from ${basename(gp()[0])}; the newer clip listed, not opened`
+  },
+
+  // 2. No GPS: the line, and the video it promises — no numbers, no export, a way out.
+  async 'no-gps-video-only'(page) {
+    const got = await open(page, clip())
+    expect(got === 'video-only', `showed ${got}: ${await text(page, '.error')}`)
+    const line = await text(page, '.video-only-line span')
+    expect(/^No GPS in this recording \(.+\), so no lap can be timed; the video still plays\.$/.test(line), `line: ${line}`)
+    await page.waitForFunction(() => document.querySelector('.slot-video video')?.duration > 0, null, { timeout: 15000 })
+    expect(!(await page.$('.strip')) && !(await page.$('[data-export]')), 'summary or export shown')
+    expect(await page.isVisible('.video-only-line .again'), '"Choose another file" not visible')
+    return `"${line}"; the video loaded (${await page.$eval('.slot-video video', (v) => v.duration.toFixed(1))} s)`
+  },
+
+  // 3. A deploy while a tab is open: its export worker (gone from the server and from the new
+  //    manifest) still comes from the previous cache.
+  async 'sw-old-deploy-export'() {
+    const copy = join(tmp, 'site')
+    cpSync(dist ?? join(web, 'dist'), copy, { recursive: true })
+    const own = await preview(copy)
+    const page = await newPage(own.url)
+    try {
+      await page.goto(own.url + '?perf')
+      await page.waitForFunction(async () => {
+        if (!navigator.serviceWorker.controller) return false
+        for (const k of await caches.keys())
+          if ((await (await caches.open(k)).keys()).some((r) => /export\.worker-/.test(r.url))) return true
+        return false
+      }, null, { timeout: 30000, polling: 250 })
+      await page.setInputFiles('#file', gp())
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      // The deploy: a new sw.js (new cache, a manifest without the old export worker), the old file gone.
+      const worker = readdirSync(join(copy, 'assets')).find((f) => /^export\.worker-/.test(f))
+      rmSync(join(copy, 'assets', worker))
+      const sw = readFileSync(join(copy, 'sw.js'), 'utf8')
+      const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]).filter((e) => e.url !== `assets/${worker}`)
+      writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(manifest)}\n`)
+        .replace(/"pacer-[0-9a-f]{12}"/, '"pacer-deploy00002"'))
+      await page.evaluate(async () => {
+        const r = await navigator.serviceWorker.getRegistration()
+        await r.update()
+      })
+      await page.waitForFunction(async () => (await caches.keys()).includes('pacer-deploy00002') &&
+        navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 30000, polling: 250 })
+      await page.waitForFunction(async () => {
+        const r = await navigator.serviceWorker.getRegistration()
+        return r.active && !r.installing && !r.waiting
+      }, null, { timeout: 30000, polling: 250 })
+      await page.click('text=Export fastest lap')
+      await page.waitForFunction(() => window.__pacerPerf()['export-done'] !== undefined || !!document.querySelector('[data-export=error]'),
+        null, { timeout: 120000 })
+      const err = await text(page, '[data-export=error] [role=alert]')
+      expect(!err, `export after the deploy: ${err}`)
+      return `${worker} deleted and dropped from the new manifest; the open tab still exported`
+    } finally {
+      await page.context().close()
+      own.server.kill()
+    }
+  },
+
+  // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left.
+  async 'export-cancel-and-drop'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const before = await lapCount(page)
+    await exportStart(page)
+    await drop(page, short())
+    await page.waitForSelector('.error', { timeout: 5000 })
+    const line = await text(page, '.error span')
+    expect(line === 'Export in progress — the new recording opens when it finishes or you cancel.', `line: ${line}`)
+    expect((await lapCount(page)) === before && (await page.$('[data-export=running]')), 'the drop replaced the session')
+    await page.click('[data-export=running] button')
+    await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
+    await page.waitForTimeout(300)
+    const left = await page.evaluate(async () => {
+      try {
+        const f = await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()
+        return `${f.size} bytes`
+      } catch {
+        return null
+      }
+    })
+    expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
+    return `"${line}"; after Cancel no file is left`
+  },
+
+  // 4b. A reload mid-export (WEB-42): the picked file is never left PARTIAL. The writable writes
+  //    to a swap file that only replaces the picked one on close, so what can be left is the empty
+  //    file the picker created (when the pagehide removal does not finish) — or nothing.
+  async 'reload-mid-export'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await exportStart(page)
+    await page.waitForFunction(() => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    const name = await page.evaluate(() => window.__savedAs)
+    await page.reload()
+    await page.waitForTimeout(500)
+    const left = await page.evaluate(async (n) => {
+      const dir = await navigator.storage.getDirectory()
+      const names = []
+      for await (const k of dir.keys()) names.push(k)
+      try {
+        return { size: (await (await dir.getFileHandle(n)).getFile()).size, names }
+      } catch {
+        return { size: null, names }
+      }
+    }, name)
+    expect(left.size === null || left.size === 0, `a reload left ${name} at ${left.size} bytes`)
+    expect(!left.names.some((k) => k.endsWith('.crswap')), `a swap file was left: ${left.names.join(', ')}`)
+    return `after the reload ${name} is ${left.size === null ? 'gone' : 'empty (0 bytes)'}; no swap file`
+  },
+
+  // 5. A touch that scrolls the lap table (pointerdown, no click) selects nothing.
+  async 'touch-scroll-no-select'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const sel = await selected(page)
+    const rows = await page.$$(`${LAPS}:not(.sel)`)
+    await rows[0].dispatchEvent('pointerdown', { button: 0, pointerType: 'touch', isPrimary: true })
+    await page.waitForTimeout(300)
+    expect((await selected(page)) === sel, `pointerdown selected lap ${await selected(page)}`)
+    await rows[0].click()
+    expect((await selected(page)) !== sel, 'a click did not select')
+    return `pointerdown kept lap ${sel}; a click selected lap ${await selected(page)}`
+  },
+
+  // 6. A drop on an open session opens the new recording.
+  async 'drop-on-open-session'(page) {
+    expect((await open(page, short())) === 'laps', 'no laps')
+    const was = await text(page, '.track .file')
+    await drop(page, gp())
+    await page.waitForFunction((w) => document.querySelector('.track .file')?.textContent.trim() !== w &&
+      document.querySelectorAll('section.laps tbody tr').length > 0, was, { timeout: 30000 })
+    const now = await text(page, '.track .file')
+    expect(now.includes(basename(gp()[0])), `opened ${now}`)
+    return `${was} → ${now}`
+  },
+
+  // 8. A cut-short GoPro file says so, not "This isn't a GoPro MP4".
+  async 'incomplete-file'(page) {
+    const got = await open(page, cut())
+    const line = await text(page, '.error span')
+    const want = `${basename(cut()[0])} looks incomplete — copy it from the card again.`
+    expect(got === 'error' && line === want, `showed ${got}: ${line}`)
+    return `"${line}"`
+  },
+
+  // 9. Every fix at one point: no laps, the line, the video — not a technical error.
+  async 'never-moved'(page) {
+    const got = await open(page, still())
+    const line = await text(page, '.video-only-line span')
+    expect(got === 'video-only' && line === 'The kart never moved in this recording, so there are no laps.',
+      `showed ${got}: ${line ?? (await text(page, '.error'))}`)
+    return `"${line}"`
+  },
+
+  // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
+  //    and must not read files[0] (it threw "reading 'file'" from VideoSync.pump; the error gate
+  //    after every case now fails it).
+  async 'fixture-no-files'(page) {
+    await page.goto(page.base + '?fixture=invalid')
+    await page.waitForSelector(LAPS, { timeout: 10000 })
+    await page.click(`${LAPS}:nth-child(2)`)
+    await page.waitForTimeout(300)
+    return `${await lapCount(page)} laps, a lap clicked, no page error`
+  },
+
+  // 10 + 12. The strip's words agree with its numbers: the consistency minimum is stats.ts's,
+  //    and a session with laps none of which passed says "No timed lap" with the reason.
+  async 'strip-texts'(page) {
+    expect((await open(page, short())) === 'laps', 'no laps')
+    const whys = await page.$$eval('.strip .stat', (s) => s.map((e) => [e.querySelector('.stat-label').textContent,
+      e.querySelector('.stat-value').textContent, e.querySelector('.stat-why')?.textContent ?? '']))
+    const by = Object.fromEntries(whys.map(([l, v, w]) => [l, { v, w }]))
+    const clean = Number(by.Laps.v.split('/')[0])
+    expect(clean >= 3 || by.Consistency.w === 'needs three clean laps', `Consistency with ${clean} clean: "${by.Consistency.w}"`)
+    expect(by['Gap to 2nd'].v !== '—' || by['Gap to 2nd'].w === 'only one timed lap', `Gap to 2nd: ${JSON.stringify(by['Gap to 2nd'])}`)
+    await page.goto(page.base + '?fixture=invalid')
+    await page.waitForSelector(LAPS, { timeout: 10000 })
+    const hero = await text(page, '.strip .stat.hero .stat-value')
+    const why = await text(page, '.strip .stat.hero .stat-why')
+    const gapWhy = await page.$$eval('.strip .stat', (s) => s[1].querySelector('.stat-why').textContent)
+    expect(hero === 'No timed lap' && /^\d+ laps found, none passed the checks$/.test(why) && gapWhy === 'no timed lap',
+      `no valid lap: "${hero}" / "${why}" / "${gapWhy}"`)
+    expect(!(await page.$('.strip-action button')), 'an export button with no timed lap')
+    return `${clean} clean: "${by.Consistency.w}"; none valid: "${hero}" — "${why}"`
+  },
+
+  // 11. Space on a focused button is the button's; ↑/↓ in a scrollable box are the box's.
+  async 'keys-leave-controls'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const r = await page.evaluate(() => {
+      const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+      const btn = document.querySelector('.strip-action button') ?? document.querySelector('button')
+      const box = document.createElement('div')
+      box.style.cssText = 'overflow:auto;height:40px'
+      box.tabIndex = 0
+      box.append(Object.assign(document.createElement('div'), { style: 'height:400px' }))
+      document.body.append(box)
+      const out = { space: key(btn, ' '), arrow: key(box, 'ArrowDown'), table: key(document.querySelector('section.laps'), 'ArrowDown') }
+      box.remove()
+      return out
+    })
+    expect(r.space && r.arrow && !r.table, `not prevented: ${JSON.stringify(r)} (want space, arrow true; table false)`)
+    return 'Space on a button and ↓ in a scrollable box left alone; ↓ on the lap table still selects'
+  },
+
+  // 13. GX01 + GX03: the gap is named, and a lap timed across it is not counted.
+  async 'missing-chapter'(page) {
+    const [a, , c] = gp3()
+    expect((await open(page, [a, c])) === 'laps', 'no laps')
+    const line = await text(page, '.notice span')
+    const b = basename(gp3()[1])
+    expect(line === `Chapter 2 is missing (${b}) — laps around the gap are not counted.`, `notice: ${line}`)
+    const marks = await page.$$eval(LAPS, (r) => r.filter((t) => /chapter gap/.test(t.textContent) || t.classList.contains('invalid'))
+      .map((t) => t.querySelector('td').firstChild.textContent))
+    const fastest = await page.$eval(`${LAPS}.fastest td`, (td) => td.firstChild.textContent).catch(() => null)
+    expect(!marks.includes(fastest), `the fastest lap ${fastest} is one around the gap`)
+    return `"${line}"; laps not counted: ${marks.join(', ') || 'none'}; fastest ${fastest}`
+  },
+
+  // 14. GX010070 from two folders is two recordings; one name twice in a folder keeps the larger.
+  async 'two-cards-one-number'() {
+    const { tsImport } = await import('tsx/esm/api')
+    const { groupRecordings } = await tsImport('../src/demux/chapters.ts', import.meta.url)
+    const f = (name, size, dir, t = 0) => ({ name, dir, file: { size, lastModified: t, name } })
+    const two = groupRecordings([f('GX010070.MP4', 10, 'A'), f('GX010070.MP4', 12, 'B'), f('GX020070.MP4', 9, 'B')])
+    expect(two.length === 2 && two.map((r) => r.chapters.length).sort().join() === '1,2', `two folders: ${JSON.stringify(two.map((r) => r.key))}`)
+    const one = groupRecordings([f('GX010070.MP4', 10), f('GX010070.MP4', 99), f('GX020070.MP4', 9)])
+    expect(one.length === 1 && one[0].chapters.length === 2 && one[0].chapters[0].file.size === 99, 'same name twice')
+    return `keys ${two.map((r) => r.key).join(', ')}; a duplicate name keeps the 99-byte copy`
+  },
+
+  // 14b. Legacy and HERO5-era names, as studio/chapters.py reads them: GH/GX/GL/GP group by prefix
+  //    and NNNN; GOPRnnnn is chapter 1 of the GP recording for the missing-chapter rules only (the
+  //    desktop's grouping keeps it a single-chapter recording, and so does this one).
+  async 'legacy-names'() {
+    const { tsImport } = await import('tsx/esm/api')
+    const { groupRecordings, gapJoins, missingChapters, chapterNumber } = await tsImport('../src/demux/chapters.ts', import.meta.url)
+    const f = (name) => ({ name, file: { size: 1, lastModified: 0, name } })
+    const recs = groupRecordings(['GP020042.MP4', 'GOPR0042.MP4', 'GP010042.MP4', 'GH010042.MP4', 'GL020042.mp4', 'GL010042.MP4'].map(f))
+    const shape = recs.map((r) => r.chapters.map((c) => c.name).join('+')).sort().join(' | ')
+    expect(shape === 'GH010042.MP4 | GL010042.MP4+GL020042.mp4 | GOPR0042.MP4 | GP010042.MP4+GP020042.MP4', `groups: ${shape}`)
+    expect(chapterNumber('GOPR0042.MP4').n === 1 && chapterNumber('GP010042.MP4').n === 2 && chapterNumber('GX010042.MP4').n === 1, 'numbering')
+    expect(chapterNumber('GOPR00420.MP4') === null && chapterNumber('hero6.mp4') === null, 'non-names')
+    const gap = gapJoins(['GOPR0042.MP4', 'GP020042.MP4'])
+    expect(JSON.stringify(gap) === '[{"k":1,"names":["GP010042.MP4"]}]', `legacy gap: ${JSON.stringify(gap)}`)
+    expect(JSON.stringify(gapJoins(['GH010042.MP4', 'GH030042.MP4'])) === '[{"k":1,"names":["GH020042.MP4"]}]', 'GH gap')
+    expect(!gapJoins(['GP010042.MP4', 'GP020042.MP4']).length && !gapJoins(['GH010042.MP4', 'GX030042.MP4']).length, 'no gap')
+    const lead = missingChapters('GP020042.MP4', ['GP020042.MP4'])
+    expect(JSON.stringify(lead) === '[[1,"GOPR0042.MP4"],[2,"GP010042.MP4"]]', `legacy missing: ${JSON.stringify(lead)}`)
+    expect(!missingChapters('GP010042.MP4', ['GOPR0042.MP4', 'GP010042.MP4']).length, 'whole legacy recording')
+    expect(JSON.stringify(missingChapters('GX030042.MP4', ['GX030042.MP4', 'GX010042.MP4'])) === '[[2,"GX020042.MP4"]]', 'GX middle')
+    expect(!missingChapters('GX010042.MP4', ['GX010042.MP4']).length && !missingChapters('clip.mp4', []).length, 'lone')
+    return `${recs.length} recordings from 6 names; GOPR+GP02 gap names GP010042.MP4; GP02 alone misses GOPR0042 and GP01`
+  },
+
+  // 16. Accessibility (WEB-42): the chart says in words what it draws, focus lands on the session's
+  //    heading, the view has one live region, "More" and the Recent list work from the keyboard,
+  //    and the Quick clip says it starts early.
+  async 'a11y-session'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
+    expect(focused, `focus on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60))}`)
+    const lives = await page.$$eval('.session [aria-live], .session [role=alert], .session [role=status]',
+      (l) => l.filter((e) => !e.closest('.slot-video, .export')).map((e) => e.className))
+    expect(lives.length === 1 && lives[0] === 'live', `live regions: ${lives.join(', ')}`)
+    await page.click(`${LAPS}:not(.fastest):not(.invalid)`)
+    await page.waitForTimeout(100)
+    const n = await selected(page)
+    const label = await page.$eval('.slot-chart canvas', (c) => c.getAttribute('aria-label'))
+    const want = `Speed against distance, lap ${n}; Δ to best (lap `
+    expect(label?.startsWith(want) && /\) [+−]\d+\.\d{3} s at the line(; corners? C\d+(–C\d+)? marked)?$/.test(label), `chart label: ${label}`)
+    await page.focus('.export summary')
+    await page.keyboard.press('Enter')
+    expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
+    await page.keyboard.press('Tab')
+    const quick = await page.evaluate(() => document.activeElement?.textContent ?? '')
+    expect(quick === 'Quick clip (no overlay, starts up to 1 s early)', `Tab from More: "${quick}"`)
+    await page.goto(page.base)
+    await page.waitForSelector('.recent-open', { timeout: 10000 })
+    let tabs = 0
+    while (tabs++ < 15 && !(await page.evaluate(() => document.activeElement?.matches('.recent-open')))) await page.keyboard.press('Tab')
+    expect(tabs <= 15, 'Tab never reached the Recent list')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('#msg')?.textContent || document.querySelector('section.laps'), null, { timeout: 10000 })
+    return `focus on the heading; one live region; "${label}"; More + Quick clip and Recent by keyboard (${tabs} Tabs)`
+  },
+
+  // 17. A click on the lap whose first frame is already on screen (WEB-42): it plays from there
+  //    with no seek (a seek re-decodes from the keyframe before it), and first-frame is marked.
+  async 'click-shown-lap'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.paused && !v.seeking && v.readyState >= 2 }, null, { timeout: 10000 })
+    await page.evaluate(() => {
+      window.__seeks = 0
+      document.querySelector('video').addEventListener('seeking', () => window.__seeks++)
+    })
+    await page.click(`${LAPS}.fastest`)
+    await page.waitForFunction(() => { const p = window.__pacerPerf(); return p.play !== undefined && p['first-frame'] > p.play }, null, { timeout: 10000 })
+    await page.waitForTimeout(300)
+    const r = await page.evaluate(() => ({ seeks: window.__seeks, paused: document.querySelector('video').paused,
+      ms: window.__pacerPerf()['first-frame'] - window.__pacerPerf().play }))
+    expect(r.seeks === 0 && !r.paused, `seeks ${r.seeks}, paused ${r.paused}`)
+    return `no seek, playing; first frame marked ${r.ms.toFixed(0)} ms after the click`
+  },
+
+  // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
+  async 'csp-header'(page) {
+    const res = await page.goto(page.base)
+    const csp = res.headers()['content-security-policy'] ?? ''
+    expect(/script-src 'self' 'wasm-unsafe-eval' 'sha256-/.test(csp) && /connect-src 'self'/.test(csp), `CSP: ${csp || 'none'}`)
+    await page.click('#demo')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    return `${csp.split(';').length} directives; the demo runs under them`
+  },
+}
+
+let failed = 0
+try {
+  site = await preview(dist)
+  for (const [name, run] of Object.entries(cases)) {
+    if (!want(name)) continue
+    const page = run.length ? await newPage() : null
+    try {
+      const said = await run(page)
+      const csp = page && !page.isClosed() ? await page.evaluate(() => window.__csp ?? []) : []
+      expect(!csp.length, `CSP violations: ${csp.join('; ')}`)
+      if (page && !page.isClosed()) await page.waitForTimeout(300)
+      expect(!page?.errors.length, page?.errors.join(' | '))
+      console.log(`ok    ${name}: ${said}`)
+    } catch (e) {
+      failed++
+      console.log(`FAIL  ${name}: ${e.message.split('\n')[0]}`)
+    } finally {
+      await page?.context().close()
+    }
+  }
+} finally {
+  await browser.close()
+  site?.server.kill()
+  rmSync(tmp, { recursive: true, force: true })
+}
+console.log(failed ? `${failed} case(s) failed` : 'all cases passed')
+process.exit(failed ? 1 : 0)

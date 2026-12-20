@@ -2,7 +2,12 @@
 // Speeds are m/s, angles degrees, times seconds; x/y are local metres.
 // Arrays of one object share a length.
 
-export interface ChapterFile { file: File; name: string; handle?: FileSystemFileHandle }
+export interface ChapterFile {
+  file: File; name: string; handle?: FileSystemFileHandle
+  /** The folder it came from, when the pick or drop said (a folder dropped, webkitRelativePath):
+   *  part of the recording's key, so GX010070 from two cards stays two recordings (WEB-41). */
+  dir?: string
+}
 export interface Recording { key: string; chapters: ChapterFile[] }   // chained, in order
 
 export interface RawTelemetry {
@@ -16,6 +21,10 @@ export interface RawTelemetry {
   chapterDurationS: Float64Array     // from the video track
   camera: string                     // e.g. "HERO11 Black", '' if unknown
   gps: 'GPS9' | 'GPS5' | 'none'
+  /** WEB-41: where the chained chapters jump across chapters that are not among them (GX01 +
+   *  GX03): k = the index of the chapter AFTER the jump, names = the missing chapters' file
+   *  names (studio/chapters.py gap_joins). Absent when the chapters are consecutive. */
+  missingChapters?: { k: number; names: string[] }[]
 }
 
 export interface Lap {
@@ -25,6 +34,34 @@ export interface Lap {
   startIdx: number; endIdx: number
   distanceM: number
   valid: boolean; clean: boolean
+  /** Why a valid lap is not clean (WEB-30): a GPS dropout its time can feel, or it left the line
+   *  the other laps drive (the corridor test); absent on a clean or invalid lap. */
+  excludedBy?: 'dropout' | 'off-line' | 'missing-chapter'
+  /** True when the lap left the line, even if a dropout also holds (an off-line lap may never be
+   *  the best, not even when every lap is flagged); absent when it did not. */
+  offLine?: boolean
+  /** Per corner, in Session.corners.list order (valid laps only). */
+  corners?: LapCorner[]
+  /** The corner-anchored warp onto the best lap (studio CornerModel.lap_alignment): knots of a
+   *  monotone piecewise-linear map, best-lap odometer (m) → this lap's odometer (m). Absent on
+   *  the best lap itself and where no warp could be built (the Δ then pairs equal fractions). */
+  warpToBest?: { best: Float64Array; lap: Float64Array }
+}
+
+/** One lap through one corner (studio/corners.py CornerStat; speeds m/s, distance on this lap). */
+export interface LapCorner {
+  timeS: number
+  minSpeed: number; minSpeedDist: number
+  entrySpeed: number; exitSpeed: number
+}
+
+/** One detected corner, on the best lap's odometer (m) and in local metres at its apex. */
+export interface Corner {
+  n: number                          // C1… in track order
+  startDist: number; apexDist: number; endDist: number
+  direction: 'left' | 'right'
+  turnDeg: number
+  x: number; y: number
 }
 
 export interface Summary {
@@ -32,6 +69,25 @@ export interface Summary {
   gapToSecondS: number | null
   lapCount: number; cleanCount: number
   spreadS: number | null; sigmaS: number | null
+}
+
+/** WEB-32: the ideal lap (studio corner_model.SegmentBests): the quickest time through each corner
+ *  and each straight over the clean laps, stitched. Present only where the desktop shows one. */
+export interface Ideal {
+  totalS: number
+  /** The best lap's printed time minus the ideal's (ms, ≥ 0): "on the table". */
+  gapMs: number
+  laps: number; donors: number; corners: number
+}
+
+/** WEB-32: where the time is (studio/coaching.py): the desktop's headline, theme sentence and its
+ *  "Start with" line, and up to three ranked corners; `empty` when it ranks nothing. */
+export interface Coaching {
+  headline: string
+  sentence: string
+  start: string
+  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number }[]
+  empty?: { title: string; body: string }
 }
 
 export interface Session {
@@ -45,6 +101,22 @@ export interface Session {
   /** The GPS stamps' latency behind the picture (s), measured from the gyro and already folded
    *  into mediaT / startMediaT; absent when not measured (the map is then uncorrected). */
   gpsLagS?: number
+  /** The corners (WEB-30), detected on the best lap's odometer; absent with no best lap. */
+  corners?: { refLapN: number; refDistM: number; list: Corner[] }
+  /** WEB-41: the one line the view shows above the session (a missing chapter; no laps because
+   *  the kart never moved; no GPS). Absent when there is nothing to say. */
+  notice?: string
+  /** WEB-41: no lap can be timed (no GPS, or the kart never moved): the view shows the video
+   *  and the notice only. */
+  videoOnly?: boolean
+  /** WEB-31: per lap (Session.laps order) [startChordM, finishChordM, startSpeed, finishSpeed] —
+   *  the interpolated crossings the track columns lack, so analysis/delta.ts can rebuild the
+   *  core's lap columns. Absent from an older Session: no Δ is drawn. */
+  lapEdges?: Float64Array
+  /** WEB-32: absent with no corner partition, or where one lap holds every segment. */
+  ideal?: Ideal
+  /** WEB-32: absent with no corners (nothing to rank). */
+  coaching?: Coaching
 }
 
 export type ScanMessage =

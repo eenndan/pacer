@@ -21,7 +21,8 @@
 // bits), and each GYRO/GRAV column as the sha256 of those bytes (size: see dumpPy).
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, openAsBlob, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { open, type FileHandle } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -152,7 +153,9 @@ try {
   } else if (live || paths.length) {
     if (!paths.length) { synth(join(tmp, 'rec'), laps); paths = mp4s(join(tmp, 'rec')) }
     refPath = join(tmp, 'native.json');
+    const td = performance.now();
     dump(refPath, paths, 'values');
+    console.log(`desktop read (python, incl. start-up + JSON): ${(performance.now() - td).toFixed(0)} ms`);
   } else {
     paths = mp4s(fixtures); refPath = join(fixtures, 'reference.json');
   }
@@ -162,9 +165,25 @@ try {
   for (const k of COLS) nat[k] = Array.from(f64(ref.cols[k]));
 
   // ---- ours
+  // Not fs.openAsBlob: Node 22's file-backed Blob keeps its size modulo 2^32, so a real 11.9 GB
+  // GoPro chapter came back as 3.3 GB and its tail moov "missing". A read-only handle behind the
+  // two Blob calls the demux makes (size, slice().arrayBuffer()) — counting what it reads.
+  const io = { slices: 0, bytes: 0 };
+  const handles: FileHandle[] = [];
   const files: ChapterFile[] = await Promise.all(paths.map(async p => {
-    const blob = await openAsBlob(p);
-    const file = Object.assign(blob, { name: basename(p), lastModified: statSync(p).mtimeMs, webkitRelativePath: '' }) as unknown as File;
+    const fh = await open(p, 'r'); handles.push(fh);
+    const st = statSync(p);
+    const slice = (s = 0, e = st.size) => ({
+      async arrayBuffer() {
+        const a = Math.max(0, Math.min(s, st.size)), n = Math.max(0, Math.min(e, st.size) - a);
+        const buf = Buffer.alloc(n);
+        let got = 0;
+        while (got < n) { const r = await fh.read(buf, got, n - got, a + got); if (!r.bytesRead) break; got += r.bytesRead }
+        io.slices++; io.bytes += got;
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + got);
+      },
+    });
+    const file = { size: st.size, name: basename(p), lastModified: st.mtimeMs, webkitRelativePath: '', slice } as unknown as File;
     return { file, name: basename(p) };
   }));
   const recs = groupRecordings(files);
@@ -179,6 +198,8 @@ try {
   const t0 = performance.now();
   const web = await readRecording(recs[0], (d, t) => { progressCalls++; lastProgress = `${d}/${t}` }, { imu: true });
   const ms = performance.now() - t0;
+  console.log(`io: ${io.slices} slices, ${io.bytes} bytes read over both reads`);
+  for (const fh of handles) await fh.close();
   console.log(`read: GPS only ${msGpsOnly.toFixed(1)} ms, GPS + GYRO/GRAV ${ms.toFixed(1)} ms (same payload reads)`);
   console.log(`readRecording: ${web.lat.length} fixes in ${ms.toFixed(1)} ms, gps=${web.gps}, camera="${web.camera}", progress calls ${progressCalls} (last ${lastProgress})`);
   console.log('video:', JSON.stringify(web.video));

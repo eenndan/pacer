@@ -18,12 +18,18 @@
 .error > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .error.alone { position: static; transform: none; align-self: center; margin-top: 30vh; white-space: normal; }
 .error.alone > span { white-space: normal; }
-.error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
+.notice { display: flex; align-items: center; gap: var(--s3); color: var(--fg); font-size: var(--t-s); }
+.notice > span { min-width: 0; }
+.main.video-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr); grid-template-areas: "video"; }
+.notice .again, .error .again { flex: none; min-height: 36px; font-size: var(--t-s); }
 
 /* ---- header: where this is, and the way out -------------------------------------------- */
 .track { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); min-height: 28px;
   font-size: 14px; }
-.track-name { font-weight: 650; }
+.track-name { font-weight: 650; margin: 0; font-size: inherit; line-height: inherit; }
+.track-name:focus { outline: none; } /* focused once by script (App.tsx), not a control */
+/* The live region holds the error and notice lines in the column as if it were not there. */
+.live { display: contents; }
 .track .note { font-size: var(--t-s); }
 .track .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .demo-tag { padding: 2px var(--s2); border-radius: 999px; font-size: var(--t-xs); font-weight: 600;
@@ -53,6 +59,35 @@
 .pb .faster, .laps .faster { color: var(--faster); }
 .pb .slower, .laps .slower { color: var(--slower); }
 .strip-action { min-width: 0; align-self: center; }
+.ideal { color: var(--dim); } .ideal.muted { font-style: italic; }
+
+/* ---- where the time is (WEB-32): secondary, collapsed, below the panels ---------------- */
+.where { flex: none; border: 1px solid var(--line); border-radius: var(--r3); background: var(--panel);
+  font-size: 14px; }
+.where > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s3);
+  min-height: var(--tap); padding: 0 var(--s4); user-select: none; }
+.where > summary::-webkit-details-marker { display: none; }
+.where > summary::after { content: ""; flex: none; margin-left: auto; width: 6px; height: 6px; border: solid var(--dim);
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.where[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.where-title { flex: none; font-weight: 650; }
+.where-head { min-width: 0; color: var(--dim); font-size: var(--t-s); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.where-body { padding: 0 var(--s4) var(--s3); max-width: 60em; }
+.where-body p { margin: var(--s2) 0; }
+.where-sentence { font-weight: 600; }
+.where-rows { list-style: none; margin: var(--s2) 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.where-rows button { width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: var(--s4);
+  padding: 0 var(--s3); text-align: left; background: var(--raise); font-variant-numeric: tabular-nums; }
+.where-c { flex: none; width: 3em; font-weight: 650; }
+.where-lost { flex: none; width: 5em; color: var(--slower); }
+.where-done { min-width: 0; color: var(--dim); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+/* Wide, the view fills the window: the panel hangs just under it, so nothing above the fold moves. */
+@media (min-width: 701px) and (min-height: 600px) {
+  .session { position: relative; }
+  .where { position: absolute; top: 100%; left: var(--s4); right: var(--s4); margin-bottom: var(--s4); }
+}
 
 /* The export control: one primary button, the secondary things behind "More". Its height is
    the same in every state (idle, running, saved, the stand-in, the demo), so nothing moves. */
@@ -133,7 +168,7 @@
 .laps tr.fastest .star { color: var(--acc); }
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
-.laps .mark { color: var(--dim); }
+.laps .mark { color: var(--dim); font-size: 0.85em; }
 .laps:focus-visible { outline-offset: -2px; }
 
 /* ---- the scanning state, before a session (the same look as index.html's #ack) --------- */

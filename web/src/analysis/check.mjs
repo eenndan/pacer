@@ -3,12 +3,20 @@
 // analyze() on web/public/core.wasm (Node >= 22.15 strips the types), and compare.
 //
 //   node web/src/analysis/check.mjs        exit 0 = pass, 1 = a mismatch, 2 = could not run
+//   node web/src/analysis/check.mjs --oracle OUT.json FILE.MP4 [...]   (WEB-40: real footage)
+//       OUT.json from `dump_oracle.py --real`; the raw columns are the web demux's own read of
+//       the files (only ever READ), so this is the whole web pipeline against Session.load.
 //
 // Lap count, crossing indices, valid and clean flags, best lap and track name must be IDENTICAL;
 // lap times and crossings within 1e-6 s; the summary to its printed precision (0.01 s); the start
 // line and the per-sample x/y/speed within 1e-6 (m, m/s). Where the fixture carries the gyro
 // (WEB-28), the GPS lag measured from it within 1e-6 s of the desktop's, and every lap's start
 // and end on the lag-corrected media clock within 1e-6 s.
+//
+// WEB-30 (fixtures/corners.json, one more case "cut" with a lap across the infield): `clean` is the
+// desktop's consistency set (valid, no dropout, on the line), each lap's reason (dropout / off
+// line) identical, the corner count and directions identical, enter/apex/exit within 1e-6 m, and
+// every valid lap's corner time, minimum speed and its place, entry and exit speed within 1e-6.
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -29,8 +37,11 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed, fma
+let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo
 try {
+  ;({ idealGapMs } = await import(pathToFileURL(join(here, 'ideal.ts')).href))
+  ;({ decodeDemo } = await import(pathToFileURL(join(web, 'src', 'demo', 'format.ts')).href))
+  ;({ lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href))
   ;({ loadCore } = await import(pathToFileURL(join(web, 'src', 'core', 'index.ts')).href))
   ;({ fma } = await import(pathToFileURL(join(web, 'src', 'demux', 'gpmf.ts')).href))
   ;({ analyze, analyzeDetailed } = await import(pathToFileURL(join(here, 'index.ts')).href))
@@ -65,7 +76,45 @@ function imuOf(m) {
   }
   return { gyro: one(m.gyro), grav: one(m.grav) }
 }
-const fixture = JSON.parse(readFileSync(join(here, 'fixtures', 'oracle.json'), 'utf8'))
+const argv = process.argv.slice(2)
+const oi = argv.indexOf('--oracle')
+const oraclePath = oi >= 0 ? argv.splice(oi, 2)[1] : join(here, 'fixtures', 'oracle.json')
+const realFiles = argv
+const fixture = JSON.parse(readFileSync(oraclePath, 'utf8'))
+// A --real oracle carries its own corners (dump_oracle.py --real); the fixture's are beside it.
+const cornersFx = fixture.corners ? { corners: fixture.corners }
+  : JSON.parse(readFileSync(join(here, 'fixtures', 'corners.json'), 'utf8'))
+if (!fixture.corners) fixture.cases.push(...cornersFx.cases)
+
+/** The web demux's read of real files: File stand-ins on read-only handles (not fs.openAsBlob,
+ * whose size wraps at 2^32 on Node 22 — see demux/check.ts). */
+async function readReal(paths) {
+  const { open } = await import('node:fs/promises')
+  const { statSync } = await import('node:fs')
+  const { basename } = await import('node:path')
+  const { groupRecordings, readRecording } = await import(pathToFileURL(join(web, 'src', 'demux', 'index.ts')).href)
+  const handles = []
+  const files = await Promise.all(paths.map(async (p) => {
+    const fh = await open(p, 'r'); handles.push(fh)
+    const st = statSync(p)
+    const slice = (s = 0, e = st.size) => ({
+      async arrayBuffer() {
+        const a = Math.max(0, Math.min(s, st.size)), n = Math.max(0, Math.min(e, st.size) - a)
+        const buf = Buffer.alloc(n)
+        let got = 0
+        while (got < n) { const r = await fh.read(buf, got, n - got, a + got); if (!r.bytesRead) break; got += r.bytesRead }
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + got)
+      },
+    })
+    return { file: { size: st.size, name: basename(p), lastModified: st.mtimeMs, slice }, name: basename(p) }
+  }))
+  const recs = groupRecordings(files)
+  const t0 = performance.now()
+  const raw = await readRecording(recs[0], undefined, { imu: true })
+  console.log(`web demux: ${raw.lat.length} fixes, ${raw.gps}, in ${(performance.now() - t0).toFixed(0)} ms`)
+  for (const fh of handles) await fh.close()
+  return raw
+}
 const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
 
 let failures = 0
@@ -74,7 +123,7 @@ const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got
 
 for (const c of fixture.cases) {
   const r = c.raw
-  const raw = {
+  const raw = realFiles.length ? await readReal(realFiles) : {
     t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
     speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
     dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),
@@ -88,17 +137,18 @@ for (const c of fixture.cases) {
   const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
   const ms = performance.now() - t0
   const e = c.expect
+  const ce = cornersFx.corners[c.name]
   let maxLap = 0, maxXY = 0, maxV = 0
   same(`${c.name} lap count`, s.laps.length, e.lap_count)
   same(`${c.name} track`, s.track.name, e.track_name)
   same(`${c.name} provisional`, s.track.provisional, !e.timing_verified)
   for (let i = 0; i < Math.min(s.laps.length, e.laps.length); i++) {
     const a = s.laps[i], b = e.laps[i], w = `${c.name} lap ${b.n}`
-    for (const k of ['n', 'startIdx', 'endIdx', 'valid', 'clean']) {
-      const bk = { n: 'n', startIdx: 'start_idx', endIdx: 'end_idx', valid: 'valid', clean: 'clean' }[k]
+    for (const k of ['n', 'startIdx', 'endIdx', 'valid']) {
+      const bk = { n: 'n', startIdx: 'start_idx', endIdx: 'end_idx', valid: 'valid' }[k]
       same(`${w} ${k}`, a[k], b[bk])
     }
-    if (b.clean !== b.desktop_clean) console.log(`note ${w}: desktop's consistency set differs (corridor/chapter gap)`)
+    same(`${w} clean`, a.clean, b.desktop_clean)
     for (const [k, bk] of [['timeS', 'time_s'], ['startT', 'start_t'], ['endT', 'end_t']]) {
       const d = Math.abs(a[k] - b[bk])
       maxLap = Math.max(maxLap, d)
@@ -108,11 +158,12 @@ for (const c of fixture.cases) {
     if (!(dd <= 1e-6)) fail(`${w} distance: got ${a.distanceM} want ${b.distance_m}`)
   }
   same(`${c.name} best lap`, s.summary.fastestN, e.best_n)
-  same(`${c.name} clean count`, s.summary.cleanCount, e.clean_count)
+  same(`${c.name} clean count`, s.summary.cleanCount, ce.clean_count)
   const p2 = (v) => (v == null ? null : v.toFixed(2))
   same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
-  same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(e.clean_count >= 3 ? e.spread_s : null))
-  same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(e.clean_count >= 3 ? e.sigma_s : null))
+  same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(ce.clean_count >= 3 ? ce.spread_s : null))
+  same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(ce.clean_count >= 3 ? ce.sigma_s : null))
+  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis)
   let maxLine = 0
   for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
   if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
@@ -143,13 +194,144 @@ for (const c of fixture.cases) {
     lagLine = `gps lag ${analysis.clock.gpsLag.toFixed(6)} s vs desktop ${mc.gps_lag.toFixed(6)} `
       + `(|Δ| ${dLag.toExponential(2)} s, r ${analysis.lag?.corr.toFixed(3)}), lap media t max|Δ| ${dMedia.toExponential(2)} s`
   }
+  let deltaLine = ''
+  if (e.delta) {
+    // WEB-31: the Δ-to-best trace on the 400-point grid, the plain distance-fraction one against
+    // the desktop's with its warp forced off; WEB-30: the default (corner-warped) one against the
+    // desktop's default.
+    let dX = 0, dD = 0, dV = 0, dEnd = 0, dW = 0, dGap = 0, worst = 0
+    const t1 = performance.now()
+    for (const L of e.delta) {
+      const got = lapDelta(s, L.n, e.best_n, true)
+      const warped = lapDelta(s, L.n, e.best_n)
+      if (!got || !warped) { fail(`${c.name} lap ${L.n}: no Δ`); continue }
+      const [x, d, v, w] = [f64(L.x), f64(L.delta), f64(L.speed_kmh), f64(L.delta_warped)]
+      same(`${c.name} lap ${L.n} Δ grid`, got.dist.length, x.length)
+      for (let i = 0; i < x.length; i++) {
+        dX = Math.max(dX, Math.abs(got.dist[i] - x[i]))
+        dD = Math.max(dD, Math.abs(got.deltaS[i] - d[i]))
+        dV = Math.max(dV, Math.abs(got.speed[i] * 3.6 - v[i]))
+        dW = Math.max(dW, Math.abs(warped.deltaS[i] - w[i]))
+        dGap = Math.max(dGap, Math.abs(d[i] - w[i]))
+      }
+      // The trace's end is the lap table's gap: the two lap times' difference, exactly.
+      const lapT = s.laps.find((l) => l.n === L.n).timeS, bestT = s.summary.fastestS
+      dEnd = Math.max(dEnd, Math.abs(got.deltaS[x.length - 1] - (lapT - bestT)))
+      worst = Math.max(worst, Math.abs(got.deltaS[x.length - 1]))
+    }
+    const per = (performance.now() - t1) / e.delta.length
+    if (!(dD <= 1e-6)) fail(`${c.name} Δ: max |Δ| ${dD} s`)
+    if (!(dX <= 1e-6)) fail(`${c.name} Δ x: max |Δ| ${dX} m`)
+    if (!(dV <= 1e-6)) fail(`${c.name} Δ speed: max |Δ| ${dV} km/h`)
+    if (!(dEnd <= 1e-9)) fail(`${c.name} Δ end vs lap-time gap: ${dEnd} s`)
+    if (!(dW <= 1e-6)) fail(`${c.name} warped Δ: max |Δ| ${dW} s`)
+    deltaLine = `; Δ-to-best (${e.delta.length} laps, end up to ${worst.toFixed(3)} s) max|Δ| ${dD.toExponential(2)} s, `
+      + `x ${dX.toExponential(2)} m, speed ${dV.toExponential(2)} km/h, end vs gap ${dEnd.toExponential(2)} s, `
+      + `${per.toFixed(2)} ms/lap; default (corner-warped) Δ max|Δ| ${dW.toExponential(2)} s (the warp moves it up to ${dGap.toFixed(3)} s inside the lap)`
+  }
   const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
   if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)
   console.log(`${c.name}: ${s.laps.length} laps (${s.summary.cleanCount} clean), best ${s.summary.fastestN} `
     + `${s.summary.fastestS?.toFixed(3)} s, track ${JSON.stringify(s.track.name)}; max|Δ| lap time/crossing `
     + `${maxLap.toExponential(2)} s, start line ${maxLine.toExponential(2)} m, x/y ${maxXY.toExponential(2)} m, `
     + `speed ${maxV.toExponential(2)} m/s, t ${maxT.toExponential(2)} s, clock rate ${dRate.toExponential(2)} `
-    + `offset ${dOff.toExponential(2)} s; ${lagLine}; ${ms.toFixed(1)} ms`)
+    + `offset ${dOff.toExponential(2)} s; ${lagLine}${deltaLine}; ${cornerLine}; ${ms.toFixed(1)} ms`)
+}
+
+/** WEB-32: the ideal lap (its total, every lap's printed gap to it, the hide rule) and where the
+ * time is (the ranking, the headline, the theme sentence, the Start line, the refusal) against the
+ * desktop's. The ideal |Δ| ≤ 1e-6 s; every string equal. */
+function checkCoaching(name, s, ce, analysis) {
+  const want = ce.ideal, got = s.ideal
+  same(`${name} ideal shown`, Boolean(got), Boolean(want))
+  let dIdeal = 0
+  if (got && want) {
+    dIdeal = Math.abs(got.totalS - want.total_s)
+    if (!(dIdeal <= 1e-6)) fail(`${name} ideal total: got ${got.totalS} want ${want.total_s}`)
+    same(`${name} ideal gap ms`, got.gapMs, want.gap_ms)
+    for (const k of ['laps', 'donors', 'corners']) same(`${name} ideal ${k}`, got[k], want[k])
+    for (const L of s.laps) {
+      const w = want.lap_gaps_ms[L.n]
+      if (w !== undefined) same(`${name} lap ${L.n} gap to ideal (ms)`, idealGapMs(L.timeS, got.totalS), w)
+    }
+  }
+  const wc = ce.coaching, gc = s.coaching
+  if (!wc || !ce.corners.length) { same(`${name} coaching present`, Boolean(gc), false); return `ideal ${got ? 'shown' : 'hidden'}, no coaching` }
+  if (!gc) { fail(`${name} coaching missing`); return 'coaching missing' }
+  same(`${name} coaching headline`, gc.headline, wc.headline)
+  same(`${name} coaching sentence`, gc.sentence, wc.sentence)
+  same(`${name} coaching start`, gc.start, wc.start)
+  same(`${name} coaching shortlist`, gc.rows.map((r) => r.n).join(','), wc.shortlist.join(','))
+  same(`${name} coaching done-it`, gc.rows.map((r) => r.doneIt).join('|'), wc.done_it.join('|'))
+  same(`${name} coaching lost`, gc.rows.map((r) => r.lost).join('|'), wc.lost.join('|'))
+  same(`${name} coaching empty`, JSON.stringify(gc.empty ?? null), JSON.stringify(wc.empty ? { title: wc.empty[0], body: wc.empty[1] } : null))
+  // The whole ranking, not only the three shown: order, loss and the evidence gate's verdict.
+  const sc = analysis.opportunities
+  let dLoss = 0
+  if (sc) {
+    same(`${name} coaching ranking`, sc.rows.map((r) => `C${r.cid}:${r.evidence.abstain || 'ranked'}:${r.evidence.reach}`).join(' '),
+      wc.rows.map((r) => `C${r.n}:${r.abstain || 'ranked'}:${r.reach}`).join(' '))
+    for (let k = 0; k < Math.min(sc.rows.length, wc.rows.length); k++) dLoss = Math.max(dLoss, Math.abs(sc.rows[k].timeLost - wc.rows[k].lost_s))
+    if (!(dLoss <= 1e-6)) fail(`${name} coaching losses |Δ| ${dLoss}`)
+  }
+  return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms)` : 'hidden'}, `
+    + `coaching ${wc.rows.length} rows (loss |Δ| ${dLoss.toExponential(2)} s): ${JSON.stringify(gc.sentence || gc.empty?.title)} ${JSON.stringify(gc.start)}`
+}
+
+/** WEB-30: the corners and every lap's reason against the desktop's (corners.json). */
+function checkCorners(name, s, ce) {
+  const got = s.corners
+  same(`${name} corners ref lap`, got?.refLapN ?? null, ce.best_n)
+  if (ce.ref_dist_m != null && !(Math.abs(got.refDistM - ce.ref_dist_m) <= 1e-6)) fail(`${name} corners ref distance`)
+  const list = got?.list ?? []
+  same(`${name} corner count`, list.length, ce.corners.length)
+  let dPos = 0, dXY = 0, dTurn = 0, dStat = 0
+  for (let k = 0; k < Math.min(list.length, ce.corners.length); k++) {
+    const a = list[k], b = ce.corners[k]
+    same(`${name} C${b.n} n`, a.n, b.n)
+    same(`${name} C${b.n} direction`, a.direction, b.direction > 0 ? 'left' : 'right')
+    dPos = Math.max(dPos, Math.abs(a.startDist - b.enter), Math.abs(a.apexDist - b.apex), Math.abs(a.endDist - b.exit))
+    dXY = Math.max(dXY, Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+    dTurn = Math.max(dTurn, Math.abs(a.turnDeg - b.turn_deg))
+  }
+  if (!(dPos <= 1e-6)) fail(`${name} corner enter/apex/exit: max |Δ| ${dPos} m`)
+  if (!(dXY <= 1e-6)) fail(`${name} corner apex x/y: max |Δ| ${dXY} m`)
+  if (!(dTurn <= 1e-6)) fail(`${name} corner turn: max |Δ| ${dTurn} deg`)
+  let off = 0
+  for (const b of ce.laps) {
+    const a = s.laps.find((l) => l.n === b.n), w = `${name} lap ${b.n}`
+    if (!a) continue
+    const why = !b.valid || b.clean ? undefined : b.off_line_m != null ? 'off-line' : 'dropout'
+    same(`${w} excludedBy`, a.excludedBy, why)
+    same(`${w} offLine`, !!a.offLine, b.off_line_m != null)
+    if (b.off_line_m != null) off++
+    if (!b.stats) continue
+    same(`${w} corner stats count`, a.corners?.length ?? 0, b.stats.length)
+    for (let k = 0; k < Math.min(a.corners?.length ?? 0, b.stats.length); k++) {
+      const x = a.corners[k], y = b.stats[k]
+      const d = [x.timeS - y[0], x.minSpeed - y[1], x.minSpeedDist - y[2], x.entrySpeed - y[3], x.exitSpeed - y[4]]
+      dStat = Math.max(dStat, ...d.map(Math.abs))
+    }
+  }
+  if (!(dStat <= 1e-6)) fail(`${name} corner stats: max |Δ| ${dStat}`)
+  return `${list.length} corners (|Δ| pos ${dPos.toExponential(2)} m, apex x/y ${dXY.toExponential(2)} m, `
+    + `turn ${dTurn.toExponential(2)}°, stats ${dStat.toExponential(2)}), ${off} off the line`
+}
+
+// WEB-32's planted habit: the demo itself (public/demo/demo.bin, make_demo.py's habit at C1),
+// against the desktop's load of the same synthetic GoPro (corners.json "habit": its laps prove
+// the two are the same recording).
+if (cornersFx.corners.habit && !realFiles.length) {
+  const buf = readFileSync(join(web, 'public', 'demo', 'demo.bin'))
+  const raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: 'demo', name: 'demo', bytes: 0 }, { gpsLagS: 0 })
+  const ce = cornersFx.corners.habit
+  same('habit lap count', s.laps.length, ce.lap_times.length)
+  let d = 0
+  for (let i = 0; i < Math.min(s.laps.length, ce.lap_times.length); i++) d = Math.max(d, Math.abs(s.laps[i].timeS - ce.lap_times[i]))
+  if (!(d <= 1e-6)) fail(`habit: the demo is not the desktop's recording (lap time |Δ| ${d})`)
+  same('habit best lap', s.corners?.refLapN ?? null, ce.best_n)
+  console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}`)
 }
 
 // The no-GPS refusal.

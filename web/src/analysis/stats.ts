@@ -8,10 +8,12 @@ import { median, sigma } from './np'
 
 export const MIN_SPREAD_LAPS = 3
 
-/** Bests.best_candidate_ids: the clean laps, else (every valid lap flagged) the valid ones. */
+/** Bests.best_candidate_ids: the clean laps, else (every valid lap flagged) the valid ones whose
+ *  only flag is a dropout — never a lap that left the line (`lap_off_the_circuit`). */
 export function bestCandidates(laps: readonly Lap[]): Lap[] {
   const clean = laps.filter((l) => l.clean)
-  return clean.length ? clean : laps.filter((l) => l.valid)
+  return clean.length ? clean
+    : laps.filter((l) => l.valid && !l.offLine && l.excludedBy !== 'missing-chapter')
 }
 
 export function summarize(laps: readonly Lap[]): Summary {

@@ -37,6 +37,11 @@ const child = (dv: DataView, box: Box | null, type: string): Box | null => {
 };
 
 export class NotMp4Error extends Error {}
+/** An MP4 that starts right but stops short (a copy cut off, a card pulled): no whole moov. */
+export class IncompleteMp4Error extends NotMp4Error {
+  /** The chapter it was read from, set by the reader that knows (demux/index.ts readChapter). */
+  fileName?: string
+}
 
 /** The whole `moov` box, found by walking the top-level boxes (a GoPro writes it last). */
 export async function readMoov(blob: Blob): Promise<DataView> {
@@ -53,11 +58,13 @@ export async function readMoov(blob: Blob): Promise<DataView> {
     else if (size === 0) size = blob.size - pos;
     if (size < hdr) throw new NotMp4Error(`bad box ${type} at ${pos}`);
     if (type === 'moov') {
-      if (pos + size > blob.size) throw new NotMp4Error('moov is cut short (incomplete copy?)');
+      if (pos + size > blob.size) throw new IncompleteMp4Error('moov is cut short (incomplete copy?)');
       return readRange(blob, pos, pos + size);
     }
     pos += size;
   }
+  // Boxes ran to the end (or past it) with no moov: a GoPro writes it last, so the tail is gone.
+  if (!first) throw new IncompleteMp4Error('no moov box (incomplete copy?)');
   throw new NotMp4Error('no moov box (incomplete copy?)');
 }
 

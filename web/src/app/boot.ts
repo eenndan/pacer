@@ -93,8 +93,9 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
       onSessionReady(m.session)
-      // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session.
-      if (!demo) keep(m.session, bootOpts)
+      // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
+      // for a recording with nothing timed (WEB-41: video only).
+      if (!demo && !m.session.videoOnly) keep(m.session, bootOpts)
     } else {
       store.set({ error: m.line, scan: null })
       showView()
@@ -115,9 +116,33 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
 }
 
 let bootOpts: BootOptions = {}
+let bootedOnce = false
+
+/** Whether boot or bootDemo has run (main.ts: a drop after that replaces the session). */
+export const booted = (): boolean => bootedOnce
+
+/** One line in the view's error slot (WEB-41: a drop refused while an export runs). */
+export function say(line: string): void {
+  store.set({ error: line })
+  if (!mounted) showView()
+}
+
+/** WEB-41: a drop on an open session — the old view torn down (its player revokes its URLs), the
+ *  store cleared, the new recording scanned as a first drop would be. */
+export async function reboot(files: ChapterFile[], opts: BootOptions = {}): Promise<void> {
+  worker?.terminate()
+  worker = null
+  if (root && mounted) render(null, root)
+  mounted = false
+  store.set({ session: null, selectedLapN: null, scan: null, error: null, video: undefined,
+    otherRecordings: undefined, pb: null, demo: false })
+  if (root) mount() // the view's own scanning state: the ack markup is gone
+  await boot(files, root!, opts)
+}
 
 export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOptions = {}): Promise<void> {
   root = el
+  bootedOnce = true
   bootOpts = opts
   store.set({ files })
   const fixture = window.__fixtureSession
@@ -143,6 +168,7 @@ export async function boot(files: ChapterFile[], el: HTMLElement, opts: BootOpti
 /** The demo (WEB-22): its packed telemetry, fetched at the click, through the real scan worker. */
 export async function bootDemo(el: HTMLElement, data: Promise<ArrayBuffer>): Promise<void> {
   root = el
+  bootedOnce = true
   bootOpts = {}
   store.set({ files: [], demo: true })
   startScan([], await data)

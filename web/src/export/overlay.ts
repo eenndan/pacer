@@ -1,7 +1,7 @@
 // The burned-in overlay of an exported lap: the desktop's Classic look (studio/export_video.py,
 // studio/export_palette.py) cut to what the fastest lap needs — lap strip with a running clock
-// and ★ BEST, speed, a mini-map inset with marker and comet tail, and a small honesty stamp. No
-// delta bar (the fastest lap has nothing to be compared with) and no g-meter in the MVP (§3.5).
+// and ★ BEST, speed, a mini-map inset with marker and comet tail, and a small honesty stamp. Any
+// other lap prints its Δ to the fastest where ★ BEST sits (WEB-31). No g-meter in the MVP (§3.5).
 //
 // Every size is a fraction of the frame's SHORT side u (k = u / 1080), so a portrait or 4K frame
 // reads the same. Legibility comes from a dark halo under every glyph, not from boxes. Runs in a
@@ -11,6 +11,10 @@ export const HALO = '#0A0C10'
 export const TEXT = '#FFFFFF'
 export const ACCENT = '#FFB21E'
 export const MARKER = '#FF5A36'
+export const AHEAD = '#26E07A'   // export_palette's vivid ahead / behind
+export const BEHIND = '#FF4D4D'
+/** library.PB_PRECISION_S: a printed Δ closer to zero than this is level, drawn white. */
+const LEVEL_S = 0.07
 
 // The system stack: no web font to fetch, and the platform's own bold tabular-capable face.
 const STACK = '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
@@ -20,6 +24,8 @@ export interface OverlayFrame {
   lapElapsedS: number
   lapTimeS: number
   isBest: boolean
+  /** Δ to the fastest lap here (s, + = behind); null/absent prints none. */
+  deltaS?: number | null
   speedMs: number
   trackX: Float32Array
   trackY: Float32Array
@@ -38,6 +44,12 @@ export function fmtLapTime(s: number): string {
   const r = ms - m * 60000
   const sec = Math.floor(r / 1000)
   return `${m}:${String(sec).padStart(2, '0')}.${String(r % 1000).padStart(3, '0')}`
+}
+
+/** theme.format_delta_value: signed 2 dp, U+2212 for a negative Δ (ahead), unsigned "0.00". */
+export function fmtDelta(d: number): string {
+  const v = Math.round(d * 100) / 100
+  return v === 0 ? '0.00' : `${v < 0 ? '\u2212' : '+'}${Math.abs(v).toFixed(2)}`
 }
 
 const font = (px: number, weight = 700) => `${weight} ${Math.max(1, Math.round(px))}px ${STACK}`
@@ -153,6 +165,12 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
   if (frame.isBest) {
     ctx.font = font(38 * k)
     drawTabular(ctx, '★ BEST', m, base + 56 * k, ACCENT, halo)
+  } else if (frame.deltaS != null && Number.isFinite(frame.deltaS)) {
+    // the desktop's Classic strip tail, "Δbest +0.41": white while level, else ahead/behind
+    const v = Math.round(frame.deltaS * 100) / 100
+    ctx.font = font(38 * k)
+    drawTabular(ctx, `Δbest ${fmtDelta(frame.deltaS)}`, m, base + 56 * k,
+      Math.abs(v) < LEVEL_S ? TEXT : v < 0 ? AHEAD : BEHIND, halo)
   }
 
   // ---- speed, bottom-left: big number, small unit (the only ×3.6 in the export) ---------------

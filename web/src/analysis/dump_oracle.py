@@ -2,6 +2,12 @@
 
     PACER_APP_SUPPORT_JAIL=1 QT_QPA_PLATFORM=offscreen <main checkout env python> \
         web/src/analysis/dump_oracle.py [web/src/analysis/fixtures/oracle.json]
+    ... dump_oracle.py --real OUT.json FILE.MP4 [FILE2.MP4 ...]    (WEB-40)
+
+`--real` dumps only EXPECT for the recording you name (files only ever READ; OUT must be a new
+file, never beside the footage): `check.mjs --oracle OUT.json FILE...` then feeds analyze() the
+web demux's own read of the same files, so no raw columns are needed (the demux check proves
+them equal), and real IMU counts are not synth_gopro's scale.
 
 Run with the main checkout's pixi env (it imports the desktop's `pacer` and `studio`). Each case
 is the synthetic GoPro (studio/dev/synth_gopro.py) written into a fresh temporary directory, then:
@@ -30,6 +36,17 @@ line (corners.py's corridor) or was timed across a missing chapter; it is dumped
       `fma(out - in, s / n, in) + offset` (the native reader's fused expression; asserted
       bit-exact here with math.fma). EXPECT then carries the desktop's measured `gps_lag_s` and
       every lap's start/end on the lag-corrected media clock.
+
+  (d) DELTA (WEB-31), for DELTA_CASES only: the desktop's Δ-to-best trace on its 400-point grid
+      for a few laps (`delta_of`).
+  (e) CORNERS (WEB-30), into fixtures/corners.json beside it: for every case the desktop's corner
+      list (CornerModel.basis: C1… on the best lap's odometer, with its apex on the map), every
+      closed lap's dropout / gap-inside / off-the-line verdicts (Session.lap_has_dropout,
+      lap_has_gap_inside, off_line_metres) and, for a valid lap, its corner stats
+      (CornerModel.lap_corner_stats), and the consistency figures over the desktop's own clean
+      set. One more case lives only there, raw and expect in full: "cut", the demo circuit with
+      its quickest lap's fixes moved onto a chord across the infield (`cut`, as
+      tests/test_synth_gopro.py plants one), so the corridor test fires.
 
 Float arrays are base64 of little-endian float64 (exact bits); counts are little-endian int16 /
 uint16.
@@ -130,6 +147,91 @@ def damage(out):
 READ = ingest.read_recording
 
 
+def cut(chord):
+    """A reader whose fixes between the media times `chord` lie on the straight line between the
+    two fixes there: a lap that cut across the infield."""
+    import pacer
+
+    def read(paths):
+        out = READ(paths)
+        t = np.asarray(out[2], float)
+        a, b = (int(v) for v in np.searchsorted(t, chord))
+        samples = list(out[0])
+        for i in range(a + 1, b):
+            f = (i - a) / (b - a)
+            s = samples[i]
+            samples[i] = pacer.GPSSample(
+                lat=out[0][a].lat + f * (out[0][b].lat - out[0][a].lat),
+                lon=out[0][a].lon + f * (out[0][b].lon - out[0][a].lon),
+                altitude=s.altitude, full_speed=s.full_speed, ground_speed=s.ground_speed,
+                timestamp_ms=s.timestamp_ms, dop=s.dop, fix=s.fix)
+        return (samples, *out[1:])
+    return read
+
+
+def corners_of(s):
+    """The desktop's corners and clean-lap verdicts (module doc, (e))."""
+    laps = s.laps
+    valid = s.valid_lap_ids()
+    off = s.off_line_metres()
+    best = s.best_lap_id()
+    basis = s.corners.basis()
+    cl = s.corners.corner_list()
+    marks = s.corners.corner_map_markers()
+    out_laps = []
+    for i in _signal.closed_lap_ids(laps.laps_count()):
+        v = i in valid
+        row = {"n": i + 1, "valid": v, "dropout": v and s.lap_has_dropout(i),
+               "gap_inside": v and s.lap_has_gap_inside(i),
+               "off_line_m": off.get(i), "clean": v and not s.lap_out_of_bests(i)}
+        if v:
+            row["stats"] = [[c.time, c.apex_speed / 3.6, c.apex_dist, c.entry_speed / 3.6,
+                             c.exit_speed / 3.6] for c in s.corners.lap_corner_stats(i)]
+        out_laps.append(row)
+    clean_times = [laps.lap_time(i) for i in s.consistency_lap_ids()]
+    pace = stats.pace_stats(clean_times)
+    return {
+        "best_n": None if best is None else best + 1,
+        "ref_dist_m": None if basis is None else basis[1],
+        "corners": [{"n": c.cid, "enter": c.enter, "exit": c.exit, "apex": c.apex,
+                     "direction": c.direction, "turn_deg": c.turn_deg,
+                     "x": marks[k][1], "y": marks[k][2]} for k, c in enumerate(cl)],
+        "laps": out_laps, "clean_count": len(clean_times),
+        "spread_s": None if pace is None else pace.spread,
+        "sigma_s": None if pace is None else pace.sigma,
+        **coaching_of(s),
+    }
+
+
+def coaching_of(s):
+    """WEB-32: the desktop's ideal lap as the Stats page shows it (stats_ideal.IdealSection: hidden
+    with no composite or one donor), every closed lap's printed gap to it (Session.ideal_gap), and
+    the coaching page's text (coaching.page_text's headline, theme sentence, its "Start with" line
+    — theme_actions' line naming the lead corner — the shortlist, and the empty state) over the
+    whole ranking (Session.coaching_opportunities)."""
+    from studio import coaching
+    sb = s.ideal_segment_bests()
+    best = s.best_lap_id()
+    ideal = None
+    if sb is not None and best is not None and s.ideal_donor_lap_id() is None:
+        ideal = {"total_s": sb.total, "gap_ms": s.ideal_gap(best).ms, "laps": len(sb.lap_ids),
+                 "donors": len(sb.donor_ids()), "corners": len(sb.cids),
+                 "lap_gaps_ms": {i + 1: s.ideal_gap(i).ms for i in s.valid_lap_ids()}}
+    opps = s.coaching_opportunities()
+    theme, actions = coaching.theme_lines(opps)
+    shown = coaching.shown_rows(opps) if opps.enough else []
+    top = coaching.shortlist(opps) if shown else []
+    return {"ideal": ideal, "coaching": {
+        "enough": opps.enough, "n_laps": opps.n_laps, "headline": coaching.headline(opps),
+        "sentence": theme, "start": next((a for a in actions if a.startswith("Start with")), ""),
+        "rows": [{"n": r.cid, "lost_s": r.time_lost, "abstain": r.evidence.abstain,
+                  "reach": r.evidence.reach} for r in opps.rows],
+        "shortlist": [r.cid for r in top], "lost": [coaching.lost_text(r) for r in top],
+        "done_it": [coaching.done_it_text(r) for r in top],
+        "empty": (list(coaching.empty_state_copy(opps, s)) if not opps.enough or not shown
+                  else None)}}
+
+
 def raw_of(paths, with_imu=False):
     (samples, _spans, naive, durations, _meta, _accl, grav, _cori, gyro, device) = \
         ingest.read_recording(paths)
@@ -160,7 +262,36 @@ def raw_of(paths, with_imu=False):
     }
 
 
-def expect_of(paths):
+DELTA_CASES = {"known", "cut"}   # "cut": ten laps (the warp's anchor) and an off-line lap
+DELTA_LAPS = 3   # the first non-best closed laps whose Δ trace is dumped (fixture size)
+
+
+def delta_of(s, closed):
+    """(d) DELTA (WEB-31): the desktop's Δ to the best lap (`Session.delta`, distance mode) for the
+    best lap and the first DELTA_LAPS other closed laps, on the PLAIN distance-fraction alignment —
+    `_warp_to_best` forced to None, which is the desktop's own fallback when no corner warp can be
+    built. The default (corner-warped, TRUTH-10) trace is dumped beside it as `delta_warped`,
+    which check.mjs gates as the web's default Δ (WEB-30). A lap off the line is added too: it
+    keeps its warp, and the "cut" case's is past the first DELTA_LAPS."""
+    best = s.best_lap_id()
+    ids = [best] + [i for i in closed if i != best][:DELTA_LAPS]
+    ids += [i for i in sorted(s.off_line_metres()) if i not in ids]
+    out = []
+    _b, speed_w, delta_w = s.delta(ids, "distance")
+    warp = s._warp_to_best
+    s._warp_to_best = lambda lap_id: None
+    try:
+        b, speed, delta = s.delta(ids, "distance")
+    finally:
+        s._warp_to_best = warp
+    assert b == best
+    for i in ids:
+        out.append({"n": i + 1, "x": b64(delta[i][0]), "delta": b64(delta[i][1]),
+                    "speed_kmh": b64(speed[i][1]), "delta_warped": b64(delta_w[i][1])})
+    return out
+
+
+def expect_of(paths, with_delta=False):
     s = Session.load(list(paths))
     laps = s.laps
     tc = laps.track_columns()
@@ -209,6 +340,7 @@ def expect_of(paths):
             "rate": mc.rate, "offset": mc.offset, "gps_lag": mc.gps_lag},
         "t": b64(raw_t), "x": b64(tc.xs), "y": b64(tc.ys),
         "speed": b64(tc.full_speed),
+        **({"delta": delta_of(s, _signal.closed_lap_ids(laps.laps_count()))} if with_delta else {}),
     }
 
 
@@ -222,30 +354,102 @@ CASES = [
 ]
 
 
+# Only in corners.json: the corridor's case (module doc, (e)); ten laps, so the corner warp's
+# anchor (corners.ANCHOR_MIN_LAPS = 8 clean laps) is exercised too.
+CUT_CASE = ("cut", {"seed": 20260927, "laps": 10, "chapters": 1, "origin": (46.0, -31.0)})
+
+
+def habit_of(tmp):
+    """WEB-32's planted habit: the demo's own recording (web/scripts/make_demo.py: the desktop's
+    demo seed, its habit at C1), loaded by the desktop. Only its corners, coaching and lap times go
+    into corners.json; check.mjs reads the raw from public/demo/demo.bin, and the lap times prove
+    the two are one recording."""
+    sys.path.insert(0, os.path.join(ROOT, "web", "scripts"))
+    import make_demo as wd
+
+    from studio.dev import make_demo as md
+    rec = sg.generate(os.path.join(tmp, "habit"), md.DEMO_SEED, wd.DEMO_LAPS, chapters=1,
+                      origin=md.DEMO_ORIGIN, habit=wd.HABIT)
+    s = Session.load(list(rec.paths))
+    out = corners_of(s)
+    out["lap_times"] = [s.laps.lap_time(i) for i in _signal.closed_lap_ids(s.laps.laps_count())]
+    c = out["coaching"]
+    print(f"habit: {len(out['lap_times'])} laps, ideal {out['ideal'] and out['ideal']['total_s']}, "
+          f"{c['headline']!r} {c['sentence']!r} {c['start']!r}")
+    return out
+
+
 def main(out_path):
-    cases = []
+    cases, extra, corner_cases = [], [], {}
     with tempfile.TemporaryDirectory() as tmp:
-        for name, args in CASES:
+        for name, args in [*CASES, CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
             paths = list(rec.paths)
             if name == "damaged":
                 ingest.read_recording = load.read_recording = lambda p: damage(READ(p))
+            elif name == "cut":
+                # The chord goes across the quickest lap's sharpest corner of the clean load, from
+                # its entry to its exit (tests/test_synth_gopro.py cuts one by time on a circuit
+                # whose line it places itself; here the seed line is the demo circuit's).
+                ingest.read_recording = load.read_recording = READ
+                first = Session.load(paths)
+                k = min(first.valid_lap_ids(), key=first.lap_time)
+                c = max(first.corners.corner_list(), key=lambda c: c.turn_deg)
+                t, d, _e = first._lap_time_dist_elapsed(k)
+                span = [first.media_clock.to_media(float(np.interp(x, d, t)))
+                        for x in (c.enter, c.exit)]
+                ingest.read_recording = load.read_recording = cut(tuple(span))
             else:
                 ingest.read_recording = load.read_recording = READ
             case = {"name": name, "args": {k: list(v) if isinstance(v, tuple) else v
                                            for k, v in args.items()},
-                    "raw": raw_of(paths, name in IMU_CASES), "expect": expect_of(paths)}
+                    "raw": raw_of(paths, name in IMU_CASES), "expect": expect_of(paths, name in DELTA_CASES)}
+            corner_cases[name] = corners_of(Session.load(paths))
+            c = corner_cases[name]
+            print(f"  corners: {len(c['corners'])}, best {c['best_n']}, off the line "
+                  f"{[(L['n'], round(L['off_line_m'], 1)) for L in c['laps'] if L['off_line_m']]}")
             e = case["expect"]
             print(f"{name}: {e['lap_count']} laps, best {e['best_n']} {e['best_s']}, "
                   f"track {e['track_name']!r}, clean {e['clean_count']}, "
                   f"gps lag {e['gps_lag_s']} (installed {e['media_clock']['gps_lag']})")
-            cases.append(case)
+            (extra if name == "cut" else cases).append(case)
+        ingest.read_recording = load.read_recording = READ
+        corner_cases["habit"] = habit_of(tmp)
+    ingest.read_recording = load.read_recording = READ
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_oracle.py", "cases": cases}, f,
                   separators=(",", ":"))
     print(f"wrote {out_path}: {os.path.getsize(out_path)} bytes")
+    cpath = os.path.join(os.path.dirname(out_path), "corners.json")
+    with open(cpath, "w") as f:
+        json.dump({"generator": "web/src/analysis/dump_oracle.py", "corners": corner_cases,
+                   "cases": extra}, f, separators=(",", ":"))
+    print(f"wrote {cpath}: {os.path.getsize(cpath)} bytes")
+
+
+def main_real(out_path, paths):
+    from studio.dev._jail import divert_app_support
+    divert_app_support("pacer-web-oracle-")
+    assert not os.path.exists(out_path), f"{out_path} exists: --real writes a NEW file only"
+    import time
+    t0 = time.perf_counter()
+    e = expect_of(paths, with_delta=True)
+    ms = (time.perf_counter() - t0) * 1000
+    corners = corners_of(Session.load(list(paths)))
+    from studio import chapters
+    _h, _o, durations, _m = ingest.chain_sources(chapters.load_order(paths))
+    e["chapter_starts"] = [float(v) for v in np.concatenate([[0.0], np.cumsum(durations)[:-1]])]
+    print(f"real: {e['lap_count']} laps, clean {e['clean_count']}, track {e['track_name']!r}, "
+          f"gps lag {e['gps_lag_s']} (installed {e['media_clock']['gps_lag']}); Session.load {ms:.0f} ms")
+    with open(out_path, "x") as f:
+        json.dump({"generator": "web/src/analysis/dump_oracle.py --real", "load_ms": ms,
+                   "cases": [{"name": "real", "files": [os.path.basename(p) for p in paths],
+                              "expect": e}], "corners": {"real": corners}}, f, separators=(",", ":"))
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--real":
+        main_real(sys.argv[2], sys.argv[3:])
+        sys.exit(0)
     main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "fixtures", "oracle.json"))
