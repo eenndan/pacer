@@ -86,7 +86,10 @@ export interface Coaching {
   headline: string
   sentence: string
   start: string
-  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number; reason?: string }[]
+  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number; reason?: string
+    /** WEB-34: coaching.brake_direction_line where this corner's laps separate a direction
+     *  ("Braking later went with quicker passes here (22 laps)"); absent otherwise. */
+    brakeLine?: string }[]
   /** WEB-33: theme_actions' cause line ("Apex speed is the common thread — …"); absent when the
    *  desktop prints none. A row's `reason` is its lever (coaching.reason_sentence, no count). */
   cause?: string

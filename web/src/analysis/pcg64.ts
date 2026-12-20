@@ -59,11 +59,15 @@ function limbs(w3: number, w2: number, w1: number, w0: number): Float64Array {
 const MULT = limbs(0x2360ed05, 0x1fc65da4, 0x4385df64, 0x9fccf645)
 
 export class PCG64 {
-  private s = new Float64Array(8)
+  // the state's eight 16-bit limbs, little-endian, as fields (no array on the hot path)
+  private s0 = 0; private s1 = 0; private s2 = 0; private s3 = 0
+  private s4 = 0; private s5 = 0; private s6 = 0; private s7 = 0
   private inc: Float64Array
-  private t = new Float64Array(8)
   private hasU32 = false
   private u32 = 0
+  /** next64's halves, left here by `draw` (no tuple allocated per draw). */
+  private hi = 0
+  private lo = 0
 
   constructor(seed: number | bigint) {
     const w = seedSequenceWords(seed)
@@ -76,51 +80,65 @@ export class PCG64 {
     for (let k = 0; k < 8; k++) { const v = seq[k] * 2 + carry; carry = v >= 0x10000 ? 1 : 0; this.inc[k] = v - carry * 0x10000 }
     this.inc[0] += 1
     this.step()
+    const s = [this.s0, this.s1, this.s2, this.s3, this.s4, this.s5, this.s6, this.s7]
     carry = 0
-    for (let k = 0; k < 8; k++) { const v = this.s[k] + init[k] + carry; carry = v >= 0x10000 ? 1 : 0; this.s[k] = v - carry * 0x10000 }
+    for (let k = 0; k < 8; k++) { const v = s[k] + init[k] + carry; carry = v >= 0x10000 ? 1 : 0; s[k] = v - carry * 0x10000 }
+    ;[this.s0, this.s1, this.s2, this.s3, this.s4, this.s5, this.s6, this.s7] = s
     this.step()
   }
 
-  /** state = state · MULT + inc (mod 2^128). */
+  /** state = state · MULT + inc (mod 2^128), unrolled: each column's sum stays under 2^36. */
   private step(): void {
-    const s = this.s, t = this.t, c = this.inc
-    let carry = 0
-    for (let k = 0; k < 8; k++) {
-      let acc = carry + c[k]
-      for (let i = 0; i <= k; i++) acc += s[i] * MULT[k - i]
-      carry = Math.floor(acc / 0x10000)
-      t[k] = acc - carry * 0x10000
-    }
-    s.set(t)
+    const a0 = this.s0, a1 = this.s1, a2 = this.s2, a3 = this.s3, a4 = this.s4, a5 = this.s5, a6 = this.s6, a7 = this.s7
+    const m = MULT, c = this.inc
+    const m0 = m[0], m1 = m[1], m2 = m[2], m3 = m[3], m4 = m[4], m5 = m[5], m6 = m[6], m7 = m[7]
+    let t = c[0] + a0 * m0
+    let k = Math.floor(t / 65536); this.s0 = t - k * 65536
+    t = k + c[1] + a0 * m1 + a1 * m0
+    k = Math.floor(t / 65536); this.s1 = t - k * 65536
+    t = k + c[2] + a0 * m2 + a1 * m1 + a2 * m0
+    k = Math.floor(t / 65536); this.s2 = t - k * 65536
+    t = k + c[3] + a0 * m3 + a1 * m2 + a2 * m1 + a3 * m0
+    k = Math.floor(t / 65536); this.s3 = t - k * 65536
+    t = k + c[4] + a0 * m4 + a1 * m3 + a2 * m2 + a3 * m1 + a4 * m0
+    k = Math.floor(t / 65536); this.s4 = t - k * 65536
+    t = k + c[5] + a0 * m5 + a1 * m4 + a2 * m3 + a3 * m2 + a4 * m1 + a5 * m0
+    k = Math.floor(t / 65536); this.s5 = t - k * 65536
+    t = k + c[6] + a0 * m6 + a1 * m5 + a2 * m4 + a3 * m3 + a4 * m2 + a5 * m1 + a6 * m0
+    k = Math.floor(t / 65536); this.s6 = t - k * 65536
+    t = k + c[7] + a0 * m7 + a1 * m6 + a2 * m5 + a3 * m4 + a4 * m3 + a5 * m2 + a6 * m1 + a7 * m0
+    k = Math.floor(t / 65536); this.s7 = t - k * 65536
   }
 
-  /** next_uint64 as [high, low] uint32 halves: step, then XSL-RR. */
-  next64Halves(): [number, number] {
+  /** next_uint64 into (hi, lo): step, then XSL-RR. */
+  private draw(): void {
     this.step()
-    const s = this.s
-    const xh = ((s[7] * 0x10000 + s[6]) ^ (s[3] * 0x10000 + s[2])) >>> 0
-    const xl = ((s[5] * 0x10000 + s[4]) ^ (s[1] * 0x10000 + s[0])) >>> 0
-    const r = (s[7] >>> 10) & 63
-    if (r === 0) return [xh, xl]
-    if (r === 32) return [xl, xh]
-    if (r < 32) return [((xh >>> r) | (xl << (32 - r))) >>> 0, ((xl >>> r) | (xh << (32 - r))) >>> 0]
-    const q = r - 32
-    return [((xl >>> q) | (xh << (32 - q))) >>> 0, ((xh >>> q) | (xl << (32 - q))) >>> 0]
+    const xh = ((this.s7 * 0x10000 + this.s6) ^ (this.s3 * 0x10000 + this.s2)) >>> 0
+    const xl = ((this.s5 * 0x10000 + this.s4) ^ (this.s1 * 0x10000 + this.s0)) >>> 0
+    const r = (this.s7 >>> 10) & 63
+    if (r === 0) { this.hi = xh; this.lo = xl } else if (r === 32) { this.hi = xl; this.lo = xh } else if (r < 32) {
+      this.hi = ((xh >>> r) | (xl << (32 - r))) >>> 0
+      this.lo = ((xl >>> r) | (xh << (32 - r))) >>> 0
+    } else {
+      const q = r - 32
+      this.hi = ((xl >>> q) | (xh << (32 - q))) >>> 0
+      this.lo = ((xh >>> q) | (xl << (32 - q))) >>> 0
+    }
   }
 
   /** bit_generator.random_raw(): next_uint64 as a BigInt (the fixture's check, not the hot path). */
   nextUint64(): bigint {
-    const [h, l] = this.next64Halves()
-    return (BigInt(h) << 32n) | BigInt(l)
+    this.draw()
+    return (BigInt(this.hi) << 32n) | BigInt(this.lo)
   }
 
   /** next_uint32: the low half of a 64-bit draw, the high half buffered for the next call. */
   nextUint32(): number {
     if (this.hasU32) { this.hasU32 = false; return this.u32 }
-    const [h, l] = this.next64Halves()
+    this.draw()
     this.hasU32 = true
-    this.u32 = h
-    return l
+    this.u32 = this.hi
+    return this.lo
   }
 
   /** random_interval(max): uniform on [0, max] by masked rejection (max < 2^32 only). */
@@ -138,8 +156,17 @@ export class PCG64 {
 
   /** Generator.shuffle on a 1-D array, in place: Fisher–Yates from the end. */
   shuffle(a: { length: number; [i: number]: number }): void {
+    if (a.length - 1 > M32) throw new RangeError('PCG64.shuffle: bound over 2^32 is not ported')
+    // `interval` inlined (the test's hot loop): the mask only shrinks as i does.
+    let mask = M32
     for (let i = a.length - 1; i > 0; i--) {
-      const j = this.interval(i)
+      while ((mask >>> 1) >= i) mask >>>= 1
+      let j: number
+      do {
+        let u: number
+        if (this.hasU32) { this.hasU32 = false; u = this.u32 } else { this.draw(); this.hasU32 = true; this.u32 = this.hi; u = this.lo }
+        j = (u & mask) >>> 0
+      } while (j > i)
       const tmp = a[i]; a[i] = a[j]; a[j] = tmp
     }
   }
