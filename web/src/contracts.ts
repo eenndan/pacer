@@ -25,6 +25,11 @@ export interface RawTelemetry {
    *  GX03): k = the index of the chapter AFTER the jump, names = the missing chapters' file
    *  names (studio/chapters.py gap_joins). Absent when the chapters are consecutive. */
   missingChapters?: { k: number; names: string[] }[]
+  /** WEB-48: every chapter of the recording not among the chained ones, as [chapter number, the
+   *  camera's file name], ascending — the leading ones too (a drop of GX02 + GX03 starts at
+   *  chapter 2), which `missingChapters` has no join for (studio/chapters.py missing_chapters).
+   *  Absent when none is missing; a missing LAST chapter is never invented. */
+  absentChapters?: [number, string][]
 }
 
 export interface Lap {

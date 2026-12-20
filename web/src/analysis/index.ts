@@ -104,13 +104,36 @@ function neverMoved(f: Fixes): boolean {
   return true
 }
 
-/** "Chapter 2 is missing (GX020070.MP4) — laps around the gap are not counted." */
-export function missingChapterLine(gaps: { names: string[] }[]): string {
-  const names = gaps.flatMap((g) => g.names)
-  const nums = names.map((n) => Number(/^G[XHLP](\d{2})/i.exec(n)?.[1] ?? NaN))
-  const one = names.length === 1
-  return `Chapter${one ? '' : 's'} ${nums.join(', ')} ${one ? 'is' : 'are'} missing (${names.join(', ')})` +
-    ' — laps around the gap are not counted.'
+/** studio/chapters.py missing_notice, on one line: where the recording starts when its first
+ *  chapters are not there, and that it jumps across a missing middle one. "Not in the folder"
+ *  reads "not among these files": a drop names files, not a folder. Ends in a full stop like the
+ *  other notices. Null when nothing is missing. */
+export function missingChapterLine(missing: [number, string][]): string | null {
+  let lead = 0
+  while (lead < missing.length && missing[lead][0] === lead + 1) lead++
+  const first = missing.slice(0, lead), gaps = missing.slice(lead)
+  const numbers = (m: [number, string][]) => {
+    const n = m.map(([k]) => String(k))
+    return n.length === 1 ? `chapter ${n[0]}` : `chapters ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`
+  }
+  // _MAX_NAMED_SKIPS = 3: the line stays one line however many are gone.
+  const files = (m: [number, string][]) =>
+    m.slice(0, 3).map(([, f]) => f).join(', ') + (m.length > 3 ? `, +${m.length - 3} more` : '')
+  const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
+  if (first.length && gaps.length) {
+    return `This recording starts at chapter ${lead + 1} and skips ${numbers(gaps)} (${files(missing)} ` +
+      `are not among these files): a lap timed across ${gaps.length === 1 ? 'the gap' : 'a gap'} is wrong.`
+  }
+  if (first.length) {
+    return `This recording starts at chapter ${lead + 1}: ${numbers(first)} (${files(first)}) ` +
+      `${lead === 1 ? 'is' : 'are'} not among these files, so the first minutes are missing.`
+  }
+  if (gaps.length) {
+    const [verb, it, gap] = gaps.length === 1 ? ['is', 'it', 'the gap'] : ['are', 'them', 'a gap']
+    return `${cap(numbers(gaps))} (${files(gaps)}) ${verb} not among these files, so the recording ` +
+      `jumps across ${it} and a lap timed across ${gap} is wrong.`
+  }
+  return null
 }
 
 function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
@@ -230,7 +253,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       lapEdges,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
-    if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
+    // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
+    const missingLine = missingChapterLine(raw.absentChapters ?? [])
+    if (missingLine) session.notice = missingLine
     // WEB-33: the brake / coast channels (Session.driving) over the valid laps, laid onto the
     // track samples for the speed chart's bands.
     // WEB-36: the g-meter (Session._build_gmeter): the IMU joined BY LABEL to the trace, one fit per

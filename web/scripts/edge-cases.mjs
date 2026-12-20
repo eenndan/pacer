@@ -457,18 +457,41 @@ const cases = {
     return 'Space on a button and ↓ in a scrollable box left alone; ↓ on the lap table still selects'
   },
 
-  // 13. GX01 + GX03: the gap is named, and a lap timed across it is not counted.
+  // 13. GX01 + GX03: the gap is named, and a lap timed across it is not counted. WEB-48: in the
+  //    desktop's words (studio/chapters.py missing_notice).
   async 'missing-chapter'(page) {
     const [a, , c] = gp3()
     expect((await open(page, [a, c])) === 'laps', 'no laps')
     const line = await text(page, '.notice span')
     const b = basename(gp3()[1])
-    expect(line === `Chapter 2 is missing (${b}) — laps around the gap are not counted.`, `notice: ${line}`)
+    expect(line === `Chapter 2 (${b}) is not among these files, so the recording jumps across it and a lap timed across the gap is wrong.`, `notice: ${line}`)
     const marks = await page.$$eval(LAPS, (r) => r.filter((t) => /chapter gap/.test(t.textContent) || t.classList.contains('invalid'))
       .map((t) => t.querySelector('td').firstChild.textContent))
     const fastest = await page.$eval(`${LAPS}.fastest td`, (td) => td.firstChild.textContent).catch(() => null)
     expect(!marks.includes(fastest), `the fastest lap ${fastest} is one around the gap`)
     return `"${line}"; laps not counted: ${marks.join(', ') || 'none'}; fastest ${fastest}`
+  },
+
+  // 13b. WEB-48: GX02 + GX03, chapter 1 not dropped: the desktop's "starts at chapter 2" line,
+  //    and the laps still come (no lap is timed across anything: the chain has no hole).
+  async 'missing-first-chapter'(page) {
+    const [a, b, c] = gp3()
+    expect((await open(page, [b, c])) === 'laps', 'no laps')
+    const line = await text(page, '.notice span')
+    expect(line === `This recording starts at chapter 2: chapter 1 (${basename(a)}) is not among these files, so the first minutes are missing.`, `notice: ${line}`)
+    const n = await lapCount(page)
+    const gapped = await page.$$eval(LAPS, (r) => r.filter((t) => /chapter gap/.test(t.textContent)).length)
+    expect(n > 0 && gapped === 0, `${n} laps, ${gapped} marked across a gap`)
+    return `"${line}"; ${n} laps, none across a gap`
+  },
+
+  // 13c. WEB-48: the whole recording (GX01 + GX02 + GX03) says nothing about chapters.
+  async 'complete-chapters'(page) {
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForTimeout(300)
+    const line = await text(page, '.notice span')
+    expect(line === null, `notice on a whole recording: ${line}`)
+    return `${await lapCount(page)} laps, no notice`
   },
 
   // 14. GX010070 from two folders is two recordings; one name twice in a folder keeps the larger.
@@ -509,7 +532,7 @@ const cases = {
 
   // 16. Accessibility (WEB-42): the chart says in words what it draws, focus lands on the session's
   //    heading, the view has one live region, "More" and the Recent list work from the keyboard,
-  //    and the Quick clip says it starts early.
+  //    and the Quick clip says it may start early and end late (WEB-48: both ends are keyframes).
   async 'a11y-session'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
     const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
@@ -528,7 +551,7 @@ const cases = {
     expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
     await page.keyboard.press('Tab')
     const quick = await page.evaluate(() => document.activeElement?.textContent ?? '')
-    expect(quick === 'Quick clip (no overlay, starts up to 1 s early)', `Tab from More: "${quick}"`)
+    expect(quick === 'Quick clip (no overlay, may start early and end late)', `Tab from More: "${quick}"`)
     await page.goto(page.base)
     await page.waitForSelector('.recent-open', { timeout: 10000 })
     let tabs = 0
