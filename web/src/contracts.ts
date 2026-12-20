@@ -3,6 +3,7 @@
 // Arrays of one object share a length.
 
 import type { QuickestPart } from './analysis/quickest'
+import type { SectorTables } from './analysis/sectors'
 import type { TileGroup } from './analysis/statsTiles'
 import type { StintTable } from './analysis/statsStints'
 import type { MomentsView } from './analysis/statsMoments'
@@ -221,8 +222,8 @@ export interface Session {
      *  column, and SPLITS (_refresh_splits): Lap · S1… · Lap time per clean lap with its note —
      *  analysis/sectors.ts. Only with sector lines (WEB-54: set by the map's Add sector, through the
      *  worker; cleared by Reset sectors). */
-    sectors?: { n: number; cells: string[] }[]
-    splits?: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string }
+    sectors?: NonNullable<SectorTables['sectors']>
+    splits?: NonNullable<SectorTables['splits']>
     /** WEB-55: the lap table's S columns (lap_table's split cells, " ★" on a session best), per lap
      *  number; and the speed chart's boundary guides (the best lap's boundary odometer metres and
      *  its length). Both with the sector tables, only with sector lines. */

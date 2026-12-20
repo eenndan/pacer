@@ -1715,7 +1715,8 @@ if (!realExtra) {
 // first); then the branches the sessions miss: every ⚠ kind, provisional timing and a degraded clock
 // on the "known" session's cells, a seeded corner grid (gridCols over its matrix) and seeded runs.
 {
-  const { cellHover } = await import('./statsHoverCells.ts')
+  let { cellHover } = await import('./statsHoverCells.ts')
+  const moreRows = { sectors: 1, splits: 1 }
   const { gridCols } = await import('./statsTables.ts')
   const fx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8')).cells
     : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells } } : null
@@ -1774,8 +1775,27 @@ if (!realExtra) {
     }
     each(`case "${c.name}"`, c.want, s)
   }
+  // WEB-80: SECTORS and SPLITS on every session's five line sets (the worker's sectors(lines), as
+  // the sectors gate runs them), then laps timed as measured (the case's lap numbers as `asm`).
+  const more = await import('./statsHoverMore.ts')
+  const { cellHover: cellHover1 } = await import('./statsHoverCells.ts')
+  cellHover = (t, r, c, s) => (t in moreRows ? more.cellHover : cellHover1)(t, r, c, s)
+  rowsOf.sectors = (st) => st.sectors ?? []
+  rowsOf.splits = (st) => st.splits?.rows ?? []
+  let nSets = 0
+  const sectorSet = (name, c, asm) => {
+    const a = analysisSeen.get(name)
+    if (!a?.sectors) { fail(`hover cells: no sectors for ${name}`); return }
+    const t = a.sectors(c.lines)
+    const splits = t.splits && asm ? { ...t.splits, tip: { ...t.splits.tip, asm } } : t.splits ?? undefined
+    each(`${name} "${c.label}"${asm ? ` (${c.name})` : ''}`, c.want, { track: { provisional: false }, stats: { sectors: t.sectors ?? undefined, splits } })
+    nSets++
+  }
+  for (const [name, sets] of Object.entries(fx?.sectors ?? {})) for (const c of sets) sectorSet(name, c, null)
+  for (const c of fx?.sectorCases ?? []) sectorSet('known', c, c.asm)
   if (fx) console.log(`hovers: cells ${n} of ${total} string-equal (${Object.keys(fx.sessions ?? {}).length} sessions × ` +
-    `${Object.keys(rowsOf).join(', ')}, MOMENTS heading; ${(fx.cases ?? []).length + (fx.moments ?? []).length} cases; ${chars} chars)`)
+    `${Object.keys(rowsOf).join(', ')}, MOMENTS heading; ${(fx.cases ?? []).length + (fx.moments ?? []).length} cases; ` +
+    `${nSets} sector line sets; ${chars} chars)`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')
