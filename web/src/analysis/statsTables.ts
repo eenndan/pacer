@@ -19,6 +19,8 @@ import { median, percentile, sigma } from './np'
 import { MIN_COAST_S, MOVING_KMH, pairwiseSum, speedLongG, projectOnLap, type SessionChannels } from './channels'
 import { interp } from './lag'
 import { PCG64 } from './pcg64'
+import { BASELINES_SENTENCE, cornersReconciliation, idealGapSentence, type Opportunities } from './coaching'
+import { pyFixed } from './ideal'
 
 export const CORNER_COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med'] as const
 export const CORNERS_HEADING = 'CORNERS · speeds in km/h'
@@ -35,6 +37,12 @@ export interface CornerRow {
   /** The seven cells, as the desktop prints them (CORNER_COLUMNS order). */
   cells: string[]
   marked: boolean
+  /** For the note under the table (WEB-51): counted passes, laps with a row, the printed Med loss
+   *  (null where dashed) and the middle half (null under MIN_MIDDLE_HALF_N passes). */
+  n: number
+  nLaps: number
+  loss: number | null
+  half: number | null
 }
 
 /** Python's round(x, d) on the binary value (half to even where the double is an exact tie). */
@@ -68,9 +76,11 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
   const n = ca.list.length
   const times: number[][] = [], apex: number[][] = []
   for (let k = 0; k < n; k++) { times.push([]); apex.push([]) }
+  let nLaps = 0
   for (const id of sc.clean) {
     const st = ca.stats.get(id), seg = ca.segs.get(id)
     if (!st || st.length !== n) continue
+    nLaps++
     for (let k = 0; k < n; k++) {
       const ok = !!seg && seg.edgeOk[2 * k] && seg.edgeOk[2 * k + 1]
       if (!ok) continue
@@ -101,10 +111,41 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
     if (marked.has(i) && printedLoss !== null) loss = '◆ ' + loss
     return {
       cid: r.c.cid, direction: r.c.direction > 0 ? 'left' as const : 'right' as const, marked: marked.has(i),
+      n: r.m, nLaps, loss: printedLoss, half: r.half,
       cells: [`C${r.c.cid}`, fixed(r.best, 2), fixed(r.med, 2), fixed(r.m >= MIN_SPREAD_LAPS ? r.sig : null, 2), loss,
         fixed(r.apexBest, 1), fixed(r.apexMed, 1)],
     }
   })
+}
+
+// ---- the CORNERS note (studio/stats_corners.py CornersSection._note_text, WEB-51) ---------------
+// stats.corner_count_note (page wording), coaching.corners_reconciliation, stats.corner_no_mark_note,
+// coaching.ideal_gap_sentence when the ideal lap is stated, then coaching.BASELINES_SENTENCE.
+
+/** The CORNERS note, from the rows above, the Coaching ranking and the printed ideal gap (ms; null
+ *  where the ideal lap is not stated: coaching.ideal_gap_s). '' without rows (the note hides). */
+export function cornersNote(rows: CornerRow[], opps: Opportunities | null, idealGapMs: number | null): string {
+  if (!rows.length) return ''
+  const printed = rows.map((r) => r.loss).filter((g): g is number => g !== null)
+  let sum = 0
+  for (const g of printed) sum += g
+  const parts = ['Med loss is measured against each corner\'s own Best above — the quickest anyone went through it, ' +
+    `which is usually not your best lap's corner.${printed.length ? ` Summed, that is ${pyFixed(sum, 2)} s.` : ''}`]
+  let leftOut = 0, counted = 0, of = 0
+  for (const r of rows) { leftOut += r.nLaps - r.n; counted += r.n; of += r.nLaps }
+  if (leftOut) {
+    const [was, are] = leftOut === 1 ? ['was', 'is'] : ['were', 'are']
+    parts.push(`Only corners matched on track count: ${counted} of ${of} lap × corner times here; the other ${leftOut} ` +
+      `${was} interpolated between matched points, and ${are} shown muted lap by lap.`)
+    const untimed = rows.filter((r) => r.nLaps && r.n === 0).map((r) => `C${r.cid}`)
+    if (untimed.length) parts.push(`No lap matched ${untimed.join(', ')} on track, so ${untimed.length === 1 ? 'it has' : 'they have'} no times.`)
+  }
+  const coach = cornersReconciliation(opps, leftOut)
+  if (coach) parts.push(coach)
+  if (rows.every((r) => r.half === null)) parts.push(`No ◆ under ${MIN_MIDDLE_HALF_N} counted passes per corner.`)
+  if (idealGapMs !== null) parts.push(idealGapSentence(idealGapMs))
+  parts.push(BASELINES_SENTENCE)
+  return parts.join(' ')
 }
 
 // ---- BRAKING (studio/stats_braking.py BrakingSection.refresh over stats.brake_consistency) -------

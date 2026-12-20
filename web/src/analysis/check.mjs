@@ -821,6 +821,23 @@ if (!realExtra) {
     if (bad.length) fail(`stats DATA TRUST ${name}: ${bad.slice(0, 6).join('; ')}`)
     else console.log(`stats ${name}: DATA TRUST ${ported.length} rows × term, value, caveat string-equal (${ported.map((r) => r[0]).join(', ')}); ${left} not ported (${want.filter(([t]) => TRUST_NOT_PORTED.includes(t)).map((r) => r[0]).join(', ')})`)
   }
+  // WEB-51: the note under CORNERS, string-equal to the real section's (dump_gmeter.section_note).
+  for (const [name, want] of Object.entries(fx.cornersNote ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.cornersNote ?? null
+    if (got !== want) fail(`stats CORNERS note ${name}: web "${got}" ≠ desktop "${want}"`)
+    else console.log(`stats ${name}: CORNERS note string-equal (${want === null ? 'absent on both' : `${want.length} chars`})`)
+  }
+  // ...and its branches the sessions never reach (laps left out, an untimed corner, all dashes, the
+  // Coaching sentence's every clause, no ideal lap): the real _note_text on replaced fields
+  // (dump_gmeter.corners_note_cases), through cornersNote itself.
+  const { cornersNote } = await import('./statsTables.ts')
+  for (const c of fx.cornersNoteCases ?? []) {
+    const got = cornersNote(c.input.rows, c.input.opps, c.input.gapMs)
+    if (got !== c.want) fail(`stats CORNERS note case "${c.name}": web "${got}" ≠ desktop "${c.want}"`)
+    else console.log(`stats CORNERS note case "${c.name}": string-equal (${got.length} chars)`)
+  }
   // ...and the rows the synthetic sessions never reach, on the real card with one accessor patched
   // (dump_gmeter.trust_cases), through trustRows itself.
   const { trustRows } = await import('./statsPace.ts')

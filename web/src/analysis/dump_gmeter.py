@@ -340,6 +340,87 @@ def pace_cells(s):
                                          for k in ("best", "median", "race", "rolling", "sigma", "trend")]}
 
 
+def section_note(s, which):
+    """WEB-51: the note under CORNERS or STRAIGHTS — the real section's refresh on an offscreen
+    widget (km/h, the default unit), its note's text; None where the note is hidden."""
+    from PySide6.QtWidgets import QApplication
+
+    from studio import units
+    from studio.stats_corners import CornersSection
+    from studio.stats_straights import StraightsSection
+    _app = QApplication.instance() or QApplication([])
+    sec = (CornersSection if which == "corners" else StraightsSection)(lambda _cid: None)
+    sec.refresh(s, units.KMH, "km/h")
+    return sec.note.text() if not sec.note.isHidden() else None
+
+
+def corners_note_cases(s):
+    """WEB-51: the CORNERS note's branches the synthetic sessions never reach — laps left out, a
+    corner no lap matched, every cell a dash, a Coaching ranking measured from the best lap with
+    more ranked and unranked rows, none at all, no ideal lap — each the real section's _note_text
+    on `s`'s own report and ranking with fields replaced, beside the statsTables.cornersNote input
+    that states the same. The session object is a stub carrying only what _note_text reads."""
+    from dataclasses import replace
+
+    from PySide6.QtWidgets import QApplication
+
+    from studio import coaching
+    from studio import stats as stats_service
+    from studio.stats_corners import CornersSection
+    _app = QApplication.instance() or QApplication([])
+    sec = CornersSection(lambda _cid: None)
+    base = s.corner_report()
+    opps0 = s.coaching_opportunities()
+
+    class Stub:
+        def __init__(self, opps, gap):
+            self.coaching_opportunities = lambda: opps
+            if gap:
+                self.ideal_total = lambda: 44.0
+                self.best_lap_id = lambda: 0
+                self.lap_time = lambda _i: 44.0 + gap
+                self.ideal_donor_lap_id = lambda: None
+
+    def untimed(r):
+        return replace(r, n=0, best_s=None, median_s=None, sigma_s=None, median_loss_s=None,
+                       middle_half_s=None)
+
+    def ranked_rows(k, sized=False):
+        """`opps0`'s rows, the first `k` ranked (one_off_s 0 unless `sized`), the rest abstained."""
+        rows = []
+        for j, r in enumerate(opps0.rows):
+            ev = replace(r.evidence, abstain="" if j < k else coaching.ABSTAIN_SPREAD,
+                         one_off_s=(0.05 if sized and j == 0 else 0.0))
+            rows.append(replace(r, evidence=ev, time_lost=0.04 + 0.03 * (len(opps0.rows) - j)))
+        return replace(opps0, rows=rows)
+
+    def case(name, report, opps, gap):
+        stub = Stub(opps, gap)
+        want = sec._note_text(stub, report)
+        g = coaching.ideal_gap_s(stub)
+        return {"name": name, "input": {
+            "rows": [{"cid": r.cid, "n": r.n, "nLaps": r.n_laps, "loss": stats_service.printed_med_loss(r),
+                      "half": r.middle_half_s} for r in report],
+            "opps": None if opps is None else {"enough": opps.enough, "nLaps": opps.n_laps, "rows": [
+                {"cid": r.cid, "timeLost": r.time_lost,
+                 "evidence": {"abstain": r.evidence.abstain, "oneOffS": r.evidence.one_off_s}} for r in opps.rows]},
+            "gapMs": None if g is None else g.ms}, "want": want}
+    one_out = [replace(r, n=r.n - 1) if k == 0 else r for k, r in enumerate(base)]
+    many_out = [untimed(r) if k == 2 else replace(r, n=r.n - 2) if k == 4 else r for k, r in enumerate(base)]
+    two_untimed = [untimed(r) if k in (1, 5) else r for k, r in enumerate(base)]
+    dashes = [replace(r, n=1, middle_half_s=None) for r in base]
+    none = replace(opps0, enough=False, rows=[])
+    return [
+        case("one left out, sized", one_out, ranked_rows(1, sized=True), 0.123),
+        case("left out + one untimed, five ranked", many_out, ranked_rows(5), 0.0896),
+        case("two untimed, four ranked, one unranked", two_untimed,
+             replace(ranked_rows(4), rows=ranked_rows(4).rows[:5]), None),
+        case("every cell a dash, nothing ranked", dashes, none, None),
+        case("two ranked, a half-ms gap", base, ranked_rows(2), 0.125),
+        case("no ranking at all", base, None, 0.31),
+    ]
+
+
 def trust_rows(s):
     """WEB-47: the DATA TRUST card itself — stats_trust.TrustSection.refresh on an offscreen widget,
     its rows as (term, value, caveat)."""
@@ -440,7 +521,7 @@ def stats_main(out_path):
     from studio import load
     from studio.dev import synth_gopro as sg
     out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
-    pace, trust = {}, {}
+    pace, trust, corners_note = {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -460,15 +541,19 @@ def stats_main(out_path):
                 ingest.read_recording = load.read_recording = do.READ
             sess = Session.load(paths)
             out[name] = corner_cells(sess)
+            corners_note[name] = section_note(sess, "corners")
             braking[name] = braking_cells(sess)
             by_lap[name] = corner_grid_cells(sess)
             straights[name] = straights_cells(sess)
+            if straights[name] is not None and (note := section_note(sess, "straights")):
+                straights[name]["note"] = note
             pace[name] = pace_cells(sess)
             per_lap[name] = per_lap_cells(sess, gps_only=True)
             # after per_lap_cells: the g-meter row names the GPS meter the gate's web sessions have
             trust[name] = trust_rows(sess)
             if name == "known":
                 tcases = trust_cases(sess)
+                ncases = corners_note_cases(sess)
             # after per_lap_cells: the meter is the GPS one there, as on the gate's web sessions
             coasting[name] = coasting_cells(sess)
             # the grip caches (the envelope, each lap's corners) were filled on the IMU meter by
@@ -481,7 +566,8 @@ def stats_main(out_path):
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
-                   "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases}, f,
+                   "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
+                   "cornersNote": corners_note, "cornersNoteCases": ncases}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

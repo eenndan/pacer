@@ -16,7 +16,7 @@ import type { SessionCorners } from './corners'
 import type { SessionChannels } from './channels'
 import { brakeDirectionLine, type BrakeDirection } from './brakePoints'
 import { cornerSigmas, lapCells, phaseReport } from './levers'
-import { donorIds, idealGapMs, pyFixed, segmentBests, type SegmentBests } from './ideal'
+import { donorIds, idealGapMs, msText, pyFixed, segmentBests, type SegmentBests } from './ideal'
 
 export const MIN_LAPS = 3
 export const MIN_CORNER_LAPS = 3
@@ -528,6 +528,33 @@ export function doneItText(o: Opportunity): string {
 export function themeLine(o: Opportunities): string {
   const th = headlineTheme(o.rows)
   return th.kind === 'none' ? noFocusSentence(o) : themeSentence(th, o.rows)
+}
+
+// --- the Stats CORNERS note's coaching sentences (WEB-51) ---------------------------------------
+
+/** coaching.BASELINES_SENTENCE: the CORNERS note's last sentence. */
+export const BASELINES_SENTENCE = 'Different baselines, different questions — not three estimates of one.'
+
+/** coaching.ideal_gap_sentence over the printed gap (Session.ideal_gap of the best lap, in ms). */
+export const idealGapSentence = (gapMs: number) => `Your ideal lap is ${msText(gapMs, 2)} s under your best.`
+
+/** coaching.corners_reconciliation (page wording): what the Coaching tab totals over the SAME
+ *  corners against your best lap, every shown row accounted for; '' when nothing is ranked.
+ *  `leftOut`: the lap × corner times the CORNERS table left out (interpolated). */
+export function cornersReconciliation(o: Opportunities | null, leftOut: number): string {
+  const rows = o && o.enough ? shownRows(o).filter((r) => ranked(r.evidence)) : []
+  if (!rows.length || !o) return ''
+  const top = shortlistOf(o.rows)
+  const same = leftOut ? ', leaving out the same interpolated times' : ''
+  const more = rows.slice(top.length)
+  const unranked = shownRows(o).filter((r) => !rows.includes(r))
+  const sum = (rs: Opportunity[]) => `${f2(shownTotal(rs))} s`
+  const sized = rows.some((r) => r.evidence.oneOffS > 0)
+  let coach = `The Coaching tab measures the SAME corners against your best ${sized ? 'passes' : 'lap'}${same}: ` +
+    `its headline totals ${sum(top)} over ${plural(top.length, 'corner')}`
+  if (more.length) coach += `, ${more.length} more ranked ${more.length === 1 ? 'corner adds' : 'corners add'} ${sum(more)}`
+  if (unranked.length) coach += `; ${unranked.length} more ${unranked.length === 1 ? 'is' : 'are'} listed there but not ranked (${sum(unranked)})`
+  return coach + '.'
 }
 
 // --- the Session's two fields (Session.coaching_opportunities, Session.ideal_*) -----------------

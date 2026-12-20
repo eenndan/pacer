@@ -1,7 +1,7 @@
 // The Stats panel (WEB-36, WEB-38): the desktop Stats page's tables, their cells computed in the
 // worker by analysis/statsTables.ts and string-equal to the desktop's — DATA TRUST and PACE (WEB-47,
 // analysis/statsPace.ts, with the late message), CORNERS, BRAKING, COASTING, STRAIGHTS (WEB-39),
-// PER LAP and CORNERS BY LAP, in the desktop page's order (DATA TRUST and PACE head it; CORNERS,
+// PER LAP and CORNERS BY LAP, in the desktop page's order (WEB-51: the notes under CORNERS and STRAIGHTS) (DATA TRUST and PACE head it; CORNERS,
 // CORNERS BY LAP sit beside each other there; PER LAP comes before CORNERS BY LAP). Corners stays
 // the tab the panel opens on. One secondary panel collapsed by default (WEB-1),
 // below "Where the time is", with a tab row: a real tablist (arrow keys, Home/End), one table
@@ -135,7 +135,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
               ◆ marks the corners where your passes vary most and cost most.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
-              <table class="stats-table" aria-describedby="stats-cap-corners">
+              <table class="stats-table" aria-describedby={st!.cornersNote ? 'stats-cap-corners stats-note-corners' : 'stats-cap-corners'}>
                 <thead>
                   <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
                 </thead>
@@ -154,6 +154,8 @@ export default function StatsPanel(props: { session: Session }) {
                 </tbody>
               </table>
             </div>
+            {/* WEB-51: the desktop's note under the table (CornersSection._note_text) */}
+            {st!.cornersNote ? <p class="note stats-cap" id="stats-note-corners">{st!.cornersNote}</p> : null}
           </> : null}
           {cur.id === 'braking' ? <>
             <h3 class="stats-h">BRAKING</h3>
