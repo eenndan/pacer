@@ -11,7 +11,7 @@ import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { App, type AppProps } from './App'
 import { store } from './store'
 import { ChartView, MapView } from './Views'
-import { LazyExport, LazyVideo, loadExport, loadSectors, loadVideo } from './lazySlots'
+import { LazyExport, LazyVideo, loadExport, loadMapLine, loadSectors, loadVideo } from './lazySlots'
 import { storedSectors } from '../store/sessions'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
@@ -35,6 +35,7 @@ export function prefetchPanels(): void {
   void loadVideo().catch(() => {})
   void loadExport().catch(() => {})
   void loadSectors().catch(() => {})
+  void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
 }
 
 function mount(): void {

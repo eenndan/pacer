@@ -1,0 +1,156 @@
+// The map line's mode control and legend (WEB-59), a lazy chunk: the desktop's "Line:" combo over
+// the track map (map_view.rainbow_combo, in _RAINBOW_ORDER with its labels) and the slim legend
+// under the line (map_view._RainbowLegend: the low end's label, the 16 bucket colours edge to
+// edge, the high end's; a hint alone where there is no gradient). Evaluating this chunk hands the
+// boot's map the line's points, the ramp and the Speed colouring (registerLine): main.ts fetches
+// it on idle, so the first lap is drawn by speed as a rule; Off, Δ to best, Δ rate, Grip (est),
+// Pedal (est) and Elevation follow the pick.
+//
+// Δ and Δ rate are against the lap the Δ chart reads (refLapOf: the fastest, or the reference
+// picked in compare — the desktop's adopted reference is its session-wide Δ baseline). Pedal reads
+// the brake threshold the worker's late message settles, and Grip the g-meter it carries, so each
+// is offered only once that is in. Elevation reads Session.alt (WEB-60), which a Session cached
+// before it lacks: there it is disabled until the recording is scanned afresh. Its legend takes
+// the desktop's short pair where the full labels would leave the colour strip under 45 % of the
+// row (map_view._RainbowLegend._fit), the full wording then in the tooltip with the noise note.
+//
+// The pick is remembered per recording (Session.lineMode, in the cache and the Recent record),
+// so a reopen or a fresh scan of the same files opens on it; the desktop opens on Speed each time.
+
+import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Session } from '../contracts'
+import { lapLine, rainbowColors, speedColour, type LineColour } from '../analysis/mapLine'
+import { modeColour, type LineMode } from '../analysis/mapLineModes'
+import { saveLineMode, storedLineMode } from '../store/sessions'
+import { mapSectors } from './marker'
+import { refLapOf, store, useStore } from './store'
+import { registerLine, type Colourer } from './trackMapView'
+
+/** map_view._RAINBOW_ORDER and _RAINBOW_COMBO_LABELS, the modes the browser can colour. */
+const MODES: [LineMode, string][] = [
+  ['off', 'Line: Off'], ['speed', 'Line: Speed'], ['delta', 'Line: Δ to best'], ['delta_rate', 'Line: Δ rate'],
+  ['grip', 'Line: Grip (est)'], ['brake_throttle', 'Line: Pedal (est)'], ['elevation', 'Line: Elevation'],
+]
+/** map_view.LEGEND_STRIP_MIN_SHARE: the colour strip keeps at least this share of the row. */
+const LEGEND_STRIP_MIN_SHARE = 0.45
+const RAMP = rainbowColors()
+const bySpeed: Colourer = (_s, _l, line) => speedColour(line)
+// The boot's map draws with these from the moment this chunk is evaluated (the idle prefetch).
+registerLine({ lapLine, ramp: RAMP, speed: bySpeed })
+// map_view.rainbow_combo's tooltip, verbatim (theme.GRIP_COMPARE_NOTE, the sentence the desktop's
+// Corners and Stats grip columns carry, in its place).
+const GRIP_COMPARE_NOTE = 'Compare it lap to lap within the same corner, not corner to corner: a lower ' +
+  'reading does not mean that corner has more grip to spare.'
+const TIP = 'Colour the current lap\'s line by a channel: Speed (red = slow, green = fast), ' +
+  'Δ to best (red = losing, green = gaining), Δ rate (where you are losing it RIGHT ' +
+  'HERE), Grip (ESTIMATED: red = on the session\'s grip limit, green = well under it. ' +
+  `${GRIP_COMPARE_NOTE}), or Elevation (red = the lowest point of the ` +
+  'lap, green = the highest). Δ to best is CUMULATIVE — it shows how far behind you ' +
+  'already were, so a corner you are gaining in still paints red while you carry a ' +
+  'deficit into it. Δ rate is its slope: seconds lost per second of driving, smoothed ' +
+  'over 0.4 s of travel, on a scale centred on zero — the ' +
+  'middle colour means matching the baseline, red is losing time here, green is taking ' +
+  'it back. Pedal (ESTIMATED) is the charts\' Brake/Throttle band painted on the line — ' +
+  'the same values, not a second estimate: red where you are braking, green where you ' +
+  'are accelerating, the middle colour for a lift or a steady speed. Pacer has no pedal ' +
+  'sensors; it is the GPS speed\'s rate of change. ' +
+  'Elevation is RELATIVE within the lap: GPS altitude drifts ' +
+  'by several metres between laps of the same track, so only the shape is meaningful — ' +
+  'the legend reads \'lowest\' → the rise above it, never an altitude above sea level, ' +
+  'and its noise is not measured. ' +
+  'Off leaves the plain racing line. The faint best-lap reference is unchanged.'
+
+const modeOf = (s: Session): LineMode =>
+  (MODES.some(([m]) => m === s.lineMode) ? s.lineMode : 'speed') as LineMode
+/** Why a mode is not offered yet ('' = it is). */
+function unready(m: LineMode, s: Session): string {
+  if (m === 'brake_throttle') return s.g && s.thetaB != null ? '' : ' — after the g-meter'
+  if (m === 'grip') return s.g ? '' : ' — after the g-meter'
+  if (m === 'elevation') return s.alt ? '' : ' — needs a fresh scan'
+  return ''
+}
+
+function colourer(mode: LineMode, refN: number | null): Colourer | null {
+  if (mode === 'off') return null
+  if (mode === 'speed') return bySpeed
+  return (s, lap, line) => modeColour(mode, s, lap, refN, line)
+}
+
+export default function MapLine(props: { session: Session }) {
+  const s = props.session
+  const [mode, setMode] = useState<LineMode>(() => modeOf(s))
+  const [colour, setColour] = useState<LineColour | null>(() => mapSectors.current?.colour ?? null)
+  const refN = useStore(refLapOf)
+  const late = useStore((x) => x.late)
+  // A fresh scan of a recording given a mode before (its Recent record): open on it.
+  useEffect(() => {
+    setMode(modeOf(s))
+    if (store.get().demo || s.lineMode) return
+    let live = true
+    void storedLineMode(s, store.get().files).then((m) => {
+      if (!live || !m || s.lineMode || store.get().session !== s) return
+      s.lineMode = m
+      setMode(modeOf(s))
+    }).catch(() => {})
+    return () => { live = false }
+  }, [s])
+  useEffect(() => {
+    const view = mapSectors.current
+    if (!view) return
+    view.onPaint = setColour
+    view.setColourer(colourer(mode, refN))
+    setColour(view.colour)
+    return () => { if (view.onPaint === setColour) view.onPaint = null }
+  }, [s, mode, refN, late])
+
+  const pick = (m: LineMode) => {
+    s.lineMode = m
+    setMode(m)
+    mapSectors.current?.setColourer(colourer(m, refN))   // in the change event, not after a render
+    if (store.get().demo) return // nobody's session: nothing is kept (WEB-22)
+    const files = store.get().files
+    requestAnimationFrame(() => setTimeout(() => void saveLineMode(s, files).catch((e) => console.warn('[line] not saved:', e))))
+  }
+  // map_view._RainbowLegend._fit: the full labels while the strip keeps its share of the row, else
+  // the short pair (Elevation's), the full wording then in the tooltip.
+  const keyRef = useRef<HTMLParagraphElement>(null)
+  const [narrow, setNarrow] = useState(false)
+  const short = colour?.kind === 'painted' ? colour.short : undefined
+  useEffect(() => {
+    const el = keyRef.current, row = el?.closest('.line-ctl')?.parentElement
+    if (!el || !row || !short) { setNarrow(false); return }
+    const fit = () => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      if (!ctx || colour?.kind !== 'painted') return
+      ctx.font = getComputedStyle(el).font
+      const w = Math.max(0, row.clientWidth - 12)
+      const budget = (w * (1 - LEGEND_STRIP_MIN_SHARE)) / 2
+      setNarrow(Math.max(ctx.measureText(colour.loText).width, ctx.measureText(colour.hiText).width) > budget)
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(row)
+    return () => ro.disconnect()
+  }, [colour, short])
+  const [lo, hi] = colour?.kind === 'painted' ? (narrow && short ? short : [colour.loText, colour.hiText]) : ['', '']
+  const keyTip = colour?.kind === 'painted'
+    ? [narrow && short ? `${colour.loText} → ${colour.hiText}` : '', colour.tip ?? ''].filter(Boolean).join('\n') : ''
+  return (
+    <div class="line-ctl">
+      <select aria-label="Colour the lap's line by" title={TIP} value={mode}
+        onChange={(e) => pick((e.currentTarget as HTMLSelectElement).value as LineMode)}>
+        {MODES.map(([m, label]) => (
+          <option key={m} value={m} disabled={!!unready(m, s)}>{label + unready(m, s)}</option>
+        ))}
+      </select>
+      {colour?.kind === 'hint' ? <p class="line-key" data-line-legend="hint">{colour.text}</p>
+        : colour?.kind === 'painted' && mode !== 'off' ? (
+          <p class="line-key" ref={keyRef} data-line-legend={`${colour.loText}|${colour.hiText}`} title={keyTip || undefined}>
+            <span>{lo}</span>
+            <i aria-hidden="true" style={{ background: `linear-gradient(90deg, ${RAMP.map((c, k) => `${c} ${(k / RAMP.length) * 100}% ${((k + 1) / RAMP.length) * 100}%`).join(', ')})` }} />
+            <span>{hi}</span>
+          </p>
+        ) : null}
+    </div>
+  )
+}

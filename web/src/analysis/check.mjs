@@ -985,5 +985,99 @@ if (sectorsFx) {
   }
 }
 
+// WEB-59: the map line's colouring (fixtures/mapline.json, dump_mapline.py): theme.rainbow_colors
+// string-equal; per session, valid lap and channel (speed, Δ, Δ rate, grip, pedal, elevation —
+// WEB-60 added grip and elevation) the status and hint, the legend texts (Elevation's short pair and
+// tooltip too) string-equal, the [lo, hi] limits within 1e-12 (1e-9 s for the Δ channels), every
+// segment's bucket identical, and the per-segment values within 1e-9 where the fixture carries
+// them. WEB-60: each session's grip envelope within 1e-9 relative (the speed derivative a GPS meter's
+// envelope reads carries ~3e-11 of noise), and the seeded cases (dump_mapline.py
+// seeded_of: the real desktop functions on patched inputs) through the same comparison.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'mapline.json'), 'utf8'))
+  const { rainbowColors, lapLine, speedColour, RAINBOW_N } = await import('./mapLine.ts')
+  const { modeColour, gripEnvelope } = await import('./mapLineModes.ts')
+  const bad = []
+  for (const [n, want] of Object.entries(fx.colors)) if (rainbowColors(Number(n)).join() !== want.join()) bad.push(`rainbow_colors(${n}): ${rainbowColors(Number(n))} ≠ ${want}`)
+  if (RAINBOW_N !== fx.n) bad.push(`MAP_RAINBOW_N ${RAINBOW_N} ≠ ${fx.n}`)
+  if (bad.length) fail(`map line ramp: ${bad.join('; ')}`)
+  else console.log(`map line ramp: rainbow_colors(n) for n = ${Object.keys(fx.colors).join(', ')} string-equal (${Object.values(fx.colors).flat().length} RGB values)`)
+  // The seeded cases: "known" with the browser's side of each patch (dump_mapline.py's module doc).
+  const known = statsSeen.get('known')
+  const runs = Object.entries(fx.cases).map(([name, laps]) => [name, laps, statsSeen.get(name)])
+  if (known && fx.seeded) {
+    const C = 31.0, K = 0.05, GK = 0.1
+    const hole = (s) => {
+      const alt = Float64Array.from(s.alt)
+      for (const lap of s.laps.filter((l) => l.valid)) {
+        const a = lap.startT + (lap.endT - lap.startT) / 3, b = lap.startT + (lap.endT - lap.startT) / 2
+        for (let i = lap.startIdx; i < lap.endIdx; i++) if (s.t[i] >= a && s.t[i] <= b) alt[i] = NaN
+      }
+      return alt
+    }
+    const scaled = { ...known.g, source: 'accl', lat: known.g.lat.map((v) => v * GK), long: known.g.long.map((v) => v * GK) }
+    const env = gripEnvelope(known, scaled)
+    if (Math.abs(env - fx.seeded.grip_floor_env) > 1e-12) fail(`map line seeded grip floor: envelope ${env} ≠ ${fx.seeded.grip_floor_env}`)
+    runs.push(['known/elev_flat', fx.seeded.elev_flat, { ...known, alt: known.alt.map((v) => C + K * (v - C)) }],
+      ['known/elev_nan', fx.seeded.elev_nan, { ...known, alt: known.alt.map(() => NaN) }],
+      ['known/elev_hole', fx.seeded.elev_hole, { ...known, alt: hole(known) }],
+      ['known/grip_none', fx.seeded.grip_none, { ...known, g: undefined }],
+      ['known/grip_floor', fx.seeded.grip_floor, { ...known, g: scaled }])
+  } else fail('map line: no seeded cases or no "known" session')
+  for (const [name, laps, s0] of runs) {
+    const s = s0
+    if (!s) { fail(`map line: no session for ${name}`); continue }
+    if (fx.env?.[name] !== undefined) {
+      const env = s.g ? gripEnvelope(s, s.g) : null
+      if (env === null || Math.abs(env - fx.env[name]) > 1e-9 * Math.max(1, fx.env[name])) fail(`map line ${name}: grip envelope ${env} ≠ ${fx.env[name]}`)
+      else console.log(`map line ${name}: grip envelope ${env.toFixed(6)} g (${s.g.source} meter), rel |Δ| ${(Math.abs(env - fx.env[name]) / fx.env[name]).toExponential(2)} to the desktop's`)
+    }
+    const bad = [], tally = {}
+    let vmax = 0, lmax = 0, dmaxL = 0, nVals = 0, nBuckets = 0
+    for (const [lapN, modes] of Object.entries(laps)) {
+      const lap = s.laps.find((l) => l.n === Number(lapN))
+      const line = lap && lapLine(s, lap)
+      if (!line) { bad.push(`lap ${lapN}: no line`); continue }
+      for (const [mode, w] of Object.entries(modes)) {
+        const g = mode === 'speed' ? speedColour(line) : modeColour(mode, s, lap, s.summary.fastestN, line)
+        const st = g?.kind ?? 'none'
+        tally[`${mode} ${st}`] = (tally[`${mode} ${st}`] ?? 0) + 1
+        const at = `lap ${lapN} ${mode}`
+        if (st !== w.status) { bad.push(`${at}: web ${st}, desktop ${w.status}`); continue }
+        if (st === 'hint' && g.text !== w.text) bad.push(`${at}: hint "${g.text}" ≠ "${w.text}"`)
+        if (st !== 'painted') continue
+        if (g.loText !== w.loText || g.hiText !== w.hiText) bad.push(`${at}: legend "${g.loText}"…"${g.hiText}" ≠ "${w.loText}"…"${w.hiText}"`)
+        if (String(g.short ?? '') !== String(w.short ?? '') || (g.tip ?? '') !== (w.tip ?? '')) bad.push(`${at}: short "${g.short}" / tip ≠ the desktop's "${w.short}"`)
+        // Speed's limits are the lap's own samples (an end may be the crossing's interpolated speed)
+        // and pedal's are fixed: equal to 1e-12 relative. The two
+        // Δ channels' are read off the Δ curve, whose values carry the core's ~1e-10 s noise.
+        const dl = Math.max(Math.abs(g.lo - w.lo) / Math.max(1, Math.abs(w.lo)), Math.abs(g.hi - w.hi) / Math.max(1, Math.abs(w.hi)))
+        if (mode === 'delta' || mode === 'delta_rate') dmaxL = Math.max(dmaxL, dl); else lmax = Math.max(lmax, dl)
+        const ids = Array.from(g.ids, (b) => (b < 0 ? '-' : b.toString(16))).join('')
+        nBuckets += ids.length
+        if (ids !== w.buckets) {
+          const k = [...ids].findIndex((c, i) => c !== w.buckets[i])
+          bad.push(`${at}: buckets differ (${ids.length} vs ${w.buckets.length}) first at ${k}: ${ids[k]} ≠ ${w.buckets[k]}`)
+        }
+        if (w.seg) {
+          if (w.seg.length !== g.seg.length) bad.push(`${at}: ${g.seg.length} segments, desktop ${w.seg.length}`)
+          w.seg.forEach((v, i) => {
+            nVals++
+            if (v === null) { if (!Number.isNaN(g.seg[i])) bad.push(`${at} seg ${i}: web ${g.seg[i]}, desktop a gap`) }
+            else vmax = Math.max(vmax, Math.abs(g.seg[i] - v) / Math.max(1, Math.abs(v)))
+          })
+        }
+      }
+    }
+    if (!(vmax <= 1e-9)) bad.push(`values max |Δ| ${vmax}`)
+    if (!(lmax <= 1e-12)) bad.push(`speed / pedal limits max |Δ| ${lmax}`)
+    if (!(dmaxL <= 1e-9)) bad.push(`Δ / Δ rate limits max |Δ| ${dmaxL}`)
+    if (bad.length) fail(`map line ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`map line ${name}: ${Object.keys(laps).length} laps × ${Object.keys(Object.values(laps)[0] ?? {}).length} channels ` +
+      `(${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ')}): statuses, hints and legends string-equal, ` +
+      `${nBuckets} segment buckets identical, speed / pedal limits max rel |Δ| ${lmax.toExponential(2)}, Δ / Δ rate limits ${dmaxL.toExponential(2)}, ${nVals} values max rel |Δ| ${vmax.toExponential(2)}`)
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

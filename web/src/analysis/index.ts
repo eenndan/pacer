@@ -57,7 +57,7 @@ export interface AnalyzeOptions {
 
 /** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
  *  accelerometer — the brake / coast channels, coaching and BRAKING re-derived on the GPS grid (a key present with `undefined` means the field is now absent). */
-export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats'>>
+export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats' | 'thetaB'>>
 
 /** The early path's grid: the ACCL stamps wherever the g-meter could use the IMU at all
  *  (gmeter.compute's have_imu). Either refusal — the axis check, the cross-check — is left to
@@ -260,6 +260,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       summary: summarize(out),
       raw: rawNoImu,
       lapEdges,
+      // WEB-60: the altitude the core's points carry (smoothTrack's), index-aligned with t.
+      alt: f.alt,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
@@ -317,6 +319,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         }
         into.brake = brake
         into.coast = coast
+        into.thetaB = channels.thetaB
       }
       let opportunities: Opportunities | null = null
       let brakes: Map<number, BrakeDirection> = new Map()
@@ -407,7 +410,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
           // The meter refused the accelerometer: the threshold moves to the GPS grid.
           const into: Partial<Session> = {}
           redo = derive(!early, into)
-          patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching; patch.stats = into.stats
+          patch.brake = into.brake; patch.coast = into.coast; patch.thetaB = into.thetaB; patch.coaching = into.coaching; patch.stats = into.stats
           const st = perLap(g, redo!.channels, into.stats, gmeter?.cross ?? null)
           if (st) patch.stats = st
         } else {

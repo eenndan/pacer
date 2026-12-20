@@ -1,32 +1,33 @@
-// The track map on Canvas 2D. Static layers (the whole trace faint, the primary lap coloured by
-// speed, the optional secondary lap, the start/finish bar) are drawn once into an offscreen layer
-// on setSession / setLaps / resize; setMarker only blits that layer and draws the dot, so a video
-// loop can call it every frame. At most two laps are ever drawn (studio/README.md perf invariant).
+// The track map on Canvas 2D. Static layers (the whole trace faint, the primary lap coloured by a
+// channel, the optional secondary lap, the start/finish bar) are drawn once into an offscreen layer
+// on setSession / setLaps / setColourer / resize; setMarker only blits that layer and draws the
+// dot, so a video loop can call it every frame. At most two laps are ever drawn (studio/README.md
+// perf invariant). WEB-59: the primary lap's line is coloured as the desktop's map colours it
+// (map_view._RainbowOverlay): Speed by default, 16 buckets on the desktop's ramp, one path each.
+// The colouring code is the map-line chunk's (analysis/mapLine.ts, MapLine.tsx), which registers
+// it here when it is evaluated — on idle, before a drop, as a rule — so the boot carries only this
+// hook; until then the lap is drawn as the plain line.
 
 import type { Lap, Session } from '../contracts'
 import { refSampleAt } from '../analysis/compare'
+import type { LapLine, LineColour } from '../analysis/mapLine'
 import { type CanvasSize, THEME, context2d, makeLayer, observeCanvasSize } from './canvas'
 
 const PAD = 14 // CSS px around the fitted trace
-const BUCKETS = 24 // speed colour steps: one path per bucket instead of one per segment
 const BAR_MIN_PX = 14
 
-/** Blue → amber → red over t ∈ [0, 1]. */
-function ramp(t: number): string {
-  const stops: [number, number, number][] = [
-    [62, 166, 255], // #3ea6ff
-    [255, 178, 30], // #FFB21E
-    [255, 59, 48], // #ff3b30
-  ]
-  const u = Math.min(1, Math.max(0, t)) * 2
-  const i = Math.min(1, Math.floor(u))
-  const f = u - i
-  const a = stops[i]!
-  const b = stops[i + 1]!
-  const c = (k: 0 | 1 | 2) => Math.round(a[k] + (b[k] - a[k]) * f)
-  return `rgb(${c(0)},${c(1)},${c(2)})`
+/** What colours the primary lap's line: null = the plain line (map_render's "none"). */
+export type Colourer = (s: Session, lap: Lap, line: LapLine) => LineColour | null
+/** The map-line chunk's points, ramp and Speed colourer, once it is in. */
+let LINE: { lapLine: (s: Session, lap: Lap) => LapLine | null; ramp: string[]; speed: Colourer } | null = null
+const views = new Set<TrackMapView>()
+export function registerLine(l: NonNullable<typeof LINE>): void {
+  LINE = l
+  for (const v of views) v.setColourer(v.colourer, true)
 }
-const RAMP = Array.from({ length: BUCKETS }, (_, k) => ramp(k / (BUCKETS - 1)))
+/** The colourer a Session opens with: the default, Speed (undefined) — and the plain line (null)
+ *  for "off" or a mode the chunk colours, until its control sets it. */
+const initial = (s: Session | null): Colourer | null | undefined => ((s?.lineMode ?? 'speed') === 'speed' ? undefined : null)
 
 /** A sector line as the desktop draws it (map_view.SECTOR_COLOR, the dim text grey) over a halo. */
 function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[]): void {
@@ -57,6 +58,13 @@ export class TrackMapView {
   private drag: { i: number; l: readonly number[] } | null = null
   /** WEB-55: told after every rebuild (a resize, a new session), so the line handles follow. */
   onFit: (() => void) | null = null
+  /** WEB-59: what colours the primary lap, and its last answer (kept until the lap, the Session
+   *  or the colourer changes, so a resize or a sector drag never recomputes a channel). */
+  /** undefined = the default, Speed (the chunk's, when it is in). */
+  colourer: Colourer | null | undefined = undefined
+  private paint: { key: [Session, Lap, Colourer | null]; line: LapLine | null; colour: LineColour | null } | null = null
+  /** WEB-59: told when the primary lap's colouring changes (the legend). */
+  onPaint: ((c: LineColour | null) => void) | null = null
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
   private k = 1
   private ox = 0
@@ -64,6 +72,8 @@ export class TrackMapView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
+    views.add(this)
+    ;(canvas as { __map?: TrackMapView }).__map = this // the edge run's redraw timings (WEB-59)
     this.stopObserving = observeCanvasSize(canvas, (size) => {
       this.size = size
       this.rebuild()
@@ -72,6 +82,7 @@ export class TrackMapView {
 
   setSession(session: Session | null): void {
     this.session = session
+    this.colourer = initial(session)
     this.sectors = []
     this.primary = null
     this.secondary = null
@@ -85,6 +96,19 @@ export class TrackMapView {
     this.secondary = secondaryN === primaryN ? null : (laps.find((l) => l.n === secondaryN) ?? null)
     this.ghost = ghost
     this.rebuild()
+  }
+
+  /** WEB-59: colour the primary lap with `c` (null: the plain line, undefined: Speed); a new
+   *  function recolours. */
+  setColourer(c: Colourer | null | undefined, force = false): void {
+    if (c === this.colourer && !force) return
+    this.colourer = c
+    this.rebuild()
+  }
+
+  /** WEB-59: the primary lap's current colouring (the legend reads it on mount). */
+  get colour(): LineColour | null {
+    return this.paint?.colour ?? null
   }
 
   /** WEB-54: the sector lines, local metres [x1, y1, x2, y2]; none for null or []. */
@@ -162,8 +186,22 @@ export class TrackMapView {
 
   destroy(): void {
     this.stopObserving()
+    views.delete(this)
     this.layer = null
     this.session = null
+  }
+
+  /** The primary lap's points and colouring, recomputed only when the lap, Session or colourer
+   *  changed; the legend is told when it did. */
+  private painted(s: Session, l: Lap): { line: LapLine | null; colour: LineColour | null } {
+    const c = this.colourer === undefined ? (LINE?.speed ?? null) : this.colourer
+    const p = this.paint
+    if (p && p.key[0] === s && p.key[1] === l && p.key[2] === c && (p.line || !LINE)) return p
+    const line = LINE ? LINE.lapLine(s, l) : null
+    const colour = line && c ? c(s, l, line) : null
+    this.paint = { key: [s, l, c], line, colour }
+    queueMicrotask(() => this.onPaint?.(colour))
+    return this.paint
   }
 
   private fit(s: Session): void {
@@ -235,28 +273,38 @@ export class TrackMapView {
 
     if (this.primary) {
       const l = this.primary
-      let v0 = Infinity
-      let v1 = -Infinity
-      for (let i = l.startIdx; i <= l.endIdx; i++) {
-        const v = s.speed[i]!
-        if (v < v0) v0 = v
-        if (v > v1) v1 = v
-      }
-      const span = v1 - v0 > 1e-6 ? v1 - v0 : 1
-      // One path per colour bucket; each segment takes the bucket of its mean speed.
-      const paths = Array.from({ length: BUCKETS }, () => new Path2D())
-      for (let i = l.startIdx; i < l.endIdx; i++) {
-        const v = (s.speed[i]! + s.speed[i + 1]!) / 2
-        const b = Math.min(BUCKETS - 1, Math.max(0, Math.floor(((v - v0) / span) * BUCKETS)))
-        const p = paths[b]!
-        p.moveTo(ox + k * s.x[i]!, oy - k * s.y[i]!)
-        p.lineTo(ox + k * s.x[i + 1]!, oy - k * s.y[i + 1]!)
-      }
+      const p = this.painted(s, l)
       ctx.lineWidth = 3.5
-      for (let b = 0; b < BUCKETS; b++) {
-        ctx.strokeStyle = RAMP[b]!
-        ctx.stroke(paths[b]!)
+      if (p.line && p.colour?.kind === 'painted') {
+        // One path per colour bucket (map_render.bucket_polylines); a -1 segment is not drawn.
+        const { x, y } = p.line, ids = p.colour.ids
+        const ramp = LINE!.ramp
+        const paths = ramp.map(() => new Path2D())
+        for (let i = 0; i < ids.length; i++) {
+          const b = ids[i]!
+          if (b < 0) continue
+          const q = paths[b]!
+          q.moveTo(ox + k * x[i]!, oy - k * y[i]!)
+          q.lineTo(ox + k * x[i + 1]!, oy - k * y[i + 1]!)
+        }
+        ramp.forEach((c, b) => { ctx.strokeStyle = c; ctx.stroke(paths[b]!) })
+      } else {
+        // The plain line (map_view.CURRENT_COLOR, the accent): "off", a hint, or nothing to colour.
+        ctx.strokeStyle = THEME.accent
+        ctx.beginPath()
+        if (p.line) {
+          ctx.moveTo(ox + k * p.line.x[0]!, oy - k * p.line.y[0]!)
+          for (let i = 1; i < p.line.x.length; i++) ctx.lineTo(ox + k * p.line.x[i]!, oy - k * p.line.y[i]!)
+        } else {
+          ctx.moveTo(ox + k * s.x[l.startIdx]!, oy - k * s.y[l.startIdx]!)
+          for (let i = l.startIdx + 1; i <= l.endIdx; i++) ctx.lineTo(ox + k * s.x[i]!, oy - k * s.y[i]!)
+        }
+        ctx.stroke()
       }
+      this.canvas.dataset.lineBuckets = p.colour?.kind === 'painted' ? String(new Set(p.colour.ids).size - (p.colour.ids.includes(-1) ? 1 : 0)) : '0'
+    } else {
+      delete this.canvas.dataset.lineBuckets
+      if (this.paint) { this.paint = null; queueMicrotask(() => this.onPaint?.(null)) }
     }
 
     // Start/finish: the line's own segment, stretched to a visible minimum about its centre.
