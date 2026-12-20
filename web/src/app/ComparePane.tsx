@@ -23,6 +23,7 @@ import { formatLapTime } from '../video/mediaClock'
 import type { ProxySource } from '../video/proxy.protocol'
 import { VideoSync } from '../video/videoSync'
 import { lapTime } from './format'
+import { store } from './store'
 
 export interface ComparePaneProps {
   session: Session
@@ -63,6 +64,10 @@ export function settleTarget(s: Session, a: Lap, b: Lap, tA: number): number | n
 interface CompareDebug {
   aN: number
   bN: number
+  /** Pane A's chained media time; the chapters' starts on that clock; one frame, seconds. */
+  aT: () => number
+  chapterStarts: ArrayLike<number>
+  frameS: number
   /** The last settle: pane A's media time, pane B's target, ms from asking to B's frame. */
   settle: { tA: number; target: number; ms: number | null; at: number; doneAt: number | null } | null
   settles: number
@@ -101,7 +106,8 @@ export default function ComparePane(props: ComparePaneProps) {
     syncRef.current = sync
     sync.setAlternates(props.alternates)
     const dbg: CompareDebug = (window.__pacerCompare = {
-      aN: props.aN, bN: props.bN, settle: null, settles: 0, still: false, firstFrameAt: null,
+      aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
+      frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, still: false, firstFrameAt: null,
       bT: () => sync.currentT, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
       quality: () => {
         const q = v.getVideoPlaybackQuality?.()
@@ -138,7 +144,8 @@ export default function ComparePane(props: ComparePaneProps) {
     const dbg = window.__pacerCompare
     const flagged = pairFlagged(s, a.n, b.n)
     let lastTarget = NaN
-    if (dbg) { dbg.aN = a.n; dbg.bN = b.n }
+    const halfFrame = 0.5 / (store.get().video?.[0]?.fps || 30)
+    if (dbg) Object.assign(dbg, { aN: a.n, bN: b.n, aT: () => A.currentT })
 
     // Pane A's badge lives in pane A's box while the pair is on.
     const badgeA = document.createElement('div')
@@ -168,7 +175,9 @@ export default function ComparePane(props: ComparePaneProps) {
       const target = settleTarget(s, a, b, tA)
       if (target === null || Math.abs(target - lastTarget) < tol) return
       lastTarget = target
-      B.seek(target)
+      // A paused seek shows the frame starting at or before its target: aim half a frame past
+      // it, so the frame shown is the one NEAREST pane A's place (fanout_seek_b does the same).
+      B.seek(target + halfFrame)
       if (dbg) {
         dbg.settles++
         dbg.settle = { tA, target, ms: null, at: performance.now(), doneAt: null }
@@ -185,7 +194,7 @@ export default function ComparePane(props: ComparePaneProps) {
     const start = (t: number): void => {
       startAim = null
       const here = settleTarget(s, a, b, t)
-      const seek = here !== null && Math.abs(here - lastTarget) >= 0.05
+      const seek = here !== null && !(Math.abs(here - lastTarget) < 0.05) // NaN: never settled
       if (seek) {
         lastTarget = NaN
         settle(t + (B.lastSeekMs ?? 60) / 1000)

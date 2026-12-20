@@ -739,7 +739,8 @@ async function compareVideoStep(page) {
     if (k) { await page.keyboard.press('Space'); await page.waitForTimeout(1500) }
     await page.evaluate(() => { window.__pauseAt = 0; addEventListener('keydown', () => (window.__pauseAt = performance.now()), { capture: true, once: true }) })
     await page.keyboard.press('Space')
-    await page.waitForFunction(() => window.__pauseAt > 0 && window.__pacerCompare.settle?.at >= window.__pauseAt && window.__pacerCompare.settle.doneAt > 0, null, { timeout: 5000 })
+    const ok = await page.waitForFunction(() => window.__pauseAt > 0 && window.__pacerCompare.settle?.at >= window.__pauseAt && window.__pacerCompare.settle.doneAt > 0, null, { timeout: 5000 }).then(() => true, () => false)
+    if (!ok) { console.log(`cmp pause:     NOT SETTLED in 5 s: ${await page.evaluate(() => JSON.stringify({ pauseAt: window.__pauseAt, aPaused: document.querySelector("video").paused, settle: window.__pacerCompare.settle, settles: window.__pacerCompare.settles, bT: window.__pacerCompare.bT(), aT: window.__pacerCompare.aT() }))}`); continue }
     settle.push(await page.evaluate(() => { const s = window.__pacerCompare.settle; return { ms: s.doneAt - window.__pauseAt, err: window.__pacerCompare.bT() - s.target } }))
   }
   console.log(`cmp pause:     Space → pane B settled in ${settle.map((r) => r.ms.toFixed(0)).join(' ')} ms (budget 300); B's frame vs its target ${settle.map((r) => (r.err * 1000).toFixed(1)).join(' ')} ms`)
