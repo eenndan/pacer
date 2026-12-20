@@ -231,26 +231,26 @@ its own worktree. On the owner's instruction of 2026-12-19 ("Don't worry about t
 develop quickly and save progress") the tests and the separate verifier come in wave 2, not with
 each package.
 
-| id | package | needs | done when | budgets |
-|---|---|---|---|---|
-| WEB-10 | Scaffold: Vite + strict TypeScript, the drop screen, `perf.ts`, `contracts.ts`, `_headers`, a stub session view, `web.yml` building it | — | `npm run build` passes; the drop screen acknowledges a dropped file | 1, 2; critical path ≤ 50 KB gz |
-| WEB-11 | The WASM core: `core/api.cpp`, `build.sh`, `core.wasm`, `src/core/` wrapper | 10 | Node script: laps on a fixture trace match the desktop fixture within 1e-9 s | WASM ≤ 45 KB gz |
-| WEB-12 | Demux: `mp4.ts`, `gpmf.ts`, `chapters.ts` → `RawTelemetry` | 10 | a synthetic two-chapter GoPro decodes to the fixes `pacer.GPMFSource` gives | 3 |
-| WEB-13 | Analysis: cleaning, clock, smoothing, local metres, track and start line, laps through the core, validity, summary; the scan worker | 10, 11, 12 | the synthetic GoPro gives the lap count and lap times of the desktop session | 3, 4 |
-| WEB-14 | Session view: store, lap table, summary strip, selection, keyboard | 10 | a fixture `Session` renders; the fastest lap is selected | 4 |
-| WEB-15 | Track map and speed chart on Canvas 2D, marker API | 10 | the fixture session draws; at most 2 laps on the map | 4 |
-| WEB-16 | Synced video: media clock, chapter switching, Space and lap click, marker drive | 10 | a lap click shows its first frame; marker follows `mediaTime` | 5 |
-| WEB-17 | Export: worker, overlay, mediabunny, Quick clip, the button and progress | 10 | a 60 s lap exports with overlay faster than real time; audio copied | 6 |
-| WEB-18 | Integration: the real session through every view, end to end | 13–17 | the journey 1–6 works by hand on a synthetic recording | all |
-| WEB-20 | Persistence: IndexedDB sessions, file handles, PBs, the start-screen list | 18 | reload shows the session; one click reopens it | 7 |
-| WEB-21 | Service worker and idle prefetch | 18 | second load works offline | 1 warm |
-| WEB-22 | The demo: a synthetic session and clip behind **Try the demo** | 18 | the demo opens with no file | 1 |
-| WEB-23 | Capability probe, 720p proxy to OPFS, the one-line failures | 18 | an undecodable file offers the proxy; no-GPS names the camera | 5 |
-| WEB-24 | The journey in Playwright with budgets, at 1× and 4×; bundle-size and Lighthouse gates | 18 | a broken budget turns CI red | all |
-| WEB-25 | Parity: the two-part WASM gate; TypeScript against Python on synthetic input | 18 | both gates in CI | — |
-| WEB-26 | Deploy: Cloudflare Pages, preview per pull request, production | 18 | the page is live at its URL | 1 |
-| WEB-27 | Layout and look: responsive, pointer-only, the collapsed secondary panels | 18 | usable at 380 px wide | — |
-| WEB-30+ | After the MVP, by the port table: corners and clean-lap corridor, Δ-to-best, compare, coaching | 2x | each with its parity test | — |
+| id | package | needs | done when | budgets | merged |
+|---|---|---|---|---|---|
+| WEB-10 | Scaffold: Vite + strict TypeScript, the drop screen, `perf.ts`, `contracts.ts`, `_headers`, a stub session view, `web.yml` building it | — | `npm run build` passes; the drop screen acknowledges a dropped file | 1, 2; critical path ≤ 50 KB gz | #953 |
+| WEB-11 | The WASM core: `core/api.cpp`, `build.sh`, `core.wasm`, `src/core/` wrapper | 10 | Node script: laps on a fixture trace match the desktop fixture within 1e-9 s | WASM ≤ 45 KB gz | #954 |
+| WEB-12 | Demux: `mp4.ts`, `gpmf.ts`, `chapters.ts` → `RawTelemetry` | 10 | a synthetic two-chapter GoPro decodes to the fixes `pacer.GPMFSource` gives | 3 | #957 |
+| WEB-13 | Analysis: cleaning, clock, smoothing, local metres, track and start line, laps through the core, validity, summary; the scan worker | 10, 11, 12 | the synthetic GoPro gives the lap count and lap times of the desktop session | 3, 4 | #958 |
+| WEB-14 | Session view: store, lap table, summary strip, selection, keyboard | 10 | a fixture `Session` renders; the fastest lap is selected | 4 | #955 |
+| WEB-15 | Track map and speed chart on Canvas 2D, marker API | 10 | the fixture session draws; at most 2 laps on the map | 4 | #956 |
+| WEB-16 | Synced video: media clock, chapter switching, Space and lap click, marker drive | 10 | a lap click shows its first frame; marker follows `mediaTime` | 5 | #961 |
+| WEB-17 | Export: worker, overlay, mediabunny, Quick clip, the button and progress | 10 | a 60 s lap exports with overlay faster than real time; audio copied | 6 | #960 |
+| WEB-18 | Integration: the real session through every view, end to end | 13–17 | the journey 1–6 works by hand on a synthetic recording | all | #959, #962 |
+| WEB-20 | Persistence: IndexedDB sessions, file handles, PBs, the start-screen list | 18 | reload shows the session; one click reopens it | 7 | #965 |
+| WEB-21 | Service worker and idle prefetch | 18 | second load works offline | 1 warm | #967 |
+| WEB-22 | The demo: a synthetic session and clip behind **Try the demo** | 18 | the demo opens with no file | 1 | #968 |
+| WEB-23 | Capability probe, 720p proxy to OPFS, the one-line failures | 18 | an undecodable file offers the proxy; no-GPS names the camera | 5 | #969 |
+| WEB-24 | The journey in Playwright with budgets, at 1× and 4×; bundle-size and Lighthouse gates | 18 | a broken budget turns CI red | all | #971 |
+| WEB-25 | Parity: the two-part WASM gate; TypeScript against Python on synthetic input | 18 | both gates in CI | — | #964 |
+| WEB-26 | Deploy: Cloudflare Pages, preview per pull request, production | 18 | the page is live at its URL | 1 | not built: deferred by the owner |
+| WEB-27 | Layout and look: responsive, pointer-only, the collapsed secondary panels | 18 | usable at 380 px wide | — | #970 |
+| WEB-30+ | After the MVP, by the port table: corners and clean-lap corridor, Δ-to-best, compare, coaching | 2x | each with its parity test | — | §10 |
 
 ## 6. Waves
 
@@ -283,12 +283,23 @@ The real recording has answered the rest (§9, "On the real recording"). Still o
 - A machine without hardware HEVC decoding: the proxy path is built and tested on synthetic
   files, not on real 4K footage on such a machine.
 - Other cameras: one GoPro model's files have been measured.
+- A valid lap across a chapter join, a reference crossing one while it plays, and a lap timed
+  across a missing chapter: the real recording has none (WEB-50, WEB-69).
+- A real recording with an unreadable chapter: WEB-74 is proven on seeded cases, and the `--real`
+  oracle cannot yet compare one (#1030).
+- A real phone (touch, safe areas): only Chrome's phone emulation has run (WEB-27).
 
-## 9. Status, 2026-12-19
+The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md).
 
-Built and merged on `web/main`: WEB-10 to WEB-18, WEB-20 to WEB-25, WEB-27, and WEB-28 (the
-GPS-to-video lag measured from the gyro, added after the plan). Not done: WEB-26, the deploy,
-which waits for the owner to authorize Cloudflare; and WEB-30 upward.
+## 9. Status
+
+As of 2026-12-20, everything from WEB-10 to WEB-74 is merged on `web/main`, except WEB-26: §5
+and §10 give each package's pull request. WEB-73 and WEB-74 are in batch 12 (#1030), which is
+open and has not reached `main`. Not done: WEB-26, the deploy, deferred by the owner, so nothing
+has run on a production URL or in real Safari. What else remains is listed under §10.
+
+The measurements below were first written on 2026-12-19, the MVP run, and then extended by each
+real-footage pass.
 
 Measured on an Apple M3 Pro in Chrome 159, synthetic recordings, median of 5 (`npm run budgets`):
 
@@ -443,3 +454,72 @@ What the figures do not cover:
   is still open.
 - Real Safari and Firefox were not run, only Playwright's builds of their engines. The demo has no
   video (a drawn view stands in), and its export is off.
+
+## 10. Packages after the MVP
+
+WEB-28 was added after the plan, and WEB-30 upward followed the port table (§4). Each row is one
+pull request into `web/main`. "Batch" is the pull request that merged `web/main` into `main`.
+
+| id | package | merged | batch |
+|---|---|---|---|
+| WEB-28 | the GPS-to-video lag, measured from the gyro | #966 | #963 |
+| WEB-30 | corners, the clean-lap corridor, the corner-warped Δ | #974 | #978 |
+| WEB-31 | Δ to the best lap: the trace, the chart strip | #975 | #978 |
+| WEB-32 | the ideal lap and the coaching lines | #979 | #978 |
+| WEB-33 | brake and coast channels, the coaching reasons | #982 | #983 |
+| WEB-34 | the braking-direction test (numpy's PCG64) | #985 | #986 |
+| WEB-35 | compare: any lap against any other | #987 | #989 |
+| WEB-36 | the g-meter and the Stats tables | #988 | #989 |
+| WEB-37 | compare: the second video pane | #993 | #992 |
+| WEB-38 | the rest of the Stats tables | #991 | #992 |
+| WEB-39 | the export/drop race; COASTING and STRAIGHTS | #994 | #992 |
+| WEB-40 | first run on real footage | #976 | #978 |
+| WEB-41 | the verifier's 14 defects, a CSP | #977 | #978 |
+| WEB-42 | small fixes | #980 | #978 |
+| WEB-43 | coaching and channels on real footage | #984 | #986 |
+| WEB-44 | compare, g-meter and Stats on real footage | #990 | #992 |
+| WEB-45 | the video pane and Stats on real footage | #995 | #992 |
+| WEB-46 | compare pane B's paused-seek races | #998 | #992 |
+| WEB-47 | Stats PACE and DATA TRUST | #997 | #992 |
+| WEB-48 | the missing-chapter line from chapter 2 | #996 | #992 |
+| WEB-49 | compare pane B in WebKit | #1001 | #1002 |
+| WEB-50 | fifth real-recording pass | #999 | #1002 |
+| WEB-51 | the CORNERS and STRAIGHTS notes | #1000 | #1002 |
+| WEB-52 | a lap click with a reference; Chrome's 30 Hz | #1004 | #1006 |
+| WEB-53 | sector timing, SECTORS and SPLITS | #1003 | #1006 |
+| WEB-54 | sector lines on the map | #1005 | #1006 |
+| WEB-55 | S columns, chart guides, line drag, undo | #1007 | #1010 |
+| WEB-56 | sixth real-footage pass | #1008 | #1010 |
+| WEB-57 | the real oracle carries the S cells and guides | #1009 | #1010 |
+| WEB-58 | pane B made before layout and on a "vs" hint | #1012 | #1017 |
+| WEB-59 | the map's line modes | #1011 | #1017 |
+| WEB-60 | Grip (est) and Elevation line modes | #1013 | #1017 |
+| WEB-61 | Quickest passes, the CORNERS BY LAP note | #1014 | #1017 |
+| WEB-62 | pane B aims where pane A is going | #1016 | #1017 |
+| WEB-63 | seventh real-footage pass | #1015 | #1017 |
+| WEB-64 | SESSION, SPEED · G and DRIVING tiles | #1019 | #1022 |
+| WEB-65 | Stints, Moments, Ideal lap | #1018 | #1022 |
+| WEB-66 | one exact Python rounding; PER LAP's g window | #1020 | #1022 |
+| WEB-67 | PACE sparkline, DISTRIBUTIONS, friction circle | #1021 | #1022 |
+| WEB-68 | GPS timing quality, DATA TRUST Timing, no-laps prose | #1023 | #1022 |
+| WEB-69 | eighth real-footage pass; a drop during export held | #1025 | #1022 |
+| WEB-70 | the tiles fixture runs in UTC | #1024 | #1022 |
+| WEB-71 | GPS quality over time, Video sync, partial GPS | #1026 | #1022 |
+| WEB-72 | the no-laps edge case without the desktop | #1027 | #1022 |
+| WEB-73 | the Rotation cross-check | #1029 | #1030, open |
+| WEB-74 | skip an unreadable chapter; Break in series, Chapter not read | #1028 | #1030, open |
+| WEB-75 | this status report ([WEB-REPORT.md](WEB-REPORT.md)) | open | — |
+
+What remains:
+
+- **WEB-26, the deploy**, deferred by the owner. After it comes the brief's acceptance run: the
+  journey on the production URL, cold and warm, in Chrome and real Safari, with a screen recording.
+- **The open owner decisions**: the "+10 % with compare on" lap-click bound, which Chrome breaks on
+  ≤ 30 fps footage (WEB-52, #1004), and the defaults applied for him (DECISIONS WEB-2 to WEB-8,
+  WEB-54.1 to WEB-74.4).
+- **Not ported (defaults applied)**: the hovers and tooltips (WEB-54.5, WEB-55.2, WEB-61.4,
+  WEB-64.4, WEB-65.3, WEB-67.3, WEB-68.3, WEB-73.3); the colour-blind palette (WEB-59.5); Snap to
+  track and redo (WEB-55.4, WEB-54.8); the GPS quality bar under the scrubber (WEB-71.2); the
+  unread chapter's lap ⚠ sentence, report line and chapter chip (#1030); the desktop's reports;
+  video and export in the demo; phones (WEB-1).
+- **What only the owner's footage or hardware can confirm**: §8.
