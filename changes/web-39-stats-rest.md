@@ -5,3 +5,4 @@
 ### Added
 - Web: the Stats panel gains the desktop's COASTING (where the coasting happens, ranked, with its
   ties) and STRAIGHTS (time, trap speed, exit Δ per straight) tables, cell for cell.
+- Web: the Stats CORNERS table gains the desktop's "Grip (est)" column.

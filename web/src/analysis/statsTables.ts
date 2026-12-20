@@ -10,13 +10,13 @@
 // unsigned "0.00"); the corners where passes vary most and cost most (middle half × median loss,
 // marked_corners) carry "◆ " on that cell. Speeds in km/h, the desktop's default unit.
 //
-// NOT PORTED: the desktop's eighth column, "Grip (est)" — driving.corner_grip reads the lap's g
-// against the session's g-g envelope, which the web does not build yet. And every hover tooltip.
+// The eighth column, "Grip (est)", is gripCells below (WEB-39): it reads the g-meter, so the late
+// message appends it. NOT PORTED: every hover tooltip.
 
 import type { BrakeDetail, BrakeRows } from './brakePoints'
 import type { SessionCorners } from './corners'
 import { median, percentile, sigma } from './np'
-import { MIN_COAST_S, pairwiseSum, projectOnLap, type SessionChannels } from './channels'
+import { MIN_COAST_S, MOVING_KMH, pairwiseSum, speedLongG, projectOnLap, type SessionChannels } from './channels'
 import { interp } from './lag'
 import { PCG64 } from './pcg64'
 
@@ -432,4 +432,51 @@ export function coastRows(sc: SessionCorners, ch: SessionChannels | null | undef
     rows.push(coastSecondsByPiece(ch.laps.get(id)?.coasts ?? [], edges, L.d, L.elapsed))
   }
   return rows.length ? rows : null
+}
+
+// ---- WEB-39: CORNERS' "Grip (est)" (driving.corner_grip over DrivingChannels' session envelope) ---
+// Per clean lap and corner, the median combined g (hypot of the meter's lateral and the longitudinal
+// it shows, read off the meter BY LABEL at the lap's own fix times) inside the corner's window on
+// that lap's odometer, over the session envelope (driving.grip_envelope: the p98 of the combined g
+// over the moving samples, floored 0.3 g), clipped at 1.1; the column is the median over the laps
+// whose window matched at both edges, printed as a whole %. Reads Session.g: the LATE message.
+
+const GRIP_ENV_PCT = 98.0, GRIP_ENV_FLOOR = 0.3, CORNER_GRIP_CLIP = 1.1
+export const CORNERS_GRIP_HEADING = 'CORNERS · speeds in km/h · grip %'
+
+export function gripCells(sc: SessionCorners, g: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps' } | null,
+  traceT: Float64Array, traceKmh: Float64Array): string[] | null {
+  const ca = sc.corners
+  if (!ca || !ca.list.length || !sc.clean.length) return null
+  const n = ca.list.length
+  const cols: number[][] = ca.list.map(() => [])
+  if (g && g.t.length) {
+    // grip_envelope, its three series paired at one index on the g grid
+    // (a GPS meter carries no long_g_gps: the envelope's longitudinal is then speed_long_g on the
+    // g grid, while the per-lap numerator reads the meter's own long_g)
+    const speed = interp(g.t, traceT, traceKmh)
+    const lc = g.source === 'gps' && g.t.length >= 2 ? speedLongG(speed, g.t) : g.long
+    const m = Math.min(lc.length, g.lat.length, speed.length)
+    const mag: number[] = [], all: number[] = []
+    for (let i = 0; i < m; i++) { const v = Math.hypot(lc[i], g.lat[i]); all.push(v); if (speed[i] > MOVING_KMH) mag.push(v) }
+    const env = m ? Math.max(percentile(mag.length ? mag : all, GRIP_ENV_PCT), GRIP_ENV_FLOOR) : GRIP_ENV_FLOOR
+    const interior = ca.list.flatMap((c) => [c.enter, c.exit])
+    for (const id of sc.clean) {
+      const st = ca.stats.get(id), seg = ca.segs.get(id)
+      if (!st || st.length !== n) continue
+      const L = sc.arrays(id), total = L.d[L.d.length - 1]
+      if (!(total > 0)) continue
+      const t = sc.cols(id).t
+      const lg = interp(t, g.t, g.long), la = interp(t, g.t, g.lat)
+      const p = projectOnLap(interior, ca.totalRef, total, ca.aligns.get(id) ?? null)
+      const len = Math.min(L.d.length, lg.length, la.length)
+      for (let k = 0; k < n; k++) {
+        if (!seg || !seg.edgeOk[2 * k] || !seg.edgeOk[2 * k + 1]) continue
+        const w: number[] = []
+        for (let i = 0; i < len; i++) if (L.d[i] >= p[2 * k] && L.d[i] <= p[2 * k + 1]) w.push(Math.hypot(la[i], lg[i]))
+        cols[k].push(w.length ? Math.min(median(w) / env, CORNER_GRIP_CLIP) : 0.0)
+      }
+    }
+  }
+  return cols.map((c) => (c.length ? fixed0(median(c) * 100.0) : DASH))
 }

@@ -15,12 +15,12 @@ import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
 
-const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med']
+const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
 const COAST_COLUMNS = ['Where', 's / lap', 'Laps', 'Share %', 'vs the top place']
 const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ']
 const LAP_COLUMNS = ['Lap', 'Time', 'Vmax', 'Avg', 'Min', 'Lat g', 'Brk g', 'Brake s', 'Coast s']
-const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h']
+const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h', '% of the session grip envelope']
 
 /** Corner `n`'s entry on lap `lapN`: the best lap's odometer through that lap's warp. */
 export function cornerSample(s: Session, lapN: number, n: number): number | null {
@@ -41,6 +41,7 @@ export default function StatsPanel(props: { session: Session }) {
   const s = props.session
   const st = s.stats
   const lapN = useStore((x) => x.selectedLapN)
+  const grip = (st?.corners[0]?.cells.length ?? 0) > 7
   const tabs: Tab[] = []
   if (st?.corners?.length) tabs.push({ id: 'corners', label: 'Corners' })
   if (st?.braking?.length) tabs.push({ id: 'braking', label: 'Braking' })
@@ -85,13 +86,14 @@ export default function StatsPanel(props: { session: Session }) {
         </div>
         <div role="tabpanel" id={`stats-panel-${cur.id}`} aria-labelledby={`stats-tab-${cur.id}`} class="stats-panel">
           {cur.id === 'corners' ? <>
-            <h3 class="stats-h">CORNERS · speeds in km/h</h3>
+            {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
+            <h3 class="stats-h">{grip ? 'CORNERS · speeds in km/h · grip %' : 'CORNERS · speeds in km/h'}</h3>
             <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
               ◆ marks the corners where your passes vary most and cost most.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
               <table class="stats-table" aria-describedby="stats-cap-corners">
                 <thead>
-                  <tr>{COLUMNS.map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
+                  <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
                 </thead>
                 <tbody>
                   {st!.corners.map((r) => (

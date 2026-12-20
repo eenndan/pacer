@@ -754,6 +754,13 @@ try {
   }
   for (const [name, want] of Object.entries(fx.straights ?? {})) { const s = statsSeen.get(name); if (s) table('STRAIGHTS', name, want, s.stats?.straights ?? null) }
   for (const [name, want] of Object.entries(fx.coasting ?? {})) { const s = statsSeen.get(name); if (s) table('COASTING', name, want, s.stats?.coasting ?? null) }
+  for (const [name, want] of Object.entries(fx.grip ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = (s.stats?.corners ?? []).map((r) => r.cells[7])
+    if (got.join() !== want.join()) fail(`stats grip ${name}: web ${got.join(' ')} ≠ desktop ${want.join(' ')}`)
+    else console.log(`stats ${name}: CORNERS Grip (est) ${want.length} cells string-equal (${want.join(' ')})`)
+  }
   if (fx.coastCases) {
     const { coastTable, coastSecondsByPiece } = await import('./statsTables.ts')
     fx.coastCases.reports.forEach((c, i) => table('COASTING', `matrix ${i + 1}`, c.want, coastTable(c.cids, c.rows)))

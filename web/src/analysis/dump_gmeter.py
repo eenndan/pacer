@@ -106,7 +106,7 @@ def main(out_path):
            "files": [os.path.basename(p) for p in paths], "bounds": bounds,
            "cases": {k: case_of(gm, s) for k, gm in cases.items()},
            # WEB-39: the g-dependent Stats cells on the loaded meter's own (ACCL) grid
-           "stats": {"coasting": coasting_cells(s)}}
+           "stats": {"coasting": coasting_cells(s), "grip": grip_cells(s)}}
     for k, c in out["cases"].items():
         print(f"{k}: {c['source']}, {c['n']} samples, refusal={c['refusal']!r}")
     with open(out_path, "w") as f:
@@ -194,6 +194,14 @@ def coasting_cells(s, report=False):
             p.label, f"{p.s_per_lap:.2f}", f"{p.laps}/{report.n_laps}", f"{p.share * 100.0:.0f}",
             sc.COAST_LESS if not p.tied else sc.COAST_TOP if report.lead_separable else sc.COAST_TIED]}
         for p in listed]}
+
+
+def grip_cells(s):
+    """WEB-39: the CORNERS table's eighth column, "Grip (est)" — stats_corners' cell over
+    Session.corner_report's grip_median, one per corner in track order."""
+    from studio._signal import DASH
+    return [DASH if cr.grip_median is None else f"{cr.grip_median * 100.0:.0f}"
+            for cr in (s.corner_report() or [])]
 
 
 def coast_cases():
@@ -296,7 +304,7 @@ def stats_main(out_path):
 
     from studio import load
     from studio.dev import synth_gopro as sg
-    out, braking, by_lap, per_lap, straights, coasting = {}, {}, {}, {}, {}, {}
+    out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -322,10 +330,16 @@ def stats_main(out_path):
             per_lap[name] = per_lap_cells(sess, gps_only=True)
             # after per_lap_cells: the meter is the GPS one there, as on the gate's web sessions
             coasting[name] = coasting_cells(sess)
+            # the grip caches (the envelope, each lap's corners) were filled on the IMU meter by
+            # corner_cells above, and the gps_only rebuild keeps them: drop them first
+            from studio import driving_channels
+            sess.driving.invalidate()
+            sess.driving._grip_env_cache = driving_channels._UNSET
+            grip[name] = grip_cells(sess)
         ingest.read_recording = load.read_recording = do.READ
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
-                   "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting,
+                   "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
                    "coastCases": coast_cases()}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
