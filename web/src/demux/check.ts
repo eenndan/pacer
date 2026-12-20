@@ -73,7 +73,8 @@ b64 = lambda v: base64.b64encode(np.asarray(v, dtype="<f8").tobytes()).decode()
 # fixture, 2.6 MB as base64: the committed reference keeps each column's sha256 of its float64
 # bytes (still an exact test), a --live dump the values themselves (so a failure shows max|Δ|).
 imu = {}
-for k, c in (("gyro", head.read_gyro_columns()), ("grav", head.read_grav_columns())):
+for k, c in (("gyro", head.read_gyro_columns()), ("grav", head.read_grav_columns()),
+             ("accl", head.read_accl_columns())):
     imu[k] = {"n": len(c.times)}
     for ck, v in (("t", c.times), ("x", c.xs), ("y", c.ys), ("z", c.zs)):
         a = np.asarray(v, dtype="<f8")
@@ -128,7 +129,7 @@ for src, dst in zip(sys.argv[1::2], sys.argv[2::2]):
 `;
 
 type Ref = { camera: string; paths: string[]; durations: number[]; cols: Record<string, string>;
-  imu_digest: boolean; imu: Record<'gyro' | 'grav', { n: number } & Record<'t' | 'x' | 'y' | 'z', string>> };
+  imu_digest: boolean; imu: Record<'gyro' | 'grav' | 'accl', { n: number } & Record<'t' | 'x' | 'y' | 'z', string>> };
 const f64 = (b64: string) => { const b = Buffer.from(b64, 'base64'); return new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
 const mp4s = (dir: string) => readdirSync(dir).filter(f => /\.mp4$/i.test(f)).sort().map(f => join(dir, f));
 const synth = (out: string, n: string) => execFileSync(python, ['-m', 'studio.dev.synth_gopro', '--out', out, '--laps', n, '--chapters', '2'],
@@ -237,9 +238,9 @@ try {
     if (!(d <= tm)) tm = Number.isNaN(d) ? Infinity : d;
   }
   report.t = tm; if (tm !== 0) ok = false;
-  // GYRO / GRAV (WEB-28): every column equal to pacer's read_gyro_columns / read_grav_columns —
+  // GYRO / GRAV (WEB-28), ACCL (WEB-33): every column equal to pacer's read_*_columns —
   // by value (--live, files), or by the sha256 of its float64 bytes (the committed reference).
-  for (const k of ['gyro', 'grav'] as const) {
+  for (const k of ['gyro', 'grav', 'accl'] as const) {
     const ref = ref0.imu[k], got = web.imu?.[k];
     if (!got || got.t.length !== ref.n) {
       ok = false; console.log(`${k}: native ${ref.n} samples, web ${got?.t.length ?? 'none'}`); continue;
