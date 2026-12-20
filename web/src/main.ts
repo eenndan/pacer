@@ -5,7 +5,7 @@ import type { ChapterFile, Session } from './contracts'
 import { mark, markInteractive } from './perf'
 import { hideAck, showAck } from './ack'
 import type { BootOptions } from './store/keep'
-import { exporting } from './exporting'
+import { afterExport, exporting } from './exporting'
 
 // Not yet in TypeScript's DOM lib (Chromium-only APIs).
 interface HandleItem extends DataTransferItem {
@@ -170,6 +170,25 @@ addEventListener('dragover', (e) => {
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
 })
+let held: Promise<Collected> | null = null
+/** A drop on an open session: the old view torn down, the new recording scanned. */
+function reopenWith(collect: Promise<Collected>): Promise<void> {
+  return import('./app/boot').then(async (m) => {
+    if (!m.booted()) return // still loading the first: that one wins, as before
+    let files: ChapterFile[] = []
+    let opts: BootOptions = {}
+    try {
+      ;({ files, ...opts } = await collect)
+    } catch {
+      files = []
+    }
+    if (!files.length) return m.say('No .MP4 file in what you dropped — drop the GoPro video or its folder.')
+    keepDirsIfMany(files)
+    files.sort((a, b) => a.name.localeCompare(b.name))
+    mark('drop')
+    await m.reboot(files, opts)
+  })
+}
 addEventListener('drop', (e) => {
   e.preventDefault()
   depth = 0
@@ -177,27 +196,18 @@ addEventListener('drop', (e) => {
   if (!e.dataTransfer) return
   if (busy) {
     // WEB-41: a drop on an open session opens the new recording, as "Open another" then a drop
-    // would — but never under a running export (it would lose the export): one line, not queued.
+    // would — but never under a running export (it would lose the export): one line, and the
+    // drop (collected now: its handles are only readable in the event) opens when the export ends;
+    // a later drop replaces it (WEB-69).
+    const collect = collectDrop(e.dataTransfer)
     if (exporting()) {
+      held = collect
+      afterExport(() => { if (held === collect) { held = null; void reopenWith(collect) } })
       void import('./app/boot').then((m) => m.say('Export in progress — the new recording opens when it finishes or you cancel.'))
       return
     }
-    const collect = collectDrop(e.dataTransfer)
-    void import('./app/boot').then(async (m) => {
-      if (!m.booted()) return // still loading the first: that one wins, as before
-      let files: ChapterFile[] = []
-      let opts: BootOptions = {}
-      try {
-        ;({ files, ...opts } = await collect)
-      } catch {
-        files = []
-      }
-      if (!files.length) return m.say('No .MP4 file in what you dropped — drop the GoPro video or its folder.')
-      keepDirsIfMany(files)
-      files.sort((a, b) => a.name.localeCompare(b.name))
-      mark('drop')
-      await m.reboot(files, opts)
-    })
+    held = null
+    void reopenWith(collect)
     return
   }
   mark('drop')
