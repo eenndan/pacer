@@ -8,20 +8,20 @@
 // DATA TRUST (stats_trust.TrustSection.refresh): the rows the browser can state from what it has —
 // the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
 // g-meter's source, and (WEB-68) Timing: the clock and the quality gate's rejected-fix share
-// (./timing.ts). NOT ported, for want of the data: Video sync (the media-clock fit's residual and
-// the GPS-lag measure's spread), GPS quality over time (the per-second quality strip,
-// data_quality.QualityTimeline), Break in series and Chapter not read (desynced / unreadable
-// chapters), and the Rotation cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the g-meter's own CrossCheck —
-// minus its PARTIAL-GPS clause (gmeter.ts does not port GpsCoverage), so a recording with GPS over
-// only part of it is the one case where that row would differ. DOM-free: the view only lays the
-// rows out.
+// (./timing.ts), and (WEB-71) GPS quality over time (the per-second quality strip, ./quality.ts).
+// NOT ported, for want of the data: Video sync (the media-clock fit's residual and the GPS-lag
+// measure's spread), Break in series and Chapter not read (desynced / unreadable chapters), and the
+// Rotation cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
+// g-meter's own CrossCheck; WEB-71 its PARTIAL-GPS clauses (gmeter.ts GpsCoverage). DOM-free: the
+// view only lays the rows out.
 
 import type { Lap, TimingQuality } from '../contracts'
-import { timingRow } from './timing'
+import { degraded as timingDegraded, timingRow } from './timing'
 import { median, percentile, sigma } from './np'
 import { fmtSigned, fmtTime, pyRound } from './statsTables'
-import type { CrossCheck } from './gmeter'
-import { GAIN_MIN_LAT_RMS } from './gmeter'
+import type { CrossCheck, GpsCoverage } from './gmeter'
+import { GAIN_MIN_LAT_RMS, checkedOver, coverageRefusal, notChecked } from './gmeter'
+import type { StripRow } from './quality'
 
 const DASH = '—'
 const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
@@ -202,7 +202,7 @@ export type Tone = 'good' | 'caution' | 'bad' | 'neutral'
 export interface TrustRow { term: string; value: string; caveat: boolean; lead?: string; words?: string; tone?: Tone }
 
 /** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
-export const TRUST_NOT_PORTED = ['Video sync', 'GPS quality over time', 'Break in series',
+export const TRUST_NOT_PORTED = ['Video sync', 'Break in series',
   'Chapter not read', 'Rotation cross-check'] as const
 
 const AGREE_MIN_CORR = 0.7   // gmeter.AGREE_MIN_CORR: under it (printed r) an agreement is a "loose fit"
@@ -236,6 +236,10 @@ export interface TrustInput {
   cross?: CrossCheck | null
   /** WEB-68: the GPS timing quality (Session.timing); absent: no Timing row. */
   quality?: TimingQuality
+  /** WEB-71: the partial-GPS coverage (gmeter.GpsCoverage), or null / absent on any other recording. */
+  coverage?: GpsCoverage | null
+  /** WEB-71: the quality strip's verdict and the valid laps it grades (./quality.ts); absent: no row. */
+  strip?: StripRow | null
 }
 
 /** _signal.exclusion_summary: "2 don't end where they started, 1 off the session median". */
@@ -286,9 +290,25 @@ export function trustRows(p: TrustInput): TrustRow[] {
     if (r.tone) say('Timing', r.caveat, r.words, r.tone, r.rest, r.lead)
     else rows.push({ term: 'Timing', value: r.rest, caveat: r.caveat })
   }
+  // WEB-71: GPS quality over time — the strip's verdict, the laps it degrades, and the tone rules
+  const st = p.strip
+  if (st) {
+    const what = st.holes ? 'a dropout or a second below good' : 'a second below good'
+    const note = st.degraded && valid.length
+      ? ` · ${st.degraded} of ${plural(valid.length, 'lap')} contain${st.degraded === 1 ? 's' : ''} ${what}` : ''
+    let { lead, words, rest: said, tone } = st
+    const lapProblem = !!(st.degraded || dropouts.length)
+    if (tone === 'good' && (dropouts.length || (p.quality && timingDegraded(p.quality)))) { said = lead + words + said; lead = ''; words = '' }
+    else if (tone === 'caution' && !lapProblem) tone = 'neutral'
+    const rest = `${said}${note} — the bar under the scrubber shows where`
+    if (words) say('GPS quality over time', st.holed > 0, words, tone, rest, lead)
+    else rows.push({ term: 'GPS quality over time', value: lead + rest, caveat: st.holed > 0 })
+  }
   if (p.g) {
     const value = `${p.g.source === 'accl' ? 'IMU' : 'GPS'} lateral · GPS-derived longitudinal`
+    const notShown = coverageRefusal(p.coverage)
     if (p.g.refusal) say('g-meter', true, 'the accelerometer was not used', 'caution', `: ${p.g.refusal}`, `${value} — `)
+    else if (notShown) rows.push({ term: 'g-meter', value: `${value} — the accelerometer is not shown: ${notShown}`, caveat: false })
     else rows.push({ term: 'g-meter', value, caveat: false })
   } else {
     say('g-meter', true, 'no accelerometer in this recording', 'caution', ' — lateral g, braking g and grip are unavailable.')
@@ -304,11 +324,15 @@ export function trustRows(p: TrustInput): TrustRow[] {
       `r=${fmtSigned(c.longCorr, 2)} · ${grouped(c.n)} samples`
     const tone: Tone = !c.ok ? 'bad' : weighed && !loose ? 'good' : 'neutral'
     const words = !c.ok ? 'DISAGREE' : loose ? 'loose fit' : 'agree'
-    const rest = !c.ok ? ` · ${measured}`
+    let rest = !c.ok ? ` · ${measured}`
       : loose ? ` · the g-meter's cornering follows the GPS path's only loosely (r = ${c.latCorr.toFixed(2)}), so their sizes were not compared`
       : weighed ? ` · the g-meter's cornering force matches the GPS path's within ${Math.max(Math.abs(gain - 1) * 100, 1).toFixed(0)} %`
       : " · the g-meter's cornering follows the GPS path's (its scale could not be weighed: too little cornering)"
+    // WEB-71: checked only where GPS exists — about the ACCELEROMETER, and over how much
+    if (p.coverage) rest = rest.replaceAll("the g-meter's cornering", "the accelerometer's cornering") + ` (${checkedOver(p.coverage)})`
     say('IMU↔GPS cross-check', !c.ok, words, tone, rest)
+  } else if (p.coverage) {
+    say('IMU↔GPS cross-check', true, 'not checked', 'caution', ` · ${notChecked(p.coverage)}`)
   }
   return rows
 }

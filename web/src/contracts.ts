@@ -233,7 +233,9 @@ export interface Session {
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */
     tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null } }
-  g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
+  g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string
+    /** WEB-71: GpsCoverage.refusal() — why a partial-GPS recording's accelerometer is not shown. */
+    notShown?: string }
 }
 
 export type ScanMessage =
