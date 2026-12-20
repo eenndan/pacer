@@ -789,7 +789,8 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
 // real_extra_of carries both since WEB-50; older ones lack them).
 {
   const rs = realExtra?.stats
-  const fx = realExtra ? { ...(rs.pace ? { pace: { real: rs.pace } } : {}), ...(rs.trust ? { trust: { real: rs.trust } } : {}) }
+  const fx = realExtra ? { ...(rs.pace ? { pace: { real: rs.pace } } : {}), ...(rs.trust ? { trust: { real: rs.trust } } : {}),
+    ...('cornersNote' in rs ? { cornersNote: { real: rs.cornersNote } } : {}) }
     : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const { TRUST_NOT_PORTED } = await import('./statsPace.ts')
   for (const [name, want] of Object.entries(fx.pace ?? {})) {
@@ -877,8 +878,11 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
 // WEB-53: sector timing and the SECTORS / SPLITS tables (fixtures/sectors.json, dump_sectors.py):
 // per session and line set — the lines passed explicitly, as an editor would — every valid lap's
 // splits (max |Δ|), the collapsed lines, and every cell, column and note string-equal.
-if (oi < 0) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+// WEB-56: a --real oracle carries its own (dump_sectors.real_of; older ones lack them).
+const sectorsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8')) : realExtra?.sectors
+if (sectorsFx) {
+  const fx = sectorsFx
+  if (fx.drift_counts) console.log(`sectors real: the desktop's de-drift words over the valid laps ${JSON.stringify(fx.drift_counts)}`)
   for (const [name, sets] of Object.entries(fx.cases)) {
     const a = analysisSeen.get(name)
     if (!a?.sectors) { fail(`sectors: no session for ${name}`); continue }
@@ -917,8 +921,8 @@ if (oi < 0) {
 }
 
 // WEB-54: Session.suggest_sectors(n), n = 1..4 — the lines Add sector places — endpoint by endpoint.
-if (oi < 0) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+if (sectorsFx) {
+  const fx = sectorsFx
   for (const [name, byN] of Object.entries(fx.suggest ?? {})) {
     const a = analysisSeen.get(name)
     if (!a?.suggestSectors) { fail(`suggest: no session for ${name}`); continue }
