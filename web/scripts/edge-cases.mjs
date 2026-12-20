@@ -660,6 +660,9 @@ const cases = {
     expect(painted > 1000, `the speed chart is blank after the late message (${painted} pixels drawn)`)
     const ids = await page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
     expect(ids.length >= 4, `tabs: ${ids}`)
+    // WEB-53: SECTORS and SPLITS exist only with sector lines (the desktop hides both without), and
+    // the web has no way to place one yet: a dropped recording must show neither tab.
+    expect(!ids.includes('stats-tab-sectors') && !ids.includes('stats-tab-splits'), `sector tabs without sector lines: ${ids}`)
     // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
     // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
     expect(ids[0] === 'stats-tab-trust' && ids[1] === 'stats-tab-pace', `tab order: ${ids}`)
@@ -723,7 +726,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
