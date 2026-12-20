@@ -1193,6 +1193,133 @@ const cases = {
       + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms), fine scrub ${(fine.bErr * 1000).toFixed(1)} ms, ${fb} from currentTime${dual}; 50 cycles: ${end.v} <video>, ${end.u} live URLs, ${fallbacks} landing(s) read from currentTime`
   },
 
+  // WEB-59. The map line's modes (the desktop's "Line:" combo): each draws (the canvas's bucket
+  // count and its pixels in the ramp's two end colours), Pedal waits for the late message, the
+  // legend follows; a marker move stays one blit; the pick survives a reload and a second open.
+  async 'map-line-modes'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.line-ctl select', { timeout: 15000 })
+    const labels = await page.$$eval('.line-ctl option', (o) => o.map((x) => x.textContent))
+    expect(labels.slice(0, 4).join('|') === 'Line: Off|Line: Speed|Line: Δ to best|Line: Δ rate' && /^Line: Pedal \(est\)/.test(labels[4]),
+      `modes: ${labels}`)
+    expect(await page.$eval('.line-ctl select', (s) => s.value) === 'speed', 'did not open on Speed (the desktop default)')
+    // a lap that is not the fastest, so Δ has something to paint
+    const rows = await page.$$eval(LAPS, (r) => r.map((tr) => ({ n: Number(tr.firstChild.firstChild.textContent),
+      fastest: tr.classList.contains('fastest'), invalid: tr.classList.contains('invalid') })))
+    const k = rows.findIndex((r) => !r.fastest && !r.invalid)
+    await page.click(`${LAPS}:nth-child(${k + 1}) td:nth-child(2)`)
+    await page.waitForFunction(() => !document.querySelector('.line-ctl option[value=brake_throttle]').disabled, null, { timeout: 15000 })
+    const state = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => {
+      const c = document.querySelector('.slot-map canvas')
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      const near = (i, [r, g, b]) => Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 12
+      // theme.rainbow_colors(16), the desktop's ramp (its two ends counted on their own)
+      const ramp = ['E8746B', 'E98369', 'EA9266', 'EBA164', 'ECB062', 'EDBF60', 'EECE5D', 'EFDD5B', 'E5E35F', 'D2E168', 'BEDF71',
+        'ABDD7B', '97DC84', '84DA8D', '70D897', '5DD6A0'].map((h) => [0, 2, 4].map((j) => parseInt(h.slice(j, j + 2), 16)))
+      let red = 0, green = 0, accent = 0, inRamp = 0
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue
+        if (near(i, ramp[0])) red++
+        else if (near(i, ramp[15])) green++
+        else if (near(i, [0xFF, 0xB2, 0x1E])) accent++
+        if (ramp.some((q) => near(i, q))) inRamp++
+      }
+      ok({ buckets: Number(c.dataset.lineBuckets ?? -1), red, green, accent, inRamp,
+        legend: document.querySelector('[data-line-legend]')?.dataset.lineLegend ?? null })
+    })))
+    const pick = async (m) => {
+      await page.selectOption('.line-ctl select', m)
+      await page.waitForTimeout(80)
+      return state()
+    }
+    const said = []
+    for (const [m, min] of [['speed', 8], ['delta', 4], ['delta_rate', 4], ['brake_throttle', 2]]) {
+      const s = await pick(m)
+      expect(s.buckets >= min && s.inRamp > 200 && s.legend && s.legend.includes('|'), `${m}: ${JSON.stringify(s)}`)
+      said.push(`${m} ${s.buckets} buckets (${s.inRamp} px in the ramp, ${s.red} at its red end, ${s.green} at its green), legend "${s.legend}"`)
+    }
+    const off = await pick('off')
+    expect(off.buckets === 0 && off.accent > 20 && off.inRamp < 50 && off.legend === null, `off: ${JSON.stringify(off)}`)
+    // The fastest lap under Δ: the desktop's hint, the plain line.
+    await page.selectOption('.line-ctl select', 'delta')
+    await page.click(`${LAPS}.fastest td:nth-child(2)`)
+    await page.waitForTimeout(80)
+    const best = await state()
+    expect(best.buckets === 0 && best.legend === 'hint' && /best lap — no delta/.test(await text(page, '.line-key')), `Δ on the best lap: ${JSON.stringify(best)}`)
+    // Redraw cost: a marker move (one blit and a dot) and a full rebuild that recomputes the Δ.
+    const t = await page.evaluate(() => {
+      const v = document.querySelector('.slot-map canvas').__map, lap = v.primary
+      const med = (a) => (a.sort((x, y) => x - y), a[a.length >> 1])
+      const mm = [], fr = []
+      for (let k = 0; k < 300; k++) { const t0 = performance.now(); v.setMarker(lap.startIdx + (k % (lap.endIdx - lap.startIdx))); mm.push(performance.now() - t0) }
+      const c = v.colourer
+      for (let k = 0; k < 30; k++) { const t0 = performance.now(); v.setColourer((...a) => c(...a)); fr.push(performance.now() - t0) }
+      v.setColourer(c)
+      return { marker: med(mm), full: med(fr) }
+    })
+    expect(t.marker < 4 && t.full < 16, `redraws: ${JSON.stringify(t)}`)
+    // Remembered: Δ rate picked, the page reloaded, the same files opened again.
+    await page.selectOption('.line-ctl select', 'delta_rate')
+    await page.waitForTimeout(500)
+    await page.reload()
+    expect((await open(page, gp())) === 'laps', 'no laps on the second open')
+    await page.waitForFunction(() => document.querySelector('.line-ctl select')?.value === 'delta_rate', null, { timeout: 10000 })
+      .catch(async () => { throw new Error(`reopened on ${await page.$eval('.line-ctl select', (s) => s.value).catch(() => 'none')}`) })
+    return `${said.join('; ')}; off: the plain line, no legend; Δ on the best lap: the hint; ` +
+      `marker move ${t.marker.toFixed(3)} ms, full redraw with a Δ recompute ${t.full.toFixed(2)} ms (medians); Δ rate kept across a reload`
+  },
+
+  // WEB-59. At 360 px: the control is ≥ 44 px, inside the map, reached by Tab and switched by key.
+  async 'map-line-360-keyboard'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.line-ctl select', { timeout: 15000 })
+    const geo = await page.evaluate(() => {
+      const m = document.querySelector('.slot-map').getBoundingClientRect()
+      const r = document.querySelector('.line-ctl select').getBoundingClientRect()
+      const k = document.querySelector('.line-key')?.getBoundingClientRect()
+      return { h: r.height, w: r.width, inside: r.left >= m.left && r.right <= m.right && r.top >= m.top,
+        key: k ? k.right <= m.right + 0.5 : false }
+    })
+    expect(geo.h >= 44 && geo.w >= 44 && geo.inside && geo.key, `control at 360: ${JSON.stringify(geo)}`)
+    let tabs = 0
+    while (tabs++ < 60 && !(await page.evaluate(() => document.activeElement?.matches('.line-ctl select')))) await page.keyboard.press('Tab')
+    expect(tabs <= 60, 'Tab never reached the line control')
+    // A focused, closed <select> takes the arrow keys (Chrome on Linux and Windows); a platform
+    // whose arrow opens the popup is switched by typing the option's first letters instead.
+    await page.keyboard.press('ArrowDown')
+    let v = await page.$eval('.line-ctl select', (s) => s.value)
+    if (v === 'speed') { await page.keyboard.press('Escape'); await page.keyboard.type('Line: Δ t'); await page.keyboard.press('Enter'); v = await page.$eval('.line-ctl select', (s) => s.value) }
+    expect(v === 'delta', `the keyboard left the mode on ${v}`)
+    return `${geo.w.toFixed(0)}×${geo.h.toFixed(0)} px inside the map at 360 px, legend inside; Tab ×${tabs} reached it; the keyboard picked Δ to best`
+  },
+
+  // WEB-59. Compare on and sector lines on: the line keeps its colours, the ghost and lines draw.
+  async 'map-line-compare-sectors'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.line-ctl select', { timeout: 15000 })
+    const rows = await page.$$eval(LAPS, (r) => r.map((tr) => ({ fastest: tr.classList.contains('fastest'), vs: !!tr.querySelector('button.vs') })))
+    const others = rows.map((r, i) => ({ ...r, i })).filter((r) => !r.fastest && r.vs)
+    expect(others.length >= 2, `laps to compare: ${others.length}`)
+    await page.click(`${LAPS}:nth-child(${others[0].i + 1}) td:nth-child(2)`)
+    await page.click(`${LAPS}:nth-child(${others[1].i + 1}) button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    await page.selectOption('.line-ctl select', 'delta')
+    await page.waitForTimeout(100)
+    const legend = () => page.$eval('[data-line-legend]', (e) => e.dataset.lineLegend).catch(() => null)
+    const buckets = () => page.$eval('.slot-map canvas', (c) => Number(c.dataset.lineBuckets ?? -1))
+    const vsRef = await legend()
+    expect((await buckets()) >= 2 && vsRef?.includes('|'), `Δ in compare: ${await buckets()} buckets, legend ${vsRef}`)
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === 1, null, { timeout: 5000 })
+    expect((await buckets()) >= 2 && (await legend()) === vsRef, 'the line lost its colours with a sector line')
+    await page.click('.vs-chip')   // compare off: Δ against the fastest again
+    await page.waitForTimeout(100)
+    const vsBest = await legend()
+    expect(vsBest?.includes('|') && (await buckets()) >= 2, `after compare: ${vsBest}`)
+    return `Δ against the picked lap "${vsRef}" with the ghost and a sector line drawn; against the fastest again "${vsBest}"`
+  },
+
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
   async 'compare-video-demo'(page) {
     await page.goto(page.base)
