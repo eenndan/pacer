@@ -151,7 +151,7 @@ def braking_cells(s):
 
 def straights_cells(s):
     """WEB-39: stats_straights.StraightsSection.refresh — the heading and the cell texts (km/h), or
-    None where the section hides. The exit-leverage note under it is not dumped (not ported)."""
+    None where the section hides. Its exit-leverage note is added by stats_main (WEB-51: section_note)."""
     from studio import stats as stats_service
     from studio._signal import DASH, fmt_signed
     report = s.straights_report() or []
