@@ -154,7 +154,9 @@ def real_of(s):
                     "collapsed": s.collapsed_sector_lines(),
                     "splits": {str(i + 1): s.lap_sector_splits(i) for i in s.valid_lap_ids()},
                     "drift": sorted({s.sector_drift_status(i) for i in s.valid_lap_ids()}),
-                    "sectors": sectors_cells(s), "grid": splits_cells(s)})
+                    "sectors": sectors_cells(s), "grid": splits_cells(s),
+                    "lap_s": lap_s_cells(s), "verified": bool(s.timing_verified),
+                    "guides": [[lb, x] for lb, x in s.sector_plot_positions("distance")]})
     words = [s.sector_drift_status(i) for i in s.valid_lap_ids()]
     s.set_timing_lines(start, [], user_confirm=False)
     return {"cases": {"real": out}, "suggest": {"real": suggest},
