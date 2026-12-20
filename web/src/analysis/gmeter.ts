@@ -127,6 +127,31 @@ export function axisRefusal(axis: AxisCheck | null): string | null {
     `(the limit is ${pyFixed(AXIS_MAX_TILT_DEG, 0)}°), so its axes cannot be trusted`
 }
 
+/** f"{x:+.{d}f}": an ASCII sign on every figure, "+nan" too. */
+const pySigned = (x: number, d: number) => Number.isNaN(x) ? '+nan' : (x > 0 || Object.is(x, 0) ? '+' : '') + pyFixedExact(x, d)
+/** WEB-76: AxisCheck.summary (the DATA TRUST hover carries it on a refused accelerometer). */
+export function axisSummary(a: AxisCheck): string {
+  if (!a.hasDirection) {
+    return `g-meter axis check [NO DIRECTION]: this recording's GRAV stream has no direction (|GRAV| below ${MIN_GRAV_NORM}, ` +
+      'where a camera that writes GRAV writes a unit vector), so there is no gravity to remove from its ACCL.'
+  }
+  if (!a.measurable) {
+    return `g-meter axis check: not measurable (${a.n} unloaded sample${a.n === 1 ? '' : 's'}, need ${AXIS_MIN_QUIET}) — ` +
+      'the ACCL/GRAV frame is assumed, not verified.'
+  }
+  return `g-meter axis check [${a.ok ? 'ALIGNED' : 'MISALIGNED'}]: GRAV sits ${pyFixedExact(a.tiltDeg, 1)} deg off this ` +
+    `recording's own ACCL over ${a.n} unloaded samples (limit ${pyFixedExact(AXIS_MAX_TILT_DEG, 0)} deg).`
+}
+/** WEB-76: CrossCheck.summary (gain = lat_gain, `weighed` = gain_measurable, `loose` = loose_fit). */
+export function crossSummary(c: CrossCheck, gain: number, weighed: boolean, loose: boolean): string {
+  const verdict = loose ? 'LOOSE FIT · IMU g used' : c.ok ? 'AGREE' : 'DISAGREE (ACCL may be mount/vibration-dominated)'
+  const g = `gain x${pyFixedExact(gain, 2)}${weighed ? '' : ', not weighed — too little cornering'}`
+  return `g cross-check [${verdict}] over ${c.n} moving samples: lateral r=${pySigned(c.latCorr, 2)} (rms ` +
+    `${pyFixedExact(c.latRmsAccl, 2)} vs ${pyFixedExact(c.latRmsGps, 2)} g, ${g}), longitudinal r=${pySigned(c.longCorr, 2)} ` +
+    `(rms ${pyFixedExact(c.longRmsAccl, 2)} vs ${pyFixedExact(c.longRmsGps, 2)} g); mount yaw ${pySigned(c.alignYawDeg, 0)} deg` +
+    `${c.alignReflect ? ', reflected' : ''}.`
+}
+
 /** gmeter_overlay._PROVENANCE / source_sentence's tail: the one line shown under a GPS meter. */
 export function sourceNote(source: 'accl' | 'gps', refusal: string | null): string | null {
   if (source !== 'gps') return null

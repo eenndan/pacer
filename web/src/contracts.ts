@@ -214,6 +214,9 @@ export interface Session {
      *  names the rest): value = lead + words + the rest, `words` the verdict in its tone. */
     trust?: { term: string; value: string; caveat: boolean; lead?: string; words?: string
       tone?: 'good' | 'caution' | 'bad' | 'neutral' }[]
+    /** WEB-76: the DATA TRUST card's hover (statsPace.trustTips): computed sentences, and
+     *  [code, ...figures] for the fixed paragraphs the Stats chunk's statsHovers.ts holds. */
+    trustTip?: (string | [number, ...string[]])[]
     /** WEB-53: SECTORS (stats_panel._refresh_sectors): Sector · Best · Median · σ (s) per split
      *  column, and SPLITS (_refresh_splits): Lap · S1… · Lap time per clean lap with its note —
      *  analysis/sectors.ts. Only with sector lines (WEB-54: set by the map's Add sector, through the

@@ -1,0 +1,97 @@
+// WEB-76: the Stats page's hovers — one delegated controller over the panel, one floating tooltip.
+//
+// Why not the native `title`: it keeps multi-line text, but it never shows for a keyboard focus or a
+// tap, and the desktop's tooltips are reached by both (a focused widget, a long-press). So: an
+// element carries `data-hover="<key>"` (and is focusable where the desktop's is reachable); the
+// tooltip shows after the platform's usual hover delay for a mouse, at once on keyboard focus, and
+// on a tap (a second tap or a tap elsewhere hides it). It is `position: fixed` with
+// `pointer-events: none`, so it never moves the layout and never takes a click: a row under it still
+// selects its lap. Nothing runs on a tab open: Stats.tsx listens for the first hover, focus or tap on
+// a `data-hover` element and only then imports this module (with the prose, analysis/statsHovers.ts,
+// one lazy chunk: StatsHovers.js), which takes over and replays that first event.
+
+import type { Session } from '../contracts'
+import { TABLE_TIP, lapTableHover, trustHover } from '../analysis/statsHovers'
+
+/** A hover key's text off the page's current session (null: no hover there). */
+function hoverText(key: string, s: Session): string | null {
+  if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
+  if (key === 'perlap') return lapTableHover(s.g)
+  return TABLE_TIP[key] ?? null
+}
+
+const DELAY_MS = 500          // a mouse rests this long first (Chrome's native title waits ~0.5-1 s)
+const TIP_ID = 'stats-hover'
+
+/** Wire the hovers under `root`, reading the page's current session through `session`, and handle
+ *  `first`, the event that asked for them. Returns the teardown. */
+export function attachHovers(root: HTMLElement, session: () => Session, first: Event): () => void {
+  let tip: HTMLDivElement | null = null, on: HTMLElement | null = null, timer = 0
+  const hide = () => {
+    clearTimeout(timer)
+    if (on) {
+      const ids = (on.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== TIP_ID)
+      if (ids.length) on.setAttribute('aria-describedby', ids.join(' ')); else on.removeAttribute('aria-describedby')
+    }
+    on = null
+    if (tip) tip.hidden = true
+  }
+  const show = (el: HTMLElement) => {
+    if (!el.isConnected) return
+    const words = hoverText(el.dataset.hover!, session())
+    if (!words) return hide()
+    if (!tip) {
+      tip = document.createElement('div')
+      tip.id = TIP_ID; tip.className = 'stats-hover'; tip.setAttribute('role', 'tooltip')
+      // Styled here, not in app.css: that sheet is on the critical path, this is not.
+      tip.style.cssText = 'position:fixed;z-index:50;pointer-events:none;white-space:pre-line;max-width:min(36rem,92vw);' +
+        'padding:var(--s2) var(--s3);background:var(--raise);color:var(--fg);border:1px solid var(--line-2);' +
+        'border-radius:var(--r1);font-size:var(--t-xs);line-height:1.45;box-shadow:0 4px 16px #0006'
+      document.body.appendChild(tip)
+    }
+    tip.textContent = words
+    tip.hidden = false
+    on = el
+    const ids = (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+    if (!ids.includes(TIP_ID)) el.setAttribute('aria-describedby', [...ids, TIP_ID].join(' '))
+    // Below the element, else above it; clamped inside the viewport.
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
+    const top = r.bottom + 6 + h <= vh ? r.bottom + 6 : Math.max(4, r.top - 6 - h)
+    tip.style.left = `${Math.max(4, Math.min(r.left, vw - w - 4))}px`
+    tip.style.top = `${top}px`
+  }
+  const target = (e: Event) => (e.target as Element | null)?.closest?.('[data-hover]') as HTMLElement | null
+  const over = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return
+    const el = target(e)
+    if (el === on) return
+    hide()
+    if (el) timer = window.setTimeout(() => show(el), DELAY_MS)
+  }
+  const out = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return
+    const el = target(e)
+    if (el && !el.contains(e.relatedTarget as Node | null) && document.activeElement !== el) hide()
+  }
+  const focus = (e: FocusEvent) => { const el = target(e); if (el && el === e.target) show(el) }
+  const blur = (e: FocusEvent) => { if (target(e) === on) hide() }
+  const tap = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return
+    const el = target(e)
+    if (el && el !== on) show(el); else hide()
+  }
+  const away = (e: PointerEvent) => { if (on && !root.contains(e.target as Node)) hide() }
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && on) hide() }
+  const on_: [string, (e: never) => void][] = [['pointerover', over], ['pointerout', out], ['focusin', focus],
+    ['focusout', blur], ['pointerup', tap], ['keydown', key]]
+  for (const [t, f] of on_) root.addEventListener(t, f as EventListener)
+  document.addEventListener('pointerdown', away)
+  on_.find(([t]) => t === first.type)?.[1](first as never)
+  return () => {
+    hide()
+    for (const [t, f] of on_) root.removeEventListener(t, f as EventListener)
+    document.removeEventListener('pointerdown', away)
+    tip?.remove()
+  }
+}
