@@ -1396,6 +1396,53 @@ const cases = {
     return `Δ against the picked lap "${vsRef}" with the ghost and a sector line drawn; against the fastest again "${vsBest}"`
   },
 
+  // WEB-62. A pick inside pane A's chapter switch: a lap click in the other chapter loads that
+  // chapter's file, and between its loadedmetadata and the seek's own frame Chrome can present the
+  // new file's media time 0, which VideoSync reports (currentT 0). Pane B, picked there, aimed its
+  // start at that 0 and waited for a frame of A's near it, which never came: no source, no frame
+  // (1-3 of 40 unthrottled on compare-video-pane). Chrome's frame 0 is not on cue, so here it is
+  // handed to VideoSync from loadedmetadata, A's later frames held 250 ms (a slow 4K seek), and the
+  // pick clicked right after: the same interleaving every run.
+  async 'compare-pick-in-chapter-switch'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid)
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    const a = ok[0].n, b = ok.at(-1).n
+    // Pane A as the scan left it: the fastest lap's first frame, paused, in the other chapter.
+    await page.waitForTimeout(300)
+    const chB = await page.evaluate(() => window.__pacerProxy.sync().chapter)
+    expect(chB > 0, `pane A shows chapter ${chB + 1}: lap ${a}'s click would not switch its file`)
+    await page.evaluate((sel) => {
+      const S = window.__pacerProxy.sync(), v = S.video, btn = document.querySelector(sel)
+      const from = S.chapter
+      // After VideoSync's own loadedmetadata listener (registered first) has issued lap a's seek:
+      // the new file's frame at media time 0, as Chrome presents it there now and then (handed to
+      // VideoSync as its rVFC callback would), and the pick inside it.
+      v.addEventListener('loadedmetadata', () => {
+        if (S.chapter === from || !S.seekBusy) return
+        S.frame(0)
+        // The seek's own frame 250 ms late, as a 4K seek decodes (~200 ms 57 frames past a
+        // keyframe): the pane mounts while A's clock still reads that 0. Frames are held, not lost.
+        const f = S.frame, held = []
+        S.frame = (...x) => void held.push(x)
+        setTimeout(() => { S.frame = f; for (const x of held) f.apply(S, x) }, 250)
+        window.__pickedAt = { t: performance.now(), aT: S.currentT }
+        btn.click()
+      }, { once: true })
+    }, `${row(b)} button.vs`)
+    await page.click(`${row(a)} td:nth-child(2)`)
+    const hit = await page.waitForFunction(() => window.__pickedAt, null, { timeout: 5000 }).then(() => true, () => false)
+    const aCh = await page.evaluate(() => window.__pacerProxy.sync().chapter)
+    expect(hit, `the pick never landed in pane A's chapter switch (chapter ${chB} → ${aCh}): no frame at media time 0 between its metadata and its seek`)
+    const picked = await page.evaluate(() => window.__pickedAt)
+    const got = await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 }).then(() => true, () => false)
+    const d = await page.evaluate(() => ({ settles: window.__pacerCompare?.settles, bT: window.__pacerCompare?.bT(), src: !!document.querySelectorAll('video')[1]?.src, playing: window.__pacerCompare?.bPlaying() }))
+    expect(got, `no pane B frame after a pick in pane A's chapter switch (A's clock read ${picked.aT.toFixed(2)} s then): ${JSON.stringify(d)}`)
+    return `picked with pane A between chapter ${chB + 1}'s and ${aCh + 1}'s first frames (its clock ${picked.aT.toFixed(2)} s); pane B framed and ${d.playing ? 'playing' : 'NOT playing'}, ${d.settles} seek(s)`
+  },
+
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
   async 'compare-video-demo'(page) {
     await page.goto(page.base)

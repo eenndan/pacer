@@ -154,6 +154,15 @@ export class VideoSync {
     return this.lastT
   }
 
+  /** WEB-62: where the picture is going: the time the last seek (or chapter switch) asked for until
+   * its first frame is presented (`seeked` can come first), else currentT. Meanwhile currentT can
+   * report a frame that is not the seek's: a new file shows its media time 0 between loadedmetadata
+   * and the seek's frame. */
+  get aimT(): number {
+    const a = this.firstFrameAim
+    return a ? chainedT(this.table, a.chapter, a.localT) : this.lastT
+  }
+
   /** What is on screen: the original file, or a proxy of a lap or of the whole chapter. */
   get sourceKind(): 'original' | 'lap' | 'chapter' {
     return this.alt?.kind ?? 'original'

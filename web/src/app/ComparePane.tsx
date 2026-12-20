@@ -252,8 +252,11 @@ export default function ComparePane(props: ComparePaneProps) {
     // first frame is on screen (two decoders seeking at once share the hardware), aiming ahead of
     // A by B's own last seek's time so the two still roll from the same place.
     let startAim: number | null = null
+    // WEB-62: aimed where A is going (aimT), not at its last frame: picked during A's chapter
+    // switch, A's clock read the new file's media time 0, B waited for a frame of A's near 0 that
+    // never came, and stayed empty.
     const onPlay = (): void => {
-      startAim = A.currentT
+      startAim = A.aimT
     }
     const start = (t: number): void => {
       startAim = null
