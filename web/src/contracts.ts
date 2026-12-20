@@ -107,6 +107,16 @@ export interface Coaching {
   empty?: { title: string; body: string }
 }
 
+/** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of
+ *  moving raw fixes the quality gate rejected — over the timed laps (`inLaps`: [moving, rejected]
+ *  there) or, below two crossings or with a rejection at their edge, the whole drive (null) — and
+ *  the laps' GPS-dropout vote ([⚠ laps, valid laps]; [at the line, inside a lap]). */
+export interface TimingQuality {
+  media: boolean; moving: number; rejected: number; spacingS: number
+  droppedFraction: number; inLaps: [number, number] | null; movingFraction: number; outsideS: number
+  lapDropouts: [number, number]; dropoutWhere: [number, number]
+}
+
 export interface Session {
   key: string; name: string; bytes: number
   t: Float64Array; mediaT: Float64Array
@@ -126,6 +136,10 @@ export interface Session {
   /** WEB-41: the one line the view shows above the session (a missing chapter; no laps because
    *  the kart never moved; no GPS). Absent when there is nothing to say. */
   notice?: string
+  /** WEB-68: the GPS timing quality; absent from an older cached Session. */
+  timing?: TimingQuality
+  /** WEB-68: with no valid lap, the Stats page's prose under its banner (no_laps_body_for). */
+  noLaps?: string
   /** WEB-41: no lap can be timed (no GPS, or the kart never moved): the view shows the video
    *  and the notice only. */
   videoOnly?: boolean

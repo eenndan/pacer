@@ -7,8 +7,8 @@
 // A lone untied best lap is no section (it repeats PACE's best tile); provisional timing drops the
 // best-lap row; the estimated clock widens "level" from 0.07 s to 0.15 s. The caveat lines under the
 // rows are the desktop's own timing wording: PROVISIONAL_TOOLTIP and, on the media clock,
-// TimingQuality.detail()'s media-clock paragraph — WITHOUT its low-GPS clause, which needs the
-// rejected-fix share the web does not port (DATA TRUST's Timing row, statsPace TRUST_NOT_PORTED).
+// TimingQuality.detail()'s media-clock paragraph — with its low-GPS clause since WEB-68 (the
+// worker passes timing.ts detail(); MEDIA_CLOCK_DETAIL is that paragraph with GPS quality not low).
 // The heading's hover (moments_note) is the web's caption. A row's target: the lap (1-based) and,
 // for the corner moment, the corner. DOM-free.
 
@@ -166,7 +166,7 @@ const COUNT = ['', 'One measurement', 'Two measurements', 'Three measurements']
 /** MomentsSection.refresh's texts; null where the section is hidden (no moment, or a lone untied best lap).
  *  `times`: the clean laps' times by 0-based id; `matrix`: CORNERS BY LAP's (null without it). */
 export function momentsView(times: Map<number, number>, matrix: MomentMatrix | null, best: number | null,
-  provisional: boolean, estimated: boolean): MomentsView | null {
+  provisional: boolean, estimated: boolean, estimatedDetail = MEDIA_CLOCK_DETAIL): MomentsView | null {
   const floor = estimated ? ESTIMATED_CLOCK_TIE_S : PB_PRECISION_S
   const ms = [bestLap(times, best, provisional, floor), matrix ? biggestLoss(matrix, floor) : null, bestWindow(times, floor)]
     .filter((m): m is Moment => m !== null)
@@ -174,6 +174,6 @@ export function momentsView(times: Map<number, number>, matrix: MomentMatrix | n
   const what = `${COUNT[ms.length] ?? 'Measurements'} from this session's clean laps, ${ms.length > 1 ? 'each with a' : 'with a'} ` +
     'Jump to where it happened'
   const note = `${what}; ${LEVEL_RULE}` + (ms.some((m) => m.kind === 'best_window') ? ` ${RUN_SENTENCE}` : '')
-  const caveat = [...(provisional ? [PROVISIONAL_TOOLTIP] : []), ...(estimated ? [MEDIA_CLOCK_DETAIL] : [])]
+  const caveat = [...(provisional ? [PROVISIONAL_TOOLTIP] : []), ...(estimated ? [estimatedDetail] : [])]
   return { note, rows: ms.map((m) => rowOf(m, floor)), caveat }
 }
