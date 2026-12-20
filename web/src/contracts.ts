@@ -3,6 +3,7 @@
 // Arrays of one object share a length.
 
 import type { QuickestPart } from './analysis/quickest'
+import type { TileGroup } from './analysis/statsTiles'
 
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
@@ -204,7 +205,11 @@ export interface Session {
      *  LAP grid (null without it) and the consistency-lap count its empty state names; with sector
      *  lines, `quickestS`, its sector rows off SPLITS (set with the sector tables). */
     quickest?: { corners: QuickestPart | null; counted: number }
-    quickestS?: QuickestPart }
+    quickestS?: QuickestPart
+    /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
+     *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
+     *  the late message (it reads the g-meter). */
+    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

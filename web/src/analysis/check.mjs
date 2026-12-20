@@ -1148,5 +1148,60 @@ if (quickestFx) {
   }
 }
 
+// WEB-64: the Stats page's SESSION, SPEED · G and DRIVING tiles (fixtures/tiles.json, dump_tiles.py):
+// the real StatsView's groups after refresh() — each heading, each visible tile's caption and value
+// in grid order, SPEED · G's no-g note, a hidden group null — string-equal on every synthetic session
+// (the GPS-derived meter, as the gate's web sessions have), then on seeded primitives through
+// statsTiles itself (a real stats.SessionStats over the same primitives on the desktop side).
+// A --real oracle carries its own (dump_tiles.real_of, on the loaded ACCL meter), with no seeded cases.
+const tilesFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'tiles.json'), 'utf8')) : realExtra?.tiles
+if (tilesFx) {
+  const { statsTiles } = await import(pathToFileURL(join(here, 'statsTiles.ts')).href)
+  const compare = (want, got) => {
+    const bad = []
+    let cells = 0
+    for (const k of ['session', 'speed', 'driving']) {
+      const w = want[k], g = got?.[k] ?? null
+      if (!w || !g) { if (!!w !== !!g) bad.push(`${k}: web ${g ? 'shown' : 'hidden'}, desktop ${w ? 'shown' : 'hidden'}`); continue }
+      cells++
+      if (g.heading !== w.heading) bad.push(`${k} heading "${g.heading}" ≠ "${w.heading}"`)
+      if ((g.note ?? null) !== (w.note ?? null)) bad.push(`${k} note ${JSON.stringify(g.note)} ≠ ${JSON.stringify(w.note)}`)
+      if (w.note) cells++
+      if (g.tiles.length !== w.tiles.length) bad.push(`${k}: ${g.tiles.length} tiles (${g.tiles.map((t) => t.caption)}), desktop ${w.tiles.length} (${w.tiles.map((t) => t.caption)})`)
+      w.tiles.forEach((t, i) => {
+        const a = g.tiles[i] ?? {}
+        cells += 2
+        if (a.caption !== t.caption) bad.push(`${k} tile ${i} caption "${a.caption}" ≠ "${t.caption}"`)
+        if (a.value !== t.value) bad.push(`${k} ${t.caption}: "${a.value}" ≠ "${t.value}"`)
+      })
+    }
+    return { bad, cells }
+  }
+  for (const [name, want] of Object.entries(tilesFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`tiles: no session for ${name}`); continue }
+    const r = compare(want, s.stats?.tiles)
+    if (r.bad.length) fail(`tiles ${name}: ${r.bad.slice(0, 6).join('; ')}`)
+    else console.log(`tiles ${name}: SESSION ${want.session.tiles.length}, SPEED · G ${want.speed?.tiles.length ?? 'hidden'}, ` +
+      `DRIVING ${want.driving?.tiles.length ?? 'hidden'} tiles — ${r.cells} headings, notes, captions and values string-equal`)
+  }
+  for (const c of tilesFx.seeded) {
+    const p = c.input, by = new Map(p.laps.map((l) => [l.id, l]))
+    const F = (a) => Float64Array.from(a)
+    const got = statsTiles({
+      valid: p.valid, clean: p.clean, excluded: p.excluded, warned: new Set(p.warned), best: null, wallMs: p.wallMs,
+      trace: { t: F(p.trace.t), x: F(p.trace.x), y: F(p.trace.y), speed: F(p.trace.speed) },
+      lapTime: (i) => by.get(i).time, window: (i) => by.get(i).window,
+      arrays: (i) => ({ d: F(by.get(i).d), v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
+      channel: (i) => (p.g ? { events: Array(by.get(i).brakeN).fill({}), on: new Float64Array(0), coasts: by.get(i).coasts.map((d) => ({ duration: d })) } : undefined),
+      brakeTime: (i) => by.get(i).brakeS,
+      g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) } : null,
+    })
+    const r = compare(c.want, got)
+    if (r.bad.length) fail(`tiles seeded "${c.name}": ${r.bad.slice(0, 6).join('; ')}`)
+    else console.log(`tiles seeded "${c.name}": ${r.cells} headings, notes, captions and values string-equal`)
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

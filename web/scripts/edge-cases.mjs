@@ -695,19 +695,31 @@ const cases = {
     expect(!ids.includes('stats-tab-sectors') && !ids.includes('stats-tab-splits'), `sector tabs without sector lines: ${ids}`)
     // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
     // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
-    expect(ids[0] === 'stats-tab-trust' && ids[1] === 'stats-tab-pace', `tab order: ${ids}`)
+    // WEB-64: SESSION (its three tile groups) heads the row, as it heads the desktop page
+    expect(ids[0] === 'stats-tab-session' && ids[1] === 'stats-tab-trust' && ids[2] === 'stats-tab-pace', `tab order: ${ids}`)
     const opened = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
     expect(opened === 'stats-tab-corners', `opened on ${opened}`)
     await page.click('#stats-tab-pace')
     const pace = await page.$$eval('table.stats-pace tbody tr', (r) => r.map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent]))
     expect(pace.length === 6 && pace[0][0] === 'best lap' && /^\d+:\d\d\.\d{3}$/.test(pace[0][1]) && pace.some(([c]) => c.startsWith('best rolling')),
       `PACE tiles: ${JSON.stringify(pace)}`)
+    // WEB-64: the Session tab — SESSION, SPEED · G and DRIVING, each its tiles as (caption, value)
+    // rows, at 360 px inside the page (each table scrolls in its own box)
+    await page.click('#stats-tab-session')
+    const tiles = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.stats-tiles')].map((g) => [g.querySelector('h3').textContent,
+      [...g.querySelectorAll('tbody tr')].map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent])]),
+      wide: document.documentElement.scrollWidth, vw: window.innerWidth }))
+    const [ses, spd, drv] = tiles.groups
+    expect(tiles.groups.length === 3 && ses[0] === 'SESSION' && ses[1].length >= 4 && ses[1][0][0] === 'laps' && /^\d+/.test(ses[1][0][1])
+      && spd[0] === 'SPEED · G' && spd[1].length === 4 && /km\/h$/.test(spd[1][0][1]) && drv[0].startsWith('DRIVING') && drv[1].length === 5
+      && tiles.wide <= tiles.vw, `Session tab: ${JSON.stringify(tiles)}`)
+    const tileNote = `Session tab ${ses[1].length} + ${spd[1].length} + ${drv[1].length} tiles`
     await page.click('#stats-tab-trust')
     const trust = await page.evaluate(() => ({ cap: document.getElementById('stats-cap-trust').textContent,
       rows: [...document.querySelectorAll('table.stats-trust tbody tr')].map((x) => [x.querySelector('th').textContent, x.getBoundingClientRect().height]) }))
     expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
       `DATA TRUST: ${JSON.stringify(trust)}`)
-    await page.focus(`#${ids[0]}`)
+    await page.click(`#${ids[0]}`)   // WEB-64: the walk starts on the first tab, Session, selected and focused
     const seen = [], notes = []
     let quick = ''
     for (let k = 0; k < ids.length; k++) {
@@ -732,7 +744,7 @@ const cases = {
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
       // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast);
       // WEB-61: Corners carries a second table, Quickest passes, under CORNERS and its note
-      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : r.id === 'stats-tab-session' ? 3 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
         `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       if (r.id === 'stats-tab-corners') {
@@ -764,7 +776,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}; ${tileNote}`
   },
 
   // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next
