@@ -6,7 +6,7 @@ import { SpeedChart } from './SpeedChart'
 import { pickedRef, refLapOf, setRef, store, useStore } from './store'
 import { TrackMap } from './TrackMap'
 import { chartMarker, mapMarker, mapSectors, scrubTo, setMarker } from './marker'
-import { LazySectors } from './lazySlots'
+import { LazyMapLine, LazySectors } from './lazySlots'
 
 function useLapStartMarker(): void {
   const session = useStore((s) => s.session)
@@ -67,6 +67,7 @@ export function MapView() {
       <TrackMap session={session} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} sectorsRef={mapSectors}
         sectors={session.sectorLines} sectorsRev={rev} />
       {session.summary.fastestN != null && !session.videoOnly ? <LazySectors session={session} /> : null}
+      {session.laps.length && !session.videoOnly ? <LazyMapLine session={session} /> : null}
     </>
   ) : null
 }
