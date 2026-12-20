@@ -314,8 +314,16 @@ counts and timings only):
 
 - Demux: equal to `pacer.GPMFSource` on every sample.
 - Analysis: laps, best lap, clean laps, off-line laps, corners and Δ equal to the desktop app's.
-- Drop → laps: 530 ms median.
-- Lap click → first frame: 114 ms median, 212 ms max.
+- Stats (WEB-50): 1,059 cells of CORNERS, BRAKING, CORNERS BY LAP, PER LAP, STRAIGHTS and COASTING,
+  13 of PACE and 4 DATA TRUST rows (the IMU↔GPS cross-check among them) string-equal to the desktop.
+- Missing chapters (WEB-50, chapters 1+3 and 2+3 opened alone): the desktop's notice (in the web's
+  "not among these files" wording), its laps, ⊘ and ⚠ marks and fastest lap; no page error.
+- Drop → laps: 650 ms median, 794 ms max of 7 (WEB-50); the late g-meter message 1,002 / 1,166 ms.
+- Lap click → first frame: 114 ms median, 197 ms max of 10 (WEB-50).
+- Compare, dual 4K (WEB-50): 0 of ~600 frames dropped per pane over 10 s; pane B's first frame
+  247–281 ms; Space → B settled in 152–211 ms, within 0.31 frame of its target; the 250 ms
+  `currentTime` fallback did not fire. No valid lap spans a chapter join here, so a reference
+  crossing one while it plays is untested on real footage.
 - Export, 4K60 HEVC in → 1080p60 out: 2.2–3.4× real time. The Quick clip cuts on keyframes, so it
   starts up to one keyframe interval before the lap (0.94 s measured here) and ends up to one
   after it; its button says "may start early and end late" (WEB-48: the interval is the file's).

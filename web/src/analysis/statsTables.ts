@@ -38,7 +38,7 @@ export interface CornerRow {
 }
 
 /** Python's round(x, d) on the binary value (half to even where the double is an exact tie). */
-function pyRound(x: number, d: number): number {
+export function pyRound(x: number, d: number): number {
   const s = x.toFixed(d), r = Number(s)
   const f = 10 ** d, k = x * f
   if (Math.abs(k - Math.trunc(k)) === 0.5 && Number.isInteger(k * 2)) {

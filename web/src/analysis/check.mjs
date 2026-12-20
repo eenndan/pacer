@@ -778,12 +778,16 @@ try {
   }
 }
 
-const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter']
+const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter',
+  'IMU↔GPS cross-check']
 // WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
 // states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
-// must be one statsPace.ts names as not ported.
-if (!realExtra) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+// must be one statsPace.ts names as not ported. WEB-50: on a --real oracle too (dump_oracle.py
+// real_extra_of carries both since WEB-50; older ones lack them).
+{
+  const rs = realExtra?.stats
+  const fx = realExtra ? { ...(rs.pace ? { pace: { real: rs.pace } } : {}), ...(rs.trust ? { trust: { real: rs.trust } } : {}) }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const { TRUST_NOT_PORTED } = await import('./statsPace.ts')
   for (const [name, want] of Object.entries(fx.pace ?? {})) {
     const s = statsSeen.get(name)
