@@ -20,9 +20,14 @@ export interface TrackMapProps {
   /** Accepted for symmetry with SpeedChart; the map does not scrub yet. */
   onScrub?: (sampleIdx: number) => void
   class?: string
+  /** WEB-54: the sector lines (Session.sectorLines), redrawn when `sectorsRev` moves. */
+  sectors?: readonly (readonly number[])[] | undefined
+  sectorsRev?: number | undefined
+  /** WEB-54: set to the view's setSectors, for a redraw straight from a store change. */
+  sectorsRef?: { current: ((lines: readonly (readonly number[])[] | null) => void) | null }
 }
 
-export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, markerRef, class: cls }: TrackMapProps) {
+export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, markerRef, class: cls, sectors, sectorsRev, sectorsRef }: TrackMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewRef = useRef<TrackMapView | null>(null)
 
@@ -30,9 +35,11 @@ export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, m
     const view = new TrackMapView(canvasRef.current!)
     viewRef.current = view
     markerRef.current = view.setMarker.bind(view)
+    if (sectorsRef) sectorsRef.current = view.setSectors.bind(view)
     return () => {
       if (viewRef.current === view) viewRef.current = null
       markerRef.current = null
+      if (sectorsRef) sectorsRef.current = null
       view.destroy()
     }
   }, [markerRef])
@@ -44,6 +51,10 @@ export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, m
   useEffect(() => {
     viewRef.current?.setLaps(lapN, secondaryLapN, ghost)
   }, [session, lapN, secondaryLapN, ghost])
+
+  useEffect(() => {
+    viewRef.current?.setSectors(sectors ?? null)
+  }, [session, sectors, sectorsRev])
 
   return (
     <canvas

@@ -47,6 +47,7 @@ export function App(props: AppProps) {
   const error = useStore((s) => s.error)
   const demo = useStore((s) => !!s.demo)
   useStore((s) => s.late)   // WEB-36: the late g-meter (and, rarely, coaching) re-renders the panels
+  useStore((s) => s.sectorsRev)   // WEB-54: the Sectors / Splits tabs come and go with the lines
 
   useEffect(() => installKeys(), [])
 

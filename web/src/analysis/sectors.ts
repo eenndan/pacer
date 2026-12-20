@@ -6,9 +6,9 @@
 //
 // LINES ARE INPUT. The desktop has sector lines only when the driver adds them (the map's "Add
 // sector", which places evenly spaced lines he then drags) or a saved track / the recording's
-// sidecar carries them; with none, both tables are hidden. The web has no editor and no store for
-// them yet, so nothing in the app calls this: `Analysis.sectors(lines)` is the data path an editor
-// will feed. Lines are [x1, y1, x2, y2] in the session's LOCAL metres (Session.x / y's frame).
+// sidecar carries them; with none, both tables are hidden. WEB-54: the web's map has Add sector /
+// Reset sectors (app/Sectors.tsx), which feed `Analysis.sectors(lines)` through a sectors-only
+// worker. Lines are [x1, y1, x2, y2] in the session's LOCAL metres (Session.x / y's frame).
 //
 // THE SPLITS. Each line's lap distance is where the lap's trace — first shifted onto the session's
 // consensus line (the robust receiver de-drift) — crosses the line's INFINITE extension inside a
@@ -16,8 +16,8 @@
 // elapsed). A line that lands within 0.2 % of the lap odometer of an earlier line on ANY valid lap
 // is dropped for the whole session. N surviving lines give N+1 splits summing to the lap time.
 //
-// NOT PORTED: every hover (the as-measured clause included), the lap table's S columns, the map's
-// lines and the charts' boundary guides, Quickest passes' sector rows.
+// NOT PORTED: every hover (the as-measured clause included), the lap table's S columns, the
+// charts' boundary guides, Quickest passes' sector rows, dragging a line.
 
 import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geometry, type LapCols,
   type SessionCorners, type Trace } from './corners'
@@ -249,4 +249,38 @@ function splitsGrid(ids: number[], rows: number[][], nCols: number, lapTime: (id
       'passes, on the Corners tab, says how many laps are level with it); ▼ is ' + scale + ' or more ' +
       "slower than that sector's own typical lap, each sector scaled by its own spread.",
   }
+}
+
+/** Session._sector_seg_at: a ±15 m line perpendicular to the trace at `frac` of its SAMPLE count
+ *  (not its distance), the direction taken over the next five samples. */
+function segAt(xs: ArrayLike<number>, ys: ArrayLike<number>, frac: number): SectorLine {
+  const n = xs.length
+  const i = Math.min(Math.trunc(n * frac), n - 2)
+  const j = Math.min(i + 5, n - 1)
+  const dx = xs[j] - xs[i], dy = ys[j] - ys[i]
+  const length = Math.hypot(dx, dy) || 1.0
+  const nx = -dy / length, ny = dx / length
+  const cx = xs[i], cy = ys[i]
+  return [cx - nx * 15, cy - ny * 15, cx + nx * 15, cy + ny * 15]
+}
+
+/** WEB-54, Session.suggest_sectors: `count` lines evenly subdividing the lap, the k-th at
+ *  k/(count+1) of the way round the BEST lap's trace (the full trace when there is no best lap
+ *  yet; zero lines when there is not even that). The map's Add sector replaces the whole set with
+ *  `suggestSectors(n + 1)` while the lines are still the suggested ones (map_view._add_sector). */
+export function suggestSectors(sc: SessionCorners, count: number,
+  full: { x: ArrayLike<number>; y: ArrayLike<number> }): SectorLine[] {
+  if (count < 1) return []
+  let xs: ArrayLike<number> | null = null, ys: ArrayLike<number> = []
+  if (sc.best !== null) {
+    const c = sc.cols(sc.best)
+    if (c.x.length >= 4) { xs = c.x; ys = c.y }
+  }
+  if (xs === null) {
+    if (full.x.length < 4) return Array.from({ length: count }, () => [0, 0, 0, 0] as const)
+    xs = full.x; ys = full.y
+  }
+  const out: SectorLine[] = []
+  for (let k = 1; k <= count; k++) out.push(segAt(xs, ys, k / (count + 1)))
+  return out
 }

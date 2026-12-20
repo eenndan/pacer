@@ -38,6 +38,7 @@ export class TrackMapView {
   private secondary: Lap | null = null
   private marker: number | null = null
   private ghost = false   // WEB-35: draw the secondary lap's place beside the marker
+  private sectors: readonly (readonly number[])[] = []   // WEB-54: Session.sectorLines
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
   private k = 1
   private ox = 0
@@ -53,6 +54,7 @@ export class TrackMapView {
 
   setSession(session: Session | null): void {
     this.session = session
+    this.sectors = []
     this.primary = null
     this.secondary = null
     this.marker = null
@@ -64,6 +66,14 @@ export class TrackMapView {
     this.primary = laps.find((l) => l.n === primaryN) ?? null
     this.secondary = secondaryN === primaryN ? null : (laps.find((l) => l.n === secondaryN) ?? null)
     this.ghost = ghost
+    this.rebuild()
+  }
+
+  /** WEB-54: the sector lines, local metres [x1, y1, x2, y2]; none for null or []. */
+  setSectors(lines: readonly (readonly number[])[] | null): void {
+    const next = lines ?? []
+    if (next === this.sectors || (!next.length && !this.sectors.length)) return
+    this.sectors = next
     this.rebuild()
   }
 
@@ -232,6 +242,26 @@ export class TrackMapView {
     ctx.strokeStyle = '#ffffff'
     ctx.lineWidth = 3
     ctx.stroke()
+
+    // WEB-54: the sector lines, as the desktop draws them (map_view.SECTOR_COLOR, the dim text
+    // grey: quieter than the start line), at their true ±15 m, over a dark halo. The canvas says
+    // where they landed (data-sector-lines, CSS px) for the edge run.
+    const drawn: string[] = []
+    for (const [ax1, ay1, ax2, ay2] of this.sectors) {
+      const p0x = ox + k * ax1!, p0y = oy - k * ay1!, p1x = ox + k * ax2!, p1y = oy - k * ay2!
+      ctx.beginPath()
+      ctx.moveTo(p0x, p0y)
+      ctx.lineTo(p1x, p1y)
+      ctx.strokeStyle = 'rgba(8, 10, 12, 0.8)'
+      ctx.lineWidth = 4
+      ctx.stroke()
+      ctx.strokeStyle = '#9AA1AD'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      drawn.push([p0x, p0y, p1x, p1y].map((v) => v.toFixed(1)).join(','))
+    }
+    if (drawn.length) this.canvas.dataset.sectorLines = drawn.join(' ')
+    else delete this.canvas.dataset.sectorLines
 
     // Corner labels (WEB-30) at their apexes on the best lap, small, with a dark halo.
     if (s.corners) {
