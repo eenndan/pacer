@@ -43,6 +43,12 @@
 // --clicks N given with --full clicks N laps in turn after step 5 and prints the first-frame
 // median and max (budgets.mjs reads that line for its report-only WebKit/Firefox rows).
 //
+// --compare-video (WEB-37, any recording with video) times compare's second pane: lap clicks →
+// first frame with no reference (the baseline), a reference picked with a row's "vs" → pane B's
+// first frame, lap clicks with it on (pane A's first frame), 10 s of dual play (dropped frames
+// per pane, long tasks > 50 ms), Space → pane B settled at pane A's place, and 50 pick/reset
+// cycles (<video> elements, live object URLs, the JS heap).
+//
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
 import { spawn } from 'node:child_process'
@@ -64,6 +70,7 @@ let oracle = null
 let keepExport = null
 let quick = false
 let panels = false
+let compareVideo = false
 let browserName = 'chrome'
 let noExport = false
 let clicksGiven = false
@@ -86,6 +93,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--keep-export') keepExport = args[++i]
   else if (args[i] === '--quick') quick = true
   else if (args[i] === '--panels') panels = true
+  else if (args[i] === '--compare-video') compareVideo = true
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -662,6 +670,95 @@ async function panelsStep(page, want) {
   await shotAt('stats')
 }
 
+/** WEB-37 (--compare-video): compare's second video pane, timed (see the header). */
+async function compareVideoStep(page) {
+  await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+  // Live object URLs and long tasks, counted in the page from here on.
+  await page.evaluate(() => {
+    const live = (window.__liveUrls = new Set())
+    const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
+    URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
+    window.__lt = []
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration) }).observe({ type: 'longtask' }) } catch {}
+  })
+  const med2 = (v) => { const s2 = [...v].sort((x, y) => x - y); return s2[Math.floor((s2.length - 1) / 2)] }
+  const rowsOf = () => page.$$('section.laps tbody tr')
+  const valid = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr, i) => (tr.classList.contains('invalid') ? -1 : i)).filter((i) => i >= 0))
+  const pause = () => page.evaluate(() => { const v = document.querySelector('video'); if (v && !v.paused) v.pause() })
+  const clickTimes = async (n, skip) => {
+    const ms = []
+    const pool = valid.filter((j) => j !== skip)
+    for (let k = 0; k < n; k++) {
+      const before = (await perfOf(page)).play ?? -1
+      await (await rowsOf())[pool[k % pool.length]].click()
+      await page.waitForFunction((b) => { const p = window.__pacerPerf(); return p.play > b && p['first-frame'] > p.play }, before, { timeout: 10000 })
+      const p = await perfOf(page)
+      ms.push(p['first-frame'] - p.play)
+      await page.waitForTimeout(400)
+    }
+    await pause()
+    return ms
+  }
+  const fmt = (ms) => `median ${med2(ms).toFixed(0)} max ${Math.max(...ms).toFixed(0)} ms`
+  const refI = valid.at(-1)
+  const base = await clickTimes(6, refI)
+  console.log(`cmp baseline:  lap click → first frame, no reference: ${fmt(base)}`)
+  // Pick the last valid lap as the reference with its row's "vs": pane B's first frame.
+  const pickMs = []
+  for (let k = 0; k < 3; k++) {
+    await page.evaluate(() => { window.__pickAt = 0; addEventListener('pointerdown', () => (window.__pickAt = performance.now()), { capture: true, once: true }) })
+    await (await (await rowsOf())[refI].$('button.vs')).click()
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    pickMs.push(await page.evaluate(() => window.__pacerCompare.firstFrameAt - window.__pickAt))
+    if (k < 2) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
+  }
+  console.log(`cmp pick:      "vs" → pane B's first frame ${pickMs.map((m) => m.toFixed(0)).join(' ')} ms (budget 300)`)
+  const withRef = await clickTimes(6, refI)
+  console.log(`cmp lap click: with the reference on, pane A's first frame ${fmt(withRef)} (${((med2(withRef) / med2(base) - 1) * 100).toFixed(0)} % vs no reference; budget +10 %)`)
+  // 10 s of dual play.
+  await (await rowsOf())[valid[0]].click()
+  await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 10000 })
+  await page.waitForTimeout(300)
+  const q = () => page.evaluate(() => [...document.querySelectorAll('.slot-video video')].map((v) => {
+    const k = v.getVideoPlaybackQuality(); return { d: k.droppedVideoFrames, n: k.totalVideoFrames, t: v.currentTime, p: v.paused }
+  }))
+  const q0 = await q()
+  const lt0 = await page.evaluate(() => window.__lt.length)
+  await page.waitForTimeout(10000)
+  const q1 = await q()
+  const lt = await page.evaluate((n) => window.__lt.slice(n), lt0)
+  const badges = await page.$$eval('.cmp-badge', (b) => b.map((e) => `${e.dataset.badge}:"${e.textContent}"${e.classList.length > 1 ? '/' + e.classList[1] : ''}`))
+  const bState = await page.evaluate(() => `${window.__pacerCompare.bKind()}${window.__pacerCompare.still ? ' (STILL ONLY)' : ''}`)
+  console.log(`cmp dual play: 10 s: ${q1.map((v, i) => `pane ${'AB'[i]} ${v.d - q0[i].d}/${v.n - q0[i].n} dropped (${(100 * (v.d - q0[i].d) / Math.max(1, v.n - q0[i].n)).toFixed(1)} %), t ${q0[i].t.toFixed(2)} → ${v.t.toFixed(2)}${v.p ? ' PAUSED' : ''}`).join('; ')}; `
+    + `long tasks > 50 ms: ${lt.length}${lt.length ? ` (max ${Math.max(...lt).toFixed(0)})` : ''}; badges ${badges.join(' ')}; B on ${bState}`)
+  // Space → pane B settled at pane A's place.
+  const settle = []
+  for (let k = 0; k < 3; k++) {
+    await page.locator('section.laps').focus()
+    if (k) { await page.keyboard.press('Space'); await page.waitForTimeout(1500) }
+    await page.evaluate(() => { window.__pauseAt = 0; addEventListener('keydown', () => (window.__pauseAt = performance.now()), { capture: true, once: true }) })
+    await page.keyboard.press('Space')
+    await page.waitForFunction(() => window.__pauseAt > 0 && window.__pacerCompare.settle?.at >= window.__pauseAt && window.__pacerCompare.settle.doneAt > 0, null, { timeout: 5000 })
+    settle.push(await page.evaluate(() => { const s = window.__pacerCompare.settle; return { ms: s.doneAt - window.__pauseAt, err: window.__pacerCompare.bT() - s.target } }))
+  }
+  console.log(`cmp pause:     Space → pane B settled in ${settle.map((r) => r.ms.toFixed(0)).join(' ')} ms (budget 300); B's frame vs its target ${settle.map((r) => (r.err * 1000).toFixed(1)).join(' ')} ms`)
+  // 50 pick/reset cycles.
+  const count = () => page.evaluate(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls.size, h: performance.memory?.usedJSHeapSize ?? NaN }))
+  await page.click('.vs-chip'); await page.waitForTimeout(300)
+  const c0 = await count()
+  for (let k = 0; k < 50; k++) {
+    await (await (await rowsOf())[refI].$('button.vs')).click()
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    await page.click('.vs-chip')
+    await page.waitForFunction(() => !document.querySelector('[data-compare-pane]'), null, { timeout: 5000 })
+  }
+  await page.waitForTimeout(500)
+  const c1 = await count()
+  console.log(`cmp 50 cycles: <video> ${c0.v} → ${c1.v}; live object URLs ${c0.u} → ${c1.u}; JS heap ${(c0.h / 1e6).toFixed(1)} → ${(c1.h / 1e6).toFixed(1)} MB`)
+  if (c1.v !== 1 || c1.u > c0.u) throw new Error('compare pane leaked a <video> or an object URL')
+}
+
 const freePort = () =>
   new Promise((res, rej) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
@@ -758,6 +855,7 @@ try {
     console.log('way back:      "Choose another file" shows the drop screen again')
   }
   if (outcome === 'laps' && full && !demo) await steps5and6(page)
+  if (outcome === 'laps' && compareVideo && !demo) await compareVideoStep(page)
   const perf = await page.evaluate(() => window.__pacerPerf())
   console.log('perf (ms from drop):', JSON.stringify(Object.fromEntries(Object.entries(perf).map(([k, v]) => [k, Math.round(v)]))))
   if (shot && demo) {
