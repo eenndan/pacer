@@ -58,7 +58,7 @@ export interface ChartsInput {
   window: (i: number) => [number, number]
   /** Session._lap_arrays: the lap's speed (km/h) and elapsed seconds; null for no columns. */
   speed: (i: number) => { v: ArrayLike<number>; elapsed: ArrayLike<number> } | null
-  g: { t: ArrayLike<number>; lat: ArrayLike<number>; long: ArrayLike<number>; source: 'accl' | 'gps'; refusal?: string } | null
+  g: { t: ArrayLike<number>; lat: ArrayLike<number>; long: ArrayLike<number>; source: 'accl' | 'gps'; refusal?: string; notShown?: string } | null
   /** SessionStats.gg_envelope: the worker's (statsTiles.gripEnvelope, beside the tile it prints). */
   env: number | null
 }
@@ -226,10 +226,11 @@ function bandChart(p: ChartsInput, perLap: (i: number) => [ArrayLike<number>, Fl
     xTicks, yTicks: [[0, '0'], [top, `${fx(top, 0)} s`]], xLabel, label }
 }
 
-/** stats_panel.gps_lateral_clause, on what the web carries (no partial-GPS coverage refusal). */
-function gpsLateralClause(g: ChartsInput['g']): string | null {
+/** stats_panel.gps_lateral_clause (WEB-71: with the partial-GPS coverage refusal). */
+export function gpsLateralClause(g: ChartsInput['g']): string | null {
   if (!g || g.source !== 'gps') return null
-  return g.refusal ? `this recording's accelerometer was not used: ${g.refusal}` : 'no usable accelerometer'
+  return g.refusal ? `this recording's accelerometer was not used: ${g.refusal}`
+    : g.notShown ? `this recording's accelerometer is not shown: ${g.notShown}` : 'no usable accelerometer'
 }
 
 /** _refresh_bands: null (the group hidden) with no clean lap to bin. km/h only (the web's unit). */

@@ -19,7 +19,8 @@ import type { ChapterFile } from '../contracts'
 import { groupRecordings, readRecording } from '../demux/index'
 import { loadCore } from '../core/index'
 import { analyzeDetailed, gmeterOf } from './index'
-import { axisRefusal, computeGMeter, sourceNote, type GMeter } from './gmeter'
+import { axisRefusal, checkedOver, computeGMeter, coverageRefusal, coverageSummary, notChecked, sourceNote, type GMeter } from './gmeter'
+import { buildStrip, noFixShare } from './quality'
 import { sessionTheta } from './channels'
 
 const SERIES_TOL = 1e-9
@@ -33,13 +34,17 @@ interface Case {
   source: string; refusal: string | null; note: string | null; theta_b: number
   axis: { n: number; tilt_deg: number | null; measurable: boolean; ok: boolean; has_direction: boolean } | null
   cross: Record<string, number | boolean> | null
+  coverage?: { footage_s: number; no_fix_share: number; moving_s: number; judged: boolean; explains_source: boolean
+    checked_over: string; not_checked: string; refusal: string | null; summary: string } | null
   n: number; t0: number; t1: number; t: string; lat: string; long: string; sums: number[]
 }
 
 let code = 0
 try {
   const ref = JSON.parse(readFileSync(join(here, 'fixtures', 'gmeter.json'), 'utf8')) as
-    { stride: number; files: string[]; cases: Record<string, Case>; stats?: { coasting: unknown; grip: string[] } }
+    { stride: number; files: string[]; cases: Record<string, Case>; stats?: { coasting: unknown; grip: string[] }
+      partial?: { no_fix_share: number; footage_s: number; short_n: number; shorter_n: number }
+      strip?: { cell_s: number; cls: number[]; n: number[]; reports: boolean; no_fix_share: number; span_s: number } }
   const dir = join(web, 'src', 'demux', 'fixtures')
   const names = readdirSync(dir).filter((f) => /\.mp4$/i.test(f)).sort()
   if (names.join() !== ref.files.join()) throw new Error(`fixtures ${names} ≠ the dump's ${ref.files}`)
@@ -66,6 +71,30 @@ try {
     axis: computeGMeter(imu.accl, gravBad, imu.cori, t, x, y, v, bounds),
     cross: computeGMeter(acclRev, imu.grav, imu.cori, t, x, y, v, bounds),
     noimu: computeGMeter(undefined, undefined, undefined, t, x, y, v, bounds),
+  }
+  // WEB-71: the partial-GPS path, as dump_gmeter forces it (the share, a trace cut to its first 40 / 30 s)
+  if (ref.partial) {
+    const { no_fix_share: nf, footage_s: fs, short_n: k, shorter_n: k2 } = ref.partial
+    const cut = (a: Float64Array) => a.slice(0, k), cut2 = (a: Float64Array) => a.slice(0, k2)
+    ours.partial = computeGMeter(imu.accl, imu.grav, imu.cori, t, x, y, v, bounds, nf, fs)
+    ours['partial-short'] = computeGMeter(imu.accl, imu.grav, imu.cori, cut(t), cut(x), cut(y), cut(v), bounds, nf, fs)
+    ours['partial-cross'] = computeGMeter(acclRev, imu.grav, imu.cori, t, x, y, v, bounds, nf, fs)
+    ours['partial-cross-short'] = computeGMeter(acclRev, imu.grav, imu.cori, cut2(t), cut2(x), cut2(y), cut2(v), bounds, nf, fs)
+    ours['partial-trace'] = computeGMeter(imu.accl, imu.grav, imu.cori, cut2(t), cut2(x), cut2(y), cut2(v), bounds)
+  }
+  // WEB-71: the loader's quality strip, cell for cell, off the web's own read of the same files
+  if (ref.strip) {
+    const w = ref.strip
+    let dur = 0
+    for (const d of raw.chapterDurationS) dur += d
+    const sp = buildStrip({ ms: raw.t, naive: raw.mediaT, lat: raw.lat, lon: raw.lon, alt: raw.alt, speed3d: raw.speed3d ?? raw.speed,
+      speed2d: raw.speed, dop: raw.dop, fix: raw.fix }, dur)
+    const nf = noFixShare(sp)
+    const same = sp.cellS === w.cell_s && sp.reports === w.reports && Array.from(sp.cls).join() === w.cls.join() &&
+      Array.from(sp.n).join() === w.n.join() && nf?.share === w.no_fix_share && nf?.spanS === w.span_s
+    console.log(`${same ? 'ok  ' : 'FAIL'} quality strip: ${w.cls.length} cells × class and fix count, the no-fix share ${w.no_fix_share} and span ${w.span_s} s` +
+      (same ? ' identical' : ` — web ${sp.cls.length} cells, share ${nf?.share}, span ${nf?.spanS}`))
+    if (!same) code = 1
   }
   // The Session field carries the loaded meter as the view reads it.
   const sg = session.g!
@@ -100,6 +129,16 @@ try {
         near(`cross.${k}`, g.cross[k], c.cross[kk] as number, FIG_TOL)
       }
     }
+    // WEB-71: the coverage, its figures exactly (a sample count over the IMU rate) and every clause
+    const cv = g.coverage ?? null, cw = c.coverage ?? null
+    eq('coverage', cv === null, cw === null)
+    if (cv && cw) {
+      eq('coverage.footage_s', cv.footageS, cw.footage_s); eq('coverage.no_fix_share', cv.noFixShare, cw.no_fix_share)
+      eq('coverage.moving_s', cv.movingS, cw.moving_s); eq('coverage.judged', cv.judged, cw.judged)
+      eq('coverage.explains_source', cv.explainsSource, cw.explains_source)
+      eq('checked_over', checkedOver(cv), cw.checked_over); eq('not_checked', notChecked(cv), cw.not_checked)
+      eq('coverage.refusal', coverageRefusal(cv), cw.refusal); eq('coverage.summary', coverageSummary(cv), cw.summary)
+    }
     eq('n', g.times.length, c.n); eq('t0', g.times[0], c.t0); eq('t1', g.times[g.times.length - 1], c.t1)
     const long = g.longGps ?? g.long
     const rt = f64(c.t), rl = f64(c.lat), rg = f64(c.long)
@@ -118,7 +157,8 @@ try {
     const theta = sessionTheta(t, kmh, g.source === 'accl' ? [imu.accl.t[0], imu.accl.t[imu.accl.t.length - 1]] : undefined)
     near('theta_b', theta ?? NaN, c.theta_b, SERIES_TOL)
     const head = `${name.padEnd(8)} ${g.source} ${String(g.times.length).padStart(6)} samples  series max|Δ| ${maxSeries.toExponential(2)} g  figures max|Δ| ${maxFig.toExponential(2)}`
-    console.log(bad.length ? `FAIL ${head}\n  ${bad.slice(0, 8).join('\n  ')}` : `ok   ${head}${refusal ? `\n     refusal: ${refusal}` : ''}`)
+    console.log(bad.length ? `FAIL ${head}\n  ${bad.slice(0, 8).join('\n  ')}` : `ok   ${head}${refusal ? `\n     refusal: ${refusal}` : ''}` +
+      (cv ? `\n     coverage: ${cv.judged ? 'judged' : 'not judged'}, ${coverageRefusal(cv) ? 'explains the source' : 'not the source'}; ${cw!.summary}` : ''))
     if (bad.length) code = 1
   }
   // The deferred path (the worker's: Session posted first, analysis.late() after) ends in the SAME

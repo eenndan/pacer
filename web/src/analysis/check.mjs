@@ -163,7 +163,10 @@ for (const c of fixture.cases) {
     ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
   }
   const t0 = performance.now()
-  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
+  // WEB-71: a fixture without the gyro is given the desktop's measured lag (the app measures it from
+  // the gyro, proven on "known"), so DATA TRUST's Video sync row states the same correction.
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 },
+    raw.imu || !c.expect?.media_clock?.gps_lag ? {} : { gpsLagS: c.expect.media_clock.gps_lag })
   const ms = performance.now() - t0
   const e = c.expect
   const ce = cornersFx.corners[c.name]
@@ -317,6 +320,11 @@ async function checkRealExtra(name, raw, s, analysis, X) {
     for (const [k, kk] of [['latCorr', 'lat_corr'], ['longCorr', 'long_corr'], ['latRmsAccl', 'lat_rms_accl'], ['latRmsGps', 'lat_rms_gps'],
       ['longRmsAccl', 'long_rms_accl'], ['longRmsGps', 'long_rms_gps'], ['alignYawDeg', 'align_yaw_deg']]) near(`cross.${k}`, g.cross[k], c.cross[kk])
   } else same(`${name} cross present`, !!g.cross, !!c.cross)
+  // WEB-71: the partial-GPS coverage (dump_gmeter.coverage_of; absent from older oracles)
+  if (c.coverage !== undefined) same(`${name} coverage`, JSON.stringify(g.coverage ? { footage_s: g.coverage.footageS,
+    no_fix_share: g.coverage.noFixShare, moving_s: g.coverage.movingS, judged: g.coverage.judged, explains_source: g.coverage.explainsSource } : null),
+    JSON.stringify(c.coverage && { footage_s: c.coverage.footage_s, no_fix_share: c.coverage.no_fix_share, moving_s: c.coverage.moving_s,
+      judged: c.coverage.judged, explains_source: c.coverage.explains_source }))
   same(`${name} g-meter samples`, g.times.length, c.n)
   same(`${name} g-meter t0`, g.times[0], c.t0); same(`${name} g-meter t1`, g.times[g.times.length - 1], c.t1)
   const long = g.longGps ?? g.long
@@ -786,7 +794,7 @@ try {
 }
 
 const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter',
-  'IMU↔GPS cross-check', 'Timing']
+  'IMU↔GPS cross-check', 'Timing', 'GPS quality over time', 'Video sync']
 // WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
 // states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
 // must be one statsPace.ts names as not ported. WEB-50: on a --real oracle too (dump_oracle.py
@@ -1443,6 +1451,50 @@ if (chartsFx) {
   const total = (fx.overLaps ?? []).length + (fx.text ?? []).length + (fx.noLaps ?? []).length
   if (total) console.log(`timing seeded: ${n} of ${total} cases equal — ${(fx.overLaps ?? []).length} over_laps, ` +
     `${(fx.text ?? []).length} verdicts (6 values + the Timing row + the MOMENTS caveat), ${(fx.noLaps ?? []).length} no-laps bodies`)
+}
+
+// WEB-71: the per-second GPS quality strip (fixtures/stats.json stripCases, dump_gmeter.strip_cases):
+// seeded raw fixes graded by build_quality_timeline, the ⚠ holes put in, verdict() string-equal and
+// worst_between exactly (the four sessions' "GPS quality over time" rows are the DATA TRUST block's);
+// and the partial-GPS trust cases' lateral-g note (stats_panel.gps_lateral_clause) and toggle
+// sentence (gmeter_overlay.source_sentence on `refusal or coverage.refusal()`). The coverage itself
+// and its clauses are gmeter_check.ts's (the real IMU on the demux fixture).
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const Q = await import('./quality.ts')
+  const { gpsLateralClause } = await import('./statsCharts.ts')
+  const { sourceNote } = await import('./gmeter.ts')
+  let n = 0, total = 0
+  for (const c of fx.stripCases ?? []) {
+    total++
+    const m = c.t.length, z = () => new Float64Array(m)
+    const f = { ms: z(), naive: Float64Array.from(c.t), lat: z().fill(46), lon: z().fill(-31), alt: z(), speed3d: z().fill(10),
+      speed2d: z().fill(10), dop: Float32Array.from(c.dop), fix: Uint8Array.from(c.fix) }
+    const sp = Q.withHoles(Q.buildStrip(f, c.span), c.holes)
+    const got = { verdict: Q.stripVerdict(sp), cells: sp.cls.length, worst: c.windows.map(([a, b]) => Q.worstBetween(sp, a, b)) }
+    if (JSON.stringify(got) !== JSON.stringify(c.want)) fail(`quality strip "${c.name}": web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(c.want)}`)
+    else n++
+  }
+  for (const c of fx.trustCases ?? []) {
+    if (!c.input.coverage) continue
+    total++
+    const g = c.input.g, lat = gpsLateralClause(g)
+    const note = g.source === 'gps' ? sourceNote('gps', g.refusal ?? g.notShown ?? null) : null
+    if (lat !== c.lateral) fail(`partial GPS "${c.name}": lateral note web ${JSON.stringify(lat)} ≠ desktop ${JSON.stringify(c.lateral)}`)
+    else if (c.note !== undefined && note !== c.note) fail(`partial GPS "${c.name}": toggle web ${JSON.stringify(note)} ≠ desktop ${JSON.stringify(c.note)}`)
+    else n++
+  }
+  // the Video sync row's branches (dump_gmeter.sync_cases: the real _video_sync on stand-ins)
+  const { videoSync } = await import('./statsPace.ts')
+  let ns = 0
+  for (const c of fx.syncCases ?? []) {
+    const r = videoSync(c.input), got = [ 'Video sync', r.lead + r.words + r.rest, r.caveat ]
+    if (JSON.stringify(got) !== JSON.stringify(c.want)) fail(`video sync "${c.name}": web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(c.want)}`)
+    else ns++
+  }
+  if ((fx.syncCases ?? []).length) console.log(`video sync seeded: ${ns} of ${fx.syncCases.length} rows string-equal`)
+  if (total) console.log(`quality strip + partial GPS: ${n} of ${total} seeded cases equal (${(fx.stripCases ?? []).length} strips: verdict, cells, worst_between; ` +
+    `${total - (fx.stripCases ?? []).length} lateral-g notes and toggle sentences)`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')
