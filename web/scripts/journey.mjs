@@ -733,15 +733,20 @@ async function compareVideoStep(page) {
   const q = () => page.evaluate(() => [...document.querySelectorAll('.slot-video video')].map((v) => {
     const k = v.getVideoPlaybackQuality(); return { d: k.droppedVideoFrames, n: k.totalVideoFrames, t: v.currentTime, p: v.paused }
   }))
+  // WEB-49: pane B's own count too (VideoSync.quality: rVFC), the one its still-frame rule reads;
+  // the per-pane line is getVideoPlaybackQuality, which WebKit inflates 10-13 % at 1×.
+  const own = () => page.evaluate(() => window.__pacerCompare.quality())
   const q0 = await q()
+  const o0 = await own()
   const lt0 = await page.evaluate(() => window.__lt.length)
   await page.waitForTimeout(10000)
   const q1 = await q()
+  const o1 = await own()
   const lt = await page.evaluate((n) => window.__lt.slice(n), lt0)
   const badges = await page.$$eval('.cmp-badge', (b) => b.map((e) => `${e.dataset.badge}:"${e.textContent}"${e.classList.length > 1 ? '/' + e.classList[1] : ''}`))
   const bState = await page.evaluate(() => `${window.__pacerCompare.bKind()}${window.__pacerCompare.still ? ' (STILL ONLY)' : ''}`)
   console.log(`cmp dual play: 10 s: ${q1.map((v, i) => `pane ${'AB'[i]} ${v.d - q0[i].d}/${v.n - q0[i].n} dropped (${(100 * (v.d - q0[i].d) / Math.max(1, v.n - q0[i].n)).toFixed(1)} %), t ${q0[i].t.toFixed(2)} → ${v.t.toFixed(2)}${v.p ? ' PAUSED' : ''}`).join('; ')}; `
-    + `long tasks > 50 ms: ${lt.length}${lt.length ? ` (max ${Math.max(...lt).toFixed(0)})` : ''}; badges ${badges.join(' ')}; B on ${bState}`)
+    + `pane B by rVFC ${o1.dropped - o0.dropped}/${o1.total - o0.total} dropped; long tasks > 50 ms: ${lt.length}${lt.length ? ` (max ${Math.max(...lt).toFixed(0)})` : ''}; badges ${badges.join(' ')}; B on ${bState}`)
   // Space → pane B settled at pane A's place.
   const settle = []
   for (let k = 0; k < 3; k++) {

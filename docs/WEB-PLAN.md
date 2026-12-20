@@ -333,6 +333,10 @@ counts and timings only):
 In Playwright's WebKit and Firefox (report-only rows of `npm run budgets`, the 2-chapter synthetic
 recording, 10 lap clicks): lap click → first frame about 30 ms median in WebKit, up to ~125 ms when
 the click changes chapter (the new source's metadata load), and about 22 ms median in Firefox.
+Compare's pane B in WebKit (`journey.mjs --compare-video`, WEB-49): it keeps playing the original
+beside pane A (WebKit's `getVideoPlaybackQuality` calls 10-13 % of 1× frames dropped with every
+frame presented, so the pane counts from requestVideoFrameCallback), and Space settles it in
+23-57 ms, its frame within 9 ms of the target, none read from `currentTime`.
 
 What the figures do not cover:
 - Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of
