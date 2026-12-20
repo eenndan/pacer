@@ -1271,6 +1271,76 @@ if (moreFx) {
     `cases, ${total} strings compared (hidden states included: ${[...seeded.stints, ...seeded.moments, ...seeded.ideal].filter((c) => c.view === null).length})`)
 }
 
+// WEB-67: the Stats page's three charts (fixtures/charts.json, dump_charts.py): what the real
+// StatsView handed its plot items after refresh() — the PACE sparkline's curve, PB and plain dots,
+// off-scale triangles, floor, view range, tick labels and tooltip; each DISTRIBUTIONS chart's bars
+// (centres, heights, width), step outlines, view range, tick labels and x label, with the group's
+// heading and note; the friction circle's cloud (count, sums, 41 sampled points), rings, envelope
+// ring, tick labels, range and key — against statsCharts.ts on the same Session (chartsInput), then
+// on seeded primitives. Strings string-equal; numbers within 1e-8 (the GPS-derived g series' own
+// tolerance above, SERIES_TOL; times and band seconds agree to ~1e-13, numpy summing a band in
+// sorted order), the cloud's two sums within 1e-5 (4000 of those 1e-8s). A --real oracle carries
+// its own (dump_charts.real_of), with no seeded cases.
+const chartsFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'charts.json'), 'utf8')) : realExtra?.charts
+if (chartsFx) {
+  const C = await import(pathToFileURL(join(here, 'statsCharts.ts')).href)
+  const { gripEnvelope } = await import(pathToFileURL(join(here, 'statsTiles.ts')).href)
+  const shape = (p) => {
+    const sp = C.sparkChart(p), bd = C.bandsChart(p), gg = C.ggChart(p)
+    const band = (b) => b && { centres: b.edges.slice(1).map((e, i) => 0.5 * (b.edges[i] + e)), heights: b.all.seconds,
+      barWidth: (b.edges[1] - b.edges[0]) * C.BAND_BAR_FRAC, range: [b.x, b.y], xTicks: b.xTicks, yTicks: b.yTicks, xLabel: b.xLabel,
+      fast: b.fast && { edges: b.edges, seconds: b.fast.seconds }, slow: b.slow && { edges: b.edges, seconds: b.slow.seconds } }
+    let idx = []
+    if (gg) { const n = gg.lat.length; idx = [...new Set(Array.from({ length: 41 }, (_, k) => Math.trunc(k * ((n - 1) / 40))))].sort((a, b) => a - b) }
+    return {
+      spark: sp && { laps: sp.laps, times: sp.times, dots: [sp.laps.filter((_, i) => !sp.pb[i]), sp.times.filter((_, i) => !sp.pb[i])],
+        pbDots: [sp.laps.filter((_, i) => sp.pb[i]), sp.times.filter((_, i) => sp.pb[i])], over: [sp.over, sp.over.map(() => sp.overY)],
+        baseline: sp.lo, range: [sp.x, sp.y], yTicks: sp.yTicks, xTicks: sp.xTicks, tip: sp.tip },
+      bands: bd && { heading: bd.heading, speed: band(bd.speed), lat: band(bd.lat), note: bd.note },
+      gg: gg && { n: gg.lat.length, sum: [gg.lat.reduce((a, b) => a + b, 0), gg.lon.reduce((a, b) => a + b, 0)],
+        points: idx.map((k) => [k, gg.lat[k], gg.lon[k]]), rings: gg.rings, env: gg.env, ticks: gg.ticks, yTicks: gg.ticks,
+        range: [gg.range, gg.range], key: gg.key },
+    }
+  }
+  const walk = (got, want, at, bad, n) => {
+    if (typeof want === 'number') {
+      n.nums++
+      const tol = /\.sum\./.test(at) ? 1e-5 : 1e-8
+      if (!(typeof got === 'number' && Math.abs(got - want) <= tol)) bad.push(`${at}: web ${got} ≠ ${want}`)
+      return
+    }
+    if (want === null || typeof want !== 'object') {
+      if (typeof want === 'string') n.strs++
+      if (got !== want) bad.push(`${at}: web ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`)
+      return
+    }
+    if (got === null || typeof got !== 'object') { bad.push(`${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want).slice(0, 80)}`); return }
+    if (Array.isArray(want) && got.length !== want.length) { bad.push(`${at}: ${got.length} items, desktop ${want.length}`); return }
+    for (const k of Object.keys(want)) walk(got[k], want[k], `${at}.${k}`, bad, n)
+  }
+  const report = (what, got, want) => {
+    const bad = [], n = { nums: 0, strs: 0 }
+    walk(got, want, what, bad, n)
+    const shown = ['spark', 'bands', 'gg'].map((k) => `${k} ${want[k] ? 'shown' : 'hidden'}`).join(', ')
+    if (bad.length) fail(`charts ${what}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`charts ${what}: ${shown} — ${n.strs} strings string-equal, ${n.nums} numbers within tolerance`)
+  }
+  for (const [name, want] of Object.entries(chartsFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`charts: no session for ${name}`); continue }
+    report(name, shape(C.chartsInput(s)), want)
+  }
+  for (const c of chartsFx.seeded) {
+    const p = c.input, by = new Map(p.laps.map((l) => [l.id, l]))
+    const F = (a) => Float64Array.from(a)
+    report(`seeded "${c.name}"`, shape({ valid: p.valid, clean: p.clean, lapTime: (i) => by.get(i).time, window: (i) => by.get(i).window,
+      speed: (i) => ({ v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
+      g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long), source: p.g.source, ...(p.g.refusal ? { refusal: p.g.refusal } : {}) } : null,
+      // the envelope the worker carries (statsTiles.gripEnvelope over the clean laps' windows)
+      env: p.g ? gripEnvelope({ g: { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) }, clean: p.clean, start: (i) => by.get(i).window[0], lapTime: (i) => by.get(i).time }) : null }), c.want)
+  }
+}
+
 // WEB-66: (a) pyRound / pyFixed against CPython (fixtures/round.json, dump_round.py): every case's
 // format(x, ".{d}f") string-equal and round(x, d) the same double, signed zero included. (b) PER
 // LAP cuts a lap's g by the TELEMETRY window as stats.lap_stats does (fixtures/lapwindow.json,

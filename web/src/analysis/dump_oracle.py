@@ -605,6 +605,7 @@ def real_extra_of(s, paths):
     WEB-63 the map line's channels and Quickest passes; WEB-64 the Stats tile groups; WEB-65 STINTS,
     MOMENTS and IDEAL LAP."""
     sys.path.insert(0, HERE)
+    import dump_charts as dc
     import dump_gmeter as dg
     import dump_mapline as dm
     import dump_quickest as dq
@@ -640,6 +641,8 @@ def real_extra_of(s, paths):
             "tiles": dt.real_of(s),
             # WEB-65: STINTS, MOMENTS and the IDEAL LAP section (dump_stats_more.real_of)
             "statsMore": dsm.real_of(s),
+            # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)
+            "charts": dc.real_of(s),
             # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
             # the session's lines and puts them back
             "sectors": ds.real_of(s)}

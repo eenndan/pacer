@@ -817,6 +817,76 @@ const cases = {
     return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; ${more}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}; ${tileNote}`
   },
 
+  // WEB-67. The Stats page's three charts at 360 px: the PACE trend sparkline on the Pace tab, the
+  //    DISTRIBUTIONS band charts and the friction circle on the Session tab between SPEED · G and
+  //    DRIVING. Each canvas is drawn (pixels read), labelled in words and numbers, inside 360 px
+  //    with its backing store at the device pixel ratio; a lap click redraws none of them (the
+  //    desktop draws all three over the session, not the selected lap). Times each tab's open →
+  //    drawn and every build and draw (window.__pacerStatsCharts).
+  async 'stats-charts'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('details.stats', { timeout: 15000 })
+    await page.click('details.stats > summary')
+    await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })   // the late message is in
+    // open a tab and time it until every canvas it shows has drawn, in the page
+    const openTab = (id, n) => page.evaluate(([id, n]) => new Promise((ok) => {
+      const t0 = performance.now()
+      document.getElementById(id).click()
+      const poll = () => {
+        const cs = [...document.querySelectorAll('[role="tabpanel"] canvas.stats-chart')]
+        if (cs.length >= n && cs.every((c) => c.width > 1)) requestAnimationFrame(() => ok(performance.now() - t0))
+        else requestAnimationFrame(poll)
+      }
+      poll()
+    }), [id, n])
+    const read = () => page.evaluate(() => [...document.querySelectorAll('[role="tabpanel"] canvas.stats-chart')].map((c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let ink = 0
+      for (let i = 3; i < d.length; i += 4) if (d[i]) ink++
+      const r = c.getBoundingClientRect()
+      return { label: c.getAttribute('aria-label') ?? '', role: c.getAttribute('role'), ink, left: r.left, right: r.right,
+        w: c.width, cssW: r.width, dpr: window.devicePixelRatio }
+    }))
+    const check = (what, cs, n, re) => {
+      expect(cs.length === n, `${what}: ${cs.length} canvases, want ${n}`)
+      for (const c of cs) {
+        expect(c.role === 'img' && re.some((x) => x.test(c.label)) && /\d/.test(c.label), `${what}: label ${JSON.stringify(c.label)}`)
+        expect(c.ink > 500, `${what}: blank canvas (${c.ink} pixels drawn) ${c.label.slice(0, 40)}`)
+        expect(c.left >= 0 && c.right <= 360.5 && Math.abs(c.w - Math.round(c.cssW * c.dpr)) <= 1, `${what}: box ${JSON.stringify(c)}`)
+      }
+    }
+    const paceMs = await openTab('stats-tab-pace', 1)
+    const pace = await read()
+    check('Pace', pace, 1, [/^Lap-time trend over \d+ clean laps/])
+    const sessionMs = await openTab('stats-tab-session', 3)
+    const ses = await read()
+    check('Session', ses, 3, [/^Time at speed/, /^Time at lateral g/, /^Friction circle: \d+ g-meter samples/])
+    const order = await page.evaluate(() => {
+      const p = document.querySelector('[role="tabpanel"]'), hs = [...p.querySelectorAll('h3')].map((h) => h.textContent)
+      return { hs, note: [...p.querySelectorAll('.stats-charts .stats-cap')].map((x) => x.textContent) }
+    })
+    expect(order.hs.join('|') === 'SESSION|SPEED · G|DISTRIBUTIONS · s per lap|DRIVING' && /^Bars: your average clean lap/.test(order.note[0])
+      && /solid rings: 0\.5 g steps$/.test(order.note[1]), `Session tab order and notes: ${JSON.stringify(order)}`)
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(sw <= 360, `page ${sw} px wide at 360`)
+    // a lap click: nothing on these charts follows the selected lap, so nothing redraws
+    const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.__pacerStatsCharts)))
+    await page.click(`${LAPS}:not(.invalid):not(.fastest)`)
+    await page.waitForTimeout(300)
+    const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.__pacerStatsCharts)))
+    const ses2 = await read()
+    const draws = (o) => ['speed-bands', 'lat-bands', 'gg'].map((k) => o[k]?.n ?? 0).join(',')
+    // (draw counts and inked pixel counts: a colour hash is not stable across two readbacks of one
+    // canvas — Chrome moves a read canvas off the GPU and its translucent edges round differently)
+    expect(draws(before) === draws(after) && ses2.every((c, i) => c.ink === ses[i].ink), `a lap click redrew: ${draws(before)} → ${draws(after)}`)
+    const ms = (k) => `${after[k].last.toFixed(1)} ms`
+    return `Pace tab open → drawn ${paceMs.toFixed(0)} ms (build ${ms('spark-build')}, draw ${ms('spark')}); Session tab open → drawn ` +
+      `${sessionMs.toFixed(0)} ms (builds: bands ${ms('bands-build')}, circle ${ms('gg-build')}; draws: speed ${ms('speed-bands')}, lateral ` +
+      `${ms('lat-bands')}, circle ${ms('gg')}); ${pace[0].ink + ses.reduce((a, c) => a + c.ink, 0)} pixels inked over 4 canvases at dpr ${pace[0].dpr}, ` +
+      `inside 360 px; a lap click redrew none (draws ${draws(after)})`
+  },
+
   // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next
   //    frame), the Sectors and Splits tabs follow from the worker with n + 1 split columns; Reset
   //    sectors removes the lines and both tabs; a fresh scan of the same files restores the lines
