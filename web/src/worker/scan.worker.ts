@@ -162,7 +162,7 @@ async function scanDemo(buf: ArrayBuffer, coreUrl: string): Promise<void> {
   if (late) postLate(session.key, late)
 }
 
-export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits'>
+export type SectorStats = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides'>
 
 // WEB-54: the one session this worker times sectors for (a sectors worker serves one Session).
 let held: { key: string; analysis: Analysis } | null = null
@@ -181,7 +181,8 @@ async function sectors(r: SectorsRequest, coreUrl: string): Promise<void> {
   let tables: SectorStats | null = null
   if (a.sectors && lines.length) {
     const t = a.sectors(lines)
-    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}) }
+    tables = { ...(t.sectors ? { sectors: t.sectors } : {}), ...(t.splits ? { splits: t.splits } : {}),
+      ...(t.lapS ? { lapS: t.lapS } : {}), ...(t.guides ? { sectorGuides: t.guides } : {}) }
   }
   postSectors({ type: 'sectors', seq: r.seq, key: r.key, lines: lines.map((l) => [l[0], l[1], l[2], l[3]]), tables,
     ms: performance.now() - t0 })

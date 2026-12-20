@@ -180,7 +180,12 @@ export interface Session {
      *  analysis/sectors.ts. Only with sector lines (WEB-54: set by the map's Add sector, through the
      *  worker; cleared by Reset sectors). */
     sectors?: { n: number; cells: string[] }[]
-    splits?: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string } }
+    splits?: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string }
+    /** WEB-55: the lap table's S columns (lap_table's split cells, " ★" on a session best), per lap
+     *  number; and the speed chart's boundary guides (the best lap's boundary odometer metres and
+     *  its length). Both with the sector tables, only with sector lines. */
+    lapS?: { cols: number; byN: Record<number, string[]> }
+    sectorGuides?: { d: number[]; refDistM: number } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

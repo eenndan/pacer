@@ -21,7 +21,8 @@ import { saveSectors } from '../store/sessions'
 import { coreUrl } from './boot'
 import { store, useStore } from './store'
 
-type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits'>
+type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides'>
+const KEYS = ['sectors', 'splits', 'lapS', 'sectorGuides'] as const
 
 let worker: Worker | null = null
 let workerKey: string | null = null
@@ -37,16 +38,16 @@ function setTables(s: Session, t: Tables | null): void {
   const st = s.stats
   applied = { session: s, tables: t }
   if (!st) return
-  delete st.sectors
-  delete st.splits
-  if (t?.sectors) st.sectors = t.sectors
-  if (t?.splits) st.splits = t.splits
+  for (const k of KEYS) {
+    delete st[k]
+    if (t?.[k]) (st as Record<string, unknown>)[k] = t[k]
+  }
 }
 
 // WEB-36's late message swaps Session.stats for a new object: carry the tables onto it.
 store.subscribe((st) => {
   const a = applied
-  if (a && st.session === a.session && a.session.stats && a.tables?.sectors && !a.session.stats.sectors) {
+  if (a && st.session === a.session && a.session.stats && a.tables?.lapS && !a.session.stats.lapS) {
     setTables(a.session, a.tables)
     bump()
   }

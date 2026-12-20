@@ -172,6 +172,9 @@
 .laps td { height: var(--tap); padding: 0 var(--s3); border-bottom: 1px solid var(--line); font-size: var(--t-m); }
 .laps td.num { text-align: right; } .laps th:not(:first-child) { text-align: right; }
 .laps td.gap { font-size: 14px; }
+/* WEB-55: the S columns, compact; a session-best split in the desktop's best-sector purple, bold. */
+.laps .s { padding: 0 var(--s1); font-size: var(--t-s); white-space: nowrap; } .laps .s:last-child { padding-right: var(--s3); }
+.laps td.sbest { color: #b794f6; font-weight: 650; }
 .laps tr { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .laps tbody tr:hover td { background: var(--raise); }
 .laps tr.sel td, .laps tbody tr.sel:hover td { background: var(--sel); }
@@ -241,6 +244,7 @@
   .slot-chart { height: 220px; }
   .laps { overflow: visible; }
   .laps th { position: static; }
+  .laps.has-s { overflow-x: auto; }   /* WEB-55: many S columns scroll inside the table, not the page */
   .error { top: auto; bottom: var(--s3); }
 }
 

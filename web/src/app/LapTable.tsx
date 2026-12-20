@@ -2,6 +2,9 @@
 // alike: a touch that scrolls the table is no click, WEB-41); the selected row is kept in view.
 // WEB-35: a row's small "vs" (or a Shift+click) makes that lap the one the selected lap is compared
 // with; again, or on the chart's chip, back to the fastest.
+// WEB-55: with sector lines, one S column per line plus one (lap_table's split columns), their
+// texts preformatted by the sectors worker (Session.stats.lapS: the ★ on a session best included,
+// blank where a lap has no split) so this boot-chunk table only lays them out.
 
 import { lapClicked } from './keys'
 import { useEffect, useRef } from 'preact/hooks'
@@ -22,6 +25,9 @@ export function LapTable(props: { session: Session }) {
   const { laps, summary } = props.session
   const selected = useStore((s) => s.selectedLapN)
   const ref = useStore(pickedRef)
+  useStore((s) => s.sectorsRev)   // WEB-55: the S columns come and go with the lines
+  const S = props.session.stats?.lapS
+  const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
 
@@ -40,13 +46,14 @@ export function LapTable(props: { session: Session }) {
 
   return (
     // tabIndex: the box scrolls on its own, so it takes focus (↑/↓ select rows from anywhere).
-    <section class="laps" aria-label="Laps" ref={boxRef} tabIndex={0}>
+    <section class={S ? 'laps has-s' : 'laps'} aria-label="Laps" ref={boxRef} tabIndex={0}>
       <table>
         <thead>
           <tr>
             <th scope="col">Lap</th>
             <th scope="col">Time</th>
             <th scope="col">Gap</th>
+            {sCols.map((i) => <th scope="col" class="s" title={`Sector ${i + 1} split (s)`}>S{i + 1}</th>)}
           </tr>
         </thead>
         <tbody ref={body}>
@@ -97,6 +104,10 @@ export function LapTable(props: { session: Session }) {
                 <td class={`num gap${!l.valid ? '' : fastest ? ' faster' : summary.fastestS !== null ? ' slower' : ''}`}>
                   {!l.valid ? 'invalid' : fastest ? 'best' : summary.fastestS !== null ? gap(l.timeS - summary.fastestS) : '—'}
                 </td>
+                {sCols.map((i) => {
+                  const t = S!.byN[l.n]?.[i] ?? ''
+                  return <td class={t.endsWith('★') ? 'num s sbest' : 'num s'}>{t}</td>
+                })}
               </tr>
             )
           })}

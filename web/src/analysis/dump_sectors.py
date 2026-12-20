@@ -90,6 +90,23 @@ def splits_cells(s):
                                        scale=f"{lo:.2f} s" if lo == hi else f"{lo:.2f}–{hi:.2f} s")}
 
 
+def lap_s_cells(s):
+    """The real LapTable's S headers and, per lap number, its S cells' texts."""
+    from studio.lap_table import COLUMNS, LAP_ROLE, LapTable
+    t = LapTable(s)
+    t.refresh()
+    tb = t.table
+    n = len(COLUMNS)
+    heads = [tb.horizontalHeaderItem(c).text() for c in range(n, tb.columnCount())]
+    heads = [h for h in heads if h.startswith("S")]
+    rows = {}
+    for r in range(tb.rowCount()):
+        lap = tb.item(r, 0).data(LAP_ROLE)
+        rows[str(lap + 1)] = [tb.item(r, n + i).text() if tb.item(r, n + i) else "" for i in range(len(heads))]
+    t.deleteLater()
+    return {"columns": heads, "rows": rows}
+
+
 def turned(seg, deg, half):
     """`seg` turned by `deg` about its midpoint, `half` metres each side."""
     mx, my = (seg.x1 + seg.x2) / 2, (seg.y1 + seg.y2) / 2
@@ -115,7 +132,9 @@ def case_of(s):
                     "collapsed": s.collapsed_sector_lines(),
                     "splits": {str(i + 1): s.lap_sector_splits(i) for i in s.valid_lap_ids()},
                     "drift": sorted({s.sector_drift_status(i) for i in s.valid_lap_ids()}),
-                    "sectors": sectors_cells(s), "grid": splits_cells(s)})
+                    "sectors": sectors_cells(s), "grid": splits_cells(s),
+                    "lap_s": lap_s_cells(s), "verified": bool(s.timing_verified),
+                    "guides": [[lb, x] for lb, x in s.sector_plot_positions("distance")]})
     s.set_timing_lines(start, [], user_confirm=False)
     return out
 
@@ -123,6 +142,8 @@ def case_of(s):
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-sectors-")
+    from PySide6.QtWidgets import QApplication
+    _app = QApplication.instance() or QApplication([])  # noqa: F841  (the lap table is a widget)
     cases, suggest = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:

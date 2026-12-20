@@ -776,6 +776,17 @@ const cases = {
       }
     }
     const splits = (await tabIds()).includes('stats-tab-splits')
+    // WEB-55: the lap table's S columns, one per line plus one, a cell per row (blank on an invalid
+    // lap), every filled cell the hundredth-second split; at least one ★ in purple.
+    const sCols = () => page.$$eval('section.laps thead th.s', (h) => h.map((x) => x.textContent))
+    const lapS = await page.$$eval('section.laps tbody tr', (rows) => rows.map((r) => [r.classList.contains('invalid'), [...r.querySelectorAll('td.s')].map((c) => c.textContent)]))
+    expect((await sCols()).join() === 'S1,S2,S3,S4', `lap-table S headers ${await sCols()}`)
+    expect(lapS.every(([inv, c]) => c.length === 4 && c.every((t) => inv ? t === '' : /^\d+\.\d\d( ★)?$/.test(t))), `lap-table S cells ${JSON.stringify(lapS.slice(0, 3))}`)
+    const starred = await page.$$eval('section.laps td.sbest', (c) => c.map((x) => getComputedStyle(x).color))
+    // Provisional timing (no known track: this synthetic one) marks no best, as lap_table does.
+    const prov = await page.evaluate(() => /provisional timing/.test(document.querySelector('.track')?.textContent ?? ''))
+    expect(prov ? starred.length === 0 : starred.length > 0 && starred.every((c) => c === 'rgb(183, 148, 246)'),
+      `best splits ${JSON.stringify(starred)} (provisional ${prov})`)
     // The lines are where the desktop puts them: inside the map, apart from one another.
     const segs = await page.evaluate(() => document.querySelector('.slot-map canvas').dataset.sectorLines.split(' ').map((s) => s.split(',').map(Number)))
     const box = await page.$eval('.slot-map canvas', (c) => [c.clientWidth, c.clientHeight])
@@ -786,6 +797,7 @@ const cases = {
     const left = [await lines(), await tabIds()]
     expect(left[0] === 0 && !left[1].some((i) => /sectors|splits/.test(i)), `Reset left lines or tabs: ${JSON.stringify(left)}`)
     expect(await page.$eval('.sector-ctl button:has-text("Reset sectors")', (b) => b.disabled), 'Reset still enabled with no line')
+    expect((await sCols()).length === 0, `S columns after Reset: ${await sCols()}`)
     // Two lines, then the same files opened again (a fresh scan): restored with no click.
     for (let n = 1; n <= 2; n++) {
       await page.click('.sector-ctl button:has-text("Add sector")')
@@ -803,9 +815,10 @@ const cases = {
     await page.click('#stats-tab-sectors')
     const back = await page.$$eval('table.stats-sectors tbody tr', (r) => r.length)
     expect(back === 3, `restored SECTORS rows ${back}`)
+    expect((await sCols()).join() === 'S1,S2,S3', `restored S headers ${await sCols()}`)
     const ms = (k) => timed.map((t) => t[k].toFixed(0)).join('/')
-    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows` +
-      `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS restored`
+    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows; lap table S1–S4 on ${lapS.length} rows (${prov ? 'provisional: no ★' : `${starred.length} ★`})` +
+      `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS + S1–S3 restored; Reset drops the S columns`
   },
 
   // WEB-54. At 360 px the sector controls sit inside the map with 44 px targets, and the whole
@@ -827,6 +840,22 @@ const cases = {
     expect(tabs <= 60, 'Tab never reached Add sector')
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('.slot-map canvas').dataset.sectorLines?.split(' ').length === 1, null, { timeout: 5000 })
+    // WEB-55: at 360 px the lap table takes its S columns without widening the page: 4 lines (5 S
+    // columns) fit or scroll inside the table, the Lap and Time columns stay readable.
+    const focused = await page.evaluate(() => document.activeElement?.textContent)
+    for (let k = 0; k < 3; k++) await page.click('.sector-ctl button:has-text("Add sector")')
+    await page.waitForFunction(() => document.querySelectorAll('section.laps thead th.s').length === 5, null, { timeout: 10000 })
+      .catch(() => { throw new Error('360: the 5 S columns never shown') })
+    const lay = await page.evaluate(() => {
+      const sec = document.querySelector('section.laps'), ths = [...sec.querySelectorAll('thead th')]
+      return { page: document.documentElement.scrollWidth, box: sec.clientWidth, table: sec.scrollWidth,
+        lap: ths[0].getBoundingClientRect().width, time: ths[1].getBoundingClientRect().width,
+        s: [...sec.querySelectorAll('tbody tr:first-child td.s')].map((c) => c.scrollWidth <= c.clientWidth + 1) }
+    })
+    expect(lay.page <= 360, `page ${lay.page} px wide with S columns at 360`)
+    expect(lay.lap >= 40 && lay.time >= 60 && lay.s.every(Boolean), `360 layout ${JSON.stringify(lay)}`)
+    await page.focus('.sector-ctl button:has-text("Add sector")')
+    expect(focused === 'Add sector', `focus after Enter: ${focused}`)
     await page.keyboard.press('Tab')
     expect(await page.evaluate(() => document.activeElement?.textContent === 'Reset sectors'), 'Tab from Add sector')
     await page.keyboard.press('Enter')
@@ -834,7 +863,8 @@ const cases = {
     expect(await page.evaluate(() => document.activeElement?.textContent === 'Add sector'), 'focus after Reset')
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `two 44 px controls inside the map at 360 px; Add sector by keyboard (${tabs} Tabs), Enter, Tab, Reset; focus back on Add sector`
+    return `two 44 px controls inside the map at 360 px; 5 S columns: page ${lay.page} px, table ${lay.table}/${lay.box} px ` +
+      `(${lay.table > lay.box ? 'scrolls inside its box' : 'fits'}), Lap ${lay.lap.toFixed(0)} px, Time ${lay.time.toFixed(0)} px; Add sector by keyboard (${tabs} Tabs), Enter, Tab, Reset; focus back on Add sector`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and

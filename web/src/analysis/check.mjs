@@ -908,10 +908,32 @@ if (oi < 0) {
         if (got.splits.columns.join('|') !== c.grid.columns.join('|')) bad.push(`columns ${got.splits.columns} ≠ ${c.grid.columns}`)
         if (got.splits.note !== c.grid.note) bad.push(`note "${got.splits.note}" ≠ "${c.grid.note}"`)
       }
+      // WEB-55: the lap table's S columns (the real LapTable's texts, ★ included) and the charts'
+      // boundary guides (sector_plot_positions('distance'), no reference: S/F at 0 then the bounds).
+      let sCells = 0, gmax = 0
+      if (c.lap_s) {
+        const ls = got.lapS
+        if (!ls || ls.cols !== c.lap_s.columns.length) bad.push(`S columns: web ${ls?.cols}, desktop ${c.lap_s.columns.length}`)
+        else {
+          if (c.lap_s.columns.join() !== Array.from({ length: ls.cols }, (_, i) => `S${i + 1}`).join()) bad.push(`S headers ${c.lap_s.columns}`)
+          if (Object.keys(ls.byN).length !== Object.keys(c.lap_s.rows).length) bad.push(`S rows: web ${Object.keys(ls.byN).length}, desktop ${Object.keys(c.lap_s.rows).length}`)
+          for (const [n, want] of Object.entries(c.lap_s.rows)) {
+            want.forEach((x, k) => { sCells++; if (ls.byN[n]?.[k] !== x) bad.push(`S lap ${n} col ${k}: web "${ls.byN[n]?.[k]}" ≠ "${x}"`) })
+          }
+        }
+        const want = c.guides.slice(1).map((g) => g[1])
+        const gd = got.guides?.d ?? []
+        if (c.guides[0]?.[0] !== 'S/F' || gd.length !== want.length) bad.push(`guides: web ${gd.length}, desktop ${want.length}`)
+        else want.forEach((x, k) => { gmax = Math.max(gmax, Math.abs(gd[k] - x)) })
+        // 1e-8 m, as suggest's endpoints: the local frame itself differs by ~1e-9 m (WEB-6).
+        if (!(gmax <= 1e-8)) bad.push(`guides max |Δ| ${gmax}`)
+        c.guides.forEach((g, k) => { if (g[0] !== (k ? `S${k}` : 'S/F')) bad.push(`guide label ${g[0]}`) })
+      }
       if (bad.length) fail(`sectors ${name} "${c.label}": ${bad.slice(0, 6).join('; ')}`)
       else console.log(`sectors ${name} "${c.label}": ${nSplits} splits max |Δ| ${dmax.toExponential(2)} s, ` +
         `collapsed [${c.collapsed}], ${cells} SECTORS/SPLITS cells${c.grid ? ', columns and note' : ''} string-equal` +
-        `${c.grid ? '' : ' (SPLITS absent on both)'}`)
+        `${c.grid ? '' : ' (SPLITS absent on both)'}; ${sCells} lap-table S cells (${c.verified ? 'verified' : 'provisional'}) ` +
+        `string-equal; ${c.guides.length} chart guides max |Δ| ${gmax.toExponential(2)} m`)
     }
   }
 }

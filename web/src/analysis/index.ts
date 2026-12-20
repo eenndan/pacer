@@ -377,7 +377,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))
-    const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines)
+    const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines,
+      !session.track.provisional)
     // The full trace only as the no-best-lap fallback: kept as a reference, never copied.
     const fullXY = { x: session.x, y: session.y }
     const suggest = (count: number) => suggestSectors(sc, count, fullXY)
