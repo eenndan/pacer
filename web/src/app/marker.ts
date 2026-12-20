@@ -4,11 +4,13 @@
 // chart is scrubbed. No framework, no re-render: each call goes straight to the canvases.
 
 import type { MarkerRef } from './TrackMap'
+import type { TrackMapView } from './trackMapView'
 
 /** The views' setters; Views.tsx hands these refs to TrackMap and SpeedChart. */
 export const mapMarker: MarkerRef = { current: null }
-/** WEB-54: the map view's setSectors, for a redraw straight from a store change (Views.tsx). */
-export const mapSectors: { current: ((lines: readonly (readonly number[])[] | null) => void) | null } = { current: null }
+/** WEB-54: the map view, for a sector redraw straight from a store change (Views.tsx); WEB-55: and
+ *  for the line handles' drag (Sectors.tsx). */
+export const mapSectors: { current: TrackMapView | null } = { current: null }
 export const chartMarker: MarkerRef = { current: null }
 /** WEB-36: the g-meter's setter, set only while its panel is open (GMeter.tsx). */
 export const gMarker: MarkerRef = { current: null }

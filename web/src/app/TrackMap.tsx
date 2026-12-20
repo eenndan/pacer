@@ -24,7 +24,7 @@ export interface TrackMapProps {
   sectors?: readonly (readonly number[])[] | undefined
   sectorsRev?: number | undefined
   /** WEB-54: set to the view's setSectors, for a redraw straight from a store change. */
-  sectorsRef?: { current: ((lines: readonly (readonly number[])[] | null) => void) | null }
+  sectorsRef?: { current: TrackMapView | null }
 }
 
 export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, markerRef, class: cls, sectors, sectorsRev, sectorsRef }: TrackMapProps) {
@@ -35,7 +35,7 @@ export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, m
     const view = new TrackMapView(canvasRef.current!)
     viewRef.current = view
     markerRef.current = view.setMarker.bind(view)
-    if (sectorsRef) sectorsRef.current = view.setSectors.bind(view)
+    if (sectorsRef) sectorsRef.current = view
     return () => {
       if (viewRef.current === view) viewRef.current = null
       markerRef.current = null

@@ -895,6 +895,118 @@ const cases = {
       `(${lay.table > lay.box ? 'scrolls inside its box' : 'fits'}), Lap ${lay.lap.toFixed(0)} px, Time ${lay.time.toFixed(0)} px; Add sector by keyboard (${tabs} Tabs), Enter, Tab, Reset; focus back on Add sector`
   },
 
+  // WEB-55. Dragging a sector line's end on the map: by mouse (the line follows every move, the
+  //    lap table's S cells and SECTORS follow on release), by touch (synthetic touch pointer events:
+  //    pointermove → line drawn, timed), by keyboard (a focused end, arrow keys); Esc mid-drag puts
+  //    it back; Add sector after a move appends one line and leaves the others; ⌘Z / Ctrl+Z undoes
+  //    add, the keyboard run (one step) and the drag; a fresh open restores the moved lines.
+  async 'sector-drag'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForSelector('.sector-ctl button', { timeout: 15000 })
+    const segs = () => page.evaluate(() => (document.querySelector('.slot-map canvas').dataset.sectorLines ?? '').split(' ').filter(Boolean))
+    const cells = () => page.$$eval('section.laps tbody tr:not(.invalid) td.s', (c) => c.map((x) => x.textContent).join('|'))
+    const until = async (f, what, ms = 8000) => {
+      const t0 = Date.now()
+      for (;;) {
+        const v = await f()
+        if (v) return v
+        if (Date.now() - t0 > ms) throw new Error(what)
+        await page.waitForTimeout(50)
+      }
+    }
+    const nS = async () => (await page.$$('section.laps thead th.s')).length
+    for (let n = 1; n <= 2; n++) {
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await until(async () => (await nS()) === n + 1, `S columns for ${n} lines`)
+    }
+    const even = await segs()
+    const cells0 = await cells()
+    expect(even.length === 2 && (await page.$$('.sector-h')).length === 4, `2 lines, 4 handles: ${even}`)
+    const centre = (sel) => page.$eval(sel, (b) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    // Mouse: drag line 1's second end 40 px right in 8 steps.
+    await page.hover('.slot-map canvas')
+    const h = await centre('.sector-h[data-line="0"][data-end="1"]')
+    await page.mouse.move(h[0], h[1])
+    await page.mouse.down()
+    await page.mouse.move(h[0] + 40, h[1], { steps: 8 })
+    const mid = await page.evaluate(() => document.querySelector('.sector-h.on') !== null)
+    await page.mouse.up()
+    const dragged = await until(async () => { const g = await segs(); return g[0] !== even[0] && g }, 'the dragged line never committed')
+    const e0 = even[0].split(',').map(Number)
+    const d0 = dragged[0].split(',').map(Number)
+    expect(Math.abs(d0[2] - e0[2] - 40) < 1.5 && Math.abs(d0[3] - e0[3]) < 1.5 && d0[0] === e0[0] && d0[1] === e0[1] && dragged[1] === even[1],
+      `drag moved ${even[0]} → ${dragged[0]}`)
+    const cells1 = await until(async () => { const c = await cells(); return c !== cells0 && c }, 'S cells never followed the drag')
+    // Touch: synthetic touch pointer events on line 2's first end; pointermove → line drawn (the
+    // handler: one blit and the line, synchronous) and → the next frame, over 20 moves.
+    const touch = await page.evaluate(async () => {
+      const el = document.querySelector('.sector-h[data-line="1"][data-end="0"]')
+      const r = el.getBoundingClientRect()
+      const at = (type, dx) => new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true,
+        button: type === 'pointermove' ? -1 : 0, clientX: r.x + r.width / 2 + dx, clientY: r.y + r.height / 2 + dx / 2 })
+      el.dispatchEvent(at('pointerdown', 0))
+      const handler = []
+      const frame = []
+      for (let k = 1; k <= 20; k++) {
+        const t0 = performance.now()
+        el.dispatchEvent(at('pointermove', k))
+        handler.push(performance.now() - t0)
+        await new Promise((ok) => requestAnimationFrame(ok))
+        frame.push(performance.now() - t0)
+      }
+      el.dispatchEvent(at('pointerup', 20))
+      const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
+      return { handler: med(handler), handlerMax: Math.max(...handler), frame: med(frame) }
+    })
+    const touched = await until(async () => { const g = await segs(); return g[1] !== even[1] && g }, 'the touch drag never committed')
+    expect(touched[0] === dragged[0], 'the touch drag moved the other line')
+    // Esc mid-drag: back where it was, nothing committed.
+    const h2 = await centre('.sector-h[data-line="0"][data-end="0"]')
+    await page.mouse.move(h2[0], h2[1])
+    await page.mouse.down()
+    await page.mouse.move(h2[0] - 30, h2[1] + 20, { steps: 4 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await page.waitForTimeout(150)
+    expect((await segs()).join(' ') === touched.join(' '), `Esc left ${await segs()} (was ${touched})`)
+    // Keyboard: line 2's second end, 3 × ArrowRight.
+    await page.focus('.sector-h[data-line="1"][data-end="1"]')
+    const tk = touched[1].split(',').map(Number)
+    for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(150)
+    const keyed = await until(async () => { const g = await segs(); return g[1] !== touched[1] && g }, 'the arrow keys never moved the line')
+    const kk = keyed[1].split(',').map(Number)
+    expect(kk[2] > tk[2] && Math.abs(kk[3] - tk[3]) < 0.05 && kk[0] === tk[0], `keys moved ${touched[1]} → ${keyed[1]}`)
+    expect(await page.evaluate(() => document.activeElement?.dataset.line === '1'), 'focus left the handle')
+    await page.waitForTimeout(300)
+    // Add sector after a move: one line appended, the moved two untouched.
+    await page.click('.sector-ctl button:has-text("Add sector")')
+    const three = await until(async () => { const g = await segs(); return g.length === 3 && g }, 'Add sector after a move')
+    expect(three[0] === keyed[0] && three[1] === keyed[1], `Add sector moved a placed line: ${keyed} → ${three}`)
+    await until(async () => (await nS()) === 4, 'S4 after the append')
+    // Undo ×3: the append, the keyboard run (one step), the touch drag.
+    const undo = async (want, what) => {
+      await page.keyboard.press('ControlOrMeta+z')
+      return until(async () => (await segs()).join(' ') === want.join(' '), `undo of ${what}: ${await segs()}`)
+    }
+    await page.click('section.laps thead th')   // focus off the handle, as a user would
+    await undo(keyed, 'the append')
+    await undo(touched, 'the arrow keys')
+    await undo(dragged, 'the touch drag')
+    await until(async () => (await nS()) === 3, 'S columns after the undos')
+    const cellsU = await until(async () => { const c = await cells(); return c === cells1 && c }, 'S cells after the undos')
+    // Persisted: the same files opened again draw the moved lines and their cells.
+    await page.waitForTimeout(400)
+    expect((await open(page, gp())) === 'laps', 'no laps on the second open')
+    const back = await until(async () => { const g = await segs(); return g.length === 2 && g }, 'the reopened map never drew the moved lines')
+    expect(back.join(' ') === dragged.join(' '), `reopened ${back} ≠ ${dragged}`)
+    await until(async () => (await cells()) === cellsU, 'reopened S cells')
+    return `mouse drag 40 px → the end moved ${(d0[2] - e0[2]).toFixed(1)} px (handle lit mid-drag: ${mid}), S cells followed; ` +
+      `touch pointermove → line drawn ${touch.handler.toFixed(2)} ms median (max ${touch.handlerMax.toFixed(2)}), → next frame ${touch.frame.toFixed(1)} ms; ` +
+      `Esc put it back; 3 × → moved it ${(kk[2] - tk[2]).toFixed(1)} px; Add sector after a move appended one; 3 × ⌘Z undid append, keys, drag; ` +
+      'reopen restored the moved lines and cells'
+  },
+
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
   // says so in one line.
   async 'gmeter-gps-without-accl'(page) {

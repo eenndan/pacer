@@ -28,6 +28,19 @@ function ramp(t: number): string {
 }
 const RAMP = Array.from({ length: BUCKETS }, (_, k) => ramp(k / (BUCKETS - 1)))
 
+/** A sector line as the desktop draws it (map_view.SECTOR_COLOR, the dim text grey) over a halo. */
+function sectorStroke(ctx: CanvasRenderingContext2D, l: readonly number[]): void {
+  ctx.beginPath()
+  ctx.moveTo(l[0]!, l[1]!)
+  ctx.lineTo(l[2]!, l[3]!)
+  ctx.strokeStyle = 'rgba(8, 10, 12, 0.8)'
+  ctx.lineWidth = 4
+  ctx.stroke()
+  ctx.strokeStyle = '#9AA1AD'
+  ctx.lineWidth = 2
+  ctx.stroke()
+}
+
 export class TrackMapView {
   private readonly canvas: HTMLCanvasElement
   private readonly stopObserving: () => void
@@ -39,6 +52,11 @@ export class TrackMapView {
   private marker: number | null = null
   private ghost = false   // WEB-35: draw the secondary lap's place beside the marker
   private sectors: readonly (readonly number[])[] = []   // WEB-54: Session.sectorLines
+  /** WEB-55: the sector line being dragged (Sectors.tsx): left out of the static layer and drawn
+   *  over it on every move, so a drag frame costs one blit and one line, never a layer rebuild. */
+  private drag: { i: number; l: readonly number[] } | null = null
+  /** WEB-55: told after every rebuild (a resize, a new session), so the line handles follow. */
+  onFit: (() => void) | null = null
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
   private k = 1
   private ox = 0
@@ -77,6 +95,27 @@ export class TrackMapView {
     this.rebuild()
   }
 
+  /** WEB-55: local metres → CSS px on this canvas, and back. */
+  toPx(x: number, y: number): [number, number] {
+    return [this.ox + this.k * x, this.oy - this.k * y]
+  }
+  toLocal(px: number, py: number): [number, number] {
+    return [(px - this.ox) / this.k, (this.oy - py) / this.k]
+  }
+
+  /** WEB-55: start (index) or end (null) dragging sector line i: one layer rebuild either way. */
+  setDrag(i: number | null): void {
+    this.drag = i === null ? null : { i, l: this.sectors[i] ?? [0, 0, 0, 0] }
+    this.rebuild()
+  }
+
+  /** WEB-55: the dragged line's new place, local metres: one blit, the line, the dot. */
+  moveDrag(l: readonly number[]): void {
+    if (!this.drag) return
+    this.drag.l = l
+    this.setMarker(this.marker)
+  }
+
   /** Cheap: one blit plus a dot. Safe at 60 calls a second. */
   setMarker(sampleIdx: number | null): void {
     this.marker = sampleIdx
@@ -86,6 +125,11 @@ export class TrackMapView {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     if (this.layer) ctx.drawImage(this.layer, 0, 0)
+    if (this.drag && this.layer) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      const [x1, y1, x2, y2] = this.drag.l
+      sectorStroke(ctx, [...this.toPx(x1!, y1!), ...this.toPx(x2!, y2!)])
+    }
     const s = this.session
     if (!s || sampleIdx === null || sampleIdx < 0 || sampleIdx >= s.x.length) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -243,23 +287,15 @@ export class TrackMapView {
     ctx.lineWidth = 3
     ctx.stroke()
 
-    // WEB-54: the sector lines, as the desktop draws them (map_view.SECTOR_COLOR, the dim text
-    // grey: quieter than the start line), at their true ±15 m, over a dark halo. The canvas says
-    // where they landed (data-sector-lines, CSS px) for the edge run.
+    // WEB-54: the sector lines, as the desktop draws them (quieter than the start line), at their
+    // true ±15 m. The canvas says where they landed (data-sector-lines, CSS px) for the edge run;
+    // WEB-55: the one being dragged is drawn by setMarker instead (and listed where it was).
     const drawn: string[] = []
-    for (const [ax1, ay1, ax2, ay2] of this.sectors) {
-      const p0x = ox + k * ax1!, p0y = oy - k * ay1!, p1x = ox + k * ax2!, p1y = oy - k * ay2!
-      ctx.beginPath()
-      ctx.moveTo(p0x, p0y)
-      ctx.lineTo(p1x, p1y)
-      ctx.strokeStyle = 'rgba(8, 10, 12, 0.8)'
-      ctx.lineWidth = 4
-      ctx.stroke()
-      ctx.strokeStyle = '#9AA1AD'
-      ctx.lineWidth = 2
-      ctx.stroke()
-      drawn.push([p0x, p0y, p1x, p1y].map((v) => v.toFixed(1)).join(','))
-    }
+    this.sectors.forEach(([ax1, ay1, ax2, ay2], i) => {
+      const p = [ox + k * ax1!, oy - k * ay1!, ox + k * ax2!, oy - k * ay2!]
+      if (this.drag?.i !== i) sectorStroke(ctx, p)
+      drawn.push(p.map((v) => v.toFixed(1)).join(','))
+    })
     if (drawn.length) this.canvas.dataset.sectorLines = drawn.join(' ')
     else delete this.canvas.dataset.sectorLines
 
@@ -282,5 +318,6 @@ export class TrackMapView {
 
     this.layer = layer
     this.setMarker(this.marker)
+    this.onFit?.()
   }
 }
