@@ -20,7 +20,8 @@ import { boxcar, diff, mean, median } from './np'
 
 /** One IMU stream as columns: the desktop's (N,4) [t, x, y, z] array, media clock. */
 export interface ImuColumns { t: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array }
-export interface Imu { gyro: ImuColumns; grav: ImuColumns }
+/** GYRO + GRAV (the GPS lag); ACCL (WEB-33) for its stamps only: the g-meter grid's two ends. */
+export interface Imu { gyro: ImuColumns; grav: ImuColumns; accl?: ImuColumns }
 
 export const LOWPASS_S = 0.30
 export const LAG_SEARCH_S = 2.0
