@@ -42,17 +42,20 @@ export function censusOf(f: Fixes): Census {
   return { naive, rejected, spacingS }
 }
 
-/** np.interp(x, xp, fp): xp increasing, clamped at both ends. */
+/** np.interp(x, xp, fp): xp increasing, clamped at both ends; the segment found by a walk that
+ *  carries on from the last one while `x` rises (the raw fixes are in time order), else afresh. */
 export function interp(x: Float64Array, xp: Float64Array, fp: Float64Array): Float64Array {
   const out = new Float64Array(x.length), n = xp.length
+  let lo = 0, prev = -Infinity
   for (let i = 0; i < x.length; i++) {
     const v = x[i]
     if (!(n > 0)) { out[i] = NaN; continue }
     if (v <= xp[0]) { out[i] = fp[0]; continue }
     if (v >= xp[n - 1]) { out[i] = fp[n - 1]; continue }
-    let lo = 0, hi = n - 1
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (xp[mid] <= v) lo = mid; else hi = mid }
-    const s = (fp[hi] - fp[lo]) / (xp[hi] - xp[lo])
+    if (!(v >= prev)) lo = 0
+    prev = v
+    while (xp[lo + 1] <= v) lo++
+    const s = (fp[lo + 1] - fp[lo]) / (xp[lo + 1] - xp[lo])
     out[i] = s * (v - xp[lo]) + fp[lo]
   }
   return out
