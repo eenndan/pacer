@@ -10,6 +10,8 @@ web demux's own read of the same files, so no raw columns are needed (the demux 
 them equal), and real IMU counts are not synth_gopro's scale. WEB-43 adds, for --real only,
 `desktop_only` (desktop_only_of): what the web does not port, for the report — the braking-direction
 test, the g-meter's IMU verdicts — and every corner's entry on the best lap for journey.mjs.
+WEB-44 adds `real_extra` (real_extra_of): the ACCL / GRAV / CORI columns, the loaded g-meter, the
+Stats CORNERS and BRAKING cells and compare for five pairs, which check.mjs --oracle gates.
 
 Run with the main checkout's pixi env (it imports the desktop's `pacer` and `studio`). Each case
 is the synthetic GoPro (studio/dev/synth_gopro.py) written into a fresh temporary directory, then:
@@ -591,6 +593,60 @@ def desktop_only_of(s):
     }
 
 
+def real_extra_of(s, paths):
+    """WEB-44, for --real only: what WEB-35/36 added, on the recording you name — the IMU columns
+    the g-meter reads (ACCL, GRAV and the CORI quaternion, exactly as ingest.read_recording returns
+    them, for the demux equality), the loaded g-meter (dump_gmeter.case_of: source, verdicts,
+    refusal / note, strided series, the brake threshold on its grid), the Stats CORNERS and BRAKING
+    cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`)."""
+    sys.path.insert(0, HERE)
+    import dump_gmeter as dg
+    r = ingest.read_recording(list(paths))
+    imu = {}
+    for k, a, cols in (("accl", r[5], "txyz"), ("grav", r[6], "txyz"), ("cori", r[7], "twxyz")):
+        a = np.asarray(a, float).reshape(-1, len(cols))
+        imu[k] = {"n": len(a), **{c: b64(a[:, j]) for j, c in enumerate(cols)}}
+    return {"imu": imu, "gmeter": dg.case_of(s._gmeter, s),
+            "stats": {"corners": dg.corner_cells(s), "braking": dg.braking_cells(s)},
+            "compare": compare_real_of(s)}
+
+
+def compare_real_of(s):
+    """WEB-44: compare_of's measures for five named pairs — the best against the next-quickest clean
+    lap, two mid-pack clean laps, an off-line lap against a clean one (when the desktop finds one),
+    the first valid lap against the last, and CompareController.enter's default for a non-best lap
+    (A = that lap, B = the best) — plus enter_pair's refusals."""
+    best = s.best_lap_id()
+    valid = s.valid_lap_ids()
+    out_b = s.lap_out_of_bests
+    clean = sorted((i for i in valid if i != best and not out_b(i)), key=s.lap_time)
+    off = [i for i in sorted(s.off_line_metres()) if i in valid]
+    mid = len(clean) // 2
+    named = [("best vs next-quickest clean", best, clean[0]),
+             ("two mid-pack", clean[mid], clean[mid + 1]),
+             *([("off-line vs clean", off[0], clean[0])] if off else []),
+             ("first vs last valid", valid[0], valid[-1]),
+             ("default for a non-best lap", clean[mid - 1], best)]
+    bd = s.best_lap_total_distance()
+    out = {"pairs": [], "refusals": [], "off_line": [i + 1 for i in sorted(s.off_line_metres())]}
+    for label, a, b in named:
+        times = s._lap_time_dist_elapsed(a)[0]
+        along = np.array([s.delta_between(a, b, float(t)) for t in times], float)
+        _best, _sp, dl = s.delta([a, b], "distance")
+        ghost = []
+        for k in range(1, len(times) - 1, 10):
+            x = s.plot_x_at_media_time(a, float(times[k]), "distance", best_distance=bd)
+            tb = s.media_time_at_plot_x(b, x, "distance", best_distance=bd)
+            ghost.append([k, int(s.index_at_time(tb))])
+        out["pairs"].append({"label": label, "a": a + 1, "b": b + 1, "along": b64(along),
+                             "grid": b64(dl[a][1] - dl[b][1]), "ghost": ghost,
+                             "flagged": bool(out_b(a) or out_b(b))})
+    invalid = [i for i in range(s.laps.laps_count()) if i not in valid]
+    for a, b in [(best, best), (clean[0], best), *([(invalid[0], best)] if invalid else [])]:
+        out["refusals"].append([a + 1, b + 1, a in valid and b in valid and a != b])
+    return out
+
+
 def main_real(out_path, paths):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-oracle-")
@@ -602,6 +658,7 @@ def main_real(out_path, paths):
     s = Session.load(list(paths))
     corners = corners_of(s)
     corners["desktop_only"] = desktop_only_of(s)
+    extra = real_extra_of(s, paths)
     from studio import chapters
     _h, _o, durations, _m = ingest.chain_sources(chapters.load_order(paths))
     e["chapter_starts"] = [float(v) for v in np.concatenate([[0.0], np.cumsum(durations)[:-1]])]
@@ -611,7 +668,8 @@ def main_real(out_path, paths):
     with open(out_path, "x") as f:
         json.dump({"generator": "web/src/analysis/dump_oracle.py --real", "load_ms": ms,
                    "cases": [{"name": "real", "files": [os.path.basename(p) for p in paths],
-                              "expect": e}], "corners": {"real": corners}}, f, separators=(",", ":"))
+                              "expect": e}], "corners": {"real": corners}, "real_extra": extra},
+                  f, separators=(",", ":"), ensure_ascii=False)
 
 
 if __name__ == "__main__":
