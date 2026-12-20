@@ -26,6 +26,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 
+// The "on track" tile prints wall-clock times in the machine's zone; dump_tiles.py cuts its fixture
+// (and the --real dump) in UTC, so the comparison runs in UTC wherever it is run.
+process.env.TZ = 'UTC'
+
 process.removeAllListeners('warning') // the type-stripping notice
 // The sources import extensionless (Vite's bundler resolution); resolve './x' to './x.ts' here.
 registerHooks({
