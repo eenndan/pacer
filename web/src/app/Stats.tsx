@@ -99,6 +99,24 @@ export default function StatsPanel(props: { session: Session }) {
   const [picked, setPicked] = useState<TilesTabId>('corners')
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
+  // WEB-76: the hovers (./StatsHovers.ts): one controller on the panel body, reading the current
+  // stats. (useState and useEffect only: a new preact hook here would be a new export of boot.js.)
+  const [body, setBody] = useState<HTMLDivElement | null>(null)
+  const [cur76] = useState(() => ({ st }))
+  cur76.st = st
+  useEffect(() => {
+    if (!body) return
+    // Nothing is fetched or built until a hover is first asked for: then ./StatsHovers takes over.
+    const kinds = ['pointerover', 'focusin', 'pointerup']
+    let off: (() => void) | null = null, dead = false
+    const first = (e: Event) => {
+      if (!(e.target as Element).closest?.('[data-hover]')) return
+      for (const k of kinds) body.removeEventListener(k, first)
+      void import('./StatsHovers').then((h) => { if (!dead) off = h.attachHovers(body, () => cur76.st, e) })
+    }
+    for (const k of kinds) body.addEventListener(k, first)
+    return () => { dead = true; off?.(); for (const k of kinds) body.removeEventListener(k, first) }
+  }, [body])
   const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
   const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
   if (!cur) return null
@@ -150,7 +168,7 @@ export default function StatsPanel(props: { session: Session }) {
         <span class="where-title">Stats</span>
         <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
       </summary>
-      <div class="where-body stats-body">
+      <div class="where-body stats-body" ref={setBody}>
         {s.noLaps ? <div class="stats-nolaps" role="note">
           <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>
           <p class="note">{s.noLaps}</p>
@@ -192,7 +210,7 @@ export default function StatsPanel(props: { session: Session }) {
             <h3 class="stats-h">DATA TRUST</h3>
             <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
               the data came from.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table" data-hover="trust">
               <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
                 <thead>
                   <tr><th scope="col">Fact</th><th scope="col">What it says</th></tr>

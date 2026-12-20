@@ -28,7 +28,7 @@ import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossChec
 import { buildStrip, lapDropoutSpans, noFixShare, stripRow, type Strip } from './quality'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
 import { censusOf, degraded as timingDegraded, detail as timingDetail, judge, noLapsBody } from './timing'
-import { bestRollingLap, exclusionSummary, paceTable, trustRows } from './statsPace'
+import { bestRollingLap, exclusionSummary, paceTable, trustRows, trustTips } from './statsPace'
 import { statsTiles } from './statsTiles'
 import { bestCandidates, summarize } from './stats'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
@@ -427,7 +427,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // WEB-38: the Stats page's PER LAP table — its g, brake and coast cells read the g-meter, so it
     // is built once the meter is (with the late message when deferred).
     const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats'],
-      cross: CrossCheck | null, coverage: GMeter['coverage'] = null): Session['stats'] => {
+      cross: CrossCheck | null, coverage: GMeter['coverage'] = null, axis: GMeter['axis'] = null): Session['stats'] => {
       const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
       const lapIn = { valid, lapTime: (i: number) => info[i].timeS, start: (i: number) => info[i].startT,
         arrays: (i: number) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i: number) => channels?.laps.get(i), g: g ?? null,
@@ -447,6 +447,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
         provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
         quality: timing, coverage, strip: qualityRow(), rotation: rotation(), sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated }, chapters: chapterTrust })
+      // WEB-76: the card's hover — its computed sentences and figures; the prose is the Stats chunk's
+      const trustTip = trustTips({ quality: timing, sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated },
+        strip: qualityRow(), coverage, cross, rotation: rotation(), axis, device: raw.camera })
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })
@@ -462,7 +465,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-68: the tiles' mute is set_target_tile's, provisional or a degraded clock (GPS-low too)
       const idealLap = idealSection(segmentBests, sc.best, prov65, timingDegraded(timing))
       stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(idealLap ? { idealLap } : {}) }
-      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, tiles }
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label
@@ -485,7 +488,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const g = gField(gmeter)
       if (g) session.g = g
       const d = derive(gmeter?.source === 'accl', session)
-      const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage)
+      const st = perLap(g, d.channels, session.stats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
       if (st) session.stats = st
       return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d, sectors, suggestSectors: suggest, rotation } }
     }
@@ -506,10 +509,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
           const into: Partial<Session> = {}
           redo = derive(!early, into)
           patch.brake = into.brake; patch.coast = into.coast; patch.thetaB = into.thetaB; patch.coaching = into.coaching; patch.stats = into.stats
-          const st = perLap(g, redo!.channels, into.stats, gmeter?.cross ?? null, gmeter?.coverage)
+          const st = perLap(g, redo!.channels, into.stats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
           if (st) patch.stats = st
         } else {
-          const st = perLap(g, d.channels, earlyStats, gmeter?.cross ?? null, gmeter?.coverage)
+          const st = perLap(g, d.channels, earlyStats, gmeter?.cross ?? null, gmeter?.coverage, gmeter?.axis)
           if (st) patch.stats = st
         }
         return patch

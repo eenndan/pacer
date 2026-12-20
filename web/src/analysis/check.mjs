@@ -1592,5 +1592,41 @@ if (!realExtra) {
   }
 }
 
+// WEB-76: the Stats page's hovers (fixtures/hovers.json, dump_hovers.py; a --real oracle's
+// real_extra.hovers): the DATA TRUST card's tooltip read off the real desktop card — per session,
+// the worker's statsPace.trustTips through statsHovers.trustHover (a fixture whose gyro was not
+// dumped against the card with no rotation check, WEB-73.1); and the branches the sessions never
+// reach, the real card with its accessors patched, through trustTips itself.
+{
+  const { trustHover } = await import('./statsHovers.ts')
+  const { trustTips } = await import('./statsPace.ts')
+  const hfx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8'))
+    : realExtra?.hovers ? { trust: { sessions: { real: { tip: realExtra.hovers.trust } } } } : null
+  const camel = (k) => k.replace(/_([a-z])/g, (_, ch) => ch.toUpperCase())
+  const rotOf = (w) => w && Object.fromEntries(Object.entries(w).map(([k, v]) => [camel(k), v === null && k !== 'gps_lag_s' ? NaN : v]))
+  const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
+  let n = 0, chars = 0
+  const total = Object.keys(hfx?.trust?.sessions ?? {}).length + (hfx?.trust?.cases ?? []).length
+  for (const [name, want] of Object.entries(hfx?.trust?.sessions ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
+    const gyroless = oi < 0 && !fixture.cases.find((c) => c.name === name)?.raw?.imu
+    const w = gyroless ? want.noGyro : want.tip
+    const got = trustHover(s.stats?.trustTip ?? [])
+    if (got !== w) fail(`hover DATA TRUST ${name}: ${firstDiff(got, w)}`)
+    else { n++; chars += w.length }
+  }
+  for (const c of hfx?.trust?.cases ?? []) {
+    const i = c.input
+    const q = i.quality && { ...i.quality, inLaps: i.quality.inLaps ? [0, 0] : null, moving: 0, rejected: 0, spacingS: 0.1 }
+    const got = trustHover(trustTips({ quality: q ?? undefined, sync: i.sync ? {} : undefined, strip: i.strip ? {} : undefined,
+      axis: i.axis && { ...i.axis, tiltDeg: i.axis.tiltDeg ?? NaN }, coverage: i.coverage, cross: i.cross, rotation: rotOf(i.rotation), device: i.device }))
+    if (got !== c.want) fail(`hover DATA TRUST case "${c.name}": ${firstDiff(got, c.want)}`)
+    else { n++; chars += c.want.length }
+  }
+  if (hfx) console.log(`hovers: DATA TRUST tooltip ${n} of ${total} string-equal (${Object.keys(hfx.trust?.sessions ?? {}).join(', ')}; ` +
+    `${(hfx.trust?.cases ?? []).length} patched-card cases; ${chars} chars)`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

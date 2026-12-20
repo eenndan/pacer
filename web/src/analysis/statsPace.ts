@@ -17,14 +17,14 @@
 
 import { chapterTrustRows, type ChapterTrust } from './unread'
 import type { Lap, TimingQuality } from '../contracts'
-import { degraded as timingDegraded, timingRow } from './timing'
+import { degraded as timingDegraded, detail as timingDetail, timingRow } from './timing'
 import { median, percentile, sigma } from './np'
 import { fmtSigned, fmtTime, pyRound } from './statsTables'
 import { pyFixed } from './ideal'
-import type { CrossCheck, GpsCoverage } from './gmeter'
-import { GAIN_MIN_LAT_RMS, checkedOver, coverageRefusal, notChecked } from './gmeter'
+import type { AxisCheck, CrossCheck, GpsCoverage } from './gmeter'
+import { GAIN_MIN_LAT_RMS, axisRefusal, axisSummary, checkedOver, coverageRefusal, coverageSummary, crossSummary, notChecked } from './gmeter'
 import type { StripRow } from './quality'
-import { rotationRow, type RotationCheck } from './rotation'
+import { lagClause, rotationMeasured, rotationRow, type RotationCheck } from './rotation'
 
 const DASH = '—'
 const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
@@ -335,6 +335,53 @@ export function exclusionSummary(excluded: ReadonlyMap<number, string>): string 
   }).join(', ')
 }
 
+/** CrossCheck.lat_gain, .gain_measurable, .loose_fit and stats_trust's `measured` figures. */
+function crossFigures(c: CrossCheck) {
+  const gain = c.latRmsAccl / Math.max(c.latRmsGps, 1e-9)
+  const weighed = c.latRmsGps >= GAIN_MIN_LAT_RMS
+  const loose = c.ok && pyRound(c.latCorr, 2) < AGREE_MIN_CORR    // on the printed r
+  const measured = `lateral r=${fmtSigned(c.latCorr, 2)} · lateral gain ×${gain.toFixed(2)} · longitudinal ` +
+    `r=${fmtSigned(c.longCorr, 2)} · ${grouped(c.n)} samples`
+  return { gain, weighed, loose, measured }
+}
+
+/** WEB-76: one paragraph of the DATA TRUST card's hover — a sentence computed here, or
+ *  [code, ...figures] for a fixed paragraph the Stats page's lazy statsHovers.ts holds, so the
+ *  worker carries the figures and never the prose (TRUST_TIP there, in this order). */
+export type TrustTip = string | [number, ...string[]]
+export type TipInput = Pick<TrustInput, 'quality' | 'sync' | 'strip' | 'coverage' | 'cross' | 'rotation'> & {
+  /** gmeter.AxisCheck: its summary joins the hover only when it refused the accelerometer. */
+  axis?: AxisCheck | null
+  /** Session.rotation_device(): the camera's DVNM ("" → "camera"). */
+  device?: string
+}
+/** stats_trust.TrustSection.refresh's `tips`, in its order ("\n\n".join, statsHovers.trustHover). */
+export function trustTips(p: TipInput): TrustTip[] {
+  const tips: TrustTip[] = []
+  const q = p.quality
+  if (q) {
+    tips.push([q.inLaps ? 0 : 1])
+    if (timingDegraded(q)) tips.push(timingDetail(q))
+  }
+  if (p.sync) tips.push([2])
+  if (p.strip) tips.push([3])
+  if (p.axis && axisRefusal(p.axis)) tips.push(axisSummary(p.axis))
+  if (p.coverage) tips.push(coverageSummary(p.coverage))
+  const c = p.cross
+  if (c) {
+    const f = crossFigures(c)
+    tips.push(`IMU↔GPS, measured: ${f.measured}.`, crossSummary(c, f.gain, f.weighed, f.loose), [4])
+  }
+  const r = p.rotation
+  if (r) {
+    tips.push(`Rotation, measured (${rotationRow(r).words}): ${rotationMeasured(r)}.`, [5])
+    const lag = lagClause(r)
+    if (lag) tips.push([6, lag, fmtSigned(r.lagCorr, 2), fmtSigned(r.lagCorrAtZero, 2)])
+    tips.push([7, p.device || 'camera', grouped(r.n)])
+  }
+  return tips
+}
+
 /** stats_trust.TrustSection.refresh, the ported rows in its order. */
 export function trustRows(p: TrustInput): TrustRow[] {
   const rows: TrustRow[] = []
@@ -407,11 +454,7 @@ export function trustRows(p: TrustInput): TrustRow[] {
   if (c) {
     // stats_trust: the verdict in words, the figures only when the two DISAGREE; a loose fit or an
     // unweighed agreement is neutral, never green.
-    const gain = c.latRmsAccl / Math.max(c.latRmsGps, 1e-9)                 // CrossCheck.lat_gain
-    const weighed = c.latRmsGps >= GAIN_MIN_LAT_RMS                         // .gain_measurable
-    const loose = c.ok && pyRound(c.latCorr, 2) < AGREE_MIN_CORR            // .loose_fit
-    const measured = `lateral r=${fmtSigned(c.latCorr, 2)} · lateral gain ×${gain.toFixed(2)} · longitudinal ` +
-      `r=${fmtSigned(c.longCorr, 2)} · ${grouped(c.n)} samples`
+    const { gain, weighed, loose, measured } = crossFigures(c)
     const tone: Tone = !c.ok ? 'bad' : weighed && !loose ? 'good' : 'neutral'
     const words = !c.ok ? 'DISAGREE' : loose ? 'loose fit' : 'agree'
     let rest = !c.ok ? ` · ${measured}`
