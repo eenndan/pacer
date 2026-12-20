@@ -28,6 +28,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +39,11 @@ import numpy as np  # noqa: E402
 from studio import data_quality, ingest, load, stats  # noqa: E402
 from studio.dev import synth_gopro as sg  # noqa: E402
 from studio.session import Session  # noqa: E402
+
+# The "on track" tile prints wall-clock times in the machine's zone. The fixture must not depend on
+# where it was cut (CI runs in UTC), so the dump — and check.mjs, which sets the same — runs in UTC.
+os.environ["TZ"] = "UTC"
+time.tzset()
 
 
 def _tiles(*tiles):
