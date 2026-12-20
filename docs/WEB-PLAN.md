@@ -317,7 +317,8 @@ counts and timings only):
 - Drop → laps: 530 ms median.
 - Lap click → first frame: 114 ms median, 212 ms max.
 - Export, 4K60 HEVC in → 1080p60 out: 2.2–3.4× real time. The Quick clip cuts on keyframes, so it
-  starts up to about 1 s before the lap (0.94 s measured); its button now says so.
+  starts up to one keyframe interval before the lap (0.94 s measured here) and ends up to one
+  after it; its button says "may start early and end late" (WEB-48: the interval is the file's).
 - The files: moov at the tail; HEVC Main, 4K, 59.94 fps; I and P frames only, a keyframe every 60
   frames; four tracks, a timecode track among them.
 
