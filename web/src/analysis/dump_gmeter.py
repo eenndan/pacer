@@ -133,6 +133,20 @@ def corner_cells(s):
     return rows
 
 
+def braking_cells(s):
+    """stats_braking.BrakingSection.refresh, the cell texts only."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, MINUS
+    report = [r for r in (s.brake_report() or []) if r.n > 0]
+
+    def cell(val, f):
+        return f.format(val).replace("-", MINUS) if val is not None else DASH
+    return [{"n": bc.cid, "cells": [
+        f"C{bc.cid}", cell(bc.n, "{:d}"), cell(stats_service.spread_shown(bc.sigma_m, bc.n), "{:.1f}"),
+        cell(bc.span_m if bc.n >= 2 else None, "{:.1f}"), cell(bc.commit_pct, "{:.0f}"),
+        cell(bc.metres_later_med, "{:.1f}")]} for bc in report]
+
+
 def stats_main(out_path):
     import tempfile
 
@@ -141,7 +155,7 @@ def stats_main(out_path):
 
     from studio import load
     from studio.dev import synth_gopro as sg
-    out = {}
+    out, braking = {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -159,13 +173,15 @@ def stats_main(out_path):
                 ingest.read_recording = load.read_recording = do.cut(tuple(span))
             else:
                 ingest.read_recording = load.read_recording = do.READ
-            out[name] = corner_cells(Session.load(paths))
+            sess = Session.load(paths)
+            out[name] = corner_cells(sess)
+            braking[name] = braking_cells(sess)
         ingest.read_recording = load.read_recording = do.READ
     with open(out_path, "w") as f:
-        json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out}, f,
+        json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
-          + ", ".join(f"{k} {len(v)} corners" for k, v in out.items()))
+          + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))
 
 
 if __name__ == "__main__":

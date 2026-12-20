@@ -136,7 +136,10 @@ export interface Session {
   /** WEB-36: the Stats page's CORNERS table (studio/stats_corners.py) — per corner the cells
    *  Corner · Best · Median · σ (s) · Med loss · Apex best · Apex med, printed as the desktop
    *  prints them; `marked` = the "◆" corners. Absent with no corners or clean laps. */
-  stats?: { corners: { n: number; direction: 'left' | 'right'; cells: string[]; marked: boolean }[] }
+  stats?: { corners: { n: number; direction: 'left' | 'right'; cells: string[]; marked: boolean }[]
+    /** BRAKING (studio/stats_braking.py): Corner · n · Onset σ m · Span m · Commit % · Bound m (est),
+     *  the corners with a matched brake event; absent when none has one. */
+    braking?: { n: number; cells: string[] }[] }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

@@ -11,6 +11,7 @@ import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
 
 const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med']
+const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
 const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h']
 
 /** Corner `n`'s entry on lap `lapN`: the best lap's odometer through that lap's warp. */
@@ -28,7 +29,8 @@ export default function StatsPanel(props: { session: Session }) {
   const s = props.session
   const rows = s.stats?.corners
   const lapN = useStore((st) => st.selectedLapN)
-  if (!rows?.length) return null
+  const braking = s.stats?.braking
+  if (!rows?.length && !braking?.length) return null
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
     if (target == null) return
@@ -41,9 +43,10 @@ export default function StatsPanel(props: { session: Session }) {
     <details class="where stats">
       <summary>
         <span class="where-title">Stats</span>
-        <span class="where-head">Corners: best, typical and spread over your clean laps</span>
+        <span class="where-head">Corners and braking: best, typical and spread over your clean laps</span>
       </summary>
       <div class="where-body stats-body">
+        {rows?.length ? <>
         <h3 class="stats-h">CORNERS · speeds in km/h</h3>
         <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
           <table class="stats-table">
@@ -53,7 +56,7 @@ export default function StatsPanel(props: { session: Session }) {
               <tr>{COLUMNS.map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows!.map((r) => (
                 <tr key={r.n} class={r.marked ? 'marked' : undefined} onClick={() => go(r.n)}>
                   <th scope="row">
                     <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
@@ -67,6 +70,31 @@ export default function StatsPanel(props: { session: Session }) {
             </tbody>
           </table>
         </div>
+        </> : null}
+        {braking?.length ? <>
+          <h3 class="stats-h">BRAKING</h3>
+          <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways">
+            <table class="stats-table stats-braking">
+              <caption class="note">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
+                the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
+                peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</caption>
+              <thead>
+                <tr>{BRAKE_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+              </thead>
+              <tbody>
+                {braking.map((r) => (
+                  <tr key={r.n} onClick={() => go(r.n)}>
+                    <th scope="row">
+                      <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
+                        aria-label={`${r.cells[0]}: show it on lap ${target ?? ''}`}>{r.cells[0]}</button>
+                    </th>
+                    {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </> : null}
       </div>
     </details>
   )

@@ -13,6 +13,7 @@
 // NOT PORTED: the desktop's eighth column, "Grip (est)" — driving.corner_grip reads the lap's g
 // against the session's g-g envelope, which the web does not build yet. And every hover tooltip.
 
+import type { BrakeDetail, BrakeRows } from './brakePoints'
 import type { SessionCorners } from './corners'
 import { median, percentile, sigma } from './np'
 
@@ -101,4 +102,31 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
         fixed(r.apexBest, 1), fixed(r.apexMed, 1)],
     }
   })
+}
+
+// ---- BRAKING (studio/stats_braking.py BrakingSection.refresh over stats.brake_consistency) -------
+// One row per corner WITH a matched brake event, over Session._brake_rows (brakePoints.ts
+// brakeOnsetRows' detail): n · Onset σ m (σ of the onsets on the reference odometer, a dash under
+// MIN_SPREAD_LAPS) · Span m (max − min, a dash under two) · Commit % (median peak / a_max) ·
+// Bound m (est) (the median metres_later of the constant-peak model — not room to gain). Every
+// cell's hyphen printed as U+2212, as the desktop does.
+
+export const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)'] as const
+
+export function brakeRowsTable(cids: number[], rows: BrakeRows, detail: BrakeDetail): { n: number; cells: string[] }[] {
+  const byLap = rows.map(([id]) => detail.get(id)).filter((m): m is NonNullable<typeof m> => !!m && m.size > 0)
+  const out: { n: number; cells: string[] }[] = []
+  const f = (v: number | null, d: number) => (v === null ? DASH : v.toFixed(d).replace('-', MINUS))
+  for (const cid of cids) {
+    const vals = byLap.map((m) => m.get(cid)).filter((v): v is [number, number | null, number] => !!v)
+    if (!vals.length) continue
+    const on = vals.map((v) => v[0])
+    const commits = vals.map((v) => v[1]).filter((v): v is number => v !== null)
+    const laters = vals.map((v) => v[2])
+    const n = vals.length
+    out.push({ n: cid, cells: [`C${cid}`, String(n), f(n >= MIN_SPREAD_LAPS ? sigma(on) : null, 1),
+      f(n >= 2 ? Math.max(...on) - Math.min(...on) : null, 1),
+      f(commits.length ? median(commits) * 100.0 : null, 0), f(median(laters), 1)] })
+  }
+  return out
 }

@@ -250,6 +250,7 @@
 .stats-h { margin: var(--s2) 0; font-size: var(--t-s); font-weight: 650; letter-spacing: .04em; color: var(--dim); }
 .stats-scroll { overflow-x: auto; max-width: 100%; }
 .stats-table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 34em; }
+.stats-braking { min-width: 30em; }
 .stats-table caption { caption-side: bottom; text-align: left; padding-top: var(--s2); white-space: normal; }
 .stats-table th, .stats-table td { height: var(--tap); padding: 0 var(--s3); text-align: right; border-bottom: 1px solid var(--line); }
 .stats-table thead th { font-weight: 600; color: var(--dim); font-size: var(--t-s); }

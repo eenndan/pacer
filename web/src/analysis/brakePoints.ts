@@ -16,6 +16,8 @@ import type { BrakeEvent } from './channels'
 import { projectOnLap, type SessionChannels } from './channels'
 import type { SessionCorners } from './corners'
 import { interpAt } from './lag'
+import { percentile } from './np'
+import { G } from './channels'
 import { PCG64 } from './pcg64'
 
 export const MIN_BRAKE_LAPS = 3             // coaching.MIN_BRAKE_LAPS
@@ -46,10 +48,20 @@ function cornerOnsets(windows: Array<[number, number]>, apexes: number[], onsets
 
 /** Session._brake_rows_by_lap's onsets: per clean lap, cid → the brake onset on the REFERENCE
  *  odometer (× totalRef / lapTotal), only at corners the lap matched on track at both edges. */
-export function brakeOnsetRows(sc: SessionCorners, ch: SessionChannels | null | undefined): BrakeRows {
+export function brakeOnsetRows(sc: SessionCorners, ch: SessionChannels | null | undefined,
+  detail?: BrakeDetail): BrakeRows {
   const ca = sc.corners
   const rows: BrakeRows = []
   if (!ca || !ca.list.length || !sc.clean.length || !ch) return rows
+  // WEB-36: Session._brake_rows' other two entries — the event's peak over the session's
+  // demonstrated maximum (DrivingChannels._a_max over every measured lap's events) and the
+  // constant-decel model's metres past the onset (lap_brake_points' metres_later).
+  let aMax = 0
+  if (detail) {
+    const peaks: number[] = []
+    for (const lc of ch.laps.values()) for (const e of lc.events) if (Number.isFinite(e.peakDecel) && e.peakDecel > 0) peaks.push(e.peakDecel)
+    aMax = peaks.length ? Math.max(percentile(peaks, AMAX_PCT), AMAX_FLOOR_G) : AMAX_FLOOR_G
+  }
   for (const id of sc.clean) {
     const events: BrakeEvent[] = ch.laps.get(id)?.events ?? []
     const stats = ca.stats.get(id) ?? []
@@ -79,6 +91,14 @@ export function brakeOnsetRows(sc: SessionCorners, ch: SessionChannels | null | 
       if (apexKmh / 3.6 >= at(onset, L.d, kmh) / 3.6) continue   // optimal_brake_distance: None
       if (!(edgeOk[2 * i] && edgeOk[2 * i + 1])) continue          // lap_corner_resolved
       row.set(ca.list[i].cid, onset * scale)
+      if (detail) {
+        const vEntry = at(onset, L.d, kmh) / 3.6, vApex = apexKmh / 3.6
+        const d = (vEntry ** 2 - vApex ** 2) / (2.0 * (aMax * G + G * Math.sin(0.0)))
+        const later = (stats[i].minSpeedDist - d) - onset
+        let m = detail.get(id)
+        if (!m) detail.set(id, (m = new Map()))
+        m.set(ca.list[i].cid, [onset * scale, aMax > 0 ? events[mine[mine.length - 1]].peakDecel / aMax : null, later])
+      }
     }
     if (row.size) rows.push([id, row])
   }
@@ -86,6 +106,11 @@ export function brakeOnsetRows(sc: SessionCorners, ch: SessionChannels | null | 
 }
 
 export type BrakeRows = Array<[number, Map<number, number>]>
+/** Session._brake_rows in full, by lap id: cid → [onset on the reference odometer, commit fraction
+ *  (peak / a_max), metres_later]. */
+export type BrakeDetail = Map<number, Map<number, [number, number | null, number]>>
+export const AMAX_PCT = 90.0       // driving.AMAX_PCT
+export const AMAX_FLOOR_G = 0.30   // driving.AMAX_FLOOR_G
 
 /** Session.coaching_brake_direction's pairs off `brakeOnsetRows`: cid → [(onset, time through
  *  the corner)], in the desktop's dict order (first seen). */

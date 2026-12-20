@@ -503,6 +503,8 @@ const cases = {
     await page.click('details.stats > summary')
     const rows = await page.$$('table.stats-table tbody tr')
     expect(rows.length >= 2, `${rows.length} Stats rows`)
+    const braking = await page.$$eval('table.stats-braking tbody tr', (r) => r.length)
+    expect(braking >= 1, 'no BRAKING rows')
     const minH = await page.$$eval('table.stats-table tbody tr', (r) => Math.min(...r.map((x) => x.getBoundingClientRect().height)))
     expect(minH >= 44, `row height ${minH}`)
     const at = []

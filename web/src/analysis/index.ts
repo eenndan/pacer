@@ -17,12 +17,12 @@ import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
 import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
-import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDirection, type BrakeRows } from './brakePoints'
+import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { cornerRows } from './statsTables'
+import { brakeRowsTable, cornerRows } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
-import { axisCheck, axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
+import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
 import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
 import { summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
@@ -53,18 +53,17 @@ export interface AnalyzeOptions {
   deferG?: boolean
 }
 
-/** What `analysis.late()` adds to the posted Session: `g`, and — only when the cross-check refused
- *  an accelerometer the axis check passed — the brake / coast channels and coaching re-derived on
- *  the GPS grid (a key present with `undefined` means the field is now absent). */
-export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching'>>
+/** What `analysis.late()` adds to the posted Session: `g`, and — only when the meter refused the
+ *  accelerometer — the brake / coast channels, coaching and BRAKING re-derived on the GPS grid (a key present with `undefined` means the field is now absent). */
+export type LatePatch = Partial<Pick<Session, 'g' | 'brake' | 'coast' | 'coaching' | 'stats'>>
 
-/** The early path's grid: an IMU the g-meter would use (gmeter.compute's have_imu) that the axis
- *  check does not refuse. */
+/** The early path's grid: the ACCL stamps wherever the g-meter could use the IMU at all
+ *  (gmeter.compute's have_imu). Either refusal — the axis check, the cross-check — is left to
+ *  `late`, which re-derives the channels on the GPS grid then (an axis check here cost ~10 % of the
+ *  first lap on a 4 GB chapter, for a verdict almost every recording passes). */
 function provisionalAccl(raw: RawTelemetry & RawExtras): boolean {
   const i = raw.imu
-  if (!i?.accl || !i.grav || !i.cori || i.accl.t.length <= 10 || i.grav.t.length <= 4 || i.cori.t.length <= 4) return false
-  const ax = axisCheck(i.accl, i.grav)
-  return !ax || ax.ok
+  return !!i?.accl && !!i.grav && !!i.cori && i.accl.t.length > 10 && i.grav.t.length > 4 && i.cori.t.length > 4
 }
 
 export interface Analysis {
@@ -237,9 +236,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // WEB-36: the g-meter (Session._build_gmeter): the IMU joined BY LABEL to the trace, one fit per
     // chapter; its grid is the one the brake threshold is measured on (the ACCL stamps, or the
     // trace's own when the accelerometer is refused or absent). With `deferG` it is computed AFTER
-    // the session is posted (analysis.late): the threshold then starts on the axis check's verdict
-    // alone (the cheap half of the refusal) and is re-derived in `late` only when the cross-check
-    // refuses — the final Session is the same either way (gmeter_check.ts proves it).
+    // the session is posted (analysis.late): the threshold then starts on the ACCL grid wherever an
+    // IMU exists and is re-derived in `late` only when the meter refuses it — the final Session is
+    // the same either way (gmeter_check.ts proves it).
     if (sc.corners && sc.best !== null) {
       session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
         list: sc.corners.list.map((c, k) => ({ n: c.cid, startDist: c.enter, apexDist: c.apex,
@@ -255,15 +254,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const ideal = idealField(segmentBests = idealOf(sc), info[sc.best].timeS)
       if (ideal) session.ideal = ideal
     }
+    // The columns `derive` and `late` read; with `deferG`, copies (the posted Session's buffers are
+    // transferred away from the worker before `late` runs).
+    let C = { t: cols.t, x: cols.x, y: cols.y, fullSpeed: cols.fullSpeed, starts: raw.chapterMediaStartS }
     /** The brake / coast channels and everything read off them, onto `into`. */
     const derive = (acclGrid: boolean, into: Partial<Session>) => {
-      const channels = sessionChannels(sc, valid, cols.t, cols.fullSpeed, acclGrid ? raw.imu?.accl : undefined)
+      const channels = sessionChannels(sc, valid, C.t, C.fullSpeed, acclGrid ? raw.imu?.accl : undefined)
       if (channels) {
-        const brake = new Uint8Array(cols.t.length), coast = new Uint8Array(cols.t.length)
+        const brake = new Uint8Array(C.t.length), coast = new Uint8Array(C.t.length)
         for (const [id, ch] of channels.laps) {
           const L = info[id], t0 = sc.cols(id).t[0], e = sc.arrays(id).elapsed
-          for (let j = L.startIdx; j < L.endIdx && j < cols.t.length; j++) {   // raw fixes [startIdx, endIdx)
-            const x = cols.t[j] - t0
+          for (let j = L.startIdx; j < L.endIdx && j < C.t.length; j++) {   // raw fixes [startIdx, endIdx)
+            const x = C.t[j] - t0
             if (ch.events.some((ev) => x >= ev.onsetTime - 1e-9 && x <= ev.onsetTime + ev.duration + 1e-9)) brake[j] = 1
             if (ch.coasts.some((c) => x >= e[c.i0] - 1e-9 && x <= e[c.i1] + 1e-9)) coast[j] = 1
           }
@@ -277,9 +279,13 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (sc.corners && sc.best !== null) {
         const opps = opportunities = opportunitiesOf(sc, channels)
         // WEB-34: the braking-direction test over the same laps' brake onsets.
-        brakeRows = brakeOnsetRows(sc, channels)
+        const detail: BrakeDetail = new Map()
+        brakeRows = brakeOnsetRows(sc, channels, detail)
         brakes = brakeDirections(brakePairs(sc, brakeRows))
         if (opps && sc.corners.list.length) into.coaching = coachingField(opps, valid.length, sc.dropout.size, brakes)
+        // WEB-36: the Stats page's BRAKING table, beside CORNERS.
+        const braking = brakeRowsTable(sc.corners.list.map((c) => c.cid), brakeRows, detail)
+        if (braking.length || session.stats) into.stats = { corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
       }
       return { channels, opportunities, brakes, brakeRows }
     }
@@ -301,17 +307,18 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     const early = provisionalAccl(raw)
     const d = derive(early, session)
     disposeLaps = false
+    C = { t: cols.t.slice(), x: cols.x.slice(), y: cols.y.slice(), fullSpeed: cols.fullSpeed.slice(), starts: raw.chapterMediaStartS.slice() }
     const late = (): LatePatch => {
       try {
-        const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)
+        const gmeter = gmeterOf({ ...raw, chapterMediaStartS: C.starts }, C.t, C.x, C.y, C.fullSpeed)
         const patch: Partial<Session> = {}
         const g = gField(gmeter)
         if (g) patch.g = g
         if ((gmeter?.source === 'accl') !== early) {
-          // The cross-check refused what the axis check passed: the threshold moves to the GPS grid.
+          // The meter refused the accelerometer: the threshold moves to the GPS grid.
           const into: Partial<Session> = {}
           derive(!early, into)
-          patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching
+          patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching; patch.stats = into.stats
         }
         return patch
       } finally {
