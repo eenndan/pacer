@@ -19,7 +19,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRows, perLapRows, straightsTable } from './statsTables'
+import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
@@ -266,20 +266,25 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     // the session is posted (analysis.late): the threshold then starts on the ACCL grid wherever an
     // IMU exists and is re-derived in `late` only when the meter refuses it — the final Session is
     // the same either way (gmeter_check.ts proves it).
+    let cRows: CornerRow[] = [], sRep: StraightStat[] = []
     if (sc.corners && sc.best !== null) {
       session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
         list: sc.corners.list.map((c, k) => ({ n: c.cid, startDist: c.enter, apexDist: c.apex,
           endDist: c.exit, direction: c.direction > 0 ? 'left' as const : 'right' as const,
           turnDeg: c.turnDeg, x: sc.corners!.apexXY[k][0], y: sc.corners!.apexXY[k][1] })) }
       // WEB-36: the Stats page's CORNERS table, its cells as the desktop prints them.
-      const rows = cornerRows(sc)
+      const rows = cRows = cornerRows(sc)
       if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
       // WEB-38: CORNERS BY LAP, the laps × corners grid.
       const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional)
       if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
       // WEB-39: STRAIGHTS, the partition's even segments.
-      const straights = straightsTable(sc)
-      if (straights) session.stats = { ...session.stats, corners: session.stats?.corners ?? [], straights }
+      const st = straightsTable(sc)
+      if (st) {
+        const { report, ...straights } = st
+        sRep = report
+        session.stats = { ...session.stats, corners: session.stats?.corners ?? [], straights }
+      }
     }
     let segmentBests: SegmentBests | null = null
     if (sc.corners && sc.best !== null) {
@@ -321,8 +326,14 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         // WEB-39: COASTING, off the same channels' coast spans.
         const cr = coastRows(sc, channels)
         const coasting = cr ? coastTable(sc.corners.list.map((c) => c.cid), cr) : null
+        // WEB-51: the note under CORNERS (it quotes the Coaching ranking and the ideal lap's gap).
+        const cornersNoteText = cornersNote(cRows, opps, session.ideal?.gapMs ?? null)
+        // ...and under STRAIGHTS (it quotes the Coaching lead and the IDEAL LAP's give-backs).
+        const sNote = session.stats?.straights ? straightsNote(sRep, segmentBests, sc.best, opps, estimated) : ''
         if (braking.length || coasting || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [],
-          ...(braking.length ? { braking } : {}), coasting: coasting ?? undefined }
+          ...(braking.length ? { braking } : {}), coasting: coasting ?? undefined,
+          ...(cornersNoteText ? { cornersNote: cornersNoteText } : {}),
+          ...(sNote && session.stats?.straights ? { straights: { ...session.stats.straights, note: sNote } } : {}) }
       }
       return { channels, opportunities, brakes, brakeRows }
     }

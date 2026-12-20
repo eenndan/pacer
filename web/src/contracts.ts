@@ -145,6 +145,10 @@ export interface Session {
     /** BRAKING (studio/stats_braking.py): Corner · n · Onset σ m · Span m · Commit % · Bound m (est),
      *  the corners with a matched brake event; absent when none has one. */
     braking?: { n: number; cells: string[] }[]
+    /** WEB-51: the note under CORNERS (CornersSection._note_text): what Med loss is measured
+     *  against, which lap × corner times count, the Coaching tab's totals over the same corners,
+     *  the ideal lap's gap. Absent with no rows. */
+    cornersNote?: string
     /** WEB-38: CORNERS BY LAP (stats_panel._refresh_corner_grid): Lap · Lap time · C1…, per clean lap
      *  the cells as printed, each corner's heat level (−2…+2) and whether its window was unmatched. */
     byLap?: { columns: string[]; rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[] }
@@ -153,7 +157,9 @@ export interface Session {
     perLap?: { n: number; cells: string[] }[]
     /** WEB-39: STRAIGHTS (studio/stats_straights.py): Straight · Best · Median · σ (s) · Trap best ·
      *  Trap med · Exit Δ, the heading with its "too short to list" count; `n` = the corner feeding it. */
-    straights?: { heading: string; rows: { n: number; cells: string[] }[] }
+    straights?: { heading: string; rows: { n: number; cells: string[] }[]
+      /** WEB-51: the exit-leverage note under it (StraightsSection._note_text); absent when empty. */
+      note?: string }
     /** WEB-39: COASTING (studio/stats_coasting.py): Where · s / lap · Laps · Share % · vs the top
      *  place, its heading and note; `n` = the corner a row rings. Reads the coast channel, so it is
      *  re-sent with the late message when the threshold moves. */

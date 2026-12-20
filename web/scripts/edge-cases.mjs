@@ -668,7 +668,7 @@ const cases = {
     expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
       `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.focus(`#${ids[0]}`)
-    const seen = []
+    const seen = [], notes = []
     for (let k = 0; k < ids.length; k++) {
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
@@ -676,10 +676,16 @@ const cases = {
         const cap = panel.querySelector('.stats-cap'), scroller = panel.querySelector('.stats-scroll')
         const c = cap.getBoundingClientRect()
         const table = panel.querySelector('table'), note = panel.querySelector('#stats-note-coasting')
+        // WEB-51: the notes under CORNERS and STRAIGHTS (the desktop's sentences), when the session has one
+        const under = panel.querySelector('#stats-note-corners, #stats-note-straights')
+        const u = under?.getBoundingClientRect()
         return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
           tables: document.querySelectorAll('table.stats-table').length, capInScroller: !!scroller && scroller.contains(cap),
           capOk: c.left >= 0 && c.right <= window.innerWidth + 0.5 && cap.scrollWidth <= cap.clientWidth + 1,
           note: note?.textContent ?? null,
+          under: under ? { text: under.textContent, inScroller: !!scroller && scroller.contains(under),
+            ok: u.left >= 0 && u.right <= window.innerWidth + 0.5 && under.scrollWidth <= under.clientWidth + 1,
+            afterTable: !!table && !!(table.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING) } : null,
           described: table ? table.getAttribute('aria-describedby').split(' ').every((d) => !!document.getElementById(d)) : !!note }
       })
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
@@ -687,6 +693,19 @@ const cases = {
       expect((r.tables === 1 && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
         `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
+      if (r.id === 'stats-tab-corners') {
+        expect(r.under && /^Med loss is measured against each corner's own Best above/.test(r.under.text)
+          && r.under.text.endsWith('Different baselines, different questions — not three estimates of one.'),
+          `CORNERS note: ${JSON.stringify(r.under)}`)
+        notes.push(`CORNERS note ${r.under.text.length} chars`)
+      }
+      if (r.under) expect(!r.under.inScroller && r.under.ok && r.under.afterTable, `${r.id}: note ${JSON.stringify(r.under)}`)
+      if (r.id === 'stats-tab-straights') {
+        // the synthetic straights are level (no slow exit ranks), so the note may be absent: when shown
+        // it is one of the desktop's two openings (check.mjs proves the wording)
+        expect(!r.under || /^(Slow exit costing the most: C\d+\. |No slow exit to rank: after )/.test(r.under.text), `STRAIGHTS note: ${r.under?.text}`)
+        notes.push(r.under ? `STRAIGHTS note ${r.under.text.length} chars` : 'no STRAIGHTS note (no slow exit ranks)')
+      }
       seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
       await page.keyboard.press('ArrowRight')
     }
@@ -697,7 +716,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
