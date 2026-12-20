@@ -16,6 +16,9 @@
 import type { BrakeDetail, BrakeRows } from './brakePoints'
 import type { SessionCorners } from './corners'
 import { median, percentile, sigma } from './np'
+import { MIN_COAST_S, pairwiseSum, projectOnLap, type SessionChannels } from './channels'
+import { interp } from './lag'
+import { PCG64 } from './pcg64'
 
 export const CORNER_COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med'] as const
 export const CORNERS_HEADING = 'CORNERS · speeds in km/h'
@@ -277,4 +280,156 @@ export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
     return { n: i + 1, cells: [`${starred.has(i) ? BEST_MARK : ''}${i + 1}${p.warned.has(i) ? WARN_SUFFIX : ''}`, fmtTime(lt),
       f(vmax, 1), f(avg, 1), f(vmin, 1), f(lat, 2), f(brk, 2), f(brakeS, 1), f(coastS, 1)] }
   })
+}
+
+// ---- WEB-39: STRAIGHTS (studio/stats_straights.py) ------------------------------------------------
+// Session.straights_report → stats.straights_report over the corner partition's EVEN segments, the
+// cells as StraightsSection.refresh prints them, km/h. Each column counts only the laps whose edges
+// IT reads were matched on track (C4: the time both ends, the trap speed the end, the exit Δ the
+// preceding corner's exit, on the best lap too). A straight under 0.05 s is "too short to list".
+// NOT PORTED: the exit-leverage note under the table (it ranks against the Coaching tab's lead
+// ties and the IDEAL LAP's "gave all of it back" rows), and every hover.
+
+export const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ'] as const
+export interface LabelledRows { heading: string; rows: { n: number; cells: string[] }[] }
+
+/** stats.straight_label: the k-th straight's label and the corner feeding it. */
+function straightLabel(cids: number[], k: number): [string, number] {
+  const n = cids.length
+  if (k === 0) return [n ? `S/F → C${cids[0]}` : 'S/F', n ? cids[n - 1] : 0]
+  if (k === n) return [`C${cids[n - 1]} → S/F`, cids[n - 1]]
+  return [`C${cids[k - 1]} → C${cids[k]}`, cids[k - 1]]
+}
+
+export function straightsTable(sc: SessionCorners): LabelledRows | null {
+  const ca = sc.corners
+  if (!ca || !ca.list.length || sc.best === null || !sc.clean.length) return null
+  const cids = ca.list.map((c) => c.cid), n = cids.length
+  const times: number[][] = [], traps: number[][] = [], exits: number[][] = [], edges: boolean[][] = []
+  for (const id of sc.clean) {
+    const L = sc.arrays(id), st = ca.stats.get(id), seg = ca.segs.get(id)
+    if (L.d.length < 2 || !st || st.length !== n || !seg) continue
+    const ok = seg.edgeOk
+    times.push(Array.from({ length: n + 1 }, (_, k) => ((k === 0 || ok[2 * k - 1]) && (k === n || ok[2 * k]) ? seg.times[2 * k] : NaN)))
+    traps.push([...st.map((s, k) => (ok[2 * k] ? s.entrySpeed * 3.6 : NaN)), L.v[L.v.length - 1] * 3.6])
+    exits.push(st.map((s, k) => (ok[2 * k + 1] ? s.exitSpeed * 3.6 : NaN)))
+    edges.push(ok)
+  }
+  if (!times.length) return null
+  const bst = ca.stats.get(sc.best), bok = ca.segs.get(sc.best)?.edgeOk ?? []
+  const bestExits = bst && bst.length === n ? bst.map((s, k) => (bok[2 * k + 1] ? s.exitSpeed * 3.6 : NaN)) : cids.map(() => NaN)
+  const col = (rows: number[][], k: number) => rows.map((r) => r[k]).filter((v) => Number.isFinite(v))
+  const all: { label: string; ring: number; n: number; cells: string[]; keep: boolean }[] = []
+  for (let k = 0; k <= n; k++) {
+    const t = col(times, k), tr = col(traps, k), m = t.length
+    const best = m ? Math.min(...t) : null, med = m ? median(t) : null
+    const ex = k >= 1 ? col(exits, k - 1) : null
+    const delta = ex && ex.length && Number.isFinite(bestExits[k - 1]) ? median(ex) - bestExits[k - 1] : null
+    const nExit = ex ? ex.length : m
+    const [label, ring] = straightLabel(cids, k)
+    all.push({ label, ring, n: m, keep: (m === 0 && times.length > 0) || Math.max(best ?? 0, med ?? 0) >= 0.05, cells: [
+      label, fixed(best, 2), fixed(med, 2), fixed(m >= MIN_SPREAD_LAPS ? sigma(t) : null, 2),
+      fixed(tr.length ? Math.max(...tr) : null, 1), fixed(tr.length ? median(tr) : null, 1),
+      delta !== null && nExit >= 2 ? fmtSigned(delta, 1) : DASH] })
+  }
+  const rows = all.filter((r) => r.keep)
+  if (!rows.length) return null
+  const stubs = all.length - rows.length
+  return { heading: `STRAIGHTS · speeds in km/h${stubs ? ` · ${stubs} too short to list` : ''}`,
+    rows: rows.map((r) => ({ n: r.ring, cells: r.cells })) }
+}
+
+// ---- WEB-39: COASTING (studio/stats_coasting.py) --------------------------------------------------
+// Session.coast_report: every clean lap's coasting spans (the coast channel) split over the corner/
+// straight partition on the lap's own odometer and clock, ranked by seconds per lap; a place is
+// "tied" with the leader unless a seeded paired sign-flip test (stats.paired_signflip_p, numpy's
+// default_rng(0).integers(0, 2) draws) separates it at p < 0.05. Heading, note and cells as
+// CoastingSection.refresh prints them. NOT PORTED: the hovers.
+
+export const COAST_COLUMNS = ['Where', 's / lap', 'Laps', 'Share %', 'vs the top place'] as const
+const COAST_LEAD_ALPHA = 0.05, COAST_SIGNFLIP_DRAWS = 10_000
+const COAST_LIST_MIN_S = MIN_COAST_S / 5, COAST_NAMES_MAX = 6
+
+/** stats.coast_seconds_by_piece: one lap's coasting seconds inside each piece of `edges`. */
+export function coastSecondsByPiece(spans: { startDist: number; endDist: number }[], edges: number[],
+  dist: Float64Array, elapsed: Float64Array): number[] {
+  const out = new Array<number>(Math.max(edges.length - 1, 0)).fill(0)
+  if (!out.length || dist.length < 2) return out
+  for (const sp of spans) {
+    for (let j = 0; j < out.length; j++) {
+      const a = Math.max(edges[j], sp.startDist), b = Math.min(edges[j + 1], sp.endDist)
+      if (b > a) { const [tb, ta] = interp([b, a], dist, elapsed); out[j] += tb - ta }
+    }
+  }
+  return out
+}
+
+/** stats.paired_signflip_p over the columns of `d` (laps × k). */
+export function pairedSignflipP(d: number[][], draws = COAST_SIGNFLIP_DRAWS, seed = 0): number[] {
+  const n = d.length, k = n ? d[0].length : 0
+  if (!n || !k) return new Array<number>(k).fill(1)
+  const obs = Array.from({ length: k }, (_, j) => { let s = 0; for (let i = 0; i < n; i++) s += d[i][j]; return Math.abs(s / n) })
+  const g = new PCG64(seed), sg = new Float64Array(n), hits = new Array<number>(k).fill(0)
+  for (let r = 0; r < draws; r++) {
+    for (let i = 0; i < n; i++) sg[i] = (g.nextUint32() >>> 31) * 2 - 1   // Lemire on [0, 1]: the top bit
+    for (let j = 0; j < k; j++) {
+      let s = 0
+      for (let i = 0; i < n; i++) s += sg[i] * d[i][j]
+      if (Math.abs(s) / n >= obs[j] - 1e-12 * Math.max(obs[j], 1.0)) hits[j]++
+    }
+  }
+  return hits.map((h) => (1.0 + h) / (draws + 1.0))
+}
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+/** Python's f"{x:.0f}": half to even where the double is an exact tie. */
+const fixed0 = (x: number) => { const r = Math.round(x); return (Math.abs(x - Math.trunc(x)) === 0.5 && r % 2 ? r - 1 : r).toFixed(0) }
+
+/** stats.coast_report + CoastingSection.refresh + coast_note; null without a lap row. */
+export function coastTable(cids: number[], m: number[][]): (LabelledRows & { note: string }) | null {
+  if (!m.length) return null
+  const n = m.length, np_ = 2 * cids.length + 1
+  const mean = Array.from({ length: np_ }, (_, j) => { let s = 0; for (let i = 0; i < n; i++) s += m[i][j]; return s / n })
+  const perLap = pairwiseSum(mean, 0, np_)
+  const order = mean.map((v, j) => [v, j] as const).filter(([v]) => v > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([, j]) => j)
+  const laps = plural(n, 'clean lap'), these = n === 1 ? 'this' : 'these'
+  if (!order.length) return { heading: 'COASTING', note: `No coasting was detected on the ${laps}.`, rows: [] }
+  const lead = order[0], rest = order.slice(1), tied = new Set([lead])
+  if (rest.length) pairedSignflipP(m.map((r) => rest.map((j) => r[lead] - r[j]))).forEach((p, q) => { if (p >= COAST_LEAD_ALPHA) tied.add(rest[q]) })
+  const sep = tied.size === 1
+  const places = order.map((j) => {
+    const [label, ring] = j % 2 ? [`C${cids[(j - 1) >> 1]}`, cids[(j - 1) >> 1]] : straightLabel(cids, j >> 1)
+    return { label, ring, s: mean[j], laps: m.filter((r) => r[j] > 0).length, share: mean[j] / perLap, tied: tied.has(j) }
+  })
+  const listed = places.filter((p) => p.s >= COAST_LIST_MIN_S), unlisted = places.length - listed.length
+  const heading = unlisted ? `COASTING · ${unlisted} ${unlisted === 1 ? 'place' : 'places'} under ${COAST_LIST_MIN_S.toFixed(2)} s/lap not listed` : 'COASTING'
+  const p0 = places[0]
+  let note: string
+  if (!listed.length) note = `Too little coasting to list on the ${laps}: under ${COAST_LIST_MIN_S.toFixed(2)} s a lap in every place.`
+  else if (places.length === 1) note = `All the coasting on the ${laps} is in ${p0.label}: ${p0.s.toFixed(2)} s a lap.`
+  else if (sep) note = `${p0.label} holds the most coasting — ${p0.s.toFixed(2)} s a lap, more than ${places[1].label} (${places[1].s.toFixed(2)} s) or anywhere else by a margin ${these} ${laps} can separate.`
+  else {
+    const t = places.filter((p) => p.tied), names = t.map((p) => p.label)
+    const list = names.length > COAST_NAMES_MAX ? `${names.slice(0, COAST_NAMES_MAX).join(', ')} and ${names.length - COAST_NAMES_MAX} more`
+      : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    note = `No one place leads: ${list} are tied — between ${Math.min(...t.map((p) => p.s)).toFixed(2)} and ${p0.s.toFixed(2)} s of coasting a lap, and ${these} ${laps} cannot put them in order.`
+  }
+  return { heading, note, rows: listed.map((p) => ({ n: p.ring, cells: [p.label, p.s.toFixed(2), `${p.laps}/${n}`, fixed0(p.share * 100.0),
+    !p.tied ? 'less' : sep ? 'top' : 'tied'] })) }
+}
+
+/** Session._coast_rows: the clean laps' piece seconds; null without corners / a lap / channels. */
+export function coastRows(sc: SessionCorners, ch: SessionChannels | null | undefined): number[][] | null {
+  const ca = sc.corners
+  if (!ca || !ca.list.length || !sc.clean.length || !ch) return null
+  const interior = ca.list.flatMap((c) => [c.enter, c.exit])
+  const rows: number[][] = []
+  for (const id of sc.clean) {
+    const L = sc.arrays(id)
+    if (L.d.length < 2 || !(L.d[L.d.length - 1] > 0)) continue
+    const total = L.d[L.d.length - 1]
+    const edges = [0.0, ...projectOnLap(interior, ca.totalRef, total, ca.aligns.get(id) ?? null), total]
+    rows.push(coastSecondsByPiece(ch.laps.get(id)?.coasts ?? [], edges, L.d, L.elapsed))
+  }
+  return rows.length ? rows : null
 }

@@ -621,13 +621,17 @@ const cases = {
         const panel = document.querySelector('[role="tabpanel"]')
         const cap = panel.querySelector('.stats-cap'), scroller = panel.querySelector('.stats-scroll')
         const c = cap.getBoundingClientRect()
+        const table = panel.querySelector('table'), note = panel.querySelector('#stats-note-coasting')
         return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
-          tables: document.querySelectorAll('table.stats-table').length, capInScroller: scroller.contains(cap),
+          tables: document.querySelectorAll('table.stats-table').length, capInScroller: !!scroller && scroller.contains(cap),
           capOk: c.left >= 0 && c.right <= window.innerWidth + 0.5 && cap.scrollWidth <= cap.clientWidth + 1,
-          described: !!document.getElementById(panel.querySelector('table').getAttribute('aria-describedby')) }
+          note: note?.textContent ?? null,
+          described: table ? table.getAttribute('aria-describedby').split(' ').every((d) => !!document.getElementById(d)) : !!note }
       })
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
-      expect(r.tables === 1 && r.rows >= 1, `${r.id}: ${r.tables} tables, ${r.rows} rows`)
+      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast)
+      expect((r.tables === 1 && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+        `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
       await page.keyboard.press('ArrowRight')

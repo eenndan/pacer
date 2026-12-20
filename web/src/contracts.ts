@@ -145,7 +145,14 @@ export interface Session {
     byLap?: { columns: string[]; rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[] }
     /** WEB-38: PER LAP (stats_panel._refresh_lap_table): Lap · Time · Vmax · Avg · Min · Lat g · Brk g ·
      *  Brake s · Coast s per valid lap, as printed; arrives with the late message (it reads Session.g). */
-    perLap?: { n: number; cells: string[] }[] }
+    perLap?: { n: number; cells: string[] }[]
+    /** WEB-39: STRAIGHTS (studio/stats_straights.py): Straight · Best · Median · σ (s) · Trap best ·
+     *  Trap med · Exit Δ, the heading with its "too short to list" count; `n` = the corner feeding it. */
+    straights?: { heading: string; rows: { n: number; cells: string[] }[] }
+    /** WEB-39: COASTING (studio/stats_coasting.py): Where · s / lap · Laps · Share % · vs the top
+     *  place, its heading and note; `n` = the corner a row rings. Reads the coast channel, so it is
+     *  re-sent with the late message when the threshold moves. */
+    coasting?: { heading: string; note: string; rows: { n: number; cells: string[] }[] } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 
