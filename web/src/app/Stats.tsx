@@ -99,6 +99,24 @@ export default function StatsPanel(props: { session: Session }) {
   const [picked, setPicked] = useState<TilesTabId>('corners')
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
+  // WEB-76: the hovers (./StatsHovers.ts): one controller on the panel body, reading the current
+  // session. (useState and useEffect only: a new preact hook here would be a new export of boot.js.)
+  const [body, setBody] = useState<HTMLDivElement | null>(null)
+  const [cur76] = useState(() => ({ s }))
+  cur76.s = s
+  useEffect(() => {
+    if (!body) return
+    // Nothing is fetched or built until a hover is first asked for: then ./StatsHovers takes over.
+    const kinds = ['pointerover', 'focusin', 'pointerup']
+    let off: (() => void) | null = null, dead = false
+    const first = (e: Event) => {
+      if (!(e.target as Element).closest('[data-hover]')) return
+      for (const k of kinds) body.removeEventListener(k, first)
+      void import('./StatsHovers').then((h) => { if (!dead) off = h.attachHovers(body, () => cur76.s, e) })
+    }
+    for (const k of kinds) body.addEventListener(k, first)
+    return () => { dead = true; off?.(); for (const k of kinds) body.removeEventListener(k, first) }
+  }, [body])
   const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
   const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
   if (!cur) return null
@@ -150,7 +168,7 @@ export default function StatsPanel(props: { session: Session }) {
         <span class="where-title">Stats</span>
         <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
       </summary>
-      <div class="where-body stats-body">
+      <div class="where-body stats-body" ref={setBody}>
         {s.noLaps ? <div class="stats-nolaps" role="note">
           <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>
           <p class="note">{s.noLaps}</p>
@@ -169,7 +187,7 @@ export default function StatsPanel(props: { session: Session }) {
               lap. A dash says what the figure lacks.</p>
             {[st!.tiles!.session, st!.tiles!.speed, st!.tiles!.driving].map((grp, k) => grp ? (
               <div key={k} class="stats-tiles">
-                <h3 class="stats-h" id={`stats-h-tiles-${k}`}>{grp.heading}</h3>
+                <h3 class="stats-h" id={`stats-h-tiles-${k}`} {...(k === 2 ? { 'data-hover': 'driving', tabIndex: 0 } : {})}>{grp.heading}</h3>
                 <div class="stats-scroll" tabIndex={0} role="region" aria-labelledby={`stats-h-tiles-${k}`}>
                   <table class="stats-table stats-facts stats-tilegroup" aria-describedby="stats-cap-session">
                     <thead>
@@ -178,7 +196,7 @@ export default function StatsPanel(props: { session: Session }) {
                     <tbody>
                       {/* the desktop has no time of day on the demo (Session._stats_wall_clock_ms) */}
                       {grp.tiles.filter((t) => !(demo && t.caption === 'on track')).map((t) => (
-                        <tr key={t.caption}><th scope="row">{t.caption}</th><td>{t.value}</td></tr>
+                        <tr key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}><th scope="row">{t.caption}</th><td>{t.value}</td></tr>
                       ))}
                     </tbody>
                   </table>
@@ -192,7 +210,7 @@ export default function StatsPanel(props: { session: Session }) {
             <h3 class="stats-h">DATA TRUST</h3>
             <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
               the data came from.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table" data-hover="trust">
               <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
                 <thead>
                   <tr><th scope="col">Fact</th><th scope="col">What it says</th></tr>
@@ -216,13 +234,13 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-cap-pace">Your lap times over the clean laps (valid; no GPS dropout, not off the
               line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the
               fastest complete loop from any point on track — a target, not a lap you drove.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Pace table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Pace table" data-hover="pace">
               <table class="stats-table stats-facts stats-pace" aria-describedby="stats-cap-pace">
                 <thead>
                   <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
                 </thead>
                 <tbody>
-                  {st!.pace!.rows.map((r) => <tr key={r.caption}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
+                  {st!.pace!.rows.map((r) => <tr key={r.caption} data-hover={`tile:${r.caption}`} tabIndex={0}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
                 </tbody>
               </table>
             </div>
@@ -233,7 +251,7 @@ export default function StatsPanel(props: { session: Session }) {
             <h3 class="stats-h">{grip ? 'CORNERS · speeds in km/h · grip %' : 'CORNERS · speeds in km/h'}</h3>
             <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
               ◆ marks the corners where your passes vary most and cost most.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways" data-hover="corners">
               <table class="stats-table" aria-describedby={st!.cornersNote ? 'stats-cap-corners stats-note-corners' : 'stats-cap-corners'}>
                 <thead>
                   <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
@@ -300,7 +318,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-cap-braking">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
               the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
               peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways" data-hover="braking">
               <table class="stats-table stats-braking" aria-describedby="stats-cap-braking">
                 <thead>
                   <tr>{BRAKE_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -325,7 +343,7 @@ export default function StatsPanel(props: { session: Session }) {
               the corners and the straights between them, seconds per lap, most first. A row shows that place's corner (a
               straight, the corner feeding it) on lap {target ?? '—'}.</p>
             {st!.coasting!.rows.length ? (
-              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Coasting table, scrolls sideways">
+              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Coasting table, scrolls sideways" data-hover="coasting">
                 <table class="stats-table stats-coasting" aria-describedby="stats-cap-coasting stats-note-coasting">
                   <thead>
                     <tr>{COAST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -351,7 +369,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-cap-straights">Each straight's time in seconds over your clean laps, the speed at
               its end (trap), and how the corner before it is exited: your usual exit against your best lap's. A row shows
               the corner feeding that straight on lap {target ?? '—'}.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Straights table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Straights table, scrolls sideways" data-hover="straights">
               <table class="stats-table stats-straights" aria-describedby={st!.straights!.note ? 'stats-cap-straights stats-note-straights' : 'stats-cap-straights'}>
                 <thead>
                   <tr>{STRAIGHT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -370,14 +388,14 @@ export default function StatsPanel(props: { session: Session }) {
               </table>
             </div>
             {/* WEB-51: the exit-leverage note under the table (StraightsSection._note_text), when it has one */}
-            {st!.straights!.note ? <p class="note stats-cap" id="stats-note-straights">{st!.straights!.note}</p> : null}
+            {st!.straights!.note ? <p class="note stats-cap" id="stats-note-straights" tabIndex={0} data-hover="straightsNote">{st!.straights!.note}</p> : null}
           </> : null}
           {cur.id === 'perlap' ? <>
             <h3 class="stats-h">PER LAP · speeds in km/h</h3>
             <p class="note stats-cap" id="stats-cap-perlap">Every valid lap: top, average and lowest speed, the peak lateral and
               braking g, and the seconds on the brakes and coasting. ★ is your best lap, ⚠ a lap with a GPS dropout or off
               the line. A row selects that lap.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Per-lap table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Per-lap table, scrolls sideways" data-hover="perlap">
               <table class="stats-table stats-perlap" aria-describedby="stats-cap-perlap">
                 <thead>
                   <tr>{LAP_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -401,7 +419,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-cap-bylap">Each clean lap's time through each corner, in seconds. ▼ marks a pass
               well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A muted cell's
               edge could not be matched on track, so it is not compared. A row selects that lap.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners-by-lap table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners-by-lap table, scrolls sideways" data-hover="bylap">
               <table class="stats-table stats-bylap" aria-describedby={st!.byLap!.note ? 'stats-cap-bylap stats-note-bylap' : 'stats-cap-bylap'}>
                 <thead>
                   <tr>{st!.byLap!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -445,7 +463,7 @@ export default function StatsPanel(props: { session: Session }) {
           {cur.id === 'splits' ? <>
             <h3 class="stats-h">SPLITS</h3>
             <p class="note stats-cap" id="stats-cap-splits">{st!.splits!.note} A row selects that lap.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Splits table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Splits table, scrolls sideways" data-hover="splits">
               <table class="stats-table stats-splits" aria-describedby="stats-cap-splits">
                 <thead>
                   <tr>{st!.splits!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -470,7 +488,7 @@ export default function StatsPanel(props: { session: Session }) {
             <p class="note stats-cap" id="stats-cap-stints">Each run on track and how it went: a run ends where the recording holds
               unanalysed time (a pit stop, a spin, laps a GPS dropout flagged). The last two columns, side by side and with no
               verdict, say whether the lap time and your slowest-point speed moved together through the run.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Stints table, scrolls sideways">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Stints table, scrolls sideways" data-hover="stints">
               <table class="stats-table stats-stints" aria-describedby="stats-cap-stints stats-note-stints">
                 <thead>
                   <tr>{STINT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -521,15 +539,14 @@ export default function StatsPanel(props: { session: Session }) {
                 </thead>
                 <tbody>
                   {st!.idealLap!.tiles.map((t) => (
-                    <tr key={t.caption}><th scope="row">{t.caption}</th>
-                      <td title={st!.idealLap!.muted ? 'Provisional or estimated timing: a stitched target shares the lap timing\'s authority' : undefined}>
-                        {st!.idealLap!.muted ? <em>{t.value}</em> : t.value}</td></tr>
+                    <tr key={t.caption} data-hover={`tile:${t.caption}`} tabIndex={0}><th scope="row">{t.caption}</th>
+                      <td>{st!.idealLap!.muted ? <em>{t.value}</em> : t.value}</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
             {st!.idealLap!.rows.length ? (
-              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap segments table, scrolls sideways">
+              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Ideal lap segments table, scrolls sideways" data-hover="ideal">
                 <table class="stats-table stats-ideal" aria-describedby="stats-note-ideal">
                   <thead>
                     <tr>{IDEAL_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>

@@ -214,6 +214,9 @@ export interface Session {
      *  names the rest): value = lead + words + the rest, `words` the verdict in its tone. */
     trust?: { term: string; value: string; caveat: boolean; lead?: string; words?: string
       tone?: 'good' | 'caution' | 'bad' | 'neutral' }[]
+    /** WEB-76: the DATA TRUST card's hover (statsPace.trustTips): computed sentences, and
+     *  [code, ...figures] for the fixed paragraphs the Stats chunk's statsHovers.ts holds. */
+    trustTip?: (string | [number, ...string[]])[]
     /** WEB-53: SECTORS (stats_panel._refresh_sectors): Sector · Best · Median · σ (s) per split
      *  column, and SPLITS (_refresh_splits): Lap · S1… · Lap time per clean lap with its note —
      *  analysis/sectors.ts. Only with sector lines (WEB-54: set by the map's Add sector, through the
@@ -239,7 +242,9 @@ export interface Session {
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */
-    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null } }
+    tiles?: { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null; env?: number | null
+      /** WEB-77: the tiles' hovers' worker-only figures (statsTiles.StatsTiles.tip); absent from an older cached Session. */
+      tip?: { kept: number | null; slow: [number, number, number] | null; mute?: string } } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string
     /** WEB-71: GpsCoverage.refusal() — why a partial-GPS recording's accelerometer is not shown. */
     notShown?: string }

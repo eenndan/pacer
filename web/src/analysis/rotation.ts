@@ -167,6 +167,11 @@ export function rotationSummary(r: RotationCheck): string {
     `${sg(le, 3)}) over ${r.loopN} laps${lag}.`
 }
 
+/** stats_trust's `measured`: the figures, on the row when the two disagree and on the hover always. */
+export const rotationMeasured = (r: RotationCheck) =>
+  `over ${plural(r.loopN, 'closed lap')} the gyroscope's measured yaw integrates to ${fix(r.loopRatioGyro, 3)}×2π and the path-derived rate to ` +
+  `${fix(r.loopRatioPath, 3)}×2π, against an exact ${fmtSigned(loopExact(r), 3)} · r=${fmtSigned(r.cornerCorr, 2)} between them through the corners`
+
 /** stats_trust's Rotation cross-check row: the verdict word, its tone and the rest of the sentence. */
 export function rotationRow(r: RotationCheck): { caveat: boolean; words: string; tone: 'good' | 'caution' | 'bad'; rest: string } {
   const le = loopExact(r)
@@ -180,7 +185,6 @@ export function rotationRow(r: RotationCheck): { caveat: boolean; words: string;
     : r.ok
       ? ` · the gyro and the GPS path each count one full turn per lap, within ${fix(Math.max(gyroOff, pathOff, 0.1), 1)} % over ` +
         `${laps}, and match through the corners${raw}`
-      : ` · over ${laps} the gyroscope's measured yaw integrates to ${fix(r.loopRatioGyro, 3)}×2π and the path-derived rate to ` +
-        `${fix(r.loopRatioPath, 3)}×2π, against an exact ${fmtSigned(le, 3)} · r=${fmtSigned(r.cornerCorr, 2)} between them through the corners`
+      : ` · ${rotationMeasured(r)}`
   return { caveat: !r.ok || po, words: po ? PATH_OFF : r.ok ? 'agrees' : 'DISAGREES', tone: po ? 'caution' : r.ok ? 'good' : 'bad', rest }
 }

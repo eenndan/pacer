@@ -608,6 +608,7 @@ def real_extra_of(s, paths):
     sys.path.insert(0, HERE)
     import dump_charts as dc
     import dump_gmeter as dg
+    import dump_hovers as dh
     import dump_mapline as dm
     import dump_quickest as dq
     import dump_rotation as dr
@@ -653,6 +654,8 @@ def real_extra_of(s, paths):
             "timing": dtq.session_of(s),
             # WEB-73: Session.rotation_cross's figures and summary (dump_rotation.real_of)
             "rotation": dr.real_of(s),
+            # WEB-76: the Stats page's hovers off the real widgets (dump_hovers.real_of)
+            "hovers": dh.real_of(s),
             # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
             # the session's lines and puts them back
             "sectors": ds.real_of(s)}
