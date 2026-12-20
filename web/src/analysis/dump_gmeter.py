@@ -680,8 +680,7 @@ def trust_cases(s):
     crossings), brief crossings alone, the three ⚠ kinds over several laps, a refused accelerometer,
     no g at all — each the real card on `s` with the one accessor it reads patched, beside the
     statsPace.trustRows input that states the same session."""
-    from studio import data_quality
-    from studio import stats_panel
+    from studio import data_quality, stats_panel
     from studio import stats_trust as stt
     valid = s.valid_lap_ids()
     closed = s.lap_count() - 1

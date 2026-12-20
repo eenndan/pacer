@@ -8,10 +8,10 @@
 // DATA TRUST (stats_trust.TrustSection.refresh): the rows the browser can state from what it has —
 // the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
 // g-meter's source, and (WEB-68) Timing: the clock and the quality gate's rejected-fix share
-// (./timing.ts), and (WEB-71) GPS quality over time (the per-second quality strip, ./quality.ts).
-// NOT ported, for want of the data: Video sync (the media-clock fit's residual and the GPS-lag
-// measure's spread), Break in series and Chapter not read (desynced / unreadable chapters), and the
-// Rotation cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
+// (./timing.ts), and (WEB-71) Video sync (the fit's drift reading beside the GPS lag applied) and GPS
+// quality over time (the per-second quality strip, ./quality.ts). NOT ported, for want of the data:
+// Break in series and Chapter not read (desynced / unreadable chapters), and the Rotation
+// cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the
 // g-meter's own CrossCheck; WEB-71 its PARTIAL-GPS clauses (gmeter.ts GpsCoverage). DOM-free: the
 // view only lays the rows out.
 
