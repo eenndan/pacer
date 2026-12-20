@@ -985,5 +985,67 @@ if (sectorsFx) {
   }
 }
 
+// WEB-59: the map line's colouring (fixtures/mapline.json, dump_mapline.py): theme.rainbow_colors
+// string-equal; per session, valid lap and channel (speed, Δ, Δ rate, pedal) the status and hint,
+// the legend texts string-equal, the [lo, hi] limits within 1e-12 (1e-9 s for the Δ channels), every segment's bucket
+// identical, and the per-segment values within 1e-9 where the fixture carries them.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'mapline.json'), 'utf8'))
+  const { rainbowColors, lapLine, speedColour, RAINBOW_N } = await import('./mapLine.ts')
+  const { modeColour } = await import('./mapLineModes.ts')
+  const bad = []
+  for (const [n, want] of Object.entries(fx.colors)) if (rainbowColors(Number(n)).join() !== want.join()) bad.push(`rainbow_colors(${n}): ${rainbowColors(Number(n))} ≠ ${want}`)
+  if (RAINBOW_N !== fx.n) bad.push(`MAP_RAINBOW_N ${RAINBOW_N} ≠ ${fx.n}`)
+  if (bad.length) fail(`map line ramp: ${bad.join('; ')}`)
+  else console.log(`map line ramp: rainbow_colors(n) for n = ${Object.keys(fx.colors).join(', ')} string-equal (${Object.values(fx.colors).flat().length} RGB values)`)
+  for (const [name, laps] of Object.entries(fx.cases)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`map line: no session for ${name}`); continue }
+    const bad = [], tally = {}
+    let vmax = 0, lmax = 0, dmaxL = 0, nVals = 0, nBuckets = 0
+    for (const [lapN, modes] of Object.entries(laps)) {
+      const lap = s.laps.find((l) => l.n === Number(lapN))
+      const line = lap && lapLine(s, lap)
+      if (!line) { bad.push(`lap ${lapN}: no line`); continue }
+      for (const [mode, w] of Object.entries(modes)) {
+        const g = mode === 'speed' ? speedColour(line) : modeColour(mode, s, lap, s.summary.fastestN, line)
+        const st = g?.kind ?? 'none'
+        tally[`${mode} ${st}`] = (tally[`${mode} ${st}`] ?? 0) + 1
+        const at = `lap ${lapN} ${mode}`
+        if (st !== w.status) { bad.push(`${at}: web ${st}, desktop ${w.status}`); continue }
+        if (st === 'hint' && g.text !== w.text) bad.push(`${at}: hint "${g.text}" ≠ "${w.text}"`)
+        if (st !== 'painted') continue
+        if (g.loText !== w.loText || g.hiText !== w.hiText) bad.push(`${at}: legend "${g.loText}"…"${g.hiText}" ≠ "${w.loText}"…"${w.hiText}"`)
+        // Speed's limits are the lap's own samples (an end may be the crossing's interpolated speed)
+        // and pedal's are fixed: equal to 1e-12 relative. The two
+        // Δ channels' are read off the Δ curve, whose values carry the core's ~1e-10 s noise.
+        const dl = Math.max(Math.abs(g.lo - w.lo) / Math.max(1, Math.abs(w.lo)), Math.abs(g.hi - w.hi) / Math.max(1, Math.abs(w.hi)))
+        if (mode === 'delta' || mode === 'delta_rate') dmaxL = Math.max(dmaxL, dl); else lmax = Math.max(lmax, dl)
+        const ids = Array.from(g.ids, (b) => (b < 0 ? '-' : b.toString(16))).join('')
+        nBuckets += ids.length
+        if (ids !== w.buckets) {
+          const k = [...ids].findIndex((c, i) => c !== w.buckets[i])
+          bad.push(`${at}: buckets differ (${ids.length} vs ${w.buckets.length}) first at ${k}: ${ids[k]} ≠ ${w.buckets[k]}`)
+        }
+        if (w.seg) {
+          if (w.seg.length !== g.seg.length) bad.push(`${at}: ${g.seg.length} segments, desktop ${w.seg.length}`)
+          w.seg.forEach((v, i) => {
+            nVals++
+            if (v === null) { if (!Number.isNaN(g.seg[i])) bad.push(`${at} seg ${i}: web ${g.seg[i]}, desktop a gap`) }
+            else vmax = Math.max(vmax, Math.abs(g.seg[i] - v) / Math.max(1, Math.abs(v)))
+          })
+        }
+      }
+    }
+    if (!(vmax <= 1e-9)) bad.push(`values max |Δ| ${vmax}`)
+    if (!(lmax <= 1e-12)) bad.push(`speed / pedal limits max |Δ| ${lmax}`)
+    if (!(dmaxL <= 1e-9)) bad.push(`Δ / Δ rate limits max |Δ| ${dmaxL}`)
+    if (bad.length) fail(`map line ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`map line ${name}: ${Object.keys(laps).length} laps × 4 channels ` +
+      `(${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ')}): statuses, hints and legends string-equal, ` +
+      `${nBuckets} segment buckets identical, speed / pedal limits max rel |Δ| ${lmax.toExponential(2)}, Δ / Δ rate limits ${dmaxL.toExponential(2)}, ${nVals} values max rel |Δ| ${vmax.toExponential(2)}`)
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

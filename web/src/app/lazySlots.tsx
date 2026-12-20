@@ -54,6 +54,17 @@ export function LazySectors(props: { session: Session }) {
   return <P session={props.session} />
 }
 
+// WEB-59: the map line's mode control and legend, a chunk of its own; only on a session with a lap.
+type MapLineMod = typeof import('./MapLine')
+let mapLineP: Promise<MapLineMod> | null = null
+export const loadMapLine = (): Promise<MapLineMod> => (mapLineP ??= import('./MapLine'))
+export function LazyMapLine(props: { session: Session }) {
+  const mod = useLoaded(loadMapLine)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+
 function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)
   useEffect(() => {

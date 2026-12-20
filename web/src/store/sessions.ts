@@ -46,6 +46,8 @@ export interface SessionRecord {
    *  a re-scan of the same files gets the same numbers back; a mismatch drops the lines. */
   sectorLines?: [number, number, number, number][]
   sectorFrame?: [number, number, number]
+  /** WEB-59: the map line's colouring mode last picked for this recording (Session.lineMode). */
+  lineMode?: string
 }
 
 const frameOf = (s: Session): [number, number, number] => [s.x[0] ?? NaN, s.y[0] ?? NaN, s.x.length]
@@ -103,7 +105,9 @@ export async function remember(
   const id = sessionId(session.key, first)
   const timed = session.laps.filter((l) => l.valid)
   // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore).
-  const lines = session.sectorLines ?? (await get<SessionRecord>('sessions', id).catch(() => undefined))?.sectorLines
+  const prev = session.sectorLines && session.lineMode ? undefined : await get<SessionRecord>('sessions', id).catch(() => undefined)
+  const lines = session.sectorLines ?? prev?.sectorLines
+  const lineMode = session.lineMode ?? prev?.lineMode   // WEB-59: likewise the line's mode
   const rec: SessionRecord = {
     id,
     key: session.key,
@@ -120,6 +124,7 @@ export async function remember(
     savedAt: Date.now(),
     cached: true,
     ...(lines ? { sectorLines: lines, sectorFrame: frameOf(session) } : {}),
+    ...(lineMode ? { lineMode } : {}),
   }
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
   try {
@@ -176,4 +181,26 @@ export async function storedSectors(session: Session, chapters: ChapterFile[]): 
   const f = rec?.sectorFrame, now = frameOf(session)
   if (!rec?.sectorLines?.length || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return null
   return rec.sectorLines
+}
+
+/** WEB-59: after a pick of the map line's mode — into the Recent record, and the Session into the
+ *  cache, so a reopen and a fresh scan open on it. Nothing for an unkept session. */
+export async function saveLineMode(session: Session, chapters: ChapterFile[]): Promise<void> {
+  const first = chapters[0]?.file
+  if (!first || !session.lineMode) return
+  const id = sessionId(session.key, first)
+  const [rec, cache] = await Promise.all([get<SessionRecord>('sessions', id), get<CachedSession>('cache', id)])
+  if (!rec) return
+  await write([
+    { store: 'sessions', put: { ...rec, lineMode: session.lineMode } },
+    ...(cache && rec.cached ? [{ store: 'cache' as const, put: { ...cache, session } }] : []),
+  ])
+}
+
+/** WEB-59: the mode a fresh scan of these files should open on, or null. */
+export async function storedLineMode(session: Session, chapters: ChapterFile[]): Promise<string | null> {
+  const first = chapters[0]?.file
+  if (!first || session.lineMode) return null
+  const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
+  return rec?.lineMode ?? null
 }

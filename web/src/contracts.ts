@@ -137,6 +137,13 @@ export interface Session {
    *  Session. */
   brake?: Uint8Array
   coast?: Uint8Array
+  /** WEB-59: the session's brake threshold (driving_channels.thresholds().theta_b, g), which the
+   *  map's Pedal line reads; settled by the late message. Absent with no brake channels. */
+  thetaB?: number
+  /** WEB-59: the map line's colouring mode (map_view._RAINBOW_ORDER), as the user last picked it
+   *  for this recording; absent = the desktop's default, "speed". Kept in the cache and the Recent
+   *  record like the sector lines. */
+  lineMode?: string
   /** WEB-36: the g-meter (studio/gmeter.py) on its 50 Hz grid: lateral g (+ left) and the dial's
    *  longitudinal g (+ accelerating, the GPS speed derivative). On an 'accl' meter `t` is the ACCL
    *  stamps' media clock (no GPS lag) and `long` was laid on it by telemetry label; on a 'gps'

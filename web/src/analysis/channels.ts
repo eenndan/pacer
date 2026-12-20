@@ -127,7 +127,7 @@ export function sessionTheta(traceT: Float64Array, traceKmh: Float64Array, grid?
   return deriveTheta(speedLongG(kmh, gt), kmh)
 }
 
-function win(t: ArrayLike<number>, seconds: number): number {
+export function win(t: ArrayLike<number>, seconds: number): number {
   if (t.length < 3) return 1
   const dt = median(diff(t))
   return Math.max(pyRoundHalfEven(seconds / Math.max(dt, 1e-9)), 1)
@@ -139,7 +139,7 @@ function pyRoundHalfEven(x: number): number {
 }
 
 /** driving._brake_fragments: Schmitt fragments (inclusive index pairs) on a smoothed long-g. */
-function brakeFragments(g: Float64Array, thetaB: number): Array<[number, number]> {
+export function brakeFragments(g: Float64Array, thetaB: number): Array<[number, number]> {
   const n = g.length, hi = thetaB, lo = thetaB * RELEASE_RATIO
   const out: Array<[number, number]> = []
   let i = 0
