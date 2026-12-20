@@ -130,3 +130,81 @@ export function brakeRowsTable(cids: number[], rows: BrakeRows, detail: BrakeDet
   }
   return out
 }
+
+// ---- CORNERS BY LAP (studio/stats_panel.py _refresh_corner_grid over stats.corner_matrix) -------
+// One row per consistency lap (valid, no dropout, on the line), one column per corner: the lap's
+// time through it (lap_corner_stats, the CORNERS table's own times) to the hundredth. A cell is
+// "resolved" when both its window edges were matched on track; only a resolved cell counts toward
+// its column's typical (the median, under MATRIX_MIN_LAPS resolved cells none) and ▼ step (the
+// MATRIX_SCALE_PCT percentile of the deviations from it, floored at MATRIX_SCALE_MIN_S), and only a
+// resolved cell is marked: "▼ " where the printed cell minus the printed median reaches the printed
+// step (_behind_at_print), and a heat level −2…+2 (CornerMatrix.heat). The lead column is the lap,
+// "★ " on the best lap while the timing is verified; the last is the lap time (fmt_time), dashed on
+// a row with a blank cell. A row whose times are not all finite and positive is blanked. The whole
+// grid is absent under MATRIX_MIN_LAPS laps or without a corner.
+
+export const MATRIX_MIN_LAPS = 5
+const MATRIX_SCALE_MIN_S = 0.30
+const MATRIX_SCALE_PCT = 90.0
+const MATRIX_HEAT_STEPS = [0.75, 1.0]
+const BEHIND = '▼'
+const BEST_MARK = '★ '
+
+export interface CornerGrid {
+  /** 'Lap', 'Lap time', then 'C1'… (CORNER_GRID_LEAD_COLUMNS + one per corner). */
+  columns: string[]
+  rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[]
+}
+
+/** _signal.fmt_time: m:ss.mmm, the seconds field formatted (not rounded first), its 60 carried. */
+export function fmtTime(sec: number): string {
+  if (!Number.isFinite(sec)) return DASH
+  const m = Math.floor(sec / 60), s = sec - 60 * m
+  const text = s.toFixed(3).padStart(6, '0')
+  return text[0] === '6' ? `${m + 1}:00.000` : `${m}:${text}`
+}
+
+const printedGap = (a: number, b: number) => pyRound(pyRound(a, 2) - pyRound(b, 2), 2)
+
+export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, verified: boolean): CornerGrid | null {
+  const ca = sc.corners
+  const ids = sc.clean
+  if (!ca || !ca.list.length || !ids.length || ids.length < MATRIX_MIN_LAPS) return null
+  const nc = ca.list.length
+  const cells: (number | null)[][] = [], resolved: boolean[][] = []
+  for (const id of ids) {
+    const st = ca.stats.get(id) ?? [], seg = ca.segs.get(id)
+    const res = seg ? Array.from({ length: nc }, (_, k) => !!(seg.edgeOk[2 * k] && seg.edgeOk[2 * k + 1])) : []
+    const ok = st.length === nc && res.length === nc && st.every((x) => Number.isFinite(x.timeS) && x.timeS > 0)
+    cells.push(ok ? st.map((x) => x.timeS) : new Array(nc).fill(null))
+    resolved.push(ok ? res : new Array(nc).fill(false))
+  }
+  const med: (number | null)[] = [], scale: (number | null)[] = []
+  for (let c = 0; c < nc; c++) {
+    const col: number[] = []
+    for (let r = 0; r < ids.length; r++) { const v = cells[r][c]; if (v !== null && resolved[r][c]) col.push(v) }
+    if (col.length < MATRIX_MIN_LAPS) { med.push(null); scale.push(null); continue }
+    const m = median(col)
+    med.push(m)
+    scale.push(Math.max(MATRIX_SCALE_MIN_S, percentile(col.map((v) => v - m), MATRIX_SCALE_PCT)))
+  }
+  const best = verified ? sc.best : null
+  const rows = ids.map((id, r) => {
+    let complete = true
+    const out: string[] = [], heat: number[] = [], muted: boolean[] = []
+    for (let c = 0; c < nc; c++) {
+      const v = cells[r][c], m = med[c], sc_ = scale[c]
+      let text = v === null ? DASH : v.toFixed(2), level = 0
+      if (v === null) complete = false
+      else if (resolved[r][c] && m !== null && sc_ !== null) {
+        const g = printedGap(v, m)
+        level = MATRIX_HEAT_STEPS.filter((f) => Math.abs(g) >= pyRound(f * sc_, 2)).length * (g > 0 ? 1 : -1)
+        if (g >= pyRound(sc_, 2)) text = `${BEHIND} ${text}`
+      }
+      out.push(text); heat.push(level || 0); muted.push(v !== null && !resolved[r][c])
+    }
+    const lt = complete ? lapTime(id) : null
+    return { n: id + 1, cells: [`${id === best ? BEST_MARK : ''}${id + 1}`, lt === null ? DASH : fmtTime(lt), ...out], heat, muted }
+  })
+  return { columns: ['Lap', 'Lap time', ...ca.list.map((c) => `C${c.cid}`)], rows }
+}

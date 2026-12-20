@@ -607,7 +607,7 @@ def real_extra_of(s, paths):
         a = np.asarray(a, float).reshape(-1, len(cols))
         imu[k] = {"n": len(a), **{c: b64(a[:, j]) for j, c in enumerate(cols)}}
     return {"imu": imu, "gmeter": dg.case_of(s._gmeter, s),
-            "stats": {"corners": dg.corner_cells(s), "braking": dg.braking_cells(s)},
+            "stats": {"corners": dg.corner_cells(s), "braking": dg.braking_cells(s), "byLap": dg.corner_grid_cells(s)},
             "compare": compare_real_of(s)}
 
 

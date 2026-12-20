@@ -139,7 +139,10 @@ export interface Session {
   stats?: { corners: { n: number; direction: 'left' | 'right'; cells: string[]; marked: boolean }[]
     /** BRAKING (studio/stats_braking.py): Corner · n · Onset σ m · Span m · Commit % · Bound m (est),
      *  the corners with a matched brake event; absent when none has one. */
-    braking?: { n: number; cells: string[] }[] }
+    braking?: { n: number; cells: string[] }[]
+    /** WEB-38: CORNERS BY LAP (stats_panel._refresh_corner_grid): Lap · Lap time · C1…, per clean lap
+     *  the cells as printed, each corner's heat level (−2…+2) and whether its window was unmatched. */
+    byLap?: { columns: string[]; rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[] } }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

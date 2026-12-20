@@ -19,7 +19,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, cornerRows } from './statsTables'
+import { brakeRowsTable, cornerGrid, cornerRows } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
@@ -247,6 +247,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-36: the Stats page's CORNERS table, its cells as the desktop prints them.
       const rows = cornerRows(sc)
       if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
+      // WEB-38: CORNERS BY LAP, the laps × corners grid.
+      const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional)
+      if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
     }
     let segmentBests: SegmentBests | null = null
     if (sc.corners && sc.best !== null) {
@@ -285,7 +288,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         if (opps && sc.corners.list.length) into.coaching = coachingField(opps, valid.length, sc.dropout.size, brakes)
         // WEB-36: the Stats page's BRAKING table, beside CORNERS.
         const braking = brakeRowsTable(sc.corners.list.map((c) => c.cid), brakeRows, detail)
-        if (braking.length || session.stats) into.stats = { corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
+        if (braking.length || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
       }
       return { channels, opportunities, brakes, brakeRows }
     }

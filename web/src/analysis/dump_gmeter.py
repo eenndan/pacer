@@ -147,6 +147,36 @@ def braking_cells(s):
         cell(bc.metres_later_med, "{:.1f}")]} for bc in report]
 
 
+def corner_grid_cells(s):
+    """WEB-38: stats_panel.StatsView._refresh_corner_grid, the cell texts, heat levels and muted
+    flags only (CORNERS BY LAP). None where the page hides the grid."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, fmt_time
+    m = s.corner_matrix()
+    if m is None:
+        return None
+    best = s.best_lap_id() if s.timing_verified else None
+    d = stats_service.MATRIX_DECIMALS
+    rows = []
+    for r, lap_id in enumerate(m.lap_ids):
+        cells, heat, muted, complete = [], [], [], True
+        for c in range(len(m.cids)):
+            val = m.cells[r][c]
+            text = DASH if val is None else f"{val:.{d}f}"
+            if val is None:
+                complete = False
+            elif m.resolved[r][c] and m.medians[c] is not None and m.is_behind(r, c):
+                text = "\u25bc " + text
+            cells.append(text)
+            heat.append(m.heat(r, c))
+            muted.append(val is not None and not m.resolved[r][c])
+        lt = s.lap_time(lap_id) if complete else None
+        rows.append({"n": lap_id + 1, "cells": [f"{'★ ' if lap_id == best else ''}{lap_id + 1}",
+                                                fmt_time(lt) if lt is not None else DASH, *cells],
+                     "heat": heat, "muted": muted})
+    return {"columns": ["Lap", "Lap time", *[f"C{c}" for c in m.cids]], "rows": rows}
+
+
 def stats_main(out_path):
     import tempfile
 
@@ -155,7 +185,7 @@ def stats_main(out_path):
 
     from studio import load
     from studio.dev import synth_gopro as sg
-    out, braking = {}, {}
+    out, braking, by_lap = {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -176,9 +206,11 @@ def stats_main(out_path):
             sess = Session.load(paths)
             out[name] = corner_cells(sess)
             braking[name] = braking_cells(sess)
+            by_lap[name] = corner_grid_cells(sess)
         ingest.read_recording = load.read_recording = do.READ
     with open(out_path, "w") as f:
-        json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking}, f,
+        json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking,
+                   "byLap": by_lap}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))
