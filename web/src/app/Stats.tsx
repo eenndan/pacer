@@ -15,8 +15,11 @@
 // WEB-65: Stints, Moments and Ideal lap tabs after Pace, the desktop page's next three sections
 // (analysis/statsStints.ts, statsMoments.ts, statsIdeal.ts): a moment row selects its lap (and moves
 // to its corner), an ideal-lap row moves to its corner on the selected lap; a stint row does nothing.
+// WEB-67: the page's three charts (StatsCharts.tsx, its own lazy chunk, loaded with the Pace or
+// Session tab): the PACE trend sparkline under the PACE table; DISTRIBUTIONS and the friction
+// circle on the Session tab between SPEED · G and DRIVING, where the desktop page puts them.
 
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { scrubTo } from './marker'
 import { store, useStore } from './store'
@@ -57,6 +60,15 @@ const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)']
 
 interface Tab { id: TilesTabId; label: string }
 
+type ChartsMod = typeof import('./StatsCharts')
+let chartsP: Promise<ChartsMod> | null = null
+/** The charts chunk, fetched the first time a tab that draws one shows. */
+function useCharts(want: boolean): ChartsMod | null {
+  const [m, setM] = useState<ChartsMod | null>(null)
+  useEffect(() => { if (want && !m) void (chartsP ??= import('./StatsCharts')).then((x) => setM(() => x)) }, [want])
+  return m
+}
+
 export default function StatsPanel(props: { session: Session }) {
   const s = props.session
   const st = s.stats
@@ -84,8 +96,9 @@ export default function StatsPanel(props: { session: Session }) {
   const [picked, setPicked] = useState<TilesTabId>('corners')
   // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
   const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
-  if (!tabs.length) return null
-  const cur = tabs.find((t) => t.id === picked) ?? tabs[0]!
+  const cur = tabs.find((t) => t.id === picked) ?? tabs[0]
+  const charts = useCharts(cur?.id === 'pace' || cur?.id === 'session')
+  if (!cur) return null
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
     if (target == null) return
@@ -164,8 +177,9 @@ export default function StatsPanel(props: { session: Session }) {
                   </table>
                 </div>
                 {grp.note ? <p class="note stats-cap">{grp.note}</p> : null}
+                {k === 1 && charts ? <><charts.Distributions session={s} /><charts.FrictionCircle session={s} /></> : null}
               </div>
-            ) : null)}
+            ) : k === 1 && charts ? <div key={k}><charts.Distributions session={s} /><charts.FrictionCircle session={s} /></div> : null)}
           </> : null}
           {cur.id === 'trust' ? <>
             <h3 class="stats-h">DATA TRUST</h3>
@@ -206,6 +220,7 @@ export default function StatsPanel(props: { session: Session }) {
                 </tbody>
               </table>
             </div>
+            {charts ? <charts.PaceSpark session={s} /> : null}
           </> : null}
           {cur.id === 'corners' ? <>
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
