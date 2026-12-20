@@ -1,0 +1,565 @@
+// The g-meter (WEB-36): the TypeScript port of studio/gmeter.py `compute` — kart-frame lateral and
+// longitudinal g from the GoPro's ACCL, GRAV and CORI, checked against the GPS trajectory, and the
+// GPS-derived g in its place when the accelerometer fails that check.
+//
+//   axis check (GRAV_PERM'd GRAV along the recording's own unloaded ACCL, ≤ 20°) ─ refused → GPS g
+//   ACCL − G·ĝ ─ rotate by CORI's conjugate ─ horizontal plane ─ 0.15 s boxcar
+//   ─ per chapter: Procrustes yaw + handedness onto the GPS-derived g, CORI yaw drift in 90 s windows
+//   ─ split along the GPS heading ─ cross-check (r ≥ 0.4, lateral RMS gain 0.8–1.25) ─ failed → GPS g
+//   ─ 50 Hz grid (np.arange over the ACCL stamps); longitudinal for the dial = the GPS speed
+//     derivative on that grid over a 0.35 s boxcar (the IMU's forward axis is vibration-dominated)
+//
+// THE TWO FAMILIES ARE JOINED BY LABEL, as on the desktop: the IMU columns are on the chained media
+// clock, the GPS trace on the telemetry axis (Session.t), and neither is moved onto the other.
+//
+// NOT PORTED: the PARTIAL-GPS cross-check (gmeter.PARTIAL_GPS_MIN_SHARE, GpsCoverage). It needs the
+// loader's quality strip, which the web does not build, and it never changes WHICH g is shown
+// (gmeter.py: "THE VERDICT IS NOT THE SOURCE") — only what the DATA TRUST card says about it.
+//
+// Parity: web/src/analysis/gmeter_check.ts against the desktop on the committed synthetic GoPro.
+// Not bit-exact by construction — numpy's BLAS dot products, pairwise sums and LAPACK's SVD sum in
+// orders this file does not reproduce (the 2×2 Procrustes here is the closed-form polar factor,
+// which LAPACK's U·Vᵀ equals mathematically) — so the gate is a tolerance, stated there.
+
+import type { ImuColumns } from './lag'
+import { interp } from './lag'
+import { boxcar as npBoxcar, median } from './np'
+import { G, speedLongG, gGrid } from './channels'
+import { fma } from '../demux/gpmf'
+
+export const GRAV_PERM = [1, 0, 2] as const
+export const OUTPUT_HZ = 50.0
+export const LAT_SMOOTH_S = 0.15
+export const LONG_SMOOTH_S = 0.35
+const MOVING_MS = 4.0
+const YAW_WIN_S = 90.0
+const YAW_HOP_S = 45.0
+const YAW_MIN_SAMPLES = 200
+const YAW_MIN_LAT_RMS = 0.15
+const YAW_MIN_WINDOWS = 3
+const YAW_MIN_COND = 0.08
+const LAT_CORR_MIN = 0.4
+const GAIN_MIN = 0.8
+const GAIN_MAX = 1.25
+const GAIN_MIN_LAT_RMS = YAW_MIN_LAT_RMS
+export const AXIS_MAX_TILT_DEG = 20.0
+export const MIN_GRAV_NORM = 0.5
+const AXIS_SMOOTH_S = 1.0
+const AXIS_QUIET_TOL = 0.02
+const AXIS_MIN_QUIET = 200
+
+/** CORI: the camera-orientation quaternion (w, x, y, z), on the media clock. */
+export interface QuatColumns { t: Float64Array; w: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array }
+
+export interface AxisCheck { n: number; tiltDeg: number; measurable: boolean; ok: boolean; hasDirection: boolean }
+
+export interface CrossCheck {
+  n: number; latCorr: number; longCorr: number
+  latRmsAccl: number; latRmsGps: number; longRmsAccl: number; longRmsGps: number
+  alignYawDeg: number; alignReflect: boolean; ok: boolean
+}
+
+export interface GMeter {
+  times: Float64Array; lat: Float64Array; long: Float64Array
+  /** The dial's longitudinal (GPS speed derivative, 0.35 s) on `times`; null on a GPS meter. */
+  longGps: Float64Array | null
+  source: 'accl' | 'gps'
+  axis: AxisCheck | null
+  cross: CrossCheck | null
+}
+
+/** AxisCheck.refusal(): the clause the g-meter toggle finishes its sentence with; null when the
+ *  IMU was not refused by the axis check. */
+export function axisRefusal(axis: AxisCheck | null): string | null {
+  if (!axis || axis.ok) return null
+  if (!axis.hasDirection) {
+    return 'its gravity stream carries no direction, so gravity could not be taken out of the accelerometer'
+  }
+  return `its gravity reading points ${pyFixed(axis.tiltDeg, 1)}° away from its own accelerometer ` +
+    `(the limit is ${pyFixed(AXIS_MAX_TILT_DEG, 0)}°), so its axes cannot be trusted`
+}
+
+/** gmeter_overlay._PROVENANCE / source_sentence's tail: the one line shown under a GPS meter. */
+export function sourceNote(source: 'accl' | 'gps', refusal: string | null): string | null {
+  if (source !== 'gps') return null
+  if (refusal) {
+    return `This recording's accelerometer was not used: ${refusal}. Both axes are derived from the GPS trajectory instead.`
+  }
+  return 'No usable accelerometer, so both axes are derived from the GPS trajectory.'
+}
+
+// ---- numpy pieces ---------------------------------------------------------------------------
+
+/** Python's f"{x:.{d}f}" (round half even on the binary value — what toFixed does too for the
+ *  finite doubles a tilt can be). */
+function pyFixed(x: number, d: number): string { return x.toFixed(d) }
+
+/** Python's round(x) (half to even). */
+function pyRound(x: number): number {
+  const r = Math.round(x)
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r
+}
+
+/** _signal.boxcar: a no-op for w < 2 or fewer than 2 samples, the window clamped to the length.
+ *  Long windows run as a sliding sum (the axis check's 1 s window over a 200 Hz stream). */
+function boxcar(a: Float64Array, w: number): Float64Array {
+  const n = a.length
+  if (w < 2 || n < 2) return a
+  w = Math.min(w, n)
+  if (w <= 64) return npBoxcar(a, w)
+  const out = new Float64Array(n)
+  const back = (w - 1) >> 1
+  // output i averages a[max(0, i + back - w + 1) .. min(n - 1, i + back)]
+  let lo = 0, hi = -1, s = 0
+  for (let i = 0; i < n; i++) {
+    const L = Math.max(0, i + back - w + 1), H = Math.min(n - 1, i + back)
+    while (hi < H) s += a[++hi]
+    while (lo < L) s -= a[lo++]
+    out[i] = s / (H - L + 1)
+  }
+  return out
+}
+
+/** np.gradient(f) (unit spacing). */
+function gradient1(f: Float64Array): Float64Array {
+  const n = f.length, out = new Float64Array(n)
+  for (let i = 1; i < n - 1; i++) out[i] = (f[i + 1] - f[i - 1]) / 2.0
+  out[0] = f[1] - f[0]
+  out[n - 1] = f[n - 1] - f[n - 2]
+  return out
+}
+
+/** np.mod for floats (the sign of the divisor). */
+function pyMod(a: number, b: number): number {
+  let m = a % b
+  if (m !== 0) { if ((b < 0) !== (m < 0)) m += b } else m = b < 0 ? -0 : 0
+  return m
+}
+
+/** np.unwrap (period 2π, discont π). */
+function unwrap(p: ArrayLike<number>): Float64Array {
+  const n = p.length, out = new Float64Array(n)
+  if (!n) return out
+  out[0] = p[0]
+  let c = 0
+  for (let i = 1; i < n; i++) {
+    const dd = p[i] - p[i - 1]
+    let m = pyMod(dd + Math.PI, 2 * Math.PI) - Math.PI
+    if (m === -Math.PI && dd > 0) m = Math.PI
+    let corr = m - dd
+    if (Math.abs(dd) < Math.PI) corr = 0
+    c += corr
+    out[i] = p[i] + c
+  }
+  return out
+}
+
+/** numpy's pairwise summation (np.sum / np.mean over a contiguous 1-D array). */
+function psum(a: ArrayLike<number>, lo = 0, n = a.length): number {
+  if (n < 8) { let s = -0; for (let i = 0; i < n; i++) s += a[lo + i]; return n ? s : 0 }
+  if (n <= 128) {
+    const r = [a[lo], a[lo + 1], a[lo + 2], a[lo + 3], a[lo + 4], a[lo + 5], a[lo + 6], a[lo + 7]]
+    let i = 8
+    for (; i < n - (n % 8); i += 8) for (let k = 0; k < 8; k++) r[k] += a[lo + i + k]
+    let s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
+    for (; i < n; i++) s += a[lo + i]
+    return s
+  }
+  let n2 = Math.floor(n / 2)
+  n2 -= n2 % 8
+  return psum(a, lo, n2) + psum(a, lo + n2, n - n2)
+}
+const meanOf = (a: ArrayLike<number>) => psum(a) / a.length
+function rms(a: Float64Array): number { const s = new Float64Array(a.length); for (let i = 0; i < a.length; i++) s[i] = a[i] ** 2; return Math.sqrt(meanOf(s)) }
+function stdOf(a: Float64Array): number {
+  const m = meanOf(a), d = new Float64Array(a.length)
+  for (let i = 0; i < a.length; i++) d[i] = (a[i] - m) ** 2
+  return Math.sqrt(meanOf(d))
+}
+
+/** gmeter._corr: Pearson r (np.corrcoef), 0 for a flat or too-short series. */
+function corr(a: Float64Array, b: Float64Array): number {
+  const n = a.length
+  if (n < 2 || stdOf(a) < 1e-9 || stdOf(b) < 1e-9) return 0.0
+  const ma = meanOf(a), mb = meanOf(b)
+  let sab = 0, saa = 0, sbb = 0
+  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y }
+  const r = (sab / (n - 1)) / Math.sqrt(saa / (n - 1)) / Math.sqrt(sbb / (n - 1))
+  return Math.min(Math.max(r, -1), 1)
+}
+
+/** The orthogonal polar factor W of a 2×2 [[a, b], [c, d]] — LAPACK's U·Vᵀ of its SVD, in closed
+ *  form. gmeter's `R = Vt.T @ U.T` is Wᵀ (rotation when det ≥ 0, else a reflection, as numpy's). */
+function polar(a: number, b: number, c: number, d: number): [number, number, number, number] {
+  if (a * d - b * c >= 0) {
+    const p = a + d, q = c - b, h = Math.hypot(p, q)
+    return h > 0 ? [p / h, -q / h, q / h, p / h] : [1, 0, 0, 1]
+  }
+  const p = a - d, q = b + c, h = Math.hypot(p, q)
+  return h > 0 ? [p / h, q / h, q / h, -p / h] : [1, 0, 0, 1]
+}
+
+/** np.arange(start, stop, step): start + i·((start + step) − start), fused as numpy's fill is. */
+function arange(start: number, stop: number, step: number): Float64Array {
+  const n = Math.max(0, Math.ceil((stop - start) / step)), delta = (start + step) - start
+  const out = new Float64Array(n)
+  for (let i = 0; i < n; i++) out[i] = fma(i, delta, start)
+  return out
+}
+
+const deg = (r: number) => r * (180.0 / Math.PI)
+const pick = (a: Float64Array, m: Uint8Array) => {
+  let k = 0
+  for (let i = 0; i < m.length; i++) k += m[i]
+  const out = new Float64Array(k)
+  for (let i = 0, j = 0; i < m.length; i++) if (m[i]) out[j++] = a[i]
+  return out
+}
+
+// ---- the GPS reference ------------------------------------------------------------------------
+
+interface GpsG { long: Float64Array; lat: Float64Array; fx: Float64Array; fy: Float64Array; moving: Uint8Array }
+
+/** gmeter._medfilt: an edge-shrinking running median of 5. */
+function medfilt5(a: Float64Array): Float64Array {
+  const n = a.length, h = 2, out = new Float64Array(n)
+  for (let i = 0; i < n; i++) out[i] = median(a.subarray(Math.max(0, i - h), Math.min(n, i + h + 1)))
+  return out
+}
+
+/** gmeter._gps_derived_g. */
+function gpsDerivedG(gt: Float64Array, gx: Float64Array, gy: Float64Array, gspeed: Float64Array): GpsG {
+  const n = gt.length
+  const dt = gradient1(gt)
+  const pos: number[] = []
+  for (let i = 0; i < n; i++) if (dt[i] > 0) pos.push(dt[i])
+  const fill = pos.length ? median(pos) : 1.0
+  for (let i = 0; i < n; i++) if (dt[i] <= 0) dt[i] = fill
+  const xs = boxcar(medfilt5(gx), 11), ys = boxcar(medfilt5(gy), 11)
+  const vx = gradient1(xs), vy = gradient1(ys)
+  const fx = new Float64Array(n), fy = new Float64Array(n), psi = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    vx[i] /= dt[i]; vy[i] /= dt[i]
+    const m = Math.max(Math.hypot(vx[i], vy[i]), 1e-6)
+    fx[i] = vx[i] / m; fy[i] = vy[i] / m
+    psi[i] = Math.atan2(vy[i], vx[i])
+  }
+  const yawRate = gradient1(boxcar(unwrap(psi), 11))
+  const spd = boxcar(gspeed, 9)
+  const dv = gradient1(spd)
+  const long = new Float64Array(n), lat = new Float64Array(n), moving = new Uint8Array(n)
+  for (let i = 0; i < n; i++) {
+    long[i] = Math.min(Math.max(dv[i] / dt[i] / G, -2.0), 2.0)
+    lat[i] = Math.min(Math.max(spd[i] * (yawRate[i] / dt[i]) / G, -3.0), 3.0)
+    moving[i] = spd[i] > MOVING_MS ? 1 : 0
+  }
+  return { long, lat, fx, fy, moving }
+}
+
+// ---- the axis guard ---------------------------------------------------------------------------
+
+/** gmeter.axis_check. */
+export function axisCheck(accl: ImuColumns, grav: ImuColumns): AxisCheck | null {
+  if (accl.t.length < 10 || grav.t.length < 4) return null
+  const ta = accl.t, n = ta.length
+  const span = ta[n - 1] - ta[0]
+  if (span <= 0) return null
+  const w = Math.max(pyRound(AXIS_SMOOTH_S * n / span), 1)
+  const ax = boxcar(accl.x, w), ay = boxcar(accl.y, w), az = boxcar(accl.z, w)
+  const gc = [grav.x, grav.y, grav.z]
+  const g0 = interp(ta, grav.t, gc[GRAV_PERM[0]]), g1 = interp(ta, grav.t, gc[GRAV_PERM[1]]),
+    g2 = interp(ta, grav.t, gc[GRAV_PERM[2]])
+  const gn = new Float64Array(n)
+  for (let i = 0; i < n; i++) gn[i] = Math.sqrt(g0[i] * g0[i] + g1[i] * g1[i] + g2[i] * g2[i])
+  if (median(gn) < MIN_GRAV_NORM) return { n: 0, tiltDeg: NaN, measurable: true, ok: false, hasDirection: false }
+  const ang: number[] = []
+  for (let i = 0; i < n; i++) {
+    const m = Math.sqrt(ax[i] * ax[i] + ay[i] * ay[i] + az[i] * az[i])
+    if (!(Math.abs(m - G) < AXIS_QUIET_TOL * G)) continue
+    const ma = Math.max(m, 1e-12), mg = Math.max(gn[i], 1e-12)
+    const dot = (ax[i] / ma) * (g0[i] / mg) + (ay[i] / ma) * (g1[i] / mg) + (az[i] / ma) * (g2[i] / mg)
+    ang.push(Math.acos(Math.min(Math.max(dot, -1.0), 1.0)))
+  }
+  if (ang.length < AXIS_MIN_QUIET) return { n: ang.length, tiltDeg: NaN, measurable: false, ok: true, hasDirection: true }
+  const tilt = deg(median(ang))
+  return { n: ang.length, tiltDeg: tilt, measurable: true, ok: Number.isFinite(tilt) && tilt <= AXIS_MAX_TILT_DEG, hasDirection: true }
+}
+
+// ---- the transform ----------------------------------------------------------------------------
+
+/** gmeter._horizontal_accel: the two in-plane components (m/s²) at the ACCL stamps. */
+function horizontalAccel(accl: ImuColumns, grav: ImuColumns, cori: QuatColumns): [Float64Array, Float64Array] {
+  const ta = accl.t, n = ta.length
+  const A = [accl.x, accl.y, accl.z], gc = [grav.x, grav.y, grav.z]
+  const gp = GRAV_PERM.map((p) => interp(ta, grav.t, gc[p]))
+  for (let i = 0; i < n; i++) {
+    const m = Math.max(Math.sqrt(gp[0][i] * gp[0][i] + gp[1][i] * gp[1][i] + gp[2][i] * gp[2][i]), 1e-12)
+    gp[0][i] /= m; gp[1][i] /= m; gp[2][i] /= m
+  }
+  const qw = interp(ta, cori.t, cori.w), qx = interp(ta, cori.t, cori.x),
+    qy = interp(ta, cori.t, cori.y), qz = interp(ta, cori.t, cori.z)
+  const lw = [new Float64Array(n), new Float64Array(n), new Float64Array(n)]
+  let s0 = 0, s1 = 0, s2 = 0
+  for (let i = 0; i < n; i++) {
+    let qn = Math.sqrt(qw[i] ** 2 + qx[i] ** 2 + qy[i] ** 2 + qz[i] ** 2)
+    if (qn === 0) qn = 1.0
+    const w = qw[i] / qn, x = -(qx[i] / qn), y = -(qy[i] / qn), z = -(qz[i] / qn)   // the conjugate
+    const r00 = 1 - 2 * (y * y + z * z), r01 = 2 * (x * y - z * w), r02 = 2 * (x * z + y * w)
+    const r10 = 2 * (x * y + z * w), r11 = 1 - 2 * (x * x + z * z), r12 = 2 * (y * z - x * w)
+    const r20 = 2 * (x * z - y * w), r21 = 2 * (y * z + x * w), r22 = 1 - 2 * (x * x + y * y)
+    // linear accel and gravity, both in CORI's element order (GRAV_PERM)
+    const l0 = A[GRAV_PERM[0]][i] - G * gp[GRAV_PERM[0]][i], l1 = A[GRAV_PERM[1]][i] - G * gp[GRAV_PERM[1]][i],
+      l2 = A[GRAV_PERM[2]][i] - G * gp[GRAV_PERM[2]][i]
+    const v0 = gp[GRAV_PERM[0]][i], v1 = gp[GRAV_PERM[1]][i], v2 = gp[GRAV_PERM[2]][i]
+    lw[0][i] = r00 * l0 + r01 * l1 + r02 * l2
+    lw[1][i] = r10 * l0 + r11 * l1 + r12 * l2
+    lw[2][i] = r20 * l0 + r21 * l1 + r22 * l2
+    s0 += r00 * v0 + r01 * v1 + r02 * v2
+    s1 += r10 * v0 + r11 * v1 + r12 * v2
+    s2 += r20 * v0 + r21 * v1 + r22 * v2
+  }
+  let g0 = s0 / n, g1 = s1 / n, g2 = s2 / n
+  const gnm = Math.sqrt(g0 * g0 + g1 * g1 + g2 * g2)
+  g0 /= gnm; g1 /= gnm; g2 /= gnm
+  let e1 = [0, g2, -g1]                         // gdir × x̂
+  if (Math.hypot(e1[0], e1[1], e1[2]) < 1e-3) e1 = [-g2, 0, g0]   // gdir × ŷ
+  const e1n = Math.sqrt(e1[0] ** 2 + e1[1] ** 2 + e1[2] ** 2)
+  e1 = e1.map((v) => v / e1n)
+  let e2 = [g1 * e1[2] - g2 * e1[1], g2 * e1[0] - g0 * e1[2], g0 * e1[1] - g1 * e1[0]]
+  const e2n = Math.sqrt(e2[0] ** 2 + e2[1] ** 2 + e2[2] ** 2)
+  e2 = e2.map((v) => v / e2n)
+  const h1 = new Float64Array(n), h2 = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    const d = lw[0][i] * g0 + lw[1][i] * g1 + lw[2][i] * g2
+    const x = lw[0][i] - d * g0, y = lw[1][i] - d * g1, z = lw[2][i] - d * g2
+    h1[i] = x * e1[0] + y * e1[1] + z * e1[2]
+    h2[i] = x * e2[0] + y * e2[1] + z * e2[2]
+  }
+  const lp = Math.max(Math.trunc(LAT_SMOOTH_S * n / Math.max(ta[n - 1] - ta[0], 1e-6)), 1)
+  return [boxcar(h1, lp), boxcar(h2, lp)]
+}
+
+function verdict(latCorr: number, latRmsAccl: number, latRmsGps: number): boolean {
+  if (!Number.isFinite(latCorr) || latCorr < LAT_CORR_MIN) return false
+  if (latRmsGps < GAIN_MIN_LAT_RMS) return true
+  const gain = latRmsAccl / Math.max(latRmsGps, 1e-9)
+  return GAIN_MIN <= gain && gain <= GAIN_MAX
+}
+
+function crossOf(along: Float64Array, lat: Float64Array, longRef: Float64Array, latRef: Float64Array,
+  yawDeg: number, reflect: boolean): CrossCheck {
+  const cl = corr(lat, latRef), ca = corr(along, longRef)
+  const latRmsAccl = rms(lat), latRmsGps = rms(latRef)
+  return { n: along.length, latCorr: cl, longCorr: ca, latRmsAccl, latRmsGps,
+    longRmsAccl: rms(along), longRmsGps: rms(longRef), alignYawDeg: yawDeg, alignReflect: reflect,
+    ok: verdict(cl, latRmsAccl, latRmsGps) }
+}
+
+/** gmeter._fit_segment: W (P_enu = P·W) for one chapter, its handedness, and its cross-check. */
+function fitSegment(ta: Float64Array, h1: Float64Array, h2: Float64Array, gt: Float64Array, ref: GpsG):
+  { W: number[]; reflect: boolean; cross: CrossCheck | null } {
+  const n = gt.length
+  const p0 = interp(gt, ta, h1), p1 = interp(gt, ta, h2)
+  const m = new Uint8Array(n)
+  for (let i = 0; i < n; i++) { p0[i] /= G; p1[i] /= G; m[i] = ref.moving[i] && Number.isFinite(p0[i]) && Number.isFinite(p1[i]) ? 1 : 0 }
+  const P0 = pick(p0, m), P1 = pick(p1, m), lg = pick(ref.long, m), la = pick(ref.lat, m)
+  const fx = pick(ref.fx, m), fy = pick(ref.fy, m)
+  const k = P0.length
+  if (k < 10) return { W: [1, 0, 0, 1], reflect: false, cross: null }
+  const ax = new Float64Array(k), ay = new Float64Array(k)
+  for (let i = 0; i < k; i++) { ax[i] = lg[i] * fx[i] + la[i] * -fy[i]; ay[i] = lg[i] * fy[i] + la[i] * fx[i] }
+  let best: { score: number; s: number; W: number[]; ca: number; cl: number; along: Float64Array; lat: Float64Array } | null = null
+  for (const s of [1, -1]) {
+    let a = 0, b = 0, c = 0, d = 0
+    for (let i = 0; i < k; i++) { const q1 = s * P1[i]; a += P0[i] * ax[i]; b += P0[i] * ay[i]; c += q1 * ax[i]; d += q1 * ay[i] }
+    const W = polar(a, b, c, d)
+    const along = new Float64Array(k), lat = new Float64Array(k)
+    for (let i = 0; i < k; i++) {
+      const q1 = s * P1[i]
+      const e = P0[i] * W[0] + q1 * W[2], nn = P0[i] * W[1] + q1 * W[3]
+      along[i] = e * fx[i] + nn * fy[i]
+      lat[i] = e * -fy[i] + nn * fx[i]
+    }
+    const ca = corr(along, lg), cl = corr(lat, la), score = ca + cl
+    if (best === null || score > best.score) best = { score, s, W, ca, cl, along, lat }
+  }
+  const B = best!
+  const reflect = B.s === -1
+  // R = Wᵀ: yaw = atan2(R[1,0], R[0,0]) = atan2(W[0,1], W[0,0])
+  const yaw = deg(Math.atan2(B.W[1], B.W[0]))
+  const latRmsAccl = rms(B.lat), latRmsGps = rms(la)
+  return { W: B.W, reflect, cross: { n: k, latCorr: B.cl, longCorr: B.ca, latRmsAccl, latRmsGps,
+    longRmsAccl: rms(B.along), longRmsGps: rms(lg), alignYawDeg: yaw, alignReflect: reflect,
+    ok: verdict(B.cl, latRmsAccl, latRmsGps) } }
+}
+
+/** gmeter._yaw_drift_correction: per-sample residual yaw (rad) at `ta`, or null. */
+function yawDrift(ta: Float64Array, e: Float64Array, nn: Float64Array, gt: Float64Array, ref: GpsG): Float64Array | null {
+  const n = gt.length
+  if (n < 2) return null
+  const ie = interp(gt, ta, e), inn = interp(gt, ta, nn)
+  const ge = new Float64Array(n), gn = new Float64Array(n)
+  for (let i = 0; i < n; i++) { ge[i] = ref.long[i] * ref.fx[i] + ref.lat[i] * -ref.fy[i]; gn[i] = ref.long[i] * ref.fy[i] + ref.lat[i] * ref.fx[i] }
+  const centres: number[] = [], angles: number[] = []
+  const tf = gt[0], tl = gt[n - 1]
+  for (const t0 of arange(tf, Math.max(tl - YAW_WIN_S, tf) + YAW_HOP_S, YAW_HOP_S)) {
+    const idx: number[] = []
+    for (let i = 0; i < n; i++) if (ref.moving[i] && gt[i] >= t0 && gt[i] < t0 + YAW_WIN_S) idx.push(i)
+    if (idx.length < YAW_MIN_SAMPLES) continue
+    const latW = Float64Array.from(idx, (i) => ref.lat[i])
+    if (rms(latW) < YAW_MIN_LAT_RMS) continue
+    let sxx = 0, sxy = 0, syy = 0
+    for (let k = 0; k < idx.length; k++) {
+      const w = Math.abs(latW[k]), x = ge[idx[k]] * w, y = gn[idx[k]] * w
+      sxx += x * x; sxy += x * y; syy += y * y
+    }
+    const tr = sxx + syy, disc = Math.sqrt((sxx - syy) ** 2 + 4 * sxy * sxy)
+    const sv0 = Math.sqrt(Math.max((tr + disc) / 2, 0)), sv1 = Math.sqrt(Math.max((tr - disc) / 2, 0))
+    if (sv0 <= 0 || sv1 / sv0 < YAW_MIN_COND) continue
+    centres.push(meanOf(Float64Array.from(idx, (i) => gt[i])))
+    // _fit_yaw: h = (A·w)ᵀ(B·w); r = polar(h)ᵀ; angle = atan2(r[1,0], r[0,0])
+    let a = 0, b = 0, c = 0, d = 0
+    for (let k = 0; k < idx.length; k++) {
+      const w = Math.abs(latW[k]), i = idx[k]
+      const A0 = ie[i] * w, A1 = inn[i] * w, B0 = ge[i] * w, B1 = gn[i] * w
+      a += A0 * B0; b += A0 * B1; c += A1 * B0; d += A1 * B1
+    }
+    const W = polar(a, b, c, d)
+    angles.push(Math.atan2(W[1], W[0]))
+  }
+  if (centres.length < YAW_MIN_WINDOWS) return null
+  const order = centres.map((_, i) => i).sort((p, q) => centres[p] - centres[q] || p - q)
+  const C = Float64Array.from(order, (i) => centres[i])
+  const Ang = unwrap(order.map((i) => angles[i]))
+  const theta = interp(ta, C, Ang)
+  const last = C.length - 1
+  for (const [first, i0, i1] of [[true, 0, 1], [false, last, last - 1]] as const) {
+    const span = C[i0] - C[i1]
+    if (Math.abs(span) < 1e-9) continue
+    const slope = (Ang[i0] - Ang[i1]) / span
+    for (let i = 0; i < ta.length; i++) {
+      if (first ? ta[i] < C[0] : ta[i] > C[last]) theta[i] = Ang[i0] + slope * (ta[i] - C[i0])
+    }
+  }
+  return theta
+}
+
+function mergeCrosses(cs: CrossCheck[]): CrossCheck | null {
+  cs = cs.filter((c) => c.n > 0)
+  if (!cs.length) return null
+  let n = 0, wl = 0, wa = 0
+  for (const c of cs) n += c.n
+  for (const c of cs) wl += c.latCorr * c.n
+  for (const c of cs) wa += c.longCorr * c.n
+  wl /= n; wa /= n
+  const wrms = (k: 'latRmsAccl' | 'latRmsGps' | 'longRmsAccl' | 'longRmsGps') => {
+    let s = 0
+    for (const c of cs) s += c[k] ** 2 * c.n
+    return Math.sqrt(s / n)
+  }
+  const latRmsAccl = wrms('latRmsAccl'), latRmsGps = wrms('latRmsGps')
+  return { n, latCorr: wl, longCorr: wa, latRmsAccl, latRmsGps, longRmsAccl: wrms('longRmsAccl'),
+    longRmsGps: wrms('longRmsGps'), alignYawDeg: cs[0].alignYawDeg, alignReflect: cs[0].alignReflect,
+    ok: verdict(wl, latRmsAccl, latRmsGps) }
+}
+
+function resample(t: Float64Array, lat: Float64Array, long: Float64Array): [Float64Array, Float64Array, Float64Array] {
+  if (t.length < 2) return [t, lat, long]
+  const out = gGrid(t[0], t[t.length - 1])
+  return [out, interp(out, t, lat), interp(out, t, long)]
+}
+
+function gpsOnly(gt: Float64Array, ref: GpsG, axis: AxisCheck | null, cross: CrossCheck | null = null): GMeter {
+  const [times, lat, long] = resample(gt, ref.lat, ref.long)
+  return { times, lat, long, longGps: null, source: 'gps', axis, cross }
+}
+
+const EMPTY = (axis: AxisCheck | null = null): GMeter =>
+  ({ times: new Float64Array(0), lat: new Float64Array(0), long: new Float64Array(0), longGps: null, source: 'accl', axis, cross: null })
+
+/** gmeter.compute. `gpsSpeed` in m/s (the desktop's `self.tv / 3.6`); `segmentBounds` one
+ *  [t0, t1) per chapter on the media clock, or undefined for one fit over the recording. */
+export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | undefined, cori: QuatColumns | undefined,
+  gt: Float64Array, gx: Float64Array, gy: Float64Array, gpsSpeed: Float64Array,
+  segmentBounds?: [number, number][]): GMeter {
+  const ref = gt.length >= 4 ? gpsDerivedG(gt, gx, gy, gpsSpeed) : null
+  const haveImu = !!accl && accl.t.length > 10 && !!grav && grav.t.length > 4 && !!cori && cori.t.length > 4
+  if (!haveImu) return ref ? gpsOnly(gt, ref, null) : EMPTY()
+  const ta = accl!.t, n = ta.length
+  const axis = axisCheck(accl!, grav!)
+  if (axis && !axis.ok) return ref ? gpsOnly(gt, ref, axis) : EMPTY(axis)
+
+  const [h1, h2] = horizontalAccel(accl!, grav!, cori!)
+  const bounds = segmentBounds ?? [[ta[0], ta[n - 1] + 1.0]]
+  const longG = new Float64Array(n), latG = new Float64Array(n)
+  const crosses: CrossCheck[] = []
+  let fxa: Float64Array | null = null, fya: Float64Array | null = null
+  if (ref) { fxa = interp(ta, gt, ref.fx); fya = interp(ta, gt, ref.fy) }
+  const movingF = ref ? Float64Array.from(ref.moving) : null
+  for (const [t0, t1] of bounds) {
+    let i0 = -1, i1 = -1
+    for (let i = 0; i < n; i++) if (ta[i] >= t0 && ta[i] < t1) { if (i0 < 0) i0 = i; i1 = i + 1 }
+    if (i0 < 0) continue
+    // the ACCL stamps increase, so a chapter's samples are one run
+    const tS = ta.subarray(i0, i1), h1S = h1.subarray(i0, i1), h2S = h2.subarray(i0, i1)
+    let W = [1, 0, 0, 1], reflect = false, cross: CrossCheck | null = null
+    let sub: { gt: Float64Array; ref: GpsG } | null = null
+    if (ref) {
+      const g = new Uint8Array(gt.length)
+      let any = false
+      for (let i = 0; i < gt.length; i++) { g[i] = gt[i] >= t0 && gt[i] < t1 ? 1 : 0; if (g[i] && ref.moving[i]) any = true }
+      if (any) {
+        const r: GpsG = { long: pick(ref.long, g), lat: pick(ref.lat, g), fx: pick(ref.fx, g), fy: pick(ref.fy, g),
+          moving: Uint8Array.from(pick(Float64Array.from(ref.moving), g)) }
+        sub = { gt: pick(gt, g), ref: r }
+        ;({ W, reflect, cross } = fitSegment(tS, h1S, h2S, sub.gt, r))
+      }
+    }
+    const k = tS.length
+    let e = new Float64Array(k), nn = new Float64Array(k)
+    for (let i = 0; i < k; i++) {
+      const p0 = h1S[i] / G, p1 = reflect ? -(h2S[i] / G) : h2S[i] / G
+      e[i] = p0 * W[0] + p1 * W[2]
+      nn[i] = p0 * W[1] + p1 * W[3]
+    }
+    if (cross && sub) {
+      const drift = yawDrift(tS, e, nn, sub.gt, sub.ref)
+      if (drift) {
+        const e2 = new Float64Array(k), n2 = new Float64Array(k)
+        for (let i = 0; i < k; i++) {
+          const c = Math.cos(drift[i]), s = Math.sin(drift[i])
+          e2[i] = c * e[i] - s * nn[i]; n2[i] = s * e[i] + c * nn[i]
+        }
+        e = e2; nn = n2
+        cross.alignYawDeg += deg(drift[Math.floor(drift.length / 2)])
+      }
+    }
+    for (let i = 0; i < k; i++) {
+      if (fxa && fya) {
+        const fx = fxa[i0 + i], fy = fya[i0 + i]
+        longG[i0 + i] = e[i] * fx + nn[i] * fy
+        latG[i0 + i] = e[i] * -fy + nn[i] * fx
+      } else { longG[i0 + i] = e[i]; latG[i0 + i] = nn[i] }
+    }
+    if (cross && fxa && ref && movingF) {
+      const refLong = interp(tS, gt, ref.long), refLat = interp(tS, gt, ref.lat), mvF = interp(tS, gt, movingF)
+      const mv = new Uint8Array(k)
+      for (let i = 0; i < k; i++) mv[i] = mvF[i] > 0.5 && Number.isFinite(longG[i0 + i]) && Number.isFinite(latG[i0 + i]) ? 1 : 0
+      const lo = longG.subarray(i0, i1), la = latG.subarray(i0, i1)
+      const m = pick(lo, mv)
+      if (m.length >= 10) cross = crossOf(m, pick(la, mv), pick(refLong, mv), pick(refLat, mv), cross.alignYawDeg, reflect)
+    }
+    if (cross) crosses.push(cross)
+  }
+  const cross = mergeCrosses(crosses)
+  const [times, lat, long] = resample(ta, latG, longG)
+  if (cross && !cross.ok && ref) return gpsOnly(gt, ref, axis, cross)
+  let longGps: Float64Array | null = null
+  if (gt.length >= 4) {
+    const kmh = new Float64Array(gt.length)
+    for (let i = 0; i < gt.length; i++) kmh[i] = gpsSpeed[i] * 3.6
+    const spdKmh = interp(times, gt, kmh)
+    longGps = boxcar(speedLongG(spdKmh, times), Math.max(pyRound(LONG_SMOOTH_S * OUTPUT_HZ), 1))
+  }
+  return { times, lat, long, longGps, source: 'accl', axis, cross }
+}

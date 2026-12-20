@@ -128,6 +128,12 @@ export interface Session {
    *  Session. */
   brake?: Uint8Array
   coast?: Uint8Array
+  /** WEB-36: the g-meter (studio/gmeter.py) on its 50 Hz grid: lateral g (+ left) and the dial's
+   *  longitudinal g (+ accelerating, the GPS speed derivative). On an 'accl' meter `t` is the ACCL
+   *  stamps' media clock (no GPS lag) and `long` was laid on it by telemetry label; on a 'gps'
+   *  meter both are GPS content on the telemetry axis. `refusal`: why the accelerometer was
+   *  refused (AxisCheck.refusal); `note`: the line a GPS meter shows. Absent with no g at all. */
+  g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 
 export type ScanMessage =

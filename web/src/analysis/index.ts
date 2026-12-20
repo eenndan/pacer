@@ -21,6 +21,7 @@ import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDirection, type 
 import { sessionCorners } from './corners'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
+import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
 import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
 import { summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
@@ -40,7 +41,7 @@ export class AnalysisError extends Error {
 export interface RawExtras {
   speed3d?: Float64Array  // m/s, the 3D speed: the desktop's full_speed (gates, start, speed trace)
   gpsMs?: Float64Array    // the raw fix stamps, ms; 0 = unstamped
-  imu?: Imu               // GYRO + GRAV on the media clock: the GPS lag is measured off them
+  imu?: Imu & { cori?: QuatColumns }   // GYRO + GRAV (the GPS lag), ACCL + GRAV + CORI (the g-meter)
 }
 
 export interface AnalyzeOptions {
@@ -64,6 +65,8 @@ export interface Analysis {
   brakes: Map<number, BrakeDirection>
   /** WEB-34: the onsets it ranked (Session._brake_rows_by_lap), by lap id. */
   brakeRows: BrakeRows
+  /** WEB-36: the whole g-meter (axis check, cross-check) behind Session.g; null with no GPS g. */
+  gmeter: GMeter | null
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -210,7 +213,17 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
     // WEB-33: the brake / coast channels (Session.driving) over the valid laps, laid onto the
     // track samples for the speed chart's bands.
-    const channels = sessionChannels(sc, valid, cols.t, cols.fullSpeed, raw.imu?.accl)
+    // WEB-36: the g-meter (Session._build_gmeter): the IMU joined BY LABEL to the trace, one fit per
+    // chapter; its grid is the one the brake threshold is measured on (the ACCL stamps, or the
+    // trace's own when the accelerometer is refused or absent).
+    const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)
+    if (gmeter && gmeter.times.length) {
+      const refusal = axisRefusal(gmeter.axis)
+      session.g = { t: gmeter.times, lat: gmeter.lat, long: gmeter.longGps ?? gmeter.long, source: gmeter.source,
+        ...(refusal ? { refusal } : {}), ...(gmeter.source === 'gps' ? { note: sourceNote('gps', refusal)! } : {}) }
+    }
+    const channels = sessionChannels(sc, valid, cols.t, cols.fullSpeed,
+      gmeter?.source === 'accl' ? raw.imu?.accl : undefined)
     if (channels) {
       const brake = new Uint8Array(cols.t.length), coast = new Uint8Array(cols.t.length)
       for (const [id, ch] of channels.laps) {
@@ -244,10 +257,23 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
-    return { session, analysis: { clock, lag, reasons: byN, opportunities, channels, segmentBests, brakes, brakeRows } }
+    return { session, analysis: { clock, lag, reasons: byN, opportunities, channels, segmentBests, brakes, brakeRows, gmeter } }
   } finally {
     laps.dispose()
   }
+}
+
+/** Session._build_gmeter: per-chapter spans [offset_k, offset_k+1) (the last open-ended) when the
+ *  recording has more than one chapter; the trace's speed as `tv / 3.6`, as the desktop hands it. */
+export function gmeterOf(raw: RawTelemetry & RawExtras, t: Float64Array, x: Float64Array, y: Float64Array,
+  fullSpeed: Float64Array): GMeter | null {
+  const st = raw.chapterMediaStartS
+  const bounds: [number, number][] | undefined = st.length > 1
+    ? Array.from(st, (o, i) => [o, i + 1 < st.length ? st[i + 1] : o + 1e9] as [number, number]) : undefined
+  const v = Float64Array.from(fullSpeed, (s) => (s * 3.6) / 3.6)
+  const imu = raw.imu
+  const g = computeGMeter(imu?.accl, imu?.grav, imu?.cori, t, x, y, v, bounds)
+  return g.times.length ? g : null
 }
 
 /** RawTelemetry -> Session. Throws AnalysisError('no-gps') when no fix survives. */

@@ -10,14 +10,15 @@
 // TWO GRIDS, as the desktop has them (the FOUR SERIES block in driving_channels.py): the threshold
 // is measured on the g-meter's 50 Hz grid (np.arange over the ACCL stamps — or over the GPS times
 // when there is no IMU), the speed joined onto it BY LABEL; the per-lap detectors run on the lap's
-// own ~10 Hz grid. NOT PORTED: the g-meter's refusals (gmeter.axis_check, the cross-check), which
-// put a refused IMU's meter on the GPS grid instead — here an ACCL stream always sets the grid.
+// own ~10 Hz grid. WEB-36: a refused accelerometer (gmeter.axis_check, the cross-check) puts the
+// meter on the GPS grid instead, and index.ts then hands no ACCL stamps here (./gmeter.ts).
 // The threshold is floored at BRAKE_G_FLOOR, which absorbs that difference on every recording
 // measured (driving_channels.thresholds' docstring); the grip, pedal-band, a_max and brake-point
 // channels are not ported (nothing on the web reads them).
 
 import { boxcar as npBoxcar, diff, median, percentile } from './np'
 import { interp } from './lag'
+import { fma } from '../demux/gpmf'
 import type { Alignment, CornerAnalysis, SessionCorners } from './corners'
 
 export const G = 9.80665              // _signal.G
@@ -92,13 +93,14 @@ export function speedLongG(speedKmh: ArrayLike<number>, t: ArrayLike<number>): F
   return g
 }
 
-/** gmeter._resample's grid: np.arange(t0, t1, 1/OUTPUT_HZ) — numpy fills start + i·(next − start). */
+/** gmeter._resample's grid: np.arange(t0, t1, 1/OUTPUT_HZ) — numpy fills start + i·(next − start),
+ *  FUSED on arm64 (WEB-36: the plain product missed 2052 of 9550 points by an ulp on a GPS grid). */
 export function gGrid(t0: number, t1: number): Float64Array {
   const step = 1.0 / OUTPUT_HZ
   const n = Math.max(0, Math.ceil((t1 - t0) / step))
   const delta = (t0 + step) - t0
   const out = new Float64Array(n)
-  for (let i = 0; i < n; i++) out[i] = t0 + i * delta
+  for (let i = 0; i < n; i++) out[i] = fma(i, delta, t0)
   return out
 }
 
