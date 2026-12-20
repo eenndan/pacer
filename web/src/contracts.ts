@@ -36,6 +36,13 @@ export interface RawTelemetry {
    *  chapter 2), which `missingChapters` has no join for (studio/chapters.py missing_chapters).
    *  Absent when none is missing; a missing LAST chapter is never invented. */
   absentChapters?: [number, string][]
+  /** WEB-74: the chained chapters' file names and GPMF-track lengths (s; 0: none), index-aligned
+   *  with chapterDurationS — ChapterMap's paths and meta_durations. Absent on the demo. */
+  chapterNames?: string[]
+  chapterMetaS?: Float64Array
+  /** WEB-74: the dropped chapters the scan could not chain, [name, studio/chapters.py SKIP_* code],
+   *  in chapter order (Session.skipped_chapters / skip_reasons). Absent when none was skipped. */
+  unreadChapters?: [string, 'not_video' | 'incomplete' | 'no_telemetry' | 'no_permission' | 'gone' | 'unreadable'][]
 }
 
 export interface Lap {

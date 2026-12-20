@@ -107,6 +107,85 @@ const cut = () => need('cut', () => {
   writeFileSync(join(dir, basename(src)), b.subarray(0, Math.floor(b.length * 0.6)))
   return [join(dir, basename(src))]
 })
+// WEB-74: the three-chapter recording with chapter 2 cut to 60 % of its bytes (an incomplete copy
+// between two good ones), and — `desync` — with chapter 1's GPMF track stretched 5 % past its
+// video (each gpmd stts delta scaled: its fixes laid over longer payload spans, as a camera fault
+// that drops the sync would leave them).
+function stretchGpmd(b, factor) {
+  const u32 = (o) => b.readUInt32BE(o), type = (o) => b.toString('latin1', o + 4, o + 8)
+  const kids = function* (s, e) { for (let p = s; p + 8 <= e;) { const z = u32(p); if (z < 8) return; yield [p, p + z]; p += z } }
+  const find = (s, e, t) => { for (const [a, z] of kids(s, e)) if (type(a) === t) return [a, z]; return null }
+  const moov = find(0, b.length, 'moov')
+  for (const [a, z] of kids(moov[0] + 8, moov[1])) {
+    if (type(a) !== 'trak') continue
+    const mdia = find(a + 8, z, 'mdia'), hdlr = mdia && find(mdia[0] + 8, mdia[1], 'hdlr')
+    if (!hdlr || b.toString('latin1', hdlr[0] + 16, hdlr[0] + 20) !== 'meta') continue
+    const minf = find(mdia[0] + 8, mdia[1], 'minf'), stbl = find(minf[0] + 8, minf[1], 'stbl'), stts = find(stbl[0] + 8, stbl[1], 'stts')
+    for (let k = 0, n = u32(stts[0] + 12); k < n; k++) b.writeUInt32BE(Math.round(u32(stts[0] + 20 + 8 * k) * factor), stts[0] + 20 + 8 * k)
+    return b
+  }
+  throw new Error('no meta trak')
+}
+const damaged = (name, edit) => need(name, () => {
+  const dir = join(tmp, name)
+  execFileSync('mkdir', ['-p', dir])
+  return gp3().map((src, k) => {
+    const b = edit(k, readFileSync(src))
+    writeFileSync(join(dir, basename(src)), b)
+    return join(dir, basename(src))
+  })
+})
+const unread = () => damaged('unread', (k, b) => k === 1 ? b.subarray(0, Math.floor(b.length * 0.6)) : b)
+const desync = () => damaged('desync', (k, b) => k === 0 ? stretchGpmd(b, 1.05) : b)
+
+/** WEB-74: the desktop's own answer for `files` — its valid laps, its status-line skip and desync
+ *  clauses, and its DATA TRUST rows named `terms` — or null where the desktop cannot be imported
+ *  (CI's journey Python has numpy only: the case then holds the web to its kept answer). */
+function desktopChapters(files, terms) {
+  try {
+    return JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio.session import Session
+from studio import chapters
+from studio.stats_trust import TrustSection
+s = Session.load(sys.argv[3:])
+sec = TrustSection()
+sec.refresh(s)
+loaded = [c.path for c in s.chapters.chapters]
+terms = json.loads(sys.argv[2])
+print(json.dumps({"laps": len(s.valid_lap_ids()),
+  "notice": [chapters.skipped_notice(s.skipped_chapters, reasons=s.skip_reasons, loaded=loaded), chapters.desync_notice(s.chapters)],
+  "rows": [[t, v, bool(c)] for t, v, c in sec.card.rows() if t in terms]}, ensure_ascii=False))
+`, root, JSON.stringify(terms), ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+  } catch (e) {
+    if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    return null
+  }
+}
+
+/** The DATA TRUST rows on the page, as (term, value, caveat). */
+async function trustOnPage(page) {
+  await page.click('details.stats > summary')
+  await page.waitForSelector('#stats-tab-trust', { timeout: 30000 })
+  await page.click('#stats-tab-trust')
+  return page.$$eval('table.stats-trust tbody tr', (r) => r.map((x) => {
+    const th = x.querySelector('th').textContent
+    return [th.replace(/^⚠ /, ''), x.querySelector('td').textContent, th.startsWith('⚠ ')]
+  }))
+}
+
+/** The first <video> plays: readyState ≥ 2, and once played its clock moves on by itself. */
+async function videoPlays(page) {
+  await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2, null, { timeout: 15000 })
+  const t0 = await page.evaluate(() => { const v = document.querySelector('video'); v.muted = true; void v.play(); return v.currentTime })
+  await page.waitForFunction((a) => !document.querySelector('video').seeking && document.querySelector('video').currentTime > a + 0.3, t0, { timeout: 10000 })
+  return page.evaluate(() => document.querySelector('video').currentTime)
+}
 
 // ---- the page -----------------------------------------------------------------------------------
 
@@ -621,6 +700,51 @@ print(dq.no_laps_body_for(s))
     return `"${line}"; ${n} laps, none across a gap`
   },
 
+  // 13d. WEB-74: chapter 2 of three cut short (an incomplete copy between two good ones). As the
+  //    desktop's Session.load: chapters 1 and 3 still give laps, the skipped one is named in one
+  //    line, a lap timed across the gap is kept out, and the video of the readable ones plays; DATA
+  //    TRUST's Break in series (and Missing chapter) rows string-equal to the desktop's own card on
+  //    the same files — asked where the desktop imports, else its kept answer.
+  async 'unread-middle-chapter'(page) {
+    const files = unread(), terms = ['Missing chapter', 'Break in series', 'Chapter not read']
+    const KEPT = { laps: 6,
+      notice: ['Skipped GX029001.MP4 (incomplete copy): the recording jumps across it, so a lap timed across the gap is wrong', null],
+      rows: [['Missing chapter', 'lap 3 was timed across a missing chapter — flagged ⚠ and left out of bests, σ, pace, g peaks, braking, coasting and grip envelope', true],
+        ['Break in series', "1 chapter could not be read and was left out (chapter 2, GX029001.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), " +
+          'so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 2 can be read — compare times across it with that in mind', true]] }
+    const desk = desktopChapters(files, terms)
+    const want = desk ?? KEPT
+    expect(desk === null || JSON.stringify(desk) === JSON.stringify(KEPT), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
+    expect((await open(page, files)) === 'laps', `showed no laps: ${await text(page, '.error')}`)
+    const line = await text(page, '.notice span')
+    expect(line === `${want.notice[0]}.`, `notice: ${line}`)
+    const n = await page.$$eval(LAPS, (r) => r.filter((t) => !t.classList.contains('invalid')).length)
+    expect(n === want.laps, `${n} valid laps, the desktop ${want.laps}`)
+    const at = await videoPlays(page)
+    const rows = (await trustOnPage(page)).filter(([t]) => terms.includes(t))
+    expect(JSON.stringify(rows) === JSON.stringify(want.rows), `DATA TRUST web ${JSON.stringify(rows)} ≠ desktop ${JSON.stringify(want.rows)}`)
+    return `"${line}"; ${n} laps shown (desktop ${want.laps} valid); video at ${at.toFixed(1)} s; ${rows.map(([t]) => t).join(', ')} string-equal${desk === null ? ' (kept answer)' : ''}`
+  },
+
+  // 13e. WEB-74: chapter 1's GPMF track runs 5 % past its video (a non-last chapter: the desync
+  //    GoPro's contract rules out). The desktop's desync clause in the line, and its Break in series
+  //    row, string-equal; the laps still come.
+  async 'desynced-chapter'(page) {
+    const files = desync(), terms = ['Break in series', 'Chapter not read']
+    const KEPT = { laps: 10,
+      notice: [null, 'GX019001.MP4 carries 9.2 s more telemetry than video — timing after that chapter may not line up with the picture'],
+      rows: [['Break in series', '1 chapter carries more or less telemetry than video, so the timing after it stops matching the picture — compare times across it with that in mind', true]] }
+    const desk = desktopChapters(files, terms)
+    const want = desk ?? KEPT
+    expect(desk === null || JSON.stringify(desk) === JSON.stringify(KEPT), `the desktop now says ${JSON.stringify(desk)}: update KEPT`)
+    expect((await open(page, files)) === 'laps', `showed no laps: ${await text(page, '.error')}`)
+    const line = await text(page, '.notice span')
+    expect(line === `${want.notice[1]}.`, `notice: ${line}`)
+    const rows = (await trustOnPage(page)).filter(([t]) => terms.includes(t))
+    expect(JSON.stringify(rows) === JSON.stringify(want.rows), `DATA TRUST web ${JSON.stringify(rows)} ≠ desktop ${JSON.stringify(want.rows)}`)
+    return `"${line}"; ${await lapCount(page)} laps; Break in series string-equal${desk === null ? ' (kept answer)' : ''}`
+  },
+
   // 13c. WEB-48: the whole recording (GX01 + GX02 + GX03) says nothing about chapters.
   async 'complete-chapters'(page) {
     expect((await open(page, gp3())) === 'laps', 'no laps')
@@ -786,7 +910,7 @@ print(dq.no_laps_body_for(s))
     // none is placed until the user adds one (WEB-54): a dropped recording must show neither tab.
     expect(!ids.includes('stats-tab-sectors') && !ids.includes('stats-tab-splits'), `sector tabs without sector lines: ${ids}`)
     // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
-    // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
+    // opens on Corners. PACE is the six tiles; DATA TRUST states every row (its caption names none unstated).
     // WEB-64: SESSION (its three tile groups) heads the row, as it heads the desktop page
     expect(ids[0] === 'stats-tab-session' && ids[1] === 'stats-tab-trust' && ids[2] === 'stats-tab-pace', `tab order: ${ids}`)
     const opened = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
@@ -809,7 +933,7 @@ print(dq.no_laps_body_for(s))
     await page.click('#stats-tab-trust')
     const trust = await page.evaluate(() => ({ cap: document.getElementById('stats-cap-trust').textContent,
       rows: [...document.querySelectorAll('table.stats-trust tbody tr')].map((x) => [x.querySelector('th').textContent, x.getBoundingClientRect().height]) }))
-    expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
+    expect(!/Not stated/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
       `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.click(`#${ids[0]}`)   // WEB-64: the walk starts on the first tab, Session, selected and focused
     const seen = [], notes = []
