@@ -1,11 +1,13 @@
 // The laps, one row each: number, time, gap to the fastest. A click selects (mouse, touch and pen
 // alike: a touch that scrolls the table is no click, WEB-41); the selected row is kept in view.
+// WEB-35: a row's small "vs" (or a Shift+click) makes that lap the one the selected lap is compared
+// with; again, or on the chart's chip, back to the fastest.
 
 import { lapClicked } from './keys'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
 import { gap, lapTime } from './format'
-import { store, useStore } from './store'
+import { pickedRef, setRef, store, useStore } from './store'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
 type Why = NonNullable<Lap['excludedBy']>
@@ -19,6 +21,7 @@ const WHY: Record<Why, string> = {
 export function LapTable(props: { session: Session }) {
   const { laps, summary } = props.session
   const selected = useStore((s) => s.selectedLapN)
+  const ref = useStore(pickedRef)
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
 
@@ -59,6 +62,10 @@ export function LapTable(props: { session: Session }) {
                 aria-selected={l.n === selected}
                 onClick={(e) => {
                   if (e.button !== 0) return
+                  if (e.shiftKey) {
+                    if (l.valid) setRef(l.n)
+                    return
+                  }
                   store.set({ selectedLapN: l.n })
                   lapClicked(l.n) // the video plays this lap from its start (click keeps the activation)
                 }}
@@ -71,6 +78,15 @@ export function LapTable(props: { session: Session }) {
                       {' '}
                       {WORD[l.excludedBy ?? 'dropout']}
                     </span>
+                  ) : null}
+                  {l.valid ? (
+                    // The selected lap against itself is refused (the desktop's enter_pair).
+                    <button type="button" class="vs" aria-pressed={l.n === ref} disabled={l.n === selected && l.n !== ref}
+                      title={l.n === ref ? 'Compare with the fastest lap again' : `Compare the selected lap with lap ${l.n} (Shift+click)`}
+                      aria-label={l.n === ref ? `Stop comparing with lap ${l.n}` : `Compare with lap ${l.n}`}
+                      onClick={(e) => { e.stopPropagation(); setRef(l.n) }}>
+                      vs
+                    </button>
                   ) : null}
                 </td>
                 <td class="num">

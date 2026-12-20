@@ -41,6 +41,9 @@ line (corners.py's corridor) or was timed across a missing chapter; it is dumped
 
   (d) DELTA (WEB-31), for DELTA_CASES only: the desktop's Δ-to-best trace on its 400-point grid
       for a few laps (`delta_of`).
+  (f) COMPARE (WEB-35), into fixtures/compare.json: for the known, cut and habit cases, three
+      pairs of laps against each other (`compare_of`): Session.delta_between, the map ghost, and
+      the refusals.
   (e) CORNERS (WEB-30), into fixtures/corners.json beside it: for every case the desktop's corner
       list (CornerModel.basis: C1… on the best lap's odometer, with its apex on the map), every
       closed lap's dropout / gap-inside / off-the-line verdicts (Session.lap_has_dropout,
@@ -420,6 +423,7 @@ def habit_of(tmp):
                       origin=md.DEMO_ORIGIN, habit=wd.HABIT)
     s = Session.load(list(rec.paths))
     out = corners_of(s)
+    COMPARE["habit"] = compare_of(s)
     out["lap_times"] = [s.laps.lap_time(i) for i in _signal.closed_lap_ids(s.laps.laps_count())]
     c = out["coaching"]
     print(f"habit: {len(out['lap_times'])} laps, ideal {out['ideal'] and out['ideal']['total_s']}, "
@@ -459,6 +463,44 @@ def brake_of(tmp, bin_path):
     return out
 
 
+# WEB-35: compare, any lap against any other — written to fixtures/compare.json (its own file, so
+# the corners fixture is not rewritten by it), for the known, cut and habit cases.
+COMPARE = {}
+
+
+def compare_of(s):
+    """(f) COMPARE (WEB-35): `Session.delta_between` for three pairs — a clean lap against the best,
+    two non-best laps, and a pair with the off-line lap (else the best against a clean lap) — at
+    every sample of lap A's own columns; the pair's trace on `Session.delta`'s 400-point grid (the
+    two Δ-to-best curves' difference); the map ghost's sample (`CompareController.tick`: lap B's
+    index at pane B's time, through the shared distance axis) at every 10th inner sample of lap A;
+    and the refusals of `CompareController.enter_pair` (same lap, a lap outside the valid set)."""
+    best = s.best_lap_id()
+    valid = s.valid_lap_ids()
+    out_b = s.lap_out_of_bests
+    clean = sorted((i for i in valid if i != best and not out_b(i)), key=s.lap_time)
+    off = [i for i in sorted(s.off_line_metres()) if i in valid]
+    pairs = [(clean[0], best), (clean[1], clean[2]), (off[0], clean[0]) if off else (best, clean[1])]
+    bd = s.best_lap_total_distance()
+    out = {"pairs": [], "refusals": []}
+    for a, b in pairs:
+        times = s._lap_time_dist_elapsed(a)[0]
+        along = np.array([s.delta_between(a, b, float(t)) for t in times], float)
+        _best, _sp, dl = s.delta([a, b], "distance")
+        ghost = []
+        for k in range(1, len(times) - 1, 10):
+            x = s.plot_x_at_media_time(a, float(times[k]), "distance", best_distance=bd)
+            tb = s.media_time_at_plot_x(b, x, "distance", best_distance=bd)
+            ghost.append([k, int(s.index_at_time(tb))])
+        out["pairs"].append({"a": a + 1, "b": b + 1, "along": b64(along),
+                             "grid": b64(dl[a][1] - dl[b][1]), "ghost": ghost,
+                             "flagged": bool(out_b(a) or out_b(b))})
+    invalid = [i for i in range(s.laps.laps_count()) if i not in valid]
+    for a, b in [(best, best), (clean[0], best), *([(invalid[0], best)] if invalid else [])]:
+        out["refusals"].append([a + 1, b + 1, a in valid and b in valid and a != b])
+    return out
+
+
 def main(out_path):
     cases, extra, corner_cases = [], [], {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -484,7 +526,9 @@ def main(out_path):
             case = {"name": name, "args": {k: list(v) if isinstance(v, tuple) else v
                                            for k, v in args.items()},
                     "raw": raw_of(paths, name in IMU_CASES), "expect": expect_of(paths, name in DELTA_CASES)}
-            corner_cases[name] = corners_of(Session.load(paths))
+            corner_cases[name] = corners_of(s_case := Session.load(paths))
+            if name in ("known", "cut"):
+                COMPARE[name] = compare_of(s_case)
             c = corner_cases[name]
             print(f"  corners: {len(c['corners'])}, best {c['best_n']}, off the line "
                   f"{[(L['n'], round(L['off_line_m'], 1)) for L in c['laps'] if L['off_line_m']]}")
@@ -507,6 +551,11 @@ def main(out_path):
         json.dump({"generator": "web/src/analysis/dump_oracle.py", "corners": corner_cases,
                    "cases": extra}, f, separators=(",", ":"))
     print(f"wrote {cpath}: {os.path.getsize(cpath)} bytes")
+    mpath = os.path.join(os.path.dirname(out_path), "compare.json")
+    with open(mpath, "w") as f:
+        json.dump({"generator": "web/src/analysis/dump_oracle.py", "cases": COMPARE}, f,
+                  separators=(",", ":"))
+    print(f"wrote {mpath}: {os.path.getsize(mpath)} bytes")
 
 
 def desktop_only_of(s):

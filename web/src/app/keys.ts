@@ -1,8 +1,8 @@
 // The session view's keyboard: ↑/↓ move the lap selection, Space is whatever the video
-// package registers (play/pause), `f` jumps to the fastest lap. Keys typed into a field
-// are left alone.
+// package registers (play/pause), `f` jumps to the fastest lap, `c` toggles a compare (WEB-35, the
+// desktop's C). Keys typed into a field are left alone.
 
-import { store } from './store'
+import { pickedRef, setRef, store } from './store'
 
 let spaceHandler: (() => void) | null = null
 let lapClickHandler: ((lapN: number) => void) | null = null
@@ -61,6 +61,23 @@ export function moveSelection(step: number): void {
   if (next.n !== s.selectedLapN) store.set({ selectedLapN: next.n })
 }
 
+/** WEB-35, the desktop's C (CompareController.enter): with a reference picked, back to the
+ *  fastest lap; else compare the selected lap with the fastest, or — the selected lap being the
+ *  fastest — with the next quickest lap kept in the bests (else any other valid lap). */
+export function toggleCompare(): void {
+  const s = store.get()
+  const sess = s.session
+  if (!sess) return
+  if (pickedRef(s) !== null) return setRef(null)
+  const a = s.selectedLapN ?? sess.summary.fastestN
+  const best = sess.summary.fastestN
+  if (a === null) return
+  if (best !== null && best !== a) return store.set({ selectedLapN: a, refLapN: best })
+  const others = sess.laps.filter((l) => l.valid && l.n !== a)
+    .sort((x, y) => Number(!x.clean) - Number(!y.clean) || x.timeS - y.timeS)
+  if (others.length) store.set({ selectedLapN: a, refLapN: others[0]!.n })
+}
+
 function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
   switch (e.key) {
@@ -81,6 +98,10 @@ function onKey(e: KeyboardEvent): void {
       if (n !== null) store.set({ selectedLapN: n })
       break
     }
+    case 'c':
+    case 'C':
+      toggleCompare()
+      break
   }
 }
 
