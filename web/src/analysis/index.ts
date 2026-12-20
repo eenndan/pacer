@@ -19,6 +19,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
+import { cornerRows } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
@@ -254,6 +255,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       brakeRows = brakeOnsetRows(sc, channels)
       brakes = brakeDirections(brakePairs(sc, brakeRows))
       if (opps && sc.corners.list.length) session.coaching = coachingField(opps, valid.length, sc.dropout.size, brakes)
+      // WEB-36: the Stats page's CORNERS table, its cells as the desktop prints them.
+      const rows = cornerRows(sc)
+      if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
     }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)

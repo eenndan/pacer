@@ -2,6 +2,13 @@
 
     PACER_APP_SUPPORT_JAIL=1 QT_QPA_PLATFORM=offscreen <main checkout env python> \
         web/src/analysis/dump_gmeter.py [web/src/analysis/fixtures/gmeter.json]
+    ... dump_gmeter.py --stats [web/src/analysis/fixtures/stats.json]
+
+`--stats` dumps the Stats page's CORNERS table instead (stats_corners.CornersSection.refresh's cell
+texts, composed here from the same stats_service calls, Qt-free) for every synthetic case
+dump_oracle.py generates in oracle.json and corners.json (its CASES and CUT_CASE, same seeds and
+readers), so
+check.mjs compares the web's cells to these, string for string.
 
 The input is the committed synthetic two-chapter GoPro the demux gate already reads
 (web/src/demux/fixtures/GX0*9001.MP4, video stripped; its ACCL / GRAV / CORI are synth_gopro's), so
@@ -105,5 +112,64 @@ def main(out_path):
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes)")
 
 
+def corner_cells(s):
+    """stats_corners.CornersSection.refresh, the cell texts only (km/h, the default unit)."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, fmt_signed
+    report = s.corner_report() or []
+    worst = {r.cid for r in stats_service.marked_corners(report, stats_service.CORNER_MARK_N)}
+
+    def cell(val, f):
+        return DASH if val is None else (f(val) if callable(f) else f.format(val))
+    rows = []
+    for cr in report:
+        loss = cell(stats_service.printed_med_loss(cr), lambda v: fmt_signed(v, 2))
+        if cr.cid in worst:
+            loss = stats_service.CORNER_MARK + " " + loss
+        rows.append({"n": cr.cid, "direction": "left" if cr.direction > 0 else "right", "cells": [
+            f"C{cr.cid}", cell(cr.best_s, "{:.2f}"), cell(cr.median_s, "{:.2f}"),
+            cell(stats_service.spread_shown(cr.sigma_s, cr.n), "{:.2f}"), loss,
+            cell(cr.apex_best_kmh, "{:.1f}"), cell(cr.apex_median_kmh, "{:.1f}")]})
+    return rows
+
+
+def stats_main(out_path):
+    import tempfile
+
+    sys.path.insert(0, HERE)
+    import dump_oracle as do
+
+    from studio import load
+    from studio.dev import synth_gopro as sg
+    out = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, args in [*do.CASES, do.CUT_CASE]:
+            rec = sg.generate(os.path.join(tmp, name), **args)
+            paths = list(rec.paths)
+            # dump_oracle.main's readers, verbatim in effect: the damaged reader, the cut chord.
+            if name == "damaged":
+                ingest.read_recording = load.read_recording = lambda p: do.damage(do.READ(p))
+            elif name == "cut":
+                ingest.read_recording = load.read_recording = do.READ
+                first = Session.load(paths)
+                k = min(first.valid_lap_ids(), key=first.lap_time)
+                c = max(first.corners.corner_list(), key=lambda c: c.turn_deg)
+                t, d, _e = first._lap_time_dist_elapsed(k)
+                span = [first.media_clock.to_media(float(np.interp(x, d, t))) for x in (c.enter, c.exit)]
+                ingest.read_recording = load.read_recording = do.cut(tuple(span))
+            else:
+                ingest.read_recording = load.read_recording = do.READ
+            out[name] = corner_cells(Session.load(paths))
+        ingest.read_recording = load.read_recording = do.READ
+    with open(out_path, "w") as f:
+        json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out}, f,
+                  separators=(",", ":"), ensure_ascii=False)
+    print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
+          + ", ".join(f"{k} {len(v)} corners" for k, v in out.items()))
+
+
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "fixtures", "gmeter.json"))
+    if sys.argv[1:2] == ["--stats"]:
+        stats_main(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "fixtures", "stats.json"))
+    else:
+        main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "fixtures", "gmeter.json"))

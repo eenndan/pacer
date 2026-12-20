@@ -10,6 +10,7 @@
 
 import type { ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import type { Session } from '../contracts'
 import type { ExportMode } from '../export/index'
 import { useStore } from './store'
 
@@ -20,6 +21,26 @@ let videoP: Promise<VideoMod> | null = null
 let exportP: Promise<ExportMod> | null = null
 export const loadVideo = (): Promise<VideoMod> => (videoP ??= import('./VideoPanel'))
 export const loadExport = (): Promise<ExportMod> => (exportP ??= import('./ExportPanel'))
+
+// WEB-36: the g-meter and the Stats tables, secondary panels, each its own chunk off the critical
+// path; nothing is shown until the chunk is in (both start collapsed, one line tall).
+type PanelMod = { default: ComponentType<{ session: Session }> }
+let gmeterP: Promise<PanelMod> | null = null
+let statsP: Promise<PanelMod> | null = null
+export const loadGMeter = (): Promise<PanelMod> => (gmeterP ??= import('./GMeter'))
+export const loadStats = (): Promise<PanelMod> => (statsP ??= import('./Stats'))
+export function LazyGMeter(props: { session: Session }) {
+  const mod = useLoaded(loadGMeter)
+  if (!mod || !props.session.g) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+export function LazyStats(props: { session: Session }) {
+  const mod = useLoaded(loadStats)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
 
 function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)

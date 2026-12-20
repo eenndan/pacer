@@ -488,6 +488,56 @@ const cases = {
     return `no seek, playing; first frame marked ${r.ms.toFixed(0)} ms after the click`
   },
 
+  // 16 (WEB-36). The g-meter and Stats panels start collapsed; a Stats row moves the marker to its
+  // corner on the selected lap, and the open g-meter's dot follows the marker (two rows, two dots).
+  async 'gmeter-stats-follow-marker'(page) {
+    const got = await open(page, gp())
+    expect(got === 'laps', `showed ${got}: ${await text(page, '.error')}`)
+    await page.waitForSelector('details.gmeter', { timeout: 15000 })
+    await page.waitForSelector('details.stats', { timeout: 15000 })
+    const closed = await page.evaluate(() => [...document.querySelectorAll('.secondary details')].map((d) => d.open))
+    expect(closed.length >= 2 && closed.every((o) => !o), `panels open at load: ${JSON.stringify(closed)}`)
+    const src = await text(page, 'details.gmeter .where-head')
+    expect(src === 'from the accelerometer', `g source: ${src}`)
+    await page.click('details.gmeter > summary')
+    await page.click('details.stats > summary')
+    const rows = await page.$$('table.stats-table tbody tr')
+    expect(rows.length >= 2, `${rows.length} Stats rows`)
+    const minH = await page.$$eval('table.stats-table tbody tr', (r) => Math.min(...r.map((x) => x.getBoundingClientRect().height)))
+    expect(minH >= 44, `row height ${minH}`)
+    const at = []
+    for (const k of [0, 2]) {
+      await page.click(`table.stats-table tbody tr:nth-child(${k + 1}) th button`)
+      await page.waitForTimeout(150)
+      at.push(await page.evaluate(() => ({ idx: window.__pacerMarkerIdx?.(), g: window.__pacerGDraw ? [window.__pacerGDraw.lat, window.__pacerGDraw.long] : null,
+        readout: document.querySelector('.gmeter-readout')?.textContent })))
+    }
+    expect(at[0].idx != null && at[1].idx != null && at[0].idx !== at[1].idx, `marker ${at[0].idx} -> ${at[1].idx}`)
+    expect(at[0].g && at[1].g && (at[0].g[0] !== at[1].g[0] || at[0].g[1] !== at[1].g[1]), `dot did not move: ${JSON.stringify(at)}`)
+    expect(/^\d\.\d\d g lat · \d\.\d\d g (brake|accel)$/.test(at[1].readout ?? ''), `readout: ${at[1].readout}`)
+    // 360 px: the table scrolls in its own box, the page does not.
+    await page.setViewportSize({ width: 360, height: 740 })
+    const sw = await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('.stats-scroll').scrollWidth > document.querySelector('.stats-scroll').clientWidth])
+    expect(sw[0] <= 360 && sw[1], `at 360 px: page ${sw[0]} px wide, table scrolls ${sw[1]}`)
+    const d = await page.evaluate(() => window.__pacerGDraw)
+    return `collapsed at load; marker ${at[0].idx} -> ${at[1].idx}, dot (${at[0].g.map((v) => v.toFixed(2))}) -> (${at[1].g.map((v) => v.toFixed(2))}), "${at[1].readout}"; ${d.n} draws, ${(d.ms / d.n).toFixed(2)} ms each`
+  },
+
+  // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
+  // says so in one line.
+  async 'gmeter-gps-without-accl'(page) {
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    await page.waitForSelector('details.gmeter', { timeout: 15000 })
+    const head = await text(page, 'details.gmeter .where-head')
+    await page.click('details.gmeter > summary')
+    const note = await text(page, '.gmeter-note')
+    expect(head === 'from the GPS trajectory', `head: ${head}`)
+    expect(note === 'No usable accelerometer, so both axes are derived from the GPS trajectory.', `note: ${note}`)
+    return `"${head}"; "${note}"`
+  },
+
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
