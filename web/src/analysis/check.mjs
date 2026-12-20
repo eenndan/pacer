@@ -121,6 +121,7 @@ const core = await loadCore(readFileSync(join(web, 'public', 'core.wasm')))
 
 let failures = 0
 const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
+const count = (a) => a.reduce((n, v) => n + (v ? 1 : 0), 0)
 const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got} want ${want}`) }
 
 for (const c of fixture.cases) {
@@ -165,7 +166,7 @@ for (const c of fixture.cases) {
   same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
   same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(ce.clean_count >= 3 ? ce.spread_s : null))
   same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(ce.clean_count >= 3 ? ce.sigma_s : null))
-  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis) + '; ' + checkChannels(c.name, ce, analysis)
+  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis) + '; ' + checkChannels(c.name, ce, analysis, s)
   let maxLine = 0
   for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
   if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
@@ -244,7 +245,9 @@ for (const c of fixture.cases) {
  * time is (the ranking, the headline, the theme sentence, the Start line, the refusal) against the
  * desktop's. The ideal |Δ| ≤ 1e-6 s; every string equal. */
 function checkCoaching(name, s, ce, analysis) {
-  let dLever = 0, dPhase = 0
+  let dLever = 0, dPhase = 0, dSeg = 0
+  const sb = analysis.segmentBests
+  const dLev6 = [0, 0, 0, 0, 0, 0]
   const want = ce.ideal, got = s.ideal
   same(`${name} ideal shown`, Boolean(got), Boolean(want))
   let dIdeal = 0
@@ -253,6 +256,13 @@ function checkCoaching(name, s, ce, analysis) {
     if (!(dIdeal <= 1e-6)) fail(`${name} ideal total: got ${got.totalS} want ${want.total_s}`)
     same(`${name} ideal gap ms`, got.gapMs, want.gap_ms)
     for (const k of ['laps', 'donors', 'corners']) same(`${name} ideal ${k}`, got[k], want[k])
+    // WEB-43: the partition behind it — every segment's donor lap and best time.
+    if (want.seg_donors && sb) {
+      same(`${name} ideal segment donors`, sb.donors.map((d) => (d === null ? '-' : d + 1)).join(','),
+        want.seg_donors.map((d) => (d === null ? '-' : d)).join(','))
+      sb.bests.forEach((v, k) => { dSeg = Math.max(dSeg, Math.abs(v - want.seg_bests[k])) })
+      if (!(dSeg <= 1e-6)) fail(`${name} ideal segment bests |Δ| ${dSeg}`)
+    }
     for (const L of s.laps) {
       const w = want.lap_gaps_ms[L.n]
       if (w !== undefined) same(`${name} lap ${L.n} gap to ideal (ms)`, idealGapMs(L.timeS, got.totalS), w)
@@ -282,23 +292,70 @@ function checkCoaching(name, s, ce, analysis) {
       for (let k = 0; k < Math.min(sc.rows.length, wc.rows.length); k++) {
         const r = sc.rows[k].reason, w = wc.rows[k]
         const got6 = r ? [r.apexDeficit, r.brakeExtra, r.coastExtra, r.sigma, r.apexGain, r.exitGain] : []
-        got6.forEach((v, q) => { dLever = Math.max(dLever, Math.abs(v - w.levers[q])) })
+        got6.forEach((v, q) => { dLev6[q] = Math.max(dLev6[q], Math.abs(v - w.levers[q])); dLever = Math.max(dLever, dLev6[q]) })
         ;(sc.rows[k].phases ?? []).forEach((v, q) => { dPhase = Math.max(dPhase, Math.abs(v - w.phases[q])) })
         same(`${name} C${w.n} reason sentence`, reasonSentence(sc.rows[k]), w.sentence)
       }
-      if (!(dLever <= 1e-9)) fail(`${name} coaching levers |Δ| ${dLever}`)
+      // The three speed levers (km/h) inherit the corner stats' speeds, which sit on the lap
+      // odometer's own ~1e-9 m (above): 1e-8 km/h there, as the odometer gets 1e-8 m. The real
+      // recording (WEB-43) moved the exit-speed gain 1.05e-9 km/h; the seconds stay at 1e-9.
+      const tol6 = [1e-8, 1e-9, 1e-9, 1e-9, 1e-8, 1e-8]
+      if (dLev6.some((v, q) => !(v <= tol6[q]))) fail(`${name} coaching levers |Δ| ${dLever} (per lever ${dLev6.map((v) => v.toExponential(2))})`)
       if (!(dPhase <= 1e-9)) fail(`${name} coaching thirds |Δ| ${dPhase}`)
       same(`${name} coaching cause`, gc.cause ?? '', wc.cause)
     }
   }
-  return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms)` : 'hidden'}, `
+  return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms, `
+    + `${sb?.donors.length ?? 0} segments from ${got.donors} donors, bests |Δ| ${dSeg.toExponential(2)} s)` : 'hidden'}, `
     + `coaching ${wc.rows.length} rows (loss |Δ| ${dLoss.toExponential(2)} s, levers |Δ| ${dLever.toExponential(2)}, thirds |Δ| ${dPhase.toExponential(2)} s): `
     + `${JSON.stringify(gc.sentence || gc.empty?.title)} ${JSON.stringify(gc.cause ?? '')} ${JSON.stringify(gc.start)} `
-    + `reasons ${JSON.stringify(gc.rows.map((r) => r.reason ?? ''))}`
+    + `reasons ${JSON.stringify(gc.rows.map((r) => r.reason ?? ''))}${checkBrakes(name, ce, gc, analysis)}`
+}
+
+/** WEB-34: the braking-direction test against Session.coaching_brake_direction — every lap's
+ *  onsets within 1e-6 m, and per tested corner n, family and verdict IDENTICAL and ρ, p and the
+ *  Holm p EQUAL as doubles (the ranks make every sum exact; the draws are numpy's); each row's
+ *  line verbatim. A real oracle (dump_oracle.py --real) carries only the figures and lines. */
+function checkBrakes(name, ce, gc, analysis) {
+  const wc = ce.coaching, real = ce.desktop_only
+  const want = wc?.brake_directions ?? real?.brake_directions
+  if (!want) return ''
+  let dOn = 0, onLaps = 0
+  if (wc?.brake_onsets) {
+    // The web's rows rebuilt from the same pairs it tested (brakePairs → brakeOnsetRows).
+    const mine = new Map(analysis.brakeRows.map(([id, row]) => [id + 1, row]))
+    same(`${name} brake rows laps`, [...mine.keys()].join(','), wc.brake_onsets.map((r) => r[0]).join(','))
+    for (const [n, row] of wc.brake_onsets) {
+      const g = mine.get(n)
+      if (!g) continue
+      onLaps++
+      same(`${name} lap ${n} brake row corners`, [...g.keys()].join(','), Object.keys(row).join(','))
+      for (const [cid, v] of Object.entries(row)) if (g.has(+cid)) dOn = Math.max(dOn, Math.abs(g.get(+cid) - v))
+    }
+    if (!(dOn <= 1e-6)) fail(`${name} brake onsets |Δ| ${dOn} m`)
+  }
+  const got = [...analysis.brakes.values()]
+  same(`${name} brake corners tested`, got.map((d) => d.cid).join(','), want.map((d) => d.n).join(','))
+  let fired = 0
+  for (const w of want) {
+    const d = analysis.brakes.get(w.n)
+    if (!d) continue
+    const v = d.pHolm >= 0.05 || d.rho === 0 ? null : d.rho < 0 ? 'later' : 'earlier'
+    if (v) fired++
+    same(`${name} C${w.n} brake laps/family/verdict`, `${d.nLaps}/${d.family}/${v}`, `${w.laps}/${w.family}/${w.verdict}`)
+    same(`${name} C${w.n} brake rho`, d.rho, w.rho)
+    same(`${name} C${w.n} brake p`, d.p, w.p)
+    same(`${name} C${w.n} brake p Holm`, d.pHolm, w.p_holm)
+  }
+  if (wc?.brake_lines) same(`${name} brake lines`, gc.rows.map((r) => r.brakeLine ?? '').join('|'), wc.brake_lines.join('|'))
+  else if (real?.brake_lines) for (const r of gc.rows) same(`${name} C${r.n} brake line`, r.brakeLine ?? '', real.brake_lines[r.n] ?? '')
+  return `; braking direction: ${want.length} corners tested, ${fired} fire, ρ/p/Holm equal`
+    + (onLaps ? `, onsets on ${onLaps} laps |Δ| ${dOn.toExponential(2)} m` : '')
+    + (gc.rows.some((r) => r.brakeLine) ? ` ${JSON.stringify(gc.rows.map((r) => r.brakeLine ?? ''))}` : '')
 }
 
 /** WEB-33: the brake threshold and every valid lap's channels against DrivingChannels'. */
-function checkChannels(name, ce, analysis) {
+function checkChannels(name, ce, analysis, s) {
   const want = ce.channels, got = analysis.channels
   if (!want) return 'no channels in the fixture'
   if (!got) { fail(`${name} channels missing`); return 'channels missing' }
@@ -332,6 +389,7 @@ function checkChannels(name, ce, analysis) {
   if (!(dDist <= 1e-8)) fail(`${name} channels odometer |Δ| ${dDist}`)
   return `channels: theta_b ${got.thetaB} (|Δ| ${dTheta.toExponential(2)}), ${nEv} brake events + ${nCo} coasts `
     + `over ${Object.keys(want.laps).length} laps |Δ| ${dEv.toExponential(2)} (s, g), ${dDist.toExponential(2)} m, brake_on equal on ${onSame}/${onLaps}`
+    + (s?.brake ? `; the chart's bands: ${count(s.brake)} braking + ${count(s.coast)} coasting fixes of ${s.brake.length}` : '')
 }
 
 /** WEB-30: the corners and every lap's reason against the desktop's (corners.json). */
@@ -388,6 +446,43 @@ if (cornersFx.corners.habit && !realFiles.length) {
   if (!(d <= 1e-6)) fail(`habit: the demo is not the desktop's recording (lap time |Δ| ${d})`)
   same('habit best lap', s.corners?.refLapN ?? null, ce.best_n)
   console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}; ${checkChannels('habit', ce, analysis)}`)
+}
+
+// WEB-34's firing case: a graded braking habit (dump_oracle.py BRAKE_HABIT), its raw in
+// fixtures/brake.bin (the demo format), against the desktop's load of the same recording.
+if (cornersFx.corners.brake && !realFiles.length) {
+  const buf = readFileSync(join(here, 'fixtures', 'brake.bin'))
+  const raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: 'brake', name: 'brake', bytes: 0 }, { gpsLagS: 0 })
+  const ce = cornersFx.corners.brake
+  same('brake lap count', s.laps.length, ce.lap_times.length)
+  let d = 0
+  for (let i = 0; i < Math.min(s.laps.length, ce.lap_times.length); i++) d = Math.max(d, Math.abs(s.laps[i].timeS - ce.lap_times[i]))
+  if (!(d <= 1e-6)) fail(`brake: brake.bin is not the desktop's recording (lap time |Δ| ${d})`)
+  if (!s.coaching?.rows.some((r) => r.brakeLine)) fail('brake: the firing case printed no braking line')
+  console.log(`brake (graded habit): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('brake', s, ce)}; ${checkCoaching('brake', s, ce, analysis)}; ${checkChannels('brake', ce, analysis)}`)
+}
+
+// WEB-34: numpy's generator, draw for draw (fixtures/pcg64.json, dump_pcg64.py): per (seed, n) the
+// first 64 raw outputs and three successive shuffles, EQUAL.
+{
+  const { PCG64 } = await import(pathToFileURL(join(here, 'pcg64.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'pcg64.json'), 'utf8'))
+  let raws = 0, perms = 0
+  for (const c of fx.cases) {
+    const g = new PCG64(BigInt(c.seed))
+    const raw = c.raw.map(() => g.nextUint64().toString())
+    if (raw.join() === c.raw.join()) raws += raw.length
+    else fail(`pcg64 seed ${c.seed}: raw stream differs from draw ${raw.findIndex((v, i) => v !== c.raw[i])}`)
+    const h = new PCG64(BigInt(c.seed))
+    c.perms.forEach((want, r) => {
+      const a = Array.from({ length: c.n }, (_, i) => i)
+      h.shuffle(a)
+      if (a.join() === want.join()) perms++
+      else fail(`pcg64 seed ${c.seed} n ${c.n}: shuffle ${r} differs`)
+    })
+  }
+  if (!realFiles.length) console.log(`pcg64 (numpy ${fx.numpy}): ${fx.cases.length} seeds, ${raws} raw draws and ${perms} shuffles equal`)
 }
 
 // The no-GPS refusal.

@@ -7,14 +7,14 @@
 // WEB-33 added what that needed the brake and coasting channels for (./channels.ts, ./levers.ts):
 // the measured REASON per corner (apex speed / braking / coasting / line / consistency, and the
 // level fallback), the Entry·Apex·Exit thirds behind its phase clause, the theme's cause and its
-// "… is the common thread" / "No single cause dominates" line. NOT PORTED: the braking-direction
-// test (coaching.brake_directions: a permutation test drawn from numpy's seeded generator, which
-// the web cannot reproduce draw for draw, over the Stats ▸ BRAKING brake points, which are not
-// ported either); the focus loop (RUL-6); anything over other sessions.
+// "… is the common thread" / "No single cause dominates" line. WEB-34 added the braking-direction
+// line under a row (./brakePoints.ts: the permutation test on numpy's own stream, ./pcg64.ts).
+// NOT PORTED: the focus loop (RUL-6); anything over other sessions.
 
 import type { Coaching, Ideal } from '../contracts'
 import type { SessionCorners } from './corners'
 import type { SessionChannels } from './channels'
+import { brakeDirectionLine, type BrakeDirection } from './brakePoints'
 import { cornerSigmas, lapCells, phaseReport } from './levers'
 import { donorIds, idealGapMs, pyFixed, segmentBests, type SegmentBests } from './ideal'
 
@@ -578,13 +578,21 @@ export function opportunitiesOf(sc: SessionCorners, ch?: SessionChannels | null)
     MIN_LAPS, levers)
 }
 
-/** The panel's text (coaching.page_text, the parts ported): `valid`/`dropouts` for its refusal. */
-export function coachingField(o: Opportunities, valid: number, dropouts: number): Coaching {
+const brakeLineOf = (d: BrakeDirection | undefined) => {
+  const line = brakeDirectionLine(d)
+  return line ? { brakeLine: line } : {}
+}
+
+/** The panel's text (coaching.page_text, the parts ported): `valid`/`dropouts` for its refusal;
+ *  `directions` (Session.coaching_brake_direction) puts each row's braking line under it. */
+export function coachingField(o: Opportunities, valid: number, dropouts: number,
+  directions?: Map<number, BrakeDirection>): Coaching {
   const th = headlineTheme(o.rows)
   const shown = o.enough ? shownRows(o) : []
   const out: Coaching = { headline: headline(o), sentence: themeLine(o), start: startLine(th, o.rows),
     rows: (shown.length ? shortlistOf(o.rows) : []).map((r) => ({ n: r.cid, lostS: r.timeLost, lost: lostText(r),
-      doneIt: doneItText(r), entryDist: r.entryDist, ...(r.reason ? { reason: reasonSentence(r) } : {}) })) }
+      doneIt: doneItText(r), entryDist: r.entryDist, ...(r.reason ? { reason: reasonSentence(r) } : {}),
+      ...brakeLineOf(directions?.get(r.cid)) })) }
   const cause = causeLine(th, o.rows)
   if (cause) out.cause = cause
   if (!o.enough || !shown.length) {

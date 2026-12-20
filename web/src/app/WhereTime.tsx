@@ -63,6 +63,7 @@ export function WhereTime(props: { session: Session }) {
                   <span class="where-lost">{r.lost}</span>
                   <span class="where-done">matched on {r.doneIt}</span>
                   {r.reason ? <span class="where-reason">{r.reason}</span> : null}
+                  {r.brakeLine ? <span class="where-reason">{r.brakeLine}</span> : null}
                 </button>
               </li>
             ))}

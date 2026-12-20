@@ -7,7 +7,9 @@
 `--real` dumps only EXPECT for the recording you name (files only ever READ; OUT must be a new
 file, never beside the footage): `check.mjs --oracle OUT.json FILE...` then feeds analyze() the
 web demux's own read of the same files, so no raw columns are needed (the demux check proves
-them equal), and real IMU counts are not synth_gopro's scale.
+them equal), and real IMU counts are not synth_gopro's scale. WEB-43 adds, for --real only,
+`desktop_only` (desktop_only_of): what the web does not port, for the report — the braking-direction
+test, the g-meter's IMU verdicts — and every corner's entry on the best lap for journey.mjs.
 
 Run with the main checkout's pixi env (it imports the desktop's `pacer` and `studio`). Each case
 is the synthetic GoPro (studio/dev/synth_gopro.py) written into a fresh temporary directory, then:
@@ -239,8 +241,12 @@ def coaching_of(s):
     if sb is not None and best is not None and s.ideal_donor_lap_id() is None:
         ideal = {"total_s": sb.total, "gap_ms": s.ideal_gap(best).ms, "laps": len(sb.lap_ids),
                  "donors": len(sb.donor_ids()), "corners": len(sb.cids),
+                 # WEB-43: every segment's donor (1-based lap n, None for a point segment) and best.
+                 "seg_donors": [None if d is None else int(d) + 1 for d in sb.donors],
+                 "seg_bests": [float(v) for v in sb.bests],
                  "lap_gaps_ms": {i + 1: s.ideal_gap(i).ms for i in s.valid_lap_ids()}}
     opps = s.coaching_opportunities()
+    dirs = s.coaching_brake_direction()
     theme, actions = coaching.theme_lines(opps)
     shown = coaching.shown_rows(opps) if opps.enough else []
     top = coaching.shortlist(opps) if shown else []
@@ -260,7 +266,15 @@ def coaching_of(s):
         "shortlist": [r.cid for r in top], "lost": [coaching.lost_text(r) for r in top],
         "done_it": [coaching.done_it_text(r) for r in top],
         "empty": (list(coaching.empty_state_copy(opps, s)) if not opps.enough or not shown
-                  else None)}}
+                  else None),
+        # WEB-34: the braking-direction test (Session.coaching_brake_direction) — every tested
+        # corner's figures, the line under each shortlisted row, and the onsets it ranked.
+        "brake_directions": [{"n": d.cid, "laps": d.n_laps, "rho": d.rho, "p": d.p,
+                              "family": d.family, "p_holm": d.p_holm, "verdict": d.verdict}
+                             for d in dirs.values()],
+        "brake_lines": [coaching.brake_direction_line(dirs.get(r.cid)) or "" for r in top],
+        "brake_onsets": [[i + 1, {int(c): v[0] for c, v in row.items()}]
+                         for i, row in s._brake_rows_by_lap()]}}
 
 
 def raw_of(paths, with_imu=False):
@@ -413,6 +427,38 @@ def habit_of(tmp):
     return out
 
 
+# WEB-34's firing case: the braking-direction line on synthetic laps. A graded habit at circuit
+# corner 4 — each flying lap brakes a little earlier and softer than the one before (eight stacked
+# `Habit`s, lap k carrying k − 1 of them) — so later braking goes with quicker passes there; on this
+# seed the line fires at two detected corners, both shortlisted, with five more tested and silent.
+# Its raw ships as fixtures/brake.bin in the demo's compact format (pack_demo.mjs, ~200 KB), not as
+# base64 columns (~1 MB).
+BRAKE_SEED, BRAKE_LAPS = 20260924 + 7, 9
+BRAKE_HABIT = tuple(sg.Habit(cid=4, grip=0.97, brake=0.9, clean_laps=tuple(range(1, k + 1)))
+                    for k in range(1, BRAKE_LAPS))
+
+
+def brake_of(tmp, bin_path):
+    """WEB-34: the firing case, its recording packed to `bin_path` by the web's own demuxer and
+    loaded by the desktop; only its corners, coaching and lap times go into corners.json."""
+    import shutil
+    import subprocess
+
+    from studio.dev import make_demo as md
+    ffmpeg = shutil.which("ffmpeg", path=os.path.join(sys.prefix, "bin")) or shutil.which("ffmpeg")
+    rec = sg.generate(os.path.join(tmp, "brake"), BRAKE_SEED, BRAKE_LAPS, chapters=1,
+                      origin=md.DEMO_ORIGIN, ffmpeg=ffmpeg, habit=BRAKE_HABIT)
+    if os.path.lexists(bin_path):
+        os.remove(bin_path)
+    subprocess.run(["node", os.path.join(ROOT, "web", "scripts", "pack_demo.mjs"), rec.paths[0],
+                    bin_path], check=True)
+    s = Session.load(list(rec.paths))
+    out = corners_of(s)
+    out["lap_times"] = [s.laps.lap_time(i) for i in _signal.closed_lap_ids(s.laps.laps_count())]
+    print(f"brake: {len(out['lap_times'])} laps, lines {out['coaching']['brake_lines']}")
+    return out
+
+
 def main(out_path):
     cases, extra, corner_cases = [], [], {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -449,6 +495,7 @@ def main(out_path):
             (extra if name == "cut" else cases).append(case)
         ingest.read_recording = load.read_recording = READ
         corner_cases["habit"] = habit_of(tmp)
+        corner_cases["brake"] = brake_of(tmp, os.path.join(os.path.dirname(out_path), "brake.bin"))
     ingest.read_recording = load.read_recording = READ
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as f:
@@ -462,6 +509,39 @@ def main(out_path):
     print(f"wrote {cpath}: {os.path.getsize(cpath)} bytes")
 
 
+def desktop_only_of(s):
+    """WEB-43: what the web does not port, for the report — the braking-direction permutation test
+    (Session.coaching_brake_direction, its line under each ranked row) and the g-meter's IMU
+    verdicts (gmeter.axis_check, the ACCL-vs-GPS cross-check) and which source the meter used."""
+    from studio import coaching
+    dirs = s.coaching_brake_direction()
+    opps = s.coaching_opportunities()
+    gm = s._gmeter
+    ax = getattr(gm, "axis", None)
+    cr = gm.cross
+    th = s.driving.thresholds()
+    # Every corner's entry on the best lap, on the media clock: where a "Where the time is" row
+    # puts the video (journey.mjs --measure compares the frame it lands on).
+    best = s.best_lap_id()
+    t, d, _e = s._lap_time_dist_elapsed(best)
+    entry = {int(c.cid): float(s.media_clock.to_media(float(np.interp(c.enter, d, t))))
+             for c in s.corners.corner_list()}
+    return {
+        "best_entry_media_t": entry,
+        "brake_directions": [{"n": d.cid, "laps": d.n_laps, "rho": d.rho, "p": d.p,
+                              "family": d.family, "p_holm": d.p_holm, "verdict": d.verdict}
+                             for d in dirs.values()],
+        "brake_lines": {r.cid: coaching.brake_direction_line(dirs.get(r.cid)) for r in opps.rows
+                        if r.evidence.ranked and coaching.brake_direction_line(dirs.get(r.cid))},
+        "gmeter_source": gm.source, "gmeter_n": len(gm),
+        "axis": None if ax is None else {"ok": ax.ok, "measurable": ax.measurable, "n": ax.n,
+                                         "tilt_deg": ax.tilt_deg, "refusal": ax.refusal()},
+        "cross": None if cr is None else {"ok": cr.ok, "lat_corr": cr.lat_corr,
+                                          "long_corr": cr.long_corr},
+        "thresholds": None if th is None else th.describe(),
+    }
+
+
 def main_real(out_path, paths):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-oracle-")
@@ -470,12 +550,15 @@ def main_real(out_path, paths):
     t0 = time.perf_counter()
     e = expect_of(paths, with_delta=True)
     ms = (time.perf_counter() - t0) * 1000
-    corners = corners_of(Session.load(list(paths)))
+    s = Session.load(list(paths))
+    corners = corners_of(s)
+    corners["desktop_only"] = desktop_only_of(s)
     from studio import chapters
     _h, _o, durations, _m = ingest.chain_sources(chapters.load_order(paths))
     e["chapter_starts"] = [float(v) for v in np.concatenate([[0.0], np.cumsum(durations)[:-1]])]
     print(f"real: {e['lap_count']} laps, clean {e['clean_count']}, track {e['track_name']!r}, "
           f"gps lag {e['gps_lag_s']} (installed {e['media_clock']['gps_lag']}); Session.load {ms:.0f} ms")
+    print(f"desktop only: {json.dumps(corners['desktop_only'])}")
     with open(out_path, "x") as f:
         json.dump({"generator": "web/src/analysis/dump_oracle.py --real", "load_ms": ms,
                    "cases": [{"name": "real", "files": [os.path.basename(p) for p in paths],
