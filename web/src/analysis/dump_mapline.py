@@ -175,6 +175,16 @@ def seeded_of(s):
     return out
 
 
+def real_of(s):
+    """WEB-63, for `dump_oracle.py --real` only: the recording you name, all six channels on every
+    valid lap through the same fetches, on the meter Session.load built (the ACCL meter on a GoPro
+    with IMU, which no synthetic session reaches) and on the recording's own altitude, plus its grip
+    envelope — the shape main() writes, keyed "real"."""
+    return {"n": theme.MAP_RAINBOW_N, "colors": {str(n): theme.rainbow_colors(n) for n in (2, 3, 5, 7, 16)},
+            "cases": {"real": case_of(s)}, "env": {"real": s.driving._grip_envelope()},
+            "meter": "accl" if s.driving._gmeter().long_g_gps is not None else "gps"}
+
+
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-mapline-")

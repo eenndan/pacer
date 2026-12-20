@@ -321,8 +321,26 @@ counts and timings only):
 - Missing chapters (WEB-50, chapters 1+3 and 2+3 opened alone): the desktop's notice (in the web's
   "not among these files" wording), its laps, ⊘ and ⚠ marks and fastest lap; no page error.
 - Drop → laps: 640 ms median, 685 ms max of 7, then 618 / 627 ms of 5 (WEB-56, load average about
-  4); the late g-meter message 1,004 / 1,070 ms.
-- Lap click → first frame: 97 ms median, 196 ms max of 12 (WEB-56).
+  4); the late g-meter message 1,004 / 1,070 ms. WEB-63, every module in: 632 / 640 ms of 7 (load
+  about 2), 636 / 643 ms traced; the late message 976 / 1,003 ms. The scan worker's script (from the
+  HTTP cache the idle prefetch filled) arrives about 9 ms after the drop, compiles in 3.0 ms and
+  handles its first message at 16.6 ms; 10.0 ms after a reload. Chrome writes its code cache on
+  every drop and never reads it back, so the 3–3.6 ms compile repeats.
+- Lap click → first frame: 97 ms median, 196 ms max of 12 (WEB-56); 84 / 148 ms of 7 (WEB-63).
+- Map line (WEB-63): the six channels on all 49 valid laps — Grip on the ACCL g-meter and Elevation
+  on the recording's altitude, neither reachable synthetically — have the desktop's statuses, hints
+  and legends, all 142,432 segment buckets, limits within 7.9e-11 relative and values within
+  2.5e-10, the grip envelope within 4.8e-12. In Chrome each mode draws with its legend and the
+  desktop's legend and bucket count; Grip and Pedal are disabled at the first lap and offered after
+  the late message; a pick repaints the map in the next frame (0.6–1.2 ms in the change event); the
+  marker's blit while a coloured lap plays is 0.02 ms median, 0.06 max; the mode survives a re-drop.
+- Quickest passes (WEB-63): with no line and over seven line sets, 89 rows (39 ★), 518 cells and
+  cycling texts, the legend, "laps not counted" and the CORNERS BY LAP note string-equal; in Chrome
+  the table after each Add sector (1–4) matches cell for cell, a row selects its lap with the first
+  frame in 101–122 ms, and the second click's "Level with" text is the desktop's.
+- Everything on (WEB-63: Grip, four lines, a reference, Stats open): 10 s of play drops 0 of ~600
+  frames in each pane; rAF frames 16.7 ms at p95 and max, no long task; map and chart draws
+  0.03 and 0.01 ms a frame.
 - Sectors (WEB-56): for 1 to 4 suggested lines the endpoints are within 1.1e-9 m of the desktop's;
   over seven line sets (even 1–4, one collapsing onto another, two slanted, four 2 m short) every
   valid lap's splits are within 8.5e-11 s, the collapsed line is the same, and all 1,699 SECTORS and

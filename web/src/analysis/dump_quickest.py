@@ -85,6 +85,21 @@ def session_case(s):
     return out
 
 
+def real_of(s):
+    """WEB-63, for `dump_oracle.py --real` only: session_case on the recording you name, then the
+    even sets for n = 2 and 4 (with line_sets' even 1 and 3, Add sector's suggested 1-4 lines), each
+    through set_timing_lines on the session's own start line — never a path that saves (the desktop
+    writes its sidecar only from CentralView). Needs a QApplication (the view is a widget)."""
+    out = session_case(s)
+    start = s.start_line
+    for n in (2, 4):
+        lines = s.suggest_sectors(n)
+        s.set_timing_lines(start, lines, user_confirm=False)
+        out.append({"label": f"even {n}", "lines": [[x.x1, x.y1, x.x2, x.y2] for x in lines], **view_of(s)})
+    s.set_timing_lines(start, [], user_confirm=False)
+    return {"sessions": {"real": out}, "seeded": []}
+
+
 class _Corner:
     def __init__(self, cid, direction):
         self.cid, self.label, self.direction = cid, f"C{cid}", direction

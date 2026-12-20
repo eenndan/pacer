@@ -993,8 +993,11 @@ if (sectorsFx) {
 // them. WEB-60: each session's grip envelope within 1e-9 relative (the speed derivative a GPS meter's
 // envelope reads carries ~3e-11 of noise), and the seeded cases (dump_mapline.py
 // seeded_of: the real desktop functions on patched inputs) through the same comparison.
-if (oi < 0) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'mapline.json'), 'utf8'))
+// WEB-63: a --real oracle carries its own (dump_mapline.real_of: the six channels on every valid
+// lap, on the ACCL meter and the recording's altitude; older ones lack it), with no seeded cases.
+const maplineFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'mapline.json'), 'utf8')) : realExtra?.mapline
+if (maplineFx) {
+  const fx = maplineFx
   const { rainbowColors, lapLine, speedColour, RAINBOW_N } = await import('./mapLine.ts')
   const { modeColour, gripEnvelope } = await import('./mapLineModes.ts')
   const bad = []
@@ -1005,7 +1008,7 @@ if (oi < 0) {
   // The seeded cases: "known" with the browser's side of each patch (dump_mapline.py's module doc).
   const known = statsSeen.get('known')
   const runs = Object.entries(fx.cases).map(([name, laps]) => [name, laps, statsSeen.get(name)])
-  if (known && fx.seeded) {
+  if (oi >= 0) { /* real footage: no seeded cases */ } else if (known && fx.seeded) {
     const C = 31.0, K = 0.05, GK = 0.1
     const hole = (s) => {
       const alt = Float64Array.from(s.alt)
@@ -1084,10 +1087,13 @@ if (oi < 0) {
 // play order and the "Level with" text at each step of it, the sector rule, "N laps not counted",
 // the legend and the empty state — on every synthetic session with no line and with dump_sectors'
 // five line sets, then on seeded matrices through the real stats.quickest_passes / quickest_sectors.
-if (oi < 0) {
+// WEB-63: a --real oracle carries its own (dump_quickest.real_of: no line, line_sets' five and the
+// even 2 and 4; older ones lack it), with no seeded matrices.
+const quickestFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'quickest.json'), 'utf8')) : realExtra?.quickest
+if (quickestFx) {
   const { quickestCorners, quickestSectors, quickestView } = await import(pathToFileURL(join(here, 'quickest.ts')).href)
   const { cornerGridNote } = await import(pathToFileURL(join(here, 'statsTables.ts')).href)
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'quickest.json'), 'utf8'))
+  const fx = quickestFx
   const compare = (at, want, got) => {
     const bad = []
     let cells = 0
