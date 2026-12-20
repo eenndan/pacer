@@ -495,7 +495,7 @@ export default function StatsPanel(props: { session: Session }) {
                 </thead>
                 <tbody>
                   {st!.stints!.rows.map((r) => (
-                    <tr key={r.cells[0]}><th scope="row" title={`Laps ${r.first}–${r.last}`}>{r.cells[0]}</th>
+                    <tr key={r.cells[0]}><th scope="row">{r.cells[0]}</th>
                       {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}</tr>
                   ))}
                 </tbody>
@@ -553,7 +553,7 @@ export default function StatsPanel(props: { session: Session }) {
                   </thead>
                   <tbody>
                     {st!.idealLap!.rows.map((r) => (
-                      <tr key={r.cells[0]} title={r.tip} onClick={() => r.ring !== null && go(r.ring)}>
+                      <tr key={r.cells[0]} onClick={() => r.ring !== null && go(r.ring)}>
                         <th scope="row">
                           <button type="button" class="stats-go" disabled={r.ring === null}
                             onClick={(e) => { e.stopPropagation(); if (r.ring !== null) go(r.ring) }}

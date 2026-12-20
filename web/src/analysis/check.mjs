@@ -1709,5 +1709,58 @@ if (!realExtra) {
     `${(fx3.provCases ?? []).length} provenance cases; ${(fx3.seeded ?? []).length} seeded; ${chars} chars)`)
 }
 
+// WEB-79: the per-cell hovers (statsHoverCells.ts) — EVERY body cell of PER LAP, CORNERS BY LAP,
+// STINTS and the IDEAL LAP rows on every synthetic session, against the real StatsView's item
+// toolTip() ("" where an item has none), the web's own rows (each table's row count held equal
+// first); then the branches the sessions miss: every ⚠ kind, provisional timing and a degraded clock
+// on the "known" session's cells, a seeded corner grid (gridCols over its matrix) and seeded runs.
+{
+  const { cellHover } = await import('./statsHoverCells.ts')
+  const { gridCols } = await import('./statsTables.ts')
+  const fx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8')).cells
+    : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells } } : null
+  const str = (w) => (fx.strings ? fx.strings[w] : w)
+  const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
+  const rowsOf = { perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [] }
+  let n = 0, total = 0, chars = 0
+  const each = (label, want, s) => {
+    for (const [table, rows] of Object.entries(want)) {
+      const have = rowsOf[table](s.stats ?? {}).length
+      if (have !== rows.length) { fail(`hover cells ${table} ${label}: web ${have} rows, desktop ${rows.length}`); continue }
+      rows.forEach((row, r) => row.forEach((w0, c) => {
+        const w = str(w0), got = cellHover(table, r, c, s) ?? ''
+        total++
+        if (got !== w) fail(`hover cell ${table}[${r}][${c}] ${label}: ${firstDiff(got, w)}`)
+        else { n++; chars += w.length }
+      }))
+    }
+  }
+  for (const [name, want] of Object.entries(fx?.sessions ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
+    each(name, want, s)
+  }
+  const known = statsSeen.get('known')
+  for (const c of fx?.cases ?? []) {
+    const i = c.input, st = known?.stats ?? {}
+    let s
+    if (i.matrix) {
+      const rows = i.texts.map((t, r) => ({ n: i.matrix.ids[r] + 1, cells: t, heat: i.heat[r], muted: i.muted[r] }))
+      s = { track: { provisional: false }, stats: { byLap: { columns: i.columns, rows }, cellTip: { warn: [], grid: gridCols(i.matrix, i.columns.length - 2) } } }
+    } else if (i.runs) {
+      s = { track: { provisional: false }, stats: { stints: { rows: i.runs.map((x, k) => ({ first: x.first, last: x.last, span: x.span, cells: [`R${k + 1}`, String(x.n)] })) } } }
+    } else {
+      // the session's own rows with the case's ⚠ marks, provisional line or degraded clock
+      const perLap = (st.perLap ?? []).map((r, k) => ({ ...r, cells: [i.lapText[k] ?? r.cells[0], ...r.cells.slice(1)] }))
+      s = { ...known, track: { ...known.track, provisional: !!i.provisional },
+        stats: { ...st, perLap, tiles: { ...st.tiles, tip: { ...st.tiles?.tip, mute: i.mute } }, cellTip: { ...st.cellTip, warn: i.warn ?? st.cellTip?.warn ?? [] } } }
+      if (!c.want.bylap.length) s.stats.byLap = undefined
+    }
+    each(`case "${c.name}"`, c.want, s)
+  }
+  if (fx) console.log(`hovers: cells ${n} of ${total} string-equal (${Object.keys(fx.sessions ?? {}).length} sessions × ` +
+    `${Object.keys(rowsOf).join(', ')}; ${(fx.cases ?? []).length} cases; ${chars} chars)`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

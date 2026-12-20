@@ -350,12 +350,103 @@ def tile_seeded(known):
     return cases
 
 
+CELL_TABLES = ("perlap", "bylap", "stints", "ideal")
+
+
+def cell_tips(v):
+    """Every body cell's item toolTip() of the per-cell tables on a refreshed StatsView `v`, by the
+    web's data-hover key: rows × cells ("" where an item has none; [] for a hidden table)."""
+    w = {"perlap": v.lap_table, "bylap": v.corner_grid_table, "stints": v.stints_table, "ideal": v.ideal.table}
+    out = {}
+    for k, t in w.items():
+        rows = []
+        if not t.isHidden():
+            for r in range(t.rowCount()):
+                rows.append([(t.item(r, c).toolTip() if t.item(r, c) is not None else "") for c in range(t.columnCount())])
+        out[k] = rows
+    return out
+
+
+def cell_cases(known):
+    """The cell branches the sessions may not reach, on the "known" view through the real refresh:
+    a ⚠ set of every kind (a dropout, off the line, timed across a missing / an unreadable chapter),
+    provisional timing and a degraded clock (PER LAP's Time, CORNERS BY LAP's lap time), and STINTS
+    from a patched stint list (a σ under 3 laps, an hour-long run). Each beside the inputs the web
+    builder reads that the session does not carry (cellTip.warn, the mute, the runs)."""
+    from studio import chapters
+    from studio import stats as stats_service
+    from studio.stats_panel import StatsView
+    valid = list(known.valid_lap_ids())
+    degraded = next(dtm.verdict(*t[1:]) for t in dtm.TEXT if dtm.verdict(*t[1:]).degraded)
+    a, b, c, d = valid[1], valid[2], valid[3], valid[4]
+    hit_m = [(2, "GX020068.MP4")]
+    hit_u = [(3, "GX030068.MP4"), (4, "GX040068.MP4"), (5, "GX050068.MP4"), (6, "GX060068.MP4")]
+
+    def gap(i, what, hit):
+        # Session.chapter_gap_notes' sentence (its words; the chapter map it reads is not seeded)
+        return (f"Lap {i + 1} was timed across {what} ({chapters.missing_names(hit)}), so its time is wrong and "
+                "it is kept out of the bests.")
+    gaps = {c: gap(c, "a missing chapter", hit_m), d: gap(d, "a chapter that could not be read", hit_u)}
+    warn = [[b + 1, 12.46, 0], [c + 1, [list(x) for x in hit_m], 0], [d + 1, [list(x) for x in hit_u], 1]]
+    out = []
+    specs = [("every ⚠ kind", dict(dropout_lap_ids=[a], off_line_metres={b: 12.46}, chapter_gap_notes=gaps),
+              {"warn": warn}),
+             ("provisional timing", dict(timing_verified=False), {"provisional": True}),
+             ("degraded clock", dict(timing_quality=degraded), {"mute": degraded.detail()})]
+    for name, acc, inp in specs:
+        with patched(known, **acc) as s:
+            for memo in ("_gap_notes_memo", "_off_line_memo"):
+                s.__dict__.pop(memo, None)
+            v = StatsView(s)
+            v.refresh()
+            want = cell_tips(v)
+            lap_text = [v.lap_table.item(r, 0).text() for r in range(v.lap_table.rowCount())]
+        out.append({"name": name, "input": {**inp, "lapText": lap_text}, "want": want})
+    # CORNERS BY LAP: the real _refresh_corner_grid over a seeded stats.CornerMatrix — every shade
+    # both ways, a column too thin for a typical (its cells unmarked), muted cells, a blank row
+    ids = valid[:6]
+    times = [[3.00, 2.10, 4.00], [3.24, 2.20, 4.05], [3.31, 2.15, 3.98], [2.77, 2.30, 4.40],
+             [2.69, 2.12, 4.01], [3.05]]
+    res = [[True, True, True], [True, False, True], [True, False, False], [True, True, True],
+           [True, False, True], [True]]
+    m = stats_service.corner_matrix(ids, [1, 4, 7], times, res)
+    with patched(known, corner_matrix=m) as s:
+        v._refresh_corner_grid(s)
+        t = v.corner_grid_table
+        texts = [[t.item(r, c).text() for c in range(t.columnCount())] for r in range(t.rowCount())]
+        heat = [[m.heat(r, c) if m.cells[r][c] is not None and m.resolved[r][c] and m.medians[c] is not None else 0
+                 for c in range(len(m.cids))] for r in range(len(m.lap_ids))]
+        muted = [[m.cells[r][c] is not None and not m.resolved[r][c] for c in range(len(m.cids))] for r in range(len(m.lap_ids))]
+        want = cell_tips(v)["bylap"]
+    out.append({"name": "corners by lap: seeded grid", "input": {
+        "matrix": {"ids": m.lap_ids, "cells": m.cells, "resolved": [[bool(x) for x in r] for r in m.resolved]},
+        "columns": ["Lap", "Lap time", *[f"C{c}" for c in m.cids]], "texts": texts, "heat": heat, "muted": muted},
+        "want": {"bylap": want}})
+    # STINTS: the real _refresh_stints over a patched list
+    v = StatsView(known)
+    v.refresh()
+    st = known.stats
+    runs = [stats_service.Stint(1, [0, 1], 10.0, 130.4, None, 60.1, 60.2, None, None, None, None),
+            stats_service.Stint(2, list(range(3, 9)), 400.0, 4060.6, 269.6, 59.0, 59.5, 0.3, -0.05, 80.0, 0.0),
+            stats_service.Stint(3, [10, 11, 12], 4500.2, 4682.7, 439.6, 59.1, 59.3, 0.12, None, 81.0, None)]
+    try:
+        st.stints = lambda: runs
+        v._refresh_stints(st, "kmh", "km/h")
+        want = cell_tips(v)["stints"]
+    finally:
+        st.__dict__.pop("stints", None)
+    out.append({"name": "stints: seeded runs", "input": {"runs": [
+        {"first": r.lap_ids[0] + 1, "last": r.lap_ids[-1] + 1, "n": r.n, "span": [r.duration_s, r.gap_before_s]} for r in runs]},
+        "want": {"stints": want}})
+    return out
+
+
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-hovers-")
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (the card is a widget)
-    bases, tables, tiles = {}, {}, {}
+    bases, tables, tiles, cells = {}, {}, {}, {}
 
     def one(name, s):
         # the GPS-derived meter, as the gate's web sessions have (dump_gmeter.per_lap_cells)
@@ -371,6 +462,7 @@ def main(out_path):
         v.refresh()
         tables[name] = table_tips(v)
         tiles[name] = tile_tips(v)
+        cells[name] = cell_tips(v)
         return {"tip": tip, "noGyro": no_gyro}
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -379,6 +471,7 @@ def main(out_path):
         plc = per_lap_cases(bases["known"])
         tpc = tile_prov_cases(bases["known"])
         tsd = tile_seeded(bases["known"])
+        ccs = cell_cases(bases["known"])
     # the tiles' texts repeat across sessions and cases: each is stored once, in `tiles.strings`,
     # and a want holds its index there
     strings, at = [], {}
@@ -396,10 +489,27 @@ def main(out_path):
         tiles[name] = ref(tiles[name])
     for c in [*tpc, *tsd]:
         c["want"] = ref(c["want"])
+    # the cells' texts: one list of their own, each cell its index there
+    cstr, cat = [], {}
+
+    def cref(t):
+        if t not in cat:
+            cat[t] = len(cstr)
+            cstr.append(t)
+        return cat[t]
+
+    def crefs(tbls):
+        return {k: [[cref(t) for t in row] for row in rows] for k, rows in tbls.items()}
+    cref("")
+    for name in cells:
+        cells[name] = crefs(cells[name])
+    for c in ccs:
+        c["want"] = crefs(c["want"])
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_hovers.py", "trust": {"sessions": sessions, "cases": cases},
                    "tables": {"sessions": tables, "perLapCases": plc},
-                   "tiles": {"sessions": tiles, "provCases": tpc, "seeded": tsd, "strings": strings}},
+                   "tiles": {"sessions": tiles, "provCases": tpc, "seeded": tsd, "strings": strings},
+                   "cells": {"sessions": cells, "cases": ccs, "strings": cstr}},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(sessions)} sessions, {len(cases)} trust cases")
 
@@ -409,7 +519,7 @@ def real_of(s):
     from studio.stats_panel import StatsView
     v = StatsView(s)
     v.refresh()
-    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v)}
+    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v), "cells": cell_tips(v)}
 
 
 if __name__ == "__main__":
