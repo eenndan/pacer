@@ -406,6 +406,28 @@ if (cornersFx.corners.habit && !realFiles.length) {
   console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}; ${checkChannels('habit', ce, analysis)}`)
 }
 
+// WEB-34: numpy's generator, draw for draw (fixtures/pcg64.json, dump_pcg64.py): per (seed, n) the
+// first 64 raw outputs and three successive shuffles, EQUAL.
+{
+  const { PCG64 } = await import(pathToFileURL(join(here, 'pcg64.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'pcg64.json'), 'utf8'))
+  let raws = 0, perms = 0
+  for (const c of fx.cases) {
+    const g = new PCG64(BigInt(c.seed))
+    const raw = c.raw.map(() => g.nextUint64().toString())
+    if (raw.join() === c.raw.join()) raws += raw.length
+    else fail(`pcg64 seed ${c.seed}: raw stream differs from draw ${raw.findIndex((v, i) => v !== c.raw[i])}`)
+    const h = new PCG64(BigInt(c.seed))
+    c.perms.forEach((want, r) => {
+      const a = Array.from({ length: c.n }, (_, i) => i)
+      h.shuffle(a)
+      if (a.join() === want.join()) perms++
+      else fail(`pcg64 seed ${c.seed} n ${c.n}: shuffle ${r} differs`)
+    })
+  }
+  if (!realFiles.length) console.log(`pcg64 (numpy ${fx.numpy}): ${fx.cases.length} seeds, ${raws} raw draws and ${perms} shuffles equal`)
+}
+
 // The no-GPS refusal.
 try {
   const z = new Float64Array(0)
