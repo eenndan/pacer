@@ -11,7 +11,7 @@
 // stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
 // the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
 
-import { sessionChannels, type SessionChannels } from './channels'
+import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
@@ -19,7 +19,7 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, cornerRows } from './statsTables'
+import { brakeRowsTable, cornerGrid, cornerRows, perLapRows } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
@@ -247,6 +247,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-36: the Stats page's CORNERS table, its cells as the desktop prints them.
       const rows = cornerRows(sc)
       if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
+      // WEB-38: CORNERS BY LAP, the laps × corners grid.
+      const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional)
+      if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
     }
     let segmentBests: SegmentBests | null = null
     if (sc.corners && sc.best !== null) {
@@ -285,7 +288,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         if (opps && sc.corners.list.length) into.coaching = coachingField(opps, valid.length, sc.dropout.size, brakes)
         // WEB-36: the Stats page's BRAKING table, beside CORNERS.
         const braking = brakeRowsTable(sc.corners.list.map((c) => c.cid), brakeRows, detail)
-        if (braking.length || session.stats) into.stats = { corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
+        if (braking.length || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
       }
       return { channels, opportunities, brakes, brakeRows }
     }
@@ -297,28 +300,47 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
+    // WEB-38: the Stats page's PER LAP table — its g, brake and coast cells read the g-meter, so it
+    // is built once the meter is (with the late message when deferred).
+    const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats']): Session['stats'] => {
+      const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
+      const rows = perLapRows({ valid, lapTime: (i) => info[i].timeS, window: (i) => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
+        arrays: (i) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i) => channels?.laps.get(i), g: g ?? null,
+        brakeTime: (i) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
+        best: session.track.provisional ? null : sc.best, warned })
+      return rows.length ? { ...stats, corners: stats?.corners ?? [], perLap: rows } : stats
+    }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)
       const g = gField(gmeter)
       if (g) session.g = g
       const d = derive(gmeter?.source === 'accl', session)
+      const st = perLap(g, d.channels, session.stats)
+      if (st) session.stats = st
       return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
+    const earlyStats = session.stats
     disposeLaps = false
     C = { t: cols.t.slice(), x: cols.x.slice(), y: cols.y.slice(), fullSpeed: cols.fullSpeed.slice(), starts: raw.chapterMediaStartS.slice() }
     const late = (): LatePatch => {
       try {
         const gmeter = gmeterOf({ ...raw, chapterMediaStartS: C.starts }, C.t, C.x, C.y, C.fullSpeed)
         const patch: Partial<Session> = {}
+        let redo: ReturnType<typeof derive> | undefined
         const g = gField(gmeter)
         if (g) patch.g = g
         if ((gmeter?.source === 'accl') !== early) {
           // The meter refused the accelerometer: the threshold moves to the GPS grid.
           const into: Partial<Session> = {}
-          derive(!early, into)
+          redo = derive(!early, into)
           patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching; patch.stats = into.stats
+          const st = perLap(g, redo!.channels, into.stats)
+          if (st) patch.stats = st
+        } else {
+          const st = perLap(g, d.channels, earlyStats)
+          if (st) patch.stats = st
         }
         return patch
       } finally {
@@ -338,7 +360,8 @@ export function gmeterOf(raw: RawTelemetry & RawExtras, t: Float64Array, x: Floa
   const st = raw.chapterMediaStartS
   const bounds: [number, number][] | undefined = st.length > 1
     ? Array.from(st, (o, i) => [o, i + 1 < st.length ? st[i + 1] : o + 1e9] as [number, number]) : undefined
-  const v = Float64Array.from(fullSpeed, (s) => (s * 3.6) / 3.6)
+  const v = new Float64Array(fullSpeed.length)
+  for (let i = 0; i < v.length; i++) v[i] = (fullSpeed[i] * 3.6) / 3.6
   const imu = raw.imu
   const g = computeGMeter(imu?.accl, imu?.grav, imu?.cori, t, x, y, v, bounds)
   return g.times.length ? g : null

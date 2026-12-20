@@ -656,7 +656,8 @@ try {
 // string-equal to the desktop's, the ◆ marks included.
 {
   // WEB-44: a --real oracle carries its own cells (dump_gmeter.corner_cells / braking_cells).
-  const statsFx = realExtra ? { corners: { real: realExtra.stats.corners }, braking: { real: realExtra.stats.braking } }
+  const statsFx = realExtra ? { corners: { real: realExtra.stats.corners }, braking: { real: realExtra.stats.braking },
+    byLap: { real: realExtra.stats.byLap ?? null }, perLap: { real: realExtra.stats.perLap ?? [] } }
     : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const want = statsFx.corners
   for (const [name, rows] of Object.entries(want)) {
@@ -687,6 +688,45 @@ try {
     }
     if (bad.length) fail(`stats braking ${name}: ${bad.slice(0, 6).join('; ')}`)
     else console.log(`stats ${name}: BRAKING ${rows.length} rows × 6, ${cells} cells string-equal`)
+  }
+  // WEB-38: CORNERS BY LAP — the columns, every cell, its heat level and its muted flag; absent where
+  // the desktop hides the grid.
+  for (const [name, want] of Object.entries(statsFx.byLap ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.byLap ?? null
+    if (!want || !got) { if (!want !== !got) fail(`stats by-lap ${name}: web ${got ? 'has' : 'lacks'} the grid, desktop ${want ? 'has' : 'lacks'} it`); else console.log(`stats ${name}: CORNERS BY LAP absent on both`); continue }
+    const bad = []
+    if (got.columns.join('|') !== want.columns.join('|')) bad.push(`columns ${got.columns} ≠ ${want.columns}`)
+    if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
+    let cells = 0, marks = 0
+    for (let i = 0; i < Math.min(got.rows.length, want.rows.length); i++) {
+      const a = got.rows[i], b = want.rows[i]
+      b.cells.forEach((c, k) => { cells++; if (c.startsWith('▼')) marks++; if (a.cells[k] !== c) bad.push(`lap ${b.n} col ${k}: web "${a.cells[k]}" ≠ "${c}"`) })
+      if (a.heat.join() !== b.heat.join()) bad.push(`lap ${b.n} heat ${a.heat} ≠ ${b.heat}`)
+      if (a.muted.join() !== b.muted.join()) bad.push(`lap ${b.n} muted ${a.muted} ≠ ${b.muted}`)
+    }
+    if (bad.length) fail(`stats by-lap ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: CORNERS BY LAP ${want.rows.length} laps × ${want.columns.length}, ${cells} cells string-equal (${marks} ▼), heat and muted equal`)
+  }
+}
+
+// WEB-38: PER LAP, every cell (its g, brake and coast columns read the late g-meter).
+{
+  const fx = realExtra ? { real: realExtra.stats.perLap ?? [] }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).perLap ?? {}
+  for (const [name, rows] of Object.entries(fx)) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.perLap ?? []
+    const bad = []
+    if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
+    let cells = 0
+    for (let i = 0; i < Math.min(got.length, rows.length); i++) {
+      rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`lap ${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats per-lap ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: PER LAP ${rows.length} rows × 9, ${cells} cells string-equal`)
   }
 }
 
