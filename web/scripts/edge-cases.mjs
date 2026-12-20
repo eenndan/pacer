@@ -500,7 +500,14 @@ const cases = {
   //    (stats_panel.NO_LAPS_BANNER, data_quality.no_laps_body_for), and no Pace tab.
   async 'no-laps-prose'(page) {
     const files = parked()
-    const desk = execFileSync(python, ['-c', `
+    // The desktop's own answer for this recording, kept here because CI's journey job has numpy but not
+    // the desktop's dependencies (pyqtgraph): where the desktop can be imported it is asked and must
+    // still say exactly this; where it cannot, the web is held to these lines.
+    const KEPT = ['0', 'No complete laps in this recording. There are no lap statistics to show.',
+      'The GPS trace ends before a second pass of the start/finish line, so it holds no complete lap. If it is the wrong recording, open another with ⌘O.']
+    let desk = null
+    try {
+      desk = execFileSync(python, ['-c', `
 import sys
 sys.path.insert(0, sys.argv[1])
 from studio.dev._jail import divert_app_support
@@ -512,7 +519,12 @@ print(len(s.valid_lap_ids()))
 print(sp.NO_LAPS_BANNER)
 print(dq.no_laps_body_for(s))
 `, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } })
-    const [n, banner, body] = desk.trim().split('\n').slice(-3)
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const asked = desk === null ? KEPT : desk.trim().split('\n').slice(-3)
+    expect(asked.every((x, k) => x === KEPT[k]), `the desktop now says ${JSON.stringify(asked)}: update KEPT`)
+    const [n, banner, body] = asked
     expect(n === '0', `the desktop finds ${n} valid laps in the parked recording`)
     await page.goto(page.base + '?perf')
     await page.setInputFiles('#file', files)
@@ -522,7 +534,7 @@ print(dq.no_laps_body_for(s))
     const pace = await page.$('#stats-tab-pace')
     expect(got[0] === banner && got[1] === body && !pace,
       `web "${got.join(' | ')}"${pace ? ' (with a Pace tab)' : ''} ≠ desktop "${banner} | ${body}"`)
-    return `"${body}"`
+    return `"${body}"${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
