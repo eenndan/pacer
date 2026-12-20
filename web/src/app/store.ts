@@ -21,6 +21,12 @@ export interface AppState {
   pb?: PbView | null
   /** The synthetic demo (WEB-22): no files, no video, nothing kept. */
   demo?: boolean
+  /** WEB-35: the lap the selected lap is compared with, 1-based; null/absent = the fastest lap
+   *  (the default, unchanged). Kept across lap selections, dropped with the session. */
+  refLapN?: number | null
+  /** WEB-36: bumped when the worker's late message has added Session.g (and, rarely, re-derived
+   *  brake / coast / coaching) onto the shown Session, in place. */
+  late?: number
 }
 
 let state: AppState = { session: null, files: [], selectedLapN: null, scan: null, error: null }
@@ -33,6 +39,8 @@ export const store: {
 } = {
   get: () => state,
   set(patch) {
+    // A new session drops the old one's reference (its lap numbers name other laps).
+    if ('session' in patch && patch.session !== state.session && !('refLapN' in patch)) patch = { ...patch, refLapN: null }
     state = { ...state, ...patch }
     for (const fn of [...subs]) fn(state)
   },
@@ -57,4 +65,27 @@ export function useStore<T>(select: (s: AppState) => T): T {
 export function selectedLap(s: AppState): Lap | null {
   if (!s.session || s.selectedLapN === null) return null
   return s.session.laps.find((l) => l.n === s.selectedLapN) ?? null
+}
+
+/** WEB-35: the lap the selected lap's Δ, second trace and map ghost are against — the picked
+ *  reference when it is still a valid lap, else the fastest. Null without a session or a best. */
+export function refLapOf(s: AppState): number | null {
+  const r = s.refLapN
+  if (r != null && s.session?.laps.some((l) => l.n === r && l.valid)) return r
+  return s.session?.summary.fastestN ?? null
+}
+
+/** WEB-35: a reference the user picked (the fastest lap included, when picked), else null. */
+export function pickedRef(s: AppState): number | null {
+  return s.refLapN != null && refLapOf(s) === s.refLapN ? s.refLapN : null
+}
+
+/** WEB-35: picks lap `n` as the reference; the selected lap itself, an invalid lap or a second
+ *  pick of the current one clears it (back to the fastest lap) — the desktop refuses a lap
+ *  against itself and a lap outside the valid set (CompareController.enter_pair). */
+export function setRef(n: number | null): void {
+  const s = store.get()
+  const lap = n === null ? null : s.session?.laps.find((l) => l.n === n)
+  const ok = lap?.valid && n !== s.selectedLapN && n !== pickedRef(s)
+  store.set({ refLapN: ok ? n : null })
 }

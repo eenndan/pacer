@@ -1,0 +1,191 @@
+"""Dump the DESKTOP g-meter's answers on the demux fixtures, for web/src/analysis/gmeter_check.ts (WEB-36).
+
+    PACER_APP_SUPPORT_JAIL=1 QT_QPA_PLATFORM=offscreen <main checkout env python> \
+        web/src/analysis/dump_gmeter.py [web/src/analysis/fixtures/gmeter.json]
+    ... dump_gmeter.py --stats [web/src/analysis/fixtures/stats.json]
+
+`--stats` dumps the Stats page's CORNERS table instead (stats_corners.CornersSection.refresh's cell
+texts, composed here from the same stats_service calls, Qt-free) for every synthetic case
+dump_oracle.py generates in oracle.json and corners.json (its CASES and CUT_CASE, same seeds and
+readers), so
+check.mjs compares the web's cells to these, string for string.
+
+The input is the committed synthetic two-chapter GoPro the demux gate already reads
+(web/src/demux/fixtures/GX0*9001.MP4, video stripped; its ACCL / GRAV / CORI are synth_gopro's), so
+no IMU sample is stored here: the web side reads the same files through its own demux. Five cases,
+each `gmeter.compute` on that recording's own trace (Session.tt / tx / ty / tv / 3.6):
+
+  loaded   — Session.load's own meter (two chapters, one fit each).
+  onespan  — the same with segment_bounds=None: one 233 s fit, so the CORI yaw-drift windows run
+             (a 116 s chapter holds two windows, under _YAW_MIN_WINDOWS).
+  axis     — GRAV's elements permuted (2, 0, 1), as tests/test_gmeter.py's axis-check test does:
+             REFUSED by the axis check, the meter falls back to the GPS-derived g.
+  cross    — ACCL's rows reversed in time (stamps kept): the axis check passes (gravity points the
+             same way throughout) and the cross-check refuses a lateral that no longer tracks the GPS.
+  noimu    — accl=None: an older GoPro, the GPS-derived g.
+
+Per case: source, the refusal clause (AxisCheck.refusal), the note a GPS meter shows (the tail of
+gmeter_overlay.source_sentence), the axis and cross-check figures, the brake threshold measured on
+the meter's grid (DrivingChannels.thresholds), and the series the dial reads — lateral g and the
+longitudinal it shows (long_g_gps, else long_g) — every STRIDE-th sample stored as float64 plus
+the sum and sum of squares of all of them. A series is not stored whole (fixture size), and its
+hash would not do: the web port is not bit-exact (gmeter.ts says why), so the gate is a tolerance.
+"""
+import base64
+import glob
+import json
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, ROOT)
+assert os.environ.get("PACER_APP_SUPPORT_JAIL") == "1", "run jailed: PACER_APP_SUPPORT_JAIL=1"
+
+from studio import driving, gmeter, gmeter_overlay, ingest  # noqa: E402
+from studio._signal import speed_long_g  # noqa: E402
+from studio.session import Session  # noqa: E402
+
+STRIDE = 10
+
+
+def b64(a):
+    return base64.b64encode(np.ascontiguousarray(a, dtype="<f8").tobytes()).decode()
+
+
+def case_of(gm, s):
+    long_shown = gm.long_g_gps if gm.long_g_gps is not None else gm.long_g
+    refusal = gm.axis.refusal() if gm.axis is not None else None
+    note = None
+    if gm.source == "gps":
+        note = gmeter_overlay.source_sentence("gps", "gps", refusal).split("\n", 1)[1]
+    kmh = np.interp(gm.times, s.tt, s.tv)
+    theta = driving.derive_thresholds(speed_long_g(kmh, gm.times), kmh).theta_b
+    ax, cr = gm.axis, gm.cross
+    return {
+        "source": gm.source, "refusal": refusal, "note": note, "theta_b": float(theta),
+        "axis": None if ax is None else {"n": ax.n, "tilt_deg": None if np.isnan(ax.tilt_deg) else ax.tilt_deg,
+                                         "measurable": ax.measurable, "ok": ax.ok,
+                                         "has_direction": ax.has_direction},
+        "cross": None if cr is None else {
+            "n": cr.n, "lat_corr": cr.lat_corr, "long_corr": cr.long_corr,
+            "lat_rms_accl": cr.lat_rms_accl, "lat_rms_gps": cr.lat_rms_gps,
+            "long_rms_accl": cr.long_rms_accl, "long_rms_gps": cr.long_rms_gps,
+            "align_yaw_deg": cr.align_yaw_deg, "align_reflect": cr.align_reflect, "ok": cr.ok},
+        "n": len(gm.times), "t0": float(gm.times[0]), "t1": float(gm.times[-1]),
+        "t": b64(gm.times[::STRIDE]), "lat": b64(gm.lat_g[::STRIDE]), "long": b64(long_shown[::STRIDE]),
+        "sums": [float(np.sum(gm.lat_g)), float(np.sum(gm.lat_g ** 2)),
+                 float(np.sum(long_shown)), float(np.sum(long_shown ** 2))],
+    }
+
+
+def main(out_path):
+    fixtures = os.path.join(ROOT, "web", "src", "demux", "fixtures")
+    paths = sorted(glob.glob(os.path.join(fixtures, "*.MP4")))
+    s = Session.load(paths)
+    r = ingest.read_recording(paths)
+    accl, grav, cori = (np.asarray(a, float) for a in (r[5], r[6], r[7]))
+    chs = s.chapters.chapters
+    bounds = [(c.offset, chs[i + 1].offset if i + 1 < len(chs) else c.offset + 1e9)
+              for i, c in enumerate(chs)]
+    trace = {"gps_t": s.tt, "gps_x": s.tx, "gps_y": s.ty, "gps_speed": s.tv / 3.6, "no_fix_share": 0.0}
+    grav_bad = grav.copy()
+    grav_bad[:, 1:4] = grav[:, [1 + p for p in (2, 0, 1)]]
+    accl_rev = accl.copy()
+    accl_rev[:, 1:4] = accl[::-1, 1:4]
+    cases = {
+        "loaded": s._gmeter,
+        "onespan": gmeter.compute(accl, grav, cori, segment_bounds=None, **trace),
+        "axis": gmeter.compute(accl, grav_bad, cori, segment_bounds=bounds, **trace),
+        "cross": gmeter.compute(accl_rev, grav, cori, segment_bounds=bounds, **trace),
+        "noimu": gmeter.compute(None, None, None, segment_bounds=bounds, **trace),
+    }
+    out = {"generator": "web/src/analysis/dump_gmeter.py", "stride": STRIDE,
+           "files": [os.path.basename(p) for p in paths], "bounds": bounds,
+           "cases": {k: case_of(gm, s) for k, gm in cases.items()}}
+    for k, c in out["cases"].items():
+        print(f"{k}: {c['source']}, {c['n']} samples, refusal={c['refusal']!r}")
+    with open(out_path, "w") as f:
+        json.dump(out, f, separators=(",", ":"))
+    print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes)")
+
+
+def corner_cells(s):
+    """stats_corners.CornersSection.refresh, the cell texts only (km/h, the default unit)."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, fmt_signed
+    report = s.corner_report() or []
+    worst = {r.cid for r in stats_service.marked_corners(report, stats_service.CORNER_MARK_N)}
+
+    def cell(val, f):
+        return DASH if val is None else (f(val) if callable(f) else f.format(val))
+    rows = []
+    for cr in report:
+        loss = cell(stats_service.printed_med_loss(cr), lambda v: fmt_signed(v, 2))
+        if cr.cid in worst:
+            loss = stats_service.CORNER_MARK + " " + loss
+        rows.append({"n": cr.cid, "direction": "left" if cr.direction > 0 else "right", "cells": [
+            f"C{cr.cid}", cell(cr.best_s, "{:.2f}"), cell(cr.median_s, "{:.2f}"),
+            cell(stats_service.spread_shown(cr.sigma_s, cr.n), "{:.2f}"), loss,
+            cell(cr.apex_best_kmh, "{:.1f}"), cell(cr.apex_median_kmh, "{:.1f}")]})
+    return rows
+
+
+def braking_cells(s):
+    """stats_braking.BrakingSection.refresh, the cell texts only."""
+    from studio import stats as stats_service
+    from studio._signal import DASH, MINUS
+    report = [r for r in (s.brake_report() or []) if r.n > 0]
+
+    def cell(val, f):
+        return f.format(val).replace("-", MINUS) if val is not None else DASH
+    return [{"n": bc.cid, "cells": [
+        f"C{bc.cid}", cell(bc.n, "{:d}"), cell(stats_service.spread_shown(bc.sigma_m, bc.n), "{:.1f}"),
+        cell(bc.span_m if bc.n >= 2 else None, "{:.1f}"), cell(bc.commit_pct, "{:.0f}"),
+        cell(bc.metres_later_med, "{:.1f}")]} for bc in report]
+
+
+def stats_main(out_path):
+    import tempfile
+
+    sys.path.insert(0, HERE)
+    import dump_oracle as do
+
+    from studio import load
+    from studio.dev import synth_gopro as sg
+    out, braking = {}, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, args in [*do.CASES, do.CUT_CASE]:
+            rec = sg.generate(os.path.join(tmp, name), **args)
+            paths = list(rec.paths)
+            # dump_oracle.main's readers, verbatim in effect: the damaged reader, the cut chord.
+            if name == "damaged":
+                ingest.read_recording = load.read_recording = lambda p: do.damage(do.READ(p))
+            elif name == "cut":
+                ingest.read_recording = load.read_recording = do.READ
+                first = Session.load(paths)
+                k = min(first.valid_lap_ids(), key=first.lap_time)
+                c = max(first.corners.corner_list(), key=lambda c: c.turn_deg)
+                t, d, _e = first._lap_time_dist_elapsed(k)
+                span = [first.media_clock.to_media(float(np.interp(x, d, t))) for x in (c.enter, c.exit)]
+                ingest.read_recording = load.read_recording = do.cut(tuple(span))
+            else:
+                ingest.read_recording = load.read_recording = do.READ
+            sess = Session.load(paths)
+            out[name] = corner_cells(sess)
+            braking[name] = braking_cells(sess)
+        ingest.read_recording = load.read_recording = do.READ
+    with open(out_path, "w") as f:
+        json.dump({"generator": "web/src/analysis/dump_gmeter.py --stats", "corners": out, "braking": braking}, f,
+                  separators=(",", ":"), ensure_ascii=False)
+    print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
+          + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--stats"]:
+        stats_main(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "fixtures", "stats.json"))
+    else:
+        main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "fixtures", "gmeter.json"))

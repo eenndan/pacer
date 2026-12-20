@@ -4,6 +4,7 @@
 // loop can call it every frame. At most two laps are ever drawn (studio/README.md perf invariant).
 
 import type { Lap, Session } from '../contracts'
+import { refSampleAt } from '../analysis/compare'
 import { type CanvasSize, THEME, context2d, makeLayer, observeCanvasSize } from './canvas'
 
 const PAD = 14 // CSS px around the fitted trace
@@ -36,6 +37,7 @@ export class TrackMapView {
   private primary: Lap | null = null
   private secondary: Lap | null = null
   private marker: number | null = null
+  private ghost = false   // WEB-35: draw the secondary lap's place beside the marker
   // local metres → CSS px: sx = ox + k·x, sy = oy − k·y (y up in metres, down on screen)
   private k = 1
   private ox = 0
@@ -57,10 +59,11 @@ export class TrackMapView {
     this.rebuild()
   }
 
-  setLaps(primaryN: number | null, secondaryN: number | null = null): void {
+  setLaps(primaryN: number | null, secondaryN: number | null = null, ghost = false): void {
     const laps = this.session?.laps ?? []
     this.primary = laps.find((l) => l.n === primaryN) ?? null
     this.secondary = secondaryN === primaryN ? null : (laps.find((l) => l.n === secondaryN) ?? null)
+    this.ghost = ghost
     this.rebuild()
   }
 
@@ -86,6 +89,21 @@ export class TrackMapView {
     ctx.arc(px, py, 5, 0, Math.PI * 2)
     ctx.fillStyle = THEME.marker
     ctx.fill()
+    // WEB-35: the reference lap at the same place on track (the desktop's compare ghost, through
+    // both laps' warps): a hollow ring over the marker — never hiding it, read without its colour.
+    const g = this.ghost && this.primary && this.secondary
+      ? refSampleAt(s, this.primary.n, this.secondary.n, sampleIdx) : null
+    if (g !== null) {
+      const gx = this.ox + this.k * s.x[g]!, gy = this.oy - this.k * s.y[g]!
+      ctx.beginPath()
+      ctx.arc(gx, gy, 7, 0, Math.PI * 2)
+      ctx.lineWidth = 4
+      ctx.strokeStyle = 'rgba(8, 10, 12, 0.7)'
+      ctx.stroke()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = THEME.secondary
+      ctx.stroke()
+    }
   }
 
   destroy(): void {
@@ -153,10 +171,12 @@ export class TrackMapView {
       const l = this.secondary
       ctx.strokeStyle = THEME.secondary
       ctx.lineWidth = 1.5
+      ctx.setLineDash(this.ghost ? [5, 4] : [])
       ctx.beginPath()
       ctx.moveTo(ox + k * s.x[l.startIdx]!, oy - k * s.y[l.startIdx]!)
       for (let i = l.startIdx + 1; i <= l.endIdx; i++) ctx.lineTo(ox + k * s.x[i]!, oy - k * s.y[i]!)
       ctx.stroke()
+      ctx.setLineDash([])
     }
 
     if (this.primary) {

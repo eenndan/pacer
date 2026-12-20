@@ -14,13 +14,15 @@ export interface TrackMapProps {
   session: Session
   lapN: number | null
   secondaryLapN?: number | null
+  /** WEB-35: draw the secondary lap's place at the marker's (the desktop's compare ghost). */
+  ghost?: boolean
   markerRef: MarkerRef
   /** Accepted for symmetry with SpeedChart; the map does not scrub yet. */
   onScrub?: (sampleIdx: number) => void
   class?: string
 }
 
-export function TrackMap({ session, lapN, secondaryLapN = null, markerRef, class: cls }: TrackMapProps) {
+export function TrackMap({ session, lapN, secondaryLapN = null, ghost = false, markerRef, class: cls }: TrackMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewRef = useRef<TrackMapView | null>(null)
 
@@ -40,8 +42,8 @@ export function TrackMap({ session, lapN, secondaryLapN = null, markerRef, class
   }, [session])
 
   useEffect(() => {
-    viewRef.current?.setLaps(lapN, secondaryLapN)
-  }, [session, lapN, secondaryLapN])
+    viewRef.current?.setLaps(lapN, secondaryLapN, ghost)
+  }, [session, lapN, secondaryLapN, ghost])
 
   return (
     <canvas

@@ -1,0 +1,140 @@
+// The g-meter (WEB-36): a friction circle of Session.g (analysis/gmeter.ts, studio/gmeter.py), a
+// secondary panel collapsed by default (WEB-1). Open, it follows the one marker (marker.ts): the
+// dot at the marker's sample, a 1 s fading trail behind it, the selected lap's whole g-g trace
+// faint underneath, and a text readout of the same instant for non-visual use.
+//
+// The dot is the force you FEEL (the desktop dial's convention, gmeter_overlay): braking pushes it
+// up, accelerating down, a right-hand corner throws it left.
+//
+// THE CLOCKS (Session.g_at_time): on an 'accl' meter the lateral is read at the marker's media
+// time WITHOUT the GPS lag (the ACCL content carries that lag too) and the longitudinal at its
+// telemetry time; on a 'gps' meter both at the telemetry time.
+//
+// Cost: nothing runs while the panel is closed; open, one draw per marker move — no allocation in
+// it (the lap's trace is a Path2D built once per lap and size). window.__pacerGDraw counts draws
+// and their milliseconds for scripts/edge-cases.mjs.
+
+import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Session } from '../contracts'
+import { gMarker, markerIdx } from './marker'
+import { useStore } from './store'
+
+declare global {
+  interface Window { __pacerGDraw?: { n: number; ms: number; lat: number; long: number } }
+}
+
+const SIZE = 168          // CSS px
+const RANGE_G = 2.0       // the circle's edge
+const TRAIL_S = 1.0
+
+/** The last index with t[i] <= x (0 when x is before the start). */
+function at(t: Float64Array, x: number): number {
+  let lo = 0, hi = t.length - 1
+  if (!(x > t[0])) return 0
+  if (x >= t[hi]) return hi
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m] <= x) lo = m; else hi = m }
+  return x - t[lo] < t[hi] - x ? lo : hi
+}
+
+/** The readout: "1.42 g lat · 0.31 g brake". */
+export function gReadout(lat: number, long: number): string {
+  const a = Math.abs(long)
+  return `${Math.abs(lat).toFixed(2)} g lat · ${a.toFixed(2)} g ${long < 0 && a >= 0.005 ? 'brake' : 'accel'}`
+}
+
+export default function GMeterPanel(props: { session: Session }) {
+  const s = props.session
+  const g = s.g
+  const lapN = useStore((st) => st.selectedLapN)
+  const [open, setOpen] = useState(false)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const readout = useRef<HTMLSpanElement>(null)
+  const summary = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    if (!g) return
+    const cv = canvas.current
+    const ctx = cv?.getContext('2d')
+    if (!cv || !ctx) return
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1))
+    cv.width = Math.round(SIZE * dpr); cv.height = Math.round(SIZE * dpr)
+    const c = SIZE / 2, k = (SIZE / 2 - 6) / RANGE_G
+    const lag = s.gpsLagS ?? 0
+    const accl = g.source === 'accl'
+    const cs = getComputedStyle(cv)
+    const ink = cs.getPropertyValue('--fg').trim() || '#ddd'
+    const dim = cs.getPropertyValue('--dim').trim() || '#888'
+    const accent = cs.getPropertyValue('--acc').trim() || '#ffb21e'
+    // The selected lap's g-g trace, once.
+    const lap = s.laps.find((l) => l.n === lapN)
+    const trace = new Path2D()
+    if (lap) {
+      const i0 = at(g.t, accl ? lap.startMediaT + lag : lap.startT), i1 = at(g.t, accl ? lap.endMediaT + lag : lap.endT)
+      const j0 = at(g.t, lap.startT)
+      for (let i = i0; i <= i1; i++) {
+        const j = Math.min(g.t.length - 1, accl ? j0 + (i - i0) : i)
+        const x = c + g.lat[i] * k, y = c + g.long[j] * k
+        if (i === i0) trace.moveTo(x, y); else trace.lineTo(x, y)
+      }
+    }
+    const trail = Math.max(1, Math.round(TRAIL_S * 50))
+    const stats = (window.__pacerGDraw ??= { n: 0, ms: 0, lat: NaN, long: NaN })
+    const draw = (idx: number | null) => {
+      const t0 = performance.now()
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, SIZE, SIZE)
+      ctx.lineWidth = 1
+      ctx.strokeStyle = dim
+      ctx.globalAlpha = 0.5
+      for (const r of [0.5, 1.0, 1.5, 2.0]) { ctx.beginPath(); ctx.arc(c, c, r * k, 0, 2 * Math.PI); ctx.stroke() }
+      ctx.beginPath(); ctx.moveTo(c, 4); ctx.lineTo(c, SIZE - 4); ctx.moveTo(4, c); ctx.lineTo(SIZE - 4, c); ctx.stroke()
+      ctx.globalAlpha = 0.25
+      ctx.strokeStyle = ink
+      ctx.stroke(trace)
+      if (idx !== null && idx >= 0 && idx < s.t.length) {
+        const i = at(g.t, accl ? s.mediaT[idx] + lag : s.t[idx])
+        const j = accl ? at(g.t, s.t[idx]) : i
+        ctx.strokeStyle = accent
+        ctx.lineWidth = 2
+        for (let b = Math.min(trail, i, j); b > 0; b--) {
+          ctx.globalAlpha = 0.6 * (1 - b / trail)
+          ctx.beginPath()
+          ctx.moveTo(c + g.lat[i - b] * k, c + g.long[j - b] * k)
+          ctx.lineTo(c + g.lat[i - b + 1] * k, c + g.long[j - b + 1] * k)
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+        ctx.fillStyle = accent
+        ctx.beginPath(); ctx.arc(c + g.lat[i] * k, c + g.long[j] * k, 4.5, 0, 2 * Math.PI); ctx.fill()
+        const text = gReadout(g.lat[i], g.long[j])
+        if (readout.current) readout.current.textContent = text
+        if (summary.current) summary.current.textContent = text
+        stats.lat = g.lat[i]; stats.long = g.long[j]
+      }
+      ctx.globalAlpha = 1
+      stats.n++; stats.ms += performance.now() - t0
+    }
+    if (open) { draw(markerIdx()); gMarker.current = draw }
+    else gMarker.current = null
+    return () => { if (gMarker.current === draw) gMarker.current = null }
+  }, [g, s, lapN, open])
+
+  if (!g) return null
+  return (
+    <details class="where gmeter" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>
+        <span class="where-title">g-meter</span>
+        <span class="where-head" ref={summary}>{g.source === 'gps' ? 'from the GPS trajectory' : 'from the accelerometer'}</span>
+      </summary>
+      <div class="where-body gmeter-body">
+        <canvas ref={canvas} class="gmeter-canvas" style={{ width: `${SIZE}px`, height: `${SIZE}px` }}
+          role="img" aria-label="Friction circle: the force felt at the marker, with a one-second trail and the selected lap's trace" />
+        <div class="gmeter-text">
+          <p><span class="gmeter-readout" ref={readout}>—</span></p>
+          <p class="note">The dot is the force you feel: braking pushes it up, accelerating down, and a right-hand corner throws it left. Rings every 0.5 g.</p>
+          {g.note ? <p class="note gmeter-note">{g.note}</p> : null}
+        </div>
+      </div>
+    </details>
+  )
+}

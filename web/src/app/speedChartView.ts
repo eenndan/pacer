@@ -5,6 +5,7 @@
 
 import type { Lap, Session } from '../contracts'
 import { DELTA_GRID_N, type LapDelta, lapDelta } from '../analysis/delta'
+import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
 import { gap } from './format'
 import {
   type CanvasSize,
@@ -40,6 +41,10 @@ export class SpeedChartView {
   // WEB-31: Δ of the primary lap to the secondary (the fastest, Views.tsx), drawn as a strip under
   // the speed plot on the same x; its height (0 = no strip) and Δ range.
   private delta: LapDelta | null = null
+  // WEB-35: the secondary is a reference the user picked — drawn dashed, the Δ the pair's
+  // (compare.ts, the desktop's delta_between); `neutral`: a flagged lap in the pair, no verdict.
+  private compare = false
+  private neutral = false
   private strip = 0
   private dMin = -1
   private dMax = 1
@@ -66,12 +71,14 @@ export class SpeedChartView {
     this.rebuild()
   }
 
-  setLaps(primaryN: number | null, secondaryN: number | null = null): void {
+  setLaps(primaryN: number | null, secondaryN: number | null = null, compare = false): void {
     const laps = this.session?.laps ?? []
     this.primary = laps.find((l) => l.n === primaryN) ?? null
     this.secondary = secondaryN === primaryN ? null : (laps.find((l) => l.n === secondaryN) ?? null)
-    this.delta = this.session && this.primary && this.secondary
-      ? lapDelta(this.session, this.primary.n, this.secondary.n) : null
+    this.compare = compare && this.secondary !== null
+    const s = this.session, a = this.primary, b = this.secondary
+    this.neutral = !!(this.compare && s && a && b && pairFlagged(s, a.n, b.n))
+    this.delta = s && a && b ? (this.compare ? pairDelta(s, a.n, b.n) : lapDelta(s, a.n, b.n)) : null
     this.rebuild()
   }
 
@@ -83,7 +90,10 @@ export class SpeedChartView {
     if (!s || !s.laps.length) return 'Speed against distance: no lap'
     const parts = [this.primary ? `Speed against distance, lap ${this.primary.n}` : 'Speed against distance, all laps']
     const d = this.delta
-    if (d && this.secondary && d.deltaS.length) {
+    if (this.compare && this.primary && this.secondary) {
+      parts[0] += ` (solid) against lap ${this.secondary.n} (dashed)`
+      if (d && d.deltaS.length) parts.push(`Δ to lap ${this.secondary.n} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+    } else if (d && this.secondary && d.deltaS.length) {
       const best = this.secondary.n === s.summary.fastestN ? 'best' : 'lap'
       parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     }
@@ -116,7 +126,9 @@ export class SpeedChartView {
     const py = this.yPx(v)
     const top = M.t
     const bottom = this.size.h - M.b
-    const dv = lap === this.primary ? this.deltaAtSample(s, lap, sampleIdx) : null
+    const dv = lap !== this.primary ? null
+      : this.compare && this.secondary ? deltaBetween(s, lap.n, this.secondary.n, s.t[sampleIdx]! - lap.startT)
+        : this.deltaAtSample(s, lap, sampleIdx)
     ctx.strokeStyle = 'rgba(255, 90, 54, 0.8)'
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -154,7 +166,7 @@ export class SpeedChartView {
       const ty = bottom - 18
       ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
       ctx.fillRect(dx - 4, ty, dw + 8, 18)
-      ctx.fillStyle = dv > 0 ? THEME.behind : THEME.ahead
+      ctx.fillStyle = this.neutral ? THEME.fg : dv > 0 ? THEME.behind : THEME.ahead
       ctx.fillText(dl, dx, ty + 9)
     }
   }
@@ -292,8 +304,10 @@ export class SpeedChartView {
     ctx.lineCap = 'round'
     if (this.secondary) {
       ctx.strokeStyle = THEME.secondary
-      ctx.lineWidth = 1.25
+      ctx.lineWidth = this.compare ? 1.5 : 1.25
+      ctx.setLineDash(this.compare ? [6, 4] : [])
       strokePolyline(ctx, this.polyline(s, this.secondary))
+      ctx.setLineDash([])
     }
     if (this.primary) {
       ctx.strokeStyle = THEME.accent
@@ -391,7 +405,7 @@ export class SpeedChartView {
     const ew = ctx.measureText(et).width
     ctx.fillStyle = 'rgba(14, 16, 19, 0.85)'
     ctx.fillRect(x1 - ew - 6, yt, ew + 6, 16)
-    ctx.fillStyle = end > 0 ? THEME.behind : THEME.ahead
+    ctx.fillStyle = this.neutral ? THEME.fg : end > 0 ? THEME.behind : THEME.ahead
     ctx.fillText(et, x1 - 2, yt + 1)
     ctx.font = THEME.font
   }

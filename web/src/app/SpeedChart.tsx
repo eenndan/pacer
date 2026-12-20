@@ -2,6 +2,7 @@
 // video-sync loop can move the cursor every frame without re-rendering; onScrub is read through a
 // ref so a new callback each render does not rebuild the view.
 
+import { useStore } from './store'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { SpeedChartView } from './speedChartView'
@@ -11,6 +12,8 @@ export interface SpeedChartProps {
   session: Session
   lapN: number | null
   secondaryLapN?: number | null
+  /** WEB-35: the secondary is a reference the user picked: dashed, its Δ the pair's. */
+  compare?: boolean
   markerRef: MarkerRef
   onScrub?: (sampleIdx: number) => void
   class?: string
@@ -20,6 +23,7 @@ export function SpeedChart({
   session,
   lapN,
   secondaryLapN = null,
+  compare = false,
   markerRef,
   onScrub,
   class: cls,
@@ -41,18 +45,19 @@ export function SpeedChart({
     }
   }, [markerRef])
 
+  const late = useStore((s) => s.late)   // WEB-36: brake / coast re-derived in place
   useEffect(() => {
     viewRef.current?.setSession(session)
-  }, [session])
+  }, [session, late])
 
   // The label follows the laps drawn (WEB-42): set on the element, not through state, so a lap
   // change costs no re-render.
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    view.setLaps(lapN, secondaryLapN)
+    view.setLaps(lapN, secondaryLapN, compare)
     canvasRef.current?.setAttribute('aria-label', view.describe())
-  }, [session, lapN, secondaryLapN])
+  }, [session, lapN, secondaryLapN, compare])
 
   return (
     <canvas

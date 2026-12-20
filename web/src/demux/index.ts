@@ -13,7 +13,7 @@
 
 import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
 import { gapJoins, groupRecordings } from './chapters';
-import { readGpmf, Vec3s, type GpsKind, type ImuKey } from './gpmf';
+import { readGpmf, Quats, Vec3s, type GpsKind, type ImuKey } from './gpmf';
 import { gpmfTable, IncompleteMp4Error, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
 
 export { gapJoins, groupRecordings, parseGoProName } from './chapters';
@@ -34,8 +34,11 @@ export type DemuxedRecording = RawTelemetry & {
   gpsMs: Float64Array
   /** GYRO (rad/s) and GRAV (unit vector), raw element order, on the chained media clock — only
    *  when `readRecording` was asked for them; a stream the camera does not write is empty. */
-  imu?: { gyro: ImuColumns; grav: ImuColumns; accl: ImuColumns }
+  imu?: { gyro: ImuColumns; grav: ImuColumns; accl: ImuColumns; cori: QuatColumns }
 }
+
+/** CORI (WEB-36): the desktop's (N,5) [t, w, x, y, z] camera-orientation quaternion array. */
+export interface QuatColumns { t: Float64Array; w: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array }
 
 /** One IMU stream as columns: the desktop's (N,4) [t, x, y, z] array (studio/ingest.py). */
 export interface ImuColumns { t: Float64Array; x: Float64Array; y: Float64Array; z: Float64Array }
@@ -77,7 +80,7 @@ export async function hasGpmfTrack(rec: Recording): Promise<boolean> {
 export async function readRecording(
   rec: Recording, onProgress?: (done: number, total: number) => void, opts: ReadOptions = {},
 ): Promise<DemuxedRecording> {
-  const imuKeys: ImuKey[] = opts.imu ? ['GYRO', 'GRAV', 'ACCL'] : [];
+  const imuKeys: ImuKey[] = opts.imu ? ['GYRO', 'GRAV', 'ACCL', 'CORI'] : [];
   const done = new Array<number>(rec.chapters.length).fill(0);
   const total = new Array<number>(rec.chapters.length).fill(0);
   const report = () => onProgress?.(done.reduce((a, b) => a + b, 0), total.reduce((a, b) => a + b, 0));
@@ -131,13 +134,15 @@ export async function readRecording(
   if (opts.imu) {
     // Chapter k's samples shifted by the earlier chapters' video durations, AFTER they were laid
     // on the chapter's own span (SequentialGPSSource::ReadShifted).
-    const gyro = new Vec3s(), grav = new Vec3s(), accl = new Vec3s();
+    const gyro = new Vec3s(), grav = new Vec3s(), accl = new Vec3s(), cori = new Quats();
     reads.forEach((r, c) => {
       if (r.gps?.imu?.GYRO) gyro.append(r.gps.imu.GYRO, c ? starts[c] : 0);
       if (r.gps?.imu?.GRAV) grav.append(r.gps.imu.GRAV, c ? starts[c] : 0);
       if (r.gps?.imu?.ACCL) accl.append(r.gps.imu.ACCL, c ? starts[c] : 0);
+      const q = r.gps?.imu?.CORI;
+      if (q instanceof Quats) cori.appendQ(q, c ? starts[c] : 0);
     });
-    imu = { gyro: gyro.trimmed(), grav: grav.trimmed(), accl: accl.trimmed() };
+    imu = { gyro: gyro.trimmed(), grav: grav.trimmed(), accl: accl.trimmed(), cori: cori.trimmedQ() };
   }
   const gaps = gapJoins(rec.chapters.map(c => c.name));
   return {

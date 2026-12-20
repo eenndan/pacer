@@ -3,7 +3,7 @@
 
 import { useEffect } from 'preact/hooks'
 import { SpeedChart } from './SpeedChart'
-import { useStore } from './store'
+import { pickedRef, refLapOf, setRef, useStore } from './store'
 import { TrackMap } from './TrackMap'
 import { chartMarker, mapMarker, scrubTo, setMarker } from './marker'
 
@@ -17,28 +17,52 @@ function useLapStartMarker(): void {
   }, [session, lapN])
 }
 
-/** WEB-31: the fastest lap, drawn thin beside a selected lap that is not it (null otherwise). */
+/** WEB-31: the fastest lap, drawn thin beside a selected lap that is not it (null otherwise);
+ *  WEB-35: the reference lap the user picked in its place. */
 function useBestBeside(): number | null {
-  const session = useStore((s) => s.session)
   const lapN = useStore((s) => s.selectedLapN)
-  const best = session?.summary.fastestN ?? null
-  return lapN !== null && best !== null && lapN !== best ? best : null
+  const ref = useStore(refLapOf)
+  return lapN !== null && ref !== null && lapN !== ref ? ref : null
+}
+
+/** WEB-35: the picked reference's chip over the chart — the pair's legend (a solid swatch for the
+ *  selected lap, a dashed one for the reference: told apart without colour) and its reset. Absent,
+ *  and taking no room, until a reference is picked. */
+function RefChip() {
+  const ref = useStore(pickedRef)
+  const lapN = useStore((s) => s.selectedLapN)
+  const best = useStore((s) => s.session?.summary.fastestN ?? null)
+  if (ref === null) return null
+  const same = ref === lapN
+  return (
+    <button type="button" class="vs-chip" onClick={() => setRef(null)}
+      title="Compare with the fastest lap again (C)"
+      aria-label={`Comparing ${lapN !== null && !same ? `lap ${lapN} ` : ''}with lap ${ref}${ref === best ? ', the fastest' : ''}; reset to the fastest lap`}>
+      {lapN !== null && !same ? <><i class="sw solid" />{lapN} </> : null}
+      vs <i class="sw dash" />lap {ref}{same ? ' (this lap)' : ''} <span aria-hidden="true">×</span>
+    </button>
+  )
 }
 
 export function MapView() {
   const session = useStore((s) => s.session)
   const lapN = useStore((s) => s.selectedLapN)
   const best = useBestBeside()
+  const picked = useStore(pickedRef) !== null
   useLapStartMarker()
-  return session ? <TrackMap session={session} lapN={lapN} secondaryLapN={best} markerRef={mapMarker} /> : null
+  return session ? <TrackMap session={session} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} /> : null
 }
 
 export function ChartView() {
   const session = useStore((s) => s.session)
   const lapN = useStore((s) => s.selectedLapN)
   const best = useBestBeside()
+  const picked = useStore(pickedRef) !== null
   useLapStartMarker()
   return session ? (
-    <SpeedChart session={session} lapN={lapN} secondaryLapN={best} markerRef={chartMarker} onScrub={scrubTo} />
+    <>
+      <SpeedChart session={session} lapN={lapN} secondaryLapN={best} compare={picked} markerRef={chartMarker} onScrub={scrubTo} />
+      <RefChip />
+    </>
   ) : null
 }
