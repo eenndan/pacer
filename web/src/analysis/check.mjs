@@ -163,7 +163,10 @@ for (const c of fixture.cases) {
     ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
   }
   const t0 = performance.now()
-  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
+  // WEB-71: a fixture without the gyro is given the desktop's measured lag (the app measures it from
+  // the gyro, proven on "known"), so DATA TRUST's Video sync row states the same correction.
+  const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 },
+    raw.imu || !c.expect?.media_clock?.gps_lag ? {} : { gpsLagS: c.expect.media_clock.gps_lag })
   const ms = performance.now() - t0
   const e = c.expect
   const ce = cornersFx.corners[c.name]
@@ -791,7 +794,7 @@ try {
 }
 
 const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter',
-  'IMU↔GPS cross-check', 'Timing', 'GPS quality over time']
+  'IMU↔GPS cross-check', 'Timing', 'GPS quality over time', 'Video sync']
 // WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
 // states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
 // must be one statsPace.ts names as not ported. WEB-50: on a --real oracle too (dump_oracle.py
@@ -1481,6 +1484,15 @@ if (!realExtra) {
     else if (c.note !== undefined && note !== c.note) fail(`partial GPS "${c.name}": toggle web ${JSON.stringify(note)} ≠ desktop ${JSON.stringify(c.note)}`)
     else n++
   }
+  // the Video sync row's branches (dump_gmeter.sync_cases: the real _video_sync on stand-ins)
+  const { videoSync } = await import('./statsPace.ts')
+  let ns = 0
+  for (const c of fx.syncCases ?? []) {
+    const r = videoSync(c.input), got = [ 'Video sync', r.lead + r.words + r.rest, r.caveat ]
+    if (JSON.stringify(got) !== JSON.stringify(c.want)) fail(`video sync "${c.name}": web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(c.want)}`)
+    else ns++
+  }
+  if ((fx.syncCases ?? []).length) console.log(`video sync seeded: ${ns} of ${fx.syncCases.length} rows string-equal`)
   if (total) console.log(`quality strip + partial GPS: ${n} of ${total} seeded cases equal (${(fx.stripCases ?? []).length} strips: verdict, cells, worst_between; ` +
     `${total - (fx.stripCases ?? []).length} lateral-g notes and toggle sentences)`)
 }

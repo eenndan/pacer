@@ -21,7 +21,9 @@ export const PAYLOAD_BEAT_S = 100.1
 export const PACKING_AMPLITUDE_S = 0.05
 export const DRIFT_PRIOR = 50e-6
 
-export interface MediaClock { rate: number; offset: number; gpsLag: number }
+export interface MediaClock { rate: number; offset: number; gpsLag: number
+  /** WEB-71: the fit's unshrunk slope and its 1σ (MediaClock.rate_fitted / rate_sigma); absent on IDENTITY. */
+  rateFitted?: number; rateSigma?: number }
 
 export const IDENTITY: MediaClock = { rate: 1, offset: 0, gpsLag: 0 }
 
@@ -80,5 +82,5 @@ export function fit(tel: Float64Array, med: Float64Array): MediaClock {
   const applied = slope * DRIFT_PRIOR ** 2 / (DRIFT_PRIOR ** 2 + sigma ** 2)
   let off = 0
   for (let i = 0; i < n; i++) off += d[i] - applied * tel[i]
-  return { rate: 1 + applied, offset: off / n, gpsLag: 0 }
+  return { rate: 1 + applied, offset: off / n, gpsLag: 0, rateFitted: slope, rateSigma: sigma }
 }

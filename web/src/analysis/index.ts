@@ -418,7 +418,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
         provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
-        quality: timing, coverage, strip: qualityRow() })
+        quality: timing, coverage, strip: qualityRow(), sync: { clock: fitted, applied: clock.gpsLag, span, media: estimated } })
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })

@@ -582,6 +582,54 @@ def strip_row(s):
             "degraded": sum(q < dq.GOOD for q in cls), "holed": sum(q <= dq.POOR for q in cls)}
 
 
+def sync_input(s):
+    """WEB-71: what statsPace.videoSync reads (stats_trust._video_sync's accessors)."""
+    c = s.media_clock.without_gps_lag()
+    span = getattr(getattr(s, "chapters", None), "total_duration", None)
+    return {"clock": {"rate": c.rate, "offset": c.offset,
+                      **({"rateFitted": c.rate_fitted, "rateSigma": c.rate_sigma} if c.rate_sigma is not None else {})},
+            "applied": s.gps_lag_applied_s or 0.0, "span": span, "media": bool(s.timing_quality.media_clock)}
+
+
+def sync_cases():
+    """WEB-71: the Video sync row's branches the four sessions do not reach — the real
+    stats_trust._video_sync on stand-in sessions (a fitted map with a measurable drift, all of it
+    removed or part, no span, a refused lag, a refused fit, the media-clock fallback)."""
+    from types import SimpleNamespace
+
+    from studio import data_quality as dq
+    from studio import media_clock as mc
+    from studio import stats_trust as stt
+    out = []
+
+    def add(name, rate, offset, fitted, sigma, applied, span, media=False):
+        clock = mc.MediaClock(rate=rate, offset=offset, rate_sigma=sigma, rate_fitted=fitted)
+        if applied:
+            clock = clock.with_gps_lag(applied)
+        q = dq.TimingQuality(clock=dq.MEDIA_CLOCK_FALLBACK if media else dq.GPS9_TRUECLOCK)
+        ses = SimpleNamespace(media_clock=clock, timing_quality=q, gps_lag_applied_s=applied or None,
+                              chapters=SimpleNamespace(total_duration=span))
+        row = stt.video_sync_row(ses)
+        out.append({"name": name, "input": {"clock": {"rate": rate, "offset": offset,
+                                                      **({"rateFitted": fitted, "rateSigma": sigma} if sigma is not None else {})},
+                                            "applied": applied or 0.0, "span": span, "media": media},
+                    "want": None if row is None else list(row)})
+    add("measured, all removed", 1 + 26.7e-6, 0.012, 26.73e-6, 0.7e-6, 0.4764, 2684.0)
+    add("measured, part removed", 1 + 20e-6, 0.012, 28e-6, 3e-6, 0.4589, 2684.0)
+    add("measured, no span", 1 + 20e-6, 0.012, 28e-6, 3e-6, 0.4589, None)
+    add("blurred, nothing removed", 1 + 0.2e-6, 0.01, 4e-6, 40e-6, 0.44, 420.0)
+    add("blurred, no span, a leading 1", 1 + 0.04e-6, 0.01, -15e-6, 13e-6, -0.31, None)
+    add("blurred, a large sigma", 1 + 0.01e-6, 0.01, -200e-6, 480e-6, 0.5, 90.0)
+    add("lag refused, measured drift", 1 + 26.7e-6, 0.012, 26.73e-6, 0.7e-6, 0.0, 2684.0)
+    add("lag refused, part removed", 1 + 20e-6, 0.012, 28e-6, 3e-6, 0.0, 2684.0)
+    add("lag refused, blurred", 1 + 0.2e-6, 0.01, 4e-6, 40e-6, 0.0, 420.0)
+    add("fit refused, lag measured", 1.0, 0.0, None, None, 0.43, 420.0)
+    add("fit refused", 1.0, 0.0, None, None, 0.0, 420.0)
+    add("media clock", 1.0, 0.0, None, None, 0.0, 420.0, media=True)
+    add("a zero drift: never -0", 1.0 + 1e-12, 0.01, -0.01e-6, 30e-6, 0.4, 300.0)
+    return out
+
+
 def strip_cases():
     """WEB-71: seeded raw fixes through the loader's grading (build_quality_timeline, the gate's own
     _quality_ok on each), the ⚠ holes put in (with_holes), its verdict() and worst_between over a few
@@ -707,7 +755,7 @@ def trust_cases(s):
             "trackName": "synthetic" if track else None, "provisional": not track,
             "g": None if g is None else {"source": src, **({"refusal": Axis().refusal()} if g == "refused" else {}),
                                          **({"notShown": coverage.refusal()} if coverage is not None and coverage.refusal() else {})},
-            "strip": strip,
+            "strip": strip, "sync": sync_input(s),
             **({"coverage": {"footageS": coverage.footage_s, "noFixShare": coverage.no_fix_share, "movingS": coverage.moving_s,
                              "judged": coverage.judged, "explainsSource": coverage.explains_source}} if coverage is not None else {}),
             **({"cross": {"n": cross.n, "latCorr": cross.lat_corr, "longCorr": cross.long_corr, "latRmsAccl": cross.lat_rms_accl,
@@ -802,7 +850,7 @@ def stats_main(out_path):
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
                    "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
                    "cornersNote": corners_note, "cornersNoteCases": ncases,
-                   "straightsNoteCases": scases, "stripCases": strip_cases()}, f,
+                   "straightsNoteCases": scases, "stripCases": strip_cases(), "syncCases": sync_cases()}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))
