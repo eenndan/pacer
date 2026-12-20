@@ -12,6 +12,8 @@ them equal), and real IMU counts are not synth_gopro's scale. WEB-43 adds, for -
 test, the g-meter's IMU verdicts — and every corner's entry on the best lap for journey.mjs.
 WEB-44 adds `real_extra` (real_extra_of): the ACCL / GRAV / CORI columns, the loaded g-meter, the
 Stats CORNERS and BRAKING cells and compare for five pairs, which check.mjs --oracle gates.
+WEB-63 adds the map line's six channels on every valid lap (dump_mapline.real_of) and Quickest
+passes with the CORNERS BY LAP note, with no line and over seven line sets (dump_quickest.real_of).
 
 Run with the main checkout's pixi env (it imports the desktop's `pacer` and `studio`). Each case
 is the synthetic GoPro (studio/dev/synth_gopro.py) written into a fresh temporary directory, then:
@@ -599,10 +601,15 @@ def real_extra_of(s, paths):
     them, for the demux equality), the loaded g-meter (dump_gmeter.case_of: source, verdicts,
     refusal / note, strided series, the brake threshold on its grid), the Stats CORNERS and BRAKING
     cells (dump_gmeter.corner_cells / braking_cells) and compare for five pairs (`compare_real_of`).
-    WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST."""
+    WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST;
+    WEB-63 the map line's channels and Quickest passes."""
     sys.path.insert(0, HERE)
     import dump_gmeter as dg
+    import dump_mapline as dm
+    import dump_quickest as dq
     import dump_sectors as ds
+    from PySide6.QtWidgets import QApplication
+    _app = QApplication.instance() or QApplication([])  # noqa: F841  (QuickestPassTable is a widget)
     r = ingest.read_recording(list(paths))
     imu = {}
     for k, a, cols in (("accl", r[5], "txyz"), ("grav", r[6], "txyz"), ("cori", r[7], "twxyz")):
@@ -623,6 +630,9 @@ def real_extra_of(s, paths):
                       # WEB-56: the note under CORNERS (dump_gmeter.stats_main's)
                       "cornersNote": dg.section_note(s, "corners")},
             "compare": compare_real_of(s),
+            # WEB-63: the map line's six channels (dump_mapline.real_of) and Quickest passes with
+            # the CORNERS BY LAP note (dump_quickest.real_of, which moves the lines and puts them back)
+            "mapline": dm.real_of(s), "quickest": dq.real_of(s),
             # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
             # the session's lines and puts them back
             "sectors": ds.real_of(s)}
