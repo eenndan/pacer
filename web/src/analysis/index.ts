@@ -20,11 +20,12 @@ import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
-import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
+import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
-import { bestRollingLap, paceTable, trustRows } from './statsPace'
+import { censusOf, degraded as timingDegraded, detail as timingDetail, judge, noLapsBody } from './timing'
+import { bestRollingLap, exclusionSummary, paceTable, trustRows } from './statsPace'
 import { statsTiles } from './statsTiles'
 import { bestCandidates, summarize } from './stats'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
@@ -167,7 +168,10 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   meta: { key: string; name: string; bytes: number }, opts: AnalyzeOptions = {}):
   { session: Session; analysis: Analysis } {
   if (raw.gps === 'none' || raw.lat.length === 0) throw noGps(raw)
-  let f = gateQuality(fixesOf(raw))
+  const fr = fixesOf(raw)
+  // WEB-68: the gate's census of the moving raw fixes, before it drops them (load_recording's)
+  const census = censusOf(fr)
+  let f = gateQuality(fr)
   f = clean(f, core)
   if (f.lat.length === 0) throw noGps(raw)
   if (neverMoved(f)) throw new AnalysisError('never-moved', NEVER_MOVED)
@@ -179,6 +183,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   const fitted = fit(times, f.naive)
   let clock = withGpsLag(fitted, opts.gpsLagS)
   let lag: LagMeasure | null = null
+  const keptNaive = f.naive
   f = smoothTrack(f, times)
 
   // The IMU columns stay in the worker: the Session carries the raw GPS only.
@@ -260,6 +265,11 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       if (wp) lap.warpToBest = { best: wp[0], lap: wp[1] }
       out.push(lap)
     }
+    // WEB-68: the GPS timing quality (load_recording's verdict over the timed laps, then
+    // Session.timing_quality's vote of the valid ⚠ dropout laps, chapter-gap laps not voting)
+    const kinds = [...sc.dropout].map((i) => lapDropoutKinds(sc.cols(i).t, steps))
+    const timing = judge(census, keptNaive, times, info.length >= 2 ? [info[0].startT, info[info.length - 1].startT] : null,
+      estimated, { flagged: kinds.length, laps: valid.length, atLine: kinds.filter((k) => k[0]).length, inside: kinds.filter((k) => k[1]).length })
     const mediaT = new Float64Array(cols.t.length)
     for (let i = 0; i < mediaT.length; i++) mediaT[i] = toMedia(clock, cols.t[i])
     const session: Session = {
@@ -272,8 +282,15 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       lapEdges,
       // WEB-60: the altitude the core's points carry (smoothTrack's), index-aligned with t.
       alt: f.alt,
+      timing,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
+    // WEB-68: the Stats page's no-laps prose (no_laps_body_for), where it shows: no valid lap
+    if (!valid.length) {
+      const left = new Map([...reasons].filter(([i]) => i + 1 < info.length))
+      session.noLaps = noLapsBody(timing, !session.track.provisional, info.length, exclusionSummary(left),
+        [...left.values()].includes('open'))
+    }
     // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
     const missingLine = missingChapterLine(raw.absentChapters ?? [])
     if (missingLine) session.notice = missingLine
@@ -393,7 +410,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
       const pace = paceTable(out, rolling, estimated)
       const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
-        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross })
+        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null, cross,
+        quality: timing })
       // WEB-64: the SESSION, SPEED · G and DRIVING tiles (they read the meter, so they ride the late message too)
       const tiles = statsTiles({ ...lapIn, trace: { t: C.t, x: C.x, y: C.y, speed: C.fullSpeed }, wallMs,
         excluded: excluded.size, clean: out.filter((l) => l.clean).map((l) => l.n - 1) })
@@ -405,8 +423,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         ends: ids65.map((i) => info[i].startT + info[i].timeS), vmins: ids65.map(vmin65) })
       const m65 = cornerMatrix(sc)
       const moments = momentsView(new Map(ids65.map((i) => [i, info[i].timeS])),
-        m65 && sc.corners ? withScales(m65, sc.corners.list.map((c) => c.cid)) : null, sc.best, prov65, estimated)
-      const idealLap = idealSection(segmentBests, sc.best, prov65, estimated)
+        m65 && sc.corners ? withScales(m65, sc.corners.list.map((c) => c.cid)) : null, sc.best, prov65, estimated, timingDetail(timing))
+      // WEB-68: the tiles' mute is set_target_tile's, provisional or a degraded clock (GPS-low too)
+      const idealLap = idealSection(segmentBests, sc.best, prov65, timingDegraded(timing))
       stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(idealLap ? { idealLap } : {}) }
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, tiles }
     }

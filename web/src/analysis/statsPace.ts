@@ -7,15 +7,17 @@
 //
 // DATA TRUST (stats_trust.TrustSection.refresh): the rows the browser can state from what it has —
 // the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
-// g-meter's source. NOT ported, for want of the data: Timing (data_quality.TimingQuality's
-// rejected-fix share), Video sync, GPS quality over time (the quality strip), Break in series and
-// Chapter not read (unreadable / desynced chapters), and the Rotation cross-check
-// (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the g-meter's own CrossCheck —
+// g-meter's source, and (WEB-68) Timing: the clock and the quality gate's rejected-fix share
+// (./timing.ts). NOT ported, for want of the data: Video sync (the media-clock fit's residual and
+// the GPS-lag measure's spread), GPS quality over time (the per-second quality strip,
+// data_quality.QualityTimeline), Break in series and Chapter not read (desynced / unreadable
+// chapters), and the Rotation cross-check (TRUST_NOT_PORTED). WEB-50 ports the IMU↔GPS cross-check row, off the g-meter's own CrossCheck —
 // minus its PARTIAL-GPS clause (gmeter.ts does not port GpsCoverage), so a recording with GPS over
 // only part of it is the one case where that row would differ. DOM-free: the view only lays the
 // rows out.
 
-import type { Lap } from '../contracts'
+import type { Lap, TimingQuality } from '../contracts'
+import { timingRow } from './timing'
 import { median, percentile, sigma } from './np'
 import { fmtSigned, fmtTime, pyRound } from './statsTables'
 import type { CrossCheck } from './gmeter'
@@ -200,7 +202,7 @@ export type Tone = 'good' | 'caution' | 'bad' | 'neutral'
 export interface TrustRow { term: string; value: string; caveat: boolean; lead?: string; words?: string; tone?: Tone }
 
 /** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
-export const TRUST_NOT_PORTED = ['Timing', 'Video sync', 'GPS quality over time', 'Break in series',
+export const TRUST_NOT_PORTED = ['Video sync', 'GPS quality over time', 'Break in series',
   'Chapter not read', 'Rotation cross-check'] as const
 
 const AGREE_MIN_CORR = 0.7   // gmeter.AGREE_MIN_CORR: under it (printed r) an agreement is a "loose fit"
@@ -232,6 +234,19 @@ export interface TrustInput {
   /** The g-meter's IMU↔GPS cross-check (gmeter.CrossCheck), or null: no IMU, a refused one, or no
    *  GPS trajectory to check it against. */
   cross?: CrossCheck | null
+  /** WEB-68: the GPS timing quality (Session.timing); absent: no Timing row. */
+  quality?: TimingQuality
+}
+
+/** _signal.exclusion_summary: "2 don't end where they started, 1 off the session median". */
+export function exclusionSummary(excluded: ReadonlyMap<number, string>): string {
+  const counts = new Map<string, number>()
+  for (const why of excluded.values()) counts.set(why, (counts.get(why) ?? 0) + 1)
+  const order = ['open', 'band', 'stopped', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
+  return order.filter((k) => counts.has(k)).map((k) => {
+    const c = counts.get(k)!, ph = PHRASE[k] ?? [k, k]
+    return `${c} ${c === 1 ? ph[0] : ph[1]}`
+  }).join(', ')
 }
 
 /** stats_trust.TrustSection.refresh, the ported rows in its order. */
@@ -250,13 +265,7 @@ export function trustRows(p: TrustInput): TrustRow[] {
   const nx = p.excluded.size
   const brief = Math.max(0, p.closed - (valid.length + nx))
   if (nx) {
-    const counts = new Map<string, number>()
-    for (const why of p.excluded.values()) counts.set(why, (counts.get(why) ?? 0) + 1)
-    const order = ['open', 'band', 'stopped', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
-    const why = order.filter((k) => counts.has(k)).map((k) => {
-      const c = counts.get(k)!, ph = PHRASE[k] ?? [k, k]
-      return `${c} ${c === 1 ? ph[0] : ph[1]}`
-    }).join(', ')
+    const why = exclusionSummary(p.excluded)
     say('Statistics use', true, `${valid.length} of the ${plural(valid.length + nx, 'lap')} found`, 'caution',
       ` — ${nx} ⊘ excluded${why ? `: ${why}` : ''} (see the Laps tab).${brief ? ` ${tooBriefNote(brief)}` : ''}`)
   }
@@ -270,6 +279,12 @@ export function trustRows(p: TrustInput): TrustRow[] {
     const note = tooBriefNote(brief)
     const count = note.slice(0, note.indexOf(brief === 1 ? ' was ' : ' were '))
     say('Crossings', false, count, 'neutral', note.slice(count.length))
+  }
+  // WEB-68: the timing clock and the GPS quality gate's rejected share (TimingQuality, ./timing.ts)
+  if (p.quality) {
+    const r = timingRow(p.quality)
+    if (r.tone) say('Timing', r.caveat, r.words, r.tone, r.rest, r.lead)
+    else rows.push({ term: 'Timing', value: r.rest, caveat: r.caveat })
   }
   if (p.g) {
     const value = `${p.g.source === 'accl' ? 'IMU' : 'GPS'} lateral · GPS-derived longitudinal`
