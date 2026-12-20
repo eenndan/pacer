@@ -419,7 +419,7 @@ export function sessionGeometry(ref: Trace | null, laps: Map<number, Trace>): Ge
 }
 
 /** SessionGeometry.residual_scale */
-function residualScale(g: Geometry): number {
+export function residualScale(g: Geometry): number {
   const r: number[] = []
   const { nx, ny } = g.frame
   for (const [id, off] of g.lapOffsets) {
@@ -432,6 +432,13 @@ function residualScale(g: Geometry): number {
   }
   const mad = r.length ? 1.4826 * median(r) : 0
   return Math.max(mad, TIMING_SCALE_FLOOR_M)
+}
+
+/** SessionGeometry.offsets(lap) - consensus: one lap's offsets from the consensus line (WEB-53:
+ *  the sector de-drift's input for a lap outside the consensus set). */
+export function consensusOffset(g: Geometry, lap: Trace): Float64Array {
+  const o = perpendicularOffsets(g.stations, g.totalRef, g.frame, lap)
+  return o.map((v, i) => v - g.selfOffset[i] - g.consensus[i])
 }
 
 /** corners.sustained_max: the largest value `r` holds for `k` consecutive (circular) stations. */

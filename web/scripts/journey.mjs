@@ -8,6 +8,8 @@
 // file handles — stand-ins for a real picker's, which can't be scripted — then the page is
 // reloaded ("tomorrow"), the Recent entry is clicked and reopen → lap table is timed; then a
 // chapter is deleted from OPFS and the click must give the one-line "Can't find" and keep the entry.
+// With --sectors N (WEB-54) N sector lines are added (Add sector) before the reload, and the
+// reopen must show them on the map and their Sectors tab with no click.
 //
 //   npm run build && node scripts/journey.mjs [--dev] [--shot out.png] [--full] [--reopen]
 //        [--ffprobe BIN] FILE.MP4 [FILE2.MP4 ...]
@@ -47,7 +49,10 @@
 // first frame with no reference (the baseline), a reference picked with a row's "vs" → pane B's
 // first frame, lap clicks with it on (pane A's first frame), 10 s of dual play (dropped frames
 // per pane, long tasks > 50 ms), Space → pane B settled at pane A's place, and 50 pick/reset
-// cycles (<video> elements, live object URLs, the JS heap).
+// cycles (<video> elements, live object URLs, the JS heap). WEB-52: --clicks N sets the lap clicks
+// each way (6 by default); a with-reference click fails the run if pane B seeks between the click
+// and pane A's first frame (B waits for A's frame, so the two never seek at once); --throttle N
+// slows Chrome's page N× (CDP), as budgets.mjs's 4× rows do.
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
@@ -61,6 +66,7 @@ let dev = false
 let full = false
 let lateExport = false
 let reopen = false
+let sectors = 0
 let ffprobe = null
 let demo = false
 let measure = false
@@ -74,6 +80,7 @@ let compareVideo = false
 let browserName = 'chrome'
 let noExport = false
 let clicksGiven = false
+let throttle = 1
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -83,6 +90,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--late-export') lateExport = true
   else if (args[i] === '--ffprobe') ffprobe = args[++i]
   else if (args[i] === '--reopen') reopen = true
+  else if (args[i] === '--sectors') sectors = Number(args[++i])
   else if (args[i] === '--demo') demo = true
   else if (args[i] === '--measure') measure = true
   else if (args[i] === '--runs') runs = Number(args[++i])
@@ -94,10 +102,15 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--quick') quick = true
   else if (args[i] === '--panels') panels = true
   else if (args[i] === '--compare-video') compareVideo = true
+  else if (args[i] === '--throttle') throttle = Number(args[++i])
   else files.push(args[i])
 }
 if (!files.length && !demo) {
   console.error('usage: node scripts/journey.mjs [--dev] [--shot out.png] FILE.MP4 [...]')
+  process.exit(2)
+}
+if (throttle > 1 && browserName !== 'chrome') {
+  console.error('--throttle is CDP: Chrome only')
   process.exit(2)
 }
 
@@ -334,6 +347,13 @@ async function step7(page, names, before) {
   console.log(`step 7:        click on the Recent entry → lap table in ${p['first-lap'].toFixed(0)} ms (budget 1000); ` +
     `${after.laps} laps (before: ${before.laps}), fastest ${after.fastest} (${after.why})`)
   if (after.laps !== before.laps || after.fastest !== before.fastest) throw new Error('the reopened session differs')
+  if (sectors) {
+    const got = await page.evaluate(() => ({
+      lines: document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0,
+      tab: !!document.getElementById('stats-tab-sectors') }))
+    console.log(`sectors:       reopened with ${got.lines} line(s) on the map, Sectors tab ${got.tab ? 'shown' : 'MISSING'} (no click)`)
+    if (got.lines !== sectors || !got.tab) throw new Error('the reopened session lost its sector lines or tables')
+  }
   await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
   console.log(`video:         first frame ${((await perfOf(page))['first-frame']).toFixed(0)} ms after the click (the files re-attached)`)
 
@@ -696,6 +716,9 @@ async function compareVideoStep(page) {
   const rowsOf = () => page.$$('section.laps tbody tr')
   const valid = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr, i) => (tr.classList.contains('invalid') ? -1 : i)).filter((i) => i >= 0))
   const pause = () => page.evaluate(() => { const v = document.querySelector('video'); if (v && !v.paused) v.pause() })
+  // WEB-52: pane B's seeks issued between a click and pane A's first frame (settle.at, perf.ts's
+  // marks on the same performance.now() clock): the lap click is A's alone until A's frame shows.
+  let early = 0
   const clickTimes = async (n, skip) => {
     const ms = []
     const pool = valid.filter((j) => j !== skip)
@@ -706,13 +729,20 @@ async function compareVideoStep(page) {
       const p = await perfOf(page)
       ms.push(p['first-frame'] - p.play)
       await page.waitForTimeout(400)
+      early += await page.evaluate(() => {
+        const c = window.__pacerCompare
+        if (!c) return 0
+        const at = (n) => performance.getEntriesByName(`pacer:${n}`, 'mark').at(-1)?.startTime ?? NaN
+        return c.settleLog.filter((t) => t >= at('play') && t < at('first-frame')).length
+      })
     }
     await pause()
     return ms
   }
+  const cmpClicks = clicksGiven ? clicks : 6
   const fmt = (ms) => `median ${med2(ms).toFixed(0)} max ${Math.max(...ms).toFixed(0)} ms`
   const refI = valid.at(-1)
-  const base = await clickTimes(6, refI)
+  const base = await clickTimes(cmpClicks, refI)
   console.log(`cmp baseline:  lap click → first frame, no reference: ${fmt(base)}`)
   // Pick the last valid lap as the reference with its row's "vs": pane B's first frame.
   const pickMs = []
@@ -724,8 +754,11 @@ async function compareVideoStep(page) {
     if (k < 2) { await page.click('.vs-chip'); await page.waitForTimeout(300) }
   }
   console.log(`cmp pick:      "vs" → pane B's first frame ${pickMs.map((m) => m.toFixed(0)).join(' ')} ms (budget 300)`)
-  const withRef = await clickTimes(6, refI)
-  console.log(`cmp lap click: with the reference on, pane A's first frame ${fmt(withRef)} (${((med2(withRef) / med2(base) - 1) * 100).toFixed(0)} % vs no reference; budget +10 %)`)
+  early = 0
+  const withRef = await clickTimes(cmpClicks, refI)
+  console.log(`cmp lap click: with the reference on, pane A's first frame ${fmt(withRef)} (${((med2(withRef) / med2(base) - 1) * 100).toFixed(0)} % vs no reference; budget +10 %); `
+    + `pane B seeks before A's first frame: ${early} of ${withRef.length} clicks`)
+  if (early) throw new Error(`pane B sought before pane A's first frame on ${early} lap clicks (WEB-52)`)
   // 10 s of dual play.
   await (await rowsOf())[valid[0]].click()
   await page.waitForFunction(() => { const p = window.__pacerPerf(); return p['first-frame'] > p.play }, null, { timeout: 10000 })
@@ -852,7 +885,7 @@ await new Promise((res, rej) => {
 const browser = browserName === 'webkit' ? await webkit.launch({ headless: true })
   : browserName === 'firefox' ? await firefox.launch({ headless: true })
   : await chromium.launch({ channel: 'chrome', headless: true })
-console.log(`browser:       ${browserName} ${browser.version()}`)
+console.log(`browser:       ${browserName} ${browser.version()}${throttle > 1 ? `, page CPU throttled ${throttle}×` : ''}`)
 let code = 0
 if (measure) {
   try {
@@ -869,6 +902,7 @@ if (measure) {
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
   page.on('pageerror', (e) => console.error('page error:', e.message))
+  if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   if (lateExport) {
     // Released 1 s after the click starts (the route handler awaits the click's promise).
     let release
@@ -940,6 +974,16 @@ try {
     }))
     // The Recent record and its cached Session are written a frame after the view shows.
     await page.waitForTimeout(500)
+    for (let n = 1; n <= sectors; n++) {
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await page.waitForFunction((w) => document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length === w, n, { timeout: 10000 })
+    }
+    if (sectors) {
+      // The lines and their tables are saved after the frame that shows the tables.
+      await page.waitForFunction(() => !!document.querySelector('details.stats'), null, { timeout: 10000 })
+      await page.waitForTimeout(800)
+      console.log(`sectors:       ${sectors} line(s) added before the reload`)
+    }
     await step7(page, opfsNames, before)
   }
   if (shot && !demo) {

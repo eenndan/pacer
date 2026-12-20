@@ -71,6 +71,8 @@ interface CompareDebug {
   /** The last settle: pane A's media time, pane B's target, ms from asking to B's frame. */
   settle: { tA: number; target: number; ms: number | null; at: number; doneAt: number | null } | null
   settles: number
+  /** performance.now() of each settle's seek, the last 100 (WEB-52: none before A's first frame). */
+  settleLog: number[]
   bT: () => number
   bKind: () => string
   bPlaying: () => boolean
@@ -109,7 +111,7 @@ export default function ComparePane(props: ComparePaneProps) {
     sync.setAlternates(props.alternates)
     const dbg: CompareDebug = (window.__pacerCompare = {
       aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
-      frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, still: false, firstFrameAt: null,
+      frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, settleLog: [], still: false, firstFrameAt: null,
       bT: () => sync.currentT, fallbacks: () => sync.seekFallbacks, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
       quality: () => sync.quality(),
     })
@@ -179,6 +181,8 @@ export default function ComparePane(props: ComparePaneProps) {
       B.seek(target + halfFrame)
       if (dbg) {
         dbg.settles++
+        dbg.settleLog.push(performance.now())
+        if (dbg.settleLog.length > 100) dbg.settleLog.shift()
         dbg.settle = { tA, target, ms: null, at: performance.now(), doneAt: null }
       }
     }
@@ -227,6 +231,13 @@ export default function ComparePane(props: ComparePaneProps) {
       else if (startAim !== null && t > startAim - 0.05 && t < startAim + 0.5) start(t)
     })
     const offB = B.onFrame((_i, t) => paintB(t))
+    // WEB-52: a lap click, inside its task, once A's seek (or A's new chapter source) is issued:
+    // B stops and waits for A's first frame (start). Left playing, B decoded beside A's load and
+    // was sought on its own clock (the re-run below settled it before A's frame), B ahead of A.
+    const offLap = A.onPlayLap(() => {
+      B.pause()
+      onPlay()
+    })
     va.addEventListener('play', onPlay)
     va.addEventListener('pause', onPause)
     va.addEventListener('seeked', onSeeked)
@@ -234,7 +245,9 @@ export default function ComparePane(props: ComparePaneProps) {
     onRate()
     paintA(A.currentT)
     paintB(B.currentT)
-    if (A.playing) onPlay()
+    // This effect re-runs on a lap click (aN changes) a frame after it, A's seek still in flight:
+    // A is about to play, so B waits for its first frame rather than settle on A's paused clock.
+    if (A.playWanted) onPlay()
     else settle(A.currentT)
 
     // Dual decode: dropped frames over the last 3 s of pane B playing the original.
@@ -262,6 +275,7 @@ export default function ComparePane(props: ComparePaneProps) {
     return () => {
       offA()
       offB()
+      offLap()
       clearInterval(timer)
       va.removeEventListener('play', onPlay)
       va.removeEventListener('pause', onPause)

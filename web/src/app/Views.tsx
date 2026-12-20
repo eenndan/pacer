@@ -3,9 +3,10 @@
 
 import { useEffect } from 'preact/hooks'
 import { SpeedChart } from './SpeedChart'
-import { pickedRef, refLapOf, setRef, useStore } from './store'
+import { pickedRef, refLapOf, setRef, store, useStore } from './store'
 import { TrackMap } from './TrackMap'
-import { chartMarker, mapMarker, scrubTo, setMarker } from './marker'
+import { chartMarker, mapMarker, mapSectors, scrubTo, setMarker } from './marker'
+import { LazySectors } from './lazySlots'
 
 function useLapStartMarker(): void {
   const session = useStore((s) => s.session)
@@ -19,6 +20,14 @@ function useLapStartMarker(): void {
 
 /** WEB-31: the fastest lap, drawn thin beside a selected lap that is not it (null otherwise);
  *  WEB-35: the reference lap the user picked in its place. */
+/** WEB-54: an Add sector click redraws the map inside the click (the store's subscriber runs in
+ *  it), not after Preact's next render and effects — measured two frames later that way. */
+function useSectorRedraw(): void {
+  useEffect(() => store.subscribe((s) => {
+    if (s.sectorsRev !== undefined) mapSectors.current?.(s.session?.sectorLines ?? null)
+  }), [])
+}
+
 function useBestBeside(): number | null {
   const lapN = useStore((s) => s.selectedLapN)
   const ref = useStore(refLapOf)
@@ -49,8 +58,17 @@ export function MapView() {
   const lapN = useStore((s) => s.selectedLapN)
   const best = useBestBeside()
   const picked = useStore(pickedRef) !== null
+  const rev = useStore((s) => s.sectorsRev)
   useLapStartMarker()
-  return session ? <TrackMap session={session} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} /> : null
+  useSectorRedraw()
+  // WEB-54: never before the first lap — the controls exist only on a session with a valid lap.
+  return session ? (
+    <>
+      <TrackMap session={session} lapN={lapN} secondaryLapN={best} ghost={picked} markerRef={mapMarker} sectorsRef={mapSectors}
+        sectors={session.sectorLines} sectorsRev={rev} />
+      {session.summary.fastestN != null && !session.videoOnly ? <LazySectors session={session} /> : null}
+    </>
+  ) : null
 }
 
 export function ChartView() {

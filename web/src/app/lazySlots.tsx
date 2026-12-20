@@ -43,6 +43,17 @@ export function LazyStats(props: { session: Session }) {
   return <P session={props.session} />
 }
 
+// WEB-54: the map's Add sector / Reset sectors, a chunk of its own; only on a session with a lap.
+type SectorsMod = typeof import('./Sectors')
+let sectorsP: Promise<SectorsMod> | null = null
+export const loadSectors = (): Promise<SectorsMod> => (sectorsP ??= import('./Sectors'))
+export function LazySectors(props: { session: Session }) {
+  const mod = useLoaded(loadSectors)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+
 function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)
   useEffect(() => {

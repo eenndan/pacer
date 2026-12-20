@@ -11,7 +11,8 @@ import type { ScanRequest, ScanWorkerMessage } from '../worker/scan.worker'
 import { App, type AppProps } from './App'
 import { store } from './store'
 import { ChartView, MapView } from './Views'
-import { LazyExport, LazyVideo, loadExport, loadVideo } from './lazySlots'
+import { LazyExport, LazyVideo, loadExport, loadSectors, loadVideo } from './lazySlots'
+import { storedSectors } from '../store/sessions'
 import { cachedFor, keep, type BootOptions } from '../store/keep'
 // The bundled worker's URL (an ES module, vite.config's worker.format): spawned below and
 // prefetched on idle by main.ts through prefetchScan().
@@ -33,6 +34,7 @@ export const slots: AppProps = {
 export function prefetchPanels(): void {
   void loadVideo().catch(() => {})
   void loadExport().catch(() => {})
+  void loadSectors().catch(() => {})
 }
 
 function mount(): void {
@@ -111,6 +113,8 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
       const chapters = m.chapterNames.map((n) => byName.get(n)).filter((f): f is ChapterFile => !!f)
       store.set({ files: chapters, video: m.video, otherRecordings: m.otherRecordings })
       onSessionReady(m.session)
+      // WEB-54: lines this recording was given before (its Recent record): drawn, then timed.
+      if (!demo && !m.session.videoOnly) restoreSectors(m.session, chapters)
       // WEB-20: the Recent list and the PB — never for the demo, which is nobody's session, nor
       // for a recording with nothing timed (WEB-41: video only).
       // WEB-36: with a late message coming, kept once that has filled in Session.g.
@@ -132,6 +136,11 @@ function startScan(files: ChapterFile[], demo?: ArrayBuffer): void {
     demo,
   }
   w.postMessage(req, demo ? [demo] : [])
+}
+
+function restoreSectors(s: Session, chapters: ChapterFile[]): void {
+  void storedSectors(s, chapters).then((l) => l && loadSectors().then((m) => m.restore(s, l)))
+    .catch((e) => console.warn('[sectors] not restored:', e))
 }
 
 let bootOpts: BootOptions = {}

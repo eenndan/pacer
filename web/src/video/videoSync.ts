@@ -59,6 +59,7 @@ export class VideoSync {
   private wantPlay = false // play once the pending seek lands (a lap seek, or a chapter roll)
   private stopAtT: number | null = null
   private listeners: FrameListener[] = []
+  private lapListeners: ((lap: Lap) => void)[] = []
   private frameHandle = 0
   private rafHandle = 0
   private seekFallback = 0
@@ -129,6 +130,12 @@ export class VideoSync {
 
   get playing(): boolean {
     return !this.video.paused && !this.video.ended
+  }
+
+  /** Playing, or about to: a play asked for (playLap) waits on its seek or its new source's
+   * load. Not a stale wish: a video paused from outside keeps wantPlay with nothing in flight. */
+  get playWanted(): boolean {
+    return this.playing || (this.wantPlay && (this.loading || this.seekBusy || this.pending !== null))
   }
 
   get muted(): boolean {
@@ -202,6 +209,17 @@ export class VideoSync {
     // source loads: playing before its seek would flash the chapter's first frames.
     if (!this.loading && this.video.paused) this.startPlay()
     this.pump()
+    // WEB-52: after this pane's seek (or its new source) is issued, inside the click's task.
+    for (const l of this.lapListeners) l(lap)
+  }
+
+  /** Subscribe to playLap() calls, told synchronously once its seek is issued; returns the
+   * unsubscribe. Compare's pane B pauses here, so it never decodes beside pane A's seek. */
+  onPlayLap(cb: (lap: Lap) => void): () => void {
+    this.lapListeners.push(cb)
+    return () => {
+      this.lapListeners = this.lapListeners.filter((l) => l !== cb)
+    }
   }
 
   /** Seek to the lap's start (+10 ms), paused: its first frame on screen. */
@@ -261,6 +279,7 @@ export class VideoSync {
     for (const u of this.urls.values()) URL.revokeObjectURL(u)
     this.urls.clear()
     this.listeners = []
+    this.lapListeners = []
   }
 
   // ---- seeking -----------------------------------------------------------------------------

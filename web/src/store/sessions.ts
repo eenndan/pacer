@@ -40,7 +40,15 @@ export interface SessionRecord {
   savedAt: number
   /** Whether `cache` holds this id's Session. */
   cached: boolean
+  /** WEB-54: the sector lines the user placed, [x1, y1, x2, y2] in the Session's LOCAL metres
+   *  ([] once he reset them), and the frame they are in: the first fix's local x, y and the fix
+   *  count. The frame is a pure function of the recording's bytes (the cleaned fixes' centre), so
+   *  a re-scan of the same files gets the same numbers back; a mismatch drops the lines. */
+  sectorLines?: [number, number, number, number][]
+  sectorFrame?: [number, number, number]
 }
+
+const frameOf = (s: Session): [number, number, number] => [s.x[0] ?? NaN, s.y[0] ?? NaN, s.x.length]
 
 export interface CachedSession {
   id: string
@@ -94,6 +102,8 @@ export async function remember(
   if (!first) return null
   const id = sessionId(session.key, first)
   const timed = session.laps.filter((l) => l.valid)
+  // WEB-54: a Session that never touched its lines keeps the record's (a re-scan, before restore).
+  const lines = session.sectorLines ?? (await get<SessionRecord>('sessions', id).catch(() => undefined))?.sectorLines
   const rec: SessionRecord = {
     id,
     key: session.key,
@@ -109,6 +119,7 @@ export async function remember(
     dir: extra.dir,
     savedAt: Date.now(),
     cached: true,
+    ...(lines ? { sectorLines: lines, sectorFrame: frameOf(session) } : {}),
   }
   const cache: CachedSession = { id, session, video: extra.video, otherRecordings: extra.otherRecordings }
   try {
@@ -140,4 +151,29 @@ export async function remember(
   }
   setCount(Math.min(all.length, MAX_RECENT))
   return rec
+}
+
+/** WEB-54: after a sector edit — the lines into the Recent record, and the Session (its lines and
+ *  tables) into the cache, so a reopen shows both with no work. Nothing for an unkept session. */
+export async function saveSectors(session: Session, chapters: ChapterFile[]): Promise<void> {
+  const first = chapters[0]?.file
+  if (!first) return
+  const id = sessionId(session.key, first)
+  const [rec, cache] = await Promise.all([get<SessionRecord>('sessions', id), get<CachedSession>('cache', id)])
+  if (!rec) return
+  const lines = session.sectorLines ?? []
+  await write([
+    { store: 'sessions', put: { ...rec, sectorLines: lines, sectorFrame: frameOf(session) } },
+    ...(cache && rec.cached ? [{ store: 'cache' as const, put: { ...cache, session } }] : []),
+  ])
+}
+
+/** WEB-54: the lines a fresh scan of these files should get back, or null. */
+export async function storedSectors(session: Session, chapters: ChapterFile[]): Promise<[number, number, number, number][] | null> {
+  const first = chapters[0]?.file
+  if (!first || session.sectorLines) return null
+  const rec = await get<SessionRecord>('sessions', sessionId(session.key, first)).catch(() => undefined)
+  const f = rec?.sectorFrame, now = frameOf(session)
+  if (!rec?.sectorLines?.length || !f || f[0] !== now[0] || f[1] !== now[1] || f[2] !== now[2]) return null
+  return rec.sectorLines
 }

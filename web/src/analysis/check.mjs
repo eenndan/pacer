@@ -40,8 +40,9 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo, reasonSentence
+let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo, reasonSentence, suggestFromSession
 try {
+  ;({ suggestFromSession } = await import(pathToFileURL(join(here, 'sectorSuggest.ts')).href))
   ;({ idealGapMs } = await import(pathToFileURL(join(here, 'ideal.ts')).href))
   ;({ reasonSentence } = await import(pathToFileURL(join(here, 'coaching.ts')).href))
   ;({ decodeDemo } = await import(pathToFileURL(join(web, 'src', 'demo', 'format.ts')).href))
@@ -56,11 +57,13 @@ try {
 
 // WEB-36: every Session the gate builds, by its key, for the Stats cells compared at the end.
 const statsSeen = new Map()
+const analysisSeen = new Map()   // WEB-53: the Analysis beside it, for its sectors(lines) data path
 {
   const inner = analyzeDetailed
   analyzeDetailed = (raw, core, meta, opts) => {
     const r = inner(raw, core, meta, opts)
     statsSeen.set(meta.key, r.session)
+    analysisSeen.set(meta.key, r.analysis)
     return r
   }
 }
@@ -868,6 +871,91 @@ const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropo
     })
     if (bad.length) fail(`stats DATA TRUST case "${c.name}": ${bad.slice(0, 4).join('; ')}`)
     else console.log(`stats DATA TRUST case "${c.name}": ${ported.length} rows string-equal (${ported.map((r) => r[0]).join(', ')})`)
+  }
+}
+
+// WEB-53: sector timing and the SECTORS / SPLITS tables (fixtures/sectors.json, dump_sectors.py):
+// per session and line set — the lines passed explicitly, as an editor would — every valid lap's
+// splits (max |Δ|), the collapsed lines, and every cell, column and note string-equal.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+  for (const [name, sets] of Object.entries(fx.cases)) {
+    const a = analysisSeen.get(name)
+    if (!a?.sectors) { fail(`sectors: no session for ${name}`); continue }
+    for (const c of sets) {
+      const got = a.sectors(c.lines)
+      const bad = []
+      let dmax = 0, nSplits = 0
+      for (const [n, want] of Object.entries(c.splits)) {
+        const g = got.byLap.get(Number(n) - 1)
+        if (!g || g.length !== want.length) { bad.push(`lap ${n}: ${g?.length} splits, desktop ${want.length}`); continue }
+        want.forEach((v, k) => { nSplits++; dmax = Math.max(dmax, Math.abs(g[k] - v)) })
+      }
+      if (got.byLap.size !== Object.keys(c.splits).length) bad.push(`${got.byLap.size} laps, desktop ${Object.keys(c.splits).length}`)
+      if (!(dmax <= 1e-9)) bad.push(`splits max |Δ| ${dmax}`)
+      if (got.collapsed.join() !== c.collapsed.join()) bad.push(`collapsed [${got.collapsed}] ≠ [${c.collapsed}]`)
+      let cells = 0
+      const rows = (what, w, g) => {
+        if (!w || !g) { if (!w !== !g) bad.push(`${what}: web ${g ? 'has' : 'lacks'} it, desktop ${w ? 'has' : 'lacks'} it`); return }
+        if (w.length !== g.length) bad.push(`${what}: ${g.length} rows, desktop ${w.length}`)
+        for (let i = 0; i < Math.min(w.length, g.length); i++) {
+          w[i].cells.forEach((x, k) => { cells++; if (g[i].cells[k] !== x) bad.push(`${what} row ${i} col ${k}: web "${g[i].cells[k]}" ≠ "${x}"`) })
+        }
+      }
+      rows('SECTORS', c.sectors, got.sectors)
+      rows('SPLITS', c.grid?.rows, got.splits?.rows)
+      if (c.grid && got.splits) {
+        if (got.splits.columns.join('|') !== c.grid.columns.join('|')) bad.push(`columns ${got.splits.columns} ≠ ${c.grid.columns}`)
+        if (got.splits.note !== c.grid.note) bad.push(`note "${got.splits.note}" ≠ "${c.grid.note}"`)
+      }
+      if (bad.length) fail(`sectors ${name} "${c.label}": ${bad.slice(0, 6).join('; ')}`)
+      else console.log(`sectors ${name} "${c.label}": ${nSplits} splits max |Δ| ${dmax.toExponential(2)} s, ` +
+        `collapsed [${c.collapsed}], ${cells} SECTORS/SPLITS cells${c.grid ? ', columns and note' : ''} string-equal` +
+        `${c.grid ? '' : ' (SPLITS absent on both)'}`)
+    }
+  }
+}
+
+// WEB-54: Session.suggest_sectors(n), n = 1..4 — the lines Add sector places — endpoint by endpoint.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'sectors.json'), 'utf8'))
+  for (const [name, byN] of Object.entries(fx.suggest ?? {})) {
+    const a = analysisSeen.get(name)
+    if (!a?.suggestSectors) { fail(`suggest: no session for ${name}`); continue }
+    let dmax = 0, vals = 0
+    const bad = []
+    for (const [n, want] of Object.entries(byN)) {
+      const got = a.suggestSectors(Number(n))
+      if (got.length !== want.length) { bad.push(`n=${n}: ${got.length} lines, desktop ${want.length}`); continue }
+      want.forEach((w, k) => w.forEach((v, e) => { vals++; dmax = Math.max(dmax, Math.abs(got[k][e] - v)) }))
+    }
+    // 1e-8 m: the local frame itself differs from the desktop core's by ~1e-9 m (libm and fused
+    // multiply-add in the WASM build, WEB-6); a different sample index would be metres off.
+    if (!(dmax <= 1e-8)) bad.push(`endpoints max |Δ| ${dmax}`)
+    // The main thread's copy (sectorSuggest.ts), from the Session alone: bit-equal to the worker's
+    // where it answers.
+    const sess = statsSeen.get(name)
+    let answered = 0, mism = 0
+    for (const n of Object.keys(byN)) {
+      const m = suggestFromSession(sess, Number(n))
+      if (!m) continue
+      answered++
+      const w = a.suggestSectors(Number(n))
+      m.forEach((l, k) => l.forEach((v, e) => { if (v !== w[k][e]) mism++ }))
+    }
+    if (mism) bad.push(`main-thread suggestion differs from the worker's in ${mism} values`)
+    if (answered === 0) bad.push('the main-thread suggestion never answered')
+    // The worker's re-derivation from the stored Session's raw GPS (a reopen, or a Session whose
+    // scan worker is gone): the same tables, string for string.
+    {
+      const re = analyzeDetailed(sess.raw, core, { key: `${name}-re`, name, bytes: 0 }, { gpsLagS: 0 }).analysis
+      const lines = a.suggestSectors(3)
+      const t0 = a.sectors(lines), t1 = re.sectors(lines)
+      if (JSON.stringify([t0.sectors, t0.splits]) !== JSON.stringify([t1.sectors, t1.splits])) bad.push('re-derived tables differ')
+    }
+    if (bad.length) fail(`suggest ${name}: ${bad.join('; ')}`)
+    else console.log(`suggest ${name}: n = 1..4, ${vals} endpoint values max |Δ| ${dmax.toExponential(2)} m; ` +
+      `main thread bit-equal on ${answered}/4; tables re-derived from Session.raw string-equal`)
   }
 }
 

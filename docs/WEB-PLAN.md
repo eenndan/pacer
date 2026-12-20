@@ -338,6 +338,18 @@ beside pane A (WebKit's `getVideoPlaybackQuality` calls 10-13 % of 1× frames dr
 frame presented, so the pane counts from requestVideoFrameCallback), and Space settles it in
 23-57 ms, its frame within 9 ms of the target, none read from `currentTime`.
 
+A lap click with a reference on (WEB-52, `journey.mjs --compare-video --clicks 12`, the 2-chapter
+synthetic recording at 29.97 fps): pane A's first frame takes about 60 ms median in Chrome, about
+twice the 30 ms with none (59 against 43 ms at 4×). That doubling comes from Chrome, not the page.
+While two videos play, Chrome slows the page's frames to the video's rate (BeginFrame every 33 ms,
+not 16.7). A first frame always lands on the second frame after the click, so it waits about twice
+as long. A bare page with two `<video>`s and no app code shows the same: 15 ms with one, 31 with two
+playing. Pausing pane B at the click does not help, because the slower rate holds for a few frames
+after. WebKit shows no difference, and neither does Chrome with 59.94 fps video, the GoPro's usual
+rate (bare page: 25 ms with one, 27 with two). Pane B issues no seek before pane A's first frame
+(the journey fails if it does). Whether the +10 % budget holds against Chrome's rate is the owner's
+call.
+
 What the figures do not cover:
 - Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of
   the 4.2 GB chapter is about 0.9 s.
