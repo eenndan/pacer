@@ -87,7 +87,9 @@ export function lapLine(s: Session, lap: Lap): LapLine | null {
 }
 
 /** A channel painted: per-segment values and buckets, the limits, the legend's two ends. */
-export interface Painted { kind: 'painted'; seg: Float64Array; ids: Int8Array; lo: number; hi: number; loText: string; hiText: string }
+export interface Painted { kind: 'painted'; seg: Float64Array; ids: Int8Array; lo: number; hi: number; loText: string; hiText: string
+  /** WEB-60 (Elevation): the legend's short pair for a narrow map, and its tooltip. */
+  short?: [string, string]; tip?: string }
 /** map_render's no-gradient answer: one legend line, the plain line drawn. */
 export interface Hint { kind: 'hint'; text: string }
 export type LineColour = Painted | Hint
