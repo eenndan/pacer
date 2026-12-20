@@ -483,8 +483,10 @@ def straights_note_cases(s):
                                coaching_opportunities=lambda: opps,
                                timing_quality=SimpleNamespace(media_clock=estimated))
         want = sec._note_text(stub, report, units.KMH, "km/h")
-        ev = lambda e: {"nLaps": e.n_laps, "reachLaps": e.reach_laps, "reach": e.reach, "iqr": e.iqr,
-                        "abstain": e.abstain, "oneOffS": e.one_off_s}
+
+        def ev(e):
+            return {"nLaps": e.n_laps, "reachLaps": e.reach_laps, "reach": e.reach, "iqr": e.iqr,
+                    "abstain": e.abstain, "oneOffS": e.one_off_s}
         return {"name": name, "input": {
             "report": [{"index": st.index, "label": st.label, "ring": st.ring_cid, "best": st.best_s,
                         "med": st.median_s, "delta": st.exit_delta_kmh, "leverage": st.leverage}
