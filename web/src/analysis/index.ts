@@ -11,6 +11,7 @@
 // stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
 // the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
 
+import { sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
@@ -53,6 +54,8 @@ export interface Analysis {
   reasons: Map<number, 'open' | 'band' | 'stopped'>  // keyed by Lap.n
   /** WEB-32: the whole coaching ranking behind Session.coaching (which keeps three rows). */
   opportunities: Opportunities | null
+  /** WEB-33: the brake threshold and every valid lap's brake / coast channels. */
+  channels: SessionChannels | null
 }
 
 function noGps(raw: RawTelemetry): AnalysisError {
@@ -197,6 +200,22 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
     if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
+    // WEB-33: the brake / coast channels (Session.driving) over the valid laps, laid onto the
+    // track samples for the speed chart's bands.
+    const channels = sessionChannels(sc, valid, cols.t, cols.fullSpeed, raw.imu?.accl)
+    if (channels) {
+      const brake = new Uint8Array(cols.t.length), coast = new Uint8Array(cols.t.length)
+      for (const [id, ch] of channels.laps) {
+        const L = info[id], t0 = sc.cols(id).t[0], e = sc.arrays(id).elapsed
+        for (let j = L.startIdx; j < L.endIdx && j < cols.t.length; j++) {   // raw fixes [startIdx, endIdx)
+          const x = cols.t[j] - t0
+          if (ch.events.some((ev) => x >= ev.onsetTime - 1e-9 && x <= ev.onsetTime + ev.duration + 1e-9)) brake[j] = 1
+          if (ch.coasts.some((c) => x >= e[c.i0] - 1e-9 && x <= e[c.i1] + 1e-9)) coast[j] = 1
+        }
+      }
+      session.brake = brake
+      session.coast = coast
+    }
     let opportunities: Opportunities | null = null
     if (sc.corners && sc.best !== null) {
       session.corners = { refLapN: sc.best + 1, refDistM: sc.corners.totalRef,
@@ -206,12 +225,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-32: the ideal lap and where the time is, off the same partition.
       const ideal = idealField(idealOf(sc), info[sc.best].timeS)
       if (ideal) session.ideal = ideal
-      const opps = opportunities = opportunitiesOf(sc)
+      const opps = opportunities = opportunitiesOf(sc, channels)
       if (opps && sc.corners.list.length) session.coaching = coachingField(opps, valid.length, sc.dropout.size)
     }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
-    return { session, analysis: { clock, lag, reasons: byN, opportunities } }
+    return { session, analysis: { clock, lag, reasons: byN, opportunities, channels } }
   } finally {
     laps.dispose()
   }

@@ -81,7 +81,9 @@ interface Strm { scal: number[] | null; typ: string | null; gpsu: number }
 // AFTER (SequentialGPSSource::ReadShifted) — the
 // stamp FUSED (`fma`), because that is how the native reader's expression compiles on arm64. Compressed ('#') streams are not decoded.
 
-export type ImuKey = 'GYRO' | 'GRAV';
+// WEB-33: ACCL too — only its first and last stamps are read (the g-meter's 50 Hz grid, which
+// the brake threshold is measured on: studio/driving_channels.py `thresholds`).
+export type ImuKey = 'GYRO' | 'GRAV' | 'ACCL';
 
 /** Growable [t, x, y, z] columns of one IMU stream, in double like the desktop's (N,4) array. */
 export class Vec3s {
@@ -213,7 +215,7 @@ export function decodeImu(dv: DataView, spanIn: number, spanOut: number, sink: I
         const out0 = sink[key as ImuKey]!;
         if (rep && type === 's' && ssize === 6 && !c.mtrx && !(c.orin && c.orio)
             && (!c.scal || c.scal.length === 1 || c.scal.length === 3)) {
-          // The common case (every GoPro's GYRO and GRAV): three int16 per row, no matrix.
+          // The common case (every GoPro's GYRO, GRAV and ACCL): three int16 per row, no matrix.
           const sc = c.scal ?? [1];
           const s0 = sc[0], s1 = sc.length > 1 ? sc[1] : s0, s2 = sc.length > 1 ? sc[2] : s0;
           const span = spanOut - spanIn;

@@ -525,7 +525,7 @@ function spatialMatches(dRef: number[], totalRef: number, ref: Trace, lap: Trace
   return out
 }
 
-type Alignment = [Float64Array, Float64Array] | null
+export type Alignment = [Float64Array, Float64Array] | null
 
 /** corners.lap_alignment */
 function lapAlignment(frame: number[], totalRef: number, totalLap: number, ref: Trace | null, lap: Trace | null,
@@ -610,6 +610,9 @@ export interface CornerAnalysis {
   warps: Map<number, [Float64Array, Float64Array]>
   /** Per lap of `statIds`, its partition (LapSegments); absent where its stats are []. */
   segs: Map<number, LapSegments>
+  /** WEB-33: every measured lap's warp, the best lap's own included (what the brake merge's corner
+   *  windows project through: DrivingChannels._corner_align). */
+  aligns: Map<number, Alignment>
 }
 
 /** CornerModel.basis + lap_corner_stats over `statIds` and lap_alignment over `statIds` and
@@ -627,7 +630,7 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
   const apexes = list.map((c) => c.apex)
   const ax = interp(apexes, bt.d, bt.x), ay = interp(apexes, bt.d, bt.y)
   const out: CornerAnalysis = { totalRef, list, apexXY: list.map((_, i) => [ax[i], ay[i]]), stats: new Map(),
-    warps: new Map(), segs: new Map() }
+    warps: new Map(), segs: new Map(), aligns: new Map() }
   if (!list.length) return out
   // CornerModel.geometry: the clean laps' consensus, the best lap's trace as the reference.
   const geoTraces = new Map<number, Trace>()
@@ -653,6 +656,7 @@ export function analyzeCorners(best: number | null, clean: number[], statIds: nu
       anc = anchor
     }
     const align = lapAlignment(frame, totalRef, L.d[L.d.length - 1], bt, usable ? lt : null, shift, anc)
+    out.aligns.set(id, align)
     if (align && id !== best) out.warps.set(id, align)
     if (statSet.has(id)) {
       const r = lapCornerStats(list, totalRef, L, align)
@@ -680,6 +684,8 @@ export interface SessionCorners {
   best: number | null              // Bests.best_lap_id
   corners: CornerAnalysis | null   // CornerModel.basis + per-lap stats over the valid laps
   clean: number[]                  // consistency_lap_ids: valid, no dropout, on the line
+  arrays: (id: number) => LapArrays // Session._lap_arrays (WEB-33: the channels and levers read it)
+  cols: (id: number) => LapCols     // the lap's memoized columns (WEB-33: its first fix's time)
 }
 
 /** The valid laps' dropout and off-line verdicts, the best lap they leave, and the corners.
@@ -717,5 +723,5 @@ export function sessionCorners(valid: number[], lapCols: (id: number) => LapCols
     const t0 = c.t[0]
     return { d: c.dist.subarray(0, m), v: c.fullSpeed.subarray(0, m), elapsed: c.t.subarray(0, m).map((v) => v - t0) }
   }
-  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays, closed), clean }
+  return { dropout, offLine, best, corners: analyzeCorners(best, ids, valid, trace, arrays, closed), clean, arrays, cols }
 }

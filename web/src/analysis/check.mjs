@@ -17,6 +17,7 @@
 // desktop's consistency set (valid, no dropout, on the line), each lap's reason (dropout / off
 // line) identical, the corner count and directions identical, enter/apex/exit within 1e-6 m, and
 // every valid lap's corner time, minimum speed and its place, entry and exit speed within 1e-6.
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -37,9 +38,10 @@ registerHooks({
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '..', '..')
-let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo
+let analyze, loadCore, analyzeDetailed, fma, lapDelta, idealGapMs, decodeDemo, reasonSentence
 try {
   ;({ idealGapMs } = await import(pathToFileURL(join(here, 'ideal.ts')).href))
+  ;({ reasonSentence } = await import(pathToFileURL(join(here, 'coaching.ts')).href))
   ;({ decodeDemo } = await import(pathToFileURL(join(web, 'src', 'demo', 'format.ts')).href))
   ;({ lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href))
   ;({ loadCore } = await import(pathToFileURL(join(web, 'src', 'core', 'index.ts')).href))
@@ -131,7 +133,7 @@ for (const c of fixture.cases) {
     chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
     chapterDurationS: Float64Array.from(r.chapterDurationS),
     camera: r.camera, gps: r.gps,
-    ...(r.imu ? { imu: imuOf(r.imu) } : {}),
+    ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
   }
   const t0 = performance.now()
   const { session: s, analysis } = analyzeDetailed(raw, core, { key: c.name, name: c.name, bytes: 0 })
@@ -163,7 +165,7 @@ for (const c of fixture.cases) {
   same(`${c.name} fastest (printed)`, p2(s.summary.fastestS), p2(e.best_s))
   same(`${c.name} spread (printed)`, p2(s.summary.spreadS), p2(ce.clean_count >= 3 ? ce.spread_s : null))
   same(`${c.name} sigma (printed)`, p2(s.summary.sigmaS), p2(ce.clean_count >= 3 ? ce.sigma_s : null))
-  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis)
+  const cornerLine = checkCorners(c.name, s, ce) + '; ' + checkCoaching(c.name, s, ce, analysis) + '; ' + checkChannels(c.name, ce, analysis)
   let maxLine = 0
   for (let k = 0; k < 4; k++) maxLine = Math.max(maxLine, Math.abs(s.track.line[k] - e.start_line[k]))
   if (!(maxLine <= 1e-6)) fail(`${c.name} start line: got ${s.track.line} want ${e.start_line}`)
@@ -242,6 +244,7 @@ for (const c of fixture.cases) {
  * time is (the ranking, the headline, the theme sentence, the Start line, the refusal) against the
  * desktop's. The ideal |Δ| ≤ 1e-6 s; every string equal. */
 function checkCoaching(name, s, ce, analysis) {
+  let dLever = 0, dPhase = 0
   const want = ce.ideal, got = s.ideal
   same(`${name} ideal shown`, Boolean(got), Boolean(want))
   let dIdeal = 0
@@ -273,9 +276,62 @@ function checkCoaching(name, s, ce, analysis) {
       wc.rows.map((r) => `C${r.n}:${r.abstain || 'ranked'}:${r.reach}`).join(' '))
     for (let k = 0; k < Math.min(sc.rows.length, wc.rows.length); k++) dLoss = Math.max(dLoss, Math.abs(sc.rows[k].timeLost - wc.rows[k].lost_s))
     if (!(dLoss <= 1e-6)) fail(`${name} coaching losses |Δ| ${dLoss}`)
+    // WEB-33: each row's reason, its six lever numbers and its thirds, and the lever sentence.
+    if (wc.rows.length && wc.rows[0].reason !== undefined) {
+      same(`${name} coaching reasons`, sc.rows.map((r) => `C${r.cid}:${r.reason?.kind}`).join(' '), wc.rows.map((r) => `C${r.n}:${r.reason}`).join(' '))
+      for (let k = 0; k < Math.min(sc.rows.length, wc.rows.length); k++) {
+        const r = sc.rows[k].reason, w = wc.rows[k]
+        const got6 = r ? [r.apexDeficit, r.brakeExtra, r.coastExtra, r.sigma, r.apexGain, r.exitGain] : []
+        got6.forEach((v, q) => { dLever = Math.max(dLever, Math.abs(v - w.levers[q])) })
+        ;(sc.rows[k].phases ?? []).forEach((v, q) => { dPhase = Math.max(dPhase, Math.abs(v - w.phases[q])) })
+        same(`${name} C${w.n} reason sentence`, reasonSentence(sc.rows[k]), w.sentence)
+      }
+      if (!(dLever <= 1e-9)) fail(`${name} coaching levers |Δ| ${dLever}`)
+      if (!(dPhase <= 1e-9)) fail(`${name} coaching thirds |Δ| ${dPhase}`)
+      same(`${name} coaching cause`, gc.cause ?? '', wc.cause)
+    }
   }
   return `ideal ${got ? `${got.totalS.toFixed(3)} s (|Δ| ${dIdeal.toExponential(2)} s, on the table ${got.gapMs} ms)` : 'hidden'}, `
-    + `coaching ${wc.rows.length} rows (loss |Δ| ${dLoss.toExponential(2)} s): ${JSON.stringify(gc.sentence || gc.empty?.title)} ${JSON.stringify(gc.start)}`
+    + `coaching ${wc.rows.length} rows (loss |Δ| ${dLoss.toExponential(2)} s, levers |Δ| ${dLever.toExponential(2)}, thirds |Δ| ${dPhase.toExponential(2)} s): `
+    + `${JSON.stringify(gc.sentence || gc.empty?.title)} ${JSON.stringify(gc.cause ?? '')} ${JSON.stringify(gc.start)} `
+    + `reasons ${JSON.stringify(gc.rows.map((r) => r.reason ?? ''))}`
+}
+
+/** WEB-33: the brake threshold and every valid lap's channels against DrivingChannels'. */
+function checkChannels(name, ce, analysis) {
+  const want = ce.channels, got = analysis.channels
+  if (!want) return 'no channels in the fixture'
+  if (!got) { fail(`${name} channels missing`); return 'channels missing' }
+  const dTheta = Math.abs(got.thetaB - want.theta_b)
+  if (!(dTheta <= 1e-12)) fail(`${name} theta_b: got ${got.thetaB} want ${want.theta_b}`)
+  // Times, g and the indicator to 1e-9; the odometer to 1e-8 m: it inherits the lap columns' own
+  // ~1e-9 m (the corners' positions above carry the same).
+  let dEv = 0, dDist = 0, nEv = 0, nCo = 0, onSame = 0, onLaps = 0
+  for (const [n, w] of Object.entries(want.laps)) {
+    const g = got.laps.get(Number(n) - 1)
+    if (!g) { fail(`${name} lap ${n} channels missing`); continue }
+    same(`${name} lap ${n} brake events`, g.events.length, w.events.length)
+    same(`${name} lap ${n} coast spans`, g.coasts.length, w.coasts.length)
+    for (let k = 0; k < Math.min(g.events.length, w.events.length); k++) {
+      const e = g.events[k]
+      dDist = Math.max(dDist, Math.abs(e.onsetDist - w.events[k][0]))
+      ;[e.onsetTime, e.peakDecel, e.duration].forEach((v, q) => { dEv = Math.max(dEv, Math.abs(v - w.events[k][q + 1])) })
+    }
+    for (let k = 0; k < Math.min(g.coasts.length, w.coasts.length); k++) {
+      const c = g.coasts[k]
+      dDist = Math.max(dDist, Math.abs(c.startDist - w.coasts[k][0]), Math.abs(c.endDist - w.coasts[k][1]))
+      dEv = Math.max(dEv, Math.abs(c.duration - w.coasts[k][2]))
+    }
+    nEv += w.events.length; nCo += w.coasts.length
+    const mine = /[^01]/.test(w.on)   // a sha256 (laps past CHANNEL_LAPS), else the indicator itself
+      ? createHash('sha256').update(new Uint8Array(Float64Array.from(g.on).buffer)).digest('hex')
+      : Array.from(g.on, (v) => (v ? '1' : '0')).join('')
+    onLaps++; if (mine === w.on) onSame++; else fail(`${name} lap ${n} brake_on differs`)
+  }
+  if (!(dEv <= 1e-9)) fail(`${name} channels |Δ| ${dEv}`)
+  if (!(dDist <= 1e-8)) fail(`${name} channels odometer |Δ| ${dDist}`)
+  return `channels: theta_b ${got.thetaB} (|Δ| ${dTheta.toExponential(2)}), ${nEv} brake events + ${nCo} coasts `
+    + `over ${Object.keys(want.laps).length} laps |Δ| ${dEv.toExponential(2)} (s, g), ${dDist.toExponential(2)} m, brake_on equal on ${onSame}/${onLaps}`
 }
 
 /** WEB-30: the corners and every lap's reason against the desktop's (corners.json). */
@@ -331,7 +387,7 @@ if (cornersFx.corners.habit && !realFiles.length) {
   for (let i = 0; i < Math.min(s.laps.length, ce.lap_times.length); i++) d = Math.max(d, Math.abs(s.laps[i].timeS - ce.lap_times[i]))
   if (!(d <= 1e-6)) fail(`habit: the demo is not the desktop's recording (lap time |Δ| ${d})`)
   same('habit best lap', s.corners?.refLapN ?? null, ce.best_n)
-  console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}`)
+  console.log(`habit (the demo): ${s.laps.length} laps, lap time |Δ| ${d.toExponential(2)} s; ${checkCorners('habit', s, ce)}; ${checkCoaching('habit', s, ce, analysis)}; ${checkChannels('habit', ce, analysis)}`)
 }
 
 // The no-GPS refusal.
