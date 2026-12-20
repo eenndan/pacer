@@ -33,6 +33,8 @@ export type FrameListener = (sampleIdx: number, chainedT: number) => void
 
 interface FrameMeta {
   mediaTime: number
+  /** performance.now() clock: when the frame was handed to the compositor. */
+  presentationTime?: number
 }
 type RVFC = (cb: (now: number, meta: FrameMeta) => void) => number
 type VideoWithRVFC = HTMLVideoElement & {
@@ -58,6 +60,7 @@ export class VideoSync {
   private frameHandle = 0
   private rafHandle = 0
   private seekFallback = 0
+  private seekIssuedAt = 0 // performance.now() of the last currentTime write
   private destroyed = false
   private firstFrameDue = false // mark('first-frame') on the next presented frame after playLap
   private firstFrameT0 = 0
@@ -302,6 +305,7 @@ export class VideoSync {
         if (this.firstFrameAim) this.frame(v.currentTime)
       } else {
         this.seekBusy = true
+        this.seekIssuedAt = performance.now()
         v.currentTime = to
       }
     }
@@ -391,7 +395,7 @@ export class VideoSync {
     if (typeof v.requestVideoFrameCallback === 'function') {
       const cb = (_now: number, meta: FrameMeta): void => {
         if (this.destroyed) return
-        this.frame(meta.mediaTime)
+        this.frame(meta.mediaTime, true, meta.presentationTime)
         this.frameHandle = v.requestVideoFrameCallback!(cb)
       }
       this.frameHandle = v.requestVideoFrameCallback(cb)
@@ -412,8 +416,9 @@ export class VideoSync {
   }
 
   /** A presented frame; `presented` false: a paused seek's landing read from `currentTime` (the
-   * time asked for, not the frame's start), which must not teach the frame interval. */
-  private frame(mediaTime: number, presented = true): void {
+   * time asked for, not the frame's start), which must not teach the frame interval. `shownAt`:
+   * rVFC's presentationTime, when the browser gives one. */
+  private frame(mediaTime: number, presented = true, shownAt = Infinity): void {
     if (this.loading) return // a stale frame of the previous source
     const localT = mediaTime + (this.alt?.startLocal ?? 0)
     const t = chainedT(this.table, this.chapter, localT)
@@ -426,7 +431,10 @@ export class VideoSync {
     // lands (playback still running, the old chapter, or a frame before the target) must not stop
     // the clock. A frame starting up to one interval before the target covers it.
     const off = aim ? localT - aim.localT : NaN
-    if (this.firstFrameT0 && aim && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25) {
+    // WEB-46: nor may a frame handed to the compositor before the seek was issued (the last frame
+    // of playback, its callback run late): its time can lie inside the window above.
+    const fresh = shownAt >= this.seekIssuedAt
+    if (this.firstFrameT0 && aim && fresh && aim.chapter === this.chapter && off > -this.frameDt - 1e-3 && off < 0.25) {
       this.firstFrameAim = null
       this.lastSeekMs = now - this.firstFrameT0
       this.firstFrameT0 = 0

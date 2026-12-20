@@ -1,4 +1,4 @@
 ### Fixed
 
-- Web: a paused seek no longer leaves the clock and the compare badges on an older frame's time when
-  the browser misses reporting the new frame; the reference pane always reports its first frame
+- Web: compare's reference pane, paused with the main video, no longer stops a frame or two past
+  its place; after a paused seek its clock and Δ badge no longer keep an older frame's time

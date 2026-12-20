@@ -220,7 +220,12 @@ export default function ComparePane(props: ComparePaneProps) {
     const offA = A.onFrame((_i, t) => {
       paintA(t)
       // Paused (↑/↓, a scrub, a seek landing): settle on pane A's frame, never while playing.
-      if (!A.playing) settle(t)
+      // WEB-46: A's frame after a pause can run before A's `pause` event (onPause), with B still
+      // playing: B is paused first, or its seek lands and it rolls on past the target.
+      if (!A.playing) {
+        if (B.playing) B.pause()
+        settle(t)
+      }
       // Playing: B starts on A's first frame at the place it was asked for (not a stale one).
       else if (startAim !== null && t > startAim - 0.05 && t < startAim + 0.5) start(t)
     })
