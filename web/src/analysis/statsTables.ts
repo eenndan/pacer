@@ -199,6 +199,47 @@ export interface CornerGrid {
   /** 'Lap', 'Lap time', then 'C1'… (CORNER_GRID_LEAD_COLUMNS + one per corner). */
   columns: string[]
   rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[]
+  /** WEB-61: the line under the grid (stats_panel._corner_grid_note_text). */
+  note?: string
+}
+
+/** The laps that are no CORNERS BY LAP row, for its note: the ⊘ excluded count and each ⚠ lap's kind. */
+export interface GridLeftOut { excluded: number; kinds: ('dropout' | 'off-line' | 'missing-chapter')[] }
+
+const gridPlural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+const fixed2 = (v: number) => pyRound(v, 2).toFixed(2)
+
+/** stats_panel._corner_grid_note_text, in the standard palette's hue words (the web has no other). */
+export function cornerGridNote(nLaps: number, cids: number[], med: (number | null)[], scale: (number | null)[],
+  cells: (number | null)[][], resolved: boolean[][], left: GridLeftOut): string {
+  const scales = scale.filter((x): x is number => x !== null)
+  const parts = [`${gridPlural(nLaps, 'clean lap')} × ${gridPlural(cids.length, 'corner')}.`]
+  if (scales.length) {
+    const lo = Math.min(...scales), hi = Math.max(...scales)
+    parts.push(lo === hi ? `▼ = well off your usual time for that corner (${fixed2(lo)} s at every corner).`
+      : `▼ = well off your usual time for that corner (${fixed2(lo)} s at the steadiest corner, ${fixed2(hi)} s at the most variable).`)
+    const f0 = MATRIX_HEAT_STEPS[0], hLo = pyRound(f0 * lo, 2), hHi = pyRound(f0 * hi, 2)
+    parts.push(`Shading is a share of that step: light from ¾ of it (${hLo.toFixed(2)}${hLo === hHi ? '' : `–${hHi.toFixed(2)}`} s), ` +
+      'full at the whole step (every ▼); red slower than usual, green quicker.')
+  }
+  const unmarkable = cids.filter((_, k) => med[k] === null).map((c) => `C${c}`)
+  if (unmarkable.length && scales.length) parts.push(`Too few laps matched on track to mark ${unmarkable.join(', ')}.`)
+  else if (unmarkable.length) parts.push('Too few laps matched on track to mark any corner.')
+  let n = 0, muted = 0
+  cells.forEach((row, r) => row.forEach((v, c) => { if (v !== null) { n++; if (!resolved[r][c]) muted++ } }))
+  if (muted) parts.push(`${muted} of ${gridPlural(n, 'cell')} ${muted === 1 ? 'is' : 'are'} muted: that lap's corner edge was not ` +
+    'matched on track, so the time is shown but never marked or counted in the typical.')
+  const out: string[] = []
+  if (left.excluded) out.push(`${left.excluded} ⊘ excluded`)
+  for (const [kind, adj] of [['dropout', 'GPS-dropout'], ['off-line', 'off-the-line'], ['missing-chapter', 'missing-chapter']] as const) {
+    const k = left.kinds.filter((x) => x === kind).length
+    if (k) out.push(`${k} ⚠ ${adj}`)
+  }
+  if (out.length) {
+    const listed = out.length === 1 ? out[0] : `${out.slice(0, -1).join(', ')} and ${out[out.length - 1]}`
+    parts.push(`Not in the grid: ${listed} lap${left.excluded + left.kinds.length === 1 ? '' : 's'} (see the Laps tab).`)
+  }
+  return parts.join(' ')
 }
 
 /** _signal.fmt_time: m:ss.mmm, the seconds field formatted (not rounded first), its 60 carried. */
@@ -211,7 +252,9 @@ export function fmtTime(sec: number): string {
 
 const printedGap = (a: number, b: number) => pyRound(pyRound(a, 2) - pyRound(b, 2), 2)
 
-export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, verified: boolean): CornerGrid | null {
+/** stats.corner_matrix's cells and resolved mask over the consistency laps (WEB-61: Quickest
+ *  passes reads the same grid); null where the page hides CORNERS BY LAP. */
+export function cornerMatrix(sc: SessionCorners): { ids: number[]; cells: (number | null)[][]; resolved: boolean[][] } | null {
   const ca = sc.corners
   const ids = sc.clean
   if (!ca || !ca.list.length || !ids.length || ids.length < MATRIX_MIN_LAPS) return null
@@ -224,6 +267,15 @@ export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, 
     cells.push(ok ? st.map((x) => x.timeS) : new Array(nc).fill(null))
     resolved.push(ok ? res : new Array(nc).fill(false))
   }
+  return { ids, cells, resolved }
+}
+
+export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, verified: boolean,
+  matrix = cornerMatrix(sc), left: GridLeftOut = { excluded: 0, kinds: [] }): CornerGrid | null {
+  if (!matrix) return null
+  const ca = sc.corners!
+  const { ids, cells, resolved } = matrix
+  const nc = ca.list.length
   const med: (number | null)[] = [], scale: (number | null)[] = []
   for (let c = 0; c < nc; c++) {
     const col: number[] = []
@@ -251,7 +303,9 @@ export function cornerGrid(sc: SessionCorners, lapTime: (id: number) => number, 
     const lt = complete ? lapTime(id) : null
     return { n: id + 1, cells: [`${id === best ? BEST_MARK : ''}${id + 1}`, lt === null ? DASH : fmtTime(lt), ...out], heat, muted }
   })
-  return { columns: ['Lap', 'Lap time', ...ca.list.map((c) => `C${c.cid}`)], rows }
+  const cids = ca.list.map((c) => c.cid)
+  return { columns: ['Lap', 'Lap time', ...cids.map((c) => `C${c}`)], rows,
+    note: cornerGridNote(ids.length, cids, med, scale, cells, resolved, left) }
 }
 
 // ---- PER LAP (studio/stats_panel.py _refresh_lap_table over SessionStats.lap_stats) ------------

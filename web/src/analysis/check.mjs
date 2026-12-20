@@ -1079,5 +1079,68 @@ if (oi < 0) {
   }
 }
 
+// WEB-61: Corners ▸ Quickest passes (fixtures/quickest.json, dump_quickest.py): the real
+// QuickestPassTable's cells after refresh() — every row's Corner · Quickest · Lap · Level with, its
+// play order and the "Level with" text at each step of it, the sector rule, "N laps not counted",
+// the legend and the empty state — on every synthetic session with no line and with dump_sectors'
+// five line sets, then on seeded matrices through the real stats.quickest_passes / quickest_sectors.
+if (oi < 0) {
+  const { quickestCorners, quickestSectors, quickestView } = await import(pathToFileURL(join(here, 'quickest.ts')).href)
+  const { cornerGridNote } = await import(pathToFileURL(join(here, 'statsTables.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'quickest.json'), 'utf8'))
+  const compare = (at, want, got) => {
+    const bad = []
+    let cells = 0
+    for (const k of ['level', 'notCounted']) if (got[k] !== want[k]) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(want[k])}`)
+    if (JSON.stringify(got.empty) !== JSON.stringify(want.empty)) bad.push(`empty: web ${JSON.stringify(got.empty)} ≠ ${JSON.stringify(want.empty)}`)
+    if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
+    for (let i = 0; i < Math.min(got.rows.length, want.rows.length); i++) {
+      const a = got.rows[i], b = want.rows[i]
+      if (a.key !== b.key) bad.push(`row ${i} key ${a.key} ≠ ${b.key}`)
+      b.cells.forEach((c, k) => { cells++; if (a.cells[k] !== c) bad.push(`${b.cells[0]} col ${k}: web "${a.cells[k]}" ≠ "${c}"`) })
+      if (a.laps.join() !== b.laps.join()) bad.push(`${b.cells[0]} play order ${a.laps} ≠ ${b.laps}`)
+      b.cycle.forEach((c, k) => { cells++; if (a.cycle[k] !== c) bad.push(`${b.cells[0]} cycle ${k}: web "${a.cycle[k]}" ≠ "${c}"`) })
+      if (a.cycle.length !== b.cycle.length) bad.push(`${b.cells[0]} ${a.cycle.length} cycle steps, desktop ${b.cycle.length}`)
+      const rule = a.key < 0 && (i === 0 || got.rows[i - 1].key > 0)
+      if (rule !== b.rule) bad.push(`${b.cells[0]} sector rule ${rule} ≠ ${b.rule}`)
+    }
+    return { bad, cells }
+  }
+  for (const [name, states] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name), a = analysisSeen.get(name)
+    if (!s || !a) { fail(`quickest: no session for ${name}`); continue }
+    const bad = []
+    let cells = 0, rows = 0, stars = 0
+    for (const st of states) {
+      const q = s.stats?.quickest
+      const sect = st.lines.length ? a.sectors(st.lines).quickest ?? null : null
+      const got = quickestView(q?.corners ?? null, sect, q?.counted ?? 0)
+      const r = compare(`${name} "${st.label}"`, st, got)
+      cells += r.cells; rows += st.rows.length; stars += st.rows.filter((x) => x.cells[1].endsWith('★')).length
+      bad.push(...r.bad.map((x) => `"${st.label}" ${x}`))
+    }
+    // ...and the line under CORNERS BY LAP (StatsView._corner_grid_note_text), absent with no grid
+    const note = s.stats?.byLap?.note ?? null
+    if (note !== states[0].gridNote) bad.push(`grid note: web ${JSON.stringify(note)} ≠ ${JSON.stringify(states[0].gridNote)}`)
+    if (bad.length) fail(`quickest ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`quickest ${name}: ${states.length} states, ${rows} rows (${stars} ★), ${cells} cells and cycle texts string-equal; ` +
+      `legend, not-counted and empty state equal${states[0].empty ? ' (empty: needs more laps)' : ''}; ` +
+      (note ? `CORNERS BY LAP note string-equal (${note.length} chars)` : 'no CORNERS BY LAP note on both'))
+  }
+  for (const c of fx.seeded) {
+    const corners = quickestCorners(c.matrix, c.corners, c.expected, c.estimated, c.verified)
+    const sect = c.splits ? quickestSectors(c.splits, c.expected, c.estimated, c.verified) : null
+    const r = compare(c.name, c, quickestView(corners, sect, c.counted))
+    if (c.matrix) {
+      const m = c.matrix, note = cornerGridNote(m.ids.length, c.corners.map((x) => x.cid), m.medians, m.scales, m.cells, m.resolved,
+        { excluded: c.excluded, kinds: c.kinds })
+      if (note !== c.gridNote) r.bad.push(`grid note: web ${JSON.stringify(note)} ≠ ${JSON.stringify(c.gridNote)}`)
+    }
+    if (r.bad.length) fail(`quickest seeded "${c.name}": ${r.bad.slice(0, 6).join('; ')}`)
+    else console.log(`quickest seeded "${c.name}": ${c.rows.length} rows, ${r.cells} cells and cycle texts string-equal` +
+      (c.gridNote ? `, CORNERS BY LAP note string-equal` : ''))
+  }
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

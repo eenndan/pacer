@@ -9,6 +9,9 @@
 // scrolling sideways in its own box at 360 px; its explanation sits ABOVE that box (outside the
 // scroller, so it is never cut off) and is the table's aria-describedby. A corner row moves the
 // marker (and the video) to that corner on the selected lap; a lap row selects the lap.
+// WEB-61: the Corners tab carries the desktop Corners tab's Quickest passes under the CORNERS table
+// (analysis/quickest.ts): a row selects the quickest lap and moves to the start of that corner or
+// sector on it; the same row again moves on to the next lap level with it, wrapping.
 
 import { useState } from 'preact/hooks'
 import type { Session } from '../contracts'
@@ -16,6 +19,7 @@ import { scrubTo } from './marker'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
+import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/quickest'
 
 const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
@@ -27,11 +31,16 @@ const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h', '% of the session grip en
 /** Corner `n`'s entry on lap `lapN`: the best lap's odometer through that lap's warp. */
 export function cornerSample(s: Session, lapN: number, n: number): number | null {
   const c = s.corners?.list.find((x) => x.n === n)
+  return c ? bestDistSample(s, lapN, c.startDist) : null
+}
+
+/** The sample of lap `lapN` at `dBest` metres along the best lap, through that lap's warp. */
+function bestDistSample(s: Session, lapN: number, dBest: number): number | null {
   const lap = s.laps.find((l) => l.n === lapN)
-  if (!c || !lap) return null
+  if (!lap || !s.corners) return null
   const w = lap.warpToBest
-  const d = w ? interp([c.startDist], w.best, w.lap)[0]
-    : lap.n === s.corners!.refLapN ? c.startDist : c.startDist * (lap.distanceM / Math.max(s.corners!.refDistM, 1e-9))
+  const d = w ? interp([dBest], w.best, w.lap)[0]
+    : lap.n === s.corners.refLapN ? dBest : dBest * (lap.distanceM / Math.max(s.corners.refDistM, 1e-9))
   return sampleAtLapDist(s, lapN, d)
 }
 
@@ -58,6 +67,8 @@ export default function StatsPanel(props: { session: Session }) {
   if (st?.sectors?.length) tabs.push({ id: 'sectors', label: 'Sectors' })
   if (st?.splits?.rows.length) tabs.push({ id: 'splits', label: 'Splits' })
   const [picked, setPicked] = useState<TabId>('corners')
+  // WEB-61: the Quickest passes row last clicked and its place in that row's play order.
+  const [cyc, setCyc] = useState<{ key: number; k: number } | null>(null)
   if (!tabs.length) return null
   const cur = tabs.find((t) => t.id === picked) ?? tabs[0]!
   const target = lapN ?? s.summary.fastestN
@@ -69,6 +80,23 @@ export default function StatsPanel(props: { session: Session }) {
     scrubTo(idx)
   }
   const pickLap = (n: number) => { if (s.laps.some((l) => l.n === n)) store.set({ selectedLapN: n }) }
+  const quick = st?.quickest ? quickestView(st.quickest.corners, st.quickestS ?? null, st.quickest.counted) : null
+  // The cycle holds while the lap it names stays selected (QuickestPassTable.forget_cycle otherwise).
+  const cycled = (r: QuickestRow) => cyc && cyc.key === r.key && r.laps[cyc.k] === lapN ? cyc.k : null
+  const playPass = (r: QuickestRow) => {
+    if (!r.laps.length) return
+    const was = cycled(r)
+    const k = was === null ? 0 : (was + 1) % r.laps.length
+    setCyc({ key: r.key, k })
+    const n = r.laps[k]!
+    // a corner: its entry; a sector: its first boundary on the best lap (S1: the lap's start)
+    const g = st?.sectorGuides
+    const d = r.key > 0 ? s.corners?.list.find((c) => c.n === r.key)?.startDist ?? null
+      : -r.key - 1 === 0 ? 0 : g?.d[-r.key - 2] ?? null
+    const idx = d === null ? null : bestDistSample(s, n, d)
+    if (store.get().selectedLapN !== n) store.set({ selectedLapN: n })
+    if (idx !== null) scrubTo(idx)
+  }
   const onKey = (e: KeyboardEvent) => {
     const k = tabs.findIndex((t) => t.id === cur.id)
     const to = e.key === 'ArrowRight' ? (k + 1) % tabs.length : e.key === 'ArrowLeft' ? (k - 1 + tabs.length) % tabs.length
@@ -160,6 +188,45 @@ export default function StatsPanel(props: { session: Session }) {
             </div>
             {/* WEB-51: the desktop's note under the table (CornersSection._note_text) */}
             {st!.cornersNote ? <p class="note stats-cap" id="stats-note-corners">{st!.cornersNote}</p> : null}
+            {/* WEB-61: the desktop Corners tab's Quickest passes (QuickestPassTable), off CORNERS BY LAP */}
+            {quick ? <>
+              <h3 class="stats-h" id="stats-h-quickest">Quickest passes</h3>
+              <p class="note stats-cap" id="stats-cap-quickest">Your quickest pass through each corner (and each sector you drew
+                on the map), the lap it was on and the laps level with it: closer than the timing can tell apart. ★ marks a
+                quickest pass no other lap matches. A row shows that pass; the same row again, the next level lap.
+                {quick.level ? <> <span class="stats-level">{quick.level}</span>.</> : null}
+                {quick.notCounted ? <> {quick.notCounted}.</> : null}</p>
+              {quick.empty ? <p class="note stats-cap stats-empty"><strong>{quick.empty.title}.</strong> {quick.empty.body}</p> : (
+                <div class="stats-scroll" tabIndex={0} role="region" aria-label="Quickest passes table">
+                  <table class="stats-table stats-quickest" aria-labelledby="stats-h-quickest" aria-describedby="stats-cap-quickest">
+                    <thead>
+                      <tr>{QUICKEST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {quick.rows.map((r, i) => {
+                        const k = cycled(r)
+                        const rule = r.key < 0 && (i === 0 || quick.rows[i - 1]!.key > 0)
+                        return (
+                          <tr key={r.key} class={[rule ? 'group' : '', k !== null ? 'current' : ''].join(' ').trim() || undefined}
+                            onClick={() => playPass(r)}>
+                            <th scope="row">
+                              <button type="button" class="stats-go" disabled={!r.laps.length}
+                                onClick={(e) => { e.stopPropagation(); playPass(r) }}
+                                aria-label={r.laps.length ? `${r.cells[0]}: show lap ${r.laps[k === null ? 0 : (k + 1) % r.laps.length]}'s pass` : `${r.cells[0]}: not timed`}>
+                                {r.cells[0]}{r.direction ? <> <span class="stats-dir" aria-hidden="true">{r.direction === 'left' ? '↰' : '↱'}</span></> : null}
+                              </button>
+                            </th>
+                            <td class={r.star ? 'q-star' : undefined}>{r.cells[1]}</td>
+                            <td>{r.cells[2]}</td>
+                            <td class={r.laps.length > 1 ? 'q-level' : 'q-level q-dim'}>{k === null ? r.cells[3] : r.cycle[k]}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </> : null}
           </> : null}
           {cur.id === 'braking' ? <>
             <h3 class="stats-h">BRAKING</h3>
@@ -268,7 +335,7 @@ export default function StatsPanel(props: { session: Session }) {
               well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A muted cell's
               edge could not be matched on track, so it is not compared. A row selects that lap.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners-by-lap table, scrolls sideways">
-              <table class="stats-table stats-bylap" aria-describedby="stats-cap-bylap">
+              <table class="stats-table stats-bylap" aria-describedby={st!.byLap!.note ? 'stats-cap-bylap stats-note-bylap' : 'stats-cap-bylap'}>
                 <thead>
                   <tr>{st!.byLap!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
                 </thead>
@@ -288,6 +355,8 @@ export default function StatsPanel(props: { session: Session }) {
                 </tbody>
               </table>
             </div>
+            {/* WEB-61: the desktop's line under the grid (StatsView._corner_grid_note_text) */}
+            {st!.byLap!.note ? <p class="note stats-cap" id="stats-note-bylap">{st!.byLap!.note}</p> : null}
           </> : null}
           {cur.id === 'sectors' ? <>
             <h3 class="stats-h">SECTORS</h3>

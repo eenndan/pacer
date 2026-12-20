@@ -2,6 +2,8 @@
 // Speeds are m/s, angles degrees, times seconds; x/y are local metres.
 // Arrays of one object share a length.
 
+import type { QuickestPart } from './analysis/quickest'
+
 export interface ChapterFile {
   file: File; name: string; handle?: FileSystemFileHandle
   /** The folder it came from, when the pick or drop said (a folder dropped, webkitRelativePath):
@@ -165,7 +167,9 @@ export interface Session {
     cornersNote?: string
     /** WEB-38: CORNERS BY LAP (stats_panel._refresh_corner_grid): Lap · Lap time · C1…, per clean lap
      *  the cells as printed, each corner's heat level (−2…+2) and whether its window was unmatched. */
-    byLap?: { columns: string[]; rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[] }
+    byLap?: { columns: string[]; rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[]
+      /** WEB-61: the line under the grid (stats_panel._corner_grid_note_text). */
+      note?: string }
     /** WEB-38: PER LAP (stats_panel._refresh_lap_table): Lap · Time · Vmax · Avg · Min · Lat g · Brk g ·
      *  Brake s · Coast s per valid lap, as printed; arrives with the late message (it reads Session.g). */
     perLap?: { n: number; cells: string[] }[]
@@ -195,7 +199,12 @@ export interface Session {
      *  number; and the speed chart's boundary guides (the best lap's boundary odometer metres and
      *  its length). Both with the sector tables, only with sector lines. */
     lapS?: { cols: number; byN: Record<number, string[]> }
-    sectorGuides?: { d: number[]; refDistM: number } }
+    sectorGuides?: { d: number[]; refDistM: number }
+    /** WEB-61: Corners ▸ Quickest passes (analysis/quickest.ts): the corner rows off the CORNERS BY
+     *  LAP grid (null without it) and the consistency-lap count its empty state names; with sector
+     *  lines, `quickestS`, its sector rows off SPLITS (set with the sector tables). */
+    quickest?: { corners: QuickestPart | null; counted: number }
+    quickestS?: QuickestPart }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 
