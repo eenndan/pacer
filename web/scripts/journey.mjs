@@ -8,6 +8,8 @@
 // file handles — stand-ins for a real picker's, which can't be scripted — then the page is
 // reloaded ("tomorrow"), the Recent entry is clicked and reopen → lap table is timed; then a
 // chapter is deleted from OPFS and the click must give the one-line "Can't find" and keep the entry.
+// With --sectors N (WEB-54) N sector lines are added (Add sector) before the reload, and the
+// reopen must show them on the map and their Sectors tab with no click.
 //
 //   npm run build && node scripts/journey.mjs [--dev] [--shot out.png] [--full] [--reopen]
 //        [--ffprobe BIN] FILE.MP4 [FILE2.MP4 ...]
@@ -61,6 +63,7 @@ let dev = false
 let full = false
 let lateExport = false
 let reopen = false
+let sectors = 0
 let ffprobe = null
 let demo = false
 let measure = false
@@ -83,6 +86,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--late-export') lateExport = true
   else if (args[i] === '--ffprobe') ffprobe = args[++i]
   else if (args[i] === '--reopen') reopen = true
+  else if (args[i] === '--sectors') sectors = Number(args[++i])
   else if (args[i] === '--demo') demo = true
   else if (args[i] === '--measure') measure = true
   else if (args[i] === '--runs') runs = Number(args[++i])
@@ -334,6 +338,13 @@ async function step7(page, names, before) {
   console.log(`step 7:        click on the Recent entry → lap table in ${p['first-lap'].toFixed(0)} ms (budget 1000); ` +
     `${after.laps} laps (before: ${before.laps}), fastest ${after.fastest} (${after.why})`)
   if (after.laps !== before.laps || after.fastest !== before.fastest) throw new Error('the reopened session differs')
+  if (sectors) {
+    const got = await page.evaluate(() => ({
+      lines: document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0,
+      tab: !!document.getElementById('stats-tab-sectors') }))
+    console.log(`sectors:       reopened with ${got.lines} line(s) on the map, Sectors tab ${got.tab ? 'shown' : 'MISSING'} (no click)`)
+    if (got.lines !== sectors || !got.tab) throw new Error('the reopened session lost its sector lines or tables')
+  }
   await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
   console.log(`video:         first frame ${((await perfOf(page))['first-frame']).toFixed(0)} ms after the click (the files re-attached)`)
 
@@ -940,6 +951,16 @@ try {
     }))
     // The Recent record and its cached Session are written a frame after the view shows.
     await page.waitForTimeout(500)
+    for (let n = 1; n <= sectors; n++) {
+      await page.click('.sector-ctl button:has-text("Add sector")')
+      await page.waitForFunction((w) => document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length === w, n, { timeout: 10000 })
+    }
+    if (sectors) {
+      // The lines and their tables are saved after the frame that shows the tables.
+      await page.waitForFunction(() => !!document.querySelector('details.stats'), null, { timeout: 10000 })
+      await page.waitForTimeout(800)
+      console.log(`sectors:       ${sectors} line(s) added before the reload`)
+    }
     await step7(page, opfsNames, before)
   }
   if (shot && !demo) {

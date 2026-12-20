@@ -15,7 +15,8 @@ On 2026-09-28 the owner said "implement the plan … don't ask me questions, run
 ruling below was put to him: every default applied that day, not after the week the plan allowed.
 
 **The ids this page cites.** RUL-n, WEB-1 to WEB-9 and S1-S6 are defined on this page (WEB-10
-upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md)), and Cn is a corner as the
+upward are the work packages of [WEB-PLAN.md](WEB-PLAN.md); a default a package applied is
+WEB-n.k, the k-th of package WEB-n, so it never takes a package's number), and Cn is a corner as the
 app numbers it, in track order. The others are kept so a row can be traced to where it came from,
 and they name items in the maintainers' private notes, which are not in this repository:
 
@@ -57,6 +58,14 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-7 | A drop that holds several recordings | open the newest, list the others | default applied 2026-12-19 | No question is asked at the drop. |
 | WEB-8 | The web export's frame rate | the source's | default applied 2026-12-19 | The desktop's 30 fps cap is not carried over. |
 | WEB-9 | Tests and the separate verifier during the first web waves. His instruction of 2026-12-19: "save your progress in PRs as you go. Don't worry about tests yet - develop quickly and save progress." | none — an instruction | owner instruction 2026-12-19 | The skeleton packages merge without their gates; WEB-24 and WEB-25 bring them. |
+| WEB-54.1 | Whether the web places sector lines on its own, and shows the Sectors and Splits tabs without lines | no: no line until the user clicks Add sector, and no Sectors or Splits tab without lines (the demo included) | default applied 2026-12-20 | The desktop's way (R11): it has sectors only when the driver adds lines. |
+| WEB-54.2 | Which laps the sector collapse check runs over (a line within 0.2 % of an earlier one on any such lap is dropped) | the valid laps minus those timed across a missing chapter; the desktop runs it over all valid laps | default applied 2026-12-20 | The same laps the web's corners and best lap use (WEB-41); identical to the desktop on a recording with no missing chapter. |
+| WEB-54.3 | Where the Sectors and Splits tabs sit in Stats | after "Corners by lap" | default applied 2026-12-20 | The desktop shows SECTORS and SPLITS as sections, not tabs. |
+| WEB-54.4 | The note under SPLITS | the desktop's `SPLITS_NOTE`, word for word | default applied 2026-12-20 | |
+| WEB-54.5 | The SECTORS and SPLITS cell hovers (typical and best gaps, the as-measured clause) | not ported | default applied 2026-12-20 | |
+| WEB-54.6 | The form a recording's sector lines are kept in, in IndexedDB | LOCAL metres, with the frame's fingerprint (the first fix's local x, y and the fix count); the desktop's sidecar keeps lat/lon | default applied 2026-12-20 | The web's local frame is a pure function of the recording's bytes (the cleaned fixes' centre), and IndexedDB keeps float64 exactly, so a reopen or a fresh scan gets the lines back bit-equal; lat/lon would round-trip through the core with ~1e-9 m of noise. A fingerprint that no longer matches drops the lines. |
+| WEB-54.7 | What Add sector does with lines already placed | replace the whole set with n + 1 evenly spaced lines, as the desktop does while no line was dragged | default applied 2026-12-20 | The web has no line drag yet, so its lines are always the suggested ones. |
+| WEB-54.8 | Undo (⌘Z) of a sector change | none: the web has no undo mechanism; Reset sectors is the way back | default applied 2026-12-20 | The desktop undoes it through its timing-line undo stack. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
