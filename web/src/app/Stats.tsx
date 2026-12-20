@@ -1,18 +1,28 @@
-// The Stats panel (WEB-36): the desktop Stats page's CORNERS table (studio/stats_corners.py, its
-// cells computed in the worker by analysis/statsTables.ts and string-equal to the desktop's), one
-// secondary panel collapsed by default (WEB-1), below "Where the time is". A real <table>: column
-// and row header scopes, rows at least 44 px, scrolling sideways in its own box at 360 px. A row
-// is a button: it moves the marker (and the video) to that corner's entry on the selected lap.
+// The Stats panel (WEB-36, WEB-38): the desktop Stats page's tables, their cells computed in the
+// worker by analysis/statsTables.ts and string-equal to the desktop's — DATA TRUST and PACE (WEB-47,
+// analysis/statsPace.ts, with the late message), CORNERS, BRAKING, COASTING, STRAIGHTS (WEB-39),
+// PER LAP and CORNERS BY LAP, in the desktop page's order (DATA TRUST and PACE head it; CORNERS,
+// CORNERS BY LAP sit beside each other there; PER LAP comes before CORNERS BY LAP). Corners stays
+// the tab the panel opens on. One secondary panel collapsed by default (WEB-1),
+// below "Where the time is", with a tab row: a real tablist (arrow keys, Home/End), one table
+// shown. Each table is a real <table> with column and row header scopes, rows at least 44 px,
+// scrolling sideways in its own box at 360 px; its explanation sits ABOVE that box (outside the
+// scroller, so it is never cut off) and is the table's aria-describedby. A corner row moves the
+// marker (and the video) to that corner on the selected lap; a lap row selects the lap.
 
+import { useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import { scrubTo } from './marker'
 import { store, useStore } from './store'
 import { sampleAtLapDist } from './WhereTime'
 import { interp } from '../analysis/lag'
 
-const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med']
+const COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med', 'Grip (est)']
 const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound m (est)']
-const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h']
+const COAST_COLUMNS = ['Where', 's / lap', 'Laps', 'Share %', 'vs the top place']
+const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ']
+const LAP_COLUMNS = ['Lap', 'Time', 'Vmax', 'Avg', 'Min', 'Lat g', 'Brk g', 'Brake s', 'Coast s']
+const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h', '% of the session grip envelope']
 
 /** Corner `n`'s entry on lap `lapN`: the best lap's odometer through that lap's warp. */
 export function cornerSample(s: Session, lapN: number, n: number): number | null {
@@ -25,12 +35,27 @@ export function cornerSample(s: Session, lapN: number, n: number): number | null
   return sampleAtLapDist(s, lapN, d)
 }
 
+type TabId = 'trust' | 'pace' | 'corners' | 'braking' | 'coasting' | 'straights' | 'perlap' | 'bylap'
+
+interface Tab { id: TabId; label: string }
+
 export default function StatsPanel(props: { session: Session }) {
   const s = props.session
-  const rows = s.stats?.corners
-  const lapN = useStore((st) => st.selectedLapN)
-  const braking = s.stats?.braking
-  if (!rows?.length && !braking?.length) return null
+  const st = s.stats
+  const lapN = useStore((x) => x.selectedLapN)
+  const grip = (st?.corners[0]?.cells.length ?? 0) > 7
+  const tabs: Tab[] = []
+  if (st?.trust?.length) tabs.push({ id: 'trust', label: 'Data trust' })
+  if (st?.pace) tabs.push({ id: 'pace', label: 'Pace' })
+  if (st?.corners?.length) tabs.push({ id: 'corners', label: 'Corners' })
+  if (st?.braking?.length) tabs.push({ id: 'braking', label: 'Braking' })
+  if (st?.coasting) tabs.push({ id: 'coasting', label: 'Coasting' })
+  if (st?.straights?.rows.length) tabs.push({ id: 'straights', label: 'Straights' })
+  if (st?.perLap?.length) tabs.push({ id: 'perlap', label: 'Per lap' })
+  if (st?.byLap?.rows.length) tabs.push({ id: 'bylap', label: 'Corners by lap' })
+  const [picked, setPicked] = useState<TabId>('corners')
+  if (!tabs.length) return null
+  const cur = tabs.find((t) => t.id === picked) ?? tabs[0]!
   const target = lapN ?? s.summary.fastestN
   const go = (n: number) => {
     if (target == null) return
@@ -39,62 +64,224 @@ export default function StatsPanel(props: { session: Session }) {
     if (store.get().selectedLapN !== target) store.set({ selectedLapN: target })
     scrubTo(idx)
   }
+  const pickLap = (n: number) => { if (s.laps.some((l) => l.n === n)) store.set({ selectedLapN: n }) }
+  const onKey = (e: KeyboardEvent) => {
+    const k = tabs.findIndex((t) => t.id === cur.id)
+    const to = e.key === 'ArrowRight' ? (k + 1) % tabs.length : e.key === 'ArrowLeft' ? (k - 1 + tabs.length) % tabs.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1
+    if (to < 0) return
+    e.preventDefault()
+    setPicked(tabs[to]!.id)
+    ;(document.getElementById(`stats-tab-${tabs[to]!.id}`) as HTMLElement | null)?.focus()
+  }
   return (
     <details class="where stats">
       <summary>
         <span class="where-title">Stats</span>
-        <span class="where-head">Corners and braking: best, typical and spread over your clean laps</span>
+        <span class="where-head">Pace, corners, braking, coasting, straights and laps: best, typical and spread over your clean laps, and what the data is worth</span>
       </summary>
       <div class="where-body stats-body">
-        {rows?.length ? <>
-        <h3 class="stats-h">CORNERS · speeds in km/h</h3>
-        <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
-          <table class="stats-table">
-            <caption class="note">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
-              ◆ marks the corners where your passes vary most and cost most.</caption>
-            <thead>
-              <tr>{COLUMNS.map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
-            </thead>
-            <tbody>
-              {rows!.map((r) => (
-                <tr key={r.n} class={r.marked ? 'marked' : undefined} onClick={() => go(r.n)}>
-                  <th scope="row">
-                    <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
-                      aria-label={`${r.cells[0]}, ${r.direction}-hand: show it on lap ${target ?? ''}`}>
-                      {r.cells[0]} <span class="stats-dir" aria-hidden="true">{r.direction === 'left' ? '↰' : '↱'}</span>
-                    </button>
-                  </th>
-                  {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div class="stats-tabs" role="tablist" aria-label="Stats tables" onKeyDown={onKey}>
+          {tabs.map((t) => (
+            <button type="button" role="tab" id={`stats-tab-${t.id}`} key={t.id} aria-selected={t.id === cur.id}
+              aria-controls={`stats-panel-${t.id}`} tabIndex={t.id === cur.id ? 0 : -1} class="stats-tab"
+              onClick={() => setPicked(t.id)}>{t.label}</button>
+          ))}
         </div>
-        </> : null}
-        {braking?.length ? <>
-          <h3 class="stats-h">BRAKING</h3>
-          <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways">
-            <table class="stats-table stats-braking">
-              <caption class="note">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
-                the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
-                peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</caption>
-              <thead>
-                <tr>{BRAKE_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
-              </thead>
-              <tbody>
-                {braking.map((r) => (
-                  <tr key={r.n} onClick={() => go(r.n)}>
-                    <th scope="row">
-                      <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
-                        aria-label={`${r.cells[0]}: show it on lap ${target ?? ''}`}>{r.cells[0]}</button>
-                    </th>
-                    {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </> : null}
+        <div role="tabpanel" id={`stats-panel-${cur.id}`} aria-labelledby={`stats-tab-${cur.id}`} class="stats-panel">
+          {cur.id === 'trust' ? <>
+            <h3 class="stats-h">DATA TRUST</h3>
+            <p class="note stats-cap" id="stats-cap-trust">What every number on this page is worth: the caveats first, then where
+              the data came from. Not stated here yet: the timing clock, the video sync, GPS quality over time, chapter breaks,
+              and the IMU↔GPS and rotation cross-checks.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Data trust table">
+              <table class="stats-table stats-facts stats-trust" aria-describedby="stats-cap-trust">
+                <thead>
+                  <tr><th scope="col">Fact</th><th scope="col">What it says</th></tr>
+                </thead>
+                <tbody>
+                  {st!.trust!.map((r) => {
+                    const at = r.words ? r.value.indexOf(r.words, r.lead?.length ?? 0) : -1
+                    return (
+                      <tr key={r.term} class={r.caveat ? 'caveat' : undefined}>
+                        <th scope="row">{r.caveat ? <span aria-hidden="true">⚠ </span> : null}{r.term}</th>
+                        <td>{at < 0 ? r.value : <>{r.value.slice(0, at)}<strong class={`tone-${r.tone}`}>{r.words}</strong>{r.value.slice(at + r.words!.length)}</>}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'pace' ? <>
+            <h3 class="stats-h">{st!.pace!.heading}</h3>
+            <p class="note stats-cap" id="stats-cap-pace">Your lap times over the clean laps (valid; no GPS dropout, not off the
+              line, not timed across a missing chapter). Race pace is your best run of three laps in a row; best rolling is the
+              fastest complete loop from any point on track — a target, not a lap you drove.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Pace table">
+              <table class="stats-table stats-facts stats-pace" aria-describedby="stats-cap-pace">
+                <thead>
+                  <tr><th scope="col">Figure</th><th scope="col">Value</th></tr>
+                </thead>
+                <tbody>
+                  {st!.pace!.rows.map((r) => <tr key={r.caption}><th scope="row">{r.caption}</th><td>{r.value}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'corners' ? <>
+            {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
+            <h3 class="stats-h">{grip ? 'CORNERS · speeds in km/h · grip %' : 'CORNERS · speeds in km/h'}</h3>
+            <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
+              ◆ marks the corners where your passes vary most and cost most.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways">
+              <table class="stats-table" aria-describedby="stats-cap-corners">
+                <thead>
+                  <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.corners.map((r) => (
+                    <tr key={r.n} class={r.marked ? 'marked' : undefined} onClick={() => go(r.n)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
+                          aria-label={`${r.cells[0]}, ${r.direction}-hand: show it on lap ${target ?? ''}`}>
+                          {r.cells[0]} <span class="stats-dir" aria-hidden="true">{r.direction === 'left' ? '↰' : '↱'}</span>
+                        </button>
+                      </th>
+                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'braking' ? <>
+            <h3 class="stats-h">BRAKING</h3>
+            <p class="note stats-cap" id="stats-cap-braking">Your brake-onset point over the clean laps: its scatter (σ, max − min) in metres,
+              the median brake's peak as a % of your session's hardest, and how far past your onset a stop held at that
+              peak all the way to the apex would begin — a model's bound, not a brake point to aim for.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Braking table, scrolls sideways">
+              <table class="stats-table stats-braking" aria-describedby="stats-cap-braking">
+                <thead>
+                  <tr>{BRAKE_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.braking!.map((r) => (
+                    <tr key={r.n} onClick={() => go(r.n)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
+                          aria-label={`${r.cells[0]}: show it on lap ${target ?? ''}`}>{r.cells[0]}</button>
+                      </th>
+                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'coasting' ? <>
+            <h3 class="stats-h">{st!.coasting!.heading}</h3>
+            <p class="note stats-cap" id="stats-cap-coasting">Where your coasting happens: each clean lap's coasting split over
+              the corners and the straights between them, seconds per lap, most first. A row shows that place's corner (a
+              straight, the corner feeding it) on lap {target ?? '—'}.</p>
+            {st!.coasting!.rows.length ? (
+              <div class="stats-scroll" tabIndex={0} role="region" aria-label="Coasting table, scrolls sideways">
+                <table class="stats-table stats-coasting" aria-describedby="stats-cap-coasting stats-note-coasting">
+                  <thead>
+                    <tr>{COAST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {st!.coasting!.rows.map((r) => (
+                      <tr key={r.cells[0]} onClick={() => go(r.n)}>
+                        <th scope="row">
+                          <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
+                            aria-label={`${r.cells[0]}: show C${r.n} on lap ${target ?? ''}`}>{r.cells[0]}</button>
+                        </th>
+                        {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            <p class="note stats-cap" id="stats-note-coasting">{st!.coasting!.note}</p>
+          </> : null}
+          {cur.id === 'straights' ? <>
+            <h3 class="stats-h">{st!.straights!.heading}</h3>
+            <p class="note stats-cap" id="stats-cap-straights">Each straight's time in seconds over your clean laps, the speed at
+              its end (trap), and how the corner before it is exited: your usual exit against your best lap's. A row shows
+              the corner feeding that straight on lap {target ?? '—'}.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Straights table, scrolls sideways">
+              <table class="stats-table stats-straights" aria-describedby="stats-cap-straights">
+                <thead>
+                  <tr>{STRAIGHT_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.straights!.rows.map((r) => (
+                    <tr key={r.cells[0]} onClick={() => go(r.n)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); go(r.n) }}
+                          aria-label={`${r.cells[0]}: show C${r.n} on lap ${target ?? ''}`}>{r.cells[0]}</button>
+                      </th>
+                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'perlap' ? <>
+            <h3 class="stats-h">PER LAP · speeds in km/h</h3>
+            <p class="note stats-cap" id="stats-cap-perlap">Every valid lap: top, average and lowest speed, the peak lateral and
+              braking g, and the seconds on the brakes and coasting. ★ is your best lap, ⚠ a lap with a GPS dropout or off
+              the line. A row selects that lap.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Per-lap table, scrolls sideways">
+              <table class="stats-table stats-perlap" aria-describedby="stats-cap-perlap">
+                <thead>
+                  <tr>{LAP_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.perLap!.map((r) => (
+                    <tr key={r.n} class={r.n === lapN ? 'current' : undefined} onClick={() => pickLap(r.n)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); pickLap(r.n) }}
+                          aria-label={`Lap ${r.n}: select it`} aria-pressed={r.n === lapN}>{r.cells[0]}</button>
+                      </th>
+                      {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+          {cur.id === 'bylap' ? <>
+            <h3 class="stats-h">CORNERS BY LAP</h3>
+            <p class="note stats-cap" id="stats-cap-bylap">Each clean lap's time through each corner, in seconds. ▼ marks a pass
+              well off your usual time for that corner; the shade grows toward it (warm slower, cool quicker). A muted cell's
+              edge could not be matched on track, so it is not compared. A row selects that lap.</p>
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners-by-lap table, scrolls sideways">
+              <table class="stats-table stats-bylap" aria-describedby="stats-cap-bylap">
+                <thead>
+                  <tr>{st!.byLap!.columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {st!.byLap!.rows.map((r) => (
+                    <tr key={r.n} class={r.n === lapN ? 'current' : undefined} onClick={() => pickLap(r.n)}>
+                      <th scope="row">
+                        <button type="button" class="stats-go" onClick={(e) => { e.stopPropagation(); pickLap(r.n) }}
+                          aria-label={`Lap ${r.n}: select it`} aria-pressed={r.n === lapN}>{r.cells[0]}</button>
+                      </th>
+                      <td>{r.cells[1]}</td>
+                      {r.cells.slice(2).map((c, k) => (
+                        <td key={k} class={r.muted[k] ? 'muted' : r.heat[k] ? `heat${r.heat[k]! > 0 ? 'p' : 'n'}${Math.abs(r.heat[k]!)}` : undefined}>{c}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </> : null}
+        </div>
       </div>
     </details>
   )

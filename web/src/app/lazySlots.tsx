@@ -12,6 +12,7 @@ import type { ComponentType } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
 import type { ExportMode } from '../export/index'
+import { setExporting } from '../exporting'
 import { useStore } from './store'
 
 type VideoMod = { default: ComponentType }
@@ -87,7 +88,11 @@ function RealExport() {
     const P = mod.default
     return <P autoStart={pending} />
   }
-  const click = (m: ExportMode) => () => setPending(m)
+  // The export is in progress from this click, though only the chunk's mount starts it.
+  const click = (m: ExportMode) => () => {
+    setExporting(true)
+    setPending(m)
+  }
   return (
     <div class="export" onPointerDown={() => void loadExport()}>
       <button type="button" class="primary" onClick={click('overlay')}>
@@ -98,7 +103,7 @@ function RealExport() {
           <summary>More</summary>
           <div class="more-body">
             <button type="button" onClick={click('quick')}>
-              Quick clip (no overlay, starts up to 1 s early)
+              Quick clip (no overlay, may start early and end late)
             </button>
           </div>
         </details>

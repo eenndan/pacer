@@ -1,14 +1,16 @@
 // The one export control of the MVP (WEB-PLAN §1 step 6): "Export fastest lap" becomes a
 // progress bar with %, ETA and Cancel while it runs, then "Saved ✓". "Quick clip (no overlay)"
-// is the quiet secondary, behind "More"; its label says it cuts on keyframes ("starts up to 1 s
-// early": a GoPro writes one every 60 frames, ~1 s at 59.94 fps; the interval is not read from
-// the file, so the label states the camera's; a real 4K clip came out 0.94 s long). A failure is
+// is the quiet secondary, behind "More"; its label says it cuts on keyframes (WEB-48: "may start
+// early and end late" — export.worker.ts `quick` starts at the key packet at/before the lap's
+// start and ends at the first one at/after its end, so both ends widen by up to one keyframe
+// interval, which is the file's, not a fixed 1 s: ~1 s on a GoPro at 59.94 fps). A failure is
 // one line under the button, never a dead end: the button stays usable. The look is app.css's `.export` (WEB-27): every state is the
 // same height, so the summary strip never moves; lazySlots.tsx's stand-in has the same markup.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
 import { useStore } from '../app/store'
+import { setExporting } from '../exporting'
 import { canExport, startExport, type ExportHandle, type ExportMode, type ExportProgress } from './index'
 
 type State =
@@ -39,6 +41,7 @@ export function ExportButton({ session, files, autoStart, more }: {
   useEffect(() => {
     // `go` exists only past the early returns below; they hold for the button's whole life.
     if (autoStart && canExport() && session.laps.some((l) => l.n === session.summary.fastestN)) go(autoStart)
+    else if (autoStart) setExporting(false) // the stand-in's click set it; nothing to start
   }, [])
 
   if (!canExport()) return <div class="export-line wrap">Export needs Chrome, Edge or Safari 17+</div>
@@ -54,9 +57,11 @@ export function ExportButton({ session, files, autoStart, more }: {
     const sel = which !== lap
     // called straight from the click: startExport opens the save picker before anything awaits
     let h: ExportHandle
+    setExporting(true)
     try {
       h = startExport({ files, session, lap: which, mode, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
     } catch (e) {
+      setExporting(false)
       setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
       return
     }
@@ -68,7 +73,10 @@ export function ExportButton({ session, files, autoStart, more }: {
         if (e instanceof DOMException && e.name === 'AbortError') setState({ kind: 'idle' })
         else setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
       },
-    ).finally(() => { if (job.current === h) job.current = null })
+    ).finally(() => {
+      if (job.current === h) job.current = null
+      setExporting(false)
+    })
   }
 
   if (state.kind === 'running') {
@@ -99,7 +107,7 @@ export function ExportButton({ session, files, autoStart, more }: {
           <summary>More</summary>
           <div class="more-body">
             <button type="button" onClick={() => go('quick')}>
-              {state.kind === 'saved' && state.mode === 'quick' ? 'Clip saved ✓' : 'Quick clip (no overlay, starts up to 1 s early)'}
+              {state.kind === 'saved' && state.mode === 'quick' ? 'Clip saved ✓' : 'Quick clip (no overlay, may start early and end late)'}
             </button>
             {selLap && (
               <button type="button" onClick={() => go('overlay', selLap)}>

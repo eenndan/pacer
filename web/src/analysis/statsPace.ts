@@ -1,0 +1,270 @@
+// WEB-47: the Stats page's PACE tiles and its DATA TRUST card, as the desktop prints them.
+//
+// PACE (stats_panel.StatsView.refresh, stats.pace_figures, bests.best_rolling_lap): six tiles —
+// best lap, median lap, race pace, best rolling, σ lap, trend — each a (caption, value) pair, the
+// caption saying what a dashed figure needs ("race pace · needs 3 clean laps in a row"). The
+// sparkline under the desktop's tiles is not ported (a chart, not a cell).
+//
+// DATA TRUST (stats_trust.TrustSection.refresh): the rows the browser can state from what it has —
+// the start/finish line, the track, the laps left out, the ⚠ kinds, the brief crossings, the
+// g-meter's source. NOT ported, for want of the data: Timing (data_quality.TimingQuality's
+// rejected-fix share), Video sync, GPS quality over time (the quality strip), Break in series and
+// Chapter not read (unreadable / desynced chapters), and the IMU↔GPS and Rotation cross-checks
+// (TRUST_NOT_PORTED). DOM-free: the view only lays the rows out.
+
+import type { Lap } from '../contracts'
+import { median, percentile, sigma } from './np'
+import { fmtSigned, fmtTime } from './statsTables'
+
+const DASH = '—'
+const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
+const MIN_SPREAD_LAPS = 3, MIN_MIDDLE_HALF_N = 5
+const PB_PRECISION_S = 0.07, ESTIMATED_CLOCK_TIE_S = 0.15   // library / lap_race
+const RACE_PACE_CAPTION = `race pace · best ${RACE_PACE_N}-lap mean`
+const SIGMA_CAPTION = 'σ lap', ROLLING_CAPTION = 'best rolling'
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** stats.Shortfall */
+interface Shortfall { need: number; have: number; inARow?: boolean }
+const shortCaption = (w: Shortfall) => `needs ${plural(w.need, 'clean lap')}${w.inARow ? ' in a row' : ''}`
+/** stats.blank_caption: the figure's name (up to its first " · ") and what it needs. */
+const blank = (caption: string, w: Shortfall) => `${caption.split(' · ')[0]} · ${shortCaption(w)}`
+
+/** stats.consecutive_runs */
+function runs(ids: number[]): number[][] {
+  const out: number[][] = []
+  for (const i of ids) {
+    const last = out[out.length - 1]
+    if (last && i === last[last.length - 1]! + 1) last.push(i)
+    else out.push([i])
+  }
+  return out
+}
+
+/** stats.best_consecutive_mean(values, n, ids): np.convolve's window means, never across an id gap. */
+function bestConsecutiveMean(values: number[], ids: number[], n = RACE_PACE_N): number | null {
+  if (values.length < n) return null
+  const pos = new Map(ids.map((i, k) => [i, k]))
+  let best: number | null = null
+  for (const run of runs(ids)) {
+    if (run.length < n) continue
+    const w = run.map((i) => values[pos.get(i)!]!)
+    for (let k = 0; k + n <= w.length; k++) {
+      // np.convolve(w, ones(n)/n, 'valid'): Σ w[k+j]·(1/n)
+      let m = 0
+      for (let j = 0; j < n; j++) m += w[k + j]! * (1 / n)
+      if (Number.isFinite(m)) best = best === null ? m : Math.min(best, m)
+    }
+  }
+  return best
+}
+
+/** stats.theil_sen_slope(values, x) */
+function theilSen(a: number[], x: number[]): number | null {
+  if (a.length < 2) return null
+  const s: number[] = []
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+    const dx = x[j]! - x[i]!
+    if (dx !== 0) s.push((a[j]! - a[i]!) / dx)
+  }
+  return s.length ? median(s) : null
+}
+
+/** stats.fmt_middle_half (the lap floor) */
+function fmtMiddleHalf(w: number | null): string | null {
+  if (w === null) return null
+  // (its third-decimal branch, a width under MARK_MIN_MIDDLE_HALF_S, is unreachable at the lap floor)
+  if (w < PB_PRECISION_S) return `< ${PB_PRECISION_S.toFixed(2)} s`
+  return `${w.toFixed(2)} s`
+}
+
+/** One lap's columns, as the core's lapColumns hands them (telemetry seconds, local metres). */
+export interface RollingCols { t: ArrayLike<number>; x: ArrayLike<number>; y: ArrayLike<number>; dist: ArrayLike<number> }
+
+/** np.gradient (edge_order 1), normalized to unit length; a zero step keeps a zero vector. */
+function tangents(x: ArrayLike<number>, y: ArrayLike<number>): [Float64Array, Float64Array] {
+  const n = x.length, tx = new Float64Array(n), ty = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    const a = i === 0 ? 0 : i - 1, b = i === n - 1 ? n - 1 : i + 1, h = i === 0 || i === n - 1 ? 1 : 2
+    const gx = (x[b]! - x[a]!) / h, gy = (y[b]! - y[a]!) / h
+    const nn = Math.hypot(gx, gy) || 1
+    tx[i] = gx / nn; ty[i] = gy / nn
+  }
+  return [tx, ty]
+}
+
+/** bests.Bests.best_rolling_lap: the fastest complete loop from any track position — each anchor
+ *  on lap a, to lap a+1's same-direction closest approach (sub-sample refined, ≤ 3 m) — never
+ *  slower than the best candidate lap. `valid`: valid lap ids; `out(i)`: lap_out_of_bests. */
+export function bestRollingLap(valid: number[], candidates: number[], lapTime: (i: number) => number,
+  out: (i: number) => boolean, cols: (i: number) => RollingCols): number | null {
+  if (!valid.length || !candidates.length) return null
+  let best = Math.min(...candidates.map(lapTime))
+  const vs = new Set(valid)
+  for (const a of valid) {
+    const b = a + 1
+    if (!vs.has(b) || out(a) || out(b)) continue
+    const A = cols(a), B = cols(b)
+    const na = A.t.length, nb = B.t.length
+    if (na < 2 || nb < 2) continue
+    const totA = A.dist[na - 1]!, totB = B.dist[nb - 1]!
+    if (totA <= 0 || totB <= 0) continue
+    if (Math.abs(B.t[0]! - A.t[na - 1]!) > 1e-3) continue
+    const k = Math.max(5, Math.trunc(0.02 * nb))
+    const sb = new Float64Array(nb)
+    for (let j = 0; j < nb; j++) sb[j] = B.dist[j]! / totB
+    const [tax, tay] = tangents(A.x, A.y), [tbx, tby] = tangents(B.x, B.y)
+    const proj = (j0: number, j1: number, i: number): [number, number] => {
+      const vx = B.x[j1]! - B.x[j0]!, vy = B.y[j1]! - B.y[j0]!
+      const len2 = vx * vx + vy * vy
+      let u = len2 > 0 ? ((A.x[i]! - B.x[j0]!) * vx + (A.y[i]! - B.y[j0]!) * vy) / len2 : 0
+      u = Math.min(1, Math.max(0, u))
+      const qx = B.x[j0]! + u * vx, qy = B.y[j0]! + u * vy
+      return [(qx - A.x[i]!) ** 2 + (qy - A.y[i]!) ** 2, B.t[j0]! + u * (B.t[j1]! - B.t[j0]!)]
+    }
+    for (let i = 0; i < na; i++) {
+      const s = A.dist[i]! / totA
+      let lo = 0, hi = nb                       // np.searchsorted(sb, s), side 'left'
+      while (lo < hi) { const m = (lo + hi) >> 1; if (sb[m]! < s) lo = m + 1; else hi = m }
+      const c = Math.min(nb - 1, lo)
+      let bestD = Infinity, j = Math.min(nb - 1, Math.max(0, c - k))
+      for (let o = -k; o <= k; o++) {
+        const q = Math.min(nb - 1, Math.max(0, c + o))
+        const d2 = tax[i]! * tbx[q]! + tay[i]! * tby[q]! >= 0.5 ? (B.x[q]! - A.x[i]!) ** 2 + (B.y[q]! - A.y[i]!) ** 2 : Infinity
+        if (d2 < bestD) { bestD = d2; j = q }
+      }
+      if (!Number.isFinite(bestD)) continue
+      const [d2lo, tlo] = proj(Math.max(j - 1, 0), j, i)
+      const [d2hi, thi] = proj(j, Math.min(j + 1, nb - 1), i)
+      if (Math.min(d2lo, d2hi) > 9) continue      // _ROLLING_MATCH_MAX_M ** 2
+      const w = (d2lo <= d2hi ? tlo : thi) - A.t[i]!
+      if (w < best) best = w
+    }
+  }
+  return best
+}
+
+export interface PaceTable { heading: string; rows: { caption: string; value: string }[] }
+
+/** The PACE tiles, in the desktop's grid order. `laps`: the closed laps; `rolling`: best_rolling_lap
+ *  (null with no valid lap); `estimated`: the media-clock fallback (TimingQuality.media_clock). */
+export function paceTable(laps: readonly Lap[], rolling: number | null, estimated: boolean): PaceTable {
+  const clean = laps.filter((l) => l.clean)
+  const times = clean.map((l) => l.timeS), ids = clean.map((l) => l.n - 1)
+  const n = times.length
+  if (!n) {
+    return { heading: `PACE · ${shortCaption({ need: 1, have: 0 })}`, rows: [
+      { caption: 'best lap', value: DASH }, { caption: 'median lap', value: DASH },
+      { caption: RACE_PACE_CAPTION, value: DASH }, { caption: ROLLING_CAPTION, value: DASH },
+      { caption: SIGMA_CAPTION, value: DASH }, { caption: 'trend', value: DASH }] }
+  }
+  const best = Math.min(...times)
+  const run = Math.max(0, ...runs(ids).map((r) => r.length))
+  const race = bestConsecutiveMean(times, ids)
+  const trend = n >= TREND_MIN_LAPS ? theilSen(times, ids) : null
+  const sig = n >= MIN_SPREAD_LAPS ? sigma(times) : null
+  const mh = n >= MIN_MIDDLE_HALF_N ? percentile(times, 75) - percentile(times, 25) : null
+  const mhText = fmtMiddleHalf(mh)
+  let sigCap = mhText === null ? SIGMA_CAPTION : `${SIGMA_CAPTION} · middle half spans ${mhText}`
+  if (n < MIN_SPREAD_LAPS) sigCap = blank(sigCap, { need: MIN_SPREAD_LAPS, have: n })
+  const verdict = trend === null ? null : trend <= -TREND_STEADY_BAND ? 'improving' : trend >= TREND_STEADY_BAND ? 'fading' : 'steady'
+  // stats.rolling_shown / rolling_caption: dashed under ROLLING_RUN_N clean laps in a row; "level"
+  // with the best lap under the timing step.
+  const short = run < ROLLING_RUN_N
+  const shown = short ? null : rolling
+  const floor = estimated ? ESTIMATED_CLOCK_TIE_S : PB_PRECISION_S
+  const level = shown !== null && Number.isFinite(shown) && Number.isFinite(best) && Math.abs(best - shown) < floor
+  return { heading: 'PACE', rows: [
+    { caption: 'best lap', value: fmtTime(best) },
+    { caption: `median · ${n} clean lap${n === 1 ? '' : 's'}`, value: fmtTime(median(times)) },
+    { caption: race === null ? blank(RACE_PACE_CAPTION, { need: RACE_PACE_N, have: run, inARow: true }) : RACE_PACE_CAPTION,
+      value: race === null ? DASH : fmtTime(race) },
+    { caption: short ? blank(ROLLING_CAPTION, { need: ROLLING_RUN_N, have: run, inARow: true })
+      : level ? `${ROLLING_CAPTION} · level` : ROLLING_CAPTION, value: shown === null ? DASH : fmtTime(shown) },
+    { caption: sigCap, value: sig === null ? DASH : `${sig.toFixed(2)} s` },
+    { caption: verdict === null ? blank('trend', { need: TREND_MIN_LAPS, have: n }) : `trend · ${verdict}`,
+      value: verdict === null ? DASH : `${fmtSigned(trend!, 2)} s/lap` },
+  ] }
+}
+
+// ---- DATA TRUST
+
+export type Tone = 'good' | 'caution' | 'bad' | 'neutral'
+/** One card row: `value` = lead + words + the rest; `words` (with its `tone`) is the verdict the
+ *  desktop sets apart (stats_trust.VERDICT_FIRST); absent on a plain description. */
+export interface TrustRow { term: string; value: string; caveat: boolean; lead?: string; words?: string; tone?: Tone }
+
+/** The DATA TRUST rows the browser does not state (and why): TrustSection's other terms. */
+export const TRUST_NOT_PORTED = ['Timing', 'Video sync', 'GPS quality over time', 'Break in series',
+  'Chapter not read', 'IMU↔GPS cross-check', 'Rotation cross-check'] as const
+
+const LEFT_OUT = 'left out of bests, σ, pace, g peaks, braking, coasting and grip envelope'
+const PHRASE: Record<string, [string, string]> = {
+  open: ["doesn't end where it started", "don't end where they started"],
+  band: ['off the session median', 'off the session median'],
+  stopped: ['with a stop', 'with a stop'],
+}
+
+/** _signal.too_brief_note */
+function tooBriefNote(n: number): string {
+  if (n <= 0) return ''
+  return `${n} other start/finish crossing${n === 1 ? '' : 's'} ${n === 1 ? 'was' : 'were'} too brief to count as a lap.`
+}
+
+export interface TrustInput {
+  laps: readonly Lap[]
+  /** The segmenter's closed pieces (lap_count − 1), slivers included. */
+  closed: number
+  /** Why each excluded (⊘) lap was left out, by 0-based id: 'open' | 'band' | 'stopped'. */
+  excluded: Map<number, string>
+  trackName: string | null
+  provisional: boolean
+  g: { source: 'accl' | 'gps'; refusal?: string } | null
+}
+
+/** stats_trust.TrustSection.refresh, the ported rows in its order. */
+export function trustRows(p: TrustInput): TrustRow[] {
+  const rows: TrustRow[] = []
+  const say = (term: string, caveat: boolean, words: string, tone: Tone, rest: string, lead = '') =>
+    rows.push({ term, value: lead + words + rest, caveat, words, tone, ...(lead ? { lead } : {}) })
+  const valid = p.laps.filter((l) => l.valid)
+  if (valid.length && p.provisional) {
+    say('Start/finish line', true, 'auto-fitted, not confirmed', 'caution',
+      ' — every lap time and split below is measured from an arbitrary point. Drag it on the map.')
+  }
+  if (p.trackName === null) {
+    say('Track', true, 'unknown', 'caution', ' — not in the track database, so the start/finish line could not be placed for you.')
+  }
+  const nx = p.excluded.size
+  const brief = Math.max(0, p.closed - (valid.length + nx))
+  if (nx) {
+    const counts = new Map<string, number>()
+    for (const why of p.excluded.values()) counts.set(why, (counts.get(why) ?? 0) + 1)
+    const order = ['open', 'band', 'stopped', ...[...counts.keys()].filter((k) => !(k in PHRASE)).sort()]
+    const why = order.filter((k) => counts.has(k)).map((k) => {
+      const c = counts.get(k)!, ph = PHRASE[k] ?? [k, k]
+      return `${c} ${c === 1 ? ph[0] : ph[1]}`
+    }).join(', ')
+    say('Statistics use', true, `${valid.length} of the ${plural(valid.length + nx, 'lap')} found`, 'caution',
+      ` — ${nx} ⊘ excluded${why ? `: ${why}` : ''} (see the Laps tab).${brief ? ` ${tooBriefNote(brief)}` : ''}`)
+  }
+  const kind = (k: Lap['excludedBy']) => valid.filter((l) => l.excludedBy === k).map((l) => l.n).sort((a, b) => a - b)
+  const dropouts = kind('dropout'), offLine = kind('off-line'), gap = kind('missing-chapter')
+  const named = (ns: number[]) => ns.length === 1 ? `lap ${ns[0]}` : `laps ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`
+  if (dropouts.length) say('GPS dropout', true, `at ${dropouts.length} of ${plural(valid.length, 'lap')}`, 'caution', ` — flagged ⚠ and ${LEFT_OUT}`)
+  if (offLine.length) say('Off the line', true, named(offLine), 'caution', ` left the line the other laps drive — flagged ⚠ and ${LEFT_OUT}`)
+  if (gap.length) say('Missing chapter', true, named(gap), 'caution', ` ${gap.length === 1 ? 'was' : 'were'} timed across a missing chapter — flagged ⚠ and ${LEFT_OUT}`)
+  if (brief && !nx) {
+    const note = tooBriefNote(brief)
+    const count = note.slice(0, note.indexOf(brief === 1 ? ' was ' : ' were '))
+    say('Crossings', false, count, 'neutral', note.slice(count.length))
+  }
+  if (p.g) {
+    const value = `${p.g.source === 'accl' ? 'IMU' : 'GPS'} lateral · GPS-derived longitudinal`
+    if (p.g.refusal) say('g-meter', true, 'the accelerometer was not used', 'caution', `: ${p.g.refusal}`, `${value} — `)
+    else rows.push({ term: 'g-meter', value, caveat: false })
+  } else {
+    say('g-meter', true, 'no accelerometer in this recording', 'caution', ' — lateral g, braking g and grip are unavailable.')
+  }
+  return rows
+}

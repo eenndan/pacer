@@ -116,6 +116,13 @@ export function usedGps9TrueClock(ms: Float64Array): boolean {
 
 /** load._gps9_times: GPS-stamp spacing, re-anchored per contiguous run to its first fix's media
  *  time; a fix outside every run keeps its media time; then a running max (monotone). */
+/** load._used_gps9_trueclock: did any GPS9 run form (else the media-clock fallback, an older GPS5
+ *  camera — TimingQuality.media_clock)? The run rule gps9Times re-anchors by. */
+export function usedGps9(ms: Float64Array): boolean {
+  for (let k = 0; k + 1 < ms.length; k++) if (Number.isFinite(ms[k]) && Number.isFinite(ms[k + 1]) && sane(ms[k + 1] - ms[k])) return true
+  return false
+}
+
 export function gps9Times(ms: Float64Array, naive: Float64Array): Float64Array {
   const t = ms
   const n = t.length

@@ -1,0 +1,300 @@
+// Compare's second video pane (WEB-37): the reference lap beside the selected one, each with its
+// live "Δ vs other" badge — the desktop's compare mode (studio/compare_controller.py). Its own
+// lazy chunk, fetched only once a reference is picked; with none, VideoPanel renders nothing here.
+//
+// THE DESKTOP'S RULE (CompareController.keep_pair_together, the wave-28 ruling). PLAYING stays
+// real time: pane B is slaved to pane A's play / pause / rate and runs free from where the two
+// last showed the same place (a lap click puts both on their start lines), so the quicker lap
+// pulls ahead on screen and the gap between the pictures IS the time gap — no seek while playing.
+// PAUSED (a pause, a scrub, a seek, ↑/↓): pane B is sought ONCE to the reference lap's position
+// at pane A's place on track (fanout_seek_b: compare.ts's refElapsedAt, the ghost's mapping), so
+// the two stills show the same corner. The live per-frame distance lock stays refused
+// (studio/docs: "the ~765 ms dual seek"); a seek of pane A while playing realigns B once.
+//
+// When the machine cannot decode two originals at once (pane B drops > 5 % of its frames over 3 s
+// of play), pane B uses the 720p proxy where there is one, else shows the settled still only and
+// says so in one line. One VideoSync, so its object URLs are revoked when the pane goes.
+
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { comparable, deltaBetween, pairFlagged, refElapsedAt } from '../analysis/compare'
+import { interpAt } from '../analysis/lag'
+import type { ChapterFile, Lap, Session } from '../contracts'
+import { formatLapTime } from '../video/mediaClock'
+import type { ProxySource } from '../video/proxy.protocol'
+import { VideoSync } from '../video/videoSync'
+import { lapTime } from './format'
+import { store } from './store'
+
+export interface ComparePaneProps {
+  session: Session
+  files: ChapterFile[]
+  alternates: ProxySource[]
+  /** The selected lap (pane A's) and the reference lap (pane B's), 1-based. */
+  aN: number
+  bN: number
+  /** Pane A's sync (VideoPanel's api ref): B follows it. */
+  syncA: { current: unknown }
+}
+
+/** theme.DELTA_EVEN_EPS_S: a Δ inside it prints 0.00, uncoloured, with no arrow. */
+const EVEN_S = 0.005
+/** Dropped frames over 3 s of dual play past which pane B stops playing the original. */
+const DUAL_DROP_MAX = 0.05
+const STILL_LINE = 'This pane shows still frames only: two videos at once drop frames here.'
+
+/** theme.format_delta_run: "Δ +0.31 s ▼", "Δ −0.12 s ▲", "Δ 0.00 s", "Δ —"; the class colours it
+ *  (none for a flagged pair, whose gap is no verdict: then no arrow either). */
+export function badge(d: number | null, flagged: boolean): { text: string; cls: string } {
+  if (d === null || !Number.isFinite(d)) return { text: 'Δ —', cls: '' }
+  if (Math.abs(d) < EVEN_S) return { text: 'Δ 0.00 s', cls: '' }
+  const v = `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`
+  if (flagged) return { text: `Δ ${v} s`, cls: '' }
+  return d < 0 ? { text: `Δ ${v} s ▲`, cls: 'ahead' } : { text: `Δ ${v} s ▼`, cls: 'behind' }
+}
+
+/** Chained media time → GPS-clock time, through the fixes' own pairs. */
+const telAt = (s: Session, tMedia: number): number => interpAt(tMedia, s.mediaT, s.t, { j: 0 })
+
+/** Pane B's chained media time at the place pane A (lap a) is at media time `tA`. */
+export function settleTarget(s: Session, a: Lap, b: Lap, tA: number): number | null {
+  const e = refElapsedAt(s, a.n, b.n, telAt(s, tA) - a.startT)
+  return e === null ? null : interpAt(b.startT + e, s.t, s.mediaT, { j: 0 })
+}
+
+interface CompareDebug {
+  aN: number
+  bN: number
+  /** Pane A's chained media time; the chapters' starts on that clock; one frame, seconds. */
+  aT: () => number
+  chapterStarts: ArrayLike<number>
+  frameS: number
+  /** The last settle: pane A's media time, pane B's target, ms from asking to B's frame. */
+  settle: { tA: number; target: number; ms: number | null; at: number; doneAt: number | null } | null
+  settles: number
+  bT: () => number
+  bKind: () => string
+  bPlaying: () => boolean
+  still: boolean
+  /** Pane B's dropped / total frames since it was made. */
+  quality: () => { dropped: number; total: number } | null
+  /** performance.now() of pane B's first frame, and of the last settle's frame. */
+  firstFrameAt: number | null
+  /** Pane B's seeks whose landing was read from currentTime, rVFC silent (VideoSync, WEB-46). */
+  fallbacks: () => number
+}
+declare global {
+  interface Window {
+    __pacerCompare?: CompareDebug | null
+  }
+}
+
+export default function ComparePane(props: ComparePaneProps) {
+  const { session: s } = props
+  const a = s.laps.find((l) => l.n === props.aN)
+  const b = s.laps.find((l) => l.n === props.bN)
+  const ok = !!a && !!b && comparable(s, a.n, b.n)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const badgeRef = useRef<HTMLDivElement>(null)
+  const clockRef = useRef<HTMLSpanElement>(null)
+  const syncRef = useRef<VideoSync | null>(null)
+  const [still, setStill] = useState(false)
+  const stillRef = useRef(false)
+
+  // One VideoSync per (session, files): the reference lap shown, paused, at once.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || !ok) return
+    const sync = new VideoSync(v, props.files, s)
+    syncRef.current = sync
+    sync.setAlternates(props.alternates)
+    const dbg: CompareDebug = (window.__pacerCompare = {
+      aN: props.aN, bN: props.bN, aT: () => NaN, chapterStarts: s.raw.chapterMediaStartS,
+      frameS: 1 / (store.get().video?.[0]?.fps || 30), settle: null, settles: 0, still: false, firstFrameAt: null,
+      bT: () => sync.currentT, fallbacks: () => sync.seekFallbacks, bKind: () => sync.sourceKind, bPlaying: () => sync.playing,
+      quality: () => {
+        const q = v.getVideoPlaybackQuality?.()
+        return q ? { dropped: q.droppedVideoFrames, total: q.totalVideoFrames } : null
+      },
+    })
+    sync.onSeekFrame = (ms) => {
+      dbg.firstFrameAt ??= performance.now()
+      if (dbg.settle && dbg.settle.ms === null) Object.assign(dbg.settle, { ms, doneAt: performance.now() })
+    }
+    return () => {
+      sync.destroy()
+      syncRef.current = null
+      if (window.__pacerCompare === dbg) window.__pacerCompare = null
+    }
+  }, [s, props.files, ok])
+
+  useEffect(() => {
+    if (!syncRef.current) return
+    syncRef.current.setAlternates(props.alternates)
+    // The proxy is the answer to dropped frames: on it, pane B plays again.
+    if (props.alternates.length && stillRef.current) {
+      stillRef.current = false
+      setStill(false)
+    }
+  }, [props.alternates])
+
+  // Slaved to pane A, for this pair.
+  useEffect(() => {
+    const B = syncRef.current
+    const A = props.syncA.current as VideoSync | null
+    if (!B || !A || !a || !b || !('video' in A)) return
+    const va = A.video
+    const dbg = window.__pacerCompare
+    const flagged = pairFlagged(s, a.n, b.n)
+    let lastTarget = NaN
+    const halfFrame = 0.5 / (store.get().video?.[0]?.fps || 30)
+    if (dbg) Object.assign(dbg, { aN: a.n, bN: b.n, aT: () => A.currentT })
+
+    // Pane A's badge lives in pane A's box while the pair is on.
+    const badgeA = document.createElement('div')
+    badgeA.className = 'cmp-badge'
+    badgeA.dataset.badge = 'a'
+    va.parentElement?.append(badgeA)
+    const paint = (el: HTMLElement | null, d: number | null): void => {
+      if (!el) return
+      const { text, cls } = badge(d, flagged)
+      if (el.textContent !== text) el.textContent = text
+      const c = `cmp-badge${cls ? ' ' + cls : ''}`
+      if (el.className !== c) el.className = c
+    }
+    // Each pane's Δ vs the OTHER lap at its own place: "Δ —" before its lap's start line.
+    const paintA = (tA: number): void => {
+      const tIn = telAt(s, tA) - a.startT
+      paint(badgeA, tIn < 0 ? null : deltaBetween(s, a.n, b.n, tIn))
+    }
+    const paintB = (tB: number): void => {
+      const tIn = telAt(s, tB) - b.startT
+      paint(badgeRef.current, tIn < 0 ? null : deltaBetween(s, b.n, a.n, tIn))
+      if (clockRef.current) clockRef.current.textContent = formatLapTime(Math.max(0, tB - b.startMediaT))
+    }
+
+    /** The one seek that puts pane B at pane A's place (skipped when it is already there). */
+    const settle = (tA: number, tol = 1e-4): void => {
+      const target = settleTarget(s, a, b, tA)
+      if (target === null || Math.abs(target - lastTarget) < tol) return
+      lastTarget = target
+      // A paused seek shows the frame starting at or before its target: aim half a frame past
+      // it, so the frame shown is the one NEAREST pane A's place (fanout_seek_b does the same).
+      B.seek(target + halfFrame)
+      if (dbg) {
+        dbg.settles++
+        dbg.settle = { tA, target, ms: null, at: performance.now(), doneAt: null }
+      }
+    }
+    // Play: from where the pair last showed the same place (within a frame or two: no seek). A lap
+    // click — pane A seeking to its start as it plays — moves B to its own start line once A's
+    // first frame is on screen (two decoders seeking at once share the hardware), aiming ahead of
+    // A by B's own last seek's time so the two still roll from the same place.
+    let startAim: number | null = null
+    const onPlay = (): void => {
+      startAim = A.currentT
+    }
+    const start = (t: number): void => {
+      startAim = null
+      const here = settleTarget(s, a, b, t)
+      const seek = here !== null && !(Math.abs(here - lastTarget) < 0.05) // NaN: never settled
+      if (seek) {
+        lastTarget = NaN
+        settle(t + (B.lastSeekMs ?? 60) / 1000)
+      }
+      if (!stillRef.current) B.play()
+    }
+    const onPause = (): void => {
+      B.pause()
+      // A lap click pauses and plays again in one task: by this event A is playing once more.
+      if (!va.paused) return
+      startAim = null
+      settle(A.currentT)
+    }
+    // A seek of pane A while it plays (a scrub): B realigns once, then runs free.
+    const onSeeked = (): void => {
+      if (A.playing && startAim === null) settle(A.currentT, 0.1)
+    }
+    const onRate = (): void => {
+      B.video.playbackRate = va.playbackRate
+    }
+    const offA = A.onFrame((_i, t) => {
+      paintA(t)
+      // Paused (↑/↓, a scrub, a seek landing): settle on pane A's frame, never while playing.
+      // WEB-46: A's frame after a pause can run before A's `pause` event (onPause), with B still
+      // playing: B is paused first, or its seek lands and it rolls on past the target.
+      if (!A.playing) {
+        if (B.playing) B.pause()
+        settle(t)
+      }
+      // Playing: B starts on A's first frame at the place it was asked for (not a stale one).
+      else if (startAim !== null && t > startAim - 0.05 && t < startAim + 0.5) start(t)
+    })
+    const offB = B.onFrame((_i, t) => paintB(t))
+    va.addEventListener('play', onPlay)
+    va.addEventListener('pause', onPause)
+    va.addEventListener('seeked', onSeeked)
+    va.addEventListener('ratechange', onRate)
+    onRate()
+    paintA(A.currentT)
+    paintB(B.currentT)
+    if (A.playing) onPlay()
+    else settle(A.currentT)
+
+    // Dual decode: dropped frames over the last 3 s of pane B playing the original.
+    let win: { at: number; total: number; dropped: number }[] = []
+    const timer = window.setInterval(() => {
+      const q = B.video.getVideoPlaybackQuality?.()
+      if (!q || stillRef.current || !B.playing || B.sourceKind !== 'original') { win = []; return }
+      const now = performance.now()
+      win.push({ at: now, total: q.totalVideoFrames, dropped: q.droppedVideoFrames })
+      while (win.length > 1 && now - win[1]!.at >= 3000) win.shift()
+      const w = win[0]!
+      const total = q.totalVideoFrames - w.total
+      if (now - w.at >= 3000 && total > 0 && (q.droppedVideoFrames - w.dropped) / total > DUAL_DROP_MAX) {
+        stillRef.current = true
+        setStill(true)
+        if (dbg) dbg.still = true
+        B.pause()
+        lastTarget = NaN
+        settle(A.currentT)
+      }
+    }, 500)
+
+    return () => {
+      offA()
+      offB()
+      clearInterval(timer)
+      va.removeEventListener('play', onPlay)
+      va.removeEventListener('pause', onPause)
+      va.removeEventListener('seeked', onSeeked)
+      va.removeEventListener('ratechange', onRate)
+      badgeA.remove()
+    }
+  }, [s, props.files, ok, props.aN, props.bN])
+
+  if (!ok || !b) return null
+  return (
+    <div class="player cmp-pane" data-compare-pane>
+      <video
+        ref={videoRef}
+        class="player-pic"
+        playsInline
+        muted
+        onClick={() => (props.syncA.current as VideoSync | null)?.toggle()}
+        aria-label={`Lap ${b.n}, the reference: muted, it follows the main video`}
+      />
+      <div ref={badgeRef} class="cmp-badge" data-badge="b">Δ —</div>
+      <div class="player-row">
+        <span class="cmp-cap">lap {b.n} · {lapTime(b.timeS)} · reference</span>
+        <span ref={clockRef} class="player-clock" aria-label="reference lap time">
+          0:00.000
+        </span>
+      </div>
+      {still && (
+        <div class="player-status" role="status" data-compare-still>
+          {STILL_LINE}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -5,10 +5,12 @@
 // `mktemp -d` directory that is deleted at the end: studio/dev/synth_gopro.py (numpy + ffmpeg)
 // for the GoPro files, ffmpeg for a clip with no GPS.
 //
-//   npm run build && npm run edge [-- --only name,name] [--dist DIR]
+//   npm run build && npm run edge [-- --only name,name] [--dist DIR] [--repeat N] [--throttle X]
 //   PACER_PYTHON=<python with numpy>  (default python3)
 //
 // --dist previews another build (e.g. the base branch's, to see a case fail before its fix).
+// --repeat runs each chosen case N times, --throttle slows each page's CPU X× (CDP): a flake that
+// shows only on a slow runner (CI's 3-core software decode) is reproduced with both, as WEB-46's.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -20,9 +22,13 @@ import { chromium } from 'playwright'
 const args = process.argv.slice(2)
 let only = null
 let dist = null
+let repeat = 1
+let throttle = 1
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--only') only = new Set(args[++i].split(','))
   else if (args[i] === '--dist') dist = args[++i]
+  else if (args[i] === '--repeat') repeat = Number(args[++i])
+  else if (args[i] === '--throttle') throttle = Number(args[++i])
 }
 const web = new URL('..', import.meta.url).pathname
 const root = join(web, '..')
@@ -110,9 +116,10 @@ let site = null
 
 /** A fresh context (its own OPFS, caches and service worker) with the save picker stubbed into
  *  OPFS, as journey.mjs does, and every CSP violation recorded. */
-async function newPage(base = site.url) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true })
+async function newPage(base = site.url, ctxOpts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, hasTouch: true, ...ctxOpts })
   const page = await ctx.newPage()
+  if (throttle > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   // Every uncaught page error and console error fails the case (checked after it, and after a
   // short settle so a late one from a just-mounted view is not missed). Nothing is allow-listed:
   // a case that provokes an error on purpose catches it in the page instead.
@@ -146,6 +153,26 @@ async function open(page, files, query = '?perf') {
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.trim()).catch(() => null)
 const lapCount = (page) => page.$$eval(LAPS, (r) => r.length)
 const selected = (page) => page.$eval('section.laps tr.sel td', (td) => td.firstChild.textContent.trim()).catch(() => null)
+
+/** Stages a drop of `files` in the page: `window.__fireDrop()` then dispatches it synchronously,
+ *  so a case can drop in the same task as a click (drop() needs a round trip first). */
+async function stageDrop(page, files) {
+  await page.evaluate(() => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    i.multiple = true
+    i.id = '__stage'
+    i.hidden = true
+    document.body.append(i)
+  })
+  await page.setInputFiles('#__stage', files)
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    for (const f of document.getElementById('__stage').files) dt.items.add(f)
+    document.getElementById('__stage').remove()
+    window.__fireDrop = () => dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+}
 
 /** A drop of `files` built inside the page (a DataTransfer of File objects, no handles). */
 async function drop(page, files) {
@@ -245,6 +272,10 @@ const cases = {
 
   // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left.
   async 'export-cancel-and-drop'(page) {
+    // WEB-39: the dropped recording is made BEFORE the export starts. short() is lazy and its
+    // first call runs synth_gopro synchronously, which blocked this script for as long as a CI
+    // runner's whole export took: the export was saved, the drop rightly accepted, no line shown.
+    short()
     expect((await open(page, gp())) === 'laps', 'no laps')
     const before = await lapCount(page)
     await exportStart(page)
@@ -266,6 +297,52 @@ const cases = {
     })
     expect(left === null, `a cancelled export left ${await page.evaluate(() => window.__savedAs)} (${left})`)
     return `"${line}"; after Cancel no file is left`
+  },
+
+  // 4a. WEB-39: the export counts as in progress from the click that starts it — a drop at 0, 10,
+  //    50 or 200 ms after the click, on a CPU throttled 8x, is refused with the line. Each delay
+  //    runs twice: on the real button, and on the lazy stand-in whose chunk is held back 1.5 s
+  //    (its click only queues the export, which the chunk starts on mount). Service workers are
+  //    blocked here: a cached chunk would not pass through the route that holds it back.
+  async 'export-drop-right-after-click'() {
+    short()
+    const page = await newPage(site.url, { serviceWorkers: 'block' })
+    const seen = []
+    const bad = []
+    for (const standIn of [false, true]) {
+      for (const ms of [0, 10, 50, 200]) {
+        if (standIn) await page.route(/ExportPanel-[^/]*\.js$/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue() })
+        else await page.unrouteAll()
+        expect((await open(page, gp())) === 'laps', 'no laps')
+        const before = await lapCount(page)
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 })
+        expect(!!(await page.$('.export:not([data-export]) button.primary')) === standIn, `stand-in shown: ${!standIn}`)
+        await stageDrop(page, short())
+        await page.evaluate(async (wait) => {
+          document.querySelector('.export button.primary').click()
+          if (wait) await new Promise((ok) => setTimeout(ok, wait))
+          window.__fireDrop()
+        }, ms)
+        await page.waitForSelector('.error', { timeout: 10000 }).catch(() => null)
+        const line = await text(page, '.error span')
+        const at = `${standIn ? 's' : 'b'}${ms}`
+        if (line !== 'Export in progress — the new recording opens when it finishes or you cancel.') bad.push(`${at}: line ${line}`)
+        else if (!(await page.waitForSelector('[data-export=running] button', { timeout: 15000 }).catch(() => null))) bad.push(`${at}: no export running`)
+        else if ((await lapCount(page)) !== before) bad.push(`${at}: the drop replaced the session`)
+        else {
+          await page.click('[data-export=running] button')
+          await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 15000 })
+          seen.push(at)
+        }
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+        await cdp.detach()
+      }
+    }
+    await page.context().close()
+    expect(!bad.length, bad.join('; '))
+    expect(!page.errors.length, page.errors.join(' | '))
+    return `refused at ${seen.join(' ')} ms after the click (8x CPU throttle; s = the lazy stand-in)`
   },
 
   // 4b. A reload mid-export (WEB-42): the picked file is never left PARTIAL. The writable writes
@@ -387,18 +464,41 @@ const cases = {
     return 'Space on a button and ↓ in a scrollable box left alone; ↓ on the lap table still selects'
   },
 
-  // 13. GX01 + GX03: the gap is named, and a lap timed across it is not counted.
+  // 13. GX01 + GX03: the gap is named, and a lap timed across it is not counted. WEB-48: in the
+  //    desktop's words (studio/chapters.py missing_notice).
   async 'missing-chapter'(page) {
     const [a, , c] = gp3()
     expect((await open(page, [a, c])) === 'laps', 'no laps')
     const line = await text(page, '.notice span')
     const b = basename(gp3()[1])
-    expect(line === `Chapter 2 is missing (${b}) — laps around the gap are not counted.`, `notice: ${line}`)
+    expect(line === `Chapter 2 (${b}) is not among these files, so the recording jumps across it and a lap timed across the gap is wrong.`, `notice: ${line}`)
     const marks = await page.$$eval(LAPS, (r) => r.filter((t) => /chapter gap/.test(t.textContent) || t.classList.contains('invalid'))
       .map((t) => t.querySelector('td').firstChild.textContent))
     const fastest = await page.$eval(`${LAPS}.fastest td`, (td) => td.firstChild.textContent).catch(() => null)
     expect(!marks.includes(fastest), `the fastest lap ${fastest} is one around the gap`)
     return `"${line}"; laps not counted: ${marks.join(', ') || 'none'}; fastest ${fastest}`
+  },
+
+  // 13b. WEB-48: GX02 + GX03, chapter 1 not dropped: the desktop's "starts at chapter 2" line,
+  //    and the laps still come (no lap is timed across anything: the chain has no hole).
+  async 'missing-first-chapter'(page) {
+    const [a, b, c] = gp3()
+    expect((await open(page, [b, c])) === 'laps', 'no laps')
+    const line = await text(page, '.notice span')
+    expect(line === `This recording starts at chapter 2: chapter 1 (${basename(a)}) is not among these files, so the first minutes are missing.`, `notice: ${line}`)
+    const n = await lapCount(page)
+    const gapped = await page.$$eval(LAPS, (r) => r.filter((t) => /chapter gap/.test(t.textContent)).length)
+    expect(n > 0 && gapped === 0, `${n} laps, ${gapped} marked across a gap`)
+    return `"${line}"; ${n} laps, none across a gap`
+  },
+
+  // 13c. WEB-48: the whole recording (GX01 + GX02 + GX03) says nothing about chapters.
+  async 'complete-chapters'(page) {
+    expect((await open(page, gp3())) === 'laps', 'no laps')
+    await page.waitForTimeout(300)
+    const line = await text(page, '.notice span')
+    expect(line === null, `notice on a whole recording: ${line}`)
+    return `${await lapCount(page)} laps, no notice`
   },
 
   // 14. GX010070 from two folders is two recordings; one name twice in a folder keeps the larger.
@@ -439,7 +539,7 @@ const cases = {
 
   // 16. Accessibility (WEB-42): the chart says in words what it draws, focus lands on the session's
   //    heading, the view has one live region, "More" and the Recent list work from the keyboard,
-  //    and the Quick clip says it starts early.
+  //    and the Quick clip says it may start early and end late (WEB-48: both ends are keyframes).
   async 'a11y-session'(page) {
     expect((await open(page, gp())) === 'laps', 'no laps')
     const focused = await page.evaluate(() => document.activeElement?.matches('h2.track-name') ?? false)
@@ -458,7 +558,7 @@ const cases = {
     expect(await page.$eval('.export details', (d) => d.open), '"More" did not open on Enter')
     await page.keyboard.press('Tab')
     const quick = await page.evaluate(() => document.activeElement?.textContent ?? '')
-    expect(quick === 'Quick clip (no overlay, starts up to 1 s early)', `Tab from More: "${quick}"`)
+    expect(quick === 'Quick clip (no overlay, may start early and end late)', `Tab from More: "${quick}"`)
     await page.goto(page.base)
     await page.waitForSelector('.recent-open', { timeout: 10000 })
     let tabs = 0
@@ -503,8 +603,10 @@ const cases = {
     await page.click('details.stats > summary')
     const rows = await page.$$('table.stats-table tbody tr')
     expect(rows.length >= 2, `${rows.length} Stats rows`)
+    await page.click('#stats-tab-braking')   // WEB-38: one table at a time, behind a tab row
     const braking = await page.$$eval('table.stats-braking tbody tr', (r) => r.length)
     expect(braking >= 1, 'no BRAKING rows')
+    await page.click('#stats-tab-corners')
     const minH = await page.$$eval('table.stats-table tbody tr', (r) => Math.min(...r.map((x) => x.getBoundingClientRect().height)))
     expect(minH >= 44, `row height ${minH}`)
     const at = []
@@ -523,6 +625,79 @@ const cases = {
     expect(sw[0] <= 360 && sw[1], `at 360 px: page ${sw[0]} px wide, table scrolls ${sw[1]}`)
     const d = await page.evaluate(() => window.__pacerGDraw)
     return `collapsed at load; marker ${at[0].idx} -> ${at[1].idx}, dot (${at[0].g.map((v) => v.toFixed(2))}) -> (${at[1].g.map((v) => v.toFixed(2))}), "${at[1].readout}"; ${d.n} draws, ${(d.ms / d.n).toFixed(2)} ms each`
+  },
+
+  // WEB-38. The Stats tab row is a keyboard-operable tablist; every table has rows on the journey
+  // recording; at 360 px each table's explanation is fully visible (outside its sideways scroller)
+  // and the speed chart's corner labels do not overlap.
+  async 'stats-tabs-captions-labels'(page) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    const got = await open(page, gp())
+    expect(got === 'laps', `showed ${got}: ${await text(page, '.error')}`)
+    await page.waitForSelector('details.stats', { timeout: 15000 })
+    await page.waitForFunction(() => !!document.querySelector('canvas[data-corner-labels]'), null, { timeout: 15000 })
+    const boxes = await page.evaluate(() => document.querySelector('canvas[data-corner-labels]').dataset.cornerLabels.split(' ').map((b) => b.split(',').map(Number)))
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i][0] >= boxes[i - 1][1], `corner labels overlap at 360 px: ${JSON.stringify(boxes)}`)
+    await page.click('details.stats > summary')
+    // the late message brings PER LAP; wait for its tab
+    await page.waitForSelector('#stats-tab-perlap', { timeout: 15000 })
+    // WEB-45: the late message re-set the chart's session and left it blank (no laps) until a lap
+    // change; after it the plot must still be drawn.
+    const painted = await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => {
+      const c = document.querySelector('canvas[aria-label^="Speed against distance"]')
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let n = 0
+      for (let i = 3; i < d.length; i += 4) if (d[i]) n++
+      ok(n)
+    })))
+    expect(painted > 1000, `the speed chart is blank after the late message (${painted} pixels drawn)`)
+    const ids = await page.$$eval('[role="tablist"] [role="tab"]', (t) => t.map((x) => x.id))
+    expect(ids.length >= 4, `tabs: ${ids}`)
+    // WEB-47: DATA TRUST and PACE head the row, as they head the desktop page; the panel still
+    // opens on Corners. PACE is the six tiles; DATA TRUST says which of its rows are not stated.
+    expect(ids[0] === 'stats-tab-trust' && ids[1] === 'stats-tab-pace', `tab order: ${ids}`)
+    const opened = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
+    expect(opened === 'stats-tab-corners', `opened on ${opened}`)
+    await page.click('#stats-tab-pace')
+    const pace = await page.$$eval('table.stats-pace tbody tr', (r) => r.map((x) => [x.querySelector('th').textContent, x.querySelector('td').textContent]))
+    expect(pace.length === 6 && pace[0][0] === 'best lap' && /^\d+:\d\d\.\d{3}$/.test(pace[0][1]) && pace.some(([c]) => c.startsWith('best rolling')),
+      `PACE tiles: ${JSON.stringify(pace)}`)
+    await page.click('#stats-tab-trust')
+    const trust = await page.evaluate(() => ({ cap: document.getElementById('stats-cap-trust').textContent,
+      rows: [...document.querySelectorAll('table.stats-trust tbody tr')].map((x) => [x.querySelector('th').textContent, x.getBoundingClientRect().height]) }))
+    expect(/Not stated here yet/.test(trust.cap) && trust.rows.some(([t]) => /g-meter/.test(t)) && trust.rows.every(([, h]) => h >= 44),
+      `DATA TRUST: ${JSON.stringify(trust)}`)
+    await page.focus(`#${ids[0]}`)
+    const seen = []
+    for (let k = 0; k < ids.length; k++) {
+      const r = await page.evaluate(() => {
+        const sel = document.querySelector('[role="tab"][aria-selected="true"]')
+        const panel = document.querySelector('[role="tabpanel"]')
+        const cap = panel.querySelector('.stats-cap'), scroller = panel.querySelector('.stats-scroll')
+        const c = cap.getBoundingClientRect()
+        const table = panel.querySelector('table'), note = panel.querySelector('#stats-note-coasting')
+        return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
+          tables: document.querySelectorAll('table.stats-table').length, capInScroller: !!scroller && scroller.contains(cap),
+          capOk: c.left >= 0 && c.right <= window.innerWidth + 0.5 && cap.scrollWidth <= cap.clientWidth + 1,
+          note: note?.textContent ?? null,
+          described: table ? table.getAttribute('aria-describedby').split(' ').every((d) => !!document.getElementById(d)) : !!note }
+      })
+      expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
+      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast)
+      expect((r.tables === 1 && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+        `${r.id}: ${r.tables} tables, ${r.rows} rows`)
+      expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
+      seen.push(`${r.id.replace('stats-tab-', '')} ${r.rows}`)
+      await page.keyboard.press('ArrowRight')
+    }
+    const wrapped = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
+    expect(wrapped === ids[0], `ArrowRight past the end selected ${wrapped}`)
+    await page.keyboard.press('End')
+    const end = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').id)
+    expect(end === ids[ids.length - 1], `End selected ${end}`)
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(sw <= 360, `page ${sw} px wide at 360`)
+    return `${boxes.length} corner labels kept, none overlapping; tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // 17 (WEB-36). A recording with no accelerometer (the demo: GPS only) shows the GPS-derived g and
@@ -605,12 +780,106 @@ const cases = {
     await page.waitForSelector(LAPS, { timeout: 30000 })
     return `${csp.split(';').length} directives; the demo runs under them`
   },
+
+  // WEB-37. Compare's second video pane: a reference picked shows it (a frame, both badges), it
+  // plays and pauses with pane A, a pause or a scrub settles it at pane A's place (≤ 1 frame from
+  // compare.ts's mapping), the reference lap here lies in the other chapter, a reset removes it,
+  // and 50 pick/reset cycles leave one <video> and no live object URL behind.
+  async 'compare-video-pane'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    await page.evaluate(() => {
+      const live = (window.__liveUrls = new Set())
+      const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL)
+      URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
+      URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
+    })
+    const videos = () => page.$$eval('video', (v) => v.length)
+    const urls0 = await page.evaluate(() => window.__liveUrls.size)  // pane A's own were made before the count
+    expect((await videos()) === 1 && !(await page.$('[data-compare-pane], .cmp-badge')), 'a second pane before any pick')
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid)
+    const a = ok[0].n, b = ok.at(-1).n
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    const dbg = (f) => page.evaluate(f)
+    await page.click(`${row(a)} td:nth-child(2)`)  // plays lap a
+    await page.click(`${row(b)} button.vs`)
+    // Pane B's first frame, or on a timeout what the page held: its debug object (functions read),
+    // and each <video>'s readyState, currentTime, paused, seeking, error and source.
+    const paneFrame = (what) => page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`no pane B frame${what}: ${await page.evaluate(() => {
+        const d = window.__pacerCompare
+        const r = d && Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'function' ? v() : k === 'chapterStarts' ? undefined : v]))
+        return JSON.stringify({ d: r, n: document.querySelectorAll('video').length, panes: document.querySelectorAll('[data-compare-pane]').length,
+          src: [...document.querySelectorAll('video')].map((v) => [v.readyState, v.currentTime, v.paused, v.seeking, v.error?.code, v.src.slice(-8)]) })
+      })}`)
+    })
+    await paneFrame('')
+    expect((await videos()) === 2, `${await videos()} <video>s with a reference`)
+    const BADGE = /^Δ (—|0\.00 s|[+−]\d+\.\d\d s [▲▼])$/
+    await page.waitForTimeout(1000)
+    const badges = await page.$$eval('.cmp-badge', (e) => e.map((x) => x.textContent))
+    expect(badges.length === 2 && badges.every((t) => BADGE.test(t)), `badges ${JSON.stringify(badges)}`)
+    // Slaved: playing with A, paused with A.
+    const play = await dbg(() => ({ a: !document.querySelectorAll('video')[0].paused, b: window.__pacerCompare.bPlaying() }))
+    expect(play.a && play.b, `play: A ${play.a} B ${play.b}`)
+    await page.locator('section.laps').focus()
+    await page.keyboard.press('Space')
+    await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1].paused, null, { timeout: 5000 })
+    await page.waitForTimeout(300)
+    const at = () => dbg(() => {
+      const d = window.__pacerCompare, ch = (t) => [...d.chapterStarts].filter((s) => s <= t + 1e-6).length - 1
+      return { aErr: d.settle.tA - d.aT(), bErr: d.bT() - d.settle.target, f: d.frameS, chA: ch(d.aT()), chB: ch(d.bT()), bPaused: document.querySelectorAll('video')[1].paused }
+    })
+    const p = await at()
+    expect(p.bPaused && Math.abs(p.aErr) <= p.f && Math.abs(p.bErr) <= p.f, `pause: ${JSON.stringify(p)}`)
+    expect(p.chA !== p.chB, `the pair is in one chapter (${p.chA})`)
+    // A scrub across the speed chart, paused: B settles where A stops.
+    const box = await (await page.$('canvas[aria-label^="Speed against distance"]')).boundingBox()
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width * 0.2, y); await page.mouse.down()
+    for (let k = 0; k <= 20; k++) { await page.mouse.move(box.x + box.width * (0.2 + 0.03 * k), y); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await page.waitForTimeout(1000)
+    const s = await at()
+    expect(s.bPaused && Math.abs(s.aErr) <= s.f && Math.abs(s.bErr) <= s.f, `scrub: ${JSON.stringify(s)}`)
+    // Reset removes it; 50 cycles leave nothing behind.
+    await page.click('.vs-chip')
+    await page.waitForFunction(() => !document.querySelector('[data-compare-pane], .cmp-badge'), null, { timeout: 5000 })
+    expect((await videos()) === 1, 'reset left a second <video>')
+    let fallbacks = 0  // picks whose frame rVFC had not reported in time (WEB-46)
+    for (let k = 0; k < 50; k++) {
+      await page.click(`${row(b)} button.vs`)
+      await paneFrame(` (cycle ${k + 1} of 50)`)
+      fallbacks += await dbg(() => window.__pacerCompare.fallbacks())
+      await page.click('.vs-chip')
+      await page.waitForFunction(() => !document.querySelector('[data-compare-pane]'), null, { timeout: 5000 })
+    }
+    const end = await dbg(() => ({ v: document.querySelectorAll('video').length, u: window.__liveUrls.size }))
+    expect(end.v === 1 && end.u <= urls0, `after 50 cycles: ${end.v} <video>, ${end.u} live URLs (was ${urls0})`)
+    return `lap ${a} vs ${b} (chapters ${p.chA + 1}/${p.chB + 1}): ${badges.join(' | ')}; pause B ${(p.bErr * 1000).toFixed(1)} ms, `
+      + `scrub B ${(s.bErr * 1000).toFixed(1)} ms off its target (frame ${(p.f * 1000).toFixed(1)} ms); 50 cycles: ${end.v} <video>, ${end.u} live URLs, ${fallbacks} landing(s) read from currentTime`
+  },
+
+  // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.
+  async 'compare-video-demo'(page) {
+    await page.goto(page.base)
+    await page.click('#demo')
+    await page.waitForSelector(LAPS, { timeout: 30000 })
+    const rows = await page.$$(LAPS)
+    await rows[0].click()
+    await (await rows[rows.length - 1].$('button.vs')).click()
+    await page.waitForSelector('.vs-chip')
+    await page.waitForTimeout(800)
+    expect(!(await page.$('[data-compare-pane], .cmp-badge')) && !(await page.evaluate(() => window.__pacerCompare)), 'a second pane in the demo')
+    return 'a reference picked; no second pane, no error'
+  },
 }
 
 let failed = 0
 try {
   site = await preview(dist)
-  for (const [name, run] of Object.entries(cases)) {
+  for (const [name, run] of Object.entries(cases).flatMap((c) => Array(repeat).fill(c))) {
     if (!want(name)) continue
     const page = run.length ? await newPage() : null
     try {

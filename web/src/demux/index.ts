@@ -12,7 +12,7 @@
 // Nothing is gated, cleaned or smoothed.
 
 import type { ChapterFile, RawTelemetry, Recording } from '../contracts';
-import { gapJoins, groupRecordings } from './chapters';
+import { gapJoins, groupRecordings, missingChapters } from './chapters';
 import { readGpmf, Quats, Vec3s, type GpsKind, type ImuKey } from './gpmf';
 import { gpmfTable, IncompleteMp4Error, parseMoov, readMoov, videoInfo, type GpmfTable } from './mp4';
 
@@ -144,12 +144,17 @@ export async function readRecording(
     });
     imu = { gyro: gyro.trimmed(), grav: grav.trimmed(), accl: accl.trimmed(), cori: cori.trimmedQ() };
   }
-  const gaps = gapJoins(rec.chapters.map(c => c.name));
+  const names = rec.chapters.map(c => c.name);
+  const gaps = gapJoins(names);
+  // WEB-48: every chapter of the recording that is not among these, the leading ones included (a
+  // drop that starts at chapter 2): the notice's input, as studio/chapters.py missing_chapters.
+  const absent = names.length ? missingChapters(names[0], names) : [];
   return {
     t, mediaT, lat, lon, alt, speed, dop, fix, chapterFirstIdx, chapterMediaStartS, chapterDurationS,
     camera, gps: kind, video: reads.map(r => r.video), speed3d, gpsMs,
     ...(imu ? { imu } : {}),
     ...(gaps.length ? { missingChapters: gaps } : {}),
+    ...(absent.length ? { absentChapters: absent } : {}),
   };
 }
 

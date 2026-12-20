@@ -11,7 +11,7 @@
 // stays on raw.mediaT. Session.mediaT and startMediaT/endMediaT map that axis to the picture through
 // the fitted affine media clock (media_clock.fit), minus the GPS lag when the caller passes one.
 
-import { sessionChannels, type SessionChannels } from './channels'
+import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
@@ -19,12 +19,13 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
-import { brakeRowsTable, cornerRows } from './statsTables'
+import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerRows, perLapRows, straightsTable } from './statsTables'
 import { classifyLaps, hasGap, lapHasDropout, missingFixSteps } from './laps'
 import { measureGpsLag, type Imu, type LagMeasure } from './lag'
 import { axisRefusal, computeGMeter, sourceNote, type GMeter, type QuatColumns } from './gmeter'
-import { clean, gateQuality, gps9Times, smoothTrack, type Fixes } from './signal'
-import { summarize } from './stats'
+import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
+import { bestRollingLap, paceTable, trustRows } from './statsPace'
+import { bestCandidates, summarize } from './stats'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
 export type AnalysisErrorCode = 'no-gps' | 'not-gopro' | 'read-failed' | 'never-moved'
@@ -104,13 +105,36 @@ function neverMoved(f: Fixes): boolean {
   return true
 }
 
-/** "Chapter 2 is missing (GX020070.MP4) — laps around the gap are not counted." */
-export function missingChapterLine(gaps: { names: string[] }[]): string {
-  const names = gaps.flatMap((g) => g.names)
-  const nums = names.map((n) => Number(/^G[XHLP](\d{2})/i.exec(n)?.[1] ?? NaN))
-  const one = names.length === 1
-  return `Chapter${one ? '' : 's'} ${nums.join(', ')} ${one ? 'is' : 'are'} missing (${names.join(', ')})` +
-    ' — laps around the gap are not counted.'
+/** studio/chapters.py missing_notice, on one line: where the recording starts when its first
+ *  chapters are not there, and that it jumps across a missing middle one. "Not in the folder"
+ *  reads "not among these files": a drop names files, not a folder. Ends in a full stop like the
+ *  other notices. Null when nothing is missing. */
+export function missingChapterLine(missing: [number, string][]): string | null {
+  let lead = 0
+  while (lead < missing.length && missing[lead][0] === lead + 1) lead++
+  const first = missing.slice(0, lead), gaps = missing.slice(lead)
+  const numbers = (m: [number, string][]) => {
+    const n = m.map(([k]) => String(k))
+    return n.length === 1 ? `chapter ${n[0]}` : `chapters ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`
+  }
+  // _MAX_NAMED_SKIPS = 3: the line stays one line however many are gone.
+  const files = (m: [number, string][]) =>
+    m.slice(0, 3).map(([, f]) => f).join(', ') + (m.length > 3 ? `, +${m.length - 3} more` : '')
+  const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
+  if (first.length && gaps.length) {
+    return `This recording starts at chapter ${lead + 1} and skips ${numbers(gaps)} (${files(missing)} ` +
+      `are not among these files): a lap timed across ${gaps.length === 1 ? 'the gap' : 'a gap'} is wrong.`
+  }
+  if (first.length) {
+    return `This recording starts at chapter ${lead + 1}: ${numbers(first)} (${files(first)}) ` +
+      `${lead === 1 ? 'is' : 'are'} not among these files, so the first minutes are missing.`
+  }
+  if (gaps.length) {
+    const [verb, it, gap] = gaps.length === 1 ? ['is', 'it', 'the gap'] : ['are', 'them', 'a gap']
+    return `${cap(numbers(gaps))} (${files(gaps)}) ${verb} not among these files, so the recording ` +
+      `jumps across ${it} and a lap timed across ${gap} is wrong.`
+  }
+  return null
 }
 
 function fixesOf(raw: RawTelemetry & RawExtras): Fixes {
@@ -137,6 +161,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
   if (neverMoved(f)) throw new AnalysisError('never-moved', NEVER_MOVED)
 
   const times = gps9Times(f.ms, f.naive)
+  const estimated = !usedGps9(f.ms)
   const fitted = fit(times, f.naive)
   let clock = withGpsLag(fitted, opts.gpsLagS)
   let lag: LagMeasure | null = null
@@ -230,7 +255,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       lapEdges,
     }
     if (clock.gpsLag !== 0) session.gpsLagS = clock.gpsLag
-    if (raw.missingChapters?.length) session.notice = missingChapterLine(raw.missingChapters)
+    // WEB-48: the leading chapters too (a drop that starts at chapter 2), in the desktop's words.
+    const missingLine = missingChapterLine(raw.absentChapters ?? [])
+    if (missingLine) session.notice = missingLine
     // WEB-33: the brake / coast channels (Session.driving) over the valid laps, laid onto the
     // track samples for the speed chart's bands.
     // WEB-36: the g-meter (Session._build_gmeter): the IMU joined BY LABEL to the trace, one fit per
@@ -247,6 +274,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       // WEB-36: the Stats page's CORNERS table, its cells as the desktop prints them.
       const rows = cornerRows(sc)
       if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
+      // WEB-38: CORNERS BY LAP, the laps × corners grid.
+      const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional)
+      if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
+      // WEB-39: STRAIGHTS, the partition's even segments.
+      const straights = straightsTable(sc)
+      if (straights) session.stats = { ...session.stats, corners: session.stats?.corners ?? [], straights }
     }
     let segmentBests: SegmentBests | null = null
     if (sc.corners && sc.best !== null) {
@@ -285,7 +318,11 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         if (opps && sc.corners.list.length) into.coaching = coachingField(opps, valid.length, sc.dropout.size, brakes)
         // WEB-36: the Stats page's BRAKING table, beside CORNERS.
         const braking = brakeRowsTable(sc.corners.list.map((c) => c.cid), brakeRows, detail)
-        if (braking.length || session.stats) into.stats = { corners: session.stats?.corners ?? [], ...(braking.length ? { braking } : {}) }
+        // WEB-39: COASTING, off the same channels' coast spans.
+        const cr = coastRows(sc, channels)
+        const coasting = cr ? coastTable(sc.corners.list.map((c) => c.cid), cr) : null
+        if (braking.length || coasting || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [],
+          ...(braking.length ? { braking } : {}), coasting: coasting ?? undefined }
       }
       return { channels, opportunities, brakes, brakeRows }
     }
@@ -297,28 +334,59 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
     }
     const byN = new Map<number, 'open' | 'band' | 'stopped'>()
     for (const [i, r] of reasons) byN.set(i + 1, r)
+    // WEB-38: the Stats page's PER LAP table — its g, brake and coast cells read the g-meter, so it
+    // is built once the meter is (with the late message when deferred).
+    const perLap = (g: Session['g'] | undefined, channels: SessionChannels | null, stats: Session['stats']): Session['stats'] => {
+      const warned = new Set<number>([...sc.dropout, ...sc.offLine.keys(), ...gapLaps])
+      const rows = perLapRows({ valid, lapTime: (i) => info[i].timeS, window: (i) => { const m = toMedia(clock, info[i].startT); return [m, m + info[i].timeS] },
+        arrays: (i) => { const a = sc.arrays(i); return { ...a, v: a.v.map((x) => x * 3.6) } }, channel: (i) => channels?.laps.get(i), g: g ?? null,
+        brakeTime: (i) => { const ch = channels!.laps.get(i)!; return brakeTimeOn(sc.arrays(i).elapsed, ch.on, ch.events) },
+        best: session.track.provisional ? null : sc.best, warned })
+      // WEB-39: CORNERS' eighth column, Grip (est), off the same meter.
+      const grip = stats?.corners.length ? gripCells(sc, g ?? null, C.t, Float64Array.from(C.fullSpeed, (v) => v * 3.6)) : null
+      const corners = grip && stats ? stats.corners.map((r, k) => ({ ...r, cells: [...r.cells.slice(0, 7), grip[k]] })) : stats?.corners
+      // WEB-47: PACE and DATA TRUST, built here so they ride the late message (the rolling best
+      // walks every consecutive clean pair's columns; DATA TRUST names the g source).
+      const closedValid = valid.filter((i) => i + 1 < info.length)
+      const rolling = bestRollingLap(closedValid, bestCandidates(out).map((l) => l.n - 1), (i) => info[i].timeS,
+        (i) => !out[i]!.clean, (i) => sc.cols(i))
+      const excluded = new Map([...reasons].filter(([i]) => i + 1 < info.length))
+      const pace = paceTable(out, rolling, estimated)
+      const trust = trustRows({ laps: out, closed: Math.max(0, info.length - 1), excluded, trackName: session.track.name,
+        provisional: session.track.provisional, g: g ? { source: g.source, ...(g.refusal ? { refusal: g.refusal } : {}) } : null })
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust }
+    }
     if (!opts.deferG) {
       const gmeter = gmeterOf(raw, cols.t, cols.x, cols.y, cols.fullSpeed)
       const g = gField(gmeter)
       if (g) session.g = g
       const d = derive(gmeter?.source === 'accl', session)
+      const st = perLap(g, d.channels, session.stats)
+      if (st) session.stats = st
       return { session, analysis: { clock, lag, reasons: byN, segmentBests, gmeter, ...d } }
     }
     const early = provisionalAccl(raw)
     const d = derive(early, session)
+    const earlyStats = session.stats
     disposeLaps = false
     C = { t: cols.t.slice(), x: cols.x.slice(), y: cols.y.slice(), fullSpeed: cols.fullSpeed.slice(), starts: raw.chapterMediaStartS.slice() }
     const late = (): LatePatch => {
       try {
         const gmeter = gmeterOf({ ...raw, chapterMediaStartS: C.starts }, C.t, C.x, C.y, C.fullSpeed)
         const patch: Partial<Session> = {}
+        let redo: ReturnType<typeof derive> | undefined
         const g = gField(gmeter)
         if (g) patch.g = g
         if ((gmeter?.source === 'accl') !== early) {
           // The meter refused the accelerometer: the threshold moves to the GPS grid.
           const into: Partial<Session> = {}
-          derive(!early, into)
+          redo = derive(!early, into)
           patch.brake = into.brake; patch.coast = into.coast; patch.coaching = into.coaching; patch.stats = into.stats
+          const st = perLap(g, redo!.channels, into.stats)
+          if (st) patch.stats = st
+        } else {
+          const st = perLap(g, d.channels, earlyStats)
+          if (st) patch.stats = st
         }
         return patch
       } finally {
@@ -338,7 +406,8 @@ export function gmeterOf(raw: RawTelemetry & RawExtras, t: Float64Array, x: Floa
   const st = raw.chapterMediaStartS
   const bounds: [number, number][] | undefined = st.length > 1
     ? Array.from(st, (o, i) => [o, i + 1 < st.length ? st[i + 1] : o + 1e9] as [number, number]) : undefined
-  const v = Float64Array.from(fullSpeed, (s) => (s * 3.6) / 3.6)
+  const v = new Float64Array(fullSpeed.length)
+  for (let i = 0; i < v.length; i++) v[i] = (fullSpeed[i] * 3.6) / 3.6
   const imu = raw.imu
   const g = computeGMeter(imu?.accl, imu?.grav, imu?.cori, t, x, y, v, bounds)
   return g.times.length ? g : null

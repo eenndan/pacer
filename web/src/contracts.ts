@@ -25,6 +25,11 @@ export interface RawTelemetry {
    *  GX03): k = the index of the chapter AFTER the jump, names = the missing chapters' file
    *  names (studio/chapters.py gap_joins). Absent when the chapters are consecutive. */
   missingChapters?: { k: number; names: string[] }[]
+  /** WEB-48: every chapter of the recording not among the chained ones, as [chapter number, the
+   *  camera's file name], ascending — the leading ones too (a drop of GX02 + GX03 starts at
+   *  chapter 2), which `missingChapters` has no join for (studio/chapters.py missing_chapters).
+   *  Absent when none is missing; a missing LAST chapter is never invented. */
+  absentChapters?: [number, string][]
 }
 
 export interface Lap {
@@ -139,7 +144,27 @@ export interface Session {
   stats?: { corners: { n: number; direction: 'left' | 'right'; cells: string[]; marked: boolean }[]
     /** BRAKING (studio/stats_braking.py): Corner · n · Onset σ m · Span m · Commit % · Bound m (est),
      *  the corners with a matched brake event; absent when none has one. */
-    braking?: { n: number; cells: string[] }[] }
+    braking?: { n: number; cells: string[] }[]
+    /** WEB-38: CORNERS BY LAP (stats_panel._refresh_corner_grid): Lap · Lap time · C1…, per clean lap
+     *  the cells as printed, each corner's heat level (−2…+2) and whether its window was unmatched. */
+    byLap?: { columns: string[]; rows: { n: number; cells: string[]; heat: number[]; muted: boolean[] }[] }
+    /** WEB-38: PER LAP (stats_panel._refresh_lap_table): Lap · Time · Vmax · Avg · Min · Lat g · Brk g ·
+     *  Brake s · Coast s per valid lap, as printed; arrives with the late message (it reads Session.g). */
+    perLap?: { n: number; cells: string[] }[]
+    /** WEB-39: STRAIGHTS (studio/stats_straights.py): Straight · Best · Median · σ (s) · Trap best ·
+     *  Trap med · Exit Δ, the heading with its "too short to list" count; `n` = the corner feeding it. */
+    straights?: { heading: string; rows: { n: number; cells: string[] }[] }
+    /** WEB-39: COASTING (studio/stats_coasting.py): Where · s / lap · Laps · Share % · vs the top
+     *  place, its heading and note; `n` = the corner a row rings. Reads the coast channel, so it is
+     *  re-sent with the late message when the threshold moves. */
+    coasting?: { heading: string; note: string; rows: { n: number; cells: string[] }[] }
+    /** WEB-47: PACE (stats_panel's six tiles): the heading ("PACE · needs 1 clean lap" with none) and
+     *  per tile its caption and value as printed. Arrives with the late message. */
+    pace?: { heading: string; rows: { caption: string; value: string }[] }
+    /** WEB-47: DATA TRUST (stats_trust.TrustSection), the rows the browser can state (statsPace.ts
+     *  names the rest): value = lead + words + the rest, `words` the verdict in its tone. */
+    trust?: { term: string; value: string; caveat: boolean; lead?: string; words?: string
+      tone?: 'good' | 'caution' | 'bad' | 'neutral' }[] }
   g?: { t: Float64Array; lat: Float64Array; long: Float64Array; source: 'accl' | 'gps'; refusal?: string; note?: string }
 }
 

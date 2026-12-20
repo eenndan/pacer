@@ -22,7 +22,7 @@
 // which LAPACK's U·Vᵀ equals mathematically) — so the gate is a tolerance, stated there.
 
 import type { ImuColumns } from './lag'
-import { interp } from './lag'
+import { interp, interpMany } from './lag'
 import { boxcar as npBoxcar, median } from './np'
 import { G, speedLongG, gGrid } from './channels'
 import { fma } from '../demux/gpmf'
@@ -223,8 +223,62 @@ interface GpsG { long: Float64Array; lat: Float64Array; fx: Float64Array; fy: Fl
 /** gmeter._medfilt: an edge-shrinking running median of 5. */
 function medfilt5(a: Float64Array): Float64Array {
   const n = a.length, h = 2, out = new Float64Array(n)
-  for (let i = 0; i < n; i++) out[i] = median(a.subarray(Math.max(0, i - h), Math.min(n, i + h + 1)))
+  // WEB-38: an insertion sort of the ≤ 5 window into one reused buffer, not a sorted copy per
+  // sample — the same order statistics, so the same answer; a window holding a NaN takes the
+  // general path (np.median's NaN rules).
+  const w = new Float64Array(5)
+  for (let i = 0; i < n; i++) {
+    const lo = Math.max(0, i - h), hi = Math.min(n, i + h + 1), m = hi - lo
+    let k = 0, nan = false
+    for (let j = lo; j < hi; j++) {
+      const v = a[j]
+      if (v !== v) { nan = true; break }
+      let p = k++
+      while (p > 0 && w[p - 1] > v) { w[p] = w[p - 1]; p-- }
+      w[p] = v
+    }
+    out[i] = nan ? median(a.subarray(lo, hi)) : m % 2 ? w[m >> 1] : (w[(m >> 1) - 1] + w[m >> 1]) / 2
+  }
   return out
+}
+
+/** np.median by selection, not a full sort (WEB-38: the axis check's medians run over every ACCL
+ *  sample): the same middle values as a sort, so the same result; a NaN takes np.median's path. */
+function medianSelect(src: ArrayLike<number>): number {
+  const n = src.length
+  if (n < 64) return median(src)
+  const a = Float64Array.from(src)
+  for (let i = 0; i < n; i++) if (a[i] !== a[i]) return median(src)
+  const m = n >> 1
+  const hiV = select(a, m)
+  if (n % 2) return hiV
+  // the largest of a[0..m) is the (m-1)th order statistic once a[m] is in place
+  let loV = a[0]
+  for (let i = 1; i < m; i++) if (a[i] > loV) loV = a[i]
+  return (loV + hiV) / 2
+}
+
+/** Hoare quickselect: a[k] becomes the k-th smallest, everything before it ≤ it. */
+function select(a: Float64Array, k: number): number {
+  let l = 0, r = a.length - 1
+  while (r > l) {
+    const mid = (l + r) >> 1
+    // median of three as the pivot
+    let x = a[l], y = a[mid], z = a[r]
+    if (x > y) { const t = x; x = y; y = t }
+    if (y > z) { y = z; if (x > y) y = x }
+    const piv = y
+    let i = l, j = r
+    while (i <= j) {
+      while (a[i] < piv) i++
+      while (a[j] > piv) j--
+      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j-- }
+    }
+    if (k <= j) r = j
+    else if (k >= i) l = i
+    else break
+  }
+  return a[k]
 }
 
 /** gmeter._gps_derived_g. */
@@ -267,11 +321,11 @@ export function axisCheck(accl: ImuColumns, grav: ImuColumns): AxisCheck | null 
   const w = Math.max(pyRound(AXIS_SMOOTH_S * n / span), 1)
   const ax = boxcar(accl.x, w), ay = boxcar(accl.y, w), az = boxcar(accl.z, w)
   const gc = [grav.x, grav.y, grav.z]
-  const g0 = interp(ta, grav.t, gc[GRAV_PERM[0]]), g1 = interp(ta, grav.t, gc[GRAV_PERM[1]]),
-    g2 = interp(ta, grav.t, gc[GRAV_PERM[2]])
+  const g0 = new Float64Array(n), g1 = new Float64Array(n), g2 = new Float64Array(n)
+  interpMany(ta, grav.t, [gc[GRAV_PERM[0]], gc[GRAV_PERM[1]], gc[GRAV_PERM[2]]], [g0, g1, g2])
   const gn = new Float64Array(n)
   for (let i = 0; i < n; i++) gn[i] = Math.sqrt(g0[i] * g0[i] + g1[i] * g1[i] + g2[i] * g2[i])
-  if (median(gn) < MIN_GRAV_NORM) return { n: 0, tiltDeg: NaN, measurable: true, ok: false, hasDirection: false }
+  if (medianSelect(gn) < MIN_GRAV_NORM) return { n: 0, tiltDeg: NaN, measurable: true, ok: false, hasDirection: false }
   const ang: number[] = []
   for (let i = 0; i < n; i++) {
     const m = Math.sqrt(ax[i] * ax[i] + ay[i] * ay[i] + az[i] * az[i])
@@ -281,7 +335,7 @@ export function axisCheck(accl: ImuColumns, grav: ImuColumns): AxisCheck | null 
     ang.push(Math.acos(Math.min(Math.max(dot, -1.0), 1.0)))
   }
   if (ang.length < AXIS_MIN_QUIET) return { n: ang.length, tiltDeg: NaN, measurable: false, ok: true, hasDirection: true }
-  const tilt = deg(median(ang))
+  const tilt = deg(medianSelect(ang))
   return { n: ang.length, tiltDeg: tilt, measurable: true, ok: Number.isFinite(tilt) && tilt <= AXIS_MAX_TILT_DEG, hasDirection: true }
 }
 
@@ -291,14 +345,18 @@ export function axisCheck(accl: ImuColumns, grav: ImuColumns): AxisCheck | null 
 function horizontalAccel(accl: ImuColumns, grav: ImuColumns, cori: QuatColumns): [Float64Array, Float64Array] {
   const ta = accl.t, n = ta.length
   const A = [accl.x, accl.y, accl.z], gc = [grav.x, grav.y, grav.z]
-  const gp = GRAV_PERM.map((p) => interp(ta, grav.t, gc[p]))
+  const gp = [new Float64Array(n), new Float64Array(n), new Float64Array(n)]
+  interpMany(ta, grav.t, GRAV_PERM.map((p) => gc[p]), gp)
   for (let i = 0; i < n; i++) {
     const m = Math.max(Math.sqrt(gp[0][i] * gp[0][i] + gp[1][i] * gp[1][i] + gp[2][i] * gp[2][i]), 1e-12)
     gp[0][i] /= m; gp[1][i] /= m; gp[2][i] /= m
   }
-  const qw = interp(ta, cori.t, cori.w), qx = interp(ta, cori.t, cori.x),
-    qy = interp(ta, cori.t, cori.y), qz = interp(ta, cori.t, cori.z)
-  const lw = [new Float64Array(n), new Float64Array(n), new Float64Array(n)]
+  const qw = new Float64Array(n), qx = new Float64Array(n), qy = new Float64Array(n), qz = new Float64Array(n)
+  interpMany(ta, cori.t, [cori.w, cori.x, cori.y, cori.z], [qw, qx, qy, qz])
+  // the columns in CORI's element order, hoisted out of the loop
+  const A0 = A[GRAV_PERM[0]], A1 = A[GRAV_PERM[1]], A2 = A[GRAV_PERM[2]]
+  const G0 = gp[GRAV_PERM[0]], G1 = gp[GRAV_PERM[1]], G2 = gp[GRAV_PERM[2]]
+  const lw0 = new Float64Array(n), lw1 = new Float64Array(n), lw2 = new Float64Array(n)
   let s0 = 0, s1 = 0, s2 = 0
   for (let i = 0; i < n; i++) {
     let qn = Math.sqrt(qw[i] ** 2 + qx[i] ** 2 + qy[i] ** 2 + qz[i] ** 2)
@@ -308,12 +366,11 @@ function horizontalAccel(accl: ImuColumns, grav: ImuColumns, cori: QuatColumns):
     const r10 = 2 * (x * y + z * w), r11 = 1 - 2 * (x * x + z * z), r12 = 2 * (y * z - x * w)
     const r20 = 2 * (x * z - y * w), r21 = 2 * (y * z + x * w), r22 = 1 - 2 * (x * x + y * y)
     // linear accel and gravity, both in CORI's element order (GRAV_PERM)
-    const l0 = A[GRAV_PERM[0]][i] - G * gp[GRAV_PERM[0]][i], l1 = A[GRAV_PERM[1]][i] - G * gp[GRAV_PERM[1]][i],
-      l2 = A[GRAV_PERM[2]][i] - G * gp[GRAV_PERM[2]][i]
-    const v0 = gp[GRAV_PERM[0]][i], v1 = gp[GRAV_PERM[1]][i], v2 = gp[GRAV_PERM[2]][i]
-    lw[0][i] = r00 * l0 + r01 * l1 + r02 * l2
-    lw[1][i] = r10 * l0 + r11 * l1 + r12 * l2
-    lw[2][i] = r20 * l0 + r21 * l1 + r22 * l2
+    const v0 = G0[i], v1 = G1[i], v2 = G2[i]
+    const l0 = A0[i] - G * v0, l1 = A1[i] - G * v1, l2 = A2[i] - G * v2
+    lw0[i] = r00 * l0 + r01 * l1 + r02 * l2
+    lw1[i] = r10 * l0 + r11 * l1 + r12 * l2
+    lw2[i] = r20 * l0 + r21 * l1 + r22 * l2
     s0 += r00 * v0 + r01 * v1 + r02 * v2
     s1 += r10 * v0 + r11 * v1 + r12 * v2
     s2 += r20 * v0 + r21 * v1 + r22 * v2
@@ -329,11 +386,12 @@ function horizontalAccel(accl: ImuColumns, grav: ImuColumns, cori: QuatColumns):
   const e2n = Math.sqrt(e2[0] ** 2 + e2[1] ** 2 + e2[2] ** 2)
   e2 = e2.map((v) => v / e2n)
   const h1 = new Float64Array(n), h2 = new Float64Array(n)
+  const [e10, e11, e12] = e1, [e20, e21, e22] = e2
   for (let i = 0; i < n; i++) {
-    const d = lw[0][i] * g0 + lw[1][i] * g1 + lw[2][i] * g2
-    const x = lw[0][i] - d * g0, y = lw[1][i] - d * g1, z = lw[2][i] - d * g2
-    h1[i] = x * e1[0] + y * e1[1] + z * e1[2]
-    h2[i] = x * e2[0] + y * e2[1] + z * e2[2]
+    const d = lw0[i] * g0 + lw1[i] * g1 + lw2[i] * g2
+    const x = lw0[i] - d * g0, y = lw1[i] - d * g1, z = lw2[i] - d * g2
+    h1[i] = x * e10 + y * e11 + z * e12
+    h2[i] = x * e20 + y * e21 + z * e22
   }
   const lp = Math.max(Math.trunc(LAT_SMOOTH_S * n / Math.max(ta[n - 1] - ta[0], 1e-6)), 1)
   return [boxcar(h1, lp), boxcar(h2, lp)]
@@ -402,9 +460,19 @@ function yawDrift(ta: Float64Array, e: Float64Array, nn: Float64Array, gt: Float
   for (let i = 0; i < n; i++) { ge[i] = ref.long[i] * ref.fx[i] + ref.lat[i] * -ref.fy[i]; gn[i] = ref.long[i] * ref.fy[i] + ref.lat[i] * ref.fx[i] }
   const centres: number[] = [], angles: number[] = []
   const tf = gt[0], tl = gt[n - 1]
+  // WEB-38: on sorted stamps (the usual case) each window is one run found by a pointer that only
+  // moves forward, not a scan of the whole recording per window — the same samples, in order.
+  let sortedT = true
+  for (let i = 1; i < n; i++) if (!(gt[i] >= gt[i - 1])) { sortedT = false; break }
+  let from = 0
   for (const t0 of arange(tf, Math.max(tl - YAW_WIN_S, tf) + YAW_HOP_S, YAW_HOP_S)) {
     const idx: number[] = []
-    for (let i = 0; i < n; i++) if (ref.moving[i] && gt[i] >= t0 && gt[i] < t0 + YAW_WIN_S) idx.push(i)
+    if (sortedT) {
+      while (from < n && gt[from] < t0) from++
+      for (let i = from; i < n && gt[i] < t0 + YAW_WIN_S; i++) if (ref.moving[i]) idx.push(i)
+    } else {
+      for (let i = 0; i < n; i++) if (ref.moving[i] && gt[i] >= t0 && gt[i] < t0 + YAW_WIN_S) idx.push(i)
+    }
     if (idx.length < YAW_MIN_SAMPLES) continue
     const latW = Float64Array.from(idx, (i) => ref.lat[i])
     if (rms(latW) < YAW_MIN_LAT_RMS) continue
@@ -494,7 +562,7 @@ export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | u
   const longG = new Float64Array(n), latG = new Float64Array(n)
   const crosses: CrossCheck[] = []
   let fxa: Float64Array | null = null, fya: Float64Array | null = null
-  if (ref) { fxa = interp(ta, gt, ref.fx); fya = interp(ta, gt, ref.fy) }
+  if (ref) { fxa = new Float64Array(n); fya = new Float64Array(n); interpMany(ta, gt, [ref.fx, ref.fy], [fxa, fya]) }
   const movingF = ref ? Float64Array.from(ref.moving) : null
   for (const [t0, t1] of bounds) {
     let i0 = -1, i1 = -1
@@ -542,7 +610,8 @@ export function computeGMeter(accl: ImuColumns | undefined, grav: ImuColumns | u
       } else { longG[i0 + i] = e[i]; latG[i0 + i] = nn[i] }
     }
     if (cross && fxa && ref && movingF) {
-      const refLong = interp(tS, gt, ref.long), refLat = interp(tS, gt, ref.lat), mvF = interp(tS, gt, movingF)
+      const refLong = new Float64Array(k), refLat = new Float64Array(k), mvF = new Float64Array(k)
+      interpMany(tS, gt, [ref.long, ref.lat, movingF], [refLong, refLat, mvF])
       const mv = new Uint8Array(k)
       for (let i = 0; i < k; i++) mv[i] = mvF[i] > 0.5 && Number.isFinite(longG[i0 + i]) && Number.isFinite(latG[i0 + i]) ? 1 : 0
       const lo = longG.subarray(i0, i1), la = latG.subarray(i0, i1)

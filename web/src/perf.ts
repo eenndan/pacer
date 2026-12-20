@@ -5,10 +5,11 @@
 // `play` is the click (or Space) that asked for a lap to play: first-frame − play is the step-5
 // figure. `export-start` is the export's click, so export-done − export-start is its wall time.
 // `reopen` is a click on a Recent entry (WEB-20): like `drop` it starts a run, and every later
-// mark counts from it, so first-lap after a reopen is the step-7 figure.
-export type PerfMark = 'drop' | 'reopen' | 'ack' | 'first-lap' | 'scan-done' | 'play' | 'first-frame' | 'export-start' | 'export-done'
+// mark counts from it, so first-lap after a reopen is the step-7 figure. `g-late` (WEB-44) is the
+// late g-meter message applied to the shown Session and painted (boot.ts).
+export type PerfMark = 'drop' | 'reopen' | 'ack' | 'first-lap' | 'scan-done' | 'g-late' | 'play' | 'first-frame' | 'export-start' | 'export-done'
 
-const NAMES: readonly PerfMark[] = ['drop', 'reopen', 'ack', 'first-lap', 'scan-done', 'play', 'first-frame', 'export-start', 'export-done']
+const NAMES: readonly PerfMark[] = ['drop', 'reopen', 'ack', 'first-lap', 'scan-done', 'g-late', 'play', 'first-frame', 'export-start', 'export-done']
 let start: 'drop' | 'reopen' = 'drop'
 const PREFIX = 'pacer:'
 const seen: Partial<Record<PerfMark, number>> = {}

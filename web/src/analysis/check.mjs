@@ -6,6 +6,8 @@
 //   node web/src/analysis/check.mjs --oracle OUT.json FILE.MP4 [...]   (WEB-40: real footage)
 //       OUT.json from `dump_oracle.py --real`; the raw columns are the web demux's own read of
 //       the files (only ever READ), so this is the whole web pipeline against Session.load.
+//       WEB-44: with its `real_extra`, also the IMU demux, the g-meter, the deferred path, the
+//       Stats cells and five compare pairs (checkRealExtra).
 //
 // Lap count, crossing indices, valid and clean flags, best lap and track name must be IDENTICAL;
 // lap times and crossings within 1e-6 s; the summary to its printed precision (0.01 s); the start
@@ -99,7 +101,9 @@ const cornersFx = fixture.corners ? { corners: fixture.corners }
   : JSON.parse(readFileSync(join(here, 'fixtures', 'corners.json'), 'utf8'))
 if (!fixture.corners) fixture.cases.push(...cornersFx.cases)
 // WEB-35: the compare fixture (dump_oracle.py compare_of), beside the others.
-const compareFx = fixture.corners ? { cases: {} }
+// WEB-44: a --real oracle carries its own five pairs (dump_oracle.py compare_real_of).
+const realExtra = fixture.real_extra
+const compareFx = fixture.corners ? { cases: realExtra ? { real: realExtra.compare } : {} }
   : JSON.parse(readFileSync(join(here, 'fixtures', 'compare.json'), 'utf8'))
 const compareMod = await import(pathToFileURL(join(here, 'compare.ts')).href)
 
@@ -248,6 +252,7 @@ for (const c of fixture.cases) {
       + `${per.toFixed(2)} ms/lap; default (corner-warped) Δ max|Δ| ${dW.toExponential(2)} s (the warp moves it up to ${dGap.toFixed(3)} s inside the lap)`
   }
   if (compareFx.cases[c.name]) console.log(`${c.name} ${checkCompare(c.name, s, compareFx.cases[c.name])}`)
+  if (realExtra) console.log(await checkRealExtra(c.name, raw, s, analysis, realExtra))
   const dRate = Math.abs(analysis.clock.rate - mc.rate), dOff = Math.abs(analysis.clock.offset - mc.offset)
   if (!(dRate <= 1e-12 && dOff <= 1e-9)) fail(`${c.name} media clock: rate Δ ${dRate}, offset Δ ${dOff}`)
   console.log(`${c.name}: ${s.laps.length} laps (${s.summary.cleanCount} clean), best ${s.summary.fastestN} `
@@ -255,6 +260,101 @@ for (const c of fixture.cases) {
     + `${maxLap.toExponential(2)} s, start line ${maxLine.toExponential(2)} m, x/y ${maxXY.toExponential(2)} m, `
     + `speed ${maxV.toExponential(2)} m/s, t ${maxT.toExponential(2)} s, clock rate ${dRate.toExponential(2)} `
     + `offset ${dOff.toExponential(2)} s; ${lagLine}${deltaLine}; ${cornerLine}; ${ms.toFixed(1)} ms`)
+}
+
+/** WEB-44, --real only: the IMU columns the g-meter reads (ACCL, GRAV, CORI) EQUAL to the
+ *  desktop's read; the loaded g-meter against dump_gmeter.case_of (gmeter_check.ts's tolerances);
+ *  and the deferred path (the worker's: Session posted first, analysis.late() after) ending in the
+ *  same Session as the direct one. Stats cells and compare are checked by their own blocks. */
+async function checkRealExtra(name, raw, s, analysis, X) {
+  const { axisRefusal, sourceNote } = await import(pathToFileURL(join(here, 'gmeter.ts')).href)
+  const { sessionTheta } = await import(pathToFileURL(join(here, 'channels.ts')).href)
+  const out = []
+  // (1) the demux: every IMU column bit-equal
+  let cols = 0, colsEq = 0
+  for (const [k, keys] of [['accl', 'txyz'], ['grav', 'txyz'], ['cori', 'twxyz']]) {
+    const mine = raw.imu?.[k], want = X.imu[k]
+    same(`${name} ${k} samples`, mine?.t.length, want.n)
+    for (const c of keys) {
+      cols++
+      const w = f64(want[c]), g = mine?.[c]
+      let d = g && g.length === w.length ? 0 : Infinity
+      for (let i = 0; d < Infinity && i < w.length; i++) if (!Object.is(g[i], w[i])) d = Math.max(d, Math.abs(g[i] - w[i]) || 1)
+      if (d === 0) colsEq++; else fail(`${name} ${k}.${c}: max |Δ| ${d}`)
+    }
+  }
+  out.push(`IMU demux: ACCL ${X.imu.accl.n}, GRAV ${X.imu.grav.n}, CORI ${X.imu.cori.n} samples, ${colsEq}/${cols} columns bit-equal`)
+  // (2) the loaded g-meter
+  // gmeter_check.ts's figure tolerance; the series' is 10× its 1e-9 g: on the real recording the
+  // lateral g (not the dial's longitudinal, ~1e-15) drifts up to ~1.1e-9 g in the longest chapter's
+  // fit (the per-chapter mount-yaw sums are not summed in numpy's order: gmeter.ts says why).
+  const g = analysis.gmeter, c = X.gmeter, TOL = 1e-9, SERIES_TOL = 1e-8
+  let dS = 0, dF = 0
+  const near = (what, a, b, series) => {
+    const d = Math.abs(a - b)
+    if (series) dS = Math.max(dS, d); else dF = Math.max(dF, d)
+    if (!(d <= (series ? SERIES_TOL : TOL))) fail(`${name} g-meter ${what}: |Δ| ${d} (web ${a}, desktop ${b})`)
+  }
+  if (!g) { fail(`${name}: no g-meter`); return out.join('; ') }
+  const refusal = axisRefusal(g.axis)
+  same(`${name} g-meter source`, g.source, c.source)
+  same(`${name} g-meter refusal`, refusal, c.refusal)
+  same(`${name} g-meter note`, sourceNote(g.source, refusal), c.note)
+  if (g.axis && c.axis) {
+    for (const [k, kk] of [['n', 'n'], ['ok', 'ok'], ['measurable', 'measurable'], ['hasDirection', 'has_direction']]) same(`${name} axis.${k}`, g.axis[k], c.axis[kk])
+    if (c.axis.tilt_deg !== null) near('axis tilt', g.axis.tiltDeg, c.axis.tilt_deg)
+  } else same(`${name} axis present`, !!g.axis, !!c.axis)
+  if (g.cross && c.cross) {
+    same(`${name} cross.n`, g.cross.n, c.cross.n); same(`${name} cross.ok`, g.cross.ok, c.cross.ok)
+    same(`${name} cross.reflect`, g.cross.alignReflect, c.cross.align_reflect)
+    for (const [k, kk] of [['latCorr', 'lat_corr'], ['longCorr', 'long_corr'], ['latRmsAccl', 'lat_rms_accl'], ['latRmsGps', 'lat_rms_gps'],
+      ['longRmsAccl', 'long_rms_accl'], ['longRmsGps', 'long_rms_gps'], ['alignYawDeg', 'align_yaw_deg']]) near(`cross.${k}`, g.cross[k], c.cross[kk])
+  } else same(`${name} cross present`, !!g.cross, !!c.cross)
+  same(`${name} g-meter samples`, g.times.length, c.n)
+  same(`${name} g-meter t0`, g.times[0], c.t0); same(`${name} g-meter t1`, g.times[g.times.length - 1], c.t1)
+  const long = g.longGps ?? g.long
+  const [rt, rl, rg] = [f64(c.t), f64(c.lat), f64(c.long)]
+  const stride = 10
+  if (g.times.length === c.n) {
+    for (let k = 0; k < rt.length; k++) {
+      const i = k * stride
+      if (g.times[i] !== rt[k]) { fail(`${name} g-meter t[${i}]`); break }
+      near(`lat[${i}]`, g.lat[i], rl[k], true); near(`long[${i}]`, long[i], rg[k], true)
+    }
+  }
+  const kmh = Float64Array.from(s.speed, (v) => v * 3.6)
+  const theta = sessionTheta(s.t, kmh, g.source === 'accl' ? [raw.imu.accl.t[0], raw.imu.accl.t[raw.imu.accl.t.length - 1]] : undefined)
+  near('theta_b', theta ?? NaN, c.theta_b, true)
+  if (analysis.channels) near('analyze() theta_b', analysis.channels.thetaB, c.theta_b, true)
+  out.push(`g-meter: ${g.source}, ${g.times.length} samples, axis ${g.axis ? `${g.axis.ok ? 'ok' : 'refused'} (n ${g.axis.n})` : 'none'}, `
+    + `cross ${g.cross ? `${g.cross.ok ? 'ok' : 'refused'} (lat r ${g.cross.latCorr.toFixed(3)}, long r ${g.cross.longCorr.toFixed(3)})` : 'none'}, `
+    + `refusal ${JSON.stringify(refusal)}, note ${JSON.stringify(sourceNote(g.source, refusal))}; series max|Δ| ${dS.toExponential(2)} g, `
+    + `figures ${dF.toExponential(2)}; theta_b ${theta?.toFixed(4)} g`)
+  // (3) deferred = direct
+  const t0 = performance.now()
+  const d = analyzeDetailed(raw, core, { key: `${name}-deferred`, name, bytes: 0 }, { deferG: true })
+  const tEarly = performance.now() - t0
+  const t1 = performance.now()
+  const patch = d.analysis.late()
+  const tLate = performance.now() - t1
+  const b = d.session
+  for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete b[k]; else b[k] = v }
+  const ser = (x) => JSON.stringify([x.g?.source, x.g?.refusal, x.g?.note, x.g && Array.from(x.g.lat), x.g && Array.from(x.g.long),
+    x.brake && Array.from(x.brake), x.coast && Array.from(x.coast), x.coaching, x.stats, x.ideal])
+  const eqD = ser(s) === ser(b)
+  if (!eqD) fail(`${name}: the deferred g-meter path ends in a different Session`)
+  out.push(`deferred = direct: ${eqD ? 'equal' : 'DIFFERENT'} (late patch: ${Object.keys(patch).join(', ')}; analyze ${tEarly.toFixed(0)} ms + late ${tLate.toFixed(0)} ms)`)
+  // (4) compare, per pair
+  for (const P of X.compare.pairs) {
+    const along = compareMod.pairDeltaAlongLap(s, P.a, P.b)
+    const ta = s.laps.find((l) => l.n === P.a).timeS, tb = s.laps.find((l) => l.n === P.b).timeS
+    const w = f64(P.along)
+    let m = 0
+    for (let i = 0; i < w.length; i++) m = Math.max(m, Math.abs(along.deltaS[i] - w[i]))
+    out.push(`  ${P.label} (${P.a} vs ${P.b}${P.flagged ? ', flagged' : ''}): Δ max|Δ| ${m.toExponential(2)} s, finish ${along.deltaS[w.length - 1].toFixed(3)} s vs gap ${(ta - tb).toFixed(3)} s, ${P.ghost.length} ghost samples`)
+  }
+  out.push(`  desktop off-line laps: ${JSON.stringify(X.compare.off_line)}; refusals ${JSON.stringify(X.compare.refusals)}`)
+  return `${name} WEB-44: ${out.join('\n')}`
 }
 
 /** WEB-32: the ideal lap (its total, every lap's printed gap to it, the hide rule) and where the
@@ -555,7 +655,11 @@ try {
 // WEB-36: the Stats page's CORNERS table (fixtures/stats.json, dump_gmeter.py --stats): every cell
 // string-equal to the desktop's, the ◆ marks included.
 {
-  const want = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).corners
+  // WEB-44: a --real oracle carries its own cells (dump_gmeter.corner_cells / braking_cells).
+  const statsFx = realExtra ? { corners: { real: realExtra.stats.corners }, braking: { real: realExtra.stats.braking },
+    byLap: { real: realExtra.stats.byLap ?? null }, perLap: { real: realExtra.stats.perLap ?? [] } }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const want = statsFx.corners
   for (const [name, rows] of Object.entries(want)) {
     const s = statsSeen.get(name)
     if (!s) { if (oi < 0) fail(`stats: no session for ${name}`); continue }
@@ -565,13 +669,15 @@ try {
     if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
     for (let i = 0; i < Math.min(got.length, rows.length); i++) {
       if (got[i].direction !== rows[i].direction) bad.push(`C${rows[i].n} direction`)
+      // WEB-45: the row's tint flag is the ◆ mark's twin
+      if (!!got[i].marked !== rows[i].cells[4].startsWith('◆')) bad.push(`C${rows[i].n} marked ${got[i].marked}`)
       rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`C${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
     }
     if (bad.length) fail(`stats ${name}: ${bad.slice(0, 6).join('; ')}`)
     else console.log(`stats ${name}: CORNERS ${rows.length} rows × 7, ${cells} cells string-equal${rows.some((r) => r.cells[4].startsWith('◆')) ? ' (◆ marks equal)' : ''}`)
   }
   // ...and BRAKING, the same way.
-  const wantB = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).braking ?? {}
+  const wantB = statsFx.braking ?? {}
   for (const [name, rows] of Object.entries(wantB)) {
     const s = statsSeen.get(name)
     if (!s) continue
@@ -584,6 +690,153 @@ try {
     }
     if (bad.length) fail(`stats braking ${name}: ${bad.slice(0, 6).join('; ')}`)
     else console.log(`stats ${name}: BRAKING ${rows.length} rows × 6, ${cells} cells string-equal`)
+  }
+  // WEB-38: CORNERS BY LAP — the columns, every cell, its heat level and its muted flag; absent where
+  // the desktop hides the grid.
+  for (const [name, want] of Object.entries(statsFx.byLap ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.byLap ?? null
+    if (!want || !got) { if (!want !== !got) fail(`stats by-lap ${name}: web ${got ? 'has' : 'lacks'} the grid, desktop ${want ? 'has' : 'lacks'} it`); else console.log(`stats ${name}: CORNERS BY LAP absent on both`); continue }
+    const bad = []
+    if (got.columns.join('|') !== want.columns.join('|')) bad.push(`columns ${got.columns} ≠ ${want.columns}`)
+    if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
+    let cells = 0, marks = 0
+    for (let i = 0; i < Math.min(got.rows.length, want.rows.length); i++) {
+      const a = got.rows[i], b = want.rows[i]
+      b.cells.forEach((c, k) => { cells++; if (c.startsWith('▼')) marks++; if (a.cells[k] !== c) bad.push(`lap ${b.n} col ${k}: web "${a.cells[k]}" ≠ "${c}"`) })
+      if (a.heat.join() !== b.heat.join()) bad.push(`lap ${b.n} heat ${a.heat} ≠ ${b.heat}`)
+      if (a.muted.join() !== b.muted.join()) bad.push(`lap ${b.n} muted ${a.muted} ≠ ${b.muted}`)
+    }
+    if (bad.length) fail(`stats by-lap ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: CORNERS BY LAP ${want.rows.length} laps × ${want.columns.length}, ${cells} cells string-equal (${marks} ▼), heat and muted equal`)
+  }
+}
+
+// WEB-38: PER LAP, every cell (its g, brake and coast columns read the late g-meter).
+{
+  const fx = realExtra ? { real: realExtra.stats.perLap ?? [] }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8')).perLap ?? {}
+  for (const [name, rows] of Object.entries(fx)) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.perLap ?? []
+    const bad = []
+    if (got.length !== rows.length) bad.push(`${got.length} rows, desktop ${rows.length}`)
+    let cells = 0
+    for (let i = 0; i < Math.min(got.length, rows.length); i++) {
+      rows[i].cells.forEach((c, k) => { cells++; if (got[i].cells[k] !== c) bad.push(`lap ${rows[i].n} col ${k}: web "${got[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats per-lap ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: PER LAP ${rows.length} rows × 9, ${cells} cells string-equal`)
+  }
+}
+
+// WEB-39: STRAIGHTS and COASTING on the sessions (heading, note, every cell), then COASTING's ranking
+// on seeded matrices (the synthetic laps never coast) and coast_seconds_by_piece on seeded spans.
+{
+  // WEB-45: a --real oracle carries its own (dump_oracle.py real_extra_of); older ones lack them.
+  const rs = realExtra?.stats
+  const fx = realExtra ? { ...('straights' in rs ? { straights: { real: rs.straights } } : {}),
+    ...('coasting' in rs ? { coasting: { real: rs.coasting } } : {}), ...(rs.grip ? { grip: { real: rs.grip } } : {}) }
+    : JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const table = (what, name, want, got) => {
+    if (!want || !got) {
+      if (!want !== !got) fail(`stats ${what} ${name}: web ${got ? 'has' : 'lacks'} it, desktop ${want ? 'has' : 'lacks'} it`)
+      else console.log(`stats ${name}: ${what} absent on both`)
+      return
+    }
+    const bad = []
+    if (got.heading !== want.heading) bad.push(`heading "${got.heading}" ≠ "${want.heading}"`)
+    if ((got.note ?? null) !== (want.note ?? null)) bad.push(`note "${got.note}" ≠ "${want.note}"`)
+    if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
+    let cells = 0
+    for (let i = 0; i < Math.min(got.rows.length, want.rows.length); i++) {
+      if (got.rows[i].n !== want.rows[i].n) bad.push(`row ${i} rings C${got.rows[i].n} ≠ C${want.rows[i].n}`)
+      want.rows[i].cells.forEach((c, k) => { cells++; if (got.rows[i].cells[k] !== c) bad.push(`row ${i} col ${k}: web "${got.rows[i].cells[k]}" ≠ "${c}"`) })
+    }
+    if (bad.length) fail(`stats ${what} ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: ${what} ${want.rows.length} rows, ${cells} cells, heading${want.note !== undefined ? ' and note' : ''} string-equal`)
+  }
+  for (const [name, want] of Object.entries(fx.straights ?? {})) { const s = statsSeen.get(name); if (s) table('STRAIGHTS', name, want, s.stats?.straights ?? null) }
+  for (const [name, want] of Object.entries(fx.coasting ?? {})) { const s = statsSeen.get(name); if (s) table('COASTING', name, want, s.stats?.coasting ?? null) }
+  for (const [name, want] of Object.entries(fx.grip ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = (s.stats?.corners ?? []).map((r) => r.cells[7])
+    if (got.join() !== want.join()) fail(`stats grip ${name}: web ${got.join(' ')} ≠ desktop ${want.join(' ')}`)
+    else console.log(`stats ${name}: CORNERS Grip (est) ${want.length} cells string-equal (${want.join(' ')})`)
+  }
+  if (fx.coastCases) {
+    const { coastTable, coastSecondsByPiece } = await import('./statsTables.ts')
+    fx.coastCases.reports.forEach((c, i) => table('COASTING', `matrix ${i + 1}`, c.want, coastTable(c.cids, c.rows)))
+    const p = fx.coastCases.pieces
+    const got = coastSecondsByPiece(p.spans.map(([a, b]) => ({ startDist: a, endDist: b })), p.edges, Float64Array.from(p.dist), Float64Array.from(p.elapsed))
+    const d = Math.max(...got.map((v, j) => Math.abs(v - p.want[j])))
+    if (!(d <= 1e-12) || got.length !== p.want.length) fail(`coast_seconds_by_piece: max |Δ| ${d}`)
+    else console.log(`coast_seconds_by_piece: ${got.length} pieces, max |Δ| ${d.toExponential(2)} s`)
+  }
+}
+
+const TRUST_PORTED = ['Start/finish line', 'Track', 'Statistics use', 'GPS dropout', 'Off the line', 'Missing chapter', 'Crossings', 'g-meter']
+// WEB-47: PACE (heading, every tile's caption and value) and DATA TRUST (every row the browser
+// states: term, sentence and caveat flag, in the card's order); a desktop row the web does not state
+// must be one statsPace.ts names as not ported.
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const { TRUST_NOT_PORTED } = await import('./statsPace.ts')
+  for (const [name, want] of Object.entries(fx.pace ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const got = s.stats?.pace
+    const bad = []
+    if (!got) bad.push('no PACE')
+    else {
+      if (got.heading !== want.heading) bad.push(`heading "${got.heading}" ≠ "${want.heading}"`)
+      if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} tiles, desktop ${want.rows.length}`)
+      want.rows.forEach((w, k) => {
+        const g = got.rows[k] ?? {}
+        if (g.caption !== w.caption) bad.push(`tile ${k} caption "${g.caption}" ≠ "${w.caption}"`)
+        if (g.value !== w.value) bad.push(`tile ${k} (${w.caption}) "${g.value}" ≠ "${w.value}"`)
+      })
+    }
+    if (bad.length) fail(`stats PACE ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: PACE heading + ${want.rows.length} tiles × caption, value: ${1 + 2 * want.rows.length} cells string-equal`)
+  }
+  for (const [name, want] of Object.entries(fx.trust ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s) continue
+    const stranger = want.filter(([t]) => !TRUST_NOT_PORTED.includes(t) && !TRUST_PORTED.includes(t)).map(([t]) => t)
+    const ported = want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
+    const got = s.stats?.trust ?? []
+    const bad = stranger.length ? [`desktop rows neither ported nor listed: ${stranger}`] : []
+    if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
+    ported.forEach(([t, v, c], k) => {
+      const g = got[k] ?? {}
+      if (g.term !== t) bad.push(`row ${k} term "${g.term}" ≠ "${t}"`)
+      if (g.value !== v) bad.push(`${t}: "${g.value}" ≠ "${v}"`)
+      if (g.caveat !== c) bad.push(`${t}: caveat ${g.caveat} ≠ ${c}`)
+    })
+    const left = want.length - ported.length
+    if (bad.length) fail(`stats DATA TRUST ${name}: ${bad.slice(0, 6).join('; ')}`)
+    else console.log(`stats ${name}: DATA TRUST ${ported.length} rows × term, value, caveat string-equal (${ported.map((r) => r[0]).join(', ')}); ${left} not ported (${want.filter(([t]) => TRUST_NOT_PORTED.includes(t)).map((r) => r[0]).join(', ')})`)
+  }
+  // ...and the rows the synthetic sessions never reach, on the real card with one accessor patched
+  // (dump_gmeter.trust_cases), through trustRows itself.
+  const { trustRows } = await import('./statsPace.ts')
+  for (const c of fx.trustCases ?? []) {
+    const i = c.input
+    const got = trustRows({ ...i, excluded: new Map(Object.entries(i.excluded).map(([k, v]) => [Number(k), v])) })
+    const ported = c.want.filter(([t]) => !TRUST_NOT_PORTED.includes(t))
+    const bad = []
+    if (got.length !== ported.length) bad.push(`${got.length} rows (${got.map((r) => r.term)}), desktop ${ported.length} (${ported.map((r) => r[0])})`)
+    ported.forEach(([t, v, cv], k) => {
+      const g = got[k] ?? {}
+      if (g.term !== t || g.value !== v || g.caveat !== cv) bad.push(`${t}: web "${g.term}: ${g.value}" (${g.caveat}) ≠ "${v}" (${cv})`)
+      if (g.words && !g.value.startsWith((g.lead ?? '') + g.words)) bad.push(`${t}: the verdict "${g.words}" does not open the value`)
+    })
+    if (bad.length) fail(`stats DATA TRUST case "${c.name}": ${bad.slice(0, 4).join('; ')}`)
+    else console.log(`stats DATA TRUST case "${c.name}": ${ported.length} rows string-equal (${ported.map((r) => r[0]).join(', ')})`)
   }
 }
 
