@@ -120,6 +120,28 @@ def case_of(s):
     return out
 
 
+def real_of(s):
+    """WEB-56, for `dump_oracle.py --real` only: the recording you name through the same in-memory
+    calls — suggest_sectors(n) for n = 1..4, then the even sets for n = 2 and 4 beside line_sets'
+    five, each through set_timing_lines on the session's own start line (never a path that saves:
+    the desktop writes its sidecar only from CentralView), and every lap's de-drift word counted."""
+    suggest = {str(n): [[x.x1, x.y1, x.x2, x.y2] for x in s.suggest_sectors(n)] for n in range(1, 5)}
+    out = case_of(s)
+    start = s.start_line
+    for n in (2, 4):
+        lines = s.suggest_sectors(n)
+        s.set_timing_lines(start, lines, user_confirm=False)
+        out.append({"label": f"even {n}", "lines": [[x.x1, x.y1, x.x2, x.y2] for x in lines],
+                    "collapsed": s.collapsed_sector_lines(),
+                    "splits": {str(i + 1): s.lap_sector_splits(i) for i in s.valid_lap_ids()},
+                    "drift": sorted({s.sector_drift_status(i) for i in s.valid_lap_ids()}),
+                    "sectors": sectors_cells(s), "grid": splits_cells(s)})
+    words = [s.sector_drift_status(i) for i in s.valid_lap_ids()]
+    s.set_timing_lines(start, [], user_confirm=False)
+    return {"cases": {"real": out}, "suggest": {"real": suggest},
+            "drift_counts": {w: words.count(w) for w in sorted(set(words))}}
+
+
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-sectors-")

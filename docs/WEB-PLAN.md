@@ -316,10 +316,22 @@ counts and timings only):
 - Analysis: laps, best lap, clean laps, off-line laps, corners and Δ equal to the desktop app's.
 - Stats (WEB-50): 1,059 cells of CORNERS, BRAKING, CORNERS BY LAP, PER LAP, STRAIGHTS and COASTING,
   13 of PACE and 4 DATA TRUST rows (the IMU↔GPS cross-check among them) string-equal to the desktop.
+  The notes under CORNERS and STRAIGHTS (WEB-56) are string-equal too; the STRAIGHTS note, which
+  no synthetic session produces, appears here.
 - Missing chapters (WEB-50, chapters 1+3 and 2+3 opened alone): the desktop's notice (in the web's
   "not among these files" wording), its laps, ⊘ and ⚠ marks and fastest lap; no page error.
-- Drop → laps: 650 ms median, 794 ms max of 7 (WEB-50); the late g-meter message 1,002 / 1,166 ms.
-- Lap click → first frame: 114 ms median, 197 ms max of 10 (WEB-50).
+- Drop → laps: 640 ms median, 685 ms max of 7, then 618 / 627 ms of 5 (WEB-56, load average about
+  4); the late g-meter message 1,004 / 1,070 ms.
+- Lap click → first frame: 97 ms median, 196 ms max of 12 (WEB-56).
+- Sectors (WEB-56): for 1 to 4 suggested lines the endpoints are within 1.1e-9 m of the desktop's;
+  over seven line sets (even 1–4, one collapsing onto another, two slanted, four 2 m short) every
+  valid lap's splits are within 8.5e-11 s, the collapsed line is the same, and all 1,699 SECTORS and
+  SPLITS cells, columns and notes are string-equal. The de-drift is refused ("untrusted") on two
+  laps, which are timed as the desktop times them. In Chrome: Add sector draws its line in 5–15 ms, the tables
+  follow in 243 ms for the first line (the sectors worker re-derives the laps) and 24 ms after;
+  reopen → lap table 38 ms median without lines, 39 ms with three, which are on the map with both
+  tabs and no click; a re-drop of the same files restores them; Reset clears them for good. No page
+  or console error.
 - Compare, dual 4K (WEB-50): 0 of ~600 frames dropped per pane over 10 s; pane B's first frame
   247–281 ms; Space → B settled in 152–211 ms, within 0.31 frame of its target; the 250 ms
   `currentTime` fallback did not fire. No valid lap spans a chapter join here, so a reference
@@ -349,6 +361,10 @@ after. WebKit shows no difference, and neither does Chrome with 59.94 fps video,
 rate (bare page: 25 ms with one, 27 with two). Pane B issues no seek before pane A's first frame
 (the journey fails if it does). Whether the +10 % budget holds against Chrome's rate is the owner's
 call.
+On the real recording (59.94 fps, 12 clicks each way, two runs): pane A's first frame 78 / 79 ms
+median with the reference on against 77 / 79 ms with none (max 164 / 163 against 179 / 164); pane
+B never seeks before pane A's first frame (0 of 24 clicks). Pane B's first frame after "vs" took
+247–347 ms (one of six over the 300 ms budget, the first pick of a run, load average about 4).
 
 What the figures do not cover:
 - Chrome cannot throttle a worker, so the 4× column slows the page only. Four times the 1× scan of

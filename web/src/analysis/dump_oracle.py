@@ -602,20 +602,30 @@ def real_extra_of(s, paths):
     WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST."""
     sys.path.insert(0, HERE)
     import dump_gmeter as dg
+    import dump_sectors as ds
     r = ingest.read_recording(list(paths))
     imu = {}
     for k, a, cols in (("accl", r[5], "txyz"), ("grav", r[6], "txyz"), ("cori", r[7], "twxyz")):
         a = np.asarray(a, float).reshape(-1, len(cols))
         imu[k] = {"n": len(a), **{c: b64(a[:, j]) for j, c in enumerate(cols)}}
+    straights = dg.straights_cells(s)
+    # WEB-56: its exit-leverage note as dump_gmeter.stats_main adds it, for the table's own check
+    if straights is not None and (note := dg.section_note(s, "straights")):
+        straights["note"] = note
     return {"imu": imu, "gmeter": dg.case_of(s._gmeter, s),
             "stats": {"corners": dg.corner_cells(s), "braking": dg.braking_cells(s),
                       "byLap": dg.corner_grid_cells(s), "perLap": dg.per_lap_cells(s),
                       # WEB-45: the rest of the page on the loaded (ACCL) meter, as the web's own
-                      "straights": dg.straights_cells(s), "coasting": dg.coasting_cells(s),
+                      "straights": straights, "coasting": dg.coasting_cells(s),
                       "grip": dg.grip_cells(s),
                       # WEB-50: PACE and the DATA TRUST card, on the recording itself
-                      "pace": dg.pace_cells(s), "trust": dg.trust_rows(s)},
-            "compare": compare_real_of(s)}
+                      "pace": dg.pace_cells(s), "trust": dg.trust_rows(s),
+                      # WEB-56: the note under CORNERS (dump_gmeter.stats_main's)
+                      "cornersNote": dg.section_note(s, "corners")},
+            "compare": compare_real_of(s),
+            # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
+            # the session's lines and puts them back
+            "sectors": ds.real_of(s)}
 
 
 def compare_real_of(s):
