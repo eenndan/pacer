@@ -27,8 +27,8 @@ import { coreUrl } from './boot'
 import { store, useStore } from './store'
 import { mapSectors } from './marker'
 
-type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides'>
-const KEYS = ['sectors', 'splits', 'lapS', 'sectorGuides'] as const
+type Tables = Pick<NonNullable<Session['stats']>, 'sectors' | 'splits' | 'lapS' | 'sectorGuides' | 'quickestS'>
+const KEYS = ['sectors', 'splits', 'lapS', 'sectorGuides', 'quickestS'] as const
 
 let worker: Worker | null = null
 let workerKey: string | null = null

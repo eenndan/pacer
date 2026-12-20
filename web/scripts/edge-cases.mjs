@@ -211,6 +211,36 @@ async function exportStart(page) {
 
 // ---- the cases ----------------------------------------------------------------------------------
 
+// WEB-61: on the Corners tab, Quickest passes under the CORNERS table and its note: a row per corner
+// (C1…, track order) with a legend; a row click selects its quickest lap and moves the marker, the
+// same row again moves to the next level lap ("lap N (t) · 2 of M") and selects it.
+async function quickestPasses(page) {
+  const sel = () => page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent?.match(/\d+/)?.[0] ?? null)
+  const state = () => page.evaluate(() => {
+    const t = document.querySelector('table.stats-quickest'), under = document.getElementById('stats-note-corners')
+    const rows = [...(t?.querySelectorAll('tbody tr') ?? [])].map((r) => [...r.querySelectorAll('th, td')].map((c) => c.textContent.trim()))
+    return { rows, legend: document.querySelector('#stats-cap-quickest .stats-level')?.textContent ?? null,
+      afterNote: !!t && !!under && !!(under.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING),
+      minH: Math.min(...[...(t?.querySelectorAll('tbody tr') ?? [])].map((r) => r.getBoundingClientRect().height)),
+      marker: window.__pacerMarkerIdx?.() }
+  })
+  const a = await state()
+  expect(a.rows.length >= 1 && a.rows.every((r, i) => r[0].startsWith(`C${i + 1}`) && /^(\d+\.\d\d( ★)?|–)$/.test(r[1])), `Quickest rows ${JSON.stringify(a.rows)}`)
+  expect(a.legend === 'Level = within 0.07 s' && a.afterNote && a.minH >= 44, `Quickest legend/place/height ${JSON.stringify([a.legend, a.afterNote, a.minH])}`)
+  const k = a.rows.findIndex((r) => /more laps?$/.test(r[3]))
+  expect(k >= 0, `no Quickest row with a level lap: ${JSON.stringify(a.rows)}`)
+  await page.click(`table.stats-quickest tbody tr:nth-child(${k + 1}) th button`)
+  await page.waitForTimeout(150)
+  const b = await state(), lap1 = await sel()
+  expect(lap1 === a.rows[k][2] && b.marker != null, `first click selected lap ${lap1}, quickest ${a.rows[k][2]}, marker ${b.marker}`)
+  await page.click(`table.stats-quickest tbody tr:nth-child(${k + 1}) th button`)
+  await page.waitForTimeout(150)
+  const c = await state(), lap2 = await sel()
+  const m = c.rows[k][3].match(/^lap (\d+) \(\d+\.\d\d\) · 2 of (\d+)$/)
+  expect(!!m && m[1] === lap2 && lap2 !== lap1 && c.marker !== b.marker, `second click: "${c.rows[k][3]}", selected ${lap2}, marker ${b.marker} -> ${c.marker}`)
+  return `Quickest passes ${a.rows.length} rows (${a.rows.filter((r) => r[1].endsWith('★')).length} ★), ${a.rows[k][0]} click → lap ${lap1}, again → "${c.rows[k][3]}"`
+}
+
 const cases = {
   // 1. A GoPro recording plus a NEWER clip with no GPS: the GoPro one opens.
   async 'mixed-drop-newer-clip'(page) {
@@ -679,6 +709,7 @@ const cases = {
       `DATA TRUST: ${JSON.stringify(trust)}`)
     await page.focus(`#${ids[0]}`)
     const seen = [], notes = []
+    let quick = ''
     for (let k = 0; k < ids.length; k++) {
       const r = await page.evaluate(() => {
         const sel = document.querySelector('[role="tab"][aria-selected="true"]')
@@ -687,7 +718,7 @@ const cases = {
         const c = cap.getBoundingClientRect()
         const table = panel.querySelector('table'), note = panel.querySelector('#stats-note-coasting')
         // WEB-51: the notes under CORNERS and STRAIGHTS (the desktop's sentences), when the session has one
-        const under = panel.querySelector('#stats-note-corners, #stats-note-straights')
+        const under = panel.querySelector('#stats-note-corners, #stats-note-straights, #stats-note-bylap')
         const u = under?.getBoundingClientRect()
         return { id: sel.id, focused: document.activeElement === sel, rows: panel.querySelectorAll('tbody tr').length,
           tables: document.querySelectorAll('table.stats-table').length, capInScroller: !!scroller && scroller.contains(cap),
@@ -699,8 +730,9 @@ const cases = {
           described: table ? table.getAttribute('aria-describedby').split(' ').every((d) => !!document.getElementById(d)) : !!note }
       })
       expect(r.id === ids[k] && r.focused, `tab ${k}: selected ${r.id}, focused ${r.focused}`)
-      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast)
-      expect((r.tables === 1 && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
+      // WEB-39: COASTING keeps its heading and note with no row (a session that did not coast);
+      // WEB-61: Corners carries a second table, Quickest passes, under CORNERS and its note
+      expect((r.tables === (r.id === 'stats-tab-corners' ? 2 : 1) && r.rows >= 1) || (r.id === 'stats-tab-coasting' && r.tables === 0 && r.note),
         `${r.id}: ${r.tables} tables, ${r.rows} rows`)
       expect(!r.capInScroller && r.capOk && r.described, `${r.id}: caption ${JSON.stringify(r)}`)
       if (r.id === 'stats-tab-corners') {
@@ -708,8 +740,14 @@ const cases = {
           && r.under.text.endsWith('Different baselines, different questions — not three estimates of one.'),
           `CORNERS note: ${JSON.stringify(r.under)}`)
         notes.push(`CORNERS note ${r.under.text.length} chars`)
+        quick = await quickestPasses(page)
+        await page.focus('#stats-tab-corners')   // the row clicks took the focus; the walk goes on by keyboard
       }
       if (r.under) expect(!r.under.inScroller && r.under.ok && r.under.afterTable, `${r.id}: note ${JSON.stringify(r.under)}`)
+      if (r.id === 'stats-tab-bylap') {   // WEB-61: the desktop's line under the grid
+        expect(r.under && /^\d+ clean laps × \d+ corners\. ▼ = well off your usual time for that corner/.test(r.under.text), `CORNERS BY LAP note: ${JSON.stringify(r.under)}`)
+        notes.push(`CORNERS BY LAP note ${r.under.text.length} chars`)
+      }
       if (r.id === 'stats-tab-straights') {
         // the synthetic straights are level (no slow exit ranks), so the note may be absent: when shown
         // it is one of the desktop's two openings (check.mjs proves the wording)
@@ -726,7 +764,7 @@ const cases = {
     expect(end === ids[ids.length - 1], `End selected ${end}`)
     const sw = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(sw <= 360, `page ${sw} px wide at 360`)
-    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
+    return `${boxes.length} corner labels kept, none overlapping; no Sectors/Splits tab (no sector lines); tabs by keyboard: ${seen.join(', ')} rows; captions outside the scrollers; ${notes.join(', ')}; ${quick}; PACE ${pace.map(([c, v]) => `${c} ${v}`).join(' | ')}; DATA TRUST ${trust.rows.map(([t]) => t).join(', ')}`
   },
 
   // WEB-54. Add sector places 1, 2, 3 evenly spaced lines on the map (drawn in the click's next
@@ -792,6 +830,22 @@ const cases = {
       }
     }
     const splits = (await tabIds()).includes('stats-tab-splits')
+    // WEB-61: with SPLITS, Corners ▸ Quickest passes lists S1–S4 under its corners, a rule over S1, and
+    // the legend names the sectors' step: the SPLITS note's "Quickest passes, on the Corners tab" is true.
+    let qs = 'no SPLITS: no sector rows'
+    if (splits) {
+      await page.click('#stats-tab-splits')
+      const note = await page.$eval('#stats-cap-splits', (p) => p.textContent)
+      expect(/Quickest passes, on the Corners tab/.test(note), `SPLITS note: ${note}`)
+      await page.click('#stats-tab-corners')
+      const q = await page.evaluate(() => ({ rows: [...document.querySelectorAll('table.stats-quickest tbody tr')].map((r) => [r.querySelector('th').textContent.trim(), r.classList.contains('group')]),
+        legend: document.querySelector('#stats-cap-quickest .stats-level')?.textContent }))
+      const sRows = q.rows.filter(([c]) => /^S\d$/.test(c))
+      expect(sRows.map(([c]) => c).join() === 'S1,S2,S3,S4' && sRows[0][1] && q.rows.filter(([, g]) => g).length === 1,
+        `Quickest passes sector rows ${JSON.stringify(q.rows)}`)
+      expect(q.legend === 'Level = within 0.07 s · sectors 0.15 s', `Quickest legend ${q.legend}`)
+      qs = `Quickest passes ${q.rows.length - 4} corners + S1–S4, "${q.legend}"`
+    }
     // WEB-55: the chart's guides, S/F then S1–S3, in order, inside the plot.
     const gx = await guides()
     const cw = await page.$eval('.slot-chart canvas', (c) => c.clientWidth)
@@ -844,7 +898,7 @@ const cases = {
     await page.waitForFunction(() => document.querySelector('.slot-chart canvas').dataset.sectorGuides?.split(' ').length === 3, null, { timeout: 5000 })
       .catch(() => { throw new Error('the reopened chart never drew 3 guides') })
     const ms = (k) => timed.map((t) => t[k].toFixed(0)).join('/')
-    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows; lap table S1–S4 on ${lapS.length} rows (${prov ? 'provisional: no ★' : `${starred.length} ★`})` +
+    return `1, 2, 3 lines drawn (click → line ${ms('line')} ms, click → tables ${ms('tables')} ms); SECTORS n+1 rows; ${qs}; lap table S1–S4 on ${lapS.length} rows (${prov ? 'provisional: no ★' : `${starred.length} ★`})` +
       `${splits ? ', SPLITS n+3 columns' : ' (SPLITS hidden: under 5 clean laps)'}; Reset clears both; reopened: 2 lines + SECTORS + S1–S3 + 3 guides restored; Reset drops the S columns and guides; ` +
       `chart guides S/F–S3 at ${gx.map((x) => x.toFixed(0)).join('/')} px; lap click → frame ${before.toFixed(1)} ms with no guide, ${after.toFixed(1)} ms with 4`
   },

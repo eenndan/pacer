@@ -19,13 +19,14 @@
 // WEB-55: the lap table's S cells (lap_table.LapTable.refresh + _apply_highlights' texts) and the
 // charts' boundary guides (Session.sector_plot_positions' best-lap odometer metres) ride here too.
 //
-// NOT PORTED: every hover (the as-measured clause included), Quickest passes' sector rows.
+// NOT PORTED: every hover (the as-measured clause included). Quickest passes' sector rows: analysis/quickest.ts (WEB-61).
 
 import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geometry, type LapCols,
   type SessionCorners, type Trace } from './corners'
 import { interp } from './lag'
 import { median, percentile, sigma } from './np'
 import { fmtTime, MATRIX_MIN_LAPS, pyRound } from './statsTables'
+import { quickestSectors, type QuickestPart } from './quickest'
 
 export type SectorLine = readonly [number, number, number, number]
 
@@ -58,6 +59,8 @@ export interface SectorTables {
    *  (sector_boundary_distances(best), the desktop's 'distance' positions with no reference) and
    *  that lap's length; null with no line or no best lap. */
   guides: { d: number[]; refDistM: number } | null
+  /** WEB-61: Corners ▸ Quickest passes' sector rows (Session.quickest_sectors); absent without SPLITS. */
+  quickest?: QuickestPart | null
 }
 
 /** Python's round() to an integer: half to even. */
@@ -135,7 +138,7 @@ function columnsOf(rows: number[][]): number[][] {
 /** The sector timing and both tables for `lines` on a session. `valid` is Session.valid_lap_ids
  *  (the laps whose columns `sc` memoized); `lapTime` the core's lap time. */
 export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: number) => number,
-  lines: readonly SectorLine[], verified = true): SectorTables {
+  lines: readonly SectorLine[], verified = true, q: { expected: number[]; estimated: boolean } = { expected: valid, estimated: false }): SectorTables {
   // CornerModel.geometry: the clean laps (the best appended) against the best lap's trace.
   const best = sc.best
   const trace = (id: number): Trace => { const c = sc.cols(id); return { x: c.x, y: c.y, d: c.dist } }
@@ -223,6 +226,9 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
       sigShown !== null ? sigShown.toFixed(2) : DASH] }
   })
   out.splits = splitsGrid(clean, cleanRows, effective + 1, lapTime)
+  // WEB-61: Quickest passes' sector rows, off the SPLITS cells (Session.quickest_sectors).
+  if (out.splits) out.quickest = quickestSectors({ ids: clean, cells: splitCells(cleanRows, effective + 1), columns: effective + 1 },
+    q.expected, q.estimated, verified)
   return out
 }
 
@@ -250,10 +256,15 @@ function lapCells(valid: number[], byLap: Map<number, number[]>, bests: (number 
 
 const printedGap = (a: number, b: number) => pyRound(pyRound(a, 2) - pyRound(b, 2), 2)
 
+/** stats.split_matrix's rows: a lap's splits, or null where one is missing or not positive. */
+function splitCells(rows: number[][], nCols: number): (number[] | null)[] {
+  return rows.map((r) => r.length === nCols && r.every((x) => Number.isFinite(x) && x > 0) ? r.slice() : null)
+}
+
 /** stats.split_matrix + stats_panel._refresh_splits' cell texts and note. */
 function splitsGrid(ids: number[], rows: number[][], nCols: number, lapTime: (id: number) => number): SectorTables['splits'] {
   if (ids.length < MATRIX_MIN_LAPS || nCols < 2) return null
-  const cells = rows.map((r) => r.length === nCols && r.every((x) => Number.isFinite(x) && x > 0) ? r.slice() : null)
+  const cells = splitCells(rows, nCols)
   const bests: (number | null)[] = [], meds: (number | null)[] = [], scales: number[] = []
   for (let c = 0; c < nCols; c++) {
     const col = cells.filter((r) => r !== null).map((r) => r![c])

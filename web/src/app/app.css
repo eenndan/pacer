@@ -301,6 +301,10 @@
 .stats-table td.heatp2 { background: color-mix(in srgb, var(--slower) 28%, transparent); }
 .stats-table td.heatn1 { background: color-mix(in srgb, var(--faster) 14%, transparent); }
 .stats-table td.heatn2 { background: color-mix(in srgb, var(--faster) 28%, transparent); }
+/* WEB-61: Quickest passes — the ★ in the best-sector purple, "Level with" words left, a rule over S1. */
+.stats-quickest { min-width: 24em; } .stats-quickest td.q-star { color: #b794f6; font-weight: 650; }
+.stats-quickest td.q-level { text-align: left; } .stats-quickest td.q-dim { color: var(--dim); } .stats-quickest thead th:last-child { text-align: left; }
+.stats-quickest tr.group > * { border-top: 1px solid var(--dim); } .stats-level { white-space: nowrap; }
 
 /* WEB-37: compare's second video pane (app/ComparePane.tsx) beside the first, stacked at ≤ 700 px;
    each pane's "Δ vs other" badge top right. Without a reference none of this matches. */
