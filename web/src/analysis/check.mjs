@@ -1872,6 +1872,7 @@ if (!realExtra) {
 const rulerCheck = async () => {
   const R = await import('../video/lapRuler.ts')
   let nCase = 0, nTick = 0, nBr = 0, nTip = 0
+  const nMark = {}
   const one = (name, laps, want) => {
     const bad = []
     const ticks = want.comparing ? [] : [...new Set(laps.flatMap((l) => [l[0], l[1]]))].sort((a, b) => a - b)
@@ -1889,8 +1890,10 @@ const rulerCheck = async () => {
         if (JSON.stringify(c) !== JSON.stringify(cur)) { bad.push(`${w} px, playhead ${v} ms: bracket ${JSON.stringify(c)} ≠ ${JSON.stringify(cur)}`); break }
         nBr++
       }
-      const marks = R.markPlan(shown, 0, want.hi, span)
-      if (JSON.stringify(marks) !== JSON.stringify(ww.marks)) bad.push(`${w} px: ★ ${JSON.stringify(marks)} ≠ ${JSON.stringify(ww.marks)}`)
+      // WEB-90: the ▼ and its reduced tick too, on the desktop's mark-font metrics (want.font)
+      const marks = R.markPlan(shown, 0, want.hi, span, want.font)
+      if (JSON.stringify(marks) !== JSON.stringify(ww.marks)) bad.push(`${w} px: marks ${JSON.stringify(marks)} ≠ ${JSON.stringify(ww.marks)}`)
+      else for (const [, g] of marks) nMark[g] = (nMark[g] ?? 0) + 1
       const rest = R.restTip(note, ticks.length > 0, p)
       if (rest !== ww.rest) bad.push(`${w} px: rest ${JSON.stringify(rest)} ≠ ${JSON.stringify(ww.rest)}`)
       for (const [x, text] of ww.hover) {
@@ -1911,17 +1914,17 @@ const rulerCheck = async () => {
       return
     }
     one(name, laps, want)
-  }, counts: () => ({ nCase, nTick, nBr, nTip }) }
+  }, counts: () => ({ nCase, nTick, nBr, nTip, nMark }) }
 }
 if (!realExtra) {
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const { one, session, counts } = await rulerCheck()
   for (const [name, want] of Object.entries(fx.ruler ?? {})) session(name, want)
   for (const c of fx.rulerCases ?? []) one(c.name, c.segments, c)
-  const { nCase, nTick, nBr, nTip } = counts()
+  const { nCase, nTick, nBr, nTip, nMark } = counts()
   const total = Object.keys(fx.ruler ?? {}).length + (fx.rulerCases ?? []).length
   if (total) console.log(`lap ruler: ${nCase} of ${total} rulers equal (${Object.keys(fx.ruler ?? {}).length} sessions with the web's own laps, ` +
-    `${(fx.rulerCases ?? []).length} seeded) at ${Object.keys((fx.rulerCases ?? [])[0]?.widths ?? {}).join('/')} px: ${nTick} ticks, ${nBr} brackets, ${nTip} hovers, the ★ and the resting tooltips equal`)
+    `${(fx.rulerCases ?? []).length} seeded) at ${Object.keys((fx.rulerCases ?? [])[0]?.widths ?? {}).join('/')} px: ${nTick} ticks, ${nBr} brackets, ${nTip} hovers, the resting tooltips and the marks equal (${Object.entries(nMark).map(([g, k]) => `${k} ${g}`).join(', ')})`)
   else fail('lap ruler: no fixture (dump_gmeter.py --stats)')
 }
 if (realExtra?.ruler) {

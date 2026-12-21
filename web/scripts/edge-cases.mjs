@@ -1882,11 +1882,15 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
         for (let X = Math.floor(c * dpr); X < Math.floor((c + 1) * dpr) && !on; X++) for (let Y = 0; Y < H; Y++) if (d[(Y * W + X) * 4 + 3] > 0) { on = true; break }
         ink.push(on)
       }
-      return { m, ink, plateW: R.plateW, hidden: cv.hidden, cssW: cv.getBoundingClientRect().width, rest: R.rest(), draws: R.draws.slice() }
+      return { m, ink, hidden: cv.hidden, cssW: cv.getBoundingClientRect().width, rest: R.rest(), draws: R.draws.slice() }
     })
     const judge = (st, tag) => {
       const lines = [...st.m.plan.minor, ...st.m.plan.major, ...(st.m.plan.current ?? [])].map((x) => x + 1)
-      const plates = st.m.marks.map(([x]) => [x + 1 - st.plateW / 2 - 1, x + 1 + st.plateW / 2 + 1])
+      // _mark_rect: the tick's plate 5 px, a glyph's its advance + 4 px but never under the line height
+      const plates = st.m.marks.map(([x, g]) => {
+        const w = g === 'tick' ? 5 : Math.max((g === '★' ? st.m.font.star : st.m.font.down) + 4, st.m.font.h)
+        return [x + 1 - w / 2 - 1, x + 1 + w / 2 + 1]
+      })
       const missing = lines.filter((c) => ![c - 1, c, c + 1].some((k) => st.ink[k]))
       const stray = st.ink.map((on, c) => (on && !lines.some((l) => Math.abs(l - c) <= 1) && !plates.some(([a, b]) => c >= a && c <= b) ? c : -1)).filter((c) => c >= 0)
       expect(!st.hidden && lines.length > 0, `${tag}: no ruler drawn`)
@@ -1901,6 +1905,22 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     // the ruler spans the bar: 0 … the chapters' end, in ms (WEB-85.2)
     const endMs = await page.evaluate(() => { const T = window.__pacerProxy.sync().table; return Math.round(1000 * Math.max(...[...T.starts].map((a, k) => a + T.durations[k]))) })
     expect(st.m.lo === 0 && st.m.hi === endMs, `the ruler spans ${st.m.lo}…${st.m.hi} ms, the bar 0…${endMs} ms`)
+    // WEB-90: the late message's slow-lap notes put ▼ on the recording's slow lap (synth_gopro's
+    // lap 6: "▼ C5", Session.slow_lap_notes) — its mark, its plate at the lap's middle, its hover line
+    await page.waitForFunction(() => window.__pacerRuler.laps.some((l) => l[2].startsWith('▼')), null, { timeout: 15000 })
+    await page.waitForTimeout(100)
+    st = await read()
+    const slowLap = await page.evaluate(() => window.__pacerRuler.laps.find((l) => l[2].startsWith('▼')))
+    expect(slowLap[2] === '▼ C5' && /^Lap 6 · \d+:\d\d\.\d{3} · ▼ slow lap\n\d+\.\d\d s over your typical lap · C5 \+\d+\.\d\d s of it, over your typical pass \(▼\)/.test(slowLap[3]),
+      `the slow lap on the ruler: ${JSON.stringify(slowLap)}`)
+    const slowX = await page.evaluate(([a, b]) => { const m = window.__pacerRuler.last, q = (v) => window.__pacerRulerX(m.lo, m.hi, m.span, v); return Math.floor((q(a) + q(b)) / 2) }, slowLap)
+    const slowMark = st.m.marks.find(([x]) => x === slowX)
+    expect(slowMark && (slowMark[1] === '▼' || slowMark[1] === 'tick'), `no ▼ plate at x ${slowX}: ${JSON.stringify(st.m.marks)}`)
+    // ...and the Laps table's Lap cell wears the same cue, the note and the rule on its hover
+    const cueCell = await page.$$eval(LAPS, (trs) => trs.map((tr) => [tr.querySelector('td').firstChild.textContent,
+      [...tr.querySelectorAll('td:first-child .mark')].map((m) => [m.textContent.trim(), m.title])]).find(([n]) => n === '6'))
+    const cueMark = cueCell?.[1].find(([t]) => t === '▼ C5')
+    expect(cueMark && cueMark[1].startsWith(`${slowLap[3].split('\n')[1]}\n\nSlow: more than `), `lap 6's Lap cell: ${JSON.stringify(cueCell)}`)
     const n1 = judge(st, `${st.m.span} px`)
     const w1 = st.m.span
     expect(/ · the ticks mark every (lap boundary|\d+(st|nd|rd|th) lap boundary)/.test(st.rest), `rest tooltip: ${st.rest}`)
@@ -1933,6 +1953,13 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 })
     const tip = await page.$eval('.qbar-tip', (e) => e.textContent)
     expect(new RegExp(`^Lap ${ok[ok.length - 2].n} · \\d+:\\d\\d\\.\\d{3}`).test(tip) && tip.includes('\nSeek — click or drag'), `hover: ${JSON.stringify(tip)}`)
+    // ...and over the slow lap, its note on a line of its own
+    await page.mouse.move(0, 0)
+    await page.waitForFunction(() => document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 })
+    await page.mouse.move(box.x + slowX, box.y + box.height * 0.25)
+    await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 })
+    const slowTip = await page.$eval('.qbar-tip', (e) => e.textContent)
+    expect(slowTip === `${slowLap[3]}\n${st.rest}`, `slow-lap hover: ${JSON.stringify(slowTip)}`)
     await page.mouse.move(0, 0)
     // the second width
     await page.setViewportSize({ width: 900, height: 800 })

@@ -7,18 +7,21 @@
 //     major), and the lap the PLAYHEAD is in bracketed in the accent — only when a typical lap is
 //     wider than the handle plus 18 px, so the bracket never hides under it.
 //   * MARKS: ★ on the best lap and every lap printing its time (best_lap_mark_ids), withheld on
-//     provisional timing; a plate on the track, left out while it would touch the handle. The ▼
-//     slow-lap cue is not offered: the web has no slow-lap notes (WEB-85.4).
+//     provisional timing; ▼ on each slow lap the Laps table cues ("▼ C5": story.culprit_cue over
+//     the late message's stats.slow, WEB-90), the reduced tick where its lap is narrower than the
+//     glyph, nothing narrower still nor where that tick would meet a ★; each on a plate on the
+//     track, left out while it would touch the handle.
 //   * TEXTS: the bar's resting tooltip (_refresh_tooltip: the keys, the span note a compare adds,
 //     what the ticks mark, whether the bracket is drawn) and per lap its hover line ("Lap 7 ·
-//     0:45.298 · ★ session best"), shown above the bar while the pointer is on its upper half.
+//     0:45.298 · ★ session best", a slow lap's "· ▼ slow lap" and its note on a line of its own),
+//     shown above the bar while the pointer is on its upper half.
 //   * A COMPARE clears the ruler (the bar spans lap A) and the tooltip says what the bar spans.
 //   * SPEED: drawn on a data, width or range change, and when the playhead's PIXEL moves into
 //     another lap's bracket or onto the ★ (one integer compare per frame otherwise) — never per frame.
 
 import type { Session } from '../contracts'
 
-/** One lap on the ruler: start ms, end ms, its mark ("★" or ""), its hover line. */
+/** One lap on the ruler: start ms, end ms, its mark ("★", "▼ C5" or ""), its hover line. */
 export type RulerLap = [number, number, string, string]
 
 export interface RulerPlan {
@@ -36,6 +39,12 @@ const MIN_PITCH = 9
 const MAJOR_EVERY = 5
 const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200]
 const TICK_H = 10, MAJOR_H = 16, BRACKET_H = 18
+/** RULER_SLOW_TICK, the reduced ▼, and its size (_SLOW_TICK_W × _SLOW_TICK_H on a plate 1 px wider). */
+export const SLOW_TICK = 'tick'
+const SLOW_W = 3, SLOW_H = 8
+/** The mark font's metrics mark_plan reads: the ▼'s and the ★'s advance and the line height, px. */
+export interface MarkFont { down: number; star: number; h: number }
+const FONT: MarkFont = { down: 11, star: 11, h: 13 }
 const U32 = 2 ** 32
 
 /** QStyle::sliderPositionFromValue (not upside down), its unsigned integer arithmetic included. */
@@ -108,10 +117,34 @@ export function restTip(note: string, hasTicks: boolean, p: RulerPlan): string {
   return tip
 }
 
-/** mark_plan for the ★ (the one mark the web draws): the middle of its lap. */
-export function markPlan(laps: RulerLap[], lo: number, hi: number, span: number): [number, string][] {
+/** _mark_rect's horizontal extent [left, right] of a mark's plate centred on x. */
+export function plate(x: number, glyph: string, f: MarkFont = FONT): [number, number] {
+  const w = glyph === SLOW_TICK ? SLOW_W + 2 : Math.max((glyph === '★' ? f.star : f.down) + 4, f.h)
+  return [x - w / 2, x + w / 2]
+}
+
+/** mark_plan: every mark at the middle of its lap — ★ always, ▼ where its lap is wider than the
+ *  glyph + 2 px, else the reduced tick down to a lap of its plate + 2 px, nothing narrower; a tick
+ *  whose plate would meet a ★'s (QRectF.intersects, the ★'s widened by 1 px a side) left out. */
+export function markPlan(laps: RulerLap[], lo: number, hi: number, span: number, f: MarkFont = FONT): [number, string][] {
   if (!laps.length || hi <= lo) return []
-  return laps.filter((l) => l[2]).map((l) => [Math.floor((xFor(lo, hi, span, l[0]) + xFor(lo, hi, span, l[1])) / 2), l[2].split(' ')[0]!])
+  const out: [number, string][] = []
+  for (const l of laps) {
+    if (!l[2]) continue
+    let glyph = l[2].split(' ')[0]!
+    const xa = xFor(lo, hi, span, l[0]), xb = xFor(lo, hi, span, l[1])
+    if (glyph !== '★' && xb - xa < f.down + 2) {
+      if (xb - xa < SLOW_W + 2 + 2) continue
+      glyph = SLOW_TICK
+    }
+    out.push([Math.floor((xa + xb) / 2), glyph])
+  }
+  const stars = out.filter((m) => m[1] === '★').map(([x]) => plate(x, '★', f))
+  return out.filter(([x, g]) => {
+    if (g !== SLOW_TICK) return true
+    const [a, b] = plate(x, g, f)
+    return !stars.some(([sa, sb]) => a < sb + 1 && sa - 1 < b)
+  })
 }
 
 /** segment_at: the lap under pixel x, or null between laps. */
@@ -139,6 +172,8 @@ function fmtTime(sec: number): string {
  * lap left out unless every lap is one; none on provisional timing) and its hover line. */
 export function rulerLaps(s: Session): RulerLap[] {
   const valid = s.laps.filter((l) => l.valid)
+  // LapTable.ruler_marks: each slow lap's culprit cue, the ★ over it; the hover's note is row_text
+  const slow = new Map((s.stats?.slow?.notes ?? []).filter((n) => n[1]).map((n) => [n[0], n]))
   const verified = !s.track.provisional
   const best = verified ? s.summary.fastestN : null
   const starred = new Set<number>()
@@ -149,10 +184,10 @@ export function rulerLaps(s: Session): RulerLap[] {
     for (const l of valid) if (Number.isFinite(l.timeS) && printedMs(l.timeS) === bms && !(l.excludedBy && clean)) starred.add(l.n)
   }
   return valid.map((l) => {
-    const star = starred.has(l.n)
-    const head = star ? ` · ★ ${l.n === best ? 'session best' : BEST_LAP_TIE_WORDS(best!)}` : ''
-    return [Math.round(l.startMediaT * 1000), Math.round(l.endMediaT * 1000), star ? '★' : '',
-      `Lap ${l.n} · ${fmtTime(l.timeS)}${head}${verified ? '' : ' · provisional timing'}`]
+    const star = starred.has(l.n), cue = star ? undefined : slow.get(l.n)
+    const head = star ? ` · ★ ${l.n === best ? 'session best' : BEST_LAP_TIE_WORDS(best!)}` : cue ? ' · ▼ slow lap' : ''
+    return [Math.round(l.startMediaT * 1000), Math.round(l.endMediaT * 1000), star ? '★' : cue ? cue[1] : '',
+      `Lap ${l.n} · ${fmtTime(l.timeS)}${head}${verified ? '' : ' · provisional timing'}${cue ? `\n${cue[2]}` : ''}`]
   })
 }
 
@@ -168,10 +203,10 @@ export class LapRuler {
   private xs: number[] = []
   private vx = -1
   private key = ''
-  private plateW = 13
+  private font: MarkFont = FONT
   readonly draws: number[] = []
   /** The last plan drawn, its ★ xs and the handle's x: for the edge cases. */
-  last: { plan: RulerPlan; marks: [number, string][]; vx: number; span: number; lo: number; hi: number } | null = null
+  last: { plan: RulerPlan; marks: [number, string][]; vx: number; span: number; lo: number; hi: number; font: MarkFont } | null = null
 
   private handleW: number
 
@@ -216,12 +251,13 @@ export class LapRuler {
     this.draw(p, marks)
   }
 
-  /** painted_marks: the ★ plates that do not touch the handle (centred on vx, handleW wide). */
+  /** painted_marks: the plates that do not touch the handle (centred on vx, handleW wide). */
   private painted(vx: number): [number, string][] {
     const h0 = vx - this.handleW / 2, h1 = vx + this.handleW / 2
-    return markPlan(this.laps, this.lo, this.hi, this.span)
-      .filter(([x]) => !(x + this.plateW / 2 >= h0 && x - this.plateW / 2 <= h1 + 1))
+    return markPlan(this.laps, this.lo, this.hi, this.span, this.font)
+      .filter(([x, g]) => { const [a, b] = plate(x, g, this.font); return !(b >= h0 && a <= h1 + 1) })
   }
+
 
   rest(): string {
     return restTip(this.note, this.ticks.length > 0, plan(this.xs, this.handleW, this.vx))
@@ -259,20 +295,27 @@ export class LapRuler {
       g.globalAlpha = 1
       if (marks.length) {
         g.font = `600 11px ${css.fontFamily}`
-        this.plateW = Math.max(g.measureText('★').width + 4, 13)
+        // the plates' metrics in the mark font (the desktop's QFontMetrics), for the next plan
+        this.font = { down: Math.round(g.measureText('▼').width), star: Math.round(g.measureText('★').width), h: 13 }
+        const bg = css.getPropertyValue('--bg').trim() || '#0e1014', fg = css.getPropertyValue('--fg').trim() || '#e6e8eb'
         for (const [x, glyph] of marks) {
-          g.fillStyle = css.getPropertyValue('--bg').trim() || '#0e1014'
+          const [a, b] = plate(x, glyph, this.font)
+          // ruler_mark_colour: ★ the best-lap ink, ▼ and its reduced tick the text's; the tick on a
+          // square-ended plate, the glyphs on a round one
+          const tick = glyph === SLOW_TICK
+          g.fillStyle = bg
           g.beginPath()
-          g.roundRect(x + 1 - this.plateW / 2, cy - 6.5, this.plateW, 13, 6.5)
+          g.roundRect(a + 1, cy - 6.5 + 1.5 * +tick, b - a, 13 - 3 * +tick, tick ? 0 : 6.5)
           g.fill()
-          g.fillStyle = acc
+          g.fillStyle = glyph === '★' ? acc : fg
+          if (tick) { g.fillRect(a + 2, cy - SLOW_H / 2, b - a - 2, SLOW_H); continue }
           g.textAlign = 'center'
           g.textBaseline = 'middle'
           g.fillText(glyph, x + 1, cy + 0.5)
         }
       }
     }
-    this.last = { plan: p, marks, vx: this.vx, span, lo: this.lo, hi: this.hi }
+    this.last = { plan: p, marks, vx: this.vx, span, lo: this.lo, hi: this.hi, font: this.font }
     this.draws.push(performance.now() - t0)
   }
 }
