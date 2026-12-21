@@ -65,6 +65,18 @@ export function LazyMapLine(props: { session: Session }) {
   return <P session={props.session} />
 }
 
+// WEB-96: the Laps table's slow-lap hovers, cue click and finder footer, a chunk of its own, mounted
+// (so fetched) only once the late message has brought a note.
+type LapNotesMod = typeof import('./LapNotes')
+let lapNotesP: Promise<LapNotesMod> | null = null
+const loadLapNotes = (): Promise<LapNotesMod> => (lapNotesP ??= import('./LapNotes'))
+export function LazyLapNotes(props: { session: Session }) {
+  const mod = useLoaded(loadLapNotes)
+  if (!mod) return null
+  const P = mod.default
+  return <P session={props.session} />
+}
+
 function useLoaded<M>(load: () => Promise<M>): M | null {
   const [mod, setMod] = useState<M | null>(null)
   useEffect(() => {

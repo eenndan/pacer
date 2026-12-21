@@ -660,7 +660,8 @@ def real_extra_of(s, paths):
             "reportFigures": drf.real_of(s, paths),
             # WEB-65: STINTS, MOMENTS and the IDEAL LAP section (dump_stats_more.real_of)
             "statsMore": dsm.real_of(s),
-            # WEB-90: the slow-lap notes (dump_slowlaps.real_of: Session.slow_lap_notes, held as the Laps table holds them)
+            # WEB-90: the slow-lap notes (dump_slowlaps.real_of: Session.slow_lap_notes, held as the Laps table holds them; WEB-96
+            # that table's hovers and finder footer, and every pass clip)
             "slowLaps": dsl.real_of(s),
             # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)
             "charts": dc.real_of(s),

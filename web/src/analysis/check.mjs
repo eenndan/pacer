@@ -2049,6 +2049,66 @@ if (slowFx) {
   }
   console.log(`slow laps: ${cases} cases (${Object.keys(slowFx.sessions).length} sessions, ${(slowFx.seeded ?? []).length} seeded), ` +
     `${notes} notes, ${strings} strings (lap n, cue, row text, text, rule) compared`)
+
+  // WEB-96: what the desktop's real LapTable widget does with them (slowTips.ts): the Lap and Time
+  // cells' hovers with the trust lines, the finder footer and its hover — on the sessions from the
+  // web's own stats.slow, on planted notes under every timing verdict and count; where "next ›"
+  // lands, press by press; and the clip a cue plays, passClip for every valid lap × corner (within
+  // 1e-6 s of CornerModel.pass_clip) and the clip each cued note carries.
+  const { passClip, trustLines } = await import(pathToFileURL(join(here, 'slowLaps.ts')).href)
+  const T = await import(pathToFileURL(join(here, 'slowTips.ts')).href)
+  const Q = await import(pathToFileURL(join(here, 'timing.ts')).href)
+  const { lapColumnsOf } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let tips = 0, tables = 0, clips = 0, worst = 0, landings = 0
+  const table = (where, slow, want) => {
+    tables++
+    const got = { tips: Object.fromEntries((slow?.notes ?? []).map((n) => [n[0], [T.noteTip(slow, n), T.noteTip(slow, n)]])),
+      finder: (slow && T.finderText(slow)) || null, finderTip: slow && T.finderText(slow) ? T.finderTip(slow) : null }
+    const bad = []
+    if (Object.keys(got.tips).join() !== Object.keys(want.tips).join()) bad.push(`laps ${Object.keys(got.tips)} ≠ ${Object.keys(want.tips)}`)
+    for (const [n, w] of Object.entries(want.tips)) w.forEach((v, c) => { tips++; if (got.tips[n]?.[c] !== v) bad.push(`lap ${n} ${c ? 'Time' : 'Lap'} cell: web ${JSON.stringify(got.tips[n]?.[c])} ≠ ${JSON.stringify(v)}`) })
+    for (const k of ['finder', 'finderTip']) { tips++; if (got[k] !== want[k]) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(want[k])}`) }
+    if (bad.length) fail(`slow-lap table ${where}: ${bad.slice(0, 3).join('; ')}`)
+  }
+  const nearClip = (where, got, want) => {
+    clips++
+    const off = got && want ? Math.max(Math.abs(got[0] - want[0]), Math.abs(got[1] - want[1])) : got || want ? Infinity : 0
+    worst = Math.max(worst, off)
+    if (!(off <= 1e-6)) fail(`pass clip ${where}: web ${got} ≠ ${want}`)
+  }
+  for (const [name, want] of Object.entries(slowFx.tables ?? {})) {
+    const s = statsSeen.get(name)
+    if (s) table(name, s.stats?.slow ?? null, want)
+  }
+  for (const [name, want] of Object.entries(slowFx.clips ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s?.corners) { if (want.length) fail(`pass clips: no corners for ${name}`); continue }
+    const ca = { list: s.corners.list.map((c) => ({ cid: c.n, enter: c.startDist, exit: c.endDist })), totalRef: s.corners.refDistM,
+      aligns: new Map(s.laps.flatMap((l) => (l.warpToBest ? [[l.n - 1, [l.warpToBest.best, l.warpToBest.lap]]] : []))) }
+    // seconds from the recording's first lap, off which the media clock is one affine map
+    const cols = (id) => { const l = s.laps[id], c = lapColumnsOf(s, l); return { t: c.elapsed.map((v) => v + l.startT), dist: c.dist } }
+    const media = (l, t) => (t - l.startT) * (l.endMediaT - l.startMediaT) / (l.endT - l.startT)
+    for (const [n, cid, w] of want) {
+      const l = s.laps[n - 1], got = passClip(ca, cols, n - 1, cid)
+      nearClip(`${name} lap ${n} C${cid}`, got && got.map((t) => media(l, t)), w)
+    }
+    for (const x of s.stats?.slow?.notes ?? []) {
+      const cid = Number(/\d+/.exec(x[1])?.[0]), w = want.find((c) => c[0] === x[0] && c[1] === cid)?.[2] ?? null
+      nearClip(`${name} lap ${x[0]}'s cue "${x[1]}"`, x[4] ? x[4].map((t) => t - s.laps[x[0] - 1].startMediaT) : null, w)
+    }
+  }
+  for (const c of slowFx.planted ?? []) {
+    const q = { ...c.q, inLaps: c.q.inLaps ? [0, 0] : null, moving: 0, rejected: 0, spacingS: 0.1 }
+    const trust = trustLines(!c.verified, Q.degraded(q) ? Q.detail(q) : '')
+    table(`planted "${c.name}"`, c.slow && { ...c.slow, ...(trust ? { trust } : {}) }, c.want)
+  }
+  for (const w of slowFx.walks ?? []) w.steps.forEach(([last, top, want], k) => {
+    landings++
+    const got = T.nextCue(w.rows, last, top)
+    if (got !== want) fail(`next › over rows ${w.rows}, press ${k + 1} (last ${last}, top ${top}): web row ${got} ≠ ${want}`)
+  })
+  console.log(`slow-lap table: ${tables} tables, ${tips} hovers and footers string-equal; ${landings} landings of next › equal; ` +
+    `${clips} pass clips within ${worst.toExponential(1)} s`)
 }
 
 // WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
