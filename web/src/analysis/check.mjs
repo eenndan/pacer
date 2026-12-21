@@ -150,18 +150,20 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
 const count = (a) => a.reduce((n, v) => n + (v ? 1 : 0), 0)
 const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got} want ${want}`) }
 
+/** A fixture case's raw columns (dump_oracle.raw_of) as RawTelemetry. */
+const rawOf = (r) => ({
+  t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
+  speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
+  dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),
+  chapterFirstIdx: Uint32Array.from(r.chapterFirstIdx),
+  chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
+  chapterDurationS: Float64Array.from(r.chapterDurationS),
+  camera: r.camera, gps: r.gps,
+  ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
+})
+
 for (const c of fixture.cases) {
-  const r = c.raw
-  const raw = realFiles.length ? await readReal(realFiles) : {
-    t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
-    speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
-    dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),
-    chapterFirstIdx: Uint32Array.from(r.chapterFirstIdx),
-    chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
-    chapterDurationS: Float64Array.from(r.chapterDurationS),
-    camera: r.camera, gps: r.gps,
-    ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
-  }
+  const raw = realFiles.length ? await readReal(realFiles) : rawOf(c.raw)
   const t0 = performance.now()
   // WEB-71: a fixture without the gyro is given the desktop's measured lag (the app measures it from
   // the gyro, proven on "known"), so DATA TRUST's Video sync row states the same correction.
@@ -2114,6 +2116,60 @@ if (htmlFx) {
     const input = { ...i, chapters: x.chapters, verified: x.verified, timing: x.timing, track: x.track, skipped: x.skipped,
       wall: x.day ? i.wall : 0 }
     cmp(`seeded "${c.name}"`, s, input, c.want, ['meta', 'SLOW LAPS', 'Laps'])
+  }
+  // WEB-95: three more recordings, whole pages: brake.bin with its stamps put back on the desktop's
+  // wall clock (the demo format keeps only their spacing), and the "cut" raw with the fixture's
+  // edited runs laid over it
+  for (const [name, c] of Object.entries(htmlFx.recordings ?? {})) {
+    let raw, gpsLagS = 0
+    if (c.base) {
+      const base = fixture.cases.find((x) => x.name === c.base)
+      raw = rawOf(base.raw)
+      gpsLagS = base.expect.media_clock.gps_lag
+      for (const [col, at, b64] of c.edits) raw[col].set(f64(b64), at)
+    } else {
+      const buf = readFileSync(join(here, 'fixtures', `${name}.bin`))
+      raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+      const off = c.wall - statsSeen.get(name).stats.report.wall
+      raw.gpsMs = raw.gpsMs.map((v) => (v > 0 ? v + off : 0))
+    }
+    const { session: s } = analyzeDetailed(raw, core, { key: name, name, bytes: 0 }, { gpsLagS })
+    const i = R.reportInput(s, false)
+    cmp(name, s, i && { ...i, chapters: c.chapters }, c.want)
+  }
+  // ...pages with sector lines placed: the tables the sectors worker builds, put on the Session as
+  // the page puts them (app/Sectors.tsx)
+  for (const c of htmlFx.sectors ?? []) {
+    const base = statsSeen.get(c.base), lapS = analysisSeen.get(c.base)?.sectors?.(c.lines).lapS
+    if (!base || !lapS) { fail(`report html sectors "${c.name}": no session or no splits`); continue }
+    const s = { ...base, sectorLines: c.lines, stats: { ...base.stats, lapS } }
+    cmp(`sectors "${c.name}"`, s, { ...R.reportInput(s, false), chapters: c.chapters }, c.want)
+  }
+  // ...and COACHING over seeded times, both sides' own summarize
+  const C = await import(pathToFileURL(join(here, 'coaching.ts')).href)
+  for (const c of htmlFx.coaching ?? []) {
+    const base = statsSeen.get(c.base), cids = c.enter.map((_, k) => k + 1), zero = cids.map(() => 0)
+    const row = (n) => ({ brake: c.cells[0][n], coast: c.cells[1][n], apex: c.cells[2][n], exit: c.cells[3][n] })
+    const opps = C.summarize(cids.map((cid, k) => ({ cid, enter: c.enter[k] })), c.times.length, c.times, c.on, c.best, cids.map(() => true),
+      C.MIN_LAPS, { byLap: c.times.map((_, n) => row(n)), best: { brake: zero, coast: zero, apex: zero, exit: zero },
+        sigmas: new Map(cids.map((cid, k) => [cid, c.sigmas[k]])), phases: new Map(cids.map((cid, k) => [cid, c.phases[k]])) })
+    const directions = new Map(c.rhos.map(([cid, rho]) => [cid, { cid, nLaps: 8, rho, p: 0.001, family: 4, pHolm: 0.004 }]))
+    const s = { ...base, coaching: C.coachingField(opps, base.laps.filter((l) => l.valid).length, 0, directions) }
+    cmp(`coaching "${c.name}"`, s, { ...R.reportInput(s, false), chapters: base.raw.chapterNames ?? ['GX019001.MP4', 'GX029001.MP4'] }, c.want, ['COACHING'])
+  }
+  // A branch no case prints any more would pass unseen: each must be on some desktop page.
+  if (!realFiles.length) {
+    const pages = [...Object.values(htmlFx.recordings), ...htmlFx.sectors, ...htmlFx.coaching].map((c) => c.want).join('\n')
+    for (const [what, text] of [['⊘ stopped', 'excluded: the kart stopped during it'], ['⊘ band', 'excluded: off the session median'],
+      ['⊘ open, reversed', 'from its start, heading the other way'], ['⊘ open, a gap', ' m from its start</td>'], ['splits', '>Splits (s)</th>'],
+      ['a missing split', /class="flag"><\/td>(<td>[\d.]+<\/td>)+<td>—<\/td>/], ['braking line', '<br/>Braking later went'], ['braking caveat', 'The braking line under '],
+      ['too few', 'Not ranked: only 2 clean laps could'], ['too few, one lap', 'Not ranked: only 1 clean lap could'],
+      ['spread', 'is inside your own lap-to-lap spread here'], ['level reason', 'no one habit explains it'], ['line reason', 'take your best lap&#x27;s line'],
+      ['carried phase', ', and it carries to '], ['one-off, level', 'second-quickest pass here, level with your best lap'],
+      ['one-off, sized', 'your best lap was a one-off'], ['interpolated times', 'and are named lap by lap'],
+      ['same interpolated times', 'leaving out the same interpolated times']]) {
+      if (!(text instanceof RegExp ? text.test(pages) : pages.includes(text))) fail(`report html: no case prints "${what}"`)
+    }
   }
   console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
 }
