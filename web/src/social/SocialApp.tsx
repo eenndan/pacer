@@ -6,14 +6,15 @@ import { Feed } from './Feed'
 import { LapPage } from './LapPage'
 import { Me, Profile } from './Profile'
 import { parseRoute, type Route } from './routes'
-import { TrackView } from './TrackPage'
+import { TrackView, Tracks } from './TrackPage'
 import { Failed } from './ui'
 
 function page(r: Route) {
   switch (r.page) {
     case 'analyse': return null
-    case 'home': return <Feed />
+    case 'home': return <Feed key={r.scope} scope={r.scope} />
     case 'lap': return <LapPage key={r.id} id={r.id} vs={r.vs} />
+    case 'tracks': return <Tracks />
     case 'track': return <TrackView key={r.id} id={r.id} />
     case 'user': return <Profile key={r.handle} handle={r.handle} />
     case 'me': return <Me />

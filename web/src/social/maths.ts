@@ -58,6 +58,25 @@ export function atFraction(v: readonly number[], f: number): number {
   return v[i]! + (v[i + 1]! - v[i]!) * (p - i)
 }
 
+/** The inverse: the fraction of the lap at which the non-decreasing `v` reaches `x`, 0..1. */
+export function fractionAt(v: readonly number[], x: number): number {
+  let lo = 0, hi = v.length - 1
+  if (!(x > v[0]!)) return 0
+  if (x >= v[hi]!) return 1
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1
+    if (v[m]! <= x) lo = m
+    else hi = m
+  }
+  return (lo + (x - v[lo]!) / (v[hi]! - v[lo]!)) / (v.length - 1)
+}
+
+/** `at` read at `n` equal steps of the odometer `dist`: the clock a clip is tied to its trace by. */
+export function alongLap(dist: ArrayLike<number>, at: ArrayLike<number>, n = TRACE_N): Float64Array {
+  const d0 = dist[0]!, len = dist[dist.length - 1]! - d0
+  return sampleAt(dist, at, Float64Array.from({ length: n }, (_, i) => d0 + (len * i) / (n - 1)))
+}
+
 /** The lap's time in each of `n` equal parts of its distance; they sum to its time exactly (ms). */
 export function sectorsOf(trace: LapTrace, n = SECTORS): number[] {
   const ms = Array.from({ length: n + 1 }, (_, i) => Math.round(atFraction(trace.t, i / n) * 1000))

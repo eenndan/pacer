@@ -2,7 +2,8 @@
 // shared laps. The views call ONE interface, `SocialApi`; today `localApi.ts` answers it from
 // synthetic sample content and this browser's IndexedDB, and an HTTP client can replace it in
 // `api.ts` without a view changing. So every type here is plain JSON (no typed array, no Date, no
-// Blob), every method is async, and every list is paged by an opaque cursor.
+// Blob; the one exception is an upload, `MediaUpdate`), every method is async, and every list is
+// paged by an opaque cursor.
 //
 // Units are the app's (AGENTS.md rule 5): metres, seconds, m/s; ×3.6 only at display. Dates are
 // epoch milliseconds. Map points are LOCAL metres about an origin of the lap's own: a shared lap
@@ -84,12 +85,45 @@ export interface LapPost {
   /** Each third of the lap's distance; they sum to lapTimeS to the millisecond. */
   sectorsS: number[]
   trace: LapTrace
-  /** Reserved for uploads: same-origin URLs. Nothing sets it in this build. */
-  clip?: { posterUrl: string; videoUrl?: string }
+  /** The lap's video (WEB-100); absent when the lap was shared without one. */
+  media?: LapMedia
   likeCount: number
   commentCount: number
   likedByMe: boolean
 }
+
+/** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
+ *  clip and hands it over (`setMedia`). */
+export interface LapMedia {
+  state: 'preparing' | 'ready' | 'failed'
+  /** One line fit to be shown, when it failed. */
+  line?: string
+  /** The clip's first frame, a small JPEG; may be there while the clip is not. */
+  posterUrl: string | null
+  /** Set when ready, and only then. */
+  video: ClipVideo | null
+}
+export interface ClipFigures {
+  bytes: number
+  width: number
+  height: number
+  durationS: number
+  /** Seconds into the clip at each sample of the lap's trace: what ties the picture to the telemetry.
+   *  Same length as `trace.t`, ascending. Not `trace.t` itself: the camera's clock is not the GPS's,
+   *  and the clip starts on a frame, not on the line. */
+  t: number[]
+}
+export interface ClipVideo extends ClipFigures {
+  /** H.264 MP4 with its index first, to be given to a <video> as it is. The player seeks at every move of the
+   *  cursor, so the address must answer byte ranges (`Accept-Ranges: bytes`, 206 to a `Range`), and
+   *  must stay good for as long as a page is open. Here: an object URL of a file in OPFS. */
+  url: string
+}
+/** What the author's page reports. The bytes go up once, with 'ready'; a poster may come before. */
+export type MediaUpdate =
+  | { state: 'preparing'; poster?: Blob }
+  | ({ state: 'ready'; video: Blob } & ClipFigures)
+  | { state: 'failed'; line: string }
 
 export interface Comment {
   id: string
@@ -118,6 +152,8 @@ export interface Page<T> {
   next: string | null
 }
 export type FeedPage = Page<LapPost>
+/** Whose laps Home shows: everyone's, or those of the people I follow (mine are not among them). */
+export type FeedScope = 'everyone' | 'following'
 
 export interface ProfileDraft {
   handle: string
@@ -135,6 +171,8 @@ export interface ShareDraft {
   conditions: Conditions
   caption: string
   visibility: Visibility
+  /** A clip will follow: the post starts with `media.state` 'preparing'. */
+  video?: boolean
 }
 
 /** Every method rejects with this and nothing else; `message` is one line fit to be shown. */
@@ -148,12 +186,14 @@ export class SocialError extends Error {
 }
 
 export interface SocialApi {
-  /** Laps from everyone, newest first. */
-  feed(cursor?: string | null): Promise<FeedPage>
+  /** Newest first; 'everyone' unless said. Signed out, 'following' is empty. */
+  feed(cursor?: string | null, scope?: FeedScope): Promise<FeedPage>
   /** The record of every track that has one, by track name (Home's rail). */
   records(): Promise<LapPost[]>
 
   tracks(): Promise<Track[]>
+  /** Every track with its record and counts, by name (the Tracks page). */
+  trackPages(): Promise<TrackPage[]>
   track(id: string): Promise<TrackPage>
   trackLaps(id: string, cursor?: string | null): Promise<FeedPage>
   leaderboard(trackId: string, filters?: LeaderboardFilters): Promise<LeaderboardEntry[]>
@@ -169,10 +209,12 @@ export interface SocialApi {
   comments(postId: string): Promise<Comment[]>
   comment(postId: string, text: string): Promise<Comment>
   share(draft: ShareDraft): Promise<LapPost>
+  /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
+  setMedia(postId: string, update: MediaUpdate): Promise<LapPost>
   /** The signed-in user's laps on a track, quickest first (none when signed out): what "Compare
    *  with my lap" offers. */
   myLaps(trackId: string): Promise<LapPost[]>
-  /** Only the author's own; its likes and comments go with it. */
+  /** Only the author's own; its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
 
   /** The signed-in user, or null. Likes, comments, follows and shares need one ('signed-out'). */

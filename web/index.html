@@ -67,7 +67,7 @@
   /* The acknowledgement (journey step 2). */
   #ack { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
     gap: var(--s3); padding: var(--s5); text-align: center; }
-  body.acked #drop { display: none; }
+  body.acked #drop, .social #drop { display: none; }
   body.acked #ack { display: flex; }
   #ack-names { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; max-width: 40em; }
   #ack-status { color: var(--dim); }
@@ -102,6 +102,7 @@
 </style>
 </head>
 <body>
+<script>/^#\/(?!a)/.test(location.hash)&&(document.body.className='social')</script>
 <div id="app">
   <section id="drop">
     <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1e222a"/><path d="M7 23a10 10 0 1 1 18 0" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/><path d="M16 19l5-7" stroke="#dde1e8" stroke-width="3" stroke-linecap="round"/></svg>Pacer</p>

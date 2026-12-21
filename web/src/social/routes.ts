@@ -2,9 +2,12 @@
 // the service worker answers one navigation, the page itself. No hash is the analysis app, whose
 // first screen stays the drop zone.
 
+import type { FeedScope } from './contracts'
+
 export type Route =
   | { page: 'analyse' }
-  | { page: 'home' }
+  | { page: 'home'; scope: FeedScope }
+  | { page: 'tracks' }
   | { page: 'lap'; id: string; vs: string | null }
   | { page: 'track'; id: string }
   | { page: 'user'; handle: string }
@@ -20,7 +23,9 @@ export function parseRoute(hash: string): Route {
     return { page: 'lost' }
   }
   const [a, b, c, d] = p
-  if (a === '' && p.length === 1) return { page: 'home' }
+  if (a === '' && p.length === 1) return { page: 'home', scope: 'everyone' }
+  if (a === 'following' && p.length === 1) return { page: 'home', scope: 'following' }
+  if (a === 'tracks' && p.length === 1) return { page: 'tracks' }
   if (a === 'me' && p.length === 1) return { page: 'me' }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b }
   if (a === 'u' && b && p.length === 2) return { page: 'user', handle: b }

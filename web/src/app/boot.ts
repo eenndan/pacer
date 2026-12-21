@@ -36,7 +36,9 @@ export function prefetchPanels(): void {
   void loadExport().catch(() => {})
   void loadSectors().catch(() => {})
   void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
-  void import('../social/nav').catch(() => {})   // WEB-98: Home · Analyse · Me and the hash routes, on load
+  // WEB-98: the navigation and the hash routes, on load. WEB-100: index.html hid the drop screen for a social
+  // address; without this chunk nobody else brings it back.
+  void import('../social/nav').catch(() => document.body.classList.remove('social'))
 }
 
 function mount(): void {

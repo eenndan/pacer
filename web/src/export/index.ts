@@ -114,7 +114,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
             ` ${(Math.max(lap.endMediaT - lap.startMediaT, 0) / m.wallS).toFixed(2)}x real time`)
           resolve(m.blob)
         } else if (m.type === 'cancelled') reject(abortError())
-        else reject(new Error(m.line))
+        else if (m.type === 'error') reject(new Error(m.line))
       }
       w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
       w.postMessage(job, job.mode === 'compare' ? [] : [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,

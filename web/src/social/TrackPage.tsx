@@ -1,11 +1,12 @@
-// A track (WEB-98): its outline and facts, the leaderboard by class, the laps shared there.
+// A track (WEB-98): its outline and facts, the leaderboard by class, the laps shared there. And the list
+// of them all (WEB-100).
 
 import { useState } from 'preact/hooks'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
 import type { VehicleClass } from './contracts'
 import { to } from './routes'
-import { Avatar, Failed, Heading, LapList, TrackOutline, day, useAsync } from './ui'
+import { Avatar, Failed, Heading, LapList, TrackOutline, day, plural, useAsync } from './ui'
 
 function Leaderboard(props: { id: string; classes: VehicleClass[] }) {
   const [cls, setCls] = useState<VehicleClass | null>(null)
@@ -63,8 +64,38 @@ export function TrackView(props: { id: string }) {
       <Leaderboard id={props.id} classes={classes} />
       <section aria-labelledby="soc-recent">
         <h2 id="soc-recent">Recent laps</h2>
-        <LapList grid by load={(c) => api.trackLaps(props.id, c)} empty="No laps here yet." />
+        <LapList grid by load={(c) => api.trackLaps(props.id, c)} empty={<p>No laps here yet. Open a recording under <a href="#/analyse">Analyse</a>, then Share lap….</p>} />
       </section>
+    </div>
+  )
+}
+
+/** Letters only, so "bjorn" finds "Björn". */
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+export function Tracks() {
+  const all = useAsync(() => api.trackPages(), [])
+  const [q, setQ] = useState('')
+  const shown = all.data?.filter((t) => plain(`${t.track.name} ${t.track.country}`).includes(plain(q.trim())))
+  return (
+    <div class="soc-tracks">
+      <header class="soc-head">
+        <Heading title="Tracks" />
+        <input type="search" aria-label="Search tracks by name" placeholder="Search by name" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+      </header>
+      {all.error ? <Failed line={all.error} retry={all.retry} /> : null}
+      <div class="soc-grid" aria-busy={!all.data && !all.error}>
+        {shown?.map(({ track, record, laps, drivers }) => (
+          <a key={track.id} class="soc-tile" href={to.track(track.id)}>
+            <TrackOutline track={track} class="soc-map" />
+            <b class="soc-tile-name">{track.name}</b>
+            <span class="note">{[track.country, `${track.lengthM} m`].filter(Boolean).join(' · ')}</span>
+            <span class="soc-tile-rec">{record ? <><b class="tnum accent">{lapTime(record.lapTimeS)}</b> <span class="note">{record.author.name}</span></> : <span class="note">No record yet</span>}</span>
+            <span class="note">{plural(laps, 'lap')} · {plural(drivers, 'driver')}</span>
+          </a>
+        )) ?? (all.error ? null : [0, 1, 2, 3].map((i) => <div key={i} class="soc-skel tile" />))}
+      </div>
+      {shown && !shown.length ? <p class="note soc-empty" role="status">No track is called “{q.trim()}”. Share a lap there and it is added.</p> : null}
     </div>
   )
 }

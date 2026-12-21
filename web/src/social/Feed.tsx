@@ -1,7 +1,9 @@
-// Home (WEB-98): laps from everyone, newest first, and the best lap of every track.
+// Home (WEB-98): laps from everyone or from the drivers I follow (WEB-100), newest first, and the best
+// lap of every track.
 
 import { lapTime } from '../app/format'
 import { api } from './api'
+import type { FeedScope } from './contracts'
 import { homeList } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapList, useAsync } from './ui'
@@ -25,16 +27,40 @@ function Records() {
   )
 }
 
-export function Feed() {
+/** Nobody followed yet (or nobody who has shared): who there is to follow, the record holders first. */
+function WhoToFollow() {
+  const r = useAsync(() => api.records(), [])
+  const people = [...new Map((r.data ?? []).map((p) => [p.author.id, p])).values()]
+  return (
+    <>
+      <p>No laps here yet. Follow a driver and their laps show up here.</p>
+      <ul class="soc-people">
+        {people.map((p) => (
+          <li key={p.author.id}>
+            <a class="soc-who" href={to.user(p.author.handle)}><Avatar user={p.author} /><span><b>{p.author.name}</b> <span class="note">record at {p.track.name}</span></span></a>
+          </li>
+        ))}
+      </ul>
+      <p><a class="soc-btn" href="#/">See everyone's laps</a></p>
+    </>
+  )
+}
+
+export function Feed(props: { scope: FeedScope }) {
+  const { scope } = props
   return (
     <div class="soc-home">
       <header class="soc-head">
         <Heading title="Home">Laps</Heading>
         <p class="note">Sample laps by invented drivers on invented tracks, plus the ones you share. All of it stays in this browser.</p>
+        <nav class="soc-filter" aria-label="Whose laps">
+          <a href="#/" aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
+          <a href="#/following" aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
+        </nav>
       </header>
       <Records />
       <section class="soc-feed" aria-label="Laps">
-        <LapList kept={homeList()} load={(c) => api.feed(c)} empty="No laps yet." />
+        <LapList kept={homeList(scope)} load={(c) => api.feed(c, scope)} empty={scope === 'following' ? <WhoToFollow /> : <p>No laps yet.</p>} />
       </section>
     </div>
   )
