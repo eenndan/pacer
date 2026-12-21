@@ -150,18 +150,20 @@ const fail = (m) => { failures++; console.log(`FAIL ${m}`) }
 const count = (a) => a.reduce((n, v) => n + (v ? 1 : 0), 0)
 const same = (where, got, want) => { if (got !== want) fail(`${where}: got ${got} want ${want}`) }
 
+/** A fixture case's raw columns (dump_oracle.raw_of) as RawTelemetry. */
+const rawOf = (r) => ({
+  t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
+  speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
+  dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),
+  chapterFirstIdx: Uint32Array.from(r.chapterFirstIdx),
+  chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
+  chapterDurationS: Float64Array.from(r.chapterDurationS),
+  camera: r.camera, gps: r.gps,
+  ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
+})
+
 for (const c of fixture.cases) {
-  const r = c.raw
-  const raw = realFiles.length ? await readReal(realFiles) : {
-    t: f64(r.t), mediaT: f64(r.mediaT), lat: f64(r.lat), lon: f64(r.lon), alt: f64(r.alt),
-    speed: f64(r.speed), speed3d: f64(r.speed3d), gpsMs: f64(r.gpsMs),
-    dop: Float32Array.from(r.dop), fix: Uint8Array.from(r.fix),
-    chapterFirstIdx: Uint32Array.from(r.chapterFirstIdx),
-    chapterMediaStartS: Float64Array.from(r.chapterMediaStartS),
-    chapterDurationS: Float64Array.from(r.chapterDurationS),
-    camera: r.camera, gps: r.gps,
-    ...(r.imu ? { imu: { ...imuOf(r.imu), ...(r.accl_span ? { accl: { t: Float64Array.from(r.accl_span) } } : {}) } } : {}),
-  }
+  const raw = realFiles.length ? await readReal(realFiles) : rawOf(c.raw)
   const t0 = performance.now()
   // WEB-71: a fixture without the gyro is given the desktop's measured lag (the app measures it from
   // the gyro, proven on "known"), so DATA TRUST's Video sync row states the same correction.
@@ -2047,6 +2049,465 @@ if (slowFx) {
   }
   console.log(`slow laps: ${cases} cases (${Object.keys(slowFx.sessions).length} sessions, ${(slowFx.seeded ?? []).length} seeded), ` +
     `${notes} notes, ${strings} strings (lap n, cue, row text, text, rule) compared`)
+
+  // WEB-96: what the desktop's real LapTable widget does with them (slowTips.ts): the Lap and Time
+  // cells' hovers with the trust lines, the finder footer and its hover — on the sessions from the
+  // web's own stats.slow, on planted notes under every timing verdict and count; where "next ›"
+  // lands, press by press; and the clip a cue plays, passClip for every valid lap × corner (within
+  // 1e-6 s of CornerModel.pass_clip) and the clip each cued note carries.
+  const { passClip, trustLines } = await import(pathToFileURL(join(here, 'slowLaps.ts')).href)
+  const T = await import(pathToFileURL(join(here, 'slowTips.ts')).href)
+  const Q = await import(pathToFileURL(join(here, 'timing.ts')).href)
+  const { lapColumnsOf } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let tips = 0, tables = 0, clips = 0, worst = 0, landings = 0
+  const table = (where, slow, want) => {
+    tables++
+    const got = { tips: Object.fromEntries((slow?.notes ?? []).map((n) => [n[0], [T.noteTip(slow, n), T.noteTip(slow, n)]])),
+      finder: (slow && T.finderText(slow)) || null, finderTip: slow && T.finderText(slow) ? T.finderTip(slow) : null }
+    const bad = []
+    if (Object.keys(got.tips).join() !== Object.keys(want.tips).join()) bad.push(`laps ${Object.keys(got.tips)} ≠ ${Object.keys(want.tips)}`)
+    for (const [n, w] of Object.entries(want.tips)) w.forEach((v, c) => { tips++; if (got.tips[n]?.[c] !== v) bad.push(`lap ${n} ${c ? 'Time' : 'Lap'} cell: web ${JSON.stringify(got.tips[n]?.[c])} ≠ ${JSON.stringify(v)}`) })
+    for (const k of ['finder', 'finderTip']) { tips++; if (got[k] !== want[k]) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(want[k])}`) }
+    if (bad.length) fail(`slow-lap table ${where}: ${bad.slice(0, 3).join('; ')}`)
+  }
+  const nearClip = (where, got, want) => {
+    clips++
+    const off = got && want ? Math.max(Math.abs(got[0] - want[0]), Math.abs(got[1] - want[1])) : got || want ? Infinity : 0
+    worst = Math.max(worst, off)
+    if (!(off <= 1e-6)) fail(`pass clip ${where}: web ${got} ≠ ${want}`)
+  }
+  for (const [name, want] of Object.entries(slowFx.tables ?? {})) {
+    const s = statsSeen.get(name)
+    if (s) table(name, s.stats?.slow ?? null, want)
+  }
+  for (const [name, want] of Object.entries(slowFx.clips ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s?.corners) { if (want.length) fail(`pass clips: no corners for ${name}`); continue }
+    const ca = { list: s.corners.list.map((c) => ({ cid: c.n, enter: c.startDist, exit: c.endDist })), totalRef: s.corners.refDistM,
+      aligns: new Map(s.laps.flatMap((l) => (l.warpToBest ? [[l.n - 1, [l.warpToBest.best, l.warpToBest.lap]]] : []))) }
+    // seconds from the recording's first lap, off which the media clock is one affine map
+    const cols = (id) => { const l = s.laps[id], c = lapColumnsOf(s, l); return { t: c.elapsed.map((v) => v + l.startT), dist: c.dist } }
+    const media = (l, t) => (t - l.startT) * (l.endMediaT - l.startMediaT) / (l.endT - l.startT)
+    for (const [n, cid, w] of want) {
+      const l = s.laps[n - 1], got = passClip(ca, cols, n - 1, cid)
+      nearClip(`${name} lap ${n} C${cid}`, got && got.map((t) => media(l, t)), w)
+    }
+    for (const x of s.stats?.slow?.notes ?? []) {
+      const cid = Number(/\d+/.exec(x[1])?.[0]), w = want.find((c) => c[0] === x[0] && c[1] === cid)?.[2] ?? null
+      nearClip(`${name} lap ${x[0]}'s cue "${x[1]}"`, x[4] ? x[4].map((t) => t - s.laps[x[0] - 1].startMediaT) : null, w)
+    }
+  }
+  for (const c of slowFx.planted ?? []) {
+    const q = { ...c.q, inLaps: c.q.inLaps ? [0, 0] : null, moving: 0, rejected: 0, spacingS: 0.1 }
+    const trust = trustLines(!c.verified, Q.degraded(q) ? Q.detail(q) : '')
+    table(`planted "${c.name}"`, c.slow && { ...c.slow, ...(trust ? { trust } : {}) }, c.want)
+  }
+  for (const w of slowFx.walks ?? []) w.steps.forEach(([last, top, want], k) => {
+    landings++
+    const got = T.nextCue(w.rows, last, top)
+    if (got !== want) fail(`next › over rows ${w.rows}, press ${k + 1} (last ${last}, top ${top}): web row ${got} ≠ ${want}`)
+  })
+  console.log(`slow-lap table: ${tables} tables, ${tips} hovers and footers string-equal; ${landings} landings of next › equal; ` +
+    `${clips} pass clips within ${worst.toExponential(1)} s`)
+}
+
+// WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
+// export_data.write_report_html with no figures, written into a temp dir of its own and read back).
+// Both pages are cut into their blocks (the head with the CSS, the meta header, COACHING, each Stats
+// group, MOMENTS, CORNERS, SLOW LAPS, the Laps table) and every block the web builds
+// (analysis/reportHtml.ts) is compared string-equal, the generator <meta>'s version set aside, in the
+// desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
+// unread chapters patched) compare the meta header, SLOW LAPS and the Laps table, the blocks those patches reach.
+const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
+if (htmlFx) {
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const H = await import(pathToFileURL(join(here, 'reportHtml.ts')).href)
+  const GEN = /<meta name="generator" content="[^"]*"\/>/
+  /** The page's blocks, in order: [name, text]. */
+  const blocks = (doc) => {
+    const out = [], lines = doc.replace(GEN, '<meta name="generator"/>').split('\n')
+    let k = lines.indexOf('<header>')
+    out.push(['head', lines.slice(0, k).join('\n')])
+    const grab = (end) => { const from = k; while (lines[k] !== end) k++; k++; return lines.slice(from, k) }
+    const named = (ls) => (ls.find((l) => l.startsWith('<h2>')) ?? '').replace(/^<h2>|<\/h2>$/g, '').split(/ · | \(/)[0]
+    while (k < lines.length) {
+      const l = lines[k]
+      if (l === '<header>') out.push(['meta', grab('</header>').join('\n')])
+      else if (l === '<div class="groups">') {
+        k++
+        while (lines[k] !== '</div>') { const ls = grab('</section>'); out.push([`group ${named(ls)}`, ls.join('\n')]) }
+        k++
+      } else if (l.startsWith('<section')) { const ls = grab('</section>'); out.push([named(ls), ls.join('\n')]) }
+      else { out.push([`line ${k}`, l]); k++ }
+    }
+    return out
+  }
+  const webDoc = (h) => [...H.headBlock(h.summary, 'Pacer Studio (web)'), ...H.metaBlock(h), ...H.coachingBlock(h), ...H.groupsBlock(h),
+    ...H.cornersBlock(h), ...H.slowLapsBlock(h), ...H.lapsBlock(h), '</main></body></html>'].join('\n')
+  let cases = 0, equal = 0, left = new Set()
+  const cmp = (where, s, input, want, only) => {
+    cases++
+    const h = s && input && H.reportHtmlInput(s, input)
+    if (!want || !h) {
+      if (Boolean(want) !== Boolean(h)) fail(`report html ${where}: web ${h ? 'writes a page' : 'writes none'}, desktop ${want ? 'writes one' : 'writes none'}`)
+      return
+    }
+    const got = new Map(blocks(webDoc(h))), order = []
+    for (const [name, text] of blocks(want)) {
+      if (only && !only.includes(name)) continue
+      if (!got.has(name)) { if (!name.startsWith('line')) left.add(name); continue }
+      order.push(name)
+      const g = got.get(name)
+      if (g === text) { equal++; continue }
+      const gl = g.split('\n'), wl = text.split('\n'), j = wl.findIndex((l, x) => gl[x] !== l)
+      fail(`report html ${where} ${name}: line ${j + 1}: web ${JSON.stringify(gl[j])} ≠ desktop ${JSON.stringify(wl[j])}`)
+    }
+    const webOrder = [...got.keys()].filter((n) => order.includes(n))
+    if (webOrder.join('|') !== order.join('|')) fail(`report html ${where}: block order web ${webOrder} ≠ desktop ${order}`)
+  }
+  for (const [name, c] of Object.entries(htmlFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`report html: no session for ${name}`); continue }
+    const i = R.reportInput(s, false)
+    cmp(name, s, i && { ...i, chapters: c.chapters }, c.want)
+  }
+  for (const c of htmlFx.seeded ?? []) {
+    const s = statsSeen.get(c.base), i = R.reportInput(s, false), x = c.extra
+    const input = { ...i, chapters: x.chapters, verified: x.verified, timing: x.timing, track: x.track, skipped: x.skipped,
+      wall: x.day ? i.wall : 0 }
+    cmp(`seeded "${c.name}"`, s, input, c.want, ['meta', 'SLOW LAPS', 'Laps'])
+  }
+  // WEB-95: three more recordings, whole pages: brake.bin with its stamps put back on the desktop's
+  // wall clock (the demo format keeps only their spacing), and the "cut" raw with the fixture's
+  // edited runs laid over it
+  for (const [name, c] of Object.entries(htmlFx.recordings ?? {})) {
+    let raw, gpsLagS = 0
+    if (c.base) {
+      const base = fixture.cases.find((x) => x.name === c.base)
+      raw = rawOf(base.raw)
+      gpsLagS = base.expect.media_clock.gps_lag
+      for (const [col, at, b64] of c.edits) raw[col].set(f64(b64), at)
+    } else {
+      const buf = readFileSync(join(here, 'fixtures', `${name}.bin`))
+      raw = decodeDemo(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
+      const off = c.wall - statsSeen.get(name).stats.report.wall
+      raw.gpsMs = raw.gpsMs.map((v) => (v > 0 ? v + off : 0))
+    }
+    const { session: s } = analyzeDetailed(raw, core, { key: name, name, bytes: 0 }, { gpsLagS })
+    const i = R.reportInput(s, false)
+    cmp(name, s, i && { ...i, chapters: c.chapters }, c.want)
+  }
+  // ...pages with sector lines placed: the tables the sectors worker builds, put on the Session as
+  // the page puts them (app/Sectors.tsx)
+  for (const c of htmlFx.sectors ?? []) {
+    const base = statsSeen.get(c.base), lapS = analysisSeen.get(c.base)?.sectors?.(c.lines).lapS
+    if (!base || !lapS) { fail(`report html sectors "${c.name}": no session or no splits`); continue }
+    const s = { ...base, sectorLines: c.lines, stats: { ...base.stats, lapS } }
+    cmp(`sectors "${c.name}"`, s, { ...R.reportInput(s, false), chapters: c.chapters }, c.want)
+  }
+  // ...and COACHING over seeded times, both sides' own summarize
+  const C = await import(pathToFileURL(join(here, 'coaching.ts')).href)
+  for (const c of htmlFx.coaching ?? []) {
+    const base = statsSeen.get(c.base), cids = c.enter.map((_, k) => k + 1), zero = cids.map(() => 0)
+    const row = (n) => ({ brake: c.cells[0][n], coast: c.cells[1][n], apex: c.cells[2][n], exit: c.cells[3][n] })
+    const opps = C.summarize(cids.map((cid, k) => ({ cid, enter: c.enter[k] })), c.times.length, c.times, c.on, c.best, cids.map(() => true),
+      C.MIN_LAPS, { byLap: c.times.map((_, n) => row(n)), best: { brake: zero, coast: zero, apex: zero, exit: zero },
+        sigmas: new Map(cids.map((cid, k) => [cid, c.sigmas[k]])), phases: new Map(cids.map((cid, k) => [cid, c.phases[k]])) })
+    const directions = new Map(c.rhos.map(([cid, rho]) => [cid, { cid, nLaps: 8, rho, p: 0.001, family: 4, pHolm: 0.004 }]))
+    const s = { ...base, coaching: C.coachingField(opps, base.laps.filter((l) => l.valid).length, 0, directions) }
+    cmp(`coaching "${c.name}"`, s, { ...R.reportInput(s, false), chapters: base.raw.chapterNames ?? ['GX019001.MP4', 'GX029001.MP4'] }, c.want, ['COACHING'])
+  }
+  // A branch no case prints any more would pass unseen: each must be on some desktop page.
+  if (!realFiles.length) {
+    const pages = [...Object.values(htmlFx.recordings), ...htmlFx.sectors, ...htmlFx.coaching].map((c) => c.want).join('\n')
+    for (const [what, text] of [['⊘ stopped', 'excluded: the kart stopped during it'], ['⊘ band', 'excluded: off the session median'],
+      ['⊘ open, reversed', 'from its start, heading the other way'], ['⊘ open, a gap', ' m from its start</td>'], ['splits', '>Splits (s)</th>'],
+      ['a missing split', /class="flag"><\/td>(<td>[\d.]+<\/td>)+<td>—<\/td>/], ['braking line', '<br/>Braking later went'], ['braking caveat', 'The braking line under '],
+      ['too few', 'Not ranked: only 2 clean laps could'], ['too few, one lap', 'Not ranked: only 1 clean lap could'],
+      ['spread', 'is inside your own lap-to-lap spread here'], ['level reason', 'no one habit explains it'], ['line reason', 'take your best lap&#x27;s line'],
+      ['carried phase', ', and it carries to '], ['one-off, level', 'second-quickest pass here, level with your best lap'],
+      ['one-off, sized', 'your best lap was a one-off'], ['interpolated times', 'and are named lap by lap'],
+      ['same interpolated times', 'leaving out the same interpolated times']]) {
+      if (!(text instanceof RegExp ? text.test(pages) : pages.includes(text))) fail(`report html: no case prints "${what}"`)
+    }
+  }
+  console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
+}
+
+// WEB-92: the report's lap card and lap strip (fixtures/report_figures.json, dump_report_figures.py:
+// the desktop's real share_card._paint / share_lapstrip._paint run through a QPainter / QFontMetrics
+// recording shim). Per session the cards' DATA (card_data / lapstrip_data) is compared field for
+// field, and the web's layout (analysis/reportFigures.ts) is run on the desktop's data with the
+// desktop's recorded text advances as its metrics: every draw call compared in order — strings,
+// fonts and colours equal, every coordinate within 0.5 px. Seeded data reaches the branches no
+// synthetic session does (stamp, PB, tie, ⚠ best, excluded / dropout / quicker / clipped bars, 30 laps).
+const figFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_figures.json'), 'utf8')) : realExtra?.reportFigures
+if (figFx) {
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const F = await import(pathToFileURL(join(here, 'reportFigures.ts')).href)
+  const metrics = {
+    adv(t, px, w) {
+      const v = figFx.measure[`${px}|${w}|${t}`]
+      if (v === undefined) { fail(`report figures: no desktop advance for ${px}|${w}|${JSON.stringify(t)}`); return 0 }
+      return v
+    },
+    elide(t, px, w, width) {
+      const v = figFx.elide[`${px}|${w}|${width}|${t}`]
+      if (v === undefined) { fail(`report figures: no desktop elision for ${px}|${w}|${width}|${JSON.stringify(t)}`); return t }
+      return v
+    },
+    ascent: (px, w) => figFx.measure[`${px}|${w}|^ascent`] ?? (fail(`report figures: no desktop ascent for ${px}|${w}`), 0),
+    height: (px, w) => figFx.measure[`${px}|${w}|^height`] ?? (fail(`report figures: no desktop height for ${px}|${w}`), 0),
+  }
+  let opsN = 0, strings = 0, fields = 0, cases = 0
+  const near = (a, b) => (a === null && b === null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.5)
+  const colourEq = (a, b) => (a === null && b === null) || (a && b && a[0].toLowerCase() === b[0].toLowerCase() && Math.abs(a[1] - b[1]) <= 0.005
+    && a.slice(2).every((v, k) => (typeof v === 'number' ? Math.abs(v - b[k + 2]) <= 1e-6 : v === b[k + 2])))
+  /** Every call compared: -1, or the index of the first difference (reported unless `dry`). */
+  const cmpOps = (where, got, want, dry = false) => {
+    if (!dry) cases++
+    const n = Math.max(got.length, want.length)
+    for (let k = 0; k < n; k++) {
+      const g = got[k], w = want[k]
+      const say = (why) => { if (!dry) fail(`report figures ${where} op ${k} (${w?.op ?? 'none'}): ${why}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`); return k }
+      if (!g || !w || g.op !== w.op) return say('a different call')
+      if (w.op === 'text' || w.op === 'textbox') {
+        if (g.text !== w.text || g.font !== w.font || g.color.toLowerCase() !== w.color.toLowerCase() || (g.right ?? null) !== (w.right ?? null)) return say('text, font, colour or alignment')
+        if (w.op === 'text' ? !near(g.x, w.x) || !near(g.y, w.y) : g.g.some((v, j) => !near(v, w.g[j]))) return say('position')
+        if (!dry) strings++
+      } else {
+        if (g.g.length !== w.g.length || g.g.some((v, j) => !near(v, w.g[j]))) return say('geometry')
+        if ('pen' in w && !colourEq(g.pen, w.pen)) return say('pen')
+        if ('brush' in w && !colourEq(g.brush, w.brush)) return say('brush')
+      }
+      if (!dry) opsN++
+    }
+    return -1
+  }
+  let ties = 0, plates = 0
+  // The card map's calls against the desktop's. Two of its picks rest on rounding noise, and only those
+  // are tried the other way, each only where it is the first difference; the whole list must then
+  // match, call for call:
+  //  - the start/finish mark's direction is taken at the crossing nearest the crossings' median, and a
+  //    lap's two crossings tie on that (WEB-92.4): the other crossing;
+  //  - a corner's name goes to the first of the equally cheap sides (WEB-94.1): the next equal side.
+  const cmpThumb = (where, s, card, want, from = () => 0) => {
+    const first = F.thumbOps(s, card, metrics)
+    if (!first) { fail(`report figures ${where}: web draws no card map`); return null }
+    const pass = new Map()
+    let last = false, th = first
+    for (;;) {
+      const at = from(th.ops), k = cmpOps('', th.ops.slice(at), want, true), g = th.ops[at + k]
+      if (k < 0) {
+        if (last) ties++
+        plates += pass.size
+        cmpOps(where, th.ops.slice(at), want)
+        return first
+      }
+      const name = g?.op === 'textbox' ? g : g?.op === 'rrect' && th.ops[at + k + 1]?.op === 'textbox' ? th.ops[at + k + 1] : null
+      const cid = name && Number(name.text.slice(1)), tried = pass.get(cid) ?? 0
+      if (g?.op === 'polygon' && !last) last = true
+      else if (name && tried < 7) pass.set(cid, tried + 1)
+      else { cmpOps(where, first.ops.slice(from(first.ops)), want); return first }
+      th = F.thumbOps(s, card, metrics, last, pass)
+    }
+  }
+  const cmpData = (where, got, want) => {
+    for (const [k, v] of Object.entries(want)) {
+      if (k === 'unit') continue
+      const g = got[k]
+      const eq = (a, b) => (typeof b === 'number' && typeof a === 'number') ? Math.abs(a - b) < 1e-9
+        : Array.isArray(b) ? Array.isArray(a) && a.length === b.length && b.every((x, j) => eq(a[j], x))
+          : b && typeof b === 'object' ? a && typeof a === 'object' && Object.keys(b).every((j) => eq(a[j], b[j])) : a === b
+      if (!eq(g, v)) fail(`report figures ${where} data ${k}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(v)}`)
+      else fields++
+    }
+  }
+  for (const [name, c] of Object.entries(figFx.sessions)) {
+    const s = statsSeen.get(name), i = s && R.reportInput(s, false)
+    if (!i) { fail(`report figures: no session for ${name}`); continue }
+    const card = F.cardData(s, i), strip = F.stripData(s, card)
+    cmpData(`${name} card`, card, c.card.data)
+    cmpData(`${name} strip`, strip, c.strip.data)
+    if (F.stripOffered(strip) !== c.strip.offered) fail(`report figures ${name}: strip offered web ${F.stripOffered(strip)} ≠ desktop ${c.strip.offered}`)
+    // the layouts on the desktop's own data (the oracle's floats), so a data difference is reported once, above
+    if (c.card.ops) cmpOps(`${name} card`, F.cardOps(c.card.data, c.card.map ?? null, metrics), c.card.ops)
+    // the card's map off the web Session: its trace, mark, key and corner names, data and layout at once
+    if (c.card.mapOps) {
+      const th = cmpThumb(`${name} card map`, s, card, c.card.mapOps)
+      if (th && (th.w !== c.card.map[0] || th.h !== c.card.map[1])) fail(`report figures ${name} card map: ${th.w}×${th.h} ≠ desktop ${c.card.map.join('×')}`)
+    }
+    // WEB-94: each corner ringed in turn, compared from the first ring on (the trace is the map's above)
+    for (const f of c.focus) cmpThumb(`${name} card map, C${f.cid} ringed`, s, { ...card, top_opp: { cids: [f.cid] } }, f.ops, (ops) => ops.findIndex((o) => o.op === 'ellipse'))
+    if (c.strip.ops) cmpOps(`${name} strip`, F.stripOps({ ...c.strip.data, median_ms: strip.median_ms }, metrics), c.strip.ops)
+  }
+  for (const c of figFx.seeded.cards) cmpOps(`seeded card "${c.name}"`, F.cardOps(c.data, null, metrics), c.ops)
+  for (const c of figFx.seeded.strips) cmpOps(`seeded strip "${c.name}"`, F.stripOps({ ...c.data, median_ms: true }, metrics), c.ops)
+  // the fixture must keep reaching the desktop's noise pick of a label's side, or WEB-94.1 is untested
+  if (oi < 0 && !plates) fail('report figures: no fixture label sits on the desktop\'s other equal side')
+  console.log(`report figures: ${cases} renders, ${opsN} draw calls equal (${strings} strings), ${fields} data fields equal; ${ties} start/finish tie(s) broken the desktop's other way, ${plates} corner name(s) on its other equal side`)
+}
+
+// WEB-93: the HTML report WITH its figures (fixtures/report_doc.json, dump_report_doc.py: the real
+// StudioWindow._grab_report_map / _grab_report_chart and export_data.write_report_html). First the
+// Δ-to-ideal curve the chart draws (idealCurve.ts): the composite's edges, donors and donor spans,
+// the ideal's elapsed curve at all 400 grid points and every valid lap's Δ to it (every 7th sample),
+// within 1e-6 s / 1e-6 m; then composites no synthetic session has (a point segment nobody donates,
+// a donor span or a segment with no length, one donor for all).
+const docFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_doc.json'), 'utf8')) : realExtra?.reportDoc
+if (docFx) {
+  const I = await import(pathToFileURL(join(here, 'idealCurve.ts')).href)
+  const { lapColumnsOf } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let samples = 0, worst = 0, curves = 0
+  const near = (where, got, want) => {
+    if (!got || got.length !== want.length) { fail(`report doc ${where}: web ${got?.length ?? 'none'} values, desktop ${want.length}`); return }
+    let w = 0, at = 0
+    want.forEach((v, k) => { const d = Math.abs(got[k] - v); if (!(d <= w)) { w = d; at = k } })
+    samples += want.length; worst = Math.max(worst, w)
+    if (!(w <= 1e-6)) fail(`report doc ${where} [${at}]: web ${got[at]} ≠ desktop ${want[at]}`)
+  }
+  for (const [name, c] of Object.entries(docFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s || !c) { if (!s) fail(`report doc: no session for ${name}`); continue }
+    const segs = s.stats?.idealSegs ?? []
+    near(`${name} partition edges`, I.idealEdges(s), c.ideal.edges)
+    near(`${name} segment bests`, segs.map((g) => g[0]), c.ideal.bests)
+    near(`${name} donor spans`, segs.flatMap((g) => [g[2], g[3]]), c.ideal.spans.flat())
+    if (JSON.stringify(segs.map((g) => g[1])) !== JSON.stringify(c.ideal.donors)) fail(`report doc ${name}: donors ${segs.map((g) => g[1])} ≠ ${c.ideal.donors}`)
+    near(`${name} ideal elapsed`, I.idealLapElapsed(s), c.ideal.elapsed)
+    curves++
+    for (const [id, l] of Object.entries(c.ideal.laps)) {
+      const d = I.deltaToIdeal(s, Number(id) + 1), every = (a) => a && Array.from(a).filter((_, k) => k % 7 === 0)
+      near(`${name} lap ${Number(id) + 1} Δ-to-ideal x`, every(d?.x), l.x)
+      near(`${name} lap ${Number(id) + 1} Δ to ideal`, every(d?.dy), l.dy)
+      curves++
+    }
+    for (const k of c.seededCurves) {
+      near(`${name} seeded "${k.name}"`, I.idealElapsed(k.edges, k.bests.map((b, j) => [b, k.donors[j], ...k.spans[j]]), (id) => lapColumnsOf(s, s.laps[id])), k.elapsed)
+      curves++
+    }
+  }
+  console.log(`report doc: ${curves} ideal curves, ${samples} samples within 1e-6 (worst ${worst.toExponential(1)})`)
+  // The two pinned figures' models (reportDoc.ts) against what the desktop's copies drew: subject
+  // laps, the Δ baseline, titles, legends, captions, axis titles and view ranges; then its other
+  // subjects (one donor: the two fastest laps; one lap; a coasting span). Two of the desktop's
+  // ranges are its layout's, not its data's, and are not compared: speed_y's lower end where
+  // place_legend widened it for a legend inside the plot (the web's sits above it; its upper end is
+  // then held to 0.07 km/h, one case being 0.062 off), and delta_y's px, held to 1.1 ms (WEB-93.2).
+  const D = await import(pathToFileURL(join(here, 'reportDoc.ts')).href)
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href), H = await import(pathToFileURL(join(here, 'reportHtml.ts')).href)
+  const F = await import(pathToFileURL(join(here, 'reportFigures.ts')).href)
+  let strings = 0, ranges = 0, widened = 0, pages = 0, tags = 0
+  const is = (where, got, want) => { strings++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`report doc ${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const range = (where, got, want, tol) => { ranges++; if (!got || !want || Math.abs(got[0] - want[0]) > tol || Math.abs(got[1] - want[1]) > tol) fail(`report doc ${where}: web ${got} ≠ desktop ${want}`) }
+  const chart = (where, m, w, title, caption) => {
+    if (!m) { fail(`report doc ${where}: no chart`); return }
+    is(`${where} title`, m.title, title)
+    is(`${where} caption`, m.caption, caption)
+    is(`${where} subject laps`, m.laps.map((n) => n - 1), w.ids)
+    is(`${where} Δ`, [m.delta, m.delta ? m.kind : null], [w.delta_shown, w.delta_shown ? w.kind : null])
+    is(`${where} speed legend`, m.speedLegend, w.speed_legend)
+    if (m.kind === 'ideal' && m.delta) is(`${where} Δ legend`, m.deltaLegend, w.delta_legend)
+    is(`${where} axes`, [m.axes.speed, ...(m.delta ? [m.axes.delta] : []), m.axes.x], [w.axes[0], ...(m.delta ? [w.axes[1]] : []), w.axes[2]])
+    is(`${where} corner labels`, m.corners.map((c) => c[0]), w.corners.map((c) => c[0]))
+    near(`${where} corner positions`, m.corners.map((c) => +c[1].toFixed(3)), w.corners.map((c) => +c[1].toFixed(3)))
+    is(`${where} gain signs`, m.gain && [...m.gain.sign], w.gain ?? null)
+    is(`${where} coasting bands`, m.coasts.length, w.coasts.flat().length)
+    const gap = m.brakes.flatMap((b, k) => b.x.map((x, q) => Math.abs(x - (w.brakes[k]?.[0][q] ?? NaN))))
+    if (m.brakes.length !== w.brakes.length || gap.length !== w.brakes.flatMap((b) => b[0]).length || gap.some((v) => !(v < 0.05))) fail(`report doc ${where}: brake onsets off by ${gap}`)
+    range(`${where} x range`, m.xr, w.speed_x, 0.05)
+    const legendRoom = w.speed_y[0] < m.yr[0] - 0.05
+    if (legendRoom) widened++
+    range(`${where} speed range`, legendRoom ? [w.speed_y[0], m.yr[1]] : m.yr, w.speed_y, legendRoom ? 0.07 : 0.05)
+    if (m.dr) range(`${where} Δ range`, m.dr, w.delta_y, 0.0011)
+  }
+  // the page's skeleton: its tags in order with their classes, widths and alt texts, then its text
+  const bones = (h) => h.slice(h.indexOf('<body')).match(/<[^>]+>/g).map((t) => t.replace(/ src="[^"]*"/, ''))
+  const words = (h) => h.slice(h.indexOf('<body')).replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter(Boolean)
+  for (const [name, c] of Object.entries(docFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s || !c) continue
+    const cm = D.chartModel(s), mm = D.mapModel(s)
+    chart(name, cm, c.state.chart, c.figures[1].title, c.figures[1].caption)
+    is(`${name} map`, [mm.lap - 1, mm.lo, mm.hi, mm.brakes.length, mm.key, mm.caption], [c.state.map.lap, c.state.map.lo, c.state.map.hi, c.state.map.brakes, c.state.map.key, c.figures[0].caption])
+    range(`${name} map x`, mm.box.slice(0, 2), c.state.map.box.slice(0, 2), 0.01)
+    range(`${name} map y`, mm.box.slice(2), c.state.map.box.slice(2), 0.01)
+    const [pair, one, coast] = c.seededCharts, valid = s.laps.map((l) => l.valid), keep = { ideal: s.ideal, coast: s.coast }
+    s.ideal = undefined
+    chart(`${name} "${pair.name}"`, D.chartModel(s), pair.state, pair.title, pair.caption)
+    s.laps.forEach((l) => { l.valid = l.n === s.summary.fastestN })
+    chart(`${name} "${one.name}"`, D.chartModel(s), one.state, one.title, one.caption)
+    s.laps.forEach((l, k) => { l.valid = valid[k] })
+    s.ideal = keep.ideal
+    const best = s.laps.find((l) => l.n === s.summary.fastestN)
+    s.coast = new Uint8Array(s.x.length).fill(1, best.startIdx + 20, best.startIdx + 40)
+    chart(`${name} "${coast.name}"`, D.chartModel(s), coast.state, coast.title, coast.caption)
+    s.coast = keep.coast
+    const i = R.reportInput(s, false)
+    i.chapters = c.chapters
+    const card = F.cardData(s, i), strip = F.stripOffered(F.stripData(s, card))
+    const px = (w, h) => `&lt;${w}x${h}&gt;`
+    const page = D.reportPage(H.reportHtmlInput(s, i), s.track.provisional ? null : px(1080, 1350),
+      [{ title: 'Track map', caption: mm.caption, width: 960, png: px(960, 600) }, { title: cm.title, caption: cm.caption, width: 960, png: px(960, 480) }], strip ? px(1080, 1350) : null)
+    const gb = bones(page), wb = bones(c.want), gw = words(page), ww = words(c.want)
+    const kb = wb.findIndex((t, k) => t !== gb[k]), kw = ww.findIndex((t, k) => t !== gw[k])
+    if (kb >= 0 || gb.length !== wb.length) fail(`report doc ${name} tag ${kb}: web ${gb[kb]} ≠ desktop ${wb[kb]} (${gb.length}/${wb.length})`)
+    if (kw >= 0 || gw.length !== ww.length) fail(`report doc ${name} text ${kw}: web ${JSON.stringify(gw[kw])} ≠ desktop ${JSON.stringify(ww[kw])} (${gw.length}/${ww.length})`)
+    // the whole file, but for the generator (WEB-91.4)
+    const gen = (h) => h.replace(/(<meta name="generator" content=")[^"]*/, '$1')
+    if (gen(page) !== gen(c.want)) { const a = gen(page), b = gen(c.want); let k = 0; while (a[k] === b[k]) k++; fail(`report doc ${name} at ${k}: web ${JSON.stringify(a.slice(k - 30, k + 60))} ≠ desktop ${JSON.stringify(b.slice(k - 30, k + 60))}`) }
+    if (/(?:src|href)="(?!data:)|url\((?!data:)|@import|https?:\/\//.test(page)) fail(`report doc ${name}: the page names something outside itself`)
+    strings += ww.length; tags += wb.length; pages++
+  }
+  console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend)`)
+}
+
+// WEB-97: the comparison video's plan (export/comparePlan.ts) against the desktop's own renderer's
+// (dump_compare_export.py): the frame count, and per sampled output frame pane A's media time, pane
+// B's frame, the track fraction and every burned string and Δ colour; the two-pane frame and its
+// bitrate; the save panel's default name.
+if (!realFiles.length) {
+  const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
+  let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
+  const tones = {}
+  for (const [name, cases] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`compare export: no session for ${name}`); continue }
+    for (const c of cases) {
+      const where = `compare export ${name} lap ${c.a} vs ${c.b} at ${c.fps.toFixed(2)}`
+      const p = P.comparePlan(s, c.a, c.b, c.fps)
+      pairs++
+      same(`${where} frames`, p.frames.length, c.n)
+      same(`${where} prefix`, p.prefix, c.prefix)
+      for (const [i, tA, kB, frac, capA, capB, spA, spB, delta, tone] of c.rows) {
+        const f = p.frames[i]
+        if (!f) { fail(`${where} frame ${i} missing`); break }
+        dT = Math.max(dT, Math.abs(p.t0 + i / c.fps - tA)); dF = Math.max(dF, Math.abs(f.fraction - frac))
+        same(`${where} frame ${i} pane B frame`, p.kB[i], kB)
+        same(`${where} frame ${i} strings`, [f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), [capA, capB, spA, spB, delta, tone].join('|'))
+        rows++; strings += 5
+        tones[tone] = (tones[tone] ?? 0) + 1
+      }
+    }
+  }
+  if (!(dT <= 1e-6)) fail(`compare export: pane A's times off by ${dT} s`)
+  if (!(dF <= 1e-6)) fail(`compare export: the track fraction off by ${dF}`)
+  for (const g of fx.geometry) {
+    const got = P.compareGeometry(...g.src)
+    same(`compare export frame of ${g.src}`, [got.outW, got.outH, got.paneW, got.paneH].join(), [...g.out, ...g.pane].join())
+    same(`compare export bitrate of ${g.src}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r)).join(), g.bitrate.join())
+  }
+  // the H.264 level covers the frame and its rate (Table A-1: MaxFS, MaxMBPS), 1080p's levels as they were
+  const LEVELS = { 28: [8192, 245760], '2a': [8704, 522240], 33: [36864, 983040], 34: [36864, 2073600] }
+  for (const [w, h] of fx.geometry.map((g) => g.out)) for (const src of [24, 30000 / 1001, 50, 60000 / 1001, 120000 / 1001, 240000 / 1001]) {
+    const r = P.compareFps(src), mb = Math.ceil(w / 16) * Math.ceil(h / 16), [fs, mbps] = LEVELS[P.avcCodec(w, h, r).slice(-2)]
+    if (mb > fs || mb * r > mbps) fail(`compare export: ${P.avcCodec(w, h, r)} cannot hold ${w}×${h} at ${r.toFixed(2)}`)
+  }
+  same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
+  for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
+  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

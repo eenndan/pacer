@@ -16,14 +16,15 @@ import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
-import type { SegmentBests } from './ideal'
+import { pyFixed, type SegmentBests } from './ideal'
+import type { IdealSeg } from './idealCurve'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
 import { phaseReport } from './levers'
 import type { CornerTip } from '../contracts'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, gridCols, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
-import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps } from './laps'
+import { classifyLaps, hasGap, lapClosure, lapDropoutKinds, lapHasDropout, MAX_LAP_TURN_DEG, missingFixSteps } from './laps'
 import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
@@ -37,7 +38,7 @@ import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from
 import { quickestCorners } from './quickest'
 import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
-import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, slowLapNotes } from './slowLaps'
+import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, passClip, slowLapNotes, trustLines } from './slowLaps'
 import { idealSection } from './statsIdeal'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
@@ -475,6 +476,16 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       let first90 = 0
       while (first90 < info.length && leftOut.get(first90) === AFTER_TOO_BRIEF) first90++
       const slow = slowLapNotes(times65, mm65, first90 < info.length ? first90 : 0, leftOut)
+      // WEB-96: what the Laps table adds to them — the hover's trust lines, and per cued lap the clip
+      // its cue plays (the worst culprit's pass) on the media clock
+      if (slow) {
+        const trust96 = trustLines(prov65, timingDegraded(timing) ? timingDetail(timing) : '')
+        if (trust96) slow.trust = trust96
+        for (const note of slow.notes) {
+          const clip = note[1] && sc.corners ? passClip(sc.corners, sc.cols, note[0] - 1, Number(/\d+/.exec(note[1])![0])) : null
+          if (clip) note[4] = [toMedia(clock, clip[0]), toMedia(clock, clip[1])]
+        }
+      }
       // WEB-68: the tiles' mute is set_target_tile's, provisional or a degraded clock (GPS-low too)
       const idealLap = idealSection(segmentBests, sc.best, prov65, timingDegraded(timing))
       stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(slow?.notes.length ? { slow } : {}), ...(idealLap ? { idealLap } : {}) }
@@ -499,7 +510,27 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const qbar = qualityBar(strip, holesOf())
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}),
         // WEB-88: what the copied stats summary needs beyond the page's cells (analysis/report.ts)
-        report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] } }
+        report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] },
+        // WEB-93: the ideal lap's composite, for the HTML report's Δ-to-ideal curve (idealCurve.ts)
+        idealSegs: (segmentBests?.bests ?? []).map((b, j) => [b, segmentBests!.donors[j]!, ...segmentBests!.donorSpan[j]!] as IdealSeg),
+        // WEB-91: the HTML report's Laps table — per valid lap the corners not matched on track at
+        // both edges (CornerModel.lap_corner_resolved), per ⊘ lap its why (_signal.exclusion_detail)
+        lapsTbl: {
+          interp: ca80 ? valid.flatMap((i) => {
+            const e = ca80.segs.get(i)?.edgeOk
+            const miss = e ? ca80.list.filter((_, k) => !(e[2 * k] && e[2 * k + 1])).map((c) => `C${c.cid}`) : []
+            return miss.length ? [[i + 1, miss.join(' ')] as [number, string]] : []
+          }) : [],
+          excl: [...excluded].sort((a, b) => a[0] - b[0]).map(([i, r]) => {
+            let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r
+            if (r === 'open') {
+              const c = sc.cols(i), [gap, turn] = lapClosure(c.x, c.y), parts: string[] = []
+              if (Number.isFinite(gap)) parts.push(`ends ${pyFixed(gap, 0)} m from its start`)
+              if (Number.isFinite(turn) && turn > MAX_LAP_TURN_DEG) parts.push('heading the other way')
+              why = parts.length ? parts.join(', ') : 'does not end where it started'
+            }
+            return [i + 1, info[i].timeS, out[i]!.distanceM, why] as [number, number, number, string]
+          }) } }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label

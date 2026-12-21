@@ -113,6 +113,13 @@ export interface Coaching {
    *  desktop prints none. A row's `reason` is its lever (coaching.reason_sentence, no count). */
   cause?: string
   empty?: { title: string; body: string }
+  /** WEB-91: coaching.page_text's every shown row, [cid, Time lost, Done it?, How to find it (its
+   *  braking line after a newline), ranked 1/0], the shortlist's cids and its shown total — the
+   *  HTML report's COACHING table (analysis/reportHtml.ts). Absent with no shown row. */
+  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number }
+  /** WEB-92: share_card._top_opportunity — [corner label, time lost (s), a tie's smallest loss or
+   *  null, the corners named, the reason ('' for a tie), measured to the second-quickest pass]. */
+  card?: [string, number, number | null, number[], string, 0 | 1]
 }
 
 /** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of
@@ -250,13 +257,22 @@ export interface Session {
       crn?: CornerTip[]; str?: [number, number, number, number | null][] }
     moments?: MomentsView
     /** WEB-90: the slow-lap notes (analysis/slowLaps.ts, story.slow_lap_notes): the rule and per
-     *  slow lap [n, culprit cue, row text, text]; absent with none. Late message only. */
+     *  slow lap [n, culprit cue, row text, text, WEB-96 its cue's clip on the media clock], and the
+     *  hover's trust lines; absent with none. Late message only. */
     slow?: import('./analysis/slowLaps').SlowLaps
     idealLap?: IdealSectionView
     /** WEB-88: the copied stats summary's figures the page has no cell for (analysis/report.ts): the
      *  valid and excluded counts, the excluded laps' reasons in words, the first kept fix's wall
      *  clock (epoch ms, 0: none). Late message only. */
     report?: { v: number; x: number; why: string; wall: number }
+    /** WEB-91: the HTML report's Laps table figures the page has no cell for: [lap n, the corners
+     *  not matched on track ("C2 C5")] per valid lap with any, [lap n, time, distance, why] per ⊘ lap.
+     *  Late message only. */
+    lapsTbl?: { interp: [number, string][]; excl: [number, number, number, string][] }
+    /** WEB-93: the ideal lap's composite per partition segment (analysis/idealCurve.ts), which the
+     *  HTML report's Δ-to-ideal curve is drawn from; empty with no corner partition. Late message only; absent from an older cached
+     *  Session, which then offers no report. */
+    idealSegs?: import('./analysis/idealCurve').IdealSeg[]
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */

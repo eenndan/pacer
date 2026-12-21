@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { chromium, webkit } from 'playwright'
 
 const args = process.argv.slice(2)
@@ -46,12 +46,12 @@ const tmp = mkdtempSync(join(tmpdir(), 'pacer-edge-'))
 // synth_gopro with its flat placeholder picture; `still` pins every fix to the first one's
 // position (a kart parked with the camera on), speeds left as they were.
 const GEN = `
-import struct, sys
+import os, struct, sys
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg
 out, laps, chapters, still = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == '1'
 park = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
-kw = {'origin': (46.0, -31.0)} if park else {}
+kw = {'origin': (46.0, -31.0)} if park or os.environ.get('EDGE_KNOWN') else {}
 if park:
     # WEB-68: the kart parks part-way round its one lap (that fix's place, speeds 0 from there):
     # the trace ends before a second pass of the demo circuit's verified line, no lap.
@@ -70,7 +70,6 @@ if still:
         f0 = struct.unpack('>7i2H', rows[0])
         return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
     sg._gps_rows = pinned
-import os
 if os.environ.get('EDGE_DAMAGE'):
     # WEB-82: dropouts the gate cannot fill (0.6 s and 6 s of fixes removed), 2D fixes, a poor DOP
     # (dump_oracle.damage's windows, written into the file itself so the browser reads them too)
@@ -88,6 +87,34 @@ if os.environ.get('EDGE_DAMAGE'):
         import numpy as np
         return np.asarray(out_m), out_r
     sg._gps_rows = damaged
+if os.environ.get('EDGE_SLOW'):
+    # WEB-96: more slow laps, "lap:corner:grip factor,...": that lap's grip cut through that corner (0: all)
+    drive = sg._driver
+    def slowed(*a, **k):
+        nearest, grip, brake = drive(*a, **k)
+        for lap, cid, f in (x.split(':') for x in os.environ['EDGE_SLOW'].split(',')):
+            grip[int(lap), int(cid) - 1 if int(cid) else slice(None)] *= float(f)
+        return nearest, grip, brake
+    sg._driver = slowed
+if os.environ.get('EDGE_MARKED'):
+    # WEB-97: a picture that says which frame it is: the chained frame number in 16 black or white
+    # columns across the middle of the frame (clear of the overlay's pills), and a sound track.
+    import subprocess
+    import numpy as np
+    def marked(path, truth, first_payload, n_payloads, ffmpeg):
+        k = first_payload * sg.FRAMES_PER_PAYLOAD + np.arange(n_payloads * sg.FRAMES_PER_PAYLOAD)
+        enc = subprocess.Popen([ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '320x180',
+                                '-r', '30000/1001', '-i', 'pipe:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+                                '-x264-params', 'keyint=30:min-keyint=30:scenecut=0:bframes=0', '-video_track_timescale', '30000',
+                                '-n', path], stdin=subprocess.PIPE)
+        for n in k:
+            row = np.repeat(np.where((n >> np.arange(16)) & 1, 235, 20).astype(np.uint8), 20)
+            f = np.full((180, 320), 90, np.uint8)
+            f[60:120] = row
+            enc.stdin.write(f.tobytes())
+        enc.stdin.close()
+        assert enc.wait() == 0
+    kw = {'video': marked, 'audio': True}
 for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
@@ -109,6 +136,9 @@ const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chap
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
 const long = () => need('long', () => gen('long', 13, 2))     // WEB-84: past 10 minutes (the clock's digit)
 const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
+const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
+const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
+const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -705,6 +735,110 @@ print(json.dumps(export_data.stats_summary_text(s, None, title=chapters.loaded_l
     expect(!(await page.$('[data-report="copy"]')), 'a Copy stats summary control on a recording with no valid lap')
     return `${got.split('\n').length} lines equal${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}; ` +
       `click → copied ${ms.toFixed(1)} ms (first, chunk fetched; ${wall} ms to the status line), ${again.toFixed(1)} ms (again); no laps: no control`
+  },
+
+  // 9f. WEB-93: the desktop's "Session report (HTML)…" as the Stats page's Save session report…: one
+  //    self-contained file (opened in a fresh page with the network blocked it asks for nothing),
+  //    the desktop's sections in order and its text word for word (asked where the desktop can be
+  //    imported, else held to its kept answer), four pictures of the desktop's sizes with something
+  //    drawn on each, no main-thread task over 200 ms at 1×; a cancelled picker says nothing; no
+  //    valid lap, no control.
+  async 'report-save'(page) {
+    const files = known()
+    const KEPT = { sha: '1e35d91801b80690', words: 333 }
+    const words = (h) => h.slice(h.indexOf('<body')).replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter(Boolean)
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio.session import Session
+import dump_report_doc as d
+s = Session.load(sys.argv[2:])
+print(json.dumps(d.page(s, d.dr.loaded_names(s), d.figures(s))[0], ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (w) => createHash('sha256').update(w.join('\n')).digest('hex').slice(0, 16)
+    const dw = desk && words(desk)
+    if (dw) expect(sha(dw) === KEPT.sha && dw.length === KEPT.words, `the desktop's report is now sha ${sha(dw)}, ${dw.length} text blocks: update KEPT`)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' })
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.click('details.stats > summary')
+    await page.waitForSelector('[data-report="save"]', { timeout: 30000 })
+    // a closed picker: nothing is said or written
+    await page.evaluate(() => { window.__pick = window.showSaveFilePicker; window.showSaveFilePicker = async (o) => { window.__asked = o; throw new DOMException('closed', 'AbortError') } })
+    await page.click('[data-report="save"]')
+    await page.waitForFunction(() => window.__asked)
+    expect(!(await text(page, '[data-report="said"]')), 'a closed picker said something')
+    const asked = await page.evaluate(() => { window.showSaveFilePicker = window.__pick; return window.__asked })
+    const stem = basename(files[0]).replace(/\.[^.]*$/, '')
+    expect(asked.suggestedName === `${stem}_report.html` && asked.startIn === 'documents', `asked ${JSON.stringify(asked)}`)
+    await page.evaluate(() => { window.__long = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] }) })
+    const save = async (rate) => {
+      if (rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate })
+      await page.evaluate(() => { window.__long.length = 0; window.__pacerReportDoc = undefined })
+      const t0 = Date.now()
+      await page.click('[data-report="save"]')
+      await page.waitForFunction(() => window.__pacerReportDoc || /failed/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 60000 })
+      const wall = Date.now() - t0
+      await page.waitForTimeout(100)
+      const r = await page.evaluate(() => ({ doc: window.__pacerReportDoc, long: Math.max(0, ...window.__long), said: document.querySelector('[data-report="said"]').textContent }))
+      if (rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
+      expect(r.said === `exported ${stem}_report.html`, `said "${r.said}"`)
+      return { ...r, wall }
+    }
+    const first = await save(1), again = await save(1), slow = await save(4)
+    if (throttle === 1) for (const r of [first, again]) expect(r.long <= 200, `a main-thread task of ${r.long.toFixed(0)} ms`)
+    const html = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    const gw = words(html)
+    if (dw) { const k = dw.findIndex((l, i) => gw[i] !== l); expect(k < 0 && gw.length === dw.length, `text ${k}: web ${JSON.stringify(gw[k])} ≠ desktop ${JSON.stringify(dw[k])}`) }
+    else expect(sha(gw) === KEPT.sha, `web text sha ${sha(gw)} ≠ kept ${KEPT.sha}`)
+    // opened on its own, the network blocked
+    const alone = await page.context().newPage()
+    const asks = []
+    await alone.route('**/*', (r) => { asks.push(r.request().url()); return r.abort() })
+    alone.on('request', (r) => { if (!r.url().startsWith('data:')) asks.push(r.url()) })
+    alone.on('pageerror', (e) => page.errors.push(`report page error: ${e.message}`))
+    await alone.setContent(html, { waitUntil: 'load' })
+    const seen = await alone.evaluate(async () => {
+      const imgs = []
+      for (const i of document.images) {
+        await i.decode()
+        const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight
+        const g = c.getContext('2d'); g.drawImage(i, 0, 0)
+        const d = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer), n = new Map()
+        for (const v of d) n.set(v, (n.get(v) ?? 0) + 1)
+        imgs.push({ at: `${i.alt} ${i.naturalWidth}x${i.naturalHeight} @${i.getAttribute('width')}`, ink: 1 - Math.max(...n.values()) / d.length, colours: n.size })
+      }
+      return { imgs, heads: [...document.querySelectorAll('h2')].map((h) => h.textContent), outside: [...document.querySelectorAll('script, link, iframe, [href], [src]:not([src^="data:"])')].length }
+    })
+    const shots = process.env.PACER_REPORT_OUT
+    if (shots) { writeFileSync(join(shots, 'report.html'), html); await alone.screenshot({ path: join(shots, 'report.png'), fullPage: true }) }
+    await alone.close()
+    expect(!asks.length && !seen.outside, `the file asks for ${asks.slice(0, 3)} (${seen.outside} outside references)`)
+    const sizes = seen.imgs.map((i) => i.at).join(' | ')
+    expect(sizes === 'Lap card 1080x1350 @360 | Track map 960x600 @960 | Speed · Δ to ideal 960x480 @960 | Lap strip 1080x1350 @540', `pictures: ${sizes}`)
+    for (const i of seen.imgs) expect(i.ink > 0.02 && i.colours > 50, `${i.at} is blank: ${(i.ink * 100).toFixed(1)} % drawn, ${i.colours} colours`)
+    // no valid lap: no control
+    await page.goto(page.base + '?perf')
+    await page.setInputFiles('#file', parked())
+    await page.waitForSelector('.stats-nolaps', { state: 'attached', timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.waitForTimeout(300)
+    expect(!(await page.$('[data-report="save"]')), 'a Save session report control on a recording with no valid lap')
+    return `${gw.length} text blocks equal${dw ? '' : ' (the desktop not importable here: its kept answer)'}, ${seen.heads.length} sections, 4 pictures, 0 requests; ` +
+      `${(first.doc.bytes / 1024).toFixed(0)} KB; click → written ${first.wall} ms (first), ${again.doc.ms.toFixed(0)} ms (again), ${slow.doc.ms.toFixed(0)} ms (4×); ` +
+      `longest task ${first.long.toFixed(0)}/${again.long.toFixed(0)}/${slow.long.toFixed(0)} ms; no laps: no control`
   },
 
   // 9d. WEB-76: the Stats page's hovers, in the desktop's words. The DATA TRUST card's tooltip on a
@@ -1916,9 +2050,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const slowX = await page.evaluate(([a, b]) => { const m = window.__pacerRuler.last, q = (v) => window.__pacerRulerX(m.lo, m.hi, m.span, v); return Math.floor((q(a) + q(b)) / 2) }, slowLap)
     const slowMark = st.m.marks.find(([x]) => x === slowX)
     expect(slowMark && (slowMark[1] === '▼' || slowMark[1] === 'tick'), `no ▼ plate at x ${slowX}: ${JSON.stringify(st.m.marks)}`)
-    // ...and the Laps table's Lap cell wears the same cue, the note and the rule on its hover
+    // ...and the Laps table's Lap cell wears the same cue, the note and the rule on its hover (WEB-96:
+    // set by the table's own lazy chunk)
+    await page.waitForSelector('section.laps td[title]', { timeout: 15000 })
     const cueCell = await page.$$eval(LAPS, (trs) => trs.map((tr) => [tr.querySelector('td').firstChild.textContent,
-      [...tr.querySelectorAll('td:first-child .mark')].map((m) => [m.textContent.trim(), m.title])]).find(([n]) => n === '6'))
+      [...tr.querySelectorAll('td:first-child .mark')].map((m) => [m.textContent.trim(), m.parentElement.title])]).find(([n]) => n === '6'))
     const cueMark = cueCell?.[1].find(([t]) => t === '▼ C5')
     expect(cueMark && cueMark[1].startsWith(`${slowLap[3].split('\n')[1]}\n\nSlow: more than `), `lap 6's Lap cell: ${JSON.stringify(cueCell)}`)
     const n1 = judge(st, `${st.m.span} px`)
@@ -2047,6 +2183,215 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const dr = st.draws.slice().sort((a, b) => a - b)
     return `ruler ${n1} lines on a ${w1} px bar, ${n2} on ${w2} px, ${n360} on ${w360} px (360 px viewport), ${n3} on the 13-lap recording, each within 1 px of the model; ${slowMark[1]} for lap 6's "▼ C5" at x ${slowX}, its hover and its Lap cell's cue; the bracket moved ` +
       `${JSON.stringify(brackets)}; hover "${tip.split('\n')[0]}"; frame steps ${steps.join(', ')} (frames); draw median ${dr[dr.length >> 1].toFixed(2)} ms, max ${dr.at(-1).toFixed(2)} ms over ${dr.length} draws; 20 s of play: ${play.lt} long tasks, ${playDraws} ruler redraws${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
+  },
+
+  // WEB-96: what the Laps table does with its slow-lap notes beyond the cue, on 16 laps with three
+  // cued slow ones and a spread one. The Lap and Time cells' hovers and the finder footer are the
+  // desktop widget's own words (asked where the desktop can be imported, else its kept answer); the
+  // footer's arrival moves no row; "next ›" walks the cue rows and wraps, selecting nothing; a cue
+  // click leaves a comparison, rings the corner at its apex and plays CornerModel.pass_clip — from
+  // its start, paused at its end — which the driver's own play carries past; a lap pick drops the ring.
+  async 'slow-lap-table'(page) {
+    const files = slow()
+    const KEPT = { notes: [
+      [3, '▼ C2', [148.3889, 154.8695], '527d175e0181d995', '527d175e0181d995'],
+      [6, '▼ C5', [303.7965, 313.0398], '4fc18bd7703a4e60', '4fc18bd7703a4e60'],
+      [9, '', null, '419c79d995419ed6', '419c79d995419ed6'],
+      [14, '▼ C7', [682.9132, 690.4627], '38cc81623f138b65', '38cc81623f138b65']],
+      finder: '3 slow laps marked ▼', tip: 'e18988212c3c6618' }
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio.session import Session
+from studio import story
+from studio.lap_table import LapTable
+s = Session.load(sys.argv[2:])
+lt = LapTable(s)
+lt.resize(460, 900)
+lt.show()
+app.processEvents()
+rows = {lt._lap_id(r): r for r in range(lt.table.rowCount())}
+notes, media = [], s.media_clock.to_media
+for n in s.slow_lap_notes():
+    clip = s.corners.pass_clip(n.lap_id, n.corners[0].cid) if story.culprit_cue(n) else None
+    notes.append([n.lap_id + 1, story.culprit_cue(n), clip and [round(float(media(v)), 4) for v in clip],
+                  *(lt.table.item(rows[n.lap_id], c).toolTip() for c in (0, 1))])
+print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip": lt._slow_finder_next.toolTip()}, ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (x) => createHash('sha256').update(x).digest('hex').slice(0, 16)
+    const hashed = (d) => ({ notes: d.notes.map(([n, cue, clip, a, b]) => [n, cue, clip, sha(a), sha(b)]), finder: d.finder, tip: sha(d.tip) })
+    if (desk) expect(JSON.stringify(hashed(desk)) === JSON.stringify(KEPT), `the desktop now says ${JSON.stringify(hashed(desk))}: update KEPT`)
+    const step = async (label, p) => {
+      try { return await p } catch (e) {
+        const st = await page.evaluate(() => { const S = window.__pacerProxy?.sync?.(); return { sel: document.querySelector('section.laps tr.sel td')?.textContent, foot: document.querySelector('.slow-find')?.textContent ?? null,
+          ring: document.querySelector('.corner-ring')?.dataset.corner ?? null, t: S?.currentT, playing: S?.playing, busy: S && [S.seekBusy, S.loading, !!S.firstFrameAim, S.stopAtT], perf: window.__pacerPerf?.() } }).catch((x) => String(x))
+        throw new Error(`${label}: ${e.message.split('\n')[0]} ${JSON.stringify(st)}`)
+      }
+    }
+    const chunks = []
+    page.on('request', (r) => /LapNotes/.test(r.url()) && chunks.push(r.url()))
+    await page.setViewportSize({ width: 1400, height: 620 })
+    // Every frame from the first row on: the rows' places in the box and the box's own height.
+    await page.addInitScript((sel) => {
+      window.__rows = new Set()
+      const look = () => {
+        const box = document.querySelector('section.laps'), trs = [...document.querySelectorAll(sel)]
+        if (box && trs.length) window.__rows.add(JSON.stringify([box.offsetHeight, ...trs.map((r) => r.offsetTop)]))
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    }, LAPS)
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await step('the finder footer', page.waitForSelector('.slow-find button', { timeout: 30000 }))
+    await page.waitForTimeout(200)
+    const layouts = await page.evaluate(() => [...window.__rows])
+    expect(layouts.length === 1, `the rows moved while the footer arrived: ${layouts.join(' → ')}`)
+    // the hovers and the footer, in the desktop's words
+    const row = (n) => `${LAPS}:nth-child(${n})`   // no lap is left out here: lap n is row n
+    const got = await page.evaluate((sel) => ({
+      notes: [...document.querySelectorAll(sel)].flatMap((r) => (r.cells[0].title || r.cells[1].title)
+        ? [[Number(r.cells[0].firstChild.textContent), r.querySelector('.mark')?.textContent.trim() ?? '', null, r.cells[0].title, r.cells[1].title]] : []),
+      finder: document.querySelector('.slow-find span').textContent, tip: document.querySelector('.slow-find button').title,
+      same: document.querySelector('.slow-find span').title === document.querySelector('.slow-find button').title,
+      name: document.querySelector('.slow-find button').getAttribute('aria-label') }), LAPS)
+    const gotSha = hashed(got), wantSha = { ...KEPT, notes: KEPT.notes.map((n) => [n[0], n[1], null, n[3], n[4]]) }
+    expect(JSON.stringify(gotSha) === JSON.stringify(wantSha) && got.same && got.name === 'Next slow lap',
+      `the table's words: web ${JSON.stringify(desk ? got : gotSha)} ≠ desktop ${JSON.stringify(desk ?? wantSha)}`)
+    const cues = KEPT.notes.filter((n) => n[1]).map((n) => n[0])
+    // "next ›": the walk, against the rule read off the page before each press
+    const view = () => page.evaluate((sel) => {
+      const b = document.querySelector('section.laps'), f = document.querySelector('.slow-find'), r = b.getBoundingClientRect(), S = window.__pacerProxy.sync()
+      const phone = innerWidth <= 700
+      const top = phone ? 0 : r.top + b.clientTop + b.querySelector('thead').offsetHeight, end = phone ? innerHeight : f.getBoundingClientRect().top
+      const trs = [...document.querySelectorAll(sel)], q = trs.map((x) => x.getBoundingClientRect())
+      return { seen: q.flatMap((x, i) => (x.bottom > top + 1 && x.top < end - 1 ? [i + 1] : [])), whole: q.flatMap((x, i) => (x.top >= top - 1 && x.bottom <= end + 1 ? [i + 1] : [])),
+        inked: trs.flatMap((x, i) => (x.getAnimations().length ? [i + 1] : [])), sel: document.querySelector('section.laps tr.sel td').firstChild.textContent,
+        ref: document.querySelector('.vs-chip')?.textContent ?? null, t: S.currentT, playing: S.playing, scrolls: b.scrollHeight > b.clientHeight, over: r.right > innerWidth }
+    }, LAPS)
+    const walk = async (last, label) => {
+      const a = await view()
+      const from = last !== null && a.seen.includes(last) ? last : a.seen[0] - 1
+      const want = cues.find((n) => n > from) ?? cues[0]
+      await page.click('.slow-find button')
+      await step(`${label}: lap ${want} outlined`, page.waitForFunction(([sel, n]) => document.querySelectorAll(sel)[n - 1].getAnimations().length > 0, [LAPS, want], { timeout: 2000 }))
+      const b = await view()
+      expect(b.inked.length === 1 && b.inked[0] === want && b.whole.includes(want), `${label}: landed ${b.inked} (whole in view ${b.whole}), want lap ${want}`)
+      expect(b.sel === a.sel && b.ref === a.ref && b.t === a.t && !b.playing, `${label}: the finder moved something: ${JSON.stringify([a, b])}`)
+      return want
+    }
+    await step('the first frame', page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 }))
+    // a comparison the walk must leave alone
+    const best = Number((await view()).sel), other = [2, 4, 5].find((n) => n !== best)
+    await page.click(`${row(other)} button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    await page.waitForTimeout(800)   // compare's own pane settles
+    const scrollTo = (y) => page.evaluate((v) => { document.querySelector('section.laps').scrollTop = v }, y)
+    await scrollTo(0)
+    expect((await view()).scrolls, 'every row fits: the walk scrolls nothing here')
+    const walked = []
+    let last = null
+    for (let k = 0; k < cues.length + 1; k++) walked.push(last = await walk(last, `press ${k + 1}`))
+    expect(JSON.stringify(walked) === JSON.stringify([...cues, cues[0]]), `the walk: ${walked}, the cues ${cues}`)
+    // the reader scrolls: the outline goes, and the next press starts from what is in view
+    await scrollTo(1e6)
+    await step('the outline gone on a scroll', page.waitForFunction((sel) => [...document.querySelectorAll(sel)].every((r) => !r.getAnimations().length), LAPS, { timeout: 1000 }))
+    walked.push(last = await walk(last, 'after a scroll to the end'))
+    // the cue click, the comparison on: left first, its own frame, the ring at the apex, the stop
+    const pass = async (n, label) => {
+      const [, cue, clip] = KEPT.notes.find((x) => x[0] === n)
+      await page.evaluate(() => {
+        window.__click = null
+        addEventListener('click', () => { window.__click = performance.now() }, { once: true, capture: true })
+        const S = window.__pacerProxy.sync()
+        window.__first = null
+        const off = S.onFrame((i, t) => { if (!S.firstFrameAim && !S.seekBusy && !S.loading && window.__click && !window.__first) { window.__first = { ms: performance.now() - window.__click, t, i }; off() } })
+      })
+      await page.click(`${row(n)} .mark`)
+      await step(`${label}: its first frame`, page.waitForFunction(() => window.__first, null, { timeout: 10000 }))
+      const st = await page.evaluate(() => {
+        const r = document.querySelector('.corner-ring'), c = document.querySelector('.slot-map canvas'), q = r?.getBoundingClientRect(), m = c.getBoundingClientRect()
+        const S = window.__pacerProxy.sync(), cor = S.session.corners.list.find((x) => `C${x.n}` === r?.dataset.corner), p = cor && c.__map.toPx(cor.x, cor.y)
+        return { first: window.__first, corner: r?.dataset.corner, off: q && p ? Math.hypot(q.x + q.width / 2 - m.x - p[0], q.y + q.height / 2 - m.y - p[1]) : null,
+          sel: document.querySelector('section.laps tr.sel td').firstChild.textContent, chip: !!document.querySelector('.vs-chip'), rings: document.querySelectorAll('.corner-ring').length }
+      })
+      expect(st.sel === String(n) && !st.chip, `${label}: selected ${st.sel}, a comparison ${st.chip ? 'still on' : 'left'}`)
+      expect(st.rings === 1 && st.corner === /C\d+/.exec(cue)[0] && st.off < 1, `${label}: ring ${JSON.stringify(st)}, the cue "${cue}"`)
+      expect(Math.abs(st.first.t - clip[0]) < 0.12, `${label}: the first frame at ${st.first.t.toFixed(3)} s, the pass from ${clip[0]} s`)
+      return { clip, first: st.first }
+    }
+    const stopped = async (clip, label) => {
+      await step(`${label}: paused at its end`, page.waitForFunction((e) => { const S = window.__pacerProxy.sync(); return !S.playing && S.currentT >= e }, clip[1], { timeout: 30000 * Math.max(1, throttle / 2) }))
+      const t = await page.evaluate(() => window.__pacerProxy.sync().currentT)
+      expect(t - clip[1] < 0.25, `${label}: paused at ${t.toFixed(3)} s, the pass ends at ${clip[1]} s`)
+      return t
+    }
+    const mid = cues[1], one = await pass(mid, `lap ${mid}'s cue`)
+    const end1 = await stopped(one.clip, `lap ${mid}'s pass`)
+    // ▶ after it carries on with the lap
+    await page.evaluate(() => document.activeElement?.blur?.())
+    await page.keyboard.press('Space')
+    await step('Space carries on past the end', page.waitForFunction((e) => { const S = window.__pacerProxy.sync(); return S.playing && S.currentT > e + 0.5 }, one.clip[1], { timeout: 15000 }))
+    // the ring follows the map's size
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.waitForTimeout(300)
+    const moved = await page.evaluate(() => { const r = document.querySelector('.corner-ring').getBoundingClientRect(), c = document.querySelector('.slot-map canvas'), m = c.getBoundingClientRect()
+      const cor = window.__pacerProxy.sync().session.corners.list.find((x) => `C${x.n}` === document.querySelector('.corner-ring').dataset.corner), p = c.__map.toPx(cor.x, cor.y)
+      return Math.hypot(r.x + r.width / 2 - m.x - p[0], r.y + r.height / 2 - m.y - p[1]) })
+    expect(moved < 1, `the ring is ${moved.toFixed(1)} px off its corner after a resize`)
+    // another lap picked: the ring goes, that lap plays from its start and nothing stops it
+    await page.click(`${row(other)} td:nth-child(2)`)
+    await step('the ring gone with a lap pick', page.waitForFunction(() => !document.querySelector('.corner-ring') && window.__pacerProxy.sync().stopAtT === null, null, { timeout: 3000 }))
+    // an EARLIER lap's cue while a later place plays: a frame of that place must not end the pass
+    await page.evaluate((t) => { const S = window.__pacerProxy.sync(); S.seek(t); S.play() }, KEPT.notes.find((x) => x[0] === cues[2])[2][1] + 5)
+    await step('playing past every pass', page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S.playing && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 }))
+    const two = await pass(cues[0], `lap ${cues[0]}'s cue from chapter 2`)
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => window.__pacerProxy.sync().playing), `lap ${cues[0]}'s pass did not go on playing`)
+    // the driver's pause and play drop the end
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); S.play() })
+    expect(await page.evaluate(() => window.__pacerProxy.sync().stopAtT === null), 'a pause and a play kept the pass\'s end')
+    // within the chapter, the usual click
+    const three = await pass(mid, `lap ${mid}'s cue again`)
+    // Shift+click on a cue is the table's compare gesture: no pass, no ring
+    await page.click(`${row(cues[0])} .mark`, { modifiers: ['Shift'] })
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    expect((await page.evaluate(() => [document.querySelectorAll('.corner-ring').length, document.querySelector('section.laps tr.sel td').firstChild.textContent])).join() === `0,${mid}`, 'Shift+click on a cue did more than compare')
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    // reduced motion: the outline stays, until the reader presses on the table
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.click('.slow-find button')
+    await page.waitForTimeout(1500)
+    expect((await view()).inked.length === 1, 'reduced motion: the outline went by itself')
+    await page.dispatchEvent('section.laps thead', 'pointerdown', { bubbles: true })
+    expect((await view()).inked.length === 0, 'reduced motion: a press on the table kept the outline')
+    // 360 px: the page scrolls, the row lands in the window, nothing sideways
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.waitForTimeout(300)
+    await page.locator('.slow-find button').scrollIntoViewIfNeeded()
+    await page.click('.slow-find button')
+    await page.waitForTimeout(100)
+    const ph = await view()
+    expect(ph.inked.length === 1 && ph.whole.includes(ph.inked[0]) && await page.evaluate(() => document.documentElement.scrollWidth <= 360), `360 px: ${JSON.stringify(ph)}`)
+    // no slow lap: no footer, and its chunk is never asked for
+    expect(chunks.length === 1, `${chunks.length} requests for the chunk`)
+    chunks.length = 0
+    expect((await open(page, short())) === 'laps', 'no laps (short)')
+    await step('the late message', page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }))
+    await page.waitForTimeout(200)
+    expect(!chunks.length && !(await page.$('.slow-find')), `a recording with no slow lap: ${chunks.length} chunk requests`)
+    const f = (x) => `${x.first.ms.toFixed(0)} ms`
+    return `${got.notes.length} noted laps' ${2 * got.notes.length} hovers, "${got.finder}" and its hover equal${desk ? '' : ' (the desktop not importable here: its kept answer)'}; the rows held still; ` +
+      `next › → laps ${walked.join(', ')}; cue click → its first frame ${f(one)} (a comparison left), ${f(two)} (another chapter), ${f(three)} (the same chapter)${throttle > 1 ? ` at ${throttle}× CPU` : ''}; ` +
+      `lap ${mid}'s pass ${one.clip[0]}–${one.clip[1]} s began at ${one.first.t.toFixed(3)} s, paused at ${end1.toFixed(3)} s`
   },
 
   // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds
@@ -2431,6 +2776,96 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const d = await page.evaluate(() => ({ settles: window.__pacerCompare?.settles, bT: window.__pacerCompare?.bT(), src: !!document.querySelectorAll('video')[1]?.src, playing: window.__pacerCompare?.bPlaying() }))
     expect(got, `no pane B frame after a pick in pane A's chapter switch (A's clock read ${picked.aT.toFixed(2)} s then): ${JSON.stringify(d)}`)
     return `picked with pane A between chapter ${chB + 1}'s and ${aCh + 1}'s first frames (its clock ${picked.aT.toFixed(2)} s); pane B framed and ${d.playing ? 'playing' : 'NOT playing'}, ${d.settles} seek(s)`
+  },
+
+  // WEB-97. Two compared laps exported as one video (the desktop's File ▸ Export comparison video…):
+  // lap 3, which runs across the chapter seam, over lap 5. Every source frame carries its own number
+  // (marked()), so the file itself says which frame of each lap it shows: at the sampled output
+  // frames both halves are the desktop's (dump_compare_export.py's pair_case, asked where the desktop
+  // can be imported, else held to its kept answer). Then a second export: a drop during it is held,
+  // Cancel leaves no file, and the held drop opens. No reference picked: no control.
+  async 'compare-export'(page) {
+    const files = marked()
+    short()
+    const [A, B] = [3, 5], FPS = 30000 / 1001
+    // n frames, then [output frame, lap A's source frame, lap B's]
+    const KEPT = { n: 1361, at: [[0,4342,7058],[1,4343,7059],[2,4344,7060],[43,4385,7101],[84,4426,7141],[125,4467,7182],[166,4508,7222],[207,4549,7264],[248,4590,7304],[289,4631,7345],[330,4672,7386],[371,4713,7427],[412,4754,7468],[453,4795,7509],[494,4836,7550],[535,4877,7590],[576,4918,7630],[617,4959,7671],[658,5000,7711],[699,5041,7752],[740,5082,7791],[781,5123,7828],[822,5164,7867],[863,5205,7906],[904,5246,7947],[945,5287,7988],[986,5328,8028],[1027,5369,8069],[1068,5410,8111],[1109,5451,8151],[1150,5492,8193],[1191,5533,8234],[1232,5574,8275],[1273,5615,8316],[1314,5656,8357],[1355,5697,8398],[1358,5700,8401],[1359,5701,8402],[1360,5702,8403]] }
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, math, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import dump_compare_export as d
+from studio import export_video
+s = d.Session.load(sys.argv[4:])
+a, b, fps = int(sys.argv[2]), int(sys.argv[3]), 30000 / 1001
+c = d.pair_case(s, a - 1, b - 1, fps)
+tb = export_video.lap_window_for_export(s, b - 1)[0]
+num = lambda t: math.floor(t * fps + 1e-3)
+print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] for r in c['rows']]}))
+`, root, String(A), String(B), ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    if (desk) expect(JSON.stringify(desk) === JSON.stringify(KEPT), `the desktop's plan is now ${JSON.stringify(desk)}: update KEPT`)
+
+    expect((await open(page, files)) === 'laps', 'no laps')
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => Number(tr.querySelector('td').firstChild.textContent)))
+    const row = (n) => `${LAPS}:nth-child(${rows.indexOf(n) + 1})`
+    const button = '.export .more-body button:has-text("Export comparison video")'
+    await page.click(`${row(A)} td:nth-child(2)`)
+    await page.waitForSelector('.export[data-export]')
+    expect(!(await page.$(button)), 'the control with nothing compared')
+    await page.click(`${row(B)} button.vs`)
+    await page.click('.export summary')
+    expect((await text(page, button)) === `Export comparison video (lap ${A} vs lap ${B})`, `control: ${await text(page, button)}`)
+    const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[export]'), timeout: 180000 })
+    await page.click(button)
+    await page.waitForSelector('[data-export=saved], [data-export=error]', { timeout: 180000 })
+    expect(!(await page.$('[data-export=error]')), await text(page, '[data-export=error] [role=alert]'))
+    expect(/Comparison saved ✓/.test(await text(page, '.export .more-body')), `after: ${await text(page, '.export .more-body')}`)
+    const ratio = Number(/([\d.]+)x real time/.exec((await said).text())?.[1])
+    const name = await page.evaluate(() => window.__savedAs)
+    expect(name === `${basename(files[0]).replace(/\.[^.]*$/, '')}_lap${A}_vs_lap${B}_compare.mp4`, `named ${name}`)
+    const out = join(tmp, `compare-${Date.now()}.mp4`)
+    writeFileSync(out, Buffer.from(await page.evaluate(async (n) => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()
+      return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
+    }, name), 'base64'))
+    const probe = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', out], { encoding: 'utf8' }))
+    const v = probe.streams.find((x) => x.codec_type === 'video'), au = probe.streams.find((x) => x.codec_type === 'audio')
+    expect(v.codec_name === 'h264' && v.width === 320 && v.height === 360, `video ${v.codec_name} ${v.width}×${v.height}`)
+    expect(Number(v.nb_read_frames) === KEPT.n, `${v.nb_read_frames} frames, planned ${KEPT.n}`)
+    expect(Math.abs(Number(v.duration) - KEPT.n / FPS) < 1 / FPS, `video ${v.duration} s, planned ${(KEPT.n / FPS).toFixed(3)}`)
+    expect(au && Math.abs(Number(au.duration) - KEPT.n / FPS) < 0.05, `audio ${au?.duration} s, planned ${(KEPT.n / FPS).toFixed(3)}`)
+    // The number in each half: 16 columns, 20 px wide, read at the middle of the pane.
+    const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', out, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 29 })
+    const number = (i, y) => Array.from({ length: 16 }, (_, k) => (px[i * 320 * 360 + y * 320 + 20 * k + 10] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
+    const wrong = KEPT.at.map(([i, a, b]) => [i, number(i, 90), a, number(i, 270), b]).filter(([, a, wa, b, wb]) => a !== wa || b !== wb)
+    expect(!wrong.length, `${wrong.length} of ${KEPT.at.length} sampled frames show another moment: ${wrong.slice(0, 3).map(([i, a, wa, b, wb]) => `frame ${i}: lap ${A}'s ${a} (want ${wa}), lap ${B}'s ${b} (want ${wb})`).join('; ')}`)
+    if (throttle === 1 && !process.env.CI) expect(ratio > 1, `exported at ${ratio}x real time`)
+
+    // again: a drop during it is held, Cancel leaves nothing, the drop then opens
+    const before = await lapCount(page)
+    if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+    await page.click('.export .more-body button:has-text("Comparison saved")')
+    await page.waitForFunction(() => /\d+%/.test(document.querySelector('[data-export=running]')?.textContent ?? ''), null, { timeout: 15000 })
+    await drop(page, short())
+    await page.waitForSelector('.error', { timeout: 5000 })
+    expect((await text(page, '.error span')) === 'Export in progress — the new recording opens when it finishes or you cancel.', `line: ${await text(page, '.error span')}`)
+    expect((await lapCount(page)) === before && !!(await page.$('[data-export=running]')), 'the drop replaced the session')
+    await page.click('[data-export=running] button')
+    await page.waitForSelector('[data-export=running]', { state: 'detached', timeout: 10000 })
+    await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n && !document.querySelector('.error'), [LAPS, before], { timeout: 15000 })
+    const left = await page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /mp4|crswap/.test(n)) })
+    expect(!left.length, `a cancelled comparison left ${left.join(', ')}`)
+    return `lap ${A} (across the seam) over lap ${B}: ${name}, ${v.width}×${v.height}, ${KEPT.n} frames, ${v.duration} s, ${KEPT.at.length} sampled frames show the desktop's moment of both laps` +
+      `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; cancelled: no file, the held drop opened`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.

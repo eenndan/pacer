@@ -610,6 +610,24 @@ const brakeLineOf = (d: BrakeDirection | undefined) => {
   return line ? { brakeLine: line } : {}
 }
 
+/** coaching.abstain_sentence: why a shown row is not ranked (SECOND_PASS_STEP_S = LOSS_STEP_S). */
+function abstainSentence(o: Opportunity): string {
+  const ev = o.evidence
+  if (ev.abstain === 'few_laps') return `Not ranked: only ${plural(ev.nLaps, 'clean lap')} could be matched on track through this corner — too few to call.`
+  if (ev.abstain === 'one_off') return 'Not ranked: only your best lap has been this quick here, and your typical pass is within ' +
+    `${f2(LOSS_STEP_S)} s of your next-quickest, so there is no repeatable target to aim at.`
+  if (ev.abstain === 'spread') return `Not ranked: the ${f2(o.timeLost)} s on offer is inside your own lap-to-lap spread here — the middle half of your laps spans ${f2(ev.iqr)} s.`
+  if (ev.abstain === 'level') return `Not ranked: your typical pass here is level with your best lap — ${f2(o.timeLost)} s, within timing precision (under ${f2(LOSS_STEP_S)} s).`
+  return ''
+}
+/** coaching.one_off_clause: a row ranked through the next-pass step says what it is measured from. */
+function oneOffClause(o: Opportunity): string {
+  const gap = o.evidence.oneOffS
+  if (!gap || gap <= 0) return ''
+  if (Number(f2(gap)) < LOSS_STEP_S) return ` It is to your second-quickest pass here, level with your best lap (within ${f2(LOSS_STEP_S)} s).`
+  return ` It is to your second-quickest pass here: your best lap was a one-off, ${f2(gap)} s quicker still.`
+}
+
 /** The panel's text (coaching.page_text, the parts ported): `valid`/`dropouts` for its refusal;
  *  `directions` (Session.coaching_brake_direction) puts each row's braking line under it. */
 export function coachingField(o: Opportunities, valid: number, dropouts: number,
@@ -622,6 +640,26 @@ export function coachingField(o: Opportunities, valid: number, dropouts: number,
       ...brakeLineOf(directions?.get(r.cid)) })) }
   const cause = causeLine(th, o.rows)
   if (cause) out.cause = cause
+  // WEB-91: every shown row as the page prints it (coaching.page_text's rows), for the HTML report
+  if (shown.length) {
+    const top = shortlistOf(o.rows)
+    out.page = { rows: shown.map((r) => {
+      const why = ranked(r.evidence) ? reasonSentence(r) : abstainSentence(r)
+      const off = ranked(r.evidence) ? oneOffClause(r) : '', line = ranked(r.evidence) ? brakeDirectionLine(directions?.get(r.cid)) : ''
+      return [r.cid, lostText(r), doneItText(r), (off ? `${why}.${off}` : why) + (line ? `\n${line}` : ''), ranked(r.evidence) ? 1 : 0]
+    }), top: top.map((r) => r.cid), total: shownTotal(top) }
+  }
+  // WEB-92: share_card._top_opportunity — the lap card's row: the shortlist's lead, or the corners
+  // tied with it (the first three named, the rest counted; a lone fourth is named)
+  const lead = o.enough ? shortlistOf(o.rows)[0] : undefined
+  if (lead) {
+    const tied = leadTies(o.rows, lead.cid), sized = (r: Opportunity) => r.evidence.oneOffS > 0
+    if (tied.length > 1) {
+      const named = tied.length <= 4 ? tied : tied.slice(0, 3), extra = tied.length - named.length
+      out.card = [named.map((r) => `C${r.cid}`).join(' · ') + (extra ? ` · ${extra} more` : ''), tied[0]!.timeLost,
+        tied[tied.length - 1]!.timeLost, named.map((r) => r.cid), '', tied.some(sized) ? 1 : 0]
+    } else out.card = [`C${lead.cid}`, lead.timeLost, null, [lead.cid], reasonSentence(lead), sized(lead) ? 1 : 0]
+  }
   if (!o.enough || !shown.length) {
     const [title, body] = emptyState(o, valid, dropouts)
     out.empty = { title, body }

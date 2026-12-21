@@ -10,8 +10,8 @@
 // quality (timing.ts) and the unread chapters (unread.ts); the worker adds only `stats.report` (the
 // valid / excluded counts, the excluded laps' reasons in words, the first kept fix's wall clock).
 // The rest of PACE — median − best, σ/median, within 1 %, the middle half, every "needs …" sentence
-// — is computed here from the clean laps, as stats.pace_figures does. The HTML session report is
-// NOT ported (DECISIONS WEB-88.k). DOM-free: the Stats page's lazy `report` chunk.
+// — is computed here from the clean laps, as stats.pace_figures does. The HTML session report's
+// text sections are built from these in ./reportHtml.ts (WEB-91). DOM-free: the Stats page's lazy `report` chunk.
 
 import type { Lap, Session, TimingQuality } from '../contracts'
 import type { TileGroup } from './statsTiles'
@@ -19,12 +19,13 @@ import { pyFixed } from './ideal'
 import { unreadParts, type Skip } from './unread'
 import { parseGoProName } from '../demux/chapters'
 
-const DASH = '—', MINUS = '\u2212'
+export const DASH = '—'
+const MINUS = '\u2212'
 // driving.py's constants (./channels.ts holds them too): copied, not imported, so this chunk shares
 // no module with the map line's chunk and the build splits no third chunk off the two.
 const RELEASE_RATIO = 0.35, COAST_DRAG_MIN = 0.03, COAST_SMOOTH_S = 0.50, MIN_COAST_S = 0.25
 /** _signal.fmt_time (statsTables.fmtTime, copied for the same reason). */
-function fmtTime(sec: number): string {
+export function fmtTime(sec: number): string {
   if (!Number.isFinite(sec)) return DASH
   const m = Math.floor(sec / 60), s = sec - 60 * m
   const text = s.toFixed(3).padStart(6, '0')
@@ -36,9 +37,9 @@ function fmtSigned(v: number, d = 2): string {
   return Number(pyFixed(v, d)) !== 0 ? (v > 0 ? '+' : MINUS) + text : text
 }
 /** studio.APP_NAME: the desktop's words, kept so the block is the desktop's (WEB-88.k). */
-const APP_NAME = 'Pacer Studio'
+export const APP_NAME = 'Pacer Studio'
 const MIDDLE_HALF_ROW = 'middle half · span'
-const ODOMETER_NOTE = 'Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, ' +
+export const ODOMETER_NOTE = 'Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, ' +
   'so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a ' +
   'straight line); an average speed, being that distance over the time, reads low by the same share.'
 
@@ -174,7 +175,7 @@ export function reportInput(s: Session, demo: boolean): ReportInput | null {
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 /** chapters.recording_label */
-function recordingLabel(paths: string[]): string {
+export function recordingLabel(paths: string[]): string {
   if (!paths.length) return ''
   const info = parseGoProName(paths[0]!)
   if (!info) return paths[0]!.slice(paths[0]!.lastIndexOf('/') + 1)
@@ -183,19 +184,20 @@ function recordingLabel(paths: string[]): string {
 }
 
 /** Session.session_date: the first kept fix's LOCAL calendar day. */
-function sessionDate(ms: number | null): string {
+export function sessionDate(ms: number | null): string {
   const v = ms === null ? 0 : Math.trunc(ms)
   if (!(v > 0)) return ''
   const d = new Date(v), p2 = (x: number) => String(x).padStart(2, '0')
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
 }
 
-/** export_data._timing_meta (the web always has a GPS trace: no NO GPS branch). */
-function timingMeta(i: ReportInput): string {
+/** export_data._timing_meta (the web always has a GPS trace: no NO GPS branch); `where` keeps the
+ *  provisional sentence true where it stands ("on this page" under a report section). */
+export function timingMeta(i: Pick<ReportInput, 'verified' | 'timing'>, where = 'below'): string {
   const bits: string[] = []
   if (!i.verified) {
     bits.push('PROVISIONAL — the start/finish line was auto-fitted and not confirmed, so every lap time and split ' +
-      'below is measured from an arbitrary point.')
+      `${where} is measured from an arbitrary point.`)
   }
   const q = i.timing
   if (q) {
@@ -226,7 +228,7 @@ function shortfallSentence(c: string, w: Shortfall): string {
   return sentence(w, /^[\x00-\x7f]/.test(name) ? name[0]!.toUpperCase() + name.slice(1) : name)
 }
 
-type Row = [string, string]
+export type Row = [string, string]
 
 /** stats_summary's SESSION group. */
 function sessionGroup(i: ReportInput): { rows: Row[]; note: string } {
@@ -313,6 +315,18 @@ export function summaryText(i: ReportInput): string | null {
   const skipped = i.skipped.map(([n]) => n)
   const parts = unreadParts(skipped, new Map(i.skipped), i.chapters)
   if (parts) { const t = parts[0] + parts[1]; head.push(`Not read: ${t[0]!.toUpperCase()}${t.slice(1)}.`) }
+  const out = [head.join('\n')]
+  for (const g of summaryGroups(i)) {
+    const width = Math.max(0, ...g.rows.map(([l]) => [...l].length))
+    const block = [g.title, ...g.rows.map(([l, v]) => `  ${l}${' '.repeat(width - [...l].length)}   ${v || DASH}`)]
+    if (g.note) block.push(`  ${g.note}`)
+    out.push(block.join('\n'))
+  }
+  return out.join('\n\n') + '\n'
+}
+
+/** export_data.stats_summary's groups, in its order (the summary's and the HTML report's). */
+export function summaryGroups(i: ReportInput): { title: string; rows: Row[]; note: string }[] {
   const groups: { title: string; rows: Row[]; note: string }[] = [{ title: 'SESSION', ...sessionGroup(i) }]
   if (i.valid) groups.push({ title: 'PACE', ...paceGroup(i) })
   if (i.ideal) groups.push({ title: 'IDEAL LAP', rows: i.ideal.tiles.map((t) => [t.caption, t.value]), note: i.ideal.sample })
@@ -332,12 +346,5 @@ export function summaryText(i: ReportInput): string | null {
     const note = [...(lack ? [sentence({ need: 1, have: 0 }, 'DRIVING')] : []), ...inst].join(' ')
     groups.push({ title: 'DRIVING', rows: i.tiles.driving.tiles.map((t) => [t.caption, undash(t.value)]), note })
   }
-  const out = [head.join('\n')]
-  for (const g of groups) {
-    const width = Math.max(0, ...g.rows.map(([l]) => [...l].length))
-    const block = [g.title, ...g.rows.map(([l, v]) => `  ${l}${' '.repeat(width - [...l].length)}   ${v || DASH}`)]
-    if (g.note) block.push(`  ${g.note}`)
-    out.push(block.join('\n'))
-  }
-  return out.join('\n\n') + '\n'
+  return groups
 }
