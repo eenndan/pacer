@@ -385,6 +385,37 @@ const drawn = async (page, sel, n, what) => {
   for (let i = 0; i < 40 && (got = await inks(page, sel)) <= n; i++) await page.waitForTimeout(50)
   expect(got > n, `${what} is blank (${got} colours)`)
 }
+/** Nothing past the right edge of a phone's page, in the page's own font and in a wide one (WEB-103: a
+ *  Linux system font is a sixth wider than the Mac's, and a table fitted only the Mac's). Verdana, or
+ *  DejaVu Sans, which has its widths, is on every machine this runs on; checked, or the second pass
+ *  would prove nothing. A failure names the outermost of the widest elements: what a box of its own
+ *  clips or scrolls does not count. A table stays inside its panel too, or it is drawn over the next. */
+const WIDE = 'Verdana, "DejaVu Sans"'
+const fits = async (page, what) => {
+  for (const font of ['', WIDE]) {
+    const [w, vw, worst, ratio] = await page.evaluate((f) => {
+      const root = document.documentElement
+      f ? root.style.setProperty('--font', f) : root.style.removeProperty('--font')
+      const c = document.createElement('canvas').getContext('2d')
+      const width = (x) => { c.font = `16px ${x}`; return c.measureText('This lap (s) Record').width }
+      const boxed = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false }
+      let worst = null, right = innerWidth + 0.5
+      for (const e of document.body.querySelectorAll('*')) {
+        const r = e.getBoundingClientRect()
+        if (r.width && r.right > right && !boxed(e)) { right = r.right; worst = `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> "${e.textContent.trim().slice(0, 40)}" ends at ${right.toFixed(1)}` }
+      }
+      const out = [root.scrollWidth, innerWidth, worst, f ? width(f) / width('Arial, "Liberation Sans"') : 1]
+      for (const t of document.querySelectorAll('.soc-panel > .soc-table')) {
+        const p = t.parentElement, over = t.getBoundingClientRect().right - (p.getBoundingClientRect().right - parseFloat(getComputedStyle(p).paddingRight))
+        if (over > 1.5) out[2] ??= `<table class="${t.className}"> "${t.textContent.slice(0, 40)}" ${over.toFixed(1)} px past its panel`
+      }
+      root.style.removeProperty('--font')
+      return out
+    }, font)
+    expect(!font || ratio > 1.1, `no wide font on this machine: ${ratio.toFixed(2)}× Arial`)
+    expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
+  }
+}
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
 
 // ---- the cases ----------------------------------------------------------------------------------
@@ -3022,8 +3053,14 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await hash(page, h)
       await page.waitForSelector('.soc h1')
       await page.waitForTimeout(150)
-      const w = await page.evaluate(() => document.documentElement.scrollWidth)
-      expect(w <= 360, `${h}: ${w} px wide at 360`)
+      await fits(page, h)
+      if (h !== id) continue
+      // (either side of the page's own breakpoints, where the thirds' panel is at its narrowest)
+      for (const w of [700, 701, 900, 901]) {
+        await page.setViewportSize({ width: w, height: 740 })
+        await fits(page, `${h} at ${w}`)
+      }
+      await page.setViewportSize({ width: 360, height: 740 })
     }
     const bar = await page.$$eval('#nav a:not([hidden])', (a) => a.map((x) => { const r = x.getBoundingClientRect(); return [r.height, r.bottom] }))
     expect(bar.every(([hh, b]) => hh >= 44 && b <= 740.5), `the bar at 360: ${JSON.stringify(bar)}`)
@@ -3033,7 +3070,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('#drop', { timeout: 5000 })
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${first} cards, then 60; the lap's map, chart and thirds; the like (${n0} → ${n0 + 1}), the comment and the follow kept over a reload; ` +
-      `Back to scroll ${y}; leaderboard ${allRows.length} rows, ${cls} ${some.length}, sorted and gaps right; 5 pages inside 360 px; 0 foreign requests`
+      `Back to scroll ${y}; leaderboard ${allRows.length} rows, ${cls} ${some.length}, sorted and gaps right; 6 addresses inside 360 px in two fonts; 0 foreign requests`
   },
 
   // WEB-98. The loading states: with every answer 600 ms late Home shows skeletons, then laps, and the
