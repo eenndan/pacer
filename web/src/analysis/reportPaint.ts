@@ -28,7 +28,9 @@ const BRAKE = '#8A5CFF', LEFT = '#5BC8E0AA', RIGHT = '#E89B6BAA'
 const surface = (w: number, h: number): [HTMLCanvasElement, Ctx] => {
   const c = document.createElement('canvas')
   c.width = w; c.height = h
-  const ctx = c.getContext('2d')
+  // Drawn in memory, not on the GPU: every canvas here is read straight back, and the first readback
+  // in a fresh browser held the page while the GPU process warmed up.
+  const ctx = c.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('no 2D canvas')
   return [c, ctx]
 }

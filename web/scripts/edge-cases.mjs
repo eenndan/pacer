@@ -768,9 +768,7 @@ print(json.dumps(d.page(s, d.dr.loaded_names(s), d.figures(s))[0], ensure_ascii=
       return { ...r, wall }
     }
     const first = await save(1), again = await save(1), slow = await save(4)
-    // the report's own work recurs on both saves; a stall of the machine's (one 327 ms in 7 runs on a
-    // busy Mac, the next six 0) does not
-    if (throttle === 1) expect(Math.min(first.long, again.long) <= 200, `a main-thread task of ${first.long.toFixed(0)} and ${again.long.toFixed(0)} ms`)
+    if (throttle === 1) for (const r of [first, again]) expect(r.long <= 200, `a main-thread task of ${r.long.toFixed(0)} ms`)
     const html = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
     const gw = words(html)
     if (dw) { const k = dw.findIndex((l, i) => gw[i] !== l); expect(k < 0 && gw.length === dw.length, `text ${k}: web ${JSON.stringify(gw[k])} ≠ desktop ${JSON.stringify(dw[k])}`) }
