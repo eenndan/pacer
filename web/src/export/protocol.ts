@@ -1,7 +1,9 @@
 // The messages between startExport (index.ts) and export.worker.ts. Kept apart so the page side
 // never imports the worker module (and with it mediabunny) into its own chunk.
 
-export type ExportMode = 'overlay' | 'quick'
+import type { PlanSession } from './comparePlan'
+
+export type ExportMode = 'overlay' | 'quick' | 'compare'
 
 /** One chapter file the lap touches, with where it sits on the chained media clock. */
 export interface ExportChapter {
@@ -10,9 +12,9 @@ export interface ExportChapter {
   durationS: number
 }
 
-export interface ExportJob {
+export interface LapJob {
   type: 'start'
-  mode: ExportMode
+  mode: 'overlay' | 'quick'
   chapters: ExportChapter[] // only the ones the lap overlaps, in order
   lap: { n: number; timeS: number; startMediaT: number; endMediaT: number; isBest: boolean }
   // the lap's slice of the session (one sample either side for interpolation), media clock
@@ -26,6 +28,24 @@ export interface ExportJob {
   out: FileSystemFileHandle | null
 }
 
+/** WEB-97: lap `a` over lap `b` (1-based), locked to the same place on track. The worker plans it
+ *  from the Session's few columns it needs (cloned: the page keeps its own). */
+export interface CompareJob {
+  type: 'start'
+  mode: 'compare'
+  chapters: ExportChapter[]
+  session: PlanSession
+  a: number
+  b: number
+  out: FileSystemFileHandle | null
+}
+
+/** The desktop's name for a comparison (export_controller._compare_door): the first chapter's stem
+ *  and the pair, GX010067_lap14_vs_lap15_compare.mp4. */
+export const compareName = (file: string, a: number, b: number): string =>
+  `${file.replace(/\.[^.]*$/, '')}_lap${a}_vs_lap${b}_compare.mp4`
+
+export type ExportJob = LapJob | CompareJob
 export type ExportToWorker = ExportJob | { type: 'cancel' }
 
 export interface ExportProgress { done: number; total: number; etaS: number }

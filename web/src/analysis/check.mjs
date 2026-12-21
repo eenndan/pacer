@@ -2210,5 +2210,46 @@ if (figFx) {
   console.log(`report figures: ${cases} renders, ${opsN} draw calls equal (${strings} strings), ${fields} data fields equal; ${ties} start/finish tie(s) broken the desktop's other way`)
 }
 
+// WEB-97: the comparison video's plan (export/comparePlan.ts) against the desktop's own renderer's
+// (dump_compare_export.py): the frame count, and per sampled output frame pane A's media time, pane
+// B's frame, the track fraction and every burned string and Δ colour; the two-pane frame and its
+// bitrate; the save panel's default name.
+if (!realFiles.length) {
+  const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
+  let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
+  const tones = {}
+  for (const [name, cases] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`compare export: no session for ${name}`); continue }
+    for (const c of cases) {
+      const where = `compare export ${name} lap ${c.a} vs ${c.b} at ${c.fps.toFixed(2)}`
+      const p = P.comparePlan(s, c.a, c.b, c.fps)
+      pairs++
+      same(`${where} frames`, p.frames.length, c.n)
+      same(`${where} prefix`, p.prefix, c.prefix)
+      for (const [i, tA, kB, frac, capA, capB, spA, spB, delta, tone] of c.rows) {
+        const f = p.frames[i]
+        if (!f) { fail(`${where} frame ${i} missing`); break }
+        dT = Math.max(dT, Math.abs(p.t0 + i / c.fps - tA)); dF = Math.max(dF, Math.abs(f.fraction - frac))
+        same(`${where} frame ${i} pane B frame`, p.kB[i], kB)
+        same(`${where} frame ${i} strings`, [f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), [capA, capB, spA, spB, delta, tone].join('|'))
+        rows++; strings += 5
+        tones[tone] = (tones[tone] ?? 0) + 1
+      }
+    }
+  }
+  if (!(dT <= 1e-6)) fail(`compare export: pane A's times off by ${dT} s`)
+  if (!(dF <= 1e-6)) fail(`compare export: the track fraction off by ${dF}`)
+  for (const g of fx.geometry) {
+    const got = P.compareGeometry(...g.src)
+    same(`compare export frame of ${g.src}`, [got.outW, got.outH, got.paneW, got.paneH].join(), [...g.out, ...g.pane].join())
+    same(`compare export bitrate of ${g.src}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r)).join(), g.bitrate.join())
+  }
+  for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
+  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)
