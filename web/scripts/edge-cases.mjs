@@ -1705,7 +1705,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   // the model's runs (qualityBar.ts runs(), proven equal to the desktop's by check.mjs) column for
   // column, within 1 px of each edge, at 1400 px and at 360 px; a seek to the first non-good run's
   // start puts the playhead within 1 px of its left edge; the hover names a class; on a clean
-  // recording the bar is one full good band (the desktop draws it whenever the strip has cells).
+  // recording the bar is drawn, good after the camera's lead-in (the desktop draws it whenever the
+  // strip has cells — an all-good strip is one full band, proven on the seeded strips in check.mjs).
   async 'quality-bar'(page) {
     const read = () => page.evaluate(() => {
       const cv = document.querySelector('.slot-video .seek canvas.qbar'), m = window.__pacerQuality.runs()
@@ -1736,7 +1737,8 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const bad1 = judge(st, `${st.m.w} px`)
     expect(bad1.length >= 1, `no non-good segment: ${JSON.stringify(st.m.runs)}`)
     // the playhead at the first non-good run's start
-    const [x0] = bad1[0], t = st.m.lo + (x0 / st.m.w) * (st.m.hi - st.m.lo)
+    // a dropout's start (a no-fix run), else the first run below good
+    const [x0] = bad1.find(([x, , c]) => c === 0 && x > 0) ?? bad1[0], t = st.m.lo + (x0 / st.m.w) * (st.m.hi - st.m.lo)
     await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t)
     await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
     const head = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.slot-video .seek-head')).transform).m41)
@@ -1764,10 +1766,13 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForTimeout(300)
     const st3 = await read()
     judge(st3, 'clean')
-    expect(!st3.hidden && st3.m.runs.length === 1 && st3.m.runs[0][2] === 3 && st3.m.runs[0][1] === st3.m.w, `clean: ${JSON.stringify(st3.m.runs)}`)
+    // the synthetic camera's lead-in (no lock, then 2D, then a high DOP while it acquires) is all it
+    // grades below good; after it one full good band, drawn as on the desktop (never hidden)
+    const lead = st3.m.runs.filter(([, , c]) => c < 3), tail = st3.m.runs.at(-1), leadS = lead.length ? ((lead.at(-1)[0] + lead.at(-1)[1]) / st3.m.w) * st3.m.hi : 0
+    expect(!st3.hidden && tail[2] === 3 && st3.m.runs.length === lead.length + 1 && leadS < 25, `clean: ${JSON.stringify(st3.m.runs)}`)
     return `${bad1.length} non-good segments at ${st.m.w} px (${bad1.map(([x, w, c]) => `${['no fix', 'poor', 'moderate'][c]} ${x}+${w}`).join(', ')}), ` +
-      `${bad2.length} at ${st2.m.w} px, every column on the model within 1 px; playhead at the first one's edge (${Math.abs(head - segX).toFixed(2)} px); ` +
-      `hover "${tip.slice(0, 40)}…"; clean: one full good band; draw ${draws[draws.length >> 1].toFixed(2)} ms median, ${draws.at(-1).toFixed(2)} ms max over ${draws.length}${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
+      `${bad2.length} at ${st2.m.w} px, every column on the model within 1 px; playhead at a dropout's edge (x ${x0}) (${Math.abs(head - segX).toFixed(2)} px); ` +
+      `hover "${tip.slice(0, 40)}…"; clean: the lead-in (${lead.length} runs, ${leadS.toFixed(0)} s) then one good band; draw ${draws[draws.length >> 1].toFixed(2)} ms median, ${draws.at(-1).toFixed(2)} ms max over ${draws.length}${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
   },
 
   async 'csp-header'(page) {
