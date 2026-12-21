@@ -11,10 +11,11 @@
 // keys), and the four figures (lap card, map, chart, lap strip). A page without them is the partial
 // report WEB-88.1 rules out. DOM-free; imported by nothing in the app until the page is complete.
 
-import type { Session } from '../contracts'
+import type { CornerTip, Session } from '../contracts'
 import type { MomentsView } from './statsMoments'
 import type { SlowLaps } from './slowLaps'
 import { unreadParts } from './unread'
+import { pyFixed } from './ideal'
 import { APP_NAME, DASH, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
 
 /** html.escape(s, quote=True) */
@@ -146,6 +147,9 @@ export interface ReportHtmlInput {
   best: { n: number; t: number } | null
   moments: MomentsView | null
   slow: SlowLaps | null
+  /** Stats ▸ CORNERS: the page's rows (cells, ◆), their hover figures (cellTip.crn) and its note. */
+  corners: { cells: string[]; marked: boolean; tip: CornerTip }[]
+  cornersNote: string
   /** data_quality.lap_warnings: the ⚠ laps (1-based), any kind. */
   warned: number[]
 }
@@ -157,7 +161,9 @@ export function reportHtmlInput(s: Session, summary: ReportInput | null): Report
   const n = s.summary.fastestN, lap = n === null ? undefined : s.laps.find((l) => l.n === n)
   return {
     summary, best: lap ? { n: lap.n, t: lap.timeS } : null, moments: s.stats?.moments ?? null,
-    slow: s.stats?.slow ?? null, warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
+    slow: s.stats?.slow ?? null,
+    corners: (s.stats?.corners ?? []).flatMap((r, k) => { const tip = s.stats?.cellTip?.crn?.[k]; return tip ? [{ cells: r.cells, marked: r.marked, tip }] : [] }),
+    cornersNote: s.stats?.cornersNote ?? '', warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
   }
 }
 
@@ -245,4 +251,46 @@ export function slowLapsBlock(h: ReportHtmlInput): string[] {
   const i = h.summary
   return section('SLOW LAPS', ['<ul class="notes">', ...notes.map((n) => `<li>${esc(n[3])}</li>`), '</ul>',
     note(h.slow!.rule), ...timingCaveat(i, !i.verified || degraded(i))])
+}
+
+/** export_data.REPORT_CORNER_COLUMNS */
+const CORNER_COLUMNS = ['Corner', 'Best (s)', 'Median (s)', 'σ (s)', 'Middle half (s)', 'Med loss (s)', 'Apex best', 'Apex med']
+/** stats.corner_mark_rule(hover=False) */
+const CORNER_MARK_RULE = 'Up to 3 loss cells are marked ◆ and tinted: the corners where your passes vary most and cost ' +
+  'most, ranked by the middle half (the Middle half column) × median loss, which is why the marked cells are not simply ' +
+  'the Med loss column\'s three largest numbers. The middle half is used rather than σ so that one unusual pass cannot ' +
+  'earn the mark. A corner with fewer than 5 counted passes is never marked, and a corner whose middle half is under ' +
+  '0.07 s, the level step, is never marked. It is a consistency ranking, not the COACHING section\'s list of what to ' +
+  'work on (time lost against your best lap), so the two need not agree on the order. They agree on the level step: ' +
+  'Coaching never gives a corner under it a consistency reason.'
+/** stats.fmt_middle_half(w, CORNER_MIDDLE_HALF_FLOOR_S) without its " s" */
+function cornerHalf(w: number | null): string {
+  if (w === null) return DASH
+  if (w < 0.01) return '< 0.01'
+  return w < 0.07 && Number(pyFixed(w, 2)) >= 0.07 ? pyFixed(w, 3) : pyFixed(w, 2)
+}
+const signed2 = (v: number) => (Number(pyFixed(v, 2)) !== 0 ? (v > 0 ? '+' : '\u2212') : '') + pyFixed(Math.abs(v), 2)
+
+/** Stats ▸ CORNERS (export_data._corners_section): the page's cells with the middle half as a column
+ *  of its own, the ◆ cell in the mark class, the page's note in the report's words (count_note and
+ *  corners_reconciliation with page=False), the ◆ rule, the one-pass sentences, σ's pass floor. */
+export function cornersBlock(h: ReportHtmlInput): string[] {
+  if (!h.corners.length) return []
+  const head = CORNER_COLUMNS.map((c) => `<th>${esc(c)}</th>`).join('')
+  const rows = h.corners.map(({ cells, marked, tip }) => {
+    const cs = [...cells.slice(0, 4), cornerHalf(tip[2]), ...cells.slice(4, 7)]   // no Grip (est) column
+    return '<tr>' + cs.map((c, k) => (k === 5 && marked ? `<td class="mark">${esc(c === DASH ? '' : c)}</td>` : `<td>${esc(c || DASH)}</td>`)).join('') + '</tr>'
+  })
+  const body = ['<table>', `<tr>${head}</tr>`, ...rows, '</table>']
+  body.push(note(h.cornersNote.replace('The Coaching tab measures', 'The COACHING section above measures')
+    .replace('shown muted lap by lap', 'named lap by lap in the laps table\'s Interpolated column')))
+  if (h.corners.some(({ tip }) => tip[2] !== null)) body.push(note(CORNER_MARK_RULE))
+  for (const { cells, tip } of h.corners) {
+    const one = tip[4]
+    if (one) body.push(note(`${cells[0]}: One pass carries most of this σ (L${one[0]}: ${signed2(one[1])} s against the median); ` +
+      `without it σ would be ${pyFixed(one[2], 2)} s.`))
+  }
+  const short = h.corners.filter(({ tip }) => tip[0] > 0 && tip[0] < 3)
+  if (short.length) body.push(note(`σ needs 3 counted passes; ${short.map(({ cells, tip }) => `${cells[0]} has ${tip[0]}`).join(', ')}.`))
+  return section('CORNERS · speeds in km/h', body)
 }

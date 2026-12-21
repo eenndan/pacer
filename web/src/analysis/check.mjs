@@ -2081,7 +2081,7 @@ if (htmlFx) {
     return out
   }
   const webDoc = (h) => [...H.headBlock(h.summary, 'Pacer Studio (web)'), ...H.metaBlock(h), ...H.groupsBlock(h),
-    ...H.slowLapsBlock(h), '</main></body></html>'].join('\n')
+    ...H.cornersBlock(h), ...H.slowLapsBlock(h), '</main></body></html>'].join('\n')
   let cases = 0, equal = 0, left = new Set()
   const cmp = (where, s, input, want, only) => {
     cases++
