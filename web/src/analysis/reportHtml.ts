@@ -5,11 +5,10 @@
 // caveat (story.note_trust_states). Each block is proven against the desktop's own page
 // (dump_report_html.py → fixtures/report_html.json → check.mjs's last block).
 //
-// NOT YET PORTED, so NOTHING OFFERS THIS PAGE (DECISIONS WEB-91.1): COACHING (coaching.page_text's
-// every row, not the three the worker ships), CORNERS (the middle half column and the report's
-// page=False notes), the Laps table (laps_table(display=True) with its quality / flag / interpolated
-// keys), and the four figures (lap card, map, chart, lap strip). A page without them is the partial
-// report WEB-88.1 rules out. DOM-free; imported by nothing in the app until the page is complete.
+// NOTHING OFFERS THIS PAGE YET (DECISIONS WEB-91.1): every text section is here and proven, on the
+// branches a session rarely reaches too (WEB-95: ⊘ rows, sector splits, the abstain sentences, the
+// braking lines), but the page also needs its four figures. DOM-free; imported by nothing in the
+// app until the page is complete.
 
 import type { Coaching, CornerTip, Session } from '../contracts'
 import type { MomentsView } from './statsMoments'
