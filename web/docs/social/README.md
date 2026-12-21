@@ -10,7 +10,7 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png) |
 | `#/analyse` | the analysis app: the bare drop screen, or the open session | [1280](drop-1280.png) · [390](drop-390.png) |
 | `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png) |
-| `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only | [1280](analysis-1280.png) · [390](analysis-390.png) |
+| `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
 | `#/track/:id` | outline, facts, leaderboard by class, recent laps | [1280](track-1280.png) · [390](track-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
@@ -76,7 +76,7 @@ one line in `api.ts`. What it must keep:
   still stands); `share()` answers with it. The rules, in `maths.ts` `honoursOf`: only laps of the same track and
   class count; a lap must be strictly quicker, so of two equal laps the earlier holds and the later is nothing; the
   first lap of a class is its record; a driver's first is never a personal best; conditions are not told apart. All of
-  it is derived from the laps that exist: a deleted lap gives its record back, so keep it derived, or recompute it on
+  it (and a profile's `stats.records`) is derived from the laps that exist: a deleted lap gives its record back, so keep it derived, or recompute it on
   every delete. A server must also leave out what the reader may not see.
 - **Privacy.** A post has no latitude, longitude, file name or recording time; `x`/`y` are metres
   about the lap's own middle. Reject a post that carries more. A new track is only a name and a

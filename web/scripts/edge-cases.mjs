@@ -3726,6 +3726,16 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       expect(s === `Personal best ${s3(T[mid], T[quick])} s quicker than your best Senior lap at Tinder Hollow.`, s)
       return s
     })
+    // The profile counts what the Records page lists.
+    await step('the profile counts the same', async () => {
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      const held = await page.$$eval('.soc-record .soc-who', (w) => w.filter((x) => x.querySelector('b').textContent === 'You').length)
+      await hash(page, '#/me')
+      await page.waitForSelector('.soc-profile dl, .soc-profile dd')
+      const said = await page.$$eval('.soc-profile dt', (d) => d.find((x) => x.textContent === 'Records').nextElementSibling.textContent)
+      expect(held === 2 && said === String(held), `the Records page has ${held}, the profile says ${said}`)
+    })
     const lane = async () => { await hash(page, '#/records'); await page.waitForSelector('.soc-record'); return (await book()).find((t) => t.track === 'Record Lane').rows.find((r) => r.cls === 'Car') }
     const two = await lane()
     expect(two.id === second && two.held.length === 2 && two.margin === 'No other driver yet', JSON.stringify(two))

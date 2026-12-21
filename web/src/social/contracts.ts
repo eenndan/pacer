@@ -36,6 +36,7 @@ export interface UserProfile {
   isMe: boolean
   following: boolean
   followers: number
+  /** `records`: the class records this driver holds now, as the Records page lists them. */
   stats: { laps: number; tracks: number; records: number }
 }
 

@@ -237,7 +237,7 @@ export class LocalApi implements SocialApi {
     const following = s.follows.has(user.id)
     return { user, isMe: user.id === ME, following, followers: (this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
       stats: { laps: laps.length, tracks: tracks.length,
-        records: tracks.filter((t) => rankLaps(s.posts.filter((p) => p.track.id === t))[0]!.post.author.id === user.id).length } }
+        records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length } }
   }
 
   async user(handle: string): Promise<UserProfile> {
