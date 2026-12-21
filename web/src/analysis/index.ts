@@ -27,7 +27,7 @@ import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps }
 import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
-import { buildStrip, lapDropoutSpans, noFixShare, stripRow, type Strip } from './quality'
+import { buildStrip, lapDropoutSpans, noFixShare, qualityBar, stripRow, type Strip } from './quality'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
 import { censusOf, degraded as timingDegraded, detail as timingDetail, judge, noLapsBody } from './timing'
 import { bestRollingLap, exclusionSummary, paceTable, trustRows, trustTips } from './statsPace'
@@ -486,17 +486,21 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const cellTip = { warn, grid: m65 && sc.corners ? gridCols(m65, sc.corners.list.length) : null,
         crn: cRows.map((r) => [r.n, r.nLaps, r.half, r.score, r.one, phases?.get(r.cid) ?? null] as CornerTip),
         str: sRep.map((r) => r.tip) }
-      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip }
+      // WEB-82: the holed strip, for the bar under the seek bar (drawn in the video chunk)
+      const qbar = qualityBar(strip, holesOf())
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}) }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label
-    const qualityRow = () => {
+    let holes0: [number, number][] | null = null
+    const holesOf = () => {
+      if (holes0) return holes0
       const spans = new Map<string, [number, number]>()
       for (const i of valid) for (const sp of lapDropoutSpans(laps.lapColumns(i).t, steps)) spans.set(`${sp}`, sp)
-      const holes = [...spans.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1])
-        .map(([a, b]) => [toMedia(fitted, a), toMedia(fitted, b)] as [number, number])
-      return stripRow(strip, holes, valid.map((i) => [info[i].startT, info[i].startT + info[i].timeS]))
+      return (holes0 = [...spans.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1])
+        .map(([a, b]) => [toMedia(fitted, a), toMedia(fitted, b)] as [number, number]))
     }
+    const qualityRow = () => stripRow(strip, holesOf(), valid.map((i) => [info[i].startT, info[i].startT + info[i].timeS]))
     // WEB-53: over the laps sessionCorners memoized (the lap core may be gone by the call).
     const scValid = valid.filter((i) => !gapLaps.has(i))
     const sectors = (lines: readonly SectorLine[]) => sectorTables(sc, scValid, (i) => info[i].timeS, lines,

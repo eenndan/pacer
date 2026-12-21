@@ -70,12 +70,30 @@ if still:
         f0 = struct.unpack('>7i2H', rows[0])
         return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
     sg._gps_rows = pinned
+import os
+if os.environ.get('EDGE_DAMAGE'):
+    # WEB-82: dropouts the gate cannot fill (0.6 s and 6 s of fixes removed), 2D fixes, a poor DOP
+    # (dump_oracle.damage's windows, written into the file itself so the browser reads them too)
+    orig2 = sg._gps_rows
+    def damaged(*a, **k):
+        media, rows = orig2(*a, **k)
+        out_m, out_r = [], []
+        for t, r in zip(media, rows):
+            if 160.0 <= t < 160.6 or 300.0 <= t < 306.0:
+                continue
+            f = list(struct.unpack('>7i2H', r))
+            if abs(t - 120.0) < 0.25: f[8] = 2
+            if abs(t - 250.0) < 0.15: f[7] = 1500
+            out_m.append(t); out_r.append(struct.pack('>7i2H', *f))
+        import numpy as np
+        return np.asarray(out_m), out_r
+    sg._gps_rows = damaged
 for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
-const gen = (name, laps, chapters, still = false, park = 0) =>
+const gen = (name, laps, chapters, still = false, park = 0, env = {}) =>
   execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0',
-    ...(park ? [String(park)] : [])], { encoding: 'utf8' })
+    ...(park ? [String(park)] : [])], { encoding: 'utf8', env: { ...process.env, ...env } })
     .trim().split('\n').filter(Boolean)
 const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
   "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
@@ -89,6 +107,7 @@ const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapte
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
+const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -1680,6 +1699,75 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `click at 50 % → ${mid.toFixed(2)} s within a frame; drag into chapter 2; ←/⇧→/→/Home/End; ` +
       `press → first frame median ${ms[15].toFixed(0)} ms, max ${ms[29].toFixed(0)} ms over 30 clicks; playhead ≤ ${worst.toFixed(2)} px over 10 s of play, ` +
       `${lt} long task(s)${throttle > 1 ? ` at ${throttle}× CPU` : ''}; compare: the bar spans lap ${a} (${c.lo}–${c.hi} s), pane B on target; 360 px: ${lay.w.toFixed(0)} px wide`
+  },
+
+  // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds
+  // the model's runs (qualityBar.ts runs(), proven equal to the desktop's by check.mjs) column for
+  // column, within 1 px of each edge, at 1400 px and at 360 px; a seek to the first non-good run's
+  // start puts the playhead within 1 px of its left edge; the hover names a class; on a clean
+  // recording the bar is one full good band (the desktop draws it whenever the strip has cells).
+  async 'quality-bar'(page) {
+    const read = () => page.evaluate(() => {
+      const cv = document.querySelector('.slot-video .seek canvas.qbar'), m = window.__pacerQuality.runs()
+      const g = cv.getContext('2d'), W = cv.width, H = cv.height, d = g.getImageData(0, 0, W, H).data, dpr = W / m.w
+      const cols = []
+      for (let x = 0; x < m.w; x++) {
+        const rows = [], X = Math.min(W - 1, Math.floor(x * dpr + dpr / 2))
+        for (let j = 0; j < 4; j++) { const Y = Math.min(H - 1, Math.floor(j * dpr + dpr / 2)), o = (Y * W + X) * 4; rows.push(d[o + 3] > 0 ? [d[o], d[o + 1]] : null) }
+        const on = rows.map(Boolean), red = rows.find(Boolean)?.[0] > 200 && rows.find(Boolean)?.[1] < 120
+        cols.push(!on.some(Boolean) ? 0 : !on[0] && !on[1] && on[2] && on[3] ? 2 : on.every(Boolean) && !red ? 3 : red ? 1 : 4)
+      }
+      const r = cv.getBoundingClientRect()
+      return { m, cols, hidden: cv.hidden, left: r.left, cssW: r.width, draws: window.__pacerQuality.draws }
+    })
+    const judge = (st, tag) => {
+      const want = new Array(st.m.w).fill(0), edges = []
+      for (const [x, w, c] of st.m.runs) { for (let k = x; k < x + w; k++) want[k] = c === 0 ? 0 : c === 4 ? 4 : c; edges.push(x, x + w) }
+      const bad = []
+      for (let x = 0; x < st.m.w; x++) if (st.cols[x] !== want[x] && !edges.some((e) => Math.abs(e - x) <= 1)) bad.push([x, st.cols[x], want[x]])
+      expect(!bad.length, `${tag}: ${bad.length} columns off the model, first ${JSON.stringify(bad.slice(0, 5))}`)
+      return st.m.runs.filter(([, , c]) => c < 3)
+    }
+    expect((await open(page, hurt())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined && window.__pacerQuality?.runs?.().runs.length > 0, null, { timeout: 20000 })
+    await page.waitForTimeout(300)
+    let st = await read()
+    expect(!st.hidden, 'the quality bar is hidden on a recording with dropouts')
+    const bad1 = judge(st, `${st.m.w} px`)
+    expect(bad1.length >= 1, `no non-good segment: ${JSON.stringify(st.m.runs)}`)
+    // the playhead at the first non-good run's start
+    const [x0] = bad1[0], t = st.m.lo + (x0 / st.m.w) * (st.m.hi - st.m.lo)
+    await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t)
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const head = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.slot-video .seek-head')).transform).m41)
+    const segX = x0 * (st.cssW / st.m.w)
+    expect(Math.abs(head - segX) <= 1, `playhead ${head.toFixed(2)} px, segment edge ${segX.toFixed(2)} px`)
+    // the hover over that segment
+    const box = await (await page.$('.slot-video .seek')).boundingBox()
+    await page.mouse.move(box.x + segX + 1, box.y + box.height * 0.8)
+    await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 })
+    const tip = await page.$eval('.qbar-tip', (e) => e.textContent)
+    expect(/^\d+:\d\d–\d+:\d\d · (No fix|Poor|Moderate) — /.test(tip), `hover: ${tip}`)
+    await page.mouse.move(0, 0)
+    // 360 px
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForFunction((w) => window.__pacerQuality.runs().w !== w, st.m.w, { timeout: 5000 })
+    await page.waitForTimeout(200)
+    const st2 = await read()
+    const bad2 = judge(st2, `${st2.m.w} px`)
+    expect(bad2.length >= 1, `360 px: no non-good segment`)
+    const draws = st2.draws.slice().sort((a, b) => a - b)
+    // a clean recording: one full good band
+    await page.setViewportSize({ width: 1400, height: 900 })
+    expect((await open(page, gp())) === 'laps', 'no laps (clean)')
+    await page.waitForFunction(() => window.__pacerQuality?.runs?.().runs.length > 0, null, { timeout: 20000 })
+    await page.waitForTimeout(300)
+    const st3 = await read()
+    judge(st3, 'clean')
+    expect(!st3.hidden && st3.m.runs.length === 1 && st3.m.runs[0][2] === 3 && st3.m.runs[0][1] === st3.m.w, `clean: ${JSON.stringify(st3.m.runs)}`)
+    return `${bad1.length} non-good segments at ${st.m.w} px (${bad1.map(([x, w, c]) => `${['no fix', 'poor', 'moderate'][c]} ${x}+${w}`).join(', ')}), ` +
+      `${bad2.length} at ${st2.m.w} px, every column on the model within 1 px; playhead at the first one's edge (${Math.abs(head - segX).toFixed(2)} px); ` +
+      `hover "${tip.slice(0, 40)}…"; clean: one full good band; draw ${draws[draws.length >> 1].toFixed(2)} ms median, ${draws.at(-1).toFixed(2)} ms max over ${draws.length}${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
   },
 
   async 'csp-header'(page) {

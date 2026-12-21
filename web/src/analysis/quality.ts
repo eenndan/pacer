@@ -11,7 +11,8 @@
 //     (Session.lap_quality).
 //
 // The strip is graded in the worker when the fixes are read (one pass, ≤ 7 200 cells); the row is
-// built with the late message. The bar itself (video_view._QualityStrip) is not drawn. DOM-free.
+// built with the late message. WEB-82: the holed strip also rides the late message as `QualityBar`
+// (Session.stats.qbar), which the video chunk draws under the seek bar (video/qualityBar.ts). DOM-free.
 
 import { pyFixed } from './ideal'
 import { fmtHms } from './statsTiles'
@@ -26,11 +27,14 @@ const UNREPORTED_MEANING = 'this camera writes no per-sample GPS quality — the
 
 export interface Strip {
   cellS: number; cls: Int8Array; n: Int32Array; reports: boolean
+  /** WEB-82: per cell the fixes the gate rejected, and the worst DOP it kept (NaN: none kept). */
+  drop: Int32Array; dop: Float64Array
   /** with_holes: the merged (t0, t1) media-clock holes, and the classes before them. */
   holes: [number, number][]; graded: Int8Array | null
 }
 
-const EMPTY: Strip = { cellS: CELL_S, cls: new Int8Array(0), n: new Int32Array(0), reports: false, holes: [], graded: null }
+const EMPTY: Strip = { cellS: CELL_S, cls: new Int8Array(0), n: new Int32Array(0), reports: false, holes: [], graded: null,
+  drop: new Int32Array(0), dop: new Float64Array(0) }
 
 /** build_quality_timeline over the raw fixes (`f.naive` the media clock; the gate's own verdict). */
 export function buildStrip(f: Fixes, spanS: number): Strip {
@@ -51,7 +55,8 @@ export function buildStrip(f: Fixes, spanS: number): Strip {
     const d = f.dop[i]
     if (Number.isFinite(d) && d > 0) {
       reports = true
-      if (!rej && d > dop[k]) dop[k] = d
+      // the float64 the desktop holds: GPS9 writes the DOP in hundredths, the web reads float32
+      if (!rej && d > dop[k]) dop[k] = Math.round(d * 100) / 100
     }
   }
   for (let k = 0; k < nc; k++) {
@@ -59,7 +64,8 @@ export function buildStrip(f: Fixes, spanS: number): Strip {
     if (!reports) { cls[k] = UNREPORTED; continue }
     cls[k] = drop[k] >= n[k] ? POOR : dop[k] > DOP_GOOD_MAX || drop[k] > 0 ? MODERATE : GOOD
   }
-  return { cellS: cell, cls, n, reports, holes: [], graded: null }
+  for (let k = 0; k < nc; k++) if (dop[k] === -Infinity) dop[k] = NaN
+  return { cellS: cell, cls, n, reports, holes: [], graded: null, drop, dop }
 }
 
 const spanOf = (s: Strip) => s.cls.length * s.cellS
@@ -176,4 +182,15 @@ export function stripRow(raw: Strip, holeSpans: [number, number][], windows: [nu
   }
   const [lead, words, rest, tone] = stripVerdict(s)
   return { lead, words, rest, tone, holes: s.holes.length > 0, degraded, holed }
+}
+
+/** WEB-82: what the quality bar under the seek bar draws and hovers (video_view._QualityStrip on
+ *  Session.quality_timeline): the HOLED strip's cells and the verdict its resting tooltip ends with. */
+export interface QualityBar {
+  cellS: number; cls: Int8Array; n: Int32Array; drop: Int32Array; dop: Float64Array; reports: boolean; summary: string
+}
+export function qualityBar(raw: Strip, holeSpans: [number, number][]): QualityBar | null {
+  if (!raw.cls.length) return null
+  const s = withHoles(raw, holeSpans)
+  return { cellS: s.cellS, cls: s.cls, n: s.n, drop: s.drop, dop: s.dop, reports: s.reports, summary: stripVerdict(s).slice(0, 3).join('') }
 }

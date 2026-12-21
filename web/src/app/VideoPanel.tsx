@@ -66,6 +66,7 @@ export default function VideoPanel() {
     probe: null, nativeFailed: false, proxy: null, asked: false,
   })
   const demo = useStore((s) => !!s.demo)
+  useStore((s) => s.late) // WEB-82: the late message carries the quality strip (stats.qbar)
   // WEB-37: the picked reference, while it is not the selected lap itself; null = no second pane.
   const refN = useStore((s) => {
     const r = pickedRef(s)
@@ -228,6 +229,7 @@ export default function VideoPanel() {
         status={status}
         failLine={failLine}
         window={compareWin}
+        quality={session.stats?.qbar ?? null}
         onUnsupported={(reason) => {
           debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
           run.current.nativeFailed = true
