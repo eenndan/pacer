@@ -12,6 +12,16 @@ them (no ⚠ lap). Per note: [lap n, `story.culprit_cue`, `story.row_text`, its 
 "also" list past ALSO_NAMED, the first lap, a lap after a ⊘ lap and after a too-brief crossing, the
 atypical-IQR sentence, a blank row, the 0.50 s margin floor, and no grid (no notes).
 
+WEB-96, what the REAL `lap_table.LapTable` widget says and does with the notes. Per session `table`
+(`table_case`): each noted lap's Lap and Time cell tooltips, the finder footer's text (null: hidden)
+and tooltip; and `clips`, `CornerModel.pass_clip` for every valid lap × corner, in media seconds from
+the lap's start (what the cue plays; the first corner's reads the lap before). `tables`: the same
+widget on the "cut" session (ten laps) with planted notes (its own, copied onto chosen laps as cued
+or as `spread`) under every timing verdict of dump_timing.TEXT, each with a confirmed and an
+unconfirmed start line, then every count and plural of the footer. `walks`: "next ›" pressed on a
+short grid, some presses after a scroll of the reader's, each with what the grid showed before it
+(the row last landed on if still in view, the first row in view) and the row it landed on.
+
 `real_of(s)` is the sessions' answer on a loaded recording, for `dump_oracle.py --real` only.
 
 Run from the repo root, jailed:
@@ -19,6 +29,7 @@ Run from the repo root, jailed:
       web/src/analysis/dump_slowlaps.py [out.json]
 """
 
+import dataclasses
 import json
 import os
 import sys
@@ -27,6 +38,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
+import dump_timing as dt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from studio import data_quality, ingest, load, stats, story  # noqa: E402
@@ -47,9 +59,114 @@ def session_case(s):
     return shown_notes(s.slow_lap_notes(), data_quality.lap_warnings(s))
 
 
+class _Over:
+    """A loaded session with some reads replaced (tests/test_lap_table_affordances.py's)."""
+
+    def __init__(self, s, **over):
+        self._s = s
+        self.__dict__.update(over)
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+def table_of(s, size=(460, 900)):
+    from PySide6.QtWidgets import QApplication
+
+    from studio import lap_table
+    lt = lap_table.LapTable(s)
+    lt.resize(*size)
+    lt.show()
+    QApplication.processEvents()
+    return lt
+
+
+def table_case(s):
+    """What the real widget says: {lap n: [Lap cell tip, Time cell tip]}, the footer and its tip."""
+    lt = table_of(s)
+    rows = {lt._lap_id(r): r for r in range(lt.table.rowCount())}
+    shown = lt._slow_finder.isVisible()
+    out = {"tips": {str(i + 1): [lt.table.item(rows[i], c).toolTip() for c in (0, 1)]
+                    for i in sorted(lt._slow_notes) if i in rows},
+           "finder": lt._slow_finder_label.text() if shown else None,
+           "finderTip": lt._slow_finder_next.toolTip() if shown else None}
+    lt.close()
+    lt.deleteLater()
+    return out
+
+
+def clips_of(s):
+    out = []
+    for lap in s.valid_lap_ids():
+        t0 = float(s.media_clock.to_media(float(s._lap_time_dist(lap)[0][0])))
+        for c in s.corners.corner_list():
+            clip = s.corners.pass_clip(lap, c.cid)
+            out.append([lap + 1, c.cid, None if clip is None else
+                        [round(float(s.media_clock.to_media(v)) - t0, 9) for v in clip]])
+    return out
+
+
+def planted(s, cued=(), uncued=(), caveat=()):
+    note = s.slow_lap_notes()[0]
+    assert story.culprit_cue(note)
+    return sorted([dataclasses.replace(note, lap_id=i, caveat=caveat) for i in cued]
+                  + [dataclasses.replace(note, lap_id=i, caveat=caveat, category="spread", corners=())
+                     for i in uncued], key=lambda n: n.lap_id)
+
+
+def table_cases(s):
+    """The footer's counts, then every timing verdict: the real widget over planted notes."""
+    out = []
+    ids = [i for i in s.valid_lap_ids() if i not in data_quality.lap_warnings(s)]
+
+    def add(name, cued, uncued, verdict=None, verified=True):
+        q = dt.verdict(*(verdict or dt.TEXT[0])[1:])
+        caveat = story.caveat_for(not verified, q.media_clock)
+        notes = planted(s, [ids[k] for k in cued], [ids[k] for k in uncued], caveat)
+        over = _Over(s, slow_lap_notes=lambda: notes, timing_verified=verified, timing_quality=q)
+        out.append({"name": name, "slow": shown_notes(notes), "q": dt.fields(q), "verified": verified,
+                    "want": table_case(over)})
+    for cued, uncued in (((), ()), ((), (2,)), ((3,), ()), ((3,), (5,)), ((0, 4), ()), ((0, 1, 5), (2, 6)),
+                         (tuple(range(len(ids))), ())):
+        add(f"{len(cued)} cued, {len(uncued)} not", cued, uncued)
+    for v in dt.TEXT:
+        for verified in (True, False):
+            add(f"{v[0]}{'' if verified else ', start line unconfirmed'}", (1, 4), (6,), v, verified)
+    return out
+
+
+def walks(s):
+    """"next ›" on the real widget, a short grid: before each press what is in view, then where it lands."""
+    from PySide6.QtWidgets import QApplication
+    ids = [i for i in s.valid_lap_ids() if i not in data_quality.lap_warnings(s)]
+    out = []
+    for cued, scrolls in (((0, 1, 2, 5), {}), ((3,), {}), ((0, 4, len(ids) - 1), {1: 0, 3: 10 ** 6, 5: 0}),
+                          ((1, 6), {0: 0, 2: 0, 3: 0, 4: 10 ** 6})):
+        lt = table_of(_Over(s, slow_lap_notes=lambda c=cued: planted(s, [ids[k] for k in c])), (460, 200))
+        picked, tb, steps = [], lt.table, []
+        lt.laps_selected.connect(picked.append)
+        tb.scrollToBottom()
+        before = lt.selected_lap_ids()
+        for press in range(7):
+            if press in scrolls:
+                tb.verticalScrollBar().setValue(min(scrolls[press], tb.verticalScrollBar().maximum()))
+            QApplication.processEvents()
+            last = lt._row_for_lap(lt._finder_lap) if lt._finder_lap is not None else -1
+            seen = last >= 0 and tb.viewport().rect().intersects(tb.visualRect(tb.model().index(last, 0)))
+            top = tb.rowAt(0)
+            lt._slow_finder_next.click()
+            QApplication.processEvents()
+            steps.append([last if seen else None, top, lt._row_for_lap(lt._finder_lap)])
+        assert not picked and lt.selected_lap_ids() == before, "the finder selected a lap"
+        out.append({"rows": lt._cue_rows(), "steps": steps})
+        lt.close()
+        lt.deleteLater()
+    return out
+
+
 def real_of(s):
     """For `dump_oracle.py --real` only: the notes on the recording you name."""
-    return {"sessions": {"real": session_case(s)}, "seeded": []}
+    return {"sessions": {"real": session_case(s)}, "tables": {"real": table_case(s)}, "clips": {"real": clips_of(s)}, "seeded": []}
 
 
 def seeded():
@@ -134,7 +251,9 @@ def seeded():
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-slowlaps-")
-    sessions = {}
+    from PySide6.QtWidgets import QApplication
+    _app = QApplication.instance() or QApplication([])  # noqa: F841  (LapTable is a widget)
+    sessions, tables, clips = {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -151,11 +270,14 @@ def main(out_path):
                 ingest.read_recording = load.read_recording = do.cut(tuple(span))
             else:
                 ingest.read_recording = load.read_recording = do.READ
-            sessions[name] = session_case(Session.load(paths))
+            s = Session.load(paths)
+            sessions[name], tables[name], clips[name] = session_case(s), table_case(s), clips_of(s)
         ingest.read_recording = load.read_recording = do.READ
+        planted_tables, walked = table_cases(s), walks(s)   # the last one: "cut", ten laps
     cases = seeded()
     with open(out_path, "w") as f:
-        json.dump({"generator": "web/src/analysis/dump_slowlaps.py", "sessions": sessions, "seeded": cases}, f,
+        json.dump({"generator": "web/src/analysis/dump_slowlaps.py", "sessions": sessions, "tables": tables,
+                   "clips": clips, "seeded": cases, "planted": planted_tables, "walks": walked}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v['notes']) if v else 0} notes" for k, v in sessions.items())

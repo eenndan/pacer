@@ -2049,6 +2049,66 @@ if (slowFx) {
   }
   console.log(`slow laps: ${cases} cases (${Object.keys(slowFx.sessions).length} sessions, ${(slowFx.seeded ?? []).length} seeded), ` +
     `${notes} notes, ${strings} strings (lap n, cue, row text, text, rule) compared`)
+
+  // WEB-96: what the desktop's real LapTable widget does with them (slowTips.ts): the Lap and Time
+  // cells' hovers with the trust lines, the finder footer and its hover — on the sessions from the
+  // web's own stats.slow, on planted notes under every timing verdict and count; where "next ›"
+  // lands, press by press; and the clip a cue plays, passClip for every valid lap × corner (within
+  // 1e-6 s of CornerModel.pass_clip) and the clip each cued note carries.
+  const { passClip, trustLines } = await import(pathToFileURL(join(here, 'slowLaps.ts')).href)
+  const T = await import(pathToFileURL(join(here, 'slowTips.ts')).href)
+  const Q = await import(pathToFileURL(join(here, 'timing.ts')).href)
+  const { lapColumnsOf } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let tips = 0, tables = 0, clips = 0, worst = 0, landings = 0
+  const table = (where, slow, want) => {
+    tables++
+    const got = { tips: Object.fromEntries((slow?.notes ?? []).map((n) => [n[0], [T.noteTip(slow, n), T.noteTip(slow, n)]])),
+      finder: (slow && T.finderText(slow)) || null, finderTip: slow && T.finderText(slow) ? T.finderTip(slow) : null }
+    const bad = []
+    if (Object.keys(got.tips).join() !== Object.keys(want.tips).join()) bad.push(`laps ${Object.keys(got.tips)} ≠ ${Object.keys(want.tips)}`)
+    for (const [n, w] of Object.entries(want.tips)) w.forEach((v, c) => { tips++; if (got.tips[n]?.[c] !== v) bad.push(`lap ${n} ${c ? 'Time' : 'Lap'} cell: web ${JSON.stringify(got.tips[n]?.[c])} ≠ ${JSON.stringify(v)}`) })
+    for (const k of ['finder', 'finderTip']) { tips++; if (got[k] !== want[k]) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(want[k])}`) }
+    if (bad.length) fail(`slow-lap table ${where}: ${bad.slice(0, 3).join('; ')}`)
+  }
+  const nearClip = (where, got, want) => {
+    clips++
+    const off = got && want ? Math.max(Math.abs(got[0] - want[0]), Math.abs(got[1] - want[1])) : got || want ? Infinity : 0
+    worst = Math.max(worst, off)
+    if (!(off <= 1e-6)) fail(`pass clip ${where}: web ${got} ≠ ${want}`)
+  }
+  for (const [name, want] of Object.entries(slowFx.tables ?? {})) {
+    const s = statsSeen.get(name)
+    if (s) table(name, s.stats?.slow ?? null, want)
+  }
+  for (const [name, want] of Object.entries(slowFx.clips ?? {})) {
+    const s = statsSeen.get(name)
+    if (!s?.corners) { if (want.length) fail(`pass clips: no corners for ${name}`); continue }
+    const ca = { list: s.corners.list.map((c) => ({ cid: c.n, enter: c.startDist, exit: c.endDist })), totalRef: s.corners.refDistM,
+      aligns: new Map(s.laps.flatMap((l) => (l.warpToBest ? [[l.n - 1, [l.warpToBest.best, l.warpToBest.lap]]] : []))) }
+    // seconds from the recording's first lap, off which the media clock is one affine map
+    const cols = (id) => { const l = s.laps[id], c = lapColumnsOf(s, l); return { t: c.elapsed.map((v) => v + l.startT), dist: c.dist } }
+    const media = (l, t) => (t - l.startT) * (l.endMediaT - l.startMediaT) / (l.endT - l.startT)
+    for (const [n, cid, w] of want) {
+      const l = s.laps[n - 1], got = passClip(ca, cols, n - 1, cid)
+      nearClip(`${name} lap ${n} C${cid}`, got && got.map((t) => media(l, t)), w)
+    }
+    for (const x of s.stats?.slow?.notes ?? []) {
+      const cid = Number(/\d+/.exec(x[1])?.[0]), w = want.find((c) => c[0] === x[0] && c[1] === cid)?.[2] ?? null
+      nearClip(`${name} lap ${x[0]}'s cue "${x[1]}"`, x[4] ? x[4].map((t) => t - s.laps[x[0] - 1].startMediaT) : null, w)
+    }
+  }
+  for (const c of slowFx.planted ?? []) {
+    const q = { ...c.q, inLaps: c.q.inLaps ? [0, 0] : null, moving: 0, rejected: 0, spacingS: 0.1 }
+    const trust = trustLines(!c.verified, Q.degraded(q) ? Q.detail(q) : '')
+    table(`planted "${c.name}"`, c.slow && { ...c.slow, ...(trust ? { trust } : {}) }, c.want)
+  }
+  for (const w of slowFx.walks ?? []) w.steps.forEach(([last, top, want], k) => {
+    landings++
+    const got = T.nextCue(w.rows, last, top)
+    if (got !== want) fail(`next › over rows ${w.rows}, press ${k + 1} (last ${last}, top ${top}): web row ${got} ≠ ${want}`)
+  })
+  console.log(`slow-lap table: ${tables} tables, ${tips} hovers and footers string-equal; ${landings} landings of next › equal; ` +
+    `${clips} pass clips within ${worst.toExponential(1)} s`)
 }
 
 // WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
@@ -2400,6 +2460,54 @@ if (docFx) {
     strings += ww.length; tags += wb.length; pages++
   }
   console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend)`)
+}
+
+// WEB-97: the comparison video's plan (export/comparePlan.ts) against the desktop's own renderer's
+// (dump_compare_export.py): the frame count, and per sampled output frame pane A's media time, pane
+// B's frame, the track fraction and every burned string and Δ colour; the two-pane frame and its
+// bitrate; the save panel's default name.
+if (!realFiles.length) {
+  const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
+  let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
+  const tones = {}
+  for (const [name, cases] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`compare export: no session for ${name}`); continue }
+    for (const c of cases) {
+      const where = `compare export ${name} lap ${c.a} vs ${c.b} at ${c.fps.toFixed(2)}`
+      const p = P.comparePlan(s, c.a, c.b, c.fps)
+      pairs++
+      same(`${where} frames`, p.frames.length, c.n)
+      same(`${where} prefix`, p.prefix, c.prefix)
+      for (const [i, tA, kB, frac, capA, capB, spA, spB, delta, tone] of c.rows) {
+        const f = p.frames[i]
+        if (!f) { fail(`${where} frame ${i} missing`); break }
+        dT = Math.max(dT, Math.abs(p.t0 + i / c.fps - tA)); dF = Math.max(dF, Math.abs(f.fraction - frac))
+        same(`${where} frame ${i} pane B frame`, p.kB[i], kB)
+        same(`${where} frame ${i} strings`, [f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), [capA, capB, spA, spB, delta, tone].join('|'))
+        rows++; strings += 5
+        tones[tone] = (tones[tone] ?? 0) + 1
+      }
+    }
+  }
+  if (!(dT <= 1e-6)) fail(`compare export: pane A's times off by ${dT} s`)
+  if (!(dF <= 1e-6)) fail(`compare export: the track fraction off by ${dF}`)
+  for (const g of fx.geometry) {
+    const got = P.compareGeometry(...g.src)
+    same(`compare export frame of ${g.src}`, [got.outW, got.outH, got.paneW, got.paneH].join(), [...g.out, ...g.pane].join())
+    same(`compare export bitrate of ${g.src}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r)).join(), g.bitrate.join())
+  }
+  // the H.264 level covers the frame and its rate (Table A-1: MaxFS, MaxMBPS), 1080p's levels as they were
+  const LEVELS = { 28: [8192, 245760], '2a': [8704, 522240], 33: [36864, 983040], 34: [36864, 2073600] }
+  for (const [w, h] of fx.geometry.map((g) => g.out)) for (const src of [24, 30000 / 1001, 50, 60000 / 1001, 120000 / 1001, 240000 / 1001]) {
+    const r = P.compareFps(src), mb = Math.ceil(w / 16) * Math.ceil(h / 16), [fs, mbps] = LEVELS[P.avcCodec(w, h, r).slice(-2)]
+    if (mb > fs || mb * r > mbps) fail(`compare export: ${P.avcCodec(w, h, r)} cannot hold ${w}×${h} at ${r.toFixed(2)}`)
+  }
+  same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
+  for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
+  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
 }
 
 // ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------

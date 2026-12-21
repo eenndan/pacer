@@ -205,7 +205,7 @@ export class VideoSync {
   /** Show chained time `t`: switches chapter source when needed. While a seek is in flight only
    * the latest target is kept, and issued once the previous `seeked` fires (scrub coalescing). */
   seek(t: number): void {
-    this.fsHeading = null
+    this.fsHeading = this.stopAtT = null
     const pos = chapterAt(this.table, t)
     const chapter = Math.min(pos.chapter, Math.max(0, this.files.length - 1))
     this.pending = { chapter, localT: pos.localT, alt: this.pick(chapter, pos.localT) }
@@ -215,9 +215,12 @@ export class VideoSync {
     this.pump()
   }
 
-  /** Seek to the lap's start (+10 ms) and play; stops at the lap end only if stopAt() asks. */
-  playLap(lap: Lap): void {
-    this.showLap(lap)
+  /** Seek to the lap's start (+10 ms) and play on. WEB-96: with a `clip` [start, end] (chained
+   * media seconds: a slow lap's corner pass) play that instead and pause once `end` is on screen —
+   * the desktop's play_clip: any seek, play or pause after this one drops the end. */
+  playLap(lap: Lap, clip?: [number, number]): void {
+    this.showLap(lap, clip?.[0])
+    this.stopAtT = clip?.[1] ?? null
     this.wantPlay = true
     this.firstFrameDue = true
     // Calling play() inside the click's task keeps the user activation for an unmuted play. WEB-42:
@@ -240,13 +243,13 @@ export class VideoSync {
   }
 
   /** Seek to the lap's start (+10 ms), paused: its first frame on screen. */
-  showLap(lap: Lap): void {
+  showLap(lap: Lap, at = lap.startMediaT + LAP_SEEK_NUDGE_S): void {
     this.lapN = lap.n
     this.wantPlay = false
     this.video.pause()
     // Before the seek: one that is skipped (the frame already shown) marks its first frame at once.
     this.firstFrameDue = true
-    this.seek(lap.startMediaT + LAP_SEEK_NUDGE_S)
+    this.seek(at)
   }
 
   /** WEB-85: one video frame on (`frames` ±1), the desktop's ⌥⇧←/→ (PlayerPane.frame_step_target /
@@ -278,12 +281,13 @@ export class VideoSync {
   }
 
   play(): void {
-    this.fsHeading = null
+    this.fsHeading = this.stopAtT = null
     this.wantPlay = true
     this.pump()
   }
 
   pause(): void {
+    this.stopAtT = null
     this.wantPlay = false
     this.video.pause()
   }
@@ -291,11 +295,6 @@ export class VideoSync {
   toggle(): void {
     if (this.playing || this.wantPlay) this.pause()
     else this.play()
-  }
-
-  /** Pause when playback reaches chained time `t`; null (the default) keeps playing. */
-  stopAt(t: number | null): void {
-    this.stopAtT = t
   }
 
   /** Subscribe to presented frames; returns the unsubscribe. */
@@ -578,7 +577,8 @@ export class VideoSync {
       this.chapterRollT0 = 0
     }
     this.lastT = t
-    if (this.stopAtT !== null && t >= this.stopAtT && !this.video.paused) {
+    // never on a frame from before the clip's own seek (it may lie past the end already)
+    if (this.stopAtT !== null && t >= this.stopAtT && fresh && !this.pending && !this.seekBusy && !this.video.paused) {
       this.pause()
     }
     // The end of the last chapter's media is clamped: never report a time past it.

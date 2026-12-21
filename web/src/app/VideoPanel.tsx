@@ -80,13 +80,13 @@ export default function VideoPanel() {
 
   useEffect(() => {
     const lapOf = (n: number | null) => store.get().session?.laps.find((l) => l.n === n) ?? null
-    const playFromStart = (n: number): void => {
+    const playFromStart = (n: number, clip?: [number, number]): void => {
       const sync = api.current
       const lap = lapOf(n)
       if (!sync || !lap) return
       mark('play')
       played.current = lap.n
-      sync.playLap(lap)
+      sync.playLap(lap, clip)
     }
     // Called synchronously inside the row's pointerdown, before the store's re-render reaches
     // the Player: playLap sets sync.lapN, so the Player's lap effect does not re-show it paused.

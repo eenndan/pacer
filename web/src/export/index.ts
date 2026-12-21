@@ -5,7 +5,8 @@ import type { ChapterFile, Lap, Session } from '../contracts'
 import { deltaAlongLap } from '../analysis/delta'
 import { mark } from '../perf'
 import { fmtLapTime } from './overlay'
-import type { ExportChapter, ExportFromWorker, ExportJob, ExportMode, ExportProgress } from './protocol'
+import { compareName } from './protocol'
+import type { ExportChapter, ExportFromWorker, ExportJob, ExportMode, ExportProgress, LapJob } from './protocol'
 
 export type { ExportMode, ExportProgress } from './protocol'
 
@@ -14,6 +15,8 @@ export interface ExportOptions {
   session: Session
   lap: Lap
   mode: ExportMode
+  /** WEB-97, mode 'compare': the reference lap, pane B under `lap`. */
+  vs?: Lap
   onProgress(p: ExportProgress): void
 }
 
@@ -65,7 +68,7 @@ async function removeUnfinished(handle: FileSystemFileHandle): Promise<void> {
 }
 
 export function startExport(opts: ExportOptions): ExportHandle {
-  const { session, lap, files, mode } = opts
+  const { session, lap, files, mode, vs } = opts
   let worker: Worker | null = null
   let cancelledEarly = false
   let rejectDone: ((e: unknown) => void) | null = null
@@ -84,7 +87,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
   const onHide = () => { if (picked && !completed) void removeUnfinished(picked) }
   addEventListener('pagehide', onHide)
   const done = (async () => {
-    const name = suggestedName(lap, mode)
+    const name = vs ? compareName(files[0]!.name, lap.n, vs.n) : suggestedName(lap, mode)
     // The picker opens before anything else awaits, while the click still counts as a gesture.
     // startIn 'videos', never the footage's folder: an export must not land beside the source.
     let handle: FileSystemFileHandle | null = null
@@ -98,7 +101,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
     }
     if (cancelledEarly) throw abortError()
 
-    const job = makeJob(session, lap, files, mode, handle)
+    const job = makeJob(session, lap, files, mode, handle, vs)
     worker = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module' })
     const w = worker
     const blob = await new Promise<Blob | undefined>((resolve, reject) => {
@@ -114,7 +117,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
         else reject(new Error(m.line))
       }
       w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
-      w.postMessage(job, [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
+      w.postMessage(job, job.mode === 'compare' ? [] : [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
         ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])])
     }).finally(() => w.terminate())
     completed = true
@@ -141,9 +144,17 @@ export function startExport(opts: ExportOptions): ExportHandle {
 }
 
 function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportMode,
-  out: FileSystemFileHandle | null): ExportJob {
+  out: FileSystemFileHandle | null, vs?: Lap): ExportJob {
   const raw = session.raw
   const chapters: ExportChapter[] = []
+  if (vs) {
+    for (let i = 0; i < files.length; i++) {
+      chapters.push({ file: files[i].file, mediaStartS: raw.chapterMediaStartS[i] ?? 0, durationS: raw.chapterDurationS[i] ?? Infinity })
+    }
+    const { t, mediaT, dist, speed, laps, lapEdges, corners, summary } = session
+    return { type: 'start', mode: 'compare', chapters, a: lap.n, b: vs.n, out,
+      session: { t, mediaT, dist, speed, laps, lapEdges, corners, summary } }
+  }
   for (let i = 0; i < files.length; i++) {
     const start = raw.chapterMediaStartS[i] ?? 0
     const dur = raw.chapterDurationS[i] ?? Infinity
@@ -159,7 +170,7 @@ function makeJob(session: Session, lap: Lap, files: ChapterFile[], mode: ExportM
     ? deltaAlongLap(session, lap.n, best.fastestN) : null
   return {
     type: 'start',
-    mode,
+    mode: mode as LapJob['mode'],
     chapters,
     lap: { n: lap.n, timeS: lap.timeS, startMediaT: lap.startMediaT, endMediaT: lap.endMediaT,
       isBest: session.summary.fastestN === lap.n },

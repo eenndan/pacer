@@ -18,6 +18,7 @@ export class VirtualClockSync {
   private raf = 0
   private last = 0
   private firstFrameDue = false
+  private stopAt: number | null = null   // WEB-96: a played clip's end, as VideoSync's
   private listeners: FrameListener[] = []
   private readonly end: number
 
@@ -36,23 +37,26 @@ export class VirtualClockSync {
   }
 
   seek(t: number): void {
+    this.stopAt = null
     this.t = Math.min(Math.max(t, this.session.mediaT[0] ?? 0), this.end)
     this.emit()
   }
 
-  showLap(lap: Lap): void {
+  showLap(lap: Lap, at = lap.startMediaT + LAP_SEEK_NUDGE_S): void {
     this.lapN = lap.n
     this.pause()
-    this.seek(lap.startMediaT + LAP_SEEK_NUDGE_S)
+    this.seek(at)
   }
 
-  playLap(lap: Lap): void {
-    this.showLap(lap)
+  playLap(lap: Lap, clip?: [number, number]): void {
+    this.showLap(lap, clip?.[0])
     this.firstFrameDue = true
     this.play()
+    this.stopAt = clip?.[1] ?? null
   }
 
   play(): void {
+    this.stopAt = null
     if (this.run) return
     if (this.t >= this.end) this.t = this.session.mediaT[0] ?? 0
     this.run = true
@@ -62,6 +66,7 @@ export class VirtualClockSync {
   }
 
   pause(): void {
+    this.stopAt = null
     if (!this.run) return
     this.run = false
     cancelAnimationFrame(this.raf)
@@ -94,8 +99,8 @@ export class VirtualClockSync {
     // A background tab's long gap is not driving time: cap a step at a quarter second.
     this.t += Math.min(now - this.last, 250) / 1000
     this.last = now
-    if (this.t >= this.end) {
-      this.t = this.end
+    if (this.t >= (this.stopAt ?? this.end)) {
+      this.t = this.stopAt ?? this.end
       this.emit()
       this.pause()
       return

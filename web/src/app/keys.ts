@@ -5,17 +5,19 @@
 import { pickedRef, setRef, store } from './store'
 
 let spaceHandler: (() => void) | null = null
-let lapClickHandler: ((lapN: number) => void) | null = null
+type LapClick = (lapN: number, clip?: [number, number]) => void
+let lapClickHandler: LapClick | null = null
 
 /** The video registers "play this lap from its start" here; LapTable calls it on a pointer
- * click, inside the event (so play() keeps the user activation). Null clears it. */
-export function setLapClickHandler(fn: ((lapN: number) => void) | null): void {
+ * click, inside the event (so play() keeps the user activation). WEB-96: with a clip (a slow lap's
+ * cue), its [start, end] media seconds instead of the lap's start. Null clears it. */
+export function setLapClickHandler(fn: LapClick | null): void {
   lapClickHandler = fn
 }
 
 /** A lap row was clicked with the pointer (after the selection was set). */
-export function lapClicked(lapN: number): void {
-  lapClickHandler?.(lapN)
+export function lapClicked(lapN: number, clip?: [number, number]): void {
+  lapClickHandler?.(lapN, clip)
 }
 
 let refHintHandler: ((lapN: number | null) => void) | null = null

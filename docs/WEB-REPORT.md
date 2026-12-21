@@ -228,6 +228,7 @@ oracle) unless noted:
 | corners, clean-lap corridor, corner-warped Δ to best | #974, #975 |
 | ideal lap, coaching lines and reasons, brake and coast channels, braking-direction test | #979, #982, #985 |
 | compare: any pair, the second video pane | #987, #993, #998, #1001, #1004, #1012, #1016 |
+| the comparison video: two laps in one MP4, locked to the track, lap a above lap b, with the desktop's captions, speeds and Δ. The plan is equal on 28 pairs (7870 strings); the edge case `compare-export` reads numbered source frames back out of the file | #1058 (WEB-97.x) |
 | g-meter | #988 |
 | the whole desktop Stats page: CORNERS, BRAKING, PER LAP, CORNERS BY LAP, COASTING, STRAIGHTS, PACE, DATA TRUST, the notes, Quickest passes, SESSION / SPEED · G / DRIVING tiles, STINTS, MOMENTS, IDEAL LAP, the three charts, the no-laps prose | #988, #991, #994, #997, #1000, #1014, #1019, #1018, #1021, #1023 |
 | DATA TRUST, every row: Timing, GPS quality over time, Video sync, Break in series, Chapter not read, Rotation | #1023, #1026, #1028, #1029 (WEB-71.4, WEB-73.4) |

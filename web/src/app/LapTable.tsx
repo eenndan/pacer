@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import type { Lap, Session } from '../contracts'
 import { gap, lapTime } from './format'
 import { pickedRef, setRef, store, useStore } from './store'
+import { LazyLapNotes } from './lazySlots'
 
 // Why a valid lap is not clean, in a word (the row) and a sentence (its hover) — WEB-30.
 type Why = NonNullable<Lap['excludedBy']>
@@ -27,9 +28,10 @@ export function LapTable(props: { session: Session }) {
   const ref = useStore(pickedRef)
   useStore((s) => s.sectorsRev)   // WEB-55: the S columns come and go with the lines
   const S = props.session.stats?.lapS
-  // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue) and its note (slow_note_tip) on hover
+  // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue); WEB-96: its hovers, its click and the
+  // finder footer are LapNotes.tsx's, a lazy chunk that sets them on this table's cells
   const slow = props.session.stats?.slow
-  const cue = new Map(slow?.notes.map((n) => [n[0], n]))
+  const cue = new Map(slow?.notes.map((n) => [n[0], n[1]]))
   const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
@@ -83,7 +85,7 @@ export function LapTable(props: { session: Session }) {
                 <td>
                   {l.n}
                   {fastest ? <span class="star" title="fastest lap"> ★</span> : null}
-                  {cue.get(l.n)?.[1] ? <span class="mark" title={`${cue.get(l.n)![2]}\n\n${slow!.rule}`}>  {cue.get(l.n)![1]}</span> : null}
+                  {cue.get(l.n) ? <span class="mark">  {cue.get(l.n)}</span> : null}
                   {l.valid && !l.clean ? (
                     <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>
                       {' '}
@@ -118,6 +120,7 @@ export function LapTable(props: { session: Session }) {
           })}
         </tbody>
       </table>
+      {slow ? <LazyLapNotes session={props.session} /> : null}
     </section>
   )
 }
