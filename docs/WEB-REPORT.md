@@ -260,7 +260,7 @@ unless it says so):
 | the mph band width | WEB-67.3 |
 | delta bar and g-meter in the export overlay | WEB-4 |
 | the focus loop, other sessions' history, race-day features | #979 |
-| the desktop's reports | WEB-PLAN §4 "later"; no package ported them |
+| the desktop's HTML session report | WEB-88 ported the copied stats summary; the HTML report needs its figures, slow-lap notes and Laps table first (DECISIONS WEB-88.1) |
 | video in the demo (a drawn view stands in) and the demo's export | WEB-PLAN §9 |
 | phones | WEB-1 ("Phones come later") |
 
