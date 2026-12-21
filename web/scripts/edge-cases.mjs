@@ -1805,6 +1805,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.evaluate(() => window.__pacerProxy.sync().pause())
     await page.waitForTimeout(300)
     let st = await read()
+    // the ruler spans the bar: 0 … the chapters' end, in ms (WEB-85.2)
+    const endMs = await page.evaluate(() => { const T = window.__pacerProxy.sync().table; return Math.round(1000 * Math.max(...[...T.starts].map((a, k) => a + T.durations[k]))) })
+    expect(st.m.lo === 0 && st.m.hi === endMs, `the ruler spans ${st.m.lo}…${st.m.hi} ms, the bar 0…${endMs} ms`)
     const n1 = judge(st, `${st.m.span} px`)
     const w1 = st.m.span
     expect(/ · the ticks mark every (lap boundary|\d+(st|nd|rd|th) lap boundary)/.test(st.rest), `rest tooltip: ${st.rest}`)
@@ -1828,7 +1831,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
       const want = await page.evaluate(([a, b]) => { const m = window.__pacerRuler.last; const q = (v) => window.__pacerRulerX(m.lo, m.hi, m.span, v); return [q(a), q(b)] }, laps[k])
       if (st.m.plan.bracketable) expect(JSON.stringify(st.m.plan.current) === JSON.stringify(want), `lap ${ok[k].n}: bracket ${JSON.stringify(st.m.plan.current)}, its lap at ${JSON.stringify(want)}`)
       judge(st, `lap ${ok[k].n} selected`)
-      brackets.push(st.m.plan.current)
+      brackets.push(st.m.plan.current ?? { span: st.m.span, vx: st.m.vx, lo: st.m.lo, hi: st.m.hi, br: st.m.plan.bracketable, step: st.m.plan.step })
     }
     expect(brackets[0] && brackets[1] && brackets[0][0] !== brackets[1][0], `the bracket did not move: ${JSON.stringify(brackets)}`)
     // the hover over the upper half names the lap
@@ -1908,9 +1911,22 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await frameStep('Alt+Shift+ArrowLeft', long(), 'at 10:50 ←')
     st = await read()
     const n3 = judge(st, `long, ${st.m.span} px`)
+    // 20 s of play with the ruler, the quality bar and the picture all on screen: long tasks counted
+    const d0 = st.draws.length
+    await page.evaluate(() => {
+      window.__lt = 0
+      new PerformanceObserver((l) => { window.__lt += l.getEntries().length }).observe({ type: 'longtask' })
+      const S = window.__pacerProxy.sync(); S.seek(30); S.play()
+    })
+    await page.waitForTimeout(20000)
+    const play = await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); return { lt: window.__lt, t: S.currentT, q: !!window.__pacerQuality?.runs } })
+    st = await read()
+    expect(play.t > 40, `20 s of play reached only ${play.t.toFixed(1)} s`)
+    expect(play.lt === 0, `${play.lt} long task(s) over 20 s of play${throttle > 1 ? ` at ${throttle}× CPU` : ''}`)
+    const playDraws = st.draws.length - d0
     const dr = st.draws.slice().sort((a, b) => a - b)
     return `ruler ${n1} lines on a ${w1} px bar, ${n2} on ${w2} px, ${n360} on ${w360} px (360 px viewport), ${n3} on the 13-lap recording, each within 1 px of the model; the bracket moved ` +
-      `${JSON.stringify(brackets)}; hover "${tip.split('\n')[0]}"; frame steps ${steps.join(', ')} (frames); draw median ${dr[dr.length >> 1].toFixed(2)} ms, max ${dr.at(-1).toFixed(2)} ms over ${dr.length} draws${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
+      `${JSON.stringify(brackets)}; hover "${tip.split('\n')[0]}"; frame steps ${steps.join(', ')} (frames); draw median ${dr[dr.length >> 1].toFixed(2)} ms, max ${dr.at(-1).toFixed(2)} ms over ${dr.length} draws; 20 s of play: ${play.lt} long tasks, ${playDraws} ruler redraws${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
   },
 
   // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds

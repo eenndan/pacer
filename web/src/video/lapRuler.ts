@@ -187,7 +187,7 @@ export class LapRuler {
     this.laps = laps ?? []
     this.note = laps ? '' : COMPARE_NOTE
     this.ticks = [...new Set(this.laps.flatMap((l) => [l[0], l[1]]))].sort((a, b) => a - b)
-    this.layout(this.lo, this.hi, this.span, true)
+    this.layout(this.lo / 1000, this.hi / 1000, this.span, true)
   }
 
   /** The bar's range (s) and travel (px). */
