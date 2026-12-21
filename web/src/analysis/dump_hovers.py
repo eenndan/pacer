@@ -653,7 +653,8 @@ def real_of(s):
     from studio.stats_panel import StatsView
     v = StatsView(s)
     v.refresh()
-    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v), "cells": cell_tips(v)}
+    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v), "cells": cell_tips(v),
+            "sectors": sector_sets({"real": s})["real"]}   # WEB-80: SECTORS / SPLITS on line_sets' five
 
 
 if __name__ == "__main__":

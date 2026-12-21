@@ -1727,7 +1727,7 @@ if (!realExtra) {
   const moreRows = { sectors: 1, splits: 1, corners: 1, braking: 1, straights: 1 }
   const { gridCols } = await import('./statsTables.ts')
   const fx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8')).cells
-    : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells } } : null
+    : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells }, ...(realExtra.hovers.sectors ? { sectors: { real: realExtra.hovers.sectors } } : {}) } : null
   const str = (w) => (fx.strings ? fx.strings[w] : w)
   const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
   const rowsOf = { corners: (st) => st.corners ?? [], braking: (st) => st.braking ?? [], straights: (st) => st.straights?.rows ?? [], perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [], momentsTable: (st) => st.moments?.rows ?? [] }
