@@ -571,7 +571,7 @@ pull request into `web/main`. "Batch" is the pull request that merged `web/main`
 | WEB-83 | a whole-session seek bar | #1039 | #1042 |
 | WEB-84 | the seek bar and the quality bar on real footage; the clock no longer resizes the bar | #1043 | #1044 |
 | WEB-85 | the lap ruler on the seek bar, the ⌥⇧←/→ frame step | #1045 | #1046, open |
-| WEB-86 | the status report brought up to date | this PR | — |
+| WEB-86 | the status report brought up to date | #1047 | — |
 
 What remains:
 
