@@ -131,6 +131,10 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     if (e.pointerType === 'touch') return
     const el = target(e)
     if (el === on) return
+    // WEB-89: the pointer over nothing leaves a focus's tooltip up, as out() does. A focus scrolls its
+    // box into view, and the page moving under a resting pointer fires a pointerover that hid the
+    // tooltip the focus had just shown.
+    if (!el && on?.contains(document.activeElement)) return
     // Across a table's plain cells its explanation stays up rather than blinking per cell.
     if (el && on && tip && !tip.hidden && !el.dataset.hover && textOf(el, true) === tip.textContent) {
       on.removeAttribute('aria-describedby'); on = el; el.setAttribute('aria-describedby', TIP_ID)

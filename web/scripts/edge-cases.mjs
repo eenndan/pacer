@@ -750,9 +750,31 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     if (desk) desk.cell = desk.flag[3]
     for (const k of ['trust', 'perlap', 'vmin', 'cell', 'more']) if (desk) expect(sha(desk[k]) === KEPT[k], `the desktop's ${k} tooltip is now sha ${sha(desk[k])}: update KEPT`)
     const same = (got, k = 'trust') => desk ? got === desk[k] : sha(got) === KEPT[k]
+    // WEB-89: each wait is named, and a timeout says what the page held then — the tooltip, the focus,
+    // the hover chunks fetched, and the last pointer/focus/scroll events (a flake once hid behind a
+    // bare "waitForFunction: Timeout"; it was a pointerover from the focus's own scroll)
+    const chunks = []
+    page.on('request', (r) => /[Hh]over/.test(r.url()) && chunks.push(`req ${r.url().split('/').at(-1)}`))
+    page.on('requestfinished', (r) => /[Hh]over/.test(r.url()) && chunks.push(`fin ${r.url().split('/').at(-1)}`))
+    await page.addInitScript(() => {
+      window.__ht = []
+      const d = (el) => !el?.tagName ? String(el) : el.tagName + (el.id ? '#' + el.id : '') + (el.dataset?.hover ? `[${el.dataset.hover}]` : '')
+      for (const t of ['pointerover', 'focusin', 'pointerdown', 'scroll', 'keydown'])
+        addEventListener(t, (e) => window.__ht.push(`${Math.round(performance.now())} ${t} ${d(e.target)}`), true)
+    })
+    const step = async (label, p) => {
+      try { return await p } catch (e) {
+        const st = await page.evaluate(() => {
+          const t = document.getElementById('stats-hover'), a = document.activeElement
+          return { tip: !t ? 'none' : t.hidden ? 'hidden' : `shown: ${t.textContent.slice(0, 60)}`, active: a?.tagName + (a?.dataset?.hover ? `[${a.dataset.hover}]` : ''),
+            now: Math.round(performance.now()), events: window.__ht.slice(-12) }
+        }).catch((x) => String(x))
+        throw new Error(`${label}: ${e.message.split('\n')[0]} ${JSON.stringify({ chunks, ...st })}`)
+      }
+    }
     expect((await open(page, files)) === 'laps', 'no laps')
     await page.click('details.stats > summary')
-    await page.waitForSelector('#stats-tab-perlap', { timeout: 30000 })
+    await step('the Stats tabs', page.waitForSelector('#stats-tab-perlap', { timeout: 30000 }))
     await page.click('#stats-tab-trust')
     const card = page.locator('[data-hover="trust"]')
     await card.scrollIntoViewIfNeeded()
@@ -761,48 +783,54 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await card.hover()
     await page.waitForTimeout(150)
     expect(!(await page.isVisible('#stats-hover')), 'the tooltip showed before the hover delay')
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await step('the card shown by a mouse rest', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 }))
     const byMouse = await text(page, '#stats-hover')
     expect(same(byMouse), `mouse: web "${byMouse.slice(0, 120)}…" (${byMouse.length} chars, sha ${sha(byMouse)}) ≠ the desktop's`)
     expect((await card.getAttribute('aria-describedby'))?.split(' ').includes('stats-hover'), 'the card is not described by the tooltip')
     const after = await card.boundingBox()
     expect(JSON.stringify(before) === JSON.stringify(after), `the tooltip moved the card: ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
     await page.mouse.move(0, 0)
-    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await step('hidden as the mouse leaves', page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 }))
     // the keyboard: focus shows it at once, Escape hides it
     await card.focus()
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 1000 })
+    await step('the card shown on focus', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 1000 }))
     const byKey = await text(page, '#stats-hover')
     expect(byKey === byMouse, 'keyboard focus showed other words')
     await page.keyboard.press('Escape')
-    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 1000 })
+    await step('hidden on Escape', page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 1000 }))
     // a lap row under a shown tooltip still selects its lap
     await card.hover()
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await step('the card shown again by a mouse rest', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 }))
     await page.click('#stats-tab-perlap')
     // the PER LAP table's explanation on keyboard focus (the tooltip moves to the focused box)
     const box = page.locator('[data-hover="perlap"]')
     await box.focus()
-    await page.waitForFunction(() => document.querySelector('[data-hover="perlap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 })
+    await step('PER LAP shown on focus', page.waitForFunction(() => document.getElementById('stats-hover')?.hidden === false && document.querySelector('[data-hover="perlap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 }))
     const perlap = await text(page, '#stats-hover')
     expect(same(perlap, 'perlap'), `PER LAP: web "${perlap.slice(0, 120)}…" (${perlap.length} chars, sha ${sha(perlap)}) ≠ the desktop's`)
+    // WEB-89: the pointer over a plain part of the panel leaves the focus's tooltip up — the focus's
+    // own scroll moved the page under the resting pointer, and that pointerover hid it 3 ms later
+    await page.hover('#stats-tab-session')
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    expect(await page.evaluate(() => !document.getElementById('stats-hover').hidden && document.querySelector('[data-hover="perlap"]').getAttribute('aria-describedby')?.includes('stats-hover')),
+      'the pointer over a plain tab hid the focused PER LAP box\'s tooltip')
     // WEB-79: a plain cell (PER LAP's Vmax) shows the table's explanation, as the desktop's item with
     // no tooltip does; a flagged cell its own words, by a mouse rest (its chunk fetched then)
     await box.blur()
     await page.mouse.move(0, 0)
-    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await step('hidden on blur and the mouse away', page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 }))
     const rows = page.locator('#stats-panel-perlap tbody tr')
     await rows.nth(0).locator('td').nth(1).hover()
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await step('a plain cell shown by a mouse rest', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 }))
     const plain = await text(page, '#stats-hover')
     expect(same(plain, 'perlap'), `a plain cell: web "${plain.slice(0, 120)}…" ≠ the desktop's table explanation`)
     const [ft, fr, fc] = KEPT.flagAt
     if (ft !== 'perlap') await page.click(`#stats-tab-${ft}`)
     const fcell = page.locator(`#stats-panel-${ft} tbody tr`).nth(fr).locator('th, td').nth(fc)
     await page.mouse.move(0, 0)
-    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await step('hidden as the mouse leaves the plain cell', page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 }))
     await fcell.hover()
-    await page.waitForFunction((t) => { const el = document.getElementById('stats-hover'); return el && !el.hidden && el.textContent !== t }, plain, { timeout: 3000 })
+    await step('the flagged cell shown by a mouse rest', page.waitForFunction((t) => { const el = document.getElementById('stats-hover'); return el && !el.hidden && el.textContent !== t }, plain, { timeout: 3000 }))
     const flagged = await text(page, '#stats-hover')
     expect(same(flagged, 'cell'), `the flagged ${ft} cell [${fr}][${fc}]: web "${flagged.slice(0, 160)}…" (sha ${sha(flagged)}) ≠ the desktop's`)
     // ...and with it up, a click on its row still selects that row's lap
@@ -820,9 +848,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     // WEB-81: Escape dismisses a mouse-rest tooltip with the focus outside the Stats panel
     await page.evaluate(() => document.activeElement?.blur())
     await page.mouse.move(0, 0)
-    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await step('hidden before the Escape check', page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 }))
     await fcell.hover()
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await step('the flagged cell shown again', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 }))
     await page.keyboard.press('Escape')
     await page.waitForTimeout(100)
     expect(!(await page.isVisible('#stats-hover')), 'Escape left a mouse-rest tooltip up (focus on the page, not the panel)')
@@ -839,9 +867,9 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     // worker figure on the late message), by a mouse rest
     await page.click('#stats-tab-corners')
     await page.mouse.move(0, 0)
-    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await step('hidden before CORNERS', page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 }))
     await page.locator('#stats-panel-corners tbody tr').nth(0).locator('th, td').nth(3).hover()
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await step('CORNERS\' σ cell shown by a mouse rest', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 }))
     const more = await text(page, '#stats-hover')
     expect(same(more, 'more'), `CORNERS' σ cell [0][3]: web "${more.slice(0, 160)}…" (sha ${sha(more)}) ≠ the desktop's`)
     // WEB-77: a tile — SPEED · G's slowest point (its minimum and lap ride the late message), from
@@ -849,7 +877,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.click('#stats-tab-session')
     const tile = page.locator('[data-hover="tile:slowest point · typical lap"]')
     await tile.focus()
-    await page.waitForFunction(() => document.querySelector('[data-hover="tile:slowest point · typical lap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 })
+    await step('the slowest-point tile shown on focus', page.waitForFunction(() => document.getElementById('stats-hover')?.hidden === false && document.querySelector('[data-hover="tile:slowest point · typical lap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 }))
     const vmin = await text(page, '#stats-hover')
     expect(same(vmin, 'vmin'), `slowest point: web "${vmin.slice(0, 160)}…" (${vmin.length} chars, sha ${sha(vmin)}) ≠ the desktop's`)
     // WEB-81: at 360 x 480 the DATA TRUST card's tooltip is taller than the viewport: pinned to the
@@ -858,7 +886,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.mouse.move(0, 0)
     await page.click('#stats-tab-trust')
     await page.locator('[data-hover="trust"]').focus()
-    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await step('the tall card shown on focus at 360 px', page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 }))
     const tall = await page.evaluate(() => {
       const t = document.getElementById('stats-hover'), r = t.getBoundingClientRect(), vh = document.documentElement.clientHeight
       const pos = getComputedStyle(t).position
