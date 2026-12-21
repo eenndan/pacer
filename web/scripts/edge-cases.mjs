@@ -1911,7 +1911,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForTimeout(100)
     st = await read()
     const slowLap = await page.evaluate(() => window.__pacerRuler.laps.find((l) => l[2].startsWith('▼')))
-    expect(slowLap[2] === '▼ C5' && /^Lap 6 · \d+:\d\d\.\d{3} · ▼ slow lap\n\d+\.\d\d s over your typical lap · C5 \+\d+\.\d\d s of it, over your typical pass \(▼\)/.test(slowLap[3]),
+    expect(slowLap[2] === '▼ C5' && /^Lap 6 · \d+:\d\d\.\d{3} · ▼ slow lap( · provisional timing)?\n\d+\.\d\d s over your typical lap · C5 \+\d+\.\d\d s of it, over your typical pass \(▼\)/.test(slowLap[3]),
       `the slow lap on the ruler: ${JSON.stringify(slowLap)}`)
     const slowX = await page.evaluate(([a, b]) => { const m = window.__pacerRuler.last, q = (v) => window.__pacerRulerX(m.lo, m.hi, m.span, v); return Math.floor((q(a) + q(b)) / 2) }, slowLap)
     const slowMark = st.m.marks.find(([x]) => x === slowX)
@@ -2045,7 +2045,7 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     expect(play.lt === 0, `${play.lt} long task(s) over 20 s of play${throttle > 1 ? ` at ${throttle}× CPU` : ''}`)
     const playDraws = st.draws.length - d0
     const dr = st.draws.slice().sort((a, b) => a - b)
-    return `ruler ${n1} lines on a ${w1} px bar, ${n2} on ${w2} px, ${n360} on ${w360} px (360 px viewport), ${n3} on the 13-lap recording, each within 1 px of the model; the bracket moved ` +
+    return `ruler ${n1} lines on a ${w1} px bar, ${n2} on ${w2} px, ${n360} on ${w360} px (360 px viewport), ${n3} on the 13-lap recording, each within 1 px of the model; ${slowMark[1]} for lap 6's "▼ C5" at x ${slowX}, its hover and its Lap cell's cue; the bracket moved ` +
       `${JSON.stringify(brackets)}; hover "${tip.split('\n')[0]}"; frame steps ${steps.join(', ')} (frames); draw median ${dr[dr.length >> 1].toFixed(2)} ms, max ${dr.at(-1).toFixed(2)} ms over ${dr.length} draws; 20 s of play: ${play.lt} long tasks, ${playDraws} ruler redraws${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
   },
 
