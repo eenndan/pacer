@@ -440,6 +440,22 @@ counts and timings only):
   the bar beside it narrowed by 11 px (408 → 397). A press then left the handle about 3 % off the
   pointer, and a drag across chapter 1's end ended 60 s away from it. The clock now holds the width
   of the widest time the session can show.
+- The lap ruler and the frame step on the real recording (WEB-87, `journey.mjs --ruler`, load
+  average 2.2–3.6): the ruler draws 16 ms after the first lap (645 ms from the drop). Its canvas
+  equals the plan it drew, and that plan's boundaries equal the laps' own, at 397 px (28 ticks, every
+  2nd boundary, one ★) and at 360 px (a 90 px bar, 6 ticks, every 10th): 0 lines without ink, 0 ink
+  columns off. It, the seek bar and the quality bar share their left edge and width (Δ 0.00 px). The
+  hover names a lap, stays inside the viewport and hides on leave. 12 clicks on the ruler: press →
+  first frame 94 / 223 ms, each within a frame of the pointer, no lap selected. The bracket never
+  shows on this recording: the bar stops at 569 px, and there the median lap is narrower than the
+  32 px it needs (the 14 px head + 18). On a bar forced to 3,200 px it followed play across three lap boundaries, 896 frames
+  with 0 off its lap (54 on the lap's start pixel, which brackets the lap before by design). 20 s of
+  play with Stats open: 0 ruler draws, 0 of 1,199 frames dropped, rAF 16.7 ms at p50, p95 and max,
+  0 long tasks. A compare clears it and says so. ⌥⇧→ ×30 then ⌥⇧← ×30 at three places (mid
+  chapter 1, across the 1→2 join, near chapter 3's end): 180 steps, each exactly one frame
+  (|error| ≤ 0.001 ms), 0 doubled or missed, one frame shown per press, no third chapter shown;
+  press → frame 81 ms median, 265 max. Ten steps during play: no error, play goes on. Regression
+  against WEB-84: drop → first lap 643 (720) ms of 6, lap click → first frame 113 (196) ms of 12.
 
 In Playwright's WebKit and Firefox (report-only rows of `npm run budgets`, the 2-chapter synthetic
 recording, 10 lap clicks): lap click → first frame about 30 ms median in WebKit, up to ~125 ms when
