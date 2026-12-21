@@ -123,6 +123,10 @@ let statsTabs = false
 let stress = false
 let robust = false
 let profileDir = null
+let lateProfile = false
+let hovers = false
+let tabOpen = false
+let unread = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -155,6 +159,10 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--stress') stress = true
   else if (args[i] === '--robust') robust = true
   else if (args[i] === '--profile') profileDir = args[++i]
+  else if (args[i] === '--late-profile') { lateProfile = true; traceWorker = true }
+  else if (args[i] === '--hovers') hovers = true
+  else if (args[i] === '--tab-open') tabOpen = true
+  else if (args[i] === '--unread') unread = true
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -496,7 +504,8 @@ async function measureRun(browser, url) {
 /** One drop of `files` into `page`, timed; with --trace-worker the scan worker's fetch and
  *  compile + evaluate (ms from the drop); with --modes the "Line:" options offered at the first lap. */
 async function dropOnce(browser, page) {
-  if (traceWorker) await browser.startTracing(page, { categories: ['devtools.timeline', 'v8', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'loading'] })
+  if (traceWorker) await browser.startTracing(page, { categories: ['devtools.timeline', 'v8', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'loading',
+    ...(lateProfile ? ['disabled-by-default-v8.cpu_profiler', 'disabled-by-default-v8.cpu_profiler.hires'] : [])] })
   await page.setInputFiles('#file', files)
   await page.waitForSelector('section.laps tbody tr', { timeout: 60000 })
   const offered = modes ? await page.evaluate(() => ({ late: window.__pacerPerf()['g-late'] !== undefined,
@@ -508,7 +517,9 @@ async function dropOnce(browser, page) {
   perf['g-late'] ??= NaN
   let worker = null
   if (traceWorker) {
-    worker = workerCost(JSON.parse(String(await browser.stopTracing())).traceEvents ?? [])
+    const ev = JSON.parse(String(await browser.stopTracing())).traceEvents ?? []
+    worker = workerCost(ev)
+    if (lateProfile) worker.late = lateCost(ev)
   }
   return { perf, worker, offered }
 }
@@ -566,6 +577,24 @@ async function measureAll(browser, url) {
     const st = (k) => `median ${med(warm.map((w) => w[k])).toFixed(2)} max ${Math.max(...warm.map((w) => w[k])).toFixed(2)}`
     console.log(`worker warm:   ${warm.length} reloads + drops in one context: script in ${st('response')}, compile ${st('compileMs')}, evaluate ${st('evalMs')}, cache written ${st('cacheMs')}, first message ${st('ready')} ms from the drop`)
   }
+  if (hovers) {
+    // WEB-81: main-thread long tasks from the first lap until 1 s after the late message lands,
+    // with Stats opened at the first lap (it re-renders when the late message brings its tables)
+    for (let k = 0; k < 3; k++) {
+      await page.reload(); await page.waitForTimeout(500)
+      await page.evaluate(() => { window.__ltl = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ltl.push([e.startTime, e.duration]) }).observe({ type: 'longtask' }) })
+      await page.setInputFiles('#file', files)
+      await page.waitForSelector('section.laps tbody tr', { timeout: 60000 })
+      await page.waitForSelector('details.stats > summary', { timeout: 10000 })
+      const opened = await page.evaluate(() => { const d = document.querySelector('details.stats'); if (!d.open) d.querySelector('summary').click(); return window.__pacerPerf()['g-late'] === undefined })
+      await page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }).catch(() => {})
+      await page.waitForTimeout(1000)
+      const r = await page.evaluate(() => { const d = performance.getEntriesByName('pacer:drop').pop()?.startTime ?? 0; return { p: window.__pacerPerf(), lt: window.__ltl.map(([s, ms]) => [s - d, ms]) } })
+      const after = r.lt.filter(([s]) => s >= r.p['first-lap'] - 50)
+      console.log(`late + Stats ${k + 1}: first-lap ${r.p['first-lap'].toFixed(0)}, g-late ${r.p['g-late'].toFixed(0)} ms (Stats opened before the late message: ${opened}); ` +
+        `long tasks after the first lap: ${after.length}${after.length ? ` (${after.map(([s, ms]) => `${ms.toFixed(0)} ms at ${s.toFixed(0)}`).join(', ')})` : ''}`)
+    }
+  }
   if (offered.length) {
     const lateOff = await page.evaluate(() => [...document.querySelectorAll('.line-ctl option')].filter((o) => o.disabled).map((o) => o.value))
     console.log(`line options:  at the first lap (${offered.length} runs, late message in before it in ${offered.filter((o) => o.late).length}): disabled ` +
@@ -573,6 +602,21 @@ async function measureAll(browser, url) {
   }
   const nRows = await page.$$eval('section.laps tbody tr', (t) => t.length)
   console.log(`laps in table: ${nRows}` + (want ? ` (desktop ${want.lap_count})` : ''))
+  if (unread) {
+    // WEB-81 --unread: a drop with an unreadable chapter — the scan line (digits and names masked),
+    // DATA TRUST's row labels (the product's terms, not the recording's), any error line
+    const u = await page.evaluate(async () => {
+      const d = document.querySelector('details.stats')
+      if (d && !d.open) d.querySelector('summary').click()
+      await new Promise((r) => setTimeout(r, 400))
+      document.getElementById('stats-tab-trust')?.click()
+      await new Promise((r) => setTimeout(r, 400))
+      return { terms: [...document.querySelectorAll('table.stats-trust tbody tr th')].map((th) => th.textContent.trim()),
+        errors: document.querySelectorAll('.error').length }
+    })
+    console.log(`unread lines:  ${JSON.stringify(await userLines(page))}`)
+    console.log(`unread trust:  ${u.terms.length} rows: ${u.terms.join(' | ')}; error lines ${u.errors}`)
+  }
   // WEB-50: the speed chart has ink once the late message has landed (WEB-45 found it blank).
   const ink = await page.evaluate(() => {
     const c = [...document.querySelectorAll('canvas')].find((e) => /^Speed/.test(e.getAttribute('aria-label') ?? ''))
@@ -709,6 +753,8 @@ async function measureAll(browser, url) {
   if (modes) await modesStep(browser, page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
   if (statsTabs) await statsStep(page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
   if (stress) await stressStep(page, want)
+  if (hovers) await hoversStep(browser, url, page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
+  if (tabOpen) await tabOpenStep(page)
 
   if (full) {
     if (keepExport) console.log('export:        (kept in --keep-export dir)')
@@ -1381,7 +1427,353 @@ async function compareAcrossChapter(page, refI) {
 }
 
 const fmtWorker = (w) => `started ${w.start.toFixed(1)}, script in ${w.response.toFixed(1)}, compile ${w.compileMs.toFixed(2)}${w.consumed ? ' (code cache)' : ''} + evaluate ${w.evalMs.toFixed(2)}` +
-  ` + code cache written ${w.cacheMs.toFixed(2)} ms, first message handled ${w.ready.toFixed(1)} ms after the drop`
+  ` + code cache written ${w.cacheMs.toFixed(2)} ms, first message handled ${w.ready.toFixed(1)} ms after the drop` +
+  (w.late ? `\n  late cpu:    ${fmtLate(w.late)}` : '')
+
+// WEB-81 --late-profile: the scan worker's own CPU profile (V8's sampler, in the same trace), ms of
+// samples whose stack holds each name — inclusive, so a caller's figure contains its callees'. The
+// `late` column is the samples under analysis.late() (the work after the first lap is posted); the
+// `all` column is the whole scan (timing's census and the strip run before the first lap). The names
+// are only there in an unminified build: JOURNEY_DIST=DIR after `npx vite build --minify false --outDir DIR`.
+const LATE_NAMES = ['late', 'postLate', 'gmeterOf', 'derive', 'perLap', 'perLapRows', 'gripCells', 'bestRollingLap', 'paceTable',
+  'trustRows', 'trustTips', 'qualityRow', 'stripRow', 'rotation', 'crossCheck', 'rotationInputs', 'lagOf', 'statsTiles', 'stintTable',
+  'cornerMatrix', 'momentsView', 'idealSection', 'phaseReport', 'gridCols', 'judge', 'censusOf', 'buildStrip', 'analyzeDetailed', 'readRecording']
+function lateCost(ev) {
+  const prof = new Map()
+  for (const e of ev) {
+    if (e.name === 'Profile') prof.set(`${e.pid}:${e.id}`, { start: e.args.data.startTime, nodes: new Map(), samples: [], deltas: [] })
+    else if (e.name === 'ProfileChunk') {
+      const p = prof.get(`${e.pid}:${e.id}`)
+      if (!p) continue
+      const c = e.args.data.cpuProfile ?? {}
+      for (const n of c.nodes ?? []) p.nodes.set(n.id, n)
+      p.samples.push(...(c.samples ?? [])); p.deltas.push(...(e.args.data.timeDeltas ?? []))
+    }
+  }
+  const scan = [...prof.values()].find((p) => [...p.nodes.values()].some((n) => /scan\.worker/.test(n.callFrame?.url ?? '')))
+  if (!scan) return null
+  const memo = new Map()
+  const stack = (id) => {
+    if (memo.has(id)) return memo.get(id)
+    const n = scan.nodes.get(id)
+    const s = new Set(n?.parent ? stack(n.parent) : [])
+    if (n?.callFrame?.functionName) s.add(n.callFrame.functionName)
+    memo.set(id, s)
+    return s
+  }
+  const late = Object.fromEntries(LATE_NAMES.map((k) => [k, 0])), all = { ...late }
+  let t = scan.start, t0 = null, t1 = null
+  for (let i = 0; i < scan.samples.length; i++) {
+    t += scan.deltas[i]
+    const w = (scan.deltas[i + 1] ?? 0) / 1000
+    const s = stack(scan.samples[i])
+    for (const k of LATE_NAMES) if (s.has(k)) all[k] += w
+    if (!s.has('late')) continue
+    t0 ??= t; t1 = t
+    for (const k of LATE_NAMES) if (s.has(k)) late[k] += w
+  }
+  return { spanMs: t0 == null ? NaN : (t1 - t0) / 1000, late, all }
+}
+const fmtLate = (L) => !L ? 'NO worker profile' : `late() span ${L.spanMs.toFixed(0)} ms; under late: ` +
+  Object.entries(L.late).filter(([, v]) => v >= 0.5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ') +
+  `; whole scan: ` + ['readRecording', 'analyzeDetailed', 'judge', 'censusOf', 'buildStrip'].map((k) => `${k} ${L.all[k].toFixed(1)}`).join(', ') + ' ms'
+
+/** WEB-81 (--hovers): the Data trust tab and the Stats hovers on real data, then a 360 px touch
+ *  context. Prints counts, ms, equal / not equal and in / out of the viewport only. */
+async function hoversStep(browser, url, page, extra) {
+  const errs = []
+  const onCon = (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 120)) }
+  const onErr = (e) => errs.push(`pageerror ${e.message.slice(0, 120)}`)
+  page.on('console', onCon); page.on('pageerror', onErr)
+  await pauseAll(page)
+  // two sector lines, so the Sectors and Splits tables exist
+  for (let n = 1; n <= 2; n++) {
+    await page.click('.sector-ctl button:has-text("Add sector")').catch(() => {})
+    await page.waitForFunction((w) => (document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0) >= w, n, { timeout: 10000 }).catch(() => {})
+  }
+  await page.evaluate(() => {
+    window.__cls = 0; window.__lt2 = []; window.__ev = []; window.__tipLog = []
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value }).observe({ type: 'layout-shift' })
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt2.push([e.startTime, e.duration]) }).observe({ type: 'longtask' })
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ev.push([e.name, e.duration, e.startTime]) }).observe({ type: 'event', durationThreshold: 16 })
+    new MutationObserver(() => { const t = document.getElementById('stats-hover'); window.__tipLog.push([performance.now(), !!t && !t.hidden]) })
+      .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'], characterData: true })
+  })
+  if (!(await page.evaluate(() => document.querySelector('details.stats')?.open))) await page.click('details.stats > summary')
+  await page.waitForSelector('#stats-tab-trust', { timeout: 10000 }).catch(() => {})
+  await page.waitForSelector('#stats-tab-splits', { timeout: 10000 }).catch(() => {})
+  const tabs = await page.$$eval('.stats-tabs [role=tab]', (b) => b.map((x) => x.id.replace('stats-tab-', '')))
+  const tab = async (id) => { await page.evaluate((id) => document.getElementById(`stats-tab-${id}`)?.click(), id); await page.waitForTimeout(250) }
+  const tipState = () => page.evaluate(() => {
+    const t = document.getElementById('stats-hover')
+    if (!t || t.hidden) return { on: false }
+    const r = t.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
+    const pinned = getComputedStyle(t).position === 'absolute'
+    return { on: true, len: t.textContent.trim().length, inside: r.left >= -0.5 && r.top >= -0.5 && r.right <= vw + 0.5 && r.bottom <= vh + 0.5,
+      over: Math.round(Math.max(0, r.bottom - vh, r.right - vw, -r.left, -r.top)), h: Math.round(r.height), vh, pinned,
+      reach: pinned && r.top >= -0.5 && r.left >= -0.5 && r.right <= vw + 0.5 && r.bottom + scrollY <= document.documentElement.scrollHeight + 1 }
+  })
+  const hidden = async () => !(await tipState()).on
+  const park = () => page.mouse.move(1, 1)
+  const fmtTip = (s) => (s.on ? `shown, ${s.len} chars, ${s.inside ? 'inside the viewport' : s.reach ? `taller than the viewport (${s.h}/${s.vh}px), pinned to the page, its end reachable by scrolling`
+    : `OUT of the viewport by ${s.over}px (tip ${s.h}px, viewport ${s.vh}px)`}` : 'NOT SHOWN')
+  /** Rest the mouse on the element `sel`[i] (a cell: its row r, cell c, scrolled into view first) and
+   *  time move → tooltip shown; then Escape, then a second rest and a leave. */
+  const mouse = async (sel, pick = 'mid') => {
+    await park(); await page.waitForTimeout(80)
+    const box = await page.evaluate(([sel, pick]) => {
+      const all = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length)
+      if (!all.length) return null
+      let el = all[pick === 'last' ? all.length - 1 : pick === 'first' ? 0 : Math.floor(all.length / 2)]
+      if (pick === 'last' && el.tagName === 'TR') el = el.cells[el.cells.length - 1]
+      el.scrollIntoView({ block: 'center', inline: 'nearest' })
+      const r = el.getBoundingClientRect()
+      return { x: r.left + Math.min(r.width / 2, 20), y: r.top + r.height / 2, n: all.length }
+    }, [sel, pick])
+    if (!box) return { ok: false, why: 'no element' }
+    await page.waitForTimeout(120)
+    const t0 = await page.evaluate(() => performance.now())
+    await page.mouse.move(box.x, box.y)
+    await page.waitForFunction(() => { const t = document.getElementById('stats-hover'); return t && !t.hidden }, null, { timeout: 4000 }).catch(() => {})
+    const at = await page.evaluate((t0) => window.__tipLog.find((e) => e[0] > t0 && e[1])?.[0] - t0, t0)
+    const st = await tipState()
+    await page.keyboard.press('Escape'); await page.waitForTimeout(60)
+    const esc = await hidden()
+    await park(); await page.waitForTimeout(80); await page.mouse.move(box.x, box.y)
+    await page.waitForTimeout(700)
+    const again = (await tipState()).on
+    await park(); await page.waitForTimeout(80)
+    const leave = await hidden()
+    return { ok: st.on && st.len > 0 && (st.inside || st.reach) && esc && leave, st, ms: at, esc, leave, again, n: box.n }
+  }
+  const fmtM = (m) => (m.why ? m.why : `${fmtTip(m.st)} ${Number.isFinite(m.ms) ? m.ms.toFixed(0) : '?'} ms after the move; Escape hides ${m.esc}; re-shown ${m.again}; leave hides ${m.leave}`)
+  /** Keyboard: Tab from the tab button until the focus is on `sel` (at most 80 presses). */
+  const keyb = async (id, sel) => {
+    await park()
+    await page.focus(`#stats-tab-${id}`)
+    for (let k = 1; k <= 80; k++) {
+      await page.keyboard.press('Tab')
+      if (await page.evaluate((sel) => document.activeElement?.matches(sel), sel)) {
+        await page.waitForTimeout(150)
+        const st = await tipState()
+        await page.keyboard.press('Escape'); await page.waitForTimeout(60)
+        return `${k} Tab: ${fmtTip(st)}; Escape hides ${await hidden()}`
+      }
+    }
+    return 'NOT REACHED in 80 Tab presses'
+  }
+  const chunks = () => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => /(StatsHovers|statsHover(Tiles|Cells|More))-/.test(e.name))
+    .map((e) => `${e.name.match(/(StatsHovers|statsHover\w+)-/)[1]} ${e.duration.toFixed(0)} ms`))
+
+  // (a) Data trust: rows and order against the oracle, no "not stated", the card's hover
+  const trustW = extra?.stats?.trust ?? null
+  if (tabs.includes('trust')) {
+    await tab('trust')
+    const tr = await page.evaluate(() => ({ terms: [...document.querySelectorAll('#stats-panel-trust table.stats-trust tbody tr th')].map((th) => th.textContent.replace(/^⚠\s*/, '').trim()),
+      notStated: /not stated/i.test(document.getElementById('stats-panel-trust')?.textContent ?? '') }))
+    const same = trustW ? JSON.stringify(tr.terms) === JSON.stringify(trustW.map((r) => r[0])) : null
+    console.log(`trust tab:     ${tr.terms.length} rows (desktop ${trustW?.length ?? '?'}), terms in the same order: ${same}; "not stated" on the tab: ${tr.notStated}`)
+    console.log(`trust hover:   mouse: ${fmtM(await mouse('[data-hover=trust]', 'first'))}`)
+    console.log(`trust hover:   keyboard: ${await keyb('trust', '[data-hover=trust]')}`)
+    console.log(`chunks:        ${(await chunks()).join(', ') || 'none'} (after the first hover)`)
+  } else console.log('trust tab:     ABSENT')
+
+  // (b) every table, tile group and chart: one mouse hover (a middle element, then the last row's
+  // last cell), one keyboard reach where there is one; the first hover per chunk is timed
+  const T = [
+    ['session', 'tiles', 'table.stats-tilegroup tbody tr', 'table.stats-tilegroup tbody tr[data-hover]'],
+    ['session', 'bands chart', 'canvas[data-hover=bands]', 'canvas[data-hover=bands]'],
+    ['session', 'gg chart', 'canvas[data-hover=gg]', 'canvas[data-hover=gg]'],
+    ['pace', 'pace tiles', '#stats-panel-pace tr[data-hover^="tile:"]', '#stats-panel-pace tr[data-hover^="tile:"]'],
+    ['pace', 'pace table', '[data-hover=pace]', '[data-hover=pace]'],
+    ['stints', 'stints cells', '[data-hover=stints] tbody td', '[data-hover=stints]'],
+    ['moments', 'moments heading', '[data-hover=momentsHead]', '[data-hover=momentsHead]'],
+    ['moments', 'moments cells', '[data-hover=momentsTable] tbody td', '[data-hover=momentsTable] .stats-go'],
+    ['ideal', 'ideal tiles', '#stats-panel-ideal tr[data-hover^="tile:"]', '#stats-panel-ideal tr[data-hover^="tile:"]'],
+    ['ideal', 'ideal cells', '[data-hover=ideal] tbody td', '[data-hover=ideal] .stats-go'],
+    ['corners', 'corners cells', '[data-hover=corners] tbody td', '[data-hover=corners]'],
+    ['corners', 'quickest cells', '[data-hover=quickest] tbody td', '[data-hover=quickest]'],
+    ['braking', 'braking cells', '[data-hover=braking] tbody td', '[data-hover=braking]'],
+    ['coasting', 'coasting table', '[data-hover=coasting] tbody td', '[data-hover=coasting]'],
+    ['straights', 'straights cells', '[data-hover=straights] tbody td', '[data-hover=straights]'],
+    ['straights', 'straights note', '[data-hover=straightsNote]', '[data-hover=straightsNote]'],
+    ['perlap', 'per-lap cells', '[data-hover=perlap] tbody td', '[data-hover=perlap] .stats-go'],
+    ['bylap', 'by-lap cells', '[data-hover=bylap] tbody td', '[data-hover=bylap] .stats-go'],
+    ['sectors', 'sectors cells', '[data-hover=sectors] tbody td', '[data-hover=sectors]'],
+    ['splits', 'splits cells', '[data-hover=splits] tbody td', '[data-hover=splits]'],
+  ]
+  const lastSel = (s) => s.replace(/ tbody td$/, ' tbody tr')
+  for (const [id, name, sel, kSel] of T) {
+    if (!tabs.includes(id)) { console.log(`${name.padEnd(15)}tab ${id} ABSENT`); continue }
+    await tab(id)
+    const before = (await chunks()).length
+    const m = await mouse(sel)
+    const fetched = (await chunks()).slice(before)
+    const warm = await mouse(sel, 'first')
+    const last = sel.endsWith('tbody td') ? await mouse(lastSel(sel), 'last') : null
+    console.log(`${name.padEnd(15)}mouse ${fmtM(m)}${fetched.length ? ` [fetched ${fetched.join(', ')}]` : ''}; warm ${Number.isFinite(warm.ms) ? warm.ms.toFixed(0) : '?'} ms ${warm.st?.on ? 'shown' : 'NOT SHOWN'}` +
+      (last ? `; last row/col ${fmtTip(last.st)}` : '') + `; keyboard ${await keyb(id, kSel)}`)
+  }
+
+  // (c) a row click under the tooltip: PER LAP, rest on a cell, then click the row button the tip covers
+  if (tabs.includes('perlap')) {
+    await tab('perlap')
+    await park()
+    const pt = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-hover=perlap] tbody tr')]
+      const r = rows[Math.min(3, rows.length - 1)]
+      r.scrollIntoView({ block: 'start' }); window.scrollBy(0, -120)
+      const c = r.cells[3].getBoundingClientRect()
+      return { x: c.left + 8, y: c.top + c.height / 2 }
+    })
+    await page.mouse.move(pt.x, pt.y)
+    await page.waitForFunction(() => { const t = document.getElementById('stats-hover'); return t && !t.hidden }, null, { timeout: 4000 }).catch(() => {})
+    const hit = await page.evaluate(() => {
+      const t = document.getElementById('stats-hover')?.getBoundingClientRect()
+      if (!t) return null
+      for (const b of document.querySelectorAll('[data-hover=perlap] tbody td')) {
+        const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+        if (x > t.left && x < t.right && y > t.top && y < t.bottom && !b.closest('tr').classList.contains('current'))
+          return { x, y, lap: parseInt(b.closest('tr').querySelector('.stats-go').textContent, 10), under: document.elementFromPoint(x, y) === b }
+      }
+      return { none: true }
+    })
+    if (hit && !hit.none) {
+      const c0 = await page.evaluate(() => document.querySelector('.slot-video video')?.currentTime)
+      await page.mouse.click(hit.x, hit.y)
+      await page.waitForTimeout(800)
+      const st = await page.evaluate(() => ({ sel: parseInt(document.querySelector('section.laps tr.sel td')?.textContent ?? '', 10), c: document.querySelector('.slot-video video')?.currentTime }))
+      await pauseAll(page)
+      console.log(`click under:   the cell under the tooltip (another row's) is the hit target: ${hit.under}; its lap selected: ${st.sel === hit.lap}; video moved: ${st.c !== c0}`)
+    } else console.log(`click under:   ${hit ? 'the tooltip covers no other row button' : 'NO tooltip'}`)
+
+    // (d) the sweep: rest on the first cell (the tip up), then cross every body cell of PER LAP
+    await park()
+    const cells = await page.$$eval('[data-hover=perlap] tbody tr', (trs) => trs.map((tr) => tr.cells.length))
+    await mouse('[data-hover=perlap] tbody td', 'first').catch(() => {})
+    const p0 = await page.evaluate(() => { const r = document.querySelector('[data-hover=perlap] tbody td').getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 } })
+    await page.mouse.move(p0.x, p0.y); await page.waitForTimeout(700)
+    const m0 = await page.evaluate(() => { window.__ev = []; window.__lt2 = []; window.__cls = 0; return performance.now() })
+    const w0 = Date.now()
+    let n = 0
+    for (let r = 0; r < cells.length; r++) {
+      for (let c = 1; c < cells[r]; c++) {
+        const q = await page.evaluate(([r, c]) => {
+          const el = document.querySelectorAll('[data-hover=perlap] tbody tr')[r].cells[c]
+          el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          const b = el.getBoundingClientRect()
+          return { x: b.left + b.width / 2, y: b.top + b.height / 2 }
+        }, [r, c])
+        await page.mouse.move(q.x, q.y)
+        n++
+      }
+    }
+    const sw = await page.evaluate((m0) => ({ ms: performance.now() - m0, ev: window.__ev, lt: window.__lt2, cls: window.__cls, tip: !document.getElementById('stats-hover')?.hidden }), m0)
+    const slow = sw.ev.reduce((a, e) => (e[1] > (a?.[1] ?? -1) ? e : a), null)
+    console.log(`sweep:         PER LAP ${cells.length} rows, ${n} cells crossed in ${((Date.now() - w0) / 1000).toFixed(1)} s (node-driven); events ≥16 ms: ${sw.ev.length}` +
+      `${slow ? `, slowest ${slow[0]} ${slow[1].toFixed(0)} ms` : ''}; long tasks ${sw.lt.length}${sw.lt.length ? ` (max ${Math.max(...sw.lt.map((x) => x[1])).toFixed(0)} ms)` : ''}; CLS ${sw.cls.toFixed(4)}; tip still up ${sw.tip}`)
+    // the in-page cost of one cell's text: the controller's textOf over every cell (via a pointerover replay)
+  }
+  const cls = await page.evaluate(() => window.__cls)
+  console.log(`hovers CLS:    ${cls.toFixed(4)} since the sweep; chunks fetched: ${(await chunks()).join(', ')}`)
+  page.off('console', onCon); page.off('pageerror', onErr)
+  console.log(`hovers errors: ${errs.length}${errs.length ? `: ${errs.slice(0, 3).join(' | ')}` : ''}`)
+
+  // (e) 360 px, a touch context: the page scrolls sideways on no tab; taps show the tooltip inside
+  // the viewport (the trust card, a tile, every table's last row's last cell); a second tap hides it
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true })
+  await ctx.addInitScript(stub)
+  const p = await ctx.newPage()
+  const e2 = []
+  p.on('pageerror', (e) => e2.push(e.message.slice(0, 120))); p.on('console', (m) => m.type() === 'error' && e2.push(m.text().slice(0, 120)))
+  await p.goto(`${url}/?perf`); await p.waitForTimeout(500)
+  await p.setInputFiles('#file', files)
+  await p.waitForSelector('section.laps tbody tr', { timeout: 60000 })
+  await p.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }).catch(() => {})
+  for (let n = 1; n <= 2; n++) {
+    await p.click('.sector-ctl button:has-text("Add sector")').catch(() => {})
+    await p.waitForFunction((w) => (document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0) >= w, n, { timeout: 10000 }).catch(() => {})
+  }
+  await p.evaluate(() => { const d = document.querySelector('details.stats'); if (d && !d.open) d.querySelector('summary').click() })
+  await p.waitForSelector('#stats-tab-trust', { timeout: 10000 }).catch(() => {})
+  const tabs2 = await p.$$eval('.stats-tabs [role=tab]', (b) => b.map((x) => x.id.replace('stats-tab-', '')))
+  const tip2 = () => p.evaluate(() => {
+    const t = document.getElementById('stats-hover')
+    if (!t || t.hidden) return { on: false }
+    const r = t.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
+    const pinned = getComputedStyle(t).position === 'absolute'
+    return { on: true, len: t.textContent.trim().length, inside: r.left >= -0.5 && r.top >= -0.5 && r.right <= vw + 0.5 && r.bottom <= vh + 0.5,
+      over: Math.round(Math.max(0, r.bottom - vh, r.right - vw, -r.left, -r.top)), h: Math.round(r.height), vh, pinned,
+      reach: pinned && r.top >= -0.5 && r.left >= -0.5 && r.right <= vw + 0.5 && r.bottom + scrollY <= document.documentElement.scrollHeight + 1 }
+  })
+  const tapOn = async (sel, last) => {
+    const q = await p.evaluate(([sel, last]) => {
+      const all = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length)
+      if (!all.length) return null
+      let el = all[last ? all.length - 1 : 0]
+      if (last && el.tagName === 'TR') el = el.cells[el.cells.length - 1]
+      const box = el.closest('.stats-scroll')
+      if (box && last) box.scrollLeft = box.scrollWidth
+      el.scrollIntoView({ block: 'center', inline: 'nearest' })
+      const r = el.getBoundingClientRect()
+      return { x: Math.min(r.left + r.width / 2, document.documentElement.clientWidth - 2), y: r.top + Math.min(r.height / 2, 20) }
+    }, [sel, last])
+    if (!q) return 'no element'
+    await p.waitForTimeout(150)
+    await p.touchscreen.tap(q.x, q.y)
+    await p.waitForTimeout(250)
+    const st = await tip2()
+    await p.touchscreen.tap(q.x, q.y)
+    await p.waitForTimeout(200)
+    return `${fmtTip(st)}; second tap hides ${!(await tip2()).on}`
+  }
+  const narrow = [], taps = []
+  for (const id of tabs2) {
+    await p.evaluate((id) => document.getElementById(`stats-tab-${id}`)?.click(), id)
+    await p.waitForTimeout(300)
+    narrow.push(await p.evaluate((id) => { const cw = document.documentElement.clientWidth, sw = document.documentElement.scrollWidth; return `${id} ${sw > cw ? `SCROLLS ${sw - cw}px` : 'ok'}` }, id))
+    const sels = T.filter(([t]) => t === id).map(([, name, sel]) => [name, sel])
+    if (id === 'trust') sels.push(['trust card', '[data-hover=trust]'])
+    for (const [name, sel] of sels) taps.push(`${name}: ${await tapOn(sel.endsWith('tbody td') ? lastSel(sel) : sel, sel.endsWith('tbody td'))}`)
+  }
+  console.log(`360 px scroll: ${narrow.join('; ')}`)
+  for (const t of taps) console.log(`360 px tap:    ${t}`)
+  console.log(`360 px errors: ${e2.length}${e2.length ? `: ${e2.slice(0, 3).join(' | ')}` : ''}`)
+  await ctx.close()
+}
+
+/** WEB-81 (--tab-open): each Stats tab opened 30 times (click → the frame after), at 1× and 4× CPU. */
+async function tabOpenStep(page) {
+  await pauseAll(page)
+  for (let n = 1; n <= 2 && !(await page.$('#stats-tab-splits')); n++) {
+    await page.click('.sector-ctl button:has-text("Add sector")').catch(() => {})
+    await page.waitForFunction((w) => (document.querySelector('.slot-map canvas')?.dataset.sectorLines?.split(' ').length ?? 0) >= w, n, { timeout: 10000 }).catch(() => {})
+  }
+  if (!(await page.evaluate(() => document.querySelector('details.stats')?.open))) await page.click('details.stats > summary')
+  await page.waitForSelector('.stats-tabs [role=tab]', { timeout: 10000 })
+  const tabs = await page.$$eval('.stats-tabs [role=tab]', (b) => b.map((x) => x.id.replace('stats-tab-', '')))
+  const cdp = await page.context().newCDPSession(page)
+  for (const rate of [1, 4]) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate })
+    const out = []
+    for (const id of tabs) {
+      const other = tabs.find((t) => t !== id)
+      const ms = []
+      for (let k = 0; k < 30; k++) {
+        await page.evaluate((o) => document.getElementById(`stats-tab-${o}`)?.click(), other)
+        await page.waitForTimeout(30)
+        ms.push(await page.evaluate((id) => new Promise((res) => {
+          const t0 = performance.now()
+          document.getElementById(`stats-tab-${id}`).click()
+          requestAnimationFrame(() => setTimeout(() => res(performance.now() - t0)))
+        }), id))
+      }
+      out.push(`${id} ${med(ms).toFixed(1)} (${Math.max(...ms).toFixed(0)})`)
+    }
+    console.log(`tab open ${rate}×:   median (max) of 30, ms: ${out.join(', ')}`)
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+}
 
 /** WEB-63 --modes (the header): the map line, Quickest passes, and play with everything on. */
 async function modesStep(browser, page, extra) {
@@ -1564,7 +1956,8 @@ const freePort = () =>
 
 const port = await freePort()
 const web = new URL('..', import.meta.url).pathname
-const server = spawn('npx', ['vite', ...(dev ? [] : ['preview']), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+// JOURNEY_DIST=DIR serves another build (WEB-81: an unminified one, for --late-profile's names)
+const server = spawn('npx', ['vite', ...(dev ? [] : ['preview']), ...(process.env.JOURNEY_DIST ? ['--outDir', process.env.JOURNEY_DIST] : []), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
   cwd: web,
   stdio: ['ignore', 'pipe', 'inherit'],
 })

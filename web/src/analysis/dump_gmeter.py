@@ -557,6 +557,68 @@ def straights_note_cases(s):
     ]
 
 
+QBAR_WIDTHS = (300, 101, 1385)
+
+
+def qbar_of(tl, t0, t1, widths=QBAR_WIDTHS):
+    """WEB-82: the desktop's GPS quality bar as video_view._QualityStrip computes it — its own runs()
+    and describe_at() on the strip (at the first width) (unbound, on a stand-in for the widget whose slider spans [t0, t1]
+    over `span` px of travel from x0 = 0), and the resting tooltip _refresh_tooltip sets. The hover
+    prints the cells' own seconds (`_footage` None): the web's bar is on the footage clock (WEB-82.2)."""
+    from types import SimpleNamespace
+
+    from studio.video_view import _QualityStrip
+    out = {"t0": t0, "t1": t1, "cellS": tl.cell_s, "cls": tl.cls.tolist(), "n": tl.n.tolist(),
+           "drop": tl.dropped.tolist(), "dop": [None if not np.isfinite(v) else float(v) for v in tl.dop],
+           "reports": bool(tl.reports_quality), "summary": tl.summary(), "widths": {}}
+    tips = []
+    fake = SimpleNamespace(_timeline=tl, _footage=None, _span_s=lambda: (t0, t1),
+                           setToolTip=tips.append, setAccessibleDescription=lambda _t: None)
+    _QualityStrip._refresh_tooltip(fake)
+    out["rest"] = tips[-1]
+    for span in widths:
+        fake._slider = SimpleNamespace(_travel=lambda span=span: (0, span, 0))
+        runs = _QualityStrip.runs(fake)
+        # the hover at the first width only: every run's first and last pixel and every 23rd
+        px = sorted({0, span - 1, *range(0, span, 23), *(x for x, _w, _c in runs), *(x + w - 1 for x, w, _c in runs)})
+        out["widths"][str(span)] = {"runs": [list(r) for r in runs],
+                                    "hover": [[x, _QualityStrip.describe_at(fake, x)] for x in px] if span == widths[0] else []}
+    return out
+
+
+def qbar_cases():
+    """WEB-82: seeded strips the four sessions do not reach — all good, one hole, holes at both ends,
+    every class side by side, a strip shorter and longer than the bar, three chapters (whole and lap
+    A's window), a GPS5 stream, a two-hour strip of 1.25 s cells."""
+    from studio import data_quality as dq
+
+    def tl(cls, cell=1.0, n=None, dropped=None, dop=None, reports=True):
+        cls = np.asarray(cls, np.int8)
+        n = np.asarray(n if n is not None else [0 if c == dq.NO_FIX else 10 for c in cls], np.int32)
+        dropped = np.asarray(dropped if dropped is not None else
+                             [10 if c == dq.POOR else 3 if c == dq.MODERATE else 0 for c in cls], np.int32)
+        dop = np.asarray(dop if dop is not None else
+                         [np.nan if c in (dq.POOR, dq.NO_FIX) else 6.25 if c == dq.MODERATE else 1.35 for c in cls], float)
+        return dq.QualityTimeline(cell_s=cell, cls=cls, n=n, dropped=dropped, dop=dop, reports_quality=reports)
+    G, M, P, N, U = dq.GOOD, dq.MODERATE, dq.POOR, dq.NO_FIX, dq.UNREPORTED
+    cases = []
+
+    def add(name, t, t0, t1):
+        cases.append({"name": name, **qbar_of(t, t0, t1)})
+    add("all good", tl([G] * 60), 0.0, 60.0)
+    add("one hole", tl([G] * 60).with_holes([(20.3, 21.6)]), 0.0, 60.0)
+    add("holes at both ends", tl([G] * 60).with_holes([(0.0, 2.5), (57.2, 60.0)]), 0.0, 60.0)
+    add("adjacent classes", tl([G, M, P, N, G, P, M, N, N, G, G, M] * 5), 0.0, 60.0)
+    add("strip shorter than the video", tl([G] * 30 + [M] * 10 + [G] * 20), 0.0, 90.0)
+    add("strip longer than the video", tl([G] * 30 + [P] * 10 + [G] * 20), 0.0, 40.0)
+    three = tl([G] * 150 + [M] * 5 + [G] * 100 + [N] * 3 + [G] * 142).with_holes([(301.5, 302.25)])
+    add("three chapters", three, 0.0, 400.0)
+    add("three chapters, lap A's window", three, 137.2, 201.9)
+    add("GPS5: not reported", tl([U] * 50 + [N] * 4 + [U] * 6, dop=[np.nan] * 60, dropped=[0] * 60, reports=False), 0.0, 60.0)
+    add("two hours: 1.25 s cells", tl(([G] * 900 + [M] * 20 + [P] * 3 + [G] * 277) * 6, cell=1.25), 0.0, 9000.0)
+    return cases
+
+
 def trust_rows(s):
     """WEB-47: the DATA TRUST card itself — stats_trust.TrustSection.refresh on an offscreen widget,
     its rows as (term, value, caveat)."""
@@ -801,7 +863,7 @@ def stats_main(out_path):
     from studio import load
     from studio.dev import synth_gopro as sg
     out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
-    pace, trust, corners_note = {}, {}, {}
+    pace, trust, corners_note, qbar = {}, {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -831,6 +893,9 @@ def stats_main(out_path):
             per_lap[name] = per_lap_cells(sess, gps_only=True)
             # after per_lap_cells: the g-meter row names the GPS meter the gate's web sessions have
             trust[name] = trust_rows(sess)
+            qbar[name] = qbar_of(sess.quality_timeline, 0.0, float(sum(c.duration for c in sess.chapters.chapters)))
+            for k in ("n", "drop", "dop"):   # the web reads its own; the classes are compared
+                del qbar[name][k]
             if name == "known":
                 tcases = trust_cases(sess)
                 ncases = corners_note_cases(sess)
@@ -849,7 +914,8 @@ def stats_main(out_path):
                    "byLap": by_lap, "perLap": per_lap, "straights": straights, "coasting": coasting, "grip": grip,
                    "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
                    "cornersNote": corners_note, "cornersNoteCases": ncases,
-                   "straightsNoteCases": scases, "stripCases": strip_cases(), "syncCases": sync_cases()}, f,
+                   "straightsNoteCases": scases, "stripCases": strip_cases(), "syncCases": sync_cases(),
+                   "qbar": qbar, "qbarCases": qbar_cases()}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))

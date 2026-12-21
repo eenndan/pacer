@@ -35,13 +35,13 @@ same build in #1029 measured 146 / 160 / 348 ms.
 |---|---|---|---|---|---|
 | open → interactive, cold | < 1000 ms | 18 ms (33 at 4×) | 18 ms (same page, no file yet) | WEB-PLAN §9 (#971); #1025 | pass |
 | open → interactive, warm | < 300 ms | 7 ms (17 at 4×) | 7 ms | WEB-PLAN §9; #1025 | pass |
-| drop → acknowledgement | < 100 ms | 8 ms (16 at 4×) | 7 ms (8 max of 7) | WEB-PLAN §9; #1025 | pass |
-| drop → first lap, cold 1× | < 1 s | 140 ms 2-chapter, 135 ms 3-chapter (batch 12 head); 215 / 220 ms at 4× (#1029) | 633 ms (696 max of 7) | batch 12 head, #1029; #1025 | pass |
-| drop → first lap, warm | < 1 s | 153 / 149 ms (#1029) | 758 ms (794 max), traced, load ~4.5 | #1029; #1025 | pass |
+| drop → acknowledgement | < 100 ms | 8 ms (16 at 4×) | 5 ms (13 max of 7) | WEB-PLAN §9; WEB-81 | pass |
+| drop → first lap, cold 1× | < 1 s | 140 ms 2-chapter, 135 ms 3-chapter (batch 12 head); 215 / 220 ms at 4× (#1029) | 855 ms (1,129 max of 7), load 3.2–3.9; interleaved with pass 8's build, 769 (1,098) against 779 (1,018) ms, load 4.9–8.8 | batch 12 head, #1029; WEB-81 | median passes; max over under load, as pass 8's build |
+| drop → first lap, warm | < 1 s | 153 / 149 ms (#1029) | 699–773 ms (6 reloads + drops); 964–1,035 ms traced at load ~6 | #1029; WEB-81 | pass untraced |
 | drop → first lap, 4 GB chapter | < 3 s | 328 ms (batch 12 head); 452 ms at 4× (#1029) | the real chapters are larger than 4 GB: 633 ms above | batch 12 head, #1029 | pass |
 | drop → first lap, Playwright WebKit | < 1 s | not measured as a budget row | 925 ms (1,059 max of 5), load 5.9–8.1 | #1025, WEB-PLAN §9 | median passes, max over |
-| late message (g-meter, PACE, DATA TRUST) | none | not found as a current figure | 998 ms (1,105 max) | #1025 | — |
-| lap click → first frame | < 300 ms | 64 ms (122–127 at 4×) | 112 ms (214 max of 10); WebKit 192 (244 max of 4) | #1007; #1025 | pass |
+| late message (g-meter, PACE, DATA TRUST) | none | not found as a current figure | 1,316 ms (1,682 max); 1,212 against pass 8's build's 1,242 interleaved | WEB-81 | — |
+| lap click → first frame | < 300 ms | 64 ms (122–127 at 4×) | 113 ms (197 max of 10); WebKit 192 (244 max of 4) | #1007; WEB-81; #1025 | pass |
 | lap click with a reference on | ≤ +10 % of none | ~60 against ~30 ms at 29.97 fps (+85 to +127 %) | 78 / 79 against 77 / 79 ms at 59.94 fps | #1004; WEB-PLAN §9 | **fails in Chrome at ≤ 30 fps; printed, not gated** |
 | pane B's first frame after "vs" | < 300 ms | 44–49 ms | first pick 296, 246, 230 ms with no hover (one earlier pick 347); 32 ms with the pointer resting on "vs" | #1012; #1010 | passes with no margin without a hover |
 | export, overlay, 1080p out | > 1× real time | 6.75× | 3.38× (2.2–3.4× over earlier passes) | WEB-PLAN §9; #1025 | pass |
@@ -49,7 +49,7 @@ same build in #1029 measured 146 / 160 / 348 ms.
 | reopen → lap table | < 1 s | 52 ms | 39 ms (53 max of 7) | #1005; #1025 | pass |
 | critical path | ≤ 50 KB gz | ~7.4 KB gz | — | `npm run size`, batch 12 head; #1025 | pass |
 | core.wasm | ≤ 45 KB gz | 19,252 B gz | — | `web/public/core.wasm`; #954 | pass |
-| scan worker | its ceiling, 76.9 KB gz | 70.7 KB gz | ~4 ms of the first lap | batch 12 head, #1029 (70,680 B); #1015 | pass |
+| scan worker | its ceiling, 75.1 KB gz | 71.3 KB gz | ~4 ms of the first lap; 18 ms (29 max) from the drop to its first message, cold | `npm run size`, WEB-81; #1015 | pass |
 | Lighthouse, drop screen | ≥ 95, TBT < 50 ms | 100, TBT 0 ms (median of 3) | — | WEB-PLAN §9 (#971) | pass |
 | production URL, Chrome and Safari, recorded | the brief's done criterion | — | — | WEB-26 not built | **not met** |
 
@@ -312,6 +312,9 @@ These are the ones that changed a design or a number. Each PR lists its own.
 - WebKit does not drop frames in dual play. Its counter reports ~11 % even with one video (#1001).
 - The g-meter's 1e-9 g tolerance does not hold on a long real recording, which reached 1.06e-9 g
   (#990).
+- "The late message slowed after twelve packages": pass 8's own build, run beside today's on the
+  same machine, is as slow. The new worker pieces cost about 20–30 ms of its ~500 ms (WEB-81).
+- PER LAP on the real recording has 49 rows, one per valid lap, not ~58 (WEB-81).
 
 **About the platform**
 
@@ -329,3 +332,5 @@ These are the ones that changed a design or a number. Each PR lists its own.
 - An edge case that passes locally may not run on CI, where the desktop cannot be imported
   (#1027). A fixture cut on one machine is not proven machine-independent either (#1024).
 - The drop-during-export line was checked, but nothing checked that the drop then opened (#1025).
+- The hover edge case pressed Escape only with the focus in the panel, and tapped no cell. On real
+  data, Escape after a mouse rest and a tap on a cell both failed (WEB-81).

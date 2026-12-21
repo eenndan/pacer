@@ -70,12 +70,30 @@ if still:
         f0 = struct.unpack('>7i2H', rows[0])
         return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
     sg._gps_rows = pinned
+import os
+if os.environ.get('EDGE_DAMAGE'):
+    # WEB-82: dropouts the gate cannot fill (0.6 s and 6 s of fixes removed), 2D fixes, a poor DOP
+    # (dump_oracle.damage's windows, written into the file itself so the browser reads them too)
+    orig2 = sg._gps_rows
+    def damaged(*a, **k):
+        media, rows = orig2(*a, **k)
+        out_m, out_r = [], []
+        for t, r in zip(media, rows):
+            if 160.0 <= t < 160.6 or 300.0 <= t < 306.0:
+                continue
+            f = list(struct.unpack('>7i2H', r))
+            if abs(t - 120.0) < 0.25: f[8] = 2
+            if abs(t - 250.0) < 0.15: f[7] = 1500
+            out_m.append(t); out_r.append(struct.pack('>7i2H', *f))
+        import numpy as np
+        return np.asarray(out_m), out_r
+    sg._gps_rows = damaged
 for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
-const gen = (name, laps, chapters, still = false, park = 0) =>
+const gen = (name, laps, chapters, still = false, park = 0, env = {}) =>
   execFileSync(python, ['-c', GEN, root, join(tmp, name), String(laps), String(chapters), still ? '1' : '0',
-    ...(park ? [String(park)] : [])], { encoding: 'utf8' })
+    ...(park ? [String(park)] : [])], { encoding: 'utf8', env: { ...process.env, ...env } })
     .trim().split('\n').filter(Boolean)
 const ffmpeg = process.env.PACER_FFMPEG || execFileSync(python, ['-c',
   "import os, shutil, sys; print(shutil.which('ffmpeg') or shutil.which('ffmpeg', path=os.path.join(sys.prefix, 'bin')) or '')"],
@@ -89,6 +107,7 @@ const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapte
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
+const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -728,6 +747,28 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForTimeout(200)
     const sel1 = await selected(page)
     expect(sel1 === lapN, `a ${ft} row click with its cell's tooltip up selected lap ${sel1} (row lap ${lapN}, before ${sel0})`)
+    // WEB-81: that press focused the table's box, and the pointer's focus must not swap the cell's
+    // own words for the table's explanation (a tap showed the explanation, never the cell's hover)
+    const kept = await text(page, '#stats-hover')
+    expect(kept === flagged, `the click on the flagged cell swapped its tooltip for "${kept.slice(0, 80)}…"`)
+    // WEB-81: Escape dismisses a mouse-rest tooltip with the focus outside the Stats panel
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.mouse.move(0, 0)
+    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await fcell.hover()
+    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(100)
+    expect(!(await page.isVisible('#stats-hover')), 'Escape left a mouse-rest tooltip up (focus on the page, not the panel)')
+    // WEB-81: a tap on that cell shows its own words (the tap's focus on the box showed the table's
+    // explanation instead), and a second tap hides them
+    await fcell.tap()
+    await page.waitForTimeout(250)
+    const tapped = (await page.isVisible('#stats-hover')) ? await text(page, '#stats-hover') : ''
+    expect(tapped === flagged, `a tap on the flagged cell showed "${tapped.slice(0, 80)}…", not its own words`)
+    await fcell.tap()
+    await page.waitForTimeout(250)
+    expect(!(await page.isVisible('#stats-hover')), 'a second tap on the cell left its tooltip up')
     // WEB-80: a computed cell from the fourth chunk — CORNERS' first σ cell (its middle half, a
     // worker figure on the late message), by a mouse rest
     await page.click('#stats-tab-corners')
@@ -745,7 +786,23 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction(() => document.querySelector('[data-hover="tile:slowest point · typical lap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 })
     const vmin = await text(page, '#stats-hover')
     expect(same(vmin, 'vmin'), `slowest point: web "${vmin.slice(0, 160)}…" (${vmin.length} chars, sha ${sha(vmin)}) ≠ the desktop's`)
-    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) and the slowest-point tile's (${vmin.length}) by keyboard, a plain and a flagged ${ft} cell's and CORNERS' σ cell's (${more.length}) by mouse, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a ${ft} row under its cell's tooltip selected lap ${sel1}`
+    // WEB-81: at 360 x 480 the DATA TRUST card's tooltip is taller than the viewport: pinned to the
+    // page from the viewport's top, so scrolling reaches its end (fixed, its end was never on screen)
+    await page.setViewportSize({ width: 360, height: 480 })
+    await page.mouse.move(0, 0)
+    await page.click('#stats-tab-trust')
+    await page.locator('[data-hover="trust"]').focus()
+    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    const tall = await page.evaluate(() => {
+      const t = document.getElementById('stats-hover'), r = t.getBoundingClientRect(), vh = document.documentElement.clientHeight
+      const pos = getComputedStyle(t).position
+      return { h: Math.round(r.height), vh, pos, ok: r.top >= 0 && (r.bottom <= vh + 0.5 || (pos === 'absolute' && r.bottom + scrollY <= document.documentElement.scrollHeight + 1)) }
+    })
+    expect(tall.h > tall.vh, `the card's tooltip (${tall.h} px) now fits a ${tall.vh} px viewport: this check needs a taller one`)
+    expect(tall.ok, `a ${tall.h} px tooltip in a ${tall.vh} px viewport (${tall.pos}): its end cannot be brought on screen`)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1400, height: 900 })
+    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) and the slowest-point tile's (${vmin.length}) by keyboard, a plain and a flagged ${ft} cell's and CORNERS' σ cell's (${more.length}) by mouse, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a ${ft} row under its cell's tooltip selected lap ${sel1}, its tooltip kept; Escape with the focus outside; a tap shows the cell's words and a second hides them; a ${tall.h} px tooltip in a ${tall.vh} px viewport reachable`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load
@@ -1566,6 +1623,196 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   },
 
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
+  // WEB-83: the whole-session seek bar. A click at 50 % lands within a frame of the middle of the
+  // recording; a drag across the chapter boundary ends in the chapter it was let go in; ←/→,
+  // Shift+→, Home and End step it; while playing the playhead sits within 1 px of the picture's
+  // time; 30 clicks across both chapters, press → first frame (median, max); long tasks over 10 s
+  // of play; with a reference picked the bar spans lap A and pane B settles where A lands; 360 px.
+  async 'seek-bar'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    const bar = await page.$('.slot-video .seek[role=slider]')
+    expect(!!bar, 'no seek bar')
+    const st = () => page.evaluate(() => {
+      const S = window.__pacerProxy.sync(), el = document.querySelector('.slot-video .seek'), head = el.querySelector('.seek-head')
+      const starts = [...S.table.starts], durs = [...S.table.durations]
+      return { t: S.currentT, aim: S.aimT, ch: S.chapter, f: S.frameDt, landed: !S.firstFrameAim && !S.seekBusy && !S.loading, ms: S.lastSeekMs,
+        starts, end: Math.max(...starts.map((a, k) => a + durs[k])), lo: Number(el.getAttribute('aria-valuemin')),
+        x: new DOMMatrix(getComputedStyle(head).transform).m41, w: el.clientWidth, playing: S.playing,
+        text: el.getAttribute('aria-valuetext') }
+    })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const box = await bar.boundingBox(), y = box.y + box.height / 2
+    const chapterOf = (t, starts) => starts.filter((a) => a <= t + 1e-6).length - 1
+    // 1. click at 50 %
+    await page.mouse.click(box.x + box.width / 2, y)
+    await landed()
+    let s = await st()
+    const mid = s.end / 2
+    expect(Math.abs(s.t - mid) <= s.f + 1e-3, `click at 50 %: ${s.t.toFixed(3)} s, want ${mid.toFixed(3)} ± ${s.f.toFixed(3)}`)
+    expect(s.ch === chapterOf(mid, s.starts), `click at 50 % in chapter ${s.ch}`)
+    // 2. a drag across the chapter boundary, from chapter 1 into chapter 2
+    const fb = s.starts[1] / s.end
+    await page.mouse.move(box.x + box.width * (fb - 0.15), y); await page.mouse.down()
+    for (let k = 0; k <= 12; k++) { await page.mouse.move(box.x + box.width * (fb - 0.15 + 0.025 * k), y); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await landed()
+    s = await st()
+    const dragTo = s.end * (fb - 0.15 + 0.3)
+    expect(s.ch === 1 && Math.abs(s.t - dragTo) <= s.f + 1e-3, `drag across the boundary: chapter ${s.ch}, ${s.t.toFixed(3)} s, want ${dragTo.toFixed(3)}`)
+    // 3. keyboard
+    await bar.focus()
+    const keyTo = async (k, want) => {
+      await page.keyboard.press(k)
+      await landed()
+      const g = await st()
+      expect(Math.abs(g.t - want) <= g.f + 1e-3, `${k}: ${g.t.toFixed(3)} s, want ${want.toFixed(3)}`)
+      return g
+    }
+    let g = await keyTo('ArrowRight', s.t + 1)
+    g = await keyTo('Shift+ArrowRight', g.t + 5)
+    g = await keyTo('ArrowLeft', g.t - 1)
+    await keyTo('Home', 0)
+    g = await keyTo('End', s.end)
+    expect(/^\d+:\d\d of \d+:\d\d$/.test(g.text), `aria-valuetext ${g.text}`)
+    // 4. 30 clicks across both chapters: press → first frame
+    const ms = []
+    for (let k = 0; k < 30; k++) {
+      await page.mouse.click(box.x + box.width * ((k * 0.37 + 0.05) % 0.95), y)
+      await landed()
+      ms.push((await st()).ms)
+    }
+    ms.sort((a, b) => a - b)
+    // 5. play 10 s from 20 %: the playhead within 1 px of the picture's time; long tasks counted
+    await page.mouse.click(box.x + box.width * 0.2, y)
+    await landed()
+    await page.evaluate(() => {
+      window.__lt = 0
+      new PerformanceObserver((l) => { window.__lt += l.getEntries().length }).observe({ type: 'longtask' })
+      window.__pacerProxy.sync().play()
+    })
+    let worst = 0
+    for (let k = 0; k < 20; k++) {
+      await page.waitForTimeout(500)
+      const p = await page.evaluate(() => {
+        const S = window.__pacerProxy.sync(), el = document.querySelector('.slot-video .seek')
+        const x = new DOMMatrix(getComputedStyle(el.querySelector('.seek-head')).transform).m41
+        const end = Math.max(...[...S.table.starts].map((a, k) => a + S.table.durations[k]))
+        return { x, want: (Math.min(S.currentT, end) / end) * el.clientWidth, playing: S.playing }
+      })
+      worst = Math.max(worst, Math.abs(p.x - p.want))
+    }
+    const lt = await page.evaluate(() => { window.__pacerProxy.sync().pause(); return window.__lt })
+    expect(worst <= 1, `playhead off the picture by ${worst.toFixed(2)} px`)
+    // 6. compare: the bar spans lap A; pane B settles where a click lands A
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid), a = ok[0].n, b = ok.at(-1).n
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    await page.click(`${row(a)} td:nth-child(2)`)
+    await page.click(`${row(b)} button.vs`)
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForTimeout(500)
+    const box2 = await (await page.$('.slot-video .player > .player-row .seek')).boundingBox()
+    await page.mouse.click(box2.x + box2.width * 0.6, box2.y + box2.height / 2)
+    await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1].paused, null, { timeout: 5000 })
+    await page.waitForTimeout(800)
+    const c = await page.evaluate(() => {
+      const d = window.__pacerCompare, S = window.__pacerProxy.sync()
+      const el = document.querySelector('.slot-video .player > .player-row .seek')
+      return { lo: Number(el.getAttribute('aria-valuemin')), hi: Number(el.getAttribute('aria-valuemax')), aT: S.currentT,
+        tA: d.settle.tA, target: d.settle.target, bT: d.bT(), f: d.frameS }
+    })
+    expect(Math.abs(c.tA - c.aT) <= c.f && Math.abs(c.bT - c.target) <= c.f, `compare: pane B ${JSON.stringify(c)}`)
+    expect(c.hi - c.lo < s.end / 2, `compare: the bar still spans ${c.lo}..${c.hi} s`)
+    // 7. 360 px: the bar is in the row, wide enough to aim, nothing overflows
+    await page.keyboard.press('c')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForTimeout(300)
+    const lay = await page.evaluate(() => {
+      const el = document.querySelector('.slot-video .seek'), r = el.getBoundingClientRect(), row = el.parentElement.getBoundingClientRect()
+      return { w: r.width, inRow: r.left >= row.left && r.right <= row.right, wide: document.documentElement.scrollWidth }
+    })
+    expect(lay.w >= 64 && lay.inRow && lay.wide <= 360, `360 px: ${JSON.stringify(lay)}`)
+    return `click at 50 % → ${mid.toFixed(2)} s within a frame; drag into chapter 2; ←/⇧→/→/Home/End; ` +
+      `press → first frame median ${ms[15].toFixed(0)} ms, max ${ms[29].toFixed(0)} ms over 30 clicks; playhead ≤ ${worst.toFixed(2)} px over 10 s of play, ` +
+      `${lt} long task(s)${throttle > 1 ? ` at ${throttle}× CPU` : ''}; compare: the bar spans lap ${a} (${c.lo}–${c.hi} s), pane B on target; 360 px: ${lay.w.toFixed(0)} px wide`
+  },
+
+  // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds
+  // the model's runs (qualityBar.ts runs(), proven equal to the desktop's by check.mjs) column for
+  // column, within 1 px of each edge, at 1400 px and at 360 px; a seek to the first non-good run's
+  // start puts the playhead within 1 px of its left edge; the hover names a class; on a clean
+  // recording the bar is drawn, good after the camera's lead-in (the desktop draws it whenever the
+  // strip has cells — an all-good strip is one full band, proven on the seeded strips in check.mjs).
+  async 'quality-bar'(page) {
+    const read = () => page.evaluate(() => {
+      const cv = document.querySelector('.slot-video .seek canvas.qbar'), m = window.__pacerQuality.runs()
+      const g = cv.getContext('2d'), W = cv.width, H = cv.height, d = g.getImageData(0, 0, W, H).data, dpr = W / m.w
+      const cols = []
+      for (let x = 0; x < m.w; x++) {
+        const rows = [], X = Math.min(W - 1, Math.floor(x * dpr + dpr / 2))
+        for (let j = 0; j < 4; j++) { const Y = Math.min(H - 1, Math.floor(j * dpr + dpr / 2)), o = (Y * W + X) * 4; rows.push(d[o + 3] > 0 ? [d[o], d[o + 1]] : null) }
+        const on = rows.map(Boolean), red = rows.find(Boolean)?.[0] > 200 && rows.find(Boolean)?.[1] < 120
+        cols.push(!on.some(Boolean) ? 0 : !on[0] && !on[1] && on[2] && on[3] ? 2 : on.every(Boolean) && !red ? 3 : red ? 1 : 4)
+      }
+      const r = cv.getBoundingClientRect()
+      return { m, cols, hidden: cv.hidden, left: r.left, cssW: r.width, draws: window.__pacerQuality.draws }
+    })
+    const judge = (st, tag) => {
+      const want = new Array(st.m.w).fill(0), edges = []
+      for (const [x, w, c] of st.m.runs) { for (let k = x; k < x + w; k++) want[k] = c === 0 ? 0 : c === 4 ? 4 : c; edges.push(x, x + w) }
+      const bad = []
+      for (let x = 0; x < st.m.w; x++) if (st.cols[x] !== want[x] && !edges.some((e) => Math.abs(e - x) <= 1)) bad.push([x, st.cols[x], want[x]])
+      expect(!bad.length, `${tag}: ${bad.length} columns off the model, first ${JSON.stringify(bad.slice(0, 5))}`)
+      return st.m.runs.filter(([, , c]) => c < 3)
+    }
+    expect((await open(page, hurt())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined && window.__pacerQuality?.runs?.().runs.length > 0, null, { timeout: 20000 })
+    await page.waitForTimeout(300)
+    let st = await read()
+    expect(!st.hidden, 'the quality bar is hidden on a recording with dropouts')
+    const bad1 = judge(st, `${st.m.w} px`)
+    expect(bad1.length >= 1, `no non-good segment: ${JSON.stringify(st.m.runs)}`)
+    // the playhead at the first non-good run's start
+    // a dropout's start (a no-fix run), else the first run below good
+    const [x0] = bad1.find(([x, , c]) => c === 0 && x > 0) ?? bad1[0], t = st.m.lo + (x0 / st.m.w) * (st.m.hi - st.m.lo)
+    await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t)
+    await page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const head = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.slot-video .seek-head')).transform).m41)
+    const segX = x0 * (st.cssW / st.m.w)
+    expect(Math.abs(head - segX) <= 1, `playhead ${head.toFixed(2)} px, segment edge ${segX.toFixed(2)} px`)
+    // the hover over that segment
+    const box = await (await page.$('.slot-video .seek')).boundingBox()
+    await page.mouse.move(box.x + segX + 1, box.y + box.height * 0.8)
+    await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 })
+    const tip = await page.$eval('.qbar-tip', (e) => e.textContent)
+    expect(/^\d+:\d\d–\d+:\d\d · (No fix|Poor|Moderate) — /.test(tip), `hover: ${tip}`)
+    await page.mouse.move(0, 0)
+    // 360 px
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForFunction((w) => window.__pacerQuality.runs().w !== w, st.m.w, { timeout: 5000 })
+    await page.waitForTimeout(200)
+    const st2 = await read()
+    const bad2 = judge(st2, `${st2.m.w} px`)
+    expect(bad2.length >= 1, `360 px: no non-good segment`)
+    const draws = st2.draws.slice().sort((a, b) => a - b)
+    // a clean recording: one full good band
+    await page.setViewportSize({ width: 1400, height: 900 })
+    expect((await open(page, gp())) === 'laps', 'no laps (clean)')
+    await page.waitForFunction(() => window.__pacerQuality?.runs?.().runs.length > 0, null, { timeout: 20000 })
+    await page.waitForTimeout(300)
+    const st3 = await read()
+    judge(st3, 'clean')
+    // the synthetic camera's lead-in (no lock, then 2D, then a high DOP while it acquires) is all it
+    // grades below good; after it one full good band, drawn as on the desktop (never hidden)
+    const lead = st3.m.runs.filter(([, , c]) => c < 3), tail = st3.m.runs.at(-1), leadS = lead.length ? ((lead.at(-1)[0] + lead.at(-1)[1]) / st3.m.w) * st3.m.hi : 0
+    expect(!st3.hidden && tail[2] === 3 && st3.m.runs.length === lead.length + 1 && leadS < 25, `clean: ${JSON.stringify(st3.m.runs)}`)
+    return `${bad1.length} non-good segments at ${st.m.w} px (${bad1.map(([x, w, c]) => `${['no fix', 'poor', 'moderate'][c]} ${x}+${w}`).join(', ')}), ` +
+      `${bad2.length} at ${st2.m.w} px, every column on the model within 1 px; playhead at a dropout's edge (x ${x0}) (${Math.abs(head - segX).toFixed(2)} px); ` +
+      `hover "${tip.slice(0, 40)}…"; clean: the lead-in (${lead.length} runs, ${leadS.toFixed(0)} s) then one good band; draw ${draws[draws.length >> 1].toFixed(2)} ms median, ${draws.at(-1).toFixed(2)} ms max over ${draws.length}${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
+  },
+
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
     const csp = res.headers()['content-security-policy'] ?? ''
