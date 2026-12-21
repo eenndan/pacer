@@ -642,6 +642,68 @@ print(dq.no_laps_body_for(s))
     return `"${body}"${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}`
   },
 
+  // 9e. WEB-88: the desktop's File ▸ Export ▸ "Copy stats summary" (export_data.stats_summary_text) as
+  //    the Stats page's Copy stats summary: present once laps are timed, and the clipboard then holds
+  //    the desktop's text for the same recording (asked where the desktop can be imported, else held
+  //    to its kept answer, a sha-256 of the text: CI's journey Python has numpy only) — read back
+  //    through the context's clipboard permission, both sides in UTC (the date and "on track" are the
+  //    machine's local day and clock). A recording with no valid lap has no control: the desktop
+  //    greys the action out (_sync_export_menu) and copies nothing (_no_laps_to_export).
+  async 'stats-summary'(page) {
+    const files = gp()
+    const KEPT = { sha: '9bfe8908aa4fcb29', lines: 43 }
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from studio.session import Session
+from studio import chapters, export_data
+s = Session.load(sys.argv[2:])
+print(json.dumps(export_data.stats_summary_text(s, None, title=chapters.loaded_label(s.chapters, sys.argv[2:])), ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (x) => createHash('sha256').update(x).digest('hex').slice(0, 16)
+    if (desk) expect(sha(desk) === KEPT.sha && desk.split('\n').length === KEPT.lines, `the desktop's summary is now sha ${sha(desk)}, ${desk.split('\n').length} lines: update KEPT`)
+    await (await page.context().newCDPSession(page)).send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' })
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.base).origin })
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.click('details.stats > summary')
+    await page.waitForSelector('[data-report="copy"]', { timeout: 30000 })
+    const t0 = Date.now()
+    await page.click('[data-report="copy"]')
+    await page.waitForFunction(() => document.querySelector('[data-report="said"]')?.textContent, null, { timeout: 10000 })
+    const wall = Date.now() - t0
+    const said = await text(page, '[data-report="said"]')
+    const ms = await page.evaluate(() => window.__pacerReportMs)
+    const got = await page.evaluate(() => navigator.clipboard.readText())
+    expect(said === 'stats summary copied — paste it into a chat', `said "${said}"`)
+    const same = desk ? got === desk : sha(got) === KEPT.sha
+    if (!same) {
+      const g = got.split('\n'), w = desk ? desk.split('\n') : []
+      const k = w.findIndex((l, i) => g[i] !== l)
+      expect(false, desk ? `line ${k + 1}: web ${JSON.stringify(g[k])} ≠ desktop ${JSON.stringify(w[k])}` : `web sha ${sha(got)} ≠ kept ${KEPT.sha}`)
+    }
+    // a second click: the chunk is in, the text is rebuilt
+    await page.evaluate(() => { document.querySelector('[data-report="said"]').textContent = ''; window.__pacerReportMs = undefined })
+    await page.click('[data-report="copy"]')
+    await page.waitForFunction(() => window.__pacerReportMs !== undefined, null, { timeout: 10000 })
+    const again = await page.evaluate(() => window.__pacerReportMs)
+    // no valid lap: no control
+    await page.goto(page.base + '?perf')
+    await page.setInputFiles('#file', parked())
+    await page.waitForSelector('.stats-nolaps', { state: 'attached', timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.waitForTimeout(300)
+    expect(!(await page.$('[data-report="copy"]')), 'a Copy stats summary control on a recording with no valid lap')
+    return `${got.split('\n').length} lines equal${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}; ` +
+      `click → copied ${ms.toFixed(1)} ms (first, chunk fetched; ${wall} ms to the status line), ${again.toFixed(1)} ms (again); no laps: no control`
+  },
+
   // 9d. WEB-76: the Stats page's hovers, in the desktop's words. The DATA TRUST card's tooltip on a
   //    mouse rest and on keyboard focus, the PER LAP table's and (WEB-77) the slowest-point tile's
   //    on keyboard focus, each
