@@ -41,7 +41,8 @@ same build in #1029 measured 146 / 160 / 348 ms.
 | drop → first lap, 4 GB chapter | < 3 s | 328 ms (batch 12 head); 452 ms at 4× (#1029) | the real chapters are larger than 4 GB: 633 ms above | batch 12 head, #1029 | pass |
 | drop → first lap, Playwright WebKit | < 1 s | not measured as a budget row | 925 ms (1,059 max of 5), load 5.9–8.1 | #1025, WEB-PLAN §9 | median passes, max over |
 | late message (g-meter, PACE, DATA TRUST) | none | not found as a current figure | 1,316 ms (1,682 max); 1,212 against pass 8's build's 1,242 interleaved | WEB-81 | — |
-| lap click → first frame | < 300 ms | 64 ms (122–127 at 4×) | 113 ms (197 max of 10); WebKit 192 (244 max of 4) | #1007; WEB-81; #1025 | pass |
+| lap click → first frame | < 300 ms | 64 ms (122–127 at 4×) | 113 ms (197 max of 10); 97 ms (195 max of 12), load 2.1–3.3; WebKit 192 (244 max of 4) | #1007; WEB-81; WEB-84; #1025 | pass |
+| seek bar press → first frame | < 300 ms (the lap click's) | 31 ms (32 max of 30; 29 at 4×) | 112 ms (209 p95, 237 max of 40, all three chapters) | #1039; WEB-84 | pass |
 | lap click with a reference on | ≤ +10 % of none | ~60 against ~30 ms at 29.97 fps (+85 to +127 %) | 78 / 79 against 77 / 79 ms at 59.94 fps | #1004; WEB-PLAN §9 | **fails in Chrome at ≤ 30 fps; printed, not gated** |
 | pane B's first frame after "vs" | < 300 ms | 44–49 ms | first pick 296, 246, 230 ms with no hover (one earlier pick 347); 32 ms with the pointer resting on "vs" | #1012; #1010 | passes with no margin without a hover |
 | export, overlay, 1080p out | > 1× real time | 6.75× | 3.38× (2.2–3.4× over earlier passes) | WEB-PLAN §9; #1025 | pass |

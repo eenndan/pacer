@@ -112,6 +112,7 @@ const SOUND = (on: boolean) => (
 export function Player(props: PlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
+  const clockBoxRef = useRef<HTMLSpanElement>(null)
   const syncRef = useRef<VideoSync | null>(null)
   const rowRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<SeekBar | null>(null)
@@ -149,7 +150,7 @@ export function Player(props: PlayerProps) {
     })
     barRef.current = bar
     qRedraw.current = attachQuality(bar, () => propsRef.current.quality)
-    rowRef.current?.insertBefore(bar.el, clockRef.current)
+    rowRef.current?.insertBefore(bar.el, clockBoxRef.current)
     if (props.alternates?.length) sync.setAlternates(props.alternates)
     const off = sync.onFrame((idx, t) => {
       const p = propsRef.current
@@ -244,8 +245,15 @@ export function Player(props: PlayerProps) {
         >
           {SOUND(!muted)}
         </button>
-        <span ref={clockRef} class="player-clock" aria-label="lap time">
-          0:00.000
+        {/* WEB-84: the clock is as wide as the widest text this session can show (its digits as
+            0s, tabular; a hidden twin in the same grid cell), so the seek bar beside it keeps its
+            width: on a recording past 10 minutes the clock gains a digit at 9:59.999, and the bar
+            narrowed by it moved the handle off the pointer and redrew the quality strip. */}
+        <span ref={clockBoxRef} class="player-clock" aria-label="lap time">
+          <span ref={clockRef}>0:00.000</span>
+          <span class="player-clock-size" aria-hidden="true">
+            {formatLapTime(sessionEnd(props.session)).replace(/\d/g, '0')}
+          </span>
         </span>
       </div>
       {props.status && !hidden && (

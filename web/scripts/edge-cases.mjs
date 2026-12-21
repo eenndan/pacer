@@ -107,6 +107,7 @@ const gp = () => need('gp', () => gen('gp', 6, 2))                 // two chapte
 const short = () => need('short', () => gen('short', 2, 1))        // one or two laps: the texts
 const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chapters: one goes missing
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
+const long = () => need('long', () => gen('long', 13, 2))     // WEB-84: past 10 minutes (the clock's digit)
 const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
@@ -1737,6 +1738,40 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `click at 50 % → ${mid.toFixed(2)} s within a frame; drag into chapter 2; ←/⇧→/→/Home/End; ` +
       `press → first frame median ${ms[15].toFixed(0)} ms, max ${ms[29].toFixed(0)} ms over 30 clicks; playhead ≤ ${worst.toFixed(2)} px over 10 s of play, ` +
       `${lt} long task(s)${throttle > 1 ? ` at ${throttle}× CPU` : ''}; compare: the bar spans lap ${a} (${c.lo}–${c.hi} s), pane B on target; 360 px: ${lay.w.toFixed(0)} px wide`
+  },
+
+  // WEB-84: the seek bar keeps its width wherever the clock beside it stands. On the owner's
+  // 59-minute recording the lap clock gained a digit past 9:59.999, the bar narrowed by it (408 →
+  // 397 px), and a press's handle came to rest ~3 % off the pointer (the quality strip redrawn).
+  // A 13-lap synthetic recording runs past 10 minutes: Home and End with lap 1 selected show the
+  // clock's narrowest and widest texts; the bar's width, and a press's handle, must not move.
+  async 'seek-clock'(page) {
+    expect((await open(page, long())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    const BAR = '.slot-video .seek[role=slider]'
+    await page.click(`${LAPS}:nth-child(1) td:nth-child(2)`)
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const read = () => page.evaluate((sel) => {
+      const el = document.querySelector(sel), clock = el.parentElement.querySelector('.player-clock')
+      return { w: el.getBoundingClientRect().width, clock: clock.firstElementChild?.textContent ?? clock.textContent,
+        x: new DOMMatrix(getComputedStyle(el.querySelector('.seek-head')).transform).m41 }
+    }, BAR)
+    await page.focus(BAR)
+    await page.keyboard.press('Home'); await landed(); await page.waitForTimeout(100)
+    const a = await read()
+    await page.keyboard.press('End'); await landed(); await page.waitForTimeout(100)
+    const b = await read()
+    expect(b.clock.length > a.clock.length, `the clock never gains a digit here ("${a.clock}" → "${b.clock}"): the case tests nothing`)
+    expect(Math.abs(a.w - b.w) < 0.5, `the seek bar is ${a.w.toFixed(1)} px wide at "${a.clock}" and ${b.w.toFixed(1)} px at "${b.clock}"`)
+    // a press at 98 % (the clock past 10:00 there) leaves the handle under the pointer
+    await page.keyboard.press('Home'); await landed(); await page.waitForTimeout(100)
+    const box = await (await page.$(BAR)).boundingBox()
+    await page.mouse.click(box.x + box.width * 0.98, box.y + box.height / 2)
+    await landed(); await page.waitForTimeout(150)
+    const c = await read()
+    expect(Math.abs(c.x - box.width * 0.98) <= 1, `a press at ${(box.width * 0.98).toFixed(1)} px left the handle at ${c.x.toFixed(1)} px (clock "${c.clock}", bar ${c.w.toFixed(1)} px)`)
+    return `the bar ${a.w.toFixed(1)} px wide at "${a.clock}" and at "${b.clock}"; a press at 98 % leaves the handle ${Math.abs(c.x - box.width * 0.98).toFixed(2)} px from the pointer`
   },
 
   // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds

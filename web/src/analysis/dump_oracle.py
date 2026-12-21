@@ -604,7 +604,7 @@ def real_extra_of(s, paths):
     WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST;
     WEB-63 the map line's channels and Quickest passes; WEB-64 the Stats tile groups; WEB-65 STINTS,
     MOMENTS and IDEAL LAP; WEB-68 the GPS timing quality; WEB-73 the rotation cross-check; WEB-74 the
-    skipped / desynced chapters."""
+    skipped / desynced chapters; WEB-84 the GPS quality bar."""
     sys.path.insert(0, HERE)
     import dump_charts as dc
     import dump_gmeter as dg
@@ -656,6 +656,10 @@ def real_extra_of(s, paths):
             "rotation": dr.real_of(s),
             # WEB-76: the Stats page's hovers off the real widgets (dump_hovers.real_of)
             "hovers": dh.real_of(s),
+            # WEB-84: the GPS quality bar (dump_gmeter.qbar_of: _QualityStrip.runs / describe_at /
+            # _refresh_tooltip on Session.quality_timeline over 0 … the chapters' video end, the
+            # synthetic sessions' range)
+            "qbar": dg.qbar_of(s.quality_timeline, 0.0, float(sum(c.duration for c in s.chapters.chapters))),
             # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
             # the session's lines and puts them back
             "sectors": ds.real_of(s)}
