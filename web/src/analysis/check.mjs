@@ -2118,5 +2118,97 @@ if (htmlFx) {
   console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
 }
 
+// WEB-92: the report's lap card and lap strip (fixtures/report_figures.json, dump_report_figures.py:
+// the desktop's real share_card._paint / share_lapstrip._paint run through a QPainter / QFontMetrics
+// recording shim). Per session the cards' DATA (card_data / lapstrip_data) is compared field for
+// field, and the web's layout (analysis/reportFigures.ts) is run on the desktop's data with the
+// desktop's recorded text advances as its metrics: every draw call compared in order — strings,
+// fonts and colours equal, every coordinate within 0.5 px. Seeded data reaches the branches no
+// synthetic session does (stamp, PB, tie, ⚠ best, excluded / dropout / quicker / clipped bars, 30 laps).
+const figFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_figures.json'), 'utf8')) : realExtra?.reportFigures
+if (figFx) {
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const F = await import(pathToFileURL(join(here, 'reportFigures.ts')).href)
+  const metrics = {
+    adv(t, px, w) {
+      const v = figFx.measure[`${px}|${w}|${t}`]
+      if (v === undefined) { fail(`report figures: no desktop advance for ${px}|${w}|${JSON.stringify(t)}`); return 0 }
+      return v
+    },
+    elide(t, px, w, width) {
+      const v = figFx.elide[`${px}|${w}|${width}|${t}`]
+      if (v === undefined) { fail(`report figures: no desktop elision for ${px}|${w}|${width}|${JSON.stringify(t)}`); return t }
+      return v
+    },
+    ascent: (px, w) => figFx.measure[`${px}|${w}|^ascent`] ?? (fail(`report figures: no desktop ascent for ${px}|${w}`), 0),
+    height: (px, w) => figFx.measure[`${px}|${w}|^height`] ?? (fail(`report figures: no desktop height for ${px}|${w}`), 0),
+  }
+  let opsN = 0, strings = 0, fields = 0, cases = 0
+  const near = (a, b) => (a === null && b === null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.5)
+  const colourEq = (a, b) => (a === null && b === null) || (a && b && a[0].toLowerCase() === b[0].toLowerCase() && Math.abs(a[1] - b[1]) <= 0.005
+    && a.slice(2).every((v, k) => (typeof v === 'number' ? Math.abs(v - b[k + 2]) <= 1e-6 : v === b[k + 2])))
+  /** Every call compared; false at the first difference (reported unless `dry`). */
+  const cmpOps = (where, got, want, dry = false) => {
+    if (!dry) cases++
+    const n = Math.max(got.length, want.length)
+    for (let k = 0; k < n; k++) {
+      const g = got[k], w = want[k]
+      const say = (why) => { if (!dry) fail(`report figures ${where} op ${k} (${w?.op ?? 'none'}): ${why}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`); return false }
+      if (!g || !w || g.op !== w.op) return say('a different call')
+      if (w.op === 'text' || w.op === 'textbox') {
+        if (g.text !== w.text || g.font !== w.font || g.color.toLowerCase() !== w.color.toLowerCase() || (g.right ?? null) !== (w.right ?? null)) return say('text, font, colour or alignment')
+        if (w.op === 'text' ? !near(g.x, w.x) || !near(g.y, w.y) : g.g.some((v, j) => !near(v, w.g[j]))) return say('position')
+        if (!dry) strings++
+      } else {
+        if (g.g.length !== w.g.length || g.g.some((v, j) => !near(v, w.g[j]))) return say('geometry')
+        if ('pen' in w && !colourEq(g.pen, w.pen)) return say('pen')
+        if ('brush' in w && !colourEq(g.brush, w.brush)) return say('brush')
+      }
+      if (!dry) opsN++
+    }
+    return true
+  }
+  let ties = 0
+  const cmpData = (where, got, want) => {
+    for (const [k, v] of Object.entries(want)) {
+      if (k === 'unit') continue
+      const g = got[k]
+      const eq = (a, b) => (typeof b === 'number' && typeof a === 'number') ? Math.abs(a - b) < 1e-9
+        : Array.isArray(b) ? Array.isArray(a) && a.length === b.length && b.every((x, j) => eq(a[j], x))
+          : b && typeof b === 'object' ? a && typeof a === 'object' && Object.keys(b).every((j) => eq(a[j], b[j])) : a === b
+      if (!eq(g, v)) fail(`report figures ${where} data ${k}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(v)}`)
+      else fields++
+    }
+  }
+  for (const [name, c] of Object.entries(figFx.sessions)) {
+    const s = statsSeen.get(name), i = s && R.reportInput(s, false)
+    if (!i) { fail(`report figures: no session for ${name}`); continue }
+    const card = F.cardData(s, i), strip = F.stripData(s, card)
+    cmpData(`${name} card`, card, c.card.data)
+    cmpData(`${name} strip`, strip, c.strip.data)
+    if (F.stripOffered(strip) !== c.strip.offered) fail(`report figures ${name}: strip offered web ${F.stripOffered(strip)} ≠ desktop ${c.strip.offered}`)
+    // the layouts on the desktop's own data (the oracle's floats), so a data difference is reported once, above
+    if (c.card.ops) cmpOps(`${name} card`, F.cardOps(c.card.data, c.card.map ?? null, metrics), c.card.ops)
+    // the card's map off the web Session: its trace, mark, key and corner names, data and layout at once
+    const th = c.card.mapOps && F.thumbOps(s, card, metrics)
+    if (c.card.mapOps) {
+      if (!th) fail(`report figures ${name}: web draws no card map, desktop draws ${c.card.map}`)
+      else {
+        if (th.w !== c.card.map[0] || th.h !== c.card.map[1]) fail(`report figures ${name} card map: ${th.w}×${th.h} ≠ desktop ${c.card.map.join('×')}`)
+        // the start/finish mark's direction is taken at the crossing nearest the crossings' median; a
+        // lap's two crossings tie on that, and the desktop's argmin breaks the tie on rounding noise
+        // (WEB-92.4): where the first pick differs, the other one must match, call for call
+        const alt = cmpOps('', th.ops, c.card.mapOps, true) ? null : F.thumbOps(s, card, metrics, true)
+        if (alt && cmpOps('', alt.ops, c.card.mapOps, true)) { ties++; cmpOps(`${name} card map`, alt.ops, c.card.mapOps) }
+        else cmpOps(`${name} card map`, th.ops, c.card.mapOps)
+      }
+    }
+    if (c.strip.ops) cmpOps(`${name} strip`, F.stripOps({ ...c.strip.data, median_ms: strip.median_ms }, metrics), c.strip.ops)
+  }
+  for (const c of figFx.seeded.cards) cmpOps(`seeded card "${c.name}"`, F.cardOps(c.data, null, metrics), c.ops)
+  for (const c of figFx.seeded.strips) cmpOps(`seeded strip "${c.name}"`, F.stripOps({ ...c.data, median_ms: true }, metrics), c.ops)
+  console.log(`report figures: ${cases} renders, ${opsN} draw calls equal (${strings} strings), ${fields} data fields equal; ${ties} start/finish tie(s) broken the desktop's other way`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

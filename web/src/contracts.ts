@@ -117,6 +117,9 @@ export interface Coaching {
    *  braking line after a newline), ranked 1/0], the shortlist's cids and its shown total — the
    *  HTML report's COACHING table (analysis/reportHtml.ts). Absent with no shown row. */
   page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number }
+  /** WEB-92: share_card._top_opportunity — [corner label, time lost (s), a tie's smallest loss or
+   *  null, the corners named, the reason ('' for a tie), measured to the second-quickest pass]. */
+  card?: [string, number, number | null, number[], string, 0 | 1]
 }
 
 /** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of
