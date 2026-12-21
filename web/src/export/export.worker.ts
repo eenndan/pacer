@@ -22,7 +22,7 @@ import {
 import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
-import { compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
+import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
 import { CROSSES_FILES, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob } from './protocol'
 
 const Q_DECODE = 6 // packets queued inside the decoder
@@ -227,13 +227,6 @@ function makeTelemetry(job: LapJob, fps: number) {
       markerX: mx, markerY: my, tailX, tailY,
     }
   }
-}
-
-function avcCodec(w: number, h: number, fps: number) {
-  // H.264 High; the level must cover the frame size x rate (4.0: 1080p30, 4.2: 1080p60, 5.1 above)
-  const mbps = Math.ceil(w / 16) * Math.ceil(h / 16) * fps
-  const level = mbps <= 245760 ? 0x28 : mbps <= 522240 ? 0x2a : 0x33
-  return `avc1.6400${level.toString(16)}`
 }
 
 // ---- encoder + muxer: frames in, the MP4 out --------------------------------------------------------

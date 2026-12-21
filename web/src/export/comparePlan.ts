@@ -58,6 +58,14 @@ export const compareFps = (src: number): number => src / Math.max(1, Math.ceil(s
 /** vt_target_bitrate at the desktop's default "High" quality: 0.10 bit per pixel per frame. */
 export const compareBitrate = (w: number, h: number, fps: number): number => Math.max(2e6, Math.trunc(w * h * Math.max(fps, 1) * 0.1))
 
+/** H.264 High at the lowest level that covers the frame AND its rate, in macroblocks (4.0: 1080p30,
+ *  4.2: 1080p60, 5.1, 5.2; two 1080p panes are over 4.2's frame size at any rate). */
+export function avcCodec(w: number, h: number, fps: number): string {
+  const mb = Math.ceil(w / 16) * Math.ceil(h / 16)
+  const level = [[0x28, 8192, 245760], [0x2a, 8704, 522240], [0x33, 36864, 983040]].find(([, fs, rate]) => mb <= fs! && mb * fps <= rate!)?.[0] ?? 0x34
+  return `avc1.6400${level.toString(16)}`
+}
+
 // ---- the frames -----------------------------------------------------------------------------------
 export type DeltaTone = 'level' | 'ahead' | 'behind'
 export interface CompareFrame {
