@@ -91,6 +91,17 @@
 // WEB-87, with --measure: --ruler drives the WEB-85 lap ruler on the seek bar and the ⌥⇧←/→ frame
 // step (rulerStep, frameStepStep).
 //
+// WEB-101: --features LIST (comma-separated: report,copy,slow,compare,share) drives the newer features on
+// the files given (featuresAll), each check a pass / FAIL line, exit 1 on a FAIL. report: Save session
+// report… (click → written, the file opened with the network blocked: requests, pictures, sections,
+// long tasks); copy: Copy stats summary (its lines counted, nothing put on the machine's clipboard);
+// slow: the lap table's ▼ cues, hovers, "next ›" and every cue's click → first frame; compare: the
+// comparison video (speed, memory, the file probed, its frames matched to the source's, a cancel);
+// share: "Share lap…" with its video for --shares N laps (the post, the clip, the cursor against the
+// picture's mediaTime, a reload, "Compare with my lap", the delete). With --ffprobe BIN (ffmpeg beside
+// it) the written videos are checked too. --keep-export DIR and --profile DIR are yours to make and
+// delete: the videos go to DIR for the probe, and OPFS onto the profile's disk instead of into memory.
+//
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
 import { spawn } from 'node:child_process'
@@ -136,6 +147,8 @@ let seek = false
 let seekN = 30
 let seekOut = null
 let ruler = false
+let features = null
+let shares = 1
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -176,6 +189,8 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--seeks') seekN = Number(args[++i])
   else if (args[i] === '--seek-out') seekOut = args[++i]
   else if (args[i] === '--ruler') ruler = true
+  else if (args[i] === '--features') features = args[++i].split(',')
+  else if (args[i] === '--shares') shares = Number(args[++i])
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -2561,6 +2576,452 @@ async function modesStep(browser, page, extra) {
   console.log(`draw / canvas: ` + Object.entries(r.draw).filter(([, v]) => v.calls).map(([k, v]) => `${k} ${v.calls} calls ${v.ms.toFixed(0)} ms (${(v.ms / Math.max(1, r.ft.length)).toFixed(2)} ms/frame)`).join('; '))
 }
 
+// ---- WEB-101: --features ---------------------------------------------------------------------------
+const stat = (a) => `median ${med(a).toFixed(0)} max ${Math.max(...a).toFixed(0)}`
+let failed = 0
+/** One check's line. `detail` carries counts, ms, bytes and equal / not equal only. */
+const verdict = (name, pass, detail) => {
+  if (!pass) failed++
+  console.log(`${pass ? 'pass' : 'FAIL'}  ${name}: ${detail}`)
+}
+
+async function featuresAll(browser, url) {
+  const ctx = persistent ?? await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  // Safari and Firefox have no save picker: there the report is a download, as it is for a user.
+  if (browserName === 'chrome') await ctx.addInitScript(stub)
+  await ctx.addInitScript(() => {
+    // The summary is counted here and goes no further: a headless browser may share the machine's clipboard.
+    if (navigator.clipboard) navigator.clipboard.writeText = async (t) => { window.__copied = t.split('\n').length }
+    window.__long = []
+    if (PerformanceObserver.supportedEntryTypes.includes('longtask')) new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] })
+    else window.__long = null
+  })
+  const page = ctx.pages()[0] ?? await ctx.newPage()
+  let errors = 0
+  const outside = []
+  page.on('pageerror', (e) => { errors++; console.error('page error:', e.name, e.message.split('\n')[0]) })
+  page.on('request', (r) => { if (!/^(blob:|data:)/.test(r.url()) && new URL(r.url()).origin !== url) outside.push(1) })
+  const open = async () => {
+    await page.goto(`${url}/?perf&x=${Date.now()}`)
+    await page.waitForTimeout(500)
+    await dropOnce(browser, page)
+    await page.waitForFunction(() => window.__pacerProxy?.sync?.()?.session.stats, null, { timeout: 30000 })
+  }
+  await open()
+  const steps = { report: reportFeature, copy: copyFeature, slow: slowFeature, compare: compareFeature, share: shareFeature }
+  for (const f of features) {
+    if (!steps[f]) throw new Error(`--features ${f}: one of ${Object.keys(steps).join(', ')}`)
+    try { await steps[f](page, open, url) } catch (e) { verdict(f, false, `stopped: ${String(e.message).split('\n')[0].slice(0, 200)} (at ${String(e.stack).match(/journey\.mjs:\d+/)?.[0]})`) }
+  }
+  verdict('page', !errors && !outside.length, `${errors} page errors, ${outside.length} requests beyond the origin`)
+  if (!persistent) await ctx.close()
+  if (failed) code = 1
+}
+
+/** The Stats page opened, its report controls there. */
+async function statsOpen(page) {
+  await page.evaluate(() => { const d = document.querySelector('details.stats'); if (!d.open) d.querySelector('summary').click() })
+  await page.waitForSelector('[data-report="save"]', { timeout: 30000 })
+}
+
+async function reportFeature(page) {
+  await statsOpen(page)
+  await pauseAll(page)
+  let file = null
+  const save = async () => {
+    const down = browserName === 'chrome' ? null : page.waitForEvent('download', { timeout: 60000 })
+    await page.evaluate(() => { if (window.__long) window.__long.length = 0; window.__pacerReportDoc = undefined })
+    const t0 = Date.now()
+    await page.click('[data-report="save"]')
+    await page.waitForFunction(() => window.__pacerReportDoc || /failed/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 60000 })
+    if (down) file = await (await down).path()   // Playwright's own temp dir, gone with the context
+    const wall = Date.now() - t0
+    await page.waitForTimeout(150)
+    return { wall, ...(await page.evaluate(() => ({ doc: window.__pacerReportDoc, long: window.__long && Math.max(0, ...window.__long), said: /^exported /.test(document.querySelector('[data-report="said"]').textContent) }))) }
+  }
+  const got = [await save(), await save(), await save()]
+  verdict('report written', got.every((g) => g.said && g.doc), `click → written ${got.map((g) => `${g.wall} ms (${g.doc?.ms.toFixed(0)} in the page)`).join(', ')}; ${got[0].doc?.bytes} bytes`)
+  verdict('report long tasks', got.every((g) => g.long === null || g.long <= 200), got[0].long === null ? 'not measurable in this browser' : `longest ${got.map((g) => g.long.toFixed(0)).join(', ')} ms (≤ 200)`)
+  const html = file ? (await import('node:fs')).readFileSync(file, 'utf8') : await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+  const alone = await page.context().newPage()
+  let asks = 0, errs = 0
+  await alone.route('**/*', (r) => { asks++; return r.abort() })
+  alone.on('request', (r) => { if (!r.url().startsWith('data:')) asks++ })
+  alone.on('pageerror', () => errs++)
+  await alone.setContent(html, { waitUntil: 'load' })
+  const seen = await alone.evaluate(async () => {
+    const imgs = []
+    for (const i of document.images) {
+      const ok = await i.decode().then(() => true, () => false)
+      const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight
+      const g = c.getContext('2d'); g.drawImage(i, 0, 0)
+      const d = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer), n = new Map()
+      for (const v of d) n.set(v, (n.get(v) ?? 0) + 1)
+      imgs.push({ ok, size: `${i.naturalWidth}x${i.naturalHeight}@${i.getAttribute('width')}`, ink: 1 - Math.max(...n.values()) / d.length })
+    }
+    return { imgs, heads: [...document.querySelectorAll('h2')].map((h) => h.textContent.replace(/\d+/g, '#')),
+      outside: document.querySelectorAll('script, link, iframe, [href], [src]:not([src^="data:"])').length }
+  })
+  await alone.close()
+  verdict('report alone', !asks && !errs && !seen.outside, `${asks} requests, ${seen.outside} outside references, ${errs} page errors, the network blocked`)
+  // on an unverified track the desktop leaves the lap card and the strip out
+  const named = await page.evaluate(() => !window.__pacerProxy.sync().session.track.provisional)
+  verdict('report pictures', seen.imgs.map((i) => i.size).join() === (named ? '1080x1350@360,960x600@960,960x480@960,1080x1350@540' : '960x600@960,960x480@960') && seen.imgs.every((i) => i.ok && i.ink > 0.02),
+    `${seen.imgs.filter((i) => i.ok).length} decode: ${seen.imgs.map((i) => `${i.size} ${(100 * i.ink).toFixed(0)} % drawn`).join(', ')}`)
+  console.log(`      report sections: ${seen.heads.length}: ${seen.heads.join(' | ')}`)
+}
+
+async function copyFeature(page) {
+  await statsOpen(page)
+  const ms = [], lines = []
+  for (let k = 0; k < 3; k++) {
+    await page.evaluate(() => { window.__copied = undefined; window.__pacerReportMs = undefined })
+    await page.click('[data-report="copy"]')
+    await page.waitForFunction(() => window.__pacerReportMs !== undefined || /could not/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 10000 })
+    const r = await page.evaluate(() => [window.__pacerReportMs, window.__copied, document.querySelector('[data-report="said"]').textContent])
+    ms.push(r[0] ?? NaN); lines.push(/copied/.test(r[2]) ? r[1] : 0)
+  }
+  verdict('copy stats summary', lines[0] > 0 && lines.every((n) => n === lines[0]), `${lines[0]} lines; ${ms.map((m) => m.toFixed(1)).join(', ')} ms`)
+}
+
+async function slowFeature(page) {
+  await pauseAll(page)
+  const t = await page.evaluate(() => {
+    const S = window.__pacerProxy.sync().session, slow = S.stats.slow, trs = [...document.querySelectorAll('section.laps tbody tr')]
+    const f = document.querySelector('.slow-find:not([hidden]) span')
+    return { notes: slow?.notes.length ?? 0, cued: slow?.notes.filter((n) => n[1]).length ?? 0, foot: f ? Number(/\d+/.exec(f.textContent)?.[0]) : 0,
+      cues: trs.flatMap((tr, i) => ([...tr.querySelectorAll('.mark')].some((m) => m.textContent.includes('▼')) ? [i] : [])),
+      lap: trs.filter((tr) => tr.cells[0].title).length, time: trs.filter((tr) => tr.cells[1].title).length, footTip: !!f?.title,
+      rows: trs.length, laps: S.laps.length }
+  })
+  verdict('slow-lap counts', t.cues.length === t.foot && t.cued === t.foot && t.rows === t.laps, `${t.cues.length} ▼ cues, ${t.cued} cued of ${t.notes} notes, the footer says ${t.foot} (${t.rows} rows)`)
+  verdict('slow-lap hovers', t.lap === t.notes && t.time === t.notes && (t.footTip || !t.foot), `${t.lap} Lap and ${t.time} Time cells for ${t.notes} notes`)
+  if (!t.cues.length) return
+  await page.evaluate(() => { document.querySelector('section.laps').scrollTop = 0 })
+  const walked = []
+  for (let k = 0; k <= t.cues.length; k++) {
+    await page.click('.slow-find button')
+    await page.waitForTimeout(60)
+    walked.push(await page.evaluate(() => [...document.querySelectorAll('section.laps tbody tr')].findIndex((r) => r.getAnimations().length)))
+  }
+  verdict('slow-lap next ›', JSON.stringify(walked) === JSON.stringify([...t.cues, t.cues[0]]), `${walked.length} presses reach ${new Set(walked).size} of ${t.cues.length} cue rows, ${walked.at(-1) === t.cues[0] ? 'then wrap' : 'NO wrap'}`)
+  const ms = [], moved = [], off = [], aim = []
+  let rings = 0, chapter = 0
+  for (const i of t.cues) {
+    await page.evaluate(() => {
+      window.__first = null
+      const S = window.__pacerProxy.sync()
+      let at = 0
+      addEventListener('click', () => { at = performance.now() }, { once: true, capture: true })
+      const un = S.onFrame((_, tm) => { if (at && !S.firstFrameAim && !S.seekBusy && !S.loading && !window.__first) { window.__first = { ms: performance.now() - at, t: tm }; un() } })
+    })
+    await page.locator(`section.laps tbody tr:nth-child(${i + 1}) .mark`, { hasText: '▼' }).click()
+    await page.waitForFunction(() => window.__first, null, { timeout: 15000 })
+    const r = await page.evaluate((k) => {
+      const P = window.__pacerProxy.sync(), s = P.session, note = s.stats.slow.notes.find((n) => n[0] === s.laps[k].n), ring = document.querySelectorAll('.corner-ring')
+      const c = document.querySelector('.slot-map canvas'), q = ring[0]?.getBoundingClientRect(), m = c.getBoundingClientRect(), cor = s.corners.list.find((x) => `C${x.n}` === ring[0]?.dataset.corner), p = cor && c.__map.toPx(cor.x, cor.y)
+      return { ...window.__first, ringed: ring.length === 1 && ring[0].dataset.corner === /C\d+/.exec(note[1])[0], off: p ? Math.hypot(q.x + q.width / 2 - m.x - p[0], q.y + q.height / 2 - m.y - p[1]) : NaN,
+        aim: window.__first.t - note[4][0], sel: document.querySelector('section.laps tr.sel') === document.querySelectorAll('section.laps tbody tr')[k],
+        ch: s.raw.chapterMediaStartS.filter((x) => x <= note[4][0]).length }
+    }, i)
+    ms.push(r.ms); off.push(r.off); aim.push(r.aim)
+    if (r.ringed && r.sel) rings++
+    if (chapter && r.ch !== chapter) moved.push(r.ms)
+    chapter = r.ch
+    await page.waitForTimeout(400)
+  }
+  verdict('slow-lap cue clicks', Math.max(...ms) < 300 && Math.max(...aim.map(Math.abs)) < 0.12, `${ms.length} clicks, first frame ${stat(ms)} ms (${moved.length} change chapter${moved.length ? `: ${stat(moved)}` : ''}); within ${(1000 * Math.max(...aim.map(Math.abs))).toFixed(0)} ms of the pass's start`)
+  verdict('slow-lap ring', rings === ms.length && Math.max(...off) < 1, `${rings} of ${ms.length} drawn on the lap selected, at most ${Math.max(...off).toFixed(2)} px off the corner`)
+  await pauseAll(page)
+}
+
+/** RSS of this run's own Chrome by process type (ps, the children of the one on --profile). A hardware
+ *  codec's surfaces are not all in it. */
+async function rss() {
+  if (!persistent) return null
+  const { execFileSync } = await import('node:child_process')
+  const all = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
+  const main = all.find((m) => m[4].includes(`--user-data-dir=${profileDir}`) && !m[4].includes('--type='))
+  if (!main) return null
+  const out = { browser: main[3] / 1024, renderer: 0, gpu: 0 }
+  for (const m of all) if (m[2] === main[1]) { if (m[4].includes('--type=renderer')) out.renderer = Math.max(out.renderer, m[3] / 1024); if (m[4].includes('--type=gpu')) out.gpu = m[3] / 1024 }
+  return out
+}
+/** Samples memory twice a second until stopped: MB at the start and at the peak. */
+async function sampler(page) {
+  const cdp = browserName === 'chrome' ? await page.context().newCDPSession(page) : null
+  await cdp?.send('Performance.enable')
+  const one = async () => ({ heap: cdp ? (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'JSHeapUsedSize').value / 1048576 : NaN, ...(await rss()) })
+  const first = await one(), peak = { ...first }
+  let on = true
+  const loop = (async () => { while (on) { const m = await one(); for (const k of Object.keys(m)) peak[k] = Math.max(peak[k] ?? 0, m[k]); await new Promise((r) => setTimeout(r, 500)) } })()
+  return async () => { on = false; await loop; await cdp?.detach(); return `peak (before) MB: ${Object.keys(peak).map((k) => `${k === 'heap' ? 'page JS heap' : `${k} RSS`} ${peak[k].toFixed(0)} (${(first[k] ?? NaN).toFixed(0)})`).join(', ')}` }
+}
+
+/** An OPFS file (`path`, under `dir` when given) copied to --keep-export's `name`, 8 MB at a time. */
+async function copyOut(page, dir, path, name) {
+  const { writeFileSync, appendFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const out = join(keepExport, name)
+  writeFileSync(out, '')
+  for (let at = 0; ; at += 8 << 20) {
+    const b64 = await page.evaluate(async ([d, p, from]) => {
+      let h = await navigator.storage.getDirectory()
+      if (d) h = await h.getDirectoryHandle(d)
+      const b = (await (await h.getFileHandle(p)).getFile()).slice(from, from + (8 << 20))
+      if (!b.size) return ''
+      return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(b) })
+    }, [dir, path, at])
+    if (!b64) return out
+    appendFileSync(out, Buffer.from(b64, 'base64'))
+  }
+}
+
+/** ffprobe's facts of a written video: its streams, and the spacing of its frames' timestamps. */
+async function videoFacts(file) {
+  const { execFileSync } = await import('node:child_process')
+  const run = (...a) => JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-of', 'json', ...a, file], { encoding: 'utf8', maxBuffer: 1 << 28 }))
+  const p = run('-count_frames', '-show_streams', '-show_format')
+  const v = p.streams.find((s) => s.codec_type === 'video'), a = p.streams.find((s) => s.codec_type === 'audio')
+  const pts = run('-select_streams', 'v', '-show_entries', 'packet=pts_time').packets.map((x) => Number(x.pts_time)).sort((x, y) => x - y)
+  const gaps = pts.slice(1).map((t, i) => t - pts[i])
+  return { codec: v.codec_name, w: v.width, h: v.height, frames: Number(v.nb_read_frames), dur: Number(v.duration), fps: 1 / med(gaps), pts, gap: [Math.min(...gaps), Math.max(...gaps)],
+    audio: a?.codec_name ?? 'NONE', audioOff: a ? Number(a.duration) - Number(v.duration) : NaN,
+    others: p.streams.length - (a ? 2 : 1), bytes: Number(p.format.size) }
+}
+
+/** Which source frame a written frame shows, in frames off the one expected (0: that one), matched by
+ *  picture among the ±6 around it. `crop` keeps the burned-in text and the other pane out of it. */
+async function sourceOffset(file, pts, crop, localT, src, srcFps) {
+  const { execFileSync } = await import('node:child_process')
+  const { join, dirname } = await import('node:path')
+  const W = 192, H = 48
+  const grab = (f, from, n, vf) => {
+    const b = execFileSync(join(dirname(ffprobe), 'ffmpeg'), ['-nostdin', '-v', 'error', '-ss', Math.max(0, from).toFixed(6), '-i', f, '-frames:v', String(n), '-an', '-vf', `${vf},scale=${W}:${H}:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1'], { maxBuffer: 1 << 26 })
+    return Array.from({ length: b.length / (W * H) }, (_, i) => b.subarray(i * W * H, (i + 1) * W * H))
+  }
+  const [mine] = grab(file, pts - 0.004, 1, crop)
+  const theirs = grab(src, localT - 6.5 / srcFps, 13, 'crop=iw:ih*0.4:0:ih*0.3')
+  // Means taken out: two scalers and an encode apart, the light may differ, the picture may not.
+  const err = theirs.map((x) => { let s = 0, d = 0; for (let i = 0; i < x.length; i++) d += x[i] - mine[i]; d /= x.length; for (let i = 0; i < x.length; i++) s += Math.abs(x[i] - mine[i] - d); return s / x.length })
+  return err.indexOf(Math.min(...err)) - 6
+}
+
+/** The recording's facts the video checks need; they stay in this process. */
+const lapsOf = (page) => page.evaluate(() => {
+  const s = window.__pacerProxy.sync().session
+  return { fastest: s.summary.fastestN, starts: Array.from(s.raw.chapterMediaStartS), laps: s.laps.map((l) => ({ n: l.n, valid: l.valid, timeS: l.timeS, a: l.startMediaT, b: l.endMediaT })) }
+})
+const srcFpsOf = async () => {
+  const { execFileSync } = await import('node:child_process')
+  const [a, b] = execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=avg_frame_rate', '-of', 'csv=p=0', files[0]], { encoding: 'utf8' }).trim().split('/').map(Number)
+  return a / b
+}
+
+async function compareFeature(page) {
+  const S = await lapsOf(page), rows = S.laps.map((l) => l.n), row = (n) => `section.laps tbody tr:nth-child(${rows.indexOf(n) + 1})`
+  const ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1
+  const A = S.laps.find((l) => l.n === S.fastest), others = S.laps.filter((l) => l.valid && l !== A)
+  const B = others.find((l) => ch(l.a) !== ch(A.a)) ?? others[0]
+  await page.click(`${row(A.n)} td:nth-child(2)`)
+  await page.waitForSelector('.export[data-export]')
+  await page.click(`${row(B.n)} button.vs`)
+  await page.waitForTimeout(1500)
+  await pauseAll(page)
+  const button = '.export .more-body button:has-text("omparison")'
+  await page.click('.export summary')
+  const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[export]'), timeout: 900000 }).catch(() => null)
+  await page.evaluate(() => { if (window.__long) window.__long.length = 0 })
+  const stop = await sampler(page), t0 = Date.now()
+  await page.click(button)
+  await page.waitForSelector('[data-export=saved], [data-export=error]', { timeout: 900000 })
+  const wall = (Date.now() - t0) / 1000, mem = await stop()
+  const err = await page.$('[data-export=error] [role=alert]')
+  if (err) return verdict('comparison video', false, `the export says: ${(await err.textContent()).replace(/G[A-Z]\d{6}\.MP4/gi, '<file>').replace(/\d+/g, '#').slice(0, 160)}`)
+  const line = (await said).text(), wallS = Number(/in ([\d.]+) s/.exec(line)[1]), planned = Number(/: (\d+) frames/.exec(line)[1])
+  const long = await page.evaluate(() => window.__long && Math.max(0, ...window.__long))
+  verdict('comparison video', wallS > 0 && (A.b - A.a) / wallS > 1, `two laps${ch(B.a) !== ch(A.a) ? ' of two chapters' : ''}: ${((A.b - A.a) / wallS).toFixed(2)}× real time (${/\(([\w-]+)\)/.exec(line)?.[1]}); click → saved ${wall.toFixed(1)} s; longest page task ${long?.toFixed(0) ?? '—'} ms`)
+  console.log(`      memory: ${mem}`)
+  const name = await page.evaluate(() => window.__savedAs)
+  if (keepExport && ffprobe) {
+    const out = await copyOut(page, null, name, 'compare.mp4'), v = await videoFacts(out), fps = await srcFpsOf()
+    const want = Math.ceil((A.b + 1 / fps - A.a - 1e-9) * fps)
+    verdict('comparison file', v.codec === 'h264' && v.frames === want && planned === want && Math.abs(v.dur - want / fps) < 1 / fps && !v.others,
+      `${v.codec} ${v.w}×${v.h}, ${v.fps.toFixed(2)} fps from ${fps.toFixed(2)}, ${v.bytes} bytes; ${v.frames - want} frames off the plan (lap A and its finish frame); duration ${((v.dur - want / fps) * 1000).toFixed(1)} ms off; audio ${v.audio}, ${(v.audioOff * 1000).toFixed(0)} ms off the picture`)
+    const top = 'crop=iw:ih*0.2:0:ih*0.15', low = 'crop=iw:ih*0.2:0:ih*0.65', got = []
+    // The source frame showing at a media time: the last at or before it, in its own chapter.
+    const show = async (i, crop, media) => {
+      const c = ch(media), local = Math.floor((media - S.starts[c]) * fps + 1e-3) / fps
+      got.push(await sourceOffset(out, v.pts[i], crop, local, [...files].sort()[c], fps))
+    }
+    for (const u of [0, 0.23, 0.5, 0.77, 1]) { const i = Math.round(u * (want - 1)); await show(i, top, A.a + i / fps) }
+    const a = got.splice(0)
+    await show(0, low, B.a)
+    await show(want - 1, low, B.b)
+    verdict('comparison picture', [...a, ...got].every((d) => Math.abs(d) <= 1), `frames off the source: pane A ${a.join(' ')} at 5 places, pane B ${got.join(' ')} at its start and finish`)
+  }
+  await page.evaluate(async (n) => (await navigator.storage.getDirectory()).removeEntry(n), name)
+  // again, cancelled part way: no file, and the control back
+  if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+  await page.click(button)
+  await page.waitForFunction(() => Number(/(\d+)%/.exec(document.querySelector('[data-export=running]')?.textContent ?? '')?.[1]) >= 5, null, { timeout: 120000 })
+  const c0 = Date.now()
+  await page.click('[data-export=running] button')
+  await page.waitForSelector('[data-export=idle]', { timeout: 15000 })
+  const cancelMs = Date.now() - c0
+  await page.waitForTimeout(300)
+  const left = await page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /mp4|crswap/.test(n)).length })
+  verdict('comparison cancelled', !left, `${left} files left, the control back in ${cancelMs} ms`)
+  await page.click(`${row(B.n)} button.vs`)
+}
+
+async function shareFeature(page, open, url) {
+  if (!ffprobe) throw new Error('--features share needs --ffprobe')
+  const S = await lapsOf(page), rows = S.laps.map((l) => l.n), ch = (t) => S.starts.filter((x) => x <= t + 1e-6).length - 1
+  const clips = () => page.evaluate(async () => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true }), k = []
+    for await (const [n, h] of d.entries()) k.push([n, (await h.getFile()).size])
+    return k
+  })
+  const hash = (h) => page.evaluate((x) => { location.hash = x }, h)
+  const valid = S.laps.filter((l) => l.valid), first = valid.find((l) => l.n === S.fastest)
+  // the fastest lap, then laps of other chapters
+  const picks = [first, ...valid.filter((l) => l !== first).reverse()].slice(0, shares)
+  for (const [k, L] of picks.entries()) {
+    const at = `share ${k + 1}`
+    await page.click('#nav >> text=Analyse').catch(() => {})
+    await page.click(`section.laps tbody tr:nth-child(${rows.indexOf(L.n) + 1}) td:nth-child(2)`)
+    await page.waitForTimeout(800)
+    await pauseAll(page)
+    await page.click('#nav >> text=Share lap')
+    await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+    const checked = await page.isChecked('.soc-check input')
+    const name = page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input')
+    if (await name.count()) await name.fill('Test Loop')
+    const before = new Set((await clips()).map(([n]) => n))
+    const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 600000 }).catch(() => null)
+    await page.evaluate(() => { if (window.__long) window.__long.length = 0 })
+    const stop = await sampler(page)
+    let t0 = Date.now()
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    const posted = Date.now() - t0
+    await page.click('.soc-sheet >> text=See it')
+    await page.waitForSelector('.soc-lap h1')
+    const waiting = !!(await page.$('.soc-lap [role=progressbar]'))
+    const id = await page.evaluate(() => location.hash)
+    await page.waitForSelector('.soc-lap video, .soc-wait button', { timeout: 600000 })
+    const clipS = (Date.now() - t0) / 1000, mem = await stop()
+    const why = await page.$eval('.soc-wait [role=status] span', (e) => e.textContent.replace(/\d+/g, '#')).catch(() => null)
+    verdict(`${at} post`, checked && posted < 1000, `shared in ${posted} ms, its page ${waiting ? 'there while the clip was being made' : 'there with the clip already made'}`)
+    if (why) { verdict(`${at} clip`, false, `the page says: ${why}`); continue }
+    const line = (await said).text(), long = await page.evaluate(() => window.__long && Math.max(0, ...window.__long))
+    const speed = Number(/([\d.]+)x real time/.exec(line)[1])
+    verdict(`${at} clip`, speed > 1, `${speed}× real time (${/\(([\w-]+)\)/.exec(line)?.[1]}), Share → video on the page ${clipS.toFixed(1)} s; longest page task ${long?.toFixed(0) ?? '—'} ms`)
+    console.log(`      memory: ${mem}`)
+    const mine = decodeURIComponent(id.slice(6)), kept = (await clips()).filter(([n]) => !before.has(n))
+    const post = await page.evaluate((i) => new Promise((ok) => {
+      const o = indexedDB.open('pacer')
+      o.onsuccess = () => {
+        const g = o.result.transaction('social').objectStore('social').getAll()
+        g.onsuccess = () => { o.result.close(); const p = g.result.find((r) => r.post?.id === i)?.post; ok(p && { t: p.trace.t, clipT: p.media?.video?.t }) }
+      }
+    }), mine)
+    if (keepExport && ffprobe) {
+      const out = await copyOut(page, 'clips', `${mine}.mp4`, `clip${k}.mp4`), v = await videoFacts(out), fps = await srcFpsOf(), every = Math.max(1, Math.round(fps / 30))
+      // the source's frames inside the lap, chapter by chapter, and every `every`-th of them
+      const c0 = ch(L.a), local0 = Math.ceil((L.a - S.starts[c0]) * fps - 1e-4 * fps) / fps
+      const inLap = Math.ceil((L.b - S.starts[c0] - 1e-4) * fps) - Math.round(local0 * fps), want = Math.ceil(inLap / every)
+      verdict(`${at} file`, v.codec === 'h264' && Math.max(v.w, v.h) <= 1280 && Math.abs(v.frames - want) <= (ch(L.b) === c0 ? 0 : 1) && Math.abs(v.fps - fps / every) < 0.02 && v.gap[1] - v.gap[0] < 0.002 && !v.others && Math.abs(v.dur - (L.b - L.a)) < 2 * every / fps,
+        `${v.codec} ${v.w}×${v.h}, ${v.fps.toFixed(3)} fps from ${fps.toFixed(3)} (every ${every}), ${v.bytes} bytes; ${v.frames - want} frames off the lap's; steps ${(1000 * v.gap[0]).toFixed(2)}–${(1000 * v.gap[1]).toFixed(2)} ms; duration ${((v.dur - (L.b - L.a)) * 1000).toFixed(1)} ms off the lap; audio ${v.audio}, ${(v.audioOff * 1000).toFixed(0)} ms off the picture; ${v.others} other streams; ${kept.length} files in OPFS`)
+      const off = []
+      if (ch(L.b) === c0) for (const u of [0, 0.23, 0.5, 0.77, 1]) {
+        const i = Math.round(u * (v.frames - 1))
+        off.push(await sourceOffset(out, v.pts[i], 'crop=iw:ih*0.4:0:ih*0.3', local0 + v.pts[i], [...files].sort()[c0], fps))
+      }
+      verdict(`${at} picture`, off.every((d) => Math.abs(d) <= 1), off.length ? `source frames off at 5 places: ${off.join(' ')}` : 'not matched (the lap crosses a chapter join)')
+    }
+
+    // "Compare with my lap", the recording still open
+    if (k === 0) {
+      t0 = Date.now()
+      await page.click('text=Compare with my lap')
+      await page.waitForSelector('.soc-legend >> text=Your lap')
+      const ms = Date.now() - t0
+      await page.focus('.soc-chart')
+      await page.keyboard.press('End')
+      const c = await page.evaluate(() => {
+        const num = (x) => Math.round(+x.replace('−', '-') * 1000), r = [...document.querySelectorAll('.soc-lap .soc-table tbody tr')].map((x) => num(x.children[2].textContent))
+        return { groups: [...document.querySelectorAll('.soc-acts optgroup')].map((g) => g.children.length), thirds: r[0] + r[1] + r[2] === r[3],
+          line: num(document.querySelector('.soc-chart').getAttribute('aria-valuetext').split('Δ ')[1]) === num(document.querySelector('.soc-legend b').textContent), video: !!document.querySelector('.soc-lap video') }
+      })
+      verdict('compare with my lap', c.thirds && c.line && c.video && c.groups.reduce((a, b) => a + b, 0) === valid.length - 1, `shown in ${ms} ms; ${c.groups.reduce((a, b) => a + b, 0)} laps offered of ${valid.length - 1}; thirds sum to the lap: ${c.thirds}; Δ at the line equals the headline's: ${c.line}`)
+    }
+
+    // a reload: the recording closed, the clip off OPFS
+    await page.goto(`${url}/?y=${Date.now()}#/`)
+    await page.waitForSelector('.soc-card:first-child img')
+    const opened = []
+    for (let r = 0; r < 4; r++) {
+      await page.waitForTimeout(400)
+      opened.push(await page.evaluate((h) => new Promise((ok) => {
+        const from = performance.now()
+        location.hash = h
+        const look = () => { const v = document.querySelector('.soc-lap video'); if (v?.readyState >= 2) ok(performance.now() - from); else requestAnimationFrame(look) }
+        look()
+      }), id))
+      if (r < 3) { await hash('#/'); await page.waitForSelector('.soc-card:first-child img') }
+    }
+    verdict(`${at} after a reload`, Math.max(...opened) < 300, `Lap page → first frame ${opened[0].toFixed(0)} ms, then ${opened.slice(1).map((x) => x.toFixed(0)).join(', ')} ms`)
+
+    // the cursor's own place in the clip against the picture's mediaTime, in clip frames
+    const src = await srcFpsOf(), step = Math.max(1, Math.round(src / 30)) / src, t = post.clipT
+    const clipT = (clock) => { // the lap time the page prints → its fraction of the lap → the clip's time there
+      let i = post.t.findIndex((x) => x > clock)
+      if (i < 0) i = post.t.length - 1
+      if (i === 0) i = 1
+      const u = Math.min(1, Math.max(0, (clock - post.t[i - 1]) / (post.t[i] - post.t[i - 1])))
+      return t[i - 1] + u * (t[i] - t[i - 1])
+    }
+    await page.evaluate(() => {
+      window.__clock = () => { const [m, s] = document.querySelector('.soc-controls .tnum').textContent.split(':'); return 60 * m + +s }
+      const v = document.querySelector('.soc-lap video')
+      window.__mt = null; window.__pairs = []
+      const next = (_, m) => { window.__mt = m.mediaTime; if (!v.paused && !v.seeking) { const mt = m.mediaTime; setTimeout(() => { if (window.__mt === mt) window.__pairs.push([mt, window.__clock()]) }) } v.requestVideoFrameCallback(next) }
+      v.requestVideoFrameCallback(next)
+    })
+    const box = await page.locator('.soc-chart').boundingBox(), hand = []
+    for (const u of [0.13, 0.37, 0.5, 0.71, 0.93]) {
+      await page.mouse.move(box.x + 38 + u * (box.width - 48), box.y + 60, { steps: 5 })
+      await page.waitForTimeout(500)
+      const [mt, clock] = await page.evaluate(() => [window.__mt, window.__clock()])
+      hand.push((clipT(clock) - mt) / step)
+    }
+    await page.mouse.move(5, 5)
+    const q = () => page.evaluate(() => { const x = document.querySelector('.soc-lap video').getVideoPlaybackQuality(); return [x.droppedVideoFrames, x.totalVideoFrames] })
+    await page.evaluate(() => { window.__pairs.length = 0 })
+    await page.focus('.soc-chart')
+    await page.keyboard.press('Home')
+    await page.waitForTimeout(400)
+    const q0 = await q()
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(10000)
+    await page.keyboard.press('Space')
+    const q1 = await q(), pairs = (await page.evaluate(() => window.__pairs)).slice(3).map(([mt, c]) => (clipT(c) - mt) / step)
+    const five = [0.1, 0.3, 0.5, 0.7, 0.9].map((u) => pairs[Math.floor(u * pairs.length)])
+    const f2 = (a) => a.map((x) => x.toFixed(2)).join(' ')
+    verdict(`${at} cursor ↔ picture`, hand.every((x) => x > -1 && x < 1.05) && pairs.length > 100 && pairs.every((x) => Math.abs(x) <= 1.05), `clip frames between them: by hand ${f2(hand)}; playing ${f2(five)} (worst of ${pairs.length}: ${Math.max(...pairs.map(Math.abs)).toFixed(2)}); 10 s of play: ${q1[1] - q0[1]} frames, ${q1[0] - q0[0]} dropped`)
+
+    await page.click('.soc-acts >> text=Delete')
+    await page.click('text=Delete for good?')
+    await page.waitForFunction(() => location.hash === '#/me')
+    let left = kept
+    for (let i = 0; i < 40 && left.length; i++) { left = (await clips()).filter(([n]) => n.startsWith(mine)); if (left.length) await page.waitForTimeout(50) }
+    verdict(`${at} deleted`, kept.length === 2 && !left.length, `${kept.length} files of the post in OPFS, ${left.length} after the delete`)
+    if (k + 1 < picks.length) await open()
+  }
+}
+
 const freePort = () =>
   new Promise((res, rej) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
@@ -2592,9 +3053,9 @@ const browser = persistent ? { newPage: () => persistent.pages()[0] ?? persisten
   : await chromium.launch({ channel: 'chrome', headless: true })
 console.log(`browser:       ${browserName} ${browser.version()}${throttle > 1 ? `, page CPU throttled ${throttle}×` : ''}`)
 let code = 0
-if (measure) {
+if (measure || features) {
   try {
-    await measureAll(browser, `http://127.0.0.1:${port}`)
+    await (features ? featuresAll : measureAll)(browser, `http://127.0.0.1:${port}`)
   } catch (e) {
     console.error(e)
     code = 1
