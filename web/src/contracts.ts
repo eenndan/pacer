@@ -113,6 +113,10 @@ export interface Coaching {
    *  desktop prints none. A row's `reason` is its lever (coaching.reason_sentence, no count). */
   cause?: string
   empty?: { title: string; body: string }
+  /** WEB-91: coaching.page_text's every shown row, [cid, Time lost, Done it?, How to find it (its
+   *  braking line after a newline), ranked 1/0], the shortlist's cids and its shown total — the
+   *  HTML report's COACHING table (analysis/reportHtml.ts). Absent with no shown row. */
+  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number }
 }
 
 /** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of

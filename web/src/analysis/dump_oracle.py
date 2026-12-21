@@ -612,6 +612,7 @@ def real_extra_of(s, paths):
     import dump_mapline as dm
     import dump_quickest as dq
     import dump_report as drp
+    import dump_report_html as drh
     import dump_rotation as dr
     import dump_sectors as ds
     import dump_slowlaps as dsl
@@ -650,6 +651,9 @@ def real_extra_of(s, paths):
             "tiles": dt.real_of(s),
             # WEB-88: the copied stats summary (dump_report.real_of: export_data.stats_summary_text)
             "report": drp.real_of(s, paths),
+            # WEB-91: the HTML session report's page (dump_report_html.real_of: write_report_html into
+            # a temp dir of its own, no figures, read back)
+            "reportHtml": drh.real_of(s, paths),
             # WEB-65: STINTS, MOMENTS and the IDEAL LAP section (dump_stats_more.real_of)
             "statsMore": dsm.real_of(s),
             # WEB-90: the slow-lap notes (dump_slowlaps.real_of: Session.slow_lap_notes, held as the Laps table holds them)

@@ -11,7 +11,7 @@
 // keys), and the four figures (lap card, map, chart, lap strip). A page without them is the partial
 // report WEB-88.1 rules out. DOM-free; imported by nothing in the app until the page is complete.
 
-import type { CornerTip, Session } from '../contracts'
+import type { Coaching, CornerTip, Session } from '../contracts'
 import type { MomentsView } from './statsMoments'
 import type { SlowLaps } from './slowLaps'
 import { unreadParts } from './unread'
@@ -150,6 +150,8 @@ export interface ReportHtmlInput {
   /** Stats ▸ CORNERS: the page's rows (cells, ◆), their hover figures (cellTip.crn) and its note. */
   corners: { cells: string[]; marked: boolean; tip: CornerTip }[]
   cornersNote: string
+  /** The Coaching page's answer (Session.coaching), null with no corner model. */
+  coaching: Coaching | null
   /** data_quality.lap_warnings: the ⚠ laps (1-based), any kind. */
   warned: number[]
 }
@@ -163,7 +165,7 @@ export function reportHtmlInput(s: Session, summary: ReportInput | null): Report
     summary, best: lap ? { n: lap.n, t: lap.timeS } : null, moments: s.stats?.moments ?? null,
     slow: s.stats?.slow ?? null,
     corners: (s.stats?.corners ?? []).flatMap((r, k) => { const tip = s.stats?.cellTip?.crn?.[k]; return tip ? [{ cells: r.cells, marked: r.marked, tip }] : [] }),
-    cornersNote: s.stats?.cornersNote ?? '', warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
+    cornersNote: s.stats?.cornersNote ?? '', coaching: s.coaching ?? null, warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
   }
 }
 
@@ -293,4 +295,68 @@ export function cornersBlock(h: ReportHtmlInput): string[] {
   const short = h.corners.filter(({ tip }) => tip[0] > 0 && tip[0] < 3)
   if (short.length) body.push(note(`σ needs 3 counted passes; ${short.map(({ cells, tip }) => `${cells[0]} has ${tip[0]}`).join(', ')}.`))
   return section('CORNERS · speeds in km/h', body)
+}
+
+/** export_data.REPORT_COACHING_COLUMNS */
+const COACHING_COLUMNS = ['Corner', 'Time lost', 'Done it?', 'How to find it']
+/** coaching.COLUMN_TIPS for the two columns the report explains. */
+const COLUMN_NOTES = [
+  'Time lost — Your typical pass: the median time lost through this corner over your clean laps, versus your own best ' +
+  'lap\'s same corner (seconds). One lap\'s own gap is on the Corners tab. A lap counts at a corner only where it was ' +
+  'matched to your best lap\'s line on track at the corner\'s entry and exit. A corner only your best lap reached is ' +
+  'measured to your second-quickest pass there instead.',
+  'Done it? — How many of your clean laps already matched or beat your best lap\'s time through this corner, out of the ' +
+  'laps matched on track there. Many of them — repeat what you have already driven. Few — this is pace you have not ' +
+  'established yet, and it needs something new. "level": your typical pass is already level with your best lap\'s ' +
+  'there, so no count is given.']
+/** coaching.scope_note(page=False, n) + medians_note(bars=False) */
+function scopeNote(n: number): string {
+  const total = n <= 0
+    ? 'No corner is ranked, so there is no total; the reason each corner is not ranked is on its row above.'
+    : `The total is ${n === 1 ? 'your worst corner that' : `your top ${n} corners that`} cleared the evidence gate; ` +
+      'corners that did not are listed above with the reason.'
+  return 'The biggest realistic time gains vs your own best lap, across the WHOLE session (the median over your clean ' +
+    `laps: no GPS dropout, not off the line, not timed across a missing chapter). ${total} The reasons are medians over ` +
+    'your clean laps.'
+}
+type PageRow = NonNullable<Coaching['page']>['rows'][number]
+/** export_data._coaching_row */
+const coachingRow = ([cid, lost, done, why, ranked]: PageRow) =>
+  `<tr${ranked ? '' : ' class="muted"'}><td>C${cid}</td><td class="${ranked ? 'lost' : 'lost dim'}">${esc(lost)}</td>` +
+  `<td>${esc(done)}</td><td class="why">${why.split('\n').map(esc).join('<br/>')}</td></tr>`
+
+/** The report's COACHING section (export_data._coaching_section): coaching.page_text's headline,
+ *  theme, actions and every shown row (the shortlist in its own body), the notes for the page's
+ *  hovers, the Timing stamp on unclean timing, the totals pointer last; the page's empty state with
+ *  no row. `idealGap`: IDEAL LAP's printed gap; `cornersNote`: CORNERS prints the reconciliation. */
+export function coachingBlock(h: ReportHtmlInput): string[] {
+  const c = h.coaching
+  if (!c) return []
+  if (!c.headline) return section('COACHING', [`<p class="lead">${esc(c.empty?.title ?? '')}</p>`, `<p class="body">${esc(c.empty?.body ?? '')}</p>`])
+  const out = [`<p class="lead">${esc(c.headline)}</p>`]
+  if (c.sentence) out.push(`<p class="body">${esc(c.sentence)}</p>`)
+  const actions = [c.cause, c.start].filter((a): a is string => !!a)
+  if (actions.length) out.push('<ul class="actions">', ...actions.map((a) => `<li>${esc(a)}</li>`), '</ul>')
+  const p = c.page, rows = p?.rows ?? [], top = p?.top ?? []
+  if (rows.length) {
+    const lead = rows.slice(0, top.length).map((r) => r[0]).join() === top.join() ? top.length : 0
+    out.push('<table class="coaching">', `<thead><tr>${COACHING_COLUMNS.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead>`,
+      '<tbody>', ...rows.slice(0, lead).map(coachingRow), '</tbody>')
+    if (rows.length > lead) out.push('<tbody class="more">', ...rows.slice(lead).map(coachingRow), '</tbody>')
+    out.push('</table>')
+  }
+  const n = top.length
+  const notes = [scopeNote(n), ...COLUMN_NOTES]
+  const braked = rows.filter((r) => r[4] && r[3].includes('\n')).map((r) => `C${r[0]}`)
+  if (braked.length) notes.push(`The braking line under ${braked.join(' and ')} says which way, not how far: no braking ` +
+    'distance measured here holds up, so none is given.')
+  out.push(...notes.map(note), ...timingCaveat(h.summary, !h.summary.verified || degraded(h.summary)))
+  const gap = summaryGroups(h.summary).find((g) => g.title === 'IDEAL LAP')?.rows.find(([l]) => l === 'on the table · vs your best')?.[1]
+  if (n && gap && p) {
+    const corners = h.corners.length > 0 && h.cornersNote.includes('The Coaching tab measures')
+    out.push(note(`${pyFixed(p.total, 2)} s is how far your typical pass through ${n === 1 ? 'this corner' : `these ${n} corners`} ` +
+      `sits from your best lap's — it is not time under your best lap. Time under your best lap is the ideal lap's ${gap} ` +
+      `(IDEAL LAP below)${corners ? '; the note under CORNERS ties the two together.' : '.'}`))
+  }
+  return section('COACHING', out)
 }
