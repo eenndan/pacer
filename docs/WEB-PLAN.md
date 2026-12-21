@@ -285,8 +285,9 @@ The real recording has answered the rest (§9, "On the real recording"). Still o
 - Other cameras: one GoPro model's files have been measured.
 - A valid lap across a chapter join, a reference crossing one while it plays, and a lap timed
   across a missing chapter: the real recording has none (WEB-50, WEB-69).
-- A real recording with an unreadable chapter: WEB-74 is proven on seeded cases, and the `--real`
-  oracle cannot yet compare one (#1030).
+- A real recording with an unreadable chapter: WEB-81 drove one (a cut copy of chapter 3) and
+  DATA TRUST's rows equal the desktop's, but the `--real` oracle still cannot compare one: its
+  reader raises on the cut chapter instead of skipping it (#1030).
 - A real phone (touch, safe areas): only Chrome's phone emulation has run (WEB-27).
 
 The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md).
@@ -391,6 +392,34 @@ counts and timings only):
   a reload mid-scan returns to the drop screen; no page error. A drop during an export showed
   "…opens when it finishes or you cancel" but never opened, and the line stayed after the export:
   it is now held and opened when the export ends.
+- WEB-81, the ninth pass, after twelve more packages (load average 2.4–8.8): drop → laps 855 ms
+  median, 1,129 max of 7 (1,464 max in a traced run at load 6.0); interleaved with pass 8's own
+  build on the same machine, 769 / 1,098 ms now against 779 / 1,018 ms then (9 drops each), so the
+  max over 1 s is the machine's load, not the code. The late message 1,316 / 1,682 ms (1,212 against
+  1,242 ms interleaved). The scan worker's script costs 18 ms of the first lap (29 max). Its CPU
+  after the first lap (`--late-profile`, 8 drops, an unminified build) is 450–589 ms: the g-meter
+  326–419, PER LAP and its neighbours 106–139, of which the tiles 36–41, the rotation cross-check
+  10–16, the quality strip's row 3–6, CORNERS' cell figures about 1, DATA TRUST under 1. Timing
+  quality and the strip add 3–6 ms before the first lap. Lap click → first frame 113 / 197 ms of 10.
+  No long task while the late message lands with Stats open (6 drops). Stats tab open, click → next
+  frame, median of 30: 1.2–4.1 ms (4.5–18 at 4×), the Session tab 35 ms (136–149 at 4×); WEB-80's
+  tables open as fast as before it.
+- The Stats hovers (WEB-81, `--hovers`): DATA TRUST's 8 rows in the desktop's order, no "not
+  stated". 20 targets (every table, tile group and chart) show a non-empty tooltip 501–524 ms after
+  the mouse comes to rest, each lazy chunk's first fetch included (1 ms). Escape and leaving hide
+  it, and CLS is 0. A cell under the tooltip still takes its click: the lap is selected and the video
+  moves. Crossing all 392 cells of PER LAP (49 rows) gives no long task; the slowest event is 24 ms.
+  Three bugs, fixed: Escape did not hide a mouse-rest tooltip unless the focus was in the panel; a
+  tap or click on a cell focused its table's box, which swapped the cell's words for the table's
+  explanation (so a second tap showed them instead of hiding); and at 360 px four tooltips (DATA
+  TRUST's 1,340 px tall) ran past the viewport's end for good. A tip taller than the viewport is now
+  pinned to the page, so scrolling reaches its end.
+- An unreadable chapter with real files (WEB-81, `--unread`): chapter 3 cut to 60 % in a copy.
+  Chapters 1 + 2 + the cut copy give the one skipped line, 58 laps (the two chapters alone: 58),
+  video plays (0 of 600 frames dropped), no error line, and drop → laps 619 / 624 ms of 5. Chapter 1
+  + the cut copy give 27 laps, the skipped and missing-chapter clauses in one line, and 356 ms. In
+  both, DATA TRUST's 9 rows (Chapter not read among them) equal the desktop's `Session.load` on the
+  same files, in order.
 
 In Playwright's WebKit and Firefox (report-only rows of `npm run budgets`, the 2-chapter synthetic
 recording, 10 lap clicks): lap click → first frame about 30 ms median in WebKit, up to ~125 ms when

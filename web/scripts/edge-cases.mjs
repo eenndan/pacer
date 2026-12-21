@@ -728,6 +728,28 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForTimeout(200)
     const sel1 = await selected(page)
     expect(sel1 === lapN, `a ${ft} row click with its cell's tooltip up selected lap ${sel1} (row lap ${lapN}, before ${sel0})`)
+    // WEB-81: that press focused the table's box, and the pointer's focus must not swap the cell's
+    // own words for the table's explanation (a tap showed the explanation, never the cell's hover)
+    const kept = await text(page, '#stats-hover')
+    expect(kept === flagged, `the click on the flagged cell swapped its tooltip for "${kept.slice(0, 80)}…"`)
+    // WEB-81: Escape dismisses a mouse-rest tooltip with the focus outside the Stats panel
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.mouse.move(0, 0)
+    await page.waitForSelector('#stats-hover', { state: 'hidden', timeout: 3000 })
+    await fcell.hover()
+    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(100)
+    expect(!(await page.isVisible('#stats-hover')), 'Escape left a mouse-rest tooltip up (focus on the page, not the panel)')
+    // WEB-81: a tap on that cell shows its own words (the tap's focus on the box showed the table's
+    // explanation instead), and a second tap hides them
+    await fcell.tap()
+    await page.waitForTimeout(250)
+    const tapped = (await page.isVisible('#stats-hover')) ? await text(page, '#stats-hover') : ''
+    expect(tapped === flagged, `a tap on the flagged cell showed "${tapped.slice(0, 80)}…", not its own words`)
+    await fcell.tap()
+    await page.waitForTimeout(250)
+    expect(!(await page.isVisible('#stats-hover')), 'a second tap on the cell left its tooltip up')
     // WEB-80: a computed cell from the fourth chunk — CORNERS' first σ cell (its middle half, a
     // worker figure on the late message), by a mouse rest
     await page.click('#stats-tab-corners')
@@ -745,7 +767,23 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     await page.waitForFunction(() => document.querySelector('[data-hover="tile:slowest point · typical lap"]')?.getAttribute('aria-describedby')?.includes('stats-hover'), null, { timeout: 3000 })
     const vmin = await text(page, '#stats-hover')
     expect(same(vmin, 'vmin'), `slowest point: web "${vmin.slice(0, 160)}…" (${vmin.length} chars, sha ${sha(vmin)}) ≠ the desktop's`)
-    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) and the slowest-point tile's (${vmin.length}) by keyboard, a plain and a flagged ${ft} cell's and CORNERS' σ cell's (${more.length}) by mouse, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a ${ft} row under its cell's tooltip selected lap ${sel1}`
+    // WEB-81: at 360 x 480 the DATA TRUST card's tooltip is taller than the viewport: pinned to the
+    // page from the viewport's top, so scrolling reaches its end (fixed, its end was never on screen)
+    await page.setViewportSize({ width: 360, height: 480 })
+    await page.mouse.move(0, 0)
+    await page.click('#stats-tab-trust')
+    await page.locator('[data-hover="trust"]').focus()
+    await page.waitForSelector('#stats-hover', { state: 'visible', timeout: 3000 })
+    const tall = await page.evaluate(() => {
+      const t = document.getElementById('stats-hover'), r = t.getBoundingClientRect(), vh = document.documentElement.clientHeight
+      const pos = getComputedStyle(t).position
+      return { h: Math.round(r.height), vh, pos, ok: r.top >= 0 && (r.bottom <= vh + 0.5 || (pos === 'absolute' && r.bottom + scrollY <= document.documentElement.scrollHeight + 1)) }
+    })
+    expect(tall.h > tall.vh, `the card's tooltip (${tall.h} px) now fits a ${tall.vh} px viewport: this check needs a taller one`)
+    expect(tall.ok, `a ${tall.h} px tooltip in a ${tall.vh} px viewport (${tall.pos}): its end cannot be brought on screen`)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1400, height: 900 })
+    return `DATA TRUST tooltip (${byMouse.length} chars) by mouse and keyboard, PER LAP's (${perlap.length}) and the slowest-point tile's (${vmin.length}) by keyboard, a plain and a flagged ${ft} cell's and CORNERS' σ cell's (${more.length}) by mouse, ${desk ? 'string-equal to the desktop' : 'equal to the desktop\'s kept answer (the desktop not importable here)'}; no layout shift; a ${ft} row under its cell's tooltip selected lap ${sel1}, its tooltip kept; Escape with the focus outside; a tap shows the cell's words and a second hides them; a ${tall.h} px tooltip in a ${tall.vh} px viewport reachable`
   },
 
   // 9b. A session with no chapter files (?fixture=): the video slot mounts with nothing to load

@@ -67,6 +67,9 @@ const TIP_ID = 'stats-hover'
  *  `first`, the event that asked for them. Returns the teardown. */
 export function attachHovers(root: HTMLElement, session: () => Session, first: Event): () => void {
   let tip: HTMLDivElement | null = null, on: HTMLElement | null = null, timer = 0, want: HTMLElement | null = null
+  // WEB-81: where the last press landed, until a key is pressed — a press on a cell focuses its
+  // table's box, and that focus is the pointer's, not the keyboard's (it replaced the cell's own words)
+  let downIn: Node | null = null
   const hide = () => {
     clearTimeout(timer)
     want = null
@@ -111,12 +114,17 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     on = el
     const ids = (el.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
     if (!ids.includes(TIP_ID)) el.setAttribute('aria-describedby', [...ids, TIP_ID].join(' '))
-    // Below the element, else above it; clamped inside the viewport.
+    // Below the element, else above it; clamped inside the viewport. WEB-81: a tip taller than the
+    // viewport (DATA TRUST's card at 360 px is ~1.8 screens) is pinned to the page instead, from the
+    // viewport's top, so scrolling the page reads the rest; fixed, its end was off-screen for good.
+    tip.style.position = 'fixed'
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight
-    const top = r.bottom + 6 + h <= vh ? r.bottom + 6 : Math.max(4, r.top - 6 - h)
-    tip.style.left = `${Math.max(4, Math.min(r.left, vw - w - 4))}px`
-    tip.style.top = `${top}px`
+    const tall = h + 8 > vh
+    const top = tall ? 4 : r.bottom + 6 + h <= vh ? r.bottom + 6 : Math.max(4, r.top - 6 - h)
+    if (tall) tip.style.position = 'absolute'
+    tip.style.left = `${Math.max(4, Math.min(r.left, vw - w - 4)) + (tall ? window.scrollX : 0)}px`
+    tip.style.top = `${top + (tall ? window.scrollY : 0)}px`
   }
   const target = (e: Event) => cellAt(e.target) ?? (e.target as Element | null)?.closest?.('[data-hover]') as HTMLElement | null
   const over = (e: PointerEvent) => {
@@ -142,6 +150,7 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
   // ⚠ reason); never a table's explanation per button, and no cell gets a tab stop (WEB-79.k).
   const focus = (e: FocusEvent) => {
     const el = target(e)
+    if (el && downIn && el.contains(downIn)) return
     if (el && el === e.target) show(el)
     else if (el && !el.dataset.hover && (e.target as Element).matches('.stats-go')) show(el, false)
   }
@@ -151,17 +160,24 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     const el = target(e)
     if (el && el !== on) show(el); else hide()
   }
-  const away = (e: PointerEvent) => { if (on && !root.contains(e.target as Node)) hide() }
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && on) hide() }
+  const away = (e: PointerEvent) => {
+    downIn = e.target as Node | null
+    if (on && !root.contains(e.target as Node)) hide()
+  }
+  // On the document, not the panel: a mouse rest leaves the focus wherever it was (the lap table,
+  // the page), and Escape must still dismiss what the pointer opened (WEB-81).
+  const key = (e: KeyboardEvent) => { downIn = null; if (e.key === 'Escape' && on) hide() }
   const on_: [string, (e: never) => void][] = [['pointerover', over], ['pointerout', out], ['focusin', focus],
-    ['focusout', blur], ['pointerup', tap], ['keydown', key]]
+    ['focusout', blur], ['pointerup', tap]]
   for (const [t, f] of on_) root.addEventListener(t, f as EventListener)
-  document.addEventListener('pointerdown', away)
+  document.addEventListener('pointerdown', away, true)
+  document.addEventListener('keydown', key, true)
   on_.find(([t]) => t === first.type)?.[1](first as never)
   return () => {
     hide()
     for (const [t, f] of on_) root.removeEventListener(t, f as EventListener)
-    document.removeEventListener('pointerdown', away)
+    document.removeEventListener('pointerdown', away, true)
+    document.removeEventListener('keydown', key, true)
     tip?.remove()
   }
 }
