@@ -1,0 +1,88 @@
+// The arithmetic behind the social views (WEB-98), pure and free of the DOM so check.mjs can hold
+// it: a lap resampled to its shareable trace, its thirds, the Δ between two traces, a leaderboard.
+
+import type { LapPost, LapTrace, LeaderboardEntry, VehicleClass } from './contracts'
+
+/** Samples per shared lap: ~5 m apart on a 1 km track, ~4 KB as JSON. */
+export const TRACE_N = 201
+export const SECTORS = 3
+
+const round = (v: number, p: number) => Math.round(v * p) / p
+
+/** Linear interpolation of `v` over non-decreasing `at`, read at ascending `q`. */
+function sampleAt(at: ArrayLike<number>, v: ArrayLike<number>, q: Float64Array): Float64Array {
+  const out = new Float64Array(q.length)
+  let j = 0
+  for (let i = 0; i < q.length; i++) {
+    while (j < at.length - 2 && at[j + 1]! < q[i]!) j++
+    const d = at[j + 1]! - at[j]!
+    const f = d > 0 ? Math.min(1, Math.max(0, (q[i]! - at[j]!) / d)) : 0
+    out[i] = v[j]! + (v[j + 1]! - v[j]!) * f
+  }
+  return out
+}
+
+/** A lap's columns (its own odometer, elapsed time, speed, local x/y) as the trace a post carries:
+ *  equal distance steps, re-centred on the lap's own middle, rounded to what the views can show. */
+export function makeTrace(c: { dist: ArrayLike<number>; t: ArrayLike<number>; speed: ArrayLike<number>
+  x: ArrayLike<number>; y: ArrayLike<number> }, lapTimeS: number, n = TRACE_N): LapTrace | null {
+  const m = c.dist.length
+  if (m < 2) return null
+  const d0 = c.dist[0]!, len = c.dist[m - 1]! - d0
+  const t0 = c.t[0]!, dur = c.t[m - 1]! - t0
+  if (!(len > 0) || !(dur > 0) || !(lapTimeS > 0)) return null
+  const q = Float64Array.from({ length: n }, (_, i) => d0 + (len * i) / (n - 1))
+  const t = sampleAt(c.dist, c.t, q), speed = sampleAt(c.dist, c.speed, q)
+  const x = sampleAt(c.dist, c.x, q), y = sampleAt(c.dist, c.y, q)
+  const mid = (a: Float64Array) => (Math.min(...a) + Math.max(...a)) / 2
+  const cx = mid(x), cy = mid(y)
+  const v = Array.from(speed, (s) => round(s, 100))
+  const out: LapTrace = {
+    lengthM: round(len, 10),
+    // Scaled onto the printed lap time, so the trace, its thirds and the headline agree.
+    t: Array.from(t, (s) => round(((s - t0) * lapTimeS) / dur, 1000)),
+    speed: v,
+    x: Array.from(x, (s) => round(s - cx, 10)),
+    y: Array.from(y, (s) => round(s - cy, 10)),
+    minSpeed: Math.min(...v),
+    maxSpeed: Math.max(...v),
+  }
+  const all = [...out.t, ...out.speed, ...out.x, ...out.y]
+  return all.every(Number.isFinite) ? out : null
+}
+
+/** `v` at the fraction `f` (0..1) of its lap. */
+export function atFraction(v: readonly number[], f: number): number {
+  const p = Math.min(1, Math.max(0, f)) * (v.length - 1)
+  const i = Math.min(v.length - 2, Math.floor(p))
+  return v[i]! + (v[i + 1]! - v[i]!) * (p - i)
+}
+
+/** The lap's time in each of `n` equal parts of its distance; they sum to its time exactly (ms). */
+export function sectorsOf(trace: LapTrace, n = SECTORS): number[] {
+  const ms = Array.from({ length: n + 1 }, (_, i) => Math.round(atFraction(trace.t, i / n) * 1000))
+  return ms.slice(1).map((v, i) => (v - ms[i]!) / 1000)
+}
+
+/** Lap minus reference at each of the lap's samples, equal fractions of the two laps paired:
+ *  above zero the lap is behind. The last is the difference of the two lap times. */
+export function deltaTo(lap: LapTrace, ref: LapTrace): number[] {
+  const n = lap.t.length
+  return lap.t.map((t, i) => t - atFraction(ref.t, i / (n - 1)))
+}
+
+/** Each driver's best lap, quickest first; the earlier of two equal laps stands. */
+export function rankLaps(posts: readonly LapPost[], vehicleClass?: VehicleClass): LeaderboardEntry[] {
+  const best = new Map<string, LapPost>()
+  for (const p of posts) {
+    if (vehicleClass && p.vehicleClass !== vehicleClass) continue
+    const b = best.get(p.author.id)
+    if (!b || p.lapTimeS < b.lapTimeS || (p.lapTimeS === b.lapTimeS && p.createdAt < b.createdAt)) best.set(p.author.id, p)
+  }
+  const rows = [...best.values()].sort((a, b) => a.lapTimeS - b.lapTimeS || a.createdAt - b.createdAt)
+  let rank = 0
+  return rows.map((post, i) => {
+    if (i === 0 || post.lapTimeS !== rows[i - 1]!.lapTimeS) rank = i + 1
+    return { rank, gapS: round(post.lapTimeS - rows[0]!.lapTimeS, 1000), post }
+  })
+}

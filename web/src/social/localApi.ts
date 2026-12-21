@@ -1,0 +1,271 @@
+// `SocialApi` answered inside this browser (WEB-98): the synthetic world (synthetic.ts) under this
+// profile's own records in IndexedDB. No request is ever made; nothing leaves the machine. Every
+// call reads the store afresh, so two tabs agree and a reload shows what was kept.
+//
+// `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
+
+import { getAll, write } from '../store/db'
+import {
+  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage,
+  type LapPost, type LeaderboardEntry, type LeaderboardFilters, type ProfileDraft, type ShareDraft, type SocialApi,
+  type Track, type TrackPage, type User, type UserProfile,
+} from './contracts'
+import { rankLaps, sectorsOf } from './maths'
+import { makeWorld, type World } from './synthetic'
+
+const PAGE = 8
+const ME = 'me'
+
+// The records of the `social` store; the id's prefix is the kind.
+type Rec =
+  | { id: 'profile'; user: User | null }                     // null: signed out
+  | { id: `post:${string}`; post: Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe'> & { trackId: string } }
+  | { id: `track:${string}`; track: Track }
+  | { id: `like:${string}` }
+  | { id: `follow:${string}` }
+  | { id: `comment:${string}`; comment: Omit<Comment, 'author'> }
+
+/** Until it is edited, everyone is "You": nothing asks for a name before a like or a share. */
+const GUEST: User = { id: ME, handle: 'you', name: 'You', avatarSeed: 7, homeTrackId: null, bio: '' }
+
+interface State {
+  me: User | null
+  tracks: Track[]
+  /** Newest first, the counts and likedByMe this browser's own. */
+  posts: LapPost[]
+  comments: Comment[]
+  follows: Set<string>
+}
+
+export class LocalApi implements SocialApi {
+  private readonly latencyMs: number
+  private world: World | null = null
+  constructor(latencyMs = 0) {
+    this.latencyMs = latencyMs
+  }
+
+  // ---- the store ---------------------------------------------------------------------------------
+
+  private async state(): Promise<State> {
+    if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs))
+    const w = (this.world ??= makeWorld())
+    // Storage off (a private window, say): the sample content still reads; only writes fail.
+    const recs = await getAll<Rec>('social').catch(() => [] as Rec[])
+    let me: User | null = GUEST
+    const tracks = [...w.tracks], own: Extract<Rec, { post: unknown }>[] = [], comments = [...w.comments]
+    const likes = new Set<string>(), follows = new Set<string>(), said: Omit<Comment, 'author'>[] = []
+    for (const r of recs) {
+      if ('user' in r) me = r.user
+      else if ('post' in r) own.push(r)
+      else if ('track' in r) tracks.push(r.track)
+      else if ('comment' in r) said.push(r.comment)
+      else if (r.id.startsWith('like:')) likes.add(r.id.slice(5))
+      else if (r.id.startsWith('follow:')) follows.add(r.id.slice(7))
+    }
+    // Signed out, this browser's own laps and comments stay, under the default name.
+    const author = me ?? GUEST
+    for (const c of said) comments.push({ ...c, author })
+    const added = new Map<string, number>()
+    for (const c of said) added.set(c.postId, (added.get(c.postId) ?? 0) + 1)
+    const mine = own.flatMap(({ post: { trackId, ...p } }): LapPost[] => {
+      const t = tracks.find((k) => k.id === trackId)
+      return t ? [{ ...p, author, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, likeCount: 0, commentCount: 0, likedByMe: false }] : []
+    })
+    const posts = [...mine, ...w.posts].map((p) => ({ ...p, likedByMe: likes.has(p.id),
+      likeCount: p.likeCount + (likes.has(p.id) ? 1 : 0), commentCount: p.commentCount + (added.get(p.id) ?? 0) }))
+    posts.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+    return { me, tracks, posts, comments, follows }
+  }
+
+  private async save(ops: { put?: Rec; del?: string }[]): Promise<void> {
+    try {
+      await write(ops.map((o) => ({ store: 'social' as const, ...o })))
+    } catch (e) {
+      console.warn('[social] not saved:', e)
+      throw new SocialError('unavailable', "This browser wouldn't save that — its storage is full or switched off.")
+    }
+  }
+
+  private async signedIn(): Promise<State & { me: User }> {
+    const s = await this.state()
+    if (!s.me) throw new SocialError('signed-out', 'Set up your local profile first.')
+    return s as State & { me: User }
+  }
+
+  /** Keyset paging: the cursor names the last row shown, so a lap shared meanwhile shifts nothing. */
+  private page(posts: LapPost[], cursor?: string | null): FeedPage {
+    let from = 0
+    if (cursor) {
+      const [at, id] = [Number(cursor.slice(0, cursor.indexOf(':'))), cursor.slice(cursor.indexOf(':') + 1)]
+      from = posts.findIndex((p) => p.createdAt < at || (p.createdAt === at && p.id < id))
+      if (from < 0) return { items: [], next: null }
+    }
+    const items = posts.slice(from, from + PAGE), last = items[items.length - 1]
+    return { items, next: last && from + PAGE < posts.length ? `${last.createdAt}:${last.id}` : null }
+  }
+
+  private find(s: State, id: string): LapPost {
+    const p = s.posts.find((q) => q.id === id)
+    if (!p) throw new SocialError('not-found', "That lap isn't here any more.")
+    return p
+  }
+
+  private userOf(s: State, handle: string): User {
+    const u = s.me?.handle === handle ? s.me : this.world!.users.find((v) => v.handle === handle)
+    if (!u) throw new SocialError('not-found', `Nobody here is called @${handle}.`)
+    return u
+  }
+
+  // ---- reads -------------------------------------------------------------------------------------
+
+  async feed(cursor?: string | null): Promise<FeedPage> {
+    return this.page((await this.state()).posts, cursor)
+  }
+
+  async records(): Promise<LapPost[]> {
+    const s = await this.state()
+    return s.tracks.map((t) => rankLaps(s.posts.filter((p) => p.track.id === t.id))[0]?.post)
+      .filter((p): p is LapPost => !!p).sort((a, b) => a.track.name.localeCompare(b.track.name))
+  }
+
+  async tracks(): Promise<Track[]> {
+    return (await this.state()).tracks.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async track(id: string): Promise<TrackPage> {
+    const s = await this.state()
+    const track = s.tracks.find((t) => t.id === id)
+    if (!track) throw new SocialError('not-found', "That track isn't here.")
+    const posts = s.posts.filter((p) => p.track.id === id), ranked = rankLaps(posts)
+    const has = new Set(posts.map((p) => p.vehicleClass))
+    return { track, record: ranked[0]?.post ?? null, laps: posts.length, drivers: ranked.length, classes: VEHICLE_CLASSES.filter((c) => has.has(c)) }
+  }
+
+  async trackLaps(id: string, cursor?: string | null): Promise<FeedPage> {
+    return this.page((await this.state()).posts.filter((p) => p.track.id === id), cursor)
+  }
+
+  async leaderboard(trackId: string, filters: LeaderboardFilters = {}): Promise<LeaderboardEntry[]> {
+    return rankLaps((await this.state()).posts.filter((p) => p.track.id === trackId), filters.vehicleClass)
+  }
+
+  private profile(s: State, user: User): UserProfile {
+    const laps = s.posts.filter((p) => p.author.id === user.id)
+    const tracks = [...new Set(laps.map((p) => p.track.id))]
+    const following = s.follows.has(user.id)
+    return { user, isMe: user.id === ME, following, followers: (this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
+      stats: { laps: laps.length, tracks: tracks.length,
+        records: tracks.filter((t) => rankLaps(s.posts.filter((p) => p.track.id === t))[0]!.post.author.id === user.id).length } }
+  }
+
+  async user(handle: string): Promise<UserProfile> {
+    const s = await this.state()
+    return this.profile(s, this.userOf(s, handle))
+  }
+
+  async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {
+    const s = await this.state(), u = this.userOf(s, handle)
+    return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
+  }
+
+  async post(id: string): Promise<LapPost> {
+    return this.find(await this.state(), id)
+  }
+
+  async comments(postId: string): Promise<Comment[]> {
+    return (await this.state()).comments.filter((c) => c.postId === postId).sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  async me(): Promise<User | null> {
+    return (await this.state()).me
+  }
+
+  // ---- writes ------------------------------------------------------------------------------------
+
+  async follow(handle: string, on = true): Promise<UserProfile> {
+    const s = await this.signedIn(), u = this.userOf(s, handle)
+    if (u.id === ME) throw new SocialError('invalid', "You can't follow yourself.")
+    await this.save([on ? { put: { id: `follow:${u.id}` } } : { del: `follow:${u.id}` }])
+    if (on) s.follows.add(u.id)
+    else s.follows.delete(u.id)
+    return this.profile(s, u)
+  }
+
+  async like(postId: string, on = true): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>> {
+    const p = this.find(await this.signedIn(), postId)
+    await this.save([on ? { put: { id: `like:${postId}` } } : { del: `like:${postId}` }])
+    return { likedByMe: on, likeCount: p.likeCount + (on ? 1 : 0) - (p.likedByMe ? 1 : 0) }
+  }
+
+  async comment(postId: string, text: string): Promise<Comment> {
+    const s = await this.signedIn()
+    this.find(s, postId)
+    const said = text.trim()
+    if (!said || said.length > COMMENT_MAX) throw new SocialError('invalid', `A comment is 1 to ${COMMENT_MAX} characters.`)
+    const c = { id: crypto.randomUUID(), postId, text: said, createdAt: Date.now() }
+    await this.save([{ put: { id: `comment:${c.id}`, comment: c } }])
+    return { ...c, author: s.me }
+  }
+
+  async share(d: ShareDraft): Promise<LapPost> {
+    const s = await this.signedIn()
+    const n = d.trace.t.length
+    if (!(d.lapTimeS > 0) || n < 2 || [d.trace.speed, d.trace.x, d.trace.y].some((a) => a.length !== n) ||
+      !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
+      throw new SocialError('invalid', "This lap has no telemetry that can be shared.")
+    }
+    const ops: { put: Rec }[] = []
+    let track: Track | undefined
+    if ('id' in d.track) {
+      const { id } = d.track
+      track = s.tracks.find((t) => t.id === id)
+      if (!track) throw new SocialError('not-found', "That track isn't here.")
+    } else {
+      const name = d.track.name.trim().slice(0, 60)
+      if (!name) throw new SocialError('invalid', 'Give the new track a name.')
+      // The same name again is the same track.
+      track = s.tracks.find((t) => t.name.toLowerCase() === name.toLowerCase())
+      if (!track) {
+        track = { id: `u-${crypto.randomUUID()}`, name, country: '', lengthM: Math.round(d.trace.lengthM),
+          outline: d.trace.x.slice(0, -1).map((x, i) => [x, d.trace.y[i]!]) }
+        ops.push({ put: { id: `track:${track.id}`, track } })
+      }
+    }
+    const post = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: Math.round(d.lapTimeS * 1000) / 1000, createdAt: Date.now(),
+      vehicleClass: d.vehicleClass, conditions: d.conditions, caption: d.caption.trim().slice(0, CAPTION_MAX), visibility: d.visibility,
+      sectorsS: sectorsOf(d.trace), trace: d.trace }
+    ops.push({ put: { id: `post:${post.id}`, post } })
+    await this.save(ops)
+    return this.find(await this.state(), post.id)
+  }
+
+  async remove(postId: string): Promise<void> {
+    const s = await this.signedIn()
+    if (this.find(s, postId).author.id !== ME) throw new SocialError('forbidden', 'Only its author can delete a lap.')
+    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` },
+      ...s.comments.filter((c) => c.postId === postId).map((c) => ({ del: `comment:${c.id}` }))])
+  }
+
+  // ---- the local profile: stubs for a real sign-in -------------------------------------------------
+
+  private async keepProfile(d: ProfileDraft): Promise<User> {
+    const s = await this.state()
+    const handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = d.name.trim().slice(0, 40)
+    if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A handle is 2 to 20 letters, digits or underscores.')
+    if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
+    if (this.world!.users.some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
+    const user: User = { ...(s.me ?? GUEST), handle, name, bio: (d.bio ?? s.me?.bio ?? '').trim().slice(0, 160) }
+    await this.save([{ put: { id: 'profile', user } }])
+    return user
+  }
+
+  updateMe(d: ProfileDraft): Promise<User> {
+    return this.keepProfile(d)
+  }
+  signIn(d: ProfileDraft): Promise<User> {
+    return this.keepProfile(d)
+  }
+  async signOut(): Promise<void> {
+    await this.save([{ put: { id: 'profile', user: null } }])
+  }
+}
