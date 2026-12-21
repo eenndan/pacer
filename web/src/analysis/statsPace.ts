@@ -27,10 +27,10 @@ import type { StripRow } from './quality'
 import { lagClause, rotationMeasured, rotationRow, type RotationCheck } from './rotation'
 
 const DASH = '—'
-const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
-const MIN_SPREAD_LAPS = 3, MIN_MIDDLE_HALF_N = 5
+export const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
+export const MIN_SPREAD_LAPS = 3, MIN_MIDDLE_HALF_N = 5
 const PB_PRECISION_S = 0.07, ESTIMATED_CLOCK_TIE_S = 0.15   // library / lap_race
-const RACE_PACE_CAPTION = `race pace · best ${RACE_PACE_N}-lap mean`
+export const RACE_PACE_CAPTION = `race pace · best ${RACE_PACE_N}-lap mean`
 const SIGMA_CAPTION = 'σ lap', ROLLING_CAPTION = 'best rolling'
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
@@ -41,7 +41,7 @@ const shortCaption = (w: Shortfall) => `needs ${plural(w.need, 'clean lap')}${w.
 const blank = (caption: string, w: Shortfall) => `${caption.split(' · ')[0]} · ${shortCaption(w)}`
 
 /** stats.consecutive_runs */
-function runs(ids: number[]): number[][] {
+export function runs(ids: number[]): number[][] {
   const out: number[][] = []
   for (const i of ids) {
     const last = out[out.length - 1]
@@ -52,7 +52,7 @@ function runs(ids: number[]): number[][] {
 }
 
 /** stats.best_consecutive_mean(values, n, ids): np.convolve's window means, never across an id gap. */
-function bestConsecutiveMean(values: number[], ids: number[], n = RACE_PACE_N): number | null {
+export function bestConsecutiveMean(values: number[], ids: number[], n = RACE_PACE_N): number | null {
   if (values.length < n) return null
   const pos = new Map(ids.map((i, k) => [i, k]))
   let best: number | null = null
@@ -70,7 +70,7 @@ function bestConsecutiveMean(values: number[], ids: number[], n = RACE_PACE_N): 
 }
 
 /** stats.theil_sen_slope(values, x) */
-function theilSen(a: number[], x: number[]): number | null {
+export function theilSen(a: number[], x: number[]): number | null {
   if (a.length < 2) return null
   const s: number[] = []
   for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
@@ -81,7 +81,7 @@ function theilSen(a: number[], x: number[]): number | null {
 }
 
 /** stats.fmt_middle_half (the lap floor) */
-function fmtMiddleHalf(w: number | null): string | null {
+export function fmtMiddleHalf(w: number | null): string | null {
   if (w === null) return null
   // (its third-decimal branch, a width under MARK_MIN_MIDDLE_HALF_S, is unreachable at the lap floor)
   if (w < PB_PRECISION_S) return `< ${PB_PRECISION_S.toFixed(2)} s`
