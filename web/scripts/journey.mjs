@@ -86,6 +86,9 @@
 // chapter 2, a chapter twice, a drop while an export runs, an export cancelled midway (whether the
 // picked file is left), a reload mid-scan — what the user reads (digits masked) and any error.
 //
+// WEB-84, with --measure: --seek drives the seek bar and the quality bar under it (seekStep);
+// --seeks N presses (30), --seek-out FILE the quality model's runs at each width the bar took.
+//
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
 import { spawn } from 'node:child_process'
@@ -127,6 +130,9 @@ let lateProfile = false
 let hovers = false
 let tabOpen = false
 let unread = false
+let seek = false
+let seekN = 30
+let seekOut = null
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -163,6 +169,9 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--hovers') hovers = true
   else if (args[i] === '--tab-open') tabOpen = true
   else if (args[i] === '--unread') unread = true
+  else if (args[i] === '--seek') seek = true
+  else if (args[i] === '--seeks') seekN = Number(args[++i])
+  else if (args[i] === '--seek-out') seekOut = args[++i]
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -493,6 +502,17 @@ async function measureRun(browser, url) {
     URL.createObjectURL = (o) => { const u = c(o); live.add(u); return u }
     URL.revokeObjectURL = (u) => { live.delete(u); r(u) }
   })
+  // --seek: drop → the quality bar's first draw (its debug object appears with the first draw)
+  if (seek) await ctx.addInitScript(() => {
+    const poll = () => {
+      const q = window.__pacerQuality
+      if (q?.runs?.().runs.length) {
+        const d = performance.getEntriesByName('pacer:drop').pop()?.startTime ?? 0
+        window.__qFirst = { draw: performance.now() - d, late: window.__pacerPerf?.()['g-late'] ?? NaN }
+      } else requestAnimationFrame(poll)
+    }
+    requestAnimationFrame(poll)
+  })
   const page = await ctx.newPage()
   page.on('pageerror', (e) => console.error('page error:', e.message))
   await page.goto(`${url}/?perf`)
@@ -749,6 +769,7 @@ async function measureAll(browser, url) {
       `element now at ${st.c.toFixed(2)} s of a ${st.d.toFixed(1)} s chapter, paused=${st.paused}`)
   } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : 'no lap crosses a chapter boundary'}`)
 
+  if (seek) await seekStep(page, want)
   if (panels) await panelsStep(page, want)
   if (modes) await modesStep(browser, page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
   if (statsTabs) await statsStep(page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
@@ -792,6 +813,287 @@ const pct = (a, q) => { const b = [...a].sort((x, y) => x - y); return b.length 
 const userLines = (page) => page.evaluate(() => [...document.querySelectorAll('#msg, .live, .error, [role=alert], .notice, .export-line, .export')]
   .filter((e) => getComputedStyle(e).display !== 'contents' && e.getClientRects().length && e.textContent.trim())
   .map((e) => e.textContent.trim().replace(/G[A-Z]\d{6}\.MP4/gi, '<file>').replace(/\d/g, '#').slice(0, 160)))
+
+/** WEB-84 (--seek): the WEB-83 seek bar and the WEB-82 quality bar under it, on the files dropped.
+ *  Seek bar: press → first frame over --seeks N presses spread across every chapter (those that
+ *  change chapter counted apart), a 5 s drag across a chapter join (seeks issued against seeks
+ *  landed, the frame it ends on, the chapter shown), ←/→/Shift/Home/End, the playhead against the
+ *  presented frame's media time over 20 s of play, and 20 s of play with both bars visible (dropped
+ *  frames, rAF frame times, long tasks, quality-bar draws); in compare the bar's span against lap
+ *  A's window and a seek inside it settling pane B. Quality bar: drop → its first draw, present
+ *  after the late message, the canvas's non-good segments against the model's at 1400 and 360 px,
+ *  the hover inside the viewport and gone on leave, a seek to the first non-good run's start, one
+ *  redraw per resize. Counts, px, ms and equal / not equal only. With --seek-out FILE the model's
+ *  runs at each width the bar took go to FILE (for the desktop's runs at the same widths). */
+async function seekStep(page, want) {
+  const BAR = '.slot-video .player > .player-row .seek'
+  const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+  const st = () => page.evaluate((sel) => {
+    const S = window.__pacerProxy.sync(), el = document.querySelector(sel), head = el.querySelector('.seek-head')
+    const starts = [...S.table.starts], durs = [...S.table.durations]
+    return { t: S.currentT, ch: S.chapter, f: S.frameDt, starts, end: Math.max(...starts.map((a, k) => a + durs[k])),
+      lo: Number(el.getAttribute('aria-valuemin')), hi: Number(el.getAttribute('aria-valuemax')),
+      x: new DOMMatrix(getComputedStyle(head).transform).m41, w: el.clientWidth, playing: S.playing, text: el.getAttribute('aria-valuetext') }
+  }, BAR)
+  const chOf = (t, starts) => starts.filter((a) => a <= t + 1e-6).length - 1
+  await pauseAll(page)
+  await page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }).catch(() => {})
+  // press → first frame: the pointerdown's own timestamp to the seek's first presented frame
+  // (VideoSync.onSeekFrame, the clock lap clicks are timed on), and VideoSync's own issue → frame
+  await page.evaluate(() => {
+    window.__pd = 0; window.__sf = 0; window.__issued = 0; window.__seeked = 0
+    document.addEventListener('pointerdown', (e) => { window.__pd = e.timeStamp }, true)
+    const wrap = () => {
+      const S = window.__pacerProxy.sync()
+      if (S.__w) return
+      S.__w = true
+      const o = S.onSeekFrame, sk = S.seek.bind(S)
+      S.onSeekFrame = (ms) => { window.__sf = performance.now(); o?.(ms) }
+      S.seek = (t) => { window.__issued++; sk(t) }
+    }
+    wrap(); window.__wrap = wrap
+    for (const v of document.querySelectorAll('video')) v.addEventListener('seeked', () => window.__seeked++)
+  })
+  let s = await st()
+  const box = await (await page.$(BAR)).boundingBox(), y = box.y + box.height / 2
+  // the bar's true end: aria-valuemax is the end rounded up to a whole second
+  const hiT = s.hi === Math.ceil(s.end) ? s.end : s.hi
+  const xAt = (t) => box.x + ((t - s.lo) / (hiT - s.lo)) * box.width
+  const tAt = (x) => s.lo + ((x - box.x) / box.width) * (hiT - s.lo)
+  console.log(`seek bar:      ${box.width.toFixed(0)} px wide, range ${s.lo}–${s.hi} s against the chapters' video end ${s.end.toFixed(2)} s; ${s.starts.length} chapters`)
+  // 1. presses spread over the whole bar, every chapter visited, chapter changes counted apart
+  const N = seekN, press = [], cross = [], same = [], own = [], perCh = new Array(s.starts.length).fill(0)
+  let off = 0
+  for (let k = 0; k < N; k++) {
+    // chapter ⌊k/2⌋ mod n, at a golden-ratio spread inside it: every chapter visited, about half
+    // the presses changing chapter
+    const c = Math.floor(k / 2) % s.starts.length, a = s.starts[c], b = s.starts[c + 1] ?? s.end
+    const f = (a + (b - a) * (((k * 0.618034) % 0.9) + 0.05) - s.lo) / (hiT - s.lo)
+    const before = await st()
+    await page.evaluate(() => { window.__wrap(); window.__sf = 0 })
+    await page.mouse.click(box.x + box.width * f, y)
+    await landed()
+    await page.waitForFunction(() => window.__sf > 0, null, { timeout: 5000 }).catch(() => {})
+    const r = await page.evaluate(() => ({ pd: window.__pd, sf: window.__sf, ms: window.__pacerProxy.sync().lastSeekMs }))
+    const g = await st()
+    const aim = tAt(box.x + box.width * f)
+    off = Math.max(off, Math.abs(g.t - aim))
+    const ms = r.sf - r.pd
+    if (process.env.JOURNEY_SEEK_DEBUG) {
+      const nowBox = await (await page.$(BAR)).boundingBox()
+      console.log(`  press ${k}: f ${f.toFixed(3)} aim ${aim.toFixed(1)} got ${g.t.toFixed(1)} ch ${before.ch}→${g.ch} head ${g.x.toFixed(1)} want ${(box.width * f).toFixed(1)} box ${box.x.toFixed(1)}/${box.y.toFixed(1)}/${box.width.toFixed(1)} now ${nowBox.x.toFixed(1)}/${nowBox.y.toFixed(1)}/${nowBox.width.toFixed(1)} clientW ${g.w} ${ms.toFixed(0)} ms`)
+    }
+    press.push(ms); own.push(r.ms)
+    perCh[g.ch]++;
+    (g.ch !== before.ch ? cross : same).push(ms)
+    await page.waitForTimeout(150)
+  }
+  const fm = (a) => a.length ? `median ${med(a).toFixed(0)} / p95 ${pct(a, 0.95).toFixed(0)} / max ${Math.max(...a).toFixed(0)} ms (${a.length})` : 'none'
+  console.log(`seek presses:  press → first frame ${fm(press)}; across a chapter ${fm(cross)}; same chapter ${fm(same)}; ` +
+    `VideoSync issue → frame median ${med(own).toFixed(0)} max ${Math.max(...own).toFixed(0)} ms; per chapter ${perCh.join('/')}; ` +
+    `max |landed − the pointer's time| ${(off * 1000).toFixed(1)} ms (budget < 300 ms)`)
+  // 2. a 5 s drag across the first chapter join, the pointer moving every ~16 ms
+  const join = s.starts[1] ?? s.end / 2
+  const xa = xAt(join) - Math.min(60, box.width * 0.1), xb = xAt(join) + Math.min(60, box.width * 0.1)
+  await page.evaluate(() => { window.__wrap(); window.__issued = 0; window.__seeked = 0 })
+  await page.mouse.move(xa, y); await page.mouse.down()
+  const t0 = Date.now()
+  let moves = 0
+  while (Date.now() - t0 < 5000) {
+    const u = (Date.now() - t0) / 5000
+    await page.mouse.move(xa + (xb - xa) * u, y); moves++
+    await page.waitForTimeout(16)
+  }
+  await page.mouse.move(xb, y); await page.mouse.up()
+  const dragMs = Date.now() - t0
+  await landed()
+  await page.waitForTimeout(300)
+  const dz = await page.evaluate(() => ({ issued: window.__issued, seeked: window.__seeked }))
+  s = await st()
+  const dragTo = tAt(xb)
+  const shown = await page.evaluate(() => new Promise((res) => {
+    const S = window.__pacerProxy.sync(), v = [...document.querySelectorAll('video')].find((e) => e.getClientRects().length) ?? document.querySelector('video')
+    v.requestVideoFrameCallback((_n, m) => res({ mt: m.mediaTime, ch: S.chapter, start: S.table.starts[S.chapter] }))
+    setTimeout(() => res({ mt: v.currentTime, ch: S.chapter, start: S.table.starts[S.chapter], still: true }), 400)
+  }))
+  // one frame of the recording (VideoSync's frameDt is a 24 fps guess until playback has measured it)
+  const fr = Math.min(s.f, 1 / 59.94)
+  const dragOk = s.ch === chOf(dragTo, s.starts) && Math.abs(s.t - dragTo) <= fr + 1e-3 && Math.abs(shown.mt + shown.start - dragTo) <= fr + 1e-3
+  console.log(`seek drag:     ${(dragMs / 1000).toFixed(1)} s across join 1, ${moves} pointer moves → ${dz.issued} seeks issued, ${dz.seeked} landed (seeked); ` +
+    `final frame − target ${((s.t - dragTo) * 1000).toFixed(1)} ms (one frame ≤ ${(fr * 1000).toFixed(1)}), picture's frame − target ${((shown.mt + shown.start - dragTo) * 1000).toFixed(1)} ms, ` +
+    `chapter ${s.ch + 1} (target's ${chOf(dragTo, s.starts) + 1}): ${dragOk ? 'ok' : 'WRONG'}`)
+  // 3. keys
+  await page.focus(BAR)
+  const keyTo = async (k, aim) => {
+    await page.keyboard.press(k)
+    await landed()
+    const g = await st()
+    return { g, ok: Math.abs(g.t - aim) <= Math.min(g.f, 1 / 59.94) + 1e-3, d: (g.t - aim) * 1000 }
+  }
+  const ks = []
+  let g = s
+  for (const [k, d] of [['ArrowRight', 1], ['Shift+ArrowRight', 5], ['ArrowLeft', -1], ['Shift+ArrowLeft', -5]]) { const r = await keyTo(k, g.t + d); ks.push([k, r.ok, r.d]); g = r.g }
+  { const r = await keyTo('Home', s.lo); ks.push(['Home', r.ok, r.d]) }
+  { const r = await keyTo('End', s.end); ks.push(['End', r.ok, r.d]); g = r.g }
+  console.log(`seek keys:     ${ks.map(([k, ok, d]) => `${k} ${ok ? 'ok' : 'OFF'} (${d.toFixed(1)} ms)`).join(', ')}; at End chapter ${g.ch + 1} of ${s.starts.length}, label pattern ${/^\d+:\d\d of \d+:\d\d$/.test(g.text) ? 'ok' : 'WRONG'}`)
+  // 4. 20 s of play from 30 %: the playhead against each presented frame's media time, dropped
+  //    frames, rAF frame times, long tasks, and the quality bar's draws (expect none)
+  await page.mouse.click(box.x + box.width * 0.3, y)
+  await landed()
+  await page.evaluate((sel) => {
+    const S = window.__pacerProxy.sync(), el = document.querySelector(sel), head = el.querySelector('.seek-head')
+    const v = document.querySelector('video')
+    window.__lt = []; window.__rf = []; window.__px = 0; window.__pxN = 0
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration) }).observe({ type: 'longtask' })
+    window.__mt = null
+    const arm = () => v.requestVideoFrameCallback((_n, m) => { window.__mt = [m.mediaTime, S.chapter]; if (window.__run) arm() })
+    window.__run = true; arm()
+    const lo = Number(el.getAttribute('aria-valuemin')), w = el.clientWidth
+    const [blo, bhi] = [Number(el.getAttribute('aria-valuemin')), Number(el.getAttribute('aria-valuemax'))]
+    void lo
+    let last = performance.now()
+    const tick = (now) => {
+      window.__rf.push(now - last); last = now
+      if (window.__mt) {
+        const [mt, ch] = window.__mt
+        const t = mt + S.table.starts[ch]
+        const end = Math.max(...[...S.table.starts].map((a, k) => a + S.table.durations[k]))
+        const x = new DOMMatrix(getComputedStyle(head).transform).m41
+        void blo; void bhi
+        window.__px = Math.max(window.__px, Math.abs(x - (Math.min(t, end) / end) * w)); window.__pxN++
+      }
+      if (window.__run) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    window.__q0 = v.getVideoPlaybackQuality(); window.__d0 = window.__pacerQuality?.draws.length ?? 0
+    S.play()
+  }, BAR)
+  await page.waitForTimeout(20000)
+  const pl = await page.evaluate(() => {
+    window.__run = false
+    const v = document.querySelector('video'), q = v.getVideoPlaybackQuality(), S = window.__pacerProxy.sync()
+    S.pause()
+    return { dropped: q.droppedVideoFrames - window.__q0.droppedVideoFrames, total: q.totalVideoFrames - window.__q0.totalVideoFrames,
+      rf: window.__rf.slice(2), lt: window.__lt, px: window.__px, n: window.__pxN, draws: (window.__pacerQuality?.draws.length ?? 0) - window.__d0 }
+  })
+  console.log(`seek play 20 s: playhead − presented frame's time max ${pl.px.toFixed(2)} px over ${pl.n} frames; ${pl.dropped} of ${pl.total} frames dropped; ` +
+    `rAF p50 ${pct(pl.rf, 0.5).toFixed(1)} / p95 ${pct(pl.rf, 0.95).toFixed(1)} / max ${Math.max(...pl.rf).toFixed(1)} ms; long tasks ${pl.lt.length}${pl.lt.length ? ` (max ${Math.max(...pl.lt).toFixed(0)} ms)` : ''}; quality-bar draws ${pl.draws}`)
+
+  // 5. the quality bar: present, its canvas against the model at this width, the hover, the seek
+  const read = () => page.evaluate(() => {
+    const cv = document.querySelector('.slot-video .seek canvas.qbar'), m = window.__pacerQuality?.runs?.()
+    if (!cv || !m) return null
+    const g2 = cv.getContext('2d'), W = cv.width, H = cv.height, d = g2.getImageData(0, 0, W, H).data, dpr = W / m.w
+    const cols = []
+    for (let x = 0; x < m.w; x++) {
+      const rows = [], X = Math.min(W - 1, Math.floor(x * dpr + dpr / 2))
+      for (let j = 0; j < 4; j++) { const Y = Math.min(H - 1, Math.floor(j * dpr + dpr / 2)), o = (Y * W + X) * 4; rows.push(d[o + 3] > 0 ? [d[o], d[o + 1]] : null) }
+      const on = rows.map(Boolean), red = rows.find(Boolean)?.[0] > 200 && rows.find(Boolean)?.[1] < 120
+      cols.push(!on.some(Boolean) ? 0 : !on[0] && !on[1] && on[2] && on[3] ? 2 : on.every(Boolean) && !red ? 3 : red ? 1 : 4)
+    }
+    const r = cv.getBoundingClientRect(), bar = cv.parentElement.getBoundingClientRect()
+    return { m, cols, hidden: cv.hidden, left: r.left, cssW: r.width, barLeft: bar.left, barW: bar.width, draws: window.__pacerQuality.draws.length }
+  })
+  // the canvas's runs of drawn columns: a column is "not good" unless inked as the good band
+  const drawnRuns = (cols) => { let n = 0; for (let x = 0; x < cols.length; x++) if (cols[x] !== 3 && (x === 0 || cols[x - 1] === 3 || cols[x - 1] !== cols[x])) n++; return n }
+  const judge = (q) => {
+    const wantC = new Array(q.m.w).fill(0), edges = []
+    for (const [x, w, c] of q.m.runs) { for (let k = x; k < x + w; k++) wantC[k] = c; edges.push(x, x + w) }
+    let bad = 0
+    for (let x = 0; x < q.m.w; x++) if (q.cols[x] !== wantC[x] && !edges.some((e) => Math.abs(e - x) <= 1)) bad++
+    // the drawn segments as the canvas shows them: a run of equal drawn classes, gaps included,
+    // inside the model's span (columns past the strip are empty in both)
+    const span = q.m.runs.length ? q.m.runs.at(-1)[0] + q.m.runs.at(-1)[1] : 0
+    return { model: q.m.runs.filter(([, , c]) => c !== 3).length, drawn: drawnRuns(q.cols.slice(0, span)), bad, span }
+  }
+  const qOut = {}
+  let q = await read()
+  if (!q || q.hidden || !q.m.runs.length) console.log(`quality bar:   ${q ? (q.hidden ? 'HIDDEN' : 'no runs') : 'NOT PRESENT'}`)
+  else {
+    const j1 = judge(q)
+    qOut[q.m.w] = q.m.runs
+    const firstDraw = await page.evaluate(() => window.__qFirst ?? null)
+    console.log(`quality bar:   present after the late message; drop → first draw ${firstDraw ? `${firstDraw.draw.toFixed(0)} ms (late message ${firstDraw.late.toFixed(0)} ms)` : 'not timed'}; ` +
+      `${q.m.w} px: model ${j1.model} non-good segments, canvas ${j1.drawn}: ${j1.model === j1.drawn ? 'equal' : 'NOT EQUAL'}; ${j1.bad} columns off the model (±1 px at edges); ` +
+      `the strip's runs end at ${j1.span} of ${q.m.w} px, ${q.cols.slice(j1.span).filter((c) => c !== 0).length} columns inked past them; ` +
+      `canvas ${Math.abs(q.left - q.barLeft) < 0.5 && Math.abs(q.cssW - q.barW) < 0.5 ? 'aligned with' : 'NOT aligned with'} the seek bar (Δleft ${(q.left - q.barLeft).toFixed(2)} px, Δwidth ${(q.cssW - q.barW).toFixed(2)} px)`)
+    const bad = q.m.runs.filter(([, , c]) => c !== 3)
+    if (bad.length) {
+      const [x0] = bad[0], t = q.m.lo + (x0 / q.m.w) * (q.m.hi - q.m.lo)
+      await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t)
+      await landed()
+      const head = await page.evaluate((sel) => new DOMMatrix(getComputedStyle(document.querySelector(sel + ' .seek-head')).transform).m41, BAR)
+      const segX = x0 * (q.cssW / q.m.w)
+      const b2 = await (await page.$(BAR)).boundingBox()
+      await page.mouse.move(b2.x + segX + 1, b2.y + b2.height * 0.8)
+      const shownTip = await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 }).then(() => true).catch(() => false)
+      const tip = await page.evaluate(() => { const e = document.querySelector('.qbar-tip'), r = e.getBoundingClientRect(); return { n: e.textContent.length, inV: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight } })
+      await page.mouse.move(b2.x + b2.width / 2, b2.y - 200)
+      await page.waitForTimeout(150)
+      const gone = await page.$eval('.qbar-tip', (e) => e.hidden)
+      console.log(`quality seek:  to the first non-good segment's start: playhead − its left edge ${(head - segX).toFixed(2)} px (${Math.abs(head - segX) <= 1 ? 'ok' : 'OFF'}); ` +
+        `hover: ${shownTip ? `${tip.n} chars, inside the viewport ${tip.inV}` : 'NOT SHOWN'}; gone on leave ${gone}`)
+    } else console.log('quality seek:  no non-good segment at this width')
+    // a resize redraws once; then 360 px
+    const d0 = q.draws
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await page.waitForTimeout(400)
+    const d1 = (await read()).draws
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForFunction((w) => window.__pacerQuality.runs().w !== w, q.m.w, { timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(400)
+    const q2 = await read()
+    const j2 = judge(q2)
+    qOut[q2.m.w] = q2.m.runs
+    const sb = await page.evaluate((sel) => { const el = document.querySelector(sel), r = el.getBoundingClientRect(), row = el.parentElement.getBoundingClientRect(); return { inRow: r.left >= row.left && r.right <= row.right, wide: document.documentElement.scrollWidth } }, BAR)
+    console.log(`quality 360:   resize 1400 → 1200 px: ${d1 - d0} draw(s); ${q2.m.w} px: model ${j2.model} non-good segments, canvas ${j2.drawn}: ${j2.model === j2.drawn ? 'equal' : 'NOT EQUAL'}; ` +
+      `${j2.bad} columns off; bar in its row ${sb.inRow}, page ${sb.wide} px wide`)
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await page.waitForTimeout(400)
+    const q3 = await read()
+    qOut[q3.m.w] = q3.m.runs
+    // 10 s of play: draws
+    await page.evaluate(() => { window.__d0 = window.__pacerQuality.draws.length; window.__pacerProxy.sync().play() })
+    await page.waitForTimeout(10000)
+    const dPlay = await page.evaluate(() => { window.__pacerProxy.sync().pause(); return window.__pacerQuality.draws.length - window.__d0 })
+    console.log(`quality play:  ${dPlay} draws over 10 s of play`)
+  }
+  if (seekOut) {
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(seekOut, JSON.stringify({ lo: q?.m.lo, hi: q?.m.hi, runs: qOut }))
+  }
+
+  // 6. compare: the bar spans lap A's window; a seek inside it moves both panes
+  const laps = want?.laps ?? []
+  const rows = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr) => ({ n: parseInt(tr.querySelector('td').textContent, 10), valid: !tr.classList.contains('invalid') })))
+  const ok = rows.filter((r) => r.valid)
+  if (ok.length >= 2) {
+    const a = ok[Math.floor(ok.length / 3)].n, b = ok.at(-2).n
+    const ri = (n) => rows.findIndex((r) => r.n === n)
+    await (await page.$$('section.laps tbody tr'))[ri(a)].$('td:nth-child(2)').then((e) => e.click())
+    await page.waitForTimeout(300)
+    await (await page.$$('section.laps tbody tr'))[ri(b)].$('button.vs').then((e) => e.click())
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 15000 })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForTimeout(800)
+    const L = laps.find((l) => l.n === a)
+    const c0 = await st()
+    const bc = await (await page.$(BAR)).boundingBox()
+    await page.evaluate(() => { if (window.__pacerCompare.settle) window.__pacerCompare.settle.doneAt = 0 })
+    await page.mouse.click(bc.x + bc.width * 0.6, bc.y + bc.height / 2)
+    const settled = await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1]?.paused, null, { timeout: 8000 }).then(() => true).catch(() => false)
+    await page.waitForTimeout(800)
+    const c = await page.evaluate(() => {
+      const d = window.__pacerCompare, S = window.__pacerProxy.sync()
+      return { aT: S.currentT, tA: d.settle?.tA, target: d.settle?.target, bT: d.bT(), f: d.frameS, ms: d.settle ? d.settle.doneAt - d.settle.at : NaN }
+    })
+    const span = L ? `lo − lap A start ${(c0.lo - Math.floor(L.start_media_t)).toFixed(0)} s, hi − lap A end ${(c0.hi - Math.ceil(L.end_media_t)).toFixed(0)} s (aria, whole seconds)` : `${(c0.hi - c0.lo).toFixed(0)} s wide`
+    const inA = L ? c.aT >= L.start_media_t - 1e-3 && c.aT <= L.end_media_t : true
+    console.log(`seek compare:  the bar spans lap A: ${span}; a press at 60 %: pane A ${inA ? 'inside' : 'OUTSIDE'} lap A, ` +
+      `${settled ? `pane B settled in ${c.ms.toFixed(0)} ms, B − its target ${((c.bT - c.target) * 1000).toFixed(1)} ms, A − settle's A ${((c.aT - c.tA) * 1000).toFixed(1)} ms (frame ${(c.f * 1000).toFixed(1)}): ${Math.abs(c.bT - c.target) <= c.f && Math.abs(c.aT - c.tA) <= c.f ? 'ok' : 'OFF'}` : 'pane B DID NOT SETTLE'}`)
+    await page.keyboard.press('c')
+  }
+}
 
 /** WEB-69 (--stats): the Session, Pace, Stints, Moments and Ideal lap tabs on real data. */
 async function statsStep(page, extra) {

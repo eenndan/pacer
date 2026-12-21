@@ -1816,8 +1816,7 @@ if (!realExtra) {
 // Session.quality_timeline cell for cell, and the bar's range the desktop's (0 … the chapters' end);
 // on the seeded strips the cells are the desktop's. Segments [x, width, class] equal at three travel
 // widths; the hover string-equal at every run edge and every 23rd pixel of the 300 px bar; the resting tooltip equal.
-if (!realExtra) {
-  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+const qbarCheck = async () => {
   const { runs } = await import('../video/qualityBar.ts')
   const { describeAt, restTip } = await import('../video/qualityTip.ts')
   let nSeg = 0, nTip = 0, nCase = 0
@@ -1839,9 +1838,9 @@ if (!realExtra) {
     if (bad.length) fail(`quality bar "${name}": ${bad.slice(0, 4).join('; ')}`)
     else nCase++
   }
-  for (const [name, want] of Object.entries(fx.qbar ?? {})) {
+  return { one, session: (name, want) => {
     const s = statsSeen.get(name), q = s?.stats?.qbar
-    if (!q) { fail(`quality bar "${name}": no Session.stats.qbar on the web`); continue }
+    if (!q) { fail(`quality bar "${name}": no Session.stats.qbar on the web`); return }
     const st = s.raw.chapterMediaStartS, d = s.raw.chapterDurationS
     let end = 0
     for (let k = 0; k < st.length; k++) end = Math.max(end, st[k] + d[k])
@@ -1849,11 +1848,29 @@ if (!realExtra) {
     if (JSON.stringify([...q.cls]) !== JSON.stringify(want.cls) || q.cellS !== want.cellS || q.summary !== want.summary)
       fail(`quality bar "${name}": the web's holed strip differs from Session.quality_timeline (${q.cls.length} vs ${want.cls.length} cells, "${q.summary}" vs "${want.summary}")`)
     else one(name, q, want)
-  }
+  }, barOf, counts: () => ({ nSeg, nTip, nCase }) }
+}
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const { one, session, barOf, counts } = await qbarCheck()
+  for (const [name, want] of Object.entries(fx.qbar ?? {})) session(name, want)
   for (const c of fx.qbarCases ?? []) one(c.name, barOf(c), c)
+  const { nSeg, nTip, nCase } = counts()
   const total = Object.keys(fx.qbar ?? {}).length + (fx.qbarCases ?? []).length
   if (total) console.log(`quality bar: ${nCase} of ${total} strips equal (${Object.keys(fx.qbar ?? {}).length} sessions with the web's own holed cells, ` +
     `${(fx.qbarCases ?? []).length} seeded): ${nSeg} segments × [x, width, class] at ${Object.keys((fx.qbarCases ?? [])[0]?.widths ?? {}).join('/')} px, ${nTip} hovers and the resting tooltips string-equal`)
+}
+
+// WEB-84: the quality bar on the recording you name (dump_oracle.py --real real_extra.qbar): the web's
+// own holed strip from the real files against Session.quality_timeline, the range, the segments at
+// three widths, the hovers and the resting tooltip — the synthetic block's checks, on real data.
+if (realExtra?.qbar) {
+  const { session, counts } = await qbarCheck()
+  const before = failures
+  session('real', realExtra.qbar)
+  const { nSeg, nTip, nCase } = counts()
+  console.log(`quality bar (real): ${nCase} of 1 strips equal, ${realExtra.qbar.cls.length} cells; ${nSeg} segments × [x, width, class] at ` +
+    `${Object.keys(realExtra.qbar.widths).join('/')} px, ${nTip} hovers and the resting tooltip string-equal${failures > before ? ' — NOT EQUAL' : ''}`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')
