@@ -282,7 +282,7 @@ export default function StatsPanel(props: { session: Session }) {
                 {quick.level ? <> <span class="stats-level">{quick.level}</span>.</> : null}
                 {quick.notCounted ? <> {quick.notCounted}.</> : null}</p>
               {quick.empty ? <p class="note stats-cap stats-empty"><strong>{quick.empty.title}.</strong> {quick.empty.body}</p> : (
-                <div class="stats-scroll" tabIndex={0} role="region" aria-label="Quickest passes table">
+                <div class="stats-scroll" tabIndex={0} role="region" aria-label="Quickest passes table" data-hover="quickest">
                   <table class="stats-table stats-quickest" aria-labelledby="stats-h-quickest" aria-describedby="stats-cap-quickest">
                     <thead>
                       <tr>{QUICKEST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -447,7 +447,7 @@ export default function StatsPanel(props: { session: Session }) {
             <h3 class="stats-h">SECTORS</h3>
             <p class="note stats-cap" id="stats-cap-sectors">Each sector's best, typical and spread over your clean laps, from
               your sector lines.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Sectors table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Sectors table" data-hover="sectors">
               <table class="stats-table stats-sectors" aria-describedby="stats-cap-sectors">
                 <thead>
                   <tr>{SECTOR_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -495,7 +495,7 @@ export default function StatsPanel(props: { session: Session }) {
                 </thead>
                 <tbody>
                   {st!.stints!.rows.map((r) => (
-                    <tr key={r.cells[0]}><th scope="row" title={`Laps ${r.first}–${r.last}`}>{r.cells[0]}</th>
+                    <tr key={r.cells[0]}><th scope="row">{r.cells[0]}</th>
                       {r.cells.slice(1).map((c, k) => <td key={k}>{c}</td>)}</tr>
                   ))}
                 </tbody>
@@ -505,9 +505,9 @@ export default function StatsPanel(props: { session: Session }) {
           </> : null}
           {/* WEB-65: MOMENTS (statsMoments.ts): a row selects its lap (and moves to the corner of the corner moment) */}
           {cur.id === 'moments' ? <>
-            <h3 class="stats-h">MOMENTS</h3>
+            <h3 class="stats-h" data-hover="momentsHead" tabIndex={0}>MOMENTS</h3>
             <p class="note stats-cap" id="stats-cap-moments">{st!.moments!.note}</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Moments table" data-hover="momentsTable">
               <table class="stats-table stats-facts stats-moments" aria-describedby="stats-cap-moments">
                 <thead>
                   <tr><th scope="col">Moment</th><th scope="col">Where</th></tr>
@@ -553,7 +553,7 @@ export default function StatsPanel(props: { session: Session }) {
                   </thead>
                   <tbody>
                     {st!.idealLap!.rows.map((r) => (
-                      <tr key={r.cells[0]} title={r.tip} onClick={() => r.ring !== null && go(r.ring)}>
+                      <tr key={r.cells[0]} onClick={() => r.ring !== null && go(r.ring)}>
                         <th scope="row">
                           <button type="button" class="stats-go" disabled={r.ring === null}
                             onClick={(e) => { e.stopPropagation(); if (r.ring !== null) go(r.ring) }}

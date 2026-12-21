@@ -8,7 +8,7 @@ collapses onto another, two slanted lines, four lines shortened to 2 m (each cro
 ends). Each set goes through `Session.set_timing_lines` on the session's own start line, then:
 the lines in local metres, every valid lap's `lap_sector_splits`, `collapsed_sector_lines`, and
 the SECTORS and SPLITS cells as `stats_panel._refresh_sectors` / `_refresh_splits` print them
-(their hovers are not ported).
+(their hovers: dump_hovers.py's `cells.sectors`, WEB-80).
 
 WEB-54 adds `suggest`: per session, `Session.suggest_sectors(n)` for n = 1..4 in local metres — the
 lines the map's Add sector places (it replaces the whole set with `suggest_sectors(n + 1)` while

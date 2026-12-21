@@ -32,6 +32,11 @@ primitives plus PACE's shortfall runs and the stitched targets' provisional / de
 dump_tiles.seeded_view (a real stats.SessionStats over them), its PACE, SESSION and slowest-point
 tooltips and the grip envelope's, beside the best rolling lap the view read.
 
+`cells` (WEB-79, WEB-80): every body cell's item toolTip() of the per-cell tables ("" where an item
+has none) — PER LAP, CORNERS BY LAP, STINTS, IDEAL LAP and MOMENTS per session, plus seeded cases;
+`cells.sectors`: SECTORS and SPLITS per session on dump_sectors.line_sets' five line sets (set through
+the real set_timing_lines, cleared after), `cells.sectorCases` the laps timed as measured.
+
 Run from the repo root, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python \
       web/src/analysis/dump_hovers.py [out.json]
@@ -350,12 +355,226 @@ def tile_seeded(known):
     return cases
 
 
+CELL_TABLES = ("perlap", "bylap", "stints", "ideal")
+
+
+def cell_tips(v):
+    """Every body cell's item toolTip() of the per-cell tables on a refreshed StatsView `v`, by the
+    web's data-hover key: rows × cells ("" where an item has none; [] for a hidden table)."""
+    w = {"perlap": v.lap_table, "bylap": v.corner_grid_table, "stints": v.stints_table, "ideal": v.ideal.table,
+         "corners": v.corners.table, "braking": v.braking.table, "straights": v.straights.table}
+    out = {"momentsTable": moment_tips(v.moments)} if hasattr(v, "moments") else {}
+    for k, t in w.items():
+        rows = []
+        if not t.isHidden():
+            for r in range(t.rowCount()):
+                rows.append([(t.item(r, c).toolTip() if t.item(r, c) is not None else "") for c in range(t.columnCount())])
+        out[k] = rows
+    return out
+
+
+def moment_tips(sec):
+    """MOMENTS' rows as the web lays them out: [the Jump button's hover (the label's where the row
+    has no button), the row's label hover] per shown row; the heading's apart (moment_head)."""
+    if sec.body.isHidden():
+        return []
+    return [[(sec.buttons[i].toolTip() if not sec.buttons[i].isHidden() else sec.labels[i].toolTip()), sec.labels[i].toolTip()]
+            for i in range(len(sec.rows)) if not sec.rows[i].isHidden()]
+
+
+def moment_head(sec):
+    return "" if sec.heading.isHidden() else sec.heading.toolTip()
+
+
+def moment_cases():
+    """MOMENTS on seeded moments (dump_stats_more's _MomentsSession through the real section): one
+    row (a tied best lap and no 5-lap window), and a provisional session (no best-lap row)."""
+    import dump_stats_more as dsm
+
+    from studio import story
+    from studio.stats_moments import MomentsSection
+    out = []
+    base = [45.30, 45.12, 45.05, 45.40, 45.20, 45.18, 45.90, 45.10, 45.08, 45.35, 45.22, 45.60]
+    for name, times, prov in (("one row", {0: 45.0, 1: 45.03, 2: 45.5}, False), ("provisional", dict(enumerate(base)), True)):
+        best = min(times, key=times.get)
+        sm = story.session_moments(times, None, best, provisional=prov, clock_estimated=False)
+        sec = MomentsSection(lambda *_: None)
+        sec.refresh(dsm._MomentsSession(sm, False))
+        out.append({"name": name, "times": [[i, t] for i, t in times.items()], "best": best, "provisional": prov,
+                    "want": {"momentsTable": moment_tips(sec)}, "head": moment_head(sec)})
+    return out
+
+
+def cell_cases(known):
+    """The cell branches the sessions may not reach, on the "known" view through the real refresh:
+    a ⚠ set of every kind (a dropout, off the line, timed across a missing / an unreadable chapter),
+    provisional timing and a degraded clock (PER LAP's Time, CORNERS BY LAP's lap time), and STINTS
+    from a patched stint list (a σ under 3 laps, an hour-long run). Each beside the inputs the web
+    builder reads that the session does not carry (cellTip.warn, the mute, the runs)."""
+    from studio import chapters
+    from studio import stats as stats_service
+    from studio.stats_panel import StatsView
+    valid = list(known.valid_lap_ids())
+    degraded = next(dtm.verdict(*t[1:]) for t in dtm.TEXT if dtm.verdict(*t[1:]).degraded)
+    a, b, c, d = valid[1], valid[2], valid[3], valid[4]
+    hit_m = [(2, "GX020068.MP4")]
+    hit_u = [(3, "GX030068.MP4"), (4, "GX040068.MP4"), (5, "GX050068.MP4"), (6, "GX060068.MP4")]
+
+    def gap(i, what, hit):
+        # Session.chapter_gap_notes' sentence (its words; the chapter map it reads is not seeded)
+        return (f"Lap {i + 1} was timed across {what} ({chapters.missing_names(hit)}), so its time is wrong and "
+                "it is kept out of the bests.")
+    gaps = {c: gap(c, "a missing chapter", hit_m), d: gap(d, "a chapter that could not be read", hit_u)}
+    warn = [[b + 1, 12.46, 0], [c + 1, [list(x) for x in hit_m], 0], [d + 1, [list(x) for x in hit_u], 1]]
+    out = []
+    specs = [("every ⚠ kind", dict(dropout_lap_ids=[a], off_line_metres={b: 12.46}, chapter_gap_notes=gaps),
+              {"warn": warn}),
+             ("provisional timing", dict(timing_verified=False), {"provisional": True}),
+             ("degraded clock", dict(timing_quality=degraded), {"mute": degraded.detail()})]
+    for name, acc, inp in specs:
+        with patched(known, **acc) as s:
+            for memo in ("_gap_notes_memo", "_off_line_memo"):
+                s.__dict__.pop(memo, None)
+            v = StatsView(s)
+            v.refresh()
+            want = cell_tips(v)
+            want.pop("momentsTable", None)   # MOMENTS has its own cases (moment_cases)
+            for k in ("corners", "braking", "straights"):   # the sessions cover these (WEB-80): the
+                want.pop(k, None)                           # case does not re-derive the web's rows
+            lap_text = [v.lap_table.item(r, 0).text() for r in range(v.lap_table.rowCount())]
+        out.append({"name": name, "input": {**inp, "lapText": lap_text}, "want": want})
+    # CORNERS BY LAP: the real _refresh_corner_grid over a seeded stats.CornerMatrix — every shade
+    # both ways, a column too thin for a typical (its cells unmarked), muted cells, a blank row
+    ids = valid[:6]
+    times = [[3.00, 2.10, 4.00], [3.24, 2.20, 4.05], [3.31, 2.15, 3.98], [2.77, 2.30, 4.40],
+             [2.69, 2.12, 4.01], [3.05]]
+    res = [[True, True, True], [True, False, True], [True, False, False], [True, True, True],
+           [True, False, True], [True]]
+    m = stats_service.corner_matrix(ids, [1, 4, 7], times, res)
+    with patched(known, corner_matrix=m) as s:
+        v._refresh_corner_grid(s)
+        t = v.corner_grid_table
+        texts = [[t.item(r, c).text() for c in range(t.columnCount())] for r in range(t.rowCount())]
+        heat = [[m.heat(r, c) if m.cells[r][c] is not None and m.resolved[r][c] and m.medians[c] is not None else 0
+                 for c in range(len(m.cids))] for r in range(len(m.lap_ids))]
+        muted = [[m.cells[r][c] is not None and not m.resolved[r][c] for c in range(len(m.cids))] for r in range(len(m.lap_ids))]
+        want = cell_tips(v)["bylap"]
+    out.append({"name": "corners by lap: seeded grid", "input": {
+        "matrix": {"ids": m.lap_ids, "cells": m.cells, "resolved": [[bool(x) for x in r] for r in m.resolved]},
+        "columns": ["Lap", "Lap time", *[f"C{c}" for c in m.cids]], "texts": texts, "heat": heat, "muted": muted},
+        "want": {"bylap": want}})
+    # STINTS: the real _refresh_stints over a patched list
+    v = StatsView(known)
+    v.refresh()
+    st = known.stats
+    runs = [stats_service.Stint(1, [0, 1], 10.0, 130.4, None, 60.1, 60.2, None, None, None, None),
+            stats_service.Stint(2, list(range(3, 9)), 400.0, 4060.6, 269.6, 59.0, 59.5, 0.3, -0.05, 80.0, 0.0),
+            stats_service.Stint(3, [10, 11, 12], 4500.2, 4682.7, 439.6, 59.1, 59.3, 0.12, None, 81.0, None)]
+    try:
+        st.stints = lambda: runs
+        v._refresh_stints(st, "kmh", "km/h")
+        want = cell_tips(v)["stints"]
+    finally:
+        st.__dict__.pop("stints", None)
+    out.append({"name": "stints: seeded runs", "input": {"runs": [
+        {"first": r.lap_ids[0] + 1, "last": r.lap_ids[-1] + 1, "n": r.n, "span": [r.duration_s, r.gap_before_s]} for r in runs]},
+        "want": {"stints": want}})
+    return out
+
+
+def table_cells(t):
+    """Every body cell's item toolTip() of a QTableWidget ([] when hidden)."""
+    if t.isHidden():
+        return []
+    return [[(t.item(r, c).toolTip() if t.item(r, c) is not None else "") for c in range(t.columnCount())]
+            for r in range(t.rowCount())]
+
+
+def sector_cells(s, lines, **acc):
+    """SECTORS' and SPLITS' cell hovers (WEB-80) on `s` with `lines` set through the real
+    set_timing_lines, off a refreshed StatsView (its _refresh_sectors / _refresh_splits), the
+    accessors in `acc` patched; the lines cleared after."""
+    from studio.stats_panel import StatsView
+    start = s.start_line
+    s.set_timing_lines(start, lines, user_confirm=False)
+    try:
+        with patched(s, **acc) as p:
+            v = StatsView(p)
+            v.refresh()
+            return {"sectors": table_cells(v.sector_table), "splits": table_cells(v.splits_table)}
+    finally:
+        s.set_timing_lines(start, [], user_confirm=False)
+
+
+def sector_sets(bases):
+    """Per session, dump_sectors.line_sets' five line sets (the lines the sectors gate passes)."""
+    import dump_sectors as dsc
+    out = {}
+    for name, s in bases.items():
+        out[name] = [{"label": label, "lines": [[x.x1, x.y1, x.x2, x.y2] for x in lines], "want": sector_cells(s, lines)}
+                     for label, lines in dsc.line_sets(s)]
+    return out
+
+
+def sector_cases(known):
+    """The SPLITS branches the sessions miss, through the real refresh on the "known" session's
+    "even 3" set: laps timed as measured (sector_as_measured_ids patched: a ★ lap, a ▼ / plain lap)."""
+    import dump_sectors as dsc
+    lines = dict(dsc.line_sets(known))["even 3"]
+    clean = list(known.consistency_lap_ids())
+    asm = frozenset(clean[:3])
+    return [{"name": "splits: timed as measured", "label": "even 3", "lines": [[x.x1, x.y1, x.x2, x.y2] for x in lines],
+             "asm": sorted(i + 1 for i in asm), "want": sector_cells(known, lines, sector_as_measured_ids=asm)}]
+
+
+def corner_cases(known):
+    """CORNERS' and STRAIGHTS' branches the sessions miss (WEB-80), through the real sections over a
+    seeded report: Best / Median on a corner some laps (and one no lap) were not matched at, a
+    middle half under the 0.01 s floor and one printed to a third decimal, one ◆ alone; a straight
+    counted on fewer laps at both ends, at the trap and at the exit, and on none. Each beside the
+    figures the web builder reads (the rows as printed, cellTip.crn / .str)."""
+    from studio import stats as stats_service
+    from studio.stats_panel import StatsView
+    v = StatsView(known)
+    v.refresh()
+    rep = list(known.corner_report())
+    of = rep[0].n_laps
+    seeded = [replace(rep[0], n=of - 2), replace(rep[1], n=0, best_s=None, median_s=None, sigma_s=None, middle_half_s=None,
+                                                  score=0.0, worst_pass_lap=None, worst_pass_vs_median_s=None, sigma_without_worst_s=None),
+              replace(rep[2], middle_half_s=0.004, score=0.0), replace(rep[3], middle_half_s=0.0661),
+              replace(rep[4], n=of - 1, middle_half_s=0.9, score=5.0), *rep[5:]]
+    phase = known.phase_report()
+    tri = dict(zip(phase.cids, phase.rows, strict=True)) if phase is not None else {}
+    out = []
+    with patched(known, corner_report=seeded) as s:
+        v.corners.refresh(s, "kmh", "km/h")
+        t = v.corners.table
+        texts = [[t.item(r, c).text() for c in range(t.columnCount())] for r in range(t.rowCount())]
+        rows = [{"n": cr.cid, "direction": "left" if cr.direction > 0 else "right", "cells": texts[r],
+                 "marked": texts[r][4].startswith("◆")} for r, cr in enumerate(seeded)]
+        crn = [[cr.n, cr.n_laps, cr.middle_half_s, cr.score,
+                [cr.worst_pass_lap + 1, stats_service._worst_pass_gap(cr), cr.sigma_without_worst_s] if cr.one_pass_sigma else None,
+                list(tri[cr.cid]) if tri.get(cr.cid) is not None else None] for cr in seeded]
+        out.append({"name": "corners: seeded report", "input": {"corners": rows, "crn": crn}, "want": {"corners": table_cells(t)}})
+    srep = [x for x in known.straights_report() if max(x.best_s or 0, x.median_s or 0) >= 0.05]
+    n = srep[0].n_laps
+    sseed = [replace(srep[0], n=n - 1, n_trap=n - 2, n_exit=n - 3), replace(srep[1], n=0, n_trap=0, n_exit=0), *srep[2:]]
+    with patched(known, straights_report=sseed) as s:
+        v.straights.refresh(s, "kmh", "km/h")
+        t = v.straights.table
+        rows = [{"n": x.ring_cid, "cells": [t.item(r, c).text() for c in range(t.columnCount())]} for r, x in enumerate(sseed)]
+        out.append({"name": "straights: seeded report", "input": {"straights": rows,
+                    "str": [[x.n, x.n_laps, x.n_trap if x.n_trap is not None else 0, x.n_exit] for x in sseed]},
+                    "want": {"straights": table_cells(t)}})
+    return out
+
+
 def main(out_path):
     from studio.dev._jail import divert_app_support
     divert_app_support("pacer-web-hovers-")
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication([])  # noqa: F841  (the card is a widget)
-    bases, tables, tiles = {}, {}, {}
+    bases, tables, tiles, cells, heads = {}, {}, {}, {}, {}
 
     def one(name, s):
         # the GPS-derived meter, as the gate's web sessions have (dump_gmeter.per_lap_cells)
@@ -371,6 +590,8 @@ def main(out_path):
         v.refresh()
         tables[name] = table_tips(v)
         tiles[name] = tile_tips(v)
+        cells[name] = cell_tips(v)
+        heads[name] = moment_head(v.moments)
         return {"tip": tip, "noGyro": no_gyro}
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -379,6 +600,11 @@ def main(out_path):
         plc = per_lap_cases(bases["known"])
         tpc = tile_prov_cases(bases["known"])
         tsd = tile_seeded(bases["known"])
+        ccs = cell_cases(bases["known"])
+        mcs = moment_cases()
+        scs = sector_sets(bases)
+        sccs = sector_cases(bases["known"])
+        ccs += corner_cases(bases["known"])
     # the tiles' texts repeat across sessions and cases: each is stored once, in `tiles.strings`,
     # and a want holds its index there
     strings, at = [], {}
@@ -396,10 +622,28 @@ def main(out_path):
         tiles[name] = ref(tiles[name])
     for c in [*tpc, *tsd]:
         c["want"] = ref(c["want"])
+    # the cells' texts: one list of their own, each cell its index there
+    cstr, cat = [], {}
+
+    def cref(t):
+        if t not in cat:
+            cat[t] = len(cstr)
+            cstr.append(t)
+        return cat[t]
+
+    def crefs(tbls):
+        return {k: [[cref(t) for t in row] for row in rows] for k, rows in tbls.items()}
+    cref("")
+    for name in cells:
+        cells[name] = crefs(cells[name])
+    for c in [*ccs, *mcs, *sccs, *(x for sets in scs.values() for x in sets)]:
+        c["want"] = crefs(c["want"])
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_hovers.py", "trust": {"sessions": sessions, "cases": cases},
                    "tables": {"sessions": tables, "perLapCases": plc},
-                   "tiles": {"sessions": tiles, "provCases": tpc, "seeded": tsd, "strings": strings}},
+                   "tiles": {"sessions": tiles, "provCases": tpc, "seeded": tsd, "strings": strings},
+                   "cells": {"sessions": cells, "cases": ccs, "moments": mcs, "heads": heads,
+                             "sectors": scs, "sectorCases": sccs, "strings": cstr}},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): {len(sessions)} sessions, {len(cases)} trust cases")
 
@@ -409,7 +653,8 @@ def real_of(s):
     from studio.stats_panel import StatsView
     v = StatsView(s)
     v.refresh()
-    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v)}
+    return {"trust": trust_tip(s), "tables": table_tips(v), "tiles": tile_tips(v), "cells": cell_tips(v),
+            "sectors": sector_sets({"real": s})["real"]}   # WEB-80: SECTORS / SPLITS on line_sets' five
 
 
 if __name__ == "__main__":
