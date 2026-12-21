@@ -17,6 +17,9 @@ WEB-91.2).
 card under its own gate, the strip under `offered`). `seeded`: CardData / LapStripData built
 directly for the branches no session reaches (a stamp, a PB, a tie, no opportunity, a ⚠ best, no
 ideal; excluded, dropout, quicker and clipped bars, 30 laps, a median, a too-brief line).
+`focus` (WEB-94), per session: the card map's corner marks with each corner in turn as the
+opportunity, so its label is placed among others: `label_rect` picks between equally cheap sides on
+rounding noise, and one map per session was too few to show it.
 
 Run from the repo root, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python \
@@ -222,6 +225,22 @@ def card_of(session, synthetic=False):
     return rec
 
 
+def focus_of(session):
+    """The card map's rings and names, from the first ring on, with each corner ringed in turn."""
+    from studio import share_card, trace_paint
+    data = share_card.card_data(session, unit=UNIT, synthetic=False)
+    if data.blocked:
+        return []
+    out = []
+    for cid in sorted(trace_paint.corner_apexes(session.corners.corner_map_markers())):
+        d = dataclasses.replace(data, top_opp=share_card.TopOpp(f"C{cid}", 0.1, "", None, (cid,), False))
+        take()
+        share_card.lap_map_png(session, d.best_lap_id, unit=UNIT, focus=(cid,), plate_h_max=share_card.map_room(d)[1])
+        ops = take()
+        out.append({"cid": cid, "ops": ops[next(k for k, o in enumerate(ops) if o["op"] == "ellipse"):]})
+    return out
+
+
 def strip_of(session, synthetic=False):
     from studio import share_lapstrip, theme
     data = share_lapstrip.lapstrip_data(session, unit=UNIT, synthetic=synthetic)
@@ -303,7 +322,8 @@ def seeded_cards():
 def real_of(s, paths):
     """For `dump_oracle.py --real` only."""
     install()
-    return {"sessions": {"real": {"card": card_of(s), "strip": strip_of(s)}}, "seeded": {"cards": [], "strips": []},
+    return {"sessions": {"real": {"card": card_of(s), "strip": strip_of(s), "focus": focus_of(s)}},
+            "seeded": {"cards": [], "strips": []},
             "measure": MEASURE,
             "elide": ELIDE}
 
@@ -323,7 +343,7 @@ def main(out_path):
         s._build_gmeter(None, None, None)
         s.driving.invalidate()
         s.stats.invalidate()
-        return {"card": card_of(s), "strip": strip_of(s)}
+        return {"card": card_of(s), "strip": strip_of(s), "focus": focus_of(s)}
 
     with tempfile.TemporaryDirectory() as tmp:
         sessions = dt.load_sessions(tmp, one)
