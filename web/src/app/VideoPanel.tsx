@@ -207,6 +207,9 @@ export default function VideoPanel() {
 
   debug().alternates = alternates
   if (!session) return null
+  // WEB-83: in a compare the seek bar spans lap A (the desktop's _set_slider_window)
+  const lapA = refN !== null && lapN !== null ? session.laps.find((l) => l.n === lapN) : undefined
+  const compareWin: [number, number] | null = lapA ? [lapA.startMediaT, lapA.endMediaT] : null
   if (demo) return <DemoSlot session={session} lapN={lapN} apiRef={api as DemoPlayerProps['apiRef']} onFrame={setMarker} />
   return (
     <>
@@ -224,6 +227,7 @@ export default function VideoPanel() {
         alternates={alternates}
         status={status}
         failLine={failLine}
+        window={compareWin}
         onUnsupported={(reason) => {
           debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
           run.current.nativeFailed = true
