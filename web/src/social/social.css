@@ -137,6 +137,9 @@ body.home .soc { padding-top: var(--s5); }
 .soc-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .soc-table th, .soc-table td { height: var(--tap); padding: 0 var(--s2); text-align: right; border-bottom: 1px solid var(--line); font-weight: 400; white-space: nowrap; }
 .soc-table thead th { height: 32px; color: var(--dim); font-size: var(--t-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+/* The thirds' headings wrap where a wide system font leaves them no room: on one line they held the table
+   wider than a 360 px page, and than its panel at any width under 900. The leaderboard scrolls in its own box. */
+.soc-lap .soc-table thead th { white-space: normal; }
 .soc-table tr > :first-child { text-align: left; } .soc-table tbody tr:last-child > * { border-bottom: 0; }
 .soc-lap .soc-table tbody tr:last-child > * { font-weight: 650; border-top: 1px solid var(--line-2); }
 .soc-board tr > :nth-child(2) { text-align: left; width: 99%; max-width: 0; } .soc-board .soc-who { max-width: 100%; }
@@ -199,6 +202,8 @@ body.home .soc { padding-top: var(--s5); }
 .soc-sheet-lap > div { display: flex; flex-direction: column; gap: var(--s2); }
 .soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; }
 
+/* Two fifths of a page this wide is less than the table of thirds needs: halves. */
+@media (max-width: 900px) { .soc-lap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 860px) {
   .soc-home { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "rail" "feed"; }
   /* Above the feed the records are one row that scrolls on its own. */

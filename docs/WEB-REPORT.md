@@ -1,4 +1,4 @@
-# Pacer on the web — the status report (WEB-75, 2026-12-20; brought up to date by WEB-86 and WEB-99, 2026-12-21)
+# Pacer on the web — the status report (WEB-75, 2026-12-20; brought up to date by WEB-86, WEB-99 and WEB-101, 2026-12-21)
 
 What the browser rebuild (`web/`, owner ruling WEB-1 in [DECISIONS.md](DECISIONS.md)) has
 delivered against its brief, from the merged pull requests, [WEB-PLAN.md](WEB-PLAN.md),
@@ -11,8 +11,8 @@ The journey works end to end in Chrome on a local production build. You open the
 GoPro recording, see the laps and the fastest lap, play it synced, seek anywhere in it, export it
 with its overlay and reopen it the next day. Every journey budget passes at the median in Chrome 159
 on the dev Mac, on the synthetic recordings and on the owner's 24 GB three-chapter recording: drop →
-first lap took 622 ms median (639 max of 7) on the real recording in the latest pass (WEB-84,
-#1043), against 1 s. Beyond the MVP, the desktop's analysis is ported and held string-equal to the
+first lap took 626 ms median (657 max of 7) on the real recording in the latest pass (WEB-101),
+against 1 s. Beyond the MVP, the desktop's analysis is ported and held string-equal to the
 desktop. That covers corners, Δ to best, the ideal lap and coaching, the channels, compare with a
 second video pane, the g-meter, the whole Stats page with a complete DATA TRUST card and its hovers
 (all but three kinds), sectors, the map's line modes, a seek bar with the GPS quality bar under
@@ -25,7 +25,7 @@ Playwright's WebKit build, never real Safari, and there is no screen recording. 
 call. Batches 1–20 are on `main`, #1054 (WEB-90) the last. Seven packages merged since, WEB-91 to
 WEB-97 (#1055–#1061), wait in `web/main` for the next batch. They ran on synthetic recordings,
 except for the report's lap card and lap strip, whose drawing was also compared on a real one
-(#1059). The social front end (WEB-98, #1062) is open.
+(#1059). The social front end (WEB-98, #1062; WEB-100, #1065) is merged there too.
 
 ## Budgets
 
@@ -42,29 +42,31 @@ Rows with "none" as the budget have no line in WEB-PLAN §1 or
 |---|---|---|---|---|---|
 | open → interactive, cold | < 1000 ms | 18 ms (33 at 4×) | 18 ms (same page, no file yet) | WEB-PLAN §9 (#971); #1025 | pass |
 | open → interactive, warm | < 300 ms | 7 ms (17 at 4×) | 7 ms | WEB-PLAN §9; #1025 | pass |
-| drop → acknowledgement | < 100 ms | 8 ms (16 at 4×) | 5 ms (13 max of 7) | WEB-PLAN §9; #1040 (WEB-81) | pass |
-| drop → first lap, cold 1× | < 1 s | 143 ms 2-chapter, 133 ms 3-chapter (batch 20 head; 136 and 142 at batch 17's); 201–202 ms 2-chapter at 4× (#1045) | 622 ms (639 max of 7), load 2.1 (WEB-84); 855 (1,129) at load 3.2–3.9 in WEB-81, and interleaved with pass 8's build 769 (1,098) against 779 (1,018) ms, load 4.9–8.8 | #1054, #1046, #1045; #1043; #1040 | pass; WEB-81's max went over under load, as pass 8's build did |
+| drop → acknowledgement | < 100 ms | 8 ms (16 at 4×) | 7 ms (8 max of 7), WEB-101; 5 (13) in WEB-81 | WEB-PLAN §9; #1040 | pass |
+| drop → first lap, cold 1× | < 1 s | 143 ms 2-chapter, 133 ms 3-chapter (batch 20 head; 136 and 142 at batch 17's); 201–202 ms 2-chapter at 4× (#1045) | 626 ms (657 max of 7), load 2.6–2.8 (WEB-101); 622 (639), load 2.1 (WEB-84); 855 (1,129) at load 3.2–3.9 in WEB-81, and interleaved with pass 8's build 769 (1,098) against 779 (1,018) ms, load 4.9–8.8 | #1054, #1046, #1045; #1043; #1040 | pass; WEB-81's max went over under load, as pass 8's build did |
 | drop → first lap, warm | < 1 s | 130–136 ms 2-chapter (#1045); 153 / 149 ms (#1029) | 699–773 ms (6 reloads + drops); 964–1,035 ms traced at load ~6 | #1045, #1029; #1040 | pass untraced |
 | drop → first lap, 4 GB chapter | < 3 s | 329 ms (batch 20 head); 394–399 ms at 4× (#1034, #1036) | the real chapters are larger than 4 GB: see the cold row | #1054; #1034, #1036 | pass |
 | drop → first lap, Playwright WebKit | < 1 s | not measured as a budget row | 925 ms (1,059 max of 5), load 5.9–8.1 | #1025, WEB-PLAN §9 | median passes, max over |
-| late message (g-meter, PACE, DATA TRUST, the quality bar's cells) | none | not found as a current figure | 988 ms (1,071 max), WEB-84; 1,316 (1,682) in WEB-81, 1,212 against pass 8's build's 1,242 interleaved | #1043; #1040 | — |
-| lap click → first frame | < 300 ms | 59 / 64 ms (batch 20 head); 108–129 ms at 4× (#1045) | 97 ms (195 max of 12), load 2.1–3.3; 113 ms (196 max of 12), load 2.2–3.6 (WEB-87); 113 (197 max of 10) in WEB-81; WebKit 192 (244 max of 4) | #1054, #1045; #1043; #1048; #1040; #1025 | pass |
-| seek bar press → first frame | < 300 ms (the lap click's) | 31 ms (33 max of 30; 29 at 4×) | 112 ms (209 p95, 237 max of 40, all three chapters); 118 / 237 ms for the 19 that change chapter; 139 / 271 ms of 12 with chapter 3 a cut copy | #1039; #1043 | pass |
-| lap ruler click → first frame | < 300 ms (the lap click's) | — | 94 ms (210 p95, 223 max of 12) | WEB-87 (#1048) | pass |
-| frame step (⌥⇧←/→) → its frame | < 300 ms (the lap click's) | one frame per step (#1045) | 81 ms (265 max of 180, three places, across a join); each step exactly one frame | #1045; WEB-87 (#1048) | pass |
-| "▼ C5" cue click → its first frame | < 300 ms (the lap click's) | 29–82 ms; 43–97 at 4×, over every run | — | #1061 | pass |
+| late message (g-meter, PACE, DATA TRUST, the quality bar's cells) | none | not found as a current figure | 1,017 ms (1,058 max of 7), WEB-101; 988 (1,071), WEB-84; 1,316 (1,682) in WEB-81, 1,212 against pass 8's build's 1,242 interleaved | #1043; #1040 | — |
+| lap click → first frame | < 300 ms | 59 / 64 ms (batch 20 head); 108–129 ms at 4× (#1045) | 114 ms (196 max of 12), load 2.6–2.8 (WEB-101); 97 (195 max of 12), load 2.1–3.3 (WEB-84); 113 ms (196 max of 12), load 2.2–3.6 (WEB-87); 113 (197 max of 10) in WEB-81; WebKit 192 (244 max of 4) | #1054, #1045; #1043; #1048; #1040; #1025 | pass |
+| seek bar press → first frame | < 300 ms (the lap click's) | 31 ms (33 max of 30; 29 at 4×) | 109 ms (210 p95, 239 max of 40, all three chapters), WEB-101; 112 (209, 237) in WEB-84: 118 / 237 ms for the 19 that change chapter; 139 / 271 ms of 12 with chapter 3 a cut copy | #1039; #1043 | pass |
+| lap ruler click → first frame | < 300 ms (the lap click's) | — | 90 ms (226 p95, 228 max of 12), WEB-101; 94 (210, 223) in WEB-87 | #1048 | pass |
+| frame step (⌥⇧←/→) → its frame | < 300 ms (the lap click's) | one frame per step (#1045) | 72 ms (267 max of 180, three places, across a join), WEB-101; 81 (265) in WEB-87; each step exactly one frame | #1045; WEB-87 (#1048) | pass |
+| "▼ C5" cue click → its first frame | < 300 ms (the lap click's) | 29–82 ms; 43–97 at 4×, over every run | 164, 148 and 115 ms: one cue in each of three subsets of its chapters. The whole recording has no cue (WEB-101) | #1061 | pass |
 | lap click with a reference on | ≤ +10 % of none | ~60 against ~30 ms at 29.97 fps (+85 to +127 %) | 78 / 79 against 77 / 79 ms at 59.94 fps | #1004; WEB-PLAN §9 | **fails in Chrome at ≤ 30 fps; printed, not gated** |
 | pane B's first frame after "vs" | < 300 ms | 44–49 ms | first pick 296, 246, 230 ms with no hover (one earlier pick 347); 32 ms with the pointer resting on "vs" | #1012; #1010 | passes with no margin without a hover |
 | Stats tab open (click → next frame) | none | at 4×: 14.8 ms (#1032), 9.0–10.0 (#1034), 15.2–15.5 (#1036), each within noise of its base | 1.2–4.1 ms, the Session tab 35 (57 max); at 4× 4.5–18 ms, the Session tab 136–149 | #1032, #1034, #1036; #1040 | — |
 | Stats hover → tooltip text | none (the desktop's 500 ms mouse rest) | at 4×: the first, fetching its chunks, 8.0–12.3 ms; warm 0.17–0.8 ms (keyboard focus or tap, which show at once) | 501–524 ms after the mouse comes to rest, each lazy chunk's first fetch (1 ms) included; warm 502–508 ms; 392 PER LAP cells crossed, slowest event 24 ms, 0 long tasks | #1034, #1036; #1040 | — |
 | quality bar draw | none | 0.09 ms (0.18 max); 0.12 (1.09) at 4× | first draw 999 ms after the drop, 16 ms after the late message; 0 draws in 10 s of play; one on a resize | #1041; #1043 | — |
 | lap ruler draw | none | 0.08 ms; 1.30 ms at 4× (1.39 max); 0 redraws in 20 s of play | first draw 645 ms after the drop, 16 ms after the first lap; 0 redraws in 20 s of play (WEB-87); the `--real` oracle's ruler block equal (74 ticks, 300 brackets, 14 hovers) | #1045; #1046 | — |
-| play with the bars on screen | none | 0 long tasks in 10 s (#1039) and in 20 s with the ruler (#1045), at 1× and 4× | 20 s: 0 of 1,198 frames dropped, rAF 16.7 ms at p50, p95 and max, 0 long tasks (the ruler not yet on it) | #1039, #1045; #1043 | — |
+| play with the bars on screen | none | 0 long tasks in 10 s (#1039) and in 20 s with the ruler (#1045), at 1× and 4× | 20 s: 0 of 1,199 frames dropped, and 0 of 1,198 with the ruler and Stats open; rAF 16.7 ms at p50, p95 and max, 0 long tasks (WEB-101) | #1039, #1045; #1043 | — |
 | export, overlay, 1080p out | > 1× real time | 6.75× | 3.38× (2.2–3.4× over earlier passes) | WEB-PLAN §9; #1025 | pass |
 | Quick clip | none | — | 0.62 s, 77× real time | #1025 | — |
-| comparison video, two laps stacked, 1920 × 2160 out | none (the single-lap export's is > 1×) | 3.5–3.6× with 1080p H.264 laps and with 4K HEVC laps; 28.6–36.0× on the edge case's 320 × 180 recording | — | #1058 | — |
-| Copy stats summary, click → copied | none | 17–18 ms the first time (the chunk fetched), 15.7–15.9 after | — | #1050 | — |
-| Save session report…, click → written | none | 120 ms first, 76 again, 171 at 4×; a 667 KB file for 6 laps | — | #1057 | — |
+| comparison video, two laps stacked, 1920 × 2160 out | none (the single-lap export's is > 1×) | 3.5–3.6× with 1080p H.264 laps and with 4K HEVC laps; 28.6–36.0× on the edge case's 320 × 180 recording | 1.77, 1.77 and 1.69× (three runs), 4K HEVC in, H.264 at 59.94 fps out | #1058; WEB-101 | — |
+| Copy stats summary, click → copied | none | 17–18 ms the first time (the chunk fetched), 15.7–15.9 after | 15.0–15.8 ms over 6 clicks | #1050; WEB-101 | — |
+| Save session report…, click → written | none | 120 ms first, 76 again, 171 at 4×; a 667 KB file for 6 laps | 152–236 ms first, 111–117 after; a 1,319,107-byte file | #1057; WEB-101 | — |
+| Share lap… with video, the clip made | none (the export's is > 1×) | 10.8× on the 1080p H.264 journey recording (WEB-101) | 5.35–5.47×; the post in 77–96 ms, its video on the page 8.8–9.5 s after Share | WEB-101 | — |
+| Lap page → the clip's first frame, after a reload | < 300 ms (the lap click's) | 37–53 ms | 21–53 ms over 12 opens | WEB-101 | pass |
 | reopen → lap table | < 1 s | 52 ms | 39 ms (53 max of 7) | #1005; #1025 | pass |
 | critical path | ≤ 51,200 B gz | 7,542 B gz | — | `budgets.json`; WEB-99's build | pass |
 | core.wasm | ≤ 46,080 B gz | 19,437 B gz | — | `budgets.json`; WEB-99's build | pass |
@@ -82,8 +84,8 @@ What the table does not show:
   GitHub's runners measured 1,001–1,010 ms at 4× (#971).
 - **The real column is not one run.** WEB-81 (#1040) and WEB-84 (#1043) re-measured the cold first
   lap, the late message and the lap click, and WEB-87 (#1048) added the lap ruler and the frame
-  step; the other real rows are older passes'. No browser pass on the real recording is reported
-  after WEB-87, so nothing from WEB-88 on has a real timing.
+  step. WEB-101 re-measured all five, the seek bar and 20 s of play on the head that has WEB-100, and
+  timed what WEB-88 to WEB-100 added; the other real rows are older passes'.
 - **The export figure swings with load.** Interleaved base and branch runs on a busy Mac gave
   2.9–6.9× on both builds (#1058), against the 6.75× in the table.
 
@@ -427,16 +429,34 @@ truncated copy (#1040, #1043).
   (#1040, #1043). `dump_oracle.py --real` cannot compare such a recording (#1044);
 - the lap ruler's bracket at a real viewport width: on the ~59-minute real session a lap is too
   narrow for it, so it ran on a forced-wide bar only (#1048);
-- Copy stats summary, the ▼ and its cue, driven in a browser on the real recording: only their text
-  was compared there (#1052, #1054);
-- Save session report…, the slow-lap table and the comparison video on the real recording: #1061
-  did not run the `--real` oracle, #1060 did not run its new sector page on footage, and #1057 and
-  #1058 report no real run;
+- a walk over several ▼ cues, and a cue click that changes chapter: the real recording has none, and
+  its subsets one each (below);
+- a shared clip, or a comparison, of a lap across a chapter join: the only such lap is not valid;
+- the comparison video, the shared clip and the lap page in WebKit on 4K HEVC: not run;
+- #1061's text against the `--real` oracle, and #1060's sector page on footage: not run;
 - the hovers in WebKit, the 360 px taps on SECTORS and SPLITS, and a tap on the last MOMENTS cell
   at 360 px after the fix (#1040, "Not exercised");
 - the real `showSaveFilePicker` dialog: stubbed in the headless runs (#962);
 - the 4K60 proxy speed: the spike's 4.3–5.5× was not re-measured (#969);
 - the STRAIGHTS note and the cross-check's non-"agree" wordings: seeded cases only (#1002).
+
+### What WEB-101 drove on the real recording
+
+`node scripts/journey.mjs --features report,copy,slow,compare,share` on the owner's three chapters, in
+headless Chrome 159, load 2.6–4.0. No check failed, with 0 page errors and 0 requests beyond the page's
+origin. Its picture and cursor checks were seen to fail with a planted two-frame shift.
+
+| feature | result |
+|---|---|
+| Save session report… | written in 152–236 ms, then 111–117; longest page task 78 ms in one run, none over 50 in the others; opened with the network blocked: 0 requests, 4 pictures decoded at their expected sizes, 13 sections in the synthetic case's order |
+| Copy stats summary | 43 lines each time |
+| slow-lap table | 8 notes, their hovers on 8 Lap and 8 Time cells; 0 cues, so no footer. Three subsets of its chapters have 1 cue each: the footer's count equal, "next ›" reaches it and wraps, the click's first frame within 13 ms of the pass's start, the ring 0.00 px off its corner |
+| comparison video | two valid laps of two chapters: H.264, 1920 × 2160 at 59.94 fps, 151 MB; 0 frames off the plan, its length equal. Matched to the source by picture: pane A 0 frames off at 5 places, pane B 0 and −1 at its two ends. Cancelled: 0 files left, the control back in 61 ms |
+| its memory | page JS heap 8 MB at the peak; renderer process 647–724 MB, at most 64 over its start; GPU process 144–152 MB (resident size only: the video hardware's own surfaces may not be in it) |
+| Share lap… with video, two laps | the post at once; H.264, 1280 × 720, 26 MB, every 2nd frame of 59.94 fps (29.97), evenly 33.37 ms apart, 0 frames off the count; 0 source frames off at 5 places each |
+| the cursor and the picture | by hand, the cursor's time inside the frame shown at 5 of 5 places, both laps; playing, within 0.01 of a clip frame over ~295 frames; 0 frames dropped in 10 s |
+| after a reload, compare, delete | plays from OPFS; "Compare with my lap" in 49–52 ms, all 48 other valid laps offered, thirds and Δ consistent; the delete takes both files |
+| Playwright WebKit | the files load. The report 144–170 ms first, 96–112 after (a download: WebKit has no save picker), 4 pictures, 13 sections, 0 requests; the summary 43 lines; 8 notes, 8 and 8 hovers. Long tasks cannot be measured there |
 
 ## Open owner decisions
 
