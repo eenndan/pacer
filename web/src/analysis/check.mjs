@@ -2402,5 +2402,53 @@ if (docFx) {
   console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend)`)
 }
 
+// WEB-97: the comparison video's plan (export/comparePlan.ts) against the desktop's own renderer's
+// (dump_compare_export.py): the frame count, and per sampled output frame pane A's media time, pane
+// B's frame, the track fraction and every burned string and Δ colour; the two-pane frame and its
+// bitrate; the save panel's default name.
+if (!realFiles.length) {
+  const P = await import(pathToFileURL(join(web, 'src', 'export', 'comparePlan.ts')).href)
+  const { compareName } = await import(pathToFileURL(join(web, 'src', 'export', 'protocol.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'compare_export.json'), 'utf8'))
+  let pairs = 0, rows = 0, strings = 0, dT = 0, dF = 0
+  const tones = {}
+  for (const [name, cases] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`compare export: no session for ${name}`); continue }
+    for (const c of cases) {
+      const where = `compare export ${name} lap ${c.a} vs ${c.b} at ${c.fps.toFixed(2)}`
+      const p = P.comparePlan(s, c.a, c.b, c.fps)
+      pairs++
+      same(`${where} frames`, p.frames.length, c.n)
+      same(`${where} prefix`, p.prefix, c.prefix)
+      for (const [i, tA, kB, frac, capA, capB, spA, spB, delta, tone] of c.rows) {
+        const f = p.frames[i]
+        if (!f) { fail(`${where} frame ${i} missing`); break }
+        dT = Math.max(dT, Math.abs(p.t0 + i / c.fps - tA)); dF = Math.max(dF, Math.abs(f.fraction - frac))
+        same(`${where} frame ${i} pane B frame`, p.kB[i], kB)
+        same(`${where} frame ${i} strings`, [f.captionA, f.captionB, f.speedA, f.speedB, f.delta, f.tone].join('|'), [capA, capB, spA, spB, delta, tone].join('|'))
+        rows++; strings += 5
+        tones[tone] = (tones[tone] ?? 0) + 1
+      }
+    }
+  }
+  if (!(dT <= 1e-6)) fail(`compare export: pane A's times off by ${dT} s`)
+  if (!(dF <= 1e-6)) fail(`compare export: the track fraction off by ${dF}`)
+  for (const g of fx.geometry) {
+    const got = P.compareGeometry(...g.src)
+    same(`compare export frame of ${g.src}`, [got.outW, got.outH, got.paneW, got.paneH].join(), [...g.out, ...g.pane].join())
+    same(`compare export bitrate of ${g.src}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r)).join(), g.bitrate.join())
+  }
+  // the H.264 level covers the frame and its rate (Table A-1: MaxFS, MaxMBPS), 1080p's levels as they were
+  const LEVELS = { 28: [8192, 245760], '2a': [8704, 522240], 33: [36864, 983040], 34: [36864, 2073600] }
+  for (const [w, h] of fx.geometry.map((g) => g.out)) for (const src of [24, 30000 / 1001, 50, 60000 / 1001, 120000 / 1001, 240000 / 1001]) {
+    const r = P.compareFps(src), mb = Math.ceil(w / 16) * Math.ceil(h / 16), [fs, mbps] = LEVELS[P.avcCodec(w, h, r).slice(-2)]
+    if (mb > fs || mb * r > mbps) fail(`compare export: ${P.avcCodec(w, h, r)} cannot hold ${w}×${h} at ${r.toFixed(2)}`)
+  }
+  same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
+  for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
+  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

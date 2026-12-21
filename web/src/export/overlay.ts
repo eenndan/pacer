@@ -52,7 +52,7 @@ export function fmtDelta(d: number): string {
   return v === 0 ? '0.00' : `${v < 0 ? '\u2212' : '+'}${Math.abs(v).toFixed(2)}`
 }
 
-const font = (px: number, weight = 700) => `${weight} ${Math.max(1, Math.round(px))}px ${STACK}`
+export const font = (px: number, weight = 700) => `${weight} ${Math.max(1, Math.round(px))}px ${STACK}`
 
 // Canvas has no font-variant-numeric, so tabular figures are drawn by hand: every digit sits
 // centred in a cell as wide as the widest digit, so a running clock does not jitter.
@@ -64,7 +64,7 @@ function tabularWidths(ctx: Ctx, text: string): { cell: number; widths: number[]
 }
 
 /** Draws `text` with its left (or right, `align`) edge at x on the baseline y, haloed. */
-function drawTabular(ctx: Ctx, text: string, x: number, y: number, color: string, halo: number,
+export function drawTabular(ctx: Ctx, text: string, x: number, y: number, color: string, halo: number,
   align: 'left' | 'right' | 'center' = 'left'): number {
   const { widths } = tabularWidths(ctx, text)
   const total = widths.reduce((a, b) => a + b, 0)
