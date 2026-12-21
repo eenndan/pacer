@@ -1566,6 +1566,122 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
   },
 
   // 15. The policy is sent, and nothing above tripped it (each case checks window.__csp too).
+  // WEB-83: the whole-session seek bar. A click at 50 % lands within a frame of the middle of the
+  // recording; a drag across the chapter boundary ends in the chapter it was let go in; ←/→,
+  // Shift+→, Home and End step it; while playing the playhead sits within 1 px of the picture's
+  // time; 30 clicks across both chapters, press → first frame (median, max); long tasks over 10 s
+  // of play; with a reference picked the bar spans lap A and pane B settles where A lands; 360 px.
+  async 'seek-bar'(page) {
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined, null, { timeout: 15000 })
+    const bar = await page.$('.slot-video .seek[role=slider]')
+    expect(!!bar, 'no seek bar')
+    const st = () => page.evaluate(() => {
+      const S = window.__pacerProxy.sync(), el = document.querySelector('.slot-video .seek'), head = el.querySelector('.seek-head')
+      const starts = [...S.table.starts], durs = [...S.table.durations]
+      return { t: S.currentT, aim: S.aimT, ch: S.chapter, f: S.frameDt, landed: !S.firstFrameAim && !S.seekBusy && !S.loading, ms: S.lastSeekMs,
+        starts, end: Math.max(...starts.map((a, k) => a + durs[k])), lo: Number(el.getAttribute('aria-valuemin')),
+        x: new DOMMatrix(getComputedStyle(head).transform).m41, w: el.clientWidth, playing: S.playing,
+        text: el.getAttribute('aria-valuetext') }
+    })
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const box = await bar.boundingBox(), y = box.y + box.height / 2
+    const chapterOf = (t, starts) => starts.filter((a) => a <= t + 1e-6).length - 1
+    // 1. click at 50 %
+    await page.mouse.click(box.x + box.width / 2, y)
+    await landed()
+    let s = await st()
+    const mid = s.end / 2
+    expect(Math.abs(s.t - mid) <= s.f + 1e-3, `click at 50 %: ${s.t.toFixed(3)} s, want ${mid.toFixed(3)} ± ${s.f.toFixed(3)}`)
+    expect(s.ch === chapterOf(mid, s.starts), `click at 50 % in chapter ${s.ch}`)
+    // 2. a drag across the chapter boundary, from chapter 1 into chapter 2
+    const fb = s.starts[1] / s.end
+    await page.mouse.move(box.x + box.width * (fb - 0.15), y); await page.mouse.down()
+    for (let k = 0; k <= 12; k++) { await page.mouse.move(box.x + box.width * (fb - 0.15 + 0.025 * k), y); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await landed()
+    s = await st()
+    const dragTo = s.end * (fb - 0.15 + 0.3)
+    expect(s.ch === 1 && Math.abs(s.t - dragTo) <= s.f + 1e-3, `drag across the boundary: chapter ${s.ch}, ${s.t.toFixed(3)} s, want ${dragTo.toFixed(3)}`)
+    // 3. keyboard
+    await bar.focus()
+    const keyTo = async (k, want) => {
+      await page.keyboard.press(k)
+      await landed()
+      const g = await st()
+      expect(Math.abs(g.t - want) <= g.f + 1e-3, `${k}: ${g.t.toFixed(3)} s, want ${want.toFixed(3)}`)
+      return g
+    }
+    let g = await keyTo('ArrowRight', s.t + 1)
+    g = await keyTo('Shift+ArrowRight', g.t + 5)
+    g = await keyTo('ArrowLeft', g.t - 1)
+    await keyTo('Home', 0)
+    g = await keyTo('End', s.end)
+    expect(/^\d+:\d\d of \d+:\d\d$/.test(g.text), `aria-valuetext ${g.text}`)
+    // 4. 30 clicks across both chapters: press → first frame
+    const ms = []
+    for (let k = 0; k < 30; k++) {
+      await page.mouse.click(box.x + box.width * ((k * 0.37 + 0.05) % 0.95), y)
+      await landed()
+      ms.push((await st()).ms)
+    }
+    ms.sort((a, b) => a - b)
+    // 5. play 10 s from 20 %: the playhead within 1 px of the picture's time; long tasks counted
+    await page.mouse.click(box.x + box.width * 0.2, y)
+    await landed()
+    await page.evaluate(() => {
+      window.__lt = 0
+      new PerformanceObserver((l) => { window.__lt += l.getEntries().length }).observe({ type: 'longtask' })
+      window.__pacerProxy.sync().play()
+    })
+    let worst = 0
+    for (let k = 0; k < 20; k++) {
+      await page.waitForTimeout(500)
+      const p = await page.evaluate(() => {
+        const S = window.__pacerProxy.sync(), el = document.querySelector('.slot-video .seek')
+        const x = new DOMMatrix(getComputedStyle(el.querySelector('.seek-head')).transform).m41
+        const end = Math.max(...[...S.table.starts].map((a, k) => a + S.table.durations[k]))
+        return { x, want: (Math.min(S.currentT, end) / end) * el.clientWidth, playing: S.playing }
+      })
+      worst = Math.max(worst, Math.abs(p.x - p.want))
+    }
+    const lt = await page.evaluate(() => { window.__pacerProxy.sync().pause(); return window.__lt })
+    expect(worst <= 1, `playhead off the picture by ${worst.toFixed(2)} px`)
+    // 6. compare: the bar spans lap A; pane B settles where a click lands A
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid), a = ok[0].n, b = ok.at(-1).n
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    await page.click(`${row(a)} td:nth-child(2)`)
+    await page.click(`${row(b)} button.vs`)
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 10000 })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForTimeout(500)
+    const box2 = await (await page.$('.slot-video .player > .player-row .seek')).boundingBox()
+    await page.mouse.click(box2.x + box2.width * 0.6, box2.y + box2.height / 2)
+    await page.waitForFunction(() => window.__pacerCompare.settle?.doneAt > 0 && document.querySelectorAll('video')[1].paused, null, { timeout: 5000 })
+    await page.waitForTimeout(800)
+    const c = await page.evaluate(() => {
+      const d = window.__pacerCompare, S = window.__pacerProxy.sync()
+      const el = document.querySelector('.slot-video .player > .player-row .seek')
+      return { lo: Number(el.getAttribute('aria-valuemin')), hi: Number(el.getAttribute('aria-valuemax')), aT: S.currentT,
+        tA: d.settle.tA, target: d.settle.target, bT: d.bT(), f: d.frameS }
+    })
+    expect(Math.abs(c.tA - c.aT) <= c.f && Math.abs(c.bT - c.target) <= c.f, `compare: pane B ${JSON.stringify(c)}`)
+    expect(c.hi - c.lo < s.end / 2, `compare: the bar still spans ${c.lo}..${c.hi} s`)
+    // 7. 360 px: the bar is in the row, wide enough to aim, nothing overflows
+    await page.keyboard.press('c')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForTimeout(300)
+    const lay = await page.evaluate(() => {
+      const el = document.querySelector('.slot-video .seek'), r = el.getBoundingClientRect(), row = el.parentElement.getBoundingClientRect()
+      return { w: r.width, inRow: r.left >= row.left && r.right <= row.right, wide: document.documentElement.scrollWidth }
+    })
+    expect(lay.w >= 64 && lay.inRow && lay.wide <= 360, `360 px: ${JSON.stringify(lay)}`)
+    return `click at 50 % → ${mid.toFixed(2)} s within a frame; drag into chapter 2; ←/⇧→/→/Home/End; ` +
+      `press → first frame median ${ms[15].toFixed(0)} ms, max ${ms[29].toFixed(0)} ms over 30 clicks; playhead ≤ ${worst.toFixed(2)} px over 10 s of play, ` +
+      `${lt} long task(s)${throttle > 1 ? ` at ${throttle}× CPU` : ''}; compare: the bar spans lap ${a} (${c.lo}–${c.hi} s), pane B on target; 360 px: ${lay.w.toFixed(0)} px wide`
+  },
+
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
     const csp = res.headers()['content-security-policy'] ?? ''

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Session } from '../contracts'
 import { formatLapTime } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
+import { SeekBar } from './seekBar'
 import { VideoSync } from './videoSync'
 
 export interface PlayerProps {
@@ -28,6 +29,16 @@ export interface PlayerProps {
   /** When the caller owns the failure: a string replaces the picture with it, null shows the
    * picture whatever the original did (a proxy is on its way). Undefined: the Player's own line. */
   failLine?: string | null
+  /** WEB-83: compare's lap A window (chained media seconds): the seek bar spans and holds to it. */
+  window?: [number, number] | null
+}
+
+/** WEB-83: the whole recording on the chained media clock: the end of the last chapter's video. */
+export function sessionEnd(s: Session): number {
+  const { chapterMediaStartS: st, chapterDurationS: d } = s.raw
+  let end = 0
+  for (let k = 0; k < st.length; k++) end = Math.max(end, (st[k] ?? 0) + (d[k] ?? 0))
+  return end || (s.mediaT[s.mediaT.length - 1] ?? 0)
 }
 
 // The look is app.css's `.player` (WEB-27), shared with the demo's drawn player.
@@ -48,6 +59,8 @@ export function Player(props: PlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
   const syncRef = useRef<VideoSync | null>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<SeekBar | null>(null)
   const propsRef = useRef(props)
   propsRef.current = props
   const [playing, setPlaying] = useState(false)
@@ -67,10 +80,25 @@ export function Player(props: PlayerProps) {
       propsRef.current.onUnsupported?.(reason)
     }
     sync.onRough = () => propsRef.current.onRough?.()
+    // WEB-83: the seek bar, before the clock; its press pauses, its release resumes iff it played.
+    let resume = false
+    const bar = new SeekBar({
+      seek: (t) => sync.seek(t),
+      press: () => {
+        resume = sync.playWanted
+        sync.pause()
+      },
+      release: () => {
+        if (resume) sync.play()
+      },
+    })
+    barRef.current = bar
+    rowRef.current?.insertBefore(bar.el, clockRef.current)
     if (props.alternates?.length) sync.setAlternates(props.alternates)
     const off = sync.onFrame((idx, t) => {
       const p = propsRef.current
       p.onFrame?.(idx)
+      bar.set(t)
       const lap = p.lapN === null ? undefined : p.session.laps.find((l) => l.n === p.lapN)
       const el = clockRef.current
       // Clamped at 0: a lap's first frame can start a few ms before the lap does (the seek lands
@@ -80,6 +108,8 @@ export function Player(props: PlayerProps) {
     // Load the first chapter at once (a lap effect below may retarget it before it lands): the
     // picture shows, and an unplayable codec is reported now rather than on the first click.
     sync.seek(props.session.mediaT[0] ?? 0)
+    bar.setRange(...(props.window ?? [0, sessionEnd(props.session)]))
+    bar.set(sync.currentT)
     const sync1 = (): void => setPlaying(!v.paused)
     v.addEventListener('play', sync1)
     v.addEventListener('pause', sync1)
@@ -91,6 +121,8 @@ export function Player(props: PlayerProps) {
       v.removeEventListener('play', sync1)
       v.removeEventListener('pause', sync1)
       sync.destroy()
+      bar.destroy()
+      barRef.current = null
       syncRef.current = null
       if (props.apiRef && props.apiRef.current === sync) props.apiRef.current = null
     }
@@ -107,6 +139,14 @@ export function Player(props: PlayerProps) {
       if (clockRef.current) clockRef.current.textContent = formatLapTime(0)
     }
   }, [props.lapN, props.session, props.files])
+
+  // WEB-83: compare re-ranges the bar to lap A's window (a hair inside its end); off, the session.
+  const win = props.window
+  useEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    bar.setRange(...(win ? [win[0], Math.max(win[1] - 1e-6, win[0])] as [number, number] : [0, sessionEnd(props.session)] as [number, number]))
+  }, [win?.[0], win?.[1], props.session, props.files])
 
   // New proxy files: the sync moves onto them, keeping its position.
   useEffect(() => {
@@ -133,7 +173,7 @@ export function Player(props: PlayerProps) {
         </div>
       )}
       <video ref={videoRef} class="player-pic" hidden={hidden} playsInline muted onClick={toggle} />
-      <div class="player-row" hidden={hidden}>
+      <div ref={rowRef} class="player-row" hidden={hidden}>
         <button type="button" class="player-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
           {playing ? PAUSE : PLAY}
         </button>
