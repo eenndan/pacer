@@ -3,8 +3,8 @@
 // are polygons typed below with their corners rounded, and every speed trace is a point mass driven
 // round one of them. The same seed gives the same world, to the last digit (check.mjs).
 
-import type { Comment, Conditions, LapPost, Track, User, VehicleClass } from './contracts'
-import { makeTrace, sectorsOf } from './maths'
+import type { Comment, Conditions, LapPost, LapTelemetry, Track, User, VehicleClass } from './contracts'
+import { TELEMETRY_N, alongLap, makeTrace, sectorsOf } from './maths'
 
 export const SEED = 98
 /** The newest sample post. A fixed date: the content must not depend on when it is generated. */
@@ -141,6 +141,24 @@ function drive(track: { line: P[]; lengthM: number }, kit: string, grip: number,
   return c
 }
 
+type Drive = ReturnType<typeof drive>
+
+/** A lap in full (WEB-102), with the g of a point mass on its own line: v² × curvature, v × dv/ds. */
+function telemetryOf(c: Drive, lapTimeS: number): LapTelemetry {
+  const n = c.x.length - 1, ds = c.dist[1]!, G = 9.80665
+  const i = (k: number) => ((k % n) + n) % n
+  const head = (a: number, b: number) => Math.atan2(c.y[i(b)]! - c.y[i(a)]!, c.x[i(b)]! - c.x[i(a)]!)
+  const at = c.x.map((_, k) => {
+    let turn = head(k, k + 3) - head(k - 3, k)
+    if (turn > Math.PI) turn -= 2 * Math.PI
+    if (turn < -Math.PI) turn += 2 * Math.PI
+    const v = c.speed[k]!
+    return [(v * v * turn) / (3 * ds) / G, (v * (c.speed[i(k + 1)]! - c.speed[i(k - 1)]!)) / (2 * ds) / G] as const
+  })
+  const col = (j: 0 | 1) => Array.from(alongLap(c.dist, at.map((g) => g[j]), TELEMETRY_N), (g) => Math.round(g * 100) / 100)
+  return { ...makeTrace(c, lapTimeS, TELEMETRY_N)!, g: { lat: col(0), long: col(1), source: 'gps' } }
+}
+
 // ---- people and words --------------------------------------------------------------------------
 
 const PEOPLE: readonly [handle: string, name: string, kit: VehicleClass, bio: string][] = [
@@ -192,9 +210,20 @@ export interface World {
 }
 
 export function makeWorld(seed = SEED): World {
+  const w = worldInSteps(seed)
+  for (;;) {
+    const s = w.next()
+    if (s.done) return s.value
+  }
+}
+
+/** The same world, a lap at a time: ~15 ms of work that a page can spread over its frames (WEB-102).
+ *  `full` is given each lap's telemetry, computed when it is asked for. */
+export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>): Generator<void, World> {
   const r = rng(seed)
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
   const shapes = SHAPES.map((s) => ({ s, ...outlineOf(s, GRID) }))
+  yield
   const tracks: Track[] = shapes.map(({ s, line, lengthM }) => {
     const cx = line.reduce((a, p) => a + p[0], 0) / line.length, cy = line.reduce((a, p) => a + p[1], 0) / line.length
     return { id: s.id, name: s.name, country: s.country, lengthM: Math.round(lengthM),
@@ -230,6 +259,8 @@ export function makeWorld(seed = SEED): World {
       post.commentCount++
     }
     posts.push(post)
+    full?.set(post.id, () => telemetryOf(lap, lapTimeS))
+    yield
     when -= Math.floor((1 + r() * 14) * 3600e3)
   }
   return { users, tracks, posts, comments, followers }

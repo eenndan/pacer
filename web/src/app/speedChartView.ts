@@ -91,11 +91,11 @@ export class SpeedChartView {
   describe(): string {
     const s = this.session
     if (!s || !s.laps.length) return 'Speed against distance: no lap'
-    const parts = [this.primary ? `Speed against distance, lap ${this.primary.n}` : 'Speed against distance, all laps']
+    const parts = [this.primary ? `Speed against distance, ${nameOf(this.primary)}` : 'Speed against distance, all laps']
     const d = this.delta
     if (this.compare && this.primary && this.secondary) {
-      parts[0] += ` (solid) against lap ${this.secondary.n} (dashed)`
-      if (d && d.deltaS.length) parts.push(`Δ to lap ${this.secondary.n} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
+      parts[0] += ` (solid) against ${nameOf(this.secondary)} (dashed)`
+      if (d && d.deltaS.length) parts.push(`Δ to ${nameOf(this.secondary)} ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
     } else if (d && this.secondary && d.deltaS.length) {
       const best = this.secondary.n === s.summary.fastestN ? 'best' : 'lap'
       parts.push(`Δ to ${best} (lap ${this.secondary.n}) ${gap(d.deltaS[d.deltaS.length - 1]!)} s at the line`)
@@ -457,7 +457,7 @@ export class SpeedChartView {
     ctx.fillStyle = THEME.dim
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText(`Δ to lap ${this.secondary?.n ?? ''}`, x0 + 4, yt + 1)
+    ctx.fillText(`Δ to ${this.secondary ? nameOf(this.secondary) : ''}`, x0 + 4, yt + 1)
     const end = dl.deltaS[n - 1]!
     ctx.font = THEME.fontBold
     ctx.textAlign = 'right'
@@ -523,6 +523,8 @@ export class SpeedChartView {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId)
   }
 }
+
+const nameOf = (l: Lap): string => l.label ?? `lap ${l.n}`
 
 function inLap(l: Lap | null, i: number): boolean {
   return l !== null && i >= l.startIdx && i <= l.endIdx

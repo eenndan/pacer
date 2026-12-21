@@ -81,6 +81,10 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-tile-what { grid-column: 1 / -1; grid-row: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .soc-tile .soc-tags { grid-column: 1 / -1; margin-top: var(--s1); }
 
+/* The first screen (WEB-102): the drop screen is above, so the laps start closer to it. */
+body.home .soc { padding-top: var(--s5); }
+.soc-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s4); }
+
 /* Loading: the shape of what is coming, so nothing moves when it does. */
 .soc-skel { border-radius: var(--r3); background: var(--panel); animation: soc-pulse 1.4s ease-in-out infinite alternate; }
 .soc-skel.card { height: 368px; } .soc-skel.tile { height: 236px; } .soc-skel.head { height: 120px; margin-bottom: var(--s4); } .soc-skel.map { height: 320px; }
@@ -141,6 +145,23 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-comments li { display: flex; gap: var(--s3); } .soc-comments p { margin: 2px 0 0; } .soc-comments div { min-width: 0; }
 .soc-say { display: flex; gap: var(--s2); margin-top: var(--s4); } .soc-say input { flex: 1; }
 
+/* ---- a lap in the analysis views (WEB-102) ------------------------------------------------------ */
+.soc-study { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
+.soc:has(> .soc-study) { max-width: 1400px; } .soc-study > * { grid-column: 1 / -1; margin: 0; }
+.soc-study.has-video > .soc-video, .soc-study.has-video > .soc-lap-map { grid-column: auto; height: auto; min-height: 260px; }
+.soc-study-head { display: flex; flex-direction: column; gap: var(--s1); } .soc-study-head .soc-act { margin-left: calc(-1 * var(--s3)); }
+.soc-whose { margin: 0; } .soc-against { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: 14px; color: var(--dim); }
+.soc-study-g { padding: 0 var(--s3); } .soc-study-g .where { border: 0; }
+
+/* ---- the records --------------------------------------------------------------------------------- */
+.soc-records { display: flex; flex-direction: column; gap: var(--s4); } .soc-records .soc-panel { padding-bottom: var(--s1); }
+.soc-record { border-top: 1px solid var(--line); }
+.soc-record summary { display: grid; grid-template-columns: 76px 84px minmax(0, 1.4fr) 100px minmax(0, 1.8fr) 100px; align-items: center; gap: 0 var(--s3); min-height: 52px; cursor: pointer; list-style: none; }
+.soc-record summary::-webkit-details-marker { display: none; } .soc-record summary:hover { background: var(--raise); } .soc-record .soc-tag { justify-self: start; }
+.soc-held { text-align: right; text-decoration: underline; text-underline-offset: 3px; }
+.soc-record ol { list-style: none; margin: 0; padding: 0 0 var(--s3) 88px; font-size: 14px; }
+.soc-record li { display: grid; grid-template-columns: 84px minmax(0, 1fr) 72px minmax(0, 1.4fr); gap: var(--s3); align-items: center; min-height: 32px; }
+
 /* ---- a track, a profile --------------------------------------------------------------------- */
 .soc-track-page, .soc-profile { display: flex; flex-direction: column; gap: var(--s5); }
 .soc-track-head { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s5); align-items: center; }
@@ -188,6 +209,10 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 @media (max-width: 700px) {
   .soc { padding: var(--s4) var(--s3) var(--s5); }
   .soc-lap, .soc-track-head { grid-template-columns: minmax(0, 1fr); }
+  .soc-study.has-video > .soc-video, .soc-study.has-video > .soc-lap-map { grid-column: 1 / -1; } .soc-study .soc-lap-map { height: 280px; }
+  .soc-record summary { grid-template-columns: 76px minmax(0, 1fr) auto; padding: var(--s2) 0; } .soc-record summary > :nth-child(4) { text-align: right; }
+  .soc-record summary > .soc-who { grid-column: 1 / 3; } .soc-record summary > :nth-child(5) { grid-column: 1 / 3; } .soc-record summary > :nth-child(2) { grid-column: 2 / 4; }
+  .soc-record ol { padding-left: 0; } .soc-record li { grid-template-columns: 72px minmax(0, 1fr) 60px; } .soc-record li > :last-child { grid-column: 2 / 4; }
   .soc h1.soc-hero { font-size: 52px; }
   .soc-lap-map, .soc-lap-chart { height: 300px; }
   .soc-lap.has-video { grid-template: "head" "video" "chart" "map" "sectors" "comments" / minmax(0, 1fr); } .has-video > .soc-lap-map { height: 280px; }

@@ -71,6 +71,25 @@ export interface LapTrace {
   maxSpeed: number
 }
 
+/** A lap's telemetry as the analysis views need it (WEB-102): the trace's own columns, four samples for
+ *  each of its steps (maths.ts TELEMETRY_N), so both give the same time at the trace's samples. */
+export interface LapTelemetry extends LapTrace {
+  /** g at the same samples: lateral (+ left) and longitudinal (+ accelerating). Absent when the recording
+   *  had none; `source` says what measured it. */
+  g?: { lat: number[]; long: number[]; source: 'accl' | 'gps' }
+}
+
+/** What a lap was, on its track in its class, when it was shared (WEB-102). Derived from the laps that
+ *  exist, so a deleted lap counts for nothing, before or after. Equal times are neither. */
+export interface Honour {
+  /** Quicker than every earlier lap of the class there, or than every earlier one of the author's own. */
+  kind: 'record' | 'best'
+  /** Seconds quicker than what stood; null: the first lap there (a first own lap is no 'best'). */
+  byS: number | null
+  /** Nothing quicker has been shared since. */
+  stands: boolean
+}
+
 export interface LapPost {
   id: string
   author: User
@@ -90,6 +109,7 @@ export interface LapPost {
   likeCount: number
   commentCount: number
   likedByMe: boolean
+  honour?: Honour
 }
 
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
@@ -146,6 +166,26 @@ export interface LeaderboardFilters {
   vehicleClass?: VehicleClass
 }
 
+/** A lap where only its facts are wanted: no trace, no counts. */
+export type LapRef = Pick<LapPost, 'id' | 'author' | 'lapTimeS' | 'createdAt'>
+/** One turn of a record: who set it, by how much, and until when it stood (null: it stands). */
+export interface RecordStep { lap: LapRef; byS: number | null; until: number | null }
+export interface ClassRecord {
+  vehicleClass: VehicleClass
+  /** The quickest lap; of equal ones the earliest. The same lap as history[0].lap. */
+  lap: LapRef
+  /** To the next driver's best (0 for a tie); null when nobody else has a lap in the class. */
+  marginS: number | null
+  second: User | null
+  /** Newest first; the last is the first lap shared there. */
+  history: RecordStep[]
+}
+export interface TrackRecords {
+  track: LapPost['track']
+  /** In VEHICLE_CLASSES order, those with a lap. */
+  classes: ClassRecord[]
+}
+
 /** `next` is opaque: pass it back for the following page; null = the end. */
 export interface Page<T> {
   items: T[]
@@ -167,6 +207,8 @@ export interface ShareDraft {
   track: { id: string } | { name: string }
   lapTimeS: number
   trace: LapTrace
+  /** Kept beside the post, for `telemetry()`; without it the trace answers. */
+  telemetry?: LapTelemetry
   vehicleClass: VehicleClass
   conditions: Conditions
   caption: string
@@ -190,6 +232,8 @@ export interface SocialApi {
   feed(cursor?: string | null, scope?: FeedScope): Promise<FeedPage>
   /** The record of every track that has one, by track name (Home's rail). */
   records(): Promise<LapPost[]>
+  /** Every track with a lap, by name, and the record of each class there with its history. */
+  recordBook(): Promise<TrackRecords[]>
 
   tracks(): Promise<Track[]>
   /** Every track with its record and counts, by name (the Tracks page). */
@@ -204,10 +248,13 @@ export interface SocialApi {
   follow(handle: string, on?: boolean): Promise<UserProfile>
 
   post(id: string): Promise<LapPost>
+  /** The lap in full, for "Open in analysis"; never part of a post or a list. */
+  telemetry(postId: string): Promise<LapTelemetry>
   like(postId: string, on?: boolean): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>>
   /** Oldest first. */
   comments(postId: string): Promise<Comment[]>
   comment(postId: string, text: string): Promise<Comment>
+  /** Answers with the post, its `honour` with it: what the sheet congratulates on. */
   share(draft: ShareDraft): Promise<LapPost>
   /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
   setMedia(postId: string, update: MediaUpdate): Promise<LapPost>

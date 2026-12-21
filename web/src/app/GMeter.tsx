@@ -42,11 +42,14 @@ export function gReadout(lat: number, long: number): string {
   return `${Math.abs(lat).toFixed(2)} g lat · ${a.toFixed(2)} g ${long < 0 && a >= 0.005 ? 'brake' : 'accel'}`
 }
 
-export default function GMeterPanel(props: { session: Session }) {
+/** WEB-102: a shared lap's (social/Study.tsx) names its lap, brings its own marker, so the open session's
+ *  g-meter behind it is left alone, and starts open. */
+export default function GMeterPanel(props: { session: Session; lapN?: number; marker?: typeof gMarker; at?: () => number | null; open?: boolean }) {
   const s = props.session
   const g = s.g
-  const lapN = useStore((st) => st.selectedLapN)
-  const [open, setOpen] = useState(false)
+  const selected = useStore((st) => st.selectedLapN), lapN = props.lapN ?? selected
+  const marker = props.marker ?? gMarker, place = props.at ?? markerIdx
+  const [open, setOpen] = useState(!!props.open)
   const canvas = useRef<HTMLCanvasElement>(null)
   const readout = useRef<HTMLSpanElement>(null)
   const summary = useRef<HTMLSpanElement>(null)
@@ -114,14 +117,14 @@ export default function GMeterPanel(props: { session: Session }) {
       ctx.globalAlpha = 1
       stats.n++; stats.ms += performance.now() - t0
     }
-    if (open) { draw(markerIdx()); gMarker.current = draw }
-    else gMarker.current = null
-    return () => { if (gMarker.current === draw) gMarker.current = null }
+    if (open) { draw(place()); marker.current = draw }
+    else marker.current = null
+    return () => { if (marker.current === draw) marker.current = null }
   }, [g, s, lapN, open])
 
   if (!g) return null
   return (
-    <details class="where gmeter" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details class="where gmeter" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>
         <span class="where-title">g-meter</span>
         <span class="where-head" ref={summary}>{g.source === 'gps' ? 'from the GPS trajectory' : 'from the accelerometer'}</span>

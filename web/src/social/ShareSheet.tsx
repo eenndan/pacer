@@ -16,7 +16,7 @@ import { refreshFeed } from './kept'
 import { release } from './clipState'
 import { remember, trackOf } from './mine'
 import { to } from './routes'
-import { LapMap, lineOf, traceOfLap } from './ui'
+import { LapMap, lineOf, telemetryOfLap, traceOfLap } from './ui'
 
 const NEW = ''
 const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
@@ -28,6 +28,12 @@ const loadClips = () => import('./clips')
 /** The same test as export/index.ts canExport, and somewhere to keep the clip. */
 const canClip = (): boolean =>
   typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!navigator.storage?.getDirectory
+
+/** What there is to congratulate on (contracts.ts Honour). */
+function honour({ honour: h, vehicleClass: cls, track }: LapPost): string {
+  if (h!.byS === null) return `The first ${cls} lap at ${track.name}: the one to beat.`
+  return `${h!.byS.toFixed(3)} s quicker than ${h!.kind === 'record' ? `any ${cls} lap` : `your best ${cls} lap`} at ${track.name}.`
+}
 
 function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; close: () => void }) {
   const { session, files, close } = props
@@ -66,7 +72,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; cl
     try {
       last = v
       const { video, ...rest } = v
-      const p = await api.share({ track: track === NEW ? { name } : { id: track }, lapTimeS: lap.timeS, trace, caption, ...rest, video: film && video })
+      const p = await api.share({ track: track === NEW ? { name } : { id: track }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, video: film && video })
       refreshFeed()
       await remember(session, lap.n, p.id, p.track.id)
       if (p.media) loadClips().then((m) => m.makeClip(p.id, session, files, lap)).catch((e) => { console.error(e); release(p.id) })
@@ -81,6 +87,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; cl
       <div class="soc-sheet">
         <h2>Shared on this browser</h2>
         <p>Lap {lap.n}, <b class="tnum">{lapTime(post.lapTimeS)}</b> at {post.track.name}, is on Home and on your page.{post.media ? ' Its video is being prepared: keep this tab open until it is done.' : ''}</p>
+        {post.honour ? <p class="soc-honour"><b class="soc-tag own">{post.honour.kind === 'record' ? 'New record' : 'Personal best'}</b> {honour(post)}</p> : null}
         <p><a class="soc-link" href={to.track(post.track.id)} onClick={close}>See others on this track</a></p>
         <div class="soc-acts">
           <a class="soc-btn primary" ref={done} href={to.lap(post.id)} onClick={close}>See it</a>

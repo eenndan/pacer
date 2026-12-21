@@ -4,17 +4,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { gap, kmh, lapTime } from '../app/format'
-import { store } from '../app/store'
 import { api } from './api'
 import type { ClipSync } from './clipSync'
 import { COMMENT_MAX, type LapPost, type LapTrace } from './contracts'
 import { M, drawChart, mapFraction, readout } from './draw'
 import { LapVideo } from './LapVideo'
-import { sectorsOf } from './maths'
-import { lapOf, trackOf } from './mine'
 import { patchFeed, refreshFeed } from './kept'
+import { type Ref, chosen, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, Byline, Canvas, Failed, Heading, LapMap, LikeButton, Tags, day, failed, plural, traceOfLap, useAsync } from './ui'
+import { Avatar, Byline, Canvas, Failed, Heading, LapMap, LikeButton, MyLaps, Tags, day, failed, plural, useAsync } from './ui'
 
 /** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
  *  does, or the picture and the pointer would pull it two ways. */
@@ -64,22 +62,6 @@ function Chart(props: { lap: LapTrace; vs: LapTrace | null; at: number | null; o
       <Canvas class="soc-chart-c" deps={[lap, vs, at]} draw={(c, s) => drawChart(c, s, lap, vs, at)} label="Speed over the lap's distance" />
     </div>
   )
-}
-
-/** What a lap is compared with: a shared lap, or one of the open recording's, never shared. */
-type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { label: string; post?: LapPost }
-
-/** The open recording's laps as references, quickest first; `sure`: it was shared to this track, or is
- *  known by its name. */
-async function openLaps(post: LapPost): Promise<{ laps: Ref[]; sure: boolean }> {
-  const { session: s } = store.get()
-  if (!s || s.videoOnly) return { laps: [], sure: false }
-  const [track, from] = await Promise.all([trackOf(s), lapOf(s, post.id)])
-  const laps = s.laps.filter((l) => l.valid && l !== from).sort((a, b) => a.timeS - b.timeS).flatMap((l): Ref[] => {
-    const trace = traceOfLap(s, l)
-    return trace ? [{ id: `open-${l.n}`, lapTimeS: Math.round(l.timeS * 1000) / 1000, sectorsS: sectorsOf(trace), trace, label: `Lap ${l.n}` }] : []
-  })
-  return { laps, sure: track === post.track.id || s.track.name === post.track.name }
 }
 
 function Sectors(props: { post: LapPost; vs: Ref | null; vsName: string }) {
@@ -180,18 +162,9 @@ function Remove(props: { post: LapPost }) {
 
 export function LapPage(props: { id: string; vs: string | null }) {
   const [at, setAt] = useState<number | null>(null)
-  const page = useAsync(async () => {
-    const post = await api.post(props.id)
-    const [track, shared, me, open] = await Promise.all([api.track(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post)])
-    const ref = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
-    return { post, record: track.record ? ref(track.record, track.record.author.name) : null, open, isMine: me?.id === post.author.id,
-      mine: shared.filter((p) => p.id !== post.id).map((p) => ref(p, day(p.createdAt))) }
-  }, [props.id])
-  // The compared lap is looked up among the user's own and the open recording's; an address naming any
-  // other (that recording is closed, say) shows the record.
+  const page = useAsync(() => loadRefs(props.id), [props.id])
   const d = page.data
-  const picked = d && props.vs ? [...d.mine, ...d.open.laps].find((p) => p.id === props.vs) ?? null : null
-  const vs = picked ?? (d?.record && d.record.id !== d.post.id ? d.record : null)
+  const { picked, vs } = chosen(d, props.vs)
   useEffect(() => setAt(null), [props.id])
   const video = useRef<ClipSync | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
@@ -222,12 +195,9 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a>
             : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
               : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}
+          <a class="soc-act accent" href={to.study(post.id, picked?.id)}>Open in analysis</a>
           {picked && own.length > 1 ? (
-            <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}>
-              {([['Shared', mine], [open.sure ? 'Open recording' : 'Open recording, track not checked', open.laps]] as const).map(([name, laps]) => laps.length ? (
-                <optgroup key={name} label={name}>{laps.map((p) => <option key={p.id} value={p.id}>{lapTime(p.lapTimeS)} · {p.label}</option>)}</optgroup>
-              ) : null)}
-            </select>
+            <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
           {d.isMine ? <Remove post={post} /> : null}
         </div>

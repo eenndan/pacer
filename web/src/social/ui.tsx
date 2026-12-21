@@ -11,10 +11,11 @@ import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type LapPost, type LapTrace, type Track, type User } from './contracts'
 import { begin, drawMap, drawSpark } from './draw'
 import { nothing, patchFeed, playOnOpen, type Kept } from './kept'
+import type { Refs } from './refs'
 import { to } from './routes'
 
 // The chunk every social page and the sheet share is named by this module.
-export { traceOfLap } from './fromSession'
+export { telemetryOfLap, traceOfLap } from './fromSession'
 
 export const day = (ms: number): string =>
   new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -56,13 +57,18 @@ export function Failed(props: { line: string; retry?: () => void }) {
   )
 }
 
-/** A page's heading: focused when the page opens, so a keyboard or a screen reader starts there. */
+/** The page as it was opened: its title is Home's, and nothing takes the focus from the drop screen (WEB-102). */
+const TITLE = document.title
+let turned = false
+addEventListener('hashchange', () => (turned = true), { once: true })
+/** A page's heading: focused when the page opens, so a keyboard or a screen reader starts there. An empty
+ *  `title` is Home's. */
 export function Heading(props: { title: string; class?: string; children?: ComponentChildren }) {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = `${props.title} — Pacer`
+    document.title = props.title ? `${props.title} — Pacer` : TITLE
   }, [props.title])
-  useEffect(() => ref.current?.focus({ preventScroll: true }), [])
+  useEffect(() => { if (props.title || turned) ref.current?.focus({ preventScroll: true }) }, [])
   return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
 }
 
@@ -94,12 +100,20 @@ export const TrackOutline = (props: { track: Track; class: string }) => (
   <Canvas class={props.class} deps={[props.track]} draw={(c, s) => drawMap(c, s, props.track)} label={`Outline of ${props.track.name}`} />
 )
 
+/** What the lap was when it was shared (contracts.ts Honour): a record, one since beaten, a personal best. */
+function Honours(props: { post: LapPost }) {
+  const h = props.post.honour
+  if (!h || (!h.stands && (h.kind === 'best' || h.byS === null))) return null
+  return <span class={h.stands ? 'soc-tag own' : 'soc-tag'} title={h.byS === null ? undefined : `By ${h.byS.toFixed(3)} s when it was shared`}>{h.kind === 'best' ? 'Personal best' : h.stands ? 'Class record' : 'Former record'}</span>
+}
+
 export function Tags(props: { post: LapPost }) {
   const { post } = props
   return (
     <span class="soc-tags">
       <span class="soc-tag">{post.vehicleClass}</span>
       <span class="soc-tag">{post.conditions}</span>
+      <Honours post={post} />
       {post.media?.state === 'ready' ? <span class="soc-tag">Video</span> : null}
       {post.visibility === 'public' ? null : <span class="soc-tag own">{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
     </span>
@@ -117,6 +131,14 @@ export function Byline(props: { post: LapPost }) {
       <time class="note" dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time>
     </div>
   )
+}
+
+/** The user's own laps as a <select>'s options: the shared ones, then the open recording's. */
+export function MyLaps(props: { refs: Refs }) {
+  const { mine, open } = props.refs
+  return <>{([['Shared', mine], [open.sure ? 'Open recording' : 'Open recording, track not checked', open.laps]] as const).map(([name, laps]) => laps.length ? (
+    <optgroup key={name} label={name}>{laps.map((p) => <option key={p.id} value={p.id}>{lapTime(p.lapTimeS)} · {p.label}</option>)}</optgroup>
+  ) : null)}</>
 }
 
 const HEART = 'M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z'
@@ -275,7 +297,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
     live.current = true
     if (k.items.length) scrollTo(0, k.y)
     else void load()
-    const y = () => { if (live.current && document.body.classList.contains('social')) k.y = scrollY }
+    const y = () => { if (live.current && /social|home/.test(document.body.className)) k.y = scrollY }
     addEventListener('scroll', y, { passive: true })
     return () => {
       live.current = false

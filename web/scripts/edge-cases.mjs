@@ -326,6 +326,39 @@ async function stageDrop(page, files) {
   })
 }
 
+/** WEB-102: keeps `files` in the page's OPFS, for dropsAs() to drop in a later document of the context. */
+async function keepFiles(page, files) {
+  await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: '__keep', hidden: true })))
+  await page.setInputFiles('#__keep', files)
+  await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory()
+    for (const f of document.getElementById('__keep').files) await f.stream().pipeTo(await (await dir.getFileHandle(f.name, { create: true })).createWritable())
+  })
+}
+/** In every later document: the kept files dropped in the first frame, or the first change of the page, in
+ *  which `?when=` holds. No round trip to this script, so a drop can land before the first idle moment. */
+const dropsAs = (names) => {
+  const when = new URLSearchParams(location.search).get('when')
+  if (!when) return
+  const cards = () => document.querySelectorAll('.soc-card').length
+  const holds = { paint: () => performance.getEntriesByName('first-paint').length, nav: () => document.getElementById('nav'),
+    skeletons: () => document.querySelector('.soc-skel.card'), cards }[when]
+  const files = navigator.storage.getDirectory().then((d) => Promise.all(names.map((n) => d.getFileHandle(n).then((h) => h.getFile()))))
+  void files.then((fs) => {
+    const go = () => {
+      if (!holds()) return
+      see.disconnect()
+      clearInterval(poll)
+      const dt = new DataTransfer()
+      for (const f of fs) dt.items.add(f)
+      window.__at = { nav: !!document.getElementById('nav'), cards: cards(), ms: Math.round(performance.now()) }
+      dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    }
+    const see = new MutationObserver(go), poll = setInterval(go, 1)
+    see.observe(document, { subtree: true, childList: true })
+  })
+}
+
 /** A drop of `files` built inside the page (a DataTransfer of File objects, no handles). */
 async function drop(page, files) {
   await page.evaluate(() => {
@@ -2915,23 +2948,34 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     return 'a reference picked; no second pane, no error'
   },
 
-  // WEB-98. The social pages on the sample content: the drop zone is still the first screen; Home
-  // shows a page of laps and loads the rest; a lap's page draws its map and trace; a like and a
+  // WEB-98. The social pages on the sample content: Home is the first screen (WEB-102), the drop screen its
+  // top, painted before any lap and moved by none of what comes after; it shows a page of laps and loads the rest; a lap's page draws its map and trace; a like and a
   // comment are there after a reload; the leaderboard is sorted, its gaps right, and a class filters
   // it; Back finds Home where it was; at 360 px no page scrolls sideways; nothing leaves the origin.
   async 'social-feed'(page) {
     const out = foreign(page)
-    await page.goto(page.base)
-    expect(await page.isVisible('#drop'), 'the drop zone is not the first screen')
-    const box = () => page.$eval('.target', (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join() })
-    const before = await box()
-    await page.waitForSelector('#nav')
-    expect(await box() === before, `the navigation moved the drop zone: ${before} → ${await box()}`)
-    expect(!(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /SocialApp|\/ui-/.test(r.name) && r.initiatorType === 'script'))), 'the social pages were loaded before they were asked for')
-    // (the service worker's own precache has them; the page has not run them)
-    await page.click('#nav >> text=Home')
-    await page.waitForSelector('.soc-card canvas')
-    expect(!(await page.isVisible('#drop')), 'the drop zone shows under Home')
+    // Every frame's band, from the start of the document; and Chrome's own layout-shift score.
+    await page.addInitScript(() => {
+      window.__cls = 0
+      window.__bands = new Set()
+      try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__cls += e.value; window.__moved = e.sources?.map((s) => s.node?.className || s.node?.nodeName).join() } }).observe({ type: 'layout-shift', buffered: true }) } catch { /* WebKit has none */ }
+      const look = () => {
+        const r = document.querySelector('.home .target')?.getBoundingClientRect()
+        if (r && scrollY === 0) window.__bands.add([r.x, r.y, r.width, r.height].join())
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    for (const width of [360, 1400]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`${page.base}?w=${width}`)
+      expect(await page.isVisible('#choose'), 'the drop screen is not on the first screen')
+      await step(`the laps at ${width}`, async () => { await page.waitForSelector('.soc-card canvas'); await page.waitForSelector('.soc-rec-time'); await page.waitForTimeout(400) })
+      const { cls, moved, bands, focus, title } = await page.evaluate(() => ({ cls: window.__cls, moved: window.__moved, bands: [...window.__bands], focus: document.activeElement.tagName, title: document.title }))
+      expect(bands.length === 1 && cls === 0, `at ${width}: layout shift ${cls} (${moved}), the band at ${bands.join(' | ')}`)
+      expect(focus === 'BODY' && /^Pacer — /.test(title), `the laps took the focus (${focus}) or the title (${title})`)
+      expect(await page.isVisible('#choose') && await page.isVisible('#nav'), 'the drop screen or the navigation is not on Home')
+    }
     const cards = () => page.$$eval('.soc-card', (c) => c.length)
     const first = await cards()
     expect(first >= 8 && first < 60, `${first} cards at first`)
@@ -3031,9 +3075,73 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-failed')
     await page.click('#nav >> text=Analyse')
     await page.waitForSelector('#drop', { timeout: 5000 })
+    expect(!(await page.isVisible('.soc')), 'laps under the bare drop screen')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `${first} cards, then 60; the lap's map, chart and thirds; the like (${n0} → ${n0 + 1}), the comment and the follow kept over a reload; ` +
+    return `the drop screen first and still at 360 and 1400 px, layout shift 0; ${first} cards, then 60; the lap's map, chart and thirds; the like (${n0} → ${n0 + 1}), the comment and the follow kept over a reload; ` +
       `Back to scroll ${y}; leaderboard ${allRows.length} rows, ${cls} ${some.length}, sorted and gaps right; 5 pages inside 360 px; 0 foreign requests`
+  },
+
+  // WEB-102. A recording dropped on Home while its laps are still coming, at four points from the first paint
+  // on: acknowledged at once, its laps on the screen, no main-thread task over 50 ms that a drop on the bare
+  // drop screen has not, and Home's own work stopped. Back is Home, with the way back to the session.
+  async 'home-drop-during-feed'() {
+    // (no service worker: its cache would answer for the chunk held back below)
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
+    try {
+    await page.addInitScript(() => {
+      window.__long = []
+      try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]) }).observe({ type: 'longtask', buffered: true }) } catch { /* WebKit has none */ }
+    })
+    await page.goto(`${page.base}#/analyse`)
+    await keepFiles(page, gp())
+    await page.addInitScript(dropsAs, gp().map((f) => basename(f)))
+    const run = async (h, when, k) => {
+      // The drop at first paint: before the navigation, whose chunk then arrives under the scan.
+      if (when === 'paint') await page.route(/assets\/nav-.*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 90)); await r.continue().catch(() => {}) })
+      else await page.unroute(/assets\/nav-.*\.js/)
+      await page.goto(`${page.base}?perf&k=${k}&when=${when}&social-latency=${when === 'skeletons' ? 300 : 0}${h}`)
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await page.waitForFunction(() => performance.getEntriesByName('pacer:first-lap').length)
+      return page.evaluate(() => {
+        const m = (n) => performance.getEntriesByName(`pacer:${n}`, 'mark').at(-1)?.startTime
+        const d = m('drop'), e = m('first-lap')
+        return { at: window.__at, ack: m('ack') - d, lap: e - d, end: e, drop: d, long: window.__long.filter(([s, t]) => s + t > d && s < e).map(([, t]) => Math.round(t)),
+          hash: location.hash, cls: document.body.className, home: !!document.querySelector('.soc') }
+      })
+    }
+    let k = 0
+    const said = []
+    // The page's own long tasks on the way to the first lap, without Home: what a drop costs anyway.
+    const bare = await run('#/analyse', 'nav', k++)
+    const allow = Math.max(50 * throttle, ...bare.long)
+    for (const when of ['paint', 'nav', 'skeletons', 'cards']) {
+      const r = await step(when, () => run('', when, k++))
+      expect(r.hash === '#/analyse' && !r.home && await page.isVisible(LAPS), `${when}: at ${r.hash}, "${r.cls}"${r.home ? ', Home still there' : ''}`)
+      expect({ paint: !r.at.nav && !r.at.cards, nav: !r.at.cards, skeletons: !r.at.cards, cards: r.at.cards > 0 }[when], `${when}: dropped at ${JSON.stringify(r.at)}`)
+      expect(r.ack < 100 * throttle, `${when}: acknowledged after ${r.ack} ms`)
+      expect(r.long.every((t) => t <= allow + 10), `${when}: long tasks ${r.long} ms before the first lap (without Home: ${bare.long})`)
+      said.push(`${when} (${r.at.ms} ms in) ${Math.round(r.ack)}/${Math.round(r.lap)} ms${r.long.length ? ` (long: ${r.long})` : ''}`)
+    }
+    const laps = await lapCount(page)
+    await step('Back to Home', async () => {
+      await page.goBack()
+      await page.waitForSelector('.soc-card')
+      await page.click('.soc-open >> text=Back to it')
+      await page.waitForSelector(LAPS, { state: 'visible' })
+    })
+    expect(await lapCount(page) === laps, 'the session is not as it was left')
+    // Nothing to open in what was dropped: said on the band, and Home stays.
+    await page.goto(`${page.base}?k=${k++}`)
+    await page.waitForSelector('.soc-card')
+    await page.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'notes.txt')); dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })) })
+    await page.waitForFunction(() => /No \.MP4/.test(document.querySelector('#msg').textContent))
+    expect(await page.isVisible('#msg') && await page.isVisible('.soc-card'), 'the line about no .MP4 is not on Home')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    expect(!page.errors.length, page.errors.join(' | '))
+    return `ack/first lap, without Home ${Math.round(bare.ack)}/${Math.round(bare.lap)} ms${bare.long.length ? ` (long: ${bare.long})` : ''}; dropped at ${said.join(', ')}; Back is Home and leads back; a wrong file is said on the band; 0 foreign requests`
+    } finally {
+      await page.context().close()
+    }
   },
 
   // WEB-98. The loading states: with every answer 600 ms late Home shows skeletons, then laps, and the
@@ -3423,6 +3531,217 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-legend >> text=Record')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${times.length} laps of the open recording offered, Δ and thirds right for two; the note goes once it is shared there; its track one click away; closed, the record; 0 foreign requests`
+  },
+
+  // WEB-102. "Open in analysis": a shared lap in the analysis app's own map, chart and g-meter. All of them are
+  // drawn; one cursor moves the map, the chart, the g-meter and the video, whichever is touched; at the trace's
+  // samples the Δ is the lap page's own, against the record and against a lap of the open recording; it says
+  // whose lap it is; and the open session behind it has not moved.
+  async 'social-open-in-analysis'(page) {
+    const out = foreign(page)
+    /** The readout at every 20th of the trace's 200 steps, by the keys both pages have. */
+    const walk = async () => {
+      await page.focus('.soc-chart')
+      await page.keyboard.press('Home')
+      const said = []
+      for (let i = 0; i <= 10; i++) {
+        said.push(await page.getAttribute('.soc-chart', 'aria-valuetext'))
+        await page.keyboard.press('Shift+ArrowRight')
+        await page.keyboard.press('Shift+ArrowRight')
+      }
+      return said
+    }
+    const same = (a, b, what) => {
+      expect(new Set(a).size === 11 && a.every((x) => /^\d+ m · \d+ vs \d+ km\/h · Δ [+−]\d+\.\d{3}$/.test(x)), `${what}: the lap page said ${a.join(' | ')}`)
+      a.forEach((x, i) => expect(x === b[i], `${what}: "${x}" on the lap page, "${b[i]}" in the analysis`))
+    }
+    const views = async (what) => {
+      await drawn(page, '.soc-study .soc-lap-map canvas', 12, `${what}: the map`)
+      await drawn(page, '.soc-study .soc-chart canvas', 8, `${what}: the chart`)
+      await drawn(page, '.soc-study .gmeter-canvas', 4, `${what}: the g-meter`)
+    }
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [rec, other] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => [a[0].hash, a.at(-1).hash])
+    await hash(page, other)
+    await page.waitForSelector('.soc-chart canvas')
+    const there = await walk(), who = await text(page, '.soc-by b')
+    await step('against the record', async () => {
+      await page.click('text=Open in analysis')
+      await page.waitForSelector('.soc-study .soc-chart canvas')
+      await views('against the record')
+      same(there, await walk(), 'against the record')
+    })
+    expect((await text(page, '.soc-whose')).startsWith(`${who}'s lap, not yours`), `whose: ${await text(page, '.soc-whose')}`)
+    expect(!(await page.$('.soc-study video')) && !(await page.$('.soc-study .laps, .soc-study .stats')), 'a view of what a lap does not carry')
+    await step('the map moves the chart and the g-meter', async () => {
+      await page.focus('.soc-chart')
+      await page.keyboard.press('Home')
+      const shot = (sel) => page.$eval(sel, (c) => c.toDataURL())
+      const all = ['.soc-lap-map canvas', '.soc-chart canvas', '.gmeter-canvas'], was = await Promise.all(all.map(shot)), at = await page.getAttribute('.soc-chart', 'aria-valuenow')
+      // A press well away from the start line: a finger's reach takes the nearest place on the lap.
+      const b = await page.$eval('.soc-map-hit', (e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 12] })
+      await page.mouse.move(...b)
+      await page.mouse.down()
+      await page.mouse.up()
+      await page.waitForFunction((a) => document.querySelector('.soc-chart').getAttribute('aria-valuenow') !== a, at)
+      const now = await Promise.all(all.map(shot))
+      all.forEach((s, i) => expect(now[i] !== was[i], `${s} did not follow the map`))
+      // ...and the chart, dragged, moves the map.
+      const c = await page.$eval('.soc-chart canvas', (e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width * 0.3, r.y + r.height / 2] })
+      await page.mouse.move(...c)
+      await page.mouse.down()
+      await page.mouse.up()
+      expect(await shot(all[0]) !== now[0] && await shot(all[2]) !== now[2], 'the map or the g-meter did not follow the chart')
+    })
+    await hash(page, `${rec}/analysis`)
+    await step('the record itself, against nothing', async () => {
+      await page.waitForFunction(() => /it is the record/.test(document.querySelector('.soc-against')?.textContent ?? '') || document.querySelector('.soc-study .note'))
+      await views('the record')
+      expect(/^\d+ m · \d+ km\/h$/.test(await page.getAttribute('.soc-chart', 'aria-valuetext')), await page.getAttribute('.soc-chart', 'aria-valuetext'))
+    })
+
+    // With a recording open, its laps are on offer; then one of its own, shared with its video.
+    expect(await open(page, marked(), '?a') === 'laps', 'no laps')
+    await page.waitForSelector('details.gmeter', { state: 'attached', timeout: 20000 })   // the late message: Session.g
+    await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
+    await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2)
+    const idx = () => page.evaluate(() => window.__pacerMarkerIdx())
+    const mark = await idx()
+    await hash(page, other + '/vs/open-2')
+    await page.waitForSelector('.soc-legend >> text=Your lap')
+    const mine = await walk()
+    await step('against the open recording', async () => {
+      await page.click('text=Open in analysis')
+      await page.waitForFunction(() => /your lap 2/.test(document.querySelector('.soc-study .soc-legend')?.textContent ?? ''))
+      expect(await page.$eval('.soc-against select', (s) => s.value) === 'open-2', 'the lap compared with was not kept')
+      await views('against the open recording')
+      same(mine, await walk(), 'against the open recording')
+      await page.selectOption('.soc-against select', 'open-1')
+      await page.waitForFunction(() => /your lap 1/.test(document.querySelector('.soc-legend').textContent))
+    })
+    await page.click('#nav >> text=Analyse')
+    expect(await selected(page) === '2' && await idx() === mark, `the open session moved: lap ${await selected(page)}, marker ${mark} → ${await idx()}`)
+    const film = await step('with its video', async () => {
+      await page.click('#nav >> text=Share lap')
+      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
+      await page.click('.soc-sheet button.primary')
+      await page.click('.soc-sheet >> text=See it')
+      await page.waitForSelector('.soc-lap video', { timeout: 60000 })
+      await page.click('text=Open in analysis')
+      await page.waitForSelector('.soc-study video')
+      await views('my own')
+      expect((await text(page, '.soc-whose')).startsWith('Your shared lap'), await text(page, '.soc-whose'))
+      await page.waitForFunction(() => document.querySelector('video').readyState >= 2)
+      const t = () => page.$eval('video', (v) => v.currentTime), len = await page.$eval('video', (v) => v.duration)
+      await page.focus('.soc-chart')
+      for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight')
+      await page.waitForFunction((l) => { const v = document.querySelector('video'); return !v.seeking && v.currentTime > 0.1 * l }, len)
+      const seekS = await t(), f0 = +(await page.getAttribute('.soc-chart', 'aria-valuenow'))
+      await page.click('.soc-controls button[aria-label=Play]')
+      await page.waitForFunction((a) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') > a + 5, f0)
+      await page.click('.soc-controls button[aria-label=Pause]')
+      return `the video at ${seekS.toFixed(1)} s for a quarter of the lap, and playing moves the cursor`
+    })
+    const kept = await page.evaluate(() => new Promise((res) => {
+      const o = indexedDB.open('pacer')
+      o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.lowerBound('~')); g.onsuccess = () => { o.result.close(); res(g.result) } }
+    }))
+    const size = JSON.stringify(kept[0].telemetry).length
+    expect(kept.length === 1 && kept[0].telemetry.t.length === 801 && kept[0].telemetry.g.lat.length === 801 && !/GX\d|\.mp4|"lat"?:-?\d|"lon"/i.test(JSON.stringify(kept)), 'the telemetry kept with the lap is not what the contract says')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${who}'s lap: map, chart and g-meter drawn and on one cursor; Δ equal at 11 places to the record and to the open recording's lap 2; that session unmoved; ${film}; ${(size / 1024).toFixed(1)} KB of telemetry kept; 0 foreign requests`
+  },
+
+  // WEB-102. The records: the page against the leaderboards, and what a share is told. The first lap of a class
+  // at a track is its record; an equal one takes nothing; a quicker one is a record, or only a personal best;
+  // deleting it gives the record back.
+  async 'social-records'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/')
+    await page.click('#nav >> text=Records')
+    await page.waitForSelector('.soc-record')
+    const book = () => page.$$eval('.soc-records section', (s) => s.map((x) => ({ track: x.querySelector('h2 a').textContent, href: x.querySelector('h2 a').hash,
+      rows: [...x.querySelectorAll('.soc-record')].map((r) => ({ cls: r.querySelector('.soc-tag').textContent, time: r.querySelector('.soc-rec-time').textContent, id: r.querySelector('.soc-rec-time').hash,
+        who: r.querySelector('.soc-who b').textContent, margin: r.querySelectorAll('summary > .note')[1].textContent,
+        held: [...r.querySelectorAll('li')].map((l) => [...l.children].map((c) => c.textContent)) })) })))
+    const all = await book()
+    expect(all.length === 4 && all.every((t) => t.rows.length > 1), `${all.length} tracks`)
+    // each class's history: ever slower going back, each step the difference, one now
+    const ms = (t) => Math.round(+t.replace('−', '-') * 1000)
+    for (const t of all) for (const r of t.rows) {
+      expect(r.held[0][0] === r.time && r.held[0][3].endsWith('now') && r.held.at(-1)[2] === 'first lap', `${t.track} ${r.cls}: ${JSON.stringify(r)}`)
+      r.held.slice(1).forEach((h, i) => expect(secs(h[0]) > secs(r.held[i][0]) && ms(r.held[i][2]) === secs(r.held[i][0]) - secs(h[0]), `${t.track} ${r.cls}: step ${i} ${JSON.stringify(r.held)}`))
+    }
+    await page.click('.soc-record summary .soc-held')
+    expect(await page.isVisible('.soc-record ol'), 'the history does not open')
+    await step('against a leaderboard', async () => {
+      const t = all.find((x) => x.track === 'Tinder Hollow')
+      await hash(page, t.href)
+      await page.waitForSelector('.soc-scroll[aria-busy=false] tbody tr')
+      for (const r of t.rows) {
+        await page.click(`.soc-filter >> text=${r.cls}`)
+        await page.waitForFunction((c) => { const x = [...document.querySelectorAll('.soc-board tbody tr')]; return x.length && x.every((y) => y.children[4].textContent === c) }, r.cls)
+        const rows = await page.$$eval('.soc-board tbody tr', (x) => x.slice(0, 2).map((y) => [...y.children].map((c) => c.textContent)))
+        expect(rows[0][2] === r.time && rows[0][1].endsWith(r.who) && (rows[1] ? r.margin === `${ms(rows[1][3]) ? rows[1][3].slice(1) + ' s ahead of' : 'Level with'} ${rows[1][1].slice(2)}` : r.margin === 'No other driver yet'), `${r.cls}: ${JSON.stringify([r, rows])}`)
+      }
+    })
+
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const times = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [secs(t), i + 1]).sort((a, b) => a[0] - b[0]).map((x) => x[1])
+    const [quick, mid, slow] = [times[0], times[1], times[2]]
+    const time = async (n) => secs(await page.$eval(`${LAPS}:nth-child(${n}) .t`, (e) => e.textContent))
+    const T = { [quick]: await time(quick), [mid]: await time(mid), [slow]: await time(slow) }
+    let id
+    /** Shares lap n; what the sheet congratulates on, or ''. */
+    const share = async (n, track, cls) => {
+      await page.click('#nav >> text=Analyse')
+      await page.click('#nav >> text=Share lap')
+      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await page.locator('.soc-sheet label', { hasText: /^Lap/ }).locator('select').selectOption(String(n))
+      await page.waitForTimeout(100)
+      const opts = await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select')
+      await opts.selectOption({ label: await opts.locator('option', { hasText: track }).count() ? track : 'New track…' })
+      if (await page.$('.soc-sheet input[required]')) await page.fill('.soc-sheet input[required]', track)
+      await page.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').selectOption(cls)
+      await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      const said = (await text(page, '.soc-honour')) ?? ''
+      id = await page.$eval('.soc-sheet a.soc-btn', (a) => a.hash)
+      await page.click('.soc-sheet >> text=Done')
+      return said
+    }
+    const s3 = (a, b) => ((a - b) / 1000).toFixed(3)
+    expect(T[quick] < T[mid] && T[mid] < T[slow], `laps too close to tell apart: ${JSON.stringify(T)}`)
+    await step('the first lap there', async () => { const s = await share(slow, 'Record Lane', 'Car'); expect(/^New record.*first Car lap at Record Lane/.test(s), s) })
+    await step('the same time again', async () => { const s = await share(slow, 'Record Lane', 'Car'); expect(s === '', `a tie was told "${s}"`) })
+    await step('quicker', async () => { const s = await share(mid, 'Record Lane', 'Car'); expect(s === `New record ${s3(T[slow], T[mid])} s quicker than any Car lap at Record Lane.`, s) })
+    const second = id
+    await step('another class', async () => { const s = await share(quick, 'Record Lane', 'Other'); expect(/^New record.*first Other lap/.test(s), s) })
+    const holder = secs(all.find((t) => t.track === 'Tinder Hollow').rows.find((r) => r.cls === 'Senior')?.time ?? '')
+    const own = await step('a personal best only', async () => {
+      if (!(T[quick] > holder)) return 'not reached: this lap beats the sample record'
+      expect((await share(mid, 'Tinder Hollow', 'Senior')) === '', 'a first own lap behind the record was congratulated')
+      const s = await share(quick, 'Tinder Hollow', 'Senior')
+      expect(s === `Personal best ${s3(T[mid], T[quick])} s quicker than your best Senior lap at Tinder Hollow.`, s)
+      return s
+    })
+    const lane = async () => { await hash(page, '#/records'); await page.waitForSelector('.soc-record'); return (await book()).find((t) => t.track === 'Record Lane').rows.find((r) => r.cls === 'Car') }
+    const two = await lane()
+    expect(two.id === second && two.held.length === 2 && two.margin === 'No other driver yet', JSON.stringify(two))
+    await step('deleted: the record goes back', async () => {
+      await hash(page, second)
+      expect(/Class record/.test(await page.waitForSelector('.soc-lap-what .soc-tags').then((e) => e.textContent())), 'no badge on the lap')
+      await page.click('.soc-acts >> text=Delete')
+      await page.click('text=Delete for good?')
+      await page.waitForFunction(() => location.hash === '#/me')
+      const one = await lane()
+      expect(secs(one.time) === T[slow] && one.held.length === 1 && one.held[0][3].endsWith('now'), JSON.stringify(one))
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `4 tracks, ${all.reduce((n, t) => n + t.rows.length, 0)} class records, histories and margins consistent with the leaderboard; first lap, tie, quicker, other class, personal best ("${own}"), delete; 0 foreign requests`
   },
 
   // WEB-100. Home's Everyone / Following, kept over a reload; the Tracks page and its search; and what

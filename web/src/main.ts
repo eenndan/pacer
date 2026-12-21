@@ -28,6 +28,8 @@ declare global {
 const root = document.getElementById('app') as HTMLElement
 const msg = document.getElementById('msg') as HTMLElement
 const input = document.getElementById('file') as HTMLInputElement
+/** WEB-102: an opened recording is at #/analyse, so Back leads to Home and the laps still loading there stop. */
+const toAnalysis = (): void => void (location.hash = '#/analyse')
 const isMp4 = (name: string) => /\.mp4$/i.test(name)
 let busy = false
 
@@ -141,6 +143,7 @@ async function start(collect: Promise<Collected>): Promise<void> {
   )
   // Mark once the acknowledgement has been painted, not merely scheduled.
   requestAnimationFrame(() => mark('ack'))
+  toAnalysis()
   try {
     const { boot } = await import('./app/boot')
     await boot(files, root, opts)
@@ -182,6 +185,7 @@ function reopenWith(collect: Promise<Collected>): Promise<void> {
     } catch {
       files = []
     }
+    toAnalysis()
     if (!files.length) return m.say('No .MP4 file in what you dropped — drop the GoPro video or its folder.')
     keepDirsIfMany(files)
     files.sort((a, b) => a.name.localeCompare(b.name))
@@ -243,7 +247,6 @@ input.addEventListener('change', () => {
 
 const dirButton = document.getElementById('choose-dir') as HTMLButtonElement
 if (window.showDirectoryPicker) {
-  dirButton.hidden = false
   dirButton.addEventListener('click', async () => {
     let dir: FileSystemDirectoryHandle
     try {
@@ -275,6 +278,7 @@ async function startDemo(): Promise<void> {
   showAck(['Synthetic demo'], 0)
   ;(document.getElementById('ack-size') as HTMLElement).textContent = 'generated, not filmed'
   requestAnimationFrame(() => mark('ack'))
+  toAnalysis()
   try {
     const { bootDemo } = await import('./app/boot')
     await bootDemo(root, data)
@@ -332,6 +336,7 @@ if (new URLSearchParams(location.search).has('fixture')) {
   void import('./fixtures/session').then(async ({ makeFixtureSession }) => {
     const s = makeFixtureSession()
     window.__fixtureSession = s
+    toAnalysis()
     const { boot } = await import('./app/boot')
     await boot([], root)
   })
