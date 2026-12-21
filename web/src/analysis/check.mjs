@@ -1809,5 +1809,52 @@ if (!realExtra) {
     `${nSets} sector line sets; ${chars} chars)`)
 }
 
+// WEB-82: the GPS quality bar under the seek bar (fixtures/stats.json qbar + qbarCases, dump_gmeter.qbar_of):
+// the desktop's video_view._QualityStrip.runs() and describe_at() run on the real strip, against the
+// web's video/qualityBar.ts runs() and video/qualityTip.ts describeAt() / restTip(). On the four
+// sessions the web's OWN holed strip (Session.stats.qbar, from the worker) must equal the desktop's
+// Session.quality_timeline cell for cell, and the bar's range the desktop's (0 … the chapters' end);
+// on the seeded strips the cells are the desktop's. Segments [x, width, class] equal at three travel
+// widths; the hover string-equal at every run edge and every 23rd pixel of the 300 px bar; the resting tooltip equal.
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const { runs } = await import('../video/qualityBar.ts')
+  const { describeAt, restTip } = await import('../video/qualityTip.ts')
+  let nSeg = 0, nTip = 0, nCase = 0
+  const barOf = (w) => ({ cellS: w.cellS, cls: Int8Array.from(w.cls), n: Int32Array.from(w.n), drop: Int32Array.from(w.drop),
+    dop: Float64Array.from(w.dop, (v) => v ?? NaN), reports: w.reports, summary: w.summary })
+  const one = (name, bar, want) => {
+    const bad = []
+    if (restTip(bar) !== want.rest) bad.push(`rest tooltip ${JSON.stringify(restTip(bar))} ≠ ${JSON.stringify(want.rest)}`)
+    for (const [w, ww] of Object.entries(want.widths)) {
+      const got = runs(bar.cls, bar.cellS, want.t0, want.t1, Number(w))
+      if (JSON.stringify(got) !== JSON.stringify(ww.runs)) bad.push(`${w} px: runs ${JSON.stringify(got).slice(0, 200)} ≠ ${JSON.stringify(ww.runs).slice(0, 200)}`)
+      else nSeg += got.length
+      for (const [x, text] of ww.hover) {
+        const g = describeAt(bar, want.t0, want.t1, Number(w), x)
+        if (g !== text) { bad.push(`${w} px, x ${x}: hover ${JSON.stringify(g)} ≠ ${JSON.stringify(text)}`); break }
+        nTip++
+      }
+    }
+    if (bad.length) fail(`quality bar "${name}": ${bad.slice(0, 4).join('; ')}`)
+    else nCase++
+  }
+  for (const [name, want] of Object.entries(fx.qbar ?? {})) {
+    const s = statsSeen.get(name), q = s?.stats?.qbar
+    if (!q) { fail(`quality bar "${name}": no Session.stats.qbar on the web`); continue }
+    const st = s.raw.chapterMediaStartS, d = s.raw.chapterDurationS
+    let end = 0
+    for (let k = 0; k < st.length; k++) end = Math.max(end, st[k] + d[k])
+    if (Math.abs(end - want.t1) > 1e-6) fail(`quality bar "${name}": the bar spans 0…${end} s, desktop 0…${want.t1} s`)
+    if (JSON.stringify([...q.cls]) !== JSON.stringify(want.cls) || q.cellS !== want.cellS || q.summary !== want.summary)
+      fail(`quality bar "${name}": the web's holed strip differs from Session.quality_timeline (${q.cls.length} vs ${want.cls.length} cells, "${q.summary}" vs "${want.summary}")`)
+    else one(name, q, want)
+  }
+  for (const c of fx.qbarCases ?? []) one(c.name, barOf(c), c)
+  const total = Object.keys(fx.qbar ?? {}).length + (fx.qbarCases ?? []).length
+  if (total) console.log(`quality bar: ${nCase} of ${total} strips equal (${Object.keys(fx.qbar ?? {}).length} sessions with the web's own holed cells, ` +
+    `${(fx.qbarCases ?? []).length} seeded): ${nSeg} segments × [x, width, class] at ${Object.keys((fx.qbarCases ?? [])[0]?.widths ?? {}).join('/')} px, ${nTip} hovers and the resting tooltips string-equal`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

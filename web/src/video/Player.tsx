@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Session } from '../contracts'
 import { formatLapTime } from './mediaClock'
 import type { ProxySource } from './proxy.protocol'
+import type { QualityBar } from '../analysis/quality'
+import { draw as drawQuality } from './qualityBar'
 import { SeekBar } from './seekBar'
 import { VideoSync } from './videoSync'
 
@@ -31,6 +33,58 @@ export interface PlayerProps {
   failLine?: string | null
   /** WEB-83: compare's lap A window (chained media seconds): the seek bar spans and holds to it. */
   window?: [number, number] | null
+  /** WEB-82: the holed GPS quality strip (Session.stats.qbar, late), drawn under the seek bar. */
+  quality?: QualityBar | null
+}
+
+type Tip = typeof import('./qualityTip')
+let tipP: Promise<Tip> | null = null
+
+/** WEB-82: the quality canvas and its hover inside the seek bar; redrawn on a resize or new data. */
+function attachQuality(bar: SeekBar, get: () => QualityBar | null | undefined): () => void {
+  const cv = document.createElement('canvas')
+  cv.className = 'qbar'
+  cv.hidden = true
+  const tip = document.createElement('div')
+  tip.className = 'qbar-tip'
+  tip.hidden = true
+  bar.el.append(cv, tip)
+  let drawn: [number, number, number][] = []
+  const redraw = (): void => {
+    const q = get() ?? null
+    const [lo, hi] = bar.range
+    const t0 = performance.now()
+    drawn = drawQuality(cv, q, lo, hi, bar.travel)
+    const dbg = (window.__pacerQuality ??= { draws: [] as number[] }) as QualityDebug
+    dbg.draws.push(performance.now() - t0)
+    dbg.runs = () => ({ runs: drawn, lo, hi, w: Math.round(bar.travel) })
+    cv.setAttribute('role', 'img')
+    cv.setAttribute('aria-label', q?.summary ?? '')
+  }
+  bar.onLayout = redraw
+  let left = 0
+  const hover = (e: PointerEvent): void => {
+    const q = get()
+    if (!q || cv.hidden || e.pointerType === 'touch' || e.buttons) { tip.hidden = true; return }
+    const r = bar.el.getBoundingClientRect()
+    left = r.left
+    if (e.clientY < r.top + r.height / 2) { tip.hidden = true; return }
+    void (tipP ??= import('./qualityTip')).then((m) => {
+      const [lo, hi] = bar.range
+      const text = m.describeAt(q, lo, hi, Math.round(bar.travel), e.clientX - left) || m.restTip(q)
+      if (tip.textContent !== text) tip.textContent = text
+      tip.hidden = false
+    })
+  }
+  const leave = (): void => void (tip.hidden = true)
+  bar.el.addEventListener('pointermove', hover)
+  bar.el.addEventListener('pointerleave', leave)
+  redraw()
+  return redraw
+}
+interface QualityDebug { draws: number[]; runs?: () => { runs: [number, number, number][]; lo: number; hi: number; w: number } }
+declare global {
+  interface Window { __pacerQuality?: QualityDebug }
 }
 
 /** WEB-83: the whole recording on the chained media clock: the end of the last chapter's video. */
@@ -61,6 +115,7 @@ export function Player(props: PlayerProps) {
   const syncRef = useRef<VideoSync | null>(null)
   const rowRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<SeekBar | null>(null)
+  const qRedraw = useRef<(() => void) | null>(null)
   const propsRef = useRef(props)
   propsRef.current = props
   const [playing, setPlaying] = useState(false)
@@ -93,6 +148,7 @@ export function Player(props: PlayerProps) {
       },
     })
     barRef.current = bar
+    qRedraw.current = attachQuality(bar, () => propsRef.current.quality)
     rowRef.current?.insertBefore(bar.el, clockRef.current)
     if (props.alternates?.length) sync.setAlternates(props.alternates)
     const off = sync.onFrame((idx, t) => {
@@ -147,6 +203,9 @@ export function Player(props: PlayerProps) {
     if (!bar) return
     bar.setRange(...(win ? [win[0], Math.max(win[1] - 1e-6, win[0])] as [number, number] : [0, sessionEnd(props.session)] as [number, number]))
   }, [win?.[0], win?.[1], props.session, props.files])
+
+  // WEB-82: the strip arrives with the late message: drawn once then (and on every resize).
+  useEffect(() => qRedraw.current?.(), [props.quality])
 
   // New proxy files: the sync moves onto them, keeping its position.
   useEffect(() => {
