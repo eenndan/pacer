@@ -35,6 +35,8 @@
       "VideoPanel.js": 11850,
       "lapRuler.js": 3050,
       "report.js": 6250,
+      "reportPaint.js": 27600,
+      "mapLineModes.js": 4300,
       "scan.worker.js": 76900,
       "GMeter.js": 1900,
       "Stats.js": 7000,

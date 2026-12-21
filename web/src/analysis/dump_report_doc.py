@@ -55,6 +55,7 @@ def png_size(png: bytes):
 def record_copy(widget):
     """What a discarded report copy drew: the map's lap and colour bar, the chart's laps, baseline,
     ranges and legend rows."""
+    from studio import app
     from studio import plots_view as pv
     from studio.map_view import MapView
     if isinstance(widget, MapView):
@@ -62,12 +63,16 @@ def record_copy(widget):
         STATE["map"] = {"lap": widget._current_lap if hasattr(widget, "_current_lap") else None,
                         "mode": widget._rainbow_mode, "lo": lo, "hi": hi,
                         "legend_shown": bool(widget._legend.isVisibleTo(widget)),
+                        "box": [_r(v) for v in widget._content_bbox()],
+                        "key": [lab for kind, lab in widget._map_key._ROWS if kind not in app._report_key_drops(widget._map_key)],
                         "brakes": sum(len(v) for v in STATE.pop("map_brakes", []))}
     elif isinstance(widget, pv.PlotsView):
         sp = widget.p_speed.viewRange()
         out = {"ids": [int(i) for i in widget.selected_lap_ids()], "kind": widget.delta_baseline_kind(),
                "delta_shown": bool(widget.p_delta.isVisible()),
                "speed_x": [_r(v) for v in sp[0]], "speed_y": [_r(v) for v in sp[1]],
+               "axes": [widget.p_speed.getAxis("left").labelText, widget.p_delta.getAxis("left").labelText,
+                        (widget.p_delta if widget.p_delta.isVisible() else widget.p_speed).getAxis("bottom").labelText],
                "corners": [[lab, _r(x)] for lab, x in widget._corner_positions],
                "brakes": [[[_r(x) for x, _d in e[0]], int(e[2])] for e in widget._brake_data],
                "coasts": [[[_r(a), _r(b)] for a, b in spans] for spans, _c in widget._coast_data],

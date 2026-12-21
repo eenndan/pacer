@@ -2250,6 +2250,78 @@ if (docFx) {
     }
   }
   console.log(`report doc: ${curves} ideal curves, ${samples} samples within 1e-6 (worst ${worst.toExponential(1)})`)
+  // The two pinned figures' models (reportDoc.ts) against what the desktop's copies drew: subject
+  // laps, the Δ baseline, titles, legends, captions, axis titles and view ranges; then its other
+  // subjects (one donor: the two fastest laps; one lap; a coasting span). Two of the desktop's
+  // ranges are its layout's, not its data's, and are not compared: speed_y's lower end where
+  // place_legend widened it for a legend inside the plot (the web's sits above it; its upper end is
+  // then held to 0.07 km/h, one case being 0.062 off), and delta_y's px, held to 1.1 ms (WEB-93.2).
+  const D = await import(pathToFileURL(join(here, 'reportDoc.ts')).href)
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href), H = await import(pathToFileURL(join(here, 'reportHtml.ts')).href)
+  const F = await import(pathToFileURL(join(here, 'reportFigures.ts')).href)
+  let strings = 0, ranges = 0, widened = 0, pages = 0, tags = 0
+  const is = (where, got, want) => { strings++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`report doc ${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  const range = (where, got, want, tol) => { ranges++; if (!got || !want || Math.abs(got[0] - want[0]) > tol || Math.abs(got[1] - want[1]) > tol) fail(`report doc ${where}: web ${got} ≠ desktop ${want}`) }
+  const chart = (where, m, w, title, caption) => {
+    if (!m) { fail(`report doc ${where}: no chart`); return }
+    is(`${where} title`, m.title, title)
+    is(`${where} caption`, m.caption, caption)
+    is(`${where} subject laps`, m.laps.map((n) => n - 1), w.ids)
+    is(`${where} Δ`, [m.delta, m.delta ? m.kind : null], [w.delta_shown, w.delta_shown ? w.kind : null])
+    is(`${where} speed legend`, m.speedLegend, w.speed_legend)
+    if (m.kind === 'ideal' && m.delta) is(`${where} Δ legend`, m.deltaLegend, w.delta_legend)
+    is(`${where} axes`, [m.axes.speed, ...(m.delta ? [m.axes.delta] : []), m.axes.x], [w.axes[0], ...(m.delta ? [w.axes[1]] : []), w.axes[2]])
+    is(`${where} corner labels`, m.corners.map((c) => c[0]), w.corners.map((c) => c[0]))
+    near(`${where} corner positions`, m.corners.map((c) => +c[1].toFixed(3)), w.corners.map((c) => +c[1].toFixed(3)))
+    is(`${where} gain signs`, m.gain && [...m.gain.sign], w.gain ?? null)
+    is(`${where} coasting bands`, m.coasts.length, w.coasts.flat().length)
+    const gap = m.brakes.flatMap((b, k) => b.x.map((x, q) => Math.abs(x - (w.brakes[k]?.[0][q] ?? NaN))))
+    if (m.brakes.length !== w.brakes.length || gap.length !== w.brakes.flatMap((b) => b[0]).length || gap.some((v) => !(v < 0.05))) fail(`report doc ${where}: brake onsets off by ${gap}`)
+    range(`${where} x range`, m.xr, w.speed_x, 0.05)
+    const legendRoom = w.speed_y[0] < m.yr[0] - 0.05
+    if (legendRoom) widened++
+    range(`${where} speed range`, legendRoom ? [w.speed_y[0], m.yr[1]] : m.yr, w.speed_y, legendRoom ? 0.07 : 0.05)
+    if (m.dr) range(`${where} Δ range`, m.dr, w.delta_y, 0.0011)
+  }
+  // the page's skeleton: its tags in order with their classes, widths and alt texts, then its text
+  const bones = (h) => h.slice(h.indexOf('<body')).match(/<[^>]+>/g).map((t) => t.replace(/ src="[^"]*"/, ''))
+  const words = (h) => h.slice(h.indexOf('<body')).replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter(Boolean)
+  for (const [name, c] of Object.entries(docFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s || !c) continue
+    const cm = D.chartModel(s), mm = D.mapModel(s)
+    chart(name, cm, c.state.chart, c.figures[1].title, c.figures[1].caption)
+    is(`${name} map`, [mm.lap - 1, mm.lo, mm.hi, mm.brakes.length, mm.key, mm.caption], [c.state.map.lap, c.state.map.lo, c.state.map.hi, c.state.map.brakes, c.state.map.key, c.figures[0].caption])
+    range(`${name} map x`, mm.box.slice(0, 2), c.state.map.box.slice(0, 2), 0.01)
+    range(`${name} map y`, mm.box.slice(2), c.state.map.box.slice(2), 0.01)
+    const [pair, one, coast] = c.seededCharts, valid = s.laps.map((l) => l.valid), keep = { ideal: s.ideal, coast: s.coast }
+    s.ideal = undefined
+    chart(`${name} "${pair.name}"`, D.chartModel(s), pair.state, pair.title, pair.caption)
+    s.laps.forEach((l) => { l.valid = l.n === s.summary.fastestN })
+    chart(`${name} "${one.name}"`, D.chartModel(s), one.state, one.title, one.caption)
+    s.laps.forEach((l, k) => { l.valid = valid[k] })
+    s.ideal = keep.ideal
+    const best = s.laps.find((l) => l.n === s.summary.fastestN)
+    s.coast = new Uint8Array(s.x.length).fill(1, best.startIdx + 20, best.startIdx + 40)
+    chart(`${name} "${coast.name}"`, D.chartModel(s), coast.state, coast.title, coast.caption)
+    s.coast = keep.coast
+    const i = R.reportInput(s, false)
+    i.chapters = c.chapters
+    const card = F.cardData(s, i), strip = F.stripOffered(F.stripData(s, card))
+    const px = (w, h) => `&lt;${w}x${h}&gt;`
+    const page = D.reportPage(H.reportHtmlInput(s, i), s.track.provisional ? null : px(1080, 1350),
+      [{ title: 'Track map', caption: mm.caption, width: 960, png: px(960, 600) }, { title: cm.title, caption: cm.caption, width: 960, png: px(960, 480) }], strip ? px(1080, 1350) : null)
+    const gb = bones(page), wb = bones(c.want), gw = words(page), ww = words(c.want)
+    const kb = wb.findIndex((t, k) => t !== gb[k]), kw = ww.findIndex((t, k) => t !== gw[k])
+    if (kb >= 0 || gb.length !== wb.length) fail(`report doc ${name} tag ${kb}: web ${gb[kb]} ≠ desktop ${wb[kb]} (${gb.length}/${wb.length})`)
+    if (kw >= 0 || gw.length !== ww.length) fail(`report doc ${name} text ${kw}: web ${JSON.stringify(gw[kw])} ≠ desktop ${JSON.stringify(ww[kw])} (${gw.length}/${ww.length})`)
+    // the whole file, but for the generator (WEB-91.4)
+    const gen = (h) => h.replace(/(<meta name="generator" content=")[^"]*/, '$1')
+    if (gen(page) !== gen(c.want)) { const a = gen(page), b = gen(c.want); let k = 0; while (a[k] === b[k]) k++; fail(`report doc ${name} at ${k}: web ${JSON.stringify(a.slice(k - 30, k + 60))} ≠ desktop ${JSON.stringify(b.slice(k - 30, k + 60))}`) }
+    if (/(?:src|href)="(?!data:)|url\((?!data:)|@import|https?:\/\//.test(page)) fail(`report doc ${name}: the page names something outside itself`)
+    strings += ww.length; tags += wb.length; pages++
+  }
+  console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend)`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

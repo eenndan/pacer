@@ -34,6 +34,16 @@
      "lo": "50",
      "hi": "98 km/h",
      "legend_shown": true,
+     "box": [
+      -175.954,
+      175.95,
+      -114.502,
+      114.302
+     ],
+     "key": [
+      "Brake point",
+      "Corner apex (C#)"
+     ],
      "brakes": 7
     },
     "chart": {
@@ -49,6 +59,11 @@
      "speed_y": [
       46.705,
       101.706
+     ],
+     "axes": [
+      "speed (km/h)",
+      "Δ to ideal (s)",
+      "distance (m)"
      ],
      "corners": [
       [
@@ -3463,6 +3478,11 @@
        44.0,
        102.083
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -3968,6 +3988,11 @@
        46.705,
        101.706
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -4044,6 +4069,11 @@
       "speed_y": [
        46.705,
        101.706
+      ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to ideal (s)",
+       "distance (m)"
       ],
       "corners": [
        [
@@ -4169,6 +4199,16 @@
      "lo": "49",
      "hi": "98 km/h",
      "legend_shown": true,
+     "box": [
+      -175.717,
+      175.418,
+      -114.873,
+      114.372
+     ],
+     "key": [
+      "Brake point",
+      "Corner apex (C#)"
+     ],
      "brakes": 7
     },
     "chart": {
@@ -4184,6 +4224,11 @@
      "speed_y": [
       45.067,
       101.629
+     ],
+     "axes": [
+      "speed (km/h)",
+      "Δ to ideal (s)",
+      "distance (m)"
      ],
      "corners": [
       [
@@ -7720,6 +7765,11 @@
        45.065,
        101.647
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -8225,6 +8275,11 @@
        45.067,
        101.629
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -8301,6 +8356,11 @@
       "speed_y": [
        45.067,
        101.629
+      ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to ideal (s)",
+       "distance (m)"
       ],
       "corners": [
        [
@@ -8433,6 +8493,16 @@
      "lo": "48",
      "hi": "98 km/h",
      "legend_shown": true,
+     "box": [
+      -175.589,
+      175.585,
+      -114.654,
+      114.764
+     ],
+     "key": [
+      "Brake point",
+      "Corner apex (C#)"
+     ],
      "brakes": 7
     },
     "chart": {
@@ -8448,6 +8518,11 @@
      "speed_y": [
       44.264,
       101.935
+     ],
+     "axes": [
+      "speed (km/h)",
+      "Δ to ideal (s)",
+      "distance (m)"
      ],
      "corners": [
       [
@@ -11984,6 +12059,11 @@
        34.688,
        101.873
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -12486,6 +12566,11 @@
        44.264,
        101.935
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -12562,6 +12647,11 @@
       "speed_y": [
        44.264,
        101.935
+      ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to ideal (s)",
+       "distance (m)"
       ],
       "corners": [
        [
@@ -12694,6 +12784,16 @@
      "lo": "52",
      "hi": "98 km/h",
      "legend_shown": true,
+     "box": [
+      -175.94,
+      175.936,
+      -114.626,
+      114.426
+     ],
+     "key": [
+      "Brake point",
+      "Corner apex (C#)"
+     ],
      "brakes": 7
     },
     "chart": {
@@ -12709,6 +12809,11 @@
      "speed_y": [
       48.53,
       101.369
+     ],
+     "axes": [
+      "speed (km/h)",
+      "Δ to ideal (s)",
+      "distance (m)"
      ],
      "corners": [
       [
@@ -16611,6 +16716,11 @@
        44.127,
        101.593
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -17116,6 +17226,11 @@
        48.53,
        101.369
       ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to best (s)",
+       "distance (m)"
+      ],
       "corners": [
        [
         "C1",
@@ -17192,6 +17307,11 @@
       "speed_y": [
        48.53,
        101.369
+      ],
+      "axes": [
+       "speed (km/h)",
+       "Δ to ideal (s)",
+       "distance (m)"
       ],
       "corners": [
        [

@@ -502,7 +502,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         // WEB-88: what the copied stats summary needs beyond the page's cells (analysis/report.ts)
         report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] },
         // WEB-93: the ideal lap's composite, for the HTML report's Δ-to-ideal curve (idealCurve.ts)
-        ...(segmentBests ? { idealSegs: segmentBests.bests.map((b, j) => [b, segmentBests!.donors[j]!, ...segmentBests!.donorSpan[j]!] as IdealSeg) } : {}),
+        idealSegs: (segmentBests?.bests ?? []).map((b, j) => [b, segmentBests!.donors[j]!, ...segmentBests!.donorSpan[j]!] as IdealSeg),
         // WEB-91: the HTML report's Laps table — per valid lap the corners not matched on track at
         // both edges (CornerModel.lap_corner_resolved), per ⊘ lap its why (_signal.exclusion_detail)
         lapsTbl: {
