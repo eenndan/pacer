@@ -71,6 +71,36 @@ function useCharts(want: boolean): ChartsMod | null {
   return m
 }
 
+/** WEB-88: the desktop's File ▸ Export ▸ "Copy stats summary" (export_controller.copy_stats_summary):
+ *  the session's statistics as plain text on the clipboard, string-equal to the desktop's
+ *  (analysis/report.ts, its own chunk, fetched on the first click), and the desktop's status line.
+ *  Only once a valid lap is timed: the desktop greys the action out without one. */
+function CopySummary(props: { s: Session; demo: boolean }) {
+  const [said, setSaid] = useState('')
+  const copy = async () => {
+    const t0 = performance.now()
+    try {
+      const R = await import('../analysis/report')
+      const i = R.reportInput(props.s, props.demo)
+      const text = i && R.summaryText(i)
+      if (!text) throw new Error('no valid lap')
+      await navigator.clipboard.writeText(text)
+      ;(window as { __pacerReportMs?: number }).__pacerReportMs = performance.now() - t0
+      setSaid('stats summary copied — paste it into a chat')
+    } catch {
+      setSaid('could not copy the stats summary')
+    }
+  }
+  return (
+    <p class="note" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
+      <button type="button" data-report="copy" onClick={() => void copy()}
+        title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
+        Copy stats summary</button>
+      <span role="status" data-report="said">{said}</span>
+    </p>
+  )
+}
+
 export default function StatsPanel(props: { session: Session }) {
   const s = props.session
   const st = s.stats
@@ -173,6 +203,7 @@ export default function StatsPanel(props: { session: Session }) {
           <p class="stats-nolaps-banner">{NO_LAPS_BANNER}</p>
           <p class="note">{s.noLaps}</p>
         </div> : null}
+        {st?.report?.v && st.tiles && st.pace ? <CopySummary s={s} demo={demo} /> : null}
         <div class="stats-tabs" role="tablist" aria-label="Stats tables" onKeyDown={onKey}>
           {tabs.map((t) => (
             <button type="button" role="tab" id={`stats-tab-${t.id}`} key={t.id} aria-selected={t.id === cur.id}

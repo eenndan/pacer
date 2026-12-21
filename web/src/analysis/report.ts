@@ -15,23 +15,114 @@
 
 import type { Lap, Session, TimingQuality } from '../contracts'
 import type { TileGroup } from './statsTiles'
-import { median, percentile, sigma } from './np'
 import { pyFixed } from './ideal'
-import { fmtSigned, fmtTime } from './statsTables'
-import { bestConsecutiveMean, fmtMiddleHalf, MIN_MIDDLE_HALF_N, MIN_SPREAD_LAPS, RACE_PACE_CAPTION, RACE_PACE_N,
-  ROLLING_RUN_N, runs, theilSen, TREND_MIN_LAPS, TREND_STEADY_BAND } from './statsPace'
-import { DROPPED_FIX_CONCERN_FRAC, lineDropouts, lineSentence, MEDIA_CLOCK_LAP_ERROR, share } from './timing'
 import { unreadParts, type Skip } from './unread'
 import { parseGoProName } from '../demux/chapters'
-import { COAST_DRAG_MIN, COAST_SMOOTH_S, MIN_COAST_S, RELEASE_RATIO } from './channels'
 
-const DASH = '—'
+const DASH = '—', MINUS = '\u2212'
+// driving.py's constants (./channels.ts holds them too): copied, not imported, so this chunk shares
+// no module with the map line's chunk and the build splits no third chunk off the two.
+const RELEASE_RATIO = 0.35, COAST_DRAG_MIN = 0.03, COAST_SMOOTH_S = 0.50, MIN_COAST_S = 0.25
+/** _signal.fmt_time (statsTables.fmtTime, copied for the same reason). */
+function fmtTime(sec: number): string {
+  if (!Number.isFinite(sec)) return DASH
+  const m = Math.floor(sec / 60), s = sec - 60 * m
+  const text = s.toFixed(3).padStart(6, '0')
+  return text[0] === '6' ? `${m + 1}:00.000` : `${m}:${text}`
+}
+/** _signal.fmt_signed (statsTables.fmtSigned). */
+function fmtSigned(v: number, d = 2): string {
+  const text = pyFixed(Math.abs(v), d)
+  return Number(pyFixed(v, d)) !== 0 ? (v > 0 ? '+' : MINUS) + text : text
+}
 /** studio.APP_NAME: the desktop's words, kept so the block is the desktop's (WEB-88.k). */
 const APP_NAME = 'Pacer Studio'
 const MIDDLE_HALF_ROW = 'middle half · span'
 const ODOMETER_NOTE = 'Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, ' +
   'so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a ' +
   'straight line); an average speed, being that distance over the time, reads low by the same share.'
+
+// --- copies, not imports, of np.ts's reducers and statsPace.ts's PACE helpers (same semantics,
+// pinned by check.mjs): importing those modules made the build split them into chunks of their own
+// shared with boot.js and the Stats chunks, which would change boot.js and the critical path.
+const RACE_PACE_N = 3, ROLLING_RUN_N = 2, TREND_MIN_LAPS = 6, TREND_STEADY_BAND = 0.02
+const MIN_SPREAD_LAPS = 3, MIN_MIDDLE_HALF_N = 5, PB_PRECISION_S = 0.07
+const RACE_PACE_CAPTION = `race pace · best ${RACE_PACE_N}-lap mean`
+const sorted = (a: number[]) => Float64Array.from(a).sort()
+/** np.median */
+function median(a: number[]): number {
+  const s = sorted(a), m = s.length >> 1
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2
+}
+/** np.percentile, 'linear' with numpy's two-sided lerp */
+function percentile(a: number[], p: number): number {
+  const s = sorted(a), pos = (p / 100) * (s.length - 1), lo = Math.floor(pos), hi = Math.min(lo + 1, s.length - 1)
+  const t = pos - lo, x = s[lo]!, y = s[hi]!, d = y - x
+  return t >= 0.5 ? y - d * (1 - t) : x + d * t
+}
+/** consistency.sigma: ddof=1, null below two values */
+function sigma(f: number[]): number | null {
+  if (f.length < 2) return null
+  let m = 0
+  for (const v of f) m += v
+  m /= f.length
+  let ss = 0
+  for (const v of f) ss += (v - m) ** 2
+  return Math.sqrt(ss / (f.length - 1))
+}
+/** stats.consecutive_runs */
+function runs(ids: number[]): number[][] {
+  const out: number[][] = []
+  for (const i of ids) {
+    const last = out[out.length - 1]
+    if (last && i === last[last.length - 1]! + 1) last.push(i)
+    else out.push([i])
+  }
+  return out
+}
+/** stats.best_consecutive_mean: np.convolve's window means, never across an id gap */
+function bestConsecutiveMean(values: number[], ids: number[], n = RACE_PACE_N): number | null {
+  if (values.length < n) return null
+  const pos = new Map(ids.map((i, k) => [i, k]))
+  let best: number | null = null
+  for (const run of runs(ids)) {
+    if (run.length < n) continue
+    const w = run.map((i) => values[pos.get(i)!]!)
+    for (let k = 0; k + n <= w.length; k++) {
+      let m = 0
+      for (let j = 0; j < n; j++) m += w[k + j]! * (1 / n)
+      if (Number.isFinite(m)) best = best === null ? m : Math.min(best, m)
+    }
+  }
+  return best
+}
+/** stats.theil_sen_slope */
+function theilSen(a: number[], x: number[]): number | null {
+  if (a.length < 2) return null
+  const s: number[] = []
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+    const dx = x[j]! - x[i]!
+    if (dx !== 0) s.push((a[j]! - a[i]!) / dx)
+  }
+  return s.length ? median(s) : null
+}
+/** stats.fmt_middle_half at the lap floor */
+const fmtMiddleHalf = (w: number): string => (w < PB_PRECISION_S ? `< ${pyFixed(PB_PRECISION_S, 2)} s` : `${pyFixed(w, 2)} s`)
+
+// timing.ts's TimingQuality wording (copied: timing.ts reaches statsTables.ts, which the build would
+// then split into a chunk shared with the Stats page's).
+const DROPPED_FIX_CONCERN_FRAC = 0.08, LINE_DROPOUT_MAJORITY = 0.5, MEDIA_CLOCK_LAP_ERROR = 'up to ~0.15 s'
+const lineDropouts = (q: TimingQuality) => { const [f, n] = q.lapDropouts; return n > 0 && f > LINE_DROPOUT_MAJORITY * n }
+/** TimingQuality._share(were=True) */
+const share = (q: TimingQuality) => `${pyFixed(q.droppedFraction * 100, 0)}% of fixes ${q.inLaps ? 'inside your laps ' : ''}were rejected`
+/** TimingQuality.line_sentence() */
+function lineSentence(q: TimingQuality): string {
+  const [flagged, laps] = q.lapDropouts, [atLine, inside] = q.dropoutWhere
+  const count = `${flagged} of ${laps} lap${laps === 1 ? '' : 's'}`
+  const words = !inside ? `GPS fixes are missing at the line on ${count}` : !atLine ? `GPS dropped out inside ${count}`
+    : `GPS dropped out in ${count}, at the line on ${atLine} of them`
+  return `${words}, so lap times can't be trusted enough to judge a PB.`
+}
 
 /** Everything the block is built from: `reportInput` reads it off a Session, check.mjs seeds it. */
 export interface ReportInput {
@@ -111,7 +202,7 @@ function timingMeta(i: ReportInput): string {
     // TimingQuality.concerns(), behind data_quality.timing_word (a concern implies a degraded clock)
     const concerns: string[] = []
     if (q.media) concerns.push(`Timing estimated from the video clock (older GoPro without GPS9) — a lap may read ${MEDIA_CLOCK_LAP_ERROR} off.`)
-    if (q.droppedFraction >= DROPPED_FIX_CONCERN_FRAC) concerns.push(`GPS quality low — ${share(q, true)}; times may be less accurate.`)
+    if (q.droppedFraction >= DROPPED_FIX_CONCERN_FRAC) concerns.push(`GPS quality low — ${share(q)}; times may be less accurate.`)
     else if (lineDropouts(q)) concerns.push(lineSentence(q))
     if (concerns.length) bits.push(`${q.media ? 'ESTIMATED' : 'GPS LOW'} — ${concerns.join(' ')}`)
   }
