@@ -88,6 +88,8 @@
 //
 // WEB-84, with --measure: --seek drives the seek bar and the quality bar under it (seekStep);
 // --seeks N presses (30), --seek-out FILE the quality model's runs at each width the bar took.
+// WEB-87, with --measure: --ruler drives the WEB-85 lap ruler on the seek bar and the ⌥⇧←/→ frame
+// step (rulerStep, frameStepStep).
 //
 // Not a gate yet (WEB-24 adds budgets); a probe to drive the real page by hand.
 
@@ -133,6 +135,7 @@ let unread = false
 let seek = false
 let seekN = 30
 let seekOut = null
+let ruler = false
 const files = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--shot') shot = args[++i]
@@ -172,6 +175,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--seek') seek = true
   else if (args[i] === '--seeks') seekN = Number(args[++i])
   else if (args[i] === '--seek-out') seekOut = args[++i]
+  else if (args[i] === '--ruler') ruler = true
   else files.push(args[i])
 }
 if (!files.length && !demo) {
@@ -513,8 +517,19 @@ async function measureRun(browser, url) {
     }
     requestAnimationFrame(poll)
   })
+  // --ruler: drop → the lap ruler's first draw with ticks (its debug object appears when its chunk lands)
+  if (ruler) await ctx.addInitScript(() => {
+    const poll = () => {
+      const R = window.__pacerRuler
+      if (R?.last && !R.cv.hidden && R.cv.isConnected) {
+        const d = performance.getEntriesByName('pacer:drop').pop()?.startTime ?? 0
+        window.__rFirst = { draw: performance.now() - d, firstLap: window.__pacerPerf?.()['first-lap'] ?? NaN }
+      } else requestAnimationFrame(poll)
+    }
+    requestAnimationFrame(poll)
+  })
   const page = await ctx.newPage()
-  page.on('pageerror', (e) => console.error('page error:', e.message))
+  page.on('pageerror', (e) => { globalThis.__journeyErrors = (globalThis.__journeyErrors ?? 0) + 1; console.error('page error:', e.message) })
   await page.goto(`${url}/?perf`)
   await page.waitForTimeout(500)
   const { perf, worker, offered } = await dropOnce(browser, page)
@@ -770,6 +785,7 @@ async function measureAll(browser, url) {
   } else console.log(`chapter roll:  ${cross ? `skipped (JOURNEY_NO_ROLL; lap ${cross.n} crosses one)` : 'no lap crosses a chapter boundary'}`)
 
   if (seek) await seekStep(page, want)
+  if (ruler) { await rulerStep(page); await frameStepStep(page) }
   if (panels) await panelsStep(page, want)
   if (modes) await modesStep(browser, page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
   if (statsTabs) await statsStep(page, oracle ? JSON.parse(readFileSync(oracle, 'utf8')).real_extra ?? null : null)
@@ -1093,6 +1109,304 @@ async function seekStep(page, want) {
       `${settled ? `pane B settled in ${c.ms.toFixed(0)} ms, B − its target ${((c.bT - c.target) * 1000).toFixed(1)} ms, A − settle's A ${((c.aT - c.tA) * 1000).toFixed(1)} ms (frame ${(c.f * 1000).toFixed(1)}): ${Math.abs(c.bT - c.target) <= c.f && Math.abs(c.aT - c.tA) <= c.f ? 'ok' : 'OFF'}` : 'pane B DID NOT SETTLE'}`)
     await page.keyboard.press('c')
   }
+}
+
+/** WEB-87 (--ruler): the WEB-85 lap ruler on the files dropped. Present after the laps, drop → its
+ *  first draw; the canvas's ink against the plan it drew (R.last) and that plan's tick xs against
+ *  the laps' own (xFor) at the bar's actual width, at 1400 and 360 px; the ruler, seek bar and
+ *  quality bar aligned; the hover on the upper half; clicks on the ruler (press → first frame, the
+ *  lap selection unchanged); the bracket against the lap holding each presented frame while play
+ *  crosses three lap boundaries (at the first width that brackets); compare clears it; 20 s of play
+ *  with the quality bar and Stats open (redraws and why, long tasks, dropped frames, rAF times).
+ *  Counts, px, ms and equal / not equal only. */
+async function rulerStep(page) {
+  const BAR = '.slot-video .player > .player-row .seek'
+  const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+  await pauseAll(page)
+  await page.waitForFunction(() => window.__pacerRuler?.last && window.__pacerQuality?.runs, null, { timeout: 15000 }).catch(() => {})
+  const fr = await page.evaluate(() => window.__rFirst ?? null)
+  // the canvas against the plan it drew, and the plan's xs against the laps at the bar's width
+  const read = () => page.evaluate((sel) => {
+    const R = window.__pacerRuler, X = window.__pacerRulerX, cv = R.cv, m = R.last, g = cv.getContext('2d'), W = cv.width, H = cv.height, dpr = W / (m.span + 2)
+    const d = g.getImageData(0, 0, W, H).data, ink = []
+    for (let c = 0; c < m.span + 2; c++) {
+      let on = false
+      for (let x = Math.floor(c * dpr); x < Math.floor((c + 1) * dpr) && !on; x++) for (let y = 0; y < H; y++) if (d[(y * W + x) * 4 + 3] > 0) { on = true; break }
+      ink.push(on)
+    }
+    const bar = document.querySelector(sel), br = bar.getBoundingClientRect(), cr = cv.getBoundingClientRect(), q = bar.querySelector('canvas.qbar')?.getBoundingClientRect()
+    const ticks = [...new Set(R.laps.flatMap((l) => [l[0], l[1]]))].sort((a, b) => a - b)
+    const xs = [...new Set(ticks.map((v) => X(m.lo, m.hi, m.span, v)))].sort((a, b) => a - b)
+    const S = window.__pacerProxy.sync(), T = S.table, end = Math.round(1000 * Math.max(...[...T.starts].map((a, k) => a + T.durations[k])))
+    const clock = bar.parentElement.querySelector('.player-clock')?.getBoundingClientRect()
+    return { m, ink, plateW: R.plateW, hidden: cv.hidden, laps: R.laps.length, xsEq: JSON.stringify(xs) === JSON.stringify(R.xs), nXs: xs.length,
+      travel: bar.clientWidth, endMs: end, dl: cr.left + 1 - br.left, dw: cr.width - 2 - br.width, ql: q ? q.left - br.left : NaN, qw: q ? q.width - br.width : NaN,
+      clockGap: clock ? clock.left - br.right : NaN, vw: innerWidth, pageW: document.documentElement.scrollWidth, rest: R.rest(), draws: R.draws.length }
+  }, BAR)
+  const judge = (st) => {
+    const lines = [...st.m.plan.minor, ...st.m.plan.major, ...(st.m.plan.current ?? [])].map((x) => x + 1)
+    const plates = st.m.marks.map(([x]) => [x + 1 - st.plateW / 2 - 1, x + 1 + st.plateW / 2 + 1])
+    const missing = lines.filter((c) => ![c - 1, c, c + 1].some((k) => st.ink[k])).length
+    const off = st.ink.filter((on, c) => on && !lines.some((l) => Math.abs(l - c) <= 1) && !plates.some(([a, b]) => c >= a && c <= b)).length
+    const clipped = st.m.marks.filter(([x]) => x + 1 - st.plateW / 2 < 0 || x + 1 + st.plateW / 2 > st.m.span + 2).length
+    const gaps = []
+    const drawn = [...st.m.plan.minor, ...st.m.plan.major].sort((a, b) => a - b)
+    for (let i = 1; i < drawn.length; i++) gaps.push(drawn[i] - drawn[i - 1])
+    return `${st.m.span} px bar (travel ${st.travel}, range ${st.m.lo}…${st.m.hi} ms vs the chapters' end ${st.endMs}): ${st.laps} laps, ${st.nXs} boundaries, xs equal to the laps' ${st.xsEq}; ` +
+      `step ${st.m.plan.step}, ${st.m.plan.minor.length} minor + ${st.m.plan.major.length} major ticks (min gap ${gaps.length ? Math.min(...gaps) : '-'} px), bracketable ${st.m.plan.bracketable}, bracket ${st.m.plan.current ? 'drawn' : 'none'}, ★ ${st.m.marks.length} (clipped ${clipped}); ` +
+      `canvas: ${missing} model lines without ink, ${off} ink columns off the model; Δleft ruler ${st.dl.toFixed(2)} / quality ${st.ql.toFixed(2)} px, Δwidth ruler ${st.dw.toFixed(2)} / quality ${st.qw.toFixed(2)} px; ` +
+      `bar → clock gap ${st.clockGap.toFixed(1)} px; page ${st.pageW} of ${st.vw} px`
+  }
+  let st = await read()
+  console.log(`ruler:         present ${!st.hidden}; drop → first draw ${fr ? `${fr.draw.toFixed(0)} ms (first lap ${fr.firstLap.toFixed(0)} ms)` : 'not timed'}; ${judge(st)}`)
+  // the tick under the head: a seek to a lap's start puts the head's centre on its tick (page px)
+  const mid = await page.evaluate(() => window.__pacerRuler.laps[window.__pacerRuler.laps.length >> 1])
+  await page.evaluate((t) => window.__pacerProxy.sync().seek(t), mid[0] / 1000 + 0.01)
+  await landed(); await page.waitForTimeout(150)
+  const headTick = await page.evaluate(([sel, v]) => {
+    const R = window.__pacerRuler, m = R.last, bar = document.querySelector(sel), head = bar.querySelector('.seek-head').getBoundingClientRect()
+    return head.left + head.width / 2 - (R.cv.getBoundingClientRect().left + 1 + window.__pacerRulerX(m.lo, m.hi, m.span, v) + 0.5)
+  }, [BAR, mid[0]])
+  console.log(`ruler head:    head centre − its lap's start tick ${headTick.toFixed(2)} px`)
+  // hover on the upper half over a lap's middle, then leave
+  const box = await (await page.$(BAR)).boundingBox()
+  const hx = await page.evaluate((l) => { const m = window.__pacerRuler.last, X = window.__pacerRulerX; return (X(m.lo, m.hi, m.span, l[0]) + X(m.lo, m.hi, m.span, l[1])) / 2 }, mid)
+  await page.mouse.move(box.x + hx, box.y + box.height * 0.25)
+  const shown = await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 }).then(() => true).catch(() => false)
+  const tip = await page.evaluate(() => { const e = document.querySelector('.qbar-tip'), r = e.getBoundingClientRect(); return { n: e.textContent.length, lap: /^Lap \d+ · \d+:\d\d\.\d{3}/.test(e.textContent), rest: e.textContent.includes('\nSeek — click or drag'), inV: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight } })
+  await page.mouse.move(box.x + box.width / 2, box.y - 200)
+  await page.waitForTimeout(150)
+  const gone = await page.$eval('.qbar-tip', (e) => e.hidden)
+  console.log(`ruler hover:   ${shown ? `${tip.n} chars, a lap line ${tip.lap}, over the resting tooltip ${tip.rest}, inside the viewport ${tip.inV}` : 'NOT SHOWN'}; hidden on leave ${gone}`)
+  // clicks on the ruler (the canvas band above the track): seek, the selected lap unchanged
+  await page.evaluate(() => {
+    window.__pd = 0; window.__sf = 0
+    document.addEventListener('pointerdown', (e) => { window.__pd = e.timeStamp }, true)
+    const S = window.__pacerProxy.sync()
+    if (!S.__rw) { S.__rw = true; const o = S.onSeekFrame; S.onSeekFrame = (ms) => { window.__sf = performance.now(); o?.(ms) } }
+  })
+  const sel0 = await page.evaluate(() => document.querySelector('section.laps tr.sel td')?.textContent ?? null)
+  const cms = []
+  let selMoved = 0, cOff = 0
+  for (let k = 0; k < 12; k++) {
+    const f = ((k * 0.618034) % 0.9) + 0.05
+    await page.evaluate(() => { window.__sf = 0 })
+    await page.mouse.click(box.x + box.width * f, box.y + box.height * 0.25)
+    await landed()
+    await page.waitForFunction(() => window.__sf > 0, null, { timeout: 5000 }).catch(() => {})
+    const r = await page.evaluate(() => ({ ms: window.__sf - window.__pd, t: window.__pacerProxy.sync().currentT, sel: document.querySelector('section.laps tr.sel td')?.textContent ?? null, hi: window.__pacerRuler.last.hi }))
+    cms.push(r.ms)
+    if (r.sel !== sel0) selMoved++
+    cOff = Math.max(cOff, Math.abs(r.t - f * r.hi / 1000))
+    await page.waitForTimeout(150)
+  }
+  console.log(`ruler clicks:  ${cms.length}: press → first frame median ${med(cms).toFixed(0)} / p95 ${pct(cms, 0.95).toFixed(0)} / max ${Math.max(...cms).toFixed(0)} ms; max |landed − pointer's time| ${(cOff * 1000).toFixed(0)} ms; lap selection changed by ${selMoved}`)
+  // the bracket: at the first width that brackets (a typical lap ≥ the 14 px head + 18 px)
+  let bw = null
+  for (const w of [1400, 2560, 3840, 5120, 7680]) {
+    await page.setViewportSize({ width: w, height: 900 })
+    await page.waitForTimeout(400)
+    const b = await page.evaluate(() => ({ br: window.__pacerRuler.last.plan.bracketable, span: window.__pacerRuler.last.span }))
+    console.log(`ruler width:   viewport ${w} px → bar ${b.span} px, bracketable ${b.br}`)
+    if (b.br) { bw = w; break }
+  }
+  // the layout caps the bar (at 569 px here): when no viewport brackets, an inline style widens the bar
+  // itself to 3,200 px, so the bracket's logic still runs on the real laps (not a user's view)
+  let forced = false
+  if (!bw) {
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await page.evaluate((sel) => { const e = document.querySelector(sel); e.style.flex = '0 0 3200px'; e.style.minWidth = '3200px' }, BAR)
+    await page.waitForTimeout(500)
+    const b = await page.evaluate(() => ({ br: window.__pacerRuler.last.plan.bracketable, span: window.__pacerRuler.last.span }))
+    console.log(`ruler forced:  the bar styled 3,200 px wide → ruler ${b.span} px, bracketable ${b.br}`)
+    if (b.br) { bw = 'forced 3,200 px bar at 1400'; forced = true }
+  }
+  if (bw) {
+    console.log(`ruler wide:    ${judge(await read())}`)
+    // three lap boundaries in the middle, each played across from 2.5 s before for 5 s
+    // three boundaries where one valid lap ends as the next starts, from the middle on
+    const bounds = await page.evaluate(() => { const L = window.__pacerRuler.laps, b = []; for (let k = L.length >> 1; k + 1 < L.length && b.length < 3; k++) if (L[k][1] === L[k + 1][0]) b.push(L[k + 1][0]); return b })
+    const tot = { n: 0, bad: 0, edge: 0, gap: 0, short: 0, vxOff: 0, crossed: 0 }
+    for (const b of bounds) {
+      await page.evaluate((t) => window.__pacerProxy.sync().seek(t), b / 1000 - 2.5)
+      await landed(); await page.waitForTimeout(200)
+      await page.evaluate(() => {
+        const S = window.__pacerProxy.sync(), R = window.__pacerRuler, X = window.__pacerRulerX
+        window.__bk = { n: 0, bad: 0, edge: 0, gap: 0, short: 0, vxOff: 0, laps: new Set(), dbg: [] }
+        window.__bkOff = S.onFrame((_i, t) => {
+          const m = R.last, ms = Math.round(t * 1000), L = R.laps, x = (v) => X(m.lo, m.hi, m.span, v)
+          const want = L.findIndex((l) => l[0] <= ms && ms < l[1])
+          const cur = m.plan.current, got = cur ? L.findIndex((l) => x(l[0]) === cur[0] && x(l[1]) === cur[1]) : -2
+          const B = window.__bk
+          B.n++
+          if (R.vx !== x(ms)) B.vxOff++
+          if (want < 0) { B.gap++; return }
+          B.laps.add(want)
+          if (got === want) return
+          if (R.vx === x(L[want][0]) && (got === want - 1 || got === -1)) B.edge++
+          else if (x(L[want][1]) - x(L[want][0]) < 14 + 18) B.short++
+          else { B.bad++; if (B.dbg.length < 8) B.dbg.push({ want, got, vx: R.vx, a: x(L[want][0]), b: x(L[want][1]), cur }) }
+        })
+        S.play()
+      })
+      await page.waitForTimeout(5000)
+      const r = await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); window.__bkOff(); const B = window.__bk; return { ...B, laps: B.laps.size } })
+      for (const k of ['n', 'bad', 'edge', 'gap', 'short', 'vxOff']) tot[k] += r[k]
+      if (process.env.JOURNEY_RULER_DEBUG && r.dbg.length) console.log(`  bracket off: ${JSON.stringify(r.dbg)}`)
+      if (r.laps >= 2) tot.crossed++
+    }
+    console.log(`ruler bracket: viewport ${bw} px, ${tot.crossed} of ${bounds.length} boundaries crossed in play, ${tot.n} frames sampled: bracket ≠ the frame's lap ${tot.bad} (besides ${tot.edge} on the lap's start pixel, documented, and ${tot.short} in a lap too short to bracket), ${tot.gap} frames outside any valid lap, ruler's playhead pixel ≠ the frame's ${tot.vxOff}`)
+  } else console.log('ruler bracket: NOT bracketable at any width tried')
+  if (forced) await page.evaluate((sel) => { const e = document.querySelector(sel); e.style.flex = ''; e.style.minWidth = '' }, BAR)
+  // 360 px
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.waitForTimeout(500)
+  st = await read()
+  const lab = await page.evaluate((sel) => {
+    const row = document.querySelector(sel).parentElement, kids = [...row.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect())
+    let ov = 0
+    for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) { const a = kids[i], b = kids[j]; if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) ov++ }
+    return { n: kids.length, ov }
+  }, BAR)
+  const star = await page.evaluate(() => { const R = window.__pacerRuler, m = R.last, X = window.__pacerRulerX, L = R.laps.find((l) => l[2]); return L ? { x: Math.floor((X(m.lo, m.hi, m.span, L[0]) + X(m.lo, m.hi, m.span, L[1])) / 2), vx: m.vx } : null })
+  console.log(`ruler 360:     ${judge(st)}; the player row's ${lab.n} items overlapping in ${lab.ov} pairs; the ★'s lap ${star ? `${Math.abs(star.x - star.vx)} px from the head's centre (hidden under the head when ≤ ${7 + 7 + 1} px)` : 'none'}`)
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.waitForTimeout(500)
+  // 20 s of play with the ruler, the quality bar and Stats open: redraws (and what changed), long tasks
+  await page.evaluate(() => { const d = document.querySelector('details.stats'); if (d && !d.open) d.querySelector('summary').click() })
+  await page.waitForTimeout(800)
+  await page.evaluate((t) => window.__pacerProxy.sync().seek(t), mid[0] / 1000 - 10)
+  await landed(); await page.waitForTimeout(300)
+  await page.evaluate(() => {
+    const R = window.__pacerRuler, S = window.__pacerProxy.sync(), v = document.querySelector('video')
+    window.__rd = { n: 0, bracket: 0, star: 0, other: 0 }
+    let prev = R.last
+    const draw = R.draw.bind(R)
+    R.draw = (p, marks) => {
+      const B = window.__rd
+      B.n++
+      const br = JSON.stringify(p.current) !== JSON.stringify(prev?.plan.current), sm = JSON.stringify(marks) !== JSON.stringify(prev?.marks)
+      if (br) B.bracket++
+      if (sm) B.star++
+      if (!br && !sm) B.other++
+      draw(p, marks); prev = R.last
+    }
+    window.__lt2 = []; window.__rf2 = []; window.__run2 = true
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (window.__run2) window.__lt2.push(e.duration) }).observe({ type: 'longtask' })
+    let last = performance.now()
+    const tick = (now) => { window.__rf2.push(now - last); last = now; if (window.__run2) requestAnimationFrame(tick) }
+    requestAnimationFrame(tick)
+    window.__q2 = v.getVideoPlaybackQuality(); window.__qd2 = window.__pacerQuality?.draws.length ?? 0; window.__t2 = S.currentT
+    S.play()
+  })
+  await page.waitForTimeout(20000)
+  const pl = await page.evaluate(() => {
+    window.__run2 = false
+    const S = window.__pacerProxy.sync(), v = document.querySelector('video'), q = v.getVideoPlaybackQuality()
+    S.pause()
+    return { rd: window.__rd, lt: window.__lt2, rf: window.__rf2.slice(2), dropped: q.droppedVideoFrames - window.__q2.droppedVideoFrames, total: q.totalVideoFrames - window.__q2.totalVideoFrames,
+      qd: (window.__pacerQuality?.draws.length ?? 0) - window.__qd2, adv: S.currentT - window.__t2, stats: !!document.querySelector('details.stats[open]') }
+  })
+  console.log(`ruler play 20 s (Stats open ${pl.stats}, video +${pl.adv.toFixed(1)} s): ruler redraws ${pl.rd.n} (bracket changed ${pl.rd.bracket}, ★ changed ${pl.rd.star}, neither ${pl.rd.other}); quality-bar draws ${pl.qd}; ` +
+    `${pl.dropped} of ${pl.total} frames dropped; rAF p50 ${pct(pl.rf, 0.5).toFixed(1)} / p95 ${pct(pl.rf, 0.95).toFixed(1)} / max ${Math.max(...pl.rf).toFixed(1)} ms; long tasks ${pl.lt.length}${pl.lt.length ? ` (max ${Math.max(...pl.lt).toFixed(0)} ms)` : ''}`)
+  // compare: the ruler cleared, the span note in the resting tooltip
+  const rows = await page.$$eval('section.laps tbody tr', (trs) => trs.map((tr) => ({ valid: !tr.classList.contains('invalid') })))
+  const ok = rows.map((r, i) => (r.valid ? i : -1)).filter((i) => i >= 0)
+  if (ok.length >= 2) {
+    await (await page.$$('section.laps tbody tr'))[ok[ok.length >> 1]].$('td:nth-child(2)').then((e) => e.click())
+    await page.waitForTimeout(300)
+    await (await page.$$('section.laps tbody tr'))[ok.at(-1)].$('button.vs').then((e) => e.click())
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 15000 }).catch(() => {})
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForTimeout(500)
+    const c = await page.evaluate(() => { const R = window.__pacerRuler; return { hidden: R.cv.hidden, laps: R.laps.length, note: R.rest().includes('this bar spans the compared lap'), ticks: / · the ticks mark /.test(R.rest()) } })
+    const b2 = await (await page.$(BAR)).boundingBox()
+    await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height * 0.25)
+    const tipC = await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 3000 }).then(() => page.$eval('.qbar-tip', (e) => ({ lap: /^Lap \d+/.test(e.textContent), note: e.textContent.includes('this bar spans the compared lap') }))).catch(() => null)
+    await page.mouse.move(b2.x + b2.width / 2, b2.y - 200)
+    await page.keyboard.press('c')
+    await page.waitForTimeout(500)
+    const back = await page.evaluate(() => ({ hidden: window.__pacerRuler.cv.hidden, laps: window.__pacerRuler.laps.length }))
+    console.log(`ruler compare: cleared ${c.hidden && c.laps === 0} (laps ${c.laps}), span note in the tooltip ${c.note}, tick sentence ${c.ticks}; hover ${tipC ? `a lap line ${tipC.lap}, the note ${tipC.note}` : 'NOT SHOWN'}; after C: drawn again ${!back.hidden} (${back.laps} laps)`)
+  }
+}
+
+/** WEB-87 (--ruler): ⌥⇧→ ×30 then ⌥⇧← ×30, paused, at three places (mid chapter 1, across the
+ *  1→2 join, near the end of the last chapter): each press against the presented frames' media
+ *  time (rVFC on the picture, chained by the chapter shown): Δ against one frame of 1001/60000 s,
+ *  doubles and misses, press → its frame, frames presented per press and the chapters they show;
+ *  then steps during play. Counts, ms and equal / not equal only. */
+async function frameStepStep(page) {
+  const BAR = '.slot-video .player > .player-row .seek'
+  const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+  await pauseAll(page)
+  const FR = 1001 / 60000
+  await page.evaluate(() => {
+    const S = window.__pacerProxy.sync()
+    window.__pf = []; window.__kd = 0
+    document.addEventListener('keydown', (e) => { if (e.altKey && e.shiftKey) window.__kd = e.timeStamp }, true)
+    const arm = (v) => v.requestVideoFrameCallback((now, m) => {
+      if (v.getClientRects().length && !S.loading) window.__pf.push([performance.now(), m.mediaTime + (S.alt?.startLocal ?? 0) + S.table.starts[S.chapter], S.chapter])
+      arm(v)
+    })
+    for (const v of document.querySelectorAll('.slot-video video')) arm(v)
+  })
+  const starts = await page.evaluate(() => { const T = window.__pacerProxy.sync().table; return { s: [...T.starts], d: [...T.durations] } })
+  const n = starts.s.length, end = starts.s[n - 1] + starts.d[n - 1]
+  const places = [['mid chapter 1', starts.s[0] + starts.d[0] / 2], ['across the 1→2 join', starts.s[1] - 15 * FR], [`near the end of chapter ${n}`, end - 1.5]]
+  const all = { err: 0, bad: 0, ms: [], extra: 0, flick: 0, n: 0, sent: 0 }
+  for (const [tag, t0] of places) {
+    await page.evaluate((t) => window.__pacerProxy.sync().seek(t), t0)
+    await landed(); await page.waitForTimeout(300)
+    await page.focus(BAR)
+    const r = { err: 0, bad: 0, ms: [], extra: 0, flick: 0, chs: new Set(), noFrame: 0 }
+    for (const [key, dir] of [['Alt+Shift+ArrowRight', 1], ['Alt+Shift+ArrowLeft', -1]]) {
+      for (let k = 0; k < 30; k++) {
+        const before = await page.evaluate(() => window.__pf.at(-1))
+        await page.keyboard.press(key)
+        await landed()
+        const got = await page.waitForFunction(() => window.__pf.some((f) => f[0] > window.__kd), null, { timeout: 3000 }).then(() => true).catch(() => false)
+        await page.waitForTimeout(120)
+        const a = await page.evaluate(() => ({ kd: window.__kd, fs: window.__pf.filter((f) => f[0] > window.__kd) }))
+        if (!got || !a.fs.length) { r.noFrame++; r.bad++; continue }
+        const last = a.fs.at(-1), d = last[1] - before[1]
+        r.err = Math.max(r.err, Math.abs(d - dir * FR))
+        if (Math.round(d / FR) !== dir) r.bad++
+        r.ms.push(a.fs[0][0] - a.kd)
+        if (a.fs.length > 1) r.extra++
+        if (a.fs.some((f) => f[2] !== before[2] && f[2] !== last[2])) r.flick++
+        for (const f of a.fs) r.chs.add(f[2])
+        all.n++
+      }
+    }
+    console.log(`frame step:    ${tag}: 60 presses (30 → then 30 ←): max |Δ − one frame| ${(r.err * 1000).toFixed(3)} ms; double or missed steps ${r.bad}${r.noFrame ? ` (${r.noFrame} with no new frame)` : ''}; ` +
+      `press → frame median ${med(r.ms).toFixed(0)} / max ${Math.max(...r.ms).toFixed(0)} ms; presses showing > 1 frame ${r.extra}; a third chapter shown ${r.flick}; chapters shown ${[...r.chs].map((c) => c + 1).join('+')}`)
+    all.err = Math.max(all.err, r.err); all.bad += r.bad; all.ms.push(...r.ms); all.extra += r.extra; all.flick += r.flick
+  }
+  console.log(`frame steps:   ${all.n} measured: max error ${(all.err * 1000).toFixed(3)} ms, double/missed ${all.bad}, press → frame median ${med(all.ms).toFixed(0)} / max ${Math.max(...all.ms).toFixed(0)} ms, > 1 frame ${all.extra}, flicker ${all.flick}`)
+  // during play: steps sent, no error, play goes on, the state sane afterwards
+  const e0 = globalThis.__journeyErrors ?? 0
+  await page.evaluate((t) => window.__pacerProxy.sync().seek(t), starts.s[0] + starts.d[0] / 3)
+  await landed()
+  await page.evaluate(() => window.__pacerProxy.sync().play())
+  await page.waitForTimeout(1000)
+  await page.focus(BAR)
+  for (let k = 0; k < 10; k++) {
+    await page.keyboard.press(k % 2 ? 'Alt+Shift+ArrowLeft' : 'Alt+Shift+ArrowRight')
+    await page.waitForTimeout(250)
+  }
+  const p0 = await page.evaluate(() => { const S = window.__pacerProxy.sync(); return { t: S.currentT, playing: S.playing, want: S.playWanted } })
+  await page.waitForTimeout(1500)
+  const p1 = await page.evaluate(() => { const S = window.__pacerProxy.sync(); const r = { t: S.currentT, playing: S.playing, busy: S.seekBusy, loading: S.loading }; S.pause(); return r })
+  await page.waitForTimeout(300)
+  await landed()
+  const b0 = await page.evaluate(() => window.__pf.at(-1))
+  await page.focus(BAR)
+  await page.keyboard.press('Alt+Shift+ArrowRight')
+  await landed(); await page.waitForTimeout(300)
+  const b1 = await page.evaluate(() => window.__pf.at(-1))
+  console.log(`frame in play: 10 presses during play: page errors ${(globalThis.__journeyErrors ?? 0) - e0}; still playing ${p0.playing && p1.playing}, video +${(p1.t - p0.t).toFixed(2)} s in 1.5 s; seek busy ${p1.busy}, loading ${p1.loading}; ` +
+    `a paused step afterwards: Δ − one frame ${((b1[1] - b0[1] - FR) * 1000).toFixed(3)} ms`)
 }
 
 /** WEB-69 (--stats): the Session, Pace, Stints, Moments and Ideal lap tabs on real data. */
