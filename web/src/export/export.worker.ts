@@ -4,6 +4,7 @@
 //   overlay: File.slice demux (mediabunny) -> VideoDecoder -> OffscreenCanvas (frame + overlay)
 //            -> VideoEncoder (H.264 High, prefer-hardware) -> mediabunny MP4 (fastStart 'reserve')
 //   quick:   keyframe-aligned packet copy of video + audio, nothing decoded
+//   clip:    overlay's path without the overlay, small, for a shared lap's page (WEB-100)
 //   compare: two laps, one over the other (WEB-97): two such decoders at once, each reading its own
 //            lap forward from one keyframe (never a seek per frame), into one canvas and encoder
 //
@@ -23,7 +24,7 @@ import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
-import { CROSSES_FILES, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob } from './protocol'
+import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob } from './protocol'
 
 const Q_DECODE = 6 // packets queued inside the decoder
 const Q_FRAMES = 3 // decoded frames waiting to be drawn
@@ -35,6 +36,14 @@ const MAX_LONG = 1920
 const MAX_SHORT = 1080
 const BITRATE = 15e6
 const KEY_EVERY_S = 2
+// WEB-100, a shared lap's clip: 4 Mb/s at 1280x720 and 30 fps (30 MB a minute), less for less picture;
+// a key frame a second, so a scrub decodes at most a second of frames (the proxy's rule).
+const CLIP_LONG = 1280
+const CLIP_SHORT = 720
+const CLIP_FPS = 30
+const CLIP_BITS_PER_PIXEL = 0.145
+const CLIP_KEY_S = 1
+const POSTER_LONG = 640
 const REACH_S = 0.05 // past the finish line, for a comparison's finish frame (_FINISH_FRAME_REACH_S)
 
 class Cancelled extends Error {}
@@ -51,7 +60,7 @@ self.onmessage = (ev: MessageEvent<ExportToWorker>) => {
   if (msg.type === 'cancel') { cancelled = true; poke(); return }
   const t0 = performance.now()
   run(msg).then(
-    (r) => post({ type: 'done', blob: r.blob, frames: r.frames, wallS: (performance.now() - t0) / 1000, encoder: r.encoder }),
+    (r) => post({ type: 'done', blob: r.blob, frames: r.frames, wallS: (performance.now() - t0) / 1000, encoder: r.encoder, clip: r.clip }),
     (e) => {
       if (e instanceof Cancelled) post({ type: 'cancelled' })
       else post({ type: 'error', line: oneLine(e) })
@@ -236,9 +245,10 @@ interface SinkOptions {
   /** Pane A's chapters: the audio is copied from them, up to media time `to`. */
   segs: Seg[]; to: number
   out: FileSystemFileHandle | null
+  keyS?: number
 }
 
-async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out }: SinkOptions) {
+async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS = KEY_EVERY_S }: SinkOptions) {
   const first = segs[0]
   const aCfg = first.at ? await first.at.getDecoderConfig() : null
   const aCodec = first.at ? await first.at.getCodec() : null
@@ -306,7 +316,7 @@ async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out }: Sink
   })
   enc.configure(encConf)
   enc.ondequeue = poke
-  const keyEvery = Math.max(1, Math.round(KEY_EVERY_S * fps))
+  const keyEvery = Math.max(1, Math.round(keyS * fps))
   return {
     ctx,
     /** Waits until the encoder and the muxer have room for one more frame. */
@@ -359,7 +369,7 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 }
 
 // ---- the job ------------------------------------------------------------------------------------
-async function run(job: ExportJob): Promise<{ blob?: Blob; frames: number; encoder: string }> {
+async function run(job: ExportJob): Promise<{ blob?: Blob; frames: number; encoder: string; clip?: ClipFacts }> {
   if (job.mode === 'compare') return compare(job)
   const segs = await openSegs(job.chapters, job.lap.startMediaT, job.lap.endMediaT)
   try {
@@ -445,20 +455,29 @@ async function overlay(job: LapJob, segs: Seg[]) {
   const T0 = job.lap.startMediaT, T1 = job.lap.endMediaT
   const first = segs[0]
   const stats = await first.vt.computePacketStats(200)
-  const fps = stats.averagePacketRate
+  // a clip takes every 2nd frame of a 60 fps source, every 4th of 120 (never a rate in between)
+  const every = job.clip ? Math.max(1, Math.round(stats.averagePacketRate / CLIP_FPS)) : 1
+  const fps = stats.averagePacketRate / every
   const srcW = await first.vt.getDisplayWidth(), srcH = await first.vt.getDisplayHeight()
   // at most 1920x1080 (or 1080x1920), aspect kept, even sizes
-  const scale = Math.min(1, MAX_LONG / Math.max(srcW, srcH), MAX_SHORT / Math.min(srcW, srcH))
+  const scale = Math.min(1, (job.clip ? CLIP_LONG : MAX_LONG) / Math.max(srcW, srcH), (job.clip ? CLIP_SHORT : MAX_SHORT) / Math.min(srcW, srcH))
   const W = Math.round((srcW * scale) / 2) * 2, H = Math.round((srcH * scale) / 2) * 2
-  const telemetry = makeTelemetry(job, fps)
-  const sink = await openSink({ W, H, fps, bitrate: BITRATE, durS: T1 - T0, total: Math.max(1, Math.round((T1 - T0) * fps)), segs, to: T1, out: job.out })
+  const telemetry = job.clip ? null : makeTelemetry(job, fps)
+  const bitrate = job.clip ? Math.round(W * H * fps * CLIP_BITS_PER_PIXEL) : BITRATE
+  let inLap = 0, start = NaN
+  let poster: Promise<void> | null = null
+  const sink = await openSink({ W, H, fps, bitrate, keyS: job.clip && CLIP_KEY_S, durS: T1 - T0, total: Math.max(1, Math.round((T1 - T0) * fps)), segs, to: T1, out: job.out })
   let decErr: unknown = null
   const frameQ: { f: VideoFrame; t: number }[] = []
   const handle = ({ f, t }: { f: VideoFrame; t: number }) => {
-    if (t < T0 - EPS || t >= T1 - EPS) { f.close(); return }
+    if (t < T0 - EPS || t >= T1 - EPS || inLap++ % every) { f.close(); return }
+    if (job.clip && !poster) {
+      start = t
+      poster = makePoster(f)
+    }
     sink.ctx.drawImage(f, 0, 0, W, H)
     f.close()
-    drawOverlay(sink.ctx, W, H, telemetry(t))
+    if (telemetry) drawOverlay(sink.ctx, W, H, telemetry(t))
     sink.encode(t)
   }
   const pump = async () => {
@@ -496,11 +515,21 @@ async function overlay(job: LapJob, segs: Seg[]) {
         if (dec.state !== 'closed') dec.close()
       }
     }
-    return await sink.finish()
+    await poster
+    const made = await sink.finish()
+    return job.clip ? { ...made, clip: { t0: start, width: W, height: H, fps } } : made
   } catch (e) {
     await sink.abort()
     throw e
   }
+}
+
+/** The clip's first frame as a small JPEG: what a card shows, and the player until it has a frame. */
+async function makePoster(f: VideoFrame) {
+  const k = Math.min(1, POSTER_LONG / Math.max(f.displayWidth, f.displayHeight))
+  const c = new OffscreenCanvas(Math.round(f.displayWidth * k), Math.round(f.displayHeight * k))
+  c.getContext('2d')!.drawImage(f, 0, 0, c.width, c.height) // before the first await: the caller closes `f`
+  post({ type: 'poster', blob: await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 }) })
 }
 
 // ---- compare (WEB-97) -----------------------------------------------------------------------------

@@ -1,28 +1,37 @@
 // "Share lap…" (WEB-98): the selected lap of the open session, a picture of what will be shown, and
 // the few things a recording cannot say. Every field has an answer already, but for the name of a
 // track the app does not know.
+// "Include video" (WEB-100) is on where the recording has a video: the post is there at once, and its
+// clip is made behind it.
 // Local only: the post is written to this browser's IndexedDB, and the sheet says so.
 
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { store } from '../app/store'
-import type { Session } from '../contracts'
+import type { ChapterFile, Session } from '../contracts'
 import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost, type Track, type VehicleClass, type Conditions, type Visibility } from './contracts'
 import { refreshFeed } from './kept'
-import { traceOfLap } from './fromSession'
+import { release } from './clipState'
+import { remember, trackOf } from './mine'
 import { to } from './routes'
-import { LapMap, lineOf } from './ui'
+import { LapMap, lineOf, traceOfLap } from './ui'
 
 const NEW = ''
 const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
 /** The last answers, offered again for the next lap. */
-let last: { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility } =
-  { vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public' }
+let last: { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility; video: boolean } =
+  { vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', video: true }
 
-function Sheet(props: { session: Session; lapN: number; close: () => void }) {
-  const { session, close } = props
+const loadClips = () => import('./clips')
+/** The same test as export/index.ts canExport, and somewhere to keep the clip. */
+const canClip = (): boolean =>
+  typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!navigator.storage?.getDirectory
+
+function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; close: () => void }) {
+  const { session, files, close } = props
+  const film = files.length > 0 && canClip()
   const laps = session.laps.filter((l) => l.valid)
   const [n, setN] = useState(props.lapN)
   const lap = laps.find((l) => l.n === n)!
@@ -34,14 +43,16 @@ function Sheet(props: { session: Session; lapN: number; close: () => void }) {
   const [caption, setCaption] = useState('')
   const [v, setV] = useState(last)
   const [error, say] = useState<string | null>(null)
+  const [size, setSize] = useState<((l: typeof lap) => number) | null>(null)
   const [busy, setBusy] = useState(false)
   const [post, setPost] = useState<LapPost | null>(null)
   const done = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
-    void api.tracks().then((all) => {
+    if (film) void loadClips().then((m) => setSize(() => m.clipBytes), () => {})
+    void Promise.all([api.tracks(), trackOf(session)]).then(([all, before]) => {
       setTracks(all)
-      // This circuit was shared from before: its track again, not a second one.
-      const same = named && all.find((t) => t.name.toLowerCase() === named.toLowerCase())
+      // This recording, or this circuit, was shared from before: its track again, not a second one.
+      const same = all.find((t) => t.id === before) ?? (named && all.find((t) => t.name.toLowerCase() === named.toLowerCase()))
       if (same) setTrack(same.id)
     }, (e) => say(lineOf(e)))
   }, [])
@@ -54,8 +65,11 @@ function Sheet(props: { session: Session; lapN: number; close: () => void }) {
     say(null)
     try {
       last = v
-      const p = await api.share({ track: track === NEW ? { name } : { id: track }, lapTimeS: lap.timeS, trace, caption, ...v })
+      const { video, ...rest } = v
+      const p = await api.share({ track: track === NEW ? { name } : { id: track }, lapTimeS: lap.timeS, trace, caption, ...rest, video: film && video })
       refreshFeed()
+      await remember(session, lap.n, p.id, p.track.id)
+      if (p.media) loadClips().then((m) => m.makeClip(p.id, session, files, lap)).catch((e) => { console.error(e); release(p.id) })
       setPost(p)
     } catch (err) {
       say(lineOf(err))
@@ -66,7 +80,8 @@ function Sheet(props: { session: Session; lapN: number; close: () => void }) {
     return (
       <div class="soc-sheet">
         <h2>Shared on this browser</h2>
-        <p>Lap {lap.n}, <b class="tnum">{lapTime(post.lapTimeS)}</b> at {post.track.name}, is on Home and on your page.</p>
+        <p>Lap {lap.n}, <b class="tnum">{lapTime(post.lapTimeS)}</b> at {post.track.name}, is on Home and on your page.{post.media ? ' Its video is being prepared: keep this tab open until it is done.' : ''}</p>
+        <p><a class="soc-link" href={to.track(post.track.id)} onClick={close}>See others on this track</a></p>
         <div class="soc-acts">
           <a class="soc-btn primary" ref={done} href={to.lap(post.id)} onClick={close}>See it</a>
           <button type="button" onClick={close}>Done</button>
@@ -112,7 +127,11 @@ function Sheet(props: { session: Session; lapN: number; close: () => void }) {
         {pick('Who can see it', v.visibility, ['public', 'followers', 'private'], (visibility) => setV({ ...v, visibility }), WHO)}
         <label class="full">Caption<input value={caption} maxLength={CAPTION_MAX} onInput={(e) => setCaption(e.currentTarget.value)} /></label>
       </div>
-      <p class="note">In this version sharing is local: the lap stays in this browser, nothing is uploaded, and nobody else can see it. No video and no GPS position is kept with it.</p>
+      {film ? (
+        <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setV({ ...v, video: e.currentTarget.checked })} />
+          <span>Include video <span class="note">the lap's picture and sound, 720p{size ? `, about ${Math.max(1, Math.round(size(lap) / 1e6))} MB` : ''}</span></span></label>
+      ) : null}
+      <p class="note">In this version sharing is local: the lap stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="soc-acts">
         <button type="submit" class="primary" disabled={busy || !trace}>Share</button>
@@ -123,7 +142,7 @@ function Sheet(props: { session: Session; lapN: number; close: () => void }) {
 }
 
 export function openShareSheet(from: HTMLElement): void {
-  const { session, selectedLapN } = store.get()
+  const { session, files, selectedLapN } = store.get()
   const valid = session?.laps.filter((l) => l.valid) ?? []
   if (!session || !valid.length || document.querySelector('.soc-dialog')) return
   const lapN = (valid.find((l) => l.n === selectedLapN) ?? valid.find((l) => l.n === session.summary.fastestN) ?? valid[0]!).n
@@ -139,6 +158,6 @@ export function openShareSheet(from: HTMLElement): void {
     if (from.isConnected) from.focus()
   })
   document.body.append(box)
-  render(<Sheet session={session} lapN={lapN} close={() => box.close()} />, box)
+  render(<Sheet session={session} files={files} lapN={lapN} close={() => box.close()} />, box)
   box.showModal()
 }

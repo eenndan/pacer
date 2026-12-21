@@ -7,10 +7,14 @@ import './social.css'
 import { type CanvasSize, observeCanvasSize } from '../app/canvas'
 import { kmh, lapTime } from '../app/format'
 import { api } from './api'
-import { SocialError, type FeedPage, type LapPost, type LapTrace, type Track, type User } from './contracts'
+import { fractionOf, isMaking, onClip } from './clipState'
+import { SocialError, type FeedPage, type LapMedia, type LapPost, type LapTrace, type Track, type User } from './contracts'
 import { begin, drawMap, drawSpark } from './draw'
-import { nothing, type Kept } from './kept'
+import { nothing, patchFeed, playOnOpen, type Kept } from './kept'
 import { to } from './routes'
+
+// The chunk every social page and the sheet share is named by this module.
+export { traceOfLap } from './fromSession'
 
 export const day = (ms: number): string =>
   new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -96,6 +100,7 @@ export function Tags(props: { post: LapPost }) {
     <span class="soc-tags">
       <span class="soc-tag">{post.vehicleClass}</span>
       <span class="soc-tag">{post.conditions}</span>
+      {post.media?.state === 'ready' ? <span class="soc-tag">Video</span> : null}
       {post.visibility === 'public' ? null : <span class="soc-tag own">{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
     </span>
   )
@@ -148,6 +153,56 @@ export function LikeButton(props: { post: LapPost; onChange?: () => void }) {
   )
 }
 
+/** A post's video as it stands, followed while this page is making it. */
+export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction: number | null } {
+  const [, draw] = useState(0)
+  useEffect(() => {
+    if (!post.media || post.media.state === 'ready') return
+    let live = true
+    const look = () => api.post(post.id).then((p) => {
+      Object.assign(post, { media: p.media })   // the list this post came from keeps the answer
+      patchFeed(post.id, { media: p.media })
+      if (live) draw((n) => n + 1)
+    }, () => {})
+    if (post.media.state === 'preparing' && !isMaking(post.id)) void look()   // it ended while nobody looked
+    const off = onClip((id) => {
+      if (id !== post.id) return
+      // A step of the progress is only drawn; a poster, a start or an end is a new answer.
+      if (isMaking(id) && post.media?.state === 'preparing' && post.media.posterUrl) draw((n) => n + 1)
+      else void look()
+    })
+    return () => { live = false; off() }
+  }, [post.id, post.media?.state])
+  return { media: post.media, fraction: fractionOf(post.id) }
+}
+export const preparing = (f: number | null): string => (f === null ? 'Preparing video…' : `Preparing video ${Math.round(f * 100)}%`)
+
+const PLAY = 'M8 5.5v13l11-6.5z'
+/** A card's picture: the video's first frame with the lap's line in its corner, or the line alone. No
+ *  <video> here, so no video byte is read until the lap is opened. */
+function Thumb(props: { post: LapPost }) {
+  const { post } = props
+  const { media, fraction } = useMedia(post)
+  const what = `${lapTime(post.lapTimeS)} at ${post.track.name}`
+  if (!media?.posterUrl) {
+    return (
+      <a class="soc-thumb" href={to.lap(post.id)} aria-label={`Open the lap: ${what}`}>
+        <LapMap trace={post.trace} class="soc-map" />
+        {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
+      </a>
+    )
+  }
+  const ready = media.state === 'ready'
+  return (
+    <a class="soc-thumb film" href={to.lap(post.id)} aria-label={`${ready ? 'Play' : 'Open'} the lap: ${what}`} onClick={() => { if (ready) playOnOpen(post.id) }}>
+      <img src={media.posterUrl} alt="" loading="lazy" decoding="async" />
+      <LapMap trace={post.trace} class="soc-inset" width={2} />
+      {ready ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg>
+        : media.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
+    </a>
+  )
+}
+
 /** A lap in the feed. */
 export function LapCard(props: { post: LapPost }) {
   const { post } = props
@@ -155,9 +210,7 @@ export function LapCard(props: { post: LapPost }) {
     <article class="soc-card" aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`}>
       <Byline post={post} />
       <div class="soc-card-main">
-        <a class="soc-thumb" href={to.lap(post.id)} aria-label={`Open the lap: ${lapTime(post.lapTimeS)} at ${post.track.name}`}>
-          <LapMap trace={post.trace} class="soc-map" />
-        </a>
+        <Thumb post={post} />
         <div class="soc-card-facts">
           <a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a>
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
@@ -192,7 +245,7 @@ export function LapTile(props: { post: LapPost; by?: boolean }) {
 
 /** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
  *  keyboard, and for a page that failed. `kept` outlives the list, so Back finds it as it was. */
-export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; kept?: Kept; grid?: boolean; by?: boolean; empty: string }) {
+export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; kept?: Kept; grid?: boolean; by?: boolean; empty: ComponentChildren }) {
   const [own] = useState(nothing)
   const k = props.kept ?? own
   const [, draw] = useState(0)
@@ -238,7 +291,7 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   }, [k.items.length, k.done, error])
 
   if (error && !k.items.length) return <Failed line={error} retry={() => void load()} />
-  if (k.done && !k.items.length) return <p class="note soc-empty">{props.empty}</p>
+  if (k.done && !k.items.length) return <div class="soc-empty">{props.empty}</div>
   const cls = props.grid ? 'soc-grid' : 'soc-list'
   return (
     <>

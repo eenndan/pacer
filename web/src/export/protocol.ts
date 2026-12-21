@@ -26,6 +26,10 @@ export interface LapJob {
    *  and the lap table's gap it ends on. Absent for the fastest lap (it prints ★ BEST). */
   delta?: { elapsed: Float64Array; deltaS: Float64Array; gapS: number }
   out: FileSystemFileHandle | null
+  /** WEB-100: the clip of a shared lap, for the lap page's player: no overlay (the page draws the
+   *  telemetry), at most 1280x720 at ~30 fps, a key frame a second; the first frame also comes back
+   *  as a small JPEG, and `done` says where on the media clock the clip starts. */
+  clip?: true
 }
 
 /** WEB-97: lap `a` over lap `b` (1-based), locked to the same place on track. The worker plans it
@@ -48,11 +52,15 @@ export const compareName = (file: string, a: number, b: number): string =>
 export type ExportJob = LapJob | CompareJob
 export type ExportToWorker = ExportJob | { type: 'cancel' }
 
+/** What was made: the media time of its first frame, its picture's size and rate. */
+export interface ClipFacts { t0: number; width: number; height: number; fps: number }
+
 export interface ExportProgress { done: number; total: number; etaS: number }
 
 export type ExportFromWorker =
   | ({ type: 'progress' } & ExportProgress)
-  | { type: 'done'; blob?: Blob; frames: number; wallS: number; encoder: string }
+  | { type: 'done'; blob?: Blob; frames: number; wallS: number; encoder: string; clip?: ClipFacts }
+  | { type: 'poster'; blob: Blob } // a clip job only, once
   | { type: 'cancelled' }
   | { type: 'error'; line: string }
 

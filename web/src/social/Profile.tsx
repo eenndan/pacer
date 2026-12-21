@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks'
 import { api } from './api'
 import type { User, UserProfile } from './contracts'
-import { refreshFeed } from './kept'
+import { refreshFeed, refreshFollowing } from './kept'
 import { Avatar, Failed, Heading, LapList, failed, plural, useAsync } from './ui'
 
 const NOT_CONNECTED = 'Accounts are not connected yet: this profile lives in this browser only, with no password, and nobody else can see it.'
@@ -41,7 +41,7 @@ function ProfileForm(props: { user: User | null; onDone: () => void; onCancel?: 
 function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
   const { profile } = props
   const [error, say] = useState<string | null>(null)
-  const click = () => api.follow(profile.user.handle, !profile.following).then(props.set, (e) => say(failed(e)))
+  const click = () => api.follow(profile.user.handle, !profile.following).then((p) => { refreshFollowing(); props.set(p) }, (e) => say(failed(e)))
   return (
     <>
       <button type="button" class={profile.following ? undefined : 'primary'} aria-pressed={profile.following} onClick={click}>
@@ -80,7 +80,7 @@ export function Profile(props: { handle: string; onMe?: () => void }) {
       <section aria-labelledby="soc-laps">
         <h2 id="soc-laps">Laps</h2>
         <LapList grid load={(c) => api.userLaps(user.handle, c)}
-          empty={isMe ? 'Nothing shared yet. Open a recording under Analyse, then Share lap….' : 'Nothing shared yet.'} />
+          empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></> : <p>Nothing shared yet.</p>} />
       </section>
     </div>
   )

@@ -1,0 +1,35 @@
+// What this browser remembers of its own recordings and the laps shared from them (WEB-100): which track a
+// recording was shared to, and which lap a post was. It stays beside the posts, never in one, and names a
+// recording by a hash: no file name, no place.
+
+import type { Lap, Session } from '../contracts'
+import { get, write } from '../store/db'
+
+/** One recording: its key and size, hashed (FNV-1a, 32 bit). */
+export function tokenOf(s: Session): string {
+  let h = 0x811c9dc5
+  for (const c of `${s.key}|${s.bytes}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0
+  return h.toString(16)
+}
+
+interface From { id: string; from: string; lapN: number }
+interface At { id: string; at: string }
+const heard = new Set<() => void>()
+export const onShared = (f: () => void): void => void heard.add(f)
+
+export async function remember(s: Session, lapN: number, postId: string, trackId: string): Promise<void> {
+  const from = tokenOf(s)
+  await write([{ store: 'social', put: { id: `from:${postId}`, from, lapN } satisfies From },
+    { store: 'social', put: { id: `at:${from}`, at: trackId } satisfies At }]).catch((e) => console.warn('[social] not kept:', e))
+  for (const f of heard) f()
+}
+
+/** The track the user shared this recording to last, or null. */
+export const trackOf = (s: Session): Promise<string | null> =>
+  get<At>('social', `at:${tokenOf(s)}`).then((r) => r?.at ?? null, () => null)
+
+/** The lap a post was made from, when its recording is `s`. */
+export async function lapOf(s: Session, postId: string): Promise<Lap | null> {
+  const r = await get<From>('social', `from:${postId}`).catch(() => undefined)
+  return (r?.from === tokenOf(s) && s.laps.find((l) => l.n === r.lapN)) || null
+}

@@ -4,10 +4,12 @@
 //
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 
-import { getAll, write } from '../store/db'
+import { get, getAll, write } from '../store/db'
+import { LOCK, claim, isMaking, release } from './clipState'
+import { clipFile, removeClip } from './clipStore'
 import {
-  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage,
-  type LapPost, type LeaderboardEntry, type LeaderboardFilters, type ProfileDraft, type ShareDraft, type SocialApi,
+  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedScope,
+  type ClipFigures, type LapMedia, type LapPost, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type ShareDraft, type SocialApi,
   type Track, type TrackPage, type User, type UserProfile,
 } from './contracts'
 import { rankLaps, sectorsOf } from './maths'
@@ -19,11 +21,17 @@ const ME = 'me'
 // The records of the `social` store; the id's prefix is the kind.
 type Rec =
   | { id: 'profile'; user: User | null }                     // null: signed out
-  | { id: `post:${string}`; post: Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe'> & { trackId: string } }
+  | { id: `post:${string}`; post: KeptPost }
   | { id: `track:${string}`; track: Track }
   | { id: `like:${string}` }
   | { id: `follow:${string}` }
   | { id: `comment:${string}`; comment: Omit<Comment, 'author'> }
+
+type KeptPost = Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media'> & { trackId: string; media?: KeptMedia }
+/** The clip and its poster are files in OPFS (clipStore.ts); the record has their figures only. */
+interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean; video?: ClipFigures }
+
+const STOPPED = "The video wasn't finished: the page was closed."
 
 /** Until it is edited, everyone is "You": nothing asks for a name before a like or a share. */
 const GUEST: User = { id: ME, handle: 'you', name: 'You', avatarSeed: 7, homeTrackId: null, bio: '' }
@@ -40,6 +48,9 @@ interface State {
 export class LocalApi implements SocialApi {
   private readonly latencyMs: number
   private world: World | null = null
+  /** Object URLs of a post's files, made once each: they hold no bytes, and an <img> or <video> reads
+   *  from them by range. */
+  private readonly urls = new Map<string, Partial<Record<'jpg' | 'mp4', string>>>()
   constructor(latencyMs = 0) {
     this.latencyMs = latencyMs
   }
@@ -67,14 +78,48 @@ export class LocalApi implements SocialApi {
     for (const c of said) comments.push({ ...c, author })
     const added = new Map<string, number>()
     for (const c of said) added.set(c.postId, (added.get(c.postId) ?? 0) + 1)
-    const mine = own.flatMap(({ post: { trackId, ...p } }): LapPost[] => {
+    const media = await this.mediaOf(own.map((r) => r.post))
+    const mine = own.flatMap(({ post: { trackId, media: _, ...p } }): LapPost[] => {
       const t = tracks.find((k) => k.id === trackId)
-      return t ? [{ ...p, author, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, likeCount: 0, commentCount: 0, likedByMe: false }] : []
+      return t ? [{ ...p, author, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, likeCount: 0, commentCount: 0, likedByMe: false,
+        ...(media.has(p.id) ? { media: media.get(p.id)! } : {}) }] : []
     })
     const posts = [...mine, ...w.posts].map((p) => ({ ...p, likedByMe: likes.has(p.id),
       likeCount: p.likeCount + (likes.has(p.id) ? 1 : 0), commentCount: p.commentCount + (added.get(p.id) ?? 0) }))
     posts.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
     return { me, tracks, posts, comments, follows }
+  }
+
+  private async mediaOf(posts: KeptPost[]): Promise<Map<string, LapMedia>> {
+    const with_ = posts.filter((p) => p.media)
+    // A clip is being made in this page, or in another (which then holds its lock); otherwise the page
+    // that was making it is gone.
+    const held = with_.some((p) => p.media!.state === 'preparing' && !isMaking(p.id))
+      ? new Set((await navigator.locks?.query().catch(() => null))?.held?.map((l) => l.name)) : null
+    return new Map(await Promise.all(with_.map(async ({ id, media }): Promise<[string, LapMedia]> => {
+      const { state, line, poster, video } = media!
+      const posterUrl = poster ? await this.url(id, 'jpg') : null
+      const failed = (why?: string): LapMedia => ({ state: 'failed', line: why, posterUrl, video: null })
+      if (state === 'failed') return [id, failed(line)]
+      if (state === 'preparing') return [id, isMaking(id) || held?.has(LOCK + id) ? { state, posterUrl, video: null } : failed(STOPPED)]
+      const url = await this.url(id, 'mp4')
+      return [id, url && video ? { state, posterUrl, video: { ...video, url } } : failed("The video isn't in this browser's storage any more.")]
+    })))
+  }
+
+  private async url(id: string, ext: 'jpg' | 'mp4'): Promise<string | null> {
+    const kept = this.urls.get(id) ?? {}
+    if (!kept[ext]) {
+      const f = await clipFile(id, ext).then((h) => h.getFile()).catch(() => null)
+      if (!f) return null
+      this.urls.set(id, Object.assign(this.urls.get(id) ?? {}, { [ext]: URL.createObjectURL(f) }))
+    }
+    return this.urls.get(id)![ext]!
+  }
+  private forget(id: string, ext: 'jpg' | 'mp4'): void {
+    const u = this.urls.get(id)
+    if (u?.[ext]) URL.revokeObjectURL(u[ext]!)
+    if (u) delete u[ext]
   }
 
   private async save(ops: { put?: Rec; del?: string }[]): Promise<void> {
@@ -118,8 +163,9 @@ export class LocalApi implements SocialApi {
 
   // ---- reads -------------------------------------------------------------------------------------
 
-  async feed(cursor?: string | null): Promise<FeedPage> {
-    return this.page((await this.state()).posts, cursor)
+  async feed(cursor?: string | null, scope: FeedScope = 'everyone'): Promise<FeedPage> {
+    const s = await this.state()
+    return this.page(scope === 'everyone' ? s.posts : s.posts.filter((p) => s.me && s.follows.has(p.author.id)), cursor)
   }
 
   async records(): Promise<LapPost[]> {
@@ -136,7 +182,16 @@ export class LocalApi implements SocialApi {
     const s = await this.state()
     const track = s.tracks.find((t) => t.id === id)
     if (!track) throw new SocialError('not-found', "That track isn't here.")
-    const posts = s.posts.filter((p) => p.track.id === id), ranked = rankLaps(posts)
+    return this.trackPage(s, track)
+  }
+
+  async trackPages(): Promise<TrackPage[]> {
+    const s = await this.state()
+    return s.tracks.sort((a, b) => a.name.localeCompare(b.name)).map((t) => this.trackPage(s, t))
+  }
+
+  private trackPage(s: State, track: Track): TrackPage {
+    const posts = s.posts.filter((p) => p.track.id === track.id), ranked = rankLaps(posts)
     const has = new Set(posts.map((p) => p.vehicleClass))
     return { track, record: ranked[0]?.post ?? null, laps: posts.length, drivers: ranked.length, classes: VEHICLE_CLASSES.filter((c) => has.has(c)) }
   }
@@ -238,17 +293,47 @@ export class LocalApi implements SocialApi {
     }
     const post = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: Math.round(d.lapTimeS * 1000) / 1000, createdAt: Date.now(),
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption: d.caption.trim().slice(0, CAPTION_MAX), visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), trace: d.trace }
+      sectorsS: sectorsOf(d.trace), trace: d.trace, ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } })
-    await this.save(ops)
+    if (d.video) claim(post.id)     // this page's to make, from before the post can be read
+    await this.save(ops).catch((e) => { release(post.id); throw e })
     return this.find(await this.state(), post.id)
+  }
+
+  async setMedia(postId: string, u: MediaUpdate): Promise<LapPost> {
+    const r = await get<Extract<Rec, { post: unknown }>>('social', `post:${postId}`).catch(() => undefined)
+    if (!r) throw new SocialError('not-found', "That lap isn't here any more.")
+    const was = r.post.media
+    let media: KeptMedia
+    if (u.state === 'ready') {
+      const { state, video: _, ...video } = u
+      // The clip was written in place (clips.ts): `u.video` IS that file, so there is nothing to copy.
+      // An HTTP client sends it from here, and its server keeps it.
+      this.forget(postId, 'mp4')
+      media = { state, poster: was?.poster, video }
+    } else if (u.state === 'failed') media = { state: 'failed', line: u.line, poster: was?.poster }
+    else {
+      if (u.poster) {
+        const w = await clipFile(postId, 'jpg', true).then((h) => h.createWritable())
+        await w.write(u.poster)
+        await w.close()
+        this.forget(postId, 'jpg')
+      }
+      media = { state: 'preparing', poster: !!u.poster || was?.poster }
+    }
+    await this.save([{ put: { id: `post:${postId}`, post: { ...r.post, media } } }])
+    return this.find(await this.state(), postId)
   }
 
   async remove(postId: string): Promise<void> {
     const s = await this.signedIn()
     if (this.find(s, postId).author.id !== ME) throw new SocialError('forbidden', 'Only its author can delete a lap.')
-    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` },
+    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` }, { del: `from:${postId}` },
       ...s.comments.filter((c) => c.postId === postId).map((c) => ({ del: `comment:${c.id}` }))])
+    // The record first: a clip still being made then finds no post to go to, and clears up after itself.
+    release(postId)
+    for (const ext of ['jpg', 'mp4'] as const) this.forget(postId, ext)
+    await removeClip(postId)
   }
 
   // ---- the local profile: stubs for a real sign-in -------------------------------------------------

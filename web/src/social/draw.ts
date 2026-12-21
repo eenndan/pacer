@@ -7,6 +7,28 @@ import { RAINBOW_N, bucketize, rainbowColors, segValues } from '../analysis/mapL
 import type { LapTrace, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
 
+/** Where local metres land on a w × h canvas: the whole line inside, its proportions kept. */
+function fit(xs: readonly number[], ys: readonly number[], { w, h }: Pick<CanvasSize, 'w' | 'h'>, width: number) {
+  const pad = width + 8
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const k = Math.max(1e-6, Math.min((w - 2 * pad) / Math.max(1, x1 - x0), (h - 2 * pad) / Math.max(1, y1 - y0)))
+  return { X: (x: number) => w / 2 + k * (x - (x0 + x1) / 2), Y: (y: number) => h / 2 - k * (y - (y0 + y1) / 2) }
+}
+
+/** The fraction of the lap whose point on the map is nearest to (px, py), or null when none is within
+ *  `reach` pixels: what a pointer on the map names. */
+export function mapFraction(size: Pick<CanvasSize, 'w' | 'h'>, lap: LapTrace, width: number, px: number, py: number, reach = Infinity): number | null {
+  const { X, Y } = fit(lap.x, lap.y, size, width), n = lap.x.length - 1
+  let best = reach * reach, at: number | null = null
+  for (let i = 0; i < n; i++) {
+    const ax = X(lap.x[i]!), ay = Y(lap.y[i]!), dx = X(lap.x[i + 1]!) - ax, dy = Y(lap.y[i + 1]!) - ay
+    const u = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
+    const d = (ax + u * dx - px) ** 2 + (ay + u * dy - py) ** 2
+    if (d < best) { best = d; at = (i + u) / n }
+  }
+  return at
+}
+
 const RAMP = rainbowColors()
 const KMH = 3.6
 const HALO = 'rgba(8, 10, 12, 0.8)'
@@ -20,13 +42,10 @@ export function begin(canvas: HTMLCanvasElement, size: CanvasSize): CanvasRender
 
 /** A lap coloured by its speed (or a track's plain outline), the start line, and the marker at the
  *  fraction `at` of the lap. */
-export function drawMap(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, what: LapTrace | Track, width = 3.5, at: number | null = null): void {
+export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: LapTrace | Track, width = 3.5, at: number | null = null): void {
   const lap = 't' in what ? what : null
   const xs = 't' in what ? what.x : what.outline.map((p) => p[0]), ys = 't' in what ? what.y : what.outline.map((p) => p[1])
-  const pad = width + 8
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
-  const k = Math.max(1e-6, Math.min((w - 2 * pad) / Math.max(1, x1 - x0), (h - 2 * pad) / Math.max(1, y1 - y0)))
-  const X = (x: number) => w / 2 + k * (x - (x0 + x1) / 2), Y = (y: number) => h / 2 - k * (y - (y0 + y1) / 2)
+  const { X, Y } = fit(xs, ys, size, width)
   const line = new Path2D()
   xs.forEach((x, i) => (i ? line.lineTo(X(x), Y(ys[i]!)) : line.moveTo(X(x), Y(ys[i]!))))
   if (!lap) line.closePath()
