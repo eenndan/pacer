@@ -20,6 +20,8 @@ import type { SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
+import { phaseReport } from './levers'
+import type { CornerTip } from '../contracts'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, gridCols, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
 import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps } from './laps'
 import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
@@ -477,7 +479,13 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
           warn.push([i + 1, g.names.map((f) => [absent.get(f) ?? 0, f] as [number, string]), g.names.every((f) => unread.has(f)) ? 1 : 0])
         } else if (sc.offLine.has(i)) warn.push([i + 1, sc.offLine.get(i)!, 0])
       }
-      const cellTip = { warn, grid: m65 && sc.corners ? gridCols(m65, sc.corners.list.length) : null }
+      // WEB-80: CORNERS' [counted, laps, middle half, ◆ score, one pass, phase triple] and STRAIGHTS' counts
+      const ca80 = sc.corners
+      const phases = ca80 && sc.best !== null ? phaseReport(ca80, sc.best, sc.clean, sc.arrays,
+        (id) => { const e = ca80.segs.get(id)?.edgeOk ?? []; return ca80.list.map((_, i) => Boolean(e[2 * i] && e[2 * i + 1])) }) : null
+      const cellTip = { warn, grid: m65 && sc.corners ? gridCols(m65, sc.corners.list.length) : null,
+        crn: cRows.map((r) => [r.n, r.nLaps, r.half, r.score, r.one, phases?.get(r.cid) ?? null] as CornerTip),
+        str: sRep.map((r) => r.tip) }
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in

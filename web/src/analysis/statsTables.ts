@@ -44,6 +44,10 @@ export interface CornerRow {
   nLaps: number
   loss: number | null
   half: number | null
+  /** WEB-80, the cells' hovers: the ◆ ranking score, and when ONE pass carries most of σ
+   *  (CornerReport.one_pass_sigma) [its lap number, its printed gap to the median, σ without it]. */
+  score: number
+  one: [number, number, number] | null
 }
 
 /** Python's round(x, d): the double nearest ideal.pyFixed's decimal, as CPython's round builds it.
@@ -70,8 +74,8 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
   const ca = sc.corners
   if (!ca || !ca.list.length || !sc.clean.length) return []
   const n = ca.list.length
-  const times: number[][] = [], apex: number[][] = []
-  for (let k = 0; k < n; k++) { times.push([]); apex.push([]) }
+  const times: number[][] = [], apex: number[][] = [], owners: number[][] = []
+  for (let k = 0; k < n; k++) { times.push([]); apex.push([]); owners.push([]) }
   let nLaps = 0
   for (const id of sc.clean) {
     const st = ca.stats.get(id), seg = ca.segs.get(id)
@@ -80,7 +84,7 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
     for (let k = 0; k < n; k++) {
       const ok = !!seg && seg.edgeOk[2 * k] && seg.edgeOk[2 * k + 1]
       if (!ok) continue
-      if (Number.isFinite(st[k].timeS)) times[k].push(st[k].timeS)
+      if (Number.isFinite(st[k].timeS)) { times[k].push(st[k].timeS); owners[k].push(id) }
       const a = st[k].minSpeed * 3.6
       if (Number.isFinite(a)) apex[k].push(a)
     }
@@ -92,7 +96,18 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
     const sig = sigma(t)
     const loss = med !== null && best !== null ? med - best : null
     const half = middleHalf(t)
-    return { c, m, best, med, sig, half, score: half !== null && loss !== null ? half * loss : 0.0,
+    // stats.corner_report's worst pass: the one farthest from the mean (the first on a tie), and
+    // σ without it; one_pass_sigma from MIN_MIDDLE_HALF_N passes when σ falls below half
+    let one: [number, number, number] | null = null
+    if (m >= MIN_MIDDLE_HALF_N && sig !== null && med !== null) {
+      const mu = t.reduce((a, b) => a + b, 0) / m
+      let w = 0
+      for (let i = 1; i < m; i++) if (Math.abs(t[i] - mu) > Math.abs(t[w] - mu)) w = i
+      const without = sigma(t.filter((_, i) => i !== w))
+      // stats._worst_pass_gap: the printed pass (median + gap) minus the printed median
+      if (without !== null && without < 0.5 * sig) one = [owners[k][w] + 1, pyRound(pyRound(med + (t[w] - med), 2) - pyRound(med, 2), 2), without]
+    }
+    return { c, m, best, med, sig, half, one, score: half !== null && loss !== null ? half * loss : 0.0,
       apexBest: apex[k].length ? Math.max(...apex[k]) : null, apexMed: apex[k].length ? median(apex[k]) : null }
   })
   // stats.marked_corners: at most CORNER_MARK_N and half the field, a positive score, a middle half
@@ -107,7 +122,7 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
     if (marked.has(i) && printedLoss !== null) loss = '◆ ' + loss
     return {
       cid: r.c.cid, direction: r.c.direction > 0 ? 'left' as const : 'right' as const, marked: marked.has(i),
-      n: r.m, nLaps, loss: printedLoss, half: r.half,
+      n: r.m, nLaps, loss: printedLoss, half: r.half, score: r.score, one: r.one,
       cells: [`C${r.c.cid}`, fixed(r.best, 2), fixed(r.med, 2), fixed(r.m >= MIN_SPREAD_LAPS ? r.sig : null, 2), loss,
         fixed(r.apexBest, 1), fixed(r.apexMed, 1)],
     }
@@ -398,7 +413,9 @@ export const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap b
 export interface LabelledRows { heading: string; rows: { n: number; cells: string[] }[] }
 /** stats.StraightStat, the fields the note reads, for a LISTED straight (index k = partition piece 2k). */
 export interface StraightStat { index: number; label: string; ring: number; best: number | null; med: number | null
-  delta: number | null; leverage: number }
+  delta: number | null; leverage: number
+  /** WEB-80, the cells' hovers: [laps counted at both ends, laps with a row, at the trap, at the exit (null on the first)] */
+  tip: [number, number, number, number | null] }
 
 /** stats.straight_label: the k-th straight's label and the corner feeding it. */
 function straightLabel(cids: number[], k: number): [string, number] {
@@ -436,7 +453,7 @@ export function straightsTable(sc: SessionCorners): (LabelledRows & { report: St
     const [label, ring] = straightLabel(cids, k)
     const spread = med !== null && best !== null ? med - best : null
     const leverage = delta !== null && spread !== null ? Math.max(0.0, -delta) * Math.max(0.0, spread) : 0.0
-    all.push({ label, ring, n: m, st: { index: k, label, ring, best, med, delta, leverage },
+    all.push({ label, ring, n: m, st: { index: k, label, ring, best, med, delta, leverage, tip: [m, times.length, tr.length, ex ? ex.length : null] },
       keep: (m === 0 && times.length > 0) || Math.max(best ?? 0, med ?? 0) >= 0.05, cells: [
       label, fixed(best, 2), fixed(med, 2), fixed(m >= MIN_SPREAD_LAPS ? sigma(t) : null, 2),
       fixed(tr.length ? Math.max(...tr) : null, 1), fixed(tr.length ? median(tr) : null, 1),

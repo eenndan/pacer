@@ -1716,13 +1716,13 @@ if (!realExtra) {
 // on the "known" session's cells, a seeded corner grid (gridCols over its matrix) and seeded runs.
 {
   let { cellHover } = await import('./statsHoverCells.ts')
-  const moreRows = { sectors: 1, splits: 1 }
+  const moreRows = { sectors: 1, splits: 1, corners: 1, braking: 1, straights: 1 }
   const { gridCols } = await import('./statsTables.ts')
   const fx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8')).cells
     : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells } } : null
   const str = (w) => (fx.strings ? fx.strings[w] : w)
   const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
-  const rowsOf = { perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [], momentsTable: (st) => st.moments?.rows ?? [] }
+  const rowsOf = { corners: (st) => st.corners ?? [], braking: (st) => st.braking ?? [], straights: (st) => st.straights?.rows ?? [], perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [], momentsTable: (st) => st.moments?.rows ?? [] }
   let n = 0, total = 0, chars = 0
   const each = (label, want, s) => {
     for (const [table, rows] of Object.entries(want)) {
@@ -1736,6 +1736,9 @@ if (!realExtra) {
       }))
     }
   }
+  const more = await import('./statsHoverMore.ts')
+  const { cellHover: cellHover1 } = await import('./statsHoverCells.ts')
+  cellHover = (t, r, c, s) => (t in moreRows ? more.cellHover : cellHover1)(t, r, c, s)
   for (const [name, want] of Object.entries(fx?.sessions ?? {})) {
     const s = statsSeen.get(name)
     if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
@@ -1764,6 +1767,9 @@ if (!realExtra) {
     if (i.matrix) {
       const rows = i.texts.map((t, r) => ({ n: i.matrix.ids[r] + 1, cells: t, heat: i.heat[r], muted: i.muted[r] }))
       s = { track: { provisional: false }, stats: { byLap: { columns: i.columns, rows }, cellTip: { warn: [], grid: gridCols(i.matrix, i.columns.length - 2) } } }
+    } else if (i.crn || i.str) {
+      s = { track: { provisional: false }, stats: { corners: i.corners ?? [], ...(i.straights ? { straights: { rows: i.straights } } : {}),
+        cellTip: { warn: [], grid: null, crn: i.crn, str: i.str } } }
     } else if (i.runs) {
       s = { track: { provisional: false }, stats: { stints: { rows: i.runs.map((x, k) => ({ first: x.first, last: x.last, span: x.span, cells: [`R${k + 1}`, String(x.n)] })) } } }
     } else {
@@ -1777,9 +1783,6 @@ if (!realExtra) {
   }
   // WEB-80: SECTORS and SPLITS on every session's five line sets (the worker's sectors(lines), as
   // the sectors gate runs them), then laps timed as measured (the case's lap numbers as `asm`).
-  const more = await import('./statsHoverMore.ts')
-  const { cellHover: cellHover1 } = await import('./statsHoverCells.ts')
-  cellHover = (t, r, c, s) => (t in moreRows ? more.cellHover : cellHover1)(t, r, c, s)
   rowsOf.sectors = (st) => st.sectors ?? []
   rowsOf.splits = (st) => st.splits?.rows ?? []
   let nSets = 0

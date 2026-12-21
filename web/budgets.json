@@ -43,7 +43,7 @@
       "StatsHovers.js": 9750,
       "statsHoverTiles.js": 7350,
       "statsHoverCells.js": 2050,
-      "statsHoverMore.js": 950,
+      "statsHoverMore.js": 2250,
       "proxy.worker.js": 84550,
       "export.worker.js": 87250
     }
