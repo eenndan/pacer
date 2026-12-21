@@ -2210,5 +2210,47 @@ if (figFx) {
   console.log(`report figures: ${cases} renders, ${opsN} draw calls equal (${strings} strings), ${fields} data fields equal; ${ties} start/finish tie(s) broken the desktop's other way`)
 }
 
+// WEB-93: the HTML report WITH its figures (fixtures/report_doc.json, dump_report_doc.py: the real
+// StudioWindow._grab_report_map / _grab_report_chart and export_data.write_report_html). First the
+// Δ-to-ideal curve the chart draws (idealCurve.ts): the composite's edges, donors and donor spans,
+// the ideal's elapsed curve at all 400 grid points and every valid lap's Δ to it (every 7th sample),
+// within 1e-6 s / 1e-6 m; then composites no synthetic session has (a point segment nobody donates,
+// a donor span or a segment with no length, one donor for all).
+const docFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_doc.json'), 'utf8')) : realExtra?.reportDoc
+if (docFx) {
+  const I = await import(pathToFileURL(join(here, 'idealCurve.ts')).href)
+  const { lapColumnsOf } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let samples = 0, worst = 0, curves = 0
+  const near = (where, got, want) => {
+    if (!got || got.length !== want.length) { fail(`report doc ${where}: web ${got?.length ?? 'none'} values, desktop ${want.length}`); return }
+    let w = 0, at = 0
+    want.forEach((v, k) => { const d = Math.abs(got[k] - v); if (!(d <= w)) { w = d; at = k } })
+    samples += want.length; worst = Math.max(worst, w)
+    if (!(w <= 1e-6)) fail(`report doc ${where} [${at}]: web ${got[at]} ≠ desktop ${want[at]}`)
+  }
+  for (const [name, c] of Object.entries(docFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s || !c) { if (!s) fail(`report doc: no session for ${name}`); continue }
+    const segs = s.stats?.idealSegs ?? []
+    near(`${name} partition edges`, I.idealEdges(s), c.ideal.edges)
+    near(`${name} segment bests`, segs.map((g) => g[0]), c.ideal.bests)
+    near(`${name} donor spans`, segs.flatMap((g) => [g[2], g[3]]), c.ideal.spans.flat())
+    if (JSON.stringify(segs.map((g) => g[1])) !== JSON.stringify(c.ideal.donors)) fail(`report doc ${name}: donors ${segs.map((g) => g[1])} ≠ ${c.ideal.donors}`)
+    near(`${name} ideal elapsed`, I.idealLapElapsed(s), c.ideal.elapsed)
+    curves++
+    for (const [id, l] of Object.entries(c.ideal.laps)) {
+      const d = I.deltaToIdeal(s, Number(id) + 1), every = (a) => a && Array.from(a).filter((_, k) => k % 7 === 0)
+      near(`${name} lap ${Number(id) + 1} Δ-to-ideal x`, every(d?.x), l.x)
+      near(`${name} lap ${Number(id) + 1} Δ to ideal`, every(d?.dy), l.dy)
+      curves++
+    }
+    for (const k of c.seededCurves) {
+      near(`${name} seeded "${k.name}"`, I.idealElapsed(k.edges, k.bests.map((b, j) => [b, k.donors[j], ...k.spans[j]]), (id) => lapColumnsOf(s, s.laps[id])), k.elapsed)
+      curves++
+    }
+  }
+  console.log(`report doc: ${curves} ideal curves, ${samples} samples within 1e-6 (worst ${worst.toExponential(1)})`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

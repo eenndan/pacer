@@ -41,6 +41,11 @@ def _r(v, d=3):
     return round(float(v), d)
 
 
+def _f(v):
+    """A curve's float, to a nanometre / nanosecond (compared within 1e-6)."""
+    return round(float(v), 9)
+
+
 def png_size(png: bytes):
     from PySide6.QtGui import QImage
     im = QImage.fromData(png)
@@ -56,12 +61,18 @@ def record_copy(widget):
         lo, hi = getattr(widget._legend, "_full", ("", ""))
         STATE["map"] = {"lap": widget._current_lap if hasattr(widget, "_current_lap") else None,
                         "mode": widget._rainbow_mode, "lo": lo, "hi": hi,
-                        "legend_shown": bool(widget._legend.isVisibleTo(widget))}
+                        "legend_shown": bool(widget._legend.isVisibleTo(widget)),
+                        "brakes": sum(len(v) for v in STATE.pop("map_brakes", []))}
     elif isinstance(widget, pv.PlotsView):
         sp = widget.p_speed.viewRange()
         out = {"ids": [int(i) for i in widget.selected_lap_ids()], "kind": widget.delta_baseline_kind(),
                "delta_shown": bool(widget.p_delta.isVisible()),
                "speed_x": [_r(v) for v in sp[0]], "speed_y": [_r(v) for v in sp[1]],
+               "corners": [[lab, _r(x)] for lab, x in widget._corner_positions],
+               "brakes": [[[_r(x) for x, _d in e[0]], int(e[2])] for e in widget._brake_data],
+               "coasts": [[[_r(a), _r(b)] for a, b in spans] for spans, _c in widget._coast_data],
+               "gain": None if widget._gain_sign is None else [int(v) for v in widget._gain_sign],
+               "gain_pair": None if widget._gain_pair is None else [int(v) for v in widget._gain_pair],
                "speed_legend": [lab.text for _s, lab in (widget._speed_legend.items if widget._speed_legend else [])]}
         if widget.p_delta.isVisible():
             dp = widget.p_delta.viewRange()
@@ -69,6 +80,70 @@ def record_copy(widget):
             leg = getattr(widget, "_delta_legend", None)
             out["delta_legend"] = [lab.text for _s, lab in (leg.items if leg is not None else [])]
         STATE["chart"] = out
+
+
+def ideal_curve(s):
+    """Session.ideal_lap_elapsed and delta_to_ideal (every valid lap, every 7th sample)."""
+    y = s.ideal_lap_elapsed()
+    d = s.delta_to_ideal(list(s.valid_lap_ids()))
+    if y is None or d is None:
+        return None
+    sb = s.ideal_segment_bests()
+    return {"edges": [_f(v) for v in sb.s_edges], "spans": [[_f(a), _f(b)] for a, b in sb.donor_span],
+            "bests": [_f(v) for v in sb.bests], "donors": sb.donors, "elapsed": [_f(v) for v in y],
+            "laps": {int(i): {"x": [_f(v) for v in x[::7]], "dy": [_f(v) for v in dy[::7]]} for i, (x, dy) in d.items()}}
+
+
+def seeded_curves(s):
+    """CornerModel.ideal_elapsed over composites no synthetic session has: a segment nobody donates
+    (a point: the curve steps), a donor span with no length, one lap donating everything."""
+    from dataclasses import replace
+    sb = s.ideal_segment_bests()
+    n = len(sb.bests)
+    cases = {
+        "a segment nobody donates": replace(sb, donors=[None if j == 3 else d for j, d in enumerate(sb.donors)],
+                                            bests=[0.0 if j == 3 else b for j, b in enumerate(sb.bests)]),
+        "a donor span with no length": replace(sb, donor_span=[(v[0], v[0]) if j == 2 else v for j, v in enumerate(sb.donor_span)]),
+        "every donor the first lap": replace(sb, donors=[sb.lap_ids[0]] * n),
+        "a segment with no width": replace(sb, s_edges=[sb.s_edges[4] if j == 5 else e for j, e in enumerate(sb.s_edges)]),
+    }
+    out = []
+    real = s.corners.segment_bests
+    for name, c in cases.items():
+        s.corners.segment_bests = lambda c=c: c
+        try:
+            y = s.corners.ideal_elapsed(s._DELTA_S_GRID)
+        finally:
+            s.corners.segment_bests = real
+        out.append({"name": name, "edges": [_f(v) for v in c.s_edges], "bests": [_f(v) for v in c.bests], "donors": c.donors,
+                    "spans": [[_f(a), _f(b)] for a, b in c.donor_span], "elapsed": [_f(v) for v in y]})
+    return out
+
+
+def seeded_charts(s):
+    """The chart's other subjects (app._grab_report_chart), which no synthetic session reaches: no
+    stitched ideal → the two fastest laps against the best; one lap → no Δ chart at all; and a
+    coasting span on the lap (its legend row, which the caption's lap list picks up)."""
+    rows = s.lap_rows()
+    best = s.best_lap_id()
+    out = []
+    real_coast = s.driving.lap_coasting_plot_spans
+    for name, keep, coast in (("one donor: the two fastest laps", rows, []), ("one lap", [r for r in rows if r["idx"] == best], []),
+                              ("a coasting span", None, [(100.0, 150.0)])):
+        if keep is not None:
+            s.ideal_donor_lap_id = lambda: best
+            s.lap_rows = lambda keep=keep: keep
+        if coast:
+            s.driving.lap_coasting_plot_spans = lambda _lid, _mode, coast=coast: coast
+        try:
+            f = figures(s)
+        finally:
+            if keep is not None:
+                del s.ideal_donor_lap_id, s.lap_rows
+            s.driving.lap_coasting_plot_spans = real_coast
+        t, p, w, c = f["images"][1]
+        out.append({"name": name, "state": f["state"]["chart"], "title": t, "width": w, "caption": c, "size": png_size(p)})
+    return out
 
 
 def figures(s):
@@ -79,6 +154,13 @@ def figures(s):
     from studio.export_controller import ExportController, report_lapstrip_png
     from studio.map_view import MapView
     real_discard = app._discard_report_copy
+
+    real_brakes = MapView.set_brake_markers
+
+    def brakes(self, data):
+        STATE["map_brakes"] = [pos for pos, _colour in data]
+        real_brakes(self, data)
+    MapView.set_brake_markers = brakes
 
     def discard(w):
         record_copy(w)
@@ -98,6 +180,7 @@ def figures(s):
             real_discard(v)
     finally:
         app._discard_report_copy = real_discard
+        MapView.set_brake_markers = real_brakes
     data = share_card.card_data(s, unit=UNIT)
     card = None
     if not data.blocked:
@@ -149,6 +232,7 @@ def main(out_path):
         f = figures(s)
         doc, sizes, nbytes = page(s, names, f)
         return {"chapters": names, "want": doc, "sizes": sizes, "bytes": nbytes, "state": f["state"],
+                "ideal": ideal_curve(s), "seededCurves": seeded_curves(s), "seededCharts": seeded_charts(s),
                 "figures": [{"title": t, "width": w, "caption": c, "size": png_size(p)} for t, p, w, c in f["images"]]}
 
     with tempfile.TemporaryDirectory() as tmp:

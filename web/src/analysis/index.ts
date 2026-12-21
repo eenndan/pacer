@@ -17,6 +17,7 @@ import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
 import { pyFixed, type SegmentBests } from './ideal'
+import type { IdealSeg } from './idealCurve'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
@@ -500,6 +501,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}),
         // WEB-88: what the copied stats summary needs beyond the page's cells (analysis/report.ts)
         report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] },
+        // WEB-93: the ideal lap's composite, for the HTML report's Δ-to-ideal curve (idealCurve.ts)
+        ...(segmentBests ? { idealSegs: segmentBests.bests.map((b, j) => [b, segmentBests!.donors[j]!, ...segmentBests!.donorSpan[j]!] as IdealSeg) } : {}),
         // WEB-91: the HTML report's Laps table — per valid lap the corners not matched on track at
         // both edges (CornerModel.lap_corner_resolved), per ⊘ lap its why (_signal.exclusion_detail)
         lapsTbl: {

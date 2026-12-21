@@ -268,6 +268,9 @@ export interface Session {
      *  not matched on track ("C2 C5")] per valid lap with any, [lap n, time, distance, why] per ⊘ lap.
      *  Late message only. */
     lapsTbl?: { interp: [number, string][]; excl: [number, number, number, string][] }
+    /** WEB-93: the ideal lap's composite per partition segment (analysis/idealCurve.ts), which the
+     *  HTML report's Δ-to-ideal curve is drawn from; absent with no corner partition. Late message only. */
+    idealSegs?: import('./analysis/idealCurve').IdealSeg[]
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */
