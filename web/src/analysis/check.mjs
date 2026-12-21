@@ -1872,6 +1872,7 @@ if (!realExtra) {
 const rulerCheck = async () => {
   const R = await import('../video/lapRuler.ts')
   let nCase = 0, nTick = 0, nBr = 0, nTip = 0
+  const nMark = {}
   const one = (name, laps, want) => {
     const bad = []
     const ticks = want.comparing ? [] : [...new Set(laps.flatMap((l) => [l[0], l[1]]))].sort((a, b) => a - b)
@@ -1889,8 +1890,10 @@ const rulerCheck = async () => {
         if (JSON.stringify(c) !== JSON.stringify(cur)) { bad.push(`${w} px, playhead ${v} ms: bracket ${JSON.stringify(c)} ≠ ${JSON.stringify(cur)}`); break }
         nBr++
       }
-      const marks = R.markPlan(shown, 0, want.hi, span)
-      if (JSON.stringify(marks) !== JSON.stringify(ww.marks)) bad.push(`${w} px: ★ ${JSON.stringify(marks)} ≠ ${JSON.stringify(ww.marks)}`)
+      // WEB-90: the ▼ and its reduced tick too, on the desktop's mark-font metrics (want.font)
+      const marks = R.markPlan(shown, 0, want.hi, span, want.font)
+      if (JSON.stringify(marks) !== JSON.stringify(ww.marks)) bad.push(`${w} px: marks ${JSON.stringify(marks)} ≠ ${JSON.stringify(ww.marks)}`)
+      else for (const [, g] of marks) nMark[g] = (nMark[g] ?? 0) + 1
       const rest = R.restTip(note, ticks.length > 0, p)
       if (rest !== ww.rest) bad.push(`${w} px: rest ${JSON.stringify(rest)} ≠ ${JSON.stringify(ww.rest)}`)
       for (const [x, text] of ww.hover) {
@@ -1911,17 +1914,17 @@ const rulerCheck = async () => {
       return
     }
     one(name, laps, want)
-  }, counts: () => ({ nCase, nTick, nBr, nTip }) }
+  }, counts: () => ({ nCase, nTick, nBr, nTip, nMark }) }
 }
 if (!realExtra) {
   const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
   const { one, session, counts } = await rulerCheck()
   for (const [name, want] of Object.entries(fx.ruler ?? {})) session(name, want)
   for (const c of fx.rulerCases ?? []) one(c.name, c.segments, c)
-  const { nCase, nTick, nBr, nTip } = counts()
+  const { nCase, nTick, nBr, nTip, nMark } = counts()
   const total = Object.keys(fx.ruler ?? {}).length + (fx.rulerCases ?? []).length
   if (total) console.log(`lap ruler: ${nCase} of ${total} rulers equal (${Object.keys(fx.ruler ?? {}).length} sessions with the web's own laps, ` +
-    `${(fx.rulerCases ?? []).length} seeded) at ${Object.keys((fx.rulerCases ?? [])[0]?.widths ?? {}).join('/')} px: ${nTick} ticks, ${nBr} brackets, ${nTip} hovers, the ★ and the resting tooltips equal`)
+    `${(fx.rulerCases ?? []).length} seeded) at ${Object.keys((fx.rulerCases ?? [])[0]?.widths ?? {}).join('/')} px: ${nTick} ticks, ${nBr} brackets, ${nTip} hovers, the resting tooltips and the marks equal (${Object.entries(nMark).map(([g, k]) => `${k} ${g}`).join(', ')})`)
   else fail('lap ruler: no fixture (dump_gmeter.py --stats)')
 }
 if (realExtra?.ruler) {
@@ -2003,6 +2006,47 @@ if (reportFx) {
     cmp(`seeded "${c.name}"`, R.summaryText(input), c.want)
   }
   console.log(`report: ${cases} cases, ${lines} lines compared`)
+}
+
+// WEB-90: the slow-lap notes (fixtures/slowlaps.json, dump_slowlaps.py: the desktop's real
+// Session.slow_lap_notes on every synthetic session, held at the Laps table's surface; then the real
+// story.slow_lap_notes over stats.corner_matrix on seeded inputs for every branch the sessions miss) —
+// which laps, the culprit cue, the row text, the text and the rule, string-equal. The sessions' notes
+// are the web's own (the late message's stats.slow); the seeded ones go through slowLaps.ts on the
+// dump's inputs. A --real oracle carries its own (dump_slowlaps.real_of), with no seeded cases.
+const slowFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'slowlaps.json'), 'utf8')) : realExtra?.slowLaps
+if (slowFx) {
+  const { slowLapNotes } = await import(pathToFileURL(join(here, 'slowLaps.ts')).href)
+  const { withScales } = await import(pathToFileURL(join(here, 'statsMoments.ts')).href)
+  let strings = 0, notes = 0, cases = 0
+  const cmp = (where, got, want) => {
+    cases++
+    if (!want || !got) {
+      if (Boolean(got) !== Boolean(want)) fail(`slow laps ${where}: web ${got ? `${got.notes.length} notes` : 'none'}, desktop ${want ? `${want.notes.length} notes` : 'none'}`)
+      return
+    }
+    const bad = []
+    if (got.rule !== want.rule) bad.push(`rule: web ${JSON.stringify(got.rule)} ≠ ${JSON.stringify(want.rule)}`)
+    if (got.notes.length !== want.notes.length) bad.push(`laps: web ${got.notes.map((n) => n[0])} ≠ desktop ${want.notes.map((n) => n[0])}`)
+    want.notes.forEach((w, k) => w.forEach((v, j) => {
+      if (got.notes[k]?.[j] !== v) bad.push(`note ${k} [${j}]: web ${JSON.stringify(got.notes[k]?.[j])} ≠ ${JSON.stringify(v)}`)
+    }))
+    strings += 1 + 3 * want.notes.length
+    notes += want.notes.length
+    if (bad.length) fail(`slow laps ${where}: ${bad.slice(0, 4).join('; ')}`)
+  }
+  for (const [name, want] of Object.entries(slowFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`slow laps: no session for ${name}`); continue }
+    cmp(name, s.stats?.slow ?? null, want)
+  }
+  for (const c of slowFx.seeded ?? []) {
+    const m = c.matrix ? withScales(c.matrix, c.matrix.cids) : null
+    const got = slowLapNotes(new Map(c.times), m, c.first, new Map(c.leftOut))
+    cmp(`seeded "${c.name}"`, got?.notes.length ? got : null, c.want)
+  }
+  console.log(`slow laps: ${cases} cases (${Object.keys(slowFx.sessions).length} sessions, ${(slowFx.seeded ?? []).length} seeded), ` +
+    `${notes} notes, ${strings} strings (lap n, cue, row text, text, rule) compared`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

@@ -37,6 +37,7 @@ import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from
 import { quickestCorners } from './quickest'
 import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
+import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, slowLapNotes } from './slowLaps'
 import { idealSection } from './statsIdeal'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
@@ -464,11 +465,19 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const stints = stintTable({ ids: ids65, times: ids65.map((i) => info[i].timeS), starts: ids65.map((i) => info[i].startT),
         ends: ids65.map((i) => info[i].startT + info[i].timeS), vmins: ids65.map(vmin65) })
       const m65 = cornerMatrix(sc)
-      const moments = momentsView(new Map(ids65.map((i) => [i, info[i].timeS])),
-        m65 && sc.corners ? withScales(m65, sc.corners.list.map((c) => c.cid)) : null, sc.best, prov65, estimated, timingDetail(timing))
+      const mm65 = m65 && sc.corners ? withScales(m65, sc.corners.list.map((c) => c.cid)) : null
+      const times65 = new Map(ids65.map((i) => [i, info[i].timeS]))
+      const moments = momentsView(times65, mm65, sc.best, prov65, estimated, timingDetail(timing))
+      // WEB-90: the slow-lap notes (Session._story: the same clean laps and matrix as MOMENTS; every
+      // crossing that is no lap of the Laps table — a ⊘ lap or one too brief — and the first timed lap)
+      const leftOut = new Map<number, string>()
+      for (let i = 0; i < info.length; i++) if (!validSet.has(i)) leftOut.set(i, reasons.has(i) ? AFTER_LEFT_OUT : AFTER_TOO_BRIEF)
+      let first90 = 0
+      while (first90 < info.length && leftOut.get(first90) === AFTER_TOO_BRIEF) first90++
+      const slow = slowLapNotes(times65, mm65, first90 < info.length ? first90 : 0, leftOut)
       // WEB-68: the tiles' mute is set_target_tile's, provisional or a degraded clock (GPS-low too)
       const idealLap = idealSection(segmentBests, sc.best, prov65, timingDegraded(timing))
-      stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(idealLap ? { idealLap } : {}) }
+      stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(slow?.notes.length ? { slow } : {}), ...(idealLap ? { idealLap } : {}) }
       // WEB-79: the per-cell hovers' worker-only figures (the texts are built on a hover, on the page)
       const absent = new Map((raw.absentChapters ?? []).map(([k, f]) => [f, k]))
       const unread = new Set((raw.unreadChapters ?? []).map(([f]) => f.split(/[\\/]/).pop()))

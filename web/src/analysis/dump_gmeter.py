@@ -625,19 +625,22 @@ RULER_WIDTHS = (300, 101, 1385)
 RULER_HANDLE = 14
 
 
-def ruler_of(laps, verified, warned, best, hi_s, comparing=False, widths=RULER_WIDTHS):
+def ruler_of(laps, verified, warned, best, hi_s, comparing=False, widths=RULER_WIDTHS, notes=()):
     """WEB-85: the desktop's lap ruler (video_view._LapRulerSlider) for the seek bar over [0, hi_s].
 
     `laps` is [(lap id, start s, end s, lap time s)] for the VALID laps, on the bar's own clock (the
     web's chained media seconds, WEB-85.2). The segments come from the REAL CentralView._push_lap_ruler
     (on stand-ins for the video, the table and the session), its marks and words from the REAL
-    LapTable.ruler_marks / star_words over _signal.best_lap_mark_ids, with no slow-lap notes (the web
-    has no ▼: WEB-85.4); the ticks, segments and tooltip go through the REAL VideoView._apply_lap_ticks
+    LapTable.ruler_marks / star_words / slow_note_text over _signal.best_lap_mark_ids and `notes` (the
+    slow-lap notes, story.SlowLapNote, held as LapTable._read_slow_notes holds them: WEB-90); the ticks, segments and tooltip go through the REAL VideoView._apply_lap_ticks
     (a compare clears them, set_span_note words it), and the plan, marks, tooltip and hovers are the
     REAL _LapRulerSlider.tick_plan / mark_plan / _refresh_tooltip / segment_at, unbound, on a stand-in
-    slider whose handle travels `span` px from x0 = 0 by the REAL QStyle.sliderPositionFromValue."""
+    slider whose handle travels `span` px from x0 = 0 by the REAL QStyle.sliderPositionFromValue.
+    `font` records the mark font's metrics mark_plan read (the ▼'s and ★'s advance, the line height):
+    the web's markPlan is compared on these, its own canvas measuring the same three on the page."""
     from types import SimpleNamespace
 
+    from PySide6.QtGui import QFontMetrics
     from PySide6.QtWidgets import QApplication, QStyle
 
     from studio import theme
@@ -650,12 +653,12 @@ def ruler_of(laps, verified, warned, best, hi_s, comparing=False, widths=RULER_W
     win = {lid: (a, b) for lid, a, b, _t in laps}
     times = {lid: t for lid, _a, _b, t in laps}
     best_id = best if verified else None
-    table = SimpleNamespace(_slow_notes={}, _best_lap_id=best_id,
+    table = SimpleNamespace(_slow_notes={n.lap_id: n for n in notes if n.lap_id not in set(warned)}, _best_lap_id=best_id,
                             _best_mark_ids=best_lap_mark_ids(times, best_id, set(warned)))
     table.ruler_marks = lambda: LapTable.ruler_marks(table)
     table._cue = lambda lid: LapTable._cue(table, lid)
     table.star_words = lambda lid: LapTable.star_words(table, lid)
-    table.slow_note_text = lambda lid: ""
+    table.slow_note_text = lambda lid: LapTable.slow_note_text(table, lid)
     got = {}
     video = SimpleNamespace(set_lap_ticks=lambda b: got.__setitem__("bounds", b),
                             set_lap_segments=lambda s: got.__setitem__("segments", s),
@@ -684,6 +687,8 @@ def ruler_of(laps, verified, warned, best, hi_s, comparing=False, widths=RULER_W
         f.set_span_note("this bar spans the compared lap, not the whole session")
     out = {"hi": hi, "verified": verified, "comparing": comparing, "handle": RULER_HANDLE, "laps": [list(x) for x in laps],
            "best": best, "warned": sorted(warned), "widths": {}}
+    fm = QFontMetrics(f._mark_font)
+    out["font"] = {"down": fm.horizontalAdvance("▼"), "star": fm.horizontalAdvance("★"), "h": fm.height()}
     for span in widths:
         f._travel = lambda span=span: (0, span, RULER_HANDLE)
         f._x_for = lambda v, span=span: QStyle.sliderPositionFromValue(lo, hi, min(max(int(v), lo), hi), span, False)
@@ -723,7 +728,7 @@ def ruler_session(sess):
         laps.append((int(lid), float(sess.media_clock.to_media(a)), float(sess.media_clock.to_media(b)), float(sess.lap_time(lid))))
     hi = float(sum(c.duration for c in sess.chapters.chapters))    # the seek bar's end (qbar_of's t1)
     return ruler_of(laps, bool(sess.timing_verified), set(data_quality.lap_warnings(sess)),
-                    sess.best_lap_id() if sess.timing_verified else None, hi)
+                    sess.best_lap_id() if sess.timing_verified else None, hi, notes=sess.slow_lap_notes())
 
 
 def ruler_cases():
@@ -736,10 +741,21 @@ def ruler_cases():
         return [(first_id + k, a, a + t, t) for k, (a, t) in enumerate(starts_times)]
     cases = []
 
-    def add(name, laps, hi, verified=True, warned=(), best=None, comparing=False):
+    def add(name, laps, hi, verified=True, warned=(), best=None, comparing=False, notes=()):
         if best is None and laps:
             best = min(laps, key=lambda x: x[3])[0]
-        cases.append({"name": name, **ruler_of(laps, verified, set(warned), best, hi, comparing=comparing)})
+        cases.append({"name": name, **ruler_of(laps, verified, set(warned), best, hi, comparing=comparing, notes=notes)})
+
+    def note(lap, category, *cids):
+        """WEB-90: a slow-lap note as story.slow_lap_notes builds it — `category` with its culprit
+        corners (one, two, over the lap: a cue) or none (partial / spread: no cue); the REAL
+        culprit_cue and row_text word it."""
+        from studio import story
+        cs = tuple(story.CornerLoss(cid=c, loss_s=0.41 + 0.1 * k, typical_s=6.0, step_s=0.3) for k, c in enumerate(cids))
+        named = cs if category in (story.OVER_LAP, story.ONE, story.TWO, story.PARTIAL) else ()
+        return story.SlowLapNote(lap_id=lap, first_lap=lap == 0, after_gap=None, after_reason=None, gap_to_best_s=None,
+                                 excess_s=0.73, category=category, corners=named, also=(), unmeasured=(), caveat=(),
+                                 rule="", text="")
     add("one lap", laps_of([(12.25, 61.402)]), 80.0)
     add("300 laps narrower than a pixel", laps_of([(3.0 + 2.01 * k, 2.0 + 0.001 * (k % 7)) for k in range(300)]), 610.0)
     ok = [(0, 8.1, 70.4, 62.3), (2, 140.2, 199.9, 59.7), (3, 199.9, 259.6, 59.7004), (5, 330.0, 389.7, 59.7001)]
@@ -750,6 +766,18 @@ def ruler_cases():
     add("compare", laps_of([(4.0 + 50.0 * k, 50.0 - k) for k in range(6)]), 320.0, comparing=True)
     add("40 laps, 30 minutes", laps_of([(20.0 + 44.5 * k, 44.0 + 0.37 * ((k * 7) % 5)) for k in range(40)]), 1800.0)
     add("a bar shorter than its travel", laps_of([(0.02, 0.05), (0.07, 0.06)]), 0.2)
+    # WEB-90: slow laps — ▼ at 1385 px, the reduced tick at 300, nothing at 101; a tick beside a ★
+    # (lap 1 by lap 0) left out; a note on a ★ lap (5) wears the ★; a partial lap (8) no mark; the
+    # first lap's own row text; two corners and over the lap
+    from studio import story
+    forty = laps_of([(20.0 + 44.5 * k, 44.0 + 0.37 * ((k * 7) % 5)) for k in range(40)])
+    add("slow laps: ▼, the reduced tick, none", forty, 1800.0,
+        notes=[note(1, story.ONE, 4), note(3, story.TWO, 2, 5), note(5, story.ONE, 1), note(8, story.PARTIAL, 3),
+               note(17, story.OVER_LAP, 6), note(33, story.ONE, 2), note(0, story.SPREAD)])
+    add("slow laps, provisional timing", laps_of([(4.0 + 50.0 * k, 50.0 - k) for k in range(6)]), 320.0, verified=False,
+        notes=[note(0, story.ONE, 3), note(2, story.TWO, 1, 4)])
+    add("slow laps, a ⚠ lap's note held out", ok, 420.0, warned=(5,), best=2,
+        notes=[note(0, story.ONE, 2), note(5, story.ONE, 3)])
     return cases
 
 
