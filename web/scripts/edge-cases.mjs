@@ -46,12 +46,12 @@ const tmp = mkdtempSync(join(tmpdir(), 'pacer-edge-'))
 // synth_gopro with its flat placeholder picture; `still` pins every fix to the first one's
 // position (a kart parked with the camera on), speeds left as they were.
 const GEN = `
-import struct, sys
+import os, struct, sys
 sys.path.insert(0, sys.argv[1])
 from studio.dev import synth_gopro as sg
 out, laps, chapters, still = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == '1'
 park = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
-kw = {'origin': (46.0, -31.0)} if park else {}
+kw = {'origin': (46.0, -31.0)} if park or os.environ.get('EDGE_KNOWN') else {}
 if park:
     # WEB-68: the kart parks part-way round its one lap (that fix's place, speeds 0 from there):
     # the trace ends before a second pass of the demo circuit's verified line, no lap.
@@ -70,7 +70,6 @@ if still:
         f0 = struct.unpack('>7i2H', rows[0])
         return media, [struct.pack('>7i2H', f0[0], f0[1], *struct.unpack('>7i2H', r)[2:]) for r in rows]
     sg._gps_rows = pinned
-import os
 if os.environ.get('EDGE_DAMAGE'):
     # WEB-82: dropouts the gate cannot fill (0.6 s and 6 s of fixes removed), 2D fixes, a poor DOP
     # (dump_oracle.damage's windows, written into the file itself so the browser reads them too)
@@ -129,6 +128,7 @@ const still = () => need('still', () => gen('still', 2, 1, true))  // every fix 
 const long = () => need('long', () => gen('long', 13, 2))     // WEB-84: past 10 minutes (the clock's digit)
 const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
+const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -725,6 +725,110 @@ print(json.dumps(export_data.stats_summary_text(s, None, title=chapters.loaded_l
     expect(!(await page.$('[data-report="copy"]')), 'a Copy stats summary control on a recording with no valid lap')
     return `${got.split('\n').length} lines equal${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}; ` +
       `click → copied ${ms.toFixed(1)} ms (first, chunk fetched; ${wall} ms to the status line), ${again.toFixed(1)} ms (again); no laps: no control`
+  },
+
+  // 9f. WEB-93: the desktop's "Session report (HTML)…" as the Stats page's Save session report…: one
+  //    self-contained file (opened in a fresh page with the network blocked it asks for nothing),
+  //    the desktop's sections in order and its text word for word (asked where the desktop can be
+  //    imported, else held to its kept answer), four pictures of the desktop's sizes with something
+  //    drawn on each, no main-thread task over 200 ms at 1×; a cancelled picker says nothing; no
+  //    valid lap, no control.
+  async 'report-save'(page) {
+    const files = known()
+    const KEPT = { sha: '1e35d91801b80690', words: 333 }
+    const words = (h) => h.slice(h.indexOf('<body')).replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter(Boolean)
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio.session import Session
+import dump_report_doc as d
+s = Session.load(sys.argv[2:])
+print(json.dumps(d.page(s, d.dr.loaded_names(s), d.figures(s))[0], ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (w) => createHash('sha256').update(w.join('\n')).digest('hex').slice(0, 16)
+    const dw = desk && words(desk)
+    if (dw) expect(sha(dw) === KEPT.sha && dw.length === KEPT.words, `the desktop's report is now sha ${sha(dw)}, ${dw.length} text blocks: update KEPT`)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' })
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await page.click('details.stats > summary')
+    await page.waitForSelector('[data-report="save"]', { timeout: 30000 })
+    // a closed picker: nothing is said or written
+    await page.evaluate(() => { window.__pick = window.showSaveFilePicker; window.showSaveFilePicker = async (o) => { window.__asked = o; throw new DOMException('closed', 'AbortError') } })
+    await page.click('[data-report="save"]')
+    await page.waitForFunction(() => window.__asked)
+    expect(!(await text(page, '[data-report="said"]')), 'a closed picker said something')
+    const asked = await page.evaluate(() => { window.showSaveFilePicker = window.__pick; return window.__asked })
+    const stem = basename(files[0]).replace(/\.[^.]*$/, '')
+    expect(asked.suggestedName === `${stem}_report.html` && asked.startIn === 'documents', `asked ${JSON.stringify(asked)}`)
+    await page.evaluate(() => { window.__long = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] }) })
+    const save = async (rate) => {
+      if (rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate })
+      await page.evaluate(() => { window.__long.length = 0; window.__pacerReportDoc = undefined })
+      const t0 = Date.now()
+      await page.click('[data-report="save"]')
+      await page.waitForFunction(() => window.__pacerReportDoc || /failed/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 60000 })
+      const wall = Date.now() - t0
+      await page.waitForTimeout(100)
+      const r = await page.evaluate(() => ({ doc: window.__pacerReportDoc, long: Math.max(0, ...window.__long), said: document.querySelector('[data-report="said"]').textContent }))
+      if (rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
+      expect(r.said === `exported ${stem}_report.html`, `said "${r.said}"`)
+      return { ...r, wall }
+    }
+    const first = await save(1), again = await save(1), slow = await save(4)
+    if (throttle === 1) for (const r of [first, again]) expect(r.long <= 200, `a main-thread task of ${r.long.toFixed(0)} ms`)
+    const html = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    const gw = words(html)
+    if (dw) { const k = dw.findIndex((l, i) => gw[i] !== l); expect(k < 0 && gw.length === dw.length, `text ${k}: web ${JSON.stringify(gw[k])} ≠ desktop ${JSON.stringify(dw[k])}`) }
+    else expect(sha(gw) === KEPT.sha, `web text sha ${sha(gw)} ≠ kept ${KEPT.sha}`)
+    // opened on its own, the network blocked
+    const alone = await page.context().newPage()
+    const asks = []
+    await alone.route('**/*', (r) => { asks.push(r.request().url()); return r.abort() })
+    alone.on('request', (r) => { if (!r.url().startsWith('data:')) asks.push(r.url()) })
+    alone.on('pageerror', (e) => page.errors.push(`report page error: ${e.message}`))
+    await alone.setContent(html, { waitUntil: 'load' })
+    const seen = await alone.evaluate(async () => {
+      const imgs = []
+      for (const i of document.images) {
+        await i.decode()
+        const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight
+        const g = c.getContext('2d'); g.drawImage(i, 0, 0)
+        const d = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer), n = new Map()
+        for (const v of d) n.set(v, (n.get(v) ?? 0) + 1)
+        imgs.push({ at: `${i.alt} ${i.naturalWidth}x${i.naturalHeight} @${i.getAttribute('width')}`, ink: 1 - Math.max(...n.values()) / d.length, colours: n.size })
+      }
+      return { imgs, heads: [...document.querySelectorAll('h2')].map((h) => h.textContent), outside: [...document.querySelectorAll('script, link, iframe, [href], [src]:not([src^="data:"])')].length }
+    })
+    const shots = process.env.PACER_REPORT_OUT
+    if (shots) { writeFileSync(join(shots, 'report.html'), html); await alone.screenshot({ path: join(shots, 'report.png'), fullPage: true }) }
+    await alone.close()
+    expect(!asks.length && !seen.outside, `the file asks for ${asks.slice(0, 3)} (${seen.outside} outside references)`)
+    const sizes = seen.imgs.map((i) => i.at).join(' | ')
+    expect(sizes === 'Lap card 1080x1350 @360 | Track map 960x600 @960 | Speed · Δ to ideal 960x480 @960 | Lap strip 1080x1350 @540', `pictures: ${sizes}`)
+    for (const i of seen.imgs) expect(i.ink > 0.02 && i.colours > 50, `${i.at} is blank: ${(i.ink * 100).toFixed(1)} % drawn, ${i.colours} colours`)
+    // no valid lap: no control
+    await page.goto(page.base + '?perf')
+    await page.setInputFiles('#file', parked())
+    await page.waitForSelector('.stats-nolaps', { state: 'attached', timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.waitForTimeout(300)
+    expect(!(await page.$('[data-report="save"]')), 'a Save session report control on a recording with no valid lap')
+    return `${gw.length} text blocks equal${dw ? '' : ' (the desktop not importable here: its kept answer)'}, ${seen.heads.length} sections, 4 pictures, 0 requests; ` +
+      `${(first.doc.bytes / 1024).toFixed(0)} KB; click → written ${first.wall} ms (first), ${again.doc.ms.toFixed(0)} ms (again), ${slow.doc.ms.toFixed(0)} ms (4×); ` +
+      `longest task ${first.long.toFixed(0)}/${again.long.toFixed(0)}/${slow.long.toFixed(0)} ms; no laps: no control`
   },
 
   // 9d. WEB-76: the Stats page's hovers, in the desktop's words. The DATA TRUST card's tooltip on a
