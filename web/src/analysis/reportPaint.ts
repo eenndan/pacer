@@ -44,7 +44,7 @@ const brakeGlyph = (ctx: Ctx, x: number, y: number, r: number) => {
 const ticks = (lo: number, hi: number, n: number): [number[], number] => {
   const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map((k) => k * p).find((v) => v >= raw)!
   const out: number[] = []
-  for (let k = Math.ceil(lo / step); k * step <= hi; k++) out.push(k * step)
+  for (let k = Math.ceil(lo / step); k * step <= hi; k++) out.push(k * step || 0)
   return [out, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))]
 }
 

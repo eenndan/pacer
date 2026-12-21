@@ -9,7 +9,7 @@
 // every row, not the three the worker ships), CORNERS (the middle half column and the report's
 // page=False notes), the Laps table (laps_table(display=True) with its quality / flag / interpolated
 // keys), and the four figures (lap card, map, chart, lap strip). A page without them is the partial
-// report WEB-88.1 rules out. DOM-free; imported by nothing in the app until the page is complete.
+// report WEB-88.1 rules out. DOM-free; the whole page is ./reportDoc.ts's (WEB-93).
 
 import type { Coaching, CornerTip, Session } from '../contracts'
 import type { MomentsView } from './statsMoments'

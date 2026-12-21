@@ -94,7 +94,7 @@ function CopySummary(props: { s: Session; demo: boolean }) {
   // WEB-93: export_controller.export_report. The picker opens before anything else awaits, while the
   // click still counts as a gesture; 'documents', never the footage's folder.
   const save = async () => {
-    const name = `${(props.s.raw.chapterNames?.[0] ?? props.s.name).replace(/\.[^.]*$/, '')}_report.html`
+    const name = `${props.demo ? 'pacer-synthetic-demo' : (props.s.raw.chapterNames?.[0] ?? props.s.name).replace(/\.[^.]*$/, '')}_report.html`
     try {
       const to = await window.showSaveFilePicker?.({
         suggestedName: name, startIn: 'documents', types: [{ description: 'HTML files', accept: { 'text/html': ['.html'] } }],
