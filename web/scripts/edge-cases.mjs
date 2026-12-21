@@ -3051,7 +3051,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.setViewportSize({ width: 360, height: 740 })
     for (const h of ['#/', id, await page.evaluate(() => location.hash), '#/track/marrow-bay', '#/me', who]) {
       await hash(page, h)
-      await page.waitForSelector('.soc h1')
+      await page.waitForSelector(h === id ? '.soc-lap .soc-table' : '.soc h1')
       await page.waitForTimeout(150)
       await fits(page, h)
       if (h !== id) continue
