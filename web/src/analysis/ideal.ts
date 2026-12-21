@@ -25,6 +25,8 @@ export interface SegmentBests {
   bests: number[]
   donors: (number | null)[]
   total: number
+  /** WEB-93: per segment [enter, exit] on its donor's own odometer, m (SegmentBests.donor_span). */
+  donorSpan: [number, number][]
 }
 
 /** CornerModel.lap_segment_resolved: piece j is resolved iff partition edges j and j+1 both were
@@ -43,7 +45,7 @@ export function segmentBests(cids: number[], refEdges: number[], totalRef: numbe
   const nSeg = refEdges.length - 1
   const refSpan = refEdges.slice(1).map((e, j) => e - refEdges[j])
   const isPoint = refSpan.map((v) => v <= POINT_SPAN_M)
-  const lapIds: number[] = [], times: Float64Array[] = [], admitted: boolean[][] = [], resolved: boolean[][] = []
+  const lapIds: number[] = [], times: Float64Array[] = [], spans: Float64Array[] = [], admitted: boolean[][] = [], resolved: boolean[][] = []
   for (const id of laps) {
     const s = seg(id)
     if (!s) continue
@@ -51,6 +53,7 @@ export function segmentBests(cids: number[], refEdges: number[], totalRef: numbe
     const expected = refSpan.map((v) => totalRef > 0 ? v * (totalLap / totalRef) : v)
     lapIds.push(id)
     times.push(s.times)
+    spans.push(s.spans)
     admitted.push(expected.map((e, j) => isPoint[j] || Math.abs(s.spans[j] - e) <= MAX_DONOR_SPAN_DEV * e))
     resolved.push(segmentResolved(s.edgeOk))
   }
@@ -58,7 +61,7 @@ export function segmentBests(cids: number[], refEdges: number[], totalRef: numbe
   // A segment no lap was admitted to admits every lap; one no admitted lap resolved lets every
   // admitted lap donate (the desktop's two fallbacks, in its order).
   for (let j = 0; j < nSeg; j++) if (!admitted.some((a) => a[j])) for (const a of admitted) a[j] = true
-  const bests: number[] = [], donors: (number | null)[] = []
+  const bests: number[] = [], donors: (number | null)[] = [], donorSpan: [number, number][] = []
   for (let j = 0; j < nSeg; j++) {
     let may = admitted.map((a, i) => a[j] && resolved[i][j])
     if (!may.some(Boolean)) may = admitted.map((a) => a[j])
@@ -69,10 +72,13 @@ export function segmentBests(cids: number[], refEdges: number[], totalRef: numbe
     }
     bests.push(best)
     donors.push(best <= 0 ? null : lapIds[arg])
+    let lo = 0   // the lap's edges are its spans' running sum
+    for (let k = 0; k < j; k++) lo += spans[arg][k]
+    donorSpan.push(best <= 0 ? [0, 0] : [lo, lo + spans[arg][j]])
   }
   let total = 0
   for (const b of bests) total += b
-  return { cids, lapIds, times, admitted, resolved, bests, donors, total }
+  return { cids, lapIds, times, admitted, resolved, bests, donors, total, donorSpan }
 }
 
 /** SegmentBests.donor_ids */
