@@ -27,6 +27,9 @@ export function LapTable(props: { session: Session }) {
   const ref = useStore(pickedRef)
   useStore((s) => s.sectorsRev)   // WEB-55: the S columns come and go with the lines
   const S = props.session.stats?.lapS
+  // WEB-90: a slow lap's culprit cue ("▼ C5", LapTable._cue) and its note (slow_note_tip) on hover
+  const slow = props.session.stats?.slow
+  const cue = new Map(slow?.notes.map((n) => [n[0], n]))
   const sCols = S ? Array.from({ length: S.cols }, (_, i) => i) : []
   const body = useRef<HTMLTableSectionElement>(null)
   const boxRef = useRef<HTMLElement>(null)
@@ -80,6 +83,7 @@ export function LapTable(props: { session: Session }) {
                 <td>
                   {l.n}
                   {fastest ? <span class="star" title="fastest lap"> ★</span> : null}
+                  {cue.get(l.n)?.[1] ? <span class="mark" title={`${cue.get(l.n)![2]}\n\n${slow!.rule}`}>  {cue.get(l.n)![1]}</span> : null}
                   {l.valid && !l.clean ? (
                     <span class="mark" title={WHY[l.excludedBy ?? 'dropout']}>
                       {' '}

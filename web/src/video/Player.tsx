@@ -245,9 +245,10 @@ export function Player(props: PlayerProps) {
     if (!bar) return
     bar.setRange(...(win ? [win[0], Math.max(win[1] - 1e-6, win[0])] as [number, number] : [0, sessionEnd(props.session)] as [number, number]))
     // WEB-85: a compare clears the ruler (the bar spans lap A) and says so; off, the session's laps
+    // (re-pushed when the late message brings the slow-lap notes' ▼, WEB-90)
     const lr = rulerRef.current
     lr?.r.setLaps(win ? null : lr.laps(props.session))
-  }, [win?.[0], win?.[1], props.session, props.files])
+  }, [win?.[0], win?.[1], props.session, props.files, props.session.stats?.slow])
 
   // WEB-82: the strip arrives with the late message: drawn once then (and on every resize).
   useEffect(() => qRedraw.current?.(), [props.quality])
