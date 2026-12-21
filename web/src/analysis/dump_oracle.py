@@ -611,6 +611,7 @@ def real_extra_of(s, paths):
     import dump_hovers as dh
     import dump_mapline as dm
     import dump_quickest as dq
+    import dump_report as drp
     import dump_rotation as dr
     import dump_sectors as ds
     import dump_stats_more as dsm
@@ -646,6 +647,8 @@ def real_extra_of(s, paths):
             "mapline": dm.real_of(s), "quickest": dq.real_of(s),
             # WEB-64: the SESSION, SPEED · G and DRIVING tiles (dump_tiles.real_of: the real StatsView)
             "tiles": dt.real_of(s),
+            # WEB-88: the copied stats summary (dump_report.real_of: export_data.stats_summary_text)
+            "report": drp.real_of(s, paths),
             # WEB-65: STINTS, MOMENTS and the IDEAL LAP section (dump_stats_more.real_of)
             "statsMore": dsm.real_of(s),
             # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)

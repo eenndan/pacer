@@ -1944,5 +1944,66 @@ if (realExtra?.qbar) {
     `${Object.keys(realExtra.qbar.widths).join('/')} px, ${nTip} hovers and the resting tooltip string-equal${failures > before ? ' — NOT EQUAL' : ''}`)
 }
 
+// WEB-88: the copied stats summary (fixtures/report.json, dump_report.py: the desktop's real
+// export_data.stats_summary_text, never the clipboard) — every synthetic session through
+// report.reportInput on the web's own Session (its loaded chapters' names from the dump: the title
+// is built from them, as the desktop builds it), then seeded inputs over dump_tiles.py's primitives
+// for the branches the sessions do not reach; compared line by line, in UTC (the date and "on track").
+// A --real oracle carries its own (dump_report.real_of), with no seeded cases.
+const reportFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report.json'), 'utf8')) : realExtra?.report
+if (reportFx) {
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const { statsTiles } = await import(pathToFileURL(join(here, 'statsTiles.ts')).href)
+  const { paceTable, exclusionSummary } = await import(pathToFileURL(join(here, 'statsPace.ts')).href)
+  let lines = 0, cases = 0
+  const cmp = (where, got, want) => {
+    cases++
+    if (want === null || got === null) {
+      if (got !== want) fail(`report ${where}: web ${got === null ? 'copies nothing' : 'copies a summary'}, desktop ${want === null ? 'copies nothing' : 'copies one'}`)
+      else console.log(`report ${where}: nothing copied, as on the desktop (no valid lap)`)
+      return
+    }
+    const g = got.split('\n'), w = want.split('\n')
+    const bad = w.flatMap((l, k) => (g[k] === l ? [] : [`line ${k + 1}: web ${JSON.stringify(g[k])} ≠ desktop ${JSON.stringify(l)}`]))
+    if (g.length !== w.length) bad.push(`${g.length} lines, desktop ${w.length}`)
+    lines += w.length
+    if (bad.length) fail(`report ${where}: ${bad.slice(0, 4).join('; ')}`)
+    else console.log(`report ${where}: ${w.length} lines string-equal`)
+  }
+  for (const [name, c] of Object.entries(reportFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`report: no session for ${name}`); continue }
+    const i = R.reportInput(s, false)
+    cmp(name, i && R.summaryText({ ...i, chapters: c.chapters }), c.want)
+  }
+  const prims = oi < 0 ? new Map(JSON.parse(readFileSync(join(here, 'fixtures', 'tiles.json'), 'utf8')).seeded.map((c) => [c.name, c.input])) : new Map()
+  for (const c of reportFx.seeded ?? []) {
+    const p = prims.get(c.tiles), x = c.extra, by = new Map(p.laps.map((l) => [l.id, l]))
+    const F = (a) => Float64Array.from(a)
+    const tiles = statsTiles({
+      valid: p.valid, clean: p.clean, excluded: p.excluded, warned: new Set(p.warned), best: null, wallMs: p.wallMs,
+      trace: { t: F(p.trace.t), x: F(p.trace.x), y: F(p.trace.y), speed: F(p.trace.speed) },
+      lapTime: (i) => by.get(i).time, start: (i) => by.get(i).window[0],
+      arrays: (i) => ({ d: F(by.get(i).d), v: F(by.get(i).v), elapsed: F(by.get(i).elapsed) }),
+      channel: (i) => (p.g ? { events: Array(by.get(i).brakeN).fill({}), on: new Float64Array(0), coasts: by.get(i).coasts.map((d) => ({ duration: d })) } : undefined),
+      brakeTime: (i) => by.get(i).brakeS,
+      g: p.g ? { t: F(p.g.t), lat: F(p.g.lat), long: F(p.g.long) } : null,
+    })
+    const cleanSet = new Set(p.clean)
+    const laps = p.valid.map((i) => ({ n: i + 1, timeS: by.get(i).time, valid: true, clean: cleanSet.has(i) }))
+    const kinds = { dropout: 0, offLine: 0, gap: 0 }
+    for (const k of Object.values(x.kinds)) kinds[k]++
+    const input = {
+      chapters: x.chapters, track: x.track, wall: p.wallMs[0], verified: x.verified, timing: x.timing, skipped: x.skipped,
+      tiles: { session: tiles.session, speed: tiles.speed, driving: tiles.driving, kept: tiles.tip.kept },
+      valid: p.valid.length, excluded: p.excluded, why: exclusionSummary(new Map(x.reasons.map((r, k) => [k, r]))), kinds,
+      clean: p.clean.map((i) => ({ id: i, t: by.get(i).time })), rolling: paceTable(laps, x.rolling, x.timing.media).rows[3],
+      ideal: null, ...(x.thetaB === null ? {} : { thetaB: x.thetaB }), demo: false,
+    }
+    cmp(`seeded "${c.name}"`, R.summaryText(input), c.want)
+  }
+  console.log(`report: ${cases} cases, ${lines} lines compared`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

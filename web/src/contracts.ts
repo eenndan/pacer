@@ -250,6 +250,10 @@ export interface Session {
       crn?: CornerTip[]; str?: [number, number, number, number | null][] }
     moments?: MomentsView
     idealLap?: IdealSectionView
+    /** WEB-88: the copied stats summary's figures the page has no cell for (analysis/report.ts): the
+     *  valid and excluded counts, the excluded laps' reasons in words, the first kept fix's wall
+     *  clock (epoch ms, 0: none). Late message only. */
+    report?: { v: number; x: number; why: string; wall: number }
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */

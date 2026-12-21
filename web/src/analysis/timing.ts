@@ -111,7 +111,7 @@ function lineWords(q: TimingQuality, short = false): string {
 export const lineSentence = (q: TimingQuality): string =>
   lineDropouts(q) ? `${lineWords(q)}, so lap times can't be trusted enough to judge a PB.` : ''
 
-function share(q: TimingQuality, were = false): string {
+export function share(q: TimingQuality, were = false): string {
   const verb = were ? 'were rejected' : 'rejected'
   return q.inLaps ? `${droppedPct(q)}% of fixes inside your laps ${verb}` : `${droppedPct(q)}% of fixes ${verb}`
 }

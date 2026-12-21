@@ -488,7 +488,9 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         str: sRep.map((r) => r.tip) }
       // WEB-82: the holed strip, for the bar under the seek bar (drawn in the video chunk)
       const qbar = qualityBar(strip, holesOf())
-      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}) }
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}),
+        // WEB-88: what the copied stats summary needs beyond the page's cells (analysis/report.ts)
+        report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] } }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label
