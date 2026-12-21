@@ -8,8 +8,8 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | route | page | |
 |---|---|---|
 | none, `#/analyse` | the analysis app; the drop zone is still the first screen | [1280](drop-1280.png) · [390](drop-390.png) |
-| `#/`, `#/following` | Home: laps newest first, everyone's or those of the drivers I follow; the lap records | [1280](home-1280.png) · [390](home-390.png) |
-| `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), thirds, comments | [1280](lap-1280.png) · [390](lap-390.png) |
+| `#/`, `#/following` | Home: laps newest first, everyone's or those of the drivers I follow; the lap records | [1280](home-1280.png) · [390](home-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png) |
+| `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png) |
 | `#/track/:id` | outline, facts, leaderboard by class, recent laps | [1280](track-1280.png) · [390](track-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
 | `#/u/:handle` | a driver: follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
