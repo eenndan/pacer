@@ -1,5 +1,6 @@
 // "Share lap…" (WEB-98): the selected lap of the open session, a picture of what will be shown, and
-// the few things a recording cannot say. Every field has an answer already, so one click shares.
+// the few things a recording cannot say. Every field has an answer already, but for the name of a
+// track the app does not know.
 // Local only: the post is written to this browser's IndexedDB, and the sheet says so.
 
 import { render } from 'preact'
