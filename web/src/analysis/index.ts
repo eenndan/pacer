@@ -16,14 +16,14 @@ import { brakeTimeOn, sessionChannels, type SessionChannels } from './channels'
 import type { Lap, RawTelemetry, Session } from '../contracts'
 import type { Core, Line } from '../core/index'
 import { fit, toMedia, toTelemetry, withGpsLag, type MediaClock } from './clock'
-import type { SegmentBests } from './ideal'
+import { pyFixed, type SegmentBests } from './ideal'
 import { coachingField, idealField, idealOf, opportunitiesOf, type Opportunities } from './coaching'
 import { brakeDirections, brakeOnsetRows, brakePairs, type BrakeDetail, type BrakeDirection, type BrakeRows } from './brakePoints'
 import { sessionCorners } from './corners'
 import { phaseReport } from './levers'
 import type { CornerTip } from '../contracts'
 import { brakeRowsTable, coastRows, gripCells, coastTable, cornerGrid, cornerMatrix, gridCols, cornerRows, cornersNote, perLapRows, straightsNote, straightsTable, type CornerRow, type StraightStat } from './statsTables'
-import { classifyLaps, hasGap, lapDropoutKinds, lapHasDropout, missingFixSteps } from './laps'
+import { classifyLaps, hasGap, lapClosure, lapDropoutKinds, lapHasDropout, MAX_LAP_TURN_DEG, missingFixSteps } from './laps'
 import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs } from './lag'
 import { crossCheck, type RotationCheck } from './rotation'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
@@ -499,7 +499,25 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       const qbar = qualityBar(strip, holesOf())
       return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}),
         // WEB-88: what the copied stats summary needs beyond the page's cells (analysis/report.ts)
-        report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] } }
+        report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] },
+        // WEB-91: the HTML report's Laps table — per valid lap the corners not matched on track at
+        // both edges (CornerModel.lap_corner_resolved), per ⊘ lap its why (_signal.exclusion_detail)
+        lapsTbl: {
+          interp: ca80 ? valid.flatMap((i) => {
+            const e = ca80.segs.get(i)?.edgeOk
+            const miss = e ? ca80.list.filter((_, k) => !(e[2 * k] && e[2 * k + 1])).map((c) => `C${c.cid}`) : []
+            return miss.length ? [[i + 1, miss.join(' ')] as [number, string]] : []
+          }) : [],
+          excl: [...excluded].sort((a, b) => a[0] - b[0]).map(([i, r]) => {
+            let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r
+            if (r === 'open') {
+              const c = sc.cols(i), [gap, turn] = lapClosure(c.x, c.y), parts: string[] = []
+              if (Number.isFinite(gap)) parts.push(`ends ${pyFixed(gap, 0)} m from its start`)
+              if (Number.isFinite(turn) && turn > MAX_LAP_TURN_DEG) parts.push('heading the other way')
+              why = parts.length ? parts.join(', ') : 'does not end where it started'
+            }
+            return [i + 1, info[i].timeS, out[i]!.distanceM, why] as [number, number, number, string]
+          }) } }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label

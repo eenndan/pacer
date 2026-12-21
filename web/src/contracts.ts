@@ -113,6 +113,10 @@ export interface Coaching {
    *  desktop prints none. A row's `reason` is its lever (coaching.reason_sentence, no count). */
   cause?: string
   empty?: { title: string; body: string }
+  /** WEB-91: coaching.page_text's every shown row, [cid, Time lost, Done it?, How to find it (its
+   *  braking line after a newline), ranked 1/0], the shortlist's cids and its shown total — the
+   *  HTML report's COACHING table (analysis/reportHtml.ts). Absent with no shown row. */
+  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number }
 }
 
 /** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of
@@ -257,6 +261,10 @@ export interface Session {
      *  valid and excluded counts, the excluded laps' reasons in words, the first kept fix's wall
      *  clock (epoch ms, 0: none). Late message only. */
     report?: { v: number; x: number; why: string; wall: number }
+    /** WEB-91: the HTML report's Laps table figures the page has no cell for: [lap n, the corners
+     *  not matched on track ("C2 C5")] per valid lap with any, [lap n, time, distance, why] per ⊘ lap.
+     *  Late message only. */
+    lapsTbl?: { interp: [number, string][]; excl: [number, number, number, string][] }
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */
