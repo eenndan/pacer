@@ -649,6 +649,17 @@ export function coachingField(o: Opportunities, valid: number, dropouts: number,
       return [r.cid, lostText(r), doneItText(r), (off ? `${why}.${off}` : why) + (line ? `\n${line}` : ''), ranked(r.evidence) ? 1 : 0]
     }), top: top.map((r) => r.cid), total: shownTotal(top) }
   }
+  // WEB-92: share_card._top_opportunity — the lap card's row: the shortlist's lead, or the corners
+  // tied with it (the first three named, the rest counted; a lone fourth is named)
+  const lead = o.enough ? shortlistOf(o.rows)[0] : undefined
+  if (lead) {
+    const tied = leadTies(o.rows, lead.cid), sized = (r: Opportunity) => r.evidence.oneOffS > 0
+    if (tied.length > 1) {
+      const named = tied.length <= 4 ? tied : tied.slice(0, 3), extra = tied.length - named.length
+      out.card = [named.map((r) => `C${r.cid}`).join(' · ') + (extra ? ` · ${extra} more` : ''), tied[0]!.timeLost,
+        tied[tied.length - 1]!.timeLost, named.map((r) => r.cid), '', tied.some(sized) ? 1 : 0]
+    } else out.card = [`C${lead.cid}`, lead.timeLost, null, [lead.cid], reasonSentence(lead), sized(lead) ? 1 : 0]
+  }
   if (!o.enough || !shown.length) {
     const [title, body] = emptyState(o, valid, dropouts)
     out.empty = { title, body }
