@@ -88,6 +88,15 @@ if os.environ.get('EDGE_DAMAGE'):
         import numpy as np
         return np.asarray(out_m), out_r
     sg._gps_rows = damaged
+if os.environ.get('EDGE_SLOW'):
+    # WEB-96: more slow laps, "lap:corner:grip factor,...": that lap's grip cut through that corner (0: all)
+    drive = sg._driver
+    def slowed(*a, **k):
+        nearest, grip, brake = drive(*a, **k)
+        for lap, cid, f in (x.split(':') for x in os.environ['EDGE_SLOW'].split(',')):
+            grip[int(lap), int(cid) - 1 if int(cid) else slice(None)] *= float(f)
+        return nearest, grip, brake
+    sg._driver = slowed
 for p in sg.generate(out, laps=laps, chapters=chapters, **kw).paths:
     print(p)
 `
@@ -109,6 +118,7 @@ const gp3 = () => need('gp3', () => gen('gp3', 10, 3))             // three chap
 const still = () => need('still', () => gen('still', 2, 1, true))  // every fix at one point
 const long = () => need('long', () => gen('long', 13, 2))     // WEB-84: past 10 minutes (the clock's digit)
 const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE: '1' }))  // WEB-82: dropouts
+const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -1916,9 +1926,11 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const slowX = await page.evaluate(([a, b]) => { const m = window.__pacerRuler.last, q = (v) => window.__pacerRulerX(m.lo, m.hi, m.span, v); return Math.floor((q(a) + q(b)) / 2) }, slowLap)
     const slowMark = st.m.marks.find(([x]) => x === slowX)
     expect(slowMark && (slowMark[1] === '▼' || slowMark[1] === 'tick'), `no ▼ plate at x ${slowX}: ${JSON.stringify(st.m.marks)}`)
-    // ...and the Laps table's Lap cell wears the same cue, the note and the rule on its hover
+    // ...and the Laps table's Lap cell wears the same cue, the note and the rule on its hover (WEB-96:
+    // set by the table's own lazy chunk)
+    await page.waitForSelector('section.laps td[title]', { timeout: 15000 })
     const cueCell = await page.$$eval(LAPS, (trs) => trs.map((tr) => [tr.querySelector('td').firstChild.textContent,
-      [...tr.querySelectorAll('td:first-child .mark')].map((m) => [m.textContent.trim(), m.title])]).find(([n]) => n === '6'))
+      [...tr.querySelectorAll('td:first-child .mark')].map((m) => [m.textContent.trim(), m.parentElement.title])]).find(([n]) => n === '6'))
     const cueMark = cueCell?.[1].find(([t]) => t === '▼ C5')
     expect(cueMark && cueMark[1].startsWith(`${slowLap[3].split('\n')[1]}\n\nSlow: more than `), `lap 6's Lap cell: ${JSON.stringify(cueCell)}`)
     const n1 = judge(st, `${st.m.span} px`)
@@ -2047,6 +2059,215 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     const dr = st.draws.slice().sort((a, b) => a - b)
     return `ruler ${n1} lines on a ${w1} px bar, ${n2} on ${w2} px, ${n360} on ${w360} px (360 px viewport), ${n3} on the 13-lap recording, each within 1 px of the model; ${slowMark[1]} for lap 6's "▼ C5" at x ${slowX}, its hover and its Lap cell's cue; the bracket moved ` +
       `${JSON.stringify(brackets)}; hover "${tip.split('\n')[0]}"; frame steps ${steps.join(', ')} (frames); draw median ${dr[dr.length >> 1].toFixed(2)} ms, max ${dr.at(-1).toFixed(2)} ms over ${dr.length} draws; 20 s of play: ${play.lt} long tasks, ${playDraws} ruler redraws${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
+  },
+
+  // WEB-96: what the Laps table does with its slow-lap notes beyond the cue, on 16 laps with three
+  // cued slow ones and a spread one. The Lap and Time cells' hovers and the finder footer are the
+  // desktop widget's own words (asked where the desktop can be imported, else its kept answer); the
+  // footer's arrival moves no row; "next ›" walks the cue rows and wraps, selecting nothing; a cue
+  // click leaves a comparison, rings the corner at its apex and plays CornerModel.pass_clip — from
+  // its start, paused at its end — which the driver's own play carries past; a lap pick drops the ring.
+  async 'slow-lap-table'(page) {
+    const files = slow()
+    const KEPT = { notes: [
+      [3, '▼ C2', [148.3889, 154.8695], '527d175e0181d995', '527d175e0181d995'],
+      [6, '▼ C5', [303.7965, 313.0398], '4fc18bd7703a4e60', '4fc18bd7703a4e60'],
+      [9, '', null, '419c79d995419ed6', '419c79d995419ed6'],
+      [14, '▼ C7', [682.9132, 690.4627], '38cc81623f138b65', '38cc81623f138b65']],
+      finder: '3 slow laps marked ▼', tip: 'e18988212c3c6618' }
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio.session import Session
+from studio import story
+from studio.lap_table import LapTable
+s = Session.load(sys.argv[2:])
+lt = LapTable(s)
+lt.resize(460, 900)
+lt.show()
+app.processEvents()
+rows = {lt._lap_id(r): r for r in range(lt.table.rowCount())}
+notes, media = [], s.media_clock.to_media
+for n in s.slow_lap_notes():
+    clip = s.corners.pass_clip(n.lap_id, n.corners[0].cid) if story.culprit_cue(n) else None
+    notes.append([n.lap_id + 1, story.culprit_cue(n), clip and [round(float(media(v)), 4) for v in clip],
+                  *(lt.table.item(rows[n.lap_id], c).toolTip() for c in (0, 1))])
+print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip": lt._slow_finder_next.toolTip()}, ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (x) => createHash('sha256').update(x).digest('hex').slice(0, 16)
+    const hashed = (d) => ({ notes: d.notes.map(([n, cue, clip, a, b]) => [n, cue, clip, sha(a), sha(b)]), finder: d.finder, tip: sha(d.tip) })
+    if (desk) expect(JSON.stringify(hashed(desk)) === JSON.stringify(KEPT), `the desktop now says ${JSON.stringify(hashed(desk))}: update KEPT`)
+    const step = async (label, p) => {
+      try { return await p } catch (e) {
+        const st = await page.evaluate(() => { const S = window.__pacerProxy?.sync?.(); return { sel: document.querySelector('section.laps tr.sel td')?.textContent, foot: document.querySelector('.slow-find')?.textContent ?? null,
+          ring: document.querySelector('.corner-ring')?.dataset.corner ?? null, t: S?.currentT, playing: S?.playing, busy: S && [S.seekBusy, S.loading, !!S.firstFrameAim, S.stopAtT], perf: window.__pacerPerf?.() } }).catch((x) => String(x))
+        throw new Error(`${label}: ${e.message.split('\n')[0]} ${JSON.stringify(st)}`)
+      }
+    }
+    const chunks = []
+    page.on('request', (r) => /LapNotes/.test(r.url()) && chunks.push(r.url()))
+    await page.setViewportSize({ width: 1400, height: 620 })
+    // Every frame from the first row on: the rows' places in the box and the box's own height.
+    await page.addInitScript((sel) => {
+      window.__rows = new Set()
+      const look = () => {
+        const box = document.querySelector('section.laps'), trs = [...document.querySelectorAll(sel)]
+        if (box && trs.length) window.__rows.add(JSON.stringify([box.offsetHeight, ...trs.map((r) => r.offsetTop)]))
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    }, LAPS)
+    expect((await open(page, files)) === 'laps', 'no laps')
+    await step('the finder footer', page.waitForSelector('.slow-find button', { timeout: 30000 }))
+    await page.waitForTimeout(200)
+    const layouts = await page.evaluate(() => [...window.__rows])
+    expect(layouts.length === 1, `the rows moved while the footer arrived: ${layouts.join(' → ')}`)
+    // the hovers and the footer, in the desktop's words
+    const row = (n) => `${LAPS}:nth-child(${n})`   // no lap is left out here: lap n is row n
+    const got = await page.evaluate((sel) => ({
+      notes: [...document.querySelectorAll(sel)].flatMap((r) => (r.cells[0].title || r.cells[1].title)
+        ? [[Number(r.cells[0].firstChild.textContent), r.querySelector('.mark')?.textContent.trim() ?? '', null, r.cells[0].title, r.cells[1].title]] : []),
+      finder: document.querySelector('.slow-find span').textContent, tip: document.querySelector('.slow-find button').title,
+      same: document.querySelector('.slow-find span').title === document.querySelector('.slow-find button').title,
+      name: document.querySelector('.slow-find button').getAttribute('aria-label') }), LAPS)
+    const gotSha = hashed(got), wantSha = { ...KEPT, notes: KEPT.notes.map((n) => [n[0], n[1], null, n[3], n[4]]) }
+    expect(JSON.stringify(gotSha) === JSON.stringify(wantSha) && got.same && got.name === 'Next slow lap',
+      `the table's words: web ${JSON.stringify(desk ? got : gotSha)} ≠ desktop ${JSON.stringify(desk ?? wantSha)}`)
+    const cues = KEPT.notes.filter((n) => n[1]).map((n) => n[0])
+    // "next ›": the walk, against the rule read off the page before each press
+    const view = () => page.evaluate((sel) => {
+      const b = document.querySelector('section.laps'), f = document.querySelector('.slow-find'), r = b.getBoundingClientRect(), S = window.__pacerProxy.sync()
+      const phone = innerWidth <= 700
+      const top = phone ? 0 : r.top + b.clientTop + b.querySelector('thead').offsetHeight, end = phone ? innerHeight : f.getBoundingClientRect().top
+      const trs = [...document.querySelectorAll(sel)], q = trs.map((x) => x.getBoundingClientRect())
+      return { seen: q.flatMap((x, i) => (x.bottom > top + 1 && x.top < end - 1 ? [i + 1] : [])), whole: q.flatMap((x, i) => (x.top >= top - 1 && x.bottom <= end + 1 ? [i + 1] : [])),
+        inked: trs.flatMap((x, i) => (x.getAnimations().length ? [i + 1] : [])), sel: document.querySelector('section.laps tr.sel td').firstChild.textContent,
+        ref: document.querySelector('.vs-chip')?.textContent ?? null, t: S.currentT, playing: S.playing, scrolls: b.scrollHeight > b.clientHeight, over: r.right > innerWidth }
+    }, LAPS)
+    const walk = async (last, label) => {
+      const a = await view()
+      const from = last !== null && a.seen.includes(last) ? last : a.seen[0] - 1
+      const want = cues.find((n) => n > from) ?? cues[0]
+      await page.click('.slow-find button')
+      await step(`${label}: lap ${want} outlined`, page.waitForFunction(([sel, n]) => document.querySelectorAll(sel)[n - 1].getAnimations().length > 0, [LAPS, want], { timeout: 2000 }))
+      const b = await view()
+      expect(b.inked.length === 1 && b.inked[0] === want && b.whole.includes(want), `${label}: landed ${b.inked} (whole in view ${b.whole}), want lap ${want}`)
+      expect(b.sel === a.sel && b.ref === a.ref && b.t === a.t && !b.playing, `${label}: the finder moved something: ${JSON.stringify([a, b])}`)
+      return want
+    }
+    await step('the first frame', page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 }))
+    // a comparison the walk must leave alone
+    const best = Number((await view()).sel), other = [2, 4, 5].find((n) => n !== best)
+    await page.click(`${row(other)} button.vs`)
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    await page.waitForTimeout(800)   // compare's own pane settles
+    const scrollTo = (y) => page.evaluate((v) => { document.querySelector('section.laps').scrollTop = v }, y)
+    await scrollTo(0)
+    expect((await view()).scrolls, 'every row fits: the walk scrolls nothing here')
+    const walked = []
+    let last = null
+    for (let k = 0; k < cues.length + 1; k++) walked.push(last = await walk(last, `press ${k + 1}`))
+    expect(JSON.stringify(walked) === JSON.stringify([...cues, cues[0]]), `the walk: ${walked}, the cues ${cues}`)
+    // the reader scrolls: the outline goes, and the next press starts from what is in view
+    await scrollTo(1e6)
+    await step('the outline gone on a scroll', page.waitForFunction((sel) => [...document.querySelectorAll(sel)].every((r) => !r.getAnimations().length), LAPS, { timeout: 1000 }))
+    walked.push(last = await walk(last, 'after a scroll to the end'))
+    // the cue click, the comparison on: left first, its own frame, the ring at the apex, the stop
+    const pass = async (n, label) => {
+      const [, cue, clip] = KEPT.notes.find((x) => x[0] === n)
+      await page.evaluate(() => {
+        window.__click = null
+        addEventListener('click', () => { window.__click = performance.now() }, { once: true, capture: true })
+        const S = window.__pacerProxy.sync()
+        window.__first = null
+        const off = S.onFrame((i, t) => { if (!S.firstFrameAim && !S.seekBusy && !S.loading && window.__click && !window.__first) { window.__first = { ms: performance.now() - window.__click, t, i }; off() } })
+      })
+      await page.click(`${row(n)} .mark`)
+      await step(`${label}: its first frame`, page.waitForFunction(() => window.__first, null, { timeout: 10000 }))
+      const st = await page.evaluate(() => {
+        const r = document.querySelector('.corner-ring'), c = document.querySelector('.slot-map canvas'), q = r?.getBoundingClientRect(), m = c.getBoundingClientRect()
+        const S = window.__pacerProxy.sync(), cor = S.session.corners.list.find((x) => `C${x.n}` === r?.dataset.corner), p = cor && c.__map.toPx(cor.x, cor.y)
+        return { first: window.__first, corner: r?.dataset.corner, off: q && p ? Math.hypot(q.x + q.width / 2 - m.x - p[0], q.y + q.height / 2 - m.y - p[1]) : null,
+          sel: document.querySelector('section.laps tr.sel td').firstChild.textContent, chip: !!document.querySelector('.vs-chip'), rings: document.querySelectorAll('.corner-ring').length }
+      })
+      expect(st.sel === String(n) && !st.chip, `${label}: selected ${st.sel}, a comparison ${st.chip ? 'still on' : 'left'}`)
+      expect(st.rings === 1 && st.corner === /C\d+/.exec(cue)[0] && st.off < 1, `${label}: ring ${JSON.stringify(st)}, the cue "${cue}"`)
+      expect(Math.abs(st.first.t - clip[0]) < 0.12, `${label}: the first frame at ${st.first.t.toFixed(3)} s, the pass from ${clip[0]} s`)
+      return { clip, first: st.first }
+    }
+    const stopped = async (clip, label) => {
+      await step(`${label}: paused at its end`, page.waitForFunction((e) => { const S = window.__pacerProxy.sync(); return !S.playing && S.currentT >= e }, clip[1], { timeout: 30000 * Math.max(1, throttle / 2) }))
+      const t = await page.evaluate(() => window.__pacerProxy.sync().currentT)
+      expect(t - clip[1] < 0.25, `${label}: paused at ${t.toFixed(3)} s, the pass ends at ${clip[1]} s`)
+      return t
+    }
+    const mid = cues[1], one = await pass(mid, `lap ${mid}'s cue`)
+    const end1 = await stopped(one.clip, `lap ${mid}'s pass`)
+    // ▶ after it carries on with the lap
+    await page.evaluate(() => document.activeElement?.blur?.())
+    await page.keyboard.press('Space')
+    await step('Space carries on past the end', page.waitForFunction((e) => { const S = window.__pacerProxy.sync(); return S.playing && S.currentT > e + 0.5 }, one.clip[1], { timeout: 15000 }))
+    // the ring follows the map's size
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.waitForTimeout(300)
+    const moved = await page.evaluate(() => { const r = document.querySelector('.corner-ring').getBoundingClientRect(), c = document.querySelector('.slot-map canvas'), m = c.getBoundingClientRect()
+      const cor = window.__pacerProxy.sync().session.corners.list.find((x) => `C${x.n}` === document.querySelector('.corner-ring').dataset.corner), p = c.__map.toPx(cor.x, cor.y)
+      return Math.hypot(r.x + r.width / 2 - m.x - p[0], r.y + r.height / 2 - m.y - p[1]) })
+    expect(moved < 1, `the ring is ${moved.toFixed(1)} px off its corner after a resize`)
+    // another lap picked: the ring goes, that lap plays from its start and nothing stops it
+    await page.click(`${row(other)} td:nth-child(2)`)
+    await step('the ring gone with a lap pick', page.waitForFunction(() => !document.querySelector('.corner-ring') && window.__pacerProxy.sync().stopAtT === null, null, { timeout: 3000 }))
+    // an EARLIER lap's cue while a later place plays: a frame of that place must not end the pass
+    await page.evaluate((t) => { const S = window.__pacerProxy.sync(); S.seek(t); S.play() }, KEPT.notes.find((x) => x[0] === cues[2])[2][1] + 5)
+    await step('playing past every pass', page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S.playing && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 }))
+    const two = await pass(cues[0], `lap ${cues[0]}'s cue from chapter 2`)
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => window.__pacerProxy.sync().playing), `lap ${cues[0]}'s pass did not go on playing`)
+    // the driver's pause and play drop the end
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); S.play() })
+    expect(await page.evaluate(() => window.__pacerProxy.sync().stopAtT === null), 'a pause and a play kept the pass\'s end')
+    // within the chapter, the usual click
+    const three = await pass(mid, `lap ${mid}'s cue again`)
+    // Shift+click on a cue is the table's compare gesture: no pass, no ring
+    await page.click(`${row(cues[0])} .mark`, { modifiers: ['Shift'] })
+    await page.waitForSelector('.vs-chip', { timeout: 5000 })
+    expect((await page.evaluate(() => [document.querySelectorAll('.corner-ring').length, document.querySelector('section.laps tr.sel td').firstChild.textContent])).join() === `0,${mid}`, 'Shift+click on a cue did more than compare')
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    // reduced motion: the outline stays, until the reader presses on the table
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.click('.slow-find button')
+    await page.waitForTimeout(1500)
+    expect((await view()).inked.length === 1, 'reduced motion: the outline went by itself')
+    await page.dispatchEvent('section.laps thead', 'pointerdown', { bubbles: true })
+    expect((await view()).inked.length === 0, 'reduced motion: a press on the table kept the outline')
+    // 360 px: the page scrolls, the row lands in the window, nothing sideways
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.waitForTimeout(300)
+    await page.locator('.slow-find button').scrollIntoViewIfNeeded()
+    await page.click('.slow-find button')
+    await page.waitForTimeout(100)
+    const ph = await view()
+    expect(ph.inked.length === 1 && ph.whole.includes(ph.inked[0]) && await page.evaluate(() => document.documentElement.scrollWidth <= 360), `360 px: ${JSON.stringify(ph)}`)
+    // no slow lap: no footer, and its chunk is never asked for
+    expect(chunks.length === 1, `${chunks.length} requests for the chunk`)
+    chunks.length = 0
+    expect((await open(page, short())) === 'laps', 'no laps (short)')
+    await step('the late message', page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined, null, { timeout: 30000 }))
+    await page.waitForTimeout(200)
+    expect(!chunks.length && !(await page.$('.slow-find')), `a recording with no slow lap: ${chunks.length} chunk requests`)
+    const f = (x) => `${x.first.ms.toFixed(0)} ms`
+    return `${got.notes.length} noted laps' ${2 * got.notes.length} hovers, "${got.finder}" and its hover equal${desk ? '' : ' (the desktop not importable here: its kept answer)'}; the rows held still; ` +
+      `next › → laps ${walked.join(', ')}; cue click → its first frame ${f(one)} (a comparison left), ${f(two)} (another chapter), ${f(three)} (the same chapter)${throttle > 1 ? ` at ${throttle}× CPU` : ''}; ` +
+      `lap ${mid}'s pass ${one.clip[0]}–${one.clip[1]} s began at ${one.first.t.toFixed(3)} s, paused at ${end1.toFixed(3)} s`
   },
 
   // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds

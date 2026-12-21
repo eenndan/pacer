@@ -37,7 +37,7 @@ import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from
 import { quickestCorners } from './quickest'
 import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
-import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, slowLapNotes } from './slowLaps'
+import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, passClip, slowLapNotes, trustLines } from './slowLaps'
 import { idealSection } from './statsIdeal'
 import { detectTrack, fitStartLine, placeUnknownStartLine, seedLine } from './track'
 
@@ -475,6 +475,16 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
       let first90 = 0
       while (first90 < info.length && leftOut.get(first90) === AFTER_TOO_BRIEF) first90++
       const slow = slowLapNotes(times65, mm65, first90 < info.length ? first90 : 0, leftOut)
+      // WEB-96: what the Laps table adds to them — the hover's trust lines, and per cued lap the clip
+      // its cue plays (the worst culprit's pass) on the media clock
+      if (slow) {
+        const trust96 = trustLines(prov65, timingDegraded(timing) ? timingDetail(timing) : '')
+        if (trust96) slow.trust = trust96
+        for (const note of slow.notes) {
+          const clip = note[1] && sc.corners ? passClip(sc.corners, sc.cols, note[0] - 1, Number(/\d+/.exec(note[1])![0])) : null
+          if (clip) note[4] = [toMedia(clock, clip[0]), toMedia(clock, clip[1])]
+        }
+      }
       // WEB-68: the tiles' mute is set_target_tile's, provisional or a degraded clock (GPS-low too)
       const idealLap = idealSection(segmentBests, sc.best, prov65, timingDegraded(timing))
       stats = { ...stats, corners: stats?.corners ?? [], ...(stints ? { stints } : {}), ...(moments ? { moments } : {}), ...(slow?.notes.length ? { slow } : {}), ...(idealLap ? { idealLap } : {}) }

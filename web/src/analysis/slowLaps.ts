@@ -10,7 +10,9 @@
 import { percentile } from './np'
 import { pyFixed } from './ideal'
 import { fmtSigned, fmtTime, pyRound } from './statsTables'
-import type { MomentMatrix } from './statsMoments'
+import { PROVISIONAL_TOOLTIP, type MomentMatrix } from './statsMoments'
+import { interp } from './lag'
+import type { CornerAnalysis } from './corners'
 
 const SLOW_MIN_MARGIN_S = 0.5, ATYPICAL_IQR_S = 2 * SLOW_MIN_MARGIN_S, CULPRIT_SHARE = 0.5, ALSO_NAMED = 2
 const BEHIND = '▼', TYPICAL_PASS = 'typical pass'
@@ -18,10 +20,40 @@ export const AFTER_LEFT_OUT = 'left out', AFTER_TOO_BRIEF = 'too brief'
 type Category = 'over_lap' | 'one' | 'two' | 'partial' | 'spread'
 type Loss = [cid: number, loss: number]
 
-/** One slow lap: [lap n (1-based), its culprit cue ("▼ C5" or ""), row_text, text]. */
-export type SlowNote = [number, string, string, string]
-/** What the Session carries: the rule as a sentence and the notes in session order. */
-export interface SlowLaps { rule: string; notes: SlowNote[] }
+/** One slow lap: [lap n (1-based), its culprit cue ("▼ C5" or ""), row_text, text, and WEB-96, on a
+ *  lap with a cue, the clip of its worst corner's pass (passClip) on the chained media clock]. */
+export type SlowNote = [number, string, string, string, [number, number]?]
+/** What the Session carries: the rule as a sentence, the notes in session order and WEB-96 the
+ *  trust lines under each note's hover (trustLines), absent when the timing is trusted. */
+export interface SlowLaps { rule: string; notes: SlowNote[]; trust?: string }
+
+/** WEB-96: lap_table.note_trust_lines over story.note_trust_states: provisional while the start line
+ *  is unconfirmed, then the estimated-timing sentence (TimingQuality.detail()) on any degraded
+ *  timing — a note's own media-clock caveat is one of its causes — each once; '' when trusted. */
+export const trustLines = (provisional: boolean, degradedDetail: string): string =>
+  [provisional ? PROVISIONAL_TOOLTIP : '', degradedDetail].filter(Boolean).join('\n\n')
+
+const PASS_LEAD_S = 2, PASS_TAIL_S = 1
+/** WEB-96: CornerModel.pass_clip — the telemetry-clock [start, end] showing lap `lap`'s pass through
+ *  corner `cid`: PASS_LEAD_S before its entry, or the previous corner's exit when that is later (the
+ *  first corner's previous is the last corner of the lap before), to PASS_TAIL_S after its exit.
+ *  Both edges are read off the lap's one warp. null when the pass has no entry or exit. */
+export function passClip(ca: Pick<CornerAnalysis, 'list' | 'totalRef' | 'aligns'>,
+  cols: (id: number) => { t: Float64Array; dist: Float64Array }, lap: number, cid: number): [number, number] | null {
+  const at = (id: number, d: number): number | null => {
+    const { t, dist } = cols(id), total = dist[dist.length - 1]!
+    if (dist.length < 2 || !(total > 0)) return null
+    const w = ca.aligns.get(id)
+    return interp([w ? interp([d], w[0], w[1])[0]! : d * (total / ca.totalRef)], dist, t)[0]!
+  }
+  const k = ca.list.findIndex((c) => c.cid === cid)
+  if (k < 0) return null
+  const enter = at(lap, ca.list[k]!.enter), leave = at(lap, ca.list[k]!.exit)
+  if (enter === null || leave === null || leave <= enter) return null
+  const prev = k > 0 ? at(lap, ca.list[k - 1]!.exit) : lap > 0 ? at(lap - 1, ca.list[ca.list.length - 1]!.exit) : null
+  const start = enter - PASS_LEAD_S
+  return [prev !== null && start < prev && prev < enter ? prev : start, leave + PASS_TAIL_S]
+}
 
 /** story.slow_threshold: (median lap, IQR, margin) over the clean laps; null with none. */
 function threshold(times: number[]): [number, number, number] | null {

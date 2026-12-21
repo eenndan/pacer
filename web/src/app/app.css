@@ -208,6 +208,14 @@
 .laps tr.invalid td { color: var(--dim); }
 .laps tr.invalid .t { text-decoration: line-through; text-decoration-color: #9aa1ad80; }
 .laps .mark { color: var(--dim); font-size: 0.85em; }
+/* WEB-96: the slow-lap finder under the rows, stuck to the box's bottom (LapNotes.tsx), and the map ring. */
+.slow-find { position: sticky; bottom: 0; left: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
+  padding-left: var(--s3); border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: var(--t-xs); }
+.slow-find[hidden] { display: none; }
+.slow-find button { min-width: 0; min-height: 28px; padding: 0 var(--s3); border: 0; background: none; font-size: inherit; }
+@media (hover: none) { .slow-find button { min-height: 44px; } }
+.corner-ring { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid var(--fg); box-shadow: 0 0 0 1px #15181e, inset 0 0 0 1px #15181e; pointer-events: none; }
 /* WEB-35: compare — a row's quiet "vs", and the picked reference's chip over the chart. */
 .laps .vs { margin: 0 0 0 var(--s1); padding: 0 5px; min-width: 0; min-height: 0; height: 20px; line-height: 18px;
   vertical-align: middle;

@@ -257,7 +257,8 @@ export interface Session {
       crn?: CornerTip[]; str?: [number, number, number, number | null][] }
     moments?: MomentsView
     /** WEB-90: the slow-lap notes (analysis/slowLaps.ts, story.slow_lap_notes): the rule and per
-     *  slow lap [n, culprit cue, row text, text]; absent with none. Late message only. */
+     *  slow lap [n, culprit cue, row text, text, WEB-96 its cue's clip on the media clock], and the
+     *  hover's trust lines; absent with none. Late message only. */
     slow?: import('./analysis/slowLaps').SlowLaps
     idealLap?: IdealSectionView
     /** WEB-88: the copied stats summary's figures the page has no cell for (analysis/report.ts): the
