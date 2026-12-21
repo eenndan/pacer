@@ -590,10 +590,14 @@ function finishGeometry(ux: number, uy: number) {
     reach: Math.max(base + ARROW_LEN, hc + 1) }
 }
 
-/** trace_paint.label_rect with the drawn line priced in (the share card's call). */
+/** trace_paint.label_rect with the drawn line priced in (the share card's call). The desktop takes the
+ *  first side costing `<= 0`, else the cheapest; but its box term is a difference of two equal areas
+ *  (±1e-12 by rounding) and the line's price comes in whole steps, so which of several equally cheap
+ *  sides it takes can rest on that noise. Read here as the rule meant: the first side within 1e-6 of
+ *  the least cost. `pass` skips that many of those equal sides: check.mjs only (WEB-94.1). */
 function labelRect(cx: number, cy: number, ang: number, tw: number, th: number, placed: Rect[], box: Rect, gap: number,
-  lx: number[], ly: number[], half: number): Rect {
-  let best: Rect = [0, 0, 0, 0], bestCost = Infinity
+  lx: number[], ly: number[], half: number, pass = 0): Rect {
+  const sides: [Rect, number][] = []
   for (let k = 0; k < 8; k++) {
     const a = ang + Math.floor((k + 1) / 2) * (Math.PI / 4) * (k % 2 ? 1 : -1)
     const lcx = cx + Math.cos(a) * (gap + tw / 2 - 6), lcy = cy + Math.sin(a) * (gap + th / 2 - 4)
@@ -602,16 +606,15 @@ function labelRect(cx: number, cy: number, ang: number, tw: number, th: number, 
     let on = 0
     for (let j = 0; j < lx.length; j++) if (lx[j]! > r[0] - half && lx[j]! < r[0] + r[2] + half && ly[j]! > r[1] - half && ly[j]! < r[1] + r[3] + half) on++
     cost += 4 * half * half * on
-    // "Clear" is a cost of zero; the box term is a difference of two equal areas, so it lands on
-    // ±1e-13 by rounding, and the desktop's `<= 0` decides on that noise — read here as clear.
-    if (cost <= 1e-6) return r
-    if (cost < bestCost) { best = r; bestCost = cost }
+    sides.push([r, cost])
   }
-  return best
+  const least = Math.min(...sides.map((c) => c[1])), equal = sides.filter((c) => c[1] <= least + 1e-6)
+  return (equal[pass] ?? equal[0]!)[0]
 }
 
-/** The card's map thumbnail: its size and draw calls, or null where the desktop has no map. */
-export function thumbOps(s: Session, d: CardData, m: Metrics, tieLast = false): { w: number; h: number; ops: Op[] } | null {
+/** The card's map thumbnail: its size and draw calls, or null where the desktop has no map. `tieLast`
+ *  and `pass` (corner → equal sides skipped) are check.mjs's, for the desktop's rounding-noise picks. */
+export function thumbOps(s: Session, d: CardData, m: Metrics, tieLast = false, pass?: ReadonlyMap<number, number>): { w: number; h: number; ops: Op[] } | null {
   const lap = d.best_lap_id === null ? undefined : s.laps.find((l) => l.n === d.best_lap_id! + 1)
   const line = lap ? lapLine(s, lap) : null
   if (!line) return null
@@ -679,7 +682,7 @@ export function thumbOps(s: Session, d: CardData, m: Metrics, tieLast = false): 
     placed.push([cx - RING_PX, cy - RING_PX, 2 * RING_PX, 2 * RING_PX])
   }
   for (const [cid, cx, cy] of rings) {
-    const t = `C${cid}`, r = labelRect(cx, cy, outward(cx, cy), m.adv(t, FOCUS_PX, SEMI) + 24, m.height(FOCUS_PX, SEMI) + 8, placed, box, FOCUS_GAP, lx, ly, half)
+    const t = `C${cid}`, r = labelRect(cx, cy, outward(cx, cy), m.adv(t, FOCUS_PX, SEMI) + 24, m.height(FOCUS_PX, SEMI) + 8, placed, box, FOCUS_GAP, lx, ly, half, pass?.get(cid))
     placed.push(r)
     ops.push({ op: 'rrect', g: [...r, 10], pen: pen(C.accent, 2), brush: [C.canvas, 1, 'solid'] })
     ops.push({ op: 'textbox', g: r, text: t, font: `${FOCUS_PX}|${SEMI}`, color: C.text })
@@ -688,7 +691,7 @@ export function thumbOps(s: Session, d: CardData, m: Metrics, tieLast = false): 
   for (const cid of [...apex.keys()].sort((a, b) => a - b)) {
     if (ringed.has(cid)) continue
     const [cx, cy] = P(apex.get(cid)!.x, apex.get(cid)!.y), t = `C${cid}`
-    const r = labelRect(cx, cy, outward(cx, cy), m.adv(t, SMALL_PX, SEMI) + 8, m.height(SMALL_PX, SEMI), placed, box, SMALL_GAP, lx, ly, half)
+    const r = labelRect(cx, cy, outward(cx, cy), m.adv(t, SMALL_PX, SEMI) + 8, m.height(SMALL_PX, SEMI), placed, box, SMALL_GAP, lx, ly, half, pass?.get(cid))
     placed.push(r)
     ops.push({ op: 'textbox', g: r, text: t, font: `${SMALL_PX}|${SEMI}`, color: C.text_muted })
   }
