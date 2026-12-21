@@ -9,7 +9,8 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ChapterFile, Lap, Session } from '../contracts'
-import { useStore } from '../app/store'
+import { pickedRef, useStore } from '../app/store'
+import { comparable } from '../analysis/compare'
 import { setExporting } from '../exporting'
 import { canExport, startExport, type ExportHandle, type ExportMode, type ExportProgress } from './index'
 
@@ -52,14 +53,20 @@ export function ExportButton({ session, files, autoStart, more }: {
   // WEB-31: a selected lap that is not the fastest exports too, its overlay carrying the Δ.
   const selLap = selectedN !== lap.n ? session.laps.find((l) => l.n === selectedN && l.valid) ?? null : null
 
-  const go = (mode: ExportMode, which: Lap = lap) => {
+  // WEB-97: while two laps are compared, the pair exports as one video (the desktop's File ▸ Export
+  // comparison video…, enabled only then): the selected lap over the reference.
+  const refN = useStore(pickedRef)
+  const pair = refN !== null && selectedN !== null && comparable(session, selectedN, refN)
+    ? [selectedN, refN].map((n) => session.laps.find((l) => l.n === n)!) : null
+
+  const go = (mode: ExportMode, which: Lap = lap, vs?: Lap) => {
     if (state.kind === 'running') return
-    const sel = which !== lap
+    const sel = which !== lap && !vs
     // called straight from the click: startExport opens the save picker before anything awaits
     let h: ExportHandle
     setExporting(true)
     try {
-      h = startExport({ files, session, lap: which, mode, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
+      h = startExport({ files, session, lap: which, mode, vs, onProgress: (p) => setState({ kind: 'running', mode, p, sel }) })
     } catch (e) {
       setExporting(false)
       setState({ kind: 'error', line: e instanceof Error ? e.message : String(e) })
@@ -103,7 +110,7 @@ export function ExportButton({ session, files, autoStart, more }: {
       </button>
       <div class="export-foot">
         {/* reopened on a selected lap's "saved", which only shows in here */}
-        <details class="more" open={state.kind === 'saved' && state.sel}>
+        <details class="more" open={state.kind === 'saved' && (state.sel || state.mode === 'compare')}>
           <summary>More</summary>
           <div class="more-body">
             <button type="button" onClick={() => go('quick')}>
@@ -112,6 +119,11 @@ export function ExportButton({ session, files, autoStart, more }: {
             {selLap && (
               <button type="button" onClick={() => go('overlay', selLap)}>
                 {state.kind === 'saved' && state.sel ? 'Lap saved ✓' : `Export selected lap (${selLap.n})`}
+              </button>
+            )}
+            {pair && (
+              <button type="button" onClick={() => go('compare', pair[0], pair[1])}>
+                {state.kind === 'saved' && state.mode === 'compare' ? 'Comparison saved ✓' : `Export comparison video (lap ${pair[0]!.n} vs lap ${pair[1]!.n})`}
               </button>
             )}
             {more}
