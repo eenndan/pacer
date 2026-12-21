@@ -286,17 +286,20 @@ The real recording has answered the rest (§9, "On the real recording"). Still o
 - A valid lap across a chapter join, a reference crossing one while it plays, and a lap timed
   across a missing chapter: the real recording has none (WEB-50, WEB-69).
 - A real recording with an unreadable chapter: WEB-81 drove one (a cut copy of chapter 3) and
-  DATA TRUST's rows equal the desktop's, but the `--real` oracle still cannot compare one: its
-  reader raises on the cut chapter instead of skipping it (#1030).
+  DATA TRUST's rows equal the desktop's, and WEB-84 drove the seek bar and the quality bar on it,
+  but the `--real` oracle still cannot compare one: its reader raises on the cut chapter instead of
+  skipping it (#1030, #1044). A chapter the camera itself left unreadable has not been met.
+- The lap ruler and the frame step (WEB-85) in a browser on the real recording: synthetic only; the
+  `--real` oracle's ruler block is equal (#1046).
 - A real phone (touch, safe areas): only Chrome's phone emulation has run (WEB-27).
 
 The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md).
 
 ## 9. Status
 
-As of 2026-12-20, everything from WEB-10 to WEB-74 is merged on `web/main`, except WEB-26: §5
-and §10 give each package's pull request. WEB-73 and WEB-74 are in batch 12 (#1030), which is
-open and has not reached `main`. Not done: WEB-26, the deploy, deferred by the owner, so nothing
+As of 2026-12-21, everything from WEB-10 to WEB-85 is merged on `web/main`, except WEB-26: §5
+and §10 give each package's pull request. Batches up to 16 (#1044) have reached `main`; WEB-85 is
+in batch 17 (#1046), which is open. Not done: WEB-26, the deploy, deferred by the owner, so nothing
 has run on a production URL or in real Safari. What else remains is listed under §10.
 
 The measurements below were first written on 2026-12-19, the MVP run, and then extended by each
@@ -555,20 +558,33 @@ pull request into `web/main`. "Batch" is the pull request that merged `web/main`
 | WEB-70 | the tiles fixture runs in UTC | #1024 | #1022 |
 | WEB-71 | GPS quality over time, Video sync, partial GPS | #1026 | #1022 |
 | WEB-72 | the no-laps edge case without the desktop | #1027 | #1022 |
-| WEB-73 | the Rotation cross-check | #1029 | #1030, open |
-| WEB-74 | skip an unreadable chapter; Break in series, Chapter not read | #1028 | #1030, open |
-| WEB-75 | this status report ([WEB-REPORT.md](WEB-REPORT.md)) | open | — |
+| WEB-73 | the Rotation cross-check | #1029 | #1030 |
+| WEB-74 | skip an unreadable chapter; Break in series, Chapter not read | #1028 | #1030 |
+| WEB-75 | the status report ([WEB-REPORT.md](WEB-REPORT.md)) | #1031 | #1035 |
+| WEB-76 | the Stats hovers: the mechanism, DATA TRUST, the tables' explanations | #1032 | #1035 |
+| WEB-77 | the tiles' and charts' hovers | #1034 | #1035 |
+| WEB-78 | the status report says batch 12 merged | #1033 | #1035 |
+| WEB-79 | per-cell hovers: PER LAP, CORNERS BY LAP, STINTS, IDEAL LAP, MOMENTS | #1036 | #1038 |
+| WEB-80 | the remaining per-cell hovers | #1037 | #1038 |
+| WEB-81 | ninth real-footage pass; three hover fixes | #1040 | #1042 |
+| WEB-82 | the GPS quality bar under the seek bar | #1041 | #1042 |
+| WEB-83 | a whole-session seek bar | #1039 | #1042 |
+| WEB-84 | the seek bar and the quality bar on real footage; the clock no longer resizes the bar | #1043 | #1044 |
+| WEB-85 | the lap ruler on the seek bar, the ⌥⇧←/→ frame step | #1045 | #1046, open |
+| WEB-86 | the status report brought up to date | #1047 | — |
 
 What remains:
 
 - **WEB-26, the deploy**, deferred by the owner. After it comes the brief's acceptance run: the
   journey on the production URL, cold and warm, in Chrome and real Safari, with a screen recording.
 - **The open owner decisions**: the "+10 % with compare on" lap-click bound, which Chrome breaks on
-  ≤ 30 fps footage (WEB-52, #1004), and the defaults applied for him (DECISIONS WEB-2 to WEB-8,
-  WEB-54.1 to WEB-74.4).
-- **Not ported (defaults applied)**: the hovers and tooltips (WEB-54.5, WEB-55.2, WEB-61.4,
-  WEB-64.4, WEB-65.3, WEB-67.3, WEB-68.3, WEB-73.3); the colour-blind palette (WEB-59.5); Snap to
-  track and redo (WEB-55.4, WEB-54.8); the GPS quality bar under the scrubber (WEB-71.2); the
-  unread chapter's lap ⚠ sentence, report line and chapter chip (#1030); the desktop's reports;
-  video and export in the demo; phones (WEB-1).
+  ≤ 30 fps footage (WEB-52, #1004); the seek bar itself, the orchestrator's default (WEB-83.1); and
+  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-85.k).
+- **Not ported (defaults applied)**: the lap table's S-cell hovers and "Inspect this number"
+  (WEB-80.3, WEB-55.2); the CORNERS phase tile (WEB-80.4); Quickest passes' not-counted and legend
+  hovers, its "Every lap" strip, status line, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
+  the lap-table and footer hovers, the banner's `summary()` (WEB-68.3); the seek bar's ▼ cue, marks
+  band and wheel (WEB-85.4, WEB-85.5); the colour-blind palette (WEB-59.5); Snap to track and redo
+  (WEB-55.4, WEB-54.8); the unread chapter's lap ⚠ sentence, report line and chapter chip (#1030);
+  the desktop's reports; video and export in the demo; phones (WEB-1).
 - **What only the owner's footage or hardware can confirm**: §8.
