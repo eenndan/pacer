@@ -2203,13 +2203,13 @@ if (figFx) {
   const near = (a, b) => (a === null && b === null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.5)
   const colourEq = (a, b) => (a === null && b === null) || (a && b && a[0].toLowerCase() === b[0].toLowerCase() && Math.abs(a[1] - b[1]) <= 0.005
     && a.slice(2).every((v, k) => (typeof v === 'number' ? Math.abs(v - b[k + 2]) <= 1e-6 : v === b[k + 2])))
-  /** Every call compared; false at the first difference (reported unless `dry`). */
+  /** Every call compared: -1, or the index of the first difference (reported unless `dry`). */
   const cmpOps = (where, got, want, dry = false) => {
     if (!dry) cases++
     const n = Math.max(got.length, want.length)
     for (let k = 0; k < n; k++) {
       const g = got[k], w = want[k]
-      const say = (why) => { if (!dry) fail(`report figures ${where} op ${k} (${w?.op ?? 'none'}): ${why}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`); return false }
+      const say = (why) => { if (!dry) fail(`report figures ${where} op ${k} (${w?.op ?? 'none'}): ${why}: web ${JSON.stringify(g)} ≠ desktop ${JSON.stringify(w)}`); return k }
       if (!g || !w || g.op !== w.op) return say('a different call')
       if (w.op === 'text' || w.op === 'textbox') {
         if (g.text !== w.text || g.font !== w.font || g.color.toLowerCase() !== w.color.toLowerCase() || (g.right ?? null) !== (w.right ?? null)) return say('text, font, colour or alignment')
@@ -2222,9 +2222,36 @@ if (figFx) {
       }
       if (!dry) opsN++
     }
-    return true
+    return -1
   }
-  let ties = 0
+  let ties = 0, plates = 0
+  // The card map's calls against the desktop's. Two of its picks rest on rounding noise, and only those
+  // are tried the other way, each only where it is the first difference; the whole list must then
+  // match, call for call:
+  //  - the start/finish mark's direction is taken at the crossing nearest the crossings' median, and a
+  //    lap's two crossings tie on that (WEB-92.4): the other crossing;
+  //  - a corner's name goes to the first of the equally cheap sides (WEB-94.1): the next equal side.
+  const cmpThumb = (where, s, card, want, from = () => 0) => {
+    const first = F.thumbOps(s, card, metrics)
+    if (!first) { fail(`report figures ${where}: web draws no card map`); return null }
+    const pass = new Map()
+    let last = false, th = first
+    for (;;) {
+      const at = from(th.ops), k = cmpOps('', th.ops.slice(at), want, true), g = th.ops[at + k]
+      if (k < 0) {
+        if (last) ties++
+        plates += pass.size
+        cmpOps(where, th.ops.slice(at), want)
+        return first
+      }
+      const name = g?.op === 'textbox' ? g : g?.op === 'rrect' && th.ops[at + k + 1]?.op === 'textbox' ? th.ops[at + k + 1] : null
+      const cid = name && Number(name.text.slice(1)), tried = pass.get(cid) ?? 0
+      if (g?.op === 'polygon' && !last) last = true
+      else if (name && tried < 7) pass.set(cid, tried + 1)
+      else { cmpOps(where, first.ops.slice(from(first.ops)), want); return first }
+      th = F.thumbOps(s, card, metrics, last, pass)
+    }
+  }
   const cmpData = (where, got, want) => {
     for (const [k, v] of Object.entries(want)) {
       if (k === 'unit') continue
@@ -2246,24 +2273,19 @@ if (figFx) {
     // the layouts on the desktop's own data (the oracle's floats), so a data difference is reported once, above
     if (c.card.ops) cmpOps(`${name} card`, F.cardOps(c.card.data, c.card.map ?? null, metrics), c.card.ops)
     // the card's map off the web Session: its trace, mark, key and corner names, data and layout at once
-    const th = c.card.mapOps && F.thumbOps(s, card, metrics)
     if (c.card.mapOps) {
-      if (!th) fail(`report figures ${name}: web draws no card map, desktop draws ${c.card.map}`)
-      else {
-        if (th.w !== c.card.map[0] || th.h !== c.card.map[1]) fail(`report figures ${name} card map: ${th.w}×${th.h} ≠ desktop ${c.card.map.join('×')}`)
-        // the start/finish mark's direction is taken at the crossing nearest the crossings' median; a
-        // lap's two crossings tie on that, and the desktop's argmin breaks the tie on rounding noise
-        // (WEB-92.4): where the first pick differs, the other one must match, call for call
-        const alt = cmpOps('', th.ops, c.card.mapOps, true) ? null : F.thumbOps(s, card, metrics, true)
-        if (alt && cmpOps('', alt.ops, c.card.mapOps, true)) { ties++; cmpOps(`${name} card map`, alt.ops, c.card.mapOps) }
-        else cmpOps(`${name} card map`, th.ops, c.card.mapOps)
-      }
+      const th = cmpThumb(`${name} card map`, s, card, c.card.mapOps)
+      if (th && (th.w !== c.card.map[0] || th.h !== c.card.map[1])) fail(`report figures ${name} card map: ${th.w}×${th.h} ≠ desktop ${c.card.map.join('×')}`)
     }
+    // WEB-94: each corner ringed in turn, compared from the first ring on (the trace is the map's above)
+    for (const f of c.focus) cmpThumb(`${name} card map, C${f.cid} ringed`, s, { ...card, top_opp: { cids: [f.cid] } }, f.ops, (ops) => ops.findIndex((o) => o.op === 'ellipse'))
     if (c.strip.ops) cmpOps(`${name} strip`, F.stripOps({ ...c.strip.data, median_ms: strip.median_ms }, metrics), c.strip.ops)
   }
   for (const c of figFx.seeded.cards) cmpOps(`seeded card "${c.name}"`, F.cardOps(c.data, null, metrics), c.ops)
   for (const c of figFx.seeded.strips) cmpOps(`seeded strip "${c.name}"`, F.stripOps({ ...c.data, median_ms: true }, metrics), c.ops)
-  console.log(`report figures: ${cases} renders, ${opsN} draw calls equal (${strings} strings), ${fields} data fields equal; ${ties} start/finish tie(s) broken the desktop's other way`)
+  // the fixture must keep reaching the desktop's noise pick of a label's side, or WEB-94.1 is untested
+  if (oi < 0 && !plates) fail('report figures: no fixture label sits on the desktop\'s other equal side')
+  console.log(`report figures: ${cases} renders, ${opsN} draw calls equal (${strings} strings), ${fields} data fields equal; ${ties} start/finish tie(s) broken the desktop's other way, ${plates} corner name(s) on its other equal side`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')
