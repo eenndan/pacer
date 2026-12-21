@@ -68,8 +68,8 @@ export function toSession(key: string, name: string, track: string, laps: readon
     for (let k = 0; k < n; k++) {
       while (j < m - 2 && first.t[j + 1]! < at[k]!) j++
       const d = first.t[j + 1]! - first.t[j]!, f = d > 0 ? Math.min(1, Math.max(0, (at[k]! - first.t[j]!) / d)) : 0
-      lat[k] = g.lat[j]! + (g.lat[j + 1]! - g.lat[j]!) * f
-      long[k] = g.long[j]! + (g.long[j + 1]! - g.long[j]!) * f
+      lat[k] = g.across[j]! + (g.across[j + 1]! - g.across[j]!) * f
+      long[k] = g.along[j]! + (g.along[j + 1]! - g.along[j]!) * f
     }
     s.g = { t: at, lat, long, source: g.source }
   }

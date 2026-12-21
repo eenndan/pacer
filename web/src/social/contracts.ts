@@ -74,9 +74,10 @@ export interface LapTrace {
 /** A lap's telemetry as the analysis views need it (WEB-102): the trace's own columns, four samples for
  *  each of its steps (maths.ts TELEMETRY_N), so both give the same time at the trace's samples. */
 export interface LapTelemetry extends LapTrace {
-  /** g at the same samples: lateral (+ left) and longitudinal (+ accelerating). Absent when the recording
-   *  had none; `source` says what measured it. */
-  g?: { lat: number[]; long: number[]; source: 'accl' | 'gps' }
+  /** g at the same samples: across the kart (+ left) and along it (+ accelerating). Not `lat` and `long`: a
+   *  check for a position in a post may then look for those two words. Absent when the recording had none;
+   *  `source` says what measured it. */
+  g?: { across: number[]; along: number[]; source: 'accl' | 'gps' }
 }
 
 /** What a lap was, on its track in its class, when it was shared (WEB-102). Derived from the laps that

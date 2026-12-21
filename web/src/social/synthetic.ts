@@ -156,7 +156,7 @@ function telemetryOf(c: Drive, lapTimeS: number): LapTelemetry {
     return [(v * v * turn) / (3 * ds) / G, (v * (c.speed[i(k + 1)]! - c.speed[i(k - 1)]!)) / (2 * ds) / G] as const
   })
   const col = (j: 0 | 1) => Array.from(alongLap(c.dist, at.map((g) => g[j]), TELEMETRY_N), (g) => Math.round(g * 100) / 100)
-  return { ...makeTrace(c, lapTimeS, TELEMETRY_N)!, g: { lat: col(0), long: col(1), source: 'gps' } }
+  return { ...makeTrace(c, lapTimeS, TELEMETRY_N)!, g: { across: col(0), along: col(1), source: 'gps' } }
 }
 
 // ---- people and words --------------------------------------------------------------------------

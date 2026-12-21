@@ -306,7 +306,7 @@ export class LocalApi implements SocialApi {
     const n = d.trace.t.length
     const whole = d.telemetry, m = whole?.t.length ?? 0
     if (!(d.lapTimeS > 0) || n < 2 || [d.trace.speed, d.trace.x, d.trace.y].some((a) => a.length !== n) ||
-      (whole && (m < 2 || [whole.speed, whole.x, whole.y, whole.g?.lat ?? whole.t, whole.g?.long ?? whole.t].some((a) => a.length !== m))) ||
+      (whole && (m < 2 || [whole.speed, whole.x, whole.y, whole.g?.across ?? whole.t, whole.g?.along ?? whole.t].some((a) => a.length !== m))) ||
       !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
       throw new SocialError('invalid', "This lap has no telemetry that can be shared.")
     }

@@ -27,5 +27,5 @@ export function telemetryOfLap(s: Session, lap: Lap): LapTelemetry | null {
   const media = g.source === 'accl' ? interp(onGps, s.t, s.mediaT).map((t) => t + (s.gpsLagS ?? 0)) : onGps
   const read = (at: Float64Array, v: Float64Array) => Array.from(interp(at, g.t, v), (x) => Math.round(x * 100) / 100)
   const lat = read(media, g.lat), long = read(onGps, g.long)
-  return [...lat, ...long].every(Number.isFinite) ? { ...whole, g: { lat, long, source: g.source } } : whole
+  return [...lat, ...long].every(Number.isFinite) ? { ...whole, g: { across: lat, along: long, source: g.source } } : whole
 }

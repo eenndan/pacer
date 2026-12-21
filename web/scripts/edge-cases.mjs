@@ -3541,13 +3541,13 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const out = foreign(page)
     /** The readout at every 20th of the trace's 200 steps, by the keys both pages have. */
     const walk = async () => {
-      await page.focus('.soc-chart')
-      await page.keyboard.press('Home')
+      const press = (k) => page.press('.soc-chart', k)   // focused each time: a page just opened focuses its heading
+      await press('Home')
       const said = []
       for (let i = 0; i <= 10; i++) {
         said.push(await page.getAttribute('.soc-chart', 'aria-valuetext'))
-        await page.keyboard.press('Shift+ArrowRight')
-        await page.keyboard.press('Shift+ArrowRight')
+        await press('Shift+ArrowRight')
+        await press('Shift+ArrowRight')
       }
       return said
     }
@@ -3575,8 +3575,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect((await text(page, '.soc-whose')).startsWith(`${who}'s lap, not yours`), `whose: ${await text(page, '.soc-whose')}`)
     expect(!(await page.$('.soc-study video')) && !(await page.$('.soc-study .laps, .soc-study .stats')), 'a view of what a lap does not carry')
     await step('the map moves the chart and the g-meter', async () => {
-      await page.focus('.soc-chart')
-      await page.keyboard.press('Home')
+      await page.press('.soc-chart', 'Home')
       const shot = (sel) => page.$eval(sel, (c) => c.toDataURL())
       const all = ['.soc-lap-map canvas', '.soc-chart canvas', '.gmeter-canvas'], was = await Promise.all(all.map(shot)), at = await page.getAttribute('.soc-chart', 'aria-valuenow')
       // A press well away from the start line: a finger's reach takes the nearest place on the lap.
@@ -3633,23 +3632,22 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.waitForSelector('.soc-study video')
       await views('my own')
       expect((await text(page, '.soc-whose')).startsWith('Your shared lap'), await text(page, '.soc-whose'))
-      await page.waitForFunction(() => document.querySelector('video').readyState >= 2)
-      const t = () => page.$eval('video', (v) => v.currentTime), len = await page.$eval('video', (v) => v.duration)
-      await page.focus('.soc-chart')
-      for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight')
-      await page.waitForFunction((l) => { const v = document.querySelector('video'); return !v.seeking && v.currentTime > 0.1 * l }, len)
+      await page.waitForFunction(() => document.querySelector('.soc-study video').readyState >= 2)
+      const t = () => page.$eval('.soc-study video', (v) => v.currentTime), len = await page.$eval('.soc-study video', (v) => v.duration)
+      for (let i = 0; i < 5; i++) await page.press('.soc-chart', 'Shift+ArrowRight')
+      await page.waitForFunction((l) => { const v = document.querySelector('.soc-study video'); return !v.seeking && v.currentTime > 0.1 * l }, len)
       const seekS = await t(), f0 = +(await page.getAttribute('.soc-chart', 'aria-valuenow'))
       await page.click('.soc-controls button[aria-label=Play]')
       await page.waitForFunction((a) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') > a + 5, f0)
       await page.click('.soc-controls button[aria-label=Pause]')
-      return `the video at ${seekS.toFixed(1)} s for a quarter of the lap, and playing moves the cursor`
+      return `the video at ${seekS.toFixed(1)} of ${len.toFixed(1)} s for a quarter of the lap, and playing moves the cursor`
     })
     const kept = await page.evaluate(() => new Promise((res) => {
       const o = indexedDB.open('pacer')
       o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.lowerBound('~')); g.onsuccess = () => { o.result.close(); res(g.result) } }
     }))
     const size = JSON.stringify(kept[0].telemetry).length
-    expect(kept.length === 1 && kept[0].telemetry.t.length === 801 && kept[0].telemetry.g.lat.length === 801 && !/GX\d|\.mp4|"lat"?:-?\d|"lon"/i.test(JSON.stringify(kept)), 'the telemetry kept with the lap is not what the contract says')
+    expect(kept.length === 1 && kept[0].telemetry.t.length === 801 && kept[0].telemetry.g.across.length === 801 && !/GX\d|\.mp4|"lat|"lon/i.test(JSON.stringify(kept)), 'the telemetry kept with the lap is not what the contract says')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${who}'s lap: map, chart and g-meter drawn and on one cursor; Δ equal at 11 places to the record and to the open recording's lap 2; that session unmoved; ${film}; ${(size / 1024).toFixed(1)} KB of telemetry kept; 0 foreign requests`
   },
@@ -3722,7 +3720,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await step('another class', async () => { const s = await share(quick, 'Record Lane', 'Other'); expect(/^New record.*first Other lap/.test(s), s) })
     const holder = secs(all.find((t) => t.track === 'Tinder Hollow').rows.find((r) => r.cls === 'Senior')?.time ?? '')
     const own = await step('a personal best only', async () => {
-      if (!(T[quick] > holder)) return 'not reached: this lap beats the sample record'
+      expect(T[quick] > holder, `the recording's lap (${T[quick]} ms) beats the sample record (${holder}): no place for a personal best`)
       expect((await share(mid, 'Tinder Hollow', 'Senior')) === '', 'a first own lap behind the record was congratulated')
       const s = await share(quick, 'Tinder Hollow', 'Senior')
       expect(s === `Personal best ${s3(T[mid], T[quick])} s quicker than your best Senior lap at Tinder Hollow.`, s)
@@ -3799,8 +3797,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
   },
 
   // WEB-100. A social address opened cold never shows the drop screen: every frame from the start of the
-  // document is looked at, the lazy chunks held back 400 ms so there are frames to see it in. The app's
-  // own addresses show it from the first; and it comes back when the navigation's chunk does not load.
+  // document is looked at, the lazy chunks held back 400 ms so there are frames to see it in. Home's and the
+  // app's own addresses show it from the first; and it comes back when the navigation's chunk does not load.
   async 'social-direct-link'() {
     // (no service worker: its cache would answer for the chunks held back here)
     const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
@@ -3817,14 +3815,15 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     })
     const said = []
     let k = 0
-    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/', '.soc-card'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
+    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await step(h, () => page.waitForSelector(sel, { timeout: 20000 }))
       const seen = await page.evaluate(() => window.__seen)
       expect(seen.length > 5 && !seen.some(Boolean), `${h}: the drop screen in ${seen.filter(Boolean).length} of ${seen.length} frames`)
       said.push(seen.length)
     }
-    for (const h of ['', '#/analyse']) {
+    // Home (WEB-102) and the bare analysis screen: from the first frame on, whatever comes below.
+    for (const h of ['', '#/', '#/following', '#/analyse']) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await page.waitForFunction(() => window.__seen.length > 5)
       expect((await page.evaluate(() => window.__seen)).every(Boolean), `"${h}": the drop screen is late`)
@@ -3835,7 +3834,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.goto(`${page.base}?n=${k++}#/lap/s1`)
     await step('back without the navigation', () => page.waitForSelector('#drop', { timeout: 20000 }))
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `6 addresses, ${said.join(' + ')} frames looked at, the drop screen in none; with no address and at #/analyse in every one; back when the navigation does not load; 0 foreign requests`
+    return `7 addresses, ${said.join(' + ')} frames looked at, the drop screen in none; at Home's three addresses and at #/analyse in every one; back when the navigation does not load; 0 foreign requests`
     } finally {
       await page.context().close()
     }
