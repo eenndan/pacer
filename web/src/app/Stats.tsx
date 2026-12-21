@@ -96,7 +96,8 @@ function CopySummary(props: { s: Session; demo: boolean }) {
       <button type="button" data-report="copy" onClick={() => void copy()}
         title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
         Copy stats summary</button>
-      <span role="status" data-report="said">{said}</span>
+      {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
+      <span data-report="said">{said}</span>
     </p>
   )
 }

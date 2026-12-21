@@ -661,6 +661,9 @@ from studio.dev._jail import divert_app_support
 divert_app_support('pacer-edge-')
 from studio.session import Session
 from studio import chapters, export_data
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
 s = Session.load(sys.argv[2:])
 print(json.dumps(export_data.stats_summary_text(s, None, title=chapters.loaded_label(s.chapters, sys.argv[2:])), ensure_ascii=False))
 `, root, ...files], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
