@@ -2005,5 +2005,46 @@ if (reportFx) {
   console.log(`report: ${cases} cases, ${lines} lines compared`)
 }
 
+// WEB-90: the slow-lap notes (fixtures/slowlaps.json, dump_slowlaps.py: the desktop's real
+// Session.slow_lap_notes on every synthetic session, held at the Laps table's surface; then the real
+// story.slow_lap_notes over stats.corner_matrix on seeded inputs for every branch the sessions miss) —
+// which laps, the culprit cue, the row text, the text and the rule, string-equal. The sessions' notes
+// are the web's own (the late message's stats.slow); the seeded ones go through slowLaps.ts on the
+// dump's inputs. A --real oracle carries its own (dump_slowlaps.real_of), with no seeded cases.
+const slowFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'slowlaps.json'), 'utf8')) : realExtra?.slowLaps
+if (slowFx) {
+  const { slowLapNotes } = await import(pathToFileURL(join(here, 'slowLaps.ts')).href)
+  const { withScales } = await import(pathToFileURL(join(here, 'statsMoments.ts')).href)
+  let strings = 0, notes = 0, cases = 0
+  const cmp = (where, got, want) => {
+    cases++
+    if (!want || !got) {
+      if (Boolean(got) !== Boolean(want)) fail(`slow laps ${where}: web ${got ? `${got.notes.length} notes` : 'none'}, desktop ${want ? `${want.notes.length} notes` : 'none'}`)
+      return
+    }
+    const bad = []
+    if (got.rule !== want.rule) bad.push(`rule: web ${JSON.stringify(got.rule)} ≠ ${JSON.stringify(want.rule)}`)
+    if (got.notes.length !== want.notes.length) bad.push(`laps: web ${got.notes.map((n) => n[0])} ≠ desktop ${want.notes.map((n) => n[0])}`)
+    want.notes.forEach((w, k) => w.forEach((v, j) => {
+      if (got.notes[k]?.[j] !== v) bad.push(`note ${k} [${j}]: web ${JSON.stringify(got.notes[k]?.[j])} ≠ ${JSON.stringify(v)}`)
+    }))
+    strings += 1 + 3 * want.notes.length
+    notes += want.notes.length
+    if (bad.length) fail(`slow laps ${where}: ${bad.slice(0, 4).join('; ')}`)
+  }
+  for (const [name, want] of Object.entries(slowFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`slow laps: no session for ${name}`); continue }
+    cmp(name, s.stats?.slow ?? null, want)
+  }
+  for (const c of slowFx.seeded ?? []) {
+    const m = c.matrix ? withScales(c.matrix, c.matrix.cids) : null
+    const got = slowLapNotes(new Map(c.times), m, c.first, new Map(c.leftOut))
+    cmp(`seeded "${c.name}"`, got?.notes.length ? got : null, c.want)
+  }
+  console.log(`slow laps: ${cases} cases (${Object.keys(slowFx.sessions).length} sessions, ${(slowFx.seeded ?? []).length} seeded), ` +
+    `${notes} notes, ${strings} strings (lap n, cue, row text, text, rule) compared`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

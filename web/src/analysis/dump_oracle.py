@@ -604,7 +604,7 @@ def real_extra_of(s, paths):
     WEB-45 adds STRAIGHTS, COASTING and CORNERS' Grip (est) column; WEB-50 PACE and DATA TRUST;
     WEB-63 the map line's channels and Quickest passes; WEB-64 the Stats tile groups; WEB-65 STINTS,
     MOMENTS and IDEAL LAP; WEB-68 the GPS timing quality; WEB-73 the rotation cross-check; WEB-74 the
-    skipped / desynced chapters; WEB-84 the GPS quality bar."""
+    skipped / desynced chapters; WEB-84 the GPS quality bar; WEB-90 the slow-lap notes."""
     sys.path.insert(0, HERE)
     import dump_charts as dc
     import dump_gmeter as dg
@@ -614,6 +614,7 @@ def real_extra_of(s, paths):
     import dump_report as drp
     import dump_rotation as dr
     import dump_sectors as ds
+    import dump_slowlaps as dsl
     import dump_stats_more as dsm
     import dump_tiles as dt
     import dump_timing as dtq
@@ -651,6 +652,8 @@ def real_extra_of(s, paths):
             "report": drp.real_of(s, paths),
             # WEB-65: STINTS, MOMENTS and the IDEAL LAP section (dump_stats_more.real_of)
             "statsMore": dsm.real_of(s),
+            # WEB-90: the slow-lap notes (dump_slowlaps.real_of: Session.slow_lap_notes, held as the Laps table holds them)
+            "slowLaps": dsl.real_of(s),
             # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)
             "charts": dc.real_of(s),
             # WEB-68: Session.timing_quality with its census counts and printed words (dump_timing)
