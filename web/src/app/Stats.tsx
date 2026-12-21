@@ -91,11 +91,28 @@ function CopySummary(props: { s: Session; demo: boolean }) {
       setSaid('could not copy the stats summary')
     }
   }
+  // WEB-93: export_controller.export_report. The picker opens before anything else awaits, while the
+  // click still counts as a gesture; 'documents', never the footage's folder.
+  const save = async () => {
+    const name = `${props.demo ? 'pacer-synthetic-demo' : (props.s.raw.chapterNames?.[0] ?? props.s.name).replace(/\.[^.]*$/, '')}_report.html`
+    try {
+      const to = await window.showSaveFilePicker?.({
+        suggestedName: name, startIn: 'documents', types: [{ description: 'HTML files', accept: { 'text/html': ['.html'] } }],
+      })
+      setSaid('building the session report…')
+      setSaid(await (await import('../analysis/reportPaint')).saveReport(props.s, props.demo, name, to ?? null))
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setSaid(`export failed: ${(e as Error).name}`)
+    }
+  }
   return (
     <p class="note" style={{ display: 'flex', gap: 'var(--s2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
       <button type="button" data-report="copy" onClick={() => void copy()}
         title="Copy this session's statistics — pace, ideal lap, peaks, driving — as plain text, with the ideal lap's lap count, ready to paste into a chat">
         Copy stats summary</button>
+      {props.s.stats?.idealSegs ? <button type="button" data-report="save" onClick={() => void save()}
+        title="A one-page self-contained report: session stats, lap table, map + chart snapshots — in the speed unit you're reading on screen">
+        Save session report…</button> : null}
       {/* not a live region: the view keeps one (App.tsx, WEB-42), the error line's */}
       <span data-report="said">{said}</span>
     </p>

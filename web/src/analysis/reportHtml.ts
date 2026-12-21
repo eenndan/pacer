@@ -5,10 +5,9 @@
 // caveat (story.note_trust_states). Each block is proven against the desktop's own page
 // (dump_report_html.py → fixtures/report_html.json → check.mjs's last block).
 //
-// NOTHING OFFERS THIS PAGE YET (DECISIONS WEB-91.1): every text section is here and proven, on the
-// branches a session rarely reaches too (WEB-95: ⊘ rows, sector splits, the abstain sentences, the
-// braking lines), but the page also needs its four figures. DOM-free; imported by nothing in the
-// app until the page is complete.
+// Every text section is here and proven, on the branches a session rarely reaches too (WEB-95: ⊘
+// rows, sector splits, the abstain sentences, the braking lines). The figures and the page's
+// assembly are ./reportDoc.ts's (WEB-93). DOM-free.
 
 import type { Coaching, CornerTip, Session } from '../contracts'
 import type { MomentsView } from './statsMoments'
