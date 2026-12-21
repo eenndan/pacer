@@ -14,9 +14,9 @@
 import type { Coaching, CornerTip, Session } from '../contracts'
 import type { MomentsView } from './statsMoments'
 import type { SlowLaps } from './slowLaps'
-import { unreadParts } from './unread'
+import { breakInSeriesParts, desyncedChapters, unreadParts } from './unread'
 import { pyFixed } from './ideal'
-import { APP_NAME, DASH, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
+import { APP_NAME, DASH, ODOMETER_NOTE, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
 
 /** html.escape(s, quote=True) */
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -152,6 +152,16 @@ export interface ReportHtmlInput {
   cornersNote: string
   /** The Coaching page's answer (Session.coaching), null with no corner model. */
   coaching: Coaching | null
+  /** The Laps table (export_data.laps_table, display=True, km/h): per lap of Session.laps its row
+   *  figures, the corners in order, the sector splits as the Laps tab prints them, the worker's
+   *  interpolated corners and ⊘ laps, and whether the recording has a break in series. */
+  laps: { n: number; t: number; dist: number; entry: number; kind?: 'dropout' | 'off-line' | 'missing-chapter'
+    corners: ({ t: number; v: number } | null)[]; splits: string[] | null }[]
+  cids: number[]
+  splitCols: number
+  interp: [number, string][]
+  excl: [number, number, number, string][]
+  breakNote: string | null
   /** data_quality.lap_warnings: the ⚠ laps (1-based), any kind. */
   warned: number[]
 }
@@ -165,7 +175,13 @@ export function reportHtmlInput(s: Session, summary: ReportInput | null): Report
     summary, best: lap ? { n: lap.n, t: lap.timeS } : null, moments: s.stats?.moments ?? null,
     slow: s.stats?.slow ?? null,
     corners: (s.stats?.corners ?? []).flatMap((r, k) => { const tip = s.stats?.cellTip?.crn?.[k]; return tip ? [{ cells: r.cells, marked: r.marked, tip }] : [] }),
-    cornersNote: s.stats?.cornersNote ?? '', coaching: s.coaching ?? null, warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
+    cornersNote: s.stats?.cornersNote ?? '', coaching: s.coaching ?? null,
+    laps: s.laps.flatMap((l, k) => (l.valid ? [{ n: l.n, t: l.timeS, dist: l.distanceM, entry: s.lapEdges ? s.lapEdges[4 * k + 2]! * 3.6 : NaN,
+      ...(l.excludedBy ? { kind: l.excludedBy } : {}), corners: (s.corners?.list ?? []).map((_, j) => { const c = l.corners?.[j]; return c ? { t: c.timeS, v: c.minSpeed * 3.6 } : null }),
+      splits: s.stats?.lapS?.byN[l.n] ?? null }] : [])),
+    cids: (s.corners?.list ?? []).map((c) => c.n), splitCols: s.stats?.lapS?.cols ?? 0,
+    interp: s.stats?.lapsTbl?.interp ?? [], excl: s.stats?.lapsTbl?.excl ?? [],
+    breakNote: breakNote(s, summary), warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
   }
 }
 
@@ -359,4 +375,87 @@ export function coachingBlock(h: ReportHtmlInput): string[] {
       `(IDEAL LAP below)${corners ? '; the note under CORNERS ties the two together.' : '.'}`))
   }
   return section('COACHING', out)
+}
+
+/** data_quality.break_in_series: a chapter skipped between two, or a desynced one. */
+function breakNote(s: Session, i: ReportInput): string | null {
+  const r = s.raw, names = r.chapterNames ?? []
+  const desynced = r.chapterMetaS ? desyncedChapters({ names, durationS: r.chapterDurationS, metaS: r.chapterMetaS }).length : 0
+  const p = breakInSeriesParts(i.skipped.map(([n]) => n), new Map(i.skipped), i.chapters, desynced)
+  return p ? p[0] + p[1] : null
+}
+const MARK_MEANING: [string, string][] = [
+  ['[p]', 'provisional: the start/finish line was auto-fitted and not confirmed, so this time is measured from an arbitrary point and will change if it moves'],
+  ['[e]', 'estimated: timing came from the video clock (an older camera with no GPS9), so a lap may read up to ~0.15 s off; not yet checked against official timing on such a camera'],
+  ['[b]', 'break in series: the recording is not continuous, so times either side of the break are not on the same footing'],
+  ['[u]', 'low reliability: a GPS dropout in this lap or at its line, or a recording whose quality gate rejected a concerning share of fixes or most of whose laps have such a dropout']]
+const FLAGS: [NonNullable<ReportHtmlInput['laps'][number]['kind']>, string, string][] = [
+  ['dropout', 'gps-dropout', 'GPS dropout'], ['off-line', 'off-line', 'left the line the other laps drive'],
+  ['missing-chapter', 'chapter-gap', 'timed across a missing chapter']]
+const INTERPOLATED_NOTE = 'Interpolated lists the corners this lap did not match on track: their time and apex cells ' +
+  'are interpolated between the neighbouring matches, which put them a median 0.22 s off an independently timed ' +
+  'crossing against 0.004 s for a matched one, measured on one recording before a September 2026 change to corner ' +
+  'matching and not re-measured since. Every value is still written; the column says which ones the app\'s own ' +
+  'corner tables leave out.'
+
+/** export_data._laps_head over report_laps_header's groups. */
+function lapsHead(h: ReportHtmlInput): string {
+  const top = ['Lap', 'Time (s)', 'Dist (m)', 'Entry (km/h)', 'Not counted'].map((l) => `<th rowspan="2">${esc(l)}</th>`)
+  const sub: string[] = []
+  if (h.splitCols) {
+    top.push(`<th colspan="${h.splitCols + 0}" class="grp">Splits (s)</th>`)
+    for (let k = 0; k < h.splitCols; k++) sub.push(`<th>S${k + 1}</th>`)
+  }
+  for (const c of h.cids) { top.push(`<th colspan="2" class="grp">C${c}</th>`); sub.push('<th>time (s)</th>', '<th>apex (km/h)</th>') }
+  top.push('<th rowspan="2">Quality</th>', '<th rowspan="2">Interpolated</th>')
+  if (!sub.length) return '<tr>' + top.map((t) => t.replace(' rowspan="2"', '')).join('') + '</tr>'
+  return `<tr>${top.join('')}</tr><tr>${sub.join('')}</tr>`
+}
+
+/** The Laps table (export_data._laps_section): laps_table(display=True) under the report's words,
+ *  the ⊘ laps muted in lap order, the best lap green (verified timing, best_lap_mark_ids), and the
+ *  notes that decode it: odometer, quality key, Not counted key, interpolated, break in series. */
+export function lapsBlock(h: ReportHtmlInput): string[] {
+  const i = h.summary, q = i.timing
+  const lowGps = !!q && (q.droppedFraction >= 0.08 || (q.lapDropouts[1] > 0 && q.lapDropouts[0] > 0.5 * q.lapDropouts[1]))
+  const session = [...(!i.verified ? ['[p]'] : []), ...(q?.media ? ['[e]'] : []), ...(h.breakNote ? ['[b]'] : []), ...(lowGps ? ['[u]'] : [])]
+  const interp = new Map(h.interp)
+  const rows = h.laps.map((l) => {
+    const marks = session.includes('[u]') || l.kind !== 'dropout' ? session : [...session, '[u]']
+    const cells = [String(l.n), pyFixed(l.t, 3), pyFixed(l.dist, 0), pyFixed(l.entry, 1), FLAGS.find((f) => f[0] === l.kind)?.[1] ?? '']
+    for (let k = 0; k < h.splitCols; k++) { const c = l.splits?.[k]?.replace(' ★', ''); cells.push(c ? c : DASH) }
+    for (const c of l.corners) cells.push(...(c ? [pyFixed(c.t, 2), pyFixed(c.v, 1)] : [DASH, DASH]))
+    cells.push(marks.join(' '), interp.get(l.n) ?? '')
+    return { n: l.n, cells }
+  })
+  const ncols = 7 + h.splitCols + 2 * h.cids.length
+  const count = h.excl.length ? `${rows.length} valid · ${h.excl.length} excluded` : `${rows.length}`
+  const out = ['<section class="wide">', `<h2>Laps (${count})</h2>`, '<table class="laps">' + lapsHead(h)]
+  // best_lap_mark_ids: the best and every lap printing its time, a ⚠ lap left out unless all are
+  const green = new Set<number>()
+  if (i.verified && h.best) {
+    green.add(h.best.n)
+    const warned = new Set(h.warned), clean = h.laps.some((l) => !warned.has(l.n)), bt = pyFixed(h.best.t, 3)
+    for (const l of h.laps) if (pyFixed(l.t, 3) === bt && !(warned.has(l.n) && clean)) green.add(l.n)
+  }
+  const muted = new Map(h.excl.map(([n, t, d, why]) => [n, `<td>${n}</td><td>${esc(pyFixed(t, 3))}</td><td>${esc(pyFixed(d, 0))}</td>` +
+    `<td style="text-align: left" colspan="${Math.max(ncols - 3, 1)}">${esc('excluded' + (why ? ': ' + why : ''))}</td>`]))
+  const merged: { n: number; cells: string[] | null }[] = [...rows, ...[...muted.keys()].map((n) => ({ n, cells: null }))]
+  merged.sort((a, b) => a.n - b.n)
+  for (const r of merged) {
+    if (!r.cells) { out.push(`<tr class="muted">${muted.get(r.n)}</tr>`); continue }
+    out.push(`<tr${green.has(r.n) ? ' class="best"' : ''}>` + r.cells.map((c, k) => (k === 4 ? `<td class="flag">${esc(c)}</td>` : `<td>${esc(c)}</td>`)).join('') + '</tr>')
+  }
+  out.push('</table>')
+  if (rows.length) out.push(note(ODOMETER_NOTE))
+  const present = new Set(rows.flatMap((r) => r.cells[ncols - 2]!.split(' ').filter(Boolean)))
+  const key = MARK_MEANING.filter(([m]) => present.has(m))
+  if (key.length) out.push('<p class="note">Quality markers in the Quality column (UK Government Analysis Function symbols): ' +
+    key.map(([c, m]) => `<b>${esc(c)}</b> ${esc(m)}`).join('; ') + '.</p>')
+  const flags = FLAGS.filter(([, f]) => rows.some((r) => r.cells[4] === f))
+  if (flags.length) out.push('<p class="note">Laps in the Not counted column are not counted in your bests: ' +
+    flags.map(([, f, why]) => `<b>${esc(f)}</b> ${esc(why)}`).join('; ') + '.</p>')
+  if (rows.some((r) => r.cells[ncols - 1])) out.push(note(INTERPOLATED_NOTE))
+  if (h.breakNote) out.push(note(`Break in series: ${h.breakNote}.`))
+  return [...out, '</section>']
 }

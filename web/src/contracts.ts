@@ -261,6 +261,10 @@ export interface Session {
      *  valid and excluded counts, the excluded laps' reasons in words, the first kept fix's wall
      *  clock (epoch ms, 0: none). Late message only. */
     report?: { v: number; x: number; why: string; wall: number }
+    /** WEB-91: the HTML report's Laps table figures the page has no cell for: [lap n, the corners
+     *  not matched on track ("C2 C5")] per valid lap with any, [lap n, time, distance, why] per ⊘ lap.
+     *  Late message only. */
+    lapsTbl?: { interp: [number, string][]; excl: [number, number, number, string][] }
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
      *  heading and (caption, value) tiles as printed; a group the desktop hides is null. Arrives with
      *  the late message (it reads the g-meter). */

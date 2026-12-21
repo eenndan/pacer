@@ -39,7 +39,7 @@ function fmtSigned(v: number, d = 2): string {
 /** studio.APP_NAME: the desktop's words, kept so the block is the desktop's (WEB-88.k). */
 export const APP_NAME = 'Pacer Studio'
 const MIDDLE_HALF_ROW = 'middle half · span'
-const ODOMETER_NOTE = 'Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, ' +
+export const ODOMETER_NOTE = 'Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, ' +
   'so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a ' +
   'straight line); an average speed, being that distance over the time, reads low by the same share.'
 

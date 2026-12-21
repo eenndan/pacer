@@ -2055,7 +2055,7 @@ if (slowFx) {
 // group, MOMENTS, CORNERS, SLOW LAPS, the Laps table) and every block the web builds
 // (analysis/reportHtml.ts) is compared string-equal, the generator <meta>'s version set aside, in the
 // desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
-// unread chapters patched) compare the meta header and SLOW LAPS, the blocks those patches reach.
+// unread chapters patched) compare the meta header, SLOW LAPS and the Laps table, the blocks those patches reach.
 const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
 if (htmlFx) {
   const R = await import(pathToFileURL(join(here, 'report.ts')).href)
@@ -2081,7 +2081,7 @@ if (htmlFx) {
     return out
   }
   const webDoc = (h) => [...H.headBlock(h.summary, 'Pacer Studio (web)'), ...H.metaBlock(h), ...H.coachingBlock(h), ...H.groupsBlock(h),
-    ...H.cornersBlock(h), ...H.slowLapsBlock(h), '</main></body></html>'].join('\n')
+    ...H.cornersBlock(h), ...H.slowLapsBlock(h), ...H.lapsBlock(h), '</main></body></html>'].join('\n')
   let cases = 0, equal = 0, left = new Set()
   const cmp = (where, s, input, want, only) => {
     cases++
@@ -2113,7 +2113,7 @@ if (htmlFx) {
     const s = statsSeen.get(c.base), i = R.reportInput(s, false), x = c.extra
     const input = { ...i, chapters: x.chapters, verified: x.verified, timing: x.timing, track: x.track, skipped: x.skipped,
       wall: x.day ? i.wall : 0 }
-    cmp(`seeded "${c.name}"`, s, input, c.want, ['meta', 'SLOW LAPS'])
+    cmp(`seeded "${c.name}"`, s, input, c.want, ['meta', 'SLOW LAPS', 'Laps'])
   }
   console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
 }
