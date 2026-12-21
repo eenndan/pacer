@@ -1,0 +1,183 @@
+// The social views' canvases (WEB-98), on the session view's helpers and its colours: the lap's line
+// by speed on the map's ramp, a sparkline, and the speed chart with its Δ strip.
+
+import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
+import { gap } from '../app/format'
+import { RAINBOW_N, bucketize, rainbowColors, segValues } from '../analysis/mapLine'
+import type { LapTrace, Track } from './contracts'
+import { atFraction, deltaTo } from './maths'
+
+const RAMP = rainbowColors()
+const KMH = 3.6
+const HALO = 'rgba(8, 10, 12, 0.8)'
+
+export function begin(canvas: HTMLCanvasElement, size: CanvasSize): CanvasRenderingContext2D {
+  const ctx = context2d(canvas, size.dpr)
+  ctx.clearRect(0, 0, size.w, size.h)
+  ctx.lineJoin = ctx.lineCap = 'round'
+  return ctx
+}
+
+/** A lap coloured by its speed (or a track's plain outline), the start line, and the marker at the
+ *  fraction `at` of the lap. */
+export function drawMap(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, what: LapTrace | Track, width = 3.5, at: number | null = null): void {
+  const lap = 't' in what ? what : null
+  const xs = 't' in what ? what.x : what.outline.map((p) => p[0]), ys = 't' in what ? what.y : what.outline.map((p) => p[1])
+  const pad = width + 8
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const k = Math.max(1e-6, Math.min((w - 2 * pad) / Math.max(1, x1 - x0), (h - 2 * pad) / Math.max(1, y1 - y0)))
+  const X = (x: number) => w / 2 + k * (x - (x0 + x1) / 2), Y = (y: number) => h / 2 - k * (y - (y0 + y1) / 2)
+  const line = new Path2D()
+  xs.forEach((x, i) => (i ? line.lineTo(X(x), Y(ys[i]!)) : line.moveTo(X(x), Y(ys[i]!))))
+  if (!lap) line.closePath()
+  ctx.strokeStyle = lap ? 'rgba(138, 144, 153, 0.28)' : THEME.dim
+  ctx.lineWidth = lap ? width + 3 : width
+  ctx.stroke(line)
+  if (lap) {
+    const { ids } = bucketize(segValues(lap.t.map(() => 0), lap.speed), RAINBOW_N)
+    const paths = RAMP.map(() => new Path2D())
+    ids.forEach((b, i) => {
+      if (b < 0) return
+      paths[b]!.moveTo(X(xs[i]!), Y(ys[i]!))
+      paths[b]!.lineTo(X(xs[i + 1]!), Y(ys[i + 1]!))
+    })
+    ctx.lineWidth = width
+    RAMP.forEach((c, b) => { ctx.strokeStyle = c; ctx.stroke(paths[b]!) })
+  }
+  // The start line, square to the first step.
+  const dx = X(xs[1]!) - X(xs[0]!), dy = Y(ys[1]!) - Y(ys[0]!), l = Math.hypot(dx, dy) || 1, r = width + 3
+  ctx.lineCap = 'butt'
+  for (const [c, lw] of [[HALO, 5], ['#ffffff', 3]] as const) {
+    ctx.strokeStyle = c
+    ctx.lineWidth = lw
+    ctx.beginPath()
+    ctx.moveTo(X(xs[0]!) - (dy / l) * r, Y(ys[0]!) + (dx / l) * r)
+    ctx.lineTo(X(xs[0]!) + (dy / l) * r, Y(ys[0]!) - (dx / l) * r)
+    ctx.stroke()
+  }
+  if (at === null || !lap) return
+  for (const [c, rad] of [['rgba(8, 10, 12, 0.7)', 8], [THEME.marker, 5]] as const) {
+    ctx.beginPath()
+    ctx.arc(X(atFraction(xs, at)), Y(atFraction(ys, at)), rad, 0, Math.PI * 2)
+    ctx.fillStyle = c
+    ctx.fill()
+  }
+}
+
+const curve = (v: readonly number[], X: (f: number) => number, Y: (v: number) => number): Float32Array => {
+  const xy = new Float32Array(2 * v.length)
+  v.forEach((s, i) => { xy[2 * i] = X(i / (v.length - 1)); xy[2 * i + 1] = Y(s) })
+  return xy
+}
+
+export function drawSpark(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, t: LapTrace): void {
+  const span = Math.max(1, t.maxSpeed - t.minSpeed)
+  ctx.strokeStyle = THEME.accent
+  ctx.lineWidth = 1.5
+  strokePolyline(ctx, curve(t.speed, (f) => 1 + f * (w - 2), (v) => h - 3 - ((v - t.minSpeed) / span) * (h - 6)))
+}
+
+/** The chart's plot margins, CSS px: the session view's. */
+export const M = { l: 38, r: 10, t: 22, b: 22 }
+
+/** Speed over the lap's distance, the reference dashed on the same fractions of the lap, and under
+ *  them the Δ to it; `at` is the cursor. */
+export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, lap: LapTrace, ref: LapTrace | null, at: number | null): void {
+  const x0 = M.l, x1 = w - M.r, bottom = h - M.b
+  const strip = ref ? Math.round((bottom - M.t) * 0.28) : 0, y1 = bottom - (strip ? strip + 8 : 0)
+  if (x1 - x0 < 20 || y1 - M.t < 20) return
+  const step = 10 * Math.max(1, Math.round(niceStep((lap.maxSpeed - lap.minSpeed) * KMH, 5) / 10))
+  const lo = Math.floor((Math.min(lap.minSpeed, ref?.minSpeed ?? Infinity) * KMH) / step) * step
+  const hi = Math.max(lo + step, Math.ceil((Math.max(lap.maxSpeed, ref?.maxSpeed ?? 0) * KMH) / step) * step)
+  const X = (f: number) => x0 + f * (x1 - x0), Y = (v: number) => y1 - ((v * KMH - lo) / (hi - lo)) * (y1 - M.t)
+  ctx.font = THEME.font
+  ctx.lineWidth = 1
+  ctx.strokeStyle = THEME.line
+  ctx.fillStyle = THEME.dim
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'right'
+  for (let v = lo; v <= hi; v += step) {
+    const y = Math.round(Y(v / KMH)) + 0.5
+    ctx.beginPath()
+    ctx.moveTo(x0, y)
+    ctx.lineTo(x1, y)
+    ctx.stroke()
+    ctx.fillText(String(v), x0 - 6, y)
+  }
+  ctx.textAlign = 'left'
+  ctx.fillText('km/h', 4, 9)
+  ctx.textAlign = 'center'
+  const ds = niceStep(lap.lengthM, Math.max(3, (x1 - x0) / 110))
+  for (let d = 0; d <= lap.lengthM; d += ds) ctx.fillText(d ? String(d) : '0 m', X(d / lap.lengthM), h - 10)
+  if (ref) {
+    ctx.strokeStyle = THEME.secondary
+    ctx.lineWidth = 1.25
+    ctx.setLineDash([5, 4])
+    strokePolyline(ctx, curve(ref.speed, X, Y))
+    ctx.setLineDash([])
+  }
+  ctx.strokeStyle = THEME.accent
+  ctx.lineWidth = 1.75
+  strokePolyline(ctx, curve(lap.speed, X, Y))
+
+  let D: ((d: number) => number) | null = null
+  const delta = ref ? deltaTo(lap, ref) : null
+  if (delta) {
+    const top = bottom - strip, a = Math.min(0, ...delta), b = Math.max(0, ...delta), span = Math.max(0.05, b - a)
+    D = (d) => top + 3 + ((b - d) / span) * (strip - 6)
+    const z = D(0), xy = curve(delta, X, D)
+    const area = new Path2D()
+    area.moveTo(x0, z)
+    for (let i = 0; i < xy.length; i += 2) area.lineTo(xy[i]!, xy[i + 1]!)
+    area.lineTo(x1, z)
+    // Above the zero line the lap is behind, below it ahead.
+    for (const [c, y, hh] of [[THEME.behind, top, z - top], [THEME.ahead, z, bottom - z]] as const) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x0, y, x1 - x0, hh)
+      ctx.clip()
+      ctx.globalAlpha = 0.35
+      ctx.fillStyle = c
+      ctx.fill(area)
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = c
+      ctx.lineWidth = 1.5
+      strokePolyline(ctx, xy)
+      ctx.restore()
+    }
+    ctx.strokeStyle = THEME.dim
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x0, z)
+    ctx.lineTo(x1, z)
+    ctx.stroke()
+    ctx.textAlign = 'right'
+    ctx.fillText('Δ s', x0 - 6, z)
+  }
+
+  if (at === null) return
+  const x = X(at), v = atFraction(lap.speed, at)
+  ctx.strokeStyle = THEME.marker
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(x, M.t)
+  ctx.lineTo(x, bottom)
+  ctx.stroke()
+  ctx.fillStyle = THEME.marker
+  for (const y of [Y(v), ...(D ? [D(atFraction(delta!, at))] : [])]) {
+    ctx.beginPath()
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.font = THEME.fontBold
+  ctx.fillStyle = THEME.fg
+  ctx.textAlign = 'right'
+  ctx.fillText(readout(lap, ref, at), x1, 9)
+}
+
+/** The cursor in words: the chart's readout and its spoken value. */
+export function readout(lap: LapTrace, ref: LapTrace | null, at: number): string {
+  const v = `${Math.round(at * lap.lengthM)} m · ${Math.round(atFraction(lap.speed, at) * KMH)}`
+  if (!ref) return `${v} km/h`
+  return `${v} vs ${Math.round(atFraction(ref.speed, at) * KMH)} km/h · Δ ${gap(atFraction(lap.t, at) - atFraction(ref.t, at))}`
+}

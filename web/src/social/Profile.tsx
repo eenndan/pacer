@@ -1,0 +1,104 @@
+// A driver's page, and one's own (WEB-98). Accounts are not connected: "Me" is a profile kept in this
+// browser, with no password, and the page says so.
+
+import { useState } from 'preact/hooks'
+import { api } from './api'
+import type { User, UserProfile } from './contracts'
+import { refreshFeed } from './kept'
+import { Avatar, Failed, Heading, LapList, failed, plural, useAsync } from './ui'
+
+const NOT_CONNECTED = 'Accounts are not connected yet: this profile lives in this browser only, with no password, and nobody else can see it.'
+
+function ProfileForm(props: { user: User | null; onDone: () => void; onCancel?: () => void }) {
+  const { user } = props
+  const [error, say] = useState<string | null>(null)
+  const save = async (e: SubmitEvent) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget as HTMLFormElement)
+    const draft = { handle: String(f.get('handle')), name: String(f.get('name')), bio: String(f.get('bio')) }
+    try {
+      await (user ? api.updateMe(draft) : api.signIn(draft))
+      refreshFeed()
+      props.onDone()
+    } catch (err) {
+      say(failed(err))
+    }
+  }
+  return (
+    <form class="soc-form" onSubmit={save}>
+      <label>Name<input name="name" maxLength={40} required defaultValue={user?.name} autocomplete="off" /></label>
+      <label>Handle<input name="handle" maxLength={21} required defaultValue={user?.handle} autocomplete="off" autocapitalize="none" spellcheck={false} /></label>
+      <label>About<input name="bio" maxLength={160} defaultValue={user?.bio} autocomplete="off" /></label>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
+      <div class="soc-acts">
+        <button type="submit" class="primary">{user ? 'Save' : 'Start'}</button>
+        {props.onCancel ? <button type="button" onClick={props.onCancel}>Cancel</button> : null}
+      </div>
+    </form>
+  )
+}
+
+function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => void }) {
+  const { profile } = props
+  const [error, say] = useState<string | null>(null)
+  const click = () => api.follow(profile.user.handle, !profile.following).then(props.set, (e) => say(failed(e)))
+  return (
+    <>
+      <button type="button" class={profile.following ? undefined : 'primary'} aria-pressed={profile.following} onClick={click}>
+        {profile.following ? 'Following' : 'Follow'}
+      </button>
+      {error ? <span class="soc-err" role="alert">{error}</span> : null}
+    </>
+  )
+}
+
+export function Profile(props: { handle: string; onMe?: () => void }) {
+  const p = useAsync(() => api.user(props.handle), [props.handle])
+  const [editing, edit] = useState(false)
+  if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
+  if (!p.data) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
+  const { user, isMe, stats, followers } = p.data
+  const changed = () => { edit(false); (props.onMe ?? p.retry)() }
+  return (
+    <div class="soc-profile">
+      <header class="soc-panel soc-profile-head">
+        <Avatar user={user} big />
+        <div class="soc-profile-id">
+          <Heading title={user.name} />
+          <p class="note">@{user.handle}{isMe ? '' : ` · ${plural(followers, 'follower')}`}</p>
+          {user.bio ? <p>{user.bio}</p> : null}
+        </div>
+        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <FollowButton profile={p.data} set={p.set} />}
+        <dl class="soc-stats">
+          {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
+        </dl>
+        {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
+        {isMe ? (
+          <p class="note soc-local">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
+        ) : null}
+      </header>
+      <section aria-labelledby="soc-laps">
+        <h2 id="soc-laps">Laps</h2>
+        <LapList grid load={(c) => api.userLaps(user.handle, c)}
+          empty={isMe ? 'Nothing shared yet. Open a recording under Analyse, then Share lap….' : 'Nothing shared yet.'} />
+      </section>
+    </div>
+  )
+}
+
+export function Me() {
+  const me = useAsync(() => api.me(), [])
+  if (me.error) return <Failed line={me.error} retry={me.retry} />
+  if (me.data) return <Profile key={me.data.handle} handle={me.data.handle} onMe={me.retry} />
+  return <SignIn onDone={me.retry} />
+}
+
+function SignIn(props: { onDone: () => void }) {
+  return (
+    <div class="soc-panel soc-signin">
+      <Heading title="Your profile" />
+      <p class="note">{NOT_CONNECTED}</p>
+      <ProfileForm user={null} onDone={props.onDone} />
+    </div>
+  )
+}

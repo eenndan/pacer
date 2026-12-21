@@ -36,6 +36,7 @@ export function prefetchPanels(): void {
   void loadExport().catch(() => {})
   void loadSectors().catch(() => {})
   void loadMapLine().catch(() => {})   // WEB-59: the map line's colouring (registers on load)
+  void import('../social/nav').catch(() => {})   // WEB-98: Home · Analyse · Me and the hash routes, on load
 }
 
 function mount(): void {
