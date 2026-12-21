@@ -420,6 +420,26 @@ counts and timings only):
   + the cut copy give 27 laps, the skipped and missing-chapter clauses in one line, and 356 ms. In
   both, DATA TRUST's 9 rows (Chapter not read among them) equal the desktop's `Session.load` on the
   same files, in order.
+- The seek bar and the GPS quality bar on the real recording (WEB-84, `journey.mjs --seek`, load
+  average 2.1–3.3): a press → its first frame 112 ms median, 209 p95, 237 max of 40 presses over the
+  three chapters (118 / 237 ms for the 19 that change chapter), each landing within one frame of the
+  pointer's time. A 5 s drag across chapter 1's end: 205 seeks issued, 47 landed (latest wins), the
+  last frame on target in chapter 2. ←/→, Shift, Home and End land within a frame. Over 20 s of play
+  the playhead stays within 0.08 px of the presented frame, 0 of 1,198 frames drop, rAF frames 16.7 ms
+  at p50, p95 and max, no long task, no quality-bar draw. In a compare the bar spans lap A and a
+  press settles pane B in 50 ms, 1.4 ms from its target. The quality bar draws 16 ms after the late
+  message (999 ms from the drop). Its non-good segments on the canvas equal the model's (16 at
+  397 px, 10 at 90 px), and those runs equal the desktop's `_QualityStrip.runs()` at the same widths.
+  The hover stays inside the viewport. A seek to the first non-good segment puts the playhead 0.00 px
+  from its edge, and a resize redraws once. `dump_oracle.py --real` now carries the bar, and
+  `check.mjs --oracle` finds the web's own 3,550 holed cells equal to `Session.quality_timeline`:
+  93 segments at three widths, 58 hovers and the resting tooltip string-equal. With chapter 3 an
+  unreadable copy, the bar ends at chapter 2's video, End lands in chapter 2 and nothing is inked
+  past the strip. Regression against WEB-81: drop → laps 622 ms median, 639 max of 7; lap click →
+  first frame 97 / 195 ms of 12. One bug, fixed: past 10 minutes the lap clock gains a digit, and
+  the bar beside it narrowed by 11 px (408 → 397). A press then left the handle about 3 % off the
+  pointer, and a drag across chapter 1's end ended 60 s away from it. The clock now holds the width
+  of the widest time the session can show.
 
 In Playwright's WebKit and Firefox (report-only rows of `npm run budgets`, the 2-chapter synthetic
 recording, 10 lap clicks): lap click → first frame about 30 ms median in WebKit, up to ~125 ms when
