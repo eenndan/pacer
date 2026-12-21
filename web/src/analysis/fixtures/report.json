@@ -1,0 +1,270 @@
+{
+ "generator": "web/src/analysis/dump_report.py",
+ "sessions": {
+  "known": {
+   "chapters": [
+    "GX019001.MP4",
+    "GX029001.MP4"
+   ],
+   "want": "Pacer Studio — session summary\nrecording 9001 · 2 chapters · Synthetic demo circuit · 2026-06-01\nTiming: verified start line · GPS9 true clock\n\nSESSION\n  laps        6 valid\n  GPS trace   5:32\n  moving      5:32\n  distance    6.7 km\n  on track    10:00–10:05\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                      0:44.869\n  median lap · 6 clean laps     0:45.444\n  race pace · best 3-lap mean   0:45.173\n  best rolling · level          0:44.830\n  σ lap                         2.17 s\n  middle half · span            0.32 s\n  median − best                 +0.57 s\n  consistency · σ/median        4.8 %\n  within 1% of best             2 / 6\n  trend · improving             −0.08 s/lap\n\nIDEAL LAP\n  ideal lap · 6 laps            0:44.764\n  on the table · vs your best   0.11 s\n  Stitched from 5 of your 6 clean laps, across the 7 corners and 8 straights Pacer found here. Both counts set it: the ideal is the minimum over those laps of those pieces, so more laps find a lower one and a different set of corners cuts it differently. GPS noise lowers it too: a minimum keeps each piece's luckiest timing, so part of the gap is timing luck, not time to find, and no single recording can measure how much.\n\nSPEED · G\n  top speed · lap 4             98.3 km/h\n  slowest point · typical lap   46.6 km/h\n  peak lateral g                1.65 g\n  peak braking g                1.23 g\n\nDRIVING\n  on the brakes / lap · median   5.0 s\n  brake events / lap             7\n  coasting / lap · median        0.0 s\n  longest coast                  0.0 s\n  grip envelope · p98            1.46 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.160 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.160 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  "unknown": {
+   "chapters": [
+    "GX019001.MP4",
+    "GX029001.MP4"
+   ],
+   "want": "Pacer Studio — session summary\nrecording 9001 · 2 chapters · 2026-06-01\nTiming: PROVISIONAL — the start/finish line was auto-fitted and not confirmed, so every lap time and split below is measured from an arbitrary point.\n\nSESSION\n  laps        7 valid\n  GPS trace   6:17\n  moving      6:17\n  distance    7.7 km\n  on track    10:00–10:06\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                      0:44.948\n  median lap · 7 clean laps     0:45.216\n  race pace · best 3-lap mean   0:45.202\n  best rolling · level          0:44.944\n  σ lap                         2.15 s\n  middle half · span            0.46 s\n  median − best                 +0.27 s\n  consistency · σ/median        4.8 %\n  within 1% of best             5 / 7\n  trend · improving             −0.09 s/lap\n\nIDEAL LAP\n  ideal lap · 7 laps            0:44.814\n  on the table · vs your best   0.13 s\n  Stitched from 5 of your 7 clean laps, across the 7 corners and 8 straights Pacer found here. Both counts set it: the ideal is the minimum over those laps of those pieces, so more laps find a lower one and a different set of corners cuts it differently. GPS noise lowers it too: a minimum keeps each piece's luckiest timing, so part of the gap is timing luck, not time to find, and no single recording can measure how much.\n\nSPEED · G\n  top speed · laps 3, 4 and 1 more   98.0 km/h\n  slowest point · typical lap        48.0 km/h\n  peak lateral g                     1.56 g\n  peak braking g                     1.20 g\n\nDRIVING\n  on the brakes / lap · median   4.9 s\n  brake events / lap             7\n  coasting / lap · median        0.0 s\n  longest coast                  0.0 s\n  grip envelope · p98            1.46 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.160 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.160 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  "damaged": {
+   "chapters": [
+    "GX019001.MP4"
+   ],
+   "want": "Pacer Studio — session summary\nrecording 9001 · Synthetic demo circuit · 2026-06-01\nTiming: GPS LOW — GPS dropped out inside 5 of 7 laps, so lap times can't be trusted enough to judge a PB.\n\nSESSION\n  laps        7 valid · 5 with a GPS dropout\n  GPS trace   6:17\n  moving      5:46\n  distance    7.4 km\n  on track    10:00–10:06\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                                      0:45.297\n  median lap · 2 clean laps                     0:45.427\n  race pace · needs 3 clean laps in a row       —\n  best rolling · needs 2 clean laps in a row    —\n  σ lap · needs 3 clean laps                    —\n  median − best · needs 3 clean laps            —\n  consistency · σ/median · needs 3 clean laps   —\n  within 1% of best · needs 3 clean laps        —\n  trend · needs 6 clean laps                    —\n  Race pace needs 3 clean laps in a row; this session has 2 clean laps, at most 1 in a row. Best rolling needs 2 clean laps in a row; this session has 2 clean laps, at most 1 in a row. σ lap needs 3 clean laps; this session has 2. Median − best needs 3 clean laps; this session has 2. Consistency σ/median needs 3 clean laps; this session has 2. Within 1% of best needs 3 clean laps; this session has 2. Trend needs 6 clean laps; this session has 2.\n\nIDEAL LAP\n  ideal lap · 2 laps            0:45.144\n  on the table · vs your best   0.15 s\n  Stitched from 2 of your 2 clean laps, across the 7 corners and 8 straights Pacer found here. Both counts set it: the ideal is the minimum over those laps of those pieces, so more laps find a lower one and a different set of corners cuts it differently. GPS noise lowers it too: a minimum keeps each piece's luckiest timing, so part of the gap is timing luck, not time to find, and no single recording can measure how much.\n\nSPEED · G\n  top speed · lap 2             98.5 km/h\n  slowest point · typical lap   47.5 km/h\n  peak lateral g                1.54 g\n  peak braking g                1.22 g\n\nDRIVING\n  on the brakes / lap · median   5.2 s\n  brake events / lap             7\n  coasting / lap · median        0.0 s\n  longest coast                  0.0 s\n  grip envelope · p98            1.45 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.160 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.160 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  "cut": {
+   "chapters": [
+    "GX019001.MP4"
+   ],
+   "want": "Pacer Studio — session summary\nrecording 9001 · Synthetic demo circuit · 2026-06-01\nTiming: verified start line · GPS9 true clock\n\nSESSION\n  laps        10 valid · 1 off the line\n  GPS trace   8:32\n  moving      8:32\n  distance    10.5 km\n  on track    10:00–10:08\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                      0:44.957\n  median lap · 9 clean laps     0:45.278\n  race pace · best 3-lap mean   0:45.106\n  best rolling                  0:44.827\n  σ lap                         1.77 s\n  middle half · span            0.21 s\n  median − best                 +0.32 s\n  consistency · σ/median        3.9 %\n  within 1% of best             7 / 9\n  trend · steady                −0.01 s/lap\n\nIDEAL LAP\n  ideal lap · 9 laps            0:44.626\n  on the table · vs your best   0.33 s\n  Stitched from 5 of your 9 clean laps, across the 7 corners and 8 straights Pacer found here. Both counts set it: the ideal is the minimum over those laps of those pieces, so more laps find a lower one and a different set of corners cuts it differently. GPS noise lowers it too: a minimum keeps each piece's luckiest timing, so part of the gap is timing luck, not time to find, and no single recording can measure how much.\n\nSPEED · G\n  top speed · lap 10            98.2 km/h\n  slowest point · typical lap   47.9 km/h\n  peak lateral g                1.71 g\n  peak braking g                1.26 g\n\nDRIVING\n  on the brakes / lap · median   5.1 s\n  brake events / lap             7\n  coasting / lap · median        0.0 s\n  longest coast                  0.0 s\n  grip envelope · p98            1.47 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.160 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.160 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  }
+ },
+ "seeded": [
+  {
+   "name": "provisional, video clock, a chapter not read between two, excluded and ⚠ by kind",
+   "tiles": "stop, runs, three-way top speed",
+   "extra": {
+    "verified": false,
+    "timing": {
+     "media": true,
+     "moving": 0,
+     "rejected": 0,
+     "spacingS": 0.1,
+     "droppedFraction": 0.0,
+     "inLaps": null,
+     "movingFraction": 0.0,
+     "outsideS": 0.0,
+     "lapDropouts": [
+      0,
+      0
+     ],
+     "dropoutWhere": [
+      0,
+      0
+     ]
+    },
+    "kinds": {
+     "2": "dropout",
+     "3": "offLine"
+    },
+    "reasons": [
+     "open",
+     "band"
+    ],
+    "skipped": [
+     [
+      "GX020042.MP4",
+      "incomplete"
+     ]
+    ],
+    "chapters": [
+     "GX010042.MP4",
+     "GX030042.MP4"
+    ],
+    "track": "Lonato",
+    "rolling": 59.8,
+    "thetaB": 0.25
+   },
+   "want": "Pacer Studio — session summary\nrecording 0042 · 2 chapters · Lonato · 2026-09-21\nTiming: PROVISIONAL — the start/finish line was auto-fitted and not confirmed, so every lap time and split below is measured from an arbitrary point. · ESTIMATED — Timing estimated from the video clock (older GoPro without GPS9) — a lap may read up to ~0.15 s off.\nNot read: 1 chapter could not be read and was left out (chapter 2, GX020042.MP4: its telemetry track couldn't be read, so the copy is probably incomplete), so the recording closes over the gap: a lap timed across it is wrong, and no personal best is judged until chapter 2 can be read.\n\nSESSION\n  laps        4 valid · 2 excluded (1 doesn't end where it started, 1 off the session median) · 1 with a GPS dropout · 1 off the line\n  GPS trace   6:40\n  moving      6:10\n  distance    7.4 km\n  on track    14:13–14:20\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                                      1:00.000\n  median lap · 2 clean laps                     1:00.500\n  race pace · needs 3 clean laps in a row       —\n  best rolling                                  0:59.800\n  σ lap · needs 3 clean laps                    —\n  median − best · needs 3 clean laps            —\n  consistency · σ/median · needs 3 clean laps   —\n  within 1% of best · needs 3 clean laps        —\n  trend · needs 6 clean laps                    —\n  Race pace needs 3 clean laps in a row; this session has 2. σ lap needs 3 clean laps; this session has 2. Median − best needs 3 clean laps; this session has 2. Consistency σ/median needs 3 clean laps; this session has 2. Within 1% of best needs 3 clean laps; this session has 2. Trend needs 6 clean laps; this session has 2.\n\nSPEED · G\n  top speed · laps 1, 2 and 1 more   98.2 km/h\n  slowest point · typical lap        49.0 km/h\n  peak lateral g                     2.25 g\n  peak braking g                     1.37 g\n\nDRIVING\n  on the brakes / lap · median   3.5 s\n  brake events / lap             4\n  coasting / lap · median        2.1 s\n  longest coast                  2.2 s\n  grip envelope · p98            1.48 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.250 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.250 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  {
+   "name": "no g-meter, no wall clock, GPS low by share, a non-GoPro file",
+   "tiles": "broken trace, no g, two-way top speed",
+   "extra": {
+    "verified": true,
+    "timing": {
+     "media": false,
+     "moving": 0,
+     "rejected": 0,
+     "spacingS": 0.1,
+     "droppedFraction": 0.12,
+     "inLaps": null,
+     "movingFraction": 0.0,
+     "outsideS": 0.0,
+     "lapDropouts": [
+      0,
+      0
+     ],
+     "dropoutWhere": [
+      0,
+      0
+     ]
+    },
+    "kinds": {},
+    "reasons": [],
+    "skipped": [],
+    "chapters": [
+     "clip.mp4"
+    ],
+    "track": null,
+    "rolling": 50.2,
+    "thetaB": null
+   },
+   "want": "Pacer Studio — session summary\nclip.mp4\nTiming: GPS LOW — GPS quality low — 12% of fixes were rejected; times may be less accurate.\n\nSESSION\n  laps        2 valid\n  GPS trace   1:30\n  moving      1:30\n  distance    —\n  Distance not shown: only 0% of this trace's GPS steps are physically possible at the speed the same trace reports — the rest are dropped fixes, so a path length would be a fiction. The recorded time and the lap statistics are unaffected.\n\nPACE\n  best lap                                      0:50.000\n  median lap · 2 clean laps                     0:50.250\n  race pace · needs 3 clean laps in a row       —\n  best rolling                                  0:50.200\n  σ lap · needs 3 clean laps                    —\n  median − best · needs 3 clean laps            —\n  consistency · σ/median · needs 3 clean laps   —\n  within 1% of best · needs 3 clean laps        —\n  trend · needs 6 clean laps                    —\n  Race pace needs 3 clean laps in a row; this session has 2. σ lap needs 3 clean laps; this session has 2. Median − best needs 3 clean laps; this session has 2. Consistency σ/median needs 3 clean laps; this session has 2. Within 1% of best needs 3 clean laps; this session has 2. Trend needs 6 clean laps; this session has 2.\n\nSPEED · G\n  top speed · laps 1 and 2      80.0 km/h\n  slowest point · typical lap   40.5 km/h\n  peak lateral g                —\n  peak braking g                —\n"
+  },
+  {
+   "name": "no clean lap, GPS low by the lap vote, ⚠ dropout and missing chapter",
+   "tiles": "no clean lap",
+   "extra": {
+    "verified": true,
+    "timing": {
+     "media": false,
+     "moving": 0,
+     "rejected": 0,
+     "spacingS": 0.1,
+     "droppedFraction": 0.0,
+     "inLaps": null,
+     "movingFraction": 0.0,
+     "outsideS": 0.0,
+     "lapDropouts": [
+      2,
+      2
+     ],
+     "dropoutWhere": [
+      2,
+      0
+     ]
+    },
+    "kinds": {
+     "0": "dropout",
+     "1": "gap"
+    },
+    "reasons": [
+     "stopped"
+    ],
+    "skipped": [],
+    "chapters": [
+     "GX010009.MP4"
+    ],
+    "track": "Kart Planet",
+    "rolling": 54.0,
+    "thetaB": 0.31
+   },
+   "want": "Pacer Studio — session summary\nrecording 0009 · Kart Planet · 2026-09-21\nTiming: GPS LOW — GPS fixes are missing at the line on 2 of 2 laps, so lap times can't be trusted enough to judge a PB.\n\nSESSION\n  laps        2 valid · 1 excluded (1 with a stop) · 1 with a GPS dropout · 1 across a missing chapter\n  GPS trace   2:00\n  moving      2:00\n  distance    2.4 km\n  on track    14:13–14:15\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                      —\n  median lap                    —\n  race pace · best 3-lap mean   —\n  best rolling                  —\n  σ lap                         —\n  median − best                 —\n  consistency · σ/median        —\n  within 1% of best             —\n  trend                         —\n  PACE needs 1 clean lap; this session has 0.\n\nSPEED · G\n  top speed · lap 2             71.0 km/h\n  slowest point · typical lap   —\n  peak lateral g                —\n  peak braking g                —\n\nDRIVING\n  on the brakes / lap · median   —\n  brake events / lap             —\n  coasting / lap · median        —\n  longest coast                  —\n  grip envelope · p98            —\n  DRIVING needs 1 clean lap; this session has 0. Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.310 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.310 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  {
+   "name": "one lap on one fix",
+   "tiles": "one fix",
+   "extra": {
+    "verified": true,
+    "timing": {
+     "media": false,
+     "moving": 0,
+     "rejected": 0,
+     "spacingS": 0.1,
+     "droppedFraction": 0.0,
+     "inLaps": null,
+     "movingFraction": 0.0,
+     "outsideS": 0.0,
+     "lapDropouts": [
+      0,
+      0
+     ],
+     "dropoutWhere": [
+      0,
+      0
+     ]
+    },
+    "kinds": {},
+    "reasons": [],
+    "skipped": [],
+    "chapters": [
+     "GX010003.MP4"
+    ],
+    "track": "Kart Planet",
+    "rolling": 40.0,
+    "thetaB": 0.3
+   },
+   "want": "Pacer Studio — session summary\nrecording 0003 · Kart Planet · 2026-09-21\nTiming: verified start line · GPS9 true clock\n\nSESSION\n  laps        1 valid\n  GPS trace   —\n  moving      —\n  distance    —\n  on track    —\n\nPACE\n  best lap                                      0:40.000\n  median lap · 1 clean lap                      0:40.000\n  race pace · needs 3 clean laps in a row       —\n  best rolling · needs 2 clean laps in a row    —\n  σ lap · needs 3 clean laps                    —\n  median − best · needs 3 clean laps            —\n  consistency · σ/median · needs 3 clean laps   —\n  within 1% of best · needs 3 clean laps        —\n  trend · needs 6 clean laps                    —\n  Race pace needs 3 clean laps in a row; this session has 1. Best rolling needs 2 clean laps in a row; this session has 1. σ lap needs 3 clean laps; this session has 1. Median − best needs 3 clean laps; this session has 1. Consistency σ/median needs 3 clean laps; this session has 1. Within 1% of best needs 3 clean laps; this session has 1. Trend needs 6 clean laps; this session has 1.\n\nSPEED · G\n  top speed · lap 1             60.0 km/h\n  slowest point · typical lap   30.0 km/h\n  peak lateral g                1.86 g\n  peak braking g                1.52 g\n\nDRIVING\n  on the brakes / lap · median   4.0 s\n  brake events / lap             3\n  coasting / lap · median        1.0 s\n  longest coast                  1.0 s\n  grip envelope · p98            1.38 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.300 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.300 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  {
+   "name": "an hour, a chapter not read at the start",
+   "tiles": "an hour, no coasting",
+   "extra": {
+    "verified": true,
+    "timing": {
+     "media": false,
+     "moving": 0,
+     "rejected": 0,
+     "spacingS": 0.1,
+     "droppedFraction": 0.0,
+     "inLaps": null,
+     "movingFraction": 0.0,
+     "outsideS": 0.0,
+     "lapDropouts": [
+      0,
+      0
+     ],
+     "dropoutWhere": [
+      0,
+      0
+     ]
+    },
+    "kinds": {},
+    "reasons": [],
+    "skipped": [
+     [
+      "GX010007.MP4",
+      "not_video"
+     ]
+    ],
+    "chapters": [
+     "GX020007.MP4",
+     "GX030007.MP4"
+    ],
+    "track": "  Kart Planet  ",
+    "rolling": 69.7,
+    "thetaB": 0.28
+   },
+   "want": "Pacer Studio — session summary\nrecording 0007 · 2 chapters · Kart Planet · 2026-09-21\nTiming: verified start line · GPS9 true clock\nNot read: 1 chapter could not be read and was left out (chapter 1, GX010007.MP4: not a readable video file), so the recording starts at chapter 2 and its first minutes are missing.\n\nSESSION\n  laps        2 valid\n  GPS trace   1:03:18\n  moving      0:00\n  distance    75.6 km\n  on track    14:13–15:16\n  Distance is measured along the GPS trace as smoothed at load, which rounds every corner off, so it reads about 1-3% short of the distance actually driven (more across a GPS dropout, which it bridges with a straight line); an average speed, being that distance over the time, reads low by the same share.\n\nPACE\n  best lap                                      1:10.000\n  median lap · 2 clean laps                     1:10.500\n  race pace · needs 3 clean laps in a row       —\n  best rolling                                  1:09.700\n  σ lap · needs 3 clean laps                    —\n  median − best · needs 3 clean laps            —\n  consistency · σ/median · needs 3 clean laps   —\n  within 1% of best · needs 3 clean laps        —\n  trend · needs 6 clean laps                    —\n  Race pace needs 3 clean laps in a row; this session has 2. σ lap needs 3 clean laps; this session has 2. Median − best needs 3 clean laps; this session has 2. Consistency σ/median needs 3 clean laps; this session has 2. Within 1% of best needs 3 clean laps; this session has 2. Trend needs 6 clean laps; this session has 2.\n\nSPEED · G\n  top speed · lap 1             101.0 km/h\n  slowest point · typical lap   55.5 km/h\n  peak lateral g                2.25 g\n  peak braking g                1.37 g\n\nDRIVING\n  on the brakes / lap · median   4.0 s\n  brake events / lap             6\n  coasting / lap · median        0.0 s\n  longest coast                  0.0 s\n  grip envelope · p98            1.49 g\n  Braking time: the part of each detected brake event where the GPS longitudinal g — smoothed over 0.50 s, the coasting band's own window — is at or past this session's brake threshold 0.280 g. The light lead-in and the lift-off tail the event is held open through (down to 0.35 × that threshold) are not counted. Coasting: off-power spans of at least 0.25 s where the GPS longitudinal g — smoothed over 0.50 s — decelerates between 0.03 g and this session's own brake threshold 0.280 g. That window is wider than the brake detector's on purpose: a coast is sustained membership of a band, a brake onset is a step.\n"
+  },
+  {
+   "name": "no valid lap",
+   "tiles": "no valid lap",
+   "extra": {
+    "verified": true,
+    "timing": {
+     "media": false,
+     "moving": 0,
+     "rejected": 0,
+     "spacingS": 0.1,
+     "droppedFraction": 0.0,
+     "inLaps": null,
+     "movingFraction": 0.0,
+     "outsideS": 0.0,
+     "lapDropouts": [
+      0,
+      0
+     ],
+     "dropoutWhere": [
+      0,
+      0
+     ]
+    },
+    "kinds": {},
+    "reasons": [
+     "open",
+     "open",
+     "band"
+    ],
+    "skipped": [],
+    "chapters": [
+     "GX010001.MP4"
+    ],
+    "track": null,
+    "rolling": null,
+    "thetaB": null
+   },
+   "want": null
+  }
+ ]
+}

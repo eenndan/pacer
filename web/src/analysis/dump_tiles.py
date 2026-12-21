@@ -97,9 +97,8 @@ _SKIP = ("_refresh_spark", "_refresh_stints", "_refresh_bands", "_refresh_gg", "
          "_refresh_splits", "_refresh_corner_grid", "_refresh_lap_table", "_refresh_g_provenance")
 
 
-def seeded_view(base, prim):
-    """The groups for one seeded case: a real SessionStats over `prim`'s primitives."""
-    from studio.stats_panel import StatsView
+def seeded_stats(prim):
+    """A real SessionStats over `prim`'s primitives (WEB-88's dump_report.py reads it too)."""
     t = np.asarray(prim["trace"]["t"], float)
     v_ms = np.asarray(prim["trace"]["speed"], float)
     laps = prim["laps"]
@@ -119,6 +118,14 @@ def seeded_view(base, prim):
         brake_events=lambda i: [object()] * by[i]["brakeN"],
         brake_time=lambda i: by[i]["brakeS"],
         coast_spans=lambda i: [SimpleNamespace(duration=d) for d in by[i]["coasts"]])
+    return st
+
+
+def seeded_view(base, prim):
+    """The groups for one seeded case: a real SessionStats over `prim`'s primitives."""
+    from studio.stats_panel import StatsView
+    st = seeded_stats(prim)
+    g = prim["g"]
     warned = {i: data_quality.WARN_DROPOUT for i in prim["warned"]}
     real_warnings = data_quality.lap_warnings
     data_quality.lap_warnings = lambda _s: warned
