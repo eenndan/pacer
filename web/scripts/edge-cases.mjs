@@ -342,7 +342,7 @@ const dropsAs = (names) => {
   if (!when) return
   const cards = () => document.querySelectorAll('.soc-card').length
   const holds = { paint: () => performance.getEntriesByName('first-paint').length, nav: () => document.getElementById('nav'),
-    skeletons: () => document.querySelector('.soc-skel.card'), cards }[when]
+    skeletons: () => document.querySelector('.soc-skel.card'), answers: () => document.querySelector('.soc-skel.card'), cards }[when]
   const files = navigator.storage.getDirectory().then((d) => Promise.all(names.map((n) => d.getFileHandle(n).then((h) => h.getFile()))))
   void files.then((fs) => {
     const go = () => {
@@ -3081,8 +3081,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       `Back to scroll ${y}; leaderboard ${allRows.length} rows, ${cls} ${some.length}, sorted and gaps right; 5 pages inside 360 px; 0 foreign requests`
   },
 
-  // WEB-102. A recording dropped on Home while its laps are still coming, at four points from the first paint
-  // on: acknowledged at once, its laps on the screen, no main-thread task over 50 ms that a drop on the bare
+  // WEB-102. A recording dropped on Home while its laps are still coming, at five points from the first paint
+  // on (as the laps are asked for, and with the answers 30 ms away, so that they come under the scan): acknowledged at once, its laps on the screen, no main-thread task over 50 ms that a drop on the bare
   // drop screen has not, and Home's own work stopped. Back is Home, with the way back to the session.
   async 'home-drop-during-feed'() {
     // (no service worker: its cache would answer for the chunk held back below)
@@ -3099,7 +3099,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       // The drop at first paint: before the navigation, whose chunk then arrives under the scan.
       if (when === 'paint') await page.route(/assets\/nav-.*\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 90)); await r.continue().catch(() => {}) })
       else await page.unroute(/assets\/nav-.*\.js/)
-      await page.goto(`${page.base}?perf&k=${k}&when=${when}&social-latency=${when === 'skeletons' ? 300 : 0}${h}`)
+      await page.goto(`${page.base}?perf&k=${k}&when=${when}&social-latency=${when === 'answers' ? 30 : 0}${h}`)
       await page.waitForSelector(LAPS, { timeout: 30000 })
       await page.waitForFunction(() => performance.getEntriesByName('pacer:first-lap').length)
       return page.evaluate(() => {
@@ -3114,10 +3114,10 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     // The page's own long tasks on the way to the first lap, without Home: what a drop costs anyway.
     const bare = await run('#/analyse', 'nav', k++)
     const allow = Math.max(50 * throttle, ...bare.long)
-    for (const when of ['paint', 'nav', 'skeletons', 'cards']) {
+    for (const when of ['paint', 'nav', 'skeletons', 'answers', 'cards']) {
       const r = await step(when, () => run('', when, k++))
       expect(r.hash === '#/analyse' && !r.home && await page.isVisible(LAPS), `${when}: at ${r.hash}, "${r.cls}"${r.home ? ', Home still there' : ''}`)
-      expect({ paint: !r.at.nav && !r.at.cards, nav: !r.at.cards, skeletons: !r.at.cards, cards: r.at.cards > 0 }[when], `${when}: dropped at ${JSON.stringify(r.at)}`)
+      expect({ paint: !r.at.nav && !r.at.cards, nav: !r.at.cards, skeletons: !r.at.cards, answers: !r.at.cards, cards: r.at.cards > 0 }[when], `${when}: dropped at ${JSON.stringify(r.at)}`)
       expect(r.ack < 100 * throttle, `${when}: acknowledged after ${r.ack} ms`)
       expect(r.long.every((t) => t <= allow + 10), `${when}: long tasks ${r.long} ms before the first lap (without Home: ${bare.long})`)
       said.push(`${when} (${r.at.ms} ms in) ${Math.round(r.ack)}/${Math.round(r.lap)} ms${r.long.length ? ` (long: ${r.long})` : ''}`)
