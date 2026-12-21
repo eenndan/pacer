@@ -21,8 +21,9 @@ Pages) was deferred by the owner, so there is no production URL. Everything was 
 `vite preview` over loopback. "Safari" means Playwright's WebKit build, never real Safari, and there
 is no screen recording. One budget line, "+10 % with compare on", fails in Chrome on ≤ 30 fps
 footage, and whether to keep it is the owner's call. Batches 13–16 (#1035, #1038, #1042, #1044)
-merged to `main` on 2026-12-20 and 2026-12-21. Batch 17 (#1046: the lap ruler and the frame step,
-WEB-85) is open, and this refresh (WEB-86) waits in `web/main` for the batch after it.
+merged to `main` on 2026-12-20 and 2026-12-21, and batch 17 (#1046: the lap ruler and the frame
+step, WEB-85) on 2026-12-21. This refresh (WEB-86) and the ruler's pass on the real recording
+(WEB-87, #1048) wait in `web/main` for the batch after it.
 
 ## Budgets
 
@@ -44,14 +45,16 @@ three chapters, 4K HEVC 59.94 fps, read from the internal disk. "Batch 17 head" 
 | drop → first lap, 4 GB chapter | < 3 s | 334 ms (batch 17 head); 394–399 ms at 4× (#1034, #1036) | the real chapters are larger than 4 GB: see the cold row | #1046; #1034, #1036 | pass |
 | drop → first lap, Playwright WebKit | < 1 s | not measured as a budget row | 925 ms (1,059 max of 5), load 5.9–8.1 | #1025, WEB-PLAN §9 | median passes, max over |
 | late message (g-meter, PACE, DATA TRUST, the quality bar's cells) | none | not found as a current figure | 988 ms (1,071 max), WEB-84; 1,316 (1,682) in WEB-81, 1,212 against pass 8's build's 1,242 interleaved | #1043; #1040 | — |
-| lap click → first frame | < 300 ms | 64 ms (batch 17 head); 108–129 ms at 4× (#1045) | 97 ms (195 max of 12), load 2.1–3.3; 113 (197 max of 10) in WEB-81; WebKit 192 (244 max of 4) | #1046, #1045; #1043; #1040; #1025 | pass |
+| lap click → first frame | < 300 ms | 64 ms (batch 17 head); 108–129 ms at 4× (#1045) | 97 ms (195 max of 12), load 2.1–3.3; 113 ms (196 max of 12), load 2.2–3.6 (WEB-87); 113 (197 max of 10) in WEB-81; WebKit 192 (244 max of 4) | #1046, #1045; #1043; #1040; #1025 | pass |
 | seek bar press → first frame | < 300 ms (the lap click's) | 31 ms (33 max of 30; 29 at 4×) | 112 ms (209 p95, 237 max of 40, all three chapters); 118 / 237 ms for the 19 that change chapter; 139 / 271 ms of 12 with chapter 3 a cut copy | #1039; #1043 | pass |
+| lap ruler click → first frame | < 300 ms (the lap click's) | — | 94 ms (210 p95, 223 max of 12) | WEB-87 | pass |
+| frame step (⌥⇧←/→) → its frame | < 300 ms (the lap click's) | one frame per step (#1045) | 81 ms (265 max of 180, three places, across a join); each step exactly one frame | WEB-87 | pass |
 | lap click with a reference on | ≤ +10 % of none | ~60 against ~30 ms at 29.97 fps (+85 to +127 %) | 78 / 79 against 77 / 79 ms at 59.94 fps | #1004; WEB-PLAN §9 | **fails in Chrome at ≤ 30 fps; printed, not gated** |
 | pane B's first frame after "vs" | < 300 ms | 44–49 ms | first pick 296, 246, 230 ms with no hover (one earlier pick 347); 32 ms with the pointer resting on "vs" | #1012; #1010 | passes with no margin without a hover |
 | Stats tab open (click → next frame) | none | at 4×: 14.8 ms (#1032), 9.0–10.0 (#1034), 15.2–15.5 (#1036), each within noise of its base | 1.2–4.1 ms, the Session tab 35 (57 max); at 4× 4.5–18 ms, the Session tab 136–149 | #1032, #1034, #1036; #1040 | — |
 | Stats hover → tooltip text | none (the desktop's 500 ms mouse rest) | at 4×: the first, fetching its chunks, 8.0–12.3 ms; warm 0.17–0.8 ms (keyboard focus or tap, which show at once) | 501–524 ms after the mouse comes to rest, each lazy chunk's first fetch (1 ms) included; warm 502–508 ms; 392 PER LAP cells crossed, slowest event 24 ms, 0 long tasks | #1034, #1036; #1040 | — |
 | quality bar draw | none | 0.09 ms (0.18 max); 0.12 (1.09) at 4× | first draw 999 ms after the drop, 16 ms after the late message; 0 draws in 10 s of play; one on a resize | #1041; #1043 | — |
-| lap ruler draw | none | 0.08 ms; 1.30 ms at 4× (1.39 max); 0 redraws in 20 s of play | not run in a browser; the `--real` oracle's ruler block equal (74 ticks, 300 brackets, 14 hovers) | #1045; #1046 | — |
+| lap ruler draw | none | 0.08 ms; 1.30 ms at 4× (1.39 max); 0 redraws in 20 s of play | first draw 645 ms after the drop, 16 ms after the first lap; 0 redraws in 20 s of play (WEB-87); the `--real` oracle's ruler block equal (74 ticks, 300 brackets, 14 hovers) | #1045; #1046 | — |
 | play with the bars on screen | none | 0 long tasks in 10 s (#1039) and in 20 s with the ruler (#1045), at 1× and 4× | 20 s: 0 of 1,198 frames dropped, rAF 16.7 ms at p50, p95 and max, 0 long tasks (the ruler not yet on it) | #1039, #1045; #1043 | — |
 | export, overlay, 1080p out | > 1× real time | 6.75× | 3.38× (2.2–3.4× over earlier passes) | WEB-PLAN §9; #1025 | pass |
 | Quick clip | none | — | 0.62 s, 77× real time | #1025 | — |
@@ -77,7 +80,7 @@ What the table does not show:
 ## Merged pull requests, by wave and batch
 
 As of 2026-12-21: packages merged one PR each into `web/main`, 77 PRs (66 through batch 12, 11
-since). Batches merged `web/main` into `main`: 16 merged, #1044 the last; batch 17 (#1046) is open.
+since). Batches merged `web/main` into `main`: 17 merged, #1046 the last.
 #952 went to `main` directly, and #951 is open. That is 96 pull requests, #951 to #1046. (The first
 edition's "78" counted the 66 packages and 12 batches only.) Waves 1–3 are the plan's (§6). Batches 1–5 carry no "Web batch" number in their
 titles, and the numbering here is by merge order.
@@ -202,7 +205,7 @@ CORNERS, BRAKING, STRAIGHTS, Quickest passes).
 **Batch 16, #1044** (merged 2026-12-21): #1043 WEB-84, the seek bar and the quality bar on the real
 recording; the clock no longer resizes the bar.
 
-**Batch 17, #1046** (open, in CI when this was written): #1045 WEB-85, the lap ruler on the seek bar
+**Batch 17, #1046** (merged 2026-12-21, every check green, both journey runs included): #1045 WEB-85, the lap ruler on the seek bar
 and the ⌥⇧←/→ frame step.
 
 Not merged: #951, the Phase 1 spikes, kept open as a reference (WEB-PLAN §2). No package used the
@@ -302,8 +305,10 @@ unless it says so):
   `seek-clock` edge case on a 13-lap synthetic recording past 10 minutes, each failing on the
   unfixed build (#1040, #1043); the quality bar and the lap ruler in the `--real` oracle (#1043,
   #1045); `journey.mjs --hovers`, `--tab-open`, `--late-profile`, `--unread` and `--seek` for the next
-  pass. All of these but the edge cases are manual. The lap ruler and the frame step have run in a
-  browser on synthetic recordings only (#1046).
+  pass. All of these but the edge cases are manual. The lap ruler and the frame step ran in a
+  browser on the real recording in WEB-87 (#1048); its bracket never shows there (a lap is narrower
+  than the bracket needs at any bar width the layout allows), so the bracket was checked on a
+  forced-wide bar only.
 - **Rare flake.** The WebKit compare-pane repeat failed once in 55 runs and has not been reproduced
   since (#1017).
 - **The scan worker keeps growing**, from 11.9 KB gz at WEB-18a (#959) to 73,130 B gz at WEB-82
@@ -338,7 +343,8 @@ truncated copy (#1040, #1043).
 - a chapter the camera itself left unreadable. WEB-81 and WEB-84 drove a truncated copy of chapter
   3: the skipped line, the laps, DATA TRUST's rows (equal to the desktop's) and the seek bar's range
   (#1040, #1043). `dump_oracle.py --real` cannot compare such a recording (#1044);
-- the lap ruler and the frame step in a browser on the real recording: synthetic only (#1046);
+- the lap ruler's bracket at a real viewport width: on the ~59-minute real session a lap is too
+  narrow for it, so it ran on a forced-wide bar only (#1048);
 - the hovers in WebKit, the 360 px taps on SECTORS and SPLITS, and a tap on the last MOMENTS cell
   at 360 px after the fix (#1040, "Not exercised");
 - the real `showSaveFilePicker` dialog: stubbed in the headless runs (#962);
