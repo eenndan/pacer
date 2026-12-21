@@ -660,6 +660,9 @@ def real_extra_of(s, paths):
             # _refresh_tooltip on Session.quality_timeline over 0 … the chapters' video end, the
             # synthetic sessions' range)
             "qbar": dg.qbar_of(s.quality_timeline, 0.0, float(sum(c.duration for c in s.chapters.chapters))),
+            # WEB-85: the lap ruler on the seek bar (dump_gmeter.ruler_session: _push_lap_ruler,
+            # _apply_lap_ticks and _LapRulerSlider's plan, marks, tooltip and hovers on the real laps)
+            "ruler": dg.ruler_session(s),
             # WEB-56: suggested lines and the sector tables (dump_sectors.real_of), last: it moves
             # the session's lines and puts them back
             "sectors": ds.real_of(s)}

@@ -12,7 +12,7 @@
 // panel says so in one line and the rest of the page carries on.
 
 import type { ComponentType } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mark } from '../perf'
 import { Player } from '../video/Player'
 import { codecName, type ProbeResult, probeVideo } from '../video/probe'
@@ -56,6 +56,8 @@ export default function VideoPanel() {
   const lapN = useStore((s) => s.selectedLapN)
   const codec = useStore((s) => s.video?.[0]?.codec)
   const video = useStore((s) => s.video)
+  // WEB-85: the frame step's rate per chapter, from each container's sample table
+  const fps = useMemo(() => video?.map((v) => v.fps), [video])
   const [alternates, setAlternates] = useState<ProxySource[]>([])
   const altRef = useRef(alternates)
   altRef.current = alternates
@@ -230,6 +232,7 @@ export default function VideoPanel() {
         failLine={failLine}
         window={compareWin}
         quality={session.stats?.qbar ?? null}
+        fps={fps}
         onUnsupported={(reason) => {
           debug().events.push({ what: `native error: ${reason}`, at: performance.now() })
           run.current.nativeFailed = true

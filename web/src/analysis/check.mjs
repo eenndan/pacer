@@ -1861,6 +1861,77 @@ if (!realExtra) {
     `${(fx.qbarCases ?? []).length} seeded): ${nSeg} segments × [x, width, class] at ${Object.keys((fx.qbarCases ?? [])[0]?.widths ?? {}).join('/')} px, ${nTip} hovers and the resting tooltips string-equal`)
 }
 
+// WEB-85: the lap ruler on the seek bar (fixtures/stats.json ruler + rulerCases, dump_gmeter.ruler_of): the
+// desktop's CentralView._push_lap_ruler, VideoView._apply_lap_ticks and _LapRulerSlider.tick_plan /
+// mark_plan / _refresh_tooltip / segment_at, run on the real code, against the web's video/lapRuler.ts.
+// On the four sessions the web's OWN laps (rulerLaps: windows in chained media ms, ★, hover lines) must
+// equal the desktop's segments; on the seeded rulers the segments are the desktop's. At three travel
+// widths: the step, the minor and major ticks, the bracketable gate, the bracket at the playhead in the
+// middle and on the start of every lap and at both ends, the ★ xs, the resting tooltip; the hover at
+// every 23rd pixel of the 300 px bar.
+const rulerCheck = async () => {
+  const R = await import('../video/lapRuler.ts')
+  let nCase = 0, nTick = 0, nBr = 0, nTip = 0
+  const one = (name, laps, want) => {
+    const bad = []
+    const ticks = want.comparing ? [] : [...new Set(laps.flatMap((l) => [l[0], l[1]]))].sort((a, b) => a - b)
+    const shown = want.comparing ? [] : laps
+    const note = want.comparing ? R.COMPARE_NOTE : ''
+    for (const [w, ww] of Object.entries(want.widths)) {
+      const span = Number(w), xs = R.tickXs(ticks, 0, want.hi, span)
+      const p = R.plan(xs, want.handle, R.xFor(0, want.hi, span, 0))
+      const got = { step: p.step, minor: p.minor, major: p.major, bracketable: p.bracketable }
+      const exp = { step: ww.step, minor: ww.minor, major: ww.major, bracketable: ww.bracketable }
+      if (JSON.stringify(got) !== JSON.stringify(exp)) bad.push(`${w} px: plan ${JSON.stringify(got).slice(0, 160)} ≠ ${JSON.stringify(exp).slice(0, 160)}`)
+      else nTick += p.minor.length + p.major.length
+      for (const [v, cur] of ww.current) {
+        const c = R.plan(xs, want.handle, R.xFor(0, want.hi, span, v)).current
+        if (JSON.stringify(c) !== JSON.stringify(cur)) { bad.push(`${w} px, playhead ${v} ms: bracket ${JSON.stringify(c)} ≠ ${JSON.stringify(cur)}`); break }
+        nBr++
+      }
+      const marks = R.markPlan(shown, 0, want.hi, span)
+      if (JSON.stringify(marks) !== JSON.stringify(ww.marks)) bad.push(`${w} px: ★ ${JSON.stringify(marks)} ≠ ${JSON.stringify(ww.marks)}`)
+      const rest = R.restTip(note, ticks.length > 0, p)
+      if (rest !== ww.rest) bad.push(`${w} px: rest ${JSON.stringify(rest)} ≠ ${JSON.stringify(ww.rest)}`)
+      for (const [x, text] of ww.hover) {
+        const seg = R.segmentAt(shown, 0, want.hi, span, x), g = seg ? `${seg[3]}\n${rest}` : rest
+        if (g !== text) { bad.push(`${w} px, x ${x}: hover ${JSON.stringify(g)} ≠ ${JSON.stringify(text)}`); break }
+        nTip++
+      }
+    }
+    if (bad.length) fail(`lap ruler "${name}": ${bad.slice(0, 4).join('; ')}`)
+    else nCase++
+  }
+  return { one, R, session: (name, want) => {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`lap ruler "${name}": no web session`); return }
+    const laps = R.rulerLaps(s)
+    if (JSON.stringify(laps) !== JSON.stringify(want.segments)) {
+      fail(`lap ruler "${name}": the web's laps differ from the desktop's segments: ${JSON.stringify(laps).slice(0, 300)} ≠ ${JSON.stringify(want.segments).slice(0, 300)}`)
+      return
+    }
+    one(name, laps, want)
+  }, counts: () => ({ nCase, nTick, nBr, nTip }) }
+}
+if (!realExtra) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'stats.json'), 'utf8'))
+  const { one, session, counts } = await rulerCheck()
+  for (const [name, want] of Object.entries(fx.ruler ?? {})) session(name, want)
+  for (const c of fx.rulerCases ?? []) one(c.name, c.segments, c)
+  const { nCase, nTick, nBr, nTip } = counts()
+  const total = Object.keys(fx.ruler ?? {}).length + (fx.rulerCases ?? []).length
+  if (total) console.log(`lap ruler: ${nCase} of ${total} rulers equal (${Object.keys(fx.ruler ?? {}).length} sessions with the web's own laps, ` +
+    `${(fx.rulerCases ?? []).length} seeded) at ${Object.keys((fx.rulerCases ?? [])[0]?.widths ?? {}).join('/')} px: ${nTick} ticks, ${nBr} brackets, ${nTip} hovers, the ★ and the resting tooltips equal`)
+  else fail('lap ruler: no fixture (dump_gmeter.py --stats)')
+}
+if (realExtra?.ruler) {
+  const { session, counts } = await rulerCheck()
+  const before = failures
+  session('real', realExtra.ruler)
+  const { nTick, nBr, nTip } = counts()
+  console.log(`lap ruler (real): ${realExtra.ruler.segments.length} laps; ${nTick} ticks, ${nBr} brackets, ${nTip} hovers${failures > before ? ' — NOT EQUAL' : ' equal'}`)
+}
+
 // WEB-84: the quality bar on the recording you name (dump_oracle.py --real real_extra.qbar): the web's
 // own holed strip from the real files against Session.quality_timeline, the range, the segments at
 // three widths, the hovers and the resting tooltip — the synthetic block's checks, on real data.

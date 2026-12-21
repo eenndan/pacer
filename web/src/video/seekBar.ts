@@ -9,7 +9,8 @@
 //     picture and the release resumes it iff it played (`_on_slider_pressed` / `_released`); while
 //     held, the handle belongs to the pointer and the playhead leaves it alone (`_on_pane_position`).
 //     ←/→ step 1 s, Shift 5 s (the window's keyPressEvent), PageUp/PageDown 5 s (the slider's
-//     page step), Home/End the bar's ends (a web addition: the desktop's slider takes no focus).
+//     page step), Home/End the bar's ends (a web addition: the desktop's slider takes no focus);
+//     ⌥⇧←/→ one video frame (WEB-85, the window's keyPressEvent), not while the handle is held.
 //   * SEEKS go through VideoSync.seek, whose one-in-flight / latest-wins coalescing is the
 //     desktop's drag path (PlayerPane.seek_dragged); compare's pane B follows pane A's frames.
 //
@@ -21,6 +22,8 @@ export interface SeekBarHooks {
   seek(t: number): void
   press(): void
   release(): void
+  /** WEB-85: ⌥⇧←/→, one video frame (±1). */
+  frame?(n: number): void
 }
 
 const clock = (s: number): string => {
@@ -154,6 +157,12 @@ export class SeekBar {
   }
 
   private key = (e: KeyboardEvent): void => {
+    if (e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!this.held) this.hooks.frame?.(e.key === 'ArrowRight' ? 1 : -1)
+      return
+    }
     const step = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? (e.shiftKey ? 5 : 1)
       : e.key === 'PageUp' || e.key === 'PageDown' ? 5 : 0
     let t: number

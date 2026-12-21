@@ -619,6 +619,140 @@ def qbar_cases():
     return cases
 
 
+# WEB-85: the lap ruler on the seek bar. The travel widths, and the handle the bracket must clear:
+# the web's seek head (app.css .seek-head, 14 px) in place of the desktop's themed 24 px handle.
+RULER_WIDTHS = (300, 101, 1385)
+RULER_HANDLE = 14
+
+
+def ruler_of(laps, verified, warned, best, hi_s, comparing=False, widths=RULER_WIDTHS):
+    """WEB-85: the desktop's lap ruler (video_view._LapRulerSlider) for the seek bar over [0, hi_s].
+
+    `laps` is [(lap id, start s, end s, lap time s)] for the VALID laps, on the bar's own clock (the
+    web's chained media seconds, WEB-85.2). The segments come from the REAL CentralView._push_lap_ruler
+    (on stand-ins for the video, the table and the session), its marks and words from the REAL
+    LapTable.ruler_marks / star_words over _signal.best_lap_mark_ids, with no slow-lap notes (the web
+    has no ▼: WEB-85.4); the ticks, segments and tooltip go through the REAL VideoView._apply_lap_ticks
+    (a compare clears them, set_span_note words it), and the plan, marks, tooltip and hovers are the
+    REAL _LapRulerSlider.tick_plan / mark_plan / _refresh_tooltip / segment_at, unbound, on a stand-in
+    slider whose handle travels `span` px from x0 = 0 by the REAL QStyle.sliderPositionFromValue."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication, QStyle
+
+    from studio import theme
+    from studio._signal import best_lap_mark_ids
+    from studio.central_view import CentralView
+    from studio.lap_table import LapTable
+    from studio.video_view import VideoView, _LapRulerSlider
+    _app = QApplication.instance() or QApplication([])
+    ids = [lid for lid, *_ in laps]
+    win = {lid: (a, b) for lid, a, b, _t in laps}
+    times = {lid: t for lid, _a, _b, t in laps}
+    best_id = best if verified else None
+    table = SimpleNamespace(_slow_notes={}, _best_lap_id=best_id,
+                            _best_mark_ids=best_lap_mark_ids(times, best_id, set(warned)))
+    table.ruler_marks = lambda: LapTable.ruler_marks(table)
+    table._cue = lambda lid: LapTable._cue(table, lid)
+    table.star_words = lambda lid: LapTable.star_words(table, lid)
+    table.slow_note_text = lambda lid: ""
+    got = {}
+    video = SimpleNamespace(set_lap_ticks=lambda b: got.__setitem__("bounds", b),
+                            set_lap_segments=lambda s: got.__setitem__("segments", s),
+                            set_quality_timeline=lambda *_a: None)
+    session = SimpleNamespace(valid_lap_ids=lambda: ids, lap_window=win.get, lap_time=times.get,
+                              timing_verified=verified, quality_timeline=None)
+    CentralView._push_lap_ruler(SimpleNamespace(video=video, table=table, session=session, _footage_time=None))
+    lo, hi = 0, int(round(hi_s * 1000))
+    tips = []
+    f = SimpleNamespace(_lap_ticks=[], _segments=[], _span_note="", _mark_font=theme.ui_font(theme.CAPTION, theme.W_SEMIBOLD),
+                        minimum=lambda: lo, maximum=lambda: hi, setToolTip=tips.append,
+                        toolTip=lambda: tips[-1] if tips else "")
+    f.set_lap_ticks = lambda v: (setattr(f, "_lap_ticks", sorted({int(x) for x in v})), _LapRulerSlider._refresh_tooltip(f))
+    f.set_lap_segments = lambda s: setattr(f, "_segments", sorted(s))
+    f.set_span_note = lambda n: _LapRulerSlider.set_span_note(f, n)
+    for k in ("_MIN_PITCH", "_MAJOR_EVERY", "_STEPS"):   # the class's own constants
+        setattr(f, k, getattr(_LapRulerSlider, k))
+    f._tick_xs = lambda: _LapRulerSlider._tick_xs(f)
+    f.tick_plan = lambda: _LapRulerSlider.tick_plan(f)
+    f._refresh_tooltip = lambda: _LapRulerSlider._refresh_tooltip(f)
+    f._mark_rect = lambda x, g, cy=None: _LapRulerSlider._mark_rect(f, x, g, cy)
+    f._groove_rect = lambda: SimpleNamespace(center=lambda: SimpleNamespace(y=lambda: 13))
+    view = SimpleNamespace(slider=f, _lap_boundaries_s=got["bounds"], _lap_segments=got["segments"],
+                           _panes_mounted=lambda: comparing)
+    if comparing:   # _enter_compare's order: the span note, then the ruler cleared
+        f.set_span_note("this bar spans the compared lap, not the whole session")
+    out = {"hi": hi, "verified": verified, "comparing": comparing, "handle": RULER_HANDLE, "laps": [list(x) for x in laps],
+           "best": best, "warned": sorted(warned), "widths": {}}
+    for span in widths:
+        f._travel = lambda span=span: (0, span, RULER_HANDLE)
+        f._x_for = lambda v, span=span: QStyle.sliderPositionFromValue(lo, hi, min(max(int(v), lo), hi), span, False)
+        f.value = lambda: lo
+        VideoView._apply_lap_ticks(view)
+        if span == widths[0]:
+            out["segments"] = [list(s) for s in f._segments]
+            out["ticks"] = list(f._lap_ticks)
+        # the playhead in the middle of every lap, on its start, and at the bar's two ends
+        values = sorted({lo, hi, *(int(round(1000 * (a + b) / 2)) for _l, a, b, _t in laps),
+                         *(int(round(1000 * a)) for _l, a, _b, _t in laps)})
+        plans = []
+        for v in values:
+            f.value = lambda v=v: v
+            p = _LapRulerSlider.tick_plan(f)
+            plans.append([v, p["current"] and list(p["current"])])
+        f.value = lambda: lo
+        p = _LapRulerSlider.tick_plan(f)
+        _LapRulerSlider._refresh_tooltip(f)
+        px = sorted({0, span - 1, *range(0, span, 23)}) if span == widths[0] else []
+        hover = []
+        for x in px:
+            seg = _LapRulerSlider.segment_at(f, x)
+            hover.append([x, f"{seg[3]}\n{f.toolTip()}" if seg is not None else f.toolTip()])
+        out["widths"][str(span)] = {"step": p["step"], "minor": p["minor"], "major": p["major"], "bracketable": p["bracketable"],
+                                    "current": plans, "marks": [list(m) for m in _LapRulerSlider.mark_plan(f)],
+                                    "rest": f.toolTip(), "hover": hover}
+    return out
+
+
+def ruler_session(sess):
+    """WEB-85: the ruler of a loaded session: its valid laps' windows on the media clock (the web's bar)."""
+    from studio import data_quality
+    laps = []
+    for lid in sess.valid_lap_ids():
+        a, b = sess.lap_window(lid)
+        laps.append((int(lid), float(sess.media_clock.to_media(a)), float(sess.media_clock.to_media(b)), float(sess.lap_time(lid))))
+    hi = float(sum(c.duration for c in sess.chapters.chapters))    # the seek bar's end (qbar_of's t1)
+    return ruler_of(laps, bool(sess.timing_verified), set(data_quality.lap_warnings(sess)),
+                    sess.best_lap_id() if sess.timing_verified else None, hi)
+
+
+def ruler_cases():
+    """WEB-85: seeded rulers the four sessions do not reach — one lap; 300 laps narrower than a pixel
+    at 101 px; invalid and out laps (absent from the valid set) with a ⚠ lap printing the best time
+    and a clean tie; a skipped chapter (no laps across a 700 s gap); provisional timing (no ★); a
+    compare (the ruler cleared, the span note); a session past 524.287 s (Qt's float branch) and one
+    shorter than the bar's travel (Qt's exact branch)."""
+    def laps_of(starts_times, first_id=0):
+        return [(first_id + k, a, a + t, t) for k, (a, t) in enumerate(starts_times)]
+    cases = []
+
+    def add(name, laps, hi, verified=True, warned=(), best=None, comparing=False):
+        if best is None and laps:
+            best = min(laps, key=lambda x: x[3])[0]
+        cases.append({"name": name, **ruler_of(laps, verified, set(warned), best, hi, comparing=comparing)})
+    add("one lap", laps_of([(12.25, 61.402)]), 80.0)
+    add("300 laps narrower than a pixel", laps_of([(3.0 + 2.01 * k, 2.0 + 0.001 * (k % 7)) for k in range(300)]), 610.0)
+    ok = [(0, 8.1, 70.4, 62.3), (2, 140.2, 199.9, 59.7), (3, 199.9, 259.6, 59.7004), (5, 330.0, 389.7, 59.7001)]
+    add("invalid and out laps, ties", ok, 420.0, warned=(5,), best=2)
+    add("a skipped chapter", laps_of([(5.0 + 61.0 * k, 61.0 - 0.1 * k) for k in range(5)])
+        + laps_of([(1010.0 + 60.5 * k, 60.5) for k in range(4)], 5), 1300.0)
+    add("provisional timing", laps_of([(4.0 + 50.0 * k, 50.0 - k) for k in range(6)]), 320.0, verified=False)
+    add("compare", laps_of([(4.0 + 50.0 * k, 50.0 - k) for k in range(6)]), 320.0, comparing=True)
+    add("40 laps, 30 minutes", laps_of([(20.0 + 44.5 * k, 44.0 + 0.37 * ((k * 7) % 5)) for k in range(40)]), 1800.0)
+    add("a bar shorter than its travel", laps_of([(0.02, 0.05), (0.07, 0.06)]), 0.2)
+    return cases
+
+
 def trust_rows(s):
     """WEB-47: the DATA TRUST card itself — stats_trust.TrustSection.refresh on an offscreen widget,
     its rows as (term, value, caveat)."""
@@ -863,7 +997,7 @@ def stats_main(out_path):
     from studio import load
     from studio.dev import synth_gopro as sg
     out, braking, by_lap, per_lap, straights, coasting, grip = {}, {}, {}, {}, {}, {}, {}
-    pace, trust, corners_note, qbar = {}, {}, {}, {}
+    pace, trust, corners_note, qbar, ruler = {}, {}, {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in [*do.CASES, do.CUT_CASE]:
             rec = sg.generate(os.path.join(tmp, name), **args)
@@ -896,6 +1030,7 @@ def stats_main(out_path):
             qbar[name] = qbar_of(sess.quality_timeline, 0.0, float(sum(c.duration for c in sess.chapters.chapters)))
             for k in ("n", "drop", "dop"):   # the web reads its own; the classes are compared
                 del qbar[name][k]
+            ruler[name] = ruler_session(sess)
             if name == "known":
                 tcases = trust_cases(sess)
                 ncases = corners_note_cases(sess)
@@ -915,7 +1050,7 @@ def stats_main(out_path):
                    "coastCases": coast_cases(), "pace": pace, "trust": trust, "trustCases": tcases,
                    "cornersNote": corners_note, "cornersNoteCases": ncases,
                    "straightsNoteCases": scases, "stripCases": strip_cases(), "syncCases": sync_cases(),
-                   "qbar": qbar, "qbarCases": qbar_cases()}, f,
+                   "qbar": qbar, "qbarCases": qbar_cases(), "ruler": ruler, "rulerCases": ruler_cases()}, f,
                   separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} corners, {len(braking[k])} braking" for k, v in out.items()))
