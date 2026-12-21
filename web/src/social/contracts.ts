@@ -169,6 +169,9 @@ export interface SocialApi {
   comments(postId: string): Promise<Comment[]>
   comment(postId: string, text: string): Promise<Comment>
   share(draft: ShareDraft): Promise<LapPost>
+  /** The signed-in user's laps on a track, quickest first (none when signed out): what "Compare
+   *  with my lap" offers. */
+  myLaps(trackId: string): Promise<LapPost[]>
   /** Only the author's own; its likes and comments go with it. */
   remove(postId: string): Promise<void>
 

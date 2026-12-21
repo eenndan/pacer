@@ -1,0 +1,30 @@
+/* WEB-98: Home · Analyse · Me. Loaded after the drop screen is interactive, so it may move nothing
+   there: a corner over empty space on a wide page, a bar after the page's end on a phone (stuck to
+   the window's bottom), and in an open session a part of its own header line. */
+#nav { display: flex; align-items: center; gap: var(--s1); font-size: 14px; }
+#nav a, #nav button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1);
+  background: none; color: var(--dim); font-size: inherit; text-decoration: none; white-space: nowrap; }
+#nav a:hover, #nav button:hover { color: var(--fg); background: var(--panel); }
+#nav a[aria-current] { color: var(--fg); font-weight: 650; }
+#nav [hidden] { display: none; }
+#nav.corner { position: absolute; z-index: 5; top: var(--s2); left: var(--s3); }
+#nav.top { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: 52px; padding: 0 var(--s3); background: var(--bg);
+  border-bottom: 1px solid var(--line); }
+/* In the session's header line: its links' size, and no taller than the line was. */
+#nav.in { gap: var(--s3); font-size: var(--t-s); }
+#nav.in a, #nav.in button { min-height: 24px; padding: 0; text-underline-offset: 3px; }
+#nav.in a:hover, #nav.in button:hover { background: none; }
+#nav.in button { color: var(--acc); text-decoration: underline; }
+/* One line still: the file's name gives way, so its arrival wraps nothing. */
+.track:has(#nav.in) { flex-wrap: nowrap; } .track:has(#nav.in) > * { white-space: nowrap; }
+.track:has(#nav.in) > .track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .track-end:has(#nav.in) { flex: none; }
+.video-only-line > #nav { margin-left: auto; }
+#nav.dock { position: sticky; z-index: 10; bottom: 0; justify-content: space-around; gap: 0; padding-bottom: env(safe-area-inset-bottom);
+  background: var(--panel); border-top: 1px solid var(--line); }
+#nav.dock a, #nav.dock button { flex: 1; justify-content: center; min-height: 52px; padding: 0 var(--s1); border-radius: 0; }
+#nav.dock button { color: var(--acc); }
+#nav.dock :focus-visible { outline-offset: -3px; }
+#social { display: none; }
+body.social > #app { display: none; }
+body.social > #social { display: block; min-height: 100%; }
+@media (max-width: 700px) { .error:not(.alone) { bottom: calc(52px + var(--s3)); } }

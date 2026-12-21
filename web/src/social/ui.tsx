@@ -1,0 +1,260 @@
+// The pieces the social pages share (WEB-98): the avatar, the canvases, a lap's card, a paged list,
+// and one async hook with one way to say that something failed.
+
+import { useEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import './social.css'
+import { type CanvasSize, observeCanvasSize } from '../app/canvas'
+import { kmh, lapTime } from '../app/format'
+import { api } from './api'
+import { SocialError, type FeedPage, type LapPost, type LapTrace, type Track, type User } from './contracts'
+import { begin, drawMap, drawSpark } from './draw'
+import { nothing, type Kept } from './kept'
+import { to } from './routes'
+
+export const day = (ms: number): string =>
+  new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+
+/** What to print for a failed call: the contract's own line, or a plain one. */
+export function lineOf(e: unknown): string {
+  if (e instanceof SocialError) return e.message
+  console.error(e)
+  return 'Something went wrong — try again.'
+}
+/** Someone signed out liked, followed or wrote: the way to do it is their page. */
+export function failed(e: unknown): string {
+  if (e instanceof SocialError && e.code === 'signed-out') location.hash = '#/me'
+  return lineOf(e)
+}
+
+export interface Loaded<T> { data: T | null; error: string | null; code: string | null; set: (v: T) => void; retry: () => void }
+/** Runs `load` when `deps` change; an answer that arrives after the next question is dropped. */
+export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
+  const [s, set] = useState<{ data: T | null; error: string | null; code: string | null }>({ data: null, error: null, code: null })
+  const [n, again] = useState(0)
+  useEffect(() => {
+    let live = true
+    set({ data: null, error: null, code: null })
+    load().then((data) => live && set({ data, error: null, code: null }),
+      (e) => live && set({ data: null, error: lineOf(e), code: e instanceof SocialError ? e.code : null }))
+    return () => void (live = false)
+  }, [...deps, n])
+  return { ...s, set: (data) => set({ data, error: null, code: null }), retry: () => again(n + 1) }
+}
+
+export function Failed(props: { line: string; retry?: () => void }) {
+  return (
+    <p class="soc-failed" role="alert">
+      <span>{props.line}</span>
+      {props.retry ? <button type="button" onClick={props.retry}>Try again</button> : <a href="#/">Back to Home</a>}
+    </p>
+  )
+}
+
+/** A page's heading: focused when the page opens, so a keyboard or a screen reader starts there. */
+export function Heading(props: { title: string; class?: string; children?: ComponentChildren }) {
+  const ref = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    document.title = `${props.title} — Pacer`
+  }, [props.title])
+  useEffect(() => ref.current?.focus({ preventScroll: true }), [])
+  return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
+}
+
+export function Avatar(props: { user: User; big?: boolean }) {
+  const { user } = props
+  const w = user.name.split(/\s+/).filter(Boolean)
+  const initials = ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase()
+  return <span class={props.big ? 'soc-av big' : 'soc-av'} aria-hidden="true" style={{ background: `hsl(${user.avatarSeed % 360} 42% 34%)` }}>{initials}</span>
+}
+
+export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: CanvasSize) => void; deps: unknown[]; class: string; label: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const size = useRef<CanvasSize | null>(null)
+  const draw = useRef(props.draw)
+  draw.current = props.draw
+  const paint = () => {
+    if (ref.current && size.current?.w && size.current.h) draw.current(begin(ref.current, size.current), size.current)
+  }
+  useEffect(() => observeCanvasSize(ref.current!, (s) => { size.current = s; paint() }), [])
+  useEffect(paint, props.deps)
+  return <canvas ref={ref} class={props.class} role="img" aria-label={props.label} />
+}
+
+export const LapMap = (props: { trace: LapTrace; class: string; at?: number | null; width?: number }) => (
+  <Canvas class={props.class} deps={[props.trace, props.at]} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at)}
+    label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} km/h`} />
+)
+export const TrackOutline = (props: { track: Track; class: string }) => (
+  <Canvas class={props.class} deps={[props.track]} draw={(c, s) => drawMap(c, s, props.track)} label={`Outline of ${props.track.name}`} />
+)
+
+export function Tags(props: { post: LapPost }) {
+  const { post } = props
+  return (
+    <span class="soc-tags">
+      <span class="soc-tag">{post.vehicleClass}</span>
+      <span class="soc-tag">{post.conditions}</span>
+      {post.visibility === 'public' ? null : <span class="soc-tag own">{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
+    </span>
+  )
+}
+
+export function Byline(props: { post: LapPost }) {
+  const { author, createdAt } = props.post
+  return (
+    <div class="soc-by">
+      <a class="soc-who" href={to.user(author.handle)}>
+        <Avatar user={author} />
+        <span><b>{author.name}</b> <span class="note">@{author.handle}</span></span>
+      </a>
+      <time class="note" dateTime={new Date(createdAt).toISOString()}>{day(createdAt)}</time>
+    </div>
+  )
+}
+
+const HEART = 'M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z'
+export function LikeButton(props: { post: LapPost; onChange?: () => void }) {
+  const { post } = props
+  const [v, set] = useState({ on: post.likedByMe, n: post.likeCount })
+  const [error, say] = useState<string | null>(null)
+  const busy = useRef(false)
+  const click = async () => {
+    if (busy.current) return
+    busy.current = true
+    const was = v, on = !v.on
+    set({ on, n: v.n + (on ? 1 : -1) })   // shown at the click; put back if it fails
+    say(null)
+    try {
+      const r = await api.like(post.id, on)
+      Object.assign(post, r)              // the list this post came from keeps the answer
+      set({ on: r.likedByMe, n: r.likeCount })
+      props.onChange?.()
+    } catch (e) {
+      set(was)
+      say(failed(e))
+    } finally {
+      busy.current = false
+    }
+  }
+  return (
+    <>
+      <button type="button" class="soc-act soc-like" aria-pressed={v.on} aria-label={`Like, ${plural(v.n, 'like')}`} onClick={click}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={HEART} /></svg><span class="tnum">{v.n}</span>
+      </button>
+      {error ? <span class="soc-err" role="alert">{error}</span> : null}
+    </>
+  )
+}
+
+/** A lap in the feed. */
+export function LapCard(props: { post: LapPost }) {
+  const { post } = props
+  return (
+    <article class="soc-card" aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`}>
+      <Byline post={post} />
+      <div class="soc-card-main">
+        <a class="soc-thumb" href={to.lap(post.id)} aria-label={`Open the lap: ${lapTime(post.lapTimeS)} at ${post.track.name}`}>
+          <LapMap trace={post.trace} class="soc-map" />
+        </a>
+        <div class="soc-card-facts">
+          <a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a>
+          <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
+          <Tags post={post} />
+          <Canvas class="soc-spark" deps={[post.trace]} draw={(c, s) => drawSpark(c, s, post.trace)}
+            label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} km/h`} />
+          <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} km/h</span>
+        </div>
+      </div>
+      {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
+      <div class="soc-acts">
+        <LikeButton post={post} />
+        <a class="soc-act" href={to.lap(post.id)}>{plural(post.commentCount, 'comment')}</a>
+      </div>
+    </article>
+  )
+}
+
+/** A lap in a grid: a profile's, a track's. */
+export function LapTile(props: { post: LapPost; by?: boolean }) {
+  const { post } = props
+  return (
+    <a class="soc-tile" href={to.lap(post.id)}>
+      <LapMap trace={post.trace} class="soc-map" width={3} />
+      <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
+      <span class="soc-tile-what">{props.by ? post.author.name : post.track.name}</span>
+      <span class="note">{day(post.createdAt)}</span>
+      <Tags post={post} />
+    </a>
+  )
+}
+
+/** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
+ *  keyboard, and for a page that failed. `kept` outlives the list, so Back finds it as it was. */
+export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; kept?: Kept; grid?: boolean; by?: boolean; empty: string }) {
+  const [own] = useState(nothing)
+  const k = props.kept ?? own
+  const [, draw] = useState(0)
+  const [error, say] = useState<string | null>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  const busy = useRef(false)
+  const live = useRef(true)
+  const load = async () => {
+    if (busy.current || k.done) return
+    busy.current = true
+    say(null)
+    try {
+      const p = await props.load(k.next)
+      if (!live.current) return
+      const seen = new Set(k.items.map((q) => q.id))
+      k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
+      k.next = p.next
+      k.done = p.next === null
+      draw((n) => n + 1)
+    } catch (e) {
+      if (live.current) say(lineOf(e))
+    } finally {
+      busy.current = false
+    }
+  }
+  useEffect(() => {
+    live.current = true
+    if (k.items.length) scrollTo(0, k.y)
+    else void load()
+    const y = () => { if (live.current && document.body.classList.contains('social')) k.y = scrollY }
+    addEventListener('scroll', y, { passive: true })
+    return () => {
+      live.current = false
+      removeEventListener('scroll', y)
+    }
+  }, [])
+  useEffect(() => {
+    // Re-observed after every page: a button still in view then asks for the next at once.
+    if (!more.current || k.done || error) return
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && void load(), { rootMargin: '600px' })
+    io.observe(more.current)
+    return () => io.disconnect()
+  }, [k.items.length, k.done, error])
+
+  if (error && !k.items.length) return <Failed line={error} retry={() => void load()} />
+  if (k.done && !k.items.length) return <p class="note soc-empty">{props.empty}</p>
+  const cls = props.grid ? 'soc-grid' : 'soc-list'
+  return (
+    <>
+      {k.items.length ? (
+        <div class={cls}>{k.items.map((p) => (props.grid ? <LapTile key={p.id} post={p} by={props.by} /> : <LapCard key={p.id} post={p} />))}</div>
+      ) : (
+        <div class={cls} aria-busy="true" aria-label="Loading laps">
+          {[0, 1, 2].map((i) => <div key={i} class={props.grid ? 'soc-skel tile' : 'soc-skel card'} />)}
+        </div>
+      )}
+      {k.items.length && !k.done ? (
+        <div class="soc-more">
+          {error ? <span class="soc-err" role="alert">{error}</span> : null}
+          <button type="button" ref={more} onClick={() => void load()}>Load more</button>
+        </div>
+      ) : null}
+    </>
+  )
+}

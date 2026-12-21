@@ -168,6 +168,11 @@ export class LocalApi implements SocialApi {
     return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
   }
 
+  async myLaps(trackId: string): Promise<LapPost[]> {
+    const s = await this.state()
+    return s.me ? s.posts.filter((p) => p.author.id === ME && p.track.id === trackId).sort((a, b) => a.lapTimeS - b.lapTimeS) : []
+  }
+
   async post(id: string): Promise<LapPost> {
     return this.find(await this.state(), id)
   }

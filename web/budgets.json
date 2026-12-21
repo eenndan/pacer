@@ -50,7 +50,14 @@
       "statsHoverCells.js": 2050,
       "statsHoverMore.js": 3000,
       "proxy.worker.js": 84550,
-      "export.worker.js": 87250
+      "export.worker.js": 87250,
+      "nav.js": 2000,
+      "nav.css": 850,
+      "SocialApp.js": 5700,
+      "ui.js": 12700,
+      "ui.css": 3300,
+      "ShareSheet.js": 2300,
+      "mapLine.js": 1400
     }
   },
   "lighthouse": {
