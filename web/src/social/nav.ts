@@ -32,6 +32,7 @@ share.type = 'button'
 share.textContent = 'Share lap…'
 // WEB-100: the open recording's track, once a lap of it was shared there.
 const others = link('', 'See others on this track')
+others.className = 'others'
 nav.append(home, tracks, analyse, me, others, share)
 
 const social = document.createElement('div')

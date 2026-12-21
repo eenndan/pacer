@@ -2557,10 +2557,16 @@ if (!realFiles.length) {
   const d = Q.deltaTo(flat(10), flat(8))
   eq('Δ', [d[0], d[100], d[200]].map((q) => +q.toFixed(6)), [0, -5, -10])
   eq('thirds', Q.sectorsOf(flat(10)), [13.333, 13.334, 13.333])
+  // WEB-100: a clip's clock along the lap and back again, on a lap that slows; both ends clamped
+  const clock = Array.from(Q.alongLap([10, 20, 30, 50], [2, 3, 5, 8], 5))
+  eq('the clip\'s clock', clock, [2, 3, 5, 6.5, 8])
+  eq('time to place and back', [0, 0.1, 0.25, 0.6, 1].map((f) => +Q.fractionAt(clock, Q.atFraction(clock, f)).toFixed(9)), [0, 0.1, 0.25, 0.6, 1])
+  eq('places off the clip', [Q.fractionAt(clock, -1), Q.fractionAt(clock, 99), Q.fractionAt([0, 0, 1], 0)], [0, 1, 0])
   eq('no trace from a parked lap', Q.makeTrace({ dist: [0, 0], t: [0, 9], speed: [0, 0], x: [0, 0], y: [0, 0] }, 9), null)
-  eq('routes', ['', '#/', '#/analyse', '#/lap/a%2Fb', '#/lap/a/vs/b', '#/track/q', '#/u/x', '#/me', '#/lap', '#/%'].map((h) => RT.parseRoute(h)),
-    [{ page: 'analyse' }, { page: 'home' }, { page: 'analyse' }, { page: 'lap', id: 'a/b', vs: null }, { page: 'lap', id: 'a', vs: 'b' },
-      { page: 'track', id: 'q' }, { page: 'user', handle: 'x' }, { page: 'me' }, { page: 'lost' }, { page: 'lost' }])
+  eq('routes', ['', '#/', '#/analyse', '#/lap/a%2Fb', '#/lap/a/vs/b', '#/track/q', '#/u/x', '#/me', '#/lap', '#/%', '#/following', '#/tracks', '#/tracks/x'].map((h) => RT.parseRoute(h)),
+    [{ page: 'analyse' }, { page: 'home', scope: 'everyone' }, { page: 'analyse' }, { page: 'lap', id: 'a/b', vs: null }, { page: 'lap', id: 'a', vs: 'b' },
+      { page: 'track', id: 'q' }, { page: 'user', handle: 'x' }, { page: 'me' }, { page: 'lost' }, { page: 'lost' },
+      { page: 'home', scope: 'following' }, { page: 'tracks' }, { page: 'lost' }])
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
   eq('digest', digest, '6c1005a6a11b2bc0')
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, Δ, thirds and routes as worked by hand`)

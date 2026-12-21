@@ -25,6 +25,8 @@
 .video-only-line > #nav { margin-left: auto; }
 #nav.dock { position: sticky; z-index: 10; bottom: 0; justify-content: space-around; gap: 0; padding-bottom: env(safe-area-inset-bottom);
   background: var(--panel); border-top: 1px solid var(--line); }
+/* Beside a lap's own page it is a convenience: it goes where the line has no room for it. */
+@media (max-width: 1080px) { #nav a.others { display: none; } }
 #nav.dock a, #nav.dock button { flex: 1; justify-content: center; min-height: 52px; padding: 0 var(--s1); border-radius: 0; }
 #nav.dock button { color: var(--acc); }
 #nav.dock :focus-visible { outline-offset: -3px; }

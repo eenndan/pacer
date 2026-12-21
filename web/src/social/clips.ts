@@ -15,7 +15,8 @@ import { lapOf } from './mine'
 
 /** The most a clip takes: 4 Mb/s of picture (export.worker.ts CLIP_*) and the camera's sound. */
 const BYTES_PER_S = (4e6 + 0.2e6) / 8
-/** OPFS gives out sooner than its estimate says (WEB-40), and the rest of the app needs room too. */
+/** OPFS gives out sooner than its estimate says (WEB-40), and the rest of the app needs room too. Chrome's
+ *  estimate is its usage + 10 GB whatever the quota: there only the write itself finds out. */
 const ROOM_SHARE = 0.6
 export const clipBytes = (lap: Lap): number => Math.round((lap.endMediaT - lap.startMediaT) * BYTES_PER_S)
 const mb = (n: number) => `${Math.max(1, Math.round(n / 1e6))} MB`

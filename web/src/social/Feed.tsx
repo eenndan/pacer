@@ -29,8 +29,8 @@ function Records() {
 
 /** Nobody followed yet (or nobody who has shared): who there is to follow, the record holders first. */
 function WhoToFollow() {
-  const r = useAsync(() => api.records(), [])
-  const people = [...new Map((r.data ?? []).map((p) => [p.author.id, p])).values()]
+  const r = useAsync(() => Promise.all([api.records(), api.me()]), [])
+  const people = [...new Map((r.data?.[0] ?? []).filter((p) => p.author.id !== r.data![1]?.id).map((p) => [p.author.id, p])).values()]
   return (
     <>
       <p>No laps here yet. Follow a driver and their laps show up here.</p>

@@ -4,6 +4,8 @@
 .soc h1, .soc h2 { max-width: none; } .soc h1:focus { outline: none; }
 .soc h2 { margin: 0 0 var(--s3); font-size: var(--t-xs); font-weight: 650; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
 .soc a { color: inherit; text-decoration: none; } .soc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* A person's link underlines the name, not the picture. */
+.soc a.soc-who:hover, .soc a.soc-rec-who:hover { text-decoration: none; } .soc a.soc-who:hover b, .soc-board a.soc-who:hover > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
 .soc a.note, .soc a.soc-act { color: var(--dim); }
 .soc p { overflow-wrap: anywhere; }
 .soc .faster { color: var(--faster); } .soc .slower { color: var(--slower); } .soc .accent { color: var(--acc); }
@@ -94,11 +96,18 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-lap-head .soc-acts { margin-left: calc(-1 * var(--s3)); }
 .soc select, .soc input, .soc-sheet select, .soc-sheet input { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: 16px; color: inherit;
   background: var(--raise); border: 1px solid var(--line-2); border-radius: var(--r2); min-width: 0; }
+.soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
 .soc-acts select { font-size: 14px; }
 /* With a video: the picture beside the map, the chart under both, being what seeks it. */
-.soc-lap.has-video { grid-template: "head head" "video map" "chart chart" "sectors comments" / minmax(0, 3fr) minmax(0, 2fr); }
-.has-video > .soc-lap-head { grid-area: head; } .has-video > .soc-video { grid-area: video; } .has-video > .soc-lap-map { grid-area: map; height: 100%; min-height: 240px; }
-.has-video > .soc-lap-chart { grid-area: chart; height: 260px; }
+.soc-lap.has-video { grid-template: "head head" "video map" "chart chart" "sectors comments" / minmax(0, 1fr) minmax(0, 1fr); }
+.has-video > .soc-lap-head { grid-area: head; }
+@media (min-width: 701px) {
+  /* The picture and the trace that seeks it on one screen of a laptop: the head gives up its height. */
+  .has-video > .soc-lap-head { flex-flow: row wrap; align-items: center; gap: 0 var(--s4); }
+  .has-video > .soc-lap-head .soc-by, .has-video > .soc-lap-head .soc-caption { flex-basis: 100%; }
+  .soc .has-video h1.soc-hero { font-size: 40px; } .has-video > .soc-lap-head .soc-acts { margin: 0 0 0 auto; }
+} .has-video > .soc-video { grid-area: video; } .has-video > .soc-lap-map { grid-area: map; height: 100%; min-height: 240px; }
+.has-video > .soc-lap-chart { grid-area: chart; height: 240px; }
 .soc-video { min-width: 0; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
 .soc-screen { position: relative; background: #000; max-height: 62vh; width: 100%; }
 .soc-screen video, .soc-screen img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -145,7 +154,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-filter button:hover, .soc .soc-filter a:hover { border-color: var(--line-2); color: var(--fg); text-decoration: none; }
 .soc-filter button[aria-pressed="true"], .soc .soc-filter a[aria-current] { color: var(--fg); border-color: var(--fg); font-weight: 650; }
 .soc-tracks .soc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
-.soc-tracks input { flex: 0 1 280px; } .soc-tracks .soc-tile > * { grid-column: 1 / -1; grid-row: auto; } .soc-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-tracks input { flex: 0 1 280px; } .soc-tracks .soc-tile { display: flex; flex-direction: column; align-items: stretch; } .soc-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .soc-tile-rec { margin-top: var(--s1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .soc-profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 .soc-profile-id { flex: 1 1 200px; min-width: 0; } .soc-profile-id p { margin: 2px 0 0; }
@@ -185,6 +194,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
   .soc-table .wide { display: none; }
   .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
-  .soc-card-main { gap: var(--s3); } .soc-thumb { height: 170px; }
+  .soc-card-main { gap: var(--s3); } .soc-card-main:has(.film) { grid-template-columns: minmax(0, 1fr); } .soc-thumb.film { height: auto; aspect-ratio: 16 / 9; }
+  .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); } }
