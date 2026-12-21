@@ -11,7 +11,7 @@
 // marked_corners) carry "◆ " on that cell. Speeds in km/h, the desktop's default unit.
 //
 // The eighth column, "Grip (est)", is gripCells below (WEB-39): it reads the g-meter, so the late
-// message appends it. NOT PORTED: every hover tooltip.
+// message appends it. The cells' hovers: statsHoverMore.ts (WEB-80), off CornerRow's score / one.
 
 import type { BrakeDetail, BrakeRows } from './brakePoints'
 import type { SessionCorners } from './corners'
@@ -407,7 +407,7 @@ export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
 // cells as StraightsSection.refresh prints them, km/h. Each column counts only the laps whose edges
 // IT reads were matched on track (C4: the time both ends, the trap speed the end, the exit Δ the
 // preceding corner's exit, on the best lap too). A straight under 0.05 s is "too short to list".
-// The exit-leverage note under the table is straightsNote below (WEB-51). NOT PORTED: every hover.
+// The exit-leverage note under the table is straightsNote below (WEB-51). The cells' hovers: statsHoverMore.ts (WEB-80), off StraightStat.tip.
 
 export const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ'] as const
 export interface LabelledRows { heading: string; rows: { n: number; cells: string[] }[] }

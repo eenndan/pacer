@@ -19,7 +19,7 @@
 // WEB-55: the lap table's S cells (lap_table.LapTable.refresh + _apply_highlights' texts) and the
 // charts' boundary guides (Session.sector_plot_positions' best-lap odometer metres) ride here too.
 //
-// NOT PORTED: every hover (the as-measured clause included). Quickest passes' sector rows: analysis/quickest.ts (WEB-61).
+// The cells' hovers are built on the page (statsHoverMore.ts, WEB-80) off `cnt` and SPLITS' `tip`. Quickest passes' sector rows: analysis/quickest.ts (WEB-61).
 
 import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geometry, type LapCols,
   type SessionCorners, type Trace } from './corners'

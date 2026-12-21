@@ -1110,9 +1110,17 @@ if (quickestFx) {
   const { quickestCorners, quickestSectors, quickestView } = await import(pathToFileURL(join(here, 'quickest.ts')).href)
   const { cornerGridNote } = await import(pathToFileURL(join(here, 'statsTables.ts')).href)
   const fx = quickestFx
-  const compare = (at, want, got) => {
+  const { cellHover: quickHover } = await import('./statsHoverMore.ts')
+  const compare = (at, want, got, corners, sect, asm) => {
     const bad = []
     let cells = 0
+    // WEB-80: every row's Corner / Quickest / Lap / Level with hover, string-equal (older oracles lack them)
+    const hs = { stats: { quickest: { corners }, quickestS: sect ?? undefined, splits: { tip: { asm: asm ?? [] } } } }
+    want.rows.forEach((b, i) => b.tips?.forEach((w, k) => {
+      cells++
+      const h = quickHover('quickest', i, k, hs) ?? ''
+      if (h !== w) bad.push(`${b.cells[0]} hover ${k}: web "${h.slice(0, 80)}" ≠ "${w.slice(0, 80)}"`)
+    }))
     for (const k of ['level', 'notCounted']) if (got[k] !== want[k]) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(want[k])}`)
     if (JSON.stringify(got.empty) !== JSON.stringify(want.empty)) bad.push(`empty: web ${JSON.stringify(got.empty)} ≠ ${JSON.stringify(want.empty)}`)
     if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
@@ -1137,7 +1145,7 @@ if (quickestFx) {
       const q = s.stats?.quickest
       const sect = st.lines.length ? a.sectors(st.lines).quickest ?? null : null
       const got = quickestView(q?.corners ?? null, sect, q?.counted ?? 0)
-      const r = compare(`${name} "${st.label}"`, st, got)
+      const r = compare(`${name} "${st.label}"`, st, got, q?.corners ?? null, sect, st.lines.length ? a.sectors(st.lines).splits?.tip.asm : [])
       cells += r.cells; rows += st.rows.length; stars += st.rows.filter((x) => x.cells[1].endsWith('★')).length
       bad.push(...r.bad.map((x) => `"${st.label}" ${x}`))
     }
@@ -1152,7 +1160,7 @@ if (quickestFx) {
   for (const c of fx.seeded) {
     const corners = quickestCorners(c.matrix, c.corners, c.expected, c.estimated, c.verified)
     const sect = c.splits ? quickestSectors(c.splits, c.expected, c.estimated, c.verified) : null
-    const r = compare(c.name, c, quickestView(corners, sect, c.counted))
+    const r = compare(c.name, c, quickestView(corners, sect, c.counted), corners, sect, c.asm)
     if (c.matrix) {
       const m = c.matrix, note = cornerGridNote(m.ids.length, c.corners.map((x) => x.cid), m.medians, m.scales, m.cells, m.resolved,
         { excluded: c.excluded, kinds: c.kinds })

@@ -33,7 +33,7 @@ const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable
 type More = typeof import('../analysis/statsHoverMore')
 let more: More | null = null
 let moreP: Promise<void> | null = null
-const MORE_TABLES = new Set(['sectors', 'splits', 'corners', 'braking', 'straights'])
+const MORE_TABLES = new Set(['sectors', 'splits', 'corners', 'braking', 'straights', 'quickest'])
 
 /** The body cell of a cell-hover table that `e` is over, or null. */
 function cellAt(t: EventTarget | null): HTMLTableCellElement | null {

@@ -82,11 +82,50 @@ function countTip(n: number, of: number, what: string): string | null {
     `neighbouring corners, which can put a time tenths of a second and a speed several km/h out, so ${them(of - n)} left out.`
 }
 
+/** Corners ▸ Quickest passes (lap_table.QuickestPassTable.refresh): the name's direction, the
+ *  Quickest cell's ★ or why none (quickest_no_star_tip), the as-measured note on a sector row's
+ *  Quickest and Lap, and the Level with cell (quickest_level_tip). */
+function quickTip(r: number, c: number, s: Session): string | null {
+  const st = s.stats, cp = st?.quickest?.corners, sp = st?.quickestS
+  const nc = cp?.rows.length ?? 0, part = r < nc ? cp : sp, row = part?.rows[r < nc ? r : r - nc]
+  if (!part || !row) return null
+  if (c === 0) return row.direction ? (row.direction === 'left' ? 'Left-hander (anticlockwise)' : 'Right-hander (clockwise)') : null
+  const sector = row.key < 0, what = sector ? 'sector' : 'corner', step = sector ? 'the step for sector splits' : 'the timing step'
+  const L = part.levelS, lap = row.laps[0], level = row.laps.slice(1), next = /next \+(\S+)/.exec(row.cells[3]!)?.[1]
+  let tip: string | null = null
+  if (c === 3) {
+    if (lap === undefined) {
+      return sector ? "No lap's split through this sector is counted, so there is no time to name."
+        : "No lap's pass through this corner was matched on track at both its entry and exit, so there is no time to name."
+    }
+    if (!level.length) {
+      return next === undefined ? `Only this lap's pass through the ${what} is counted.`
+        : `No other lap is within ${pyFixed(L, 2)} s here: the next quickest is ${next} s slower.`
+    }
+    return `Level with lap ${lap} (within ${pyFixed(L, 2)} s, ${step}), quickest first: ${level.length === 1 ? 'lap' : 'laps'} ` +
+      `${level.join(', ')}. Which of them comes out on top is down to timing noise. Click the row again to play the next.`
+  }
+  if (c === 1 && row.star) tip = `★ Quickest by more than ${step}: no other lap took this ${what} within ${pyFixed(L, 2)} s of it.`
+  else if (c === 1 && lap !== undefined && (level.length || next !== undefined) && !row.alone) {
+    const n = level.length
+    tip = n ? `${plural(n, 'more lap')} ${n === 1 ? 'is' : 'are'} level within ${pyFixed(L, 2)} s, so no ★: here it marks a quickest pass no other lap matches.`
+      : `The next quickest is ${next} s slower, within ${pyFixed(row.luck <= 0 ? L : pyRound(L + row.luck, 3), 3)} s: with ` +
+        `${plural(row.nc, 'pass', 'passes')}, the quickest's gap to the next is expected to read about ${pyFixed(row.luck, 3)} s ` +
+        'larger than it truly is, by luck alone, so no ★.'
+  }
+  if (c <= 2 && sector && lap !== undefined && st?.splits?.tip.asm.includes(lap)) {
+    const am = `Its quickest pass, lap ${lap}, was timed as measured: this lap ran too far off the session's line to take its receiver drift off.`
+    tip = tip ? `${tip} ${am}` : am
+  }
+  return tip
+}
+
 /** One cell's hover under the table keyed `table` (its box's data-hover), or null: none there. */
 export function cellHover(table: string, r: number, c: number, s: Session): string | null {
   const st = s.stats
   if (table === 'splits') return splitTip(r, c, s)
   if (table === 'corners') return cornerTip(r, c, s)
+  if (table === 'quickest') return quickTip(r, c, s)
   if (table === 'braking') {
     const row = st?.braking?.[r]
     return row && c === 2 ? needs(Number(row.cells[1]), 'matched brake events', 'corner') : null

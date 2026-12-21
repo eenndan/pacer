@@ -56,7 +56,9 @@ def view_of(session):
         rows.append({"key": qp.cid, "cells": cells,
                      "laps": [lap + 1 for lap in qp.play_order()],
                      "cycle": [lt.quickest_cycle_text(qp, k, False, False) for k in range(len(qp.play_order()))],
-                     "rule": bool(t.table.item(r, 0).data(lt.GROUP_ROW_ROLE))})
+                     "rule": bool(t.table.item(r, 0).data(lt.GROUP_ROW_ROLE)),
+                     # WEB-80: the cells' hovers (dump_hovers.py's rule: the item's toolTip(), "" for none)
+                     "tips": [t.table.item(r, c).toolTip() for c in range(lt.QUICKEST_LEVEL_COL + 1)]})
     out = {"rows": rows,
            "notCounted": t.not_counted.text() if not t.not_counted.isHidden() else None,
            # CornersPage._apply: shown only with a result, its text from both steps
@@ -116,11 +118,12 @@ class _Corners:
 class _Seeded:
     """A stand-in Session with exactly what QuickestPassTable.refresh reads."""
 
-    def __init__(self, cm, sm, cids, estimated, verified, expected, counted):
+    def __init__(self, cm, sm, cids, estimated, verified, expected, counted, asm=frozenset()):
         self.corners = _Corners([_Corner(c, 1 if c % 2 else -1) for c in cids])
         self._cm, self._sm, self._est, self._exp = cm, sm, estimated, expected
         self.timing_verified = verified
         self._counted = counted
+        self._asm = asm
 
     def quickest_passes(self):
         return stats.quickest_passes(self._cm, clock_estimated=self._est, lap_ids=self._exp)
@@ -129,7 +132,7 @@ class _Seeded:
         return stats.quickest_sectors(self._sm, clock_estimated=self._est, lap_ids=self._exp)
 
     def sector_as_measured_ids(self):
-        return frozenset()
+        return self._asm
 
     def consistency_lap_ids(self):
         return list(range(self._counted))
@@ -146,7 +149,7 @@ def seeded_cases():
     from studio.stats_panel import StatsView
 
     def add(name, corners, resolved=None, sectors=None, estimated=False, verified=True, expected=None, n_laps=None,
-            excluded=0, kinds=()):
+            excluded=0, kinds=(), asm=frozenset()):
         lap_ids = ids[:n_laps] if n_laps else ids
         cids = list(range(1, len(corners) + 1))
         times = [[corners[c][r] for c in range(len(corners))] for r in range(len(lap_ids))]
@@ -157,13 +160,13 @@ def seeded_cases():
             sm = stats.split_matrix(lap_ids, [[sectors[c][r] for c in range(len(sectors))] if sectors[0][r] is not None
                                               else [] for r in range(len(lap_ids))], columns=len(sectors))
         exp = sorted(set(lap_ids) | set(expected or ()))
-        sess = _Seeded(cm, sm, cids, estimated, verified, exp, len(lap_ids))
+        sess = _Seeded(cm, sm, cids, estimated, verified, exp, len(lap_ids), asm)
         # the grid note's left-out laps: a stand-in's ⊘ count and ⚠ kinds (lap_warning_kinds patched)
         sess.excluded_lap_ids = lambda: list(range(100, 100 + excluded))
         data_quality.lap_warning_kinds = lambda _s: {200 + i: k for i, k in enumerate(kinds)}
         note = None if cm is None else StatsView._corner_grid_note_text(sess, cm)
         cases.append({
-            "name": name, "estimated": estimated, "verified": verified, "expected": exp, "counted": len(lap_ids),
+            "name": name, "asm": sorted(i + 1 for i in asm), "estimated": estimated, "verified": verified, "expected": exp, "counted": len(lap_ids),
             "corners": [{"cid": c, "direction": "left" if c % 2 else "right"} for c in cids],
             "matrix": None if cm is None else {"ids": list(cm.lap_ids), "cells": cm.cells, "resolved": cm.resolved,
                                                 "medians": cm.medians, "scales": cm.scales},
@@ -196,6 +199,12 @@ def seeded_cases():
         sectors=[T(22.0, 22.40, 22.45, 22.50, None, 22.42, 22.60),
                  T(23.0, 23.149, 23.150, 23.30, None, 23.35, 23.10),
                  T(21.0, 21.10, 21.20, 21.05, None, 21.30, 21.40)])
+    # WEB-80: the same with laps 1 and 4 timed as measured (their quickest sector rows say so)
+    add("sectors, as measured",
+        [T(*[20.0 + 0.11 * r for r in ids])],
+        sectors=[T(22.0, 22.40, 22.45, 22.50, None, 22.42, 22.60),
+                 T(23.0, 23.149, 23.150, 23.30, None, 23.35, 23.10),
+                 T(21.0, 21.10, 21.20, 21.05, None, 21.30, 21.40)], asm=frozenset({0, 3}))
     add("sectors, estimated",
         [T(*[20.0 + 0.11 * r for r in ids])],
         sectors=[T(22.0, 22.149, 22.45, 22.50, 22.0, 22.42, 22.60),
