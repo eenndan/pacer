@@ -1774,6 +1774,161 @@ print(json.dumps({"trust": sec.card.toolTip(), "perlap": v.lap_table.toolTip(), 
     return `the bar ${a.w.toFixed(1)} px wide at "${a.clock}" and at "${b.clock}"; a press at 98 % leaves the handle ${Math.abs(c.x - box.width * 0.98).toFixed(2)} px from the pointer`
   },
 
+  // WEB-85: the lap ruler on the seek bar and the ⌥⇧←/→ frame step. The canvas holds the model's
+  // ticks, bracket and ★ (lapRuler.ts plan/markPlan, proven equal to the desktop's by check.mjs)
+  // within 1 px, at two widths; selecting a lap moves the bracket onto it; a step lands exactly one
+  // frame on (the container's rate, from ffmpeg's own reading of the file), across the chapter
+  // boundary both ways, and past 10 minutes on the recording seek-clock uses.
+  async 'seek-ruler'(page) {
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const read = () => page.evaluate(() => {
+      const R = window.__pacerRuler, cv = R.cv, m = R.last, g = cv.getContext('2d'), W = cv.width, H = cv.height, dpr = W / (m.span + 2)
+      const d = g.getImageData(0, 0, W, H).data, ink = []
+      for (let c = 0; c < m.span + 2; c++) {
+        let on = false
+        for (let X = Math.floor(c * dpr); X < Math.floor((c + 1) * dpr) && !on; X++) for (let Y = 0; Y < H; Y++) if (d[(Y * W + X) * 4 + 3] > 0) { on = true; break }
+        ink.push(on)
+      }
+      return { m, ink, plateW: R.plateW, hidden: cv.hidden, cssW: cv.getBoundingClientRect().width, rest: R.rest(), draws: R.draws.slice() }
+    })
+    const judge = (st, tag) => {
+      const lines = [...st.m.plan.minor, ...st.m.plan.major, ...(st.m.plan.current ?? [])].map((x) => x + 1)
+      const plates = st.m.marks.map(([x]) => [x + 1 - st.plateW / 2 - 1, x + 1 + st.plateW / 2 + 1])
+      const missing = lines.filter((c) => ![c - 1, c, c + 1].some((k) => st.ink[k]))
+      const stray = st.ink.map((on, c) => (on && !lines.some((l) => Math.abs(l - c) <= 1) && !plates.some(([a, b]) => c >= a && c <= b) ? c : -1)).filter((c) => c >= 0)
+      expect(!st.hidden && lines.length > 0, `${tag}: no ruler drawn`)
+      expect(!missing.length && !stray.length, `${tag}: ${missing.length} model lines without ink (${missing.slice(0, 5)}), ${stray.length} ink columns off the model (${stray.slice(0, 5)})`)
+      return lines.length
+    }
+    expect((await open(page, gp())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined && window.__pacerRuler?.last, null, { timeout: 15000 })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForTimeout(300)
+    let st = await read()
+    // the ruler spans the bar: 0 … the chapters' end, in ms (WEB-85.2)
+    const endMs = await page.evaluate(() => { const T = window.__pacerProxy.sync().table; return Math.round(1000 * Math.max(...[...T.starts].map((a, k) => a + T.durations[k]))) })
+    expect(st.m.lo === 0 && st.m.hi === endMs, `the ruler spans ${st.m.lo}…${st.m.hi} ms, the bar 0…${endMs} ms`)
+    const n1 = judge(st, `${st.m.span} px`)
+    const w1 = st.m.span
+    expect(/ · the ticks mark every (lap boundary|\d+(st|nd|rd|th) lap boundary)/.test(st.rest), `rest tooltip: ${st.rest}`)
+    // selecting a lap moves the bracket onto it
+    const laps = await page.evaluate(() => window.__pacerRuler.laps.map((l) => [l[0], l[1]]))
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const ok = rows.filter((r) => r.valid)
+    const brackets = []
+    for (const k of [1, ok.length - 2]) {
+      const r = rows.findIndex((x) => x.n === ok[k].n) + 1
+      await page.click(`${LAPS}:nth-child(${r}) td:nth-child(2)`)
+      await landed(); await page.waitForTimeout(150)
+      // the lap's first frame sits ON its start pixel, where the desktop's tick_plan brackets the
+      // lap before (the first boundary pair holding the playhead's x); a second in, the lap's own
+      st = await read()
+      judge(st, `lap ${ok[k].n}'s first frame`)
+      await page.focus('.slot-video .seek[role=slider]')
+      await page.keyboard.press('ArrowRight')
+      await landed(); await page.waitForTimeout(150)
+      st = await read()
+      const want = await page.evaluate(([a, b]) => { const m = window.__pacerRuler.last; const q = (v) => window.__pacerRulerX(m.lo, m.hi, m.span, v); return [q(a), q(b)] }, laps[k])
+      if (st.m.plan.bracketable) expect(JSON.stringify(st.m.plan.current) === JSON.stringify(want), `lap ${ok[k].n}: bracket ${JSON.stringify(st.m.plan.current)}, its lap at ${JSON.stringify(want)}`)
+      judge(st, `lap ${ok[k].n} selected`)
+      brackets.push(st.m.plan.current ?? { span: st.m.span, vx: st.m.vx, lo: st.m.lo, hi: st.m.hi, br: st.m.plan.bracketable, step: st.m.plan.step })
+    }
+    expect(brackets[0] && brackets[1] && brackets[0][0] !== brackets[1][0], `the bracket did not move: ${JSON.stringify(brackets)}`)
+    // the hover over the upper half names the lap
+    const bar = await page.$('.slot-video .seek[role=slider]'), box = await bar.boundingBox()
+    await page.mouse.move(box.x + (brackets[1][0] + brackets[1][1]) / 2, box.y + box.height * 0.25)
+    await page.waitForFunction(() => !document.querySelector('.qbar-tip').hidden, null, { timeout: 5000 })
+    const tip = await page.$eval('.qbar-tip', (e) => e.textContent)
+    expect(new RegExp(`^Lap ${ok[ok.length - 2].n} · \\d+:\\d\\d\\.\\d{3}`).test(tip) && tip.includes('\nSeek — click or drag'), `hover: ${JSON.stringify(tip)}`)
+    await page.mouse.move(0, 0)
+    // the second width
+    await page.setViewportSize({ width: 900, height: 800 })
+    await page.waitForFunction((w) => window.__pacerRuler.last.span !== w, w1, { timeout: 5000 })
+    await page.waitForTimeout(200)
+    st = await read()
+    const n2 = judge(st, `${st.m.span} px`), w2 = st.m.span
+    // 360 px: the bar keeps its row and the ruler its model
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForFunction((w) => window.__pacerRuler.last.span !== w, w2, { timeout: 5000 })
+    await page.waitForTimeout(200)
+    st = await read()
+    const n360 = judge(st, `360 px viewport, ${st.m.span} px bar`), w360 = st.m.span
+    expect(w360 >= 64 && await page.evaluate(() => document.documentElement.scrollWidth <= 360), `360 px: the bar is ${w360} px, the page scrolls sideways`)
+    // the frame step: one frame on, at the container's rate; across the chapter boundary both ways
+    const fpsOf = (file) => {
+      let out = ''
+      try { execFileSync(ffmpeg, ['-hide_banner', '-i', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) { out = String(e.stderr) }
+      return Number(/(\d+(?:\.\d+)?) fps/.exec(out)?.[1])
+    }
+    const steps = []
+    const frameStep = async (key, files, tag) => {
+      const fps = files.map(fpsOf)
+      // where the picture is, as the frame it shows: currentT is the presented frame's start, or
+      // (a paused seek whose frame rVFC never reported) the time asked for, inside that frame
+      const where = () => page.evaluate(() => {
+        const S = window.__pacerProxy.sync(), st = [...S.table.starts]
+        let ch = st.length - 1
+        while (ch > 0 && S.currentT < st[ch]) ch--
+        return { l: S.currentT - st[ch], ch, last: S.fsLast, d: [...S.table.durations] }
+      })
+      const before = await where()
+      await page.keyboard.press(key)
+      await landed(); await page.waitForTimeout(120)
+      const after = await where()
+      // ffmpeg prints the rate to 2 decimals (29.97 for 30000/1001): the period to within 1 µs
+      const dir = key.endsWith('Right') ? 1 : -1, p = after.last.period
+      expect(Math.abs(p - 1 / fps[before.ch]) < 1e-6, `${tag}: stepped by ${p} s, the container's frame is ${1 / fps[before.ch]} s (${fps[before.ch]} fps)`)
+      const idx = (w) => Math.trunc(w.l / p + 1e-3) + (w.ch > 0 ? Math.round(w.d.slice(0, w.ch).reduce((x, y) => x + y, 0) / p) : 0)
+      const frames = idx(after) - idx(before)
+      expect(frames === dir && after.last.k + (after.last.chapter > 0 ? Math.round(after.d.slice(0, after.last.chapter).reduce((x, y) => x + y, 0) / p) : 0) === idx(before),
+        `${tag}: ${frames} frames from chapter ${before.ch} ${before.l.toFixed(4)} s to chapter ${after.ch} ${after.l.toFixed(4)} s (counted from frame ${after.last.k})`)
+      steps.push(`${tag} ${frames}`)
+      return after
+    }
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())   // a lap click plays it
+    await landed(); await page.waitForTimeout(150)
+    await page.focus('.slot-video .seek[role=slider]')
+    await frameStep('Alt+Shift+ArrowRight', gp(), '→')
+    await frameStep('Alt+Shift+ArrowRight', gp(), '→→')
+    await frameStep('Alt+Shift+ArrowLeft', gp(), '←')
+    // the last frame of chapter 1, then across the boundary and back
+    const fps0 = fpsOf(gp()[0])
+    await page.evaluate((f) => { const S = window.__pacerProxy.sync(); S.seek(S.table.starts[1] - 0.5 / f) }, fps0)
+    await landed(); await page.waitForTimeout(150)
+    await page.focus('.slot-video .seek[role=slider]')
+    const x1 = await frameStep('Alt+Shift+ArrowRight', gp(), 'over the seam →')
+    expect(x1.ch === 1, `the step past chapter 1's last frame stayed in chapter ${x1.ch}`)
+    const x2 = await frameStep('Alt+Shift+ArrowLeft', gp(), 'over the seam ←')
+    expect(x2.ch === 0, `the step back over the seam stayed in chapter ${x2.ch}`)
+    // past 10 minutes (seek-clock's recording), from the play button's focus
+    expect((await open(page, long())) === 'laps', 'no laps (long)')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined && window.__pacerRuler?.last, null, { timeout: 15000 })
+    await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); S.seek(650.3) })
+    await landed(); await page.waitForTimeout(150)
+    await page.focus('.slot-video .player > .player-row .player-btn')
+    await frameStep('Alt+Shift+ArrowRight', long(), 'at 10:50 →')
+    await frameStep('Alt+Shift+ArrowLeft', long(), 'at 10:50 ←')
+    st = await read()
+    const n3 = judge(st, `long, ${st.m.span} px`)
+    // 20 s of play with the ruler, the quality bar and the picture all on screen: long tasks counted
+    const d0 = st.draws.length
+    await page.evaluate(() => {
+      window.__lt = 0
+      new PerformanceObserver((l) => { window.__lt += l.getEntries().length }).observe({ type: 'longtask' })
+      const S = window.__pacerProxy.sync(); S.seek(30); S.play()
+    })
+    await page.waitForTimeout(20000)
+    const play = await page.evaluate(() => { const S = window.__pacerProxy.sync(); S.pause(); return { lt: window.__lt, t: S.currentT, q: !!window.__pacerQuality?.runs } })
+    st = await read()
+    expect(play.t > 40, `20 s of play reached only ${play.t.toFixed(1)} s`)
+    expect(play.lt === 0, `${play.lt} long task(s) over 20 s of play${throttle > 1 ? ` at ${throttle}× CPU` : ''}`)
+    const playDraws = st.draws.length - d0
+    const dr = st.draws.slice().sort((a, b) => a - b)
+    return `ruler ${n1} lines on a ${w1} px bar, ${n2} on ${w2} px, ${n360} on ${w360} px (360 px viewport), ${n3} on the 13-lap recording, each within 1 px of the model; the bracket moved ` +
+      `${JSON.stringify(brackets)}; hover "${tip.split('\n')[0]}"; frame steps ${steps.join(', ')} (frames); draw median ${dr[dr.length >> 1].toFixed(2)} ms, max ${dr.at(-1).toFixed(2)} ms over ${dr.length} draws; 20 s of play: ${play.lt} long tasks, ${playDraws} ruler redraws${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
+  },
+
   // WEB-82: the GPS quality bar under the seek bar. On a recording with dropouts the canvas holds
   // the model's runs (qualityBar.ts runs(), proven equal to the desktop's by check.mjs) column for
   // column, within 1 px of each edge, at 1400 px and at 360 px; a seek to the first non-good run's

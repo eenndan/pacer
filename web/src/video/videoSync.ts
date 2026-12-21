@@ -83,6 +83,13 @@ export class VideoSync {
   // (a lap start + 10 ms), and the step from it to the next frame taught 0.011-0.028 s on a
   // 29.97 fps file: the seek window, the fallback's check and the frame count all shrank with it.
   private lastStep = NaN
+  // WEB-85: the frame step's heading — where the last step sent the picture, while nothing else
+  // has moved it (PlayerPane._fs_heading) — and the last presented frame's start, its chapter.
+  private fsHeading: number | null = null
+  private shownLocal = NaN
+  private shownChapter = -1
+  /** The last step sent (the edge cases read it). */
+  fsLast: { chapter: number; k: number; period: number; t: number } | null = null
   /** The lap last asked for by showLap()/playLap() (the Player skips re-showing it). */
   lapN: number | null = null
   /** ms from the last seek()/playLap() call to its first presented frame. */
@@ -198,6 +205,7 @@ export class VideoSync {
   /** Show chained time `t`: switches chapter source when needed. While a seek is in flight only
    * the latest target is kept, and issued once the previous `seeked` fires (scrub coalescing). */
   seek(t: number): void {
+    this.fsHeading = null
     const pos = chapterAt(this.table, t)
     const chapter = Math.min(pos.chapter, Math.max(0, this.files.length - 1))
     this.pending = { chapter, localT: pos.localT, alt: this.pick(chapter, pos.localT) }
@@ -241,7 +249,36 @@ export class VideoSync {
     this.seek(lap.startMediaT + LAP_SEEK_NUDGE_S)
   }
 
+  /** WEB-85: one video frame on (`frames` ±1), the desktop's ⌥⇧←/→ (PlayerPane.frame_step_target /
+   * step_frames): on the chapter's own frame grid at its container rate (`fps[chapter]`, the stts
+   * delta; no rate, no step), counted from where the picture IS — the last step's target while
+   * paused, else the position, the frame on screen standing in while it is that position's frame
+   * give or take one — aimed at the MIDDLE of the wanted frame, so a step off a chapter's last
+   * frame lands on the next chapter's first. Never past [lo, hi]; ignored while a seek is still
+   * on its way to the screen (never queued). True when a step was sent. */
+  stepFrame(frames: number, fps: ArrayLike<number> | undefined, lo: number, hi: number): boolean {
+    if (this.firstFrameAim || this.seekBusy || this.loading) return false
+    const playing = this.playing
+    const heading = playing ? null : this.fsHeading
+    const pos = chapterAt(this.table, heading ?? this.lastT)
+    const rate = fps?.[pos.chapter] ?? 0
+    if (!(rate > 1)) return false
+    const period = 1 / rate
+    let k = Math.trunc(pos.localT / period + 1e-3)
+    if (heading === null && this.shownChapter === pos.chapter && Number.isFinite(this.shownLocal)) {
+      const shown = Math.round(this.shownLocal / period)
+      if (Math.abs(shown - k) <= 1) k = shown
+    }
+    const t = chainedT(this.table, pos.chapter, (k + frames + 0.5) * period)
+    if (!(t >= lo && t <= hi)) return false
+    this.seek(t)
+    this.fsHeading = playing ? null : t
+    this.fsLast = { chapter: pos.chapter, k, period, t }
+    return true
+  }
+
   play(): void {
+    this.fsHeading = null
     this.wantPlay = true
     this.pump()
   }
@@ -334,6 +371,7 @@ export class VideoSync {
         // A new source: the seek is issued on loadedmetadata.
         this.frameDt = 1 / 24
         this.lastLocal = NaN
+        this.shownLocal = NaN
         this.lastStep = NaN
         this.chapter = p.chapter
         this.alt = p.alt
@@ -505,6 +543,10 @@ export class VideoSync {
     if (presented && step > 1e-4 && step < this.frameDt && Math.abs(step - this.lastStep) < 5e-4) this.frameDt = step
     this.lastStep = presented ? step : NaN
     this.lastLocal = presented ? localT : NaN
+    if (presented) {
+      this.shownLocal = localT
+      this.shownChapter = this.chapter
+    }
     const aim = this.firstFrameAim
     // A frame is the seek's first only once it shows the target: one presented before the seek
     // lands (playback still running, the old chapter, or a frame before the target) must not stop
