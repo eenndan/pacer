@@ -2049,5 +2049,74 @@ if (slowFx) {
     `${notes} notes, ${strings} strings (lap n, cue, row text, text, rule) compared`)
 }
 
+// WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
+// export_data.write_report_html with no figures, written into a temp dir of its own and read back).
+// Both pages are cut into their blocks (the head with the CSS, the meta header, COACHING, each Stats
+// group, MOMENTS, CORNERS, SLOW LAPS, the Laps table) and every block the web builds
+// (analysis/reportHtml.ts) is compared string-equal, the generator <meta>'s version set aside, in the
+// desktop's order; the blocks not built yet are named. Seeded stand-ins (timing, track, day and
+// unread chapters patched) compare the meta header and SLOW LAPS, the blocks those patches reach.
+const htmlFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'report_html.json'), 'utf8')) : realExtra?.reportHtml
+if (htmlFx) {
+  const R = await import(pathToFileURL(join(here, 'report.ts')).href)
+  const H = await import(pathToFileURL(join(here, 'reportHtml.ts')).href)
+  const GEN = /<meta name="generator" content="[^"]*"\/>/
+  /** The page's blocks, in order: [name, text]. */
+  const blocks = (doc) => {
+    const out = [], lines = doc.replace(GEN, '<meta name="generator"/>').split('\n')
+    let k = lines.indexOf('<header>')
+    out.push(['head', lines.slice(0, k).join('\n')])
+    const grab = (end) => { const from = k; while (lines[k] !== end) k++; k++; return lines.slice(from, k) }
+    const named = (ls) => (ls.find((l) => l.startsWith('<h2>')) ?? '').replace(/^<h2>|<\/h2>$/g, '').split(/ · | \(/)[0]
+    while (k < lines.length) {
+      const l = lines[k]
+      if (l === '<header>') out.push(['meta', grab('</header>').join('\n')])
+      else if (l === '<div class="groups">') {
+        k++
+        while (lines[k] !== '</div>') { const ls = grab('</section>'); out.push([`group ${named(ls)}`, ls.join('\n')]) }
+        k++
+      } else if (l.startsWith('<section')) { const ls = grab('</section>'); out.push([named(ls), ls.join('\n')]) }
+      else { out.push([`line ${k}`, l]); k++ }
+    }
+    return out
+  }
+  const webDoc = (h) => [...H.headBlock(h.summary, 'Pacer Studio (web)'), ...H.metaBlock(h), ...H.groupsBlock(h),
+    ...H.slowLapsBlock(h), '</main></body></html>'].join('\n')
+  let cases = 0, equal = 0, left = new Set()
+  const cmp = (where, s, input, want, only) => {
+    cases++
+    const h = s && input && H.reportHtmlInput(s, input)
+    if (!want || !h) {
+      if (Boolean(want) !== Boolean(h)) fail(`report html ${where}: web ${h ? 'writes a page' : 'writes none'}, desktop ${want ? 'writes one' : 'writes none'}`)
+      return
+    }
+    const got = new Map(blocks(webDoc(h))), order = []
+    for (const [name, text] of blocks(want)) {
+      if (only && !only.includes(name)) continue
+      if (!got.has(name)) { if (!name.startsWith('line')) left.add(name); continue }
+      order.push(name)
+      const g = got.get(name)
+      if (g === text) { equal++; continue }
+      const gl = g.split('\n'), wl = text.split('\n'), j = wl.findIndex((l, x) => gl[x] !== l)
+      fail(`report html ${where} ${name}: line ${j + 1}: web ${JSON.stringify(gl[j])} ≠ desktop ${JSON.stringify(wl[j])}`)
+    }
+    const webOrder = [...got.keys()].filter((n) => order.includes(n))
+    if (webOrder.join('|') !== order.join('|')) fail(`report html ${where}: block order web ${webOrder} ≠ desktop ${order}`)
+  }
+  for (const [name, c] of Object.entries(htmlFx.sessions)) {
+    const s = statsSeen.get(name)
+    if (!s) { fail(`report html: no session for ${name}`); continue }
+    const i = R.reportInput(s, false)
+    cmp(name, s, i && { ...i, chapters: c.chapters }, c.want)
+  }
+  for (const c of htmlFx.seeded ?? []) {
+    const s = statsSeen.get(c.base), i = R.reportInput(s, false), x = c.extra
+    const input = { ...i, chapters: x.chapters, verified: x.verified, timing: x.timing, track: x.track, skipped: x.skipped,
+      wall: x.day ? i.wall : 0 }
+    cmp(`seeded "${c.name}"`, s, input, c.want, ['meta', 'SLOW LAPS'])
+  }
+  console.log(`report html: ${cases} cases, ${equal} blocks string-equal; not built yet: ${[...left].join(', ') || 'none'}`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

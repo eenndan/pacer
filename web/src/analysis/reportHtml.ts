@@ -1,0 +1,248 @@
+// WEB-91: the desktop's "Session report (HTML)…" (export_controller.export_report →
+// export_data.write_report_html), its TEXT sections built here string-equal for the same session:
+// the page's head and CSS (report_css over the app's dark tokens), the meta header, the Stats groups
+// (the copied summary's builders, ./report.ts) with MOMENTS after PACE, and SLOW LAPS with its trust
+// caveat (story.note_trust_states). Each block is proven against the desktop's own page
+// (dump_report_html.py → fixtures/report_html.json → check.mjs's last block).
+//
+// NOT YET PORTED, so NOTHING OFFERS THIS PAGE (DECISIONS WEB-91.1): COACHING (coaching.page_text's
+// every row, not the three the worker ships), CORNERS (the middle half column and the report's
+// page=False notes), the Laps table (laps_table(display=True) with its quality / flag / interpolated
+// keys), and the four figures (lap card, map, chart, lap strip). A page without them is the partial
+// report WEB-88.1 rules out. DOM-free; imported by nothing in the app until the page is complete.
+
+import type { Session } from '../contracts'
+import type { MomentsView } from './statsMoments'
+import type { SlowLaps } from './slowLaps'
+import { unreadParts } from './unread'
+import { APP_NAME, DASH, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
+
+/** html.escape(s, quote=True) */
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#x27;')
+
+/** export_controller.report_tokens(): the app's dark theme, export_data.REPORT_TOKENS' order. */
+export const REPORT_TOKENS: [string, string][] = [['canvas', '#15181E'], ['surface', '#21252E'], ['border', '#2D323C'],
+  ['text', '#DDE1E8'], ['text_dim', '#9AA1AD'], ['accent', '#F5A623'], ['ahead', '#5DD6A0'], ['behind', '#E8746B']]
+/** export_data.PAPER_TOKENS: the print variant. */
+const PAPER_TOKENS: [string, string][] = [['canvas', '#FFFFFF'], ['surface', '#FFFFFF'], ['border', '#C8CCD2'],
+  ['text', '#1A1A1A'], ['text_dim', '#4A505A'], ['accent', '#8A5A00'], ['ahead', '#0A7D33'], ['behind', '#B3261E']]
+const tokenBlock = (t: [string, string][]) => t.map(([k, v]) => `--${k.replaceAll('_', '-')}: ${v};`).join(' ')
+
+/** export_data._REPORT_CSS, verbatim. */
+const REPORT_CSS = `
+body { margin: 0; background: var(--canvas); color: var(--text); font-size: 14px;
+       line-height: 1.45; font-family: -apple-system, Inter, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 70em; margin: 0 auto; padding: 24px 16px 48px; }
+header { border-bottom: 2px solid var(--accent); padding-bottom: 12px; margin-bottom: 16px; }
+h1 { font-size: 1.5em; font-weight: 600; margin: 0 0 8px; }
+/* Upper case by style, not by text: "Laps (14)" stays the string a reader searches for. */
+h2 { font-size: 0.8em; font-weight: 600; letter-spacing: 0.08em; color: var(--text-dim);
+     margin: 0 0 8px; text-transform: uppercase; }
+section { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+          padding: 12px 16px; margin: 0 0 16px; overflow-x: auto; }
+/* A table wider than its card scrolls sideways; these scroll shadows show that it does, with no
+   script: the two \`local\` covers move with the content and hide the \`scroll\` shadows at an end. */
+section.wide { background:
+    linear-gradient(to right, var(--surface) 40%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 40%, transparent) right / 32px 100% no-repeat local,
+    linear-gradient(to right, var(--text-dim), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--text-dim), transparent) right / 12px 100% no-repeat scroll,
+    var(--surface); }
+table { border-collapse: collapse; margin: 4px 0; }
+th, td { border-bottom: 1px solid var(--border); padding: 4px 10px; text-align: right;
+         font-variant-numeric: tabular-nums; }
+th { color: var(--text-dim); font-weight: 600; }
+tr.best td { color: var(--ahead); font-weight: 600; }
+/* The laps table is the page's widest: human headers that wrap only BETWEEN words (a corner's
+   unit under its "C1", the group heading centred over its pair), and cells a notch tighter. */
+table.laps { font-size: 0.85em; }
+table.laps th, table.laps td { padding: 3px 4px; }
+table.laps th { vertical-align: bottom; word-break: normal; overflow-wrap: normal;
+                hyphens: manual; }
+table.laps th.grp { text-align: center; }
+/* A flag is one word: "gps-dropout" wrapped at its hyphen when the table was squeezed. */
+table.laps td.flag { white-space: nowrap; }
+table.meta th, table.meta td, table.kv th, table.moments th, table.moments td { text-align: left; }
+td.mark { color: var(--behind); font-weight: 600; }
+p.note { margin: 6px 0 0; max-width: 46em; color: var(--text-dim); font-size: 0.9em; }
+ul.notes { margin: 4px 0; padding-left: 1.2em; }
+ul.notes li { margin: 4px 0; }
+/* height:auto keeps the aspect ratio when the max-width clamp (or a stated width, see
+   write_report_html) shrinks a figure below its natural pixel size. */
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 4px;
+      margin: 4px 0; }
+/* The opening: the lap card beside COACHING, so the answer is on the first screen; one column on
+   a narrow one, the card at most its layout width there. */
+.front { display: grid; gap: 16px; align-items: start; margin: 0 0 16px; }
+.front > section { margin: 0; }
+.front.with-card { grid-template-columns: minmax(200px, 30%) minmax(0, 1fr); }
+figure.hero { margin: 0; }
+figure.hero img.card { display: block; width: 100%; margin: 0; }
+@media (max-width: 640px) {
+  .front.with-card { grid-template-columns: minmax(0, 1fr); }
+  figure.hero { max-width: 360px; }
+}
+/* The Stats groups are narrow (a ~270 px table and a note): two columns where the page is wide
+   enough, flowing down the first then the second so the reading order stays the Stats page's, a
+   card never split across the two. One column below 1100 px. Paper keeps a group whole in its
+   own print rule below. */
+@media screen and (min-width: 1100px) {
+  .groups { column-count: 2; column-gap: 16px; }
+  .groups > section { break-inside: avoid; }
+}
+p.lead { font-size: 1.15em; font-weight: 600; margin: 0 0 6px; }
+p.body { margin: 0 0 6px; max-width: 46em; }
+ul.actions { margin: 4px 0 8px; padding-left: 1.2em; }
+ul.actions li { margin: 2px 0; }
+/* The page's columns: numbers right, the corner and its reason left; a muted row is not ranked. */
+table.coaching { width: 100%; }
+table.coaching th:first-child, table.coaching td:first-child, table.coaching td.why,
+table.coaching th:last-child { text-align: left; }
+table.coaching th, table.coaching td { white-space: nowrap; vertical-align: top; }
+table.coaching td.why { width: 100%; white-space: normal; }
+td.lost { color: var(--behind); }
+tr.muted td, td.dim { color: var(--text-dim); }
+tbody.more tr:first-child td { border-top: 2px solid var(--border); }
+@media print {
+  body { font-size: 10pt; }
+  main { max-width: none; padding: 0; }
+  /* Paper cannot scroll: every column must be on the page, so nothing clips, and a tall section
+     may break across pages (only small blocks are kept whole, or page 1 ends half blank). */
+  section, section.wide { overflow: visible; border-radius: 0; break-inside: auto;
+                          background: var(--surface); }
+  h2 { break-after: avoid; }
+  tr, li, p.note, img, table.kv, table.meta, table.moments { break-inside: avoid; }
+  /* A figure with its caption, and a Stats group, are each well under a page: kept whole, so no
+     card prints its heading at a page's foot and its body on the next. */
+  section.figure, .groups > section { break-inside: avoid; }
+  /* The laps table carries 5 + 2 per corner + split + 2 disclosure columns: small type and tight
+     cells fit it to the paper's width rather than cut it at C3. The headers wrap between words
+     only (the screen rule); breaking anywhere cut "C1_apex_kmh" mid-word when they were CSV
+     names. */
+  table.laps { width: 100%; font-size: 6.5pt; }
+  table.laps th, table.laps td { padding: 1px 2px; }
+  /* The lap strip and the lap card are dark cards on white paper: a hairline says each is one. */
+  img.card { border: 1px solid var(--text); border-radius: 0; }
+  /* The opening stays side by side on paper, the card a third of the width, kept whole. */
+  .front.with-card { grid-template-columns: 58mm minmax(0, 1fr); }
+  figure.hero { max-width: none; break-inside: avoid; }
+}
+`
+/** export_data.report_css(report_tokens()) */
+export const reportCss = () =>
+  `:root { ${tokenBlock(REPORT_TOKENS)} }\n@media print { :root { ${tokenBlock(PAPER_TOKENS)} } }\n${REPORT_CSS}`
+
+/** stats.SIGMA_TOOLTIP: PACE prints the σ tile's hover when σ holds a number (a page has no hover). */
+const SIGMA_TOOLTIP = 'σ counts every clean lap, a spin included, so one bad lap can carry it; the middle half ' +
+  'spans the central 50 % of your clean laps, slowest of them minus fastest (their interquartile range). Neither ' +
+  'removes a lap. The middle half is shown from 5 clean laps; under 0.07 s it is inside the timing precision of a ' +
+  'gap between two laps and reads < 0.07 s.'
+
+/** What the page reads beyond the copied summary's input. */
+export interface ReportHtmlInput {
+  summary: ReportInput
+  /** Session.best_lap_id (1-based) and its time; null with none. */
+  best: { n: number; t: number } | null
+  moments: MomentsView | null
+  slow: SlowLaps | null
+  /** data_quality.lap_warnings: the ⚠ laps (1-based), any kind. */
+  warned: number[]
+}
+
+/** The page's input off a Session that has its late message; null where the desktop greys the
+ *  action out (no valid lap) or the stats have not arrived. */
+export function reportHtmlInput(s: Session, summary: ReportInput | null): ReportHtmlInput | null {
+  if (!summary) return null
+  const n = s.summary.fastestN, lap = n === null ? undefined : s.laps.find((l) => l.n === n)
+  return {
+    summary, best: lap ? { n: lap.n, t: lap.timeS } : null, moments: s.stats?.moments ?? null,
+    slow: s.stats?.slow ?? null, warned: s.laps.filter((l) => l.valid && l.excludedBy).map((l) => l.n),
+  }
+}
+
+const note = (t: string) => `<p class="note">${esc(t)}</p>`
+const section = (title: string, body: string[], cls = '') => [cls ? `<section class="${cls}">` : '<section>',
+  `<h2>${esc(title)}</h2>`, ...body, '</section>']
+const kvTable = (rows: Row[], cls = 'kv') => [`<table class="${cls}">`,
+  ...rows.map(([l, v]) => `<tr><th>${esc(l)}</th><td>${esc(v || DASH)}</td></tr>`), '</table>']
+/** TimingQuality.degraded: any concern (the web always has GPS: no NO GPS). */
+const degraded = (i: ReportInput) => {
+  const q = i.timing
+  if (!q) return false
+  const [f, n] = q.lapDropouts
+  return q.media || q.droppedFraction >= 0.08 || (n > 0 && f > 0.5 * n)
+}
+const timingCaveat = (i: ReportInput, caveat: boolean) => (caveat ? [note(`Timing: ${timingMeta(i, 'on this page')}`)] : [])
+
+/** The page's head: doctype, meta, title (the loaded label), the style. `generator` is the
+ *  generator <meta>'s content (the desktop's REPORT_GENERATOR names its version; WEB-91.4). */
+export function headBlock(i: ReportInput, generator: string): string[] {
+  const label = recordingLabel(i.chapters)
+  return ['<!DOCTYPE html>', '<html lang="en"><head><meta charset="utf-8"/>',
+    '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
+    `<meta name="generator" content="${esc(generator)}"/>`,
+    `<title>${APP_NAME} — ${esc(label) || 'session report'}</title>`,
+    `<style>${reportCss()}</style></head><body><main>`]
+}
+
+/** export_data._recording_value */
+function recordingValue(label: string): string {
+  const rest = label.startsWith('recording ') ? label.slice(10) : label
+  const number = rest.split(' · ')[0]!
+  return rest !== label && /^\d{4}$/.test(number) ? rest : label
+}
+
+/** write_report_html's <header>: the meta table. */
+export function metaBlock(h: ReportHtmlInput): string[] {
+  const i = h.summary
+  let best = DASH
+  if (h.best) best = i.verified ? `${fmtTime(h.best.t)} (lap ${h.best.n})` : fmtTime(h.best.t)
+  const meta: Row[] = [['Recording', recordingValue(recordingLabel(i.chapters)) || DASH]]
+  const unread = unreadLine(i)
+  if (unread) meta.push(['Not read', unread])
+  meta.push(['Track', i.track || 'unknown'], ['Date', i.demo ? 'synthetic demo' : sessionDate(i.wall) || DASH],
+    ['Laps', String(i.valid)], ['Best lap', best], ['Timing', timingMeta(i)])
+  return ['<header>', `<h1>${APP_NAME} — session report</h1>`, ...kvTable(meta, 'meta'), '</header>']
+}
+/** data_quality.unread_line: chapters.unread_sentence over the skipped chapters. */
+function unreadLine(i: ReportInput): string | null {
+  const parts = unreadParts(i.skipped.map(([n]) => n), new Map(i.skipped), i.chapters)
+  if (!parts) return null
+  const t = parts[0] + parts[1]
+  return `${t[0]!.toUpperCase()}${t.slice(1)}.`
+}
+
+/** Stats ▸ MOMENTS (export_data._moments_section): the page's rows, MOMENTS_NOTE (no "Jump"), the
+ *  Timing stamp when the moments carry a timing state. */
+function momentsSection(h: ReportHtmlInput): string[] {
+  const m = h.moments
+  if (!m || !m.rows.length) return []
+  const text = m.note.replace(/, (each with a|with a) Jump to where it happened;/, ';')
+  return section('MOMENTS', [...kvTable(m.rows.map((r) => [r.label, r.value]), 'moments'), note(text),
+    ...timingCaveat(h.summary, m.caveat.length > 0)])
+}
+
+/** The Stats groups (export_data._summary_sections) with MOMENTS after PACE, in their div. */
+export function groupsBlock(h: ReportHtmlInput): string[] {
+  const secs = summaryGroups(h.summary).map((g) => {
+    const notes = g.note ? [g.note] : []
+    if (g.title === 'PACE' && g.rows.find(([l]) => l === 'σ lap')?.[1]) notes.push(SIGMA_TOOLTIP)
+    return { title: g.title, lines: section(g.title, [...kvTable(g.rows), ...notes.map(note)]) }
+  })
+  const at = secs.findIndex((s) => s.title === 'PACE')
+  secs.splice(at < 0 ? secs.length : at + 1, 0, { title: 'MOMENTS', lines: momentsSection(h) })
+  const lines = secs.flatMap((s) => s.lines)
+  return lines.length ? ['<div class="groups">', ...lines, '</div>'] : []
+}
+
+/** export_data._slow_laps_section: each note's text, the rule, the trust caveat
+ *  (story.note_trust_states: provisional, or estimated on any degraded clock). */
+export function slowLapsBlock(h: ReportHtmlInput): string[] {
+  const warned = new Set(h.warned)
+  const notes = (h.slow?.notes ?? []).filter((n) => !warned.has(n[0]))
+  if (!notes.length) return []
+  const i = h.summary
+  return section('SLOW LAPS', ['<ul class="notes">', ...notes.map((n) => `<li>${esc(n[3])}</li>`), '</ul>',
+    note(h.slow!.rule), ...timingCaveat(i, !i.verified || degraded(i))])
+}
