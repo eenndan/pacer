@@ -3,6 +3,7 @@
 // Arrays of one object share a length.
 
 import type { QuickestPart } from './analysis/quickest'
+import type { SectorTables } from './analysis/sectors'
 import type { TileGroup } from './analysis/statsTiles'
 import type { StintTable } from './analysis/statsStints'
 import type { MomentsView } from './analysis/statsMoments'
@@ -221,8 +222,8 @@ export interface Session {
      *  column, and SPLITS (_refresh_splits): Lap · S1… · Lap time per clean lap with its note —
      *  analysis/sectors.ts. Only with sector lines (WEB-54: set by the map's Add sector, through the
      *  worker; cleared by Reset sectors). */
-    sectors?: { n: number; cells: string[] }[]
-    splits?: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string }
+    sectors?: NonNullable<SectorTables['sectors']>
+    splits?: NonNullable<SectorTables['splits']>
     /** WEB-55: the lap table's S columns (lap_table's split cells, " ★" on a session best), per lap
      *  number; and the speed chart's boundary guides (the best lap's boundary odometer metres and
      *  its length). Both with the sector tables, only with sector lines. */
@@ -242,7 +243,9 @@ export interface Session {
      *  the line by] or [lap n, the missing chapters it was timed across as [number, file], 1 when
      *  all of them are unreadable] (Session.lap_warnings); `grid`, CORNERS BY LAP's per-corner
      *  [typical pass (null: too few), laps matched on track, ▼ step (null)]. Late message only. */
-    cellTip?: { warn: [number, number | [number, string][], 0 | 1][]; grid: [number | null, number, number | null][] | null }
+    cellTip?: { warn: [number, number | [number, string][], 0 | 1][]; grid: [number | null, number, number | null][] | null
+      /** WEB-80: per CORNERS row and per STRAIGHTS row (statsHoverMore.ts). */
+      crn?: CornerTip[]; str?: [number, number, number, number | null][] }
     moments?: MomentsView
     idealLap?: IdealSectionView
     /** WEB-64: the SESSION, SPEED · G and DRIVING tile groups (analysis/statsTiles.ts): per group its
@@ -260,3 +263,8 @@ export type ScanMessage =
   | { type: 'progress'; done: number; total: number }
   | { type: 'session'; session: Session }
   | { type: 'error'; code: 'no-gps' | 'not-gopro' | 'read-failed'; line: string }
+
+/** WEB-80: a CORNERS row's hover figures — passes counted, laps with a row, the middle half (null
+ *  under 5 passes), the ◆ score, [lap n, printed gap, σ without it] when one pass carries most of σ,
+ *  and Session.phase_report's (entry, apex, exit) median triple (null: none). */
+export type CornerTip = [number, number, number | null, number, [number, number, number] | null, [number, number, number] | null]

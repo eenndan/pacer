@@ -19,7 +19,7 @@
 // WEB-55: the lap table's S cells (lap_table.LapTable.refresh + _apply_highlights' texts) and the
 // charts' boundary guides (Session.sector_plot_positions' best-lap odometer metres) ride here too.
 //
-// NOT PORTED: every hover (the as-measured clause included). Quickest passes' sector rows: analysis/quickest.ts (WEB-61).
+// The cells' hovers are built on the page (statsHoverMore.ts, WEB-80) off `cnt` and SPLITS' `tip`. Quickest passes' sector rows: analysis/quickest.ts (WEB-61).
 
 import { consensusOffset, residualScale, robustShift, sessionGeometry, type Geometry, type LapCols,
   type SessionCorners, type Trace } from './corners'
@@ -44,10 +44,13 @@ export const SECTOR_COLUMNS = ['Sector', 'Best', 'Median', 'σ (s)'] as const
 
 export interface SectorTables {
   /** SECTORS: per split column S{k} · Best · Median · σ (s); absent with no sector line. */
-  sectors: { n: number; cells: string[] }[] | null
+  sectors: { n: number; cells: string[]; cnt: number }[] | null
   /** SPLITS: Lap · S1… · Lap time per clean lap, and the note under it; absent with no sector line
    *  or under MATRIX_MIN_LAPS clean laps. */
-  splits: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string } | null
+  splits: { columns: string[]; rows: { n: number; cells: string[] }[]; note: string
+    /** WEB-80, the cells' hovers' figures: per column the typical (median) and best split and the
+     *  lap number owning the best; the lap numbers timed as measured (sector_as_measured_ids). */
+    tip: { med: (number | null)[]; best: (number | null)[]; lap: (number | null)[]; asm: number[] } } | null
   /** The splits themselves, by lap id (every valid lap), for the gate. */
   byLap: Map<number, number[]>
   /** Lines that collapsed onto an earlier one (Session.collapsed_sector_lines). */
@@ -154,7 +157,7 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
     }
   }
   const scale = g ? residualScale(g) : 0
-  const shifts = new Map<number, [number, number]>()
+  const shifts = new Map<number, [number, number]>(), untrusted = new Set<number>()
   // CornerModel.sector_shift: (0, 0) with no geometry, or where the robust refit refused the lap.
   const shiftOf = (id: number): [number, number] => {
     let s = shifts.get(id)
@@ -165,6 +168,7 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
       if (!off) { const t = trace(id); off = t.d.length >= 2 && t.d[t.d.length - 1] > 0 ? consensusOffset(g, t) : null }
       const t = off ? robustShift(off, g.frame.nx, g.frame.ny, scale) : null
       if (t) s = [t[0], t[1]]
+      else untrusted.add(id)
     }
     shifts.set(id, s)
     return s
@@ -223,10 +227,10 @@ export function sectorTables(sc: SessionCorners, valid: number[], lapTime: (id: 
     const sig = sigma(col)
     const b = k < bests.length ? bests[k] : null
     const sigShown = sig !== null && fin.length >= MIN_SPREAD_LAPS ? sig : null
-    return { n: k + 1, cells: [`S${k + 1}`, b !== null ? fmtTime(b) : DASH, fin.length ? fmtTime(median(fin)) : DASH,
+    return { n: k + 1, cnt: fin.length, cells: [`S${k + 1}`, b !== null ? fmtTime(b) : DASH, fin.length ? fmtTime(median(fin)) : DASH,
       sigShown !== null ? sigShown.toFixed(2) : DASH] }
   })
-  out.splits = splitsGrid(clean, cleanRows, effective + 1, lapTime)
+  out.splits = splitsGrid(clean, cleanRows, effective + 1, lapTime, untrusted)
   // WEB-61: Quickest passes' sector rows, off the SPLITS cells (Session.quickest_sectors).
   if (out.splits) out.quickest = quickestSectors({ ids: clean, cells: splitCells(cleanRows, effective + 1), columns: effective + 1 },
     q.expected, q.estimated, verified)
@@ -263,17 +267,19 @@ function splitCells(rows: number[][], nCols: number): (number[] | null)[] {
 }
 
 /** stats.split_matrix + stats_panel._refresh_splits' cell texts and note. */
-function splitsGrid(ids: number[], rows: number[][], nCols: number, lapTime: (id: number) => number): SectorTables['splits'] {
+function splitsGrid(ids: number[], rows: number[][], nCols: number, lapTime: (id: number) => number,
+  untrusted: Set<number>): SectorTables['splits'] {
   if (ids.length < MATRIX_MIN_LAPS || nCols < 2) return null
   const cells = splitCells(rows, nCols)
-  const bests: (number | null)[] = [], meds: (number | null)[] = [], scales: number[] = []
+  const bests: (number | null)[] = [], meds: (number | null)[] = [], scales: number[] = [], lap: (number | null)[] = []
+  const owners = ids.filter((_, r) => cells[r] !== null)
   for (let c = 0; c < nCols; c++) {
     const col = cells.filter((r) => r !== null).map((r) => r![c])
-    if (!col.length) { bests.push(null); meds.push(null); scales.push(MATRIX_SCALE_MIN_S); continue }
+    if (!col.length) { bests.push(null); meds.push(null); lap.push(null); scales.push(MATRIX_SCALE_MIN_S); continue }
     let kb = 0
     for (let k = 1; k < col.length; k++) if (col[k] < col[kb]) kb = k
     const m = median(col)
-    bests.push(col[kb]); meds.push(m)
+    bests.push(col[kb]); meds.push(m); lap.push(owners[kb]! + 1)
     scales.push(Math.max(MATRIX_SCALE_MIN_S, percentile(col.map((v) => v - m), MATRIX_SCALE_PCT)))
   }
   const out = ids.map((id, r) => {
@@ -298,6 +304,7 @@ function splitsGrid(ids: number[], rows: number[][], nCols: number, lapTime: (id
     note: `${ids.length} clean laps × ${nCols} sectors. ★ is the sector's best to the hundredth (Quickest ` +
       'passes, on the Corners tab, says how many laps are level with it); ▼ is ' + scale + ' or more ' +
       "slower than that sector's own typical lap, each sector scaled by its own spread.",
+    tip: { med: meds, best: bests, lap, asm: ids.filter((id) => untrusted.has(id)).map((id) => id + 1) },
   }
 }
 

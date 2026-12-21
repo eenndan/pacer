@@ -16,7 +16,8 @@
 // for the row being cycled quickest_cycle_text without "playing"/"looping": the web plays no clip).
 // Above them "N laps not counted" (the laps a reader could expect counted that are no grid row, or
 // have a blank cell) and the legend "Level = within 0.07 s[ · sectors 0.15 s]"; with corners but no
-// grid, the view's empty state. NOT PORTED: the "Every lap" strip, every hover, the status line.
+// grid, the view's empty state. NOT PORTED: the "Every lap" strip, the
+// not-counted and legend hovers, the status line (the cells' hovers: statsHoverMore.ts, WEB-80).
 
 import { pyFixed } from './ideal'
 import { pyRound } from './statsTables'
@@ -97,6 +98,11 @@ export interface QuickestRow {
   laps: number[]
   /** quickest_cycle_text for each k of `laps` (the "Level with" cell while row k is cycled). */
   cycle: string[]
+  /** WEB-80, the cells' hovers: QuickestPass.alone (clear of the step plus the luck, verified or
+   *  not), the passes counted and the luck term the ★ reads (stats.quickest_luck_s). */
+  alone: boolean
+  nc: number
+  luck: number
 }
 
 export interface QuickestPart {
@@ -116,20 +122,21 @@ function column(key: number, label: string, direction: QuickestRow['direction'],
   ids.forEach((lap, r) => { const v = cells[r][c]; if (v !== null && counted(r)) marks.push([v, lap]) })
   // sorted((t, lap)): by time, then lap id
   marks.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  if (!marks.length) return { key, direction, cells: [label, NONE, NONE, 'not timed'], star: false, laps: [], cycle: [] }
+  if (!marks.length) return { key, direction, cells: [label, NONE, NONE, 'not timed'], star: false, laps: [], cycle: [], alone: false, nc: 0, luck: 0 }
   const [best, lap] = marks[0]
   const ms = (x: number) => pyRoundInt(x * 1000)
   const gaps = marks.slice(1).map(([t]) => (ms(t) - ms(best)) / 1000)
   const level = marks.slice(1).filter((_, k) => isLevel(gaps[k], levelS))
   const next = gaps.length ? round3(gaps[0]) : null
   const sector = key < 0
-  const alone = !level.length && next !== null && !isLevel(next, withLuck(levelS, luckNextS(sector, marks.length)))
+  const luck = luckNextS(sector, marks.length)
+  const alone = !level.length && next !== null && !isLevel(next, withLuck(levelS, luck))
   const star = verified && alone
   const text = level.length ? plural(level.length, 'more lap') : next === null ? 'no other lap counted' : `none · next +${next.toFixed(3)}`
   const order: [number, number][] = [[best, lap], ...level]
   const cycle = order.map(([t, id], k) => level.length ? `lap ${id + 1} (${fixed(t, 2)}) · ${k + 1} of ${order.length}` : text)
   return { key, direction, cells: [label, fixed(best, 2) + (star ? STAR : ''), String(lap + 1), text], star,
-    laps: order.map(([, id]) => id + 1), cycle }
+    laps: order.map(([, id]) => id + 1), cycle, alone, nc: marks.length, luck }
 }
 
 /** Session.quickest_passes over the CORNERS BY LAP matrix (rows `ids`, the consistency laps; null

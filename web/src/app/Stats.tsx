@@ -282,7 +282,7 @@ export default function StatsPanel(props: { session: Session }) {
                 {quick.level ? <> <span class="stats-level">{quick.level}</span>.</> : null}
                 {quick.notCounted ? <> {quick.notCounted}.</> : null}</p>
               {quick.empty ? <p class="note stats-cap stats-empty"><strong>{quick.empty.title}.</strong> {quick.empty.body}</p> : (
-                <div class="stats-scroll" tabIndex={0} role="region" aria-label="Quickest passes table">
+                <div class="stats-scroll" tabIndex={0} role="region" aria-label="Quickest passes table" data-hover="quickest">
                   <table class="stats-table stats-quickest" aria-labelledby="stats-h-quickest" aria-describedby="stats-cap-quickest">
                     <thead>
                       <tr>{QUICKEST_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>
@@ -447,7 +447,7 @@ export default function StatsPanel(props: { session: Session }) {
             <h3 class="stats-h">SECTORS</h3>
             <p class="note stats-cap" id="stats-cap-sectors">Each sector's best, typical and spread over your clean laps, from
               your sector lines.</p>
-            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Sectors table">
+            <div class="stats-scroll" tabIndex={0} role="region" aria-label="Sectors table" data-hover="sectors">
               <table class="stats-table stats-sectors" aria-describedby="stats-cap-sectors">
                 <thead>
                   <tr>{SECTOR_COLUMNS.map((c) => <th scope="col" key={c}>{c}</th>)}</tr>

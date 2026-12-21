@@ -1110,9 +1110,17 @@ if (quickestFx) {
   const { quickestCorners, quickestSectors, quickestView } = await import(pathToFileURL(join(here, 'quickest.ts')).href)
   const { cornerGridNote } = await import(pathToFileURL(join(here, 'statsTables.ts')).href)
   const fx = quickestFx
-  const compare = (at, want, got) => {
+  const { cellHover: quickHover } = await import('./statsHoverMore.ts')
+  const compare = (at, want, got, corners, sect, asm) => {
     const bad = []
     let cells = 0
+    // WEB-80: every row's Corner / Quickest / Lap / Level with hover, string-equal (older oracles lack them)
+    const hs = { stats: { quickest: { corners }, quickestS: sect ?? undefined, splits: { tip: { asm: asm ?? [] } } } }
+    want.rows.forEach((b, i) => b.tips?.forEach((w, k) => {
+      cells++
+      const h = quickHover('quickest', i, k, hs) ?? ''
+      if (h !== w) bad.push(`${b.cells[0]} hover ${k}: web "${h.slice(0, 80)}" ≠ "${w.slice(0, 80)}"`)
+    }))
     for (const k of ['level', 'notCounted']) if (got[k] !== want[k]) bad.push(`${k}: web ${JSON.stringify(got[k])} ≠ ${JSON.stringify(want[k])}`)
     if (JSON.stringify(got.empty) !== JSON.stringify(want.empty)) bad.push(`empty: web ${JSON.stringify(got.empty)} ≠ ${JSON.stringify(want.empty)}`)
     if (got.rows.length !== want.rows.length) bad.push(`${got.rows.length} rows, desktop ${want.rows.length}`)
@@ -1137,7 +1145,7 @@ if (quickestFx) {
       const q = s.stats?.quickest
       const sect = st.lines.length ? a.sectors(st.lines).quickest ?? null : null
       const got = quickestView(q?.corners ?? null, sect, q?.counted ?? 0)
-      const r = compare(`${name} "${st.label}"`, st, got)
+      const r = compare(`${name} "${st.label}"`, st, got, q?.corners ?? null, sect, st.lines.length ? a.sectors(st.lines).splits?.tip.asm : [])
       cells += r.cells; rows += st.rows.length; stars += st.rows.filter((x) => x.cells[1].endsWith('★')).length
       bad.push(...r.bad.map((x) => `"${st.label}" ${x}`))
     }
@@ -1152,7 +1160,7 @@ if (quickestFx) {
   for (const c of fx.seeded) {
     const corners = quickestCorners(c.matrix, c.corners, c.expected, c.estimated, c.verified)
     const sect = c.splits ? quickestSectors(c.splits, c.expected, c.estimated, c.verified) : null
-    const r = compare(c.name, c, quickestView(corners, sect, c.counted))
+    const r = compare(c.name, c, quickestView(corners, sect, c.counted), corners, sect, c.asm)
     if (c.matrix) {
       const m = c.matrix, note = cornerGridNote(m.ids.length, c.corners.map((x) => x.cid), m.medians, m.scales, m.cells, m.resolved,
         { excluded: c.excluded, kinds: c.kinds })
@@ -1715,13 +1723,14 @@ if (!realExtra) {
 // first); then the branches the sessions miss: every ⚠ kind, provisional timing and a degraded clock
 // on the "known" session's cells, a seeded corner grid (gridCols over its matrix) and seeded runs.
 {
-  const { cellHover } = await import('./statsHoverCells.ts')
+  let { cellHover } = await import('./statsHoverCells.ts')
+  const moreRows = { sectors: 1, splits: 1, corners: 1, braking: 1, straights: 1 }
   const { gridCols } = await import('./statsTables.ts')
   const fx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'hovers.json'), 'utf8')).cells
-    : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells } } : null
+    : realExtra?.hovers?.cells ? { sessions: { real: realExtra.hovers.cells }, ...(realExtra.hovers.sectors ? { sectors: { real: realExtra.hovers.sectors } } : {}) } : null
   const str = (w) => (fx.strings ? fx.strings[w] : w)
   const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at char ${i}: web "${a.slice(i, i + 60)}" ≠ desktop "${b.slice(i, i + 60)}"` }
-  const rowsOf = { perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [], momentsTable: (st) => st.moments?.rows ?? [] }
+  const rowsOf = { corners: (st) => st.corners ?? [], braking: (st) => st.braking ?? [], straights: (st) => st.straights?.rows ?? [], perlap: (st) => st.perLap ?? [], bylap: (st) => st.byLap?.rows ?? [], stints: (st) => st.stints?.rows ?? [], ideal: (st) => st.idealLap?.rows ?? [], momentsTable: (st) => st.moments?.rows ?? [] }
   let n = 0, total = 0, chars = 0
   const each = (label, want, s) => {
     for (const [table, rows] of Object.entries(want)) {
@@ -1735,6 +1744,9 @@ if (!realExtra) {
       }))
     }
   }
+  const more = await import('./statsHoverMore.ts')
+  const { cellHover: cellHover1 } = await import('./statsHoverCells.ts')
+  cellHover = (t, r, c, s) => (t in moreRows ? more.cellHover : cellHover1)(t, r, c, s)
   for (const [name, want] of Object.entries(fx?.sessions ?? {})) {
     const s = statsSeen.get(name)
     if (!s) { if (oi < 0) fail(`hovers: no session for ${name}`); continue }
@@ -1763,6 +1775,9 @@ if (!realExtra) {
     if (i.matrix) {
       const rows = i.texts.map((t, r) => ({ n: i.matrix.ids[r] + 1, cells: t, heat: i.heat[r], muted: i.muted[r] }))
       s = { track: { provisional: false }, stats: { byLap: { columns: i.columns, rows }, cellTip: { warn: [], grid: gridCols(i.matrix, i.columns.length - 2) } } }
+    } else if (i.crn || i.str) {
+      s = { track: { provisional: false }, stats: { corners: i.corners ?? [], ...(i.straights ? { straights: { rows: i.straights } } : {}),
+        cellTip: { warn: [], grid: null, crn: i.crn, str: i.str } } }
     } else if (i.runs) {
       s = { track: { provisional: false }, stats: { stints: { rows: i.runs.map((x, k) => ({ first: x.first, last: x.last, span: x.span, cells: [`R${k + 1}`, String(x.n)] })) } } }
     } else {
@@ -1774,8 +1789,24 @@ if (!realExtra) {
     }
     each(`case "${c.name}"`, c.want, s)
   }
+  // WEB-80: SECTORS and SPLITS on every session's five line sets (the worker's sectors(lines), as
+  // the sectors gate runs them), then laps timed as measured (the case's lap numbers as `asm`).
+  rowsOf.sectors = (st) => st.sectors ?? []
+  rowsOf.splits = (st) => st.splits?.rows ?? []
+  let nSets = 0
+  const sectorSet = (name, c, asm) => {
+    const a = analysisSeen.get(name)
+    if (!a?.sectors) { fail(`hover cells: no sectors for ${name}`); return }
+    const t = a.sectors(c.lines)
+    const splits = t.splits && asm ? { ...t.splits, tip: { ...t.splits.tip, asm } } : t.splits ?? undefined
+    each(`${name} "${c.label}"${asm ? ` (${c.name})` : ''}`, c.want, { track: { provisional: false }, stats: { sectors: t.sectors ?? undefined, splits } })
+    nSets++
+  }
+  for (const [name, sets] of Object.entries(fx?.sectors ?? {})) for (const c of sets) sectorSet(name, c, null)
+  for (const c of fx?.sectorCases ?? []) sectorSet('known', c, c.asm)
   if (fx) console.log(`hovers: cells ${n} of ${total} string-equal (${Object.keys(fx.sessions ?? {}).length} sessions × ` +
-    `${Object.keys(rowsOf).join(', ')}, MOMENTS heading; ${(fx.cases ?? []).length + (fx.moments ?? []).length} cases; ${chars} chars)`)
+    `${Object.keys(rowsOf).join(', ')}, MOMENTS heading; ${(fx.cases ?? []).length + (fx.moments ?? []).length} cases; ` +
+    `${nSets} sector line sets; ${chars} chars)`)
 }
 
 console.log(failures ? `${failures} FAILURES` : 'PASS')

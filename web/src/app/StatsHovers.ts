@@ -28,19 +28,26 @@ type Cells = typeof import('../analysis/statsHoverCells')
 let cells: Cells | null = null
 let cellsP: Promise<void> | null = null
 const CELL_TABLES = new Set(['perlap', 'bylap', 'stints', 'ideal', 'momentsTable'])
+// WEB-80: the remaining tables' builders are a fourth lazy chunk (statsHoverMore.js), fetched on the
+// first hover of one of ITS tables' cells, so neither chunk pays for the other's tables.
+type More = typeof import('../analysis/statsHoverMore')
+let more: More | null = null
+let moreP: Promise<void> | null = null
+const MORE_TABLES = new Set(['sectors', 'splits', 'corners', 'braking', 'straights', 'quickest'])
 
 /** The body cell of a cell-hover table that `e` is over, or null. */
 function cellAt(t: EventTarget | null): HTMLTableCellElement | null {
   const cell = (t as Element | null)?.closest?.('td, th') as HTMLTableCellElement | null
   const box = cell?.closest('[data-hover]') as HTMLElement | null
-  return cell && box && CELL_TABLES.has(box.dataset.hover!) && cell.parentElement?.parentElement?.tagName === 'TBODY' ? cell : null
+  return cell && box && (CELL_TABLES.has(box.dataset.hover!) || MORE_TABLES.has(box.dataset.hover!)) && cell.parentElement?.parentElement?.tagName === 'TBODY' ? cell : null
 }
 
 /** A cell's own text (null: none; undefined: the chunk is on its way). */
 function cellText(cell: HTMLTableCellElement, s: Session): string | null | undefined {
-  if (!cells) return undefined
-  const box = cell.closest('[data-hover]') as HTMLElement
-  return cells.cellHover(box.dataset.hover!, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, cell.cellIndex, s)
+  const key = (cell.closest('[data-hover]') as HTMLElement).dataset.hover!
+  const m = MORE_TABLES.has(key) ? more : cells
+  if (!m) return undefined
+  return m.cellHover(key, (cell.parentElement as HTMLTableRowElement).sectionRowIndex, cell.cellIndex, s)
 }
 
 /** A hover key's text off the page's current session (null: no hover there; undefined: its chunk
@@ -84,6 +91,7 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
       hide()
       want = el
       const load = el.dataset.hover && el.dataset.hover !== 'momentsHead' ? (tilesP ??= import('../analysis/statsHoverTiles').then((m) => { tiles = m }))
+        : MORE_TABLES.has((el.closest('[data-hover]') as HTMLElement).dataset.hover!) ? (moreP ??= import('../analysis/statsHoverMore').then((m) => { more = m }))
         : (cellsP ??= import('../analysis/statsHoverCells').then((m) => { cells = m }))
       void load.then(() => { if (want === el) show(el, fallback) })
       return
@@ -116,7 +124,7 @@ export function attachHovers(root: HTMLElement, session: () => Session, first: E
     const el = target(e)
     if (el === on) return
     // Across a table's plain cells its explanation stays up rather than blinking per cell.
-    if (el && on && tip && !tip.hidden && !el.dataset.hover && cells && textOf(el, true) === tip.textContent) {
+    if (el && on && tip && !tip.hidden && !el.dataset.hover && textOf(el, true) === tip.textContent) {
       on.removeAttribute('aria-describedby'); on = el; el.setAttribute('aria-describedby', TIP_ID)
       return
     }
