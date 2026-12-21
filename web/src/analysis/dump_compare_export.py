@@ -31,7 +31,9 @@ sys.path.insert(0, HERE)
 import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 import numpy as np  # noqa: E402
 
-from studio import data_quality, export_compare as ec, export_video as ev, ingest, load  # noqa: E402
+from studio import data_quality, ingest, load  # noqa: E402
+from studio import export_compare as ec
+from studio import export_video as ev
 from studio.dev import synth_gopro as sg  # noqa: E402
 from studio.export_controller import ExportController  # noqa: E402
 from studio.export_palette import EXPORT  # noqa: E402
