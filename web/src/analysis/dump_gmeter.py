@@ -594,7 +594,6 @@ def qbar_cases():
 
     def tl(cls, cell=1.0, n=None, dropped=None, dop=None, reports=True):
         cls = np.asarray(cls, np.int8)
-        k = len(cls)
         n = np.asarray(n if n is not None else [0 if c == dq.NO_FIX else 10 for c in cls], np.int32)
         dropped = np.asarray(dropped if dropped is not None else
                              [10 if c == dq.POOR else 3 if c == dq.MODERATE else 0 for c in cls], np.int32)
