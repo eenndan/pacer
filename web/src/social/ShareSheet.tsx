@@ -13,15 +13,14 @@ import { store } from '../app/store'
 import type { ChapterFile, Session } from '../contracts'
 import { api } from './api'
 import { CAPTION_MAX, CONDITIONS, VEHICLE_CLASSES, type LapPost, type ShareDraft, type Track, type VehicleClass, type Conditions, type Visibility } from './contracts'
-import { refreshFeed } from './kept'
+import { refreshFeed, requestKey } from './kept'
 import { release } from './clipState'
 import { remember, trackOf } from './mine'
 import { to } from './routes'
-import { LapMap, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
+import { LapMap, WHO, lapsOfSession, lineOf, plural, telemetryOfLap, traceOfLap } from './ui'
 
 const NEW = ''
-const WHO: Record<Visibility, string> = { public: 'Public', followers: 'Followers', private: 'Only me' }
-/** The last answers, offered again for the next lap. */
+/** The last answers, offered again for the next lap; who sees it starts from the setting on Me each time (WEB-111). */
 let last: { vehicleClass: VehicleClass; conditions: Conditions; visibility: Visibility; video: boolean } =
   { vehicleClass: 'Rental', conditions: 'Dry', visibility: 'public', video: true }
 /** The class was chosen here before, so the profile's does not replace it. */
@@ -36,7 +35,7 @@ function unnamed(tracks: readonly Track[]): string {
     if (!taken.has(name.toLowerCase())) return name
   }
 }
-interface Known { tracks: Track[]; track: string; name: string; kit: VehicleClass | null }
+interface Known { tracks: Track[]; track: string; name: string; kit: VehicleClass | null; who: Visibility }
 /** Waited for less than this, nothing is said of the waiting. */
 const QUIET_MS = 250
 
@@ -69,17 +68,18 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
   const [busy, setBusy] = useState(false), [waiting, wait] = useState(false)
   const [post, setPost] = useState<LapPost | null>(null)
   const done = useRef<HTMLAnchorElement>(null)
-  const touched = useRef(false)   // the class was picked by hand
+  const touched = useRef(false), aimed = useRef(false)   // the class, or who sees it, was picked by hand
+  const key = useRef(requestKey()).current   // a retry makes no second lap
   /** The tracks, and which this recording is of; asked again after it failed. */
   const known = useRef<Promise<Known> | null>(null)
-  const look = () => (known.current ??= Promise.all([api.tracks(), trackOf(session), api.me()]).then(([all, before, me]) => {
+  const look = () => (known.current ??= Promise.all([api.tracks(), trackOf(session), api.me(), api.privacy()]).then(([all, before, me, { visibility: who }]) => {
     // This recording, or this circuit, was shared from before: its track again, not a second one.
     const same = all.find((t) => t.id === before) ?? (named && all.find((t) => t.name.toLowerCase() === named.toLowerCase()))
-    const is = { tracks: all, track: same ? same.id : NEW, name: named || unnamed(all), kit: chosen || touched.current ? null : me?.vehicleClass ?? null }
+    const is = { tracks: all, track: same ? same.id : NEW, name: named || unnamed(all), kit: chosen || touched.current ? null : me?.vehicleClass ?? null, who }
     setTracks(all)
     setTrack(is.track)
     setName(is.name)
-    if (is.kit) setV((was) => ({ ...was, vehicleClass: is.kit! }))
+    setV((was) => ({ ...was, ...(is.kit ? { vehicleClass: is.kit } : {}), ...(aimed.current ? {} : { visibility: who }) }))
     return is
   }).catch((e) => { known.current = null; throw e }))
   useEffect(() => {
@@ -100,12 +100,12 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       clearTimeout(slow)
       wait(false)
       const [at, called] = tracks ? [track, name.trim() || is.name] : [is.track, is.name]
-      const all = tracks || !is.kit ? v : { ...v, vehicleClass: is.kit }
+      const all = tracks ? v : { ...v, ...(is.kit ? { vehicleClass: is.kit } : {}), ...(aimed.current ? {} : { visibility: is.who }) }
       last = all
       chosen = true
       const { video, ...rest } = all, day = whole ? lapsOfSession(session, lap) : null
       const draft: ShareDraft = { track: at === NEW ? { name: called } : { id: at }, lapTimeS: lap.timeS, trace, telemetry: telemetryOfLap(session, lap) ?? undefined, caption, ...rest, video: film && video, ...(day ? { session: day } : {}) }
-      const p = await api.share(draft)
+      const p = await api.share({ ...draft, key: key.of([n, whole, at, called, caption, all]) })
       refreshFeed()
       await remember(session, lap.n, p.id, p.track.id)
       if (p.media) loadClips().then((m) => m.makeClip(p.id, session, files, lap)).catch((e) => { console.error(e); release(p.id) })
@@ -170,14 +170,14 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
         </div>
         {pick('Class', v.vehicleClass, VEHICLE_CLASSES, (vehicleClass) => { touched.current = true; setV({ ...v, vehicleClass }) })}
         {pick('Conditions', v.conditions, CONDITIONS, (conditions) => setV({ ...v, conditions }))}
-        {pick('Who can see it', v.visibility, ['public', 'followers', 'private'], (visibility) => setV({ ...v, visibility }), WHO)}
+        {pick('Who can see it', v.visibility, ['public', 'followers', 'private'], (visibility) => { aimed.current = true; setV({ ...v, visibility }) }, WHO)}
         <label class="full">Caption<input value={caption} maxLength={CAPTION_MAX} onInput={(e) => setCaption(e.currentTarget.value)} /></label>
       </div>
       {film ? (
         <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setV({ ...v, video: e.currentTarget.checked })} />
           <span>Include video <span class="note">the {whole ? 'best lap' : 'lap'}'s picture and sound, 720p, about {size ? Math.max(1, Math.round(size(lap) / 1e6)) : '…'} MB</span></span></label>
       ) : null}
-      <p class="note">In this version sharing is local: {whole ? 'the session' : 'the lap'} stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it.</p>
+      <p class="note">In this version sharing is local: {whole ? 'the session' : 'the lap'} stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it. Only public laps count for records and leaderboards.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="soc-acts">
         <button type="submit" class="primary" disabled={busy || !trace}>Share</button>

@@ -76,7 +76,8 @@ What becomes of it:
   name of a profile nobody has filled in, becomes "A friend".
 - **The track** is found by shape: length within 3 %, and outlines from the same line within 10 m + 0.3 % of the length (root mean square). The name
   only decides between two alike. No such track: a new one, with a number if its name is taken by another circuit.
-- **Who may see it** is kept as its author set it. It is a tag, as everywhere here (WEB-98.4).
+- **Who may see it**: the reader who opened it, alone. What its author chose is kept with it, and shows nowhere.
+- **It ranks nowhere** (WEB-111.14): no leaderboard, record or honour, not the best of everyone, regulars or head to head. It can be compared with any lap.
 - Deleting it takes the clip, the poster, the telemetry and, with the last lap, the driver. A track that came with it stays, as one does after one's own lap.
 
 ## Changing the format

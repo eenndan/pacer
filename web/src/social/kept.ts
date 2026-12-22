@@ -51,3 +51,14 @@ export function shouldPlay(id: string): boolean {
   play = null
   return on
 }
+
+/** The key of a request that may have to be made again (contracts.ts ShareDraft.key): the same for as long as it says the
+ *  same thing, a new one for anything else, or once `forget` says that it was answered. */
+export function requestKey(): { of: (what: unknown) => string; forget: () => void } {
+  let said = '', key = ''
+  return { forget: () => (said = ''), of(what) {
+    const now = JSON.stringify(what)
+    if (now !== said) { said = now; key = crypto.randomUUID() }
+    return key
+  } }
+}

@@ -2558,7 +2558,7 @@ if (!realFiles.length) {
   eq('comment counts', w.posts.map((p) => p.commentCount), w.posts.map((p) => w.comments.filter((c) => c.postId === p.id).length))
   eq('newest first', w.posts.every((p, i) => !i || p.createdAt < w.posts[i - 1].createdAt), true)
   // a leaderboard by hand: best per driver, equal times share a rank, the class filter re-bases the gaps
-  const lap = (who, s, cls, at) => ({ id: `${who}${at}`, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: at })
+  const lap = (who, s, cls, at) => ({ id: `${who}${at}`, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: at, visibility: 'public' })
   const made = [lap('a', 41.5, 'Junior', 1), lap('b', 40.25, 'Senior', 2), lap('a', 40.75, 'Junior', 3), lap('c', 40.75, 'Junior', 4), lap('d', 42.001, 'Junior', 5)]
   const show = (r) => r.map((e) => [e.rank, e.post.author.id, e.gapS])
   eq('leaderboard', show(Q.rankLaps(made)), [[1, 'b', 0], [2, 'a', 0.5], [2, 'c', 0.5], [4, 'd', 1.751]])
@@ -2582,7 +2582,7 @@ if (!realFiles.length) {
       { page: 'records' }, { page: 'study', id: 'a', vs: null }, { page: 'study', id: 'a', vs: 'b' }, { page: 'lost' }])
   // WEB-102: the records by hand, given out of order. a sets it, b ties (nothing), a betters its own (a record), c
   // starts behind (nothing), c betters itself (a best), b takes it; another class and another track are their own.
-  const at = (id, who, s, when, cls = 'Junior', track = 'T') => ({ id, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: when, track: { id: track, name: track } })
+  const at = (id, who, s, when, cls = 'Junior', track = 'T') => ({ id, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: when, track: { id: track, name: track }, visibility: 'public' })
   const laps = [at('6', 'b', 39.9, 6), at('1', 'a', 41, 1), at('2', 'b', 41, 2), at('3', 'a', 40.5, 3), at('4', 'c', 42, 4), at('5', 'c', 41.75, 5), at('7', 'a', 45, 7, 'Senior'), at('8', 'a', 50, 8, 'Junior', 'S')]
   const told = (l) => [...Q.honoursOf(l).honours].map(([id, h]) => `${id} ${h.kind} ${h.byS} ${h.stands}`).sort()
   eq('honours', told(laps), ['1 record null false', '3 record 0.5 false', '5 best 0.25 true', '6 record 0.6 true', '7 record null true', '8 record null true'])
@@ -2593,6 +2593,13 @@ if (!realFiles.length) {
     [['S', [['Junior', '8', null, null, [['8', null, null]]]]],
       ['T', [['Junior', '6', 0.6, 'a', [['6', 0.6, null], ['3', 0.5, 6], ['1', null, 3]]], ['Senior', '7', null, null, [['7', null, null]]]]]])
   eq('a tie is no margin', Q.recordBook(laps.slice(1, 3))[0].classes.map((c) => [c.lap.id, c.marginS, c.second.id]), [['1', 0, 'b']])
+  // WEB-111: a lap that not everyone sees ranks nowhere, though it is the quickest; by pace it has its place, or the last where nothing is ranked
+  const shut = [{ ...at('9', 'd', 30, 9), visibility: 'private' }, { ...at('10', 'd', 31, 10), visibility: 'followers' }, { ...at('11', 'd', 30, 11, 'KZ', 'S'), visibility: 'private' }]
+  eq('private laps in the honours, the book and a leaderboard', [told([...shut, ...laps]), JSON.stringify(Q.recordBook([...shut, ...laps])), Q.rankLaps(shut)], [told(laps), JSON.stringify(bk), []])
+  const paced = Q.feedOf([...shut, ...laps], { sort: 'pace' }), inFours = []
+  let next = null
+  do { const p = Q.pageOf(paced, next, 4); inFours.push(...p.items); next = p.next } while (next)
+  eq('private laps by pace', [paced.map((p) => p.id).filter((i) => +i > 8), paced[0].offRecord < 0, paced.at(-1).id, 'offRecord' in paced.at(-1), inFours.map((p) => p.id)], [['9', '10', '11'], true, '11', false, paced.map((p) => p.id)])
   for (const t of Q.recordBook(w.posts)) for (const c of t.classes) {
     eq(`${t.track.name} ${c.vehicleClass}: the holder leads the leaderboard`, Q.rankLaps(w.posts.filter((p) => p.track.id === t.track.id), c.vehicleClass)[0].post.id, c.lap.id)
   }
@@ -2632,6 +2639,7 @@ if (!realFiles.length) {
   eq('search', [['Björn Åke', 'bjorn'], ['Björn Åke', ' AKE '], ['Björn Åke', 'orn'], ['Björn Åke', 'x'], ['a', '']].map(([a, b]) => Q.matches(a, b)), [2, 2, 1, 0, 2])
   const F = await import('../social/filters.ts')
   eq('filters', ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'sort=pace&class=Junior', 'class=Rocket&when=9y&video=2&sort=x&x=1'].map((s) => F.writeFilters(F.readFilters(s))), ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'class=Junior&sort=pace', ''])
+  eq('my page\'s tabs', ['#/me?saved', '#/me?privacy', '#/me?x'].map((h) => RT.parseRoute(h)), [{ page: 'me', tab: 'saved' }, { page: 'me', tab: 'privacy' }, { page: 'me' }])
   eq('routes with a question', ['#/?class=Junior', '#/following?sort=pace', '#/search?q=a%20b', '#/search', '#/activity', '#/activity/x', '#/track/q?x=1'].map((h) => RT.parseRoute(h)),
     [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q', q: 'x=1' }])
   eq('routes of WEB-112', ['#/explore', '#/explore/x', '#/vs/a/b%2Fc', '#/vs/a', '#/vs/a/b/c', '#/track/q'].map((h) => RT.parseRoute(h)), [{ page: 'explore' }, { page: 'lost' }, { page: 'vs', a: 'a', b: 'b/c' }, { page: 'lost' }, { page: 'lost' }, { page: 'track', id: 'q' }])
@@ -2647,6 +2655,11 @@ if (!realFiles.length) {
   const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true)
   const beat = acts.filter((i) => i.kind === 'beaten')
   if (!(beat.length === 1 && beat[0].by.id === later.laps[0].id && beat[0].by.lapTimeS < 20 && beat[0].lap.id === 'u-1' && acts.length === count(later).reduce((a, b) => a + b) && acts.every((a, i) => !i || a.at <= acts[i - 1].at))) fail(`social activity: ${JSON.stringify(beat)}, ${acts.length} items`)
+  // WEB-111: closed after 9 minutes, it is answered by nobody later on
+  const ended = R.trickle([own], w.posts, w.users, t0 + 1e5 * 6e4, new Map([['u-1', t0 + 9 * 6e4]]))
+  eq('nothing after it was closed', [ended.likes, ended.comments, ended.laps].map((l) => JSON.stringify(l)), [by(9).likes, by(9).comments, by(9).laps].map((l) => JSON.stringify(l)))
+  const CK = await import('../social/checks.ts')
+  for (const p of w.posts) if (!CK.traceHolds(p.trace, p.lapTimeS) || !CK.traceHolds(full.get(p.id)(), p.lapTimeS, true) || CK.traceHolds(p.trace, p.lapTimeS - 0.001) || CK.traceHolds({ ...p.trace, lat: 1 }, p.lapTimeS)) fail(`social ${p.id}: held to its own trace`)
   eq('a slower lap is not answered', R.trickle([{ ...own, lapTimeS: 999 }], w.posts, w.users, t0 + 1e10).laps.length, 0)
   eq('nor one on a track of one\'s own', R.trickle([{ ...own, track: { ...own.track, id: 'u-t' } }], w.posts, w.users, t0 + 1e10).laps.length, 0)
   // WEB-105: speeds as the desktop prints them in either unit (units.format_speed), and burnt into a video
@@ -2738,7 +2751,6 @@ if (!realFiles.length) {
   eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])
   const pinned = w.comments.filter((c) => c.atM !== undefined)
   if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
-  eq('the shelf\'s address', [RT.parseRoute('#/me?saved'), RT.parseRoute('#/me?x')], [{ page: 'me', saved: true }, { page: 'me' }])
   console.log(`social: ${nRows} corners on ${full.size} laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
   // WEB-112: the best of everyone. By hand: three laps, two drivers, one corner; b is the reader. Then every class at every
   // track: whole milliseconds, each lap's parts its time, the best's parts the total, and no lap quicker anywhere.
@@ -2773,6 +2785,12 @@ if (!realFiles.length) {
   const duel = [at('1', 'a', 41, 1), at('2', 'b', 40, 2), at('3', 'a', 39, 3), at('4', 'a', 30, 4, 'Senior', 'S'), at('5', 'b', 35, 5, 'Junior', 'S'), at('6', 'c', 1, 6), at('7', 'a', 9, 7, 'Car', 'R')]
   eq('two drivers', DC.sharedTracks(duel, 'a', 'b').map((s) => [s.track.id, s.vehicleClass, s.a.id, s.b.id]), [['S', null, '4', '5'], ['T', 'Junior', '3', '2']])
   eq('who drives there', DC.regularsOf(duel.filter((p) => p.track.id === 'T')).map((r) => [r.user.id, r.laps, r.bestS]), [['a', 2, 39], ['c', 1, 1], ['b', 1, 40]])
+  // WEB-111: only public laps count, no copy out of a file does, and whom the reader muted is offered nowhere, but holds what they hold
+  const some = [...duel.filter((p) => p.track.id === 'T'), { ...at('8', 'b', 38, 8), visibility: 'private' }, { ...at('9', 'b', 37, 9), visibility: 'followers' }, { ...at('10', 'f', 0.5, 10), source: 'file' }]
+  eq('who drives there, public laps alone', DC.regularsOf(some).map((r) => [r.user.id, r.laps]), [['a', 2], ['c', 1], ['b', 1]])
+  const explored = (hides) => { const x = DC.exploreOf({ posts: some, comments: [], now: 11, saves: () => 5, tracks: [], drivers: [], hides }); return [x.records.map((r) => r.lap.id), x.near.map((p) => p.id), x.studied.map((s) => s.post.id)] }
+  eq('Explore, public laps alone', explored(() => false), [['6'], ['3', '2'], ['6', '3', '2', '1']])
+  eq('Explore, with c and a muted', explored((id) => id !== 'b'), [['6'], ['2'], ['2']])
   console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
   eq('digest', digest, '64f9fff0fd46a66f')
