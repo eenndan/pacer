@@ -359,6 +359,7 @@ beyond the page's origin.
 | where the time goes: a corner table whose rows and straights are the lap's Δ to the millisecond on all 60 sample laps (502 corners), and one sentence over it; comments pinned to a place; saved laps | #1075 (WEB-107.x) |
 | the contract as a test: `npm run contract` | WEB-110 |
 | who sees a lap, enforced in every list and address; mute, block, report; Privacy on Me; a retry makes no second lap | WEB-111 |
+| a track's leaderboard by class, conditions and period; the best of everyone, whose parts are its time to the millisecond in all 16 classes and tracks; two drivers head to head; Explore | WEB-112 |
 
 **Deferred** (not built; each is a default applied or a "not done" in a PR, not an owner ruling,
 unless it says so):
@@ -531,7 +532,7 @@ origin. Its picture and cursor checks were seen to fail with a planted two-frame
   needed an axis. The orchestrator added the bar first: WEB-83.1, a default applied 2026-12-21, not
   an owner ruling. Its range, steps, the clock's width and what it leaves out (WEB-83.2 to WEB-83.4,
   WEB-84.1, WEB-85.1 to WEB-85.5) are defaults too.
-- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-111.k). Each is a default
+- **The defaults applied for him** (WEB-2 to WEB-8, WEB-54.1 to WEB-115.k). Each is a default
   applied between 2026-12-19 and 2026-12-22, not a ruling, and is his to confirm or overturn.
 
 ## Next direction

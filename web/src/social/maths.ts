@@ -93,8 +93,9 @@ export function deltaTo(lap: LapTrace, ref: LapTrace): number[] {
   return lap.t.map((t, i) => t - atFraction(ref.t, i / (n - 1)))
 }
 
-/** The laps that records, honours and leaderboards are of (WEB-111): what only some may see ranks nowhere. */
-const ranks = (posts: readonly LapPost[]): LapPost[] => posts.filter((p) => p.visibility === 'public')
+/** Whether records, honours and leaderboards are of this lap (WEB-111): what only some may see ranks nowhere, and nor does a copy out of a file. */
+export const ranked = (p: LapPost): boolean => p.visibility === 'public' && !p.source
+const ranks = (posts: readonly LapPost[]): LapPost[] => posts.filter(ranked)
 
 /** Each driver's best public lap, quickest first; the earlier of two equal laps stands. */
 export function rankLaps(posts: readonly LapPost[], vehicleClass?: VehicleClass): LeaderboardEntry[] {

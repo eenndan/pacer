@@ -1,6 +1,7 @@
 // What a lap can be compared with (WEB-98, WEB-100): the track record, one of the user's own shared laps
 // there, or a lap of the open recording, never shared. The lap's page and its analysis (WEB-102) share it.
 
+import { useMemo } from 'preact/hooks'
 import { store } from '../app/store'
 import type { Lap, Session } from '../contracts'
 import { api } from './api'
@@ -8,7 +9,7 @@ import type { LapPost, LapTelemetry, Track, User } from './contracts'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { sectorsOf } from './maths'
 import { lapOf, trackOf } from './mine'
-import { day } from './ui'
+import { day, useAsync } from './ui'
 
 export type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { label: string; post?: LapPost; open?: [Session, Lap] }
 
@@ -35,19 +36,30 @@ export interface Refs {
   me: User | null
 }
 
+const refOf = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
+
 export async function loadRefs(id: string): Promise<Refs> {
   const post = await api.post(id)
   const [track, shared, me, open] = await Promise.all([api.track(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post)])
-  const ref = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
-  return { post, outline: track.track.outline, record: track.record ? ref(track.record, track.record.author.name) : null, open, me, isMine: me?.id === post.author.id,
-    mine: shared.filter((p) => p.id !== post.id).map((p) => ref(p, day(p.createdAt))) }
+  return { post, outline: track.track.outline, record: track.record ? refOf(track.record, track.record.author.name) : null, open, me, isMine: me?.id === post.author.id,
+    mine: shared.filter((p) => p.id !== post.id).map((p) => refOf(p, day(p.createdAt))) }
+}
+
+/** A lap of somebody else's that the address names (WEB-112, from two drivers head to head): any lap of the same track.
+ *  `wait`: it is asked for and not here yet, so nothing is drawn against the record meanwhile. */
+export function useOther(d: Refs | null, vs: string | null): { other: Ref | null; wait: boolean } {
+  const id = d && vs && vs !== d.post.id && vs !== d.record?.id && !vs.startsWith('open-') && !d.mine.some((p) => p.id === vs) ? vs : null
+  const got = useAsync(async () => ({ id, post: id ? await api.post(id).catch(() => null) : null }), [id])
+  const post = got.data?.id === id ? got.data.post : null
+  const other = useMemo(() => (post && post.track.id === d!.post.track.id ? refOf(post, post.author.name) : null), [post])
+  return { other, wait: !!id && got.data?.id !== id }
 }
 
 /** The one the address names, among the user's own and the open recording's; and what is shown: it, or else
  *  the record (an address naming any other: that recording is closed, say). */
-export function chosen(d: Refs | null, vs: string | null): { picked: Ref | null; vs: Ref | null } {
+export function chosen(d: Refs | null, vs: string | null, other: Ref | null): { picked: Ref | null; vs: Ref | null } {
   const picked = d && vs ? [...d.mine, ...d.open.laps].find((p) => p.id === vs) ?? null : null
-  return { picked, vs: picked ?? (d?.record && d.record.id !== d.post.id ? d.record : null) }
+  return { picked, vs: picked ?? other ?? (d?.record && d.record.id !== d.post.id ? d.record : null) }
 }
 
 export const telemetryOf = async (r: Ref): Promise<LapTelemetry> => (r.open ? telemetryOfLap(...r.open) : null) ?? (r.post ? api.telemetry(r.id) : r.trace)

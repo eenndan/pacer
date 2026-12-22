@@ -86,6 +86,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s4); }
 
 /* Finding a lap (WEB-105): one row, that scrolls in its own box where it has no room. */
+.soc .soc-file { min-height: 0; padding: var(--s1) 0; font-size: inherit; }
 .soc-bar1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: var(--s3) 0; } .soc-head .soc-bar1 .soc-filter { margin: 0; }
 .soc-bar1 > button { font-size: 14px; } .soc-bar1 > button[aria-expanded="true"] { border-color: var(--fg); opacity: 1; }
 .soc-bar1 form { margin-left: auto; flex: 0 1 280px; } .soc-bar1 input { width: 100%; }

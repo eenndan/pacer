@@ -79,7 +79,12 @@ const local: Target = {
 /** `target` as if over HTTP: every question and answer is JSON text on its way (the bytes of a clip apart), an error a
  *  code and a line, and answers take a moment and may overtake each other. */
 const overJson = (target: Target): Target => {
-  const text = (v: unknown): unknown => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
+  /** As text and back; a Blob in it (LapFiles, WEB-115) goes beside the text, as in a form. */
+  const text = (v: unknown): unknown => {
+    if (v === undefined) return undefined
+    const blobs: Blob[] = []
+    return JSON.parse(JSON.stringify(v, (_, x: unknown) => (x instanceof Blob ? { $blob: blobs.push(x) - 1 } : x)), (_, x: { $blob?: number } | null) => (x && typeof x === 'object' && x.$blob !== undefined ? blobs[x.$blob] : x))
+  }
   const far = (api: SocialApi): SocialApi => new Proxy(api, {
     get: (_, name: keyof SocialApi) => async (...args: unknown[]) => {
       await new Promise((r) => setTimeout(r, Math.random() * 3))

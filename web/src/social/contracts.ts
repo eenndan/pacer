@@ -2,7 +2,7 @@
 // shared laps. The views call ONE interface, `SocialApi`; today `localApi.ts` answers it from
 // synthetic sample content and this browser's IndexedDB, and an HTTP client can replace it in
 // `api.ts` without a view changing. So every type here is plain JSON (no typed array, no Date, no
-// Blob; the one exception is an upload, `MediaUpdate`), every method is async, and every list is
+// Blob; the one exception is the bytes of a clip, `MediaUpdate` and `LapFiles`), every method is async, and every list is
 // paged by an opaque cursor.
 //
 // Units are the app's (AGENTS.md rule 5): metres, seconds, m/s; ×3.6 only at display. Dates are
@@ -98,7 +98,7 @@ export interface TrackPage {
   drivers: number
   /** The classes with at least one lap here, in VEHICLE_CLASSES order. */
   classes: VehicleClass[]
-  /** The reader added this track by sharing a lap there, so its name is theirs to change (WEB-109, `renameTrack`). */
+  /** The reader added this track by sharing a lap there, or by opening a lap file of one, so its name is theirs to change (WEB-109, `renameTrack`). */
   mine?: boolean
 }
 
@@ -186,7 +186,34 @@ export interface LapPost {
    *  3% slower. Only in a feed sorted by 'pace' (WEB-105). Below 0: a lap that is not public, and quicker than the record;
    *  absent, and then last: not public, and its class has no record there. */
   offRecord?: number
+  /** It came out of a lap file somebody sent (WEB-115, `importPost`): the reader's own copy, seen by nobody else and
+   *  ranked nowhere (WEB-111). Its author is known by what the file says alone,
+   *  and the reader may take it away again (`remove`). Absent: shared here, or by the backend's own say. */
+  source?: 'file'
 }
+
+/** A lap as it is handed to a friend (WEB-115): what `share` and `setMedia` take, said once, in plain JSON, and nothing
+ *  more. No id, no counts, nothing of who liked it, nothing that says where, when or on what it was filmed. */
+export interface SharedLap {
+  author: Pick<User, 'handle' | 'name' | 'avatarSeed'>
+  track: Pick<Track, 'name' | 'country' | 'lengthM' | 'outline'>
+  lapTimeS: number
+  /** LapPost.createdAt: when it was shared, not when it was driven. */
+  sharedAt: number
+  vehicleClass: VehicleClass
+  conditions: Conditions
+  caption: string
+  visibility: Visibility
+  /** For other readers of the file; `importPost` works them out from the trace. */
+  sectorsS: number[]
+  trace: LapTrace
+  telemetry?: LapTelemetry
+  session?: SessionLaps
+  /** The clip's figures; there exactly when the clip goes with it. */
+  clip?: ClipFigures
+}
+/** The clip (MP4) and its first frame (JPEG): with `setMedia`'s, the only bytes in the interface. */
+export interface LapFiles { clip?: Blob; poster?: Blob }
 
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
  *  clip and hands it over (`setMedia`). */
@@ -248,6 +275,10 @@ export interface LeaderboardEntry {
 }
 export interface LeaderboardFilters {
   vehicleClass?: VehicleClass
+  /** These two since WEB-112; all given apply together, before each driver's best is taken. */
+  conditions?: Conditions
+  /** Shared at this time or later, epoch milliseconds. */
+  since?: number
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
@@ -269,6 +300,39 @@ export interface TrackRecords {
   /** In VEHICLE_CLASSES order, those with a lap. */
   classes: ClassRecord[]
 }
+
+// ---- WEB-112: a track's drivers, its best segments, two drivers, Explore -------------------------------
+
+/** Who drives at a track, by the laps they have shared there. */
+export interface Regular { user: User; laps: number; bestS: number }
+/** A lap's clock alone: what its time through any part of the track is read from. `t` is elapsed seconds at equal steps
+ *  of the lap's distance, 0 to the lap time: the telemetry's column (`telemetry()`), or the trace's where that is all. */
+export interface LapClock extends LapRef { t: number[] }
+
+/** Two drivers on one track, in one class. */
+export interface SharedTrack {
+  track: LapPost['track']
+  /** The class both have driven there; null: they share none, and each lap is that driver's best of any class. */
+  vehicleClass: VehicleClass | null
+  a: LapPost
+  b: LapPost
+}
+export interface Versus { a: UserProfile; b: UserProfile; /** By track name, then class. Empty: never at one track. */ tracks: SharedTrack[] }
+
+/** Something to look at, for someone who follows nobody yet. Every list is short, whole and the reader's to see. */
+export interface Explore {
+  /** The class records that stand now, the last set first. */
+  records: { track: LapPost['track']; vehicleClass: VehicleClass; lap: LapRef; byS: number | null }[]
+  /** The laps nearest the record of their class at their track without being it: a driver's best there, `offRecord` set. */
+  near: LapPost[]
+  /** The laps most saved to study. How many have saved one is all that is told, never who, and not under SAVES_TOLD. */
+  studied: { post: LapPost; saves: number }[]
+  /** The tracks with the most laps and comments in the last 30 days (`recent`), then the most laps. */
+  tracks: { page: TrackPage; recent: number }[]
+  /** Drivers the reader does not follow: those holding the most records, then the most laps in the last 30 days (`recent`). */
+  drivers: { profile: UserProfile; recent: number }[]
+}
+export const SAVES_TOLD = 3
 
 /** `next` is opaque: pass it back for the following page; null = the end. */
 export interface Page<T> {
@@ -371,7 +435,8 @@ export interface SocialApi {
   /** The record of every track that has one, by track name (Home's rail). */
   records(): Promise<LapPost[]>
   /** Every track with a lap, by name, and the record of each class there with its history. */
-  recordBook(): Promise<TrackRecords[]>
+  /** With a track's id (WEB-112): that one alone, or none when nobody has a lap there. */
+  recordBook(trackId?: string): Promise<TrackRecords[]>
 
   tracks(): Promise<Track[]>
   /** Every track with its record and counts, by name (the Tracks page). */
@@ -382,7 +447,15 @@ export interface SocialApi {
   trackLaps(id: string, cursor?: string | null): Promise<FeedPage>
   leaderboard(trackId: string, filters?: LeaderboardFilters): Promise<LeaderboardEntry[]>
 
+  /** Who has shared the most laps there (WEB-112), then the quicker. */
+  regulars(trackId: string): Promise<Regular[]>
+  /** The clocks of every lap of a class at a track (WEB-112), oldest first: what the best of everyone is made of. */
+  lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]>
+  explore(): Promise<Explore>
+
   user(handle: string): Promise<UserProfile>
+  /** Two drivers at the tracks they share (WEB-112). A driver and themselves: 'invalid'. */
+  versus(handleA: string, handleB: string): Promise<Versus>
   userLaps(handle: string, cursor?: string | null): Promise<FeedPage>
   /** Sets, not toggles, so a retried request is harmless. */
   follow(handle: string, on?: boolean): Promise<UserProfile>
@@ -408,10 +481,17 @@ export interface SocialApi {
   setMedia(postId: string, update: MediaUpdate): Promise<LapPost>
   /** Who may see one of the user's own laps, from now on (WEB-111). Its place in time stays that of the share. */
   setVisibility(postId: string, visibility: Visibility): Promise<LapPost>
+  /** One of the user's own laps, to be given to somebody (WEB-115): `clip` and `poster` once its video is ready. Another's is
+   *  'forbidden'. lapFile.ts makes one file of it. */
+  exportPost(postId: string): Promise<{ lap: SharedLap } & LapFiles>
+  /** Keeps a lap somebody gave the user, under its author's name (WEB-115). Everything in it is a stranger's: whatever is
+   *  out of its range is 'invalid', and then nothing is kept. `added` is false when the lap was here already: that one
+   *  is the answer, with the clip it lacked if this brings one. Needs nobody signed in. */
+  importPost(lap: SharedLap, files?: LapFiles): Promise<{ post: LapPost; added: boolean }>
   /** The signed-in user's laps on a track, quickest first (none when signed out): what "Compare
    *  with my lap" offers. */
   myLaps(trackId: string): Promise<LapPost[]>
-  /** Only the author's own; its likes, comments and video go with it. */
+  /** Only the author's own, or one from a file (`source`); its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
   /** Everything the user shared, at once or not at all (WEB-111): every lap as `remove` does, every comment they wrote,
    *  the tracks they added where nobody else has a lap. Their profile, likes, follows and shelf stay. */

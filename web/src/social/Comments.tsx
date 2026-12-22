@@ -97,6 +97,23 @@ export function Audience(props: { post: LapPost; onChange: () => void }) {
     </>
   )
 }
+/** The user's own lap or session, as a file to send (WEB-115): the dialog is a chunk of its own. */
+export function ToFile(props: { post: LapPost }) {
+  const [error, say] = useState(false)
+  const open = (e: MouseEvent) => {
+    const from = e.currentTarget as HTMLElement
+    say(false)
+    import('./SaveFile').then((m) => m.openSave(from, props.post), (err) => { console.error(err); say(true) })
+  }
+  return (
+    <>
+      <button type="button" class="soc-act" onClick={open}>Save as file…</button>
+      {error ? <span class="soc-err" role="alert">This didn't load — check the connection and try again.</span> : null}
+    </>
+  )
+}
+/** Beside the tags of a lap that came in one. */
+export const FromFile = (props: { post: LapPost }) => (props.post.source ? <span class="soc-tag own" title="Its driver is who the file says">From a file</span> : null)
 
 /** Delete, asked twice in place. A session and its best lap are one post. */
 export function Remove(props: { post: LapPost }) {
@@ -107,7 +124,7 @@ export function Remove(props: { post: LapPost }) {
     try {
       await api.remove(props.post.id)
       refreshFeed()
-      location.hash = '#/me'
+      location.hash = props.post.source ? '#/' : '#/me'
     } catch (e) {
       say(failed(e))
     }

@@ -130,8 +130,8 @@ export const LapMap = (props: { trace: LapTrace; class: string; at?: number | nu
   <Canvas class={props.class} deps={[props.trace, props.at, props.marks]} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at, props.marks)}
     label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} ${U.speed}`} />
 )
-export const TrackOutline = (props: { track: Track; class: string }) => (
-  <Canvas class={props.class} deps={[props.track]} draw={(c, s) => drawMap(c, s, props.track)} label={`Outline of ${props.track.name}`} />
+export const TrackOutline = (props: { track: Track; class: string; marks?: Marks }) => (
+  <Canvas class={props.class} deps={[props.track, props.marks]} draw={(c, s) => drawMap(c, s, props.track, undefined, null, props.marks)} label={`Outline of ${props.track.name}`} />
 )
 
 /** What the lap was when it was shared (contracts.ts Honour): a record, one since beaten, a personal best. */
@@ -151,7 +151,7 @@ export function Tags(props: { post: LapPost }) {
       <Honours post={post} />
       {post.media?.state === 'ready' ? <span class="soc-tag">Video</span> : null}
       {!post.offRecord ? null : <span class="soc-tag tnum" title="Against the record of its class there">{post.offRecord > 0 ? '+' : '−'}{Math.abs(100 * post.offRecord).toFixed(1)}%</span>}
-      {post.visibility === 'public' ? null : <span class="soc-tag own">{WHO[post.visibility]}</span>}
+      {post.visibility === 'public' || post.source ? null : <span class="soc-tag own">{WHO[post.visibility]}</span>}
     </span>
   )
 }

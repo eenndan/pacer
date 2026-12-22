@@ -77,7 +77,6 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     ctx.lineTo(X(xs[0]!) + (dy / l) * r, Y(ys[0]!) - (dx / l) * r)
     ctx.stroke()
   }
-  if (!lap) return
   if (marks) {
     ctx.font = THEME.font
     ctx.textAlign = 'center'
@@ -85,16 +84,18 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     ctx.lineWidth = 3
     ctx.strokeStyle = HALO
     ctx.fillStyle = THEME.dim
+    // A track's outline closes on its first point, where its last fraction is.
+    const mx = lap ? xs : [...xs, xs[0]!], my = lap ? ys : [...ys, ys[0]!]
     for (const c of marks.corners) {
       // On the inside of the turn, where the map has room.
-      const f = 0.004, dx = X(atFraction(xs, c.apex + f)) - X(atFraction(xs, c.apex - f)), dy = Y(atFraction(ys, c.apex + f)) - Y(atFraction(ys, c.apex - f))
-      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(xs, c.apex)) + (dy / l) * 15, y = Y(atFraction(ys, c.apex)) - (dx / l) * 15
+      const f = 0.004, dx = X(atFraction(mx, c.apex + f)) - X(atFraction(mx, c.apex - f)), dy = Y(atFraction(my, c.apex + f)) - Y(atFraction(my, c.apex - f))
+      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(mx, c.apex)) + (dy / l) * 15, y = Y(atFraction(my, c.apex)) - (dx / l) * 15
       ctx.strokeText(`C${c.n}`, x, y)
       ctx.fillText(`C${c.n}`, x, y)
     }
     for (const f of marks.pins) pin(ctx, X(atFraction(xs, f)), Y(atFraction(ys, f)))
   }
-  if (at === null) return
+  if (at === null || !lap) return
   for (const [c, rad] of [['rgba(8, 10, 12, 0.7)', 8], [THEME.marker, 5]] as const) {
     ctx.beginPath()
     ctx.arc(X(atFraction(xs, at)), Y(atFraction(ys, at)), rad, 0, Math.PI * 2)

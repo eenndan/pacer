@@ -92,6 +92,12 @@ function Unblock(props: { profile: UserProfile; set: (p: UserProfile) => void })
 }
 const privacy = () => import('./Privacy')
 
+/** The two of us, track by track (WEB-112). */
+function WithMe(props: { handle: string }) {
+  const me = useAsync(() => api.me(), [])
+  return <a class="soc-btn" href={to.versus(me.data?.handle ?? 'you', props.handle)}>Head to head</a>
+}
+
 /** km/h or mph (WEB-105): this browser's, whoever is signed in. */
 export function Units() {
   const [mph, set] = useState(U.mph)
@@ -136,7 +142,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             </dl>
           ) : null}
         </div>
-        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <FollowButton profile={p.data} set={p.set} />}<More about={{ user }} onHidden={again} /></span>}
+        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <span class="soc-acts">{blocked ? <Unblock profile={p.data} set={() => again()} /> : <><FollowButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}<More about={{ user }} onHidden={again} /></span>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>

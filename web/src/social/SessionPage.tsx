@@ -6,7 +6,7 @@ import type { CanvasSize } from '../app/canvas'
 import { THEME, niceStep } from '../app/canvas'
 import { gap, lapTime } from '../app/format'
 import { api } from './api'
-import { Audience, Comments, Remove } from './Comments'
+import { Audience, Comments, FromFile, Remove, ToFile } from './Comments'
 import type { LapPost, SessionLaps } from './contracts'
 import { drawDay } from './draw'
 import { patchFeed, refreshFeed } from './kept'
@@ -95,12 +95,14 @@ export default function SessionPage(props: { id: string }) {
       <header class="soc-session-head">
         <Byline post={post} />
         <Heading title={`${plural(n, 'lap')} at ${post.track.name}`}>{plural(n, 'lap')} at <a href={to.track(post.track.id)}>{post.track.name}</a></Heading>
-        <Tags post={post} />
+        <Tags post={post} /> <FromFile post={post} />
         {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
-          {me?.id === post.author.id ? <><Audience key={post.id} post={post} onChange={again} /><Remove post={post} /></> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
+          {me?.id === post.author.id ? <><ToFile post={post} /><Audience key={post.id} post={post} onChange={again} /></> : null}
+          {me?.id === post.author.id || post.source ? <Remove post={post} /> : null}
+          {me?.id === post.author.id ? null : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
       </header>
       <section class="soc-panel soc-trend" aria-labelledby="soc-tr">
