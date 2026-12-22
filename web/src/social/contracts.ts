@@ -142,6 +142,9 @@ export interface LapPost {
   /** On the reader's own shelf (`save`); absent: not (WEB-107). Nobody else is told. */
   savedByMe?: boolean
   honour?: Honour
+  /** Seconds slower than the record of its class at its track as it stands, to the millisecond; 0: nothing there is
+   *  quicker (WEB-114). Derived from the laps that exist, as `honour` is. Absent: not known, and nothing is said. */
+  toRecordS?: number
   /** The session this is the best lap of, when a whole session was shared (WEB-109). A session is therefore a lap's
    *  post with this beside it: one id, one thread, one place in every list, record and leaderboard. Absent: a lap
    *  shared alone, as every post before. */

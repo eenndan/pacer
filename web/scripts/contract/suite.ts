@@ -94,7 +94,11 @@ function ranked(laps: readonly LapPost[]): [number, number, string][] {
 /** Every derived figure there is, held to the laps of the feed. */
 async function agree(api: SocialApi, when: string): Promise<LapPost[]> {
   const laps = await lapsOf(api), { honour, steps } = told(laps), at = (t: string) => laps.filter((p) => p.track.id === t)
-  for (const p of laps) same(p.honour, honour.get(p.id), `${when}: the honour of ${p.id}`)
+  for (const p of laps) {
+    same(p.honour, honour.get(p.id), `${when}: the honour of ${p.id}`)
+    const rivals = at(p.track.id).filter((q) => q.vehicleClass === p.vehicleClass)
+    same(p.toRecordS === undefined ? null : ms(p.toRecordS), ms(p.lapTimeS) - Math.min(...rivals.map((q) => ms(q.lapTimeS))), `${when}: how far ${p.id} is behind its record, ms`)
+  }
   const pages = await api.trackPages(), tracks = await api.tracks()
   same(pages.map((p) => p.track), tracks, `${when}: trackPages has other tracks than tracks()`)
   same(tracks.map((t) => t.name), tracks.map((t) => t.name).sort((a, b) => a.localeCompare(b)), `${when}: tracks not by name`)
