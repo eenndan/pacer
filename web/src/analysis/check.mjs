@@ -2528,10 +2528,10 @@ if (!realFiles.length) {
   eq('same seed, same world', plain(W.makeWorld()) === plain(w), true)
   eq('another seed, another world', plain(W.makeWorld(7)) === plain(w), false)
   // WEB-114: `?social-scale=`: a longer world is the same one going on into the past; an empty one has its tracks and drivers
-  const lap = (p) => [p.id, p.author.id, p.track.id, p.lapTimeS, p.createdAt, p.caption].join()
+  const said = (p) => [p.id, p.author.id, p.track.id, p.lapTimeS, p.createdAt, p.caption].join()
   const big = W.makeWorld(W.SEED, 500), none = W.makeWorld(W.SEED, 0)
   eq('500 laps, twice the same', big.posts.length === 500 && plain(W.makeWorld(W.SEED, 500)) === plain(big), true)
-  eq('its first 60 are the sample world\'s', big.posts.slice(0, 60).map(lap).join('|'), w.posts.map(lap).join('|'))
+  eq('its first 60 are the sample world\'s', big.posts.slice(0, 60).map(said).join('|'), w.posts.map(said).join('|'))
   eq('newest first to the last of them', big.posts.every((p, i) => !i || p.createdAt < big.posts[i - 1].createdAt), true)
   eq('nobody has shared', [none.posts.length, none.comments.length, none.tracks.length, none.users.length].join(), [0, 0, w.tracks.length, w.users.length].join())
   eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [12, 4, 60])

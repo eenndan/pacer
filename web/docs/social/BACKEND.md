@@ -35,7 +35,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 
 | method | in → out | order | what it owes |
 |---|---|---|---|
-| `feed` | `FeedQuery` → page of laps | newest first; by `pace`, nearest its class record first, then newest | **All filters apply together. `video` means ready, not preparing. `since` is inclusive. `offRecord` is there by pace only, measured from the record of all laps, not of the filtered ones. 'following' has the laps of those I follow, without mine; signed out it is empty** |
+| `feed` | `FeedQuery` → page of laps | newest first; by `pace`, nearest its class record first, then newest | **All filters apply together. `video` means ready, not preparing. `since` is inclusive. `offRecord` is there by pace only, measured from the record of all laps, not of the filtered ones. `toRecordS` (WEB-114) is on every lap, here and wherever a lap is answered. 'following' has the laps of those I follow, without mine; signed out it is empty** |
 | `search` | text → drivers, tracks | a word that begins so, then inside a word; then by name | **Capitals, accents and outer spaces do not count. Name or handle; name or country. An empty text finds everyone. Each row equals `user()` or `track()`** |
 | `activity` | → page of items, `seenAt` | newest first | **Per lap of mine: an item for each like and comment of others; one `beaten` for a record lost to someone else, naming the lap that took it. One `follow` per follower. Never my own doing. A deleted lap's items go. Signed out: none** |
 | `unread` | → number | | **Items newer than `seenAt`; 0 signed out** |

@@ -1,6 +1,8 @@
 /* Home's laps (WEB-114). A card has one height at a given width, whatever is in it: every row's room is stated, so the
    skeleton is the card and the list (FeedList.tsx) can leave out what is out of sight. */
-.soc-list { position: relative; overflow-anchor: none; }
+/* Chrome's scroll anchoring off: held to the button under the list, it took the window to the end as each page came. */
+.soc-home { overflow-anchor: none; }
+.soc-list { position: relative; }
 .soc-slot { position: absolute; left: 0; right: 0; }
 .soc-card, .soc-skel.card { padding: var(--s3) var(--s4) var(--s2); display: flex; flex-direction: column; gap: var(--s2); }
 .soc-card:focus { outline: none; } .soc-card:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -29,7 +31,7 @@
 .soc-fresh { position: sticky; z-index: 6; top: calc(52px + var(--s3)); height: 0; display: flex; justify-content: center; }
 .soc-fresh button { flex: none; min-height: 40px; margin-top: calc(-1 * var(--s1)); border-radius: 999px; background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 650; box-shadow: 0 4px 16px #0009; }
 .soc-pull { position: fixed; z-index: 11; top: 0; left: 50%; padding: var(--s2) var(--s4); border-radius: 999px; background: var(--raise); border: 1px solid var(--line-2); font-size: var(--t-s); transform: translate(-50%, -48px); pointer-events: none; }
-body.home { overscroll-behavior-y: contain; }
+body.home, body.social { overscroll-behavior-y: contain; }   /* the browser's own pull reloads, which closes an open recording */
 .soc-again { width: var(--tap); padding: 0; } .soc-again svg { display: block; width: 20px; height: 20px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .soc-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s4); padding: var(--s5) 0; color: var(--dim); } .soc-end p { margin: 0; }
 .soc-next { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
@@ -40,3 +42,4 @@ body.home { overscroll-behavior-y: contain; }
   .soc-card-facts { height: 201px; } .soc-card .soc-tags { height: 22px; } .soc-card .soc-spark { height: 40px; }
   .soc-fresh { top: var(--s3); }
 }
+.soc-card .soc-gap .note { font-weight: 400; }

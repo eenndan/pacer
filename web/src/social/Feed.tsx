@@ -68,7 +68,7 @@ function NoLaps() {
   const press = (id: string) => () => document.getElementById(id)?.click()
   return (
     <>
-      <p>No laps here yet. Yours can be the first: open a recording, then Share lap….</p>
+      <p>No laps here yet. Yours can be the first: open a recording and share a lap from it.</p>
       {document.getElementById('drop') ? (
         <p class="soc-next"><button type="button" class="primary" onClick={press('choose')}>Open a recording</button> <button type="button" onClick={press('demo')}>Try the demo</button> <a class="soc-btn" href={to.search('')}>Find a driver</a></p>
       ) : <p class="soc-next"><a class="soc-btn primary" href="#/analyse">Back to the open recording</a></p>}
