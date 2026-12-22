@@ -2681,6 +2681,13 @@ if (!realFiles.length) {
   const w = W.makeWorld()
   eq('same seed, same world', plain(W.makeWorld()) === plain(w), true)
   eq('another seed, another world', plain(W.makeWorld(7)) === plain(w), false)
+  // WEB-114: `?social-scale=`: a longer world is the same one going on into the past; an empty one has its tracks and drivers
+  const said = (p) => [p.id, p.author.id, p.track.id, p.lapTimeS, p.createdAt, p.caption].join()
+  const big = W.makeWorld(W.SEED, 500), none = W.makeWorld(W.SEED, 0)
+  eq('500 laps, twice the same', big.posts.length === 500 && plain(W.makeWorld(W.SEED, 500)) === plain(big), true)
+  eq('its first 60 are the sample world\'s', big.posts.slice(0, 60).map(said).join('|'), w.posts.slice(0, 60).map(said).join('|'))
+  eq('newest first to the last of them', big.posts.every((p, i) => !i || p.createdAt < big.posts[i - 1].createdAt), true)
+  eq('nobody has shared', [none.posts.length, none.comments.length, none.tracks.length, none.users.length].join(), [0, 0, w.tracks.length, w.users.length].join())
   eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [12, 4, 96])
   eq('ids and handles unique', [new Set(w.posts.map((p) => p.id)).size, new Set(w.users.map((u) => u.handle)).size, w.users.every((u) => C.HANDLE_RE.test(u.handle))], [96, 12, true])
   for (const t of w.tracks) {
@@ -2923,6 +2930,22 @@ if (!realFiles.length) {
   console.log(`social: ${nParts} parts of 16 best laps of everyone, each lap's and each best's sum to the ms, up to ${gained} ms under the record`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
   eq('digest', digest, '64f9fff0fd46a66f')
+  // WEB-115: which track here a lap from a file belongs to. Every circuit is like itself, under any name and as another lap's outline of
+  // it has it (each lap's own line, some metres off), and like no other; of two alike the one of its name.
+  const LF = await import('../social/sameTrack.ts'), turned = (t) => ({ ...t, name: 'x', outline: [...t.outline].reverse() })
+  let worst = 0, nearest = Infinity
+  for (const t of w.tracks) {
+    if (LF.trackLike({ ...t, name: 'My track' }, w.tracks) !== t || LF.trackLike(t, w.tracks.filter((k) => k !== t)) || LF.trackLike(turned(t), w.tracks)) fail(`social: ${t.id} is not like itself alone`)
+    const twin = { ...t, id: 'twin', name: 'Twin' }
+    if (LF.trackLike({ ...t, name: 'TWIN' }, [t, twin]) !== twin) fail(`social: two of ${t.id}, and not the one of the name`)
+    for (const k of w.tracks) if (k !== t) nearest = Math.min(nearest, LF.apart(t, k) / (10 + 0.003 * t.lengthM))
+  }
+  for (const p of w.posts) {
+    const line = { name: '', lengthM: p.trace.lengthM, outline: p.trace.x.map((x, i) => [x, p.trace.y[i]]) }
+    worst = Math.max(worst, LF.apart(line, w.tracks.find((t) => t.id === p.track.id)) / (10 + 0.003 * line.lengthM))
+    if (LF.trackLike(line, w.tracks)?.id !== p.track.id) fail(`social: ${p.id}'s own line is not taken for ${p.track.id}`)
+  }
+  console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 

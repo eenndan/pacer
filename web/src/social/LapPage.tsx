@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Comments, Remove } from './Comments'
+import { Comments, FromFile, Remove, ToFile } from './Comments'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
@@ -133,7 +133,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-lap-what">
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <span class="note">{[post.track.country, metres(post.track.lengthM)].filter(Boolean).join(' · ')}</span>
-          <Tags post={post} />
+          <Tags post={post} /><FromFile post={post} />
           {record?.id === post.id ? <span class="soc-tag own">Track record</span> : null}
         </div>
         {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
@@ -148,7 +148,8 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <Remove post={post} /> : null}
+          {d.isMine ? <ToFile post={post} /> : null}
+          {d.isMine || post.source ? <Remove post={post} /> : null}
         </div>
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />

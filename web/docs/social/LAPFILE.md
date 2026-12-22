@@ -1,0 +1,86 @@
+# A lap as a file: `.pacerlap` (WEB-115)
+
+One shared lap, or one shared session, in one file: a person saves it from the lap's page and sends it however they
+like, and a friend drops it on their own Pacer. No server takes part. The code: `lapFile.ts` (its own lazy
+chunk) reads and writes, `SaveFile.tsx` is the save sheet, `openFile.ts` (in the navigation's chunk) takes the drop.
+Version 1.0, 2026-12-22.
+
+## The bytes
+
+Little endian. No compression: the text is some 50 KB beside a clip that is compressed already.
+
+| at | bytes | |
+|---|---|---|
+| 0 | 8 | `PACERLAP`, ASCII |
+| 8 | 2 | major version, 1. A reader refuses a greater one |
+| 10 | 2 | minor version, 0. A reader ignores it: what it adds can be passed over |
+| 12 | 4 | N, the length of the text; at most 1 MiB |
+| 16 | N | the text: one JSON object, UTF-8 |
+| 16 + N | | the parts, one after the other in the order the text lists them, nothing between or after |
+| end − 32 | 32 | the seal |
+
+**The seal** is the SHA-256 of a list: the SHA-256 of each 1 MiB block of everything before the seal, 32 bytes each, in order; the
+last block is what is left. So a file of any size is checked with 1 MiB of it in memory (WebCrypto has no running hash).
+It finds damage, a cut or a flipped bit. It is **not a signature**: anybody can write a file with a right seal and
+anybody's name in it, and nothing here says otherwise.
+
+**The text**: `{ "format": "pacerlap", "lap": { … }, "parts": [{ "name", "type", "bytes" }] }`. At most 16 parts; a name is 1 to 32
+of `a-z 0-9 -` and is only ever compared, never used as a path. Two names are known: `poster` (JPEG, at most 4 MB) and `clip`
+(MP4). A part of another name is passed over, and so is any field not listed here. Whole file: at most 512 MB.
+
+**Why not a ZIP**: a browser can neither read nor write one without a library, and a ZIP brings names that are paths, sizes said twice and
+compression bombs. Here a `Blob` of the parts on disk is the file: written and hashed without holding a clip in memory.
+
+## The lap
+
+`SharedLap` in [contracts.ts](../../src/social/contracts.ts): what `exportPost` answers and `importPost` takes. Metres, seconds, m/s, epoch
+milliseconds.
+
+| field | | held to |
+|---|---|---|
+| `author` | `handle`, `name`, `avatarSeed` | handle: 2 to 20 of `a-z 0-9 _`; name: 1 to 40 characters |
+| `track` | `name`, `country`, `lengthM`, `outline` | name: 1 to 60; outline: 2 to 1001 points, metres about its own middle |
+| `lapTimeS`, `sharedAt` | the lap time; when it was *shared* | whole milliseconds, under a day; after 2020 |
+| `vehicleClass`, `conditions`, `visibility` | | one of the contract's own |
+| `caption` | | at most 280 characters |
+| `trace` | `t`, `speed`, `x`, `y`, `lengthM`, `minSpeed`, `maxSpeed` | 2 to 1001 samples, columns of one length, `t` from 0 up to the lap time |
+| `telemetry`? | the same columns in full, and `g`? (`across`, `along`, `source`) | at most 4001 samples; at the trace's samples it is the trace |
+| `sectorsS` | the thirds | for other readers: worked out again from `trace` here |
+| `session`? | `bestN`, `laps` of `n`, `timeS`, `sectorsS`?, `off`? | at most 500 laps; lap `bestN` has the lap's own time |
+| `clip`? | `bytes`, `width`, `height`, `durationS`, `fps`?, `t` | there exactly when the part is; `t` has one time per sample of `trace` |
+
+**Not in it**, as in any shared lap (WEB-98.8, WEB-100.4): latitude or longitude, the recording's file name, when it was recorded,
+the camera, the post's id, its likes and comments. The edge case `lapfile-privacy` looks for them in the bytes. What
+that does not promise is in [BACKEND.md](BACKEND.md), "What a post contains": the outline can be recognised, the track's name says what
+the user typed, and the video shows what the camera saw. A session's lap order is in it, no time of day. The clip's own
+clock says when the clip was made, which is at the share. The corners are not in it either: they come from the outline on every reader.
+
+## Reading one
+
+A file is a stranger's word. In this order, and the first thing wrong is one line on the page, with nothing kept:
+
+1. Its first 16 bytes, its version, its size; the text's length against the limit and the file; the parts against the file's end; the seal.
+2. Every field, held to the table above and copied **by name**: what is not named is not kept. Text loses control characters and
+   those that turn the direction of the text around them. A field with an HTML tag in it is refused; text is only ever shown
+   as text, so this is a second lock. (`a < b` and `<3` are fine. A caption with a tag is refused on saving, too.)
+3. The clip: an MP4 with a picture, at most a sound, and no other track (a GoPro original has its GPS in one); of the size and length
+   it says; and its first frame has to decode. The poster has to decode as a JPEG.
+4. Only then the files, and last the records, in one transaction. If that fails, the files are deleted.
+
+What becomes of it:
+
+- **The lap** has an id made of its own time, date and line. The same file twice is one lap; a file with the clip adds it to a lap that came
+  without. One's own lap, sent back, is the one that is here. `source: 'file'` marks it, and its page says "From a file".
+- **The driver** is somebody here from then on: with a page, in search, to follow, for as long as one of their laps is here. The same handle and
+  name are the same friend. Another person's handle gets a number (`anna_2`), so a file can never speak for, or change, who is here. "You", the
+  name of a profile nobody has filled in, becomes "A friend".
+- **The track** is found by shape: length within 3 %, and outlines from the same line within 10 m + 0.3 % of the length (root mean square). The name
+  only decides between two alike. No such track: a new one, with a number if its name is taken by another circuit.
+- **Who may see it** is kept as its author set it. It is a tag, as everywhere here (WEB-98.4).
+- Deleting it takes the clip, the poster, the telemetry and, with the last lap, the driver. A track that came with it stays, as one does after one's own lap.
+
+## Changing the format
+
+Add a field or a part: the minor version goes up, and readers of 1.0 pass over it. Change what is there: the major version, and they say "a newer
+version of Pacer made it". `readPacerlap` and `pacerlap` in `scripts/edge-cases.mjs` are a second implementation, written from
+this page; keep the three in step.
