@@ -39,9 +39,12 @@ export function begin(canvas: HTMLCanvasElement, size: CanvasSize): CanvasRender
   return ctx
 }
 
+/** What is written on a lap's map and trace (WEB-107): its corners' names, and the places commented on. */
+export interface Marks { corners: { n: number; apex: number; left: boolean }[]; pins: number[] }
+
 /** A lap coloured by its speed (or a track's plain outline), the start line, and the marker at the
  *  fraction `at` of the lap. */
-export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: LapTrace | Track, width = 3.5, at: number | null = null): void {
+export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: LapTrace | Track, width = 3.5, at: number | null = null, marks?: Marks): void {
   const lap = 't' in what ? what : null
   const xs = 't' in what ? what.x : what.outline.map((p) => p[0]), ys = 't' in what ? what.y : what.outline.map((p) => p[1])
   const { X, Y } = fit(xs, ys, size, width)
@@ -73,12 +76,40 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: CanvasSize, what: L
     ctx.lineTo(X(xs[0]!) + (dy / l) * r, Y(ys[0]!) - (dx / l) * r)
     ctx.stroke()
   }
-  if (at === null || !lap) return
+  if (!lap) return
+  if (marks) {
+    ctx.font = THEME.font
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = HALO
+    ctx.fillStyle = THEME.dim
+    for (const c of marks.corners) {
+      // On the inside of the turn, where the map has room.
+      const f = 0.004, dx = X(atFraction(xs, c.apex + f)) - X(atFraction(xs, c.apex - f)), dy = Y(atFraction(ys, c.apex + f)) - Y(atFraction(ys, c.apex - f))
+      const l = (Math.hypot(dx, dy) || 1) * (c.left ? 1 : -1), x = X(atFraction(xs, c.apex)) + (dy / l) * 15, y = Y(atFraction(ys, c.apex)) - (dx / l) * 15
+      ctx.strokeText(`C${c.n}`, x, y)
+      ctx.fillText(`C${c.n}`, x, y)
+    }
+    for (const f of marks.pins) pin(ctx, X(atFraction(xs, f)), Y(atFraction(ys, f)))
+  }
+  if (at === null) return
   for (const [c, rad] of [['rgba(8, 10, 12, 0.7)', 8], [THEME.marker, 5]] as const) {
     ctx.beginPath()
     ctx.arc(X(atFraction(xs, at)), Y(atFraction(ys, at)), rad, 0, Math.PI * 2)
     ctx.fillStyle = c
     ctx.fill()
+  }
+}
+
+/** A place commented on: a ring, where the cursor is a dot. */
+function pin(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  for (const [c, w] of [[HALO, 6], ['#ffffff', 2.5]] as const) {
+    ctx.strokeStyle = c
+    ctx.lineWidth = w
+    ctx.beginPath()
+    ctx.arc(x, y, 5, 0, Math.PI * 2)
+    ctx.stroke()
   }
 }
 
@@ -100,7 +131,7 @@ export const M = { l: 38, r: 10, t: 22, b: 22 }
 
 /** Speed over the lap's distance, the reference dashed on the same fractions of the lap, and under
  *  them the Δ to it; `at` is the cursor. */
-export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, lap: LapTrace, ref: LapTrace | null, at: number | null): void {
+export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, lap: LapTrace, ref: LapTrace | null, at: number | null, pins: readonly number[] = []): void {
   const x0 = M.l, x1 = w - M.r, bottom = h - M.b
   const strip = ref ? Math.round((bottom - M.t) * 0.28) : 0, y1 = bottom - (strip ? strip + 8 : 0)
   if (x1 - x0 < 20 || y1 - M.t < 20) return
@@ -138,6 +169,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
   ctx.strokeStyle = THEME.accent
   ctx.lineWidth = 1.75
   strokePolyline(ctx, curve(lap.speed, X, Y))
+  for (const f of pins) pin(ctx, X(f), Y(atFraction(lap.speed, f)))
 
   let D: ((d: number) => number) | null = null
   const delta = ref ? deltaTo(lap, ref) : null

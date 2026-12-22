@@ -32,7 +32,7 @@ function page(r: Route) {
     case 'tracks': return <Tracks />
     case 'track': return <TrackView key={r.id} id={r.id} />
     case 'user': return <Profile key={r.handle} handle={r.handle} />
-    case 'me': return <Me />
+    case 'me': return <Me saved={!!r.saved} />
     case 'lost': return <Failed line="There is no page at this address." />
   }
 }
@@ -45,7 +45,7 @@ function SocialApp() {
       const a = parseRoute(location.hash), b = parseRoute(hash)
       // A new page starts at its top; Home puts itself back where it was (ui.tsx LapList), and stays put
       // under a filter, as a lap does under another to compare it with.
-      const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : a.page === 'search')
+      const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : a.page === 'search' || a.page === 'me')
       if (!same) scrollTo(0, 0)
       set(location.hash)
     }

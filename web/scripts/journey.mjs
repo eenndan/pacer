@@ -2951,7 +2951,7 @@ async function shareFeature(page, open, url) {
       await page.focus('.soc-chart')
       await page.keyboard.press('End')
       const c = await page.evaluate(() => {
-        const num = (x) => Math.round(+x.replace('−', '-') * 1000), r = [...document.querySelectorAll('.soc-lap .soc-table tbody tr')].map((x) => num(x.children[2].textContent))
+        const num = (x) => Math.round(+x.replace('−', '-') * 1000), r = [...document.querySelectorAll('.soc-lap-sectors tbody tr')].map((x) => num(x.children[2].textContent))
         return { groups: [...document.querySelectorAll('.soc-acts optgroup')].map((g) => g.children.length), thirds: r[0] + r[1] + r[2] === r[3],
           line: num(document.querySelector('.soc-chart').getAttribute('aria-valuetext').split('Δ ')[1]) === num(document.querySelector('.soc-legend b').textContent), video: !!document.querySelector('.soc-lap video') }
       })

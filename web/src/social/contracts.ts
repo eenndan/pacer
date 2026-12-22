@@ -111,6 +111,8 @@ export interface LapPost {
   likeCount: number
   commentCount: number
   likedByMe: boolean
+  /** On the reader's own shelf (`save`); absent: not (WEB-107). Nobody else is told. */
+  savedByMe?: boolean
   honour?: Honour
   /** How far behind the record of its class at its track the lap is, as a part of it: 0 is the record, 0.03 is
    *  3% slower. Only in a feed sorted by 'pace' (WEB-105). */
@@ -158,6 +160,12 @@ export interface Comment {
   author: User
   text: string
   createdAt: number
+  /** The place on the lap it is about (WEB-107): metres from the start line along the lap, 0 to its
+   *  `trace.lengthM`. Absent: the whole lap, as every comment made before. What the place is called ("C4") is
+   *  the reader's page to say. */
+  atM?: number
+  /** By an invented driver of the sample content. A backend never says so. */
+  sample?: boolean
 }
 export const COMMENT_MAX = 500
 export const CAPTION_MAX = 280
@@ -300,7 +308,12 @@ export interface SocialApi {
   like(postId: string, on?: boolean): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>>
   /** Oldest first. */
   comments(postId: string): Promise<Comment[]>
-  comment(postId: string, text: string): Promise<Comment>
+  /** `atM`: Comment.atM; refused off the lap. */
+  comment(postId: string, text: string, atM?: number): Promise<Comment>
+  /** Puts a lap on the user's shelf, or takes it off (WEB-107). Sets, as `like` does. */
+  save(postId: string, on?: boolean): Promise<Pick<LapPost, 'savedByMe'>>
+  /** The shelf, the last put there first; a lap deleted since is not on it. Signed out, it is empty. */
+  saved(cursor?: string | null): Promise<FeedPage>
   /** Answers with the post, its `honour` with it: what the sheet congratulates on. */
   share(draft: ShareDraft): Promise<LapPost>
   /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
@@ -311,7 +324,7 @@ export interface SocialApi {
   /** Only the author's own; its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
 
-  /** The signed-in user, or null. Likes, comments, follows and shares need one ('signed-out'). */
+  /** The signed-in user, or null. Likes, comments, follows, saves and shares need one ('signed-out'). */
   me(): Promise<User | null>
   updateMe(draft: ProfileDraft): Promise<User>
   /** STUBS: a local profile, no password and no network. A real sign-in replaces these two. */

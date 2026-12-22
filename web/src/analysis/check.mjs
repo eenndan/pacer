@@ -2660,8 +2660,55 @@ if (!realFiles.length) {
   }
   FM.setUnits(false)
   console.log(`social: filters, order and pages as counted; ${acts.length} reactions to one lap, each at its time; ${speeds.length} speeds string-equal to the desktop's in km/h and mph`)
+  // WEB-107: every sample lap against its track's record, corner by corner. The rows and the straights are the lap's
+  // Δ to the millisecond; a row is what the page's own Δ moves by across the corner; and a lap's corners are its own,
+  // whatever it is compared with.
+  const CW = await import('../social/cornerWork.ts'), LN = await import('../social/learn.ts'), found = {}
+  let nRows = 0, nBrakes = 0, apart = 0
+  for (const [id, f] of full) {
+    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)()
+    const { corners, compared: c } = CW.compareLaps(a, b)
+    eq(`${id}: its corners alone`, CW.cornersOf(a), corners)
+    eq(`${id}: rows + straights`, c.rows.reduce((s, r) => s + r.dMs, 0) + c.straightsMs, Math.round(1000 * p.lapTimeS) - Math.round(1000 * rec.lapTimeS))
+    ;(found[p.track.id] ??= []).push(corners.length)
+    const delta = Q.deltaTo(p.trace, rec.trace)
+    c.rows.forEach((r, i) => {
+      if (!(r.n === i + 1 && r.enter < r.apex && r.apex < r.exit && r.enter >= (i ? c.rows[i - 1].exit : 0) && r.exit <= 1)) fail(`social ${id}: C${r.n} is at ${r.enter} ${r.apex} ${r.exit}`)
+      apart = Math.max(apart, Math.abs(r.dMs / 1000 - (Q.atFraction(delta, r.exit) - Q.atFraction(delta, r.enter))))
+      for (const v of [r.a, r.b]) {
+        if (!(v.min <= v.entry + 1e-9 && v.min <= v.exit + 1e-9 && v.min > 4)) fail(`social ${id}: C${r.n}'s speeds: ${JSON.stringify(v)}`)
+        if (v.brakeM !== null) { nBrakes++; if (!(v.brakeM > 0 && v.brakeM < 120)) fail(`social ${id}: C${r.n}: brakes ${v.brakeM} m before the apex`) }
+      }
+      nRows++
+    })
+  }
+  if (apart > 0.012) fail(`social: a corner's row is ${apart} s from the Δ strip`)
+  if (nBrakes < nRows) fail(`social: ${nBrakes} brake points in ${nRows} corners of two laps`)
+  for (const [t, n] of Object.entries(found)) if (Math.min(...n) < 7 || Math.max(...n) > 10) fail(`social: ${t} has ${Math.min(...n)} to ${Math.max(...n)} corners`)
+  const straight = { lengthM: 400, ...flat(10), x: flat(10).t.map((_, i) => 2 * i), y: flat(10).t.map(() => 0) }
+  eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, lapMs: 0 } })
+  // ...and the sentence, on rows typed by hand: n, Δ ms (this lap - yours), then min km/h and brake metres of each
+  const row = (n, dMs, ka, kb, ba, bb) => ({ n, dMs, a: { entry: 20, min: ka / 3.6, exit: 15, brakeM: ba }, b: { entry: 20, min: kb / 3.6, exit: 15, brakeM: bb } })
+  const you = { is: 'b', name: 'your lap', other: 'this lap' }, me = { is: 'a', name: 'this lap', other: 'the record' }
+  const say = (rows, straightsMs, who = you) => LN.takeaway({ rows, straightsMs, lapMs: straightsMs + rows.reduce((s, r) => s + r.dMs, 0) }, who)
+  const two = [row(1, -30, 60, 60, 20, 20), row(4, -220, 62, 56, 20, 26), row(9, -200, 48, 42, 15, 20)]
+  eq('the sentence', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 5–6 m later and is 6 km/h quicker at the apex.')
+  FM.setUnits(true)
+  eq('the sentence in mph', say(two, -160), '0.42 s of the 0.61 s your lap loses is in two corners, C4 and C9: there this lap brakes 17–19 ft later and is 4 mph quicker at the apex.')
+  FM.setUnits(false)
+  eq('more lost than the lap', say([row(2, 300, 50, 50, null, 9)], -100, me), 'This lap loses 0.30 s in one corner, C2, and wins 0.10 s back elsewhere.')
+  eq('fewer seconds on the straights than in the corners', say([row(2, 300, 50, 50, null, 9), row(3, 250, 50, 50, 9, 9)], 400, me), '0.55 s of the 0.95 s this lap loses is in two corners, C2 and C3.')
+  eq('on the straights', say([row(2, 50, 50, 51, 9, 9)], 400, me), '0.40 s of the 0.45 s this lap loses is on the straights, the braking for the corners included.')
+  eq('quicker, and still', say([row(2, 100, 50, 52, 9, 9)], -300, me), 'This lap is 0.20 s quicker, but still loses 0.10 s in one corner, C2: there the record is 2 km/h quicker at the apex.')
+  eq('equal', say([row(2, 0, 50, 50, 9, 9)], 0), 'The two laps are equally quick, corner by corner.')
+  eq('no corners', say([], -300), 'No corner stands out on this line, so there is nothing to split the lap by.')
+  eq('the biggest loss first', LN.byLoss(two, you).map((r) => r.n), [4, 9, 1])
+  const pinned = w.comments.filter((c) => c.atM !== undefined)
+  if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
+  eq('the shelf\'s address', [RT.parseRoute('#/me?saved'), RT.parseRoute('#/me?x')], [{ page: 'me', saved: true }, { page: 'me' }])
+  console.log(`social: ${nRows} corners on 60 laps against the records, each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
-  eq('digest', digest, '6c1005a6a11b2bc0')
+  eq('digest', digest, '43d443e2dfaee6d2')
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 

@@ -3038,7 +3038,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-lap .soc-chart canvas')
     await drawn(page, '.soc-lap-map canvas', 8, 'the lap\'s map')
     await drawn(page, '.soc-chart canvas', 4, 'the lap\'s chart')
-    const S = await page.$$eval('.soc-lap .soc-table tbody tr', (r) => r.map((x) => [...x.children].map((c) => c.textContent)))
+    const S = await page.$$eval('.soc-lap-sectors tbody tr', (r) => r.map((x) => [...x.children].map((c) => c.textContent)))
     const ms = (t) => Math.round(+t.replace('−', '-') * 1000)
     expect(S.length === 4 && [1, 2, 3].every((k) => ms(S[0][k]) + ms(S[1][k]) + ms(S[2][k]) === ms(S[3][k])), `the thirds do not sum: ${JSON.stringify(S)}`)
     await page.focus('.soc-chart')
@@ -3714,6 +3714,330 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       `my shared lap beside the record (${mine}), on the analysis page and one over the other at 360 px; 0 foreign requests`
   },
 
+  // WEB-107. Where the time goes, corner by corner: the rows, the straights and the lap add up in the figures printed;
+  // the biggest loss is first, or the track's order; the table's arrival moves nothing, in either font; a row leads
+  // the chart, the map and the video to its corner, plays it once at half speed and stops at its end, where the page's
+  // own Δ has moved by the row's; so for two videos; against a lap of one's own the sentence and the order are about
+  // that lap; and in the analysis.
+  async 'social-corners'(page) {
+    const out = foreign(page), thou = (t) => Math.round(+t.replace('−', '-') * 1000)
+    const table = async () => {
+      await page.waitForSelector('.soc-corners tbody tr')
+      return page.$$eval('.soc-corners tbody tr', (r) => r.map((x) => ({ name: x.children[0].textContent, d: x.children[1].textContent, cells: [...x.children].slice(2, 6).map((c) => c.innerText.split(/\s+/)) })))
+    }
+    const judge = async (what, dir) => {
+      await page.waitForSelector('.soc-corners[aria-busy=false] tbody tr')
+      const few = await table(), total = thou(await text(page, '.soc-legend b')), sum = (r) => r.slice(0, -1).reduce((s, x) => s + thou(x.d), 0)
+      expect(few.length <= 8 && few.at(-1).name === 'Lap' && thou(few.at(-1).d) === total && sum(few) === total, `${what}: ${JSON.stringify(few)} do not sum to ${total}`)
+      const more = await page.$('.soc-corners tr:not(.go) button')
+      if (more) await more.click()
+      const rows = await table(), cs = rows.slice(0, -2)
+      expect(cs.length >= 7 && cs.every((r) => /^C\d+$/.test(r.name)) && rows.at(-2).name === 'Straights' && sum(rows) === total, `${what}: all of them do not sum to ${total}: ${JSON.stringify(rows)}`)
+      expect(cs.every((r, i) => !i || dir * thou(r.d) <= dir * thou(cs[i - 1].d)), `${what}: not the biggest loss first: ${cs.map((r) => r.d)}`)
+      expect(cs.every((r) => r.cells.length === 4 && r.cells.slice(0, 3).every((c) => c.length === 2 && c.every((v) => +v > 15 && +v < 170)) && r.cells[3].length === 2 && r.cells[3].every((v) => v === '—' || (+v > 0 && +v < 120))), `${what}: the figures ${JSON.stringify(cs)}`)
+      await page.click('.soc-corners-head >> text=Track order')
+      const order = (await table()).slice(0, -2).map((r) => r.name)
+      expect(order.join() === order.map((_, i) => `C${i + 1}`).join(), `${what}: the track's order is ${order}`)
+      await page.click('.soc-corners-head >> text=Biggest loss first')
+      const line = await text(page, '.soc-takeaway')
+      expect(line.length > 20 && line.endsWith('.'), `${what}: the sentence "${line}"`)
+      // the seconds of its corners, off the table
+      const said = line.match(/([\d.]+) s (?:of the [\d.]+ s .* loses is )?in (?:one|two|three) corners?, ([^:.]*?)(?:,? and wins|:|\.)/)
+      if (said) {
+        const named = said[2].match(/C\d+/g).reduce((s, c) => s + thou(cs.find((r) => r.name === c).d), 0)
+        expect(Math.abs(Math.abs(named) / 1000 - +said[1]) < 0.0051, `${what}: "${line}", the table says ${named} ms`)
+      }
+      return { cs, line }
+    }
+    const said = () => page.getAttribute('.soc-chart', 'aria-valuetext'), delta = (t) => thou(t.match(/Δ ([+−][\d.]+)/)[1])
+    /** The cursor on a canvas: how many of its pixels are the marker's colour, and the middle of them, CSS px. */
+    const marker = (sel) => page.$eval(sel, (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let n = 0, x = 0, y = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 245 && Math.abs(d[i + 1] - 90) < 6 && Math.abs(d[i + 2] - 54) < 6) { n++; x += (i / 4) % c.width; y += Math.floor(i / 4 / c.width) }
+      const k = c.clientWidth / c.width
+      return { n, x: (k * x) / n, y: (k * y) / n, w: c.clientWidth }
+    })
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const board = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a.map((x) => x.hash)), [rec, second] = board, last = board.at(-1)
+
+    await step('its arrival moves nothing', async () => {
+      const cold = await newPage()
+      try {
+        await cold.addInitScript(() => {
+          window.__moved = []
+          const f = new URLSearchParams(location.search).get('font')
+          if (f) new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.style.setProperty('--font', f); o.disconnect() } }).observe(document, { childList: true })
+          try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__moved.push(`${e.value.toFixed(4)} ${e.sources?.map((s) => s.node?.className || s.node?.nodeName).join()}`) }).observe({ type: 'layout-shift', buffered: true }) } catch { /* WebKit has none */ }
+          const seen = window.__tall = new Set()
+          const look = () => { const e = document.querySelector('.soc-corners'); if (e) seen.add(e.offsetHeight); requestAnimationFrame(look) }
+          requestAnimationFrame(look)
+        })
+        for (const w of [360, 768, 1280]) for (const font of ['', WIDE]) {
+          await cold.setViewportSize({ width: w, height: 2400 })   // all of it in the window: a shift out of sight is not counted
+          await cold.goto(`${cold.base}?w=${w}&font=${encodeURIComponent(font)}${last}`)
+          await cold.waitForSelector('.soc-corners tbody tr')
+          await cold.waitForTimeout(200)
+          const { moved, tall } = await cold.evaluate(() => ({ moved: window.__moved, tall: [...window.__tall] }))
+          expect(!moved.length && tall.length === 1, `at ${w}${font && ', a wide font'}: ${tall.join(' then ')} px tall, moved ${moved.join(' | ')}`)
+        }
+      } finally { await cold.context().close() }
+    })
+
+    const plain = await step('against the record', async () => {
+      await hash(page, last)
+      const r = await judge('against the record', 1)
+      // a row: the chart, the map and the words, by a click and by the keyboard
+      const len = +(await page.getAttribute('.soc-chart', 'aria-valuemax')), places = []
+      expect((await marker('.soc-lap-map canvas')).n === 0, 'a cursor before it is asked for')
+      for (const [i, how] of [[0, 'click'], [2, 'Enter']]) {
+        const row = `.soc-corners tr.go:nth-child(${i + 1})`
+        how === 'click' ? await page.click(`${row} td:nth-child(3)`) : await page.press(`${row} button`, 'Enter')
+        await page.waitForSelector(`${row}.now`)
+        await page.waitForTimeout(50)
+        const at = +(await page.getAttribute('.soc-chart', 'aria-valuenow')) / len, c = await marker('.soc-chart canvas'), m = await marker('.soc-lap-map canvas')
+        expect(Math.abs((c.x - 38) / (c.w - 48) - at) < 0.006 && m.n > 20, `${how}: the chart's cursor at ${((c.x - 38) / (c.w - 48)).toFixed(3)} of the lap, ${at.toFixed(3)} said; ${m.n} px on the map`)
+        places.push([at, m.x, m.y])
+      }
+      expect(Math.abs(places[0][0] - places[1][0]) > 0.02 && Math.hypot(places[0][1] - places[1][1], places[0][2] - places[1][2]) > 5, `two corners, one place: ${JSON.stringify(places)}`)
+      return r
+    })
+
+    /** Clicks the first row and follows the video: the readout at once, each frame's rate, the readout at rest. */
+    const watch = (videos) => page.evaluate(async (sel) => {
+      const v = [...document.querySelectorAll(sel)], frame = () => new Promise((ok) => requestAnimationFrame(ok)), chart = document.querySelector('.soc-chart')
+      document.querySelector('.soc-corners tr.go button').click()
+      while (!document.querySelector('.soc-corners tr.go').classList.contains('now')) await frame()
+      const from = chart.getAttribute('aria-valuetext'), rates = new Set(), until = performance.now() + 60000
+      while (v[0].paused) { await frame(); if (performance.now() > until) throw new Error('the video never played') }
+      while (!v[0].paused) { rates.add(v[0].playbackRate); await frame(); if (performance.now() > until) throw new Error('the video never stopped') }
+      for (let still = 0; still < 6;) { await frame(); still = v.every((x) => x.paused && !x.seeking) ? still + 1 : 0; if (performance.now() > until) throw new Error('no rest') }
+      return { from, to: chart.getAttribute('aria-valuetext'), rates: [...rates], after: v[0].playbackRate, t: v.map((x) => x.currentTime * 1000) }
+    }, videos)
+    const once = (got, row, what, after) => {
+      const moved = delta(got.to) - delta(got.from)
+      expect(got.rates.join() === '0.5' && got.after === after, `${what}: played at ${got.rates}, ${got.after} after`)
+      expect(Math.abs(moved - thou(row.d)) <= 30 && parseInt(got.to) > parseInt(got.from) + 5, `${what}: from "${got.from}" to "${got.to}", the row says ${row.d}`)
+    }
+    await step('with its video', async () => {
+      await hash(page, second)
+      await page.waitForSelector('.soc-pair-on', { timeout: 60000 })
+      const { cs } = await judge('with a video', 1)
+      const got = await watch('.soc-lap video')
+      once(got, cs[0], 'one video', 1)
+      const clock = await page.$eval('.soc-controls .tnum', (e) => { const [m, s] = e.textContent.split(':'); return 60000 * m + 1000 * s })
+      expect(Math.abs(got.t[0] - clock) < 40, `the video rests at ${got.t[0]} ms, the lap at ${clock}`)
+      // moved meanwhile, it is an ordinary playing video again
+      await page.click('.soc-corners tr.go button')
+      await page.waitForFunction(() => { const v = document.querySelector('.soc-lap video'); return !v.paused && v.playbackRate === 0.5 })
+      await page.press('.soc-chart', 'Home')
+      await page.waitForFunction(() => { const v = document.querySelector('.soc-lap video'); return !v.paused && v.playbackRate === 1 }, null, { timeout: 5000 })
+      await page.click('.soc-controls [aria-label=Pause]')
+    })
+    await step('two videos', async () => {
+      await page.click('.soc-pair-on')
+      await page.waitForFunction(() => { const v = [...document.querySelectorAll('.soc-pane video')]; return v.length === 2 && v.every((x) => x.readyState >= 2) }, null, { timeout: 60000 })
+      await page.selectOption('.soc-pair [aria-label="Playback speed"]', '0.25')
+      await page.waitForFunction(() => document.querySelector('.soc-pane video').playbackRate === 0.25)
+      const got = await watch('.soc-pane video')
+      once(got, (await table())[0], 'two videos', 0.25)
+      const clocks = await page.$$eval('.soc-pane .now', (e) => e.map((x) => { const [m, s] = x.textContent.split(' ')[0].split(':'); return 60000 * m + 1000 * s }))
+      expect(clocks.every((c, i) => Math.abs(c - got.t[i]) < 40), `at rest the videos are at ${got.t} ms, their laps at ${clocks}`)
+    })
+
+    const mine = await step('against a lap of the open recording', async () => {
+      expect(await open(page, gp(), '?c') === 'laps', 'no laps')
+      await hash(page, `${rec}/vs/open-2`)
+      await page.waitForSelector('.soc-legend >> text=Your lap')
+      const { line } = await judge('against mine', -1)
+      expect(/your lap/i.test(line) && !/the record/.test(line), `the sentence is not about my lap: "${line}"`)
+      await page.click('text=Open in analysis')
+      await page.waitForSelector('.soc-study .soc-corners tbody tr')
+      const total = thou(await page.$$eval('.soc-corners tbody tr', (r) => r.at(-1).children[1].textContent)), was = await said()
+      expect(await text(page, '.soc-takeaway') === line && !(await page.$('.soc-corners .say')), `another sentence in the analysis: "${await text(page, '.soc-takeaway')}"`)
+      await page.click('.soc-corners tr.go:nth-child(2) td:nth-child(2)')
+      await page.waitForSelector('.soc-corners tr.go:nth-child(2).now')
+      expect(await said() !== was, 'a row does not move the cursor of the analysis')
+      await page.press('.soc-chart', 'End')
+      expect(delta(await said()) === total, `the analysis' Δ at the line is "${await said()}", the table's lap ${total}`)
+      return line
+    })
+    await step('every width', async () => {
+      for (const w of [360, 768, 1280]) for (const h of [last, second, `${rec}/vs/open-2`, `${last}/analysis`, `${second}/analysis`]) {
+        await page.setViewportSize({ width: w, height: 800 })
+        await hash(page, h)
+        await page.waitForSelector('.soc-corners[aria-busy=false] tbody tr')
+        await page.waitForTimeout(100)
+        await fits(page, `${h} at ${w}`)
+        const p = await page.$eval('.soc-corners', (e) => [e.querySelector('.soc-scroll').getBoundingClientRect().right, e.getBoundingClientRect().right])
+        const head = await page.$eval('.soc-lap-head, .soc-study-head', (e) => e.clientWidth)
+        expect(head > w * 0.75, `${h} at ${w}: its head is ${head} px wide`)
+        expect(p[0] <= p[1], `${h} at ${w}: the table ends at ${p[0]}, its panel at ${p[1]}`)
+      }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${plain.cs.length} corners and the straights sum to the lap ("${plain.line}"); against my lap: "${mine}"; the table's arrival moves nothing at 3 widths in 2 fonts; a row moves the chart, the map, one video and two, each played once at 0.5x to where the page's Δ has moved by the row's; in the analysis too; 0 foreign requests`
+  },
+
+  // WEB-107. A comment about one place on the lap: the sample ones are there, tagged, ringed on the trace at their
+  // place and on the map; a click leads the cursor there; one's own is written from the cursor and from a corner's row,
+  // kept over a reload, or freed of its place; and comments and laps kept before there were places open as they did.
+  async 'social-pinned-comment'(page) {
+    const out = foreign(page)
+    /** Where the trace has rings: runs of pure white, which nothing else on that canvas is, as places on the lap. */
+    const rings = () => page.$eval('.soc-chart canvas', (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, cols = new Set(), k = c.clientWidth / c.width, out = []
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 250 && d[i + 1] > 250 && d[i + 2] > 250 && d[i + 3] > 250) cols.add((i / 4) % c.width)
+      for (const x of [...cols].sort((a, b) => a - b)) { const r = out.at(-1); r && x - r[1] < 7 / k ? (r[1] = x) : out.push([x, x]) }
+      return out.map(([a, b]) => (k * (a + b) / 2 - 38) / (c.clientWidth - 48))
+    })
+    const pins = () => page.$$eval('.soc-comments .soc-pin', (b) => b.map((x) => x.textContent)), metresOf = (t) => +t.match(/(\d+) m$/)[1]
+    const at = () => page.getAttribute('.soc-chart', 'aria-valuenow').then(Number)
+    const map = () => page.$eval('.soc-lap-map canvas', (c) => c.toDataURL())
+    const ringed = async (what) => {
+      const len = +(await page.getAttribute('.soc-chart', 'aria-valuemax')), want = (await pins()).map((t) => metresOf(t) / len).sort((a, b) => a - b), got = await rings()
+      expect(got.length === want.length && got.every((x, i) => Math.abs(x - want[i]) < 0.008), `${what}: rings at ${got.map((x) => x.toFixed(3))}, comments at ${want.map((x) => x.toFixed(3))}`)
+    }
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [rec, second] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a.map((x) => x.hash))
+    await step('the sample ones', async () => {
+      await hash(page, rec)
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll('.soc-comments .soc-pin')]; return b.length === 2 && b.some((x) => /^C\d+ · \d+ m$/.test(x.textContent)) })
+      expect(await page.$$eval('.soc-comments li', (l) => l.every((x) => /Sample/.test(x.querySelector('.soc-tag')?.textContent))), 'a sample comment without its tag')
+      await page.waitForTimeout(50)
+      await ringed('the sample comments')
+      for (const i of [0, 1]) {
+        const was = await map(), t = (await pins())[i]
+        // by its text, then by its button from the keyboard
+        i ? await page.locator('.soc-comments .soc-pin').nth(i).press('Enter') : await page.locator('.soc-comments .at').nth(i).click({ position: { x: 200, y: 20 } })
+        await page.waitForFunction((m) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') === m, metresOf(t), { timeout: 5000 }).catch(async () => { throw new Error(`"${t}" led to ${await at()} m`) })
+        await page.waitForTimeout(50)
+        expect(await map() !== was, `the map did not follow "${t}"`)
+      }
+    })
+    const own = await step('mine', async () => {
+      await hash(page, second)
+      await page.waitForSelector('.soc-corners tbody tr')
+      expect(await page.isDisabled('.soc-here') && !(await pins()).length, 'a place before there is a cursor')
+      const bare = await map()
+      await page.press('.soc-chart', 'Home')
+      for (let i = 0; i < 6; i++) await page.press('.soc-chart', 'Shift+ArrowRight')
+      const here = await at()
+      await page.click('.soc-here')
+      expect(await page.evaluate(() => document.activeElement === document.querySelector('.soc-say input')), 'the comment is not ready to be typed')
+      expect(metresOf((await text(page, '.soc-say .soc-pin')).replace(' ×', '')) === here, `at ${here} m the place is "${await text(page, '.soc-say .soc-pin')}"`)
+      await page.keyboard.type('Still flat here')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-comments li:last-child .soc-pin')
+      expect(!(await page.$('.soc-say .soc-pin')), 'the place stays for the next comment')
+      const corner = await text(page, '.soc-corners tr.go:nth-child(1) th')
+      await page.click('.soc-corners tr.go:nth-child(1) .say button')
+      expect((await text(page, '.soc-say .soc-pin')).startsWith(`At ${corner} · `), `from ${corner}'s row: "${await text(page, '.soc-say .soc-pin')}"`)
+      await page.keyboard.type('Turn in later')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.querySelectorAll('.soc-comments .soc-pin').length === 2)
+      // the place taken off again
+      await page.click('.soc-corners tr.go:nth-child(2) .say button')
+      await page.click('.soc-say .soc-pin')
+      await page.keyboard.type('All of it, really')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.querySelector('.soc-comments li:last-child p').textContent === 'All of it, really')
+      const said = await pins()
+      await page.reload()
+      await page.waitForFunction((c) => [...document.querySelectorAll('.soc-comments .soc-pin')].some((x) => x.textContent.startsWith(c)), corner)
+      expect((await pins()).join() === said.join() && said.length === 2, `after a reload: ${await pins()}, was ${said}`)
+      await page.waitForTimeout(50)
+      await ringed('my comments')
+      expect(await map() !== bare, 'nothing on the map')
+      await page.click('.soc-comments li:last-child')
+      await page.click('.soc-comments .soc-pin >> nth=0')
+      await page.waitForFunction((m) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') === m, here)
+      return said
+    })
+    await step('comments kept by an older build', async () => {
+      const put = (r) => page.evaluate((r) => new Promise((ok, no) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put(r); t.oncomplete = () => { o.result.close(); ok() }; t.onerror = no }
+      }), r)
+      const id = second.replace('#/lap/', '')
+      await put({ id: 'comment:old', comment: { id: 'old', postId: id, text: 'From before', createdAt: 1 } })
+      await page.reload()
+      await page.waitForFunction(() => document.querySelector('.soc-comments li p')?.textContent === 'From before')
+      expect((await pins()).length === 2, 'the old comment has a place')
+    })
+    await step('every width', async () => {
+      for (const w of [360, 768, 1280]) {
+        await page.setViewportSize({ width: w, height: 800 })
+        await page.click('.soc-corners tr.go:nth-child(1) .say button')
+        await fits(page, `${second} at ${w}, a comment being written`)
+      }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `two sample comments ringed at their places and followed by the cursor; mine at ${own.join(' and ')}, from the cursor and from a row, the same after a reload; one freed of its place; one from an older build still there; 0 foreign requests`
+  },
+
+  // WEB-107. The shelf: a lap saved is on Me, the last first, after a reload and by its own address; taken off it is
+  // gone; signed out, saving leads to the profile. (And what this browser keeps beside a recording is not taken for
+  // how far Activity was read.)
+  async 'social-saved'(page) {
+    const out = foreign(page)
+    const shelf = async () => { await page.waitForSelector('.soc-profile .soc-tile, .soc-profile .soc-empty'); return page.$$eval('.soc-profile .soc-tile', (t) => t.map((x) => x.hash)) }
+    const save = async (h, on) => {
+      await hash(page, h)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-save'), h)
+      await page.waitForSelector(`.soc-save[aria-pressed=${!on}]`)
+      await page.click('.soc-save')
+      await page.waitForSelector(`.soc-save[aria-pressed=${on}] >> text=${on ? 'Saved' : 'Save to study'}`)
+      await page.waitForTimeout(50)   // the store's answer
+    }
+    await page.goto(page.base + '#/me?saved')
+    expect((await shelf()).length === 0 && /Nothing saved yet/.test(await text(page, '.soc-profile .soc-empty')), 'the shelf is not empty at first')
+    for (const h of ['#/lap/s4', '#/lap/s9', '#/lap/s20']) await save(h, true)
+    await page.reload()
+    await page.waitForSelector('.soc-save[aria-pressed=true]')
+    await page.click('#nav >> text="Me"')
+    await page.waitForSelector('.soc-profile .soc-empty')
+    await page.click('.soc-filter >> text=Saved')
+    await page.waitForSelector('.soc-tile')
+    expect((await shelf()).join() === '#/lap/s20,#/lap/s9,#/lap/s4', `the shelf: ${await shelf()}`)
+    expect(await page.$$eval('.soc-tile-what', (t) => t.every((x) => / · /.test(x.textContent))), 'a saved lap without its driver and its track')
+    await page.reload()
+    expect((await shelf()).length === 3, 'the shelf after a reload')
+    await page.click('.soc-tile >> nth=1')
+    await page.waitForSelector('.soc-lap')
+    await save('#/lap/s9', false)
+    await page.goBack()
+    await page.waitForSelector('.soc-tile')
+    expect((await shelf()).join() === '#/lap/s20,#/lap/s4', `after one is taken off: ${await shelf()}`)
+    await step('Activity still has something new', async () => {
+      await page.evaluate(() => new Promise((ok) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'at:zz', at: 'quillmere' }); t.oncomplete = () => { o.result.close(); ok() } }
+      }))
+      await page.reload()
+      await page.waitForSelector('#nav .activity.new', { timeout: 10000 })
+    })
+    for (const w of [360, 768, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      for (const h of ['#/me?saved', '#/me', '#/lap/s4']) {
+        await hash(page, h)
+        await page.waitForSelector(h === '#/lap/s4' ? '.soc-save' : h === '#/me' ? '.soc-empty' : '.soc-tile')
+        await page.waitForTimeout(100)
+        await fits(page, `${h} at ${w}`)
+      }
+    }
+    await hash(page, '#/me')
+    await page.click('text=Sign out')
+    await page.waitForSelector('.soc-signin')
+    await hash(page, '#/lap/s9')
+    await page.click('.soc-save')
+    await page.waitForSelector('.soc-signin')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'three laps on the shelf, the last first, after a reload and from a tab; one taken off; signed out it leads to the profile; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
   // WEB-105. Finding a lap: the filters narrow Home to what a plain count of all 60 sample laps says, one by one
   // and together, in the address (so a reload, Back and Following keep them); nearest the record first is in order;
   // a filter with nothing behind it says so and is undone in a click; the search finds drivers and tracks.
@@ -4134,7 +4458,7 @@ print(json.dumps({
     expect(/hasn't been checked/.test(await text(page, '.soc-unsure')), 'no note that the track is not checked')
     await page.selectOption('.soc-acts select', 'open-1')
     await page.waitForFunction((t) => document.querySelector('.soc-legend').textContent.includes(t), one)
-    const S = await page.$$eval('.soc-lap .soc-table tbody tr', (r) => r.map((x) => Math.round(+x.children[2].textContent * 1000)))
+    const S = await page.$$eval('.soc-lap-sectors tbody tr', (r) => r.map((x) => Math.round(+x.children[2].textContent * 1000)))
     expect(await delta() === theirs - secs(one) && S[0] + S[1] + S[2] === S[3] && S[3] === secs(one), `lap 1: Δ ${await delta()}, thirds ${S}`)
     await page.focus('.soc-chart')
     await page.keyboard.press('End')

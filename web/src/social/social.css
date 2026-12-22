@@ -122,15 +122,15 @@ body.home .soc { padding-top: var(--s5); }
 .soc ::placeholder, .soc-sheet ::placeholder { color: var(--dim); opacity: 1; }
 .soc-acts select { font-size: 14px; }
 /* With a video: the picture beside the map, the chart under both, being what seeks it. */
-.soc-lap.has-video { grid-template: "head head" "video map" "chart chart" "sectors comments" / minmax(0, 1fr) minmax(0, 1fr); }
-.has-video > .soc-lap-head { grid-area: head; }
+.soc-lap.has-video { grid-template: "head head" "video map" "chart chart" / minmax(0, 1fr) minmax(0, 1fr); }
+.soc-lap.has-video > .soc-lap-head { grid-area: head; }
 @media (min-width: 701px) {
   /* The picture and the trace that seeks it on one screen of a laptop: the head gives up its height. */
   .has-video > .soc-lap-head { flex-flow: row wrap; align-items: center; gap: 0 var(--s4); }
   .has-video > .soc-lap-head .soc-by, .has-video > .soc-lap-head .soc-caption { flex-basis: 100%; }
   .soc .has-video h1.soc-hero { font-size: 40px; } .has-video > .soc-lap-head .soc-acts { margin: 0 0 0 auto; }
-} .has-video > .soc-video { grid-area: video; } .has-video > .soc-lap-map { grid-area: map; height: 100%; min-height: 240px; }
-.has-video > .soc-lap-chart { grid-area: chart; height: 240px; }
+} .soc-lap.has-video > .soc-video { grid-area: video; } .soc-lap.has-video > .soc-lap-map { grid-area: map; } .has-video > .soc-lap-map { height: 100%; min-height: 240px; }
+.soc-lap.has-video > .soc-lap-chart { grid-area: chart; } .has-video > .soc-lap-chart { height: 240px; }
 .soc-video { min-width: 0; border-radius: var(--r3); overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
 .soc-screen { position: relative; background: #000; max-height: 62vh; width: 100%; }
 .soc-screen video, .soc-screen img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -167,8 +167,26 @@ body.home .soc { padding-top: var(--s5); }
 .soc-comments li { display: flex; gap: var(--s3); } .soc-comments p { margin: 2px 0 0; } .soc-comments div { min-width: 0; }
 .soc-say { display: flex; gap: var(--s2); margin-top: var(--s4); } .soc-say input { flex: 1; }
 
+/* Where the time goes (WEB-107): five corners, the rest, the straights and the lap, so its room is known before it is
+   there. Two figures to a cell, this lap's over the other's. */
+.soc-corners { grid-column: 1 / -1; min-height: 576px; } .soc-corners h2 { margin: 0; }
+.soc-corners-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); } .soc-corners-head .soc-filter { margin: 0; }
+.soc-takeaway { margin: var(--s2) 0; min-height: 2.9em; font-weight: 600; }
+.soc-corners .soc-table thead th { white-space: nowrap; } .soc-corners tr.go { cursor: pointer; } .soc-corners tr.go:hover, .soc-corners tr.now { background: var(--raise); }
+.soc-corners tbody tr:last-child > * { font-weight: 650; border-top: 1px solid var(--line-2); }
+.soc-corners td span { display: block; line-height: 1.3; } .soc-corners td .b { color: var(--dim); font-size: var(--t-s); }
+.soc-corners .link { min-height: var(--tap); padding: 0; color: var(--fg); font-size: inherit; font-weight: 650; } .soc-corners tr:not(.go) .link { font-weight: 400; text-decoration: underline; }
+.soc-corners .say { width: var(--tap); padding: 0; } .soc-corners .say button { display: block; width: var(--tap); padding: 10px; border: 0; background: none; color: var(--dim); }
+.soc-corners .say button:hover { color: var(--fg); } .soc-corners .say svg, .soc-save svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.soc-corners > .note { margin-top: var(--s2); } .soc-corners .soc-scroll { position: relative; } .soc-video, .soc-lap-chart { scroll-margin: 60px 0; }
+.soc-save[aria-pressed="true"] { color: var(--acc); } .soc-save[aria-pressed="true"] svg { fill: currentColor; }
+/* A comment about one place on the lap. */
+.soc-pin { min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: 999px; background: var(--sel); color: var(--acc); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.soc-comments .at { cursor: pointer; } .soc-say { flex-wrap: wrap; } .soc-say .soc-pin { flex-basis: 100%; width: fit-content; flex-grow: 0; min-height: var(--tap); }
+.soc-here { min-height: 0; padding: 0; font-size: inherit; }
+
 /* Two laps' videos (WEB-105): the full width, the map under them beside the trace; on a phone one over the other. */
-.soc-lap:has(> .soc-pair) { grid-template: "head head" "video video" "chart map" "sectors comments" / minmax(0, 3fr) minmax(0, 2fr); }
+.soc-lap:has(> .soc-pair) { grid-template: "head head" "video video" "chart map" / minmax(0, 3fr) minmax(0, 2fr); }
 .soc-study.has-video > .soc-pair { grid-column: 1 / -1; } .soc-study:has(> .soc-pair) > .soc-lap-map { grid-column: 1 / -1; height: 340px; }
 .soc-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
 .soc-pane { margin: 0; min-width: 0; } .soc-pane .soc-screen { max-height: 46vh; }
@@ -234,7 +252,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; }
 
 /* Two fifths of a page this wide is less than the table of thirds needs: halves. */
-@media (max-width: 900px) { .soc-lap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 900px) { .soc-corners { min-height: 600px; } .soc-lap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 860px) {
   .soc-home { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "rail" "feed"; }
   /* Above the feed the records are one row that scrolls on its own. */
@@ -251,7 +269,7 @@ body.home .soc { padding-top: var(--s5); }
   .soc-record ol { padding-left: 0; } .soc-record li { grid-template-columns: 72px minmax(0, 1fr) 60px; } .soc-record li > :last-child { grid-column: 2 / 4; }
   .soc h1.soc-hero { font-size: 52px; }
   .soc-lap-map, .soc-lap-chart { height: 300px; }
-  .soc-lap.has-video { grid-template: "head" "video" "chart" "map" "sectors" "comments" / minmax(0, 1fr); } .has-video > .soc-lap-map { height: 280px; }
+  .soc-lap.has-video { grid-template: "head" "video" "chart" "map" / minmax(0, 1fr); } .has-video > .soc-lap-map { height: 280px; }
   .soc-table .wide { display: none; }
   .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
@@ -259,7 +277,11 @@ body.home .soc { padding-top: var(--s5); }
   .soc-bar1 form { flex: 1 0 100%; } .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
 }
 @media (max-width: 700px) {
-  .soc-lap:has(> .soc-pair) { grid-template: "head" "video" "chart" "map" "sectors" "comments" / minmax(0, 1fr); } .soc-panes { grid-template-columns: minmax(0, 1fr); }
+  .soc-lap:has(> .soc-pair) { grid-template: "head" "video" "chart" "map" / minmax(0, 1fr); } .soc-panes { grid-template-columns: minmax(0, 1fr); }
   .soc-pane .soc-screen { max-height: 32vh; }
+}
+@media (max-width: 700px) {
+  .soc-corners { min-height: 720px; padding: var(--s3); } .soc-takeaway { min-height: 7.25em; } .soc-corners .soc-table th, .soc-corners .soc-table td:not(.say) { padding: 0 3px; }
+  .soc-corners .soc-table thead th { text-transform: none; letter-spacing: 0; } .soc-corners .say, .soc-corners .say button { width: 32px; } .soc-corners .say button { padding: 12px 6px; }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); } }

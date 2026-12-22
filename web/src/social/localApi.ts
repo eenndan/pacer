@@ -27,6 +27,7 @@ type Rec =
   | { id: `track:${string}`; track: Track }
   | { id: `like:${string}` }
   | { id: `follow:${string}` }
+  | { id: `saved:${string}`; savedAt: number }
   | { id: `comment:${string}`; comment: Omit<Comment, 'author'> }
   | { id: 'seen'; at: number }                                // how far Activity was read
   | { id: `~tele:${string}`; telemetry: LapTelemetry }
@@ -55,6 +56,8 @@ interface State {
   posts: LapPost[]
   comments: Comment[]
   follows: Set<string>
+  /** The laps on the shelf, and since when. */
+  saved: Map<string, number>
   /** What the sample drivers did about this browser's laps (reactions.ts). */
   done: Reactions
   seenAt: number
@@ -102,12 +105,13 @@ export class LocalApi implements SocialApi {
     const recs = await getAll<Rec>('social', IDBKeyRange.upperBound(BUT_TELEMETRY)).catch(() => [] as Rec[])
     let me: User | null = GUEST, seenAt = 0
     const tracks = [...w.tracks], own: Extract<Rec, { post: unknown }>[] = [], comments = [...w.comments]
-    const likes = new Set<string>(), follows = new Set<string>(), said: Omit<Comment, 'author'>[] = []
+    const likes = new Set<string>(), follows = new Set<string>(), saved = new Map<string, number>(), said: Omit<Comment, 'author'>[] = []
     for (const r of recs) {
       if ('user' in r) me = r.user
       else if ('post' in r) own.push(r)
       else if ('track' in r) tracks.push(r.track)
-      else if ('at' in r) seenAt = r.at
+      else if (r.id === 'seen') seenAt = r.at   // by its id: mine.ts keeps an `at` too, a track's
+      else if ('savedAt' in r) saved.set(r.id.slice(6), r.savedAt)
       else if ('comment' in r) said.push(r.comment)
       else if (r.id.startsWith('like:')) likes.add(r.id.slice(5))
       else if (r.id.startsWith('follow:')) follows.add(r.id.slice(7))
@@ -125,12 +129,13 @@ export class LocalApi implements SocialApi {
     comments.push(...done.comments)
     for (const c of [...said, ...done.comments]) added.set(c.postId, (added.get(c.postId) ?? 0) + 1)
     for (const l of done.likes) liked.set(l.postId, (liked.get(l.postId) ?? 0) + 1)
-    const posts = [...mine, ...done.laps, ...w.posts].map((p) => ({ ...p, ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: likes.has(p.id),
+    comments.forEach((c, i) => { if (c.author !== author) comments[i] = { ...c, sample: true } })
+    const posts = [...mine, ...done.laps, ...w.posts].map((p) => ({ ...p, ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: likes.has(p.id), savedByMe: saved.has(p.id),
       likeCount: p.likeCount + (liked.get(p.id) ?? 0) + (likes.has(p.id) ? 1 : 0), commentCount: p.commentCount + (added.get(p.id) ?? 0) }))
     posts.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
     const { honours } = honoursOf(posts)
     for (const p of posts as LapPost[]) if (honours.has(p.id)) p.honour = honours.get(p.id)!
-    return { me, tracks, posts, comments, follows, done, seenAt }
+    return { me, tracks, posts, comments, follows, saved, done, seenAt }
   }
 
   private async mediaOf(posts: KeptPost[]): Promise<Map<string, LapMedia>> {
@@ -167,7 +172,7 @@ export class LocalApi implements SocialApi {
     if (u) delete u[ext]
   }
 
-  private async save(ops: { put?: Rec; del?: string }[]): Promise<void> {
+  private async keep(ops: { put?: Rec; del?: string }[]): Promise<void> {
     try {
       await write(ops.map((o) => ({ store: 'social' as const, ...o })))
     } catch (e) {
@@ -231,7 +236,7 @@ export class LocalApi implements SocialApi {
     return this.happened(s).filter((i) => i.at > s.seenAt).length
   }
   async seen(at: number): Promise<void> {
-    if (at > (await this.state()).seenAt) await this.save([{ put: { id: 'seen', at } }])
+    if (at > (await this.state()).seenAt) await this.keep([{ put: { id: 'seen', at } }])
   }
 
   async records(): Promise<LapPost[]> {
@@ -298,6 +303,13 @@ export class LocalApi implements SocialApi {
     return s.me ? s.posts.filter((p) => p.author.id === ME && p.track.id === trackId).sort((a, b) => a.lapTimeS - b.lapTimeS) : []
   }
 
+  async saved(cursor?: string | null): Promise<FeedPage> {
+    const s = await this.state()
+    const all = s.me ? s.posts.filter((p) => p.savedByMe).sort((a, b) => s.saved.get(b.id)! - s.saved.get(a.id)! || (a.id < b.id ? 1 : -1)) : []
+    const from = cursor ? all.findIndex((p) => p.id === cursor) + 1 : 0, items = all.slice(from, from + PAGE)
+    return { items, next: from + PAGE < all.length ? items[PAGE - 1]!.id : null }
+  }
+
   async post(id: string): Promise<LapPost> {
     const p = this.find(await this.state(), id)
     return this.filmed.has(id) ? { ...p, media: await this.sampleMedia(p) } : p
@@ -340,7 +352,7 @@ export class LocalApi implements SocialApi {
   async follow(handle: string, on = true): Promise<UserProfile> {
     const s = await this.signedIn(), u = this.userOf(s, handle)
     if (u.id === ME) throw new SocialError('invalid', "You can't follow yourself.")
-    await this.save([on ? { put: { id: `follow:${u.id}` } } : { del: `follow:${u.id}` }])
+    await this.keep([on ? { put: { id: `follow:${u.id}` } } : { del: `follow:${u.id}` }])
     if (on) s.follows.add(u.id)
     else s.follows.delete(u.id)
     return this.profile(s, u)
@@ -348,17 +360,23 @@ export class LocalApi implements SocialApi {
 
   async like(postId: string, on = true): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>> {
     const p = this.find(await this.signedIn(), postId)
-    await this.save([on ? { put: { id: `like:${postId}` } } : { del: `like:${postId}` }])
+    await this.keep([on ? { put: { id: `like:${postId}` } } : { del: `like:${postId}` }])
     return { likedByMe: on, likeCount: p.likeCount + (on ? 1 : 0) - (p.likedByMe ? 1 : 0) }
   }
 
-  async comment(postId: string, text: string): Promise<Comment> {
-    const s = await this.signedIn()
-    this.find(s, postId)
+  async save(postId: string, on = true): Promise<Pick<LapPost, 'savedByMe'>> {
+    this.find(await this.signedIn(), postId)
+    await this.keep([on ? { put: { id: `saved:${postId}`, savedAt: Date.now() } } : { del: `saved:${postId}` }])
+    return { savedByMe: on }
+  }
+
+  async comment(postId: string, text: string, atM?: number): Promise<Comment> {
+    const s = await this.signedIn(), { trace } = this.find(s, postId)
+    if (atM !== undefined && !(atM >= 0 && atM <= trace.lengthM)) throw new SocialError('invalid', "That place isn't on this lap.")
     const said = text.trim()
     if (!said || said.length > COMMENT_MAX) throw new SocialError('invalid', `A comment is 1 to ${COMMENT_MAX} characters.`)
-    const c = { id: crypto.randomUUID(), postId, text: said, createdAt: Date.now() }
-    await this.save([{ put: { id: `comment:${c.id}`, comment: c } }])
+    const c = { id: crypto.randomUUID(), postId, text: said, createdAt: Date.now(), ...(atM === undefined ? {} : { atM: Math.round(atM * 10) / 10 }) }
+    await this.keep([{ put: { id: `comment:${c.id}`, comment: c } }])
     return { ...c, author: s.me }
   }
 
@@ -394,7 +412,7 @@ export class LocalApi implements SocialApi {
     ops.push({ put: { id: `post:${post.id}`, post } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read
-    await this.save(ops).catch((e) => { release(post.id); throw e })
+    await this.keep(ops).catch((e) => { release(post.id); throw e })
     return this.find(await this.state(), post.id)
   }
 
@@ -419,14 +437,14 @@ export class LocalApi implements SocialApi {
       }
       media = { state: 'preparing', poster: !!u.poster || was?.poster }
     }
-    await this.save([{ put: { id: `post:${postId}`, post: { ...r.post, media } } }])
+    await this.keep([{ put: { id: `post:${postId}`, post: { ...r.post, media } } }])
     return this.find(await this.state(), postId)
   }
 
   async remove(postId: string): Promise<void> {
     const s = await this.signedIn()
     if (this.find(s, postId).author.id !== ME) throw new SocialError('forbidden', 'Only its author can delete a lap.')
-    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` }, { del: `from:${postId}` }, { del: `~tele:${postId}` },
+    await this.keep([{ del: `post:${postId}` }, { del: `like:${postId}` }, { del: `saved:${postId}` }, { del: `from:${postId}` }, { del: `~tele:${postId}` },
       ...s.comments.filter((c) => c.postId === postId).map((c) => ({ del: `comment:${c.id}` }))])
     // The record first: a clip still being made then finds no post to go to, and clears up after itself.
     release(postId)
@@ -443,7 +461,7 @@ export class LocalApi implements SocialApi {
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if (this.world!.users.some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
     const user: User = { ...(s.me ?? GUEST), handle, name, bio: (d.bio ?? s.me?.bio ?? '').trim().slice(0, 160) }
-    await this.save([{ put: { id: 'profile', user } }])
+    await this.keep([{ put: { id: 'profile', user } }])
     return user
   }
 
@@ -454,6 +472,6 @@ export class LocalApi implements SocialApi {
     return this.keepProfile(d)
   }
   async signOut(): Promise<void> {
-    await this.save([{ put: { id: 'profile', user: null } }])
+    await this.keep([{ put: { id: 'profile', user: null } }])
   }
 }

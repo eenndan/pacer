@@ -15,7 +15,7 @@ export type Route =
   | { page: 'study'; id: string; vs: string | null }
   | { page: 'track'; id: string }
   | { page: 'user'; handle: string }
-  | { page: 'me' }
+  | { page: 'me'; saved?: true }   // the laps saved to study (WEB-107)
   | { page: 'lost' }
 
 export function parseRoute(hash: string): Route {
@@ -36,7 +36,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'activity' && p.length === 1) return { page: 'activity' }
   if (a === 'tracks' && p.length === 1) return { page: 'tracks' }
   if (a === 'records' && p.length === 1) return { page: 'records' }
-  if (a === 'me' && p.length === 1) return { page: 'me' }
+  if (a === 'me' && p.length === 1) return q === 'saved' ? { page: 'me', saved: true } : { page: 'me' }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b }
   if (a === 'u' && b && p.length === 2) return { page: 'user', handle: b }
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
