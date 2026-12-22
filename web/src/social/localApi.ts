@@ -63,6 +63,15 @@ interface State {
   seenAt: number
 }
 
+/** A page of rows that are newest first by `at`, then by id downwards. The cursor is the place of the last row shown,
+ *  which stands when the row itself has gone. */
+function pageAfter<T extends { id: string }>(all: T[], at: (x: T) => number, cursor: string | null | undefined, size: number): { items: T[]; next: string | null } {
+  const [t, ...id] = (cursor ?? '').split(':'), last = id.join(':')
+  const from = cursor ? all.findIndex((x) => at(x) < +t! || (at(x) === +t! && x.id < last)) : 0
+  const items = from < 0 ? [] : all.slice(from, from + size), end = items[size - 1]
+  return { items, next: end && from + size < all.length ? `${at(end)}:${end.id}` : null }
+}
+
 /** Runs a generator to its end in slices shorter than a frame, and not at all while a dropped recording is
  *  being read (WEB-102): the laps on Home can wait, the first lap time cannot. */
 const SLICE_MS = 5
@@ -172,13 +181,16 @@ export class LocalApi implements SocialApi {
     if (u) delete u[ext]
   }
 
-  private async keep(ops: { put?: Rec; del?: string }[]): Promise<void> {
+  private async keep(ops: { put?: Rec; del?: string; edit?: [string, (was: never) => Rec] }[]): Promise<void> {
     try {
       await write(ops.map((o) => ({ store: 'social' as const, ...o })))
     } catch (e) {
-      console.warn('[social] not saved:', e)
-      throw new SocialError('unavailable', "This browser wouldn't save that — its storage is full or switched off.")
+      this.notKept(e)
     }
+  }
+  private notKept(e: unknown): never {
+    console.warn('[social] not saved:', e)
+    throw new SocialError('unavailable', "This browser wouldn't save that — its storage is full or switched off.")
   }
 
   private async signedIn(): Promise<State & { me: User }> {
@@ -198,7 +210,8 @@ export class LocalApi implements SocialApi {
   }
 
   private userOf(s: State, handle: string): User {
-    const u = s.me?.handle === handle ? s.me : this.world!.users.find((v) => v.handle === handle)
+    // Signed out, this browser's own laps stay under the default name (state()), and so does their driver's page.
+    const own = s.me ?? GUEST, u = own.handle === handle ? own : this.world!.users.find((v) => v.handle === handle)
     if (!u) throw new SocialError('not-found', `Nobody here is called @${handle}.`)
     return u
   }
@@ -226,10 +239,8 @@ export class LocalApi implements SocialApi {
     return s.me ? itemsOf(ME, s.posts, s.comments, s.done.likes, s.done.follows, (u) => u.id !== ME) : []
   }
   async activity(cursor?: string | null): Promise<ActivityPage> {
-    const s = await this.state(), all = this.happened(s), size = 20
-    // The cursor is the last item shown: what happens meanwhile comes before it.
-    const from = cursor ? all.findIndex((i) => i.id === cursor) + 1 : 0, items = all.slice(from, from + size)
-    return { items, next: from + size < all.length ? items[size - 1]!.id : null, seenAt: s.seenAt }
+    const s = await this.state()
+    return { ...pageAfter(this.happened(s), (i) => i.at, cursor, 20), seenAt: s.seenAt }
   }
   async unread(): Promise<number> {
     const s = await this.state()
@@ -283,7 +294,7 @@ export class LocalApi implements SocialApi {
     const laps = s.posts.filter((p) => p.author.id === user.id)
     const tracks = [...new Set(laps.map((p) => p.track.id))]
     const following = s.follows.has(user.id)
-    return { user, isMe: user.id === ME, following, followers: (user.id === ME ? s.done.follows.length : this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
+    return { user, isMe: user === s.me, following, followers: (user.id === ME ? s.done.follows.length : this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
       stats: { laps: laps.length, tracks: tracks.length,
         records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length } }
   }
@@ -306,8 +317,7 @@ export class LocalApi implements SocialApi {
   async saved(cursor?: string | null): Promise<FeedPage> {
     const s = await this.state()
     const all = s.me ? s.posts.filter((p) => p.savedByMe).sort((a, b) => s.saved.get(b.id)! - s.saved.get(a.id)! || (a.id < b.id ? 1 : -1)) : []
-    const from = cursor ? all.findIndex((p) => p.id === cursor) + 1 : 0, items = all.slice(from, from + PAGE)
-    return { items, next: from + PAGE < all.length ? items[PAGE - 1]!.id : null }
+    return pageAfter(all, (p) => s.saved.get(p.id)!, cursor, PAGE)
   }
 
   async post(id: string): Promise<LapPost> {
@@ -365,8 +375,9 @@ export class LocalApi implements SocialApi {
   }
 
   async save(postId: string, on = true): Promise<Pick<LapPost, 'savedByMe'>> {
-    this.find(await this.signedIn(), postId)
-    await this.keep([on ? { put: { id: `saved:${postId}`, savedAt: Date.now() } } : { del: `saved:${postId}` }])
+    const p = this.find(await this.signedIn(), postId)
+    // Said again, it keeps its place on the shelf.
+    if (on !== p.savedByMe) await this.keep([on ? { put: { id: `saved:${postId}`, savedAt: Date.now() } } : { del: `saved:${postId}` }])
     return { savedByMe: on }
   }
 
@@ -417,28 +428,33 @@ export class LocalApi implements SocialApi {
   }
 
   async setMedia(postId: string, u: MediaUpdate): Promise<LapPost> {
-    const r = await get<Extract<Rec, { post: unknown }>>('social', `post:${postId}`).catch(() => undefined)
-    if (!r) throw new SocialError('not-found', "That lap isn't here any more.")
-    const was = r.post.media
-    let media: KeptMedia
+    if (this.find(await this.state(), postId).author.id !== ME) throw new SocialError('forbidden', 'Only its author can give a lap a video.')
+    let next: (was?: KeptMedia) => KeptMedia
     if (u.state === 'ready') {
       const { state, video: _, ...video } = u
       // The clip was written in place (clips.ts): `u.video` IS that file, so there is nothing to copy.
       // An HTTP client sends it from here, and its server keeps it.
       this.forget(postId, 'mp4')
-      media = { state, poster: was?.poster, video }
-    } else if (u.state === 'failed') media = { state: 'failed', line: u.line, poster: was?.poster }
+      next = (was) => ({ state, poster: was?.poster, video })
+    } else if (u.state === 'failed') next = (was) => ({ state: 'failed', line: u.line, poster: was?.poster })
     else {
       if (u.poster) {
-        const w = await clipFile(postId, 'jpg', true).then((h) => h.createWritable())
-        await w.write(u.poster)
-        await w.close()
+        try {
+          const w = await clipFile(postId, 'jpg', true).then((h) => h.createWritable())
+          await w.write(u.poster)
+          await w.close()
+        } catch (e) {
+          this.notKept(e)
+        }
         this.forget(postId, 'jpg')
       }
-      media = { state: 'preparing', poster: !!u.poster || was?.poster }
+      next = (was) => ({ state: 'preparing', poster: !!u.poster || was?.poster })
     }
-    await this.keep([{ put: { id: `post:${postId}`, post: { ...r.post, media } } }])
-    return this.find(await this.state(), postId)
+    // Read and put back in one transaction: a lap deleted meanwhile stays deleted, and so do its files.
+    await this.keep([{ edit: [`post:${postId}`, (r: Extract<Rec, { post: unknown }>) => ({ ...r, post: { ...r.post, media: next(r.post.media) } })] }])
+    const s = await this.state()
+    if (!s.posts.some((p) => p.id === postId)) await removeClip(postId)
+    return this.find(s, postId)
   }
 
   async remove(postId: string): Promise<void> {
