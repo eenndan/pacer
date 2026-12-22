@@ -6,6 +6,7 @@ import type { QuickestPart } from './analysis/quickest'
 import type { SectorTables } from './analysis/sectors'
 import type { TileGroup } from './analysis/statsTiles'
 import type { StintTable } from './analysis/statsStints'
+import type { Mph } from './analysis/mph'
 import type { MomentsView } from './analysis/statsMoments'
 import type { IdealSectionView } from './analysis/statsIdeal'
 
@@ -107,7 +108,7 @@ export interface Coaching {
   headline: string
   sentence: string
   start: string
-  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number; reason?: string
+  rows: { n: number; lostS: number; lost: string; doneIt: string; entryDist: number; reason?: string; mph?: { reason: string }
     /** WEB-34: coaching.brake_direction_line where this corner's laps separate a direction
      *  ("Braking later went with quicker passes here (22 laps)"); absent otherwise. */
     brakeLine?: string }[]
@@ -118,10 +119,11 @@ export interface Coaching {
   /** WEB-91: coaching.page_text's every shown row, [cid, Time lost, Done it?, How to find it (its
    *  braking line after a newline), ranked 1/0], the shortlist's cids and its shown total — the
    *  HTML report's COACHING table (analysis/reportHtml.ts). Absent with no shown row. */
-  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number }
+  page?: { rows: [number, string, string, string, 0 | 1][]; top: number[]; total: number; mph?: { rows: [number, string, string, string, 0 | 1][] } }
   /** WEB-92: share_card._top_opportunity — [corner label, time lost (s), a tie's smallest loss or
    *  null, the corners named, the reason ('' for a tie), measured to the second-quickest pass]. */
   card?: [string, number, number | null, number[], string, 0 | 1]
+  mph?: { card: NonNullable<Coaching['card']> }
 }
 
 /** WEB-68: data_quality.TimingQuality as the worker judges it (analysis/timing.ts): the share of
@@ -192,7 +194,11 @@ export interface Session {
   /** WEB-36: the Stats page's CORNERS table (studio/stats_corners.py) — per corner the cells
    *  Corner · Best · Median · σ (s) · Med loss · Apex best · Apex med, printed as the desktop
    *  prints them; `marked` = the "◆" corners. Absent with no corners or clean laps. */
-  stats?: { corners: { n: number; direction: 'left' | 'right'; cells: string[]; marked: boolean }[]
+  /** WEB-106: set on analysis/mph.ts's copy only, whose texts are in mph. Wherever a row, a tile or a note of
+   *  `stats` or `coaching` prints a speed, its `mph` holds what reads differently in mph (a row's cells by their
+   *  index); absent from an older cached Session. */
+  mph?: true
+  stats?: { corners: { n: number; direction: 'left' | 'right'; cells: string[]; mph?: Mph; marked: boolean }[]
     /** BRAKING (studio/stats_braking.py): Corner · n · Onset σ m · Span m · Commit % · Bound m (est),
      *  the corners with a matched brake event; absent when none has one. */
     braking?: { n: number; cells: string[] }[]
@@ -207,10 +213,10 @@ export interface Session {
       note?: string }
     /** WEB-38: PER LAP (stats_panel._refresh_lap_table): Lap · Time · Vmax · Avg · Min · Lat g · Brk g ·
      *  Brake s · Coast s per valid lap, as printed; arrives with the late message (it reads Session.g). */
-    perLap?: { n: number; cells: string[] }[]
+    perLap?: { n: number; cells: string[]; mph?: Mph }[]
     /** WEB-39: STRAIGHTS (studio/stats_straights.py): Straight · Best · Median · σ (s) · Trap best ·
      *  Trap med · Exit Δ, the heading with its "too short to list" count; `n` = the corner feeding it. */
-    straights?: { heading: string; rows: { n: number; cells: string[] }[]
+    straights?: { heading: string; mph?: { heading: string; note?: string }; rows: { n: number; cells: string[]; mph?: Mph }[]
       /** WEB-51: the exit-leverage note under it (StraightsSection._note_text); absent when empty. */
       note?: string }
     /** WEB-39: COASTING (studio/stats_coasting.py): Where · s / lap · Laps · Share % · vs the top

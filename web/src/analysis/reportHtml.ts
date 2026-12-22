@@ -14,6 +14,7 @@ import type { MomentsView } from './statsMoments'
 import type { SlowLaps } from './slowLaps'
 import { breakInSeriesParts, desyncedChapters, unreadParts } from './unread'
 import { pyFixed } from './ideal'
+import { unitOf } from './mph'
 import { APP_NAME, DASH, ODOMETER_NOTE, fmtTime, recordingLabel, sessionDate, summaryGroups, timingMeta, type ReportInput, type Row } from './report'
 
 /** html.escape(s, quote=True) */
@@ -141,6 +142,8 @@ const SIGMA_TOOLTIP = 'σ counts every clean lap, a spin included, so one bad la
 /** What the page reads beyond the copied summary's input. */
 export interface ReportHtmlInput {
   summary: ReportInput
+  /** The speeds' unit, as `Session.mph` says: the entry and apex figures below are in it already. */
+  unit: string
   /** Session.best_lap_id (1-based) and its time; null with none. */
   best: { n: number; t: number } | null
   moments: MomentsView | null
@@ -150,7 +153,7 @@ export interface ReportHtmlInput {
   cornersNote: string
   /** The Coaching page's answer (Session.coaching), null with no corner model. */
   coaching: Coaching | null
-  /** The Laps table (export_data.laps_table, display=True, km/h): per lap of Session.laps its row
+  /** The Laps table (export_data.laps_table, display=True): per lap of Session.laps its row
    *  figures, the corners in order, the sector splits as the Laps tab prints them, the worker's
    *  interpolated corners and ⊘ laps, and whether the recording has a break in series. */
   laps: { n: number; t: number; dist: number; entry: number; kind?: 'dropout' | 'off-line' | 'missing-chapter'
@@ -169,13 +172,14 @@ export interface ReportHtmlInput {
 export function reportHtmlInput(s: Session, summary: ReportInput | null): ReportHtmlInput | null {
   if (!summary) return null
   const n = s.summary.fastestN, lap = n === null ? undefined : s.laps.find((l) => l.n === n)
+  const [unit, k106] = unitOf(s), v = (ms: number) => ms * 3.6 * k106
   return {
-    summary, best: lap ? { n: lap.n, t: lap.timeS } : null, moments: s.stats?.moments ?? null,
+    summary, unit, best: lap ? { n: lap.n, t: lap.timeS } : null, moments: s.stats?.moments ?? null,
     slow: s.stats?.slow ?? null,
     corners: (s.stats?.corners ?? []).flatMap((r, k) => { const tip = s.stats?.cellTip?.crn?.[k]; return tip ? [{ cells: r.cells, marked: r.marked, tip }] : [] }),
     cornersNote: s.stats?.cornersNote ?? '', coaching: s.coaching ?? null,
-    laps: s.laps.flatMap((l, k) => (l.valid ? [{ n: l.n, t: l.timeS, dist: l.distanceM, entry: s.lapEdges ? s.lapEdges[4 * k + 2]! * 3.6 : NaN,
-      ...(l.excludedBy ? { kind: l.excludedBy } : {}), corners: (s.corners?.list ?? []).map((_, j) => { const c = l.corners?.[j]; return c ? { t: c.timeS, v: c.minSpeed * 3.6 } : null }),
+    laps: s.laps.flatMap((l, k) => (l.valid ? [{ n: l.n, t: l.timeS, dist: l.distanceM, entry: s.lapEdges ? v(s.lapEdges[4 * k + 2]!) : NaN,
+      ...(l.excludedBy ? { kind: l.excludedBy } : {}), corners: (s.corners?.list ?? []).map((_, j) => { const c = l.corners?.[j]; return c ? { t: c.timeS, v: v(c.minSpeed) } : null }),
       splits: s.stats?.lapS?.byN[l.n] ?? null }] : [])),
     cids: (s.corners?.list ?? []).map((c) => c.n), splitCols: s.stats?.lapS?.cols ?? 0,
     interp: s.stats?.lapsTbl?.interp ?? [], excl: s.stats?.lapsTbl?.excl ?? [],
@@ -308,7 +312,7 @@ export function cornersBlock(h: ReportHtmlInput): string[] {
   }
   const short = h.corners.filter(({ tip }) => tip[0] > 0 && tip[0] < 3)
   if (short.length) body.push(note(`σ needs 3 counted passes; ${short.map(({ cells, tip }) => `${cells[0]} has ${tip[0]}`).join(', ')}.`))
-  return section('CORNERS · speeds in km/h', body)
+  return section(`CORNERS · speeds in ${h.unit}`, body)
 }
 
 /** export_data.REPORT_COACHING_COLUMNS */
@@ -398,13 +402,13 @@ const INTERPOLATED_NOTE = 'Interpolated lists the corners this lap did not match
 
 /** export_data._laps_head over report_laps_header's groups. */
 function lapsHead(h: ReportHtmlInput): string {
-  const top = ['Lap', 'Time (s)', 'Dist (m)', 'Entry (km/h)', 'Not counted'].map((l) => `<th rowspan="2">${esc(l)}</th>`)
+  const top = ['Lap', 'Time (s)', 'Dist (m)', `Entry (${h.unit})`, 'Not counted'].map((l) => `<th rowspan="2">${esc(l)}</th>`)
   const sub: string[] = []
   if (h.splitCols) {
     top.push(`<th colspan="${h.splitCols + 0}" class="grp">Splits (s)</th>`)
     for (let k = 0; k < h.splitCols; k++) sub.push(`<th>S${k + 1}</th>`)
   }
-  for (const c of h.cids) { top.push(`<th colspan="2" class="grp">C${c}</th>`); sub.push('<th>time (s)</th>', '<th>apex (km/h)</th>') }
+  for (const c of h.cids) { top.push(`<th colspan="2" class="grp">C${c}</th>`); sub.push('<th>time (s)</th>', `<th>apex (${h.unit})</th>`) }
   top.push('<th rowspan="2">Quality</th>', '<th rowspan="2">Interpolated</th>')
   if (!sub.length) return '<tr>' + top.map((t) => t.replace(' rowspan="2"', '')).join('') + '</tr>'
   return `<tr>${top.join('')}</tr><tr>${sub.join('')}</tr>`

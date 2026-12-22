@@ -22,6 +22,7 @@ import { PCG64 } from './pcg64'
 import { BASELINES_SENTENCE, cornerNames, cornersReconciliation, idealGapSentence, leadTies, shortlistOf,
   type Opportunities } from './coaching'
 import { pyFixed, type SegmentBests } from './ideal'
+import { MPH, speedCells, type Mph } from './mph'
 
 export const CORNER_COLUMNS = ['Corner', 'Best', 'Median', 'σ (s)', 'Med loss', 'Apex best', 'Apex med'] as const
 export const CORNERS_HEADING = 'CORNERS · speeds in km/h'
@@ -37,6 +38,7 @@ export interface CornerRow {
   direction: 'left' | 'right'
   /** The seven cells, as the desktop prints them (CORNER_COLUMNS order). */
   cells: string[]
+  mph: Mph
   marked: boolean
   /** For the note under the table (WEB-51): counted passes, laps with a row, the printed Med loss
    *  (null where dashed) and the middle half (null under MIN_MIDDLE_HALF_N passes). */
@@ -120,11 +122,13 @@ export function cornerRows(sc: SessionCorners): CornerRow[] {
       : pyRound(pyRound(r.med, 2) - pyRound(r.best, 2), 2)
     let loss = printedLoss === null ? DASH : fmtSigned(printedLoss, 2)
     if (marked.has(i) && printedLoss !== null) loss = '◆ ' + loss
+    const [apex, mph] = speedCells(5, [r.apexBest, r.apexMed])
     return {
       cid: r.c.cid, direction: r.c.direction > 0 ? 'left' as const : 'right' as const, marked: marked.has(i),
       n: r.m, nLaps, loss: printedLoss, half: r.half, score: r.score, one: r.one,
       cells: [`C${r.c.cid}`, fixed(r.best, 2), fixed(r.med, 2), fixed(r.m >= MIN_SPREAD_LAPS ? r.sig : null, 2), loss,
-        fixed(r.apexBest, 1), fixed(r.apexMed, 1)],
+        ...apex],
+      mph,
     }
   })
 }
@@ -356,7 +360,7 @@ export interface PerLapInput {
   warned: Set<number>
 }
 
-export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
+export function perLapRows(p: PerLapInput): { n: number; cells: string[]; mph: Mph }[] {
   const f = (v: number | null, d: number) => (v === null ? DASH : pyFixed(v, d))
   const times = new Map(p.valid.map((i) => [i, p.lapTime(i)]))
   // best_lap_mark_ids
@@ -397,8 +401,9 @@ export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
       brakeS = ch ? p.brakeTime(i) : 0.0
       coastS = ch ? ch.coasts.reduce((s, c) => s + c.duration, 0) : 0.0
     }
-    return { n: i + 1, cells: [`${starred.has(i) ? BEST_MARK : ''}${i + 1}${p.warned.has(i) ? WARN_SUFFIX : ''}`, fmtTime(lt),
-      f(vmax, 1), f(avg, 1), f(vmin, 1), f(lat, 2), f(brk, 2), f(brakeS, 1), f(coastS, 1)] }
+    const [speeds, mph] = speedCells(2, [vmax, avg, vmin])
+    return { n: i + 1, mph, cells: [`${starred.has(i) ? BEST_MARK : ''}${i + 1}${p.warned.has(i) ? WARN_SUFFIX : ''}`, fmtTime(lt),
+      ...speeds, f(lat, 2), f(brk, 2), f(brakeS, 1), f(coastS, 1)] }
   })
 }
 
@@ -410,7 +415,7 @@ export function perLapRows(p: PerLapInput): { n: number; cells: string[] }[] {
 // The exit-leverage note under the table is straightsNote below (WEB-51). The cells' hovers: statsHoverMore.ts (WEB-80), off StraightStat.tip.
 
 export const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ'] as const
-export interface LabelledRows { heading: string; rows: { n: number; cells: string[] }[] }
+export interface LabelledRows { heading: string; rows: { n: number; cells: string[]; mph?: Mph }[] }
 /** stats.StraightStat, the fields the note reads, for a LISTED straight (index k = partition piece 2k). */
 export interface StraightStat { index: number; label: string; ring: number; best: number | null; med: number | null
   delta: number | null; leverage: number
@@ -425,7 +430,7 @@ function straightLabel(cids: number[], k: number): [string, number] {
   return [`C${cids[k - 1]} → C${cids[k]}`, cids[k - 1]]
 }
 
-export function straightsTable(sc: SessionCorners): (LabelledRows & { report: StraightStat[] }) | null {
+export function straightsTable(sc: SessionCorners): (LabelledRows & { report: StraightStat[]; mph: { heading: string } }) | null {
   const ca = sc.corners
   if (!ca || !ca.list.length || sc.best === null || !sc.clean.length) return null
   const cids = ca.list.map((c) => c.cid), n = cids.length
@@ -443,7 +448,7 @@ export function straightsTable(sc: SessionCorners): (LabelledRows & { report: St
   const bst = ca.stats.get(sc.best), bok = ca.segs.get(sc.best)?.edgeOk ?? []
   const bestExits = bst && bst.length === n ? bst.map((s, k) => (bok[2 * k + 1] ? s.exitSpeed * 3.6 : NaN)) : cids.map(() => NaN)
   const col = (rows: number[][], k: number) => rows.map((r) => r[k]).filter((v) => Number.isFinite(v))
-  const all: { label: string; ring: number; n: number; cells: string[]; keep: boolean; st: StraightStat }[] = []
+  const all: { label: string; ring: number; n: number; cells: string[]; mph: Mph; keep: boolean; st: StraightStat }[] = []
   for (let k = 0; k <= n; k++) {
     const t = col(times, k), tr = col(traps, k), m = t.length
     const best = m ? Math.min(...t) : null, med = m ? median(t) : null
@@ -453,17 +458,19 @@ export function straightsTable(sc: SessionCorners): (LabelledRows & { report: St
     const [label, ring] = straightLabel(cids, k)
     const spread = med !== null && best !== null ? med - best : null
     const leverage = delta !== null && spread !== null ? Math.max(0.0, -delta) * Math.max(0.0, spread) : 0.0
-    all.push({ label, ring, n: m, st: { index: k, label, ring, best, med, delta, leverage, tip: [m, times.length, tr.length, ex ? ex.length : null] },
+    const [trap, mph] = speedCells(4, [tr.length ? Math.max(...tr) : null, tr.length ? median(tr) : null])
+    const [exit, exitMph] = speedCells(6, [nExit >= 2 ? delta : null], (v) => fmtSigned(v, 1))
+    all.push({ label, ring, n: m, mph: { ...mph, ...exitMph }, st: { index: k, label, ring, best, med, delta, leverage, tip: [m, times.length, tr.length, ex ? ex.length : null] },
       keep: (m === 0 && times.length > 0) || Math.max(best ?? 0, med ?? 0) >= 0.05, cells: [
       label, fixed(best, 2), fixed(med, 2), fixed(m >= MIN_SPREAD_LAPS ? sigma(t) : null, 2),
-      fixed(tr.length ? Math.max(...tr) : null, 1), fixed(tr.length ? median(tr) : null, 1),
-      delta !== null && nExit >= 2 ? fmtSigned(delta, 1) : DASH] })
+      ...trap, ...exit] })
   }
   const rows = all.filter((r) => r.keep)
   if (!rows.length) return null
   const stubs = all.length - rows.length
-  return { heading: `STRAIGHTS · speeds in km/h${stubs ? ` · ${stubs} too short to list` : ''}`,
-    rows: rows.map((r) => ({ n: r.ring, cells: r.cells })), report: rows.map((r) => r.st) }
+  const heading = (unit: string) => `STRAIGHTS · speeds in ${unit}${stubs ? ` · ${stubs} too short to list` : ''}`
+  return { heading: heading('km/h'), mph: { heading: heading('mph') },
+    rows: rows.map((r) => ({ n: r.ring, cells: r.cells, mph: r.mph })), report: rows.map((r) => r.st) }
 }
 
 // ---- the STRAIGHTS note (StraightsSection._note_text, WEB-51) -------------------------------------
@@ -510,7 +517,7 @@ function givenBack(sb: SegmentBests | null, report: StraightStat[], best: number
 }
 
 export function straightsNote(report: StraightStat[], sb: SegmentBests | null, best: number | null,
-  opps: Opportunities | null, estimated: boolean): string {
+  opps: Opportunities | null, estimated: boolean, mph = false): string {
   const gone = givenBack(sb, report, best)
   const ranked = report.filter((st) => st.leverage > 0 && st.delta !== null && !isLevel(st.med! - st.best!, estimated))
     .sort((x, y) => y.leverage - x.leverage)
@@ -524,8 +531,8 @@ export function straightsNote(report: StraightStat[], sb: SegmentBests | null, b
     const after = names.length === 1 ? names[0] : `each of ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
     return `No slow exit to rank: after ${after}, ${why}`
   }
-  let text = `Slow exit costing the most: C${top.ring}. Your usual exit is ${pyFixed(Math.abs(top.delta!), 1)} ` +
-    `km/h under your best lap's, and the ${top.label} straight after it takes ${pyFixed(top.med! - top.best!, 2)} s longer than its best.`
+  let text = `Slow exit costing the most: C${top.ring}. Your usual exit is ${pyFixed(Math.abs(top.delta!) * (mph ? MPH : 1), 1)} ` +
+    `${mph ? 'mph' : 'km/h'} under your best lap's, and the ${top.label} straight after it takes ${pyFixed(top.med! - top.best!, 2)} s longer than its best.`
   if (above.length) text += ` Not ${cornerNames(above)}: after ${above.length === 1 ? 'it' : 'each'}, ${why}`
   // The Coaching tab's start: its lead and the ranked rows its theme cannot separate from it.
   const rows = opps?.enough ? shortlistOf(opps.rows) : []

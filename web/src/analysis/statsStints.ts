@@ -13,6 +13,7 @@
 
 import { median, sigma } from './np'
 import { fmtSigned, fmtTime, pyRound } from './statsTables'
+import { speedCells, type Mph } from './mph'
 import { pyFixed } from './ideal'
 
 const DASH = '—'
@@ -29,7 +30,8 @@ export interface StintInput { ids: number[]; times: number[]; starts: number[]; 
 
 export interface StintTable {
   heading: string
-  rows: { cells: string[]; first: number; last: number
+  mph?: { heading: string }
+  rows: { cells: string[]; mph?: Mph; first: number; last: number
     /** WEB-79: [the run's span on track, the unanalysed seconds before it (null on the first)] (s),
      *  for its label's hover. */
     span: [number, number | null] }[]
@@ -96,16 +98,17 @@ export function stintTable(p: StintInput): StintTable | null {
   const rows = stints(p)
   if (rows.length <= 1) return null
   return {
-    heading: 'STINTS · speeds in km/h',
+    heading: 'STINTS · speeds in km/h', mph: { heading: 'STINTS · speeds in mph' },
     rows: rows.map((s) => {
       const sig = s.ids.length >= MIN_SPREAD_LAPS ? s.sigma : null
-      const slope = s.vminTrend
-      return { first: s.ids[0]! + 1, last: s.ids[s.ids.length - 1]! + 1, span: s.span, cells: [
+      const [low, mph] = speedCells(6, [s.vminMedian])
+      // the steady band is judged in km/h, whichever unit is printed
+      const [slope, slopeMph] = speedCells(7, [s.vminTrend], (v) => (Math.abs(s.vminTrend!) < VMIN_STEADY_BAND ? '0.00' : fmtSigned(v, 2)))
+      return { mph: { ...mph, ...slopeMph }, first: s.ids[0]! + 1, last: s.ids[s.ids.length - 1]! + 1, span: s.span, cells: [
         `R${s.index}`, String(s.ids.length), fmtTime(s.best), fmtTime(s.median),
         sig === null ? DASH : pyFixed(sig, 2),
         s.trend === null ? DASH : `${fmtSigned(s.trend, 2)} s/lap`,
-        s.vminMedian === null ? DASH : pyFixed(s.vminMedian, 1),
-        slope === null ? DASH : Math.abs(slope) < VMIN_STEADY_BAND ? '0.00' : fmtSigned(slope, 2)] }
+        ...low, ...slope] }
     }),
     note: 'Over the clean laps only — ' + rows.map((s) => `R${s.index} ${plural(s.ids.length, 'lap')}`).join(' · ') +
       `. A run breaks at ${fmtHms(stintGapS(p.times))} of unanalysed recording; the trends are suppressed under ` +
