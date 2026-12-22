@@ -3241,6 +3241,14 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.waitForTimeout(100)
       const is = await boxes('.soc-card'), [cls, moved] = await page.evaluate(() => [window.__cls, window.__moved])
       expect(!(await page.$('.soc-skel')) && was.join(' ') === is.join(' ') && cls === 0, `at ${width}: ${was.join(' ')} became ${is.join(' ')}; layout shift ${cls} (${moved})`)
+      // The end of what is there, in sight as the next page comes: the row under the list is not pushed down.
+      for (const n of [2, 3]) {
+        const had = await page.$eval('.soc-list', (l) => { scrollTo(0, 1e6); return l.offsetHeight })
+        await page.waitForFunction((h) => document.querySelector('.soc-list').offsetHeight > h, had)
+        await page.waitForTimeout(100)
+        const [cls, moved] = await page.evaluate(() => [window.__cls, window.__moved])
+        expect(cls === 0, `at ${width}: page ${n} of the list moved ${moved} (layout shift ${cls})`)
+      }
       said.push(`${width}: ${is[0].split(',')[3]} px`)
     }
     return `skeletons, then laps and records in the same boxes, layout shift 0 (${said.join(', ')})`

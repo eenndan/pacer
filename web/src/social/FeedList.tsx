@@ -56,6 +56,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
   const range = useRef<[number, number]>([0, 0]), focus = useRef<string | null>(null)
   /** A card to be put back at this height of the window once the list has been measured anew. */
   const hold = useRef<{ id: string; y: number } | null>(null)
+  const rows = useRef(0)
   const bad = useRef(new Set<string>())
   const made = useRef(new Map<string, { of: unknown[]; card: VNode }>())
 
@@ -82,6 +83,8 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
       k.items = [...k.items, ...p.items.filter((q) => !seen.has(q.id))]
       k.next = p.next
       k.done = p.next === null
+      // The row under the list is another one from here, not the same one pushed down; but for the button with the focus.
+      if (!document.activeElement?.closest('.soc-more')) rows.current++
       again()
     } catch (e) {
       failed.current = true
@@ -358,7 +361,7 @@ export function FeedList(props: { kept: Kept; load: (cursor: string | null) => P
         </div>
       ) : error ? null : <div class="soc-list" aria-busy="true" aria-label="Loading laps"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>}
       {!n ? null : k.done ? <div class="soc-end">{props.end}</div> : (
-        <div class="soc-more">
+        <div class="soc-more" key={`more${rows.current}`}>
           {error ? <span class="soc-err" role="alert">{error}</span> : null}
           <button type="button" onClick={() => void load()}>Load more</button>
         </div>
