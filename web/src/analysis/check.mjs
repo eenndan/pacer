@@ -2510,5 +2510,99 @@ if (!realFiles.length) {
   console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
 }
 
+// ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------
+// The generator is a pure function of its seed (the digest is the content's: a change to it is a
+// decision, re-typed here), its laps are lap-like, nothing in it says where or by whom; the thirds,
+// the Δ and the leaderboard are held on hand-made cases and on every sample track.
+{
+  const W = await import('../social/synthetic.ts'), Q = await import('../social/maths.ts'), RT = await import('../social/routes.ts')
+  const C = await import('../social/contracts.ts')
+  const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`social ${what}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`) }
+  const plain = (w) => JSON.stringify({ ...w, followers: [...w.followers] })
+  const w = W.makeWorld()
+  eq('same seed, same world', plain(W.makeWorld()) === plain(w), true)
+  eq('another seed, another world', plain(W.makeWorld(7)) === plain(w), false)
+  eq('sizes', [w.users.length, w.tracks.length, w.posts.length], [12, 4, 60])
+  eq('ids and handles unique', [new Set(w.posts.map((p) => p.id)).size, new Set(w.users.map((u) => u.handle)).size, w.users.every((u) => C.HANDLE_RE.test(u.handle))], [60, 12, true])
+  for (const t of w.tracks) {
+    const o = t.outline, side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+    let cross = 0
+    for (let i = 0; i < o.length; i++) for (let j = i + 2; j < o.length; j++) {
+      if (i === 0 && j === o.length - 1) continue
+      const [a, b, c, d] = [o[i], o[i + 1], o[j], o[(j + 1) % o.length]]
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) cross++
+    }
+    eq(`${t.name}'s outline crosses itself`, cross, 0)
+  }
+  for (const p of w.posts) {
+    const { t, speed, x, y } = p.trace, n = t.length
+    if (n !== Q.TRACE_N || [speed, x, y].some((a) => a.length !== n)) fail(`social ${p.id}: columns differ in length`)
+    if (t[0] !== 0 || Math.abs(t[n - 1] - p.lapTimeS) > 1e-9 || t.some((v, i) => i && v <= t[i - 1])) fail(`social ${p.id}: elapsed time is not the lap's`)
+    if (Math.round(1000 * p.sectorsS.reduce((a, b) => a + b, 0)) !== Math.round(1000 * p.lapTimeS)) fail(`social ${p.id}: the thirds do not sum to the lap`)
+    if (p.lapTimeS < 20 || p.lapTimeS > 90 || p.trace.minSpeed < 5 || p.trace.maxSpeed > 45) fail(`social ${p.id}: not lap-like (${p.lapTimeS} s, ${p.trace.minSpeed}-${p.trace.maxSpeed} m/s)`)
+    const v = p.trace.lengthM / p.lapTimeS
+    if (v < p.trace.minSpeed || v > p.trace.maxSpeed) fail(`social ${p.id}: its length and time disagree with its speeds`)
+  }
+  eq('comment counts', w.posts.map((p) => p.commentCount), w.posts.map((p) => w.comments.filter((c) => c.postId === p.id).length))
+  eq('newest first', w.posts.every((p, i) => !i || p.createdAt < w.posts[i - 1].createdAt), true)
+  // a leaderboard by hand: best per driver, equal times share a rank, the class filter re-bases the gaps
+  const lap = (who, s, cls, at) => ({ id: `${who}${at}`, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: at })
+  const made = [lap('a', 41.5, 'Junior', 1), lap('b', 40.25, 'Senior', 2), lap('a', 40.75, 'Junior', 3), lap('c', 40.75, 'Junior', 4), lap('d', 42.001, 'Junior', 5)]
+  const show = (r) => r.map((e) => [e.rank, e.post.author.id, e.gapS])
+  eq('leaderboard', show(Q.rankLaps(made)), [[1, 'b', 0], [2, 'a', 0.5], [2, 'c', 0.5], [4, 'd', 1.751]])
+  eq('leaderboard by class', show(Q.rankLaps(made, 'Junior')), [[1, 'a', 0], [1, 'c', 0], [3, 'd', 1.251]])
+  eq('leaderboard of nothing', Q.rankLaps([]), [])
+  // Δ and thirds on a lap at 10 m/s against one at 8 m/s
+  const flat = (v) => Q.makeTrace({ dist: [0, 50, 400], t: [0, 50 / v, 400 / v], speed: [v, v, v], x: [0, 50, 400], y: [0, 0, 0] }, 400 / v)
+  const d = Q.deltaTo(flat(10), flat(8))
+  eq('Δ', [d[0], d[100], d[200]].map((q) => +q.toFixed(6)), [0, -5, -10])
+  eq('thirds', Q.sectorsOf(flat(10)), [13.333, 13.334, 13.333])
+  // WEB-100: a clip's clock along the lap and back again, on a lap that slows; both ends clamped
+  const clock = Array.from(Q.alongLap([10, 20, 30, 50], [2, 3, 5, 8], 5))
+  eq('the clip\'s clock', clock, [2, 3, 5, 6.5, 8])
+  eq('time to place and back', [0, 0.1, 0.25, 0.6, 1].map((f) => +Q.fractionAt(clock, Q.atFraction(clock, f)).toFixed(9)), [0, 0.1, 0.25, 0.6, 1])
+  eq('places off the clip', [Q.fractionAt(clock, -1), Q.fractionAt(clock, 99), Q.fractionAt([0, 0, 1], 0)], [0, 1, 0])
+  eq('no trace from a parked lap', Q.makeTrace({ dist: [0, 0], t: [0, 9], speed: [0, 0], x: [0, 0], y: [0, 0] }, 9), null)
+  eq('routes', ['', '#/', '#/analyse', '#/lap/a%2Fb', '#/lap/a/vs/b', '#/track/q', '#/u/x', '#/me', '#/lap', '#/%', '#/following', '#/tracks', '#/tracks/x', '#/records', '#/lap/a/analysis', '#/lap/a/analysis/vs/b', '#/lap/a/analysis/b'].map((h) => RT.parseRoute(h)),
+    [{ page: 'home', scope: 'everyone' }, { page: 'home', scope: 'everyone' }, { page: 'analyse' }, { page: 'lap', id: 'a/b', vs: null }, { page: 'lap', id: 'a', vs: 'b' },
+      { page: 'track', id: 'q' }, { page: 'user', handle: 'x' }, { page: 'me' }, { page: 'lost' }, { page: 'lost' },
+      { page: 'home', scope: 'following' }, { page: 'tracks' }, { page: 'lost' },
+      { page: 'records' }, { page: 'study', id: 'a', vs: null }, { page: 'study', id: 'a', vs: 'b' }, { page: 'lost' }])
+  // WEB-102: the records by hand, given out of order. a sets it, b ties (nothing), a betters its own (a record), c
+  // starts behind (nothing), c betters itself (a best), b takes it; another class and another track are their own.
+  const at = (id, who, s, when, cls = 'Junior', track = 'T') => ({ id, author: { id: who }, lapTimeS: s, vehicleClass: cls, createdAt: when, track: { id: track, name: track } })
+  const laps = [at('6', 'b', 39.9, 6), at('1', 'a', 41, 1), at('2', 'b', 41, 2), at('3', 'a', 40.5, 3), at('4', 'c', 42, 4), at('5', 'c', 41.75, 5), at('7', 'a', 45, 7, 'Senior'), at('8', 'a', 50, 8, 'Junior', 'S')]
+  const told = (l) => [...Q.honoursOf(l).honours].map(([id, h]) => `${id} ${h.kind} ${h.byS} ${h.stands}`).sort()
+  eq('honours', told(laps), ['1 record null false', '3 record 0.5 false', '5 best 0.25 true', '6 record 0.6 true', '7 record null true', '8 record null true'])
+  eq('honours, the holder deleted', told(laps.filter((p) => p.id !== '6')), ['1 record null false', '3 record 0.5 true', '5 best 0.25 true', '7 record null true', '8 record null true'])
+  const steps = (h) => h.map((s) => [s.lap.id, s.byS, s.until])
+  const bk = Q.recordBook(laps)
+  eq('record book', bk.map((t) => [t.track.id, t.classes.map((c) => [c.vehicleClass, c.lap.id, c.marginS, c.second?.id ?? null, steps(c.history)])]),
+    [['S', [['Junior', '8', null, null, [['8', null, null]]]]],
+      ['T', [['Junior', '6', 0.6, 'a', [['6', 0.6, null], ['3', 0.5, 6], ['1', null, 3]]], ['Senior', '7', null, null, [['7', null, null]]]]]])
+  eq('a tie is no margin', Q.recordBook(laps.slice(1, 3))[0].classes.map((c) => [c.lap.id, c.marginS, c.second.id]), [['1', 0, 'b']])
+  for (const t of Q.recordBook(w.posts)) for (const c of t.classes) {
+    eq(`${t.track.name} ${c.vehicleClass}: the holder leads the leaderboard`, Q.rankLaps(w.posts.filter((p) => p.track.id === t.track.id), c.vehicleClass)[0].post.id, c.lap.id)
+  }
+  // ...a sample lap in full: the trace's own samples are among it, and the analysis app's Δ on the Session made
+  // of two of them is the lap page's, to the millisecond, at every sample; as is the last to the lap table's.
+  const full = new Map(), it = W.worldInSteps(W.SEED, full)
+  while (!it.next().done);
+  const TS = await import('../social/toSession.ts'), CMP = await import('./compare.ts')
+  let gs = 0
+  for (const [id, f] of full) {
+    const p = w.posts.find((q) => q.id === id), tele = f(), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post
+    if (tele.t.length !== Q.TELEMETRY_N || p.trace.t.some((v, i) => tele.t[4 * i] !== v || tele.speed[4 * i] !== p.trace.speed[i])) fail(`social ${id}: its telemetry is not its trace`)
+    if (tele.g.across.length !== Q.TELEMETRY_N || !tele.g.across.every((v) => Math.abs(v) < 4) || !tele.g.along.every((v) => Math.abs(v) < 3)) fail(`social ${id}: g out of a kart's reach`)
+    gs = Math.max(gs, ...tele.g.across.map(Math.abs))
+    const s = TS.toSession(id, 'x', 'y', [{ tele, label: 'a' }, { tele: full.get(rec.id)(), label: 'b' }])
+    const want = Q.deltaTo(p.trace, rec.trace)
+    want.forEach((d, i) => { if (Math.abs(CMP.deltaBetween(s, 1, 2, s.t[4 * i]) - d) > 1e-6) fail(`social ${id}: Δ at sample ${i}: ${CMP.deltaBetween(s, 1, 2, s.t[4 * i])} ≠ ${d}`) })
+  }
+  const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
+  eq('digest', digest, '6c1005a6a11b2bc0')
+  console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

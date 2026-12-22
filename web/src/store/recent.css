@@ -1,0 +1,19 @@
+/* The Recent list's rows (WEB-20), out of index.html since WEB-102: loaded with the chunk that draws them.
+   The heights are the ones index.html reserves: 24 + 6 + 48n. */
+.recent-h { margin: 0 0 6px; height: 24px; line-height: 24px; font-size: var(--t-xs); font-weight: 650;
+  color: var(--dim); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--s2); }
+.recent-list { list-style: none; margin: 0; padding: 0; max-height: 288px; overflow-y: auto; }
+.recent-row { display: flex; height: 48px; border-top: 1px solid var(--line); }
+.recent-open { flex: 1; min-width: 0; display: grid; align-items: center; gap: var(--s3); text-align: left;
+  grid-template-columns: 1.7fr 1.5fr 1.1fr .7fr .9fr; padding: 0 var(--s2); font-size: 14px;
+  background: none; border: 0; border-radius: var(--r1); }
+.recent-open:hover { background: var(--panel); }
+.recent-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-name { font-weight: 600; }
+.r-track, .r-date, .r-laps { color: var(--dim); }
+.r-best { text-align: right; font-variant-numeric: tabular-nums; color: var(--acc); font-weight: 600; }
+.recent-x { flex: none; width: var(--tap); height: var(--tap); margin: 2px 0; padding: 0; font-size: 22px;
+  line-height: 1; background: none; border: 0; color: var(--dim); }
+.recent-x:hover { color: var(--fg); }
+@media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: 1.6fr .7fr .9fr; } }
+.home .recent-list { max-height: 144px; }   /* the band over Home's laps: three rows, then it scrolls */

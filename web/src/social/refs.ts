@@ -1,0 +1,50 @@
+// What a lap can be compared with (WEB-98, WEB-100): the track record, one of the user's own shared laps
+// there, or a lap of the open recording, never shared. The lap's page and its analysis (WEB-102) share it.
+
+import { store } from '../app/store'
+import type { Lap, Session } from '../contracts'
+import { api } from './api'
+import type { LapPost, LapTelemetry } from './contracts'
+import { telemetryOfLap, traceOfLap } from './fromSession'
+import { sectorsOf } from './maths'
+import { lapOf, trackOf } from './mine'
+import { day } from './ui'
+
+export type Ref = Pick<LapPost, 'id' | 'lapTimeS' | 'sectorsS' | 'trace'> & { label: string; post?: LapPost; open?: [Session, Lap] }
+
+/** The open recording's laps, quickest first; `sure`: it was shared to this track, or is known by its name. */
+async function openLaps(post: LapPost): Promise<{ laps: Ref[]; sure: boolean }> {
+  const { session: s } = store.get()
+  if (!s || s.videoOnly) return { laps: [], sure: false }
+  const [track, from] = await Promise.all([trackOf(s), lapOf(s, post.id)])
+  const laps = s.laps.filter((l) => l.valid && l !== from).sort((a, b) => a.timeS - b.timeS).flatMap((l): Ref[] => {
+    const trace = traceOfLap(s, l)
+    return trace ? [{ id: `open-${l.n}`, lapTimeS: Math.round(l.timeS * 1000) / 1000, sectorsS: sectorsOf(trace), trace, label: `Lap ${l.n}`, open: [s, l] }] : []
+  })
+  return { laps, sure: track === post.track.id || s.track.name === post.track.name }
+}
+
+export interface Refs {
+  post: LapPost
+  record: Ref | null
+  mine: Ref[]
+  open: { laps: Ref[]; sure: boolean }
+  isMine: boolean
+}
+
+export async function loadRefs(id: string): Promise<Refs> {
+  const post = await api.post(id)
+  const [track, shared, me, open] = await Promise.all([api.track(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post)])
+  const ref = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
+  return { post, record: track.record ? ref(track.record, track.record.author.name) : null, open, isMine: me?.id === post.author.id,
+    mine: shared.filter((p) => p.id !== post.id).map((p) => ref(p, day(p.createdAt))) }
+}
+
+/** The one the address names, among the user's own and the open recording's; and what is shown: it, or else
+ *  the record (an address naming any other: that recording is closed, say). */
+export function chosen(d: Refs | null, vs: string | null): { picked: Ref | null; vs: Ref | null } {
+  const picked = d && vs ? [...d.mine, ...d.open.laps].find((p) => p.id === vs) ?? null : null
+  return { picked, vs: picked ?? (d?.record && d.record.id !== d.post.id ? d.record : null) }
+}
+
+export const telemetryOf = async (r: Ref): Promise<LapTelemetry> => (r.open ? telemetryOfLap(...r.open) : null) ?? (r.post ? api.telemetry(r.id) : r.trace)

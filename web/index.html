@@ -64,11 +64,21 @@
     pointer-events: none; }
   @media (max-width: 480px) { .row { width: 100%; } .row button { flex: 1 1 0; } .target { padding: var(--s5) var(--s4); } }
 
+  /* Home (WEB-102): the drop screen as a band; its laps come below it (social/nav.ts), moving nothing. */
+  .home { overflow-y: scroll; }
+  .home #app { min-height: 0; }
+  .home #drop { padding: 68px var(--s4) 0; gap: var(--s3); }
+  .home .brand { position: absolute; top: 12px; left: var(--s4); }
+  .home .lede, .home .target > svg { display: none; }
+  .home .target, .home #recent { width: 100%; max-width: 1088px; }
+  .home .target { flex-flow: row wrap; justify-content: center; padding: var(--s4); }
+  .home #msg { width: 100%; min-height: 0; margin-top: -8px; }
+
   /* The acknowledgement (journey step 2). */
   #ack { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
     gap: var(--s3); padding: var(--s5); text-align: center; }
-  body.acked #drop { display: none; }
-  body.acked #ack { display: flex; }
+  .acked #drop, .social #drop { display: none; }
+  .acked #ack { display: flex; }
   #ack-names { font-weight: 650; font-size: var(--t-l); overflow-wrap: anywhere; max-width: 40em; }
   #ack-status { color: var(--dim); }
   .bar { width: min(420px, 80vw); height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
@@ -79,29 +89,14 @@
   @media (prefers-reduced-motion: reduce) {
     .bar > i { animation-duration: 4s; } *, ::after { transition: none !important; } }
 
-  /* The Recent list (WEB-20): filled by a lazy chunk; its rows' space is reserved below before
-     paint from a count in localStorage, so nothing jumps when it arrives. Heights: 24 + 6 + 48n. */
+  /* The Recent list (WEB-20): filled by a lazy chunk, which brings its rows' looks (store/recent.css);
+     their space is reserved below before paint from a count in localStorage: 24 + 6 + 48n. */
   #recent { width: min(640px, 100%); text-align: left; }
   #recent[hidden] { display: none; }
-  .recent-h { margin: 0 0 6px; height: 24px; line-height: 24px; font-size: var(--t-xs); font-weight: 650;
-    color: var(--dim); text-transform: uppercase; letter-spacing: .06em; padding: 0 var(--s2); }
-  .recent-list { list-style: none; margin: 0; padding: 0; max-height: 288px; overflow-y: auto; }
-  .recent-row { display: flex; height: 48px; border-top: 1px solid var(--line); }
-  .recent-open { flex: 1; min-width: 0; display: grid; align-items: center; gap: var(--s3); text-align: left;
-    grid-template-columns: 1.7fr 1.5fr 1.1fr .7fr .9fr; padding: 0 var(--s2); font-size: 14px;
-    background: none; border: 0; border-radius: var(--r1); }
-  .recent-open:hover { background: var(--panel); }
-  .recent-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .r-name { font-weight: 600; }
-  .r-track, .r-date, .r-laps { color: var(--dim); }
-  .r-best { text-align: right; font-variant-numeric: tabular-nums; color: var(--acc); font-weight: 600; }
-  .recent-x { flex: none; width: var(--tap); height: var(--tap); margin: 2px 0; padding: 0; font-size: 22px;
-    line-height: 1; background: none; border: 0; color: var(--dim); }
-  .recent-x:hover { color: var(--fg); }
-  @media (max-width: 560px) { .r-date, .r-track { display: none; } .recent-open { grid-template-columns: 1.6fr .7fr .9fr; } }
 </style>
 </head>
 <body>
+<script>document.body.className=/^(#\/(following)?)?$/.test(location.hash)?'home':/^#\/(?!a)/.test(location.hash)?'social':''</script>
 <div id="app">
   <section id="drop">
     <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1e222a"/><path d="M7 23a10 10 0 1 1 18 0" fill="none" stroke="#ffb21e" stroke-width="3" stroke-linecap="round"/><path d="M16 19l5-7" stroke="#dde1e8" stroke-width="3" stroke-linecap="round"/></svg>Pacer</p>
@@ -119,7 +114,7 @@
     <p class="note privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Your video never leaves this computer.</p>
     <input id="file" type="file" multiple accept=".mp4,.MP4,video/mp4" hidden>
     <section id="recent" aria-label="Recent sessions" hidden></section>
-    <script>try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,6)*48+'px'}}catch(e){}</script>
+    <script>document.getElementById('choose-dir').hidden=!window.showDirectoryPicker;try{var n=+localStorage.getItem('pacer.recent')||0,r=document.getElementById('recent');if(n>0){r.hidden=false;r.style.minHeight=30+Math.min(n,document.body.className=='home'?3:6)*48+'px'}}catch(e){}</script>
   </section>
   <section id="ack" aria-live="polite">
     <div id="ack-names"></div>

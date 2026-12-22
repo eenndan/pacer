@@ -1,15 +1,17 @@
-// A tiny promise wrapper over IndexedDB (WEB-20): no dependency, three object stores.
+// A tiny promise wrapper over IndexedDB (WEB-20): no dependency, four object stores.
 // Everything stays in this browser profile — nothing here is ever sent anywhere.
 //
 //   sessions  the Recent list's compact records (with the files' handles), key `id`
 //   cache     the computed Session of each record (its typed arrays), key `id` — read only on
 //             reopen, so listing the Recent sessions never loads the heavy arrays
 //   pbs       per named track, the best clean lap ever, key `track`
+//   social    WEB-98, version 2: this browser's own profile, shared laps, new tracks, likes, comments
+//             and follows (social/localApi.ts), key `id` with the kind before its colon
 
-export type StoreName = 'sessions' | 'cache' | 'pbs'
+export type StoreName = 'sessions' | 'cache' | 'pbs' | 'social'
 
 const NAME = 'pacer'
-const VERSION = 1
+const VERSION = 2
 let opening: Promise<IDBDatabase> | null = null
 
 function open(): Promise<IDBDatabase> {
@@ -22,6 +24,7 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'id' })
       if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache', { keyPath: 'id' })
       if (!db.objectStoreNames.contains('pbs')) db.createObjectStore('pbs', { keyPath: 'track' })
+      if (!db.objectStoreNames.contains('social')) db.createObjectStore('social', { keyPath: 'id' })
     }
     req.onsuccess = () => {
       const db = req.result
@@ -57,9 +60,9 @@ export async function get<T>(store: StoreName, key: IDBValidKey): Promise<T | un
   return done(db.transaction(store).objectStore(store).get(key)) as Promise<T | undefined>
 }
 
-export async function getAll<T>(store: StoreName): Promise<T[]> {
+export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
   const db = await open()
-  return done(db.transaction(store).objectStore(store).getAll()) as Promise<T[]>
+  return done(db.transaction(store).objectStore(store).getAll(range)) as Promise<T[]>
 }
 
 /** Puts and deletes across stores in one transaction: all or nothing. */

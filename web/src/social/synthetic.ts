@@ -1,0 +1,267 @@
+// The sample content of the local build (WEB-98): invented people on invented tracks, generated
+// from a seed. Nothing here comes from a recording, a real circuit or a real person — the outlines
+// are polygons typed below with their corners rounded, and every speed trace is a point mass driven
+// round one of them. The same seed gives the same world, to the last digit (check.mjs).
+
+import type { Comment, Conditions, LapPost, LapTelemetry, Track, User, VehicleClass } from './contracts'
+import { TELEMETRY_N, alongLap, makeTrace, sectorsOf } from './maths'
+
+export const SEED = 98
+/** The newest sample post. A fixed date: the content must not depend on when it is generated. */
+const NEWEST = Date.UTC(2026, 11, 20, 17, 30)
+export const POSTS = 60
+
+/** mulberry32: 32 bits of state, uniform in [0, 1). */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// ---- tracks ------------------------------------------------------------------------------------
+
+type P = readonly [number, number]
+/** A polygon in metres and the radius of each corner; lap direction is the order typed. */
+interface Shape { id: string; name: string; country: string; pts: readonly (readonly [number, number, number])[] }
+
+const SHAPES: readonly Shape[] = [
+  { id: 'quillmere', name: 'Quillmere Park', country: 'Norvane',
+    pts: [[0, 0, 22], [250, 0, 16], [290, 90, 14], [205, 75, 11], [190, 150, 18], [95, 160, 13], [110, 80, 12], [15, 95, 18]] },
+  { id: 'dustbowl-nine', name: 'Dustbowl Nine', country: 'Eastmarch',
+    pts: [[0, 0, 15], [150, -25, 26], [310, 20, 15], [285, 85, 12], [175, 55, 14], [160, 125, 11], [270, 150, 13], [240, 205, 15], [60, 190, 20], [45, 90, 12], [-35, 70, 14]] },
+  { id: 'marrow-bay', name: 'Marrow Bay Ring', country: 'Calder Isles',
+    pts: [[0, 0, 30], [200, -40, 34], [330, 40, 20], [290, 130, 16], [215, 95, 18], [150, 170, 14], [60, 120, 16], [-40, 130, 17]] },
+  { id: 'tinder-hollow', name: 'Tinder Hollow', country: 'Norvane',
+    pts: [[0, 0, 12], [140, 0, 10], [150, 60, 9], [90, 55, 9], [80, 110, 10], [165, 120, 11], [155, 175, 12], [10, 165, 12], [35, 85, 13]] },
+]
+
+/** The polygon with each corner replaced by an arc, as a dense closed line from the middle of its
+ *  first side (the start line), resampled to `n` equal steps. */
+function outlineOf(s: Shape, n: number): { line: P[]; lengthM: number } {
+  const m = s.pts.length
+  const dense: P[] = []
+  const at = (i: number) => s.pts[((i % m) + m) % m]!
+  const a0 = at(0), a1 = at(1)
+  const start: P = [(a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2]
+  dense.push(start)
+  for (let k = 1; k <= m; k++) {
+    const [px, py] = at(k - 1), [x, y, r] = at(k), [nx, ny] = at(k + 1)
+    const il = Math.hypot(px - x, py - y), ol = Math.hypot(nx - x, ny - y)
+    const u: P = [(px - x) / il, (py - y) / il], w: P = [(nx - x) / ol, (ny - y) / ol]
+    const half = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1]))) / 2
+    const cut = Math.min((1.7 * r) / Math.tan(half), 0.48 * il, 0.48 * ol)
+    const rad = cut * Math.tan(half)
+    const bis: P = [u[0] + w[0], u[1] + w[1]], bl = Math.hypot(...bis), cd = rad / Math.sin(half)
+    const c: P = [x + (bis[0] / bl) * cd, y + (bis[1] / bl) * cd]
+    const from = Math.atan2(y + u[1] * cut - c[1], x + u[0] * cut - c[0])
+    let sweep = Math.atan2(y + w[1] * cut - c[1], x + w[0] * cut - c[0]) - from
+    if (sweep > Math.PI) sweep -= 2 * Math.PI
+    if (sweep < -Math.PI) sweep += 2 * Math.PI
+    for (let j = 0; j <= 24; j++) dense.push([c[0] + rad * Math.cos(from + (sweep * j) / 24), c[1] + rad * Math.sin(from + (sweep * j) / 24)])
+  }
+  dense.push(start)
+  const d = [0]
+  for (let i = 1; i < dense.length; i++) d.push(d[i - 1]! + Math.hypot(dense[i]![0] - dense[i - 1]![0], dense[i]![1] - dense[i - 1]![1]))
+  const lengthM = d[d.length - 1]!
+  const line: P[] = []
+  let j = 0
+  for (let i = 0; i < n; i++) {
+    const q = (lengthM * i) / n
+    while (d[j + 1]! < q) j++
+    const f = (q - d[j]!) / (d[j + 1]! - d[j]! || 1)
+    line.push([dense[j]![0] + (dense[j + 1]![0] - dense[j]![0]) * f, dense[j]![1] + (dense[j + 1]![1] - dense[j]![1]) * f])
+  }
+  return { line, lengthM }
+}
+
+// ---- driving one lap ---------------------------------------------------------------------------
+
+/** What a class can do: top speed (m/s), cornering, drive and braking (m/s²). Invented figures. */
+const KIT: Record<string, { v: number; lat: number; acc: number; brk: number }> = {
+  Rental: { v: 19, lat: 12, acc: 2.3, brk: 6 },
+  Junior: { v: 25, lat: 16, acc: 3.2, brk: 8.5 },
+  Senior: { v: 30, lat: 19, acc: 4.2, brk: 10 },
+  Shifter: { v: 37, lat: 21, acc: 6.2, brk: 12 },
+}
+const GRIP: Record<Conditions, number> = { Dry: 1, Damp: 0.84, Wet: 0.68 }
+const GRID = 360
+
+/** A smooth closed wobble, about ±1. */
+function wobble(r: () => number, terms: number): (f: number) => number {
+  const w = Array.from({ length: terms }, (_, k) => [k + 1, r() * 2 * Math.PI, (0.5 + r()) / Math.sqrt(terms)] as const)
+  return (f) => w.reduce((s, [k, p, a]) => s + a * Math.sin(2 * Math.PI * k * f + p), 0)
+}
+
+/** A flying lap: corner speeds from the line's curvature, joined by what the kit can brake and pull. */
+function drive(track: { line: P[]; lengthM: number }, kit: string, grip: number, skill: number, r: () => number) {
+  const { v: top, lat, acc, brk } = KIT[kit]!
+  const n = track.line.length
+  const at = (i: number) => track.line[((i % n) + n) % n]!
+  const off = wobble(r, 5), feel = wobble(r, 9)
+  const x: number[] = [], y: number[] = []
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = at(i - 1), [bx, by] = at(i + 1), l = Math.hypot(bx - ax, by - ay) || 1, o = 1.1 * off(i / n)
+    x.push(at(i)[0] - ((by - ay) / l) * o)
+    y.push(at(i)[1] + ((bx - ax) / l) * o)
+  }
+  const ds = track.lengthM / n
+  const cap: number[] = []
+  for (let i = 0; i < n; i++) {
+    // The heading's change over ±2 steps of the centre line.
+    const [ax, ay] = at(i - 2), [bx, by] = at(i), [cx, cy] = at(i + 2)
+    let turn = Math.atan2(cy - by, cx - bx) - Math.atan2(by - ay, bx - ax)
+    if (turn > Math.PI) turn -= 2 * Math.PI
+    if (turn < -Math.PI) turn += 2 * Math.PI
+    const k = Math.abs(turn) / (2 * ds)
+    const g = lat * grip * skill * (1 + 0.035 * feel(i / n))
+    cap.push(Math.min(top * (0.97 + 0.03 * skill), Math.sqrt(g / Math.max(k, 1e-4))))
+  }
+  const v = cap.slice()
+  for (let i = 1; i < 2 * n; i++) {
+    const p = v[(i - 1) % n]!
+    v[i % n] = Math.min(v[i % n]!, Math.sqrt(p * p + 2 * acc * grip * skill * Math.max(0, 1 - (p / (top * 1.06)) ** 2) * ds))
+  }
+  for (let i = 2 * n - 2; i >= 0; i--) {
+    const p = v[(i + 1) % n]!
+    v[i % n] = Math.min(v[i % n]!, Math.sqrt(p * p + 2 * brk * grip * skill * ds))
+  }
+  const c = { dist: [0], t: [0], speed: [v[0]!], x: [x[0]!], y: [y[0]!] }
+  for (let i = 1; i <= n; i++) {
+    c.dist.push(i * ds)
+    c.t.push(c.t[i - 1]! + (2 * ds) / (v[i - 1]! + v[i % n]!))
+    c.speed.push(v[i % n]!)
+    c.x.push(x[i % n]!)
+    c.y.push(y[i % n]!)
+  }
+  return c
+}
+
+type Drive = ReturnType<typeof drive>
+
+/** A lap in full (WEB-102), with the g of a point mass on its own line: v² × curvature, v × dv/ds. */
+function telemetryOf(c: Drive, lapTimeS: number): LapTelemetry {
+  const n = c.x.length - 1, ds = c.dist[1]!, G = 9.80665
+  const i = (k: number) => ((k % n) + n) % n
+  const head = (a: number, b: number) => Math.atan2(c.y[i(b)]! - c.y[i(a)]!, c.x[i(b)]! - c.x[i(a)]!)
+  const at = c.x.map((_, k) => {
+    let turn = head(k, k + 3) - head(k - 3, k)
+    if (turn > Math.PI) turn -= 2 * Math.PI
+    if (turn < -Math.PI) turn += 2 * Math.PI
+    const v = c.speed[k]!
+    return [(v * v * turn) / (3 * ds) / G, (v * (c.speed[i(k + 1)]! - c.speed[i(k - 1)]!)) / (2 * ds) / G] as const
+  })
+  const col = (j: 0 | 1) => Array.from(alongLap(c.dist, at.map((g) => g[j]), TELEMETRY_N), (g) => Math.round(g * 100) / 100)
+  return { ...makeTrace(c, lapTimeS, TELEMETRY_N)!, g: { across: col(0), along: col(1), source: 'gps' } }
+}
+
+// ---- people and words --------------------------------------------------------------------------
+
+const PEOPLE: readonly [handle: string, name: string, kit: VehicleClass, bio: string][] = [
+  ['apex_otter', 'Apex Otter', 'Senior', 'Late on the brakes, early on the snacks.'],
+  ['kerb_heron', 'Kerb Heron', 'Junior', 'Stands on one wheel at every hairpin.'],
+  ['slipstream_newt', 'Slipstream Newt', 'Rental', 'Whatever kart they hand me.'],
+  ['turbo_turnip', 'Turbo Turnip', 'Shifter', 'Six gears, mostly third.'],
+  ['chicane_moth', 'Chicane Moth', 'Senior', 'Drawn to bright brake lights.'],
+  ['lift_n_coast', 'Lift N. Coast', 'Rental', 'Saving fuel I do not pay for.'],
+  ['marshal_mallow', 'Marshal Mallow', 'Junior', 'Soft hands, soft tyres.'],
+  ['oversteer_owl', 'Oversteer Owl', 'Shifter', 'I can see behind me. Often.'],
+  ['gravel_gecko', 'Gravel Gecko', 'Rental', 'Track limits are a suggestion.'],
+  ['pit_lane_pixel', 'Pit Lane Pixel', 'Senior', 'Data first, excuses second.'],
+  ['captain_understeer', 'Captain Understeer', 'Junior', 'Turning in, one day.'],
+  ['redline_radish', 'Redline Radish', 'Shifter', 'Short straights, tall stories.'],
+]
+const CAPTIONS = [
+  'Braked one marker later into the last corner and it finally stuck.',
+  'Found two tenths by doing less with the wheel.',
+  'Lost the rear on the exit, kept it anyway.',
+  'New personal best. The middle sector is still a mess.',
+  'Tyres came in on lap six and then it all worked.',
+  'Trying a wider entry. Slower in, a lot faster out.',
+  'Clean lap, no traffic. No excuses either.',
+  'Gave up the first corner to win the straight.',
+  'Watch the minimum speed in the slow one. Rolling more there next time.',
+  'Track was greasy until noon.',
+  'Last lap of the day, sun in my eyes.',
+  '',
+]
+const REMARKS = [
+  'That exit is lovely. How late are you on the throttle?',
+  'You are giving away time before the slow corner, look at the trace.',
+  'Huge minimum speed there.',
+  'What tyre pressures were you on?',
+  'Same line as me, but a tenth quicker. Annoying.',
+  'Try turning in a kart length later.',
+  'Clean!',
+  'I need to see this one next to mine.',
+]
+
+export interface World {
+  users: User[]
+  tracks: Track[]
+  /** Newest first; counts are the sample's own, before anything this browser adds. */
+  posts: LapPost[]
+  comments: Comment[]
+  followers: Map<string, number>
+}
+
+export function makeWorld(seed = SEED): World {
+  const w = worldInSteps(seed)
+  for (;;) {
+    const s = w.next()
+    if (s.done) return s.value
+  }
+}
+
+/** The same world, a lap at a time: ~15 ms of work that a page can spread over its frames (WEB-102).
+ *  `full` is given each lap's telemetry, computed when it is asked for. */
+export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>): Generator<void, World> {
+  const r = rng(seed)
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
+  const shapes = SHAPES.map((s) => ({ s, ...outlineOf(s, GRID) }))
+  yield
+  const tracks: Track[] = shapes.map(({ s, line, lengthM }) => {
+    const cx = line.reduce((a, p) => a + p[0], 0) / line.length, cy = line.reduce((a, p) => a + p[1], 0) / line.length
+    return { id: s.id, name: s.name, country: s.country, lengthM: Math.round(lengthM),
+      outline: line.filter((_, i) => i % 3 === 0).map(([x, y]) => [Math.round((x - cx) * 10) / 10, Math.round((y - cy) * 10) / 10]) }
+  })
+  const users: User[] = PEOPLE.map(([handle, name, , bio], i) => ({
+    id: `s-${i + 1}`, handle, name, bio, avatarSeed: Math.floor(r() * 0xffffffff), homeTrackId: tracks[i % tracks.length]!.id }))
+  const skill = users.map(() => 0.9 + 0.1 * r())
+  const followers = new Map(users.map((u) => [u.id, 3 + Math.floor(r() * 240)]))
+  const posts: LapPost[] = []
+  const comments: Comment[] = []
+  let when = NEWEST
+  for (let k = 0; k < POSTS; k++) {
+    const w = k < users.length ? k : Math.floor(r() * users.length)   // everyone has shared something
+    const home = tracks.findIndex((t) => t.id === users[w]!.homeTrackId)
+    const q = r() < 0.5 ? home : Math.floor(r() * tracks.length)
+    const wx = r()
+    const conditions: Conditions = wx < 0.78 ? 'Dry' : wx < 0.92 ? 'Damp' : 'Wet'
+    const vehicleClass = PEOPLE[w]![2]
+    const lap = drive(shapes[q]!, vehicleClass, GRIP[conditions], skill[w]! * (0.97 + 0.03 * r()), r)
+    const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000
+    const trace = makeTrace(lap, lapTimeS)!
+    const { id, name, country, lengthM } = tracks[q]!
+    const post: LapPost = { id: `s${k + 1}`, author: users[w]!, track: { id, name, country, lengthM }, lapTimeS, createdAt: when,
+      vehicleClass, conditions, caption: pick(CAPTIONS), visibility: 'public', sectorsS: sectorsOf(trace), trace,
+      likeCount: Math.floor(r() ** 2 * 90), commentCount: 0, likedByMe: false }
+    let at = when
+    for (let c = Math.floor(r() * 4); c > 0; c--) {
+      at += Math.floor((5 + r() * 90) * 60e3)
+      let a = Math.floor(r() * users.length)
+      if (a === w) a = (a + 1) % users.length
+      comments.push({ id: `sc${comments.length + 1}`, postId: post.id, author: users[a]!, text: pick(REMARKS), createdAt: at })
+      post.commentCount++
+    }
+    posts.push(post)
+    full?.set(post.id, () => telemetryOf(lap, lapTimeS))
+    yield
+    when -= Math.floor((1 + r() * 14) * 3600e3)
+  }
+  return { users, tracks, posts, comments, followers }
+}

@@ -1,0 +1,398 @@
+// `SocialApi` answered inside this browser (WEB-98): the synthetic world (synthetic.ts) under this
+// profile's own records in IndexedDB. No request is ever made; nothing leaves the machine. Every
+// call reads the store afresh, so two tabs agree and a reload shows what was kept.
+//
+// `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
+
+import { get, getAll, write } from '../store/db'
+import { LOCK, claim, isMaking, release } from './clipState'
+import { clipFile, removeClip } from './clipStore'
+import {
+  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedScope,
+  type ClipFigures, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type ShareDraft, type SocialApi,
+  type Track, type TrackPage, type TrackRecords, type User, type UserProfile,
+} from './contracts'
+import { honoursOf, rankLaps, recordBook, sectorsOf } from './maths'
+import { SEED, type World, worldInSteps } from './synthetic'
+
+const PAGE = 8
+const ME = 'me'
+
+// The records of the `social` store; the id's prefix is the kind.
+type Rec =
+  | { id: 'profile'; user: User | null }                     // null: signed out
+  | { id: `post:${string}`; post: KeptPost }
+  | { id: `track:${string}`; track: Track }
+  | { id: `like:${string}` }
+  | { id: `follow:${string}` }
+  | { id: `comment:${string}`; comment: Omit<Comment, 'author'> }
+  | { id: `~tele:${string}`; telemetry: LapTelemetry }
+/** `~` sorts after every other kind: a lap's telemetry (~30 KB) is read by its own id, never with the rest. */
+const BUT_TELEMETRY = '~'
+
+type KeptPost = Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media'> & { trackId: string; media?: KeptMedia }
+/** The clip and its poster are files in OPFS (clipStore.ts); the record has their figures only. */
+interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean; video?: ClipFigures }
+
+const STOPPED = "The video wasn't finished: the page was closed."
+
+/** Until it is edited, everyone is "You": nothing asks for a name before a like or a share. */
+const GUEST: User = { id: ME, handle: 'you', name: 'You', avatarSeed: 7, homeTrackId: null, bio: '' }
+
+interface State {
+  me: User | null
+  tracks: Track[]
+  /** Newest first, the counts and likedByMe this browser's own. */
+  posts: LapPost[]
+  comments: Comment[]
+  follows: Set<string>
+}
+
+/** Runs a generator to its end in slices shorter than a frame, and not at all while a dropped recording is
+ *  being read (WEB-102): the laps on Home can wait, the first lap time cannot. */
+const SLICE_MS = 5
+async function inSlices<T>(g: Generator<void, T>): Promise<T> {
+  for (;;) {
+    while (document.body.classList.contains('acked')) await new Promise((r) => setTimeout(r, 100))
+    const end = performance.now() + SLICE_MS
+    do {
+      const s = g.next()
+      if (s.done) return s.value
+    } while (performance.now() < end)
+    await new Promise((r) => setTimeout(r))
+  }
+}
+
+export class LocalApi implements SocialApi {
+  private readonly latencyMs: number
+  private making: Promise<World> | null = null
+  private world: World | null = null
+  /** The sample laps in full, each computed when it is opened. */
+  private readonly full = new Map<string, () => LapTelemetry>()
+  /** Object URLs of a post's files, made once each: they hold no bytes, and an <img> or <video> reads
+   *  from them by range. */
+  private readonly urls = new Map<string, Partial<Record<'jpg' | 'mp4', string>>>()
+  constructor(latencyMs = 0) {
+    this.latencyMs = latencyMs
+  }
+
+  // ---- the store ---------------------------------------------------------------------------------
+
+  private async state(): Promise<State> {
+    if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs))
+    const w = (this.world = await (this.making ??= inSlices(worldInSteps(SEED, this.full))))
+    // Storage off (a private window, say): the sample content still reads; only writes fail.
+    const recs = await getAll<Rec>('social', IDBKeyRange.upperBound(BUT_TELEMETRY)).catch(() => [] as Rec[])
+    let me: User | null = GUEST
+    const tracks = [...w.tracks], own: Extract<Rec, { post: unknown }>[] = [], comments = [...w.comments]
+    const likes = new Set<string>(), follows = new Set<string>(), said: Omit<Comment, 'author'>[] = []
+    for (const r of recs) {
+      if ('user' in r) me = r.user
+      else if ('post' in r) own.push(r)
+      else if ('track' in r) tracks.push(r.track)
+      else if ('comment' in r) said.push(r.comment)
+      else if (r.id.startsWith('like:')) likes.add(r.id.slice(5))
+      else if (r.id.startsWith('follow:')) follows.add(r.id.slice(7))
+    }
+    // Signed out, this browser's own laps and comments stay, under the default name.
+    const author = me ?? GUEST
+    for (const c of said) comments.push({ ...c, author })
+    const added = new Map<string, number>()
+    for (const c of said) added.set(c.postId, (added.get(c.postId) ?? 0) + 1)
+    const media = await this.mediaOf(own.map((r) => r.post))
+    const mine = own.flatMap(({ post: { trackId, media: _, ...p } }): LapPost[] => {
+      const t = tracks.find((k) => k.id === trackId)
+      return t ? [{ ...p, author, track: { id: t.id, name: t.name, country: t.country, lengthM: t.lengthM }, likeCount: 0, commentCount: 0, likedByMe: false,
+        ...(media.has(p.id) ? { media: media.get(p.id)! } : {}) }] : []
+    })
+    const posts = [...mine, ...w.posts].map((p) => ({ ...p, likedByMe: likes.has(p.id),
+      likeCount: p.likeCount + (likes.has(p.id) ? 1 : 0), commentCount: p.commentCount + (added.get(p.id) ?? 0) }))
+    posts.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+    const { honours } = honoursOf(posts)
+    for (const p of posts as LapPost[]) if (honours.has(p.id)) p.honour = honours.get(p.id)!
+    return { me, tracks, posts, comments, follows }
+  }
+
+  private async mediaOf(posts: KeptPost[]): Promise<Map<string, LapMedia>> {
+    const with_ = posts.filter((p) => p.media)
+    // A clip is being made in this page, or in another (which then holds its lock); otherwise the page
+    // that was making it is gone.
+    const held = with_.some((p) => p.media!.state === 'preparing' && !isMaking(p.id))
+      ? new Set((await navigator.locks?.query().catch(() => null))?.held?.map((l) => l.name)) : null
+    return new Map(await Promise.all(with_.map(async ({ id, media }): Promise<[string, LapMedia]> => {
+      const { state, line, poster, video } = media!
+      const posterUrl = poster ? await this.url(id, 'jpg') : null
+      const failed = (why?: string): LapMedia => ({ state: 'failed', line: why, posterUrl, video: null })
+      if (state === 'failed') return [id, failed(line)]
+      if (state === 'preparing') return [id, isMaking(id) || held?.has(LOCK + id) ? { state, posterUrl, video: null } : failed(STOPPED)]
+      const url = await this.url(id, 'mp4')
+      return [id, url && video ? { state, posterUrl, video: { ...video, url } } : failed("The video isn't in this browser's storage any more.")]
+    })))
+  }
+
+  private async url(id: string, ext: 'jpg' | 'mp4'): Promise<string | null> {
+    const kept = this.urls.get(id) ?? {}
+    if (!kept[ext]) {
+      const f = await clipFile(id, ext).then((h) => h.getFile()).catch(() => null)
+      if (!f) return null
+      this.urls.set(id, Object.assign(this.urls.get(id) ?? {}, { [ext]: URL.createObjectURL(f) }))
+    }
+    return this.urls.get(id)![ext]!
+  }
+  private forget(id: string, ext: 'jpg' | 'mp4'): void {
+    const u = this.urls.get(id)
+    if (u?.[ext]) URL.revokeObjectURL(u[ext]!)
+    if (u) delete u[ext]
+  }
+
+  private async save(ops: { put?: Rec; del?: string }[]): Promise<void> {
+    try {
+      await write(ops.map((o) => ({ store: 'social' as const, ...o })))
+    } catch (e) {
+      console.warn('[social] not saved:', e)
+      throw new SocialError('unavailable', "This browser wouldn't save that — its storage is full or switched off.")
+    }
+  }
+
+  private async signedIn(): Promise<State & { me: User }> {
+    const s = await this.state()
+    if (!s.me) throw new SocialError('signed-out', 'Set up your local profile first.')
+    return s as State & { me: User }
+  }
+
+  /** Keyset paging: the cursor names the last row shown, so a lap shared meanwhile shifts nothing. */
+  private page(posts: LapPost[], cursor?: string | null): FeedPage {
+    let from = 0
+    if (cursor) {
+      const [at, id] = [Number(cursor.slice(0, cursor.indexOf(':'))), cursor.slice(cursor.indexOf(':') + 1)]
+      from = posts.findIndex((p) => p.createdAt < at || (p.createdAt === at && p.id < id))
+      if (from < 0) return { items: [], next: null }
+    }
+    const items = posts.slice(from, from + PAGE), last = items[items.length - 1]
+    return { items, next: last && from + PAGE < posts.length ? `${last.createdAt}:${last.id}` : null }
+  }
+
+  private find(s: State, id: string): LapPost {
+    const p = s.posts.find((q) => q.id === id)
+    if (!p) throw new SocialError('not-found', "That lap isn't here any more.")
+    return p
+  }
+
+  private userOf(s: State, handle: string): User {
+    const u = s.me?.handle === handle ? s.me : this.world!.users.find((v) => v.handle === handle)
+    if (!u) throw new SocialError('not-found', `Nobody here is called @${handle}.`)
+    return u
+  }
+
+  // ---- reads -------------------------------------------------------------------------------------
+
+  async feed(cursor?: string | null, scope: FeedScope = 'everyone'): Promise<FeedPage> {
+    const s = await this.state()
+    return this.page(scope === 'everyone' ? s.posts : s.posts.filter((p) => s.me && s.follows.has(p.author.id)), cursor)
+  }
+
+  async records(): Promise<LapPost[]> {
+    const s = await this.state()
+    return s.tracks.map((t) => rankLaps(s.posts.filter((p) => p.track.id === t.id))[0]?.post)
+      .filter((p): p is LapPost => !!p).sort((a, b) => a.track.name.localeCompare(b.track.name))
+  }
+
+  async recordBook(): Promise<TrackRecords[]> {
+    return recordBook((await this.state()).posts)
+  }
+
+  async tracks(): Promise<Track[]> {
+    return (await this.state()).tracks.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async track(id: string): Promise<TrackPage> {
+    const s = await this.state()
+    const track = s.tracks.find((t) => t.id === id)
+    if (!track) throw new SocialError('not-found', "That track isn't here.")
+    return this.trackPage(s, track)
+  }
+
+  async trackPages(): Promise<TrackPage[]> {
+    const s = await this.state()
+    return s.tracks.sort((a, b) => a.name.localeCompare(b.name)).map((t) => this.trackPage(s, t))
+  }
+
+  private trackPage(s: State, track: Track): TrackPage {
+    const posts = s.posts.filter((p) => p.track.id === track.id), ranked = rankLaps(posts)
+    const has = new Set(posts.map((p) => p.vehicleClass))
+    return { track, record: ranked[0]?.post ?? null, laps: posts.length, drivers: ranked.length, classes: VEHICLE_CLASSES.filter((c) => has.has(c)) }
+  }
+
+  async trackLaps(id: string, cursor?: string | null): Promise<FeedPage> {
+    return this.page((await this.state()).posts.filter((p) => p.track.id === id), cursor)
+  }
+
+  async leaderboard(trackId: string, filters: LeaderboardFilters = {}): Promise<LeaderboardEntry[]> {
+    return rankLaps((await this.state()).posts.filter((p) => p.track.id === trackId), filters.vehicleClass)
+  }
+
+  private profile(s: State, user: User): UserProfile {
+    const laps = s.posts.filter((p) => p.author.id === user.id)
+    const tracks = [...new Set(laps.map((p) => p.track.id))]
+    const following = s.follows.has(user.id)
+    return { user, isMe: user.id === ME, following, followers: (this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
+      stats: { laps: laps.length, tracks: tracks.length,
+        records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length } }
+  }
+
+  async user(handle: string): Promise<UserProfile> {
+    const s = await this.state()
+    return this.profile(s, this.userOf(s, handle))
+  }
+
+  async userLaps(handle: string, cursor?: string | null): Promise<FeedPage> {
+    const s = await this.state(), u = this.userOf(s, handle)
+    return this.page(s.posts.filter((p) => p.author.id === u.id), cursor)
+  }
+
+  async myLaps(trackId: string): Promise<LapPost[]> {
+    const s = await this.state()
+    return s.me ? s.posts.filter((p) => p.author.id === ME && p.track.id === trackId).sort((a, b) => a.lapTimeS - b.lapTimeS) : []
+  }
+
+  async post(id: string): Promise<LapPost> {
+    return this.find(await this.state(), id)
+  }
+
+  async telemetry(postId: string): Promise<LapTelemetry> {
+    const p = this.find(await this.state(), postId)
+    const kept = await get<{ telemetry: LapTelemetry }>('social', `~tele:${postId}`).catch(() => undefined)
+    // A lap shared before WEB-102 has its trace alone.
+    return this.full.get(postId)?.() ?? kept?.telemetry ?? p.trace
+  }
+
+  async comments(postId: string): Promise<Comment[]> {
+    return (await this.state()).comments.filter((c) => c.postId === postId).sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  async me(): Promise<User | null> {
+    return (await this.state()).me
+  }
+
+  // ---- writes ------------------------------------------------------------------------------------
+
+  async follow(handle: string, on = true): Promise<UserProfile> {
+    const s = await this.signedIn(), u = this.userOf(s, handle)
+    if (u.id === ME) throw new SocialError('invalid', "You can't follow yourself.")
+    await this.save([on ? { put: { id: `follow:${u.id}` } } : { del: `follow:${u.id}` }])
+    if (on) s.follows.add(u.id)
+    else s.follows.delete(u.id)
+    return this.profile(s, u)
+  }
+
+  async like(postId: string, on = true): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>> {
+    const p = this.find(await this.signedIn(), postId)
+    await this.save([on ? { put: { id: `like:${postId}` } } : { del: `like:${postId}` }])
+    return { likedByMe: on, likeCount: p.likeCount + (on ? 1 : 0) - (p.likedByMe ? 1 : 0) }
+  }
+
+  async comment(postId: string, text: string): Promise<Comment> {
+    const s = await this.signedIn()
+    this.find(s, postId)
+    const said = text.trim()
+    if (!said || said.length > COMMENT_MAX) throw new SocialError('invalid', `A comment is 1 to ${COMMENT_MAX} characters.`)
+    const c = { id: crypto.randomUUID(), postId, text: said, createdAt: Date.now() }
+    await this.save([{ put: { id: `comment:${c.id}`, comment: c } }])
+    return { ...c, author: s.me }
+  }
+
+  async share(d: ShareDraft): Promise<LapPost> {
+    const s = await this.signedIn()
+    const n = d.trace.t.length
+    const whole = d.telemetry, m = whole?.t.length ?? 0
+    if (!(d.lapTimeS > 0) || n < 2 || [d.trace.speed, d.trace.x, d.trace.y].some((a) => a.length !== n) ||
+      (whole && (m < 2 || [whole.speed, whole.x, whole.y, whole.g?.across ?? whole.t, whole.g?.along ?? whole.t].some((a) => a.length !== m))) ||
+      !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
+      throw new SocialError('invalid', "This lap has no telemetry that can be shared.")
+    }
+    const ops: { put: Rec }[] = []
+    let track: Track | undefined
+    if ('id' in d.track) {
+      const { id } = d.track
+      track = s.tracks.find((t) => t.id === id)
+      if (!track) throw new SocialError('not-found', "That track isn't here.")
+    } else {
+      const name = d.track.name.trim().slice(0, 60)
+      if (!name) throw new SocialError('invalid', 'Give the new track a name.')
+      // The same name again is the same track.
+      track = s.tracks.find((t) => t.name.toLowerCase() === name.toLowerCase())
+      if (!track) {
+        track = { id: `u-${crypto.randomUUID()}`, name, country: '', lengthM: Math.round(d.trace.lengthM),
+          outline: d.trace.x.slice(0, -1).map((x, i) => [x, d.trace.y[i]!]) }
+        ops.push({ put: { id: `track:${track.id}`, track } })
+      }
+    }
+    const post = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: Math.round(d.lapTimeS * 1000) / 1000, createdAt: Date.now(),
+      vehicleClass: d.vehicleClass, conditions: d.conditions, caption: d.caption.trim().slice(0, CAPTION_MAX), visibility: d.visibility,
+      sectorsS: sectorsOf(d.trace), trace: d.trace, ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+    ops.push({ put: { id: `post:${post.id}`, post } })
+    if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
+    if (d.video) claim(post.id)     // this page's to make, from before the post can be read
+    await this.save(ops).catch((e) => { release(post.id); throw e })
+    return this.find(await this.state(), post.id)
+  }
+
+  async setMedia(postId: string, u: MediaUpdate): Promise<LapPost> {
+    const r = await get<Extract<Rec, { post: unknown }>>('social', `post:${postId}`).catch(() => undefined)
+    if (!r) throw new SocialError('not-found', "That lap isn't here any more.")
+    const was = r.post.media
+    let media: KeptMedia
+    if (u.state === 'ready') {
+      const { state, video: _, ...video } = u
+      // The clip was written in place (clips.ts): `u.video` IS that file, so there is nothing to copy.
+      // An HTTP client sends it from here, and its server keeps it.
+      this.forget(postId, 'mp4')
+      media = { state, poster: was?.poster, video }
+    } else if (u.state === 'failed') media = { state: 'failed', line: u.line, poster: was?.poster }
+    else {
+      if (u.poster) {
+        const w = await clipFile(postId, 'jpg', true).then((h) => h.createWritable())
+        await w.write(u.poster)
+        await w.close()
+        this.forget(postId, 'jpg')
+      }
+      media = { state: 'preparing', poster: !!u.poster || was?.poster }
+    }
+    await this.save([{ put: { id: `post:${postId}`, post: { ...r.post, media } } }])
+    return this.find(await this.state(), postId)
+  }
+
+  async remove(postId: string): Promise<void> {
+    const s = await this.signedIn()
+    if (this.find(s, postId).author.id !== ME) throw new SocialError('forbidden', 'Only its author can delete a lap.')
+    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` }, { del: `from:${postId}` }, { del: `~tele:${postId}` },
+      ...s.comments.filter((c) => c.postId === postId).map((c) => ({ del: `comment:${c.id}` }))])
+    // The record first: a clip still being made then finds no post to go to, and clears up after itself.
+    release(postId)
+    for (const ext of ['jpg', 'mp4'] as const) this.forget(postId, ext)
+    await removeClip(postId)
+  }
+
+  // ---- the local profile: stubs for a real sign-in -------------------------------------------------
+
+  private async keepProfile(d: ProfileDraft): Promise<User> {
+    const s = await this.state()
+    const handle = d.handle.trim().replace(/^@/, '').toLowerCase(), name = d.name.trim().slice(0, 40)
+    if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A handle is 2 to 20 letters, digits or underscores.')
+    if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
+    if (this.world!.users.some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
+    const user: User = { ...(s.me ?? GUEST), handle, name, bio: (d.bio ?? s.me?.bio ?? '').trim().slice(0, 160) }
+    await this.save([{ put: { id: 'profile', user } }])
+    return user
+  }
+
+  updateMe(d: ProfileDraft): Promise<User> {
+    return this.keepProfile(d)
+  }
+  signIn(d: ProfileDraft): Promise<User> {
+    return this.keepProfile(d)
+  }
+  async signOut(): Promise<void> {
+    await this.save([{ put: { id: 'profile', user: null } }])
+  }
+}
