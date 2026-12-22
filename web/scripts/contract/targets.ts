@@ -79,7 +79,12 @@ const overJson = (target: Target): Target => ({
   ...target,
   open() {
     const api = target.open()
-    const text = (v: unknown): unknown => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
+    /** As text and back; a Blob in it (LapFiles, WEB-115) goes beside the text, as in a form. */
+    const text = (v: unknown): unknown => {
+      if (v === undefined) return undefined
+      const blobs: Blob[] = []
+      return JSON.parse(JSON.stringify(v, (_, x: unknown) => (x instanceof Blob ? { $blob: blobs.push(x) - 1 } : x)), (_, x: { $blob?: number } | null) => (x && typeof x === 'object' && x.$blob !== undefined ? blobs[x.$blob] : x))
+    }
     return new Proxy(api, {
       get: (_, name: keyof SocialApi) => async (...args: unknown[]) => {
         await new Promise((r) => setTimeout(r, Math.random() * 3))

@@ -1,0 +1,62 @@
+// A lap file dropped anywhere, or chosen from Home (WEB-115): in the navigation's chunk, so the drop is answered at once; the
+// reading is lapFile.ts, fetched then. main.ts, on the critical path, knows nothing of it: a drop with a lap file and no
+// recording is taken here before it gets there, and any other is left alone.
+
+const isLap = (f: File) => /\.pacerlap$/i.test(f.name)
+
+let note: HTMLElement | null = null
+const hush = (): void => { note?.remove(); note = null }
+/** One line over whatever page there is, until the next one, a page turned, or its button. */
+function say(line: string, bad = false): void {
+  hush()
+  note = document.createElement('p')
+  note.id = 'lapnote'
+  note.setAttribute('role', bad ? 'alert' : 'status')
+  note.classList.toggle('bad', bad)
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = 'Close'
+  b.onclick = hush
+  note.append(line, b)
+  document.body.append(note)
+}
+addEventListener('hashchange', hush)
+
+const go = (hash: string) => new Promise<void>((ok) => {
+  if (location.hash === hash) return ok()
+  addEventListener('hashchange', () => ok(), { once: true })
+  location.hash = hash
+})
+
+/** One after the other; the last lap that could be opened is the one shown. */
+export async function openLapFiles(files: readonly File[]): Promise<void> {
+  let at: { hash: string; added: boolean } | null = null, line = ''
+  for (const f of files) {
+    say(`Opening ${f.name}…`)
+    const r = await import('./lapFile').then((m) => m.openLapFile(f), (e) => { console.error(e); return { line: "This didn't load — check the connection and try again." } })
+    if ('line' in r) line = files.length > 1 ? `${f.name}: ${r.line}` : r.line
+    else at = r
+  }
+  if (at) await go(at.hash)
+  if (line) say(line, true)
+  else if (at?.added) hush()
+  else say('This lap was here already.')
+}
+
+export function chooseLapFile(): void {
+  const i = document.createElement('input')
+  i.type = 'file'
+  i.multiple = true
+  i.accept = '.pacerlap,application/octet-stream'
+  i.onchange = () => { if (i.files?.length) void openLapFiles([...i.files]) }
+  i.click()
+}
+
+addEventListener('drop', (e) => {
+  const all = [...(e.dataTransfer?.files ?? [])], laps = all.filter(isLap)
+  if (!laps.length || all.some((f) => /\.mp4$/i.test(f.name))) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  dispatchEvent(new DragEvent('dragleave'))   // main.ts counts the drags over the window: this one is over
+  void openLapFiles(laps)
+}, true)

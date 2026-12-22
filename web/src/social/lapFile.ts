@@ -1,0 +1,240 @@
+// A lap as a file (WEB-115), its own chunk: one `.pacerlap` a person saves and sends however they like, and the reading of
+// one that somebody sent. web/docs/social/LAPFILE.md has the format, byte by byte.
+//
+// What comes out of a file is a stranger's word. Its size, its version and its hash are looked at before anything in it is;
+// then every field is held to its range and taken over by name (checkLap), so what is kept is only what the contract
+// names; no name in a file is ever a path; and a clip has to play before it is kept. The hash finds damage, not
+// deceit: anybody can write a file that says anybody's name.
+//
+// Neither way is a clip in memory: a Blob made of files on disk is a list of places, and it is hashed 1 MiB at a time.
+
+import { api } from './api'
+import { CAPTION_MAX, CONDITIONS, HANDLE_RE, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ClipFigures, type LapFiles, type LapPost, type LapTelemetry, type LapTrace, type SharedLap, type User } from './contracts'
+import { refreshFeed } from './kept'
+import { sectorsOf } from './maths'
+import { to } from './routes'
+import { lineOf } from './ui'
+
+const MAGIC = 'PACERLAP', MAJOR = 1, MINOR = 0
+const HEAD = 16, HASH = 32, BLOCK = 1 << 20
+/** A quarter of an hour of video at the clips' own rate; and far more than any lap's text. */
+export const FILE_MAX = 512e6
+const MANIFEST_MAX = 1 << 20, PARTS_MAX = 16, POSTER_MAX = 4e6
+const TYPE = { poster: 'image/jpeg', clip: 'video/mp4' } as const
+
+export const refuse = (what: string, lead = "This lap can't be opened"): never => { throw new SocialError('invalid', `${lead}: ${what}.`) }
+const sha = (b: BufferSource) => crypto.subtle.digest('SHA-256', b).then((d) => new Uint8Array(d))
+
+// ---- the container --------------------------------------------------------------------------------
+
+/** The hash of the hashes of each 1 MiB, so nobody has to hold it all to check it. */
+async function sealOf(b: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  const all = new Uint8Array(HASH * Math.ceil(b.size / BLOCK))
+  for (let i = 0; i * BLOCK < b.size; i++) all.set(await sha(await b.slice(i * BLOCK, (i + 1) * BLOCK).arrayBuffer()), i * HASH)
+  return sha(all)
+}
+
+export async function writeLapFile({ lap, clip, poster }: { lap: SharedLap } & LapFiles): Promise<Blob> {
+  const parts = Object.entries({ poster, clip }).flatMap(([name, b]) => (b ? [{ name: name as keyof typeof TYPE, b }] : []))
+  const text = new TextEncoder().encode(JSON.stringify({ format: 'pacerlap', lap, parts: parts.map(({ name, b }) => ({ name, type: TYPE[name], bytes: b.size })) }))
+  const head = new DataView(new ArrayBuffer(HEAD))
+  for (let i = 0; i < 8; i++) head.setUint8(i, MAGIC.charCodeAt(i))
+  head.setUint16(8, MAJOR, true)
+  head.setUint16(10, MINOR, true)
+  head.setUint32(12, text.length, true)
+  const body = new Blob([head, text, ...parts.map((p) => p.b)])
+  if (body.size + HASH > FILE_MAX) refuse('its video is too long for a file. Save it without', "This lap can't go in a file")
+  return new Blob([body, await sealOf(body)], { type: 'application/x-pacerlap' })
+}
+
+export async function readLapFile(f: Blob): Promise<{ lap: SharedLap } & LapFiles> {
+  const not = () => refuse('it is not a lap file'), short = () => refuse('the file is cut short. Ask for it again'), damaged = () => refuse('the file is damaged. Ask for it again')
+  const head = new DataView(await f.slice(0, HEAD).arrayBuffer())
+  if (head.byteLength < HEAD || [...MAGIC].some((c, i) => head.getUint8(i) !== c.charCodeAt(0))) not()
+  if (head.getUint16(8, true) > MAJOR) refuse('a newer version of Pacer made it. Reload this page and try again')
+  if (f.size > FILE_MAX) refuse('the file is too big to be a lap')
+  const size = head.getUint32(12, true), end = f.size - HASH
+  if (size > MANIFEST_MAX) damaged()
+  if (HEAD + size > end) short()
+  let m: { lap?: unknown; parts?: unknown } | null = null
+  try {
+    m = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await f.slice(HEAD, HEAD + size).arrayBuffer()))
+  } catch { /* below */ }
+  if (!isObject(m) || !Array.isArray(m.parts) || m.parts.length > PARTS_MAX) return damaged()
+  let at = HEAD + size
+  const files: LapFiles = {}
+  for (const p of m.parts as unknown[]) {
+    // A part this version does not know is passed over; a name is only ever compared.
+    if (!isObject(p) || typeof p.name !== 'string' || !/^[a-z0-9-]{1,32}$/.test(p.name) || !Number.isSafeInteger(p.bytes) || (p.bytes as number) < 0) return damaged()
+    const name = p.name, next = at + (p.bytes as number)
+    if (next > end) short()
+    if (name === 'clip' || name === 'poster') {
+      if (files[name]) damaged()
+      files[name] = f.slice(at, next, TYPE[name])
+    }
+    at = next
+  }
+  if (at !== end) damaged()
+  const seal = new Uint8Array(await f.slice(end).arrayBuffer()), want = await sealOf(f.slice(0, end))
+  if (want.some((v, i) => v !== seal[i])) damaged()
+  return { lap: m.lap as SharedLap, ...files }   // for importPost to check
+}
+
+// ---- what is in it -------------------------------------------------------------------------------
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi
+const isMs = (v: number) => Math.round(v * 1000) / 1000 === v
+const TRACE_MAX = 1001, TELEMETRY_MAX = 4001
+const DAY_S = 86400, FAR_M = 1e5, FAST = 300, HUE_MAX = 2 ** 32
+const FIRST_MS = Date.UTC(2020, 0)
+/** Text is shown as text wherever it is, so a tag in it does nothing; nobody means one either. */
+const TAG = /<[a-z!/?][^>]*>/i
+/** What would turn the text around it, or hide in it. */
+const UNSEEN = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu
+
+/** `v` as a lap, with nothing in it but what the contract names; or the first thing that is wrong, in a line. */
+export function checkLap(v: unknown, lead?: string): SharedLap {
+  const bad = (what: string): never => refuse(what, lead)
+  const obj = (x: unknown, what: string): Record<string, unknown> => (isObject(x) ? x : bad(`${what} missing`))
+  const text = (x: unknown, what: string, min: number, max: number): string => {
+    const s = typeof x === 'string' ? x.replace(UNSEEN, '').trim() : bad(`${what} missing`)
+    if (TAG.test(s)) bad(`${what.replace(/ (is|are)$/, '')} has HTML in it`)
+    return s.length < min || s.length > max ? bad(`${what} ${s.length ? 'too long' : 'empty'}`) : s
+  }
+  const list = (x: unknown, n: number, lo: number, hi: number, what: string): number[] =>
+    Array.isArray(x) && x.length === n && x.every((k) => num(k, lo, hi)) ? x as number[] : bad(`${what} out of range`)
+  const one = <T extends string>(x: unknown, all: readonly T[], what: string): T => (all.includes(x as T) ? x as T : bad(`${what} unknown`))
+  const rising = (t: number[]) => t.every((k, i) => !i || k >= t[i - 1]!)
+
+  const o = obj(v, 'the lap is'), a = obj(o.author, 'its driver is'), k = obj(o.track, 'its track is')
+  const lapTimeS = num(o.lapTimeS, 0.001, DAY_S) && isMs(o.lapTimeS) ? o.lapTimeS : bad('its lap time is out of range')
+  const columns = (x: unknown, max: number, what: string): LapTrace => {
+    const c = obj(x, `${what} is`), n = Array.isArray(c.t) ? c.t.length : 0, is = `${what} is`
+    if (n < 2 || n > max) bad(`${what} has ${n} samples`)
+    const t = list(c.t, n, 0, DAY_S, is), speed = list(c.speed, n, 0, FAST, is)
+    if (t[0] !== 0 || t[n - 1] !== lapTimeS || !rising(t)) bad(`${what} is not of its lap time`)
+    return { lengthM: num(c.lengthM, 1, FAR_M) ? c.lengthM : bad(`${what} is out of range`), t, speed, x: list(c.x, n, -FAR_M, FAR_M, is), y: list(c.y, n, -FAR_M, FAR_M, is), minSpeed: Math.min(...speed), maxSpeed: Math.max(...speed) }
+  }
+  const trace = columns(o.trace, TRACE_MAX, 'its line'), n = trace.t.length
+  let telemetry: LapTelemetry | undefined
+  if (o.telemetry !== undefined) {
+    const f = columns(o.telemetry, TELEMETRY_MAX, 'its telemetry'), m = f.t.length, step = (m - 1) / (n - 1), g = (o.telemetry as Record<string, unknown>).g
+    // Two pages print one Δ only if both columns are the one lap.
+    const near = (by: number, one: number[], all: number[]) => one.every((p, i) => Math.abs(all[i * step]! - p) <= by)
+    if (!Number.isInteger(step) || !near(0.002, trace.t, f.t) || !near(0.02, trace.speed, f.speed) || !near(0.5, trace.x, f.x) || !near(0.5, trace.y, f.y)) bad('its telemetry is of another lap')
+    telemetry = f
+    if (g !== undefined) {
+      const c = obj(g, 'its g-meter is')
+      telemetry.g = { across: list(c.across, m, -50, 50, 'its g-meter is'), along: list(c.along, m, -50, 50, 'its g-meter is'), source: one(c.source, ['accl', 'gps'], "its g-meter's source is") }
+    }
+  }
+  const line = Array.isArray(k.outline) && k.outline.length > 1 && k.outline.length <= TRACE_MAX ? k.outline as unknown[] : bad("its track's outline is out of range")
+  let session: SharedLap['session'], clip: ClipFigures | undefined
+  if (o.session !== undefined) {
+    const s = obj(o.session, 'its session is'), laps = s.laps, what = "its session's laps are"
+    if (!Array.isArray(laps) || laps.length > SESSION_LAPS_MAX) return bad(`${what} out of range`)
+    session = { bestN: num(s.bestN, 1, 1e6) ? s.bestN : bad(`${what} out of range`), laps: laps.map((x) => {
+      const l = obj(x, what)
+      return { n: num(l.n, 1, 1e6) ? l.n : bad(`${what} out of range`), timeS: num(l.timeS, 0.001, DAY_S) ? l.timeS : bad(`${what} out of range`),
+        ...(l.sectorsS === undefined ? {} : { sectorsS: list(l.sectorsS, 3, 0, DAY_S, what) }), ...(l.off === true ? { off: true } : {}) }
+    }) }
+  }
+  if (o.clip !== undefined) {
+    const c = obj(o.clip, "its video's figures are"), what = "its video's figures are"
+    const is = (x: unknown, lo: number, hi: number): number => (num(x, lo, hi) ? x : bad(`${what} out of range`))
+    const durationS = is(c.durationS, 0.01, DAY_S), t = list(c.t, n, 0, durationS + 1, what)
+    if (!rising(t)) bad(`${what} out of order`)
+    clip = { bytes: is(c.bytes, 1, FILE_MAX), width: is(c.width, 2, 8192), height: is(c.height, 2, 8192), durationS, ...(c.fps === undefined ? {} : { fps: is(c.fps, 1, 480) }), t }
+  }
+  return {
+    author: { handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : bad("its driver's handle is not one"), name: text(a.name, "its driver's name is", 1, 40), avatarSeed: num(a.avatarSeed, -HUE_MAX, HUE_MAX) ? a.avatarSeed : bad("its driver's colour is out of range") },
+    track: { name: text(k.name, "its track's name is", 1, 60), country: text(k.country, "its track's country is", 0, 60), lengthM: num(k.lengthM, 1, FAR_M) ? k.lengthM : bad("its track's length is out of range"),
+      outline: line.map((p) => list(p, 2, -FAR_M, FAR_M, "its track's outline is") as [number, number]) },
+    lapTimeS, sharedAt: num(o.sharedAt, FIRST_MS, 1e13) && Number.isInteger(o.sharedAt) ? o.sharedAt : bad('its date is out of range'),
+    vehicleClass: one(o.vehicleClass, VEHICLE_CLASSES, 'its class is'), conditions: one(o.conditions, CONDITIONS, 'its conditions are'), visibility: one(o.visibility, VISIBILITIES, 'who may see it is'),
+    caption: text(o.caption, 'its caption is', 0, CAPTION_MAX), sectorsS: sectorsOf(trace), trace, ...(telemetry ? { telemetry } : {}), ...(session ? { session } : {}), ...(clip ? { clip } : {}),
+  }
+}
+
+/** The kinds of track an MP4 has, by its index; none when it has no index, or is no MP4. */
+async function tracksOf(b: Blob): Promise<string[]> {
+  for (let at = 0, n = 0; at + 8 < b.size && n < 64; n++) {
+    const h = await b.slice(at, at + 16).arrayBuffer(), v = new DataView(h), type = String.fromCharCode(...new Uint8Array(h, 4, 4))
+    const size = v.getUint32(0) === 1 && h.byteLength === 16 ? Number(v.getBigUint64(8)) : v.getUint32(0)
+    if (size < 8 || (n === 0 && type !== 'ftyp')) break
+    if (type === 'moov' && size <= 16 * BLOCK) return [...new TextDecoder('latin1').decode(await b.slice(at, at + size).arrayBuffer()).matchAll(/hdlr[^]{8}([^]{4})/g)].map((m) => m[1]!)
+    at += size
+  }
+  return []
+}
+
+/** Picture and sound and nothing else (a camera's own file has its GPS beside them), and its first frame decodes. */
+export async function checkClip(clip: Blob, v: ClipFigures): Promise<void> {
+  const kinds = await tracksOf(clip), no = () => refuse('its video is not a video this browser can play')
+  if (clip.size !== v.bytes || !kinds.includes('vide')) no()
+  if (kinds.some((k) => k !== 'vide' && k !== 'soun')) refuse('its video has more in it than picture and sound')
+  const el = document.createElement('video'), url = URL.createObjectURL(clip)
+  try {
+    el.muted = el.playsInline = true
+    el.preload = 'auto'
+    const plays = await new Promise<boolean>((ok) => {
+      el.onloadeddata = () => ok(true)
+      el.onerror = () => ok(false)
+      setTimeout(() => ok(el.readyState > 0), 10_000)   // a browser that will not load a frame unasked
+      el.src = url
+    })
+    if (!plays || el.videoWidth !== v.width || el.videoHeight !== v.height || Math.abs(el.duration - v.durationS) > 1) no()
+  } finally {
+    el.removeAttribute('src')
+    el.load()
+    URL.revokeObjectURL(url)
+  }
+}
+export async function checkPoster(b: Blob): Promise<void> {
+  const [x, y, z] = new Uint8Array(await b.slice(0, 3).arrayBuffer())
+  const i = b.size <= POSTER_MAX && x === 0xff && y === 0xd8 && z === 0xff ? await createImageBitmap(b).catch(() => null) : null
+  if (!i) return refuse("its video's picture is not one")
+  i.close()
+}
+
+// ---- where it belongs ----------------------------------------------------------------------------
+
+/** The same lap has the same id, with its clip or without: a second import finds the first. */
+export const idOf = async (l: SharedLap): Promise<string> =>
+  `f-${[...(await sha(new TextEncoder().encode(JSON.stringify([l.lapTimeS, l.sharedAt, l.trace.t, l.trace.x, l.trace.y])))).subarray(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')}`
+
+/** `name`, or with the first number that makes it one nobody has. */
+export function free(name: string, max: number, sep: string, taken: (n: string) => boolean): string {
+  for (let i = 1; ; i++) {
+    const end = i > 1 ? `${sep}${i}` : '', n = name.slice(0, max - end.length) + end
+    if (!taken(n)) return n
+  }
+}
+
+/** The driver a file names, as somebody here. Nothing proves who wrote it, so it never touches who is here already: the same
+ *  handle and name are the same friend, and anybody else's handle gets a number. Who has no name yet is "A friend". */
+export function driverOf(a: SharedLap['author'], friends: readonly User[], others: readonly User[]): User {
+  const id = `f:${a.handle}:${a.name}`, nobody = a.handle === 'you', all = [...friends, ...others]
+  return friends.find((u) => u.id === id) ?? { id, handle: free(nobody ? 'friend' : a.handle, 20, '_', (h) => all.some((u) => u.handle === h)),
+    name: nobody && a.name === 'You' ? 'A friend' : a.name, avatarSeed: a.avatarSeed, homeTrackId: null, bio: '' }
+}
+
+export { trackLike } from './sameTrack'
+
+// ---- opening one, saving one -----------------------------------------------------------------------
+
+/** Reads a file and keeps its lap; where to go then, or the line that says why not. */
+export async function openLapFile(f: File): Promise<{ hash: string; added: boolean } | { line: string }> {
+  try {
+    const { lap, ...files } = await readLapFile(f), { post, added } = await api.importPost(lap, files)
+    if (added) refreshFeed()
+    return { hash: post.session ? to.session(post.id) : to.lap(post.id), added }
+  } catch (e) {
+    // Read off a disk that has gone, say.
+    return { line: e instanceof DOMException ? "This lap can't be opened: the file can't be read." : lineOf(e) }
+  }
+}
+
+/** What the file is called: the track and the time, nothing of the recording. */
+export const fileName = (p: LapPost, time: string): string => `${`${p.track.name} ${time}`.replace(/:/g, '.').replace(/[\\/*?"<>|]/g, '').replace(/^\.+/, '') || 'lap'}.pacerlap`

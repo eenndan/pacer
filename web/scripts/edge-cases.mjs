@@ -17,7 +17,7 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -322,7 +322,7 @@ async function stageDrop(page, files) {
     const dt = new DataTransfer()
     for (const f of document.getElementById('__stage').files) dt.items.add(f)
     document.getElementById('__stage').remove()
-    window.__fireDrop = () => dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    window.__fireDrop = () => document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
   })
 }
 
@@ -454,6 +454,131 @@ const fits = async (page, what) => {
  *  can only be set once it is there (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
 const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
+
+// ---- WEB-115: lap files ---------------------------------------------------------------------------
+
+const sha256 = (b) => createHash('sha256').update(b).digest('hex')
+/** The hash at the end of a lap file, from web/docs/social/LAPFILE.md and not from the app's code. */
+const sealOf = (b) => { const all = []; for (let i = 0; i < b.length; i += 2 ** 20) all.push(createHash('sha256').update(b.subarray(i, i + 2 ** 20)).digest()); return createHash('sha256').update(Buffer.concat(all)).digest() }
+/** One made here: `m` its text (an object, or as it is), `parts` by name; `asIs`: the text says what it likes of the parts. */
+function pacerlap(m, parts = {}, { major = 1, minor = 0, asIs = false } = {}) {
+  const list = Object.entries(parts), said = typeof m === 'string' || m === null || asIs || !m.lap ? m : { ...m, parts: list.map(([name, b]) => ({ name, bytes: b.length })) }
+  const t = Buffer.from(typeof said === 'string' ? said : JSON.stringify(said)), head = Buffer.alloc(16)
+  head.write('PACERLAP', 'latin1')
+  head.writeUInt16LE(major, 8)
+  head.writeUInt16LE(minor, 10)
+  head.writeUInt32LE(t.length, 12)
+  const body = Buffer.concat([head, t, ...list.map(([, b]) => b)])
+  return Buffer.concat([body, sealOf(body)])
+}
+function readPacerlap(b) {
+  expect(b.toString('latin1', 0, 8) === 'PACERLAP' && b.readUInt16LE(8) === 1 && b.readUInt16LE(10) === 0, `not a lap file: ${b.subarray(0, 16).toString('hex')}`)
+  expect(sealOf(b.subarray(0, b.length - 32)).equals(b.subarray(b.length - 32)), 'its hash is not that of what is in it')
+  let at = 16 + b.readUInt32LE(12)
+  const m = JSON.parse(b.toString('utf8', 16, at)), parts = {}
+  for (const p of m.parts) parts[p.name] = b.subarray(at, (at += p.bytes))
+  expect(at === b.length - 32, `its parts end at ${at} of ${b.length - 32}`)
+  return { m, parts }
+}
+/** A lap (or the whole session) of `files` shared at Tinder Hollow by Anna Öz, its page open and its video made. */
+async function lapToSave(page, files, { session = false, video = false, caption = '', lapN = 2 } = {}) {
+  await page.goto(`${page.base}#/me`)
+  await page.click('text=Edit profile')
+  await page.fill('input[name=name]', 'Anna Öz')
+  await page.fill('input[name=handle]', 'anna_oz')
+  await page.click('.soc-form >> text=Save')
+  await page.waitForFunction(() => document.querySelector('.soc-profile h1')?.textContent === 'Anna Öz' && !document.querySelector('.soc-form'))
+  expect(await open(page, files, '?tosave') === 'laps', 'no laps')
+  if (!session) await page.click(`${LAPS}:nth-child(${lapN}) td:nth-child(2)`)
+  await page.click(`#nav >> text=Share ${session ? 'session' : 'lap'}`)
+  await sheetReady(page)
+  await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
+  await page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input').fill(caption)
+  await page.setChecked('.soc-check input', video)
+  const made = video ? page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 }) : null
+  await page.click('.soc-sheet button.primary')
+  await page.click('.soc-sheet >> text=See it')
+  await made
+  const id = await page.evaluate(() => location.hash.split('/')[2])
+  await hash(page, `#/lap/${id}`)
+  await page.waitForSelector(video ? '.soc-lap video' : '.soc-lap h1')
+  return { id, film: video ? await page.waitForFunction(() => document.querySelector('.soc-lap video')?.duration || 0).then((h) => h.jsonValue()) : 0 }
+}
+async function openSaving(page) {
+  await page.click('.soc-acts >> text=Save as file…')
+  await page.waitForSelector('.soc-sheet button.primary')
+}
+/** The page's lap saved where there is no save dialog: the browser's own download, as bytes. */
+async function download(page) {
+  await openSaving(page)
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.soc-sheet button.primary')])
+  const b = readFileSync(await d.path())
+  expect(/^Tinder Hollow \d\.\d\d\.\d{3}\.pacerlap$/.test(d.suggestedFilename()), `it is called ${d.suggestedFilename()}`)
+  await page.click('.soc-sheet >> text=Done')
+  return b
+}
+/** A file the stubbed save dialog wrote (newPage). */
+async function fromStore(page, name) {
+  const all = []
+  for (let at = 0; ; at += 6e6) {
+    const s = await page.evaluate(async ([n, at]) => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile(), r = new FileReader()
+      return new Promise((ok) => { r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.readAsDataURL(f.slice(at, at + 6e6)) })
+    }, [name, at])
+    if (!s || s === 'data:') return Buffer.concat(all)
+    all.push(Buffer.from(s, 'base64'))
+  }
+}
+/** What is kept: the social records' keys (and, asked, their text) and the clips' files. */
+const stored = (page, all = false) => page.evaluate(async (all) => {
+  const files = [], d = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
+  for await (const n of d.keys()) files.push(n)
+  const recs = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(); g.onsuccess = () => { o.result.close(); ok(g.result) } } })
+  return { files: files.sort(), keys: recs.map((r) => r.id).sort(), ...(all ? { text: JSON.stringify(recs) } : {}) }
+}, all)
+/** All that is kept of a lap but who it is here: its fields by name, its telemetry, its track, the hashes of its files. */
+const lapKept = async (page, id) => {
+  const r = await page.evaluate(async (id) => {
+    const get = (k) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(k); g.onsuccess = () => { o.result.close(); ok(g.result) } } })
+    const hash = async (n) => { const f = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(n)).getFile(); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('') }
+    const { post } = await get(`post:${id}`), { telemetry } = await get(`~tele:${id}`)
+    return { post, telemetry, track: post.trackId, files: { mp4: await hash(`${id}.mp4`), jpg: await hash(`${id}.jpg`) } }
+  }, id)
+  const { id: _, by: __, source: ___, trackId: ____, ...post } = r.post, byName = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, byName(o[k])])) : Array.isArray(o) ? o.map(byName) : o)
+  return byName({ ...r, post })
+}
+const firstUnlike = (a, b, at = '') => {
+  if (JSON.stringify(a) === JSON.stringify(b)) return null
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return `${at}: ${JSON.stringify(a)?.slice(0, 80)} became ${JSON.stringify(b)?.slice(0, 80)}`
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = firstUnlike(a[k], b[k], `${at}.${k}`); if (d) return d }
+  return `${at}: in another order`
+}
+/** What a lap's page says against the record: the Δ, every corner, the thirds, and two videos at four places. */
+async function lapSays(page) {
+  await page.waitForSelector('.soc-corners[aria-busy=false] tbody tr')
+  const more = await page.$('.soc-corners tr:not(.go) button')
+  if (more) await more.click()
+  const rows = (sel) => page.$$eval(`${sel} tbody tr`, (r) => r.map((x) => [...x.children].map((c) => c.innerText).join(' ')))
+  const says = { time: await text(page, '.soc-lap h1'), delta: await text(page, '.soc-legend b'), corners: await rows('.soc-corners'), thirds: await rows('.soc-lap-sectors'), pair: [] }
+  await page.click('.soc-pair-on', { timeout: 60000 })
+  await page.waitForFunction(() => document.querySelectorAll('.soc-pane video').length === 2, null, { timeout: 60000 })
+  for (const u of [120, 400, 655, 930]) {
+    await page.$eval('.soc-scrub', (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }, u)
+    says.pair.push(await page.evaluate(async () => {
+      const v = [...document.querySelectorAll('.soc-pane video')], until = performance.now() + 20000
+      for (let still = 0, was = ''; still < 6;) {
+        await new Promise((ok) => requestAnimationFrame(ok))
+        const now = v.map((x) => x.currentTime).join()
+        still = v.every((x) => x.paused && !x.seeking && x.readyState >= 2) && now === was ? still + 1 : 0
+        was = now
+        if (performance.now() > until) throw new Error('the videos do not come to rest')
+      }
+      return [...v.map((x) => x.currentTime.toFixed(3)), ...[...document.querySelectorAll('.soc-pane .now')].map((e) => e.textContent)].join(' ')
+    }))
+  }
+  await page.click('.soc-pair-off')
+  return says
+}
 
 // ---- the cases ----------------------------------------------------------------------------------
 
@@ -5165,6 +5290,335 @@ print(json.dumps({
     } finally {
       await page.context().close()
     }
+  },
+
+  // WEB-115. A lap as a file, there and back. A whole session is shared with its video and saved, by the save dialog and as a
+  // download: the same bytes, read here by the published format and not with the app's own code. Another person, in a profile that has
+  // nothing, opens it from Home: every field and the clip are the same bytes, and the lap's page says the same to the last
+  // figure: the Δ, the corners, the thirds, and where two videos side by side stand. A clip of 26 MB is saved in a
+  // fraction of its length and never held whole. Then all that a lap can do; the same file again; the delete.
+  async 'lapfile-roundtrip'(page) {
+    const out = foreign(page)
+    const { id, film } = await lapToSave(page, marked(), { session: true, video: true, caption: 'Late at C3 & <3 it, "Öz" said' })
+    await step('a clip of 26 MB', async () => {
+      // the clip, with 26 MB of an MP4's own padding after its end
+      await page.evaluate(async ([id, pad]) => {
+        const h = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(`${id}.mp4`), at = (await h.getFile()).size, box = new Uint8Array(pad)
+        new DataView(box.buffer).setUint32(0, pad)
+        box.set(new TextEncoder().encode('free'), 4)
+        const w = await h.createWritable({ keepExistingData: true })
+        await w.write({ type: 'write', position: at, data: box })
+        await w.close()
+        await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = s.get(`post:${id}`); g.onsuccess = () => { g.result.post.media.video.bytes = at + pad; s.put(g.result) }; t.oncomplete = () => { o.result.close(); ok() } } })
+      }, [id, 26e6])
+    })
+    await page.goto(`${page.base}?saved#/lap/${id}`)
+    const mine = await step('the page of who shared it', () => lapSays(page))
+    const kept = await step('what is kept of it', () => lapKept(page, id))
+    await page.evaluate(() => {
+      window.__most = 0
+      const read = Blob.prototype.arrayBuffer
+      Blob.prototype.arrayBuffer = function () { window.__most = Math.max(window.__most, this.size); return read.call(this) }
+    })
+    const a = await step('saved by the dialog', async () => {
+      await page.evaluate(() => { const f = window.showSaveFilePicker; window.showSaveFilePicker = (o) => { window.__asked = o; return f(o) } })
+      await openSaving(page)
+      expect(/Anna Öz.*@anna_oz/.test(await text(page, '.soc-sheet')) && /Not in it: GPS positions, the recording's name/.test(await text(page, '.soc-sheet')) && await page.isChecked('.soc-sheet .soc-check input'), await text(page, '.soc-sheet'))
+      for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(60); await fits(page, `the save sheet at ${w}`) }
+      const t0 = Date.now()
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('.soc-sheet h2 >> text=Saved', { timeout: 60000 })
+      const ms = Date.now() - t0, { most, asked, name } = await page.evaluate(() => ({ most: window.__most, asked: { ...window.__asked }, name: window.__savedAs }))
+      expect(asked.startIn === 'documents' && /^Tinder Hollow \d\.\d\d\.\d{3}\.pacerlap$/.test(asked.suggestedName), `the dialog was asked for ${JSON.stringify(asked)}`)
+      expect(most <= 2 ** 20, `${most} bytes of it were in memory at once`)
+      expect(ms < 1000 * film, `it took ${ms} ms to save ${film} s of video`)
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-dialog', { state: 'detached' })
+      expect(await page.evaluate(() => document.activeElement.textContent) === 'Save as file…', 'the focus is lost after the sheet')
+      return { ms, file: await fromStore(page, name) }
+    })
+    const b = await step('saved as a download', async () => { await page.evaluate(() => { window.showSaveFilePicker = undefined }); return download(page) })
+    expect(a.file.equals(b), `the two are not the same file: ${a.file.length} and ${b.length} bytes`)
+    const { m, parts } = await step('by the published format', () => readPacerlap(b))
+    expect(parts.clip.length > 26e6 && sha256(parts.clip) === kept.files.mp4 && sha256(parts.poster) === kept.files.jpg, 'its clip or poster is not the lap\'s')
+    expect(m.lap.author.name === 'Anna Öz' && m.lap.session.laps.length > 2 && m.lap.telemetry.t.length === 801 && m.lap.caption === 'Late at C3 & <3 it, "Öz" said', JSON.stringify(m.lap).slice(0, 300))
+    const file = join(tmp, `roundtrip-${Date.now()}.pacerlap`)
+    writeFileSync(file, b)
+    await page.context().close()
+
+    const friend = await newPage(), out2 = foreign(friend)
+    try {
+      await step('opened from Home', async () => {
+        await friend.goto(friend.base)
+        const pick = friend.waitForEvent('filechooser')
+        await friend.click('text=Open a lap file…')
+        await (await pick).setFiles(file)
+        await friend.waitForSelector('.soc-session h1', { timeout: 60000 })
+        expect(/From a file/.test(await text(friend, '.soc-session-head')) && /Anna Öz.*@anna_oz/.test(await text(friend, '.soc-session-head')) && !(await friend.$('#lapnote')), await text(friend, '.soc-session-head'))
+      })
+      const fid = await friend.evaluate(() => location.hash.slice('#/session/'.length))
+      const its = await step('what is kept of it there', () => lapKept(friend, fid))
+      expect(JSON.stringify(its.post) === JSON.stringify(kept.post), `a field is another: ${firstUnlike(kept.post, its.post)}`)
+      expect(JSON.stringify([its.files, its.telemetry, its.track]) === JSON.stringify([kept.files, kept.telemetry, kept.track]), 'its clip, its telemetry or its track is not the same')
+      await friend.click('.soc-best >> text=Open lap')
+      const theirs = await step('its page there', () => lapSays(friend))
+      expect(JSON.stringify(theirs) === JSON.stringify(mine), `the page says something else: ${firstUnlike(mine, theirs)}`)
+      expect(/From a file/.test(await text(friend, '.soc-lap-what')) && !(await friend.$('text=Save as file…')), 'no mark, or a lap that is not theirs to save')
+      for (const w of [360, 768, 1280]) { await friend.setViewportSize({ width: w, height: 900 }); await friend.waitForTimeout(60); await fits(friend, `a lap from a file at ${w}`) }
+      await step('saved to study, and in the analysis', async () => {
+        await friend.click('.soc-acts >> text=Save to study')
+        await friend.click('.soc-acts >> text=Open in analysis')
+        await friend.waitForSelector('.soc-study .soc-corners[aria-busy=false] tbody tr')
+        expect(/Anna Öz's lap, not yours/.test(await text(friend, '.soc-whose')), await text(friend, '.soc-whose'))
+        await hash(friend, '#/me?saved')
+        await friend.waitForSelector(`.soc-tile[href="#/lap/${fid}"]`)
+      })
+      await step('its driver', async () => {
+        await hash(friend, '#/u/anna_oz')
+        await friend.waitForSelector('.soc-profile h1 >> text=Anna Öz')
+        await friend.click('.soc-profile-head button')
+        await hash(friend, '#/following')
+        await friend.waitForSelector('.soc-card >> text=Anna Öz')
+      })
+      const d = await step('against a lap of one\'s own', async () => {
+        expect(await open(friend, gp(), '?own') === 'laps', 'no laps')
+        await friend.click('#nav >> text=Share lap')
+        await sheetReady(friend)
+        await friend.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
+        await friend.uncheck('.soc-check input')
+        await friend.click('.soc-sheet button.primary')
+        await friend.click('.soc-sheet >> text=Done')
+        await hash(friend, `#/lap/${fid}`)
+        await friend.click('.soc-acts >> text=Compare with my lap')
+        await friend.waitForSelector('.soc-corners[aria-busy=false] tbody tr')
+        await friend.waitForSelector('.soc-legend >> text=Your lap')
+        return text(friend, '.soc-legend b')
+      })
+      await step('the same file again', async () => {
+        await drop(friend, [file])
+        await friend.waitForSelector('#lapnote >> text=here already', { timeout: 60000 })
+        await hash(friend, '#/u/anna_oz')
+        await friend.waitForSelector('.soc-profile .soc-tile, .soc-profile .soc-card')
+        expect(/^Laps1/.test(await text(friend, '.soc-stats')), `twice: ${await text(friend, '.soc-stats')}`)
+      })
+      await step('deleted', async () => {
+        await friend.goto(`${friend.base}?gone#/lap/${fid}`)
+        await friend.click('.soc-acts >> text=Delete')
+        await friend.click('text=Delete the session for good?')
+        await friend.waitForFunction(() => location.hash === '#/')
+        await friend.waitForSelector('.soc-card')
+        const left = await stored(friend)
+        expect(!left.files.some((n) => n.includes(fid)) && !left.keys.some((k) => k.includes(fid)), `left behind: ${left.files} ${left.keys}`)
+      })
+      expect(!friend.errors.length, friend.errors.join(' | '))
+      expect(!out.length && !out2.length, `requests beyond the origin: ${[...out, ...out2].join(' ')}`)
+      return `${(b.length / 1e6).toFixed(1)} MB, ${film.toFixed(0)} s of video, saved in ${a.ms} ms, 1 MiB of it in memory at a time; dialog and download the same bytes; in an empty profile ${Object.keys(kept.post).length} fields, the telemetry, the track, the clip and the poster are identical, ` +
+        `and so are the Δ, ${mine.corners.length} rows of corners, the thirds and both videos at ${mine.pair.length} places; ${d} s to a lap of their own; opened again it is one lap; deleted with its files; 0 foreign requests`
+    } finally { await friend.context().close() }
+  },
+
+  // WEB-115. A lap file is a stranger's word. Each of these is one line on the page, which stays where it was, and leaves nothing: no
+  // record, no track, no file, and no script of the file's has run. What a later minor version may add is passed over.
+  async 'lapfile-hostile'(page) {
+    const out = foreign(page)
+    await lapToSave(page, gp(), { caption: 'plain' })
+    await page.evaluate(() => { window.showSaveFilePicker = undefined })
+    const good = await download(page), { m } = readPacerlap(good), lap = m.lap, n = lap.trace.t.length
+    const figures = (bytes, more = {}) => ({ bytes, width: 320, height: 180, durationS: 4, fps: 30, t: lap.trace.t.map((_, i) => (4 * i) / n), ...more })
+    const withClip = (b, more, name = 'clip') => pacerlap({ ...m, lap: { ...lap, clip: figures(b.length, more) } }, { [name]: b })
+    const of = (x) => pacerlap({ ...m, lap: { ...lap, ...x } })
+    const flip = (at) => { const b = Buffer.from(good); b[at] ^= 1; return b }
+    const film = readFileSync(clip()[0]), gopro = readFileSync(short()[0]), tags = film.indexOf('udta', 'latin1')
+    if (tags > 0) { film.write('free', tags, 'latin1'); film.fill(0, tags + 4, tags - 4 + film.readUInt32BE(tags - 4)) }   // ffmpeg's: a clip of ours has none
+    const files = {
+      'an empty file': Buffer.alloc(0), 'a text': Buffer.from('hello, this is my lap. '.repeat(9)), 'a recording under another name': gopro.subarray(0, 5e5),
+      'cut in its head': good.subarray(0, 12), 'cut in its text': good.subarray(0, 3000), 'cut in its hash': good.subarray(0, good.length - 5), 'one byte more': Buffer.concat([good, Buffer.from('x')]),
+      'one bit of the text turned': flip(16 + good.subarray(16).indexOf('"lengthM"') + 12), 'one bit of the hash turned': flip(good.length - 1),
+      'a newer format': pacerlap(m, {}, { major: 2 }), 'a text of 4 GB, it says': (() => { const b = Buffer.from(good); b.writeUInt32LE(2 ** 32 - 1, 12); return b })(),
+      'no JSON': pacerlap('{"lap":'), 'JSON a mile deep': pacerlap('['.repeat(5e5)), 'nothing in it': pacerlap({}), 'null': pacerlap(null), 'no lap': pacerlap({ format: 'pacerlap', parts: [] }),
+      'a part named as a path': pacerlap(m, { '../../../library.json': Buffer.from('{}') }), 'a part longer than the file': pacerlap({ ...m, parts: [{ name: 'clip', type: 'video/mp4', bytes: 1e9 }] }, {}, { asIs: true }),
+      'a part of less than nothing': pacerlap({ ...m, parts: [{ name: 'clip', bytes: -40 }, { name: 'x', bytes: 40 }] }, {}, { asIs: true }), 'a thousand parts': pacerlap({ ...m, parts: Array(1000).fill({ name: 'x', bytes: 0 }) }, {}, { asIs: true }),
+      'two clips': pacerlap({ ...m, parts: [{ name: 'clip', bytes: 1 }, { name: 'clip', bytes: 1 }] }, { a: Buffer.from('ab') }, { asIs: true }),
+      'a path for a handle': of({ author: { ...lap.author, handle: '../../etc' } }), 'HTML in the caption': of({ caption: '<img src=x onerror="window.__ran=1">' }), 'HTML in the name': of({ author: { ...lap.author, name: '<script>window.__ran=1</script>' } }),
+      'HTML in the track': of({ track: { ...lap.track, name: '<a href="javascript:window.__ran=1">Track</a>' } }), 'a name of 300 KB': of({ author: { ...lap.author, name: 'x'.repeat(3e5) } }),
+      '90 000 samples': of({ trace: Object.fromEntries(Object.entries(lap.trace).map(([k, v]) => [k, Array.isArray(v) ? Array(90000).fill(1) : v])) }), '90 000 laps': of({ session: { bestN: 1, laps: Array.from({ length: 50000 }, (_, i) => ({ n: i + 1, timeS: 9 })) } }),
+      'an outline of 90 000 points': of({ track: { ...lap.track, outline: Array(90000).fill([1, 1]) } }), 'a time out of nowhere': of({ lapTimeS: 1e300 }), 'an infinite speed': pacerlap(JSON.stringify(m).replace(/"speed":\[[^,]+/, '"speed":[1e999')),
+      'a text for a clip': withClip(Buffer.from('not a film. '.repeat(5000))), 'the recording itself for a clip, with its GPS': withClip(gopro), 'a film with nothing but an index': withClip(film.subarray(0, 4000)),
+      'a clip it does not own up to': pacerlap(m, { clip: film }), 'a clip it does not have': of({ clip: figures(9) }), 'a page for a poster': pacerlap({ ...m, lap: { ...lap, clip: figures(film.length) } }, { clip: film, poster: Buffer.from('<svg onload="window.__ran=1">') }),
+    }
+    await page.context().close()
+    const p = await newPage(), out2 = foreign(p)
+    try {
+      await p.goto(`${p.base}#/lap/s1`)
+      await p.waitForSelector('.soc-lap h1')
+      const before = JSON.stringify(await stored(p)), dir = mkdtempSync(join(tmp, 'hostile-')), lines = new Set()
+      // The line each must get, where another refusal would hide that this one is missing.
+      const says = { 'a newer format': /newer version/, 'cut in its text': /cut short/, 'cut in its hash': /cut short/, 'one bit of the hash turned': /damaged/, 'one bit of the text turned': /damaged/, 'a recording under another name': /not a lap file/, 'a part named as a path': /damaged/, 'a thousand parts': /damaged/,
+        'HTML in the caption': /caption has HTML/, 'HTML in the name': /name has HTML/, 'HTML in the track': /name has HTML/, '90 000 samples': /90000 samples/, 'a text for a clip': /not a video/, 'the recording itself for a clip, with its GPS': /more in it than picture and sound/, 'a film with nothing but an index': /not a video/, 'a clip it does not own up to': /video is missing/, 'a page for a poster': /picture is not one/, '600 MB': /too big/ }
+      const refused = async (what, path) => {
+        await drop(p, [path])
+        const line = await p.waitForSelector('#lapnote.bad', { timeout: 20000 }).then((e) => e.evaluate((x) => x.firstChild.textContent), async () => { throw new Error(`${what}: ${await text(p, '#lapnote') ?? 'opened'}`) })
+        expect(/^This lap can't be opened: [^\n]{8,110}\.$/.test(line) && (says[what] ?? /./).test(line), `${what}: "${line}"`)
+        expect(JSON.stringify(await stored(p)) === before && await p.evaluate(() => location.hash) === '#/lap/s1' && !(await p.evaluate(() => window.__ran)), `${what}: something of it is kept, shown or was run`)
+        lines.add(line)
+        await p.click('#lapnote button')
+        expect(!(await p.$('#lapnote')), 'the line stays after Close')
+      }
+      let i = 0
+      for (const [what, b] of Object.entries(files)) {
+        const path = join(dir, `${i++}.pacerlap`)
+        writeFileSync(path, b)
+        await step(what, () => refused(what, path))
+      }
+      await step('600 MB', async () => {
+        const path = join(dir, 'big.pacerlap')
+        writeFileSync(path, good)
+        truncateSync(path, 600e6)   // sparse: it takes no room
+        const t0 = Date.now()
+        await refused('600 MB', path)
+        expect(Date.now() - t0 < 5000, `${Date.now() - t0} ms to say that 600 MB are too many`)
+      })
+      for (const w of [360, 768, 1280]) {
+        await p.setViewportSize({ width: w, height: 800 })
+        await drop(p, [join(dir, '9.pacerlap')])
+        await p.waitForSelector('#lapnote.bad')
+        await fits(p, `the line at ${w}`)
+      }
+      // A later minor version: fields and a part nobody here knows; and text that only looks like something.
+      await step('a newer minor version', async () => {
+        const path = join(dir, 'later.pacerlap')
+        writeFileSync(path, pacerlap({ ...m, made: 'later', lap: { ...lap, clip: figures(film.length), caption: 'a < b, <3 & &lt;b&gt;', weather: { air: 20 }, trace: { ...lap.trace, lat: [1] } } }, { 'ghost-1': Buffer.from('what?'), clip: film }, { minor: 7 }))
+        await drop(p, [path])
+        await p.waitForSelector('.soc-lap-what >> text=From a file')
+        await p.waitForSelector('.soc-lap video')   // the very clip that is refused above with another's figures or a wrong poster
+        expect(await text(p, '.soc-caption') === 'a < b, <3 & &lt;b&gt;', await text(p, '.soc-caption'))
+        const s = await stored(p, true)
+        expect(!/weather|"lat"|ghost|later/.test(s.text), 'what this version does not know is kept')
+      })
+      expect(!p.errors.length, p.errors.join(' | '))
+      expect(!out.length && !out2.length, `requests beyond the origin: ${[...out, ...out2].join(' ')}`)
+      return `${i + 1} files refused, each with one of ${lines.size} lines, nothing kept, nothing run; 600 MB refused by their size; a later minor version opens, without what is not known here; 0 foreign requests`
+    } finally { await p.context().close() }
+  },
+
+  // WEB-115. The drop: on Home, over an open session and on a social page a lap file is answered within a frame or two (the drop's own
+  // budget, 100 ms) and its lap is shown; the session behind stays open. A recording is still a recording: alone, or with a lap file
+  // beside it. Two lap files are two laps. And the window still lights up for the next drag.
+  async 'lapfile-drop'(page) {
+    const out = foreign(page)
+    const laps = [], save = async (more) => {
+      const p = await newPage()
+      try {
+        await lapToSave(p, gp(), more)
+        await p.evaluate(() => { window.showSaveFilePicker = undefined })
+        const path = join(tmp, `drop-${laps.length}-${Date.now()}.pacerlap`)
+        writeFileSync(path, await download(p))
+        laps.push(path)
+      } finally { await p.context().close() }
+    }
+    await save({ caption: 'the first' })
+    await save({ caption: 'the second', lapN: 3 })
+    /** From the drop to the end of the frame that has its answer, ms. */
+    const answered = async (files, want) => {
+      await stageDrop(page, files)
+      return page.evaluate((want) => new Promise((ok, no) => {
+        dispatchEvent(new DragEvent('dragenter', { cancelable: true }))
+        const t0 = performance.now(), look = () => (performance.now() - t0 > 20000 ? no(new Error(`no answer to the drop: ${want}`)) : document.querySelector(want)?.getClientRects().length ? requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => ok(performance.now() - t0); c.port2.postMessage(0) }) : requestAnimationFrame(look))
+        window.__fireDrop()
+        look()
+      }), want)
+    }
+    const again = async (what) => expect(await page.evaluate(() => {
+      const was = document.body.classList.contains('over')
+      dispatchEvent(new DragEvent('dragenter', { cancelable: true }))
+      const now = document.body.classList.contains('over')
+      dispatchEvent(new DragEvent('dragleave'))
+      return !was && now && !document.body.classList.contains('over')
+    }), `${what}: the window does not light up for the next drag`)
+    const shows = (caption) => page.waitForFunction((c) => document.querySelector('.soc-lap .soc-caption')?.textContent === c && /From a file/.test(document.querySelector('.soc-lap-what').textContent), caption)
+    const ms = [], budget = 100
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card')
+    await step('on Home', async () => {
+      ms.push(await answered([laps[0]], '#lapnote'))
+      await shows('the first')
+      await again('on Home')
+      expect(!/MP4/.test(await text(page, '#msg') ?? ''), `the drop screen answered too: ${await text(page, '#msg')}`)
+    })
+    await step('on a social page', async () => {
+      await hash(page, '#/tracks')
+      await page.waitForSelector('.soc-tile')
+      ms.push(await answered([laps[1]], '#lapnote'))
+      await shows('the second')
+      await again('on a social page')
+    })
+    await step('a recording with a lap file beside it', async () => {
+      await hash(page, '#/')
+      await page.waitForSelector('.soc-card')
+      const ack = await answered([laps[0], ...gp()], 'body.acked #ack')
+      expect(ack <= budget * throttle && !(await page.$('#lapnote')), `the recording was answered in ${ack.toFixed(0)} ms, or the lap file was`)
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await again('after a recording')
+    })
+    await step('over an open session, two at once', async () => {
+      const n = await lapCount(page)
+      for (const path of laps) { await hash(page, '#/me'); await page.waitForSelector('.soc-profile'); await page.evaluate(() => history.back()); await page.waitForSelector(LAPS, { state: 'visible' }) }
+      ms.push(await answered(laps, '#lapnote'))
+      await shows('the second')
+      expect(/here already/.test(await text(page, '#lapnote')), await text(page, '#lapnote'))
+      await page.click('#nav >> text=Analyse')
+      await page.waitForSelector(LAPS, { state: 'visible' })
+      expect(await lapCount(page) === n && !(await page.$('#lapnote')), 'the session behind it is gone, or the line is still there')
+      expect((await stored(page)).keys.filter((k) => k.startsWith('post:f-')).length === 2, 'not two laps')
+    })
+    await step('neither', async () => {
+      await page.goto(`${page.base}?none`)
+      await page.waitForSelector('.soc-card')
+      const path = join(tmp, 'notes.txt')
+      writeFileSync(path, 'x')
+      await drop(page, [path])
+      await page.waitForFunction(() => /No \.MP4 file/.test(document.getElementById('msg').textContent))
+      expect(!(await page.$('#lapnote')), 'a text is taken for a lap')
+    })
+    expect(ms.every((t) => t <= budget * throttle), `answered in ${ms.map((t) => t.toFixed(0))} ms, over ${budget * throttle}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `answered in ${ms.map((t) => t.toFixed(0)).join(', ')} ms on Home, on a page and over an open session, which stays; a recording beside a lap file is what opens; two files, two laps; 0 foreign requests`
+  },
+
+  // WEB-115. What a lap file must not say, looked for in its bytes: where, when and on what the lap was filmed. The recording has all of it,
+  // and so, by a planted record, has what this browser keeps of the lap. Whatever is in the text is named in the format; the clip has a
+  // picture and a sound, no other track, no tags, and the clock of its making, not the camera's.
+  async 'lapfile-privacy'(page) {
+    const out = foreign(page)
+    const { id } = await lapToSave(page, marked(), { session: true, video: true, caption: 'nothing to see' })
+    await page.evaluate((id) => new Promise((ok) => {
+      const o = indexedDB.open('pacer')
+      o.onsuccess = () => {
+        const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), spoil = (x) => Object.assign(x, { lat: [51.501], lon: [-0.1419], file: 'GX010042.MP4', recordedAt: '2026-06-01T10:00:00Z', camera: 'HERO11 Black' })
+        for (const k of [`post:${id}`, `~tele:${id}`]) { const g = s.get(k); g.onsuccess = () => { const r = g.result; for (const x of [r.post, r.post?.trace, r.post?.session, r.post?.session?.laps[0], r.post?.media.video, r.telemetry, r.telemetry?.g]) if (x) spoil(x); s.put(r) } }
+        t.oncomplete = () => { o.result.close(); ok() }
+      }
+    }), id)
+    await page.goto(`${page.base}?spoilt#/lap/${id}`)
+    await page.waitForSelector('.soc-lap video')
+    await page.evaluate(() => { window.showSaveFilePicker = undefined })
+    const b = await download(page), { m, parts } = readPacerlap(b), raw = b.toString('latin1'), source = marked().map((f) => basename(f))
+    for (const w of [...source, ...source.map((f) => f.replace(/\.\w+$/, '')), 'GX01', '.MP4', 'HERO', 'GoPro', 'gpmd', 'GPS5', 'GPS9', 'GPSU', 'DEVC', 'udta', '\u00a9xyz', '2026-06-01', '260601', '51.501', '0.1419', 'latitude', 'longitude', 'recorded', 'camera', tmp, id]) expect(!raw.toLowerCase().includes(w.toLowerCase()), `the file says "${w}"`)
+    const names = new Set(), walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { names.add(k); walk(x) } }
+    walk(m)
+    const known = 'format lap parts author handle name avatarSeed track country lengthM outline lapTimeS sharedAt vehicleClass conditions caption visibility sectorsS trace t speed x y minSpeed maxSpeed telemetry g across along source session bestN laps n timeS off clip bytes width height durationS fps type'.split(' ')
+    expect([...names].every((k) => known.includes(k)), `it names ${[...names].filter((k) => !known.includes(k))}`)
+    const x = Buffer.from(JSON.stringify([m.lap.trace.x, m.lap.trace.y])), mid = (a) => (Math.min(...a) + Math.max(...a)) / 2
+    expect(Math.abs(mid(m.lap.trace.x)) < 0.5 && Math.abs(mid(m.lap.trace.y)) < 0.5 && x.length, 'its line is not about its own middle')
+    // the clip's boxes: two tracks at most, and every clock in them of today
+    const kinds = [], clocks = []
+    const boxes = (from, to) => { for (let p = from; p + 8 <= to;) { const z = parts.clip.readUInt32BE(p), t = parts.clip.toString('latin1', p + 4, p + 8); if (z < 8) break; if (['moov', 'trak', 'mdia'].includes(t)) boxes(p + 8, p + z); if (t === 'hdlr') kinds.push(parts.clip.toString('latin1', p + 16, p + 20)); if (['mvhd', 'tkhd', 'mdhd'].includes(t)) for (const o of [0, 1]) clocks.push(parts.clip[p + 8] ? Number(parts.clip.readBigUInt64BE(p + 12 + 8 * o)) : parts.clip.readUInt32BE(p + 12 + 4 * o)); p += z } }
+    boxes(0, parts.clip.length)
+    const now = Date.now() / 1000 + 2082844800
+    expect(kinds.sort().join() === 'soun,vide' && clocks.length >= 6 && clocks.every((c) => c === 0 || Math.abs(c - now) < 3600), `the clip has ${kinds}, its clocks ${clocks} against ${now}`)
+    expect(Math.abs(m.lap.sharedAt - Date.now()) < 36e5, 'its date is not that of the share')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${b.length} bytes: no place, date of the recording, file or camera name, though what is kept was made to have them; ${names.size} names, all in the format; the clip a picture and a sound, its clocks of its making; 0 foreign requests`
   },
 }
 

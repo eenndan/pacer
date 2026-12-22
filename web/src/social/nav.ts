@@ -11,6 +11,7 @@ import './nav.css'
 import type { Session } from '../contracts'
 import { store } from '../app/store'
 import { onShared, trackOf } from './mine'
+import './openFile'
 import { parseRoute, to } from './routes'
 
 const app = document.getElementById('app')!

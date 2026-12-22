@@ -17,7 +17,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 ## Rules for every method
 
 - **Plain JSON both ways**: no Date, typed array, NaN or Infinity. The one exception is the bytes given to
-  `setMedia`. Metres, seconds, m/s, epoch milliseconds.
+  `setMedia` and, with a lap as a file, to `importPost` and by `exportPost` (WEB-115). Metres, seconds, m/s, epoch milliseconds.
 - **Every refusal is a `SocialError`**: one of six codes, and one line fit to be shown. `not-found`,
   `signed-out`, `invalid`, `taken`, `forbidden`, `unavailable`.
 - **What was written is read back at once**, by the same client and by a second one of the same reader. The
@@ -56,6 +56,8 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `share` | `ShareDraft` → lap | | **First in the feed at once, with its `honour`. Time to the millisecond; caption cut at 280. A new track's name, given again in any capitals, is the same track. Columns of unequal length, no time, or a value not on offer: `invalid`. With a `session` (WEB-109): 2 to 500 laps ascending by number, times to the millisecond, thirds that sum to their lap, lap `bestN` having the post's own time; else `invalid`. Kept with nothing the contract does not name, and in every answer that has the lap** |
 | `renameTrack` | id, name → track | | **Only for who added the track (`TrackPage.mine`): else `forbidden`. Another track's name in any capitals: `taken`. On its laps at once** |
 | `setMedia` | id, `MediaUpdate` → lap | | **Each step may be said twice. The poster outlives a failure. The clip's address answers byte ranges with 206 and stays the same. Another's lap is refused. A lap deleted meanwhile stays deleted, and its files with it** |
+| `exportPost` | id → `SharedLap`, clip, poster | | **Only one's own: else `forbidden`. All of the lap, its telemetry and its track, and nothing that is this reader's or this store's: no id, no counts** |
+| `importPost` | `SharedLap`, files → lap, `added` | | **Everything is checked, and one thing wrong keeps nothing: `invalid`. The same lap twice is one, and brings the clip it lacked; one's own is one's own. `source` is 'file'. Its driver is never me nor anybody who was here. The date is kept, but never a later one than now. A clip is all there or refused. `remove` is the reader's, signed in or not** |
 | `myLaps` | track → laps | quickest first | **Empty signed out** |
 | `remove` | id → | | **Gone from every list, record and shelf, with its comments, telemetry, clip and poster. Another's: `forbidden`. Twice: `not-found`** |
 | `me` | → user or null | | **Null signed out. A like, comment, follow, save, share or delete is then `signed-out`; everything can still be read** |
@@ -90,6 +92,21 @@ key frame a second; the camera's sound; no overlay. 32 MB a minute, measured on 
 recording. The poster is a JPEG 640 px wide, about 40 KB. The file has a video and a sound track and
 nothing else; a GoPro original also carries its GPS track, so a server should check. The 201 times that tie the
 picture to the trace (`ClipVideo.t`) travel with the state, not in the file.
+
+## A lap as a file, and what a backend would accept (WEB-115)
+
+[LAPFILE.md](LAPFILE.md) has the format. The text in a `.pacerlap` is the lap as a backend would receive it: `ShareDraft` with its track by name and
+outline, beside the figures of `setMedia`; its two parts are the bytes `setMedia` takes. So the checks a server owes are written down once,
+in `lapFile.ts` `checkLap` and `checkClip`, and a server can start from them. Three things differ, and matter:
+
+- **A file is not a login.** The author in it is a claim. A server takes the author from the session and ignores the file's; if it accepts
+  another person's lap at all, it has to say whose word that is, as "From a file" does here.
+- **A file has a date**, that of the share. `share` does not take one: a server that lets people bring their old laps in must decide what they
+  do to records, where of two equal laps the earlier holds.
+- **Whom it was for** (`visibility`) goes with it and binds nobody: whoever has the file has the lap. Deleting the original does not reach the copies.
+
+An implementation over HTTP can do both methods in the page: `exportPost` from `post`, `telemetry`, `track` and the clip's address, `importPost`
+into the browser alone, as today, or into an upload.
 
 ## What the interface does not have
 
@@ -129,7 +146,7 @@ picture to the trace (`ClipVideo.t`) travel with the state, not in the file.
 - The page's Content-Security-Policy allows its own origin only.
 
 **Moving over**
-- Laps already kept in a browser have ids, dates and tracks of that browser's own. There is no import.
+- Laps already kept in a browser have ids, dates and tracks of that browser's own. A lap file (below) carries one of them whole, by hand.
 - The sample drivers, their laps, reactions and `sample` tags belong to the local build.
 
 ## What only the owner can decide

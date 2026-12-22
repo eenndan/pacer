@@ -4,15 +4,16 @@
 
 import {
   CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
-  type LapTrace, type Page, type SessionLaps, type ShareDraft, type SocialApi, type SocialErrorCode, type VehicleClass,
+  type LapTrace, type Page, type SessionLaps, type SharedLap, type ShareDraft, type SocialApi, type SocialErrorCode, type VehicleClass,
 } from '../../src/social/contracts'
+import { FILM, film, still } from './film'
 import type { Target } from './targets'
 
 /** Every method there is: one added to the interface fails the type check here, and then the run until a case calls it. */
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
   user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, share: true, setMedia: true, myLaps: true,
-  remove: true, renameTrack: true, me: true, updateMe: true, signIn: true, signOut: true,
+  remove: true, renameTrack: true, exportPost: true, importPost: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
@@ -644,6 +645,87 @@ const suite: Record<string, Run> = {
     return 'renamed by who added it, on its laps at once; four refused, and one signed out'
   },
 
+  // WEB-115. A lap handed over whole: out of one reader's hands and into another's, who here is the same one with the lap deleted.
+  async 'a lap from a file'(api, target) {
+    await api.updateMe({ handle: 'anna', name: 'Anna Ek', avatarSeed: 200, bio: 'mine to say', kart: 'also mine' })
+    const like = (await lapsOf(api)).find((p) => !p.media && !p.session)!, day: SessionLaps = { bestN: 2, laps: [{ n: 1, timeS: 45.5, sectorsS: [15.1, 15.2, 15.2] }, { n: 2, timeS: 42.5 }, { n: 3, timeS: 60, off: true }] }
+    const bare = await sharing(api, like, 42.5, { track: { name: 'Old Quarry' }, caption: 'late & <3 it', visibility: 'followers', conditions: 'Damp', session: day, video: true })
+    ok(!(await api.exportPost(bare.id)).clip, 'a clip before there is one')
+    const figures = { ...FILM, bytes: film().length, t: bare.trace.t.map((v) => (v / 42.5) * 1.9) }
+    await api.setMedia(bare.id, { state: 'preparing', poster: new Blob([still()], { type: 'image/jpeg' }) })
+    const own = await api.setMedia(bare.id, { state: 'ready', video: await target.clip(bare.id, film()), ...figures }), tele = await api.telemetry(own.id), track = (await api.track(own.track.id)).track
+    const { clip, poster, lap } = await api.exportPost(own.id)
+    plain(lap, 'exportPost()')
+    const want: SharedLap = { author: { handle: 'anna', name: 'Anna Ek', avatarSeed: 200 }, track: { name: track.name, country: track.country, lengthM: track.lengthM, outline: track.outline }, lapTimeS: 42.5, sharedAt: own.createdAt,
+      vehicleClass: own.vehicleClass, conditions: 'Damp', caption: 'late & <3 it', visibility: 'followers', sectorsS: own.sectorsS, trace: own.trace, telemetry: tele, session: own.session, clip: figures }
+    same(lap, want, 'exportPost(): the lap and nothing more')
+    const bytesOf = async (b?: Blob) => (b ? [...new Uint8Array(await b.arrayBuffer())].join() : 'nothing')
+    same([await bytesOf(clip), await bytesOf(poster)], [film().join(), still().join()], 'its clip and its poster')
+    const files = { clip: new Blob([film()], { type: 'video/mp4' }), poster: new Blob([still()], { type: 'image/jpeg' }) }, { clip: _, ...without } = lap
+    const back = await api.importPost(lap, files)
+    same([back.added, back.post.id], [false, own.id], 'my own lap, sent back to me')
+    await refused(api.exportPost(like.id), 'forbidden', "another driver's lap as a file")
+    await refused(api.exportPost('no-such-lap'), 'not-found', 'no lap as a file')
+
+    await api.remove(own.id)
+    const n = (await lapsOf(api)).length, first = await api.importPost(without), id = first.post.id
+    same([first.added, first.post.media], [true, undefined], 'the lap without its clip')
+    if (target.filesOf) { await api.importPost(without, { poster: files.poster }); same(await target.filesOf(id), [], 'a poster of no clip') }
+    const second = await api.importPost(lap, files), again = await target.open().importPost(lap, files), p = await api.post(id)
+    same([second.added, second.post.id, again.added, again.post.id, (await lapsOf(api)).length], [false, id, false, id, n + 1], 'the same lap again, with its clip, and again by a second client')
+    for (const [what, q] of Object.entries({ 'the feed': (await lapsOf(api)).find((x) => x.id === id), importPost: second.post, 'a second client': await target.open().post(id) })) same([q?.source, q?.author, q?.media?.state], ['file', p.author, 'ready'], `the lap in ${what}`)
+    const { author, createdAt, session, trace, sectorsS, lapTimeS, caption, visibility, conditions, vehicleClass } = p
+    same([createdAt, session, trace, sectorsS, lapTimeS, caption, visibility, conditions, vehicleClass, await api.telemetry(id), p.track], [own.createdAt, own.session, own.trace, own.sectorsS, 42.5, own.caption, 'followers', 'Damp', own.vehicleClass, tele, own.track], 'every field of the lap')
+    lapHolds(p)
+    const { url, ...video } = p.media!.video!
+    same([video, await bytesOf(await (await fetch(url)).blob()), await bytesOf(await (await fetch(p.media!.posterUrl!)).blob())], [figures, film().join(), still().join()], 'its clip, byte for byte')
+    // Its driver is somebody here now, and not me, though the handle was mine.
+    const who = await api.user(author.handle)
+    same([author.name, author.avatarSeed, author.handle === 'anna', author.bio, who.isMe, who.stats.laps], ['Anna Ek', 200, false, '', false, 1], 'its driver')
+    ok((await api.search('anna')).drivers.some((d) => d.user.id === author.id) && (await api.follow(author.handle)).following, 'its driver is not found, or not followed')
+    same(ids(await lapsOf(api, { scope: 'following' })), [id], 'the laps of whom I follow')
+    await refused(api.updateMe({ handle: author.handle, name: 'Me' }), 'taken', "a handle that is a friend's")
+    await refused(api.exportPost(id), 'forbidden', 'a lap from a file, as a file')
+    await refused(api.setMedia(id, { state: 'failed', line: 'x' }), 'forbidden', 'a clip for a lap from a file')
+    await api.like(id); await api.save(id); await api.comment(id, 'how?', 12)
+    await agree(api, 'with a lap from a file')
+
+    // Another lap of the same friend; one of another circuit of the same name; one by somebody nobody has named.
+    const later = { ...without, sharedAt: lap.sharedAt + 1000 }, far = { ...later, sharedAt: lap.sharedAt + 2000, author: { ...lap.author, name: 'Anna Berg' }, track: { ...lap.track, name: 'OLD quarry', lengthM: 2 * track.lengthM, outline: track.outline.map(([x, y]): [number, number] => [2 * x, 2 * y]) } }
+    const more = [await api.importPost(later), await api.importPost(far), await api.importPost({ ...later, sharedAt: Date.now() + 9e6, author: { handle: 'you', name: 'You', avatarSeed: 7 } })].map((x) => x.post)
+    same([more[0]!.author, more[0]!.track.id], [author, track.id], 'the same friend and the same track')
+    ok(new Set([author.id, more[1]!.author.id, more[2]!.author.id]).size === 3 && new Set([author.handle, more[1]!.author.handle, more[2]!.author.handle, 'you']).size === 4 && more[2]!.author.name !== 'You', 'two drivers of one handle, or somebody who is "You"')
+    ok(more[1]!.track.id !== track.id && more[1]!.track.name.toLowerCase() !== 'old quarry', 'another circuit of the same name is taken for this one')
+    ok(more[2]!.createdAt <= Date.now(), 'a lap of tomorrow')
+
+    const before = [(await lapsOf(api)).length, (await api.tracks()).length], cut = trace.t.slice(1), at = (k: 'trace' | 'telemetry', x: object) => ({ [k]: { ...lap[k], ...x } }), swap = (v: number[], i: number, x: unknown) => v.map((y, j) => (j === i ? x : y))
+    const wrong: Record<string, object> = {
+      'no line': { trace: undefined }, 'a column cut short': at('trace', { x: cut }), 'words for numbers': at('trace', { speed: swap(trace.speed, 3, '9') }), 'a number that is none': at('trace', { y: swap(trace.y, 3, null) }), 'a place on the moon': at('trace', { x: swap(trace.x, 3, 4e8) }),
+      'a clock that goes back': at('trace', { t: swap(trace.t, 9, 0.001) }), 'another lap time': { lapTimeS: 40 }, 'no lap time': { lapTimeS: 0 }, 'a million samples': at('trace', { t: Array(1e6).fill(0) }), 'telemetry of another lap': at('telemetry', { speed: tele.speed.map((v) => v + 3) }),
+      'a million telemetry samples': at('telemetry', { t: Array(1e6).fill(0) }), 'a g-meter of nowhere': at('telemetry', { g: { across: [], along: [], source: 'x' } }),
+      'too many laps': { session: { bestN: 1, laps: Array.from({ length: SESSION_LAPS_MAX + 1 }, (_, i) => ({ n: i + 1, timeS: 42.5 })) } }, 'a best lap of another time': { session: { ...day, bestN: 1 } }, 'laps that are not': { session: { bestN: 1, laps: [null, 3] } },
+      'HTML in the caption': { caption: 'hi <img src=x onerror=alert(1)>' }, 'HTML in the name': { author: { ...lap.author, name: '<b>Anna</b>' } }, 'HTML in the track': { track: { ...lap.track, name: '<script>1</script>' } }, 'a caption too long': { caption: 'x'.repeat(CAPTION_MAX + 1) }, 'a path for a handle': { author: { ...lap.author, handle: '../../me' } },
+      'no driver': { author: undefined }, 'no outline': { track: { ...lap.track, outline: [] } }, 'an outline of a million points': { track: { ...lap.track, outline: Array(1e6).fill([0, 0]) } }, 'a class there is not': { vehicleClass: 'Rocket' }, 'weather there is not': { conditions: 'Snow' }, 'no date': { sharedAt: 'today' },
+    }
+    const fresh = { ...lap, sharedAt: lap.sharedAt + 5000 }
+    for (const [what, x] of Object.entries(wrong)) await refused(api.importPost({ ...fresh, clip: undefined, ...x } as SharedLap), 'invalid', `a file with ${what}`)
+    await refused(api.importPost(null as unknown as SharedLap), 'invalid', 'a file with nothing')
+    const text = new Blob([new Uint8Array(film().length).fill(65)])
+    for (const [what, f] of Object.entries({ 'no clip, though it says so': {}, 'text for a clip': { clip: text }, 'a clip cut short': { clip: files.clip.slice(0, 900) }, 'text for a poster': { ...files, poster: text } })) await refused(api.importPost(fresh, f), 'invalid', `a file with ${what}`)
+    await refused(api.importPost({ ...fresh, clip: { ...figures, width: 1280 } }, files), 'invalid', 'a clip of another size than it says')
+    await refused(api.importPost({ ...fresh, clip: { ...figures, t: figures.t.map((v) => v + 60) } }, files), 'invalid', 'a clip its lap is not in')
+    same([(await lapsOf(api)).length, (await api.tracks()).length], before, 'laps and tracks after the refusals')
+
+    await api.signOut()
+    same((await api.importPost({ ...without, sharedAt: lap.sharedAt + 7000 })).added, true, 'a lap opened signed out')
+    if (target.filesOf) same((await target.filesOf(id)).length, 2, 'the files of the lap')
+    await api.remove(id)
+    await refused(api.post(id), 'not-found', 'a lap from a file, deleted')
+    if (target.filesOf) same(await target.filesOf(id), [], 'the files of a deleted lap')
+    same((await lapsOf(api)).filter((x) => x.media?.state === 'ready' && x.source).length, 0, 'clips left')
+    return `out and in again, every field and byte the same; the same lap twice is one, and brings the clip it lacked; its driver a friend, never me; ${Object.keys(wrong).length + 7} refused, nothing kept; deleted with its clip, signed out too`
+  },
+
   async 'a reload'(api, target) {
     const own = await shareMany(api, 2), other = (await lapsOf(api)).find((p) => !p.media && !own.some((q) => q.id === p.id))!
     await api.updateMe({ handle: 'stays', name: 'Stays', bio: 'here' })
@@ -681,13 +763,13 @@ const suite: Record<string, Run> = {
 
   async 'storage off'(api, target) {
     if (!target.breakStorage) return 'SKIP: the target cannot break its storage'
-    const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true, track: { name: 'In Haste' } }), other = (await lapsOf(api)).find((p) => !p.media && p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), n = (await lapsOf(api)).length
+    const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true, track: { name: 'In Haste' } }), other = (await lapsOf(api)).find((p) => !p.media && p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), { lap: given } = await api.exportPost(own.id), n = (await lapsOf(api)).length
     target.breakStorage()
     for (const [what, f] of Object.entries({ like: () => api.like(other.id), save: () => api.save(other.id), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(own.id), renameTrack: () => api.renameTrack(own.track.id, 'Nope'),
       updateMe: () => api.updateMe({ handle: 'nope', name: 'Nope' }), signIn: () => api.signIn({ handle: 'nope', name: 'Nope' }), signOut: () => api.signOut(), seen: () => api.seen(Date.now()),
-      setMedia: () => api.setMedia(own.id, { state: 'failed', line: 'x' }), 'setMedia, a poster': () => api.setMedia(own.id, { state: 'preparing', poster: new Blob(['p']) }) })) await refused(f(), 'unavailable', `${what}() with the storage off`)
-    same([(await lapsOf(api)).length, (await api.post(other.id)).likedByMe, (await api.me())?.handle], [n, false, own.author.handle], 'what is there after thirteen writes that failed')
-    return 'thirteen writes refused with a line, nothing half done, everything still read'
+      setMedia: () => api.setMedia(own.id, { state: 'failed', line: 'x' }), importPost: () => api.importPost({ ...given, sharedAt: given.sharedAt + 1 }), 'setMedia, a poster': () => api.setMedia(own.id, { state: 'preparing', poster: new Blob(['p']) }) })) await refused(f(), 'unavailable', `${what}() with the storage off`)
+    same([(await lapsOf(api)).length, (await api.post(other.id)).likedByMe, (await api.me())?.handle], [n, false, own.author.handle], 'what is there after fourteen writes that failed')
+    return 'fourteen writes refused with a line, nothing half done, everything still read'
   },
 }
 

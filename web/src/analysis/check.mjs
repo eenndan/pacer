@@ -2733,6 +2733,22 @@ if (!realFiles.length) {
   console.log(`social: ${nRows} corners on 60 laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
   eq('digest', digest, 'b1d84bd8d412b5ba')
+  // WEB-115: which track here a lap from a file belongs to. Every circuit is like itself, under any name and as another lap's outline of
+  // it has it (each lap's own line, some metres off), and like no other; of two alike the one of its name.
+  const LF = await import('../social/sameTrack.ts'), turned = (t) => ({ ...t, name: 'x', outline: [...t.outline].reverse() })
+  let worst = 0, nearest = Infinity
+  for (const t of w.tracks) {
+    if (LF.trackLike({ ...t, name: 'My track' }, w.tracks) !== t || LF.trackLike(t, w.tracks.filter((k) => k !== t)) || LF.trackLike(turned(t), w.tracks)) fail(`social: ${t.id} is not like itself alone`)
+    const twin = { ...t, id: 'twin', name: 'Twin' }
+    if (LF.trackLike({ ...t, name: 'TWIN' }, [t, twin]) !== twin) fail(`social: two of ${t.id}, and not the one of the name`)
+    for (const k of w.tracks) if (k !== t) nearest = Math.min(nearest, LF.apart(t, k) / (10 + 0.003 * t.lengthM))
+  }
+  for (const p of w.posts) {
+    const line = { name: '', lengthM: p.trace.lengthM, outline: p.trace.x.map((x, i) => [x, p.trace.y[i]]) }
+    worst = Math.max(worst, LF.apart(line, w.tracks.find((t) => t.id === p.track.id)) / (10 + 0.003 * line.lengthM))
+    if (LF.trackLike(line, w.tracks)?.id !== p.track.id) fail(`social: ${p.id}'s own line is not taken for ${p.track.id}`)
+  }
+  console.log(`social: a lap from a file finds its track by shape: ${w.posts.length} laps' own lines, at most ${worst.toFixed(2)} of the limit from theirs; the nearest other circuit ${nearest.toFixed(1)} times it`)
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 
