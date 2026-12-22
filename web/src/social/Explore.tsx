@@ -65,7 +65,7 @@ export default function Explore() {
           ) : null}
           <section aria-labelledby="ex-tracks">
             <h2 id="ex-tracks">Busiest tracks</h2>
-            <div class="soc-grid">
+            <div class="soc-grid tracks">
               {d.tracks.map(({ page: { track, laps, drivers }, recent }) => (
                 <a key={track.id} class="soc-tile soc-busy" href={to.track(track.id)}>
                   <TrackOutline track={track} class="soc-map" />

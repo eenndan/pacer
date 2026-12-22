@@ -27,13 +27,13 @@ function page(r: Route) {
     case 'search': return <Later key="search" load={search} with={{ q: r.q }} />
     case 'activity': return <Later key="activity" load={activity} with={{}} />
     case 'lap': return <LapPage key={r.id} id={r.id} vs={r.vs} />
-    case 'study': return <Later key={r.id} load={study} with={{ id: r.id, vs: r.vs }} />
+    case 'study': return <Later key={`study ${r.id}`} load={study} with={{ id: r.id, vs: r.vs }} />
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'explore': return <Later key="explore" load={explore} with={{}} />
     case 'vs': return <Later key="vs" load={versus} with={{ a: r.a, b: r.b }} />
     case 'tracks': return <Later key="tracks" load={tracks} with={{}} />
-    case 'track': return <Later key={r.id} load={track} with={{ id: r.id, q: r.q }} />
-    case 'session': return <Later key={r.id} load={session} with={{ id: r.id }} />
+    case 'track': return <Later key={`track ${r.id}`} load={track} with={{ id: r.id, q: r.q }} />
+    case 'session': return <Later key={`session ${r.id}`} load={session} with={{ id: r.id }} />
     case 'user': return <Later key={r.handle} load={profile} with={{ handle: r.handle }} />
     case 'me': return <Later key="me" load={me} with={{ saved: !!r.saved }} />
     case 'lost': return <Failed line="There is no page at this address." />

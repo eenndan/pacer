@@ -83,7 +83,7 @@ export function BestOfEveryone(props: { track: Track; cls: VehicleClass | null; 
             </table>
           </div>
           <p class="note">
-            Every shared {cls} lap here, in any conditions, of all time. Record: what the record lap loses there to the best.
+            Every shared {cls} lap here, in any conditions, of all time.<span class={hides ? 'rec' : undefined}> Record: what the record lap loses there to the best.</span>
             {mine ? ' You: what the best you have done there loses to it.' : ''}{hides ? ' Hiding: what your best lap loses there to your own best.' : ''}
             {props.chosen ? '' : ' Choose a class above for another.'}
           </p>

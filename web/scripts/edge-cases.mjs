@@ -3133,8 +3133,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       }
       await page.setViewportSize({ width: 360, height: 740 })
     }
-    const bar = await page.$$eval('#nav a:not([hidden])', (a) => a.map((x) => { const r = x.getBoundingClientRect(); return [r.height, r.bottom] }))
-    expect(bar.every(([hh, b]) => hh >= 44 && b <= 740.5), `the bar at 360: ${JSON.stringify(bar)}`)
+    const bar = await page.$$eval('#nav a:not([hidden])', (a) => a.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return [r.height, r.bottom, x.firstChild.textContent] }))
+    // Records gives its place there to Explore, which leads to it (WEB-112).
+    expect(bar.map((x) => x[2]).join() === 'Home,Explore,Tracks,Activity,Analyse,Me' && bar.every(([hh, b]) => hh >= 44 && b <= 740.5), `the bar at 360: ${JSON.stringify(bar)}`)
     await hash(page, '#/lap/nope')
     await page.waitForSelector('.soc-failed')
     await page.click('#nav >> text=Analyse')
