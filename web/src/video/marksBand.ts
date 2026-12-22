@@ -125,7 +125,7 @@ export function attach(bar: SeekBar, sync: VideoSync, marks: Marks, comparing: (
   // what a jump landed on, over the picture's foot
   const said = document.createElement('div')
   said.className = 'player-status'
-  said.style.cssText = 'top:auto;bottom:calc(var(--tap) + 2 * var(--s1) + var(--s2));border-radius:var(--r1);pointer-events:none;opacity:0'
+  said.style.cssText = 'top:auto;bottom:calc(2 * var(--tap) + 3 * var(--s1) + var(--s2));border-radius:var(--r1);pointer-events:none;opacity:0'
   said.setAttribute('role', 'status')
   said.dataset.markStatus = ''
   let timer = 0

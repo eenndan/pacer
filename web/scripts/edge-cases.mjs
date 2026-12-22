@@ -2787,6 +2787,245 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
     }
   },
 
+  // WEB-113: a Quickest passes row plays its pass: the chart framed on the corner, the map on the pass,
+  // the ring, the line; Loop goes back within a frame of the pass's end, Slow is 0.25× by the clock and
+  // gives the speed back; what ends the zoom and what the next pass keeps; the speed keys, M, L with
+  // nothing to loop, and the N walk. The figures themselves are check.mjs's (fixtures/pass.json).
+  async 'play-pass'() {
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
+    try {
+      let release
+      const held = new Promise((r) => (release = r))
+      await page.route(/\/pass-.*\.js/, async (r) => { await held; await r.continue() })
+      // a wait that times out says which, and what the page was doing
+      const until = async (what, f, arg, timeout = 10000) => {
+        try { await page.waitForFunction(f, arg, { timeout: timeout * Math.max(1, throttle / 2) }) } catch (e) { throw new Error(`${what}: ${e.message.split('\n')[0]} ${JSON.stringify({ ...(await look()), corners: 0 })}`) }
+      }
+      const unzoomed = (what) => until(what, () => !document.querySelector('.slot-chart canvas').__view.win)
+      expect((await open(page, slow())) === 'laps', 'no laps')
+      await page.waitForFunction(() => window.__pacerPerf()['g-late'] !== undefined && window.__pacerMarks && window.__pacerRuler?.last, null, { timeout: 30000 })
+      const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return S && !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 15000 })
+      await landed()
+      const boxes = () => page.evaluate(() => ['.player-row', '.seek', '.player-clock', '.player-pic', '.slot-map canvas', '.slot-chart canvas'].map((q) => {
+        const r = document.querySelector(q.startsWith('.slot') ? q : `.slot-video ${q}`).getBoundingClientRect(); return [q, r.x, r.y, r.width, r.height] }))
+      const before = await boxes()
+      release()
+      await page.waitForSelector('.slot-video .pass select', { timeout: 15000 })
+      expect(JSON.stringify(before) === JSON.stringify(await boxes()), 'the controls moved the player')
+      // everything the page says about the pass, with the framing the corner asks for beside it
+      const look = () => page.evaluate(() => {
+        const S = window.__pacerProxy.sync(), s = S.session, c = document.querySelector('.slot-chart canvas').__view, m = document.querySelector('.slot-map canvas').__map
+        const on = (l) => { const b = [...document.querySelectorAll('.pass-ctl button')].find((x) => x.textContent === l); return b.hidden ? null : b.getAttribute('aria-pressed') === 'true' }
+        const n = Number(document.querySelector('section.laps tr.sel td').firstChild.textContent), l = s.laps.find((x) => x.n === n)
+        const bar = document.querySelector('.map-scale')
+        return { n, t: S.currentT, playing: S.playing, stop: S.stopAtT, rate: document.querySelector('.slot-video video').playbackRate, shown: document.querySelector('.pass-ctl select').value, muted: S.muted,
+          win: c.win, len: s.dist[l.endIdx] - s.dist[l.startIdx], corners: s.corners, k: m.k, bar: bar && [bar.getBoundingClientRect().width, bar.dataset.m],
+          ring: document.querySelector('.corner-ring')?.dataset.corner ?? null, loop: on('Loop'), slow: on('Slow'), said: document.querySelector('.pass-say').textContent }
+      })
+      const whole = (st, what) => expect(st.win === null && !st.bar && st.k === k0 && !st.said, `${what}: still zoomed ${JSON.stringify([st.win, st.bar, st.k / k0, st.said])}`)
+      const k0 = (await look()).k
+      await page.keyboard.press('l')
+      let st = await look()
+      expect(/^Loop needs a pass playing/.test(st.said) && st.loop === null && st.slow === null, `L with no pass: ${JSON.stringify([st.said, st.loop])}`)
+      await page.click('details.stats > summary')
+      await page.click('#stats-tab-corners')
+      const rows = await page.$$eval('table.stats-quickest tbody tr', (trs) => trs.map((r) => [...r.cells].map((c) => c.textContent.trim())))
+      const i = rows.findIndex((r) => /more lap/.test(r[3]))
+      expect(i >= 0, `no row with a level lap: ${JSON.stringify(rows)}`)
+      const row = `table.stats-quickest tbody tr:nth-child(${i + 1}) th button`, name = `C${i + 1}`
+      const press = async (what) => {
+        await page.click(row)
+        await until(what, () => window.__pacerProxy.sync().playing && document.querySelector('.slot-chart canvas').__view.win && document.querySelector('.map-scale'))
+        await landed()
+        await page.waitForTimeout(60)
+        const q = await look(), c = q.corners.list[i], f = q.len / q.corners.refDistM, w = (c.endDist - c.startDist) * f
+        const want = [c.startDist * f - w, c.endDist * f + w]
+        expect(Math.max(...want.map((v, j) => Math.abs(v - q.win[j]))) < 0.01, `${what}: the chart shows ${q.win}, ${name} is ${want}`)
+        expect(q.k > 1.5 * k0 && Math.abs(q.bar[0] - parseFloat(q.bar[1]) * q.k) < 0.6 && q.bar[0] <= 96.5, `${what}: the map ${(q.k / k0).toFixed(2)}× in, its bar ${q.bar}`)
+        expect(q.ring === name && q.said.startsWith(`Playing lap ${q.n} (`) && q.said.includes(`through ${name}`) && q.said.endsWith('Esc: whole lap'), `${what}: ring ${q.ring}, "${q.said}"`)
+        return q
+      }
+      st = await press('the first click')
+      expect(String(st.n) === rows[i][2] && Number.isFinite(st.stop), `lap ${st.n}, the row says ${rows[i][2]}; it stops at ${st.stop}`)
+      const first = st, end = st.stop
+      // the canvas really is the framed one: the lap's own ink left of the corner is the framed curve's
+      const label = await page.evaluate(() => document.querySelector('.slot-chart canvas').dataset.cornerLabels.split(' ').length)
+      expect(label < st.corners.list.length, `${label} corner labels on the framed chart, of ${st.corners.list.length}`)
+      // Loop, at 2×: three times round
+      await page.keyboard.press(']')
+      await page.keyboard.press('l')
+      const start = await page.evaluate(async (end) => {
+        const S = window.__pacerProxy.sync(), ts = []
+        const off = S.onFrame((_i, t) => ts.push(t))
+        const t0 = performance.now()
+        while (ts.filter((t, k) => k && t < ts[k - 1] - 1).length < 3 && performance.now() - t0 < 60000) await new Promise((r) => setTimeout(r, 50))
+        off()
+        return { ts, dt: S.frameDt, playing: S.playing, end }
+      }, end)
+      const wraps = start.ts.flatMap((t, k) => (k && t < start.ts[k - 1] - 1 ? [[start.ts[k - 1], t]] : []))
+      expect(wraps.length === 3 && start.playing, `${wraps.length} times round, playing ${start.playing}`)
+      const enter = Math.min(...wraps.map((w) => w[1]))
+      st = await look()
+      // dropped frames are the machine's, not the loop's: at 2× a picture is up to two frames on
+      const over = wraps.map((w) => (w[0] - end) / start.dt), back = wraps.map((w) => w[1] - first.t)
+      const late = await page.evaluate(() => { const q = window.__pacerProxy.sync().quality(); return q.dropped / Math.max(q.total, 1) })
+      expect(over.every((v) => v > -0.01 && v < (throttle > 1 || late > 0.02 ? 12 : 3)), `the pictures at the end are ${over.map((v) => v.toFixed(2))} frames past it`)
+      expect(back.every((v) => Math.abs(v) < 0.2), `it goes back to ${wraps.map((w) => w[1].toFixed(3))}, the pass was entered at about ${first.t.toFixed(3)}`)
+      expect(st.loop === true && st.rate === 2 && st.shown === '2' && st.win && st.said, `looping: ${JSON.stringify([st.loop, st.rate, st.win, st.said])}`)
+      // Slow: a quarter of real time by the clock, and the 2× back
+      await page.click('.pass-ctl button:nth-child(3)')
+      const pace = await page.evaluate(async () => {
+        const S = window.__pacerProxy.sync()
+        await new Promise((r) => setTimeout(r, 400))
+        let a = null, b = null
+        const off = S.onFrame((_i, t) => { const at = performance.now(); if (a && t < b[1]) a = null; if (!a) a = [at, t]; b = [at, t] })
+        const t0 = performance.now()
+        while (performance.now() - t0 < 6000 && !(a && b[0] - a[0] > 2500)) await new Promise((r) => setTimeout(r, 50))
+        off()
+        return (1000 * (b[1] - a[1])) / (b[0] - a[0])
+      })
+      st = await look()
+      expect(Math.abs(pace - 0.25) < 0.02 && st.slow && st.loop && st.shown === '0.25', `Slow runs at ${pace.toFixed(3)}×: ${JSON.stringify([st.slow, st.loop, st.shown])}`)
+      // both stay on for the next pass, the row's next level lap
+      const next = await press('the second click')
+      expect(next.n !== first.n && next.loop && next.slow && next.rate === 0.25 && next.stop === Infinity, `the next pass: ${JSON.stringify([next.n, next.loop, next.slow, next.rate, next.stop])}`)
+      await page.click('.pass-ctl button:nth-child(3)')
+      st = await look()
+      expect(st.rate === 2 && !st.slow && st.loop, `Slow off: ${st.rate}×`)
+      // ▶ on a paused loop goes on looping
+      await page.evaluate(() => { document.activeElement?.blur?.(); const S = window.__pacerProxy.sync(); S.pause(); S.play() })
+      st = await look()
+      expect(st.loop && st.win, 'a pause and a play ended the loop')
+      // a speed picked while Slow is on is the driver's: nothing is given back
+      await page.click('.pass-ctl button:nth-child(3)')
+      await page.keyboard.press(']')
+      st = await look()
+      expect(st.rate === 0.5 && !st.slow, `] while Slow: ${st.rate}×, Slow ${st.slow}`)
+      await page.keyboard.press('Escape')
+      st = await look()
+      whole(st, 'Esc')
+      expect(st.loop === null && st.rate === 0.5, `Esc: loop ${st.loop}, ${st.rate}×`)
+      for (const [key, rate] of [['[', 0.25], ['[', 0.25], [']', 0.5], [']', 1], [']', 2], [']', 2]]) {
+        await page.keyboard.press(key)
+        st = await look()
+        expect(st.rate === rate && st.shown === String(rate), `${key} → ${st.rate}×, shown ${st.shown}`)
+      }
+      await page.keyboard.press('m')
+      expect((await look()).muted === !st.muted, 'M did nothing')
+      await page.keyboard.press('m')
+      // the pass out: paused at its end, the zoom kept; ▶ past it ends the zoom
+      const stops = async (what) => {
+        const e = (await look()).stop
+        await until(what, (e) => { const S = window.__pacerProxy.sync(); return !S.playing && S.currentT >= e }, e, 30000)
+        await page.waitForTimeout(150)
+        const q = await look()
+        expect(q.win && q.said && q.t - e < 0.25, `${what}: at ${q.t.toFixed(3)} s (its end ${e.toFixed(3)}), zoomed ${!!q.win}`)
+        return q
+      }
+      await press('without Loop')
+      await stops('the end')
+      await page.evaluate(() => document.activeElement?.blur?.())
+      await page.keyboard.press('Space')
+      await unzoomed('▶ past the end')
+      st = await look()
+      whole(st, '▶ past the end')
+      expect(st.playing && st.loop === null, 'playing on, no pass')
+      // Loop from the end: from the start again
+      await press('again')
+      st = await stops('the end again')
+      await page.click('.pass-ctl button:nth-child(2)')
+      await until('Loop from the end', (t) => window.__pacerProxy.sync().playing && Math.abs(window.__pacerProxy.sync().currentT - t) < 2.5, st.t - (end - enter))
+      await page.click('.pass-ctl button:nth-child(3)')
+      expect((await look()).rate === 0.25, 'Slow did not come on')
+      // a seek away, a lap picked, a comparison: each puts the whole lap back and ends the loop
+      await page.evaluate(() => window.__pacerProxy.sync().seek(20))
+      await unzoomed('a seek away')
+      whole(st = await look(), 'a seek away')
+      expect(st.loop === null && st.slow === null && st.rate === 2, `a seek: loop ${st.loop}, Slow ${st.slow}, ${st.rate}× (2× before Slow)`)
+      const other = (st.n % 16) + 1
+      await press('before a lap pick')
+      await page.click(`${LAPS}:nth-child(${other}) td:nth-child(2)`)
+      await landed()
+      whole(st = await look(), 'a lap pick')
+      expect(st.n === other && st.ring === null, `lap ${st.n}, ring ${st.ring}`)
+      await press('before a comparison')
+      await page.click(`${LAPS}:nth-child(${other}) button.vs`)
+      await page.waitForSelector('.vs-chip', { timeout: 5000 })
+      whole(await look(), 'a comparison')
+      const left = await press('from a comparison')
+      expect(!(await page.$('.vs-chip')), 'the pass did not leave the comparison')
+      await page.click('.pass-ctl button:nth-child(1)')
+      whole(await look(), 'Whole lap')
+      // N: a slower lap's losses, worst first, then the whole lap
+      await page.click(`${LAPS}:nth-child(3) td:nth-child(2)`)
+      await landed()
+      await page.evaluate(() => window.__pacerProxy.sync().pause())
+      const walk = []
+      for (let k = 0; k < 9; k++) {
+        await page.keyboard.press('n')
+        await landed()
+        const q = await look()
+        if (!q.win) break
+        const m = /^Δ loss (\d) of (\d) · lap 3 · \+(\d\.\d{3}) s · N: (next|whole lap)$/.exec(q.said)
+        expect(m && Number(m[1]) === k + 1 && (m[4] === 'whole lap') === (m[1] === m[2]), `N ${k + 1}: "${q.said}"`)
+        const at = await page.evaluate(() => { const s = window.__pacerProxy.sync().session, i = window.__pacerMarkerIdx(), l = s.laps.find((x) => x.n === 3); return s.dist[i] - s.dist[l.startIdx] })
+        const w = (q.win[1] - q.win[0]) / 3
+        expect(Math.abs(at - q.win[0] - w) < 4, `N ${k + 1}: the marker at ${at.toFixed(1)} m, the loss begins at ${(q.win[0] + w).toFixed(1)} m`)
+        walk.push(Number(m[3]))
+      }
+      expect(walk.length >= 2 && walk.every((v, k) => !k || v <= walk[k - 1]), `the walk: ${walk}`)
+      whole(await look(), 'after the last loss')
+      // the three widths in both fonts, the longest line showing
+      for (const width of [360, 768, 1280]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.evaluate((q) => document.querySelector(q).click(), row)
+        await until(`a pass at ${width} px`, () => document.querySelector('.pass-say').textContent && document.querySelector('.map-scale'))
+        await fits(page, `a pass at ${width} px`)
+        const bad = await page.evaluate(() => {
+          const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('.slot-video .player'), foot = r('.slot-video .player-row')
+          return ['.pass-say', '.pass-ctl'].filter((q) => { const b = r(q); return b.left < p.left || b.right > p.right || b.bottom > foot.top || b.top < p.top }).concat(
+            [...document.querySelectorAll('.pass-ctl > *')].filter((e) => !e.hidden && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => e.tagName))
+        })
+        expect(!bad.length, `${width} px: outside the picture, or too small: ${bad}`)
+      }
+      expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
+      expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+      return `${name}: laps ${first.n} and ${next.n} framed ${first.win.map((v) => v.toFixed(0)).join('–')} m, the map ${(first.k / k0).toFixed(1)}× in; Loop came back ${over.map((v) => v.toFixed(2)).join(', ')} frames past the end; ` +
+        `Slow ran at ${pace.toFixed(3)}× and gave 2× back; Esc, ▶ past the end, a seek, a lap pick and a comparison each put the whole lap back (left for lap ${left.n}); N: ${walk.join(', ')} s; 0 foreign requests`
+    } finally {
+      await page.context().close()
+    }
+  },
+
+  // WEB-113: the demo's drawn player takes the same pass: played, looped, slowed.
+  async 'play-pass-demo'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '?perf&demo')
+    await page.waitForSelector('.slot-video .pass select', { timeout: 30000 })
+    await page.click('details.stats > summary')
+    await page.click('#stats-tab-corners')
+    await page.click('table.stats-quickest tbody tr:nth-child(1) th button')
+    await page.waitForFunction(() => document.querySelector('.slot-chart canvas').__view.win && document.querySelector('.map-scale') && /^Playing lap/.test(document.querySelector('.pass-say').textContent), null, { timeout: 5000 })
+    const said = await text(page, '.pass-say'), watch = (ms) => page.evaluate(async (ms) => {
+      const s = document.querySelector('.slot-chart canvas').__view.session, at = []
+      const t0 = performance.now()
+      while (performance.now() - t0 < ms) { at.push([performance.now(), s.mediaT[window.__pacerMarkerIdx()]]); await new Promise((r) => requestAnimationFrame(r)) }
+      return at
+    }, ms)
+    await page.selectOption('.pass-ctl select', '2')
+    await page.click('.pass-ctl button:nth-child(2)')
+    const at = await watch(9000), wraps = at.filter(([, t], k) => k && t < at[k - 1][1] - 1).length
+    expect(wraps >= 2, `${wraps} times round in 9 s at 2×`)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.slot-chart canvas').__view.win && !document.querySelector('.map-scale') && !document.querySelector('.pass-say').textContent, null, { timeout: 2000 })
+    await page.selectOption('.pass-ctl select', '0.25')
+    const slow = await watch(4000), pace = (1000 * (slow.at(-1)[1] - slow[0][1])) / (slow.at(-1)[0] - slow[0][0])
+    expect(Math.abs(pace - 0.25) < 0.05, `0.25× runs at ${pace.toFixed(3)}×`)
+    for (const width of [360, 768, 1280]) { await page.setViewportSize({ width, height: 800 }); await fits(page, `the demo's controls at ${width} px`) }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `"${said}"; ${wraps} times round in 9 s at 2×; 0.25× ran at ${pace.toFixed(3)}×; 0 foreign requests`
+  },
+
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
     const csp = res.headers()['content-security-policy'] ?? ''

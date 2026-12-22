@@ -36,7 +36,7 @@ import { bestRollingLap, exclusionSummary, paceTable, trustRows, trustTips } fro
 import { statsTiles } from './statsTiles'
 import { bestCandidates, summarize } from './stats'
 import { sectorTables, suggestSectors, type SectorLine, type SectorTables } from './sectors'
-import { quickestCorners } from './quickest'
+import { quickestCorners, withClips } from './quickest'
 import { stintTable } from './statsStints'
 import { momentsView, withScales } from './statsMoments'
 import { AFTER_LEFT_OUT, AFTER_TOO_BRIEF, passClip, slowLapNotes, trustLines } from './slowLaps'
@@ -344,8 +344,8 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         { excluded: expectedLaps.length - valid.length, kinds: out.flatMap((l) => l.valid && l.excludedBy ? [l.excludedBy] : []) })
       if (byLap) session.stats = { corners: session.stats?.corners ?? [], byLap }
       // WEB-61: Corners ▸ Quickest passes, off the same grid (its sector rows come with the sector tables).
-      const quickest = { corners: quickestCorners(matrix, session.corners.list.map((c) => ({ cid: c.n, direction: c.direction })),
-        expectedLaps, estimated, !session.track.provisional), counted: sc.clean.length }
+      const quickest = { corners: withClips(quickestCorners(matrix, session.corners.list.map((c) => ({ cid: c.n, direction: c.direction })),
+        expectedLaps, estimated, !session.track.provisional), (lap, cid) => passClip(sc.corners!, sc.cols, lap, cid)), counted: sc.clean.length }
       session.stats = { ...session.stats, corners: session.stats?.corners ?? [], quickest }
       // WEB-39: STRAIGHTS, the partition's even segments.
       const st = straightsTable(sc)

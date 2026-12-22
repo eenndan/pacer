@@ -35,14 +35,19 @@ export class SpeedChartView {
   private secondary: Lap | null = null
   private marker: number | null = null
   /** The corner labels drawn on the layer, CSS px (WEB-38: the readout keeps off them). */
-  private cornerLabels: { l: number; r: number; t: number; b: number }[] = []
+  cornerLabels: { l: number; r: number; t: number; b: number }[] = []
   // data → CSS px
   private xMax = 1
+  private xLo = 0
+  /** WEB-113 (app/pass.ts): the metres of the primary lap shown, null for the whole lap, and what it
+   *  draws over the static layer (the played corner's label). rebuild() after a change. */
+  win: [number, number] | null = null
+  over: ((ctx: CanvasRenderingContext2D, bottom: number) => void) | null = null
   private vMin = 0
   private vMax = 1
   // WEB-31: Δ of the primary lap to the secondary (the fastest, Views.tsx), drawn as a strip under
   // the speed plot on the same x; its height (0 = no strip) and Δ range.
-  private delta: LapDelta | null = null
+  delta: LapDelta | null = null
   // WEB-35: the secondary is a reference the user picked — drawn dashed, the Δ the pair's
   // (compare.ts, the desktop's delta_between); `neutral`: a flagged lap in the pair, no verdict.
   private compare = false
@@ -53,6 +58,7 @@ export class SpeedChartView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
+    ;(canvas as { __view?: SpeedChartView }).__view = this
     canvas.style.touchAction = 'none'
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointermove', this.onPointerMove)
@@ -127,6 +133,7 @@ export class SpeedChartView {
     const d = s.dist[sampleIdx]! - s.dist[lap.startIdx]!
     const v = s.speed[sampleIdx]! * U.kmh
     const px = this.xPx(d)
+    if (px < M.l - 1 || px > this.size.w - M.r + 1) return
     const py = this.yPx(v)
     const top = M.t
     const bottom = this.size.h - M.b
@@ -204,8 +211,8 @@ export class SpeedChartView {
     this.session = null
   }
 
-  private xPx(d: number): number {
-    return M.l + (d / this.xMax) * (this.size.w - M.l - M.r)
+  xPx(d: number): number {
+    return M.l + ((d - this.xLo) / (this.xMax - this.xLo)) * (this.size.w - M.l - M.r)
   }
 
   private yPx(v: number): number {
@@ -213,7 +220,7 @@ export class SpeedChartView {
     return this.size.h - b - ((v - this.vMin) / (this.vMax - this.vMin)) * (this.size.h - M.t - b)
   }
 
-  private rebuild(): void {
+  rebuild(): void {
     const s = this.session
     const { w, h, dpr } = this.size
     const laps = [this.primary, this.secondary].filter((l): l is Lap => l !== null)
@@ -238,7 +245,7 @@ export class SpeedChartView {
     this.vMin = Math.max(0, Math.floor(v0 / vStep) * vStep)
     this.vMax = Math.ceil(v1 / vStep) * vStep
     if (this.vMax <= this.vMin) this.vMax = this.vMin + vStep
-    this.xMax = Math.max(1, dMax)
+    ;[this.xLo, this.xMax] = this.win ?? [0, Math.max(1, dMax)]
     const dl = this.delta
     this.strip = dl ? Math.round(Math.min(70, Math.max(36, (h - M.t - M.b) * 0.3))) : 0
     if (dl) {
@@ -271,16 +278,17 @@ export class SpeedChartView {
       ctx.stroke()
       ctx.fillText(String(Math.round(v)), x0 - 6, y)
     }
-    const dStep = niceStep(this.xMax * U.m, Math.max(2, Math.floor((x1 - x0) / 90)))
+    const dStep = niceStep((this.xMax - this.xLo) * U.m, Math.max(2, Math.floor((x1 - x0) / 90)))
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
-    for (let d = 0; d <= this.xMax * U.m + 1e-9; d += dStep) {
+    const tick0 = Math.max(0, Math.ceil((this.xLo * U.m) / dStep) * dStep)
+    for (let d = tick0; d <= this.xMax * U.m + 1e-9; d += dStep) {
       const x = Math.round(this.xPx(d / U.m)) + 0.5
       ctx.beginPath()
       ctx.moveTo(x, y1)
       ctx.lineTo(x, y1 + 4)
       ctx.stroke()
-      ctx.fillText(d === 0 ? `0 ${U.dist}` : String(Math.round(d)), x, y1 + 6)
+      ctx.fillText(d === tick0 ? `${Math.round(d)} ${U.dist}` : String(Math.round(d)), x, y1 + 6)
     }
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
@@ -306,6 +314,7 @@ export class SpeedChartView {
       const at: string[] = []
       ;[0, ...sg.d].forEach((d, k) => {
         const x = Math.round(this.xPx(d * f)) + 0.5
+        if (x < x0 || x > x1 + 1) return
         ctx.beginPath()
         ctx.moveTo(x, y0 + 12)
         ctx.lineTo(x, y1)
@@ -336,6 +345,7 @@ export class SpeedChartView {
       const guides = kept.length
       for (const c of s.corners.list) {
         const x = Math.round(this.xPx(c.apexDist * f)) + 0.5
+        if (x < x0 || x > x1 + 1) continue
         ctx.beginPath()
         ctx.moveTo(x, y0 + 12)
         ctx.lineTo(x, y1)
@@ -376,6 +386,7 @@ export class SpeedChartView {
     ctx.restore()
     if (this.primary) this.drawPedalBands(ctx, s, this.primary, x0, x1)
     if (dl && this.primary) this.drawStrip(ctx, dl, this.primary, x0, x1)
+    this.over?.(ctx, y1)
 
     this.layer = layer
     this.setMarker(this.marker)
@@ -488,7 +499,7 @@ export class SpeedChartView {
     if (!s || !l) return null
     const rect = this.canvas.getBoundingClientRect()
     const fx = (clientX - rect.left - M.l) / Math.max(1, this.size.w - M.l - M.r)
-    const target = s.dist[l.startIdx]! + Math.min(1, Math.max(0, fx)) * this.xMax
+    const target = s.dist[l.startIdx]! + this.xLo + Math.min(1, Math.max(0, fx)) * (this.xMax - this.xLo)
     let lo = l.startIdx
     let hi = l.endIdx
     while (lo < hi) {

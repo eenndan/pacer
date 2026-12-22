@@ -611,6 +611,7 @@ def real_extra_of(s, paths):
     import dump_hovers as dh
     import dump_mapline as dm
     import dump_marks as dmk
+    import dump_pass as dps
     import dump_quickest as dq
     import dump_report as drp
     import dump_report_figures as drf
@@ -666,6 +667,8 @@ def real_extra_of(s, paths):
             "slowLaps": dsl.real_of(s),
             # WEB-113: the derived marks, their band and the , / . jumps (dump_marks.real_of)
             "marks": dmk.real_of(s),
+            # WEB-113: the played passes' clips, framing and lines, and the N walk (dump_pass.real_of)
+            "pass": dps.real_of(s),
             # WEB-67: the PACE sparkline, DISTRIBUTIONS and the friction circle (dump_charts.real_of)
             "charts": dc.real_of(s),
             # WEB-68: Session.timing_quality with its census counts and printed words (dump_timing)

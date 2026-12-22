@@ -2158,6 +2158,66 @@ if (slowFx) {
     `${clips} pass clips within ${worst.toExponential(1)} s`)
 }
 
+// WEB-113: a played pass (fixtures/pass.json, dump_pass.py: the real desktop code). Per session, with no
+// sector line and with two sets of them: every Quickest passes row's clips (withClips, seconds from the
+// lap's start), its window on the best lap and the chart's framing of it, the map's square and the
+// status line; every grid cell's "Playing lap …" line; and the N walk on every valid lap — the stops in
+// order, the framing as fractions of the axis, the readout's head. A --real oracle carries its own.
+const passFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'pass.json'), 'utf8')) : realExtra?.pass
+if (passFx) {
+  const P = await import(pathToFileURL(join(here, 'pass.ts')).href)
+  const { lapDelta } = await import(pathToFileURL(join(here, 'delta.ts')).href)
+  let passes = 0, strings = 0, stops = 0, frames = 0
+  const worst = { clip: 0, frame: 0, box: 0, walk: 0 }
+  const near = (what, at, got, want, tol) => {
+    const off = !got && !want ? 0 : !got || !want ? Infinity : Math.max(...want.map((v, i) => Math.abs(v - got[i])))
+    worst[what] = Math.max(worst[what], off)
+    if (!(off <= tol)) fail(`pass ${at}: ${what} ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`)
+  }
+  const same = (at, got, want) => { strings++; if (got !== want) fail(`pass ${at}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
+  for (const [name, fx] of Object.entries(passFx.sessions)) {
+    const s0 = statsSeen.get(name), a = analysisSeen.get(name)
+    if (!s0 || !a) { fail(`pass: no session for ${name}`); continue }
+    for (const st of fx.states) {
+      const t = st.lines.length ? a.sectors(st.lines) : null
+      const s = { ...s0, stats: { ...s0.stats, sectorGuides: t?.guides ?? undefined } }
+      const rows = [...(s.stats.quickest?.corners?.rows ?? []), ...(t?.quickest?.rows ?? [])]
+      if (rows.length !== st.rows.length) fail(`pass ${name} "${st.label}": ${rows.length} rows, desktop ${st.rows.length}`)
+      st.rows.forEach((w, i) => {
+        const r = rows[i], at = `${name} "${st.label}" ${P.label(w.key)}`, win = P.window(s, w.key)
+        if (r?.key !== w.key) return fail(`pass ${at}: row ${r?.key}`)
+        frames++
+        near('frame', at, win, w.window, 1e-6)
+        near('frame', at, win && P.framed(win, w.key), w.frame, 1e-6)
+        w.passes.forEach((q, k) => {
+          passes++
+          const clip = r.clips?.[k] ?? null, l = s.laps.find((x) => x.n === q.lap)
+          near('clip', `${at} lap ${q.lap}`, clip && clip.map((v) => v - l.startT), q.clip, 1e-6)
+          near('box', `${at} lap ${q.lap}`, clip && P.box(s, ...clip), q.box, 1e-6)
+          same(`${at} step ${k + 1}`, P.quickestStatus(r, k), q.say)
+        })
+      })
+    }
+    for (const [n, cid, want] of fx.laps) {
+      const k = s0.corners.list.findIndex((c) => c.n === cid)
+      same(`${name} lap ${n} C${cid}`, P.lapStatus(n, cid, s0.laps.find((l) => l.n === n)?.corners?.[k]?.timeS ?? NaN), want)
+    }
+    for (const [n, want] of fx.losses) {
+      const d = n === s0.summary.fastestN ? null : lapDelta(s0, n, s0.summary.fastestN), got = d ? P.losses(d.deltaS) : []
+      if (got.length !== want.length) fail(`pass ${name} lap ${n}: ${got.length} losses, desktop ${want.length}`)
+      want.forEach(([lo, hi, head], k) => {
+        if (!got[k]) return
+        stops++
+        near('walk', `${name} lap ${n} loss ${k + 1}`, P.framed([got[k][0] / 399, got[k][1] / 399]), [lo, hi], 1e-9)
+        same(`${name} lap ${n} loss ${k + 1}`, P.lossStatus(k, got.length, n, got[k][2]), head)
+      })
+    }
+  }
+  for (const [v, want] of passFx.lengths) same(`scale bar under ${v} m`, String(P.niceLength(v)), String(want))
+  console.log(`passes: ${passes} clips within ${worst.clip.toExponential(1)} s and squares within ${worst.box.toExponential(1)} m, ${frames} framings within ` +
+    `${worst.frame.toExponential(1)} m; ${stops} stops of the N walk in order; ${strings} strings equal`)
+}
+
 // WEB-91: the HTML session report (fixtures/report_html.json, dump_report_html.py: the desktop's real
 // export_data.write_report_html with no figures, written into a temp dir of its own and read back).
 // Both pages are cut into their blocks (the head with the CSS, the meta header, COACHING, each Stats
