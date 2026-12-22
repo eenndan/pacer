@@ -175,7 +175,7 @@ body.home .soc { padding-top: var(--s5); }
 .soc .soc-scrub { display: block; width: calc(100% - 2 * var(--s3)); min-height: 32px; margin: 0 var(--s3); padding: 0; border: 0; background: none; accent-color: var(--acc); }
 .soc-pair > .note { padding: 0 var(--s3) var(--s2); } .soc-pair > .note a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 .soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding: 0 var(--s2); max-width: 150px; }
-.soc-controls .soc-pair-on, .soc-controls .soc-pair-off { width: auto; padding: 0 var(--s3); color: var(--acc); } .soc-pair-on { margin-left: auto; } .soc-pair-on + .sound { margin-left: 0 !important; }
+.soc-controls .soc-pair-on, .soc-controls .soc-pair-off { width: auto; white-space: nowrap; padding: 0 var(--s3); color: var(--acc); } .soc-pair-on { margin-left: auto; } .soc-pair-on + .sound { margin-left: 0 !important; }
 .soc-pair-d { margin-left: auto; padding: 0 var(--s2); }
 
 /* ---- a lap in the analysis views (WEB-102) ------------------------------------------------------ */

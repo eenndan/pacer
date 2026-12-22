@@ -3923,6 +3923,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(/^\d+ m · \d+ vs \d+ km\/h/.test(km) && Math.abs(a[0] / 0.3048 - b[0]) < 2.2 && [1, 2].every((k) => Math.abs(a[k] * 0.621371 - b[k]) < 0.82) && km.split('Δ')[1] === mi.split('Δ')[1], `"${km}" against "${mi}"`)
     await pick('mph, feet')
     await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForTimeout(150)
     await fits(page, '#/me')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `the open recording's chart in mph and ft and its map's legend ${was.join(' ')} → ${is.join(' ')}, at once; after a reload "${mi}" for "${km}"; 6 addresses with no km/h or m left; 0 foreign requests`
