@@ -2402,7 +2402,8 @@ if (docFx) {
   const D = await import(pathToFileURL(join(here, 'reportDoc.ts')).href)
   const R = await import(pathToFileURL(join(here, 'report.ts')).href), H = await import(pathToFileURL(join(here, 'reportHtml.ts')).href)
   const F = await import(pathToFileURL(join(here, 'reportFigures.ts')).href)
-  let strings = 0, ranges = 0, widened = 0, pages = 0, tags = 0
+  const PM = await import(pathToFileURL(join(here, 'reportPaint.ts')).href)
+  let marks = 0, strings = 0, ranges = 0, widened = 0, pages = 0, tags = 0
   const is = (where, got, want) => { strings++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(`report doc ${where}: web ${JSON.stringify(got)} ≠ desktop ${JSON.stringify(want)}`) }
   const range = (where, got, want, tol) => { ranges++; if (!got || !want || Math.abs(got[0] - want[0]) > tol || Math.abs(got[1] - want[1]) > tol) fail(`report doc ${where}: web ${got} ≠ desktop ${want}`) }
   const chart = (where, m, w, title, caption) => {
@@ -2437,6 +2438,25 @@ if (docFx) {
     is(`${name} map`, [mm.lap - 1, mm.lo, mm.hi, mm.brakes.length, mm.key, mm.caption], [c.state.map.lap, c.state.map.lo, c.state.map.hi, c.state.map.brakes, c.state.map.key, c.figures[0].caption])
     range(`${name} map x`, mm.box.slice(0, 2), c.state.map.box.slice(0, 2), 0.01)
     range(`${name} map y`, mm.box.slice(2), c.state.map.box.slice(2), 0.01)
+    // WEB-113.15: the start/finish mark: its place, direction and geometry, and what paintMap draws of it
+    const wf = c.state.map.finish, tie = (w) => [false, true].some((last) => { const f = D.mapModel(s, last).finish; return f && f.every((v, k) => Math.abs(v - w.at[k]) < 1e-6) })
+    if (!wf !== !mm.finish || (wf && !tie(wf))) fail(`report doc ${name}: start/finish mark at ${mm.finish}, the desktop's at ${wf?.at}`)
+    if (wf) {
+      const g = F.finishGeometry(wf.at[2], wf.at[3]), quads = [wf.backing, ...wf.squares, wf.arrow]
+      near(`${name} finish mark`, [g.backing, ...g.squares, g.arrow].flat(2).concat(g.reach), quads.flat(2).concat(wf.reach))
+      const fills = []
+      let path = []
+      const pen = new Proxy({ measureText: (t) => ({ width: 7 * t.length }), createLinearGradient: () => ({ addColorStop() {} }),
+        beginPath() { path = [] }, lineTo(x, y) { path.push([x, y]) }, fill() { fills.push([pen.fillStyle, path]) } }, { get: (o, k) => (k in o ? o[k] : () => {}) })
+      PM.paintMap(pen, { ...mm, finish: wf.at }, s)
+      const k = fills.findIndex(([, q], j) => q.length === 4 && fills[j + 1]?.[1].length === 4), seen = fills.slice(k, k + quads.length)
+      const [ox, oy] = [0, 1].map((a) => (seen[0][1][0][a] + seen[0][1][2][a]) / 2)
+      near(`${name} finish mark as painted`, seen.flatMap(([, q]) => q.flatMap(([x, y]) => [x - ox, y - oy])), quads.flat(2))
+      is(`${name} finish mark's colours`, seen.map(([c]) => c), [F.FIGURE_COLOURS.canvas, ...Array(7).fill(F.FIGURE_COLOURS.text)])
+      const m = mm.box, scale = Math.min((960 - 24) / ((m[1] - m[0]) * 1.04), (600 - 64) / ((m[3] - m[2]) * 1.04))
+      near(`${name} finish mark's place`, [ox, oy], [480 + (wf.at[0] - (m[0] + m[1]) / 2) * scale, 280 - (wf.at[1] - (m[2] + m[3]) / 2) * scale])
+      marks++
+    }
     const [pair, one, coast] = c.seededCharts, valid = s.laps.map((l) => l.valid), keep = { ideal: s.ideal, coast: s.coast }
     s.ideal = undefined
     chart(`${name} "${pair.name}"`, D.chartModel(s), pair.state, pair.title, pair.caption)
@@ -2464,7 +2484,7 @@ if (docFx) {
     if (/(?:src|href)="(?!data:)|url\((?!data:)|@import|https?:\/\//.test(page)) fail(`report doc ${name}: the page names something outside itself`)
     strings += ww.length; tags += wb.length; pages++
   }
-  console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend)`)
+  console.log(`report doc: ${pages} whole pages equal (${tags} tags), ${strings} strings and ${ranges} view ranges equal (${widened} speed ranges widened by the desktop's own legend); ${marks} start/finish marks equal, as drawn`)
 }
 
 // WEB-97: the comparison video's plan (export/comparePlan.ts) against the desktop's own renderer's
@@ -2500,10 +2520,23 @@ if (!realFiles.length) {
   if (!(dT <= 1e-6)) fail(`compare export: pane A's times off by ${dT} s`)
   if (!(dF <= 1e-6)) fail(`compare export: the track fraction off by ${dF}`)
   for (const g of fx.geometry) {
-    const got = P.compareGeometry(...g.src)
-    same(`compare export frame of ${g.src}`, [got.outW, got.outH, got.paneW, got.paneH].join(), [...g.out, ...g.pane].join())
-    same(`compare export bitrate of ${g.src}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r)).join(), g.bitrate.join())
+    const got = P.compareGeometry(...g.src, { layout: g.layout, short: g.short }), where = `${g.src} ${g.layout} ${g.short}`
+    same(`compare export frame of ${where}`, [got.outW, got.outH, got.paneW, got.paneH, got.side].join(), [...g.out, ...g.pane, g.layout === 'side'].join())
+    for (const [q, want] of Object.entries(g.bitrate)) same(`compare export bitrate of ${where} ${q}`, [30000 / 1001, 60000 / 1001].map((r) => P.compareBitrate(got.outW, got.outH, r, q)).join(), want.join())
   }
+  // WEB-113.10: where the painter puts everything, and the choices' words, order and first answers
+  let dBox = 0
+  for (const b of fx.boxes) {
+    const got = P.compareBoxes(P.compareGeometry(...b.src, { layout: b.layout, short: 1080 }), ...b.widths)
+    const [x, y, w, h] = got.seam, halo = b.layout === 'side' ? [x - w, y, w * 3, h] : [x, y - h, w, h * 3]
+    const pairs = [[got.captions, b.captions], [got.speeds, b.speeds], [got.delta, b.delta], [got.seam, b.seam], [halo, b.halo], [got.bar, b.bar]]
+    for (const [g, w] of pairs) { const f = w.flat(); g.flat().forEach((v, i) => { dBox = Math.max(dBox, Math.abs(v - f[i])) }) }
+  }
+  if (!(dBox <= 1e-6)) fail(`compare export: a box is ${dBox} px off the desktop's`)
+  const O = await import(pathToFileURL(join(web, 'src', 'export', 'compareOptions.ts')).href)
+  same('compare export choices', JSON.stringify(O.KEYS.map((k) => { const c = O.CHOICES[k]; return [c.label, c.options.map((o) => o[0]), c.first, c.options.map((o) => o[1])] })), JSON.stringify(fx.choices))
+  same('compare export defaults', JSON.stringify(O.configOf(O.parseChoices(null))), JSON.stringify(P.COMPARE_DEFAULTS))
+  for (const [kept, want] of [['1 3 1', '1,3,1'], ['1 9 0', '1,1,0'], ['x', '0,1,0'], ['', '0,1,0']]) same(`compare export kept "${kept}"`, O.parseChoices(kept).join(), want)
   // the H.264 level covers the frame and its rate (Table A-1: MaxFS, MaxMBPS), 1080p's levels as they were
   const LEVELS = { 28: [8192, 245760], '2a': [8704, 522240], 33: [36864, 983040], 34: [36864, 2073600] }
   for (const [w, h] of fx.geometry.map((g) => g.out)) for (const src of [24, 30000 / 1001, 50, 60000 / 1001, 120000 / 1001, 240000 / 1001]) {
@@ -2512,7 +2545,26 @@ if (!realFiles.length) {
   }
   same('single-lap codecs', [30000 / 1001, 60000 / 1001].map((r) => P.avcCodec(1920, 1080, r)).join(), 'avc1.640028,avc1.64002a')
   for (const n of fx.names) same('compare export name', compareName(n.file, n.a, n.b), n.want)
-  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.names.length} names`)
+  console.log(`compare export: ${pairs} pairs, ${rows} frames (${strings} strings, ${JSON.stringify(tones)}) equal; pane A |Δt| ${dT.toExponential(1)} s, fraction |Δ| ${dF.toExponential(1)}; ${fx.geometry.length} frames' sizes and bitrates, ${fx.boxes.length} layouts' boxes |Δ| ${dBox.toExponential(1)} px, the choices, ${fx.names.length} names`)
+}
+
+// ---- WEB-113.17: the lap card's "NEW PB" (store/pbMark.ts) against LibraryController._decide_card and
+// share_card.pb_mark on seeded libraries (dump_pb_mark.py), then the web's own refusals (WEB-113.18).
+{
+  const { judge } = await import(pathToFileURL(join(web, 'src', 'store', 'pbMark.ts')).href)
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'pb_mark.json'), 'utf8'))
+  const of = ([key, timeS, startMs, way]) => ({ key, timeS, startMs, way, laps: 10 })
+  let marks = 0
+  fx.cases.forEach((c, k) => { const rows = c.rows.map(of); marks += !!c.want; same(`PB mark of library ${k}`, judge(rows, rows[c.me]), c.want) })
+  const noon = (d) => Date.UTC(2026, 7, d, 12), me = of(['GX0009', 44, noon(30), 1]), was = of(['GX0001', 44.1, noon(2), 1])
+  const said = (...rows) => judge([me, ...rows], me)
+  same('PB mark', said(was), 'NEW PB · −0.10 s vs 2 Aug')
+  same('PB mark, a row with no clock', said(was, of(['GX0002', 45, 0, 0])), '')
+  same('PB mark, no clock here', judge([was], { ...me, startMs: 0 }), '')
+  same('PB mark, another chapter of this recording', said(was, { ...of(['GX0009', 44.5, noon(30) + 9e5, 1]), laps: 4 }), 'NEW PB · −0.10 s vs 2 Aug')
+  same('PB mark, part of a fuller recording', said(was, { ...of(['GX0009', 44.5, noon(30) - 9e5, 1]), laps: 14 }), '')
+  same('PB mark, the same number on another day', said(of(['GX0009', 44.2, noon(3), 1])), 'NEW PB · −0.20 s vs 3 Aug')
+  console.log(`PB mark: ${fx.cases.length} seeded libraries, ${marks} marks and ${fx.cases.length - marks} refusals equal`)
 }
 
 // ---- WEB-98: the social app's sample world and its arithmetic ------------------------------------

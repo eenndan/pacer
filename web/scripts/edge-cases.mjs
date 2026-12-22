@@ -96,6 +96,10 @@ if os.environ.get('EDGE_SLOW'):
             grip[int(lap), int(cid) - 1 if int(cid) else slice(None)] *= float(f)
         return nearest, grip, brake
     sg._driver = slowed
+if os.environ.get('EDGE_DAY'):
+    # WEB-113.17: recorded that many days later
+    import datetime
+    sg.START_UTC += datetime.timedelta(days=int(os.environ['EDGE_DAY']))
 if os.environ.get('EDGE_MARKED'):
     # WEB-97: a picture that says which frame it is: the chained frame number in 16 black or white
     # columns across the middle of the frame (clear of the overlay's pills), and a sound track.
@@ -139,6 +143,7 @@ const hurt = () => need('hurt', () => gen('hurt', 6, 2, false, 0, { EDGE_DAMAGE:
 const slow = () => need('slow', () => gen('slow', 16, 2, false, 0, { EDGE_SLOW: '3:2:0.35,9:0:0.9,14:7:0.45' }))  // WEB-96: laps 3, 6, 14 cued, 9 not
 const marked = () => need('marked', () => gen('marked', 6, 2, false, 0, { EDGE_MARKED: '1' }))  // WEB-97: each frame numbered
 const known = () => need('known', () => gen('known', 6, 2, false, 0, { EDGE_KNOWN: '1' }))  // WEB-93: on the demo circuit's verified line
+const slower = () => need('slower', () => gen('slower', 4, 1, false, 0, { EDGE_KNOWN: '1', EDGE_DAY: '-2', EDGE_SLOW: [0, 1, 2, 3, 4].map((k) => `${k}:0:0.95`).join() }))  // WEB-113.17: two days before known(), every lap slower
 const parked = () => need('parked', () => gen('parked', 1, 1, false, 0.6))  // WEB-68: no lap
 const clip = () => need('clip', () => {
   // A phone clip: H.264, no GoPro metadata track. Newer than every GoPro file in the drop.
@@ -836,6 +841,63 @@ print(json.dumps(export_data.stats_summary_text(s, None, title=chapters.loaded_l
     expect(!(await page.$('[data-report="copy"]')), 'a Copy stats summary control on a recording with no valid lap')
     return `${got.split('\n').length} lines equal${desk === null ? ' (the desktop not importable here: its kept answer)' : ''}; ` +
       `click → copied ${ms.toFixed(1)} ms (first, chunk fetched; ${wall} ms to the status line), ${again.toFixed(1)} ms (again); no laps: no control`
+  },
+
+  // WEB-113.17: the report's lap card says NEW PB when this browser knows an earlier session it beat: two
+  // recordings of one circuit (the same GoPro number, two days apart), the slower first. The first card has
+  // none, the second the gap between the two bests as printed and the earlier day, drawn on the card in its
+  // green; with an older build's record (no rows) the same mark comes from the kept Sessions; and the
+  // earlier session, opened again once the later one is known, still has none.
+  async 'report-pb'(page) {
+    const out = foreign(page)
+    const rows = () => page.evaluate(() => new Promise((ok) => {
+      const q = indexedDB.open('pacer')
+      q.onsuccess = () => { const g = q.result.transaction('pbs').objectStore('pbs').getAll(); g.onsuccess = () => { q.result.close(); ok(g.result[0]?.rows ?? null) } }
+    }))
+    const report = async (files, n) => {
+      expect((await open(page, files)) === 'laps', 'no laps')
+      await page.click('details.stats > summary')
+      await page.waitForSelector('[data-report="save"]', { timeout: 30000 })
+      let got = null
+      for (let i = 0; i < 100 && (got = await rows())?.length !== n; i++) await page.waitForTimeout(100)
+      expect(got?.length === n, `${got?.length ?? 'no'} recordings kept at the track, not ${n}`)
+      await page.evaluate(() => { window.__pacerReportDoc = undefined })
+      await page.click('[data-report="save"]')
+      await page.waitForFunction(() => window.__pacerReportDoc || /failed/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 60000 })
+      // the card's top right, where the mark is: how much of it is in the mark's green
+      const green = await page.evaluate(async () => {
+        const html = await (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text()
+        const i = new DOMParser().parseFromString(html, 'text/html').querySelector('img[alt="Lap card"]')
+        const img = new Image(); img.src = i.src; await img.decode()
+        const c = document.createElement('canvas'); c.width = 1080; c.height = 1350
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0)
+        const d = g.getImageData(540, 230, 540, 60).data
+        let k = 0
+        for (let p = 0; p < d.length; p += 4) if (d[p + 1] > 150 && d[p + 1] > d[p] + 60 && d[p + 1] > d[p + 2] + 30) k++
+        return k
+      })
+      const best = Math.min(...(await page.$$eval(`${LAPS} td:nth-child(2)`, (t) => t.map((x) => x.textContent))).map(secs).filter(Number.isFinite))
+      return { pb: await page.evaluate(() => window.__pacerReportDoc?.pb), green, best }
+    }
+    const a = await report(slower(), 1)
+    expect(a.pb === '' && !a.green, `the first session's card: "${a.pb}", ${a.green} green pixels`)
+    const b = await report(known(), 2), want = `NEW PB · −${((a.best - b.best) / 1000).toFixed(2)} s vs 30 May`
+    expect(a.best - b.best > 100 && b.pb === want && b.green > 200, `"${b.pb}", not "${want}" (${b.green} green pixels)`)
+    // an older build's record: the standing best alone
+    await page.evaluate(() => new Promise((ok) => {
+      const q = indexedDB.open('pacer')
+      q.onsuccess = () => {
+        const t = q.result.transaction('pbs', 'readwrite'), s = t.objectStore('pbs'), g = s.getAll()
+        g.onsuccess = () => { const { rows: _, ...r } = g.result[0]; s.put(r) }
+        t.oncomplete = () => { q.result.close(); ok() }
+      }
+    }))
+    const c = await report(known(), 2)
+    expect(c.pb === want, `from an older build's record: "${c.pb}", not "${want}"`)
+    const d = await report(slower(), 2)
+    expect(d.pb === '' && !d.green, `the earlier session with a later one known: "${d.pb}", ${d.green} green pixels`)
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
+    return `${want}: on the second session's card (${b.green} green pixels) and again from an older build's record; none on the first, before or after`
   },
 
   // 9f. WEB-93: the desktop's "Session report (HTML)…" as the Stats page's Save session report…: one
@@ -2884,9 +2946,10 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
   // (marked()), so the file itself says which frame of each lap it shows: at the sampled output
   // frames both halves are the desktop's (dump_compare_export.py's pair_case, asked where the desktop
   // can be imported, else held to its kept answer). Then a second export: a drop during it is held,
-  // Cancel leaves no file, and the held drop opens. No reference picked: no control.
+  // Cancel leaves no file, and the held drop opens. No reference picked: no control. WEB-113.10: then the
+  // same pair side by side, its choices picked by keyboard and kept, the file read back the same way.
   async 'compare-export'(page) {
-    const files = marked()
+    const files = marked(), out = foreign(page)
     short()
     const [A, B] = [3, 5], FPS = 30000 / 1001
     // n frames, then [output frame, lap A's source frame, lap B's]
@@ -2924,32 +2987,67 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(!(await page.$(button)), 'the control with nothing compared')
     await page.click(`${row(B)} button.vs`)
     await page.click('.export summary')
+    await page.waitForSelector(button)
     expect((await text(page, button)) === `Export comparison video (lap ${A} vs lap ${B})`, `control: ${await text(page, button)}`)
-    const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[export]'), timeout: 180000 })
-    await page.click(button)
-    await page.waitForSelector('[data-export=saved], [data-export=error]', { timeout: 180000 })
-    expect(!(await page.$('[data-export=error]')), await text(page, '[data-export=error] [role=alert]'))
-    expect(/Comparison saved ✓/.test(await text(page, '.export .more-body')), `after: ${await text(page, '.export .more-body')}`)
-    const ratio = Number(/([\d.]+)x real time/.exec((await said).text())?.[1])
-    const name = await page.evaluate(() => window.__savedAs)
-    expect(name === `${basename(files[0]).replace(/\.[^.]*$/, '')}_lap${A}_vs_lap${B}_compare.mp4`, `named ${name}`)
-    const out = join(tmp, `compare-${Date.now()}.mp4`)
-    writeFileSync(out, Buffer.from(await page.evaluate(async (n) => {
-      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()
-      return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
-    }, name), 'base64'))
-    const probe = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', out], { encoding: 'utf8' }))
-    const v = probe.streams.find((x) => x.codec_type === 'video'), au = probe.streams.find((x) => x.codec_type === 'audio')
-    expect(v.codec_name === 'h264' && v.width === 320 && v.height === 360, `video ${v.codec_name} ${v.width}×${v.height}`)
-    expect(Number(v.nb_read_frames) === KEPT.n, `${v.nb_read_frames} frames, planned ${KEPT.n}`)
-    expect(Math.abs(Number(v.duration) - KEPT.n / FPS) < 1 / FPS, `video ${v.duration} s, planned ${(KEPT.n / FPS).toFixed(3)}`)
-    expect(au && Math.abs(Number(au.duration) - KEPT.n / FPS) < 0.05, `audio ${au?.duration} s, planned ${(KEPT.n / FPS).toFixed(3)}`)
-    // The number in each half: 16 columns, 20 px wide, read at the middle of the pane.
-    const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', out, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 29 })
-    const number = (i, y) => Array.from({ length: 16 }, (_, k) => (px[i * 320 * 360 + y * 320 + 20 * k + 10] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
-    const wrong = KEPT.at.map(([i, a, b]) => [i, number(i, 90), a, number(i, 270), b]).filter(([, a, wa, b, wb]) => a !== wa || b !== wb)
-    expect(!wrong.length, `${wrong.length} of ${KEPT.at.length} sampled frames show another moment: ${wrong.slice(0, 3).map(([i, a, wa, b, wb]) => `frame ${i}: lap ${A}'s ${a} (want ${wa}), lap ${B}'s ${b} (want ${wb})`).join('; ')}`)
+    // One export of the pair: the panes at (0, 0) and `at`, in a w × h file whose numbers say which frames it shows.
+    const exported = async (w, h, at) => {
+      const said = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[export]'), timeout: 180000 })
+      await page.click(button)
+      await Promise.race([said, page.waitForSelector('[data-export=error]', { timeout: 180000 })])
+      expect(!(await page.$('[data-export=error]')), await text(page, '[data-export=error] [role=alert]'))
+      await page.waitForSelector('.export .more-body button:has-text("Comparison saved ✓")')
+      const ratio = Number(/([\d.]+)x real time/.exec((await said).text())?.[1])
+      const name = await page.evaluate(() => window.__savedAs)
+      expect(name === `${basename(files[0]).replace(/\.[^.]*$/, '')}_lap${A}_vs_lap${B}_compare.mp4`, `named ${name}`)
+      const file = join(tmp, `compare-${Date.now()}.mp4`)
+      writeFileSync(file, Buffer.from(await page.evaluate(async (n) => {
+        const f = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()
+        return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.readAsDataURL(f) })
+      }, name), 'base64'))
+      const probe = JSON.parse(execFileSync(join(dirname(ffmpeg), 'ffprobe'), ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', file], { encoding: 'utf8' }))
+      const v = probe.streams.find((x) => x.codec_type === 'video'), au = probe.streams.find((x) => x.codec_type === 'audio')
+      expect(v.codec_name === 'h264' && v.width === w && v.height === h, `video ${v.codec_name} ${v.width}×${v.height}, not ${w}×${h}`)
+      expect(Number(v.nb_read_frames) === KEPT.n, `${v.nb_read_frames} frames, planned ${KEPT.n}`)
+      expect(Math.abs(Number(v.duration) - KEPT.n / FPS) < 1 / FPS, `video ${v.duration} s, planned ${(KEPT.n / FPS).toFixed(3)}`)
+      expect(au && Math.abs(Number(au.duration) - KEPT.n / FPS) < 0.05, `audio ${au?.duration} s, planned ${(KEPT.n / FPS).toFixed(3)}`)
+      // The number in each pane: 16 columns, 20 px wide, read at the middle of the pane.
+      const px = execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 1 << 29 })
+      const number = (i, [x, y]) => Array.from({ length: 16 }, (_, k) => (px[i * w * h + (y + 90) * w + x + 20 * k + 10] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
+      const wrong = KEPT.at.map(([i, a, b]) => [i, number(i, [0, 0]), a, number(i, at), b]).filter(([, a, wa, b, wb]) => a !== wa || b !== wb)
+      expect(!wrong.length, `${w}×${h}: ${wrong.length} of ${KEPT.at.length} sampled frames show another moment: ${wrong.slice(0, 3).map(([i, a, wa, b, wb]) => `frame ${i}: lap ${A}'s ${a} (want ${wa}), lap ${B}'s ${b} (want ${wb})`).join('; ')}`)
+      return { ratio, name, v }
+    }
+    const { ratio, name, v } = await exported(320, 360, [0, 180])
     if (throttle === 1 && !process.env.CI) expect(ratio > 1, `exported at ${ratio}x real time`)
+
+    // WEB-113.10: the desktop's three choices, by keyboard; the box fits the page and moves nothing under it;
+    // side by side, the file has lap b's pane on the right; the choice stays after the export, kept in this browser
+    if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+    const rows3 = () => page.$$eval('.export select[data-compare]', (s) => s.map((x) => x.selectedOptions[0].textContent))
+    expect((await rows3()).join('|') === 'Stacked — one above the other|1080p|High — larger file', `the choices open on ${await rows3()}`)
+    await page.focus('.export .more-body button:has-text("Comparison saved")')
+    for (const k of ['Side', 'Source', 'Standard']) { await page.keyboard.press('Tab'); await page.keyboard.type(k) }
+    const picked = 'Side by side|Source — up to a 4K frame|Standard — smaller file'
+    expect((await rows3()).join('|') === picked, `picked by keyboard: ${await rows3()}`)
+    await page.waitForSelector(button) // another file is offered
+    const size = page.viewportSize()
+    for (const w of [360, 768, 1280]) {
+      await page.setViewportSize({ width: w, height: 900 })
+      await page.waitForTimeout(100)
+      if (!(await page.$('.export details[open]'))) await page.click('.export summary')
+      const strip = () => page.$eval('.export', (e) => e.getBoundingClientRect().height)
+      const opened = await strip()
+      await fits(page, `the choices at ${w}`)
+      const box = await page.$eval('.export .more-body', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, Math.min(...[...e.querySelectorAll('select')].map((s) => s.getBoundingClientRect().height))] })
+      expect(box[0] >= 0 && box[1] <= w && box[2] >= 44, `the box at ${w}: ${box}`)
+      await page.click('.export summary')
+      expect((await strip()) === opened, `the strip is ${await strip()} px closed, ${opened} open at ${w}`)
+      await page.click('.export summary')
+    }
+    await page.setViewportSize(size)
+    const wide = await exported(640, 180, [320, 0])
+    expect((await rows3()).join('|') === picked, `after the export: ${await rows3()}`)
+    expect((await page.evaluate(() => localStorage.getItem('pacer.compare-export'))) === '1 3 1', 'the choice was not kept')
 
     // again: a drop during it is held, Cancel leaves nothing, the drop then opens
     const before = await lapCount(page)
@@ -2965,8 +3063,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > 0 && document.querySelectorAll(sel).length !== n && !document.querySelector('.error'), [LAPS, before], { timeout: 15000 })
     const left = await page.evaluate(async () => { const k = []; for await (const n of (await navigator.storage.getDirectory()).keys()) k.push(n); return k.filter((n) => /mp4|crswap/.test(n)) })
     expect(!left.length, `a cancelled comparison left ${left.join(', ')}`)
+    expect(!out.length, `asked ${out.slice(0, 3)}`)
     return `lap ${A} (across the seam) over lap ${B}: ${name}, ${v.width}×${v.height}, ${KEPT.n} frames, ${v.duration} s, ${KEPT.at.length} sampled frames show the desktop's moment of both laps` +
-      `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; cancelled: no file, the held drop opened`
+      `${desk ? '' : ' (the desktop not importable here: its kept answer)'}; ${ratio}x real time; side by side ${wide.v.width}×${wide.v.height}, the same frames; cancelled: no file, the held drop opened`
   },
 
   // WEB-37. The demo has no video: a reference picked there makes no second pane and no error.

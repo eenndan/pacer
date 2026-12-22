@@ -1,15 +1,32 @@
 // Personal bests per track (WEB-20): the best clean lap ever, with its date and session id.
 // Only NAMED tracks keep a PB: an unknown track's line is a heuristic that can move between
 // two sessions of the same circuit, so a "PB" there could compare different laps.
+// WEB-113.17: beside it, one small row per recording timed there, which is what the report's lap card
+// reads its "NEW PB" from (pbMark.ts). A chunk of its own, fetched when a session has been kept.
 
 import type { Session } from '../contracts'
-import { get, write } from './db'
+import { degraded } from '../analysis/timing'
+import { get, getAll, write } from './db'
+import type { CachedSession, SessionRecord } from './sessions'
+
+/** One recording's best at its track, as a later one is judged against it (studio/library.py's row). */
+export interface PbRow {
+  key: string
+  timeS: number
+  /** The first kept fix's GPS clock (epoch ms); 0: it has none, or only an older build saw it. */
+  startMs: number
+  /** Which way round the laps ran (focus.lap_rotation): 1 anticlockwise, −1 clockwise, 0 unknown. */
+  way: number
+  laps: number
+}
 
 export interface PbRecord {
   track: string
   timeS: number
   date: number
   sessionId: string
+  /** WEB-113.17: every recording timed at the track in this browser; absent on an older build's record. */
+  rows?: PbRow[]
 }
 
 /** What the summary strip prints: a badge, or the standing PB and how far off it this session is. */
@@ -22,16 +39,44 @@ export function cleanBest(session: Session): number | null {
   return best
 }
 
+/** The session's row; null where its best may not stand as one (library.is_trustworthy, pb_moment_for). */
+export function rowOf(s: Session): PbRow | null {
+  const timeS = cleanBest(s)
+  if (timeS === null || !s.track.name || s.track.provisional || !s.timing || degraded(s.timing)) return null
+  const turn = (s.corners?.list ?? []).reduce((a, c) => a + (c.direction === 'left' ? c.turnDeg : -c.turnDeg), 0)
+  return { key: s.key, timeS, startMs: s.stats?.report?.wall ?? 0, way: Math.abs(turn) < 180 ? 0 : Math.sign(turn), laps: s.laps.filter((l) => l.valid).length }
+}
+
+/** Two rows of one recording: the same GoPro number, started within 6 h (another chapter of it opened
+ *  alone; a card's numbers come round again on another day). A row with no clock counts by its number. */
+export const sameRecording = (a: PbRow, b: PbRow): boolean =>
+  a.key === b.key && (!a.startMs || !b.startMs || Math.abs(a.startMs - b.startMs) <= 6 * 3600e3)
+
+/** Rows for the sessions an older build kept at this track, once: from their cached Sessions, and the
+ *  standing PB's own even where its Session is gone (with no clock then: it dates nothing). */
+async function seed(prior: PbRecord, mineId: string): Promise<PbRow[]> {
+  const rows: PbRow[] = []
+  for (const r of await getAll<SessionRecord>('sessions')) {
+    if (r.track !== prior.track || r.id === mineId) continue
+    const row = r.cached && rowOf((await get<CachedSession>('cache', r.id))?.session ?? ({ laps: [] } as unknown as Session))
+    if (row) rows.push(row)
+  }
+  if (prior.sessionId !== mineId && !rows.some((r) => r.timeS === prior.timeS)) {
+    rows.push({ key: prior.sessionId.split(':')[0]!, timeS: prior.timeS, startMs: 0, way: 0, laps: 0 })
+  }
+  return rows
+}
+
 export async function updatePb(session: Session, sessionId: string, date: number): Promise<PbView | null> {
   const track = session.track.name
   const mine = cleanBest(session)
   if (!track || session.track.provisional || mine === null) return null
   const prior = await get<PbRecord>('pbs', track)
-  if (!prior || mine < prior.timeS || prior.sessionId === sessionId) {
-    if (!prior || prior.timeS !== mine || prior.sessionId !== sessionId) {
-      await write([{ store: 'pbs', put: { track, timeS: mine, date, sessionId } satisfies PbRecord }])
-    }
-    return { kind: 'pb' }
-  }
-  return { kind: 'behind', bestS: prior.timeS, gapS: mine - prior.timeS }
+  const beats = !prior || mine < prior.timeS || prior.sessionId === sessionId
+  const row = rowOf(session)
+  // this open's row in place of the one an earlier open of the same files left
+  const was = prior ? prior.rows ?? await seed(prior, sessionId) : []
+  const rows = [...was.filter((r) => !(r.key === session.key && (!r.startMs || r.startMs === session.stats?.report?.wall))), ...(row ? [row] : [])]
+  await write([{ store: 'pbs', put: { ...(beats ? { track, timeS: mine, date, sessionId } : prior), rows } satisfies PbRecord }])
+  return beats ? { kind: 'pb' } : { kind: 'behind', bestS: prior.timeS, gapS: mine - prior.timeS }
 }

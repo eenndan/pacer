@@ -17,6 +17,7 @@ import { lapLine, speedColour, type LapLine, type LineColour } from './mapLine'
 import { deltaRate, RATE_FLAT_EPS_SS } from './mapLineModes'
 import { unitOf } from './mph'
 import { fmtTime } from './report'
+import { startCrossing } from './reportFigures'
 import { cornersBlock, coachingBlock, esc, groupsBlock, headBlock, lapsBlock, metaBlock, slowLapsBlock, type ReportHtmlInput } from './reportHtml'
 
 /** app.REPORT_CHART_SIZE / REPORT_MAP_SIZE, and the cards' layout widths (export_data.CARD_LAYOUT_PX
@@ -160,6 +161,9 @@ export interface MapModel {
   /** The content the whole track is framed on, local metres [x0, x1, y0, y1]. */
   box: [number, number, number, number]
   brakes: [number, number][]
+  /** WEB-113.15: the start/finish mark, map_view._FinishMark.at: where the drive crosses the start line and the
+   *  unit direction it runs there; null where it never does. */
+  finish: [number, number, number, number] | null
   /** The key's rows for what is drawn (app._report_key_drops). */
   key: string[]
 }
@@ -167,7 +171,7 @@ export interface MapModel {
 const FIT_CIRCUIT_SHARE = 0.9
 
 /** app._grab_report_map's subject: the best lap's line coloured by speed over the whole drive. */
-export function mapModel(s: Session): MapModel | null {
+export function mapModel(s: Session, tieLast = false): MapModel | null {
   const best = s.laps.find((l) => l.n === s.summary.fastestN), line = best ? lapLine(s, best) : null
   if (!best || !line) return null
   const colour = speedColour(line, ...unitOf(s)), lit = colour?.kind === 'painted' ? colour : null
@@ -182,7 +186,7 @@ export function mapModel(s: Session): MapModel | null {
     "faint grey, the whole recording's driven trace — every lap, out- and in-laps too; the whole track framed, corners labelled."
   if (!named) caption += ` ${STAMP_PROVISIONAL}.`
   const brakes = ends(s.brake, best).map(([i]) => [s.x[i]!, s.y[i]!] as [number, number])
-  return { caption, lap: best.n, line, colour, lo: lit?.loText ?? '', hi: lit?.hiText ?? '', box, brakes,
+  return { caption, lap: best.n, line, colour, lo: lit?.loText ?? '', hi: lit?.hiText ?? '', box, brakes, finish: startCrossing(s.x, s.y, s.track.line, tieLast),
     key: [...(brakes.length ? ['Brake point'] : []), 'Corner apex (C#)'] }
 }
 
