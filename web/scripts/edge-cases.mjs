@@ -450,6 +450,9 @@ const fits = async (page, what) => {
     expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
   }
 }
+/** The Share sheet with its tracks in. Until then it asks for a new track's name, and Share pressed on that empty
+ *  field sends nothing (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
+const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
 
 // ---- the cases ----------------------------------------------------------------------------------
@@ -3223,7 +3226,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
 
     const post = async (track, name, caption, who) => {
       await share()
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: track })
       if (name) await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill(name)
       await page.locator('.soc-sheet label', { hasText: 'Who can see it' }).locator('select').selectOption(who)
@@ -3324,12 +3327,13 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         else send.call(this, m, ...a)
       }
       window.__go = () => { on = true; for (const f of held.splice(0)) f() }
+      window.__hold = () => { on = false }
     })
     await step('open the recording', async () => expect(await open(page, marked()) === 'laps', 'no laps'))
     const share = async (n, name) => {
       await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`)
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       expect(await page.isChecked('.soc-check input'), 'Include video is not on by default')
       if (name) await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill(name)
       await page.click('.soc-sheet button.primary')
@@ -3463,6 +3467,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await share(1)
       await page.click('.soc-sheet >> text=See it')
       await page.waitForSelector('.soc-wait [role=progressbar]')
+      // The clip's own file is there, and its job held: the delete falls inside the making.
+      for (let i = 0; i < 200 && (await files()).length !== 3; i++) await page.waitForTimeout(50)
+      expect((await files()).length === 3, `no clip begun: ${JSON.stringify(await files())}`)
       await page.click('.soc-acts >> text=Delete')
       await page.click('text=Delete for good?')
       await page.waitForFunction(() => location.hash === '#/me')
@@ -3489,8 +3496,10 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       // Found out while writing: the quota really is too small for the clip.
       const used = await page.evaluate(async () => { delete navigator.storage.estimate; return (await navigator.storage.estimate()).usage })
       await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: used + 3e5 })
+      await page.evaluate(() => window.__hold())   // or a quick failure takes the bar away unseen
       await page.click('.soc-wait button')
       await page.waitForSelector('.soc-wait [role=progressbar]')
+      await page.evaluate(() => window.__go())
       expect(await line('written') === room, 'two lines for one thing')
       await cdp.send('Storage.overrideQuotaForOrigin', { origin })
       await page.click('.soc-wait button')
@@ -3654,7 +3663,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const mine = await step('my own lap beside theirs', async () => {
       expect(await open(page, marked(), '?m') === 'laps', 'no laps')
       await step('Share', () => page.click('#nav >> text=Share lap'))
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
       const made = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 })
       await page.click('.soc-sheet button.primary')
@@ -3825,7 +3834,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await step('a lap shared', async () => {
       expect(await open(page, marked(), '?a') === 'laps', 'no laps')
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Marrow Bay Ring' })
       await page.locator('.soc-sheet label', { hasText: /^Class/ }).locator('select').selectOption('Rental')
       const video = page.locator('.soc-sheet input[type=checkbox]')
@@ -4136,7 +4145,7 @@ print(json.dumps({
       await page.click('#nav >> text=Analyse')
       await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
       await page.uncheck('.soc-check input')
       await page.click('.soc-sheet button.primary')
@@ -4248,7 +4257,7 @@ print(json.dumps({
     expect(await selected(page) === '2' && await idx() === mark, `the open session moved: lap ${await selected(page)}, marker ${mark} → ${await idx()}`)
     const film = await step('with its video', async () => {
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
       await page.click('.soc-sheet button.primary')
       await page.click('.soc-sheet >> text=See it')
@@ -4321,7 +4330,7 @@ print(json.dumps({
     const share = async (n, track, cls) => {
       await page.click('#nav >> text=Analyse')
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Lap/ }).locator('select').selectOption(String(n))
       await page.waitForTimeout(100)
       const opts = await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select')

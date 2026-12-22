@@ -2894,7 +2894,7 @@ async function shareFeature(page, open, url) {
     await page.waitForTimeout(800)
     await pauseAll(page)
     await page.click('#nav >> text=Share lap')
-    await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+    await page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)   // the tracks are in
     const checked = await page.isChecked('.soc-check input')
     const name = page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input')
     if (await name.count()) await name.fill('Test Loop')
