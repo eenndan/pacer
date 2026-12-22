@@ -3930,6 +3930,175 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     return `the open recording's chart in mph and ft and its map's legend ${was.join(' ')} → ${is.join(' ')}, at once; after a reload "${mi}" for "${km}"; 6 addresses with no km/h or m left; 0 foreign requests`
   },
 
+  // WEB-106. mph in the analysis itself: the Stats tables, a hover, the coaching text, the copied summary and the saved
+  // report, each string-equal to the desktop's in its mph mode (asked where it can be imported, else its kept answer);
+  // the open session changes with the choice, scanning nothing again; so does one from the cache; one an older build
+  // cached opens in km/h as before, and with mph chosen is read from its files once more.
+  async 'units-mph-stats'(page) {
+    const files = need('apex', () => gen('apex', 8, 1, false, 0, { EDGE_SLOW: '2:4:0.71,3:4:0.75,4:4:0.73,5:4:0.71,6:4:0.75' }))
+    const KEPT = { corners: '082fd524a9f4f4b7', straights: '401a6b930c2651cc', perlap: '673bfd03a9154a1b', speed: '138e6f9a5f63d92b', bands: '7231656421da314a', hovers: '338bb6406b1937da', coaching: '9a5400b13c6de2c3', summary: 'ab985682a3c89f12', report: '2c61412babcae90f' }
+    const words = (h) => h.slice(h.indexOf('<body')).replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter(Boolean).join('\n')
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio import chapters, coaching, export_data
+from studio.session import Session
+from studio.stats_panel import StatsView
+import dump_report_doc as d
+s = Session.load(sys.argv[2:])
+v = StatsView(s)
+v.set_speed_unit('mph')
+v.refresh()
+def rows(t):
+    return [[t.item(r, c).text() for c in range(t.columnCount())] for r in range(t.rowCount())]
+d.UNIT = 'mph'
+print(json.dumps({
+  'corners': [v.corners.heading.text(), rows(v.corners.table)],
+  'straights': [v.straights.heading.text(), rows(v.straights.table), v.straights.note.text()],
+  'perlap': [v._laps_section.text(), rows(v.lap_table)],
+  'speed': [[t.caption.text(), t.value.text()] for t in (v.t_vmax, v.t_vmin)],
+  'bands': [v.speed_bands.getPlotItem().getAxis('bottom').labelText, [x for _p, x in v.speed_bands.getPlotItem().getAxis('bottom')._tickLevels[0]]],
+  'hovers': [v.t_vmin.toolTip(), v.straights.table.toolTip()],
+  'coaching': [coaching.reason_sentence(r, 'mph', reach=False, one_off=False) for r in coaching.shortlist(s.coaching_opportunities())],
+  'summary': export_data.stats_summary_text(s, 'mph', title=chapters.loaded_label(s.chapters, sys.argv[2:])),
+  'report': d.page(s, d.dr.loaded_names(s), d.figures(s))[0]}, ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+      desk.report = words(desk.report)
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (x) => createHash('sha256').update(typeof x === 'string' ? x : JSON.stringify(x)).digest('hex').slice(0, 16)
+    if (desk) for (const k of Object.keys(desk)) expect(sha(desk[k]) === KEPT[k], `the desktop's ${k} is now sha ${sha(desk[k])}: update KEPT`)
+    const same = (k, got) => {
+      if (desk ? JSON.stringify(got) === JSON.stringify(desk[k]) : sha(got) === KEPT[k]) return
+      const g = JSON.stringify(got), w = JSON.stringify(desk?.[k] ?? '')
+      let i = 0
+      while (g[i] === w[i]) i++
+      expect(false, desk ? `${k}: web …${g.slice(Math.max(0, i - 30), i + 60)} ≠ desktop …${w.slice(Math.max(0, i - 30), i + 60)}` : `${k}: web sha ${sha(got)} ≠ kept ${KEPT[k]}: ${g.slice(0, 200)}`)
+    }
+    await page.addInitScript(() => {
+      window.__scans = 0
+      const W = window.Worker
+      window.Worker = class extends W { constructor(u, o) { super(u, o); if (/scan\.worker/.test(u)) window.__scans++ } }
+      window.__said = []
+      const f = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (s, ...a) { window.__said.push(String(s)); return f.call(this, s, ...a) }
+    })
+    await (await page.context().newCDPSession(page)).send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' })
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.base).origin })
+    const scans = () => page.evaluate(() => window.__scans)
+    const table = async (id) => {
+      await page.click(`#stats-tab-${id}`)
+      return page.$eval(`#stats-panel-${id}`, (p) => [p.querySelector('h3').textContent, [...p.querySelector('table').querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent.replace(/ [↰↱]$/, '').trim()))])
+    }
+    const ready = async () => {
+      await page.waitForSelector('details.stats > summary', { timeout: 30000 })
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.waitForSelector('[data-report="copy"]', { timeout: 30000 })
+    }
+    const pick = async (t) => {
+      await hash(page, '#/me')
+      await page.click(`.soc-units >> text=${t}`)
+      await page.waitForSelector(`.soc-units button[aria-pressed=true] >> text=${t}`)
+      await page.click('#nav >> text=Analyse')
+      await page.waitForSelector('section.laps', { state: 'visible' })
+    }
+    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent))
+    // opened through its handles, so that the Recent list can open it again
+    await page.goto(`${page.base}?perf`)
+    await keepFiles(page, files)
+    await page.evaluate((n) => void window.__pacerOpenOpfs(n), files.map((f) => basename(f)))
+    await step('open', async () => { await page.waitForSelector(LAPS, { timeout: 30000 }); await ready() })
+    const km = { perlap: await table('perlap'), why: await reasons() }
+    expect(km.perlap[0] === 'PER LAP · speeds in km/h' && /km\/h/.test(km.why[0]), `before the choice: ${km.perlap[0]}; ${km.why}`)
+    // the choice: the open session, no second scan, the tab that was open still open
+    const before = await scans()
+    await step('mph on Me', () => pick('mph, feet'))
+    expect(await page.$eval('#stats-tab-perlap', (b) => b.getAttribute('aria-selected')) === 'true', 'the open tab closed')
+    expect((await page.$eval('#stats-panel-perlap h3', (h) => h.textContent)) === 'PER LAP · speeds in mph', 'the open table stayed in km/h')
+    const all = async (where) => step(where, async () => {
+      same('perlap', await table('perlap'))
+      same('corners', await table('corners'))
+      same('straights', [...await table('straights'), await text(page, '#stats-note-straights')])
+      const tip = async (sel) => {
+        await page.focus('#stats-tab-session')
+        await page.focus(sel)
+        await page.waitForFunction(() => { const t = document.getElementById('stats-hover'); return t && !t.hidden && t.textContent }, null, { timeout: 10000 })
+        return page.$eval('#stats-hover', (t) => t.textContent)
+      }
+      const straights = await tip('[data-hover="straights"]')
+      await page.evaluate(() => { window.__said = [] })
+      const speed = (await table('session'), await page.$$eval('#stats-panel-session tr', (r) => r.map((x) => [...x.children].map((c) => c.textContent)).filter(([c]) => /^(top speed|slowest)/.test(c))))
+      same('speed', speed)
+      await page.waitForFunction(() => window.__said.some((s) => s.startsWith('speed (')), null, { timeout: 10000 })
+      const said = await page.evaluate(() => window.__said), at = said.findIndex((s) => s.startsWith('speed ('))
+      const ticks = desk ? desk.bands[1] : null
+      if (ticks) expect(said[at] === desk.bands[0] && ticks.every((t) => said.includes(t)), `the distribution drew ${said.join(' ')}, the desktop ${desk.bands.flat().join(' ')}`)
+      else expect(said[at] === 'speed (mph)', `the distribution's axis: ${said[at]}`)
+      same('hovers', [await tip('[data-hover^="tile:slowest"]'), straights])
+      same('coaching', await reasons())
+    })
+    await all('the open session')
+    await page.click('[data-report="copy"]')
+    await page.waitForFunction(() => document.querySelector('[data-report="said"]')?.textContent, null, { timeout: 10000 })
+    same('summary', await page.evaluate(() => navigator.clipboard.readText()))
+    await page.click('[data-report="save"]')
+    await page.waitForFunction(() => /^exported|failed/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 60000 })
+    const html = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    expect(!/km\/h/.test(html), 'the saved report still says km/h')
+    same('report', words(html))
+    expect(await page.$eval('.session', (e) => !/km\/h/.test(e.textContent)), 'km/h is left on the page')
+    expect(await scans() === before, `${await scans() - before} more scans for a change of unit`)
+    // back again: the first texts
+    await step('km/h again', () => pick('km/h, metres'))
+    expect(JSON.stringify({ perlap: await table('perlap'), why: await reasons() }) === JSON.stringify(km), 'km/h again is not what it was')
+    // from the cache, in the unit chosen meanwhile
+    const reopen = async () => {
+      await page.goto(`${page.base}?perf&r=${Math.random()}`)
+      await page.waitForSelector('#recent .recent-open', { timeout: 10000 })
+      await page.click('#recent .recent-open')
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await ready()
+    }
+    const unit = (u) => page.evaluate((x) => localStorage.setItem('pacer.units', x), u)
+    await unit('mph')
+    await step('from the cache', reopen)
+    expect(await scans() === 0, 'the cached session was scanned again')
+    await all('from the cache')
+    // as an older build left it: no mph texts in the cache
+    const age = () => page.evaluate(() => new Promise((res, rej) => {
+      const strip = (o) => { if (!o || typeof o !== 'object' || ArrayBuffer.isView(o)) return; delete o.mph; Object.values(o).forEach(strip) }
+      const open = indexedDB.open('pacer')
+      open.onerror = () => rej(open.error)
+      open.onsuccess = () => {
+        const s = open.result.transaction('cache', 'readwrite').objectStore('cache'), all = s.getAll()
+        all.onsuccess = () => { for (const c of all.result) { strip(c.session.stats); strip(c.session.coaching); s.put(c) } }
+        s.transaction.oncomplete = () => { open.result.close(); res(all.result.length) }
+      }
+    }))
+    await page.waitForTimeout(500)   // the reopened session is kept again after its first frame
+    expect(await age() === 1, 'no cached session')
+    await unit('kmh')
+    await step('an older cache in km/h', reopen)
+    expect(await scans() === 0 && JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session did not open as it was')
+    await step('an older cache, then mph', () => pick('mph, feet'))
+    expect(JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session, open: half in mph')
+    await step('an older cache in mph', reopen)
+    expect(await scans() === 1, `an older cached session with mph chosen: ${await scans()} scans`)
+    await all('read again')
+    return `${desk ? 'equal to the desktop in mph' : 'equal to the desktop\'s kept answers in mph'}: CORNERS, STRAIGHTS and its note, PER LAP, two tiles, two hovers, "${(await reasons())[0]}", the summary and the report; ` +
+      '0 scans for the choice and from the cache, 1 for a session an older build cached'
+  },
+
   // WEB-100. "Compare with my lap" against the open recording, never shared: its laps, by distance, with a
   // plain note until the recording has been shared to that track; then the way from the session to the
   // track's page; and an address that names a lap of a closed recording shows the record.

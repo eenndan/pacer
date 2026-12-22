@@ -15,6 +15,7 @@
  */
 import type { Session } from '../contracts'
 import { msText, printedMs, pyFixed } from './ideal'
+import { unitOf } from './mph'
 import { lapLine, rainbowColors, RAINBOW_N, speedColour } from './mapLine'
 import { fmtTime, sessionDate, timingMeta, type ReportInput } from './report'
 
@@ -621,7 +622,7 @@ export function thumbOps(s: Session, d: CardData, m: Metrics, tieLast = false, p
   const xs = line.x, ys = line.y, n = xs.length
   const ok = Array.from(xs, (x, i) => Number.isFinite(x) && Number.isFinite(ys[i]!))
   if (ok.filter(Boolean).length < 2) return null
-  const col = speedColour(line)
+  const col = speedColour(line, ...unitOf(s))
   const seg = col?.kind === 'painted' ? Array.from(col.ids) : new Array<number>(n - 1).fill(RAINBOW_N >> 1)
   const lo = col?.kind === 'painted' ? col.loText : '', hi = col?.kind === 'painted' ? col.hiText : ''
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity

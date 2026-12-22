@@ -312,6 +312,7 @@ oracle) unless noted:
 | the report's text: 19 cases, 151 blocks string-equal (7 and 59 when first built) | #1055, #1060 (WEB-91.x, WEB-95.x) |
 | the report's lap card, its map and the lap strip, call for call: 35 renders, 1,991 draw calls and 116 data fields equal synthetic; 11 renders, 755 calls and 29 fields on the real recording | #1056, #1059 (WEB-92.x, WEB-94.1) |
 | the report's track map and Speed · Δ chart: the web's own rendering, with their models compared, not their pixels; the Δ-to-ideal curve's 11,724 samples within 1e-6 of the desktop's, worst 3.1e-8 | #1057 (WEB-93.2, WEB-93.3) |
+| the analysis in mph: tables, tiles, hovers, coaching, the summary, the report and its pictures: 5 sessions and the seeded cases, 528 texts and 487 figures of the speed distribution equal to the desktop's mph mode, and no other text changes | WEB-106.x |
 
 **Deferred** (not built; each is a default applied or a "not done" in a PR, not an owner ruling,
 unless it says so):
@@ -335,7 +336,6 @@ unless it says so):
 | "Snap to track" for sector handles; redo | WEB-55.4, WEB-54.8 |
 | a start/finish line drag | WEB-73.2 (the web has none) |
 | the lap ⚠ sentence for an unread chapter, the chapter chip | #1030 "Known, not fixed" |
-| the mph band width | WEB-67.3 |
 | delta bar and g-meter in the export overlay | WEB-4 |
 | the focus loop, other sessions' history, race-day features | #979 |
 | video in the demo (a drawn view stands in) and the demo's export | WEB-PLAN §9 |

@@ -3,6 +3,7 @@
 
 import { useState } from 'preact/hooks'
 import { U, setUnits } from '../app/format'
+import { store } from '../app/store'
 import { api } from './api'
 import type { User, UserProfile } from './contracts'
 import { refreshFeed, refreshFollowing } from './kept'
@@ -61,12 +62,13 @@ export function Units() {
     set(on)
     try { localStorage.setItem('pacer.units', on ? 'mph' : 'kmh') } catch { /* not kept: until this page closes */ }
     dispatchEvent(new Event('pacer-units'))
+    store.set({ late: (store.get().late ?? 0) + 1 })   // WEB-106: the open session's panels are drawn again
   }
   return (
     <div class="soc-units" role="group" aria-label="Units">
       <b>Units</b>
       {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
-      <span class="note">Laps, charts, maps and exported videos. The analysis tables and the report stay in km/h and metres.</span>
+      <span class="note">Every speed: laps, charts, maps, the analysis tables, coaching, the report and exported videos. Lengths too, except in the tables and the report: those stay in metres.</span>
     </div>
   )
 }

@@ -17,6 +17,7 @@ import { median, percentile } from './np'
 import { pyFixed } from './ideal'
 import { pyRound, type PerLapInput } from './statsTables'
 import { stints } from './statsStints'
+import { MPH } from './mph'
 
 /** f"{x:.{d}f}": ideal.pyFixed, the one exact formatter every Python-rounded cell shares (WEB-66). */
 export const fx = pyFixed
@@ -36,7 +37,9 @@ const GRIP_CAPTION = 'grip envelope · p98'
 /** stats_common.NO_GMETER_NOTE: under the SPEED · G tiles when the recording has no g signal. */
 export const NO_GMETER_NOTE = 'g-meter: no accelerometer in this recording — lateral g, braking g and grip are unavailable.'
 
-export interface Tile { caption: string; value: string }
+export interface Tile { caption: string; value: string
+  /** WEB-106: the tile in mph, where it differs (a tie at the printed 0.1 can come or go with the unit). */
+  mph?: { caption: string; value: string } }
 export interface TileGroup { heading: string; tiles: Tile[]; note?: string }
 export interface StatsTiles { session: TileGroup; speed: TileGroup | null; driving: TileGroup | null
   /** WEB-67: the grip envelope unprinted (gg_envelope), the friction circle's dashed ring. */
@@ -189,12 +192,17 @@ export function statsTiles(p: TilesInput): StatsTiles {
     for (const r of rows) if (r.vmax !== null && (top === null || r.vmax > top[0])) top = [r.vmax, r.idx]
     const tiles: Tile[] = []
     if (top) {
-      const shown = fx(top[0], 1)
-      const laps = rows.filter((r) => r.vmax !== null && fx(r.vmax, 1) === shown).map((r) => r.idx)
-      tiles.push({ caption: topSpeedCaption(laps.length ? laps : [top[1]]), value: `${shown} km/h` })
+      const [best, lap] = top
+      const tile = (k: number, unit: string): Tile => {
+        const shown = fx(best * k, 1)
+        const laps = rows.filter((r) => r.vmax !== null && fx(r.vmax * k, 1) === shown).map((r) => r.idx)
+        return { caption: topSpeedCaption(laps.length ? laps : [lap]), value: `${shown} ${unit}` }
+      }
+      tiles.push({ ...tile(1, 'km/h'), mph: tile(MPH, 'mph') })
     } else tiles.push({ caption: 'top speed', value: DASH })
     const vmins = cleanRows.flatMap((r) => (r.vmin === null ? [] : [r.vmin]))
-    tiles.push({ caption: VMIN_CAPTION, value: vmins.length ? `${fx(median(vmins), 1)} km/h` : DASH })
+    const vmin = (k: number, unit: string): Tile => ({ caption: VMIN_CAPTION, value: vmins.length ? `${fx(median(vmins) * k, 1)} ${unit}` : DASH })
+    tiles.push({ ...vmin(1, 'km/h'), mph: vmin(MPH, 'mph') })
     const lat = cleanRows.flatMap((r) => (r.lat === null ? [] : [r.lat]))
     const brk = cleanRows.flatMap((r) => (r.brk === null ? [] : [r.brk]))
     tiles.push({ caption: 'peak lateral g', value: lat.length ? `${fx(Math.max(...lat), 2)} g` : DASH })

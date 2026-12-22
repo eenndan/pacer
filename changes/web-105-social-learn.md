@@ -6,4 +6,4 @@
   the record a lap is; a search finds drivers and tracks.
 - Web: an Activity page: likes, comments, followers and records lost, with a dot when there is news.
 - Web: speeds in mph and distances in feet, chosen on Me, for laps, charts, maps and exported
-  videos. The Stats tables and the session report stay in km/h and metres.
+  videos.

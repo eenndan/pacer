@@ -15,6 +15,7 @@ import { deltaToIdeal } from './idealCurve'
 import { interp } from './lag'
 import { lapLine, speedColour, type LapLine, type LineColour } from './mapLine'
 import { deltaRate, RATE_FLAT_EPS_SS } from './mapLineModes'
+import { unitOf } from './mph'
 import { fmtTime } from './report'
 import { cornersBlock, coachingBlock, esc, groupsBlock, headBlock, lapsBlock, metaBlock, slowLapsBlock, type ReportHtmlInput } from './reportHtml'
 
@@ -38,7 +39,7 @@ const extent = (as: ArrayLike<number>[]): Range => {
   return [lo, hi]
 }
 
-export interface Curve { n: number; best: boolean; label: string; x: Float64Array; kmh: Float64Array; dy: Float64Array | null }
+export interface Curve { n: number; best: boolean; label: string; x: Float64Array; v: Float64Array; dy: Float64Array | null }
 export interface ChartModel {
   title: string; caption: string
   /** plots_view's Δ baseline kind; `delta` false: no Δ pane (one lap). */
@@ -83,7 +84,7 @@ function onBest(s: Session, lap: Lap, idx: number[], bestTotal: number): number[
 function gainSigns(tThis: Float64Array, a: Curve, b: Curve): Int8Array {
   const rate = deltaRate(tThis, a.dy!.map((v, i) => v - b.dy![i]!))
   return Int8Array.from(rate, (r, i) => {
-    const sign = r < -RATE_FLAT_EPS_SS ? 1 : r > RATE_FLAT_EPS_SS ? -1 : 0, dv = a.kmh[i]! - b.kmh[i]!
+    const sign = r < -RATE_FLAT_EPS_SS ? 1 : r > RATE_FLAT_EPS_SS ? -1 : 0, dv = a.v[i]! - b.v[i]!
     return Math.abs(dv) > GAIN_GATE_KMH && Math.sign(dv) === sign ? sign : 0
   })
 }
@@ -107,7 +108,7 @@ export function chartModel(s: Session): ChartModel | null {
   for (const l of drawn) {
     const d = lapDelta(s, l.n, best.n)
     if (!d) return null
-    curves.push({ n: l.n, best: l === best, label: label(l, l === best), x: d.dist, kmh: d.speed.map((v) => v * 3.6), dy: !delta ? null : ideal ? ideal.dy : d.deltaS })
+    curves.push({ n: l.n, best: l === best, label: label(l, l === best), x: d.dist, v: d.speed.map((v) => v * 3.6), dy: !delta ? null : ideal ? ideal.dy : d.deltaS })
   }
   const total = curves[0]!.x[curves[0]!.x.length - 1]!
   // the gain shading: the selected pair, else the two curves drawn
@@ -118,6 +119,9 @@ export function chartModel(s: Session): ChartModel | null {
     const sign = gainSigns(bt.map((v, i) => v + a.dy![i]!), a, b)
     if (sign.some((v) => v !== 0)) gain = { pair: [a.n, b.n], sign }
   }
+  // plots_view: the shading's gate is judged in km/h, the curves drawn in the chart's unit
+  const [unit, k] = unitOf(s)
+  if (k !== 1) for (const c of curves) c.v = c.v.map((v) => v * k)
   const coasts = ends(s.coast, picked[0]!).map(([i, j]) => onBest(s, picked[0]!, [i, j], total) as [number, number])
   const speedLegend = curves.map((c) => c.label)
   const legendNames = [...speedLegend, ...(coasts.length ? ['coasting'] : [])]   // the caption's lap list reads every legend row but the shading's
@@ -136,12 +140,12 @@ export function chartModel(s: Session): ChartModel | null {
       : "Δ against this session's best lap (seconds; − is ahead)."}`
   if (!named) caption += ` ${STAMP_PROVISIONAL}.`
   const dys = curves.flatMap((c) => (c.dy ? [c.dy] : []))
-  const yr = extent(curves.map((c) => c.kmh)), dr = delta ? extent([...dys, [0]]) : null
+  const yr = extent(curves.map((c) => c.v)), dr = delta ? extent([...dys, [0]]) : null
   const g = s.stats?.sectorGuides
   return {
     title: !delta ? 'Speed' : ideal ? 'Speed · Δ to ideal' : 'Speed · Δ to best', caption, kind, delta,
     laps: picked.map((l) => l.n), curves, speedLegend, deltaLegend: ideal ? [`${label(best, false)} · Δ to ideal lap`] : [],
-    axes: { speed: 'speed (km/h)', delta: ideal ? 'Δ to ideal (s)' : 'Δ to best (s)', x: 'distance (m)' },
+    axes: { speed: `speed (${unit})`, delta: ideal ? 'Δ to ideal (s)' : 'Δ to best (s)', x: 'distance (m)' },
     xr: pad(0, total, FIT_PX.x), yr: pad(yr[0], yr[1], FIT_PX.speedY), dr: dr && pad(dr[0], dr[1], FIT_PX.deltaY),
     gain, corners: (s.corners?.list ?? []).map((c) => [`C${c.n}`, c.apexDist]),
     sectors: g ? [['S/F', 0], ...g.d.map((d, k) => [`S${k + 1}`, d] as [string, number])] : [],
@@ -166,7 +170,7 @@ const FIT_CIRCUIT_SHARE = 0.9
 export function mapModel(s: Session): MapModel | null {
   const best = s.laps.find((l) => l.n === s.summary.fastestN), line = best ? lapLine(s, best) : null
   if (!best || !line) return null
-  const colour = speedColour(line), lit = colour?.kind === 'painted' ? colour : null
+  const colour = speedColour(line, ...unitOf(s)), lit = colour?.kind === 'painted' ? colour : null
   const laps = s.laps.filter((l) => l.valid).flatMap((l) => { const q = lapLine(s, l); return q ? [q] : [] })
   const lapBox: MapModel['box'] = [...extent(laps.map((l) => l.x)), ...extent(laps.map((l) => l.y))]
   let inside = 0

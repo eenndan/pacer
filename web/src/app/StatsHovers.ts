@@ -11,7 +11,7 @@
 // one lazy chunk: StatsHovers.js), which takes over and replays that first event.
 
 import type { Session } from '../contracts'
-import { TABLE_TIP, lapTableHover, trustHover } from '../analysis/statsHovers'
+import { lapTableHover, tableHover, trustHover } from '../analysis/statsHovers'
 
 // WEB-77: the tiles' and charts' prose is a second lazy chunk (StatsHoverTiles.js), fetched the
 // first time one of them is hovered, so the first table hover costs no more than WEB-76's.
@@ -57,7 +57,7 @@ function hoverText(key: string, s: Session): string | null | undefined {
   if (key === 'momentsHead') return cells ? cells.momentsHead(s) : undefined
   if (key === 'trust') return s.stats?.trustTip?.length ? trustHover(s.stats.trustTip) : null
   if (key === 'perlap') return lapTableHover(s.g)
-  return TABLE_TIP[key] ?? null
+  return tableHover(key, s) ?? null
 }
 
 const DELAY_MS = 500          // a mouse rests this long first (Chrome's native title waits ~0.5-1 s)

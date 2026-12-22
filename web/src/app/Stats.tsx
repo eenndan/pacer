@@ -28,6 +28,8 @@ import { interp } from '../analysis/lag'
 import { QUICKEST_COLUMNS, quickestView, type QuickestRow } from '../analysis/quickest'
 import { STINT_COLUMNS } from '../analysis/statsStints'
 import { IDEAL_COLUMNS } from '../analysis/statsIdeal'
+import { inMph, unitOf } from '../analysis/mph'
+import { U } from './format'
 /** stats_panel.NO_LAPS_BANNER (WEB-68); its prose is the worker's Session.noLaps. */
 const NO_LAPS_BANNER = 'No complete laps in this recording. There are no lap statistics to show.'
 
@@ -36,7 +38,7 @@ const BRAKE_COLUMNS = ['Corner', 'n', 'Onset σ m', 'Span m', 'Commit %', 'Bound
 const COAST_COLUMNS = ['Where', 's / lap', 'Laps', 'Share %', 'vs the top place']
 const STRAIGHT_COLUMNS = ['Straight', 'Best', 'Median', 'σ (s)', 'Trap best', 'Trap med', 'Exit Δ']
 const LAP_COLUMNS = ['Lap', 'Time', 'Vmax', 'Avg', 'Min', 'Lat g', 'Brk g', 'Brake s', 'Coast s']
-const UNITS = ['', 's', 's', 's', 's', 'km/h', 'km/h', '% of the session grip envelope']
+const UNITS = ['', 's', 's', 's', 's', '', '', '% of the session grip envelope']
 
 /** Corner `n`'s entry on lap `lapN`: the best lap's odometer through that lap's warp. */
 export function cornerSample(s: Session, lapN: number, n: number): number | null {
@@ -120,7 +122,9 @@ function CopySummary(props: { s: Session; demo: boolean }) {
 }
 
 export default function StatsPanel(props: { session: Session }) {
-  const s = props.session
+  // WEB-106: every text below (the copied summary, the hovers and the saved report too) from the session in the
+  // chosen unit; the charts take the session itself, which they keep their data by
+  const raw = props.session, s = U.mph ? inMph(raw) : raw, unit = unitOf(s)[0]
   const st = s.stats
   const lapN = useStore((x) => x.selectedLapN)
   const demo = useStore((x) => !!x.demo)
@@ -251,9 +255,9 @@ export default function StatsPanel(props: { session: Session }) {
                   </table>
                 </div>
                 {grp.note ? <p class="note stats-cap">{grp.note}</p> : null}
-                {k === 1 && charts ? <><charts.Distributions session={s} /><charts.FrictionCircle session={s} /></> : null}
+                {k === 1 && charts ? <><charts.Distributions session={raw} mph={s.mph} /><charts.FrictionCircle session={raw} /></> : null}
               </div>
-            ) : k === 1 && charts ? <div key={k}><charts.Distributions session={s} /><charts.FrictionCircle session={s} /></div> : null)}
+            ) : k === 1 && charts ? <div key={k}><charts.Distributions session={raw} mph={s.mph} /><charts.FrictionCircle session={raw} /></div> : null)}
           </> : null}
           {cur.id === 'trust' ? <>
             <h3 class="stats-h">DATA TRUST</h3>
@@ -293,17 +297,17 @@ export default function StatsPanel(props: { session: Session }) {
                 </tbody>
               </table>
             </div>
-            {charts ? <charts.PaceSpark session={s} /> : null}
+            {charts ? <charts.PaceSpark session={raw} /> : null}
           </> : null}
           {cur.id === 'corners' ? <>
             {/* WEB-39: Grip (est) arrives with the late message (it reads the g-meter) */}
-            <h3 class="stats-h">{grip ? 'CORNERS · speeds in km/h · grip %' : 'CORNERS · speeds in km/h'}</h3>
+            <h3 class="stats-h">CORNERS · speeds in {unit}{grip ? ' · grip %' : ''}</h3>
             <p class="note stats-cap" id="stats-cap-corners">Times in seconds over your clean laps; a row shows that corner on lap {target ?? '—'}.
               ◆ marks the corners where your passes vary most and cost most.</p>
             <div class="stats-scroll" tabIndex={0} role="region" aria-label="Corners table, scrolls sideways" data-hover="corners">
               <table class="stats-table" aria-describedby={st!.cornersNote ? 'stats-cap-corners stats-note-corners' : 'stats-cap-corners'}>
                 <thead>
-                  <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={UNITS[k] ? `${c} (${UNITS[k]})` : c}>{c}</th>)}</tr>
+                  <tr>{COLUMNS.slice(0, grip ? 8 : 7).map((c, k) => <th scope="col" key={c} title={k ? `${c} (${UNITS[k] || unit})` : c}>{c}</th>)}</tr>
                 </thead>
                 <tbody>
                   {st!.corners.map((r) => (
@@ -440,7 +444,7 @@ export default function StatsPanel(props: { session: Session }) {
             {st!.straights!.note ? <p class="note stats-cap" id="stats-note-straights" tabIndex={0} data-hover="straightsNote">{st!.straights!.note}</p> : null}
           </> : null}
           {cur.id === 'perlap' ? <>
-            <h3 class="stats-h">PER LAP · speeds in km/h</h3>
+            <h3 class="stats-h">PER LAP · speeds in {unit}</h3>
             <p class="note stats-cap" id="stats-cap-perlap">Every valid lap: top, average and lowest speed, the peak lateral and
               braking g, and the seconds on the brakes and coasting. ★ is your best lap, ⚠ a lap with a GPS dropout or off
               the line. A row selects that lap.</p>
