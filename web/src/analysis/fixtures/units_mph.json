@@ -1,0 +1,2066 @@
+{
+ "generator": "web/src/analysis/dump_mph.py",
+ "sessions": {
+  "known": {
+   "view": {
+    "corners.0.5": "35.1",
+    "corners.0.6": "34.1",
+    "corners.1.5": "43.7",
+    "corners.1.6": "43.1",
+    "corners.2.5": "42.4",
+    "corners.2.6": "40.8",
+    "corners.3.5": "37.8",
+    "corners.3.6": "36.9",
+    "corners.4.5": "31.1",
+    "corners.4.6": "29.0",
+    "corners.5.5": "45.2",
+    "corners.5.6": "44.4",
+    "corners.6.5": "43.4",
+    "corners.6.6": "43.0",
+    "straights.0.4": "57.0",
+    "straights.0.5": "55.5",
+    "straights.1.4": "49.5",
+    "straights.1.5": "48.9",
+    "straights.2.4": "59.2",
+    "straights.2.5": "59.0",
+    "straights.2.6": "−0.2",
+    "straights.3.4": "52.2",
+    "straights.3.5": "51.6",
+    "straights.3.6": "−1.2",
+    "straights.4.4": "55.9",
+    "straights.4.5": "53.9",
+    "straights.4.6": "−0.8",
+    "straights.5.4": "51.1",
+    "straights.5.5": "50.5",
+    "straights.5.6": "−1.8",
+    "straights.6.4": "54.6",
+    "straights.6.5": "54.2",
+    "straights.6.6": "−0.2",
+    "straights.7.4": "58.0",
+    "straights.7.5": "57.8",
+    "straights.7.6": "0.0",
+    "perLap.0.2": "60.6",
+    "perLap.0.3": "47.2",
+    "perLap.0.4": "29.3",
+    "perLap.1.2": "60.7",
+    "perLap.1.3": "47.0",
+    "perLap.1.4": "28.0",
+    "perLap.2.2": "61.0",
+    "perLap.2.3": "47.4",
+    "perLap.2.4": "28.6",
+    "perLap.3.2": "61.1",
+    "perLap.3.3": "47.5",
+    "perLap.3.4": "30.1",
+    "perLap.4.2": "61.0",
+    "perLap.4.3": "47.9",
+    "perLap.4.4": "31.1",
+    "perLap.5.2": "60.7",
+    "perLap.5.3": "42.6",
+    "perLap.5.4": "12.5",
+    "tile.speed.0.value": "61.1 mph",
+    "tile.speed.1.value": "29.0 mph",
+    "corners.heading": "CORNERS · speeds in mph · grip %",
+    "straights.heading": "STRAIGHTS · speeds in mph",
+    "perLap.heading": "PER LAP · speeds in mph",
+    "tip.straights": "Straight-by-straight over the clean laps (the corner/straight partition — segments sum to the lap time exactly): best/median/σ time, the trap speed at the straight's END, and Exit Δ — the preceding corner's median exit speed vs your best lap's (+ is faster). A slow exit costs time down the straight after it, which no corner's own time contains: the note under the table names the straight where exit deficit × time spread is largest, leaving out a best that its lap gave back in the corners beside it. Trap speed doubles as a gearing/engine-health proxy. Each column counts only the laps whose corner edges IT reads were matched to your best lap's line on track — the time both ends of the straight, the trap speed its end, Exit Δ the corner before it — because an interpolated edge can put a time tenths of a second and a speed a few mph out (hover a cell for how many laps count). With enough clean laps, the GPS receiver's drift is taken out before matching: each lap's trace is shifted as one piece to cancel the steady offset the receiver put on that lap, and the best lap's corner edges are moved sideways onto the laps' typical line, so a lap is judged on the line it drove, not on where the GPS put it. Click a row to ring the corner feeding that straight.",
+    "tip.slowest": "Your typical lap's slowest speed — the median, over your clean laps, of each lap's minimum, wherever on the lap it fell. That is usually in the tightest corner, but it is a point, not a corner: CORNERS' apex speeds can differ. STINTS' Slowest point is the same figure per run. Over 6 clean laps here. The single slowest moment was 12.5 mph on lap 6: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there)."
+   },
+   "bands": {
+    "centres": [
+     13.75,
+     16.25,
+     18.75,
+     21.25,
+     23.75,
+     26.25,
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75,
+     61.25
+    ],
+    "heights": [
+     0.5833333333333334,
+     0.06666666666666288,
+     0.06666666666667236,
+     0.09999999999999905,
+     0.06666666666666761,
+     0.09999999999999905,
+     0.8666666666666613,
+     0.8916666666666728,
+     1.5750000000000017,
+     2.7500000000000004,
+     1.833333333333325,
+     2.466666666666663,
+     5.983333333333346,
+     5.083333333333331,
+     5.150000000000004,
+     5.06666666666666,
+     4.3500000000000005,
+     3.7253112571730007,
+     4.0770233949784,
+     1.4166666666666725
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      12.0,
+      63.0
+     ],
+     [
+      0.0,
+      6.701333333333348
+     ]
+    ],
+    "xTicks": [
+     [
+      20.0,
+      "20"
+     ],
+     [
+      30.0,
+      "30"
+     ],
+     [
+      40.0,
+      "40"
+     ],
+     [
+      50.0,
+      "50"
+     ],
+     [
+      60.0,
+      "60"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      5.983333333333346,
+      "6 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": null,
+    "slow": null
+   },
+   "coaching": {},
+   "page": [
+    [
+     148,
+     "<p class=\"note\">Lap 5 0:44.869 · best, its line coloured by speed: the bar under the map runs from 31 to 61 mph. Under it in faint grey, the whole recording&#x27;s driven trace — every lap, out- and in-laps too; the whole track framed, corners labelled.</p>"
+    ],
+    [
+     203,
+     "<tr><th>top speed · lap 4</th><td>61.1 mph</td></tr>"
+    ],
+    [
+     204,
+     "<tr><th>slowest point · typical lap</th><td>29.0 mph</td></tr>"
+    ],
+    [
+     222,
+     "<h2>CORNERS · speeds in mph</h2>"
+    ],
+    [
+     225,
+     "<tr><td>C1</td><td>3.02</td><td>3.07</td><td>0.03</td><td>0.02</td><td>+0.05</td><td>35.1</td><td>34.1</td></tr>"
+    ],
+    [
+     226,
+     "<tr><td>C2</td><td>2.57</td><td>2.58</td><td>0.02</td><td>0.02</td><td>+0.01</td><td>43.7</td><td>43.1</td></tr>"
+    ],
+    [
+     227,
+     "<tr><td>C3</td><td>2.23</td><td>2.28</td><td>0.04</td><td>0.066</td><td>+0.05</td><td>42.4</td><td>40.8</td></tr>"
+    ],
+    [
+     228,
+     "<tr><td>C4</td><td>3.10</td><td>3.16</td><td>0.03</td><td>0.03</td><td>+0.06</td><td>37.8</td><td>36.9</td></tr>"
+    ],
+    [
+     229,
+     "<tr><td>C5</td><td>3.27</td><td>3.46</td><td>1.18</td><td>0.14</td><td class=\"mark\">◆ +0.19</td><td>31.1</td><td>29.0</td></tr>"
+    ],
+    [
+     230,
+     "<tr><td>C6</td><td>2.87</td><td>2.92</td><td>0.35</td><td>0.03</td><td>+0.05</td><td>45.2</td><td>44.4</td></tr>"
+    ],
+    [
+     231,
+     "<tr><td>C7</td><td>3.35</td><td>3.38</td><td>0.03</td><td>0.06</td><td>+0.03</td><td>43.4</td><td>43.0</td></tr>"
+    ],
+    [
+     251,
+     "<table class=\"laps\"><tr><th rowspan=\"2\">Lap</th><th rowspan=\"2\">Time (s)</th><th rowspan=\"2\">Dist (m)</th><th rowspan=\"2\">Entry (mph)</th><th rowspan=\"2\">Not counted</th><th colspan=\"2\" class=\"grp\">C1</th><th colspan=\"2\" class=\"grp\">C2</th><th colspan=\"2\" class=\"grp\">C3</th><th colspan=\"2\" class=\"grp\">C4</th><th colspan=\"2\" class=\"grp\">C5</th><th colspan=\"2\" class=\"grp\">C6</th><th colspan=\"2\" class=\"grp\">C7</th><th rowspan=\"2\">Quality</th><th rowspan=\"2\">Interpolated</th></tr><tr><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th></tr>"
+    ],
+    [
+     252,
+     "<tr><td>1</td><td>45.519</td><td>961</td><td>56.8</td><td class=\"flag\"></td><td>3.08</td><td>34.0</td><td>2.62</td><td>42.7</td><td>2.32</td><td>40.4</td><td>3.16</td><td>37.0</td><td>3.40</td><td>29.3</td><td>2.92</td><td>44.3</td><td>3.42</td><td>42.2</td><td></td><td></td></tr>"
+    ],
+    [
+     253,
+     "<tr><td>2</td><td>45.659</td><td>960</td><td>57.8</td><td class=\"flag\"></td><td>3.09</td><td>33.8</td><td>2.60</td><td>43.1</td><td>2.33</td><td>40.4</td><td>3.17</td><td>36.8</td><td>3.51</td><td>28.0</td><td>2.92</td><td>44.6</td><td>3.39</td><td>42.2</td><td></td><td></td></tr>"
+    ],
+    [
+     254,
+     "<tr><td>3</td><td>45.369</td><td>961</td><td>57.3</td><td class=\"flag\"></td><td>3.08</td><td>34.1</td><td>2.58</td><td>43.1</td><td>2.23</td><td>42.4</td><td>3.16</td><td>36.8</td><td>3.52</td><td>28.6</td><td>2.89</td><td>45.2</td><td>3.35</td><td>43.0</td><td></td><td></td></tr>"
+    ],
+    [
+     255,
+     "<tr><td>4</td><td>45.282</td><td>961</td><td>57.8</td><td class=\"flag\"></td><td>3.02</td><td>35.1</td><td>2.58</td><td>43.1</td><td>2.29</td><td>40.6</td><td>3.20</td><td>36.2</td><td>3.36</td><td>30.1</td><td>2.93</td><td>44.0</td><td>3.35</td><td>43.4</td><td></td><td></td></tr>"
+    ],
+    [
+     256,
+     "<tr class=\"best\"><td>5</td><td>44.869</td><td>961</td><td>58.0</td><td class=\"flag\"></td><td>3.06</td><td>34.0</td><td>2.58</td><td>43.5</td><td>2.24</td><td>42.2</td><td>3.10</td><td>37.8</td><td>3.27</td><td>31.1</td><td>2.87</td><td>44.9</td><td>3.37</td><td>43.1</td><td></td><td></td></tr>"
+    ],
+    [
+     257,
+     "<tr><td>6</td><td>50.616</td><td>963</td><td>57.7</td><td class=\"flag\"></td><td>3.06</td><td>34.4</td><td>2.57</td><td>43.7</td><td>2.28</td><td>41.0</td><td>3.13</td><td>37.3</td><td>6.29</td><td>12.5</td><td>3.75</td><td>35.7</td><td>3.42</td><td>43.3</td><td></td><td></td></tr>"
+    ]
+   ],
+   "summary": [
+    [
+     30,
+     "  top speed · lap 4             61.1 mph"
+    ],
+    [
+     31,
+     "  slowest point · typical lap   29.0 mph"
+    ]
+   ],
+   "chart": {
+    "speed_y": [
+     29.021,
+     63.197
+    ],
+    "axes": [
+     "speed (mph)",
+     "Δ to ideal (s)",
+     "distance (m)"
+    ],
+    "gain": null
+   },
+   "map": [
+    "31",
+    "61 mph"
+   ],
+   "card": {},
+   "thumb": {
+    "0": "31",
+    "1": "61 mph"
+   }
+  },
+  "unknown": {
+   "view": {
+    "corners.0.5": "34.3",
+    "corners.0.6": "33.8",
+    "corners.1.5": "43.9",
+    "corners.1.6": "43.1",
+    "corners.2.5": "42.2",
+    "corners.2.6": "40.6",
+    "corners.3.5": "37.8",
+    "corners.3.6": "37.3",
+    "corners.4.5": "30.3",
+    "corners.4.6": "29.8",
+    "corners.5.5": "46.3",
+    "corners.5.6": "45.3",
+    "corners.6.5": "43.5",
+    "corners.6.6": "43.1",
+    "straights.0.4": "57.0",
+    "straights.0.5": "55.6",
+    "straights.1.4": "49.0",
+    "straights.1.5": "48.6",
+    "straights.1.6": "−0.1",
+    "straights.2.4": "59.4",
+    "straights.2.5": "58.9",
+    "straights.2.6": "−0.4",
+    "straights.3.4": "51.8",
+    "straights.3.5": "51.3",
+    "straights.3.6": "−0.7",
+    "straights.4.4": "54.9",
+    "straights.4.5": "54.1",
+    "straights.4.6": "+0.2",
+    "straights.5.4": "50.7",
+    "straights.5.5": "50.4",
+    "straights.5.6": "−0.3",
+    "straights.6.4": "54.9",
+    "straights.6.5": "54.0",
+    "straights.6.6": "−0.3",
+    "straights.7.4": "60.8",
+    "straights.7.5": "60.5",
+    "straights.7.6": "−0.1",
+    "perLap.0.2": "60.7",
+    "perLap.0.3": "47.0",
+    "perLap.0.4": "28.5",
+    "perLap.1.2": "60.8",
+    "perLap.1.3": "47.6",
+    "perLap.1.4": "30.2",
+    "perLap.2.2": "60.9",
+    "perLap.2.3": "47.4",
+    "perLap.2.4": "28.9",
+    "perLap.3.2": "60.9",
+    "perLap.3.3": "47.5",
+    "perLap.3.4": "29.8",
+    "perLap.4.2": "60.8",
+    "perLap.4.3": "47.7",
+    "perLap.4.4": "30.3",
+    "perLap.5.2": "60.8",
+    "perLap.5.3": "42.3",
+    "perLap.5.4": "12.4",
+    "perLap.6.2": "60.9",
+    "perLap.6.3": "47.8",
+    "perLap.6.4": "30.3",
+    "tile.speed.0.value": "60.9 mph",
+    "tile.speed.1.value": "29.8 mph",
+    "corners.heading": "CORNERS · speeds in mph · grip %",
+    "straights.heading": "STRAIGHTS · speeds in mph",
+    "perLap.heading": "PER LAP · speeds in mph",
+    "tip.straights": "Straight-by-straight over the clean laps (the corner/straight partition — segments sum to the lap time exactly): best/median/σ time, the trap speed at the straight's END, and Exit Δ — the preceding corner's median exit speed vs your best lap's (+ is faster). A slow exit costs time down the straight after it, which no corner's own time contains: the note under the table names the straight where exit deficit × time spread is largest, leaving out a best that its lap gave back in the corners beside it. Trap speed doubles as a gearing/engine-health proxy. Each column counts only the laps whose corner edges IT reads were matched to your best lap's line on track — the time both ends of the straight, the trap speed its end, Exit Δ the corner before it — because an interpolated edge can put a time tenths of a second and a speed a few mph out (hover a cell for how many laps count). With enough clean laps, the GPS receiver's drift is taken out before matching: each lap's trace is shifted as one piece to cancel the steady offset the receiver put on that lap, and the best lap's corner edges are moved sideways onto the laps' typical line, so a lap is judged on the line it drove, not on where the GPS put it. Click a row to ring the corner feeding that straight.",
+    "tip.slowest": "Your typical lap's slowest speed — the median, over your clean laps, of each lap's minimum, wherever on the lap it fell. That is usually in the tightest corner, but it is a point, not a corner: CORNERS' apex speeds can differ. STINTS' Slowest point is the same figure per run. Over 7 clean laps here. The single slowest moment was 12.4 mph on lap 6: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there)."
+   },
+   "bands": {
+    "centres": [
+     11.25,
+     13.75,
+     16.25,
+     18.75,
+     21.25,
+     23.75,
+     26.25,
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75,
+     61.25
+    ],
+    "heights": [
+     0.014285714285713473,
+     0.5,
+     0.04285714285714448,
+     0.0857142857142849,
+     0.05714285714285795,
+     0.0857142857142849,
+     0.0857142857142849,
+     0.6000000000000004,
+     1.114285714285722,
+     1.828571428571421,
+     1.9285714285714342,
+     2.314285714285703,
+     2.399999999999998,
+     5.799999999999997,
+     5.028571428571429,
+     5.357142857142876,
+     5.142857142857134,
+     4.392857142857145,
+     3.857142857142852,
+     3.9071428571428584,
+     1.5078383539124391
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      9.475,
+      63.025
+     ],
+     [
+      0.0,
+      6.495999999999998
+     ]
+    ],
+    "xTicks": [
+     [
+      10.0,
+      "10"
+     ],
+     [
+      20.0,
+      "20"
+     ],
+     [
+      30.0,
+      "30"
+     ],
+     [
+      40.0,
+      "40"
+     ],
+     [
+      50.0,
+      "50"
+     ],
+     [
+      60.0,
+      "60"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      5.799999999999997,
+      "6 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": null,
+    "slow": null
+   },
+   "coaching": {},
+   "page": [
+    [
+     142,
+     "<p class=\"note\">The best lap, 0:44.948, its line coloured by speed: the bar under the map runs from 30 to 61 mph. Under it in faint grey, the whole recording&#x27;s driven trace — every lap, out- and in-laps too; the whole track framed, corners labelled. PROVISIONAL — lap timing from a start/finish line that was never confirmed.</p>"
+    ],
+    [
+     197,
+     "<tr><th>top speed · laps 3, 4 and 1 more</th><td>60.9 mph</td></tr>"
+    ],
+    [
+     198,
+     "<tr><th>slowest point · typical lap</th><td>29.8 mph</td></tr>"
+    ],
+    [
+     216,
+     "<h2>CORNERS · speeds in mph</h2>"
+    ],
+    [
+     219,
+     "<tr><td>C1</td><td>3.06</td><td>3.10</td><td>0.03</td><td>0.02</td><td>+0.04</td><td>34.3</td><td>33.8</td></tr>"
+    ],
+    [
+     220,
+     "<tr><td>C2</td><td>2.53</td><td>2.56</td><td>0.02</td><td>0.03</td><td>+0.03</td><td>43.9</td><td>43.1</td></tr>"
+    ],
+    [
+     221,
+     "<tr><td>C3</td><td>2.21</td><td>2.27</td><td>0.04</td><td>0.06</td><td>+0.06</td><td>42.2</td><td>40.6</td></tr>"
+    ],
+    [
+     222,
+     "<tr><td>C4</td><td>3.07</td><td>3.09</td><td>0.02</td><td>0.03</td><td>+0.02</td><td>37.8</td><td>37.3</td></tr>"
+    ],
+    [
+     223,
+     "<tr><td>C5</td><td>3.37</td><td>3.42</td><td>1.17</td><td>0.14</td><td class=\"mark\">◆ +0.05</td><td>30.3</td><td>29.8</td></tr>"
+    ],
+    [
+     224,
+     "<tr><td>C6</td><td>2.75</td><td>2.80</td><td>0.33</td><td>0.08</td><td class=\"mark\">◆ +0.05</td><td>46.3</td><td>45.3</td></tr>"
+    ],
+    [
+     225,
+     "<tr><td>C7</td><td>3.79</td><td>3.82</td><td>0.04</td><td>0.06</td><td>+0.03</td><td>43.5</td><td>43.1</td></tr>"
+    ],
+    [
+     243,
+     "<table class=\"laps\"><tr><th rowspan=\"2\">Lap</th><th rowspan=\"2\">Time (s)</th><th rowspan=\"2\">Dist (m)</th><th rowspan=\"2\">Entry (mph)</th><th rowspan=\"2\">Not counted</th><th colspan=\"2\" class=\"grp\">C1</th><th colspan=\"2\" class=\"grp\">C2</th><th colspan=\"2\" class=\"grp\">C3</th><th colspan=\"2\" class=\"grp\">C4</th><th colspan=\"2\" class=\"grp\">C5</th><th colspan=\"2\" class=\"grp\">C6</th><th colspan=\"2\" class=\"grp\">C7</th><th rowspan=\"2\">Quality</th><th rowspan=\"2\">Interpolated</th></tr><tr><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th></tr>"
+    ],
+    [
+     244,
+     "<tr><td>1</td><td>45.756</td><td>962</td><td>60.1</td><td class=\"flag\"></td><td>3.15</td><td>33.1</td><td>2.59</td><td>42.7</td><td>2.31</td><td>39.8</td><td>3.07</td><td>37.5</td><td>3.55</td><td>28.5</td><td>2.87</td><td>43.5</td><td>3.87</td><td>42.5</td><td>[p]</td><td></td></tr>"
+    ],
+    [
+     245,
+     "<tr><td>2</td><td>45.158</td><td>960</td><td>60.7</td><td class=\"flag\"></td><td>3.08</td><td>33.7</td><td>2.58</td><td>42.6</td><td>2.22</td><td>41.8</td><td>3.10</td><td>37.4</td><td>3.37</td><td>30.2</td><td>2.80</td><td>45.4</td><td>3.82</td><td>43.0</td><td>[p]</td><td></td></tr>"
+    ],
+    [
+     246,
+     "<tr><td>3</td><td>45.355</td><td>960</td><td>60.5</td><td class=\"flag\"></td><td>3.10</td><td>33.9</td><td>2.55</td><td>43.6</td><td>2.30</td><td>40.6</td><td>3.11</td><td>37.0</td><td>3.48</td><td>28.9</td><td>2.84</td><td>44.7</td><td>3.79</td><td>43.5</td><td>[p]</td><td></td></tr>"
+    ],
+    [
+     247,
+     "<tr><td>4</td><td>45.216</td><td>960</td><td>60.8</td><td class=\"flag\"></td><td>3.10</td><td>33.8</td><td>2.56</td><td>43.1</td><td>2.23</td><td>41.2</td><td>3.07</td><td>37.8</td><td>3.42</td><td>29.8</td><td>2.80</td><td>45.3</td><td>3.85</td><td>42.7</td><td>[p]</td><td></td></tr>"
+    ],
+    [
+     248,
+     "<tr><td>5</td><td>45.036</td><td>961</td><td>60.4</td><td class=\"flag\"></td><td>3.10</td><td>34.3</td><td>2.54</td><td>43.8</td><td>2.28</td><td>40.6</td><td>3.08</td><td>37.3</td><td>3.37</td><td>30.3</td><td>2.75</td><td>46.3</td><td>3.81</td><td>43.1</td><td>[p]</td><td></td></tr>"
+    ],
+    [
+     249,
+     "<tr><td>6</td><td>50.887</td><td>962</td><td>60.5</td><td class=\"flag\"></td><td>3.08</td><td>33.6</td><td>2.56</td><td>43.1</td><td>2.27</td><td>40.6</td><td>3.11</td><td>37.3</td><td>6.51</td><td>12.4</td><td>3.67</td><td>35.5</td><td>3.88</td><td>43.3</td><td>[p]</td><td></td></tr>"
+    ],
+    [
+     250,
+     "<tr><td>7</td><td>44.948</td><td>960</td><td>60.4</td><td class=\"flag\"></td><td>3.06</td><td>34.2</td><td>2.53</td><td>43.9</td><td>2.21</td><td>42.2</td><td>3.09</td><td>37.2</td><td>3.37</td><td>30.3</td><td>2.77</td><td>45.9</td><td>3.79</td><td>43.3</td><td>[p]</td><td></td></tr>"
+    ]
+   ],
+   "summary": [
+    [
+     30,
+     "  top speed · laps 3, 4 and 1 more   60.9 mph"
+    ],
+    [
+     31,
+     "  slowest point · typical lap        29.8 mph"
+    ]
+   ],
+   "chart": {
+    "speed_y": [
+     28.003,
+     63.149
+    ],
+    "axes": [
+     "speed (mph)",
+     "Δ to ideal (s)",
+     "distance (m)"
+    ],
+    "gain": null
+   },
+   "map": [
+    "30",
+    "61 mph"
+   ],
+   "card": {},
+   "thumb": {}
+  },
+  "damaged": {
+   "view": {
+    "corners.0.5": "34.1",
+    "corners.0.6": "33.7",
+    "corners.1.5": "43.6",
+    "corners.1.6": "43.0",
+    "corners.2.5": "41.2",
+    "corners.2.6": "40.8",
+    "corners.3.5": "37.8",
+    "corners.3.6": "37.0",
+    "corners.4.5": "29.7",
+    "corners.4.6": "29.5",
+    "corners.5.5": "44.9",
+    "corners.5.6": "44.2",
+    "corners.6.5": "43.1",
+    "corners.6.6": "43.0",
+    "straights.0.4": "55.8",
+    "straights.0.5": "55.6",
+    "straights.1.4": "49.1",
+    "straights.1.5": "48.9",
+    "straights.1.6": "−0.3",
+    "straights.2.4": "58.6",
+    "straights.2.5": "58.6",
+    "straights.2.6": "−0.4",
+    "straights.3.4": "51.7",
+    "straights.3.5": "51.5",
+    "straights.3.6": "+0.3",
+    "straights.4.4": "53.7",
+    "straights.4.5": "52.9",
+    "straights.4.6": "−0.6",
+    "straights.5.4": "50.9",
+    "straights.5.5": "50.7",
+    "straights.5.6": "−0.3",
+    "straights.6.4": "54.6",
+    "straights.6.5": "54.3",
+    "straights.6.6": "+0.6",
+    "straights.7.4": "58.3",
+    "straights.7.5": "58.1",
+    "perLap.0.2": "60.8",
+    "perLap.0.3": "47.2",
+    "perLap.0.4": "29.3",
+    "perLap.1.2": "61.2",
+    "perLap.1.3": "47.3",
+    "perLap.1.4": "30.2",
+    "perLap.2.2": "60.9",
+    "perLap.2.3": "47.6",
+    "perLap.2.4": "29.5",
+    "perLap.3.2": "61.0",
+    "perLap.3.3": "47.5",
+    "perLap.3.4": "29.7",
+    "perLap.4.2": "61.0",
+    "perLap.4.3": "47.7",
+    "perLap.4.4": "30.3",
+    "perLap.5.2": "60.8",
+    "perLap.5.3": "42.5",
+    "perLap.5.4": "13.1",
+    "perLap.6.2": "60.9",
+    "perLap.6.3": "50.1",
+    "perLap.6.4": "34.3",
+    "tile.speed.0.value": "61.2 mph",
+    "tile.speed.1.value": "29.5 mph",
+    "corners.heading": "CORNERS · speeds in mph · grip %",
+    "straights.heading": "STRAIGHTS · speeds in mph",
+    "perLap.heading": "PER LAP · speeds in mph",
+    "tip.straights": "Straight-by-straight over the clean laps (the corner/straight partition — segments sum to the lap time exactly): best/median/σ time, the trap speed at the straight's END, and Exit Δ — the preceding corner's median exit speed vs your best lap's (+ is faster). A slow exit costs time down the straight after it, which no corner's own time contains: the note under the table names the straight where exit deficit × time spread is largest, leaving out a best that its lap gave back in the corners beside it. Trap speed doubles as a gearing/engine-health proxy. Each column counts only the laps whose corner edges IT reads were matched to your best lap's line on track — the time both ends of the straight, the trap speed its end, Exit Δ the corner before it — because an interpolated edge can put a time tenths of a second and a speed a few mph out (hover a cell for how many laps count). With enough clean laps, the GPS receiver's drift is taken out before matching: each lap's trace is shifted as one piece to cancel the steady offset the receiver put on that lap, and the best lap's corner edges are moved sideways onto the laps' typical line, so a lap is judged on the line it drove, not on where the GPS put it. Click a row to ring the corner feeding that straight.",
+    "tip.slowest": "Your typical lap's slowest speed — the median, over your clean laps, of each lap's minimum, wherever on the lap it fell. That is usually in the tightest corner, but it is a point, not a corner: CORNERS' apex speeds can differ. STINTS' Slowest point is the same figure per run. Over 2 clean laps here. The single slowest moment was 29.3 mph on lap 1: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there)."
+   },
+   "bands": {
+    "centres": [
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75,
+     61.25
+    ],
+    "heights": [
+     1.0500000000000078,
+     0.7499999999999822,
+     1.700000000000001,
+     1.6500000000000217,
+     1.8499999999999996,
+     2.449999999999978,
+     6.650000000000011,
+     5.1499999999999915,
+     5.150000000000022,
+     5.399999999999986,
+     4.399999999999999,
+     3.847159689434463,
+     3.9795562756784086,
+     1.3999999999999986
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      27.15,
+      62.85
+     ],
+     [
+      0.0,
+      7.448000000000013
+     ]
+    ],
+    "xTicks": [
+     [
+      30.0,
+      "30.0"
+     ],
+     [
+      37.5,
+      "37.5"
+     ],
+     [
+      45.0,
+      "45.0"
+     ],
+     [
+      52.5,
+      "52.5"
+     ],
+     [
+      60.0,
+      "60.0"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      6.650000000000011,
+      "7 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": null,
+    "slow": null
+   },
+   "coaching": {},
+   "page": [
+    [
+     128,
+     "<p class=\"note\">Lap 4 0:45.297 · best, its line coloured by speed: the bar under the map runs from 30 to 61 mph. Under it in faint grey, the whole recording&#x27;s driven trace — every lap, out- and in-laps too; the whole track framed, corners labelled.</p>"
+    ],
+    [
+     173,
+     "<tr><th>top speed · lap 2</th><td>61.2 mph</td></tr>"
+    ],
+    [
+     174,
+     "<tr><th>slowest point · typical lap</th><td>29.5 mph</td></tr>"
+    ],
+    [
+     192,
+     "<h2>CORNERS · speeds in mph</h2>"
+    ],
+    [
+     195,
+     "<tr><td>C1</td><td>2.91</td><td>2.95</td><td>—</td><td>—</td><td>+0.04</td><td>34.1</td><td>33.7</td></tr>"
+    ],
+    [
+     196,
+     "<tr><td>C2</td><td>2.48</td><td>2.50</td><td>—</td><td>—</td><td>+0.02</td><td>43.6</td><td>43.0</td></tr>"
+    ],
+    [
+     197,
+     "<tr><td>C3</td><td>2.27</td><td>2.28</td><td>—</td><td>—</td><td>+0.01</td><td>41.2</td><td>40.8</td></tr>"
+    ],
+    [
+     198,
+     "<tr><td>C4</td><td>2.95</td><td>3.00</td><td>—</td><td>—</td><td>+0.05</td><td>37.8</td><td>37.0</td></tr>"
+    ],
+    [
+     199,
+     "<tr><td>C5</td><td>3.33</td><td>3.35</td><td>—</td><td>—</td><td>+0.02</td><td>29.7</td><td>29.5</td></tr>"
+    ],
+    [
+     200,
+     "<tr><td>C6</td><td>2.74</td><td>2.76</td><td>—</td><td>—</td><td>+0.02</td><td>44.9</td><td>44.2</td></tr>"
+    ],
+    [
+     201,
+     "<tr><td>C7</td><td>3.33</td><td>3.33</td><td>—</td><td>—</td><td>0.00</td><td>43.1</td><td>43.0</td></tr>"
+    ],
+    [
+     212,
+     "<table class=\"laps\"><tr><th rowspan=\"2\">Lap</th><th rowspan=\"2\">Time (s)</th><th rowspan=\"2\">Dist (m)</th><th rowspan=\"2\">Entry (mph)</th><th rowspan=\"2\">Not counted</th><th colspan=\"2\" class=\"grp\">C1</th><th colspan=\"2\" class=\"grp\">C2</th><th colspan=\"2\" class=\"grp\">C3</th><th colspan=\"2\" class=\"grp\">C4</th><th colspan=\"2\" class=\"grp\">C5</th><th colspan=\"2\" class=\"grp\">C6</th><th colspan=\"2\" class=\"grp\">C7</th><th rowspan=\"2\">Quality</th><th rowspan=\"2\">Interpolated</th></tr><tr><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th></tr>"
+    ],
+    [
+     213,
+     "<tr><td>1</td><td>45.556</td><td>961</td><td>56.8</td><td class=\"flag\"></td><td>2.98</td><td>33.4</td><td>2.53</td><td>42.5</td><td>2.27</td><td>41.2</td><td>3.05</td><td>36.2</td><td>3.33</td><td>29.3</td><td>2.74</td><td>44.9</td><td>3.33</td><td>43.0</td><td>[u]</td><td></td></tr>"
+    ],
+    [
+     214,
+     "<tr><td>2</td><td>45.410</td><td>961</td><td>58.3</td><td class=\"flag\">gps-dropout</td><td>2.97</td><td>33.7</td><td>2.48</td><td>42.7</td><td>2.27</td><td>40.9</td><td>3.04</td><td>36.6</td><td>3.28</td><td>30.2</td><td>2.74</td><td>44.6</td><td>3.40</td><td>41.9</td><td>[u]</td><td></td></tr>"
+    ],
+    [
+     215,
+     "<tr><td>3</td><td>45.271</td><td>962</td><td>57.7</td><td class=\"flag\">gps-dropout</td><td>2.91</td><td>33.9</td><td>2.50</td><td>43.0</td><td>2.31</td><td>41.0</td><td>2.99</td><td>37.7</td><td>3.35</td><td>29.5</td><td>2.71</td><td>45.3</td><td>3.32</td><td>43.3</td><td>[u]</td><td></td></tr>"
+    ],
+    [
+     216,
+     "<tr class=\"best\"><td>4</td><td>45.297</td><td>961</td><td>58.0</td><td class=\"flag\"></td><td>2.91</td><td>34.1</td><td>2.48</td><td>43.6</td><td>2.29</td><td>40.3</td><td>2.95</td><td>37.8</td><td>3.37</td><td>29.7</td><td>2.78</td><td>43.5</td><td>3.34</td><td>43.1</td><td>[u]</td><td></td></tr>"
+    ],
+    [
+     217,
+     "<tr><td>5</td><td>45.073</td><td>960</td><td>57.9</td><td class=\"flag\">gps-dropout</td><td>2.87</td><td>34.7</td><td>2.48</td><td>43.0</td><td>2.25</td><td>41.3</td><td>2.99</td><td>38.0</td><td>3.25</td><td>30.3</td><td>2.79</td><td>43.8</td><td>3.29</td><td>43.0</td><td>[u]</td><td></td></tr>"
+    ],
+    [
+     218,
+     "<tr><td>6</td><td>50.621</td><td>962</td><td>58.1</td><td class=\"flag\">gps-dropout</td><td>2.90</td><td>34.1</td><td>2.48</td><td>43.4</td><td>2.27</td><td>41.0</td><td>2.98</td><td>37.2</td><td>5.64</td><td>13.1</td><td>3.59</td><td>35.6</td><td>3.36</td><td>42.5</td><td>[u]</td><td></td></tr>"
+    ],
+    [
+     219,
+     "<tr><td>7</td><td>45.225</td><td>1014</td><td>57.9</td><td class=\"flag\">gps-dropout</td><td>2.90</td><td>34.3</td><td>2.59</td><td>43.1</td><td>2.20</td><td>50.3</td><td>2.60</td><td>50.7</td><td>2.42</td><td>51.3</td><td>2.71</td><td>51.8</td><td>3.26</td><td>43.7</td><td>[u]</td><td>C3 C4 C5 C6</td></tr>"
+    ]
+   ],
+   "summary": [
+    [
+     30,
+     "  top speed · lap 2             61.2 mph"
+    ],
+    [
+     31,
+     "  slowest point · typical lap   29.5 mph"
+    ]
+   ],
+   "chart": {
+    "speed_y": [
+     27.505,
+     63.339
+    ],
+    "axes": [
+     "speed (mph)",
+     "Δ to ideal (s)",
+     "distance (m)"
+    ],
+    "gain": null
+   },
+   "map": [
+    "30",
+    "61 mph"
+   ],
+   "card": {},
+   "thumb": {
+    "0": "30",
+    "1": "61 mph"
+   }
+  },
+  "cut": {
+   "view": {
+    "corners.0.5": "34.4",
+    "corners.0.6": "34.0",
+    "corners.1.5": "44.0",
+    "corners.1.6": "43.2",
+    "corners.2.5": "42.6",
+    "corners.2.6": "41.4",
+    "corners.3.5": "37.6",
+    "corners.3.6": "37.3",
+    "corners.4.5": "32.1",
+    "corners.4.6": "29.8",
+    "corners.5.5": "45.9",
+    "corners.5.6": "44.3",
+    "corners.6.5": "43.5",
+    "corners.6.6": "43.1",
+    "straights.0.4": "58.5",
+    "straights.0.5": "57.5",
+    "straights.1.4": "49.1",
+    "straights.1.5": "49.0",
+    "straights.2.4": "59.0",
+    "straights.2.5": "58.9",
+    "straights.3.4": "52.2",
+    "straights.3.5": "51.6",
+    "straights.3.6": "−0.2",
+    "straights.4.4": "55.8",
+    "straights.4.5": "52.4",
+    "straights.5.4": "51.4",
+    "straights.5.5": "50.7",
+    "straights.5.6": "−1.4",
+    "straights.6.4": "54.8",
+    "straights.6.5": "54.2",
+    "straights.7.4": "58.2",
+    "straights.7.5": "58.0",
+    "straights.7.6": "+0.3",
+    "perLap.0.2": "60.7",
+    "perLap.0.3": "47.3",
+    "perLap.0.4": "29.7",
+    "perLap.1.2": "60.9",
+    "perLap.1.3": "47.3",
+    "perLap.1.4": "29.8",
+    "perLap.2.2": "60.8",
+    "perLap.2.3": "47.5",
+    "perLap.2.4": "29.6",
+    "perLap.3.2": "61.0",
+    "perLap.3.3": "47.6",
+    "perLap.3.4": "29.3",
+    "perLap.4.2": "61.0",
+    "perLap.4.3": "47.7",
+    "perLap.4.4": "32.1",
+    "perLap.5.2": "61.0",
+    "perLap.5.3": "42.6",
+    "perLap.5.4": "13.3",
+    "perLap.6.2": "61.0",
+    "perLap.6.3": "47.5",
+    "perLap.6.4": "30.0",
+    "perLap.7.2": "60.9",
+    "perLap.7.3": "47.6",
+    "perLap.7.4": "29.9",
+    "perLap.8.2": "60.9",
+    "perLap.8.3": "46.8",
+    "perLap.8.4": "31.9",
+    "perLap.9.2": "61.0",
+    "perLap.9.3": "47.4",
+    "perLap.9.4": "30.3",
+    "tile.speed.0.caption": "top speed · laps 4, 5 and 3 more",
+    "tile.speed.0.value": "61.0 mph",
+    "tile.speed.1.value": "29.8 mph",
+    "corners.heading": "CORNERS · speeds in mph · grip %",
+    "straights.heading": "STRAIGHTS · speeds in mph",
+    "perLap.heading": "PER LAP · speeds in mph",
+    "tip.straights": "Straight-by-straight over the clean laps (the corner/straight partition — segments sum to the lap time exactly): best/median/σ time, the trap speed at the straight's END, and Exit Δ — the preceding corner's median exit speed vs your best lap's (+ is faster). A slow exit costs time down the straight after it, which no corner's own time contains: the note under the table names the straight where exit deficit × time spread is largest, leaving out a best that its lap gave back in the corners beside it. Trap speed doubles as a gearing/engine-health proxy. Each column counts only the laps whose corner edges IT reads were matched to your best lap's line on track — the time both ends of the straight, the trap speed its end, Exit Δ the corner before it — because an interpolated edge can put a time tenths of a second and a speed a few mph out (hover a cell for how many laps count). With enough clean laps, the GPS receiver's drift is taken out before matching: each lap's trace is shifted as one piece to cancel the steady offset the receiver put on that lap, and the best lap's corner edges are moved sideways onto the laps' typical line, so a lap is judged on the line it drove, not on where the GPS put it. Click a row to ring the corner feeding that straight.",
+    "tip.slowest": "Your typical lap's slowest speed — the median, over your clean laps, of each lap's minimum, wherever on the lap it fell. That is usually in the tightest corner, but it is a point, not a corner: CORNERS' apex speeds can differ. STINTS' Slowest point is the same figure per run. Over 9 clean laps here. The single slowest moment was 13.3 mph on lap 6: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there)."
+   },
+   "bands": {
+    "centres": [
+     13.75,
+     16.25,
+     18.75,
+     21.25,
+     23.75,
+     26.25,
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75,
+     61.25
+    ],
+    "heights": [
+     0.3666666666666679,
+     0.055555555555552395,
+     0.04444444444444508,
+     0.05555555555555872,
+     0.05555555555555555,
+     0.06666666666666604,
+     0.5333333333333307,
+     1.0777777777777828,
+     1.8555555555555543,
+     2.033333333333323,
+     2.055555555555564,
+     2.333333333333333,
+     6.266666666666682,
+     4.916666666666654,
+     5.161111111111108,
+     5.383333333333332,
+     4.266666666666671,
+     3.8497783254294697,
+     3.964334546033332,
+     1.4888888888888872
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      12.0,
+      63.0
+     ],
+     [
+      0.0,
+      7.093333333333356
+     ]
+    ],
+    "xTicks": [
+     [
+      20.0,
+      "20"
+     ],
+     [
+      30.0,
+      "30"
+     ],
+     [
+      40.0,
+      "40"
+     ],
+     [
+      50.0,
+      "50"
+     ],
+     [
+      60.0,
+      "60"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      6.333333333333353,
+      "6 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": {
+     "edges": [
+      12.5,
+      15.0,
+      17.5,
+      20.0,
+      22.5,
+      25.0,
+      27.5,
+      30.0,
+      32.5,
+      35.0,
+      37.5,
+      40.0,
+      42.5,
+      45.0,
+      47.5,
+      50.0,
+      52.5,
+      55.0,
+      57.5,
+      60.0,
+      62.5
+     ],
+     "seconds": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.5666666666666677,
+      0.86666666666666,
+      1.7666666666666657,
+      1.8666666666666742,
+      1.7666666666666895,
+      1.9666666666666401,
+      6.333333333333353,
+      4.949999999999974,
+      5.450000000000003,
+      5.6500000000000155,
+      4.36666666666666,
+      3.9166666666666665,
+      4.09338617102495,
+      1.5333333333333268
+     ]
+    },
+    "slow": {
+     "edges": [
+      12.5,
+      15.0,
+      17.5,
+      20.0,
+      22.5,
+      25.0,
+      27.5,
+      30.0,
+      32.5,
+      35.0,
+      37.5,
+      40.0,
+      42.5,
+      45.0,
+      47.5,
+      50.0,
+      52.5,
+      55.0,
+      57.5,
+      60.0,
+      62.5
+     ],
+     "seconds": [
+      1.1000000000000039,
+      0.1666666666666572,
+      0.13333333333333522,
+      0.16666666666667615,
+      0.16666666666666666,
+      0.1999999999999981,
+      0.6666666666666549,
+      1.0333333333333503,
+      2.0333333333333314,
+      3.1666666666666465,
+      1.9333333333333431,
+      2.666666666666675,
+      6.266666666666676,
+      4.599999999999983,
+      4.8666666666666805,
+      4.966666666666651,
+      3.900000000000008,
+      3.8993349762883844,
+      3.934609909650142,
+      1.2666666666666775
+     ]
+    }
+   },
+   "coaching": {},
+   "page": [
+    [
+     142,
+     "<p class=\"note\">Lap 5 0:44.957 · best, its line coloured by speed: the bar under the map runs from 32 to 61 mph. Under it in faint grey, the whole recording&#x27;s driven trace — every lap, out- and in-laps too; the whole track framed, corners labelled.</p>"
+    ],
+    [
+     197,
+     "<tr><th>top speed · laps 4, 5 and 3 more</th><td>61.0 mph</td></tr>"
+    ],
+    [
+     198,
+     "<tr><th>slowest point · typical lap</th><td>29.8 mph</td></tr>"
+    ],
+    [
+     216,
+     "<h2>CORNERS · speeds in mph</h2>"
+    ],
+    [
+     219,
+     "<tr><td>C1</td><td>3.18</td><td>3.22</td><td>0.02</td><td>0.04</td><td>+0.04</td><td>34.4</td><td>34.0</td></tr>"
+    ],
+    [
+     220,
+     "<tr><td>C2</td><td>2.69</td><td>2.75</td><td>0.03</td><td>0.03</td><td>+0.06</td><td>44.0</td><td>43.2</td></tr>"
+    ],
+    [
+     221,
+     "<tr><td>C3</td><td>2.36</td><td>2.43</td><td>0.03</td><td>0.02</td><td>+0.07</td><td>42.6</td><td>41.4</td></tr>"
+    ],
+    [
+     222,
+     "<tr><td>C4</td><td>3.12</td><td>3.14</td><td>0.02</td><td>0.02</td><td>+0.02</td><td>37.6</td><td>37.3</td></tr>"
+    ],
+    [
+     223,
+     "<tr><td>C5</td><td>3.11</td><td>3.32</td><td>0.93</td><td>0.04</td><td>+0.21</td><td>32.1</td><td>29.8</td></tr>"
+    ],
+    [
+     224,
+     "<tr><td>C6</td><td>2.85</td><td>2.91</td><td>0.29</td><td>0.04</td><td>+0.06</td><td>45.9</td><td>44.3</td></tr>"
+    ],
+    [
+     225,
+     "<tr><td>C7</td><td>3.36</td><td>3.39</td><td>0.03</td><td>0.03</td><td>+0.03</td><td>43.5</td><td>43.1</td></tr>"
+    ],
+    [
+     245,
+     "<table class=\"laps\"><tr><th rowspan=\"2\">Lap</th><th rowspan=\"2\">Time (s)</th><th rowspan=\"2\">Dist (m)</th><th rowspan=\"2\">Entry (mph)</th><th rowspan=\"2\">Not counted</th><th colspan=\"2\" class=\"grp\">C1</th><th colspan=\"2\" class=\"grp\">C2</th><th colspan=\"2\" class=\"grp\">C3</th><th colspan=\"2\" class=\"grp\">C4</th><th colspan=\"2\" class=\"grp\">C5</th><th colspan=\"2\" class=\"grp\">C6</th><th colspan=\"2\" class=\"grp\">C7</th><th rowspan=\"2\">Quality</th><th rowspan=\"2\">Interpolated</th></tr><tr><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th></tr>"
+    ],
+    [
+     246,
+     "<tr><td>1</td><td>45.392</td><td>960</td><td>57.0</td><td class=\"flag\"></td><td>3.20</td><td>34.4</td><td>2.79</td><td>41.9</td><td>2.44</td><td>41.0</td><td>3.14</td><td>37.3</td><td>3.31</td><td>29.7</td><td>2.92</td><td>44.3</td><td>3.38</td><td>43.2</td><td></td><td></td></tr>"
+    ],
+    [
+     247,
+     "<tr><td>2</td><td>45.474</td><td>961</td><td>58.0</td><td class=\"flag\"></td><td>3.24</td><td>33.6</td><td>2.76</td><td>42.9</td><td>2.43</td><td>40.9</td><td>3.19</td><td>36.8</td><td>3.33</td><td>29.8</td><td>2.94</td><td>43.4</td><td>3.39</td><td>43.0</td><td></td><td></td></tr>"
+    ],
+    [
+     248,
+     "<tr><td>3</td><td>45.217</td><td>960</td><td>58.2</td><td class=\"flag\"></td><td>3.20</td><td>34.0</td><td>2.76</td><td>42.5</td><td>2.42</td><td>41.5</td><td>3.12</td><td>37.6</td><td>3.35</td><td>29.6</td><td>2.88</td><td>44.5</td><td>3.36</td><td>43.4</td><td></td><td></td></tr>"
+    ],
+    [
+     249,
+     "<tr><td>4</td><td>45.146</td><td>960</td><td>58.0</td><td class=\"flag\"></td><td>3.25</td><td>33.7</td><td>2.70</td><td>44.0</td><td>2.36</td><td>42.6</td><td>3.13</td><td>37.3</td><td>3.40</td><td>29.3</td><td>2.85</td><td>45.9</td><td>3.38</td><td>43.1</td><td></td><td></td></tr>"
+    ],
+    [
+     250,
+     "<tr class=\"best\"><td>5</td><td>44.957</td><td>959</td><td>58.2</td><td class=\"flag\"></td><td>3.18</td><td>34.2</td><td>2.73</td><td>43.4</td><td>2.41</td><td>41.6</td><td>3.16</td><td>37.0</td><td>3.11</td><td>32.1</td><td>2.91</td><td>44.2</td><td>3.41</td><td>43.0</td><td></td><td></td></tr>"
+    ],
+    [
+     251,
+     "<tr><td>6</td><td>50.536</td><td>962</td><td>57.9</td><td class=\"flag\"></td><td>3.24</td><td>34.0</td><td>2.69</td><td>43.7</td><td>2.43</td><td>41.1</td><td>3.14</td><td>37.3</td><td>6.08</td><td>13.3</td><td>3.77</td><td>35.6</td><td>3.47</td><td>42.6</td><td></td><td></td></tr>"
+    ],
+    [
+     252,
+     "<tr><td>7</td><td>45.278</td><td>962</td><td>57.9</td><td class=\"flag\"></td><td>3.24</td><td>33.5</td><td>2.75</td><td>43.3</td><td>2.45</td><td>41.0</td><td>3.14</td><td>37.1</td><td>3.32</td><td>30.0</td><td>2.86</td><td>45.1</td><td>3.41</td><td>43.1</td><td></td><td></td></tr>"
+    ],
+    [
+     253,
+     "<tr><td>8</td><td>45.178</td><td>961</td><td>57.9</td><td class=\"flag\"></td><td>3.22</td><td>34.1</td><td>2.74</td><td>43.2</td><td>2.40</td><td>41.7</td><td>3.15</td><td>37.2</td><td>3.32</td><td>29.9</td><td>2.89</td><td>44.7</td><td>3.38</td><td>43.5</td><td></td><td></td></tr>"
+    ],
+    [
+     254,
+     "<tr><td>9</td><td>44.946</td><td>941</td><td>58.0</td><td class=\"flag\">off-line</td><td>3.14</td><td>34.4</td><td>2.71</td><td>43.2</td><td>2.44</td><td>41.2</td><td>3.12</td><td>37.3</td><td>3.65</td><td>31.9</td><td>2.82</td><td>45.3</td><td>3.43</td><td>43.1</td><td></td><td>C5</td></tr>"
+    ],
+    [
+     255,
+     "<tr><td>10</td><td>45.300</td><td>961</td><td>57.9</td><td class=\"flag\"></td><td>3.22</td><td>33.9</td><td>2.76</td><td>42.6</td><td>2.43</td><td>41.4</td><td>3.14</td><td>37.6</td><td>3.30</td><td>30.3</td><td>2.92</td><td>44.0</td><td>3.40</td><td>43.2</td><td></td><td></td></tr>"
+    ]
+   ],
+   "summary": [
+    [
+     30,
+     "  top speed · laps 4, 5 and 3 more   61.0 mph"
+    ],
+    [
+     31,
+     "  slowest point · typical lap        29.8 mph"
+    ],
+    [
+     32,
+     "  peak lateral g                     1.71 g"
+    ],
+    [
+     33,
+     "  peak braking g                     1.26 g"
+    ]
+   ],
+   "chart": {
+    "speed_y": [
+     30.155,
+     62.988
+    ],
+    "axes": [
+     "speed (mph)",
+     "Δ to ideal (s)",
+     "distance (m)"
+    ],
+    "gain": null
+   },
+   "map": [
+    "32",
+    "61 mph"
+   ],
+   "card": {},
+   "thumb": {
+    "0": "32",
+    "1": "61 mph"
+   }
+  },
+  "brake": {
+   "view": {
+    "corners.0.5": "34.5",
+    "corners.0.6": "34.0",
+    "corners.1.5": "43.4",
+    "corners.1.6": "42.8",
+    "corners.2.5": "41.5",
+    "corners.2.6": "41.0",
+    "corners.3.5": "36.7",
+    "corners.3.6": "35.0",
+    "corners.4.5": "31.0",
+    "corners.4.6": "29.8",
+    "corners.5.5": "45.9",
+    "corners.5.6": "45.0",
+    "corners.6.5": "43.8",
+    "corners.6.6": "42.8",
+    "straights.0.4": "58.3",
+    "straights.0.5": "56.2",
+    "straights.1.4": "49.1",
+    "straights.1.5": "48.8",
+    "straights.1.6": "−0.1",
+    "straights.2.4": "59.1",
+    "straights.2.5": "58.7",
+    "straights.2.6": "−0.7",
+    "straights.3.4": "51.6",
+    "straights.3.5": "51.2",
+    "straights.3.6": "+0.3",
+    "straights.4.4": "55.9",
+    "straights.4.5": "55.2",
+    "straights.4.6": "−1.0",
+    "straights.5.4": "50.8",
+    "straights.5.5": "50.6",
+    "straights.5.6": "−0.9",
+    "straights.6.4": "54.8",
+    "straights.6.5": "54.5",
+    "straights.7.4": "58.2",
+    "straights.7.5": "58.0",
+    "straights.7.6": "0.0",
+    "perLap.0.2": "60.4",
+    "perLap.0.3": "47.3",
+    "perLap.0.4": "29.9",
+    "perLap.1.2": "61.2",
+    "perLap.1.3": "47.3",
+    "perLap.1.4": "29.4",
+    "perLap.2.2": "60.9",
+    "perLap.2.3": "47.5",
+    "perLap.2.4": "31.0",
+    "perLap.3.2": "60.8",
+    "perLap.3.3": "47.2",
+    "perLap.3.4": "29.0",
+    "perLap.4.2": "61.1",
+    "perLap.4.3": "47.3",
+    "perLap.4.4": "30.0",
+    "perLap.5.2": "61.0",
+    "perLap.5.3": "42.4",
+    "perLap.5.4": "14.0",
+    "perLap.6.2": "61.0",
+    "perLap.6.3": "47.1",
+    "perLap.6.4": "29.7",
+    "perLap.7.2": "61.1",
+    "perLap.7.3": "47.0",
+    "perLap.7.4": "29.8",
+    "perLap.8.2": "61.3",
+    "perLap.8.3": "46.9",
+    "perLap.8.4": "30.7",
+    "tile.speed.0.value": "61.3 mph",
+    "tile.speed.1.value": "29.8 mph",
+    "corners.heading": "CORNERS · speeds in mph · grip %",
+    "straights.heading": "STRAIGHTS · speeds in mph",
+    "perLap.heading": "PER LAP · speeds in mph",
+    "tip.straights": "Straight-by-straight over the clean laps (the corner/straight partition — segments sum to the lap time exactly): best/median/σ time, the trap speed at the straight's END, and Exit Δ — the preceding corner's median exit speed vs your best lap's (+ is faster). A slow exit costs time down the straight after it, which no corner's own time contains: the note under the table names the straight where exit deficit × time spread is largest, leaving out a best that its lap gave back in the corners beside it. Trap speed doubles as a gearing/engine-health proxy. Each column counts only the laps whose corner edges IT reads were matched to your best lap's line on track — the time both ends of the straight, the trap speed its end, Exit Δ the corner before it — because an interpolated edge can put a time tenths of a second and a speed a few mph out (hover a cell for how many laps count). With enough clean laps, the GPS receiver's drift is taken out before matching: each lap's trace is shifted as one piece to cancel the steady offset the receiver put on that lap, and the best lap's corner edges are moved sideways onto the laps' typical line, so a lap is judged on the line it drove, not on where the GPS put it. Click a row to ring the corner feeding that straight.",
+    "tip.slowest": "Your typical lap's slowest speed — the median, over your clean laps, of each lap's minimum, wherever on the lap it fell. That is usually in the tightest corner, but it is a point, not a corner: CORNERS' apex speeds can differ. STINTS' Slowest point is the same figure per run. Over 9 clean laps here. The single slowest moment was 14.0 mph on lap 6: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there)."
+   },
+   "bands": {
+    "centres": [
+     13.75,
+     16.25,
+     18.75,
+     21.25,
+     23.75,
+     26.25,
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75,
+     61.25
+    ],
+    "heights": [
+     0.3333333333333333,
+     0.05555555555555555,
+     0.04444444444444508,
+     0.05555555555555555,
+     0.05555555555555555,
+     0.06666666666666604,
+     0.5222222222222297,
+     1.1444444444444377,
+     2.12222222222222,
+     2.727777777777777,
+     1.538888888888889,
+     2.5777777777777726,
+     6.088888888888899,
+     5.1222222222222245,
+     5.311111111111092,
+     4.9777777777777805,
+     4.288888888888895,
+     3.677429521181811,
+     3.8725674093193754,
+     1.527777777777781
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      12.0,
+      63.0
+     ],
+     [
+      0.0,
+      7.167999999999998
+     ]
+    ],
+    "xTicks": [
+     [
+      20.0,
+      "20"
+     ],
+     [
+      30.0,
+      "30"
+     ],
+     [
+      40.0,
+      "40"
+     ],
+     [
+      50.0,
+      "50"
+     ],
+     [
+      60.0,
+      "60"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      6.399999999999998,
+      "6 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": {
+     "edges": [
+      12.5,
+      15.0,
+      17.5,
+      20.0,
+      22.5,
+      25.0,
+      27.5,
+      30.0,
+      32.5,
+      35.0,
+      37.5,
+      40.0,
+      42.5,
+      45.0,
+      47.5,
+      50.0,
+      52.5,
+      55.0,
+      57.5,
+      60.0,
+      62.5
+     ],
+     "seconds": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.5333333333333291,
+      1.1000000000000085,
+      1.5666666666666675,
+      2.2666666666666693,
+      1.5333333333333148,
+      2.4666666666666757,
+      6.399999999999998,
+      5.033333333333332,
+      5.433333333333331,
+      5.166666666666662,
+      4.433333333333354,
+      4.115621896878733,
+      3.8579587376453452,
+      1.4333333333333371
+     ]
+    },
+    "slow": {
+     "edges": [
+      12.5,
+      15.0,
+      17.5,
+      20.0,
+      22.5,
+      25.0,
+      27.5,
+      30.0,
+      32.5,
+      35.0,
+      37.5,
+      40.0,
+      42.5,
+      45.0,
+      47.5,
+      50.0,
+      52.5,
+      55.0,
+      57.5,
+      60.0,
+      62.5
+     ],
+     "seconds": [
+      1.0,
+      0.16666666666666666,
+      0.13333333333333522,
+      0.16666666666666666,
+      0.16666666666666666,
+      0.1999999999999981,
+      0.5333333333333504,
+      1.0999999999999754,
+      3.0333333333333314,
+      3.4666666666666686,
+      1.6000000000000227,
+      2.7666666666666515,
+      5.9000000000000155,
+      4.9333333333333185,
+      4.999999999999972,
+      4.466666666666697,
+      4.133333333333316,
+      3.3333333333333712,
+      3.8199907256441556,
+      1.533333333333341
+     ]
+    }
+   },
+   "coaching": {},
+   "page": [
+    [
+     148,
+     "<p class=\"note\">Lap 3 0:45.195 · best, its line coloured by speed: the bar under the map runs from 31 to 61 mph. Under it in faint grey, the whole recording&#x27;s driven trace — every lap, out- and in-laps too; the whole track framed, corners labelled.</p>"
+    ],
+    [
+     203,
+     "<tr><th>top speed · lap 9</th><td>61.3 mph</td></tr>"
+    ],
+    [
+     204,
+     "<tr><th>slowest point · typical lap</th><td>29.8 mph</td></tr>"
+    ],
+    [
+     222,
+     "<h2>CORNERS · speeds in mph</h2>"
+    ],
+    [
+     225,
+     "<tr><td>C1</td><td>3.04</td><td>3.07</td><td>0.02</td><td>0.03</td><td>+0.03</td><td>34.5</td><td>34.0</td></tr>"
+    ],
+    [
+     226,
+     "<tr><td>C2</td><td>2.54</td><td>2.57</td><td>0.03</td><td>0.03</td><td>+0.03</td><td>43.4</td><td>42.8</td></tr>"
+    ],
+    [
+     227,
+     "<tr><td>C3</td><td>2.17</td><td>2.19</td><td>0.02</td><td>0.02</td><td>+0.02</td><td>41.5</td><td>41.0</td></tr>"
+    ],
+    [
+     228,
+     "<tr><td>C4</td><td>2.96</td><td>3.12</td><td>0.13</td><td>0.17</td><td class=\"mark\">◆ +0.16</td><td>36.7</td><td>35.0</td></tr>"
+    ],
+    [
+     229,
+     "<tr><td>C5</td><td>3.32</td><td>3.45</td><td>0.87</td><td>0.05</td><td>+0.13</td><td>31.0</td><td>29.8</td></tr>"
+    ],
+    [
+     230,
+     "<tr><td>C6</td><td>2.85</td><td>2.88</td><td>0.29</td><td>0.05</td><td>+0.03</td><td>45.9</td><td>45.0</td></tr>"
+    ],
+    [
+     231,
+     "<tr><td>C7</td><td>3.30</td><td>3.34</td><td>0.04</td><td>0.01</td><td>+0.04</td><td>43.8</td><td>42.8</td></tr>"
+    ],
+    [
+     252,
+     "<table class=\"laps\"><tr><th rowspan=\"2\">Lap</th><th rowspan=\"2\">Time (s)</th><th rowspan=\"2\">Dist (m)</th><th rowspan=\"2\">Entry (mph)</th><th rowspan=\"2\">Not counted</th><th colspan=\"2\" class=\"grp\">C1</th><th colspan=\"2\" class=\"grp\">C2</th><th colspan=\"2\" class=\"grp\">C3</th><th colspan=\"2\" class=\"grp\">C4</th><th colspan=\"2\" class=\"grp\">C5</th><th colspan=\"2\" class=\"grp\">C6</th><th colspan=\"2\" class=\"grp\">C7</th><th rowspan=\"2\">Quality</th><th rowspan=\"2\">Interpolated</th></tr><tr><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th><th>time (s)</th><th>apex (mph)</th></tr>"
+    ],
+    [
+     253,
+     "<tr><td>1</td><td>45.414</td><td>961</td><td>56.7</td><td class=\"flag\"></td><td>3.11</td><td>33.8</td><td>2.57</td><td>42.8</td><td>2.19</td><td>41.1</td><td>2.96</td><td>36.7</td><td>3.43</td><td>29.9</td><td>2.92</td><td>44.2</td><td>3.34</td><td>42.8</td><td></td><td></td></tr>"
+    ],
+    [
+     254,
+     "<tr><td>2</td><td>45.411</td><td>960</td><td>58.0</td><td class=\"flag\"></td><td>3.06</td><td>34.1</td><td>2.57</td><td>42.8</td><td>2.22</td><td>40.3</td><td>2.99</td><td>36.2</td><td>3.49</td><td>29.4</td><td>2.86</td><td>45.1</td><td>3.30</td><td>43.8</td><td></td><td></td></tr>"
+    ],
+    [
+     255,
+     "<tr class=\"best\"><td>3</td><td>45.195</td><td>960</td><td>58.2</td><td class=\"flag\"></td><td>3.04</td><td>34.2</td><td>2.55</td><td>43.2</td><td>2.21</td><td>40.5</td><td>3.01</td><td>36.2</td><td>3.32</td><td>31.0</td><td>2.88</td><td>44.8</td><td>3.35</td><td>42.8</td><td></td><td></td></tr>"
+    ],
+    [
+     256,
+     "<tr><td>4</td><td>45.502</td><td>961</td><td>58.2</td><td class=\"flag\"></td><td>3.09</td><td>34.0</td><td>2.59</td><td>42.2</td><td>2.21</td><td>41.0</td><td>3.06</td><td>35.5</td><td>3.49</td><td>29.0</td><td>2.85</td><td>45.9</td><td>3.30</td><td>43.3</td><td></td><td></td></tr>"
+    ],
+    [
+     257,
+     "<tr><td>5</td><td>45.481</td><td>961</td><td>57.8</td><td class=\"flag\"></td><td>3.07</td><td>34.1</td><td>2.54</td><td>43.4</td><td>2.17</td><td>41.5</td><td>3.12</td><td>34.9</td><td>3.45</td><td>30.0</td><td>2.88</td><td>45.0</td><td>3.35</td><td>43.1</td><td></td><td></td></tr>"
+    ],
+    [
+     258,
+     "<tr><td>6</td><td>50.851</td><td>963</td><td>58.2</td><td class=\"flag\"></td><td>3.09</td><td>34.0</td><td>2.62</td><td>41.7</td><td>2.19</td><td>41.1</td><td>3.16</td><td>34.9</td><td>6.04</td><td>14.0</td><td>3.75</td><td>35.4</td><td>3.45</td><td>42.6</td><td></td><td></td></tr>"
+    ],
+    [
+     259,
+     "<tr><td>7</td><td>45.636</td><td>961</td><td>57.9</td><td class=\"flag\"></td><td>3.04</td><td>34.5</td><td>2.58</td><td>42.8</td><td>2.19</td><td>40.9</td><td>3.18</td><td>35.0</td><td>3.45</td><td>29.7</td><td>2.91</td><td>44.4</td><td>3.34</td><td>43.2</td><td></td><td></td></tr>"
+    ],
+    [
+     260,
+     "<tr><td>8</td><td>45.747</td><td>960</td><td>57.9</td><td class=\"flag\"></td><td>3.09</td><td>33.8</td><td>2.54</td><td>43.3</td><td>2.22</td><td>40.5</td><td>3.24</td><td>33.7</td><td>3.43</td><td>29.8</td><td>2.88</td><td>45.1</td><td>3.35</td><td>42.6</td><td></td><td></td></tr>"
+    ],
+    [
+     261,
+     "<tr><td>9</td><td>45.762</td><td>960</td><td>58.1</td><td class=\"flag\"></td><td>3.07</td><td>34.0</td><td>2.56</td><td>42.9</td><td>2.18</td><td>41.1</td><td>3.34</td><td>32.8</td><td>3.38</td><td>30.7</td><td>2.86</td><td>45.4</td><td>3.34</td><td>42.6</td><td></td><td></td></tr>"
+    ]
+   ],
+   "summary": [
+    [
+     30,
+     "  top speed · lap 9             61.3 mph"
+    ],
+    [
+     31,
+     "  slowest point · typical lap   29.8 mph"
+    ]
+   ],
+   "chart": {
+    "speed_y": [
+     28.766,
+     63.173
+    ],
+    "axes": [
+     "speed (mph)",
+     "Δ to ideal (s)",
+     "distance (m)"
+    ],
+    "gain": null
+   },
+   "map": [
+    "31",
+    "61 mph"
+   ],
+   "card": {},
+   "thumb": {
+    "0": "31",
+    "1": "61 mph"
+   }
+  }
+ },
+ "seeded": {
+  "tiles": {
+   "stop, runs, three-way top speed": {
+    "want": {
+     "tile.speed.0.value": "61.0 mph",
+     "tile.speed.1.value": "30.4 mph"
+    }
+   },
+   "broken trace, no g, two-way top speed": {
+    "want": {
+     "tile.speed.0.value": "49.7 mph",
+     "tile.speed.1.value": "25.2 mph"
+    }
+   },
+   "no clean lap": {
+    "want": {
+     "tile.speed.0.value": "44.1 mph"
+    }
+   },
+   "no valid lap": {
+    "want": {}
+   },
+   "one fix": {
+    "want": {
+     "tile.speed.0.value": "37.3 mph",
+     "tile.speed.1.value": "18.6 mph"
+    }
+   },
+   "an hour, no coasting": {
+    "want": {
+     "tile.speed.0.value": "62.8 mph",
+     "tile.speed.1.value": "34.5 mph"
+    }
+   },
+   "tied in mph only": {
+    "input": {
+     "trace": {
+      "t": [
+       0.0
+      ],
+      "x": [
+       2.0
+      ],
+      "y": [
+       0.0
+      ],
+      "speed": [
+       20.0
+      ]
+     },
+     "wallMs": [
+      0,
+      0
+     ],
+     "laps": [
+      {
+       "id": 0,
+       "time": 60.0,
+       "window": [
+        0.0,
+        60.0
+       ],
+       "d": [
+        0.0,
+        500.0,
+        1000.0
+       ],
+       "v": [
+        50,
+        98.24,
+        60
+       ],
+       "elapsed": [
+        0.0,
+        30.0,
+        60.0
+       ],
+       "brakeN": 3,
+       "brakeS": 4.0,
+       "coasts": [
+        1.0
+       ]
+      },
+      {
+       "id": 1,
+       "time": 61.0,
+       "window": [
+        60.0,
+        121.0
+       ],
+       "d": [
+        0.0,
+        500.0,
+        1000.0
+       ],
+       "v": [
+        48,
+        98.12,
+        61
+       ],
+       "elapsed": [
+        0.0,
+        30.5,
+        61.0
+       ],
+       "brakeN": 3,
+       "brakeS": 4.0,
+       "coasts": [
+        1.0
+       ]
+      }
+     ],
+     "valid": [
+      0,
+      1
+     ],
+     "clean": [
+      0,
+      1
+     ],
+     "warned": [],
+     "excluded": 0,
+     "g": null
+    },
+    "want": {
+     "tile.speed.0.caption": "top speed · laps 1 and 2",
+     "tile.speed.0.value": "61.0 mph",
+     "tile.speed.1.value": "30.4 mph"
+    }
+   }
+  },
+  "stints": {
+   "own": {
+    "ids": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26
+    ],
+    "times": [
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0,
+     45.0
+    ],
+    "starts": [
+     0.0,
+     50.0,
+     100.0,
+     150.0,
+     200.0,
+     250.0,
+     300.0,
+     1000.0,
+     1050.0,
+     1100.0,
+     1150.0,
+     1200.0,
+     1250.0,
+     1300.0
+    ],
+    "ends": [
+     45.0,
+     95.0,
+     145.0,
+     195.0,
+     245.0,
+     295.0,
+     345.0,
+     1045.0,
+     1095.0,
+     1145.0,
+     1195.0,
+     1245.0,
+     1295.0,
+     1345.0
+    ],
+    "vmins": [
+     50.0,
+     49.8,
+     49.6,
+     49.4,
+     49.2,
+     49.0,
+     48.8,
+     46.0,
+     45.8,
+     45.6,
+     45.4,
+     45.2,
+     45.0,
+     44.8
+    ]
+   },
+   "want": {
+    "two runs, both trends": {
+     "heading": "STINTS · speeds in mph",
+     "0.6": "24.5",
+     "0.7": "−0.25",
+     "1.6": "25.4"
+    },
+    "three runs, short ones": {
+     "heading": "STINTS · speeds in mph"
+    },
+    "flat": {
+     "heading": "STINTS · speeds in mph",
+     "0.6": "24.9",
+     "1.6": "24.9"
+    },
+    "partial speeds, a gap that is no break": {
+     "heading": "STINTS · speeds in mph",
+     "0.6": "24.7",
+     "1.6": "25.0"
+    },
+    "long laps": {
+     "heading": "STINTS · speeds in mph",
+     "0.6": "37.3",
+     "1.6": "37.3"
+    },
+    "an hour's threshold": {
+     "heading": "STINTS · speeds in mph",
+     "0.6": "19.0",
+     "1.6": "20.5"
+    },
+    "one run": null,
+    "past the band in km/h only": {
+     "heading": "STINTS · speeds in mph",
+     "0.6": "30.7",
+     "0.7": "−0.12",
+     "1.6": "28.2",
+     "1.7": "−0.12"
+    }
+   }
+  },
+  "bands": {
+   "fenced slow lap, split, accelerometer": null,
+   "degenerate IQR, refused accelerometer, a gap": {
+    "centres": [
+     18.75,
+     21.25,
+     23.75,
+     26.25,
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75
+    ],
+    "heights": [
+     0.0,
+     0.0,
+     0.0,
+     0.03389999999999915,
+     0.0,
+     0.03389999999999915,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      17.075,
+      60.425
+     ],
+     [
+      0.0,
+      0.03796799999999906
+     ]
+    ],
+    "xTicks": [
+     [
+      22.5,
+      "22.5"
+     ],
+     [
+      30.0,
+      "30.0"
+     ],
+     [
+      37.5,
+      "37.5"
+     ],
+     [
+      45.0,
+      "45.0"
+     ],
+     [
+      52.5,
+      "52.5"
+     ],
+     [
+      60.0,
+      "60.0"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      0.03389999999999915,
+      "0 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": null,
+    "slow": null
+   },
+   "five laps, no g, values on edges": {
+    "centres": [
+     18.75,
+     21.25,
+     23.75,
+     26.25,
+     28.75,
+     31.25,
+     33.75,
+     36.25,
+     38.75,
+     41.25,
+     43.75,
+     46.25,
+     48.75,
+     51.25,
+     53.75,
+     56.25,
+     58.75
+    ],
+    "heights": [
+     4.9161,
+     3.688562499999999,
+     2.7063625,
+     2.4593374999999984,
+     3.054437500000001,
+     7.454862499999996,
+     7.3301000000000025,
+     4.896175000000002,
+     0.7385625000000005,
+     2.0879249999999994,
+     1.724149999999998,
+     0.7377125000000007,
+     1.2275374999999986,
+     2.0891875000000013,
+     4.178812499999994,
+     3.938987499999996,
+     4.6711875
+    ],
+    "barWidth": 2.15,
+    "range": [
+     [
+      17.075,
+      60.425
+     ],
+     [
+      0.0,
+      8.349445999999997
+     ]
+    ],
+    "xTicks": [
+     [
+      22.5,
+      "22.5"
+     ],
+     [
+      30.0,
+      "30.0"
+     ],
+     [
+      37.5,
+      "37.5"
+     ],
+     [
+      45.0,
+      "45.0"
+     ],
+     [
+      52.5,
+      "52.5"
+     ],
+     [
+      60.0,
+      "60.0"
+     ]
+    ],
+    "yTicks": [
+     [
+      0.0,
+      "0"
+     ],
+     [
+      7.454862499999996,
+      "7 s"
+     ]
+    ],
+    "xLabel": "speed (mph)",
+    "fast": null,
+    "slow": null
+   },
+   "one clean lap": null,
+   "no clean lap, small g": null,
+   "no valid lap": null
+  },
+  "straights": {
+   "notes": {
+    "Coaching starts there": "Slow exit costing the most: C5. Your usual exit is 1.8 mph under your best lap's, and the C5 → C6 straight after it takes 0.12 s longer than its best. C5 is also where the Coaching tab starts.",
+    "Coaching starts elsewhere": "Slow exit costing the most: C3. Your usual exit is 1.2 mph under your best lap's, and the C3 → C4 straight after it takes 0.15 s longer than its best. The Coaching tab starts with C5: it ranks the time lost inside the corners, and a straight is outside every corner.",
+    "Coaching's tie includes it": "Slow exit costing the most: C3. Your usual exit is 1.2 mph under your best lap's, and the C3 → C4 straight after it takes 0.15 s longer than its best. The Coaching tab starts with C5 or C3 — this is one of them.",
+    "no Coaching ranking": "Slow exit costing the most: C3. Your usual exit is 1.2 mph under your best lap's, and the C3 → C4 straight after it takes 0.15 s longer than its best.",
+    "one given back above it": "Slow exit costing the most: C5. Your usual exit is 1.8 mph under your best lap's, and the C5 → C6 straight after it takes 0.12 s longer than its best. Not C1: after it, the lap that set the straight's best gave all of that time back in the corners beside it. C5 is also where the Coaching tab starts.",
+    "two given back above it": "Slow exit costing the most: C5. Your usual exit is 1.8 mph under your best lap's, and the C5 → C6 straight after it takes 0.12 s longer than its best. Not C6 or C1: after each, the lap that set the straight's best gave all of that time back in the corners beside it. C5 is also where the Coaching tab starts.",
+    "only one, given back": null,
+    "three, all given back": null,
+    "estimated clock: 0.12 s is level": "Slow exit costing the most: C3. Your usual exit is 0.3 mph under your best lap's, and the C3 → C4 straight after it takes 0.16 s longer than its best. The Coaching tab starts with C5: it ranks the time lost inside the corners, and a straight is outside every corner.",
+    "estimated clock: 0.149 s level, 0.151 s not": "Slow exit costing the most: C3. Your usual exit is 0.3 mph under your best lap's, and the C3 → C4 straight after it takes 0.15 s longer than its best. The Coaching tab starts with C5: it ranks the time lost inside the corners, and a straight is outside every corner."
+   },
+   "tips": {
+    "straights: seeded report": {
+     "0.1": "Over the 5 of 6 clean laps matched on track at both ends of this straight. On the other 1 that edge was interpolated between neighbouring corners, which can put a time tenths of a second and a speed a few mph out, so it is left out.",
+     "0.2": "Over the 5 of 6 clean laps matched on track at both ends of this straight. On the other 1 that edge was interpolated between neighbouring corners, which can put a time tenths of a second and a speed a few mph out, so it is left out.",
+     "0.3": "Over the 5 of 6 clean laps matched on track at both ends of this straight. On the other 1 that edge was interpolated between neighbouring corners, which can put a time tenths of a second and a speed a few mph out, so it is left out.",
+     "0.4": "Over the 4 of 6 clean laps matched on track at this straight's end. On the other 2 that edge was interpolated between neighbouring corners, which can put a time tenths of a second and a speed a few mph out, so they are left out.",
+     "0.5": "Over the 4 of 6 clean laps matched on track at this straight's end. On the other 2 that edge was interpolated between neighbouring corners, which can put a time tenths of a second and a speed a few mph out, so they are left out.",
+     "0.6": "Over the 3 of 6 clean laps matched on track at C7's exit. On the other 3 that edge was interpolated between neighbouring corners, which can put a time tenths of a second and a speed a few mph out, so they are left out."
+    }
+   }
+  },
+  "coaching": {
+   "every abstain beside three ranked, both one-off forms": {
+    "page": [
+     [
+      10,
+      "<tr><td>C1</td><td class=\"lost\">+0.27 s</td><td>1 of 8 laps</td><td class=\"why\">carry more apex speed (−2.6 mph) — most of it on the apex. It is to your second-quickest pass here: your best lap was a one-off, 0.31 s quicker still.<br/>Braking later went with quicker passes here (8 laps)</td></tr>"
+     ]
+    ],
+    "card": "carry more apex speed (−2.6 mph) — most of it on the apex"
+   },
+   "one ranked, one braking line": {
+    "page": [],
+    "card": "back to throttle sooner (~0.50 s longer coasting)"
+   },
+   "four ranked, the reasons no session gives": {
+    "page": [
+     [
+      11,
+      "<tr><td>C2</td><td class=\"lost\">+0.31 s</td><td>2 of 8 laps</td><td class=\"why\">take your best lap&#x27;s line (its apex −1.2, exit +1.6 mph) — most of it on exit<br/>Braking later went with quicker passes here (8 laps)</td></tr>"
+     ],
+     [
+      12,
+      "<tr><td>C3</td><td class=\"lost\">+0.21 s</td><td>2 of 8 laps</td><td class=\"why\">carry more apex speed (−1.9 mph), and it carries to exit</td></tr>"
+     ]
+    ],
+    "card": "find time here"
+   },
+   "no corner ranked: spread and too few": {
+    "page": [],
+    "card": null
+   },
+   "no corner ranked: too few only": {
+    "page": [],
+    "card": null
+   }
+  }
+ }
+}

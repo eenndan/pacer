@@ -2712,5 +2712,123 @@ if (!realFiles.length) {
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 
+// WEB-106: the page and the report in mph (fixtures/units_mph.json, dump_mph.py: the desktop's real page, summary,
+// report and figures, View ▸ Units on km/h and on mph). The km/h texts are held to the desktop's by every block
+// above; here the web's own change from km/h to mph (./mph.ts laid over the same Session) must be the desktop's
+// change exactly: every text that moves, to the same text, and no other.
+if (oi < 0) {
+  const fx = JSON.parse(readFileSync(join(here, 'fixtures', 'units_mph.json'), 'utf8'))
+  const { inMph, hasMph } = await import('./mph.ts')
+  const T = await import('./statsHoverTiles.ts'), M = await import('./statsHoverMore.ts'), V = await import('./statsHovers.ts')
+  const B = await import('./statsCharts.ts'), R = await import('./report.ts'), H = await import('./reportHtml.ts')
+  const D = await import('./reportDoc.ts'), F = await import('./reportFigures.ts')
+  const { stintTable } = await import('./statsStints.ts'), { statsTiles } = await import('./statsTiles.ts')
+  const { straightsNote } = await import('./statsTables.ts'), C = await import('./coaching.ts')
+  const load = (f) => JSON.parse(readFileSync(join(here, 'fixtures', f), 'utf8'))
+  let texts = 0, nums = 0
+  const diff = (a, b) => Object.fromEntries(Object.entries(b).filter(([k, v]) => a[k] !== v))
+  const is = (where, got, want) => {
+    const g = got ?? {}, w = want ?? {}
+    texts += Object.keys(w).length
+    for (const k of new Set([...Object.keys(g), ...Object.keys(w)])) {
+      if (g[k] !== w[k]) { fail(`mph ${where} ${k}: web ${JSON.stringify(g[k])} ≠ desktop ${JSON.stringify(w[k])}`); return }
+    }
+  }
+  const byLine = (a, b) => (a === null ? null : Object.fromEntries(b.split('\n').flatMap((l, i) => (a.split('\n')[i] === l ? [] : [[i, l]]))))
+  const wantLines = (w) => w && Object.fromEntries(w)
+  const cells = (key, rows) => Object.fromEntries((rows ?? []).flatMap((r, i) => r.cells.map((c, k) => [`${key}.${i}.${k}`, c])))
+  const groups = (t) => Object.fromEntries(['session', 'speed', 'driving'].flatMap((g) => (t?.[g]?.tiles ?? []).flatMap((x, i) => [[`tile.${g}.${i}.caption`, x.caption], [`tile.${g}.${i}.value`, x.value]])))
+  const straightTips = (s, key) => Object.fromEntries((s.stats.straights?.rows ?? []).flatMap((r, i) => r.cells.map((_, k) => [`${key}${i}.${k}`, M.cellHover('straights', i, k, s) ?? ''])))
+  const heading = (s, what) => `${what} · speeds in ${s.mph ? 'mph' : 'km/h'}`   // Stats.tsx's own, which the edge case reads
+  const page = (s) => {
+    const st = s.stats
+    return { ...cells('corners', st.corners), ...cells('straights', st.straights?.rows), ...cells('stints', st.stints?.rows), ...cells('perLap', st.perLap), ...groups(st.tiles),
+      'corners.heading': heading(s, 'CORNERS') + ' · grip %', 'perLap.heading': heading(s, 'PER LAP'), 'straights.heading': st.straights?.heading,
+      'stints.heading': st.stints?.heading, 'corners.note': st.cornersNote, 'straights.note': st.straights?.note,
+      ...Object.fromEntries(Object.keys(V.TABLE_TIP).map((k) => [`tip.${k}`, V.tableHover(k, s)])), 'tip.slowest': T.tileHover('slowest point · typical lap', s),
+      ...straightTips(s, 'cell.straights.') }
+  }
+  const metrics = { adv: (t, px) => t.length * px * 0.55, elide: (t) => t, ascent: (px) => px, height: (px) => px * 1.2 }
+  const drawn = (ops) => Object.fromEntries((ops ?? []).filter((o) => o.op === 'text' || o.op === 'textbox').map((o, i) => [i, o.text]))
+  const doc = (s) => {
+    const i = R.reportInput(s, false), h = H.reportHtmlInput(s, i), cm = D.chartModel(s), mm = D.mapModel(s), card = F.cardData(s, i)
+    return D.reportPage(h, s.track.provisional ? null : 'x', [{ title: 'Track map', caption: mm.caption, width: 960, png: 'x' }, { title: cm.title, caption: cm.caption, width: 960, png: 'x' }],
+      F.stripOffered(F.stripData(s, card)) ? 'x' : null)
+  }
+  const bandsAre = (where, b, w) => {
+    if (!b || !w) { if (!!b !== !!w) fail(`mph bands ${where}: web ${b ? 'shown' : 'hidden'}, desktop ${w ? 'shown' : 'hidden'}`); return }
+    const flat = (x) => JSON.stringify(x, (_, v) => (typeof v === 'number' ? Number(v.toFixed(7)) + 0 : v))
+    const got = { centres: b.edges.slice(1).map((e, i) => 0.5 * (b.edges[i] + e)), heights: b.all.seconds, xTicks: b.xTicks, yTicks: b.yTicks, xLabel: b.xLabel, range: [b.x, b.y],
+      fast: b.fast?.seconds ?? null, slow: b.slow?.seconds ?? null }
+    const want = { ...w, fast: w.fast?.seconds ?? null, slow: w.slow?.seconds ?? null }
+    for (const k of Object.keys(got)) { nums += JSON.stringify(got[k]).split(',').length; if (flat(got[k]) !== flat(want[k])) fail(`mph bands ${where} ${k}: web ${flat(got[k])} ≠ desktop ${flat(want[k])}`) }
+    if (/km\/h/.test(b.label) || !/ mph/.test(b.label)) fail(`mph bands ${where}: its words are "${b.label}"`)
+  }
+  for (const [name, w] of Object.entries(fx.sessions)) {
+    const s = statsSeen.get(name), v = inMph(s)
+    if (!s || v === s || !v.mph || s.mph) { fail(`mph ${name}: no session in mph`); continue }
+    is(name, diff(page(s), page(v)), w.view)
+    const left = JSON.stringify([v.stats, v.coaching]).match(/.{0,40}km\/h.{0,20}/)
+    if (left) fail(`mph ${name}: "${left[0]}" is left`)
+    bandsAre(name, B.bandsChart(B.chartsInput(s), true)?.speed, w.bands)
+    is(`${name} coaching`, diff({}, Object.fromEntries((v.coaching?.rows ?? []).flatMap((r, i) => (r.reason === s.coaching.rows[i].reason ? [] : [[`shortlist.${i}`, r.reason]])))), w.coaching)
+    is(`${name} summary`, byLine(R.summaryText(R.reportInput(s, false)), R.summaryText(R.reportInput(v, false))), wantLines(w.summary))
+    is(`${name} report`, byLine(doc(s), doc(v)), wantLines(w.page))
+    const m = D.chartModel(v), map = D.mapModel(v), y = w.chart.speed_y, wide = y[0] < m.yr[0] - 0.05
+    is(`${name} report chart`, { axis: m.axes.speed, gain: JSON.stringify(m.gain && [...m.gain.sign]) }, { axis: w.chart.axes[0], gain: JSON.stringify(w.chart.gain ?? null) })
+    if (Math.abs(m.yr[1] - y[1]) > 0.05 || (!wide && Math.abs(m.yr[0] - y[0]) > 0.05)) fail(`mph ${name} report chart: its speeds ${m.yr} ≠ ${y}`)
+    is(`${name} report map`, [map.lo, map.hi], w.map)
+    const cards = [s, v].map((q) => { const i = R.reportInput(q, false), d = F.cardData(q, i); return [drawn(F.cardOps(d, null, metrics)), drawn(d.blocked ? [] : F.thumbOps(q, d, metrics)?.ops)] })
+    is(`${name} lap card`, diff(cards[0][0], cards[1][0]), w.card)
+    is(`${name} lap card map`, diff(cards[0][1], cards[1][1]), w.thumb)
+    // a Session cached before WEB-106 has no mph texts: it opens as it is, in km/h throughout
+    const old = JSON.parse(JSON.stringify(s.stats, (k, x) => (k === 'mph' ? undefined : x))), was = { ...s, stats: old }
+    if (hasMph(was) || inMph(was) !== was) fail(`mph ${name}: an older cached session is half in mph`)
+  }
+  const F64 = (a) => Float64Array.from(a), tilesIn = new Map(load('tiles.json').seeded.map((c) => [c.name, c.input]))
+  for (const [name, c] of Object.entries(fx.seeded.tiles)) {
+    const p = c.input ?? tilesIn.get(name), by = new Map(p.laps.map((l) => [l.id, l]))
+    const t = statsTiles({ valid: p.valid, clean: p.clean, excluded: p.excluded, warned: new Set(p.warned), best: null, wallMs: p.wallMs,
+      trace: { t: F64(p.trace.t), x: F64(p.trace.x), y: F64(p.trace.y), speed: F64(p.trace.speed) }, lapTime: (i) => by.get(i).time, start: (i) => by.get(i).window[0],
+      arrays: (i) => ({ d: F64(by.get(i).d), v: F64(by.get(i).v), elapsed: F64(by.get(i).elapsed) }), channel: () => undefined, brakeTime: () => 0, g: null })
+    const s = { stats: { corners: [], perLap: [{ n: 1, cells: [], mph: {} }], tiles: t } }
+    is(`tiles "${name}"`, diff(groups(t), groups(inMph(s).stats.tiles)), c.want)
+  }
+  const stintsOf = (v) => v && { heading: v.heading, ...Object.fromEntries(v.rows.flatMap((r, i) => r.cells.map((x, k) => [`${i}.${k}`, x]))) }
+  const lay = (stats) => inMph({ stats: { perLap: [{ n: 1, cells: [], mph: {} }], ...stats } }).stats
+  for (const c of [...load('stats_more.json').seeded.stints, { name: 'past the band in km/h only', input: fx.seeded.stints.own }]) {
+    const t = stintTable(c.input)
+    is(`stints "${c.name}"`, t && diff(stintsOf(t), stintsOf(lay({ stints: t }).stints)), fx.seeded.stints.want[c.name])
+  }
+  for (const c of load('stats.json').straightsNoteCases) {
+    const i = c.input, note = (mph) => straightsNote(i.report, i.sb, i.best, i.opps, i.estimated, mph)
+    is(`STRAIGHTS note "${c.name}"`, { note: note(true) === note(false) ? null : note(true) }, { note: fx.seeded.straights.notes[c.name] })
+  }
+  for (const c of load('hovers.json').cells.cases.filter((c) => c.name in fx.seeded.straights.tips)) {
+    const s = { stats: { corners: [], straights: { rows: c.input.straights }, cellTip: { str: c.input.str } } }
+    is(`STRAIGHTS hovers "${c.name}"`, diff(straightTips(s, ''), straightTips({ ...s, mph: true }, '')), fx.seeded.straights.tips[c.name])
+  }
+  for (const c of load('charts.json').seeded) {
+    const p = c.input, by = new Map(p.laps.map((l) => [l.id, l]))
+    bandsAre(`"${c.name}"`, B.bandsChart({ valid: p.valid, clean: p.clean, lapTime: (i) => by.get(i).time, window: (i) => by.get(i).window,
+      speed: (i) => ({ v: F64(by.get(i).v), elapsed: F64(by.get(i).elapsed) }), g: null, env: null }, true)?.speed ?? null, fx.seeded.bands[c.name])
+  }
+  for (const c of load('report_html.json').coaching) {
+    const cids = c.enter.map((_, k) => k + 1), zero = cids.map(() => 0), row = (n) => ({ brake: c.cells[0][n], coast: c.cells[1][n], apex: c.cells[2][n], exit: c.cells[3][n] })
+    const opps = C.summarize(cids.map((cid, k) => ({ cid, enter: c.enter[k] })), c.times.length, c.times, c.on, c.best, cids.map(() => true),
+      C.MIN_LAPS, { byLap: c.times.map((_, n) => row(n)), best: { brake: zero, coast: zero, apex: zero, exit: zero },
+        sigmas: new Map(cids.map((cid, k) => [cid, c.sigmas[k]])), phases: new Map(cids.map((cid, k) => [cid, c.phases[k]])) })
+    const directions = new Map(c.rhos.map(([cid, rho]) => [cid, { cid, nLaps: 8, rho, p: 0.001, family: 4, pHolm: 0.004 }]))
+    const s = { ...statsSeen.get('known'), coaching: C.coachingField(opps, 8, 0, directions) }, v = inMph(s), want = fx.seeded.coaching[c.name]
+    const block = (q) => { const l = H.coachingBlock(H.reportHtmlInput(q, R.reportInput(q, false))); return l.slice(l.indexOf('<h2>COACHING</h2>')).join('\n') }
+    is(`coaching "${c.name}"`, byLine(block(s), block(v)), wantLines(want.page))
+    is(`coaching "${c.name}" on the lap card`, { reason: v.coaching.card?.[4] ?? null }, { reason: want.card })
+    v.coaching.rows.forEach((r, i) => {   // "Where the time is" reads the rows' own `mph`
+      if (r.reason !== (s.coaching.rows[i].mph ?? r).reason || (r.reason && !v.coaching.page.rows.find((x) => x[0] === r.n)[3].startsWith(r.reason))) fail(`mph coaching "${c.name}" C${r.n}: "${r.reason}"`)
+    })
+  }
+  console.log(`mph: ${Object.keys(fx.sessions).length} sessions and the seeded cases: ${texts} texts change from km/h and ${nums} figures of the speed distribution, each to the desktop's; no other text moves`)
+}
+
 console.log(failures ? `${failures} FAILURES` : 'PASS')
 process.exit(failures ? 1 : 0)

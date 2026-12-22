@@ -30,9 +30,9 @@ function tally(name: string, ms: number) {
   s.n++; s.ms += ms; s.last = ms
 }
 
-/** Time a pure build: the input once per Session, each chart's data once per Session. */
+/** Time a pure build: the input once per Session, each chart's data once per Session (and `unit`). */
 const inputs = new WeakMap<Session, ChartsInput>()
-function useData<T>(s: Session, name: string, f: (p: ChartsInput) => T): T {
+function useData<T>(s: Session, name: string, f: (p: ChartsInput) => T, unit?: boolean): T {
   return useMemo(() => {
     const t0 = performance.now()
     let p = inputs.get(s)
@@ -40,7 +40,7 @@ function useData<T>(s: Session, name: string, f: (p: ChartsInput) => T): T {
     const out = f(p)
     tally(`${name}-build`, performance.now() - t0)
     return out
-  }, [s])
+  }, [s, unit])
 }
 
 interface Ink { fg: string; dim: string; muted: string; line: string; acc: string; bg: string; faster: string; slower: string }
@@ -183,8 +183,8 @@ function BandCanvas(props: { b: BandChart; name: string; width: number }) {
     style={{ display: 'block', width: '100%', height: `${BAND_H}px`, maxWidth: `${props.width}px` }} />
 }
 
-export function Distributions(props: { session: Session }) {
-  const d = useData(props.session, 'bands', bandsChart)
+export function Distributions(props: { session: Session; mph?: boolean }) {
+  const d = useData(props.session, 'bands', (p) => bandsChart(p, props.mph), props.mph)
   if (!d) return null
   // one width for the pair, from the chart with the most bands (StatsView's packer)
   const width = BAND_AXIS_W + Math.max(d.speed ? d.speed.edges.length - 1 : 1, d.lat ? d.lat.edges.length - 1 : 1) * BAND_PX_PER_BAND

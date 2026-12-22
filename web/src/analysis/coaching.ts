@@ -15,6 +15,7 @@ import type { Coaching, Ideal } from '../contracts'
 import type { SessionCorners } from './corners'
 import type { SessionChannels } from './channels'
 import { brakeDirectionLine, type BrakeDirection } from './brakePoints'
+import { MPH } from './mph'
 import { cornerSigmas, lapCells, phaseReport } from './levers'
 import { donorIds, idealGapMs, msText, pyFixed, segmentBests, type SegmentBests } from './ideal'
 
@@ -246,15 +247,16 @@ function fmtMiddleHalf(w: number, floor: number): string {
 }
 
 /** The lever a ranked row states (coaching.reason_sentence(opp, reach=False, one_off=False):
- *  the count is the row's "Done it?" cell), in km/h; '' with no reason measured. */
-export function reasonSentence(o: Opportunity): string {
+ *  the count is the row's "Done it?" cell), in km/h or mph; '' with no reason measured. */
+export function reasonSentence(o: Opportunity, mph = false): string {
   const r = o.reason
   if (!r || !ranked(o.evidence)) return ''
   let base: string
-  if (r.kind === 'apex') base = `carry more apex speed (−${pyFixed(r.apexDeficit, 1)} km/h)`
+  const v = (kmh: number) => pyFixed(kmh * (mph ? MPH : 1), 1), unit = mph ? 'mph' : 'km/h'
+  if (r.kind === 'apex') base = `carry more apex speed (−${v(r.apexDeficit)} ${unit})`
   else if (r.kind === 'braking') base = `brake later / shorter (~${f2(r.brakeExtra)} s longer on the brakes)`
   else if (r.kind === 'coasting') base = `back to throttle sooner (~${f2(r.coastExtra)} s longer coasting)`
-  else if (r.kind === 'line') base = `take your best lap's line (its apex −${pyFixed(-r.apexGain, 1)}, exit +${pyFixed(r.exitGain, 1)} km/h)`
+  else if (r.kind === 'line') base = `take your best lap's line (its apex −${v(-r.apexGain)}, exit +${v(r.exitGain)} ${unit})`
   else if (r.kind === 'consistency') base = o.evidence.nLaps === 0 ? 'consistency' : `consistency: middle half of laps spans ${f2(o.evidence.iqr)} s`
   else if (r.kind === 'level') base = 'no one habit explains it: your passes here are level with each other '
     + `(middle half spans ${fmtMiddleHalf(o.evidence.iqr, CORNER_MIDDLE_HALF_FLOOR_S)}, under ${f2(LEVEL_STEP_S)} s)`
@@ -636,18 +638,19 @@ export function coachingField(o: Opportunities, valid: number, dropouts: number,
   const shown = o.enough ? shownRows(o) : []
   const out: Coaching = { headline: headline(o), sentence: themeLine(o), start: startLine(th, o.rows),
     rows: (shown.length ? shortlistOf(o.rows) : []).map((r) => ({ n: r.cid, lostS: r.timeLost, lost: lostText(r),
-      doneIt: doneItText(r), entryDist: r.entryDist, ...(r.reason ? { reason: reasonSentence(r) } : {}),
+      doneIt: doneItText(r), entryDist: r.entryDist, ...(r.reason ? { reason: reasonSentence(r), mph: { reason: reasonSentence(r, true) } } : {}),
       ...brakeLineOf(directions?.get(r.cid)) })) }
   const cause = causeLine(th, o.rows)
   if (cause) out.cause = cause
   // WEB-91: every shown row as the page prints it (coaching.page_text's rows), for the HTML report
   if (shown.length) {
     const top = shortlistOf(o.rows)
-    out.page = { rows: shown.map((r) => {
-      const why = ranked(r.evidence) ? reasonSentence(r) : abstainSentence(r)
+    const rows = (mph: boolean): NonNullable<Coaching['page']>['rows'] => shown.map((r) => {
+      const why = ranked(r.evidence) ? reasonSentence(r, mph) : abstainSentence(r)
       const off = ranked(r.evidence) ? oneOffClause(r) : '', line = ranked(r.evidence) ? brakeDirectionLine(directions?.get(r.cid)) : ''
       return [r.cid, lostText(r), doneItText(r), (off ? `${why}.${off}` : why) + (line ? `\n${line}` : ''), ranked(r.evidence) ? 1 : 0]
-    }), top: top.map((r) => r.cid), total: shownTotal(top) }
+    })
+    out.page = { rows: rows(false), mph: { rows: rows(true) }, top: top.map((r) => r.cid), total: shownTotal(top) }
   }
   // WEB-92: share_card._top_opportunity — the lap card's row: the shortlist's lead, or the corners
   // tied with it (the first three named, the rest counted; a lone fourth is named)
@@ -658,7 +661,11 @@ export function coachingField(o: Opportunities, valid: number, dropouts: number,
       const named = tied.length <= 4 ? tied : tied.slice(0, 3), extra = tied.length - named.length
       out.card = [named.map((r) => `C${r.cid}`).join(' · ') + (extra ? ` · ${extra} more` : ''), tied[0]!.timeLost,
         tied[tied.length - 1]!.timeLost, named.map((r) => r.cid), '', tied.some(sized) ? 1 : 0]
-    } else out.card = [`C${lead.cid}`, lead.timeLost, null, [lead.cid], reasonSentence(lead), sized(lead) ? 1 : 0]
+    } else {
+      const card = (mph: boolean): NonNullable<Coaching['card']> => [`C${lead.cid}`, lead.timeLost, null, [lead.cid], reasonSentence(lead, mph), sized(lead) ? 1 : 0]
+      out.card = card(false)
+      out.mph = { card: card(true) }
+    }
   }
   if (!o.enough || !shown.length) {
     const [title, body] = emptyState(o, valid, dropouts)

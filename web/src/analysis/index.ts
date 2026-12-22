@@ -335,7 +335,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
           turnDeg: c.turnDeg, x: sc.corners!.apexXY[k][0], y: sc.corners!.apexXY[k][1] })) }
       // WEB-36: the Stats page's CORNERS table, its cells as the desktop prints them.
       const rows = cRows = cornerRows(sc)
-      if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, marked: r.marked })) }
+      if (rows.length) session.stats = { corners: rows.map((r) => ({ n: r.cid, direction: r.direction, cells: r.cells, mph: r.mph, marked: r.marked })) }
       // WEB-38: CORNERS BY LAP, the laps × corners grid.
       const matrix = cornerMatrix(sc)
       const byLap = cornerGrid(sc, (i) => info[i].timeS, !session.track.provisional, matrix,
@@ -398,11 +398,12 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         // WEB-51: the note under CORNERS (it quotes the Coaching ranking and the ideal lap's gap).
         const cornersNoteText = cornersNote(cRows, opps, session.ideal?.gapMs ?? null)
         // ...and under STRAIGHTS (it quotes the Coaching lead and the IDEAL LAP's give-backs).
-        const sNote = session.stats?.straights ? straightsNote(sRep, segmentBests, sc.best, opps, estimated) : ''
+        const straights = session.stats?.straights
+        const sNote = (mph: boolean) => straightsNote(sRep, segmentBests, sc.best, opps, estimated, mph)
         if (braking.length || coasting || session.stats) into.stats = { ...session.stats, corners: session.stats?.corners ?? [],
           ...(braking.length ? { braking } : {}), coasting: coasting ?? undefined,
           ...(cornersNoteText ? { cornersNote: cornersNoteText } : {}),
-          ...(sNote && session.stats?.straights ? { straights: { ...session.stats.straights, note: sNote } } : {}) }
+          ...(straights && sNote(false) ? { straights: { ...straights, note: sNote(false), mph: { ...straights.mph!, note: sNote(true) } } } : {}) }
       }
       return { channels, opportunities, brakes, brakeRows }
     }
