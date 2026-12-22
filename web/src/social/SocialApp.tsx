@@ -5,7 +5,6 @@ import { useEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { LapPage } from './LapPage'
 import { parseRoute, type Route } from './routes'
-import { TrackView, Tracks } from './TrackPage'
 import { Failed } from './ui'
 import { askUnread } from './unread'
 
@@ -18,6 +17,7 @@ function Later<P extends object>(props: { load: () => Promise<{ default: Compone
   return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
+const track = () => import('./TrackPage'), tracks = () => track().then((m) => ({ default: m.Tracks })), explore = () => import('./Explore'), versus = () => import('./Versus')
 const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
 function page(r: Route) {
@@ -29,8 +29,10 @@ function page(r: Route) {
     case 'lap': return <LapPage key={r.id} id={r.id} vs={r.vs} />
     case 'study': return <Later key={r.id} load={study} with={{ id: r.id, vs: r.vs }} />
     case 'records': return <Later key="records" load={records} with={{}} />
-    case 'tracks': return <Tracks />
-    case 'track': return <TrackView key={r.id} id={r.id} />
+    case 'explore': return <Later key="explore" load={explore} with={{}} />
+    case 'vs': return <Later key="vs" load={versus} with={{ a: r.a, b: r.b }} />
+    case 'tracks': return <Later key="tracks" load={tracks} with={{}} />
+    case 'track': return <Later key={r.id} load={track} with={{ id: r.id, q: r.q }} />
     case 'session': return <Later key={r.id} load={session} with={{ id: r.id }} />
     case 'user': return <Later key={r.handle} load={profile} with={{ handle: r.handle }} />
     case 'me': return <Later key="me" load={me} with={{ saved: !!r.saved }} />

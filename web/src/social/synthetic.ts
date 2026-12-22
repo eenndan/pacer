@@ -10,6 +10,9 @@ export const SEED = 98
 /** The newest sample post. A fixed date: the content must not depend on when it is generated. */
 const NEWEST = Date.UTC(2026, 11, 20, 17, 30)
 export const POSTS = 60
+/** The laps of the season before those (WEB-112): each driver at each track that is not their home, over the fourteen months
+ *  before, so that "this month", "this year" and "all time" are three different tables and most records have a history. */
+export const SEASON = 36
 
 /** mulberry32: 32 bits of state, uniform in [0, 1). */
 export function rng(seed: number): () => number {
@@ -228,6 +231,8 @@ export interface World {
   posts: LapPost[]
   comments: Comment[]
   followers: Map<string, number>
+  /** How many drivers have saved a lap to study (WEB-112): the number alone. */
+  saves: Map<string, number>
 }
 
 export function makeWorld(seed = SEED): World {
@@ -284,6 +289,21 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     yield
     when -= Math.floor((1 + r() * 14) * 3600e3)
   }
+  // The season before, with dice of its own: the sixty laps above are what they were.
+  const r4 = rng(seed + 112)
+  for (let k = 0; k < SEASON; k++) {
+    when -= Math.floor((4 + r4() * 16) * 86400e3)
+    const w = (5 * k + Math.floor(k / 12)) % users.length, home = tracks.findIndex((t) => t.id === users[w]!.homeTrackId), q = (home + 1 + Math.floor(k / 12)) % tracks.length
+    const conditions: Conditions = r4() < 0.8 ? 'Dry' : 'Damp', vehicleClass = PEOPLE[w]![2]
+    const lap = drive(shapes[q]!, vehicleClass, GRIP[conditions], skill[w]! * (0.95 + 0.045 * r4()), r4)
+    const lapTimeS = Math.round(lap.t[lap.t.length - 1]! * 1000) / 1000, trace = makeTrace(lap, lapTimeS)!
+    const { id, name, country, lengthM } = tracks[q]!
+    posts.push({ id: `s${posts.length + 1}`, author: users[w]!, track: { id, name, country, lengthM }, lapTimeS, createdAt: when, vehicleClass, conditions,
+      caption: '', visibility: 'public', sectorsS: sectorsOf(trace), trace, likeCount: Math.floor(r4() ** 2 * 60), commentCount: 0, likedByMe: false })
+    full?.set(`s${posts.length}`, () => telemetryOf(lap, lapTimeS))
+    yield
+  }
+  const saves = new Map(posts.map((p) => [p.id, Math.floor(r4() ** 3 * 40)]))
   // Pinned comments, on each track's record: the lap most opened to learn from. Dice of their own, so the rest
   // of the world is what it was.
   const r2 = rng(seed + 107)
@@ -299,5 +319,5 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
   }
   const r3 = rng(seed + 109)
   for (const k of SESSIONS) posts[k]!.session = dayAround(posts[k]!, r3)
-  return { users, tracks, posts, comments, followers }
+  return { users, tracks, posts, comments, followers, saves }
 }
