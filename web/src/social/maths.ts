@@ -1,10 +1,13 @@
 // The arithmetic behind the social views (WEB-98), pure and free of the DOM so check.mjs can hold
 // it: a lap resampled to its shareable trace, its thirds, the Δ between two traces, a leaderboard.
 
-import type { LapPost, LapTrace, LeaderboardEntry, VehicleClass } from './contracts'
+import { VEHICLE_CLASSES, type Honour, type LapPost, type LapRef, type LapTrace, type LeaderboardEntry, type RecordStep, type TrackRecords, type VehicleClass } from './contracts'
 
 /** Samples per shared lap: ~5 m apart on a 1 km track, ~4 KB as JSON. */
 export const TRACE_N = 201
+/** Samples of a lap in full (WEB-102): four to a step of the trace, ~1.3 m apart on a 1 km track, about as
+ *  dense as an 18 Hz GPS at speed. Every fourth is the trace's own sample. */
+export const TELEMETRY_N = 4 * (TRACE_N - 1) + 1
 export const SECTORS = 3
 
 const round = (v: number, p: number) => Math.round(v * p) / p
@@ -103,5 +106,45 @@ export function rankLaps(posts: readonly LapPost[], vehicleClass?: VehicleClass)
   return rows.map((post, i) => {
     if (i === 0 || post.lapTimeS !== rows[i - 1]!.lapTimeS) rank = i + 1
     return { rank, gapS: round(post.lapTimeS - rows[0]!.lapTimeS, 1000), post }
+  })
+}
+
+const quicker = (than: number, s: number) => round(than - s, 1000)
+
+/** Every lap's Honour, and every record's history, in one pass over the laps as they were shared. */
+export function honoursOf(posts: readonly LapPost[]): { honours: Map<string, Honour>; book: Map<string, RecordStep[]> } {
+  const honours = new Map<string, Honour>(), book = new Map<string, RecordStep[]>(), own = new Map<string, LapPost>()
+  for (const p of [...posts].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
+    const key = `${p.track.id}|${p.vehicleClass}`, mine = `${key}|${p.author.id}`
+    const steps = book.get(key) ?? [], stood = steps[0], best = own.get(mine)
+    const pb = !best || p.lapTimeS < best.lapTimeS
+    if (pb) own.set(mine, p)
+    if (!stood || p.lapTimeS < stood.lap.lapTimeS) {
+      const byS = stood ? quicker(stood.lap.lapTimeS, p.lapTimeS) : null
+      if (stood) {
+        stood.until = p.createdAt
+        honours.get(stood.lap.id)!.stands = false
+      }
+      const lap: LapRef = { id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt }
+      book.set(key, [{ lap, byS, until: null }, ...steps])
+      honours.set(p.id, { kind: 'record', byS, stands: true })
+    } else if (best && pb) honours.set(p.id, { kind: 'best', byS: quicker(best.lapTimeS, p.lapTimeS), stands: true })
+    const was = best && pb ? honours.get(best.id) : undefined
+    if (was?.kind === 'best') was.stands = false
+  }
+  return { honours, book }
+}
+
+export function recordBook(posts: readonly LapPost[]): TrackRecords[] {
+  const { book } = honoursOf(posts)
+  const tracks = [...new Map(posts.map((p) => [p.track.id, p.track])).values()].sort((a, b) => a.name.localeCompare(b.name))
+  return tracks.map((track) => {
+    const here = posts.filter((p) => p.track.id === track.id)
+    return { track, classes: VEHICLE_CLASSES.flatMap((vehicleClass) => {
+      const history = book.get(`${track.id}|${vehicleClass}`)
+      if (!history) return []
+      const second = rankLaps(here, vehicleClass)[1]
+      return [{ vehicleClass, lap: history[0]!.lap, marginS: second?.gapS ?? null, second: second?.post.author ?? null, history }]
+    }) }
   })
 }

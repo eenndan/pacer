@@ -48,6 +48,8 @@ export interface RawTelemetry {
 
 export interface Lap {
   n: number                 // 1-based, as shown
+  /** WEB-102: said in place of "lap n": a shared lap's owner (social/toSession.ts). */
+  label?: string
   startT: number; endT: number; timeS: number     // GPS clock
   startMediaT: number; endMediaT: number
   startIdx: number; endIdx: number

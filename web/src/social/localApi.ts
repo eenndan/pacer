@@ -9,11 +9,11 @@ import { LOCK, claim, isMaking, release } from './clipState'
 import { clipFile, removeClip } from './clipStore'
 import {
   CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedScope,
-  type ClipFigures, type LapMedia, type LapPost, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type ShareDraft, type SocialApi,
-  type Track, type TrackPage, type User, type UserProfile,
+  type ClipFigures, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type ShareDraft, type SocialApi,
+  type Track, type TrackPage, type TrackRecords, type User, type UserProfile,
 } from './contracts'
-import { rankLaps, sectorsOf } from './maths'
-import { makeWorld, type World } from './synthetic'
+import { honoursOf, rankLaps, recordBook, sectorsOf } from './maths'
+import { SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
 const ME = 'me'
@@ -26,6 +26,9 @@ type Rec =
   | { id: `like:${string}` }
   | { id: `follow:${string}` }
   | { id: `comment:${string}`; comment: Omit<Comment, 'author'> }
+  | { id: `~tele:${string}`; telemetry: LapTelemetry }
+/** `~` sorts after every other kind: a lap's telemetry (~30 KB) is read by its own id, never with the rest. */
+const BUT_TELEMETRY = '~'
 
 type KeptPost = Omit<LapPost, 'author' | 'track' | 'likeCount' | 'commentCount' | 'likedByMe' | 'media'> & { trackId: string; media?: KeptMedia }
 /** The clip and its poster are files in OPFS (clipStore.ts); the record has their figures only. */
@@ -45,9 +48,27 @@ interface State {
   follows: Set<string>
 }
 
+/** Runs a generator to its end in slices shorter than a frame, and not at all while a dropped recording is
+ *  being read (WEB-102): the laps on Home can wait, the first lap time cannot. */
+const SLICE_MS = 5
+async function inSlices<T>(g: Generator<void, T>): Promise<T> {
+  for (;;) {
+    while (document.body.classList.contains('acked')) await new Promise((r) => setTimeout(r, 100))
+    const end = performance.now() + SLICE_MS
+    do {
+      const s = g.next()
+      if (s.done) return s.value
+    } while (performance.now() < end)
+    await new Promise((r) => setTimeout(r))
+  }
+}
+
 export class LocalApi implements SocialApi {
   private readonly latencyMs: number
+  private making: Promise<World> | null = null
   private world: World | null = null
+  /** The sample laps in full, each computed when it is opened. */
+  private readonly full = new Map<string, () => LapTelemetry>()
   /** Object URLs of a post's files, made once each: they hold no bytes, and an <img> or <video> reads
    *  from them by range. */
   private readonly urls = new Map<string, Partial<Record<'jpg' | 'mp4', string>>>()
@@ -59,9 +80,9 @@ export class LocalApi implements SocialApi {
 
   private async state(): Promise<State> {
     if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs))
-    const w = (this.world ??= makeWorld())
+    const w = (this.world = await (this.making ??= inSlices(worldInSteps(SEED, this.full))))
     // Storage off (a private window, say): the sample content still reads; only writes fail.
-    const recs = await getAll<Rec>('social').catch(() => [] as Rec[])
+    const recs = await getAll<Rec>('social', IDBKeyRange.upperBound(BUT_TELEMETRY)).catch(() => [] as Rec[])
     let me: User | null = GUEST
     const tracks = [...w.tracks], own: Extract<Rec, { post: unknown }>[] = [], comments = [...w.comments]
     const likes = new Set<string>(), follows = new Set<string>(), said: Omit<Comment, 'author'>[] = []
@@ -87,6 +108,8 @@ export class LocalApi implements SocialApi {
     const posts = [...mine, ...w.posts].map((p) => ({ ...p, likedByMe: likes.has(p.id),
       likeCount: p.likeCount + (likes.has(p.id) ? 1 : 0), commentCount: p.commentCount + (added.get(p.id) ?? 0) }))
     posts.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+    const { honours } = honoursOf(posts)
+    for (const p of posts as LapPost[]) if (honours.has(p.id)) p.honour = honours.get(p.id)!
     return { me, tracks, posts, comments, follows }
   }
 
@@ -174,6 +197,10 @@ export class LocalApi implements SocialApi {
       .filter((p): p is LapPost => !!p).sort((a, b) => a.track.name.localeCompare(b.track.name))
   }
 
+  async recordBook(): Promise<TrackRecords[]> {
+    return recordBook((await this.state()).posts)
+  }
+
   async tracks(): Promise<Track[]> {
     return (await this.state()).tracks.sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -210,7 +237,7 @@ export class LocalApi implements SocialApi {
     const following = s.follows.has(user.id)
     return { user, isMe: user.id === ME, following, followers: (this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
       stats: { laps: laps.length, tracks: tracks.length,
-        records: tracks.filter((t) => rankLaps(s.posts.filter((p) => p.track.id === t))[0]!.post.author.id === user.id).length } }
+        records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length } }
   }
 
   async user(handle: string): Promise<UserProfile> {
@@ -230,6 +257,13 @@ export class LocalApi implements SocialApi {
 
   async post(id: string): Promise<LapPost> {
     return this.find(await this.state(), id)
+  }
+
+  async telemetry(postId: string): Promise<LapTelemetry> {
+    const p = this.find(await this.state(), postId)
+    const kept = await get<{ telemetry: LapTelemetry }>('social', `~tele:${postId}`).catch(() => undefined)
+    // A lap shared before WEB-102 has its trace alone.
+    return this.full.get(postId)?.() ?? kept?.telemetry ?? p.trace
   }
 
   async comments(postId: string): Promise<Comment[]> {
@@ -270,7 +304,9 @@ export class LocalApi implements SocialApi {
   async share(d: ShareDraft): Promise<LapPost> {
     const s = await this.signedIn()
     const n = d.trace.t.length
+    const whole = d.telemetry, m = whole?.t.length ?? 0
     if (!(d.lapTimeS > 0) || n < 2 || [d.trace.speed, d.trace.x, d.trace.y].some((a) => a.length !== n) ||
+      (whole && (m < 2 || [whole.speed, whole.x, whole.y, whole.g?.across ?? whole.t, whole.g?.along ?? whole.t].some((a) => a.length !== m))) ||
       !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
       throw new SocialError('invalid', "This lap has no telemetry that can be shared.")
     }
@@ -295,6 +331,7 @@ export class LocalApi implements SocialApi {
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption: d.caption.trim().slice(0, CAPTION_MAX), visibility: d.visibility,
       sectorsS: sectorsOf(d.trace), trace: d.trace, ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } })
+    if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read
     await this.save(ops).catch((e) => { release(post.id); throw e })
     return this.find(await this.state(), post.id)
@@ -328,7 +365,7 @@ export class LocalApi implements SocialApi {
   async remove(postId: string): Promise<void> {
     const s = await this.signedIn()
     if (this.find(s, postId).author.id !== ME) throw new SocialError('forbidden', 'Only its author can delete a lap.')
-    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` }, { del: `from:${postId}` },
+    await this.save([{ del: `post:${postId}` }, { del: `like:${postId}` }, { del: `from:${postId}` }, { del: `~tele:${postId}` },
       ...s.comments.filter((c) => c.postId === postId).map((c) => ({ del: `comment:${c.id}` }))])
     // The record first: a clip still being made then finds no post to go to, and clears up after itself.
     release(postId)

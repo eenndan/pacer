@@ -60,9 +60,9 @@ export async function get<T>(store: StoreName, key: IDBValidKey): Promise<T | un
   return done(db.transaction(store).objectStore(store).get(key)) as Promise<T | undefined>
 }
 
-export async function getAll<T>(store: StoreName): Promise<T[]> {
+export async function getAll<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
   const db = await open()
-  return done(db.transaction(store).objectStore(store).getAll()) as Promise<T[]>
+  return done(db.transaction(store).objectStore(store).getAll(range)) as Promise<T[]>
 }
 
 /** Puts and deletes across stores in one transaction: all or nothing. */

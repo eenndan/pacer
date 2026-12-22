@@ -10,6 +10,7 @@
 #nav.corner { position: absolute; z-index: 5; top: var(--s2); left: var(--s3); }
 #nav.top { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: 52px; padding: 0 var(--s3); background: var(--bg);
   border-bottom: 1px solid var(--line); }
+#nav .brand { display: none; } #nav.top .brand { display: flex; position: static; margin: 0 var(--s4) 0 var(--s1); }
 /* In the session's header line: its links' size, and no taller than the line was. */
 #nav.in { gap: var(--s3); font-size: var(--t-s); }
 #nav.in a, #nav.in button { min-height: 24px; padding: 0; text-underline-offset: 3px; }
@@ -26,11 +27,11 @@
 #nav.dock { position: sticky; z-index: 10; bottom: 0; justify-content: space-around; gap: 0; padding-bottom: env(safe-area-inset-bottom);
   background: var(--panel); border-top: 1px solid var(--line); }
 /* Beside a lap's own page it is a convenience: it goes where the line has no room for it. */
-@media (max-width: 1080px) { #nav a.others { display: none; } }
+@media (max-width: 1080px) { #nav a.others, #nav.in a.wide { display: none; } }
 #nav.dock a, #nav.dock button { flex: 1; justify-content: center; min-height: 52px; padding: 0 var(--s1); border-radius: 0; }
 #nav.dock button { color: var(--acc); }
 #nav.dock :focus-visible { outline-offset: -3px; }
 #social { display: none; }
 body.social > #app { display: none; }
-body.social > #social { display: block; min-height: 100%; }
+body.social > #social { display: block; min-height: 100%; } body.home > #social { display: block; }
 @media (max-width: 700px) { .error:not(.alone) { bottom: calc(52px + var(--s3)); } }

@@ -3,6 +3,9 @@
 // follows the hash, and fetches the pages (SocialApp) or the share sheet only when they are asked
 // for. The analysis app is hidden under a social page, never unmounted: an open session, a running
 // scan or export carries on, and Analyse comes back to it.
+// WEB-102: Home is the first screen. index.html paints its top, the drop screen as a band (body.home), and
+// the laps are fetched into the space below it from here: after first paint, and not at all once a
+// recording was dropped, which moves the address to #/analyse (main.ts).
 
 import './nav.css'
 import type { Session } from '../contracts'
@@ -25,6 +28,7 @@ const link = (href: string, text: string): HTMLAnchorElement => {
 }
 const home = link('#/', 'Home')
 const tracks = link('#/tracks', 'Tracks')
+const records = link('#/records', 'Records')
 const analyse = link('#/analyse', 'Analyse')
 const me = link('#/me', 'Me')
 const share = document.createElement('button')
@@ -33,7 +37,11 @@ share.textContent = 'Share lap…'
 // WEB-100: the open recording's track, once a lap of it was shared there.
 const others = link('', 'See others on this track')
 others.className = 'others'
-nav.append(home, tracks, analyse, me, others, share)
+records.className = 'wide'
+// The mark index.html painted, in the same place, so the bar's arrival over it shows nothing.
+const brand = document.querySelector('.brand')?.cloneNode(true)
+if (brand) nav.append(brand)
+nav.append(home, tracks, records, analyse, me, others, share)
 
 const social = document.createElement('div')
 social.id = 'social'
@@ -58,8 +66,11 @@ function sync(): void {
   const page = parseRoute(location.hash).page
   const was = shown
   shown = page !== 'analyse'
-  document.body.classList.toggle('social', shown)
-  for (const [a, on] of [[home, page === 'home'], [tracks, page === 'tracks'], [analyse, !shown], [me, page === 'me']] as const) {
+  // Home keeps the drop screen (or how far the scan is) at its top, until a session has taken its place.
+  const band = page === 'home' && !!document.getElementById('drop')
+  document.body.classList.toggle('home', band)
+  document.body.classList.toggle('social', shown && !band)
+  for (const [a, on] of [[home, page === 'home'], [tracks, page === 'tracks'], [records, page === 'records'], [analyse, !shown], [me, page === 'me']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
@@ -89,7 +100,8 @@ function sync(): void {
   } else if (was) {
     document.title = title
     scrollTo(0, 0)
-    analyse.focus({ preventScroll: true })
+    // The page left had the focus: it goes to the way here. After a drop it is the session's to take (WEB-42).
+    if (social.contains(document.activeElement)) analyse.focus({ preventScroll: true })
   }
 }
 
@@ -109,12 +121,13 @@ addEventListener('keydown', (e) => {
   if (shown && !social.contains(e.target as Node)) e.stopImmediatePropagation()
 }, true)
 social.addEventListener('keydown', (e) => e.stopPropagation())
-// A recording dropped on a social page opens as it would on the drop screen (main.ts takes it).
+// A recording dropped on a social page opens as it would on the drop screen (main.ts takes it, and on Home,
+// where the drop screen is in sight, moves the address itself once it has found a recording).
 addEventListener('drop', (e) => {
-  if (shown && e.dataTransfer?.types.includes('Files')) location.hash = '#/analyse'
+  if (shown && !document.body.classList.contains('home') && e.dataTransfer?.types.includes('Files')) location.hash = '#/analyse'
 })
 
-for (const a of [home, tracks, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
+for (const a of [home, tracks, records, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
 share.addEventListener('click', () => {
   void import('./ShareSheet').then((m) => m.openShareSheet(share)).catch((e) => {
     console.error(e)

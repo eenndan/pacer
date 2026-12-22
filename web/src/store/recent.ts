@@ -3,6 +3,7 @@
 // reopens an entry through its stored handles — at most one permission prompt, asked inside the
 // click — and, when the files are unchanged, the cached Session shows before they are re-read.
 
+import './recent.css'
 import type { ChapterFile } from '../contracts'
 import { lapTime } from '../app/format'
 import { mark } from '../perf'
