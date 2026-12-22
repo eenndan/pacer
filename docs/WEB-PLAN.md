@@ -291,16 +291,32 @@ The real recording has answered the rest (§9, "On the real recording"). Still o
   skipping it (#1030, #1044). A chapter the camera itself left unreadable has not been met.
 - The lap ruler and the frame step (WEB-85) in a browser on the real recording: synthetic only; the
   `--real` oracle's ruler block is equal (#1046).
-- A real phone (touch, safe areas): only Chrome's phone emulation has run (WEB-27).
+- A real phone (touch, safe areas): only Chrome's phone emulation has run (WEB-27). Two 720p clips
+  decoding side by side on one were not measured either (WEB-105, #1072).
+- The corner table's braking points on real footage: synthetic laps only, with a dash in 103 of 502
+  rows (WEB-107, #1072).
+- A walk over several ▼ cues: the full real recording has none (WEB-101, #1066).
 
 The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md).
 
 ## 9. Status
 
-As of 2026-12-21, everything from WEB-10 to WEB-85 is merged on `web/main`, except WEB-26: §5
-and §10 give each package's pull request. Batches up to 16 (#1044) have reached `main`; WEB-85 is
-in batch 17 (#1046), which is open. Not done: WEB-26, the deploy, deferred by the owner, so nothing
-has run on a production URL or in real Safari. What else remains is listed under §10.
+As of 2026-12-22, everything from WEB-10 to WEB-108 is merged on `web/main`, except WEB-26: §5
+and §10 give each package's pull request. Batches up to 23 (#1072, WEB-105 to WEB-108) have reached
+`main`. Not done: WEB-26, the deploy, deferred by the owner,
+so nothing has run on a production URL or in real Safari. What else remains is listed under §10.
+
+Since batch 17, two things were added that this plan did not have. The rest of the desktop's analysis:
+the lap ruler checked on the real recording (batch 18), Copy stats summary (19), the slow-lap notes
+(20), the HTML session report, the slow-lap table and the comparison video (21). And, on the owner's
+words of 2026-12-20 and 21, a social front end that is local only: Home, lap, track and driver pages,
+Share lap… with its video (22), two videos side by side, where the time goes, filters, Activity and
+mph (23). It has no backend and no accounts; [the contract](../web/docs/social/README.md) and
+[what a backend must provide](../web/docs/social/BACKEND.md) are written down, and
+`npm run contract` (WEB-110) holds an implementation to them.
+
+Medians on the batch 23 head (#1072), synthetic, cold, 1×: interactive 18 ms; drop → first lap 135 ms
+(2 chapters), 131 ms (3 chapters), 330 ms (4 GB chapter); play → first frame 59 ms; reopen 52 ms.
 
 The measurements below were first written on 2026-12-19, the MVP run, and then extended by each
 real-footage pass.
@@ -586,21 +602,47 @@ pull request into `web/main`. "Batch" is the pull request that merged `web/main`
 | WEB-82 | the GPS quality bar under the seek bar | #1041 | #1042 |
 | WEB-83 | a whole-session seek bar | #1039 | #1042 |
 | WEB-84 | the seek bar and the quality bar on real footage; the clock no longer resizes the bar | #1043 | #1044 |
-| WEB-85 | the lap ruler on the seek bar, the ⌥⇧←/→ frame step | #1045 | #1046, open |
-| WEB-86 | the status report brought up to date | #1047 | — |
+| WEB-85 | the lap ruler on the seek bar, the ⌥⇧←/→ frame step | #1045 | #1046 |
+| WEB-86 | the status report brought up to date | #1047 | #1049 |
+| WEB-87 | the lap ruler and the frame step on the real recording | #1048 | #1049 |
+| WEB-88 | Copy stats summary | #1050 | #1052 |
+| WEB-89 | a keyboard focus's Stats tooltip no longer vanishes | #1051 | #1052 |
+| WEB-90 | the slow-lap notes: the ruler's ▼ and its hover | #1053 | #1054 |
+| WEB-91 | the HTML session report's text sections | #1055 | #1064 |
+| WEB-92 | the report's lap card and lap strip | #1056 | #1064 |
+| WEB-93 | Save session report…, whole | #1057 | #1064 |
+| WEB-94 | the card map's corner names | #1059 | #1064 |
+| WEB-95 | the report's rare text branches | #1060 | #1064 |
+| WEB-96 | the slow-lap table: trust lines, the Time cell's note, the finder footer, the cue click | #1061 | #1064 |
+| WEB-97 | the comparison video: two laps in one file | #1058 | #1064 |
+| WEB-98 | the social front end, local only: feed, lap, track and profile pages, Share lap… | #1062 | #1066 |
+| WEB-99 | the status report brought up to date through WEB-97 | #1063 | #1064 |
+| WEB-100 | video on a shared lap, compare with the open recording, Following, Tracks, direct links | #1065 | #1066 |
+| WEB-101 | the newer web features driven on the real recording | #1068 | #1066 |
+| WEB-102 | Home as the first screen, a shared lap in the analysis views, the lap records | #1067 | #1066 |
+| WEB-103 | the lap page's table of thirds fits 360 px in any system font | #1069 | #1066 |
+| WEB-104 | the wide-font check accepts CI's 1.10× font | #1070 | #1066 |
+| WEB-105 | two laps' videos side by side, filters and search, Activity, mph | #1071 | #1072 |
+| WEB-106 | mph in the Stats tables, hovers, coaching and the report | #1073 | #1072 |
+| WEB-107 | where the time goes: corners, pinned comments, saved laps | #1075 | #1072 |
+| WEB-108 | the social edge cases press Share only once the sheet has its tracks | #1074 | #1072 |
 
 What remains:
 
 - **WEB-26, the deploy**, deferred by the owner. After it comes the brief's acceptance run: the
   journey on the production URL, cold and warm, in Chrome and real Safari, with a screen recording.
+- **Real sharing**: accounts and a backend. Not an agent's to start: it needs the owner to lift
+  "nothing leaves the machine" (WEB-1, WEB-98.5). The gaps and his decisions are listed in
+  [BACKEND.md](../web/docs/social/BACKEND.md).
 - **The open owner decisions**: the "+10 % with compare on" lap-click bound, which Chrome breaks on
   ≤ 30 fps footage (WEB-52, #1004); the seek bar itself, the orchestrator's default (WEB-83.1); and
-  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-85.k).
+  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-110.k).
 - **Not ported (defaults applied)**: the lap table's S-cell hovers and "Inspect this number"
   (WEB-80.3, WEB-55.2); the CORNERS phase tile (WEB-80.4); Quickest passes' not-counted and legend
   hovers, its "Every lap" strip, status line, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
-  the lap-table and footer hovers, the banner's `summary()` (WEB-68.3); the seek bar's ▼ cue, marks
+  the lap-table and footer hovers, the banner's `summary()` (WEB-68.3); the seek bar's marks
   band and wheel (WEB-85.4, WEB-85.5); the colour-blind palette (WEB-59.5); Snap to track and redo
-  (WEB-55.4, WEB-54.8); the unread chapter's lap ⚠ sentence, report line and chapter chip (#1030);
-  the desktop's reports; video and export in the demo; phones (WEB-1).
+  (WEB-55.4, WEB-54.8); the unread chapter's lap ⚠ sentence and chapter chip (#1030);
+  parts of the slow-lap finder, the comparison video's dialog and the report's map and chart (WEB-96.2,
+  WEB-96.3, WEB-97.1, WEB-97.3, WEB-93.2); video and export in the demo; phones (WEB-1).
 - **What only the owner's footage or hardware can confirm**: §8.
