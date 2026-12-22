@@ -2,7 +2,7 @@
 // shared laps. The views call ONE interface, `SocialApi`; today `localApi.ts` answers it from
 // synthetic sample content and this browser's IndexedDB, and an HTTP client can replace it in
 // `api.ts` without a view changing. So every type here is plain JSON (no typed array, no Date, no
-// Blob; the one exception is an upload, `MediaUpdate`), every method is async, and every list is
+// Blob; the one exception is the bytes of a clip, `MediaUpdate` and `LapFiles`), every method is async, and every list is
 // paged by an opaque cursor.
 //
 // Units are the app's (AGENTS.md rule 5): metres, seconds, m/s; ×3.6 only at display. Dates are
@@ -64,7 +64,7 @@ export interface TrackPage {
   drivers: number
   /** The classes with at least one lap here, in VEHICLE_CLASSES order. */
   classes: VehicleClass[]
-  /** The reader added this track by sharing a lap there, so its name is theirs to change (WEB-109, `renameTrack`). */
+  /** The reader added this track by sharing a lap there, or by opening a lap file of one, so its name is theirs to change (WEB-109, `renameTrack`). */
   mine?: boolean
 }
 
@@ -152,7 +152,33 @@ export interface LapPost {
   /** How far behind the record of its class at its track the lap is, as a part of it: 0 is the record, 0.03 is
    *  3% slower. Only in a feed sorted by 'pace' (WEB-105). */
   offRecord?: number
+  /** It came out of a lap file somebody sent (WEB-115, `importPost`): its author is known by what the file says alone,
+   *  and the reader may take it away again (`remove`). Absent: shared here, or by the backend's own say. */
+  source?: 'file'
 }
+
+/** A lap as it is handed to a friend (WEB-115): what `share` and `setMedia` take, said once, in plain JSON, and nothing
+ *  more. No id, no counts, nothing of who liked it, nothing that says where, when or on what it was filmed. */
+export interface SharedLap {
+  author: Pick<User, 'handle' | 'name' | 'avatarSeed'>
+  track: Pick<Track, 'name' | 'country' | 'lengthM' | 'outline'>
+  lapTimeS: number
+  /** LapPost.createdAt: when it was shared, not when it was driven. */
+  sharedAt: number
+  vehicleClass: VehicleClass
+  conditions: Conditions
+  caption: string
+  visibility: Visibility
+  /** For other readers of the file; `importPost` works them out from the trace. */
+  sectorsS: number[]
+  trace: LapTrace
+  telemetry?: LapTelemetry
+  session?: SessionLaps
+  /** The clip's figures; there exactly when the clip goes with it. */
+  clip?: ClipFigures
+}
+/** The clip (MP4) and its first frame (JPEG): with `setMedia`'s, the only bytes in the interface. */
+export interface LapFiles { clip?: Blob; poster?: Blob }
 
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
  *  clip and hands it over (`setMedia`). */
@@ -410,10 +436,17 @@ export interface SocialApi {
   share(draft: ShareDraft): Promise<LapPost>
   /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
   setMedia(postId: string, update: MediaUpdate): Promise<LapPost>
+  /** One of the user's own laps, to be given to somebody (WEB-115): `clip` and `poster` once its video is ready. Another's is
+   *  'forbidden'. lapFile.ts makes one file of it. */
+  exportPost(postId: string): Promise<{ lap: SharedLap } & LapFiles>
+  /** Keeps a lap somebody gave the user, under its author's name (WEB-115). Everything in it is a stranger's: whatever is
+   *  out of its range is 'invalid', and then nothing is kept. `added` is false when the lap was here already: that one
+   *  is the answer, with the clip it lacked if this brings one. Needs nobody signed in. */
+  importPost(lap: SharedLap, files?: LapFiles): Promise<{ post: LapPost; added: boolean }>
   /** The signed-in user's laps on a track, quickest first (none when signed out): what "Compare
    *  with my lap" offers. */
   myLaps(trackId: string): Promise<LapPost[]>
-  /** Only the author's own; its likes, comments and video go with it. */
+  /** Only the author's own, or one from a file (`source`); its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
 
   /** The signed-in user, or null. Likes, comments, follows, saves and shares need one ('signed-out'). */
