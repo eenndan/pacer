@@ -2,6 +2,7 @@
 // browser, with no password, and the page says so.
 
 import { useState } from 'preact/hooks'
+import { U, setUnits } from '../app/format'
 import { api } from './api'
 import type { User, UserProfile } from './contracts'
 import { refreshFeed, refreshFollowing } from './kept'
@@ -52,6 +53,24 @@ function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => vo
   )
 }
 
+/** km/h or mph (WEB-105): this browser's, whoever is signed in. */
+export function Units() {
+  const [mph, set] = useState(U.mph)
+  const pick = (on: boolean) => {
+    setUnits(on)
+    set(on)
+    try { localStorage.setItem('pacer.units', on ? 'mph' : 'kmh') } catch { /* not kept: until this page closes */ }
+    dispatchEvent(new Event('pacer-units'))
+  }
+  return (
+    <div class="soc-units" role="group" aria-label="Units">
+      <b>Units</b>
+      {([[false, 'km/h, metres'], [true, 'mph, feet']] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={mph === on} onClick={() => pick(on)}>{t}</button>)}
+      <span class="note">Laps, charts, maps and exported videos. The analysis tables and the report stay in km/h and metres.</span>
+    </div>
+  )
+}
+
 export function Profile(props: { handle: string; onMe?: () => void }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
   const [editing, edit] = useState(false)
@@ -65,7 +84,7 @@ export function Profile(props: { handle: string; onMe?: () => void }) {
         <Avatar user={user} big />
         <div class="soc-profile-id">
           <Heading title={user.name} />
-          <p class="note">@{user.handle}{isMe ? '' : ` · ${plural(followers, 'follower')}`}</p>
+          <p class="note">@{user.handle} · {plural(followers, 'follower')}</p>
           {user.bio ? <p>{user.bio}</p> : null}
         </div>
         {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <FollowButton profile={p.data} set={p.set} />}
@@ -73,6 +92,7 @@ export function Profile(props: { handle: string; onMe?: () => void }) {
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>
         {editing ? <ProfileForm user={user} onDone={changed} onCancel={() => edit(false)} /> : null}
+        {isMe && props.onMe ? <Units /> : null}
         {isMe ? (
           <p class="note soc-local">{NOT_CONNECTED} <button type="button" class="link" onClick={() => void api.signOut().then(() => { refreshFeed(); changed() }, () => {})}>Sign out</button></p>
         ) : null}
@@ -99,6 +119,7 @@ function SignIn(props: { onDone: () => void }) {
       <Heading title="Your profile" />
       <p class="note">{NOT_CONNECTED}</p>
       <ProfileForm user={null} onDone={props.onDone} />
+      <Units />
     </div>
   )
 }

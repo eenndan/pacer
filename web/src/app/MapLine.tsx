@@ -23,6 +23,7 @@ import { lapLine, rainbowColors, speedColour, type LineColour } from '../analysi
 import { modeColour, type LineMode } from '../analysis/mapLineModes'
 import { saveLineMode, storedLineMode } from '../store/sessions'
 import { mapSectors } from './marker'
+import { U } from './format'
 import { refLapOf, store, useStore } from './store'
 import { registerLine, type Colourer } from './trackMapView'
 
@@ -34,7 +35,9 @@ const MODES: [LineMode, string][] = [
 /** map_view.LEGEND_STRIP_MIN_SHARE: the colour strip keeps at least this share of the row. */
 const LEGEND_STRIP_MIN_SHARE = 0.45
 const RAMP = rainbowColors()
-const bySpeed: Colourer = (_s, _l, line) => speedColour(line)
+const speedIn = (): Colourer => (_s, _l, line) => speedColour(line, U.speed, U.mph ? 0.621371 : 1)
+/** A new one when the unit changes (WEB-105): the map keeps what a colourer gave it. */
+let bySpeed = speedIn()
 // The boot's map draws with these from the moment this chunk is evaluated (the idle prefetch).
 registerLine({ lapLine, ramp: RAMP, speed: bySpeed })
 // map_view.rainbow_combo's tooltip, verbatim (theme.GRIP_COMPARE_NOTE, the sentence the desktop's
@@ -82,6 +85,12 @@ export default function MapLine(props: { session: Session }) {
   const [colour, setColour] = useState<LineColour | null>(() => mapSectors.current?.colour ?? null)
   const refN = useStore(refLapOf)
   const late = useStore((x) => x.late)
+  const [units, setUnits] = useState(0)     // chosen on Me while a session is open here (WEB-105)
+  useEffect(() => {
+    const on = () => { bySpeed = speedIn(); setUnits((n) => n + 1) }
+    addEventListener('pacer-units', on)
+    return () => removeEventListener('pacer-units', on)
+  }, [])
   // A fresh scan of a recording given a mode before (its Recent record): open on it.
   useEffect(() => {
     setMode(modeOf(s))
@@ -101,7 +110,7 @@ export default function MapLine(props: { session: Session }) {
     view.setColourer(colourer(mode, refN))
     setColour(view.colour)
     return () => { if (view.onPaint === setColour) view.onPaint = null }
-  }, [s, mode, refN, late])
+  }, [s, mode, refN, late, units])
 
   const pick = (m: LineMode) => {
     s.lineMode = m

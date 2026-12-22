@@ -1,0 +1,18 @@
+// The dot on the navigation's Activity (WEB-105), set from the pages' chunk: the navigation itself knows nothing
+// of it, and it is asked for once a page is up and nothing else is waiting.
+
+import { api } from './api'
+
+export function showUnread(n: number): void {
+  const a = document.querySelector('#nav .activity')
+  a?.classList.toggle('new', n > 0)
+  if (n) a?.setAttribute('aria-label', `Activity, ${n} new`)
+  else a?.removeAttribute('aria-label')
+}
+const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))
+let asked = false
+export function askUnread(): void {
+  if (asked || document.hidden) return
+  asked = true
+  idle(() => void api.unread().then(showUnread, () => {}).finally(() => (asked = false)))
+}

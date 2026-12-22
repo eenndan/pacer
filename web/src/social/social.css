@@ -85,6 +85,24 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 body.home .soc { padding-top: var(--s5); }
 .soc-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s4); }
 
+/* Finding a lap (WEB-105): one row, that scrolls in its own box where it has no room. */
+.soc-bar1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: var(--s3) 0; } .soc-head .soc-bar1 .soc-filter { margin: 0; }
+.soc-bar1 form { margin-left: auto; flex: 0 1 280px; } .soc-bar1 input { width: 100%; }
+.soc-filters { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; } .soc-filters > * { flex: none; }
+.soc .soc-filters select { width: 142px; font-size: 14px; color: var(--dim); } .soc-filters button { font-size: 14px; color: var(--dim); }
+.soc .soc-filters select[aria-label="Order"] { width: 186px; }
+.soc .soc-filters select.on, .soc-units button[aria-pressed="true"], .soc-filters button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
+.soc-search { display: flex; flex-direction: column; gap: var(--s4); } .soc-search .soc-head input { width: min(420px, 100%); margin-top: var(--s3); }
+.soc-search .soc-people { margin: 0; } .soc-search .soc-people a { display: flex; min-height: 52px; } .soc-mini { flex: none; width: 88px; height: 52px; }
+
+/* Activity (WEB-105) */
+.soc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.soc-activity { display: flex; flex-direction: column; gap: var(--s4); align-items: flex-start; } .soc-activity > * { width: 100%; } .soc-activity > button { width: auto; }
+.soc-activity ol { list-style: none; margin: 0; padding: 0; } .soc-activity li { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-top: 1px solid var(--line); box-shadow: inset 3px 0 transparent; }
+.soc-activity li:first-child { border-top: 0; } .soc-activity li.new { box-shadow: inset 3px 0 var(--acc); }
+.soc-activity li p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; } .soc-activity li a { color: var(--fg); } .soc-activity li > .note { flex: none; text-align: right; }
+.soc-units { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); width: 100%; margin: 0; }
+
 /* Loading: the shape of what is coming, so nothing moves when it does. */
 .soc-skel { border-radius: var(--r3); background: var(--panel); animation: soc-pulse 1.4s ease-in-out infinite alternate; }
 .soc-skel.card { height: 368px; } .soc-skel.tile { height: 236px; } .soc-skel.head { height: 120px; margin-bottom: var(--s4); } .soc-skel.map { height: 320px; }
@@ -147,6 +165,18 @@ body.home .soc { padding-top: var(--s5); }
 .soc-comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s4); font-size: 14px; }
 .soc-comments li { display: flex; gap: var(--s3); } .soc-comments p { margin: 2px 0 0; } .soc-comments div { min-width: 0; }
 .soc-say { display: flex; gap: var(--s2); margin-top: var(--s4); } .soc-say input { flex: 1; }
+
+/* Two laps' videos (WEB-105): the full width, the map under them beside the trace; on a phone one over the other. */
+.soc-lap:has(> .soc-pair) { grid-template: "head head" "video video" "chart map" "sectors comments" / minmax(0, 3fr) minmax(0, 2fr); }
+.soc-study.has-video > .soc-pair { grid-column: 1 / -1; } .soc-study:has(> .soc-pair) > .soc-lap-map { grid-column: 1 / -1; height: 340px; }
+.soc-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
+.soc-pane { margin: 0; min-width: 0; } .soc-pane .soc-screen { max-height: 46vh; }
+.soc-pane figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); padding: var(--s1) var(--s3); font-size: 14px; } .soc-pane .now { margin-left: auto; }
+.soc .soc-scrub { display: block; width: calc(100% - 2 * var(--s3)); min-height: 32px; margin: 0 var(--s3); padding: 0; border: 0; background: none; accent-color: var(--acc); }
+.soc-pair > .note { padding: 0 var(--s3) var(--s2); } .soc-pair > .note a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.soc-pair .soc-controls { flex-wrap: wrap; } .soc-controls select { font-size: 14px; padding: 0 var(--s2); max-width: 150px; }
+.soc-controls .soc-pair-on, .soc-controls .soc-pair-off { width: auto; padding: 0 var(--s3); color: var(--acc); } .soc-pair-on { margin-left: auto; } .soc-pair-on + .sound { margin-left: 0 !important; }
+.soc-pair-d { margin-left: auto; padding: 0 var(--s2); }
 
 /* ---- a lap in the analysis views (WEB-102) ------------------------------------------------------ */
 .soc-study { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
@@ -225,6 +255,10 @@ body.home .soc { padding-top: var(--s5); }
   .soc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .soc-tile > .note { grid-column: 1 / -1; grid-row: 4; }
   .soc-card-main { gap: var(--s3); } .soc-card-main:has(.film) { grid-template-columns: minmax(0, 1fr); } .soc-thumb.film { height: auto; aspect-ratio: 16 / 9; }
-  .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
+  .soc-bar1 form { flex: 1 0 100%; } .soc-tracks input { flex: 1 0 100%; } .soc-thumb { height: 170px; }
+}
+@media (max-width: 700px) {
+  .soc-lap:has(> .soc-pair) { grid-template: "head" "video" "chart" "map" "sectors" "comments" / minmax(0, 1fr); } .soc-panes { grid-template-columns: minmax(0, 1fr); }
+  .soc-pane .soc-screen { max-height: 32vh; }
 }
 @media (max-width: 420px) { .soc-sheet { padding: var(--s4); } .soc-fields { grid-template-columns: minmax(0, 1fr); } }

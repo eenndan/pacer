@@ -7,6 +7,8 @@
 // reads the same. Legibility comes from a dark halo under every glyph, not from boxes. Runs in a
 // worker on an OffscreenCanvas and on the main thread alike: no DOM.
 
+import { U } from '../app/format'
+
 export const HALO = '#0A0C10'
 export const TEXT = '#FFFFFF'
 export const ACCENT = '#FFB21E'
@@ -173,12 +175,12 @@ export function drawOverlay(ctx: Ctx, w: number, h: number, frame: OverlayFrame)
       Math.abs(v) < LEVEL_S ? TEXT : v < 0 ? AHEAD : BEHIND, halo)
   }
 
-  // ---- speed, bottom-left: big number, small unit (the only ×3.6 in the export) ---------------
-  const kmh = Number.isFinite(frame.speedMs) ? Math.round(frame.speedMs * 3.6) : NaN
+  // ---- speed, bottom-left: big number, small unit (the choice of unit is the page's) ---------------
+  const kmh = Number.isFinite(frame.speedMs) ? Math.round(frame.speedMs * U.kmh) : NaN
   ctx.font = font(150 * k)
   const sw = drawTabular(ctx, Number.isFinite(kmh) ? String(kmh) : '—', m, h - m, TEXT, halo * 1.4)
   ctx.font = font(46 * k)
-  drawTabular(ctx, 'km/h', m + sw + 14 * k, h - m, TEXT, halo)
+  drawTabular(ctx, U.speed, m + sw + 14 * k, h - m, TEXT, halo)
 
   // ---- mini-map, bottom-right: static line + comet tail + coral marker --------------------------
   if (frame.trackX.length > 1) {

@@ -1,7 +1,7 @@
 // The arithmetic behind the social views (WEB-98), pure and free of the DOM so check.mjs can hold
 // it: a lap resampled to its shareable trace, its thirds, the Δ between two traces, a leaderboard.
 
-import { VEHICLE_CLASSES, type Honour, type LapPost, type LapRef, type LapTrace, type LeaderboardEntry, type RecordStep, type TrackRecords, type VehicleClass } from './contracts'
+import { VEHICLE_CLASSES, type FeedQuery, type Honour, type LapPost, type LapRef, type LapTrace, type LeaderboardEntry, type RecordStep, type TrackRecords, type VehicleClass } from './contracts'
 
 /** Samples per shared lap: ~5 m apart on a 1 km track, ~4 KB as JSON. */
 export const TRACE_N = 201
@@ -107,6 +107,40 @@ export function rankLaps(posts: readonly LapPost[], vehicleClass?: VehicleClass)
     if (i === 0 || post.lapTimeS !== rows[i - 1]!.lapTimeS) rank = i + 1
     return { rank, gapS: round(post.lapTimeS - rows[0]!.lapTimeS, 1000), post }
   })
+}
+
+// ---- the feed's filters, its order and its pages (WEB-105) ------------------------------------------
+
+/** Letters only, so "bjorn" finds "Björn". */
+export const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+/** How well `text` answers the question `q`: 2 a word begins so, 1 somewhere in it, 0 not at all. */
+export const matches = (text: string, q: string): number => {
+  const t = plain(text), w = plain(q)
+  return !w || t.startsWith(w) || t.includes(` ${w}`) ? 2 : t.includes(w) ? 1 : 0
+}
+
+/** The laps a query asks for, in its order. Whose laps (`scope`) is the caller's to have settled. */
+export function feedOf(posts: readonly LapPost[], q: FeedQuery): LapPost[] {
+  const best = new Map<string, number>(), cls = (p: LapPost) => `${p.track.id}|${p.vehicleClass}`
+  if (q.sort === 'pace') for (const p of posts) best.set(cls(p), Math.min(best.get(cls(p)) ?? Infinity, p.lapTimeS))
+  const out = posts.filter((p) => (!q.trackId || p.track.id === q.trackId) && (!q.vehicleClass || p.vehicleClass === q.vehicleClass) &&
+    (!q.conditions || p.conditions === q.conditions) && (!q.video || p.media?.state === 'ready') && (!q.since || p.createdAt >= q.since))
+  if (q.sort !== 'pace') return out.sort(inOrder)
+  return out.map((p) => ({ ...p, offRecord: Math.round((p.lapTimeS / best.get(cls(p))! - 1) * 1e6) / 1e6 })).sort(inOrder)
+}
+type Place = Pick<LapPost, 'id' | 'createdAt' | 'offRecord'>
+const inOrder = (a: Place, b: Place): number => (a.offRecord ?? 0) - (b.offRecord ?? 0) || b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+
+/** Keyset paging: the cursor is the place of the last row shown, so a lap shared meanwhile shifts nothing. */
+export function pageOf(rows: readonly LapPost[], cursor: string | null | undefined, size: number): { items: LapPost[]; next: string | null } {
+  let from = 0
+  if (cursor) {
+    const [off, at, ...id] = cursor.split(':'), last: Place = { offRecord: Number(off), createdAt: Number(at), id: id.join(':') }
+    from = rows.findIndex((p) => inOrder(p, last) > 0)
+    if (from < 0) return { items: [], next: null }
+  }
+  const items = rows.slice(from, from + size), last = items[items.length - 1]
+  return { items, next: last && from + size < rows.length ? `${last.offRecord ?? 0}:${last.createdAt}:${last.id}` : null }
 }
 
 const quicker = (than: number, s: number) => round(than - s, 1000)

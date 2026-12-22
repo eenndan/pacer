@@ -4,6 +4,7 @@
 // Every size is the desktop's fraction of the PANE's short side; every pill is sized once, from the
 // strings this render will draw, so none breathes as the numbers change. The glyphs are the web
 // export's (overlay.ts: the system face, tabular digits, a dark halo), as WEB-4 has them.
+import { U } from '../app/format'
 import { ACCENT, AHEAD, BEHIND, drawTabular, font, HALO, TEXT } from './overlay'
 import type { CompareFrame, CompareGeometry, ComparePlan } from './comparePlan'
 
@@ -40,7 +41,7 @@ export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan
   const all = (pick: (f: CompareFrame) => string[]) => plan.frames.flatMap(pick)
   const capW = 2 * capH * PAD + widest(capFont, all((f) => [f.captionA, f.captionB]))
   const readGap = (4 * readH) / 44
-  const readW = 2 * readH * READ_PAD + widest(bigFont, all((f) => [f.speedA, f.speedB])) + readGap + widest(unitFont, ['km/h'])
+  const readW = 2 * readH * READ_PAD + widest(bigFont, all((f) => [f.speedA, f.speedB])) + readGap + widest(unitFont, [U.speed])
   const prefixW = widest(prefixFont, [plan.prefix]), deltaGap = (10 * deltaH) / 44
   const deltaW = 2 * deltaH * PAD + prefixW + deltaGap + widest(deltaFont, all((f) => [f.delta]))
 
@@ -71,7 +72,7 @@ export function comparePainter(ctx: Ctx, geo: CompareGeometry, plan: ComparePlan
     pill(margin, ry, readW, readH, 9)
     const x = margin + readH * READ_PAD
     const w = run(bigFont, readH * 0.74, speed, x, ry + readH / 2, TEXT, (2.4 * readH) / 44)
-    run(unitFont, readH * 0.34, 'km/h', x + w + readGap, ry + readH * 0.62, TEXT_DIM, (1.8 * readH) / 44)
+    run(unitFont, readH * 0.34, U.speed, x + w + readGap, ry + readH * 0.62, TEXT_DIM, (1.8 * readH) / 44)
   }
 
   return (f) => {

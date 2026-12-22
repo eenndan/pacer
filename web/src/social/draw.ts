@@ -2,7 +2,7 @@
 // by speed on the map's ramp, a sparkline, and the speed chart with its Δ strip.
 
 import { type CanvasSize, THEME, context2d, niceStep, strokePolyline } from '../app/canvas'
-import { gap } from '../app/format'
+import { U, gap, kmh, metres } from '../app/format'
 import { RAINBOW_N, bucketize, rainbowColors, segValues } from '../analysis/mapLine'
 import type { LapTrace, Track } from './contracts'
 import { atFraction, deltaTo } from './maths'
@@ -30,7 +30,6 @@ export function mapFraction(size: Pick<CanvasSize, 'w' | 'h'>, lap: LapTrace, wi
 }
 
 const RAMP = rainbowColors()
-const KMH = 3.6
 const HALO = 'rgba(8, 10, 12, 0.8)'
 
 export function begin(canvas: HTMLCanvasElement, size: CanvasSize): CanvasRenderingContext2D {
@@ -105,6 +104,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
   const x0 = M.l, x1 = w - M.r, bottom = h - M.b
   const strip = ref ? Math.round((bottom - M.t) * 0.28) : 0, y1 = bottom - (strip ? strip + 8 : 0)
   if (x1 - x0 < 20 || y1 - M.t < 20) return
+  const KMH = U.kmh, len = lap.lengthM * U.m
   const step = 10 * Math.max(1, Math.round(niceStep((lap.maxSpeed - lap.minSpeed) * KMH, 5) / 10))
   const lo = Math.floor((Math.min(lap.minSpeed, ref?.minSpeed ?? Infinity) * KMH) / step) * step
   const hi = Math.max(lo + step, Math.ceil((Math.max(lap.maxSpeed, ref?.maxSpeed ?? 0) * KMH) / step) * step)
@@ -124,10 +124,10 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
     ctx.fillText(String(v), x0 - 6, y)
   }
   ctx.textAlign = 'left'
-  ctx.fillText('km/h', 4, 9)
+  ctx.fillText(U.speed, 4, 9)
   ctx.textAlign = 'center'
-  const ds = niceStep(lap.lengthM, Math.max(3, (x1 - x0) / 110))
-  for (let d = 0; d <= lap.lengthM; d += ds) ctx.fillText(d ? String(d) : '0 m', X(d / lap.lengthM), h - 10)
+  const ds = niceStep(len, Math.max(3, (x1 - x0) / 110))
+  for (let d = 0; d <= len; d += ds) ctx.fillText(d ? String(d) : `0 ${U.dist}`, X(d / len), h - 10)
   if (ref) {
     ctx.strokeStyle = THEME.secondary
     ctx.lineWidth = 1.25
@@ -196,7 +196,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, { w, h }: CanvasSize, l
 
 /** The cursor in words: the chart's readout and its spoken value. */
 export function readout(lap: LapTrace, ref: LapTrace | null, at: number): string {
-  const v = `${Math.round(at * lap.lengthM)} m · ${Math.round(atFraction(lap.speed, at) * KMH)}`
-  if (!ref) return `${v} km/h`
-  return `${v} vs ${Math.round(atFraction(ref.speed, at) * KMH)} km/h · Δ ${gap(atFraction(lap.t, at) - atFraction(ref.t, at))}`
+  const v = `${metres(at * lap.lengthM)} · ${kmh(atFraction(lap.speed, at))}`
+  if (!ref) return `${v} ${U.speed}`
+  return `${v} vs ${kmh(atFraction(ref.speed, at))} ${U.speed} · Δ ${gap(atFraction(lap.t, at) - atFraction(ref.t, at))}`
 }
