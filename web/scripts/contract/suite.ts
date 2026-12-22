@@ -3,7 +3,7 @@
 // defect there would otherwise be its own witness. web/docs/social/BACKEND.md says the same in words.
 
 import {
-  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
+  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, SAVES_TOLD, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
   type LapTrace, type Page, type SessionLaps, type ShareDraft, type SocialApi, type SocialErrorCode, type VehicleClass,
 } from '../../src/social/contracts'
 import type { Target } from './targets'
@@ -12,7 +12,7 @@ import type { Target } from './targets'
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
   user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, share: true, setMedia: true, myLaps: true,
-  remove: true, renameTrack: true, me: true, updateMe: true, signIn: true, signOut: true,
+  remove: true, renameTrack: true, regulars: true, lapClocks: true, explore: true, versus: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
@@ -291,6 +291,74 @@ const suite: Record<string, Run> = {
     await refused(api.follow(me.handle), 'invalid', 'following myself')
     await refused(api.follow('no_such_driver'), 'not-found', 'following nobody')
     return 'a state, not a toggle; the count one up and back; Following has their laps and none of mine'
+  },
+
+  // WEB-112. A leaderboard under its filters, a track's drivers and clocks, one track's records, two drivers, Explore.
+  async 'tracks and rivals'(api, target) {
+    const me = (await api.me())!, day = 864e5, first = await lapsOf(api)
+    // A lap of mine at two tracks, slower than what is there; one of them in a class nobody else there has.
+    const own = await sharing(api, first[0]!, secs(first[0]!.lapTimeS + 9)), far = first.find((p) => p.track.id !== own.track.id)!
+    await sharing(api, far, secs(far.lapTimeS + 9), { vehicleClass: 'Other', conditions: 'Wet' })
+    const laps = await lapsOf(api), tracks = await api.tracks(), oldest = [...laps].reverse()
+    let tables = 0, clocks = 0
+    for (const { id } of tracks) {
+      const here = laps.filter((p) => p.track.id === id)
+      for (const vehicleClass of [undefined, here[0]!.vehicleClass]) for (const conditions of [undefined, ...CONDITIONS]) for (const since of [undefined, here[Math.floor(here.length / 2)]!.createdAt]) {
+        const want = here.filter((p) => (!vehicleClass || p.vehicleClass === vehicleClass) && (!conditions || p.conditions === conditions) && (!since || p.createdAt >= since))
+        same((await api.leaderboard(id, { vehicleClass, conditions, since })).map((r) => [r.rank, ms(r.gapS), r.post.id]), ranked(want), `leaderboard(${id}, ${vehicleClass}, ${conditions}, ${since})`)
+        tables++
+      }
+      const count = (u: string) => here.filter((p) => p.author.id === u).length, table = ranked(here).map(([, , k]) => here.find((p) => p.id === k)!)
+      same((await api.regulars(id)).map((r) => [r.user.id, r.laps, r.bestS]), table.map((p) => [p.author.id, count(p.author.id), p.lapTimeS] as const).sort((a, b) => b[1] - a[1]), `regulars(${id})`)
+      for (const c of new Set(here.map((p) => p.vehicleClass))) {
+        const got = await api.lapClocks(id, c)
+        same(got.map(({ t: _, ...l }) => l), oldest.filter((p) => p.track.id === id && p.vehicleClass === c).map((p) => ({ id: p.id, author: p.author, lapTimeS: p.lapTimeS, createdAt: p.createdAt })), `lapClocks(${id}, ${c}): every lap of the class, oldest first`)
+        for (const l of got) { same(l.t, (await api.telemetry(l.id)).t, `the clock of ${l.id} against its telemetry`); clocks++ }
+      }
+      same(await api.recordBook(id), (await api.recordBook()).filter((b) => b.track.id === id), `recordBook(${id})`)
+    }
+    same([await api.regulars('no-such-track'), await api.lapClocks('no-such-track', 'Senior'), await api.recordBook('no-such-track'), await api.leaderboard('no-such-track')], [[], [], [], []], 'a track that is not there')
+
+    const people = [...new Map(laps.map((p) => [p.author.id, p.author])).values()]
+    let pairs = 0
+    for (const a of [me, people.find((u) => u.id !== me.id)!]) for (const b of people.filter((u) => u.id !== a.id)) {
+      const v = await api.versus(a.handle, b.handle), what = `versus(${a.handle}, ${b.handle})`
+      same([v.a, v.b], [await api.user(a.handle), await api.user(b.handle)], `${what}: the two`)
+      const best = (u: string, t: string, c?: VehicleClass) => ranked(laps.filter((p) => p.author.id === u && p.track.id === t && (!c || p.vehicleClass === c)))[0]?.[2]
+      const want = tracks.flatMap(({ id }) => {
+        const in1 = VEHICLE_CLASSES.flatMap((c) => { const x = best(a.id, id, c), y = best(b.id, id, c); return x && y ? [[id, c, x, y]] : [] }), x = best(a.id, id), y = best(b.id, id)
+        return in1.length ? in1 : x && y ? [[id, null, x, y]] : []
+      })
+      same(v.tracks.map((t) => [t.track.id, t.vehicleClass, t.a.id, t.b.id]), want, what)
+      const back = await api.versus(b.handle, a.handle)
+      same(back.tracks.map((t) => [t.b.id, t.a.id]), v.tracks.map((t) => [t.a.id, t.b.id]), `${what}, the other way round`)
+      pairs++
+    }
+    await refused(api.versus(me.handle, me.handle), 'invalid', 'a driver and themselves')
+    await refused(api.versus(me.handle, 'no_such_driver'), 'not-found', 'versus() nobody')
+
+    const x = await api.explore(), book = (await api.recordBook()).flatMap((b) => b.classes.map((c) => ({ track: b.track, vehicleClass: c.vehicleClass, lap: c.lap, byS: c.history[0]!.byS }))), held = new Set(book.map((r) => r.lap.id))
+    plain(x, 'explore()')
+    const short = (n: number, all: number) => ok(n > 0 || !all, 'a list of explore() is empty for no reason')
+    short(x.records.length, book.length)
+    same(x.records.map((r) => r.lap.createdAt), book.map((r) => r.lap.createdAt).sort((a, b) => b - a).slice(0, x.records.length), 'explore(): the last records set')
+    for (const r of x.records) same(r, book.find((q) => q.lap.id === r.lap.id), 'explore(): a record')
+    const pace = await lapsOf(api, { sort: 'pace' }), who = (p: LapPost) => `${p.track.id}|${p.vehicleClass}|${p.author.id}`
+    same(x.near.map((p) => [p.id, p.offRecord]), pace.filter((p, i) => !held.has(p.id) && pace.findIndex((q) => who(q) === who(p)) === i).slice(0, x.near.length).map((p) => [p.id, p.offRecord]), 'explore(): nearest a record')
+    ok(x.studied.every((s, i) => s.saves >= SAVES_TOLD && (!i || s.saves <= x.studied[i - 1]!.saves)), 'explore(): the most saved, and none told under the least there may be')
+    const saidAt = new Map(await Promise.all(laps.map(async (p) => [p.id, (await api.comments(p.id)).map((c) => c.createdAt)] as const))), lately = (at: number) => at >= Date.now() - 30 * day
+    same(x.tracks.map((t) => [t.page, t.recent]), tracks.map(({ id }) => { const here = laps.filter((p) => p.track.id === id); return [id, here.filter((p) => lately(p.createdAt)).length + here.flatMap((p) => saidAt.get(p.id)!).filter(lately).length] as const })
+      .sort((a, b) => b[1] - a[1]).slice(0, x.tracks.length).map(([id, n]) => [id, n] as const).map(([id, n]) => [x.tracks.find((t) => t.page.track.id === id)?.page, n]), 'explore(): the busiest tracks')
+    for (const t of x.tracks) same(t.page, await api.track(t.page.track.id), 'explore(): a track')
+    for (const { profile, recent } of x.drivers) same([profile, recent], [await api.user(profile.user.handle), laps.filter((p) => p.author.id === profile.user.id && lately(p.createdAt)).length], 'explore(): a driver')
+    ok(x.drivers.length && x.drivers.every((d, i) => !d.profile.isMe && !d.profile.following && (!i || d.profile.stats.records <= x.drivers[i - 1]!.profile.stats.records)), 'explore(): drivers to follow')
+    const [d] = x.drivers, s = x.studied[0]
+    await api.follow(d!.profile.user.handle)
+    ok(!(await target.open().explore()).drivers.some((q) => q.profile.user.id === d!.profile.user.id), 'explore() offers a driver I follow')
+    if (s) { await api.save(s.post.id); same((await api.explore()).studied[0], { post: { ...s.post, savedByMe: true }, saves: s.saves + 1 }, 'explore(): a lap I saved too') }
+    await api.save(own.id)
+    ok(!(await api.explore()).studied.some((q) => q.post.id === own.id), 'explore() tells of a lap that one driver saved')
+    return `${tables} tables under class, conditions and time; ${clocks} clocks the telemetry's; ${pairs} pairs of drivers, both ways round; Explore as counted here`
   },
 
   async save(api, target) {

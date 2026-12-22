@@ -214,6 +214,10 @@ export interface LeaderboardEntry {
 }
 export interface LeaderboardFilters {
   vehicleClass?: VehicleClass
+  /** These two since WEB-112; all given apply together, before each driver's best is taken. */
+  conditions?: Conditions
+  /** Shared at this time or later, epoch milliseconds. */
+  since?: number
 }
 
 /** A lap where only its facts are wanted: no trace, no counts. */
@@ -235,6 +239,39 @@ export interface TrackRecords {
   /** In VEHICLE_CLASSES order, those with a lap. */
   classes: ClassRecord[]
 }
+
+// ---- WEB-112: a track's drivers, its best segments, two drivers, Explore -------------------------------
+
+/** Who drives at a track, by the laps they have shared there. */
+export interface Regular { user: User; laps: number; bestS: number }
+/** A lap's clock alone: what its time through any part of the track is read from. `t` is elapsed seconds at equal steps
+ *  of the lap's distance, 0 to the lap time: the telemetry's column (`telemetry()`), or the trace's where that is all. */
+export interface LapClock extends LapRef { t: number[] }
+
+/** Two drivers on one track, in one class. */
+export interface SharedTrack {
+  track: LapPost['track']
+  /** The class both have driven there; null: they share none, and each lap is that driver's best of any class. */
+  vehicleClass: VehicleClass | null
+  a: LapPost
+  b: LapPost
+}
+export interface Versus { a: UserProfile; b: UserProfile; /** By track name, then class. Empty: never at one track. */ tracks: SharedTrack[] }
+
+/** Something to look at, for someone who follows nobody yet. Every list is short, whole and the reader's to see. */
+export interface Explore {
+  /** The class records that stand now, the last set first. */
+  records: { track: LapPost['track']; vehicleClass: VehicleClass; lap: LapRef; byS: number | null }[]
+  /** The laps nearest the record of their class at their track without being it: a driver's best there, `offRecord` set. */
+  near: LapPost[]
+  /** The laps most saved to study. How many have saved one is all that is told, never who, and not under SAVES_TOLD. */
+  studied: { post: LapPost; saves: number }[]
+  /** The tracks with the most laps and comments in the last 30 days (`recent`), then the most laps. */
+  tracks: { page: TrackPage; recent: number }[]
+  /** Drivers the reader does not follow: those holding the most records, then the most laps in the last 30 days (`recent`). */
+  drivers: { profile: UserProfile; recent: number }[]
+}
+export const SAVES_TOLD = 3
 
 /** `next` is opaque: pass it back for the following page; null = the end. */
 export interface Page<T> {
@@ -332,7 +369,8 @@ export interface SocialApi {
   /** The record of every track that has one, by track name (Home's rail). */
   records(): Promise<LapPost[]>
   /** Every track with a lap, by name, and the record of each class there with its history. */
-  recordBook(): Promise<TrackRecords[]>
+  /** With a track's id (WEB-112): that one alone, or none when nobody has a lap there. */
+  recordBook(trackId?: string): Promise<TrackRecords[]>
 
   tracks(): Promise<Track[]>
   /** Every track with its record and counts, by name (the Tracks page). */
@@ -343,7 +381,15 @@ export interface SocialApi {
   trackLaps(id: string, cursor?: string | null): Promise<FeedPage>
   leaderboard(trackId: string, filters?: LeaderboardFilters): Promise<LeaderboardEntry[]>
 
+  /** Who has shared the most laps there (WEB-112), then the quicker. */
+  regulars(trackId: string): Promise<Regular[]>
+  /** The clocks of every lap of a class at a track (WEB-112), oldest first: what the best of everyone is made of. */
+  lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]>
+  explore(): Promise<Explore>
+
   user(handle: string): Promise<UserProfile>
+  /** Two drivers at the tracks they share (WEB-112). A driver and themselves: 'invalid'. */
+  versus(handleA: string, handleB: string): Promise<Versus>
   userLaps(handle: string, cursor?: string | null): Promise<FeedPage>
   /** Sets, not toggles, so a retried request is harmless. */
   follow(handle: string, on?: boolean): Promise<UserProfile>

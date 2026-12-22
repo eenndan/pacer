@@ -453,6 +453,29 @@ const fits = async (page, what) => {
 /** The Share sheet with its tracks in. Share waits for them itself (WEB-109, `social-share-early`), but a field
  *  can only be set once it is there (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
 const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
+/** The page's day is the one after the newest sample lap, whenever this runs; `days` later. */
+const dayAfter = (page, days = 0) => page.addInitScript((d) => { const Real = Date, off = Date.UTC(2026, 11, 21 + d, 12) - Real.now(), now = () => Real.now() + off
+  window.Date = new Proxy(Real, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) }, days)
+/** Opens the synthetic recording and shares its `n` quickest laps at a sample track, slowest of them first. */
+async function shareSome(page, n, track, cls) {
+  expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+  const order = (await page.$$eval(`${LAPS} .t`, (t) => t.map((e) => e.textContent))).map((t, i) => [secs(t), i + 1]).sort((a, b) => a[0] - b[0]).slice(0, n).reverse()
+  for (const [, lap] of order) {
+    await page.click('#nav >> text=Share lap')
+    await sheetReady(page)
+    const field = (name) => page.locator('.soc-sheet label', { hasText: name }).locator('select')
+    await field(/^Lap/).selectOption(String(lap))
+    await field(/^Track(?! name)/).selectOption({ label: track })
+    await field('Class').selectOption(cls)
+    if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    await page.click('.soc-sheet >> text=Done')
+  }
+  return order.map(([ms]) => ms)
+}
+/** Signed seconds as printed, in ms. */
+const thouOf = (t) => Math.round(+t.replace('−', '-').replace(' s', '') * 1000)
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
 
 /** WEB-114: only the cards near the window are in the page. Every card of Home's list, `read` off it as the page is
@@ -3065,7 +3088,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const recs = await page.$$eval('.soc-rail li', (l) => l.map((x) => x.textContent))
     expect(recs.length === 4, `${recs.length} lap records`)
     const all = await everyCard(page, (c) => c.querySelector('.soc-thumb').hash)
-    expect(all.length === 60 && new Set(all).size === 60, `${all.length} cards (${new Set(all).size} distinct) after paging, 60 expected`)
+    expect(all.length === 96 && new Set(all).size === 96, `${all.length} cards (${new Set(all).size} distinct) after paging, 96 expected`)
 
     // a lap that is not its track's record, from the middle of the list
     const records = await page.$$eval('.soc-rec-time', (a) => a.map((x) => x.hash)), id = all.slice(20).find((h) => !records.includes(h))
@@ -3095,7 +3118,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-card')
     await page.waitForTimeout(200)
     const back = await page.evaluate((h) => [scrollY, +document.querySelector('.soc-card').ariaSetSize, document.querySelector(`.soc-thumb[href="${h}"]`).closest('article').querySelector('.soc-acts').textContent], id)
-    expect(Math.abs(back[0] - y) <= 2 && back[1] === 60 && back[2] === `${n0 + 1}${c0} comment${c0 === 1 ? '' : 's'}`, `Back: scroll ${back[0]} (left at ${y}), ${back[1]} cards, "${back[2]}"`)
+    expect(Math.abs(back[0] - y) <= 2 && back[1] === 96 && back[2] === `${n0 + 1}${c0} comment${c0 === 1 ? '' : 's'}`, `Back: scroll ${back[0]} (left at ${y}), ${back[1]} cards, "${back[2]}"`)
     await hash(page, id)
     await page.reload()
     await page.waitForSelector('.soc-comments li')
@@ -3148,15 +3171,16 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       }
       await page.setViewportSize({ width: 360, height: 740 })
     }
-    const bar = await page.$$eval('#nav a:not([hidden])', (a) => a.map((x) => { const r = x.getBoundingClientRect(); return [r.height, r.bottom] }))
-    expect(bar.every(([hh, b]) => hh >= 44 && b <= 740.5), `the bar at 360: ${JSON.stringify(bar)}`)
+    const bar = await page.$$eval('#nav a:not([hidden])', (a) => a.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return [r.height, r.bottom, x.firstChild.textContent] }))
+    // Records gives its place there to Explore, which leads to it (WEB-112).
+    expect(bar.map((x) => x[2]).join() === 'Home,Explore,Tracks,Activity,Analyse,Me' && bar.every(([hh, b]) => hh >= 44 && b <= 740.5), `the bar at 360: ${JSON.stringify(bar)}`)
     await hash(page, '#/lap/nope')
     await page.waitForSelector('.soc-failed')
     await page.click('#nav >> text=Analyse')
     await page.waitForSelector('#drop', { timeout: 5000 })
     expect(!(await page.isVisible('.soc')), 'laps under the bare drop screen')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `the drop screen first and still at 360 and 1400 px, layout shift 0; ${first} cards, then 60; the lap's map, chart and thirds; the like (${n0} → ${n0 + 1}), the comment and the follow kept over a reload; ` +
+    return `the drop screen first and still at 360 and 1400 px, layout shift 0; ${first} cards, then 96; the lap's map, chart and thirds; the like (${n0} → ${n0 + 1}), the comment and the follow kept over a reload; ` +
       `Back to scroll ${y}; leaderboard ${allRows.length} rows, ${cls} ${some.length}, sorted and gaps right; 8 addresses inside 360 px in two fonts; 0 foreign requests`
   },
 
@@ -4101,7 +4125,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     return 'three laps on the shelf, the last first, after a reload and from a tab; one taken off; signed out it leads to the profile; inside 360, 768 and 1280 px; 0 foreign requests'
   },
 
-  // WEB-105. Finding a lap: the filters narrow Home to what a plain count of all 60 sample laps says, one by one
+  // WEB-105. Finding a lap: the filters narrow Home to what a plain count of all 96 sample laps says, one by one
   // and together, in the address (so a reload, Back and Following keep them); nearest the record first is in order;
   // a filter with nothing behind it says so and is undone in a click; the search finds drivers and tracks.
   async 'social-discover'(page) {
@@ -4115,7 +4139,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const ids = (l) => l.map((c) => c.id).join(' ')
     await page.goto(page.base)
     const every = await all('Home')
-    expect(every.length === 60, `${every.length} laps`)
+    expect(every.length === 96, `${every.length} laps`)
     const unfold = async () => { if (!(await page.$('.soc-filters'))) await page.click('.soc-bar1 >> text=Filters') }
     const set = async (label, v) => { await unfold(); await page.selectOption(`.soc-filters [aria-label="${label}"]`, v) }
     const now = Date.UTC(2026, 11, 21, 12), said = []
@@ -4130,7 +4154,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.waitForFunction((a) => location.hash === `#/?${a}`, address)
       await page.waitForTimeout(100)
       const got = await all(address), want = every.filter(has)
-      expect(want.length > 0 && want.length < 60 && ids(got) === ids(want), `${address}: ${got.length} laps, ${want.length} expected`)
+      expect(want.length > 0 && want.length < 96 && ids(got) === ids(want), `${address}: ${got.length} laps, ${want.length} expected`)
       said.push(`${address} ${got.length}`)
     }
     const both = every.filter((c) => c.track === 'Quillmere Park' && c.tags.includes('Rental'))
@@ -4157,7 +4181,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.waitForTimeout(100)
       const got = await all('by pace'), off = got.map((c) => { const t = c.tags.find((x) => /^\+\d/.test(x)); return t ? parseFloat(t) : 0 })
       const recs = got.filter((c) => c.tags.includes('Class record')).length
-      expect(got.length === 60 && off.every((v, i) => !i || v >= off[i - 1]) && off.slice(0, recs).every((v) => v === 0) && off[recs] >= 0 && off.at(-1) > 0, `off the record: ${off}`)
+      expect(got.length === 96 && off.every((v, i) => !i || v >= off[i - 1]) && off.slice(0, recs).every((v) => v === 0) && off[recs] >= 0 && off.at(-1) > 0, `off the record: ${off}`)
       said.push(`by pace +0 to +${off.at(-1)}%, ${recs} records first`)
     })
 
@@ -4193,7 +4217,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await fits(page, h)
     }
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `${said.join(', ')}: as counted from all 60; two together kept over a reload, Back and Following; the search by name; 3 addresses inside 360 px; 0 foreign requests`
+    return `${said.join(', ')}: as counted from all 96; two together kept over a reload, Back and Following; the search by name; 3 addresses inside 360 px; 0 foreign requests`
   },
 
   // WEB-105. Activity: the dot, a shared lap's likes, comment, follower and the record it lost, each at its time
@@ -5018,6 +5042,291 @@ print(json.dumps({
     return `${said.join(', ')}, rows and straights the Δ of each; ${names.join(' and ')} on the page, in the analysis, on its map and its chart at three widths; 0 foreign requests`
   },
 
+  // WEB-112. A track's leaderboard: every table under class, conditions and period is the one counted here from the laps on
+  // Home; the filters are the address; the reader's place is said and shown, in a long table too; the outline has the
+  // corners' numbers, the history is the Records page's, and the regulars are counted.
+  async 'social-track-board'(page) {
+    const out = foreign(page), id = 'tinder-hollow', now = new Date(2026, 11, 21, 12), said = []
+    await dayAfter(page)
+    await shareSome(page, 2, 'Tinder Hollow', 'Senior')
+    await hash(page, `#/?track=${id}`)
+    await page.waitForSelector('.soc-feed .soc-card')
+    const laps = await everyCard(page, (x) => ({ who: x.querySelector('.soc-by b').textContent, time: x.querySelector('.soc-time').textContent, tags: [...x.querySelectorAll('.soc-tag')].map((t) => t.textContent), at: Date.parse(x.querySelector('time').dateTime) }))
+    expect(laps.length > 20, `${laps.length} laps at the track`)
+    const table = (f) => {
+      const since = f.when ? new Date(2026, f.when === 'month' ? 11 : 0, 1).getTime() : 0
+      const l = laps.filter((p) => (!f.class || p.tags.includes(f.class)) && (!f.cond || p.tags.includes(f.cond)) && p.at >= since).sort((a, b) => secs(a.time) - secs(b.time) || a.at - b.at)
+      return l.filter((p, i) => l.findIndex((q) => q.who === p.who) === i).map((p) => `${p.who} ${p.time}`)
+    }
+    const shown = () => page.$$eval('.soc-board tbody tr:not(.more)', (r) => r.map((x) => `${x.children[1].querySelector('.soc-who > span:last-child').textContent} ${x.children[2].textContent}`))
+    const settled = () => page.waitForSelector('.soc-board-by ~ .soc-scroll[aria-busy=false] tbody tr, .soc-board-by ~ .soc-empty')
+    const holds = async (f, what) => {
+      await settled()
+      const more = await page.$('.soc-board .more button'), want = table(f)
+      expect(!more || want.length > 12, `${what}: ${want.length} rows, and not all of them shown`)
+      if (more) await more.click()
+      const got = await shown()
+      expect(got.join() === want.join(), `${what}: ${JSON.stringify(got)}, counted ${JSON.stringify(want)}`)
+      const line = await text(page, '.soc-standing').catch(() => ''), k = want.findIndex((w) => w.startsWith('You '))
+      if (!want.length) return 0
+      if (k < 0) expect(line === 'None of your laps is in this list.', `${what}: "${line}"`)
+      else {
+        const gapMs = secs(want[k]) - secs(want[0]), m = line.match(/^You are (\d+)(st|nd|rd|th) of (\d+)(, (\d+\.\d{3}) s off)?/)
+        expect(m && +m[1] === k + 1 && +m[3] === want.length && (!gapMs || thouOf(m[5]) === gapMs), `${what}: "${line}" for place ${k + 1} of ${want.length}, ${gapMs} ms off`)
+        expect(await page.$$eval('.soc-board tbody tr', (r) => r.findIndex((x) => x.className === 'mine')) === k, `${what}: another row is marked as mine`)
+      }
+      return want.length
+    }
+    await hash(page, '#/tracks')
+    await page.click(`.soc-tile[href="#/track/${id}"]`)
+    await step('a long table', async () => {
+      await settled()
+      const all = table({}), k = all.findIndex((w) => w.startsWith('You ')), got = await shown()
+      expect(all.length === 13 && (await page.$('.soc-board .more')), `${all.length} rows, all of them at once`)
+      expect(got.includes(all[k]) && all.slice(0, 8).every((w) => got.includes(w)) && got.length < 13, `cut to ${JSON.stringify(got)}`)
+      said.push(`${await holds({}, 'everybody')} rows, mine ${k + 1}th`)
+    })
+    let n = 1
+    for (const f of [{ class: 'Senior' }, { class: 'Senior', when: 'month' }, { class: 'Senior', when: 'year' }, { when: 'year' }, { when: 'month' }, { cond: 'Damp' }, { class: 'Rental', cond: 'Dry', when: 'year' }]) {
+      await hash(page, `#/track/${id}`)
+      await page.waitForFunction(() => !document.querySelector('.soc-board-by .on') && document.querySelector('.soc-board-by [aria-pressed=true]')?.textContent === 'All')
+      if (f.class) await page.click(`.soc-board-by >> text=${f.class}`)
+      if (f.cond) await page.selectOption('.soc-board-by [aria-label=Conditions]', f.cond)
+      if (f.when) await page.selectOption('.soc-board-by [aria-label=Period]', f.when)
+      const a = `#/track/${id}?${new URLSearchParams(f)}`
+      await page.waitForFunction((x) => location.hash === x, a)
+      await page.waitForTimeout(60)
+      await holds(f, a)
+      n++
+    }
+    expect(new Set([{}, { when: 'year' }, { when: 'month' }].map((f) => table(f).join())).size === 3, 'the three periods have one table')
+    await page.reload()
+    await holds({ class: 'Rental', cond: 'Dry', when: 'year' }, 'after a reload')
+    await page.goBack()
+    await page.waitForFunction(() => location.hash === '#/tracks' || location.hash.startsWith('#/track/'))
+    await hash(page, `#/track/${id}?class=Junior&cond=Wet&when=month`)
+    await page.click('text=Clear the filters')
+    await page.waitForFunction((x) => location.hash === x, `#/track/${id}`)
+    await step('the outline, the history, the regulars', async () => {
+      await page.waitForFunction(() => [...document.querySelectorAll('.soc-track-head dt')].find((d) => d.textContent === 'Corners')?.nextElementSibling.textContent === '9')
+      const labels = await page.evaluate(() => {
+        const said = [], real = CanvasRenderingContext2D.prototype.fillText
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { if (this.canvas.closest('.soc-track-head')) said.push(t); return real.call(this, t, ...a) }
+        document.querySelector('.soc-track-head').style.width = '90%'
+        return new Promise((ok) => setTimeout(() => { document.querySelector('.soc-track-head').style.width = ''; CanvasRenderingContext2D.prototype.fillText = real; ok(said) }, 300))
+      })
+      expect(Array.from({ length: 9 }, (_, i) => `C${i + 1}`).every((c) => labels.includes(c)), `the outline names ${labels}`)
+      const turns = await page.$$eval('.soc-turns li', (l) => l.map((x) => [x.children[0].textContent, x.children[1].textContent].join(' '))), regs = await page.$$eval('.soc-two .soc-people li', (l) => l.map((x) => x.querySelector('.soc-who > span:last-child').textContent))
+      const count = (w) => laps.filter((p) => p.who === w).length, most = [...new Set(laps.map((p) => p.who))].map(count).sort((a, b) => b - a).slice(0, 5)
+      expect(regs.length === 5 && regs.every((r, i) => { const m = r.match(/^(.+) (\d+) laps? · best/); return m && +m[2] === most[i] && count(m[1]) === most[i] }), `who drives here: ${regs}`)
+      expect(await text(page, '.soc-turns h2') === 'The Senior record', 'the history is not of my class')
+      await drawn(page, '.soc-steps', 2, 'the history')
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      const book = await page.$$eval('.soc-records section', (s, i) => [...s.find((x) => x.querySelector('h2 a').hash.endsWith(i)).querySelectorAll('.soc-record')].find((r) => r.querySelector('.soc-tag').textContent === 'Senior').innerHTML && [...[...s.find((x) => x.querySelector('h2 a').hash.endsWith(i)).querySelectorAll('.soc-record')].find((r) => r.querySelector('.soc-tag').textContent === 'Senior').querySelectorAll('li')].map((l) => [l.children[0].textContent, l.children[1].textContent].join(' ')), id)
+      expect(turns.length > 1 && turns.join() === book.slice(0, 5).join(), `the history ${turns}, in the records ${book}`)
+      said.push(`${turns.length} turns of the record`)
+    })
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const h of [`#/track/${id}`, `#/track/${id}?class=Senior&when=month`, `#/track/${id}?class=Junior&cond=Wet&when=month`]) {
+        await hash(page, h)
+        await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-bestof[aria-busy=false] table'), h)
+        await settled()
+        await page.waitForTimeout(100)
+        await fits(page, `${h} at ${width}`)
+      }
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${n} tables as counted from ${laps.length} laps, in the address and over a reload; ${said.join(', ')}, as on the Records page; 9 corners named on the outline; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-112. The best of everyone: its parts sum to its total to the ms, beside the record; each is whose it says, by the
+  // comparison page's own corner table; the reader's own parts, what they lose to it and what their best lap hides, too.
+  async 'social-best-of-all'(page) {
+    const out = foreign(page), said = []
+    const read = async (h, order) => {
+      await hash(page, h)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-bestof[aria-busy=false] table') && document.querySelector('.soc-bestof h2').textContent.endsWith(new URLSearchParams(x.split('?')[1]).get('class')), h)
+      await page.click(`.soc-bestof-head >> text=${order}`)
+      return page.evaluate(() => ({ head: [...document.querySelectorAll('.soc-bestof thead th')].map((t) => t.textContent), tiles: Object.fromEntries([...document.querySelectorAll('.soc-bestof .soc-stats > div')].map((d) => [d.children[0].textContent, [d.children[1].textContent, d.children[2].textContent]])),
+        rows: [...document.querySelectorAll('.soc-bestof tbody tr')].map((r) => ({ name: r.children[0].textContent, lap: r.querySelector('.whose a')?.hash, v: [...r.children].slice(1).filter((c) => !c.classList.contains('whose')).map((c) => c.textContent) })), say: document.querySelector('.soc-hiding')?.textContent ?? '', record: document.querySelector('.soc-bestof .soc-stats > div:nth-child(2) a').hash }))
+    }
+    const adds = (d, what) => {
+      const parts = d.rows.slice(0, -1), lap = d.rows.at(-1)
+      expect(lap.name === 'Lap' && parts.length > 6, `${what}: ${JSON.stringify(d.rows)}`)
+      lap.v.forEach((v, k) => { const s = parts.reduce((t, r) => t + thouOf(r.v[k]), 0); expect(s === thouOf(v), `${what}, column ${k + 1}: the parts sum to ${s} ms, the lap says ${v}`) })
+      const total = secs(d.tiles['Best of everyone'][0]), rec = secs(d.tiles.Record[0])
+      expect(thouOf(lap.v[0]) === total && total <= rec && thouOf(lap.v[1]) === rec - total && thouOf(d.tiles.Record[1].split(' ')[0]) === rec - total, `${what}: ${JSON.stringify(d.tiles)}, ${lap.v}`)
+      return rec - total
+    }
+    await page.goto(page.base + '#/tracks')
+    for (const h of ['#/track/tinder-hollow?class=Shifter', '#/track/marrow-bay?class=Junior', '#/track/dustbowl-nine?class=Senior']) {
+      const few = await read(h, 'Most to find first')
+      const under = await step(h, async () => { adds(few, 'the first few'); return adds(await read(h, 'Track order'), 'all') })
+      expect(!few.head.includes('You') && !few.say, `${h}: parts of mine without a lap: ${few.head}`)
+      said.push(`${under} ms under the record`)
+      if (h.includes('tinder')) await step('whose', async () => {
+        const all = (await read(h, 'Track order')).rows.filter((r) => /^C\d+$/.test(r.name) && r.lap !== few.record && thouOf(r.v[1]) > 0).slice(0, 2)
+        expect(all.length, 'the record is the best in every corner')
+        for (const r of all) {
+          await hash(page, `${few.record}/vs/${r.lap.split('/').at(-1)}`)
+          await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-lap .soc-corners[aria-busy=false] tbody tr'), `${few.record}/vs/${r.lap.split('/').at(-1)}`)
+          await page.click('.soc-corners-head >> text=Track order')
+          const d = await page.$$eval('.soc-corners tr.go', (t, n) => t.find((x) => x.children[0].textContent === n).children[1].textContent, r.name)
+          expect(Math.abs(thouOf(d) - thouOf(r.v[1])) <= 1, `${r.name}: the record loses ${r.v[1]} there, ${d} on the page of the two laps`)
+        }
+        said.push(`${all.map((r) => r.name).join(' and ')} as on the page of the two laps`)
+      })
+    }
+    const [slow, quick] = await shareSome(page, 2, 'Tinder Hollow', 'Senior')
+    const h = '#/track/tinder-hollow?class=Senior', few = await read(h, 'Most to find first')
+    await step('mine', async () => {
+      adds(few, 'the first few')
+      const d = await read(h, 'Track order'), lap = d.rows.at(-1), [best, mine, own] = ['Best of everyone', 'Your best parts', 'Your best lap'].map((k) => secs(d.tiles[k][0]))
+      adds(d, 'all')
+      expect(d.head.slice(-2).join() === 'You,Hiding' && own === quick && slow > quick && mine <= own && mine >= best, `${d.head}: ${JSON.stringify(d.tiles)}`)
+      expect(thouOf(lap.v[2]) === mine - best && thouOf(lap.v[3]) === own - mine, `mine: ${lap.v} for ${best}, ${mine}, ${own}`)
+      expect(mine < own ? d.say.startsWith(`Your best parts add up to a lap ${((own - mine) / 1000).toFixed(3)} s quicker than your best one: `) : /already has/.test(d.say), `"${d.say}"`)
+      const first = few.rows[0], most = Math.max(...d.rows.slice(0, -1).map((r) => thouOf(r.v[3])))
+      expect(thouOf(first.v[3]) === most && (mine === own || d.say.includes(first.name)), `the most hides in ${first.name} (${first.v[3]}), ${most} ms at most: "${d.say}"`)
+      said.push(`mine: ${own - mine} ms hiding, most in ${first.name}`)
+    })
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const o of ['Track order', 'Most to find first']) { await read(h, o); await fits(page, `${o} at ${width}`) }
+    }
+    await page.focus('.soc-bestof tbody .link')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelectorAll('.soc-bestof tbody tr').length === 20)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `the parts of 4 tables sum to the lap in every column to the ms; ${said.join(', ')}; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-112. Two drivers: each track they share with the times their leaderboards have, who leads, the corners as the page of
+  // the two laps counts them, which a link leads to; another driver picked, nobody, oneself, and no track in common.
+  async 'social-head-to-head'(page) {
+    const out = foreign(page)
+    const cards = async (a, b) => {
+      await page.waitForFunction(([x, y]) => location.hash === `#/vs/${x}/${y}` && document.querySelector('.soc-versus li') && !document.querySelector('.soc-duel-in[aria-busy=true]') && document.querySelector('.soc-pick select').selectedOptions[0]?.value === x, [a, b])
+      return page.$$eval('.soc-versus li', (l) => l.map((x) => ({ track: x.querySelector('h2 a').hash, cls: x.querySelector('.soc-tag').textContent, t: [...x.querySelectorAll('.side a')].map((y) => y.textContent), d: x.querySelector('.soc-duel b').textContent, said: x.querySelector('.soc-duel-in').textContent, go: x.querySelector('.soc-btn').hash })))
+    }
+    await page.goto(page.base + '#/u/oversteer_owl')
+    await step('nothing in common', async () => {
+      await page.click('text=Head to head')
+      await page.waitForSelector('text=have no track in common yet.')
+      expect(await page.evaluate(() => location.hash) === '#/vs/you/oversteer_owl', 'the address')
+    })
+    await page.waitForFunction(() => document.querySelectorAll('.soc-pick select')[0].options.length > 12)
+    await page.selectOption('.soc-pick [aria-label="First driver"]', 'turbo_turnip')
+    const all = await cards('turbo_turnip', 'oversteer_owl')
+    expect(all.length >= 3 && all.every((c) => c.cls === 'Shifter' && secs(c.t[0]) - secs(c.t[1]) === thouOf(c.d)), JSON.stringify(all))
+    const won = all.filter((c) => thouOf(c.d) < 0).length, lost = all.filter((c) => thouOf(c.d) > 0).length, lead = await text(page, '.soc-lead')
+    expect(lead === (won === lost ? `Level: each is quicker at ${won} of ${all.length}.` : `${won > lost ? 'Turbo Turnip' : 'Oversteer Owl'} is quicker at ${Math.max(won, lost)} of ${all.length}.`), `"${lead}", ${won} to ${lost}`)
+    for (const c of all) await step(c.track, async () => {
+      await hash(page, c.track)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-board tbody tr'), c.track)
+      const rows = await page.$$eval('.soc-board tbody tr', (r) => Object.fromEntries(r.map((x) => [x.querySelector('.soc-who > span:last-child').textContent, x.children[2].textContent])))
+      expect(rows['Turbo Turnip'] === c.t[0] && rows['Oversteer Owl'] === c.t[1], `the leaderboard has ${JSON.stringify(rows)}, the two ${c.t}`)
+      await hash(page, c.go)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-lap .soc-corners[aria-busy=false] tbody tr'), c.go)
+      const more = await page.$('.soc-corners tr:not(.go) button')
+      if (more) await more.click()
+      const p = await page.evaluate(() => ({ d: document.querySelector('.soc-legend b').textContent, vs: document.querySelector('.soc-legend a').textContent, k: [...document.querySelectorAll('.soc-corners tr.go')].map((r) => r.children[1].textContent), note: document.querySelector('.soc-corners > .note').textContent, h: document.querySelector('.soc-hero').textContent }))
+      const k = p.k.map(thouOf), up = k.filter((v) => v < 0).length, down = k.filter((v) => v > 0).length
+      expect(p.h === c.t[0] && p.d === c.d && p.vs === `Oversteer Owl ${c.t[1]}` && p.note.includes("Oversteer Owl's lap's"), `the page of the two laps: ${JSON.stringify(p)}, the card ${JSON.stringify(c)}`)
+      for (const [who, n, most] of [['Turbo Turnip', up, -Math.min(...k)], ['Oversteer Owl', down, Math.max(...k)]]) expect(!n || c.said.includes(`${who} is quicker in ${n} of ${k.length} corners, most in C`) && c.said.includes(`(${(most / 1000).toFixed(3)} s)`), `"${c.said}" for ${k}`)
+    })
+    await step('in the analysis', async () => {
+      await page.click('text=Open in analysis')
+      await page.waitForFunction(() => /Oversteer Owl's lap \d/.test(document.querySelector('.soc-study .soc-legend')?.textContent ?? '') && document.querySelector('.soc-study .soc-corners[aria-busy=false] tbody tr'))
+      expect((await page.$eval('.soc-against select', (s) => s.selectedOptions[0].textContent)).endsWith('· Oversteer Owl'), 'another lap is chosen in the analysis')
+    })
+    await hash(page, '#/vs/turbo_turnip/apex_otter')
+    const mixed = await cards('turbo_turnip', 'apex_otter')
+    expect(mixed.length > 2 && mixed.every((c) => c.cls === 'Different classes'), `two classes: ${JSON.stringify(mixed)}`)
+    for (const [h, line] of [['#/vs/turbo_turnip/turbo_turnip', 'Pick two different drivers.'], ['#/vs/turbo_turnip/nobody_here', 'Nobody here is called @nobody_here.']]) { await hash(page, h); await page.waitForSelector(`text=${line}`) }
+    await shareSome(page, 1, 'Tinder Hollow', 'Shifter')
+    await step('me', async () => {
+      await hash(page, '#/track/tinder-hollow?class=Shifter')
+      await page.click('.soc-board tr:not(.mine) >> text=vs you')
+      await page.waitForSelector('.soc-versus li .soc-btn')
+      const go = await page.$eval('.soc-versus li .soc-btn', (a) => a.hash)
+      expect(/^#\/lap\/s\d+\/vs\/u-/.test(go), `my lap is the page's: ${go}`)
+      await page.click('.soc-versus li .soc-btn')
+      await page.waitForFunction(() => document.querySelector('.soc-legend a')?.textContent.startsWith('Your lap'))
+    })
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const [a, b] of [['captain_understeer', 'slipstream_newt'], ['you', 'turbo_turnip']]) { await hash(page, `#/vs/${a}/${b}`); await cards(a, b); await fits(page, `${a} and ${b} at ${width}`) }
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${all.length} tracks (${won} to ${lost}), times as on the leaderboards, Δ and corners as on the page of the two laps and in the analysis; two classes said so; me; nobody, oneself and no common track in a line; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-112. Explore: off the navigation, nothing of it fetched on Home; the week's records those of the Records page, the
+  // nearly ones Home's own order, the most saved first, a driver followed there; a season later it says there is nothing new.
+  async 'social-explore'(page) {
+    const out = foreign(page), asked = []
+    page.on('request', (r) => asked.push(r.url()))
+    await dayAfter(page)
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    await page.waitForSelector('.soc-rec-time')
+    await page.waitForTimeout(300)
+    const early = asked.filter((u) => /(Explore|TrackPage|Versus|discover|askCorners)-/.test(u))
+    expect(!early.length, `fetched on Home: ${early}`)
+    await page.click('#nav >> text=Explore')
+    const open1 = () => page.waitForSelector('.soc-follow li')
+    await open1()
+    expect(await page.$eval('#nav [aria-current]', (a) => a.textContent) === 'Explore', 'the navigation does not say where this is')
+    const read = () => page.evaluate(() => ({ title: document.querySelector('#ex-rec').textContent, recs: [...document.querySelectorAll('.soc-new li')].map((l) => l.children[0].hash), near: [...document.querySelectorAll('[aria-labelledby=ex-near] .soc-tile')].map((t) => [t.hash.replace('session', 'lap'), [...t.querySelectorAll('.soc-tag')].map((x) => x.textContent).find((x) => /^\+/.test(x)) ?? '']),
+      saves: [...document.querySelectorAll('.soc-studied > p')].map((p) => +p.textContent.match(/\d+/)[0]), busy: [...document.querySelectorAll('.soc-busy')].map((t) => [t.hash, +t.children[2].textContent.match(/\d+/)[0]]), who: [...document.querySelectorAll('.soc-follow b')].map((b) => b.textContent) }))
+    const x = await read()
+    const desc = (v) => v.every((n, i) => !i || n <= v[i - 1])
+    expect(x.title === 'New records this week' && x.near.length === 6 && x.saves.length === 6 && desc(x.saves) && x.saves.at(-1) >= 3 && x.busy.length === 4 && desc(x.busy.map((b) => b[1])) && x.who.length === 6, JSON.stringify(x))
+    await drawn(page, '.soc-busy canvas', 1, 'a track')
+    await hash(page, '#/records')
+    await page.waitForSelector('.soc-record')
+    const book = await page.$$eval('.soc-record', (r) => r.map((y) => [y.querySelector('.soc-rec-time').hash, Date.parse(y.querySelector('summary > .note').textContent)]))
+    const week = book.filter(([, at]) => at >= Date.UTC(2026, 11, 15)).map(([h]) => h)
+    expect(week.length > 0 && week.length < book.length && [...x.recs].sort().join() === week.sort().join(), `this week ${x.recs}, by the records ${week}`)
+    await hash(page, '#/?sort=pace')
+    await page.waitForSelector('.soc-card')
+    const pace = await everyCard(page, (y) => ({ h: y.querySelector('.soc-thumb').hash.replace('session', 'lap'), key: [y.querySelector('.soc-by b').textContent, y.querySelector('.soc-track').textContent].join(), tags: [...y.querySelectorAll('.soc-tag')].map((t) => t.textContent) }))
+    const near = pace.filter((p, i) => !p.tags.includes('Class record') && pace.findIndex((q) => q.key === p.key) === i).slice(0, 6).map((p) => p.h)
+    expect(near.join() === x.near.map((n) => n[0]).join(), `nearly records ${x.near}, by pace ${near}`)
+    await hash(page, '#/explore')
+    await open1()
+    const tall = await page.evaluate(() => document.documentElement.scrollHeight), first = await page.locator('.soc-follow li button').first()
+    await first.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.soc-follow button[aria-pressed=true]')
+    expect(await page.evaluate(() => document.documentElement.scrollHeight) === tall, 'following moved the page')
+    await page.reload()
+    await open1()
+    const now = await read()
+    expect(!now.who.includes(x.who[0]) && now.who[0] === x.who[1], `after ${x.who[0]} is followed: ${now.who}`)
+    await page.click('text=Two drivers head to head')
+    await page.waitForSelector('.soc-versus li')
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await hash(page, '#/explore')
+      await open1()
+      await page.waitForTimeout(100)
+      await fits(page, `Explore at ${width}`)
+      const bar = await page.$$eval('#nav a', (a) => a.filter((y) => y.getClientRects().length).map((y) => [y.textContent, Math.round(y.getBoundingClientRect().height), y.getBoundingClientRect().right]))
+      expect(bar.some((b) => b[0] === 'Explore') && bar.every((b) => b[2] <= width + 0.5 && (width > 700 || b[1] >= 44)), `the navigation at ${width}: ${JSON.stringify(bar)}`)
+    }
+    await dayAfter(page, 60)
+    await page.reload()
+    await open1()
+    const late = await read()
+    expect(late.title === 'The latest records' && late.recs.length === 6 && await page.isVisible('text=No record has fallen in the last seven days.') && late.busy.every((b) => b[1] === 0), `sixty days later: ${JSON.stringify(late)}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${x.recs.length} records this week as the Records page has them, 6 laps nearest one in Home's order, saved ${x.saves.join(', ')} times, ${x.busy.length} tracks; ${x.who[0]} followed and gone from it; sixty days later the latest instead; nothing of it fetched on Home; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
   // WEB-102. The records: the page against the leaderboards, and what a share is told. The first lap of a class
   // at a track is its record; an equal one takes nothing; a quicker one is a record, or only a personal best;
   // deleting it gives the record back.
@@ -5490,7 +5799,7 @@ print(json.dumps({
     })
     const said = []
     let k = 0
-    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/session/s6', '.soc-session h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
+    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/session/s6', '.soc-session h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/explore', '.soc-explore h1'], ['#/vs/apex_otter/turbo_turnip', '.soc-versus li'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await step(h, () => page.waitForSelector(sel, { timeout: 20000 }))
       const seen = await page.evaluate(() => window.__seen)

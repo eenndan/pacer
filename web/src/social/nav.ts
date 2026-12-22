@@ -28,6 +28,8 @@ const link = (href: string, text: string): HTMLAnchorElement => {
 }
 const home = link('#/', 'Home')
 const tracks = link('#/tracks', 'Tracks')
+const explore = link('#/explore', 'Explore')
+explore.className = 'explore'
 const records = link('#/records', 'Records')
 const activity = link('#/activity', 'Activity')
 activity.className = 'activity'
@@ -46,7 +48,7 @@ records.className = 'wide'
 // The mark index.html painted, in the same place, so the bar's arrival over it shows nothing.
 const brand = document.querySelector('.brand')?.cloneNode(true)
 if (brand) nav.append(brand)
-nav.append(home, tracks, records, activity, analyse, me, others, share, day)
+nav.append(home, explore, tracks, records, activity, analyse, me, others, share, day)
 
 const social = document.createElement('div')
 social.id = 'social'
@@ -75,12 +77,12 @@ function sync(): void {
   const band = page === 'home' && !!document.getElementById('drop')
   document.body.classList.toggle('home', band)
   document.body.classList.toggle('social', shown && !band)
-  for (const [a, on] of [[home, page === 'home'], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [me, page === 'me']] as const) {
+  for (const [a, on] of [[home, page === 'home'], [explore, page === 'explore'], [tracks, page === 'tracks'], [records, page === 'records'], [activity, page === 'activity'], [analyse, !shown], [me, page === 'me']] as const) {
     if (on) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
   const s = store.get().session
-  activity.hidden = !shown
+  activity.hidden = explore.hidden = !shown
   others.hidden = shown || !s || at !== s
   const laps = shown || !s || s.videoOnly ? 0 : s.laps.filter((l) => l.valid).length
   share.hidden = !laps
@@ -135,7 +137,7 @@ addEventListener('drop', (e) => {
   if (shown && !document.body.classList.contains('home') && e.dataTransfer?.types.includes('Files')) location.hash = '#/analyse'
 })
 
-for (const a of [home, tracks, records, activity, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
+for (const a of [home, explore, tracks, records, activity, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
 for (const b of [share, day]) b.addEventListener('click', () => {
   void import('./ShareSheet').then((m) => m.openShareSheet(b, b === day)).catch((e) => {
     console.error(e)

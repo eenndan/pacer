@@ -85,6 +85,12 @@ function FollowButton(props: { profile: UserProfile; set: (p: UserProfile) => vo
   )
 }
 
+/** The two of us, track by track (WEB-112). */
+function WithMe(props: { handle: string }) {
+  const me = useAsync(() => api.me(), [])
+  return <a class="soc-btn" href={to.versus(me.data?.handle ?? 'you', props.handle)}>Head to head</a>
+}
+
 /** km/h or mph (WEB-105): this browser's, whoever is signed in. */
 export function Units() {
   const [mph, set] = useState(U.mph)
@@ -128,7 +134,7 @@ export default function Profile(props: { handle: string; onMe?: () => void; save
             </dl>
           ) : null}
         </div>
-        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <FollowButton profile={p.data} set={p.set} />}
+        {isMe ? (editing ? null : <button type="button" onClick={() => edit(true)}>Edit profile</button>) : <><FollowButton profile={p.data} set={p.set} /><WithMe handle={user.handle} /></>}
         <dl class="soc-stats">
           {([['Laps', stats.laps], ['Tracks', stats.tracks], ['Records', stats.records]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}
         </dl>

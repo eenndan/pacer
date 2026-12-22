@@ -41,10 +41,14 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `unread` | → number | | **Items newer than `seenAt`; 0 signed out** |
 | `seen` | time → | | **Only moves forward** |
 | `records` | → laps | by track name | **The quickest lap of each track that has one** |
-| `recordBook` | → tracks, classes, history | track name; class order; newest step first | **Strictly quicker takes a record, so of equal laps the earlier holds. Margin to the next driver's best, 0 for a tie, null for nobody** |
+| `recordBook` | (track) → tracks, classes, history | track name; class order; newest step first | **Strictly quicker takes a record, so of equal laps the earlier holds. Margin to the next driver's best, 0 for a tie, null for nobody** |
 | `tracks`, `trackPages`, `track` | (id) → track, record, counts | by name | **The three agree. An unknown id: `not-found`** |
 | `trackLaps`, `userLaps` | id or handle → page of laps | newest first | **The feed's laps, narrowed. An unknown handle: `not-found`** |
-| `leaderboard` | track, class → rows | quickest first, the earlier of equals | **Each driver's best in the filter. Equal times share a rank and the next is skipped. The gap is to the first row of this table** |
+| `leaderboard` | track, class, conditions, since → rows | quickest first, the earlier of equals | **Each driver's best in the filter. Equal times share a rank and the next is skipped. The gap is to the first row of this table** |
+| `regulars` | track → drivers, laps, best | most laps, then quickest | **Counts and times are those of the laps there** (WEB-112) |
+| `lapClocks` | track, class → laps with their `t` | oldest first | **Every lap of the class; `t` is the telemetry's** (WEB-112) |
+| `versus` | two handles → both profiles, shared tracks | track name; class order | **Each one's best lap per class both have driven there; none in common, their best of any and no class. The other way round, the same laps. The same driver twice: `invalid`. Nobody: `not-found`** (WEB-112) |
+| `explore` | → records, near, studied, tracks, drivers | see `discover.ts` | **Records as `recordBook()` has them, last set first. `near` in the order of `pace`, one lap a driver, none that holds a record. No count of savers under three. Nobody I follow, and not me** (WEB-112) |
 | `user` | handle → profile | | **Counts are those of the laps. Every author in a list has a page, also for a reader who is signed out** |
 | `follow` | handle, on → profile | | **Sets a state: said twice, once. Oneself: `invalid`** |
 | `post` | id → lap | | **The lap as lists have it. Only here must `media.video` be filled in** |
@@ -52,7 +56,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `like` | id, on → state, count | | **Sets a state, also for three requests at once** |
 | `comments` | id → all of them | oldest first | **As many as the lap's `commentCount`** |
 | `comment` | id, text, `atM` → comment | | **Trimmed, 1 to 500 characters. `atM` from 0 to the lap's length, kept to 0.1 m; else `invalid`** |
-| `save`, `saved` | id, on → state; → page of laps | last saved first | **Sets a state: said again, a lap keeps its place. Off and on again, it is the last. Changes no count others see. Signed out: empty** |
+| `save`, `saved` | id, on → state; → page of laps | last saved first | **Sets a state: said again, a lap keeps its place. Off and on again, it is the last. Changes no count others see but `explore()`'s, told from three savers up. Signed out: empty** |
 | `share` | `ShareDraft` → lap | | **First in the feed at once, with its `honour`. Time to the millisecond; caption cut at 280. A new track's name, given again in any capitals, is the same track. Columns of unequal length, no time, or a value not on offer: `invalid`. With a `session` (WEB-109): 2 to 500 laps ascending by number, times to the millisecond, thirds that sum to their lap, lap `bestN` having the post's own time; else `invalid`. Kept with nothing the contract does not name, and in every answer that has the lap** |
 | `renameTrack` | id, name → track | | **Only for who added the track (`TrackPage.mine`): else `forbidden`. Another track's name in any capitals: `taken`. On its laps at once** |
 | `setMedia` | id, `MediaUpdate` → lap | | **Each step may be said twice. The poster outlives a failure. The clip's address answers byte ranges with 206 and stays the same. Another's lap is refused. A lap deleted meanwhile stays deleted, and its files with it** |
