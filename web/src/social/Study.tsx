@@ -12,7 +12,7 @@ import { TrackMap } from '../app/TrackMap'
 import type { TrackMapView } from '../app/trackMapView'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import type { LapTelemetry } from './contracts'
+import type { Comment, LapTelemetry } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
@@ -26,11 +26,14 @@ type GPanel = typeof import('../app/GMeter').default
 const REACH = 28   // px from the line within which a hovering mouse takes the map's cursor
 
 export default function Study(props: { id: string; vs: string | null }) {
-  const page = useAsync(async (): Promise<{ refs: Refs; tele: LapTelemetry }> => {
-    const [refs, tele] = await Promise.all([loadRefs(props.id), api.telemetry(props.id)])
-    return { refs, tele }
+  const page = useAsync(async (): Promise<{ refs: Refs; tele: LapTelemetry; pins: Comment[]; Pins: typeof import('./Pins') | null }> => {
+    // The comments with the page, so that nothing moves for them; without them it is still the lap.
+    const [refs, tele, all] = await Promise.all([loadRefs(props.id), api.telemetry(props.id), api.comments(props.id).catch(() => [])])
+    const pins = all.filter((c) => c.atM !== undefined)
+    return { refs, tele, pins, Pins: pins.length ? await import('./Pins').catch((e) => { console.error(e); return null }) : null }
   }, [props.id])
-  const refs = page.data?.refs ?? null, tele = page.data?.tele
+  const refs = page.data?.refs ?? null, tele = page.data?.tele, pins = page.data?.pins, Pins = page.data?.Pins
+  const places = useMemo(() => (tele ? pins!.map((c) => c.atM! / tele.lengthM) : []), [pins, tele])
   const { picked, vs } = chosen(refs, props.vs)
   // Which lap an answer is of: the views wait for it rather than draw the lap that was there before.
   const other = useAsync(async () => ({ id: vs?.id, tele: vs ? await telemetryOf(vs) : null }), [refs, vs?.id])
@@ -116,6 +119,7 @@ export default function Study(props: { id: string; vs: string | null }) {
       <section class="soc-panel soc-lap-map" aria-label="Map">
         <div class="soc-map-hit" onPointerMove={onMap} onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); onMap(e) } }}>
           {session ? <TrackMap session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} ghost={!!lap2} markerRef={map} sectorsRef={view} /> : null}
+          {session && Pins ? <Pins.OnMap view={view} x={session.x} y={session.y} n={last + 1} places={places} /> : null}
         </div>
       </section>
       <section class="soc-panel soc-lap-chart" aria-label="Speed and Δ">
@@ -128,10 +132,12 @@ export default function Study(props: { id: string; vs: string | null }) {
         <div class="soc-chart" role="slider" tabIndex={0} aria-label="Position on the lap" aria-valuemin={0} aria-valuemax={Math.round(tele.lengthM)}
           aria-valuenow={Math.round(at * tele.lengthM)} aria-valuetext={said} onKeyDown={key}>
           {session ? <SpeedChart session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} compare={!!lap2} markerRef={chart} onScrub={(k) => scrub(k / last)} /> : null}
+          {session && Pins ? <Pins.OnChart places={places} share={tele.lengthM / Math.max(tele.lengthM, lap2?.distanceM ?? 0)} /> : null}
         </div>
       </section>
-      <CornersLater post={post} vs={vs} mine={!!picked} isMine={refs.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
+      <CornersLater post={post} outline={refs.outline} vs={vs} mine={!!picked} isMine={refs.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { showStage(root.current); scrub(c.enter); video.current?.once(c.enter, c.exit) }} />
+      {Pins ? <Pins.PinList id={post.id} pins={pins!} corners={corners} lengthM={tele.lengthM} onGo={(f) => { showStage(root.current); scrub(f) }} /> : null}
       {session?.g && G ? <section class="soc-panel soc-study-g"><G session={session} lapN={1} marker={dial} at={() => Math.round(place.current * last)} open /></section> : null}
       <p class="note">Coaching and the statistics need the whole recording, so they are not here.</p>
     </article>

@@ -51,7 +51,7 @@ export function trickle(mine: readonly LapPost[], sample: readonly LapPost[], us
     if (rival && stood.every((q) => q === p || q.lapTimeS > p.lapTimeS)) {
       const lapTimeS = Math.round(p.lapTimeS * (0.995 + 0.003 * r()) * 1000) / 1000, trace = paced(rival.trace, lapTimeS / rival.trace.t[rival.trace.t.length - 1]!)
       out.laps.push({ ...rival, id: `s-${p.id}`, createdAt: at, lapTimeS, trace, sectorsS: sectorsOf(trace), caption: 'Had to answer that one.',
-        likeCount: 3 + Math.floor(r() * 20), commentCount: 0, likedByMe: false, honour: undefined, media: undefined })
+        likeCount: 3 + Math.floor(r() * 20), commentCount: 0, likedByMe: false, honour: undefined, media: undefined, session: undefined })
     }
   }
   const by = <T,>(all: T[], when: (x: T) => number) => all.filter((x) => when(x) <= now)

@@ -3,7 +3,7 @@
 
 import { U, kmh } from '../app/format'
 
-/** A corner of the lap; the places are fractions of its distance. */
+/** A corner of the track (WEB-109: every lap there has the same ones); the places are fractions of a lap's distance. */
 export interface Corner { n: number; enter: number; apex: number; exit: number; left: boolean; turnDeg: number }
 /** One lap's way through a corner: m/s, and metres before the apex where it began to brake (null: it didn't). */
 export interface Pass { entry: number; min: number; exit: number; brakeM: number | null }

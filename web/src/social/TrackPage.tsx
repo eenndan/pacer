@@ -4,10 +4,11 @@
 import { useState } from 'preact/hooks'
 import { gap, lapTime, metres } from '../app/format'
 import { api } from './api'
-import type { VehicleClass } from './contracts'
+import type { Track, VehicleClass } from './contracts'
+import { refreshFeed } from './kept'
 import { plain } from './maths'
 import { to } from './routes'
-import { Avatar, Failed, Heading, LapList, TrackOutline, day, plural, useAsync } from './ui'
+import { Avatar, Failed, Heading, LapList, TrackOutline, day, failed, plural, useAsync } from './ui'
 
 function Leaderboard(props: { id: string; classes: VehicleClass[] }) {
   const [cls, setCls] = useState<VehicleClass | null>(null)
@@ -43,11 +44,29 @@ function Leaderboard(props: { id: string; classes: VehicleClass[] }) {
   )
 }
 
+/** Another name for a track one added by sharing (WEB-109): a first share need not stop to ask for the right one. */
+function Rename(props: { track: Track; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [error, say] = useState<string | null>(null)
+  const save = (e: SubmitEvent) => {
+    e.preventDefault()
+    api.renameTrack(props.track.id, String(new FormData(e.currentTarget as HTMLFormElement).get('name'))).then(() => { refreshFeed(); props.onDone() }, (err) => say(failed(err)))
+  }
+  if (!open) return <button type="button" class="link soc-rename" onClick={() => setOpen(true)}>Rename the track</button>
+  return (
+    <form class="soc-say" onSubmit={save}>
+      <input name="name" aria-label="Track name" maxLength={60} defaultValue={props.track.name} autocomplete="off" ref={(e) => e?.focus()} />
+      <button type="submit">Save</button>
+      {error ? <span class="soc-err" role="alert">{error}</span> : null}
+    </form>
+  )
+}
+
 export function TrackView(props: { id: string }) {
   const t = useAsync(() => api.track(props.id), [props.id])
   if (t.error) return <Failed line={t.error} retry={t.code === 'not-found' ? undefined : t.retry} />
   if (!t.data) return <div aria-busy="true" aria-label="Loading the track"><div class="soc-skel head" /><div class="soc-skel card" /></div>
-  const { track, record, laps, drivers, classes } = t.data
+  const { track, record, laps, drivers, classes, mine } = t.data
   const facts: [string, string][] = [['Length', metres(track.lengthM)], ['Laps', String(laps)], ['Drivers', String(drivers)]]
   return (
     <div class="soc-track-page">
@@ -56,6 +75,7 @@ export function TrackView(props: { id: string }) {
         <div>
           <Heading title={track.name} />
           {track.country ? <p class="note">{track.country}</p> : null}
+          {mine ? <Rename track={track} onDone={t.retry} /> : null}
           <dl class="soc-stats">
             {record ? <div><dt>Record</dt><dd class="tnum accent"><a href={to.lap(record.id)}>{lapTime(record.lapTimeS)}</a></dd></div> : null}
             {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="tnum">{v}</dd></div>)}

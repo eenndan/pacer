@@ -12,6 +12,7 @@ export type Route =
   | { page: 'tracks' }
   | { page: 'records' }
   | { page: 'lap'; id: string; vs: string | null }
+  | { page: 'session'; id: string }   // a shared session (WEB-109): the id is its best lap's
   | { page: 'study'; id: string; vs: string | null }
   | { page: 'track'; id: string }
   | { page: 'user'; handle: string }
@@ -37,6 +38,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'tracks' && p.length === 1) return { page: 'tracks' }
   if (a === 'records' && p.length === 1) return { page: 'records' }
   if (a === 'me' && p.length === 1) return q === 'saved' ? { page: 'me', saved: true } : { page: 'me' }
+  if (a === 'session' && b && p.length === 2) return { page: 'session', id: b }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b }
   if (a === 'u' && b && p.length === 2) return { page: 'user', handle: b }
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
@@ -49,6 +51,7 @@ export const to = {
   search: (text: string) => `#/search${text && `?q=${encodeURIComponent(text)}`}`,
   lap: (id: string, vs?: string | null) => `#/lap/${encodeURIComponent(id)}${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
   study: (id: string, vs?: string | null) => `#/lap/${encodeURIComponent(id)}/analysis${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
+  session: (id: string) => `#/session/${encodeURIComponent(id)}`,
   track: (id: string) => `#/track/${encodeURIComponent(id)}`,
   user: (handle: string) => `#/u/${encodeURIComponent(handle)}`,
 }

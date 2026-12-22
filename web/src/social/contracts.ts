@@ -28,7 +28,12 @@ export interface User {
   avatarSeed: number
   homeTrackId: string | null
   bio: string
+  /** What they mostly drive (WEB-109); absent or null: not said. */
+  vehicleClass?: VehicleClass | null
+  /** The kart and its engine, in the driver's own words; one line, KART_MAX at most. */
+  kart?: string
 }
+export const KART_MAX = 60
 export const HANDLE_RE = /^[a-z0-9_]{2,20}$/
 
 export interface UserProfile {
@@ -38,6 +43,8 @@ export interface UserProfile {
   followers: number
   /** `records`: the class records this driver holds now, as the Records page lists them. */
   stats: { laps: number; tracks: number; records: number }
+  /** `user.homeTrackId` with its name (WEB-109); null: none, or one that is gone. */
+  homeTrack?: Pick<Track, 'id' | 'name'> | null
 }
 
 export interface Track {
@@ -57,6 +64,8 @@ export interface TrackPage {
   drivers: number
   /** The classes with at least one lap here, in VEHICLE_CLASSES order. */
   classes: VehicleClass[]
+  /** The reader added this track by sharing a lap there, so its name is theirs to change (WEB-109, `renameTrack`). */
+  mine?: boolean
 }
 
 /** One lap's telemetry, downsampled: `t.length` samples at equal steps of the lap's distance, from
@@ -92,6 +101,25 @@ export interface Honour {
   stands: boolean
 }
 
+/** One timed lap of a shared session (WEB-109). */
+export interface SessionLap {
+  /** Its number in the recording, from 1. */
+  n: number
+  /** Seconds, to the millisecond. */
+  timeS: number
+  /** As LapPost.sectorsS. Absent: the lap has no line to split. */
+  sectorsS?: number[]
+  /** Counts neither for the best lap nor for the consistency: it left the line, or the GPS dropped out in it. */
+  off?: boolean
+}
+/** A session: the timed laps of one recording as they were driven, two or more, ascending by `n`. No clock time. */
+export interface SessionLaps {
+  /** The lap the post is of: its `timeS` is the post's `lapTimeS`. */
+  bestN: number
+  laps: SessionLap[]
+}
+export const SESSION_LAPS_MAX = 500
+
 export interface LapPost {
   id: string
   author: User
@@ -114,6 +142,10 @@ export interface LapPost {
   /** On the reader's own shelf (`save`); absent: not (WEB-107). Nobody else is told. */
   savedByMe?: boolean
   honour?: Honour
+  /** The session this is the best lap of, when a whole session was shared (WEB-109). A session is therefore a lap's
+   *  post with this beside it: one id, one thread, one place in every list, record and leaderboard. Absent: a lap
+   *  shared alone, as every post before. */
+  session?: SessionLaps
   /** How far behind the record of its class at its track the lap is, as a part of it: 0 is the record, 0.03 is
    *  3% slower. Only in a feed sorted by 'pace' (WEB-105). */
   offRecord?: number
@@ -246,7 +278,14 @@ export interface SearchResults { drivers: UserProfile[]; tracks: TrackPage[] }
 export interface ProfileDraft {
   handle: string
   name: string
+  /** These are kept as they were when absent (WEB-109: all but `bio`). */
   bio?: string
+  /** The hue of the avatar is this modulo 360. */
+  avatarSeed?: number
+  /** null: none. An unknown one is 'not-found'. */
+  homeTrackId?: string | null
+  vehicleClass?: VehicleClass | null
+  kart?: string
 }
 
 /** What the analysis app hands over when a lap is shared. */
@@ -263,6 +302,8 @@ export interface ShareDraft {
   visibility: Visibility
   /** A clip will follow: the post starts with `media.state` 'preparing'. */
   video?: boolean
+  /** The whole session, this lap being its best (WEB-109): 'invalid' unless lap `bestN` is there with this time. */
+  session?: SessionLaps
 }
 
 /** Every method rejects with this and nothing else; `message` is one line fit to be shown. */
@@ -294,6 +335,8 @@ export interface SocialApi {
   /** Every track with its record and counts, by name (the Tracks page). */
   trackPages(): Promise<TrackPage[]>
   track(id: string): Promise<TrackPage>
+  /** Another name for a track the user added (WEB-109): 'forbidden' for any other, 'taken' when a track has it. */
+  renameTrack(id: string, name: string): Promise<Track>
   trackLaps(id: string, cursor?: string | null): Promise<FeedPage>
   leaderboard(trackId: string, filters?: LeaderboardFilters): Promise<LeaderboardEntry[]>
 

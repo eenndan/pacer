@@ -4,7 +4,6 @@ import { type ComponentType, render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { LapPage } from './LapPage'
-import { Me, Profile } from './Profile'
 import { parseRoute, type Route } from './routes'
 import { TrackView, Tracks } from './TrackPage'
 import { Failed } from './ui'
@@ -18,6 +17,7 @@ function Later<P extends object>(props: { load: () => Promise<{ default: Compone
   if (error) return <Failed line="This page didn't load — check the connection and try again." />
   return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
+const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
 function page(r: Route) {
@@ -31,8 +31,9 @@ function page(r: Route) {
     case 'records': return <Later key="records" load={records} with={{}} />
     case 'tracks': return <Tracks />
     case 'track': return <TrackView key={r.id} id={r.id} />
-    case 'user': return <Profile key={r.handle} handle={r.handle} />
-    case 'me': return <Me saved={!!r.saved} />
+    case 'session': return <Later key={r.id} load={session} with={{ id: r.id }} />
+    case 'user': return <Later key={r.handle} load={profile} with={{ handle: r.handle }} />
+    case 'me': return <Later key="me" load={me} with={{ saved: !!r.saved }} />
     case 'lost': return <Failed line="There is no page at this address." />
   }
 }

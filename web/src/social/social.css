@@ -74,7 +74,7 @@ a.soc-act:hover, button.soc-act:not(:disabled):hover { color: var(--fg); backgro
 .soc-card .soc-acts { margin: 0 calc(-1 * var(--s3)); }
 .soc-more { display: flex; justify-content: center; align-items: center; gap: var(--s3); padding: var(--s5) 0; }
 .soc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
-.soc-tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: baseline; padding: var(--s3); }
+.soc-tile { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: baseline; padding: var(--s3); }
 .soc a.soc-tile:hover { text-decoration: none; border-color: var(--line-2); background: var(--raise); }
 .soc-tile .soc-map { grid-column: 1 / -1; height: 130px; margin-bottom: var(--s2); }
 .soc-tile-time { font-size: var(--t-l); font-weight: 650; }
@@ -249,7 +249,10 @@ body.home .soc { padding-top: var(--s5); }
 .soc-sheet-lap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); align-items: center; }
 .soc-sheet-lap .soc-map { height: 140px; background: var(--bg); border-radius: var(--r2); }
 .soc-sheet-lap > div { display: flex; flex-direction: column; gap: var(--s2); }
-.soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; }
+.soc-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } .soc-fields .full { grid-column: 1 / -1; } .soc-sheet .soc-filter { margin: 0; }
+/* One row, a known track or a new one with its name: nothing under it moves when the tracks are in. */
+.soc-where { grid-column: 1 / -1; display: flex; gap: var(--s3); } .soc-where label { flex: 1 1 0; }
+.soc-whole { display: flex; flex-direction: column; min-height: 64px; }
 
 /* Two fifths of a page this wide is less than the table of thirds needs: halves. */
 @media (max-width: 900px) { .soc-corners { min-height: 600px; } .soc-lap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
