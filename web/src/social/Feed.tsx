@@ -1,10 +1,12 @@
 // Home (WEB-98): laps from everyone or from the drivers I follow (WEB-100), newest first, and the best
 // lap of every track. The first screen since WEB-102: index.html's drop screen is the band above it.
 
+import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { useStore } from '../app/store'
 import { api } from './api'
-import type { FeedScope } from './contracts'
+import { CONDITIONS, VEHICLE_CLASSES, type FeedScope } from './contracts'
+import { WHEN, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
 import { homeList } from './kept'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapList, useAsync } from './ui'
@@ -56,22 +58,59 @@ function Open() {
   ) : null
 }
 
-export function Feed(props: { scope: FeedScope }) {
+/** What the laps are narrowed to and their order; each choice is the address (filters.ts). Not on the page until
+ *  it is opened or in use: with a <select> in the page Chrome lays it out once more when a drop moves the address
+ *  (0.6 ms of the acknowledgement, measured). */
+function Filtered(props: { scope: FeedScope; f: Filters }) {
+  const { f } = props
+  const tracks = useAsync(() => api.tracks(), [])
+  const go = (patch: Filters) => location.replace(to.home(props.scope, writeFilters({ ...f, ...patch })))
+  const pick = (name: FilterName, label: string, any: string, all: readonly (readonly [string, string])[]) => (
+    <select aria-label={label} class={f[name] ? 'on' : undefined} value={f[name] ?? ''} onChange={(e) => go({ [name]: e.currentTarget.value })}>
+      <option value="">{any}</option>
+      {all.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+    </select>
+  )
+  const same = (a: readonly string[]) => a.map((x) => [x, x] as const)
+  return (
+    <div id="soc-filters" class="soc-filters" role="group" aria-label="Filters">
+      {pick('track', 'Track', 'Any track', tracks.data?.map((t) => [t.id, t.name] as const) ?? (f.track ? [[f.track, '…']] : []))}
+      {pick('class', 'Class', 'Any class', same(VEHICLE_CLASSES))}
+      {pick('cond', 'Conditions', 'Dry or wet', same(CONDITIONS))}
+      {pick('when', 'Shared', 'Any time', WHEN)}
+      {pick('sort', 'Order', 'Newest first', [['pace', 'Nearest the record']])}
+      <button type="button" aria-pressed={!!f.video} onClick={() => go({ video: f.video ? '' : '1' })}>Has video</button>
+      {Object.keys(f).length ? <a class="soc-act" href={to.home(props.scope)}>Clear</a> : null}
+    </div>
+  )
+}
+
+export function Feed(props: { scope: FeedScope; q?: string }) {
   const { scope } = props
+  const f = readFilters(props.q), q = writeFilters(f), here = to.home(scope, q)
+  const [open, setOpen] = useState(false)
   return (
     <div class="soc-home">
       <header class="soc-head">
         <Open />
         <Heading title="">Laps</Heading>
         <p class="note">Sample laps by invented drivers on invented tracks, plus the ones you share. All of it stays in this browser.</p>
-        <nav class="soc-filter" aria-label="Whose laps">
-          <a href="#/" aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
-          <a href="#/following" aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
-        </nav>
+        <div class="soc-bar1">
+          <nav class="soc-filter" aria-label="Whose laps">
+            <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
+            <a href={to.home('following', q)} aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
+          </nav>
+          <button type="button" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}>Filters</button>
+          <form role="search" onSubmit={(e) => { e.preventDefault(); location.hash = to.search(String(new FormData(e.currentTarget).get('q')).trim()) }}>
+            <input type="search" name="q" aria-label="Search drivers and tracks" placeholder="Find a driver or a track" autocomplete="off" />
+          </form>
+        </div>
+        {open || q ? <Filtered scope={scope} f={f} /> : null}
       </header>
       <Records />
       <section class="soc-feed" aria-label="Laps">
-        <LapList kept={homeList(scope)} load={(c) => api.feed(c, scope)} empty={scope === 'following' ? <WhoToFollow /> : <p>No laps yet.</p>} />
+        <LapList key={here} kept={homeList(here)} load={(c) => api.feed(c, { ...queryOf(f, Date.now()), scope })}
+          empty={q ? <><p>No laps like that.</p><p><a class="soc-btn" href={to.home(scope)}>Clear the filters</a></p></> : scope === 'following' ? <WhoToFollow /> : <p>No laps yet.</p>} />
       </section>
     </div>
   )

@@ -1054,7 +1054,7 @@ if (maplineFx) {
       else console.log(`map line ${name}: grip envelope ${env.toFixed(6)} g (${s.g.source} meter), rel |Δ| ${(Math.abs(env - fx.env[name]) / fx.env[name]).toExponential(2)} to the desktop's`)
     }
     const bad = [], tally = {}
-    let vmax = 0, lmax = 0, dmaxL = 0, nVals = 0, nBuckets = 0
+    let vmax = 0, lmax = 0, dmaxL = 0, nVals = 0, nBuckets = 0, nMph = 0
     for (const [lapN, modes] of Object.entries(laps)) {
       const lap = s.laps.find((l) => l.n === Number(lapN))
       const line = lap && lapLine(s, lap)
@@ -1065,6 +1065,11 @@ if (maplineFx) {
         tally[`${mode} ${st}`] = (tally[`${mode} ${st}`] ?? 0) + 1
         const at = `lap ${lapN} ${mode}`
         if (st !== w.status) { bad.push(`${at}: web ${st}, desktop ${w.status}`); continue }
+        if (w.mph) {     // WEB-105: the desktop's other unit
+          const m = speedColour(line, 'mph', 0.621371), said = m.kind === 'hint' ? [m.text, ''] : [m.loText, m.hiText]
+          nMph++
+          if (said.join('…') !== w.mph.join('…') || m.kind !== st) bad.push(`${at} in mph: "${said.join('…')}" ≠ "${w.mph.join('…')}"`)
+        }
         if (st === 'hint' && g.text !== w.text) bad.push(`${at}: hint "${g.text}" ≠ "${w.text}"`)
         if (st !== 'painted') continue
         if (g.loText !== w.loText || g.hiText !== w.hiText) bad.push(`${at}: legend "${g.loText}"…"${g.hiText}" ≠ "${w.loText}"…"${w.hiText}"`)
@@ -1095,7 +1100,7 @@ if (maplineFx) {
     if (!(dmaxL <= 1e-9)) bad.push(`Δ / Δ rate limits max |Δ| ${dmaxL}`)
     if (bad.length) fail(`map line ${name}: ${bad.slice(0, 6).join('; ')}`)
     else console.log(`map line ${name}: ${Object.keys(laps).length} laps × ${Object.keys(Object.values(laps)[0] ?? {}).length} channels ` +
-      `(${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ')}): statuses, hints and legends string-equal, ` +
+      `(${Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ')}): statuses, hints and legends string-equal${nMph ? ` (Speed's in mph too, ${nMph})` : ''}, ` +
       `${nBuckets} segment buckets identical, speed / pedal limits max rel |Δ| ${lmax.toExponential(2)}, Δ / Δ rate limits ${dmaxL.toExponential(2)}, ${nVals} values max rel |Δ| ${vmax.toExponential(2)}`)
   }
 }
@@ -2599,6 +2604,62 @@ if (!realFiles.length) {
     const want = Q.deltaTo(p.trace, rec.trace)
     want.forEach((d, i) => { if (Math.abs(CMP.deltaBetween(s, 1, 2, s.t[4 * i]) - d) > 1e-6) fail(`social ${id}: Δ at sample ${i}: ${CMP.deltaBetween(s, 1, 2, s.t[4 * i])} ≠ ${d}`) })
   }
+  // WEB-105: the feed's filters, its order and its pages, over the sample laps against a plain count of them
+  const ids = (l) => l.map((p) => p.id).join()
+  for (const q of [{}, { trackId: 'marrow-bay' }, { vehicleClass: 'Junior', conditions: 'Dry' }, { since: w.posts[20].createdAt }, { video: true }]) {
+    const want = w.posts.filter((p) => (!q.trackId || p.track.id === q.trackId) && (!q.vehicleClass || p.vehicleClass === q.vehicleClass) && (!q.conditions || p.conditions === q.conditions) && !(p.createdAt < q.since) && !q.video)
+    eq(`feed ${JSON.stringify(q)}`, ids(Q.feedOf(w.posts, q)), ids(want))
+    for (const sort of ['newest', 'pace']) {
+      const all = Q.feedOf(w.posts, { ...q, sort }), got = []
+      let c = null, pages = 0
+      do { const p = Q.pageOf(all, c, 7); got.push(...p.items); c = p.next; pages++ } while (c && pages < 99)
+      eq(`feed ${JSON.stringify(q)} by ${sort}, in pages of 7`, ids(got), ids(all))
+    }
+  }
+  const pace = Q.feedOf(w.posts, { sort: 'pace' }), stand = Q.recordBook(w.posts).flatMap((t) => t.classes.map((c) => c.lap.id))
+  eq('by pace: the records first', pace.slice(0, stand.length).map((p) => p.id).sort(), stand.sort())
+  if (!pace.every((p, i) => !i || p.offRecord >= pace[i - 1].offRecord)) fail('social: by pace, not in order')
+  // a lap shared while the list is open moves nothing on the next page
+  const fresh = { ...w.posts[0], id: 'zz', createdAt: w.posts[0].createdAt + 1 }
+  eq('a new lap shifts no page', ids(Q.pageOf(Q.feedOf([fresh, ...w.posts], {}), Q.pageOf(Q.feedOf(w.posts, {}), null, 8).next, 8).items), ids(w.posts.slice(8, 16)))
+  eq('search', [['Björn Åke', 'bjorn'], ['Björn Åke', ' AKE '], ['Björn Åke', 'orn'], ['Björn Åke', 'x'], ['a', '']].map(([a, b]) => Q.matches(a, b)), [2, 2, 1, 0, 2])
+  const F = await import('../social/filters.ts')
+  eq('filters', ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'sort=pace&class=Junior', 'class=Rocket&when=9y&video=2&sort=x&x=1'].map((s) => F.writeFilters(F.readFilters(s))), ['', 'track=q&class=Junior&cond=Wet&when=7d&video=1&sort=pace', 'class=Junior&sort=pace', ''])
+  eq('routes with a question', ['#/?class=Junior', '#/following?sort=pace', '#/search?q=a%20b', '#/search', '#/activity', '#/activity/x', '#/track/q?x=1'].map((h) => RT.parseRoute(h)),
+    [{ page: 'home', scope: 'everyone', q: 'class=Junior' }, { page: 'home', scope: 'following', q: 'sort=pace' }, { page: 'search', q: 'a b' }, { page: 'search', q: '' }, { page: 'activity' }, { page: 'lost' }, { page: 'track', id: 'q' }])
+  // ...and what others did about a lap of one's own: each reaction once, at its time, the same whenever it is asked
+  const R = await import('../social/reactions.ts'), t0 = Date.UTC(2026, 11, 22), base = w.posts.find((p) => p.track.id === 'quillmere' && p.vehicleClass === 'Rental') ?? w.posts[0]
+  const own = { ...base, id: 'u-1', author: { id: 'me' }, lapTimeS: 20, createdAt: t0, likeCount: 0 }
+  const by = (min) => R.trickle([own], w.posts, w.users, t0 + min * 6e4), count = (r) => [r.likes.length, r.comments.length, r.follows.length, r.laps.length]
+  const later = by(1e5)
+  eq('nothing before its time', count(by(1.9)), [0, 0, 2, 0])
+  if (!(later.likes.length >= 3 && count(later).slice(1).join() === '1,3,1' && new Set(later.likes.map((l) => l.user.id)).size === later.likes.length)) fail(`social reactions: ${count(later)}`)
+  eq('the same again', JSON.stringify(by(1e5)), JSON.stringify(later))
+  for (const m of [3, 9, 13, 60]) if (!by(m).likes.every((l) => later.likes.some((k) => k.at === l.at && k.user.id === l.user.id && l.at <= t0 + m * 6e4))) fail(`social reactions at ${m} min`)
+  const acts = R.itemsOf('me', [own, ...later.laps, ...w.posts], [...w.comments, ...later.comments], later.likes, later.follows, () => true)
+  const beat = acts.filter((i) => i.kind === 'beaten')
+  if (!(beat.length === 1 && beat[0].by.id === later.laps[0].id && beat[0].by.lapTimeS < 20 && beat[0].lap.id === 'u-1' && acts.length === count(later).reduce((a, b) => a + b) && acts.every((a, i) => !i || a.at <= acts[i - 1].at))) fail(`social activity: ${JSON.stringify(beat)}, ${acts.length} items`)
+  eq('a slower lap is not answered', R.trickle([{ ...own, lapTimeS: 999 }], w.posts, w.users, t0 + 1e10).laps.length, 0)
+  eq('nor one on a track of one\'s own', R.trickle([{ ...own, track: { ...own.track, id: 'u-t' } }], w.posts, w.users, t0 + 1e10).laps.length, 0)
+  // WEB-105: speeds as the desktop prints them in either unit (units.format_speed), and burnt into a video
+  const FM = await import('../app/format.ts'), OV = await import('../export/overlay.ts')
+  const speeds = JSON.parse(readFileSync(join(here, 'fixtures', 'mapline.json'), 'utf8')).units
+  const burnt = () => {
+    const said = [], ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 10 }) : k === 'fillText' ? (s) => said.push(s) : () => {}), set: (o, k, v) => ((o[k] = v), true) })
+    OV.drawOverlay(ctx, 1280, 720, { lapN: 2, lapElapsedS: 1, lapTimeS: 40, speedMs: 27.5, isBest: true, trackX: [], trackY: [], markerX: 0, markerY: 0 })
+    return said.join('')
+  }
+  for (const mph of [false, true]) {
+    FM.setUnits(mph)
+    for (const [v, km, mi, mi1] of speeds) {
+      eq(`${v} km/h`, `${FM.kmh(v / 3.6)} ${FM.U.speed}`, mph ? mi : km)
+      if (mph) eq(`${v} km/h, one decimal`, `${FM.kmh(v / 3.6, 1)} ${FM.U.speed}`, mi1)
+    }
+    eq('a length', FM.metres(697), mph ? '2287 ft' : '697 m')
+    if (!burnt().includes(mph ? '62mph' : '99km/h')) fail(`units: the overlay prints ${burnt()}`)
+  }
+  FM.setUnits(false)
+  console.log(`social: filters, order and pages as counted; ${acts.length} reactions to one lap, each at its time; ${speeds.length} speeds string-equal to the desktop's in km/h and mph`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
   eq('digest', digest, '6c1005a6a11b2bc0')
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)

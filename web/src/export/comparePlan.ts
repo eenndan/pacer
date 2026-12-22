@@ -10,6 +10,7 @@
 //
 // Runs in the export worker: the Session's few columns it reads are cloned there, so the page's
 // chunks carry none of this.
+import { U } from '../app/format'
 import type { Session } from '../contracts'
 import { pairFlagged, refElapsedAt } from '../analysis/compare'
 import { lapColumnsOf } from '../analysis/delta'
@@ -133,7 +134,7 @@ export function comparePlan(ps: PlanSession, aN: number, bN: number, fps: number
   const flagged = pairFlagged(s, aN, bN)
   const name = (l: typeof a) => `LAP ${l.n}${l.clean ? '' : ' · ⚠ not counted'}   `
   const nameA = name(a), nameB = name(b)
-  const kmh = (t: number) => pyFixed(s.speed[nearest(s.t, t)]! * 3.6, 0)
+  const kmh = (t: number) => pyFixed(s.speed[nearest(s.t, t)]! * U.kmh, 0)
   const g = [{ j: 0 }, { j: 0 }, { j: 0 }, { j: 0 }]
   const kB = new Int32Array(n)
   const frames: CompareFrame[] = []

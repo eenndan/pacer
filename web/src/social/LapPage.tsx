@@ -3,9 +3,9 @@
 // thirds, the comments.
 
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { gap, kmh, lapTime } from '../app/format'
+import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
-import type { ClipSync } from './clipSync'
+import type { Clip } from './clipSync'
 import { COMMENT_MAX, type LapPost, type LapTrace } from './contracts'
 import { M, drawChart, mapFraction, readout } from './draw'
 import { LapVideo } from './LapVideo'
@@ -166,7 +166,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const d = page.data
   const { picked, vs } = chosen(d, props.vs)
   useEffect(() => setAt(null), [props.id])
-  const video = useRef<ClipSync | null>(null)
+  const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
   const scrub = useCallback((f: number) => { setAt(f); video.current?.seek(f) }, [])
   const playing = useCallback(() => video.current?.playing ?? false, [])
@@ -185,7 +185,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         </Heading>
         <div class="soc-lap-what">
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
-          <span class="note">{[post.track.country, `${post.track.lengthM} m`].filter(Boolean).join(' · ')}</span>
+          <span class="note">{[post.track.country, metres(post.track.lengthM)].filter(Boolean).join(' · ')}</span>
           <Tags post={post} />
           {record?.id === post.id ? <span class="soc-tag own">Track record</span> : null}
         </div>
@@ -202,9 +202,9 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {d.isMine ? <Remove post={post} /> : null}
         </div>
       </header>
-      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} />
+      <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map"><LineMap lap={post.trace} at={at} onAt={scrub} playing={playing} />
-        <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} km/h</span></p>
+        <p class="note soc-key"><span class="tnum">{kmh(post.trace.minSpeed)}</span><i aria-hidden="true" /><span class="tnum">{kmh(post.trace.maxSpeed)} {U.speed}</span></p>
       </section>
       <section class="soc-panel soc-lap-chart" aria-label="Speed">
         <p class="soc-legend">

@@ -44,13 +44,25 @@ export interface CompareJob {
   out: FileSystemFileHandle | null
 }
 
+/** WEB-105: the video of a sample lap, drawn from its telemetry (sampleFrame.ts): columns as contracts.ts LapTrace. */
+export interface SampleJob {
+  type: 'start'
+  mode: 'sample'
+  t: number[]
+  x: number[]
+  y: number[]
+  lengthM: number
+  out: FileSystemFileHandle
+}
+
 /** The desktop's name for a comparison (export_controller._compare_door): the first chapter's stem
  *  and the pair, GX010067_lap14_vs_lap15_compare.mp4. */
 export const compareName = (file: string, a: number, b: number): string =>
   `${file.replace(/\.[^.]*$/, '')}_lap${a}_vs_lap${b}_compare.mp4`
 
-export type ExportJob = LapJob | CompareJob
-export type ExportToWorker = ExportJob | { type: 'cancel' }
+/** `mph`: the speeds burnt in are miles an hour (WEB-105); a worker cannot read the choice itself. */
+export type ExportJob = (LapJob | CompareJob) & { mph?: boolean }
+export type ExportToWorker = ExportJob | SampleJob | { type: 'cancel' }
 
 /** What was made: the media time of its first frame, its picture's size and rate. */
 export interface ClipFacts { t0: number; width: number; height: number; fps: number }

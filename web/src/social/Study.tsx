@@ -5,13 +5,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { deltaBetween } from '../analysis/compare'
-import { gap, kmh, lapTime } from '../app/format'
+import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { loadGMeter } from '../app/lazySlots'
 import { SpeedChart } from '../app/SpeedChart'
 import { TrackMap } from '../app/TrackMap'
 import type { TrackMapView } from '../app/trackMapView'
 import { api } from './api'
-import type { ClipSync } from './clipSync'
+import type { Clip } from './clipSync'
 import type { LapTelemetry } from './contracts'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
@@ -43,7 +43,7 @@ export default function Study(props: { id: string; vs: string | null }) {
 
   const map = useRef<((i: number | null) => void) | null>(null), chart = useRef<((i: number | null) => void) | null>(null), dial = useRef<((i: number | null) => void) | null>(null)
   const view = useRef<TrackMapView | null>(null)
-  const video = useRef<ClipSync | null>(null)
+  const video = useRef<Clip | null>(null)
   const place = useRef(0)
   const [at, setAt] = useState(0)
   const last = (tele?.t.length ?? 1) - 1
@@ -68,7 +68,7 @@ export default function Study(props: { id: string; vs: string | null }) {
   const { post, record, mine, open } = refs, own = mine.length + open.laps.length
   const i = Math.round(at * last), lap2 = session?.laps[1]
   const speed2 = lap2 && other.data?.tele ? ` vs ${kmh(atFraction(other.data.tele.speed, at))}` : ''
-  const said = `${Math.round(at * tele.lengthM)} m · ${kmh(tele.speed[i]!)}${speed2} km/h${session && lap2 ? ` · Δ ${gap(deltaBetween(session, 1, 2, session.t[i]!))}` : ''}`
+  const said = `${metres(at * tele.lengthM)} · ${kmh(tele.speed[i]!)}${speed2} ${U.speed}${session && lap2 ? ` · Δ ${gap(deltaBetween(session, 1, 2, session.t[i]!))}` : ''}`
 
   const onMap = (e: PointerEvent) => {
     const v = view.current, held = (e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)
@@ -109,7 +109,7 @@ export default function Study(props: { id: string; vs: string | null }) {
         </div>
         {picked && !picked.post && !open.sure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}
       </header>
-      <LapVideo post={post} isMine={refs.isMine} at={at} onAt={move} sync={video} />
+      <LapVideo post={post} isMine={refs.isMine} at={at} onAt={move} sync={video} vs={vs} vsName={picked ? 'Your lap' : 'Record'} mine={!!picked} />
       <section class="soc-panel soc-lap-map" aria-label="Map">
         <div class="soc-map-hit" onPointerMove={onMap} onPointerDown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); onMap(e) } }}>
           {session ? <TrackMap session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} ghost={!!lap2} markerRef={map} sectorsRef={view} /> : null}

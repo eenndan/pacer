@@ -7,6 +7,7 @@
 //   clip:    overlay's path without the overlay, small, for a shared lap's page (WEB-100)
 //   compare: two laps, one over the other (WEB-97): two such decoders at once, each reading its own
 //            lap forward from one keyframe (never a seek per frame), into one canvas and encoder
+//   sample:  the video of a sample lap (WEB-105), each frame drawn, nothing decoded
 //
 // Audio packets are always copied, never decoded. Every stage is bounded (Q_* below), so memory
 // stays flat however long the lap is, and the output streams to the save handle's writable: the
@@ -20,11 +21,14 @@ import {
   EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, StreamTarget,
   type InputAudioTrack, type InputVideoTrack, type StreamTargetChunk, type Target,
 } from 'mediabunny'
+import { setUnits } from '../app/format'
 import { interpAt } from '../analysis/lag'
 import { drawOverlay } from './overlay'
 import { comparePainter } from './compareOverlay'
 import { avcCodec, compareBitrate, compareFps, compareGeometry, comparePlan } from './comparePlan'
-import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob } from './protocol'
+import { CROSSES_FILES, type ClipFacts, type CompareJob, type ExportChapter, type ExportFromWorker, type ExportJob, type ExportToWorker, type LapJob, type SampleJob } from './protocol'
+import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, sampleFrames } from '../social/clipStore'
+import { drawSample } from './sampleFrame'
 
 const Q_DECODE = 6 // packets queued inside the decoder
 const Q_FRAMES = 3 // decoded frames waiting to be drawn
@@ -249,9 +253,9 @@ interface SinkOptions {
 }
 
 async function openSink({ W, H, fps, bitrate, durS, total, segs, to, out, keyS = KEY_EVERY_S }: SinkOptions) {
-  const first = segs[0]
-  const aCfg = first.at ? await first.at.getDecoderConfig() : null
-  const aCodec = first.at ? await first.at.getCodec() : null
+  const at = segs[0]?.at   // none in a sample's
+  const aCfg = at ? await at.getDecoderConfig() : null
+  const aCodec = at ? await at.getCodec() : null
   const progress = makeProgress(total)
   // hardware if the platform has one, anything otherwise
   const encBase: VideoEncoderConfig = {
@@ -369,13 +373,31 @@ async function openDecoder(s: Seg, onFrame: (f: VideoFrame, t: number) => void, 
 }
 
 // ---- the job ------------------------------------------------------------------------------------
-async function run(job: ExportJob): Promise<{ blob?: Blob; frames: number; encoder: string; clip?: ClipFacts }> {
+async function run(job: ExportJob | SampleJob): Promise<{ blob?: Blob; frames: number; encoder: string; clip?: ClipFacts }> {
+  if (job.mode === 'sample') return sample(job)
+  setUnits(!!job.mph)
   if (job.mode === 'compare') return compare(job)
   const segs = await openSegs(job.chapters, job.lap.startMediaT, job.lap.endMediaT)
   try {
     return job.mode === 'quick' ? await quick(job, segs) : await overlay(job, segs)
   } finally {
     for (const s of segs) s.input.dispose?.()
+  }
+}
+
+async function sample(job: SampleJob) {
+  const W = SAMPLE_W, H = SAMPLE_H, fps = SAMPLE_FPS, lapS = job.t[job.t.length - 1]!, total = sampleFrames(lapS)
+  const sink = await openSink({ W, H, fps, bitrate: 1.2e6, keyS: CLIP_KEY_S, durS: total / fps, total, segs: [], to: 0, out: job.out })
+  try {
+    for (let k = 0; k < total; k++) {
+      await sink.room()
+      drawSample(sink.ctx, job, k)
+      sink.encode(k / fps)
+    }
+    return { ...(await sink.finish()), clip: { t0: 0, width: W, height: H, fps } }
+  } catch (e) {
+    await sink.abort()
+    throw e
   }
 }
 

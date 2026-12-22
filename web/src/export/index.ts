@@ -2,6 +2,7 @@
 // click, so this must run inside one), then hands the lap to export.worker.ts and reports back.
 // The worker — and mediabunny with it — is only fetched when an export starts.
 import type { ChapterFile, Lap, Session } from '../contracts'
+import { U } from '../app/format'
 import { deltaAlongLap } from '../analysis/delta'
 import { mark } from '../perf'
 import { fmtLapTime } from './overlay'
@@ -117,7 +118,7 @@ export function startExport(opts: ExportOptions): ExportHandle {
         else if (m.type === 'error') reject(new Error(m.line))
       }
       w.onerror = (ev) => reject(new Error(`Export failed: ${ev.message || 'the export worker stopped'}`))
-      w.postMessage(job, job.mode === 'compare' ? [] : [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
+      w.postMessage({ ...job, mph: U.mph }, job.mode === 'compare' ? [] : [job.mediaT.buffer, job.x.buffer, job.y.buffer, job.speed.buffer,
         ...(job.delta ? [job.delta.elapsed.buffer, job.delta.deltaS.buffer] : [])])
     }).finally(() => w.terminate())
     completed = true

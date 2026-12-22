@@ -20,6 +20,8 @@ altitude all NaN (no channel), a NaN hole in each lap's [1/3, 1/2] of its time (
 nan-min/max legend), the g-meter's lateral and longitudinal ×0.1 (the envelope's 0.3 g floor), and
 no g signal at all (no grip channel).
 
+WEB-105: Speed's legend in mph too, and units.format_speed over a range of speeds.
+
 Run from the repo root, jailed:
   QT_QPA_PLATFORM=offscreen PACER_APP_SUPPORT_JAIL=1 .pixi/envs/default/bin/python \
       web/src/analysis/dump_mapline.py [out.json]
@@ -35,7 +37,7 @@ sys.path.insert(0, HERE)
 import dump_oracle as do  # noqa: E402  (puts the repo root on sys.path, asserts the jail)
 import numpy as np  # noqa: E402
 
-from studio import driving_channels, ingest, load, map_render, map_view, theme  # noqa: E402
+from studio import driving_channels, ingest, load, map_render, map_view, theme, units  # noqa: E402
 from studio.dev import synth_gopro as sg  # noqa: E402
 from studio.session import Session  # noqa: E402
 
@@ -96,8 +98,11 @@ def lap_case(s, lap_id, with_values, modes=MODES, patch=None):
             out[mode] = {"status": "none"}
             continue
         seg_buckets, lo_txt, hi_txt = got
+        # WEB-105: the same legend in the desktop's other unit
+        mph = map_render.rainbow_channel(mode, t, ch["x_m"], ch["y_m"], ch["speed_kmh"], ch["dist_m"], None, None,
+                                         speed_unit=units.MPH)[1:] if mode == "speed" else None
         if seg_buckets is None:
-            out[mode] = {"status": "hint", "text": lo_txt}
+            out[mode] = {"status": "hint", "text": lo_txt, **({"mph": mph} if mph else {})}
             continue
         vals, lo, hi = values(mode, ch, grip, elev, pedal, grid, frac)
         seg = 0.5 * (vals[:-1] + vals[1:])
@@ -109,6 +114,8 @@ def lap_case(s, lap_id, with_values, modes=MODES, patch=None):
         assert np.array_equal(again, seg_buckets), (mode, lap_id)   # the values ARE what it bucketed
         row = {"status": "painted", "lo": lo, "hi": hi, "loText": lo_txt, "hiText": hi_txt,
                "buckets": "".join("-" if b < 0 else format(int(b), "x") for b in seg_buckets)}
+        if mph:
+            row["mph"] = mph
         if mode == "elevation":
             # map_view._build_rainbow's wording around map_render's "lowest" / "+N m"
             row["short"] = [f"{map_view.ELEVATION_SOURCE_SHORT}: {lo_txt}",
@@ -218,7 +225,10 @@ def main(out_path):
     with open(out_path, "w") as f:
         json.dump({"generator": "web/src/analysis/dump_mapline.py", "n": theme.MAP_RAINBOW_N,
                    "colors": colors, "cases": cases,
-                   "env": envs, "seeded": seeded}, f, separators=(",", ":"), ensure_ascii=False)
+                   "env": envs, "seeded": seeded,
+                   # WEB-105: units.format_speed over km/h values, as its readouts print them
+                   "units": [[v, units.format_speed(v, units.KMH), units.format_speed(v, units.MPH), units.format_speed(v, units.MPH, decimals=1)]
+                             for v in (round(k * 0.773, 3) for k in range(261))]}, f, separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {out_path} ({os.path.getsize(out_path)} bytes): "
           + ", ".join(f"{k} {len(v)} laps" for k, v in cases.items()))
 

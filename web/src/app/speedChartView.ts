@@ -6,7 +6,7 @@
 import type { Lap, Session } from '../contracts'
 import { DELTA_GRID_N, type LapDelta, lapDelta } from '../analysis/delta'
 import { deltaBetween, pairDelta, pairFlagged } from '../analysis/compare'
-import { gap } from './format'
+import { U, gap } from './format'
 import {
   type CanvasSize,
   THEME,
@@ -18,7 +18,6 @@ import {
   strokePolyline,
 } from './canvas'
 
-const KMH = 3.6
 const M = { l: 38, r: 10, t: 22, b: 22 } // plot margins, CSS px
 const LABEL_GAP = 6 // plots_view.CORNER_LABEL_GAP_PX: the air kept between two corner labels
 const STRIP_GAP = 8 // between the speed plot and the Δ strip, CSS px
@@ -126,7 +125,7 @@ export class SpeedChartView {
     if (!lap) return
     ctx.setTransform(this.size.dpr, 0, 0, this.size.dpr, 0, 0)
     const d = s.dist[sampleIdx]! - s.dist[lap.startIdx]!
-    const v = s.speed[sampleIdx]! * KMH
+    const v = s.speed[sampleIdx]! * U.kmh
     const px = this.xPx(d)
     const py = this.yPx(v)
     const top = M.t
@@ -148,7 +147,7 @@ export class SpeedChartView {
     ctx.arc(px, py, 3.5, 0, Math.PI * 2)
     ctx.fillStyle = THEME.marker
     ctx.fill()
-    const label = `${Math.round(v)} km/h`
+    const label = `${Math.round(v)} ${U.speed}`
     ctx.font = THEME.fontBold
     const tw = ctx.measureText(label).width
     const right = this.size.w - M.r
@@ -230,7 +229,7 @@ export class SpeedChartView {
     for (const l of laps) {
       dMax = Math.max(dMax, s.dist[l.endIdx]! - s.dist[l.startIdx]!)
       for (let i = l.startIdx; i <= l.endIdx; i++) {
-        const v = s.speed[i]! * KMH
+        const v = s.speed[i]! * U.kmh
         if (v < v0) v0 = v
         if (v > v1) v1 = v
       }
@@ -272,20 +271,20 @@ export class SpeedChartView {
       ctx.stroke()
       ctx.fillText(String(Math.round(v)), x0 - 6, y)
     }
-    const dStep = niceStep(this.xMax, Math.max(2, Math.floor((x1 - x0) / 90)))
+    const dStep = niceStep(this.xMax * U.m, Math.max(2, Math.floor((x1 - x0) / 90)))
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
-    for (let d = 0; d <= this.xMax + 1e-9; d += dStep) {
-      const x = Math.round(this.xPx(d)) + 0.5
+    for (let d = 0; d <= this.xMax * U.m + 1e-9; d += dStep) {
+      const x = Math.round(this.xPx(d / U.m)) + 0.5
       ctx.beginPath()
       ctx.moveTo(x, y1)
       ctx.lineTo(x, y1 + 4)
       ctx.stroke()
-      ctx.fillText(d === 0 ? '0 m' : String(Math.round(d)), x, y1 + 6)
+      ctx.fillText(d === 0 ? `0 ${U.dist}` : String(Math.round(d)), x, y1 + 6)
     }
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText('km/h', 4, 2)
+    ctx.fillText(U.speed, 4, 2)
 
     const ref = this.primary ?? laps[0]!
     // WEB-55: the sector boundary guides (plots_view._draw_sector_lines: a dashed text_muted line
@@ -477,7 +476,7 @@ export class SpeedChartView {
     for (let j = 0; j < n; j++) {
       const i = l.startIdx + j
       xy[2 * j] = this.xPx(s.dist[i]! - d0)
-      xy[2 * j + 1] = this.yPx(s.speed[i]! * KMH)
+      xy[2 * j + 1] = this.yPx(s.speed[i]! * U.kmh)
     }
     return downsampleMinMax(xy)
   }

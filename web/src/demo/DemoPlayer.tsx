@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../contracts'
+import { U } from '../app/format'
 import { formatLapTime } from '../video/mediaClock'
 import { VirtualClockSync } from './virtualClock'
 
@@ -103,7 +104,7 @@ function draw(c: HTMLCanvasElement, s: Session, idx: number, t: number): void {
   g.fillStyle = '#e8eaed'
   g.font = `600 ${Math.round(34 * dpr)}px system-ui,-apple-system,sans-serif`
   g.textBaseline = 'bottom'
-  g.fillText(`${Math.round(p.v * 3.6)} km/h`, 16 * dpr, H - 14 * dpr)
+  g.fillText(`${Math.round(p.v * U.kmh)} ${U.speed}`, 16 * dpr, H - 14 * dpr)
   g.font = `${Math.round(12 * dpr)}px system-ui,-apple-system,sans-serif`
   g.textBaseline = 'top'
   g.fillStyle = '#c3c8cf'

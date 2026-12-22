@@ -7,7 +7,15 @@ import { atFraction, fractionAt } from './maths'
 
 const INTO_FRAME_S = 0.001
 
-export class ClipSync {
+/** What the page's cursor is tied to: one clip, or two side by side (pairSync.ts). */
+export interface Clip {
+  /** Shows the place `f` of the lap, 0..1; playing, it plays on from there. */
+  seek(f: number): void
+  readonly playing: boolean
+  toggle(): void
+}
+
+export class ClipSync implements Clip {
   private want: number | null = null
   private busy = false
   private raf = 0
