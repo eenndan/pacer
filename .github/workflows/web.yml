@@ -32,6 +32,8 @@ jobs:
       # core's dumped answers (golden gate part 2), the lap pipeline against the desktop oracle,
       # and the demux against pacer.GPMFSource's dump of the committed synthetic GoPro.
       - run: npm run check
+      # WEB-110: every method of the social contract, asked in the runner's preinstalled Chrome.
+      - run: npm run contract
 
   # The journey's budgets (WEB-24, WEB-PLAN §1 and §3.8), web/budgets.json: the journey in the
   # runner's preinstalled Chrome on synthetic recordings (2 and 3 chapters with real video, one

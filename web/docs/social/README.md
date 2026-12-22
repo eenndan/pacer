@@ -91,7 +91,8 @@ is the sample drivers' part, and goes when there are real ones.
 ## The contract, for the backend
 
 `contracts.ts` is the boundary. Write a class that implements `SocialApi` over HTTP, and change the
-one line in `api.ts`. What it must keep:
+one line in `api.ts`. `npm run contract` holds an implementation to it (WEB-110); [BACKEND.md](BACKEND.md) has
+each method's guarantees, what the interface still lacks and what only the owner can decide. What it must keep:
 
 - **Plain JSON.** Metres, seconds, m/s; epoch milliseconds. Speeds become km/h only on screen.
 - **Paging.** `Page<T>` with an opaque `next` (null: the end). Use a keyset, not an offset, so a lap
