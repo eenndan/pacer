@@ -2569,6 +2569,162 @@ print(json.dumps({"notes": notes, "finder": lt._slow_finder_label.text(), "tip":
       `hover "${tip.slice(0, 40)}…"; clean: the lead-in (${lead.length} runs, ${leadS.toFixed(0)} s) then one good band; draw ${draws[draws.length >> 1].toFixed(2)} ms median, ${draws.at(-1).toFixed(2)} ms max over ${draws.length}${throttle > 1 ? ` at ${throttle}× CPU` : ''}`
   },
 
+  // WEB-113: the marks band over the seek bar and the , / . keys, on the recording with planted holes
+  // (2D fixes at 120 s, a bad DOP at 250 s, 6 s without a fix at 300 s; the desktop marks the same three
+  // and the lead-in, and leaves the 0.6 s hole at 160 s unmarked). The chunk is held back until the bar has been measured: nothing moves
+  // when the band lands. Its canvas holds the model's ink (marksBand.ts runs(), proven equal to the
+  // desktop's by check.mjs) column for column in the mark's colour; the hover over a mark says what it
+  // is, beside one and lower down the ruler's hover is untouched; . walks every mark and , walks back,
+  // each landing within a frame and named; in a compare the band is cut to lap A, a jump inside it
+  // keeps the compare and one outside ends it on the mark's lap; nothing leaves the origin.
+  async 'marks-band'() {
+    // no service worker: it would answer for the chunk past the hold
+    const page = await newPage(site.url, { serviceWorkers: 'block' }), out = foreign(page)
+    try {
+    let release
+    const held = new Promise((r) => (release = r))
+    await page.route(/marksBand-.*\.js/, async (r) => { await held; await r.continue() })
+    expect((await open(page, hurt())) === 'laps', 'no laps')
+    await page.waitForFunction(() => window.__pacerPerf()['first-frame'] !== undefined && window.__pacerRuler?.last && window.__pacerQuality?.runs?.().runs.length > 0, null, { timeout: 20000 })
+    await page.evaluate(() => window.__pacerProxy.sync().pause())
+    await page.waitForFunction(() => window.__pacerRuler.laps.length > 0)
+    const boxes = () => page.evaluate(() => ['.player-row', '.seek', '.seek-track', '.lruler', '.qbar', '.player-clock', '.player-pic'].map((q) => {
+      const r = document.querySelector(`.slot-video ${q}`).getBoundingClientRect(); return [q, r.x, r.y, r.width, r.height] }))
+    const before = await boxes()
+    expect(await page.evaluate(() => !window.__pacerMarks), 'the band was there before its chunk was let through')
+    release()
+    await page.waitForFunction(() => window.__pacerMarks?.runs.length > 0, null, { timeout: 15000 })
+    const after = await boxes()
+    expect(JSON.stringify(before) === JSON.stringify(after), `the band moved the player: ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+    const read = () => page.evaluate(() => {
+      const { cv, marks, runs } = window.__pacerMarks, d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data
+      const span = Math.round(document.querySelector('.slot-video .seek').clientWidth), dpr = cv.width / span, cols = []
+      for (let x = 0; x < span; x++) {
+        const at = (y) => { const o = (Math.floor(y * dpr) * cv.width + Math.floor((x + 0.5) * dpr)) * 4; return d[o + 3] ? (d[o + 1] > 180 ? 'warn' : 'bad') : '' }
+        const c = [0, 3, 7].map(at)
+        cols.push(c.every((v) => v === c[0]) ? c[0] : 'uneven')
+      }
+      const b = cv.getBoundingClientRect(), s = cv.parentElement.getBoundingClientRect(), r = document.querySelector('.slot-video .lruler').getBoundingClientRect()
+      return { list: marks.list, short: marks.short, runs, cols, span, fit: b.top >= s.top && (!r.height || b.bottom <= r.top + 1) && b.left >= s.left && b.right <= s.right + 0.5, label: cv.getAttribute('aria-label') }
+    })
+    const judge = (st, tag) => {
+      const want = new Array(st.span).fill('')
+      for (const [x, w, k] of st.runs) want.fill(st.list[k][0] === 0 && st.list[k][3][0] === 2 ? 'warn' : 'bad', x, x + w)
+      const bad = want.flatMap((c, x) => (c === st.cols[x] ? [] : [[x, st.cols[x], c]]))
+      expect(!bad.length && st.fit, `${tag}: ${bad.length} columns off the model, first ${JSON.stringify(bad.slice(0, 4))}; inside the bar, over the ruler: ${st.fit}`)
+    }
+    let st = await read()
+    judge(st, `${st.span} px`)
+    const drops = st.list.filter((m) => m[0] === 1)
+    for (const t of [120, 250, 300]) expect(drops.some((m) => Math.abs(m[1] - t) < 1), `no dropout marked at ${t} s: ${JSON.stringify(drops)}`)
+    expect(st.label.startsWith(`Marks — hover one for what it says. ${st.list.length} marks on this recording`), `its label: ${st.label}`)
+    // the hover: over the 6 s hole, beside every mark, and in the ruler's own rows under the band
+    const big = st.list.findIndex((m) => m[0] === 1 && m[3] > 5), run = st.runs.find((r) => r[2] === big)
+    const box = await (await page.$('.slot-video .seek')).boundingBox(), clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
+    const hover = async (x, y) => {
+      await page.mouse.move(0, 0)
+      await page.waitForFunction(() => document.querySelector('.slot-video .qbar-tip').hidden)
+      await page.mouse.move(box.x + x, box.y + y)
+      await page.waitForFunction(() => !document.querySelector('.slot-video .qbar-tip').hidden, null, { timeout: 5000 })
+      return page.$eval('.slot-video .qbar-tip', (e) => e.textContent)
+    }
+    const tip = await hover(run[0] + run[1] / 2, 3)
+    expect(tip.includes(`${clockOf(st.list[big][1])}–${clockOf(st.list[big][2])} · GPS dropout — ${st.list[big][3].toFixed(1)} s with no fix`), `hover on the 6 s hole: ${JSON.stringify(tip)}`)
+    const free = [...st.cols.keys()].find((x) => x > 20 && st.cols.slice(x - 3, x + 4).every((c) => !c))
+    const ruler = (x) => page.evaluate((x) => window.__pacerRuler.hover(x), x)
+    for (const [x, y] of [[free, 3], [run[0] + run[1] / 2, 12]]) { const got = await hover(x, y); expect(got === await ruler(x), `at ${x}, ${y} the ruler's hover is ${JSON.stringify(got)}`) }
+    await page.mouse.move(0, 0)
+    // the keys: every mark forward from the start, then back
+    const landed = () => page.waitForFunction(() => { const S = window.__pacerProxy.sync(); return !S.firstFrameAim && !S.seekBusy && !S.loading }, null, { timeout: 10000 })
+    const now = () => page.evaluate(() => ({ t: window.__pacerProxy.sync().currentT, f: window.__pacerProxy.sync().frameDt, said: document.querySelector('[data-mark-status]').textContent }))
+    const TYPE = ['GPS degraded', 'GPS dropout', 'Excluded lap']
+    let worst = 0, n = 0
+    const press = async (key, m) => {
+      await page.keyboard.press(key)
+      await landed()
+      const g = await now(), off = m ? Math.abs(g.t - m[1]) : 0
+      expect(off <= g.f + 1e-3, `${key}: at ${g.t.toFixed(3)} s, the mark is at ${m?.[1].toFixed(3)} s`)
+      expect(m ? g.said.includes(`${clockOf(m[1])} · ${TYPE[m[0]]} — `) : g.said === (key === '.' ? 'no more marks ahead' : 'no marks before here'), `${key} says ${JSON.stringify(g.said)}`)
+      worst = Math.max(worst, off / g.f); n++
+      return g
+    }
+    // marks nearer than 0.05 s to one another are one stop, as on the desktop
+    const stops = st.list.filter((m, k) => k === 0 || m[1] > st.list[k - 1][1] + 0.05)
+    await page.evaluate(() => { document.activeElement?.blur?.(); window.__pacerProxy.sync().seek(0) })
+    await landed()
+    const ahead = stops.filter((m) => m[1] > 0.05)
+    expect(ahead.length >= 3, `${ahead.length} marks to walk: the case tests too little`)
+    for (const m of ahead) await press('.', m)
+    await press('.', null)
+    for (const m of stops.slice(0, -1).reverse()) await press(',', m)
+    if (stops[0][1] < 0.05) await press(',', null)
+    // a compare: the lap with a hole well inside it is A
+    const laps = await page.evaluate(() => window.__pacerRuler.laps.map((l) => [Number(/^Lap (\d+)/.exec(l[3])[1]), l[0] / 1000, l[1] / 1000]))
+    const inside = laps.map((l) => [l, st.list.find((m) => m[1] > l[1] + 1 && m[1] < l[2] - 1)]).find(([, m]) => m)
+    expect(!!inside, 'no lap with a mark inside it')
+    const [[a, a0, a1], mark] = inside, away = laps.find(([, x, y]) => st.list.some((m) => m[1] > a1 + 0.1 && m[1] > x && m[1] < y))
+    const rows = await page.$$eval(LAPS, (trs) => trs.map((tr) => ({ n: Number(tr.querySelector('td').firstChild.textContent), valid: !tr.classList.contains('invalid') })))
+    const row = (n) => `${LAPS}:nth-child(${rows.findIndex((r) => r.n === n) + 1})`
+    const b = rows.find((r) => r.valid && r.n !== a && r.n !== away?.[0]).n
+    await page.click(`${row(a)} td:nth-child(2)`)
+    await page.click(`${row(b)} button.vs`)
+    await page.waitForFunction(() => window.__pacerCompare?.firstFrameAt > 0, null, { timeout: 15000 })
+    await page.evaluate((t) => { window.__pacerProxy.sync().pause(); window.__pacerProxy.sync().seek(t) }, a0 + 0.01)
+    await landed()
+    const cmp = await read()
+    judge(cmp, 'in the compare')
+    expect(cmp.runs.length === st.list.filter((m) => m[2] >= a0 && m[1] <= a1).length && cmp.runs.length < st.runs.length, `the compare's band: ${JSON.stringify(cmp.runs)}`)
+    const comparing = () => page.evaluate(() => document.querySelectorAll('.slot-video video').length > 1)
+    const next = st.list.find((m) => m[1] > a0 + 0.1)
+    await press('.', next)
+    expect(await comparing() === (next[1] < a1), `a jump inside lap ${a} and the compare: ${await comparing()}`)
+    const said = []
+    for (const m of st.list.filter((m) => m[1] > next[1] + 0.05)) {
+      const was = await comparing(), g = await press('.', m)
+      if (was && m[1] >= a1) {
+        said.push(g.said)
+        await page.waitForFunction(() => document.querySelectorAll('.slot-video video').length === 1, null, { timeout: 5000 })
+        const home = laps.find(([, x, y]) => x <= m[1] && m[1] < y)?.[0] ?? a
+        expect(await selected(page) === String(home), `the compare ended on lap ${await selected(page)}, the mark is in lap ${home}`)
+        await page.waitForTimeout(300)
+        const g2 = await now()
+        expect(Math.abs(g2.t - m[1]) <= g2.f + 1e-3, `after the compare the picture went to ${g2.t.toFixed(3)} s, the mark is at ${m[1].toFixed(3)} s`)
+      } else expect(await comparing() === was, 'the compare ended on a jump inside lap A')
+    }
+    expect(said.length === 1 && said[0].startsWith('compare ended; '), `leaving the compare says ${JSON.stringify(said)}`)
+    // the three widths, in both fonts, with the line showing
+    const spans = []
+    for (const width of [360, 768, 1280]) {
+      const w0 = (await read()).span
+      await page.setViewportSize({ width, height: 800 })
+      await page.waitForFunction((w) => document.querySelector('.slot-video .seek').clientWidth !== w && window.__pacerMarks.cv.width === Math.round(document.querySelector('.slot-video .seek').clientWidth * devicePixelRatio), w0, { timeout: 5000 })
+      await page.keyboard.press(',')
+      await landed()
+      st = await read()
+      judge(st, `${width} px viewport`)
+      await fits(page, `the marks band at ${width} px`)
+      const pill = await page.evaluate(() => { const r = document.querySelector('[data-mark-status]').getBoundingClientRect(), p = document.querySelector('.slot-video .player').getBoundingClientRect(), b = document.querySelector('.slot-video .player-row').getBoundingClientRect(); return r.left >= p.left && r.right <= p.right && r.bottom <= b.top && r.top >= p.top })
+      expect(pill, `${width} px: the jump's line leaves the picture`)
+      spans.push(st.span)
+    }
+    // no work per frame: a second of play draws nothing
+    const draws = await page.evaluate(async () => {
+      const S = window.__pacerProxy.sync(), d = window.__pacerMarks.draws, t = S.currentT
+      S.play()
+      while (S.currentT < t + 1) await new Promise((r) => setTimeout(r, 50))
+      S.pause()
+      return window.__pacerMarks.draws - d
+    })
+    expect(draws === 0, `${draws} draws while playing`)
+    expect(!page.errors.length && !(await page.evaluate(() => window.__csp)).length, page.errors.join(' | ') || 'a CSP violation')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${st.list.length} marks (${drops.length} dropouts), ${st.short} runs too short; every column on the model at ${spans.join('/')} px and over lap ${a}; the player unmoved; ` +
+      `hover "${tip.split('\n')[0]}"; ${n} jumps, each within ${worst.toFixed(2)} of a frame; the compare kept at ${mark[1].toFixed(1)} s and ended with "${said[0].slice(0, 40)}…"; 0 draws while playing; 0 foreign requests`
+    } finally {
+      await page.context().close()
+    }
+  },
+
   async 'csp-header'(page) {
     const res = await page.goto(page.base)
     const csp = res.headers()['content-security-policy'] ?? ''

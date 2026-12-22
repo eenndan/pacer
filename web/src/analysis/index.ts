@@ -29,6 +29,7 @@ import { lagOf, rotationInputs, type Imu, type LagMeasure, type RotationInputs }
 import { crossCheck, type RotationCheck } from './rotation'
 import { axisRefusal, computeGMeter, coverageRefusal, sourceNote, type CrossCheck, type GMeter, type QuatColumns } from './gmeter'
 import { buildStrip, lapDropoutSpans, noFixShare, qualityBar, stripRow, type Strip } from './quality'
+import { autoMarks } from './marks'
 import { clean, gateQuality, gps9Times, smoothTrack, usedGps9, type Fixes } from './signal'
 import { censusOf, degraded as timingDegraded, detail as timingDetail, judge, noLapsBody } from './timing'
 import { bestRollingLap, exclusionSummary, paceTable, trustRows, trustTips } from './statsPace'
@@ -509,7 +510,20 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
         str: sRep.map((r) => r.tip) }
       // WEB-82: the holed strip, for the bar under the seek bar (drawn in the video chunk)
       const qbar = qualityBar(strip, holesOf())
-      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}),
+      const excl = [...excluded].sort((a, b) => a[0] - b[0]).map(([i, r]) => {
+        let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r
+        if (r === 'open') {
+          const c = sc.cols(i), [gap, turn] = lapClosure(c.x, c.y), parts: string[] = []
+          if (Number.isFinite(gap)) parts.push(`ends ${pyFixed(gap, 0)} m from its start`)
+          if (Number.isFinite(turn) && turn > MAX_LAP_TURN_DEG) parts.push('heading the other way')
+          why = parts.length ? parts.join(', ') : 'does not end where it started'
+        }
+        return [i + 1, info[i].timeS, out[i]!.distanceM, why] as [number, number, number, string]
+      })
+      // WEB-113: the derived marks of the band over the seek bar, on the bar's own clock
+      const marks = autoMarks(strip, valid.map((i) => ({ i, from: info[i].startT, to: info[i].startT + info[i].timeS, spans: lapDropoutSpans(laps.lapColumns(i).t, steps) })),
+        excl.map(([n, timeS, , why]) => ({ from: info[n - 1].startT, to: info[n - 1].startT + timeS, why })), (t) => toMedia(clock, t))
+      return { ...stats, corners: corners ?? [], ...(rows.length ? { perLap: rows } : {}), pace, trust, trustTip, tiles, cellTip, ...(qbar ? { qbar } : {}), marks,
         // WEB-88: what the copied stats summary needs beyond the page's cells (analysis/report.ts)
         report: { v: valid.length, x: excluded.size, why: exclusionSummary(excluded), wall: wallMs[0] },
         // WEB-93: the ideal lap's composite, for the HTML report's Δ-to-ideal curve (idealCurve.ts)
@@ -522,16 +536,7 @@ export function analyzeDetailed(raw: RawTelemetry & RawExtras, core: Core,
             const miss = e ? ca80.list.filter((_, k) => !(e[2 * k] && e[2 * k + 1])).map((c) => `C${c.cid}`) : []
             return miss.length ? [[i + 1, miss.join(' ')] as [number, string]] : []
           }) : [],
-          excl: [...excluded].sort((a, b) => a[0] - b[0]).map(([i, r]) => {
-            let why: string = r === 'band' ? 'off the session median' : r === 'stopped' ? 'the kart stopped during it' : r
-            if (r === 'open') {
-              const c = sc.cols(i), [gap, turn] = lapClosure(c.x, c.y), parts: string[] = []
-              if (Number.isFinite(gap)) parts.push(`ends ${pyFixed(gap, 0)} m from its start`)
-              if (Number.isFinite(turn) && turn > MAX_LAP_TURN_DEG) parts.push('heading the other way')
-              why = parts.length ? parts.join(', ') : 'does not end where it started'
-            }
-            return [i + 1, info[i].timeS, out[i]!.distanceM, why] as [number, number, number, string]
-          }) } }
+          excl } }
     }
     // WEB-71: DATA TRUST's "GPS quality over time" — the strip with the valid laps' ⚠ holes put in
     // on the stamp map (without_gps_lag().to_media), each valid lap's window graded by label
