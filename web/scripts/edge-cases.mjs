@@ -445,7 +445,8 @@ const fits = async (page, what) => {
       root.style.removeProperty('--font')
       return out
     }, font)
-    expect(!font || ratio > 1.1, `no wide font on this machine: ${ratio.toFixed(2)}× Arial`)
+    // CI's Ubuntu measures its DejaVu Sans at 1.10× Arial, the Mac its Verdana at more: 1.05 still proves a wider font.
+    expect(!font || ratio > 1.05, `no wide font on this machine: ${ratio.toFixed(2)}× Arial`)
     expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
   }
 }
