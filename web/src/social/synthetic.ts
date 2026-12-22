@@ -230,8 +230,8 @@ export interface World {
   followers: Map<string, number>
 }
 
-export function makeWorld(seed = SEED): World {
-  const w = worldInSteps(seed)
+export function makeWorld(seed = SEED, count = POSTS): World {
+  const w = worldInSteps(seed, undefined, count)
   for (;;) {
     const s = w.next()
     if (s.done) return s.value
@@ -239,8 +239,9 @@ export function makeWorld(seed = SEED): World {
 }
 
 /** The same world, a lap at a time: ~15 ms of work that a page can spread over its frames (WEB-102).
- *  `full` is given each lap's telemetry, computed when it is asked for. */
-export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>): Generator<void, World> {
+ *  `full` is given each lap's telemetry, computed when it is asked for. `count` laps instead of the sample's own
+ *  (WEB-114, `?social-scale=`): more go on into the past behind the same first ones; 0 is a place nobody has shared in. */
+export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>, count = POSTS): Generator<void, World> {
   const r = rng(seed)
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
   const shapes = SHAPES.map((s) => ({ s, ...outlineOf(s, GRID) }))
@@ -257,7 +258,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
   const posts: LapPost[] = []
   const comments: Comment[] = []
   let when = NEWEST
-  for (let k = 0; k < POSTS; k++) {
+  for (let k = 0; k < count; k++) {
     const w = k < users.length ? k : Math.floor(r() * users.length)   // everyone has shared something
     const home = tracks.findIndex((t) => t.id === users[w]!.homeTrackId)
     const q = r() < 0.5 ? home : Math.floor(r() * tracks.length)
@@ -298,6 +299,6 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     })
   }
   const r3 = rng(seed + 109)
-  for (const k of SESSIONS) posts[k]!.session = dayAround(posts[k]!, r3)
+  for (const k of SESSIONS) if (posts[k]) posts[k].session = dayAround(posts[k], r3)
   return { users, tracks, posts, comments, followers }
 }

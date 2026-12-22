@@ -2,7 +2,8 @@
 // profile's own records in IndexedDB. No request is ever made; nothing leaves the machine. Every
 // call reads the store afresh, so two tabs agree and a reload shows what was kept.
 //
-// `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
+// `?social-latency=MS` delays every answer, to look at the loading states; 0 without it. `?social-scale=N` makes the
+// sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
 import { get, getAll, write } from '../store/db'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
@@ -15,7 +16,7 @@ import {
 } from './contracts'
 import { itemsOf, trickle, type Reactions } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, recordBook, sectorsOf } from './maths'
-import { SEED, type World, worldInSteps } from './synthetic'
+import { POSTS, SEED, type World, worldInSteps } from './synthetic'
 
 const PAGE = 8
 const ME = 'me'
@@ -109,15 +110,17 @@ export class LocalApi implements SocialApi {
   private readonly urls = new Map<string, Partial<Record<'jpg' | 'mp4', string>>>()
   /** The sample laps that have a video (WEB-105), each with the line of a try that failed. */
   private readonly filmed = new Map<string, string>()
-  constructor(latencyMs = 0) {
+  private readonly count: number
+  constructor(latencyMs = 0, count = POSTS) {
     this.latencyMs = latencyMs
+    this.count = count
   }
 
   // ---- the store ---------------------------------------------------------------------------------
 
   private async state(): Promise<State> {
     if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs))
-    const w = (this.world = await (this.making ??= inSlices(worldInSteps(SEED, this.full))))
+    const w = (this.world = await (this.making ??= inSlices(worldInSteps(SEED, this.full, this.count))))
     if (!this.filmed.size && canFilm()) for (const t of w.tracks) {
       for (const e of rankLaps(w.posts.filter((p) => p.track.id === t.id)).slice(0, FILMED)) this.filmed.set(e.post.id, '')
     }
@@ -153,8 +156,11 @@ export class LocalApi implements SocialApi {
     const posts = [...mine, ...done.laps, ...w.posts].map((p) => ({ ...p, ...(this.filmed.has(p.id) ? { media: LISTED } : {}), likedByMe: likes.has(p.id), savedByMe: saved.has(p.id),
       likeCount: p.likeCount + (liked.get(p.id) ?? 0) + (likes.has(p.id) ? 1 : 0), commentCount: p.commentCount + (added.get(p.id) ?? 0) }))
     posts.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
-    const { honours } = honoursOf(posts)
-    for (const p of posts as LapPost[]) if (honours.has(p.id)) p.honour = honours.get(p.id)!
+    const { honours, book } = honoursOf(posts)
+    for (const p of posts as LapPost[]) {
+      if (honours.has(p.id)) p.honour = honours.get(p.id)!
+      p.toRecordS = (ms(p.lapTimeS) - ms(book.get(`${p.track.id}|${p.vehicleClass}`)![0]!.lap.lapTimeS)) / 1000
+    }
     return { me, tracks, posts, comments, follows, saved, done, seenAt }
   }
 
@@ -233,7 +239,13 @@ export class LocalApi implements SocialApi {
     const s = await this.state()
     // The record a lap is measured by is everyone's, so the scope comes last.
     const rows = feedOf(s.posts, q)
-    return this.page(q.scope === 'following' ? rows.filter((p) => s.me && s.follows.has(p.author.id)) : rows, cursor)
+    const page = this.page(q.scope === 'following' ? rows.filter((p) => s.me && s.follows.has(p.author.id)) : rows, cursor)
+    // A sample lap's video that was made before is there to be previewed (WEB-114); a list makes none.
+    await Promise.all(page.items.map(async (p) => {
+      const url = this.filmed.has(p.id) && !isMaking(p.id) ? await this.url(p.id, 'mp4') : null
+      if (url) p.media = this.sampleClip(p, url)
+    }))
+    return page
   }
 
   async search(text: string): Promise<SearchResults> {
@@ -336,12 +348,14 @@ export class LocalApi implements SocialApi {
     return this.filmed.has(id) ? { ...p, media: await this.sampleMedia(p) } : p
   }
 
+  private sampleClip({ trace }: Pick<LapPost, 'trace'>, url: string): LapMedia {
+    return { ...LISTED, video: { url, bytes: 0, width: SAMPLE_W, height: SAMPLE_H, fps: SAMPLE_FPS, durationS: sampleFrames(trace.t[trace.t.length - 1]!) / SAMPLE_FPS, t: trace.t } }
+  }
+
   /** The video of a sample lap: drawn by this browser when its lap is first opened, then kept as any clip is. */
   private async sampleMedia({ id, trace }: LapPost): Promise<LapMedia> {
     const url = isMaking(id) ? null : await this.url(id, 'mp4')
-    if (url) {
-      return { ...LISTED, video: { url, bytes: 0, width: SAMPLE_W, height: SAMPLE_H, fps: SAMPLE_FPS, durationS: sampleFrames(trace.t[trace.t.length - 1]!) / SAMPLE_FPS, t: trace.t } }
-    }
+    if (url) return this.sampleClip({ trace }, url)
     const line = this.filmed.get(id)
     if (line) return { state: 'failed', line, posterUrl: null, video: null }
     if (!isMaking(id)) {

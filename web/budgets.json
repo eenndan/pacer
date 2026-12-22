@@ -18,7 +18,13 @@
     "scan-done": { "label": "drop -> scan done", "max": 3000, "unit": "ms", "at4x": "enforce", "ci": "enforce" },
     "first-frame": { "label": "play -> first frame", "max": 300, "unit": "ms", "at4x": "report", "ci": "report" },
     "export": { "label": "export (x real time)", "min": 1, "unit": "x", "at4x": "report", "ci": "report" },
-    "reopen": { "label": "reopen -> lap table", "max": 1000, "unit": "ms", "at4x": "enforce", "ci": "enforce" }
+    "reopen": { "label": "reopen -> lap table", "max": 1000, "unit": "ms", "at4x": "enforce", "ci": "enforce" },
+    "feed-first-cold": { "label": "Home -> first card (cold)", "max": 1000, "unit": "ms", "at4x": "enforce", "ci": "enforce" },
+    "feed-first-warm": { "label": "Home -> first card (warm)", "max": 500, "unit": "ms", "at4x": "enforce", "ci": "enforce" },
+    "feed-long": { "label": "feed scroll: longest task", "max": 50, "unit": "ms", "at4x": "enforce", "ci": "report" },
+    "feed-gap": { "label": "feed scroll: longest gap", "max": 50, "unit": "ms", "at4x": "enforce", "ci": "report" },
+    "feed-open": { "label": "card tap -> lap page", "max": 300, "unit": "ms", "at4x": "enforce", "ci": "enforce" },
+    "feed-back": { "label": "back -> same feed", "max": 100, "unit": "ms", "at4x": "enforce", "ci": "enforce" }
   },
   "bundle": {
     "critical": 51200,

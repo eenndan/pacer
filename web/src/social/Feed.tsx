@@ -1,18 +1,26 @@
 // Home (WEB-98): laps from everyone or from the drivers I follow (WEB-100), newest first, and the best
 // lap of every track. The first screen since WEB-102: index.html's drop screen is the band above it.
 
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { useStore } from '../app/store'
 import { api } from './api'
 import { CONDITIONS, VEHICLE_CLASSES, type FeedScope } from './contracts'
 import { WHEN, queryOf, readFilters, writeFilters, type FilterName, type Filters } from './filters'
-import { homeList } from './kept'
+import { FeedList, type FeedHandle } from './FeedList'
+import { beside, homeList, refreshFollowing } from './kept'
 import { to } from './routes'
-import { Avatar, Failed, Heading, LapList, useAsync } from './ui'
+import { Avatar, Failed, Heading, failed, useAsync, type Loaded } from './ui'
 
-function Records() {
-  const r = useAsync(() => api.records(), [])
+/** `load`, with its last answer shown until the new one is there: Back to Home flashes nothing (WEB-114). */
+function useBeside<T>(name: string, load: () => Promise<T>, turn: number): Loaded<T> {
+  const r = useAsync(load, [turn])
+  if (r.data) beside.set(name, r.data)
+  return { ...r, data: r.data ?? (beside.get(name) as T | undefined) ?? null }
+}
+
+function Records(props: { turn: number }) {
+  const r = useBeside('records', () => api.records(), props.turn)
   return (
     <aside class="soc-rail" aria-labelledby="soc-rec">
       <h2 id="soc-rec"><a href="#/records">Lap records</a></h2>
@@ -25,26 +33,45 @@ function Records() {
             <a class="soc-rec-who note" href={to.user(p.author.handle)}><Avatar user={p.author} />{p.author.name} · {p.vehicleClass}</a>
           </li>
         )) ?? (r.error ? null : [0, 1, 2, 3].map((i) => <li key={i} class="soc-skel rec" aria-hidden="true" />))}
+        {r.data?.length === 0 ? <li class="note">None yet: the first lap at a track is its record.</li> : null}
       </ul>
     </aside>
   )
 }
 
 /** Nobody followed yet (or nobody who has shared): who there is to follow, the record holders first. */
-function WhoToFollow() {
-  const r = useAsync(() => Promise.all([api.records(), api.me()]), [])
+function WhoToFollow(props: { onFollow: () => void }) {
+  const r = useBeside('people', () => Promise.all([api.records(), api.me()]), 0)
+  const [error, say] = useState<string | null>(null)
+  if (!r.data && !r.error) return null   // the lines under the list would move for it
   const people = [...new Map((r.data?.[0] ?? []).filter((p) => p.author.id !== r.data![1]?.id).map((p) => [p.author.id, p])).values()]
+  const follow = (handle: string) => api.follow(handle, true).then(() => { refreshFollowing(); props.onFollow() }, (e) => say(failed(e)))
   return (
     <>
       <p>No laps here yet. Follow a driver and their laps show up here.</p>
+      {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <ul class="soc-people">
         {people.map((p) => (
           <li key={p.author.id}>
             <a class="soc-who" href={to.user(p.author.handle)}><Avatar user={p.author} /><span><b>{p.author.name}</b> <span class="note">record at {p.track.name}</span></span></a>
+            <button type="button" aria-label={`Follow ${p.author.name}`} onClick={() => void follow(p.author.handle)}>Follow</button>
           </li>
         ))}
       </ul>
-      <p><a class="soc-btn" href="#/">See everyone's laps</a></p>
+      <p class="soc-next"><a class="soc-btn" href="#/">See everyone's laps</a> <a class="soc-btn" href={to.search('')}>Find a driver</a></p>
+    </>
+  )
+}
+
+/** Nobody has shared anything: the ways to a first lap. The first two are the buttons of the drop screen above. */
+function NoLaps() {
+  const press = (id: string) => () => document.getElementById(id)?.click()
+  return (
+    <>
+      <p>No laps here yet. Yours can be the first: open a recording, then Share lap….</p>
+      {document.getElementById('drop') ? (
+        <p class="soc-next"><button type="button" class="primary" onClick={press('choose')}>Open a recording</button> <button type="button" onClick={press('demo')}>Try the demo</button> <a class="soc-btn" href={to.search('')}>Find a driver</a></p>
+      ) : <p class="soc-next"><a class="soc-btn primary" href="#/analyse">Back to the open recording</a></p>}
     </>
   )
 }
@@ -89,6 +116,8 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
   const { scope } = props
   const f = readFilters(props.q), q = writeFilters(f), here = to.home(scope, q)
   const [open, setOpen] = useState(false)
+  const [turn, setTurn] = useState(0), [follows, setFollows] = useState(0)   // refreshed; someone followed from here
+  const list = useRef<FeedHandle>({})
   return (
     <div class="soc-home">
       <header class="soc-head">
@@ -101,16 +130,21 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
             <a href={to.home('following', q)} aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
           </nav>
           <button type="button" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}>Filters</button>
+          <button type="button" class="soc-again" title="Refresh (R)" aria-label="Refresh" aria-keyshortcuts="R" onClick={() => list.current.refresh?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9" /></svg></button>
           <form role="search" onSubmit={(e) => { e.preventDefault(); location.hash = to.search(String(new FormData(e.currentTarget).get('q')).trim()) }}>
             <input type="search" name="q" aria-label="Search drivers and tracks" placeholder="Find a driver or a track" autocomplete="off" />
           </form>
         </div>
         {open || q ? <Filtered scope={scope} f={f} /> : null}
       </header>
-      <Records />
+      <Records turn={turn} />
       <section class="soc-feed" aria-label="Laps">
-        <LapList key={here} kept={homeList(here)} load={(c) => api.feed(c, { ...queryOf(f, Date.now()), scope })}
-          empty={q ? <><p>No laps like that.</p><p><a class="soc-btn" href={to.home(scope)}>Clear the filters</a></p></> : scope === 'following' ? <WhoToFollow /> : <p>No laps yet.</p>} />
+        <FeedList key={`${here} ${follows}`} kept={homeList(here)} handle={list.current} newest={f.sort !== 'pace'} onRefresh={() => setTurn((n) => n + 1)}
+          load={(c) => api.feed(c, { ...queryOf(f, Date.now()), scope })}
+          empty={q ? <><p>No laps like that.</p><p class="soc-next"><a class="soc-btn" href={to.home(scope)}>Clear the filters</a></p></>
+            : scope === 'following' ? <WhoToFollow onFollow={() => { setFollows(follows + 1); document.querySelector<HTMLElement>('.soc-head h1')?.focus({ preventScroll: true }) }} /> : <NoLaps />}
+          end={<><p>{q ? 'Every lap like that.' : scope === 'following' ? 'Every lap of the drivers you follow.' : 'Every lap there is.'}</p>
+            <button type="button" onClick={() => { scrollTo(0, 0); document.querySelector<HTMLElement>('.soc-head h1')?.focus({ preventScroll: true }) }}>Back to the top</button></>} />
       </section>
     </div>
   )

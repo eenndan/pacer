@@ -44,7 +44,7 @@ function SocialApp() {
     const on = () => {
       if (location.hash === hash) return
       const a = parseRoute(location.hash), b = parseRoute(hash)
-      // A new page starts at its top; Home puts itself back where it was (ui.tsx LapList), and stays put
+      // A new page starts at its top; Home puts itself back where it was (FeedList.tsx), and stays put
       // under a filter, as a lap does under another to compare it with.
       const same = a.page === b.page && (a.page === 'home' ? a.scope === (b as typeof a).scope : 'id' in a ? a.id === (b as typeof a).id : a.page === 'search' || a.page === 'me')
       if (!same) scrollTo(0, 0)

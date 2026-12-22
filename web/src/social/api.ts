@@ -2,4 +2,5 @@
 import type { SocialApi } from './contracts'
 import { LocalApi } from './localApi'
 
-export const api: SocialApi = new LocalApi(Math.max(0, Number(new URLSearchParams(location.search).get('social-latency')) || 0))
+const asked = new URLSearchParams(location.search), scale = asked.get('social-scale')
+export const api: SocialApi = new LocalApi(Math.max(0, Number(asked.get('social-latency')) || 0), scale === null ? undefined : Math.min(5000, Math.max(0, Number(scale) || 0)))
