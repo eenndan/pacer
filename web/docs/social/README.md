@@ -7,7 +7,7 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 
 | route | page | |
 |---|---|---|
-| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it: [1280](filters-1280.png) · [390](filters-390.png) |
+| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
 | `#/search?q=` | drivers and tracks by name | [1280](search-1280.png) · [390](search-390.png) |
 | `#/activity` | what others did about my laps | [1280](activity-1280.png) · [390](activity-390.png) |
 | `#/analyse` | the analysis app: the bare drop screen, or the open session | [1280](drop-1280.png) · [390](drop-390.png) |

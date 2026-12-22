@@ -1,6 +1,7 @@
 // Home (WEB-98): laps from everyone or from the drivers I follow (WEB-100), newest first, and the best
 // lap of every track. The first screen since WEB-102: index.html's drop screen is the band above it.
 
+import { useState } from 'preact/hooks'
 import { lapTime } from '../app/format'
 import { useStore } from '../app/store'
 import { api } from './api'
@@ -57,7 +58,9 @@ function Open() {
   ) : null
 }
 
-/** What the laps are narrowed to and their order; each choice is the address (filters.ts). */
+/** What the laps are narrowed to and their order; each choice is the address (filters.ts). Not on the page until
+ *  it is opened or in use: with a <select> in the page Chrome lays it out once more when a drop moves the address
+ *  (0.6 ms of the acknowledgement, measured). */
 function Filtered(props: { scope: FeedScope; f: Filters }) {
   const { f } = props
   const tracks = useAsync(() => api.tracks(), [])
@@ -70,7 +73,7 @@ function Filtered(props: { scope: FeedScope; f: Filters }) {
   )
   const same = (a: readonly string[]) => a.map((x) => [x, x] as const)
   return (
-    <div class="soc-filters" role="group" aria-label="Filters">
+    <div id="soc-filters" class="soc-filters" role="group" aria-label="Filters">
       {pick('track', 'Track', 'Any track', tracks.data?.map((t) => [t.id, t.name] as const) ?? (f.track ? [[f.track, '…']] : []))}
       {pick('class', 'Class', 'Any class', same(VEHICLE_CLASSES))}
       {pick('cond', 'Conditions', 'Dry or wet', same(CONDITIONS))}
@@ -85,6 +88,7 @@ function Filtered(props: { scope: FeedScope; f: Filters }) {
 export function Feed(props: { scope: FeedScope; q?: string }) {
   const { scope } = props
   const f = readFilters(props.q), q = writeFilters(f), here = to.home(scope, q)
+  const [open, setOpen] = useState(false)
   return (
     <div class="soc-home">
       <header class="soc-head">
@@ -96,11 +100,12 @@ export function Feed(props: { scope: FeedScope; q?: string }) {
             <a href={to.home('everyone', q)} aria-current={scope === 'everyone' ? 'page' : undefined}>Everyone</a>
             <a href={to.home('following', q)} aria-current={scope === 'following' ? 'page' : undefined}>Following</a>
           </nav>
+          <button type="button" aria-expanded={open || !!q} aria-controls="soc-filters" disabled={!!q} onClick={() => setOpen(!open)}>Filters</button>
           <form role="search" onSubmit={(e) => { e.preventDefault(); location.hash = to.search(String(new FormData(e.currentTarget).get('q')).trim()) }}>
             <input type="search" name="q" aria-label="Search drivers and tracks" placeholder="Find a driver or a track" autocomplete="off" />
           </form>
         </div>
-        <Filtered scope={scope} f={f} />
+        {open || q ? <Filtered scope={scope} f={f} /> : null}
       </header>
       <Records />
       <section class="soc-feed" aria-label="Laps">

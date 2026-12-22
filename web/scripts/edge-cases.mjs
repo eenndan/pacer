@@ -3724,7 +3724,8 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.goto(page.base)
     const every = await all('Home')
     expect(every.length === 60, `${every.length} laps`)
-    const set = (label, v) => page.selectOption(`.soc-filters [aria-label="${label}"]`, v)
+    const unfold = async () => { if (!(await page.$('.soc-filters'))) await page.click('.soc-bar1 >> text=Filters') }
+    const set = async (label, v) => { await unfold(); await page.selectOption(`.soc-filters [aria-label="${label}"]`, v) }
     const now = Date.UTC(2026, 11, 21, 12), said = []
     for (const [label, value, has, address] of [
       ['Track', { label: 'Tinder Hollow' }, (c) => c.track === 'Tinder Hollow', 'track=tinder-hollow'], ['Class', 'Senior', (c) => c.tags.includes('Senior'), 'class=Senior'],
@@ -3733,7 +3734,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     ]) {
       await hash(page, '#/')
       await page.waitForFunction(() => !document.querySelector('.soc-filters .on, .soc-filters [aria-pressed=true]') && document.querySelector('.soc-card'))
-      if (label) await set(label, value); else await page.click('.soc-filters >> text=Has video')
+      if (label) await set(label, value); else { await unfold(); await page.click('.soc-filters >> text=Has video') }
       await page.waitForFunction((a) => location.hash === `#/?${a}`, address)
       await page.waitForTimeout(100)
       const got = await all(address), want = every.filter(has)
