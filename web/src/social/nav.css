@@ -40,3 +40,7 @@
 body.social > #app { display: none; }
 body.social > #social { display: block; min-height: 100%; } body.home > #social { display: block; }
 @media (max-width: 700px) { .error:not(.alone) { bottom: calc(52px + var(--s3)); } }
+/* What becomes of a lap file (WEB-115), over any page. */
+#lapnote { position: fixed; z-index: 20; bottom: calc(52px + var(--s3)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content;
+  max-width: calc(100vw - 2 * var(--s3)); margin: 0; padding-left: var(--s4); border: 1px solid var(--line-2); border-radius: var(--r2); background: var(--raise); font-size: 14px; overflow-wrap: anywhere; }
+#lapnote.bad { color: var(--err); } #lapnote button { flex: none; border: 0; background: none; font-size: 14px; }
