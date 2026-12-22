@@ -10,7 +10,7 @@
 
 import { BRAKE_MATCH_LEAD_M, brakeOnsetRows } from '../analysis/brakePoints'
 import { type LapChannels, cornerWindows, lapChannels, sessionTheta } from '../analysis/channels'
-import { type LapArrays, type Trace, analyzeCorners } from '../analysis/corners'
+import { type CornerAnalysis, type LapArrays, type Trace, analyzeCorners } from '../analysis/corners'
 import type { LapTelemetry, Track } from './contracts'
 import type { Compared, Corner, CornerRow, Pass } from './learn'
 
@@ -44,6 +44,8 @@ export function lineOfOutline(o: Track['outline']): Trace {
   return { x, y, d }
 }
 
+const named = (ca: CornerAnalysis): Corner[] => ca.list.map((c) => ({ n: c.cid, enter: c.enter / ca.totalRef, apex: c.apex / ca.totalRef, exit: c.exit / ca.totalRef, left: c.direction > 0, turnDeg: c.turnDeg }))
+
 function analyse(a: LapTelemetry, b: LapTelemetry | null, outline: Track['outline']) {
   const la = arrays(a), lb = b && arrays(b), of = (id: number) => (id === B ? lb! : la)
   const own: Trace = { x: Float64Array.from(a.x), y: Float64Array.from(a.y), d: la.d }
@@ -51,8 +53,23 @@ function analyse(a: LapTelemetry, b: LapTelemetry | null, outline: Track['outlin
   const on = (line: Trace) => analyzeCorners(LINE, [LINE], ids, (id) => (id === LINE ? line : NOWHERE), of)
   let ca = outline.length > 7 ? on(lineOfOutline(outline)) : null
   if (!ca?.list.length) ca = on(own)
-  const corners = (ca?.list ?? []).map((c): Corner => ({ n: c.cid, enter: c.enter / ca!.totalRef, apex: c.apex / ca!.totalRef, exit: c.exit / ca!.totalRef, left: c.direction > 0, turnDeg: c.turnDeg }))
-  return { ca, corners, ids, of }
+  return { ca, corners: ca ? named(ca) : [], ids, of }
+}
+
+/** Every lap's time through each part of the track (WEB-112), in whole milliseconds: line to C1, C1, C1 to C2, … the last
+ *  corner to the line. A part is the step between two of the lap's own times at the corners' edges, so its parts sum to the
+ *  lap exactly, and a corner's part is the one `compareLaps` takes its rows from. No corners: no parts. */
+export function partsOf(outline: Track['outline'], laps: readonly number[][]): { corners: Corner[]; ms: number[][] } {
+  const line = lineOfOutline(outline), of = (id: number): LapArrays => {
+    const t = laps[id - 1]!, n = t.length
+    return { d: Float64Array.from({ length: n }, (_, i) => i / (n - 1)), v: new Float64Array(n), elapsed: Float64Array.from(t) }
+  }
+  const ca = outline.length > 7 ? analyzeCorners(LINE, [LINE], laps.map((_, i) => i + 1), (id) => (id === LINE ? line : NOWHERE), of) : null
+  if (!ca?.list.length) return { corners: [], ms: [] }
+  return { corners: named(ca), ms: laps.map((_, i) => {
+    let t = 0, was = 0
+    return Array.from(ca.segs.get(i + 1)!.times, (s) => { const at = Math.round((t += s) * 1000), ms = at - was; was = at; return ms })
+  }) }
 }
 
 export const cornersOf = (lap: LapTelemetry, outline: Track['outline'] = []): Corner[] => analyse(lap, null, outline).corners
