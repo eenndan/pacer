@@ -31,7 +31,7 @@ const DAY = 864e5
 
 const local: Target = {
   open: () => new LocalApi(),
-  as: (handle) => new LocalApi(0, handle),
+  as: (handle) => new LocalApi(0, undefined, handle),
   // clips.ts has the export worker write the clip in place, and hands over that file.
   async clip(id, bytes) {
     const f = await clipFile(id, 'mp4', true), w = await f.createWritable()

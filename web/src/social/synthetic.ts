@@ -235,8 +235,8 @@ export interface World {
   saves: Map<string, number>
 }
 
-export function makeWorld(seed = SEED): World {
-  const w = worldInSteps(seed)
+export function makeWorld(seed = SEED, count = POSTS): World {
+  const w = worldInSteps(seed, undefined, count)
   for (;;) {
     const s = w.next()
     if (s.done) return s.value
@@ -244,8 +244,9 @@ export function makeWorld(seed = SEED): World {
 }
 
 /** The same world, a lap at a time: ~15 ms of work that a page can spread over its frames (WEB-102).
- *  `full` is given each lap's telemetry, computed when it is asked for. */
-export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>): Generator<void, World> {
+ *  `full` is given each lap's telemetry, computed when it is asked for. `count` laps instead of the sample's own
+ *  (WEB-114, `?social-scale=`): more go on into the past behind the same first ones; 0 is a place nobody has shared in. */
+export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry>, count = POSTS): Generator<void, World> {
   const r = rng(seed)
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!
   const shapes = SHAPES.map((s) => ({ s, ...outlineOf(s, GRID) }))
@@ -262,7 +263,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
   const posts: LapPost[] = []
   const comments: Comment[] = []
   let when = NEWEST
-  for (let k = 0; k < POSTS; k++) {
+  for (let k = 0; k < count; k++) {
     const w = k < users.length ? k : Math.floor(r() * users.length)   // everyone has shared something
     const home = tracks.findIndex((t) => t.id === users[w]!.homeTrackId)
     const q = r() < 0.5 ? home : Math.floor(r() * tracks.length)
@@ -289,9 +290,9 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     yield
     when -= Math.floor((1 + r() * 14) * 3600e3)
   }
-  // The season before, with dice of its own: the sixty laps above are what they were.
+  // The season before, with dice of its own: the sixty laps above are what they were. Not in a world of a size asked for.
   const r4 = rng(seed + 112)
-  for (let k = 0; k < SEASON; k++) {
+  for (let k = 0; k < (count === POSTS ? SEASON : 0); k++) {
     when -= Math.floor((4 + r4() * 16) * 86400e3)
     const w = (5 * k + Math.floor(k / 12)) % users.length, home = tracks.findIndex((t) => t.id === users[w]!.homeTrackId), q = (home + 1 + Math.floor(k / 12)) % tracks.length
     const conditions: Conditions = r4() < 0.8 ? 'Dry' : 'Damp', vehicleClass = PEOPLE[w]![2]
@@ -318,6 +319,6 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     })
   }
   const r3 = rng(seed + 109)
-  for (const k of SESSIONS) posts[k]!.session = dayAround(posts[k]!, r3)
+  for (const k of SESSIONS) if (posts[k]) posts[k].session = dayAround(posts[k], r3)
   return { users, tracks, posts, comments, followers, saves }
 }

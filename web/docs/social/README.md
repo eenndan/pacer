@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-115): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111, WEB-112, WEB-114, WEB-115): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -7,7 +7,7 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 
 | route | page | |
 |---|---|---|
-| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
+| none, `#/`, `#/following` | Home, the first screen: the drop screen as a band, below it laps newest first, everyone's or those of the drivers I follow, and the lap records | [1280](home-1280.png) · [390](home-390.png); with a video playing on a card: [1280](preview-1280.png) · [390](preview-390.png); new laps waiting: [1280](fresh-1280.png); nobody has shared: [1280](empty-1280.png) · [390](empty-390.png); nobody followed: [1280](following-1280.png) · [390](following-390.png); `?track=`, `class`, `cond` (Dry, Wet…), `when` (1d, 7d, 30d), `video=1`, `sort=pace` narrow and order it (behind Filters): [1280](filters-1280.png) · [390](filters-390.png) |
 | `#/search?q=` | drivers and tracks by name | [1280](search-1280.png) · [390](search-390.png) |
 | `#/activity` | what others did about my laps | [1280](activity-1280.png) · [390](activity-390.png) |
 | `#/analyse` | the analysis app: the bare drop screen, or the open session | [1280](drop-1280.png) · [390](drop-390.png) |
@@ -27,7 +27,8 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 
 | "Save as file…" on a lap or session of one's own; a `.pacerlap` dropped anywhere, or "Open a lap file…" on Home | the lap as a file, and a friend's, which opens on its own page | the save sheet: [1280](savefile-1280.png) · [390](savefile-390.png); a friend's lap: [1280](lapfile-1280.png) · [390](lapfile-390.png) |
 
-`?social-latency=600` delays every answer, to see the loading states. `?social-as=kerb_heron` opens the pages as that sample driver, over the
+`?social-latency=600` delays every answer, to see the loading states. `?social-scale=500` makes the sample world 500 laps
+long (the newest 60 of the usual 96 first, then on into the past), 0 an empty one. `?social-as=kerb_heron` opens the pages as that sample driver, over the
 same store: what another reader sees of my laps (WEB-111).
 
 ## The code
@@ -45,6 +46,23 @@ fetched, and the sample world, which is built 5 ms at a time, waits until the fi
 
 A social address opened cold: a line in `index.html` hides the drop screen before it is painted, and
 the page stays blank until its code is in; `boot.ts` brings the drop screen back if it does not come.
+
+**Home's laps, at any length** (`FeedList.tsx`, `Card.tsx`, `feed.css`; WEB-114). Only the cards within 600 px of the window are in the page,
+each at its own place in a box as tall as all of them: 263 elements after 500 laps, where it was 14,645. A card has one height at a given width, every
+row's room stated in `feed.css`; the skeleton is made of the same boxes. The height used is the one measured in the page, and when it changes (another
+width) the card at the top stays there. `kept.ts` holds the laps, the scroll and the heights outside the views, so Back paints the same cards at the same
+places in its first frame, with the focus on the card that was left. The list is an ARIA feed: a card says which it is of how many, Page Down and Page Up
+go from one to the next, and the card with the focus stays in the page, with its neighbours, wherever the scroll goes. The browser's own find in page sees only
+the cards that are there.
+
+**A card's video** plays muted, one at a time: the one nearest the middle of the window of those at least 60 % in sight, once the scroll has rested for
+250 ms. It lies over the poster (or the map) and moves nothing. Never with reduced motion or data saving asked for; the button in its corner stops all of
+them, for this browser. It is a file already in OPFS; for a sample lap that is one whose video was made before, on its own page: Home makes none.
+
+**New laps** are asked for once a minute, and when the tab is returned to. They wait behind a button and move nothing. R, the button beside Filters, or a pull from
+the top asks for the list anew, the old one standing until the answer is there.
+
+What it costs is in `npm run budgets -- --only feed`: the first card, a scroll through 500 laps, a tap to the lap's page, and Back.
 
 **The clip of a lap** (`clips.ts`, its own chunk). The share answers first; then the export worker makes
 the clip in `clip` mode: 1280×720 at most, ~30 fps, 4 Mb/s (32 MB a minute measured, with sound), no
@@ -144,6 +162,9 @@ each method's guarantees, what the interface still lacks and what only the owner
   first lap of a class is its record; a driver's first is never a personal best; conditions are not told apart. All of
   it (and a profile's `stats.records`) is derived from the laps that exist: a deleted lap gives its record back, so keep it derived, or recompute it on
   every delete. Only public laps count.
+- **`LapPost.toRecordS`** (WEB-114): seconds behind the record of its class at its track as it stands, 0 for a lap nothing is quicker than. Only public laps
+  hold records, so a lap that is not public, or came in a file, has it only while it is behind one. In every answer
+  that has the lap; derived at read time, as `honour` is. Left out, the card says nothing of it.
 - **Privacy.** A post has no latitude, longitude, file name or recording time; `x`/`y` are metres
   about the lap's own middle. Reject a post that carries more. A new track is only a name and a
   shape: deciding that two people mean the same circuit is the server's to solve.

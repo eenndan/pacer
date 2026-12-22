@@ -103,7 +103,12 @@ function ranked(laps: readonly LapPost[]): [number, number, string][] {
 /** Every derived figure there is, held to the laps of the feed. */
 async function agree(api: SocialApi, when: string): Promise<LapPost[]> {
   const laps = await lapsOf(api), { honour, steps } = told(laps), at = (t: string) => laps.filter((p) => p.track.id === t)
-  for (const p of laps) same(p.honour, honour.get(p.id), `${when}: the honour of ${p.id}`)
+  for (const p of laps) {
+    same(p.honour, honour.get(p.id), `${when}: the honour of ${p.id}`)
+    // Behind the public record; a lap that ranks nowhere is told so only while it is behind it (WEB-111).
+    const rivals = open(at(p.track.id)).filter((q) => q.vehicleClass === p.vehicleClass), off = rivals.length ? ms(p.lapTimeS) - Math.min(...rivals.map((q) => ms(q.lapTimeS))) : null
+    same(p.toRecordS === undefined ? null : ms(p.toRecordS), off !== null && (off > 0 || open([p]).length) ? off : null, `${when}: how far ${p.id} is behind its record, ms`)
+  }
   const pages = await api.trackPages(), tracks = await api.tracks()
   same(pages.map((p) => p.track), tracks, `${when}: trackPages has other tracks than tracks()`)
   same(tracks.map((t) => t.name), tracks.map((t) => t.name).sort((a, b) => a.localeCompare(b)), `${when}: tracks not by name`)
@@ -520,6 +525,7 @@ const suite: Record<string, Run> = {
     }
     await unranked(api, 'its author')
     await unranked(a.api, 'a stranger')
+    same([sly.toRecordS, (await api.post(sly.id)).toRecordS], [undefined, undefined], 'behind the record: a lap that is quicker, and not public')
     const slow = await sharing(api, like, secs(like.lapTimeS + 9))
     for (const r of [api, a.api]) same((await r.regulars(sly.track.id)).filter((g) => g.user.id === me.id).map((g) => [g.laps, g.bestS]), [[1, slow.lapTimeS]], 'regulars(), with a public lap and a private one')
     await api.remove(slow.id)

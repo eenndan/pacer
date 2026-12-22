@@ -1,4 +1,4 @@
-// The pieces the social pages share (WEB-98): the avatar, the canvases, a lap's card, a paged list,
+// The pieces the social pages share (WEB-98): the avatar, the canvases, a lap in a grid, a paged list,
 // and one async hook with one way to say that something failed.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -9,11 +9,10 @@ import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type Comment, type LapPost, type LapTrace, type Track, type User, type Visibility } from './contracts'
-import { type Marks, begin, drawDay, drawMap, drawSpark } from './draw'
-import { nothing, patchFeed, playOnOpen, type Kept } from './kept'
+import { type Marks, begin, drawMap } from './draw'
+import { patchFeed, playOnOpen } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
-import { countLaps } from './sessionLaps'
 
 // The chunk every social page and the sheet share is named by this module.
 export { telemetryOfLap, traceOfLap } from './fromSession'
@@ -253,9 +252,9 @@ export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction
 }
 export const preparing = (f: number | null): string => (f === null ? 'Preparing video…' : `Preparing video ${Math.round(f * 100)}%`)
 
-const PLAY = 'M8 5.5v13l11-6.5z'
-/** A card's picture: the video's first frame with the lap's line in its corner, or the line alone. No
- *  <video> here, so no video byte is read until the lap is opened. */
+export const PLAY = 'M8 5.5v13l11-6.5z'
+/** A shared lap's picture: the video's first frame with the lap's line in its corner, or the line alone. No
+ *  <video> here, so no video byte is read until the lap is opened. (Home's cards have their own: Card.tsx.) */
 export function Thumb(props: { post: LapPost; session?: boolean }) {
   const { post, session } = props
   const { media, fraction } = useMedia(post)
@@ -279,48 +278,6 @@ export function Thumb(props: { post: LapPost; session?: boolean }) {
   )
 }
 
-/** A session's lap times, each a dot, the best in the accent (WEB-109). */
-function Day(props: { session: NonNullable<LapPost['session']> }) {
-  const { laps, bestN } = props.session, { medianS } = countLaps(props.session)
-  return (
-    <>
-      <Canvas class="soc-spark" deps={[props.session]} draw={(c, s) => drawDay(c, s, props.session)} label={`The times of ${laps.length} laps, the best in lap ${bestN}`} />
-      <span class="note tnum">Best in lap {bestN} · typical {lapTime(medianS)}</span>
-    </>
-  )
-}
-
-/** A lap in the feed, or a session: its best lap, and the day around it. */
-export function LapCard(props: { post: LapPost }) {
-  const { post } = props, { session } = post, href = session ? to.session(post.id) : to.lap(post.id)
-  return (
-    <article class="soc-card" aria-label={`${post.author.name}, ${session ? `a session of ${session.laps.length} laps, ` : ''}${lapTime(post.lapTimeS)} at ${post.track.name}`}>
-      <Byline post={post} />
-      <div class="soc-card-main">
-        <Thumb post={post} session={!!session} />
-        <div class="soc-card-facts">
-          <a class="soc-time tnum" href={href}>{lapTime(post.lapTimeS)}</a>
-          <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
-          <Tags post={post} />
-          {session ? <Day session={session} /> : (
-            <>
-              <Canvas class="soc-spark" deps={[post.trace]} draw={(c, s) => drawSpark(c, s, post.trace)}
-                label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} ${U.speed}`} />
-              <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
-            </>
-          )}
-        </div>
-      </div>
-      {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
-      <div class="soc-acts">
-        <LikeButton post={post} />
-        <a class="soc-act" href={href}>{plural(post.commentCount, 'comment')}</a>
-        <SaveButton post={post} small />
-      </div>
-    </article>
-  )
-}
-
 /** A lap in a grid: a profile's, a track's (where a session opens as one), the shelf's (`both`: always the lap). */
 export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
   const { post } = props
@@ -336,10 +293,9 @@ export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
 }
 
 /** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
- *  keyboard, and for a page that failed. `kept` outlives the list, so Back finds it as it was. */
-export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; kept?: Kept; grid?: boolean; by?: boolean | 'both'; empty: ComponentChildren }) {
-  const [own] = useState(nothing)
-  const k = props.kept ?? own
+ *  keyboard, and for a page that failed. Always the grid; Home's cards have a list of their own (FeedList.tsx). */
+export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; grid: true; by?: boolean | 'both'; empty: ComponentChildren }) {
+  const [k] = useState((): FeedPage & { done: boolean } => ({ items: [], next: null, done: false }))
   const [, draw] = useState(0)
   const [error, say] = useState<string | null>(null)
   const more = useRef<HTMLButtonElement>(null)
@@ -365,14 +321,8 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
   }
   useEffect(() => {
     live.current = true
-    if (k.items.length) scrollTo(0, k.y)
-    else void load()
-    const y = () => { if (live.current && /social|home/.test(document.body.className)) k.y = scrollY }
-    addEventListener('scroll', y, { passive: true })
-    return () => {
-      live.current = false
-      removeEventListener('scroll', y)
-    }
+    void load()
+    return () => void (live.current = false)
   }, [])
   useEffect(() => {
     // Re-observed after every page: a button still in view then asks for the next at once.
@@ -384,14 +334,13 @@ export function LapList(props: { load: (cursor: string | null) => Promise<FeedPa
 
   if (error && !k.items.length) return <Failed line={error} retry={() => void load()} />
   if (k.done && !k.items.length) return <div class="soc-empty">{props.empty}</div>
-  const cls = props.grid ? 'soc-grid' : 'soc-list'
   return (
     <>
       {k.items.length ? (
-        <div class={cls}>{k.items.map((p) => (props.grid ? <LapTile key={p.id} post={p} by={props.by} /> : <LapCard key={p.id} post={p} />))}</div>
+        <div class="soc-grid">{k.items.map((p) => <LapTile key={p.id} post={p} by={props.by} />)}</div>
       ) : (
-        <div class={cls} aria-busy="true" aria-label="Loading laps">
-          {[0, 1, 2].map((i) => <div key={i} class={props.grid ? 'soc-skel tile' : 'soc-skel card'} />)}
+        <div class="soc-grid" aria-busy="true" aria-label="Loading laps">
+          {[0, 1, 2].map((i) => <div key={i} class="soc-skel tile" />)}
         </div>
       )}
       {k.items.length && !k.done ? (
