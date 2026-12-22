@@ -174,8 +174,8 @@ const suite: Record<string, Run> = {
       const f = await api.telemetry(p.id), n = f.t.length, step = (n - 1) / (p.trace.t.length - 1)
       plain(f, `telemetry(${p.id})`)
       ok(Number.isInteger(step) && [f.speed, f.x, f.y, f.g?.across ?? f.t, f.g?.along ?? f.t].every((c) => c.length === n), `telemetry(${p.id}): its columns`)
-      // The place to half a metre: each is about the middle of its own samples.
-      for (const [k, by] of [['t', 1e-9], ['speed', 1e-9], ['x', 0.5], ['y', 0.5]] as const) ok(p.trace[k].every((v, i) => Math.abs(f[k][i * step]! - v) < by), `telemetry(${p.id}): not the trace's own ${k}`)
+      // The place to 0.2 m: each is about the middle of its own samples.
+      for (const [k, by] of [['t', 1e-9], ['speed', 1e-9], ['x', 0.2], ['y', 0.2]] as const) ok(p.trace[k].every((v, i) => Math.abs(f[k][i * step]! - v) < by), `telemetry(${p.id}): not the trace's own ${k}`)
     }
     for (const [what, v] of Object.entries({ recordBook: await api.recordBook(), trackPages: await api.trackPages(), search: await api.search(''), activity: await api.activity(), me: await api.me(), comments: await api.comments(laps[0]!.id) })) plain(v, what)
     await refused(api.post('no-such-lap'), 'not-found', 'post() of no lap')

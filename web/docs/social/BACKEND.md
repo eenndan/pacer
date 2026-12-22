@@ -48,7 +48,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `user` | handle → profile | | **Counts are those of the laps. Every author in a list has a page, also for a reader who is signed out** |
 | `follow` | handle, on → profile | | **Sets a state: said twice, once. Oneself: `invalid`** |
 | `post` | id → lap | | **The lap as lists have it. Only here must `media.video` be filled in** |
-| `telemetry` | id → 801 samples | | **Its time and speed at the trace's samples are the trace's own; its x / y agree to half a metre, each being about its own middle. Shared without: the trace** |
+| `telemetry` | id → 801 samples | | **Its time and speed at the trace's samples are the trace's own; its x / y agree to 0.2 m, each being about its own middle. Shared without: the trace** |
 | `like` | id, on → state, count | | **Sets a state, also for three requests at once** |
 | `comments` | id → all of them | oldest first | **As many as the lap's `commentCount`** |
 | `comment` | id, text, `atM` → comment | | **Trimmed, 1 to 500 characters. `atM` from 0 to the lap's length, kept to 0.1 m; else `invalid`** |
