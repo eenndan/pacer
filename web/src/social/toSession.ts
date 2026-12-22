@@ -1,12 +1,15 @@
 // Shared laps as a Session (WEB-102), so that the analysis app's own map, speed chart and g-meter draw them:
 // lap 1 is the lap being studied, lap 2 the one it is compared with. The way back from fromSession.ts.
 //
-// What a Session has that a shared lap cannot say (its corners, the ideal lap, coaching, the other laps) is
-// left out; the views leave out what they miss. With no corners there is no warp, so the Δ pairs equal
-// fractions of the two laps' distance, as the lap's own page does (maths.ts deltaTo).
+// What a Session has that a shared lap cannot say (the ideal lap, coaching, the other laps) is left out; the
+// views leave out what they miss. Its corners (WEB-107, learn.ts) are there to be named on the map and the chart;
+// there is no warp with them, so the Δ pairs equal fractions of the two laps' distance, as the lap's own page
+// does (maths.ts deltaTo).
 
 import type { Lap, Session } from '../contracts'
 import type { LapTelemetry } from './contracts'
+import type { Corner } from './learn'
+import { atFraction } from './maths'
 
 export interface Studied { tele: LapTelemetry; label: string }
 
@@ -25,7 +28,7 @@ function offset(a: LapTelemetry, b: LapTelemetry): [number, number] {
   return [x / n, y / n]
 }
 
-export function toSession(key: string, name: string, track: string, laps: readonly [Studied, ...Studied[]]): Session {
+export function toSession(key: string, name: string, track: string, laps: readonly [Studied, ...Studied[]], corners: readonly Corner[] = []): Session {
   const total = laps.reduce((n, l) => n + l.tele.t.length, 0), first = laps[0].tele
   const col = () => new Float64Array(total)
   const t = col(), x = col(), y = col(), dist = col(), speed = col()
@@ -59,6 +62,11 @@ export function toSession(key: string, name: string, track: string, laps: readon
     summary: { fastestN: best.n, fastestS: best.timeS, gapToSecondS: null, lapCount: out.length, cleanCount: out.length, spreadS: null, sigmaS: null },
     raw: { t: none, mediaT: none, lat: none, lon: none, alt: none, speed: none, dop: new Float32Array(0), fix: new Uint8Array(0),
       chapterFirstIdx: new Uint32Array(0), chapterMediaStartS: none, chapterDurationS: none, camera: '', gps: 'none' },
+  }
+  if (corners.length) {
+    const m = first.lengthM
+    s.corners = { refLapN: 1, refDistM: m, list: corners.map((c) => ({ n: c.n, startDist: c.enter * m, apexDist: c.apex * m, endDist: c.exit * m,
+      direction: c.left ? 'left' : 'right', turnDeg: c.turnDeg, x: atFraction(first.x, c.apex), y: atFraction(first.y, c.apex) })) }
   }
   const g = first.g
   if (g) {

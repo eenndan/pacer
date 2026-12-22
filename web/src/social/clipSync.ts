@@ -13,12 +13,18 @@ export interface Clip {
   seek(f: number): void
   readonly playing: boolean
   toggle(): void
+  /** Plays from one place to the other, once, at half speed, and stops there. Moved, stopped or given another
+   *  speed meanwhile, it is an ordinary playing video again (WEB-107). */
+  once(from: number, to: number): void
 }
+export const ONCE_RATE = 0.5
 
 export class ClipSync implements Clip {
   private want: number | null = null
   private busy = false
   private raf = 0
+  /** Where `once` stops; null: it is not at it. */
+  private until: number | null = null
   private readonly off = new AbortController()
   /** `moved`: the picture has moved the lap's cursor by itself (it is playing, or has just stopped). */
   constructor(private readonly video: HTMLVideoElement, private readonly t: readonly number[], private readonly moved: (f: number) => void) {
@@ -30,11 +36,13 @@ export class ClipSync implements Clip {
     })
     on('loadedmetadata', () => this.pump())
     on('ended', () => moved(1))
+    on('pause', () => { if (video.paused) this.left() })
     this.follow()
   }
 
   /** Shows the lap at the fraction `f`; playing, it plays on from there. */
   seek(f: number): void {
+    this.left()
     this.want = atFraction(this.t, f)
     this.pump()
   }
@@ -44,6 +52,17 @@ export class ClipSync implements Clip {
   toggle(): void {
     if (this.video.paused) void this.video.play().catch(() => {})
     else this.video.pause()
+  }
+  once(from: number, to: number): void {
+    this.seek(from)
+    this.until = to
+    this.video.playbackRate = ONCE_RATE
+    void this.video.play().catch(() => this.left())
+  }
+  private left(): void {
+    if (this.until === null) return
+    this.until = null
+    this.video.playbackRate = 1
   }
   close(): void {
     this.off.abort()
@@ -63,7 +82,10 @@ export class ClipSync implements Clip {
     const v = this.video, gone = this.off.signal
     const frame = (at: number) => {
       // Only a playing picture moves the cursor. One that a seek brought is where the user put it already.
-      if (!v.paused && !v.seeking && this.want === null) this.moved(fractionAt(this.t, at))
+      if (v.paused || v.seeking || this.want !== null) return
+      const f = fractionAt(this.t, at)
+      this.moved(f)
+      if (this.until !== null && f >= this.until) v.pause()
     }
     if ('requestVideoFrameCallback' in v) {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {

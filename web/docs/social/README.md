@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -11,13 +11,13 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/search?q=` | drivers and tracks by name | [1280](search-1280.png) · [390](search-390.png) |
 | `#/activity` | what others did about my laps | [1280](activity-1280.png) · [390](activity-390.png) |
 | `#/analyse` | the analysis app: the bare drop screen, or the open session | [1280](drop-1280.png) · [390](drop-390.png) |
-| `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png); two videos side by side: [1280](pair-1280.png) · [390](pair-390.png) |
+| `#/lap/:id`, `#/lap/:id/vs/:mine` | a lap: its video, map, speed and Δ to the record (or to a lap of mine; `open-3` is lap 3 of the open recording), where the time goes corner by corner, thirds, comments | [1280](lap-1280.png) · [390](lap-390.png); with its video: [1280](video-1280.png) · [390](video-390.png); two videos side by side: [1280](pair-1280.png) · [390](pair-390.png); the corners: [1280](corners-1280.png) · [390](corners-390.png); comments pinned to a place: [1280](pinned-1280.png) · [390](pinned-390.png) |
 | `#/lap/:id/analysis`, `…/analysis/vs/:mine` | the lap in the analysis app's own map, speed chart, Δ and g-meter, read only | [1280](analysis-1280.png) · [390](analysis-390.png); with its video: [1280](analysis-video-1280.png) · [390](analysis-video-390.png) |
 | `#/records` | the best lap of each class at every track: holder, date, margin, who held it before | [1280](records-1280.png) · [390](records-390.png) |
 | `#/track/:id` | outline, facts, leaderboard by class, recent laps | [1280](track-1280.png) · [390](track-390.png) |
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
 | `#/u/:handle` | a driver: follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
-| `#/me` | my own page, its edit form, the units; signed out, the form alone | [1280](me-1280.png) · [390](me-390.png) |
+| `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
 | "Share lap…" in an open session | the share sheet | [1280](share-1280.png) · [390](share-390.png) |
 
 `?social-latency=600` delays every answer, to see the loading states.
@@ -47,9 +47,9 @@ frame to `.jpg` beside it. The page making it holds the Web Lock `pacer-clip:<po
 
 **A shared lap in the analysis views** (`Study.tsx`, its own chunk). `toSession.ts` makes a `Session` of the lap (lap 1)
 and the one it is compared with (lap 2), and the app's own `TrackMap`, `SpeedChart` and `GMeter` draw it, with
-markers of their own: the open session behind the page is not touched. What a shared lap cannot say (corners, the
-ideal lap, coaching, statistics) is left out of that `Session`, and off the page. With no corners the Δ pairs equal
-fractions of the two laps, as the lap's page does; `check.mjs` holds the two equal at every sample of every sample lap.
+markers of their own: the open session behind the page is not touched. What a shared lap cannot say (the
+ideal lap, coaching, statistics) is left out of that `Session`, and off the page. Its corners are marks only: the Δ pairs
+equal fractions of the two laps, as the lap's page does; `check.mjs` holds the two equal at every sample of every sample lap.
 
 **The cursor and the picture** (`clipSync.ts`). A place on the lap is a time in the clip by `ClipVideo.t`, one time
 per sample of the trace, taken from the camera's clock. The cursor seeks the clip; a playing clip moves the
@@ -62,6 +62,13 @@ the first's, plus a fifth-of-a-second correction of the error measured from the 
 (`requestVideoFrameCallback`); an error past 0.2 s is closed by a seek. At rest both are sought to the middle of the
 frame shown, so the lock is exact. The edge case `social-side-by-side` reads the frame numbers off both
 pictures: at most one frame out while playing, none at rest.
+
+**Where the time goes** (`Corners.tsx`, its own chunk; `cornerWork.ts` in `corners.worker.ts`; WEB-107). The worker finds the corners of the
+page's lap in its telemetry with the analysis app's own code (`analysis/corners.ts`, `channels.ts`, `brakePoints.ts`), and takes both
+laps' times, speeds and braking points at the same fractions of their distance, as the Δ does. The edges are whole milliseconds, so the rows
+and the straights are the lap's Δ exactly; `check.mjs` holds that for every sample lap, and each row to the step of the Δ strip.
+The sentence (`learn.ts` `takeaway`) is a template over those figures. `CornersLater.tsx` keeps the table's room until it is there. A row plays its
+corner through `Clip.once` of `clipSync.ts` or `pairSync.ts`.
 
 **The sample laps' videos** (`export/sampleFrame.ts`, `sampleClip.ts`). The export worker draws the road ahead from the lap's own
 line, with the frame's number in words and in a strip of 16 black or white cells, 640×360 at 30 fps, no sound, when such a lap is
@@ -134,6 +141,10 @@ one line in `api.ts`. What it must keep:
 - **`activity(cursor)`, `unread()`, `seen(at)`**: four kinds, `like`, `comment`, `follow`, `beaten`; never one's own. A like taken back takes its item with it;
   one `beaten` per record of mine lost to someone else, naming the lap that took it. `seen` only moves forward, and is per account, not
   per browser. `unread()` is asked after each page and once a minute while one is open: keep it cheap, or push it. Leave out `sample`.
+- **`Comment.atM`** (WEB-107): the place a comment is about, metres from the line along that lap; absent, the whole lap (every comment
+  stored before). `comment(postId, text, atM?)`: refuse one off the lap; it is kept to 0.1 m. `Comment.sample` marks a sample driver's: leave it out.
+- **`save(postId, on)`, `saved(cursor)`, `LapPost.savedByMe`** (WEB-107): a shelf of the reader's own. `save` sets a state, like `like`; the list is newest
+  saved first; nobody else is told, the lap's author included. A deleted lap leaves every shelf; one the reader may no longer see is left out.
 - **`ClipVideo.fps`**: the clip's frame rate, for the single-frame buttons; absent, 29.97.
 
 Before any of that, two things need the owner: the ruling that nothing leaves the machine (WEB-1,

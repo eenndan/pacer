@@ -71,7 +71,8 @@ export function Units() {
   )
 }
 
-export function Profile(props: { handle: string; onMe?: () => void }) {
+/** `saved`: on one's own page, the laps saved to study in place of one's own (WEB-107). */
+export function Profile(props: { handle: string; onMe?: () => void; saved?: boolean }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
   const [editing, edit] = useState(false)
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
@@ -98,18 +99,24 @@ export function Profile(props: { handle: string; onMe?: () => void }) {
         ) : null}
       </header>
       <section aria-labelledby="soc-laps">
-        <h2 id="soc-laps">Laps</h2>
-        <LapList grid load={(c) => api.userLaps(user.handle, c)}
-          empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></> : <p>Nothing shared yet.</p>} />
+        <h2 id="soc-laps" class={props.onMe ? 'soc-sr' : undefined}>{props.saved ? 'Saved laps' : 'Laps'}</h2>
+        {props.onMe ? (
+          <nav class="soc-filter" aria-label="Laps">
+            <a href="#/me" aria-current={props.saved ? undefined : 'page'}>My laps</a><a href="#/me?saved" aria-current={props.saved ? 'page' : undefined}>Saved</a>
+          </nav>
+        ) : null}
+        {props.saved ? <LapList key="saved" grid by="both" load={(c) => api.saved(c)}
+          empty={<p>Nothing saved yet. Save to study, on a lap's page, keeps the lap here, in this browser.</p>} /> : <LapList key="laps" grid load={(c) => api.userLaps(user.handle, c)}
+          empty={isMe ? <><p>Nothing shared yet. Open a recording, pick a lap, then Share lap….</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></> : <p>Nothing shared yet.</p>} />}
       </section>
     </div>
   )
 }
 
-export function Me() {
+export function Me(props: { saved: boolean }) {
   const me = useAsync(() => api.me(), [])
   if (me.error) return <Failed line={me.error} retry={me.retry} />
-  if (me.data) return <Profile key={me.data.handle} handle={me.data.handle} onMe={me.retry} />
+  if (me.data) return <Profile key={me.data.handle} handle={me.data.handle} onMe={me.retry} saved={props.saved} />
   return <SignIn onDone={me.retry} />
 }
 

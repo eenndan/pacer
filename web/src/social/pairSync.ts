@@ -9,7 +9,7 @@
 // and since when. A gap no rate closes soon (a stalled decoder, a hidden tab, the start) is closed by a seek.
 // Paused, both are sought to the middle of the frame A shows, so at rest the lock is exact.
 
-import { ClipSync, type Clip } from './clipSync'
+import { ClipSync, ONCE_RATE, type Clip } from './clipSync'
 import { atFraction, fractionAt } from './maths'
 
 const TAU_S = 0.2           // the error left after this long is a third
@@ -30,24 +30,35 @@ export class PairSync implements Clip {
   private a: Seen | null = null
   private b: Seen | null = null
   private speed = 1
+  /** The speed picked, for after `once`, and where that stops (null: it is not at it). */
+  private picked = 1
+  private until: number | null = null
   /** Where on the lap both are, or are on their way to. */
   place = 0
   private sought = 0
   private starting = 0
   constructor(private readonly va: HTMLVideoElement, private readonly vb: HTMLVideoElement, private readonly ta: readonly number[],
     private readonly tb: readonly number[], private readonly fps = FPS, private readonly moved: (f: number) => void = () => {}) {
-    this.ca = new ClipSync(va, ta, (f) => { this.place = f; moved(f) })
+    this.ca = new ClipSync(va, ta, (f) => {
+      this.place = f
+      moved(f)
+      if (this.until !== null && f >= this.until) va.pause()
+    })
     this.cb = new ClipSync(vb, tb, () => {})
     this.watch(va, (s) => { this.a = s; this.steer() })
     this.watch(vb, (s) => { this.b = s; this.steer() })
     // Paused from anywhere (the end, a media key): the other with it, then both on one place.
-    va.addEventListener('pause', () => this.rest(), { signal: this.off.signal })
+    va.addEventListener('pause', () => { if (va.paused) { this.left(); this.rest() } }, { signal: this.off.signal })
   }
 
   get playing(): boolean {
     return !this.va.paused || this.starting > 0
   }
   seek(f: number): void {
+    this.left()
+    this.go(f)
+  }
+  private go(f: number): void {
     this.place = f
     this.b = null
     this.sought = performance.now()
@@ -62,6 +73,22 @@ export class PairSync implements Clip {
   }
   /** 1, 0.5, 0.25: clip A's rate; B's follows. */
   set rate(r: number) {
+    this.until = null
+    this.picked = r
+    this.pace(r)
+  }
+  once(from: number, to: number): void {
+    this.until = to
+    this.go(from)
+    this.pace(ONCE_RATE)
+    if (!this.playing) void this.start()
+  }
+  private left(): void {
+    if (this.until === null) return
+    this.until = null
+    this.pace(this.picked)
+  }
+  private pace(r: number): void {
     this.speed = r
     this.va.playbackRate = r
     this.steer()
@@ -85,7 +112,7 @@ export class PairSync implements Clip {
   private async start(): Promise<void> {
     const mine = (this.starting = performance.now())
     if (this.place > 0.9995) this.moved(0)
-    this.seek(this.place > 0.9995 ? 0 : this.place)
+    this.go(this.place > 0.9995 ? 0 : this.place)
     await Promise.all([this.va, this.vb].map((v) => this.ready(v)))
     if (this.starting !== mine) return
     this.vb.playbackRate = this.follow(this.place).rate

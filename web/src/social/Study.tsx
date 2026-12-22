@@ -1,7 +1,7 @@
 // "Open in analysis" (WEB-102): a shared lap in the analysis app's own map, speed chart, Δ strip and g-meter,
 // read-only, against the record, one of the user's laps there or a lap of the open recording. The views get
 // a Session made of the two laps (toSession.ts) and a marker of their own: the open session behind this page
-// is not touched. What only a whole recording can say (its laps, corners, coaching) is not on the page.
+// is not touched. What only a whole recording can say (its laps, coaching) is not on the page; the lap's own corners are (WEB-107).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { deltaBetween } from '../analysis/compare'
@@ -13,6 +13,8 @@ import type { TrackMapView } from '../app/trackMapView'
 import { api } from './api'
 import type { Clip } from './clipSync'
 import type { LapTelemetry } from './contracts'
+import { CornersLater, showStage } from './CornersLater'
+import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { atFraction } from './maths'
 import { type Refs, chosen, loadRefs, telemetryOf } from './refs'
@@ -35,15 +37,16 @@ export default function Study(props: { id: string; vs: string | null }) {
   const ready = !!refs && other.data?.id === vs?.id && !!other.data
   const name = refs?.post.author.name ?? ''
   const vsName = !vs ? '' : picked ? (vs.post ? 'your lap' : `your ${vs.label.toLowerCase()}`) : `${vs.label}'s record`
+  const [corners, setCorners] = useState<Corner[]>([])
   const session = useMemo(() => {
     if (!ready || !tele) return null
     const t = other.data!.tele
-    return toSession(refs!.post.id, name, refs!.post.track.name, [{ tele, label: refs!.isMine ? 'this lap' : `${name}'s lap` }, ...(t ? [{ tele: t, label: vsName }] : [])])
-  }, [ready, tele, other.data])
+    return toSession(refs!.post.id, name, refs!.post.track.name, [{ tele, label: refs!.isMine ? 'this lap' : `${name}'s lap` }, ...(t ? [{ tele: t, label: vsName }] : [])], corners)
+  }, [ready, tele, other.data, corners])
 
   const map = useRef<((i: number | null) => void) | null>(null), chart = useRef<((i: number | null) => void) | null>(null), dial = useRef<((i: number | null) => void) | null>(null)
   const view = useRef<TrackMapView | null>(null)
-  const video = useRef<Clip | null>(null)
+  const video = useRef<Clip | null>(null), root = useRef<HTMLElement>(null)
   const place = useRef(0)
   const [at, setAt] = useState(0)
   const last = (tele?.t.length ?? 1) - 1
@@ -90,7 +93,7 @@ export default function Study(props: { id: string; vs: string | null }) {
     e.preventDefault()
   }
   return (
-    <article class={post.media ? 'soc-study has-video' : 'soc-study'}>
+    <article ref={root} class={post.media ? 'soc-study has-video' : 'soc-study'}>
       <header class="soc-study-head">
         <Byline post={post} />
         <Heading title={`${lapTime(post.lapTimeS)} at ${post.track.name}, analysis`}><span class="tnum">{lapTime(post.lapTimeS)}</span> at {post.track.name}</Heading>
@@ -127,8 +130,10 @@ export default function Study(props: { id: string; vs: string | null }) {
           {session ? <SpeedChart session={session} lapN={1} secondaryLapN={lap2 ? 2 : null} compare={!!lap2} markerRef={chart} onScrub={(k) => scrub(k / last)} /> : null}
         </div>
       </section>
+      <CornersLater post={post} vs={vs} mine={!!picked} isMine={refs.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
+        onGo={(c) => { showStage(root.current); scrub(c.enter); video.current?.once(c.enter, c.exit) }} />
       {session?.g && G ? <section class="soc-panel soc-study-g"><G session={session} lapN={1} marker={dial} at={() => Math.round(place.current * last)} open /></section> : null}
-      <p class="note">Corners, coaching and the statistics need the whole recording, so they are not here.</p>
+      <p class="note">Coaching and the statistics need the whole recording, so they are not here.</p>
     </article>
   )
 }
