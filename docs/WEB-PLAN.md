@@ -303,8 +303,8 @@ The whole account, budgets and risks included, is [WEB-REPORT.md](WEB-REPORT.md)
 
 As of 2026-12-22, everything from WEB-10 to WEB-108 is merged on `web/main`, except WEB-26: §5
 and §10 give each package's pull request. Batches up to 23 (#1072, WEB-105 to WEB-108) have reached
-`main`. Not done: WEB-26, the deploy, deferred by the owner,
-so nothing has run on a production URL or in real Safari. What else remains is listed under §10.
+`main`. Not done: WEB-26, the deploy, deferred by the owner, so nothing has run on a production URL
+or in real Safari. What else remains is listed under §10.
 
 Since batch 17, two things were added that this plan did not have. The rest of the desktop's analysis:
 the lap ruler checked on the real recording (batch 18), Copy stats summary (19), the slow-lap notes

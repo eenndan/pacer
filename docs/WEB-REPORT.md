@@ -22,9 +22,10 @@ done criteria are **not met**. Deploy (WEB-26, Cloudflare Pages) was deferred by
 is no production URL. Everything was measured on `vite preview` over loopback. "Safari" means
 Playwright's WebKit build, never real Safari, and there is no screen recording. One budget line,
 "+10 % with compare on", fails in Chrome on ≤ 30 fps footage, and whether to keep it is the owner's
-call. Batches 1–23 are on `main`, #1072 (WEB-105 to WEB-108) the last. Beside the analysis there is now a social front end, local only: Home is
-the first screen, with lap, track, driver, records and Activity pages, and "Share lap…" with its video.
-It has no backend and no accounts, and nothing leaves the machine.
+call. Batches 1–23 are on `main`, #1072 (WEB-105 to WEB-108) the last. Beside the analysis there is now
+a social front end, local only: Home is the first screen, with lap, track, driver, records and Activity
+pages, and "Share lap…" with its video. It has no backend and no accounts, and nothing leaves the
+machine.
 
 ## Budgets
 
