@@ -9,6 +9,8 @@
 #nav .activity { position: relative; }
 #nav .activity.new::after { content: ""; position: absolute; top: 7px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
 #nav [hidden] { display: none; }
+/* A phone's bar has room for six: the records are a tap away on Explore and beside Home's laps (WEB-112). */
+#nav.dock .wide { display: none; }
 #nav.corner { position: absolute; z-index: 5; top: var(--s2); left: var(--s3); }
 #nav.top { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: 52px; padding: 0 var(--s3); background: var(--bg);
   border-bottom: 1px solid var(--line); }

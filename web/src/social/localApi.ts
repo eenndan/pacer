@@ -11,7 +11,7 @@ import {
   type ActivityItem, type ActivityPage,
   CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
   type ClipFigures, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type SearchResults, type SessionLaps, type ShareDraft, type SocialApi,
-  type Track, type TrackPage, type TrackRecords, type User, type UserProfile,
+  type Explore, type LapClock, type Regular, type VehicleClass, type Versus, type Track, type TrackPage, type TrackRecords, type User, type UserProfile,
 } from './contracts'
 import { itemsOf, trickle, type Reactions } from './reactions'
 import { feedOf, honoursOf, matches, pageOf, rankLaps, recordBook, sectorsOf } from './maths'
@@ -54,6 +54,8 @@ function sessionOf({ bestN, laps }: SessionLaps, lapTimeS: number): SessionLaps 
   if (ms(laps.find((l) => l.n === bestN)?.timeS ?? 0) !== ms(lapTimeS)) return null
   return { bestN, laps: laps.map(({ n, timeS, sectorsS, off }) => ({ n, timeS: ms(timeS) / 1000, ...(sectorsS ? { sectorsS } : {}), ...(off ? { off } : {}) })) }
 }
+
+const discover = () => import('./discover')
 
 const STOPPED = "The video wasn't finished: the page was closed."
 
@@ -267,8 +269,9 @@ export class LocalApi implements SocialApi {
       .filter((p): p is LapPost => !!p).sort((a, b) => a.track.name.localeCompare(b.track.name))
   }
 
-  async recordBook(): Promise<TrackRecords[]> {
-    return recordBook((await this.state()).posts)
+  async recordBook(trackId?: string): Promise<TrackRecords[]> {
+    const { posts } = await this.state()
+    return recordBook(trackId === undefined ? posts : posts.filter((p) => p.track.id === trackId))
   }
 
   async tracks(): Promise<Track[]> {
@@ -298,7 +301,31 @@ export class LocalApi implements SocialApi {
   }
 
   async leaderboard(trackId: string, filters: LeaderboardFilters = {}): Promise<LeaderboardEntry[]> {
-    return rankLaps((await this.state()).posts.filter((p) => p.track.id === trackId), filters.vehicleClass)
+    const { vehicleClass, conditions, since } = filters
+    return rankLaps(feedOf((await this.state()).posts, { trackId, conditions, since }), vehicleClass)
+  }
+
+  // WEB-112. How these are counted is in a chunk of its own (discover.ts): Home, which this one is of, has no use for it.
+  async regulars(trackId: string): Promise<Regular[]> {
+    const s = await this.state()
+    return (await discover()).regularsOf(s.posts.filter((p) => p.track.id === trackId))
+  }
+
+  async lapClocks(trackId: string, vehicleClass: VehicleClass): Promise<LapClock[]> {
+    const s = await this.state(), laps = s.posts.filter((p) => p.track.id === trackId && p.vehicleClass === vehicleClass).reverse()
+    return Promise.all(laps.map(async ({ id, author, lapTimeS, createdAt, trace }) => ({ id, author, lapTimeS, createdAt, t: (await this.whole(id) ?? trace).t })))
+  }
+
+  async versus(handleA: string, handleB: string): Promise<Versus> {
+    const s = await this.state(), a = this.userOf(s, handleA), b = this.userOf(s, handleB)
+    if (a.id === b.id) throw new SocialError('invalid', 'Pick two different drivers.')
+    return { a: this.profile(s, a), b: this.profile(s, b), tracks: (await discover()).sharedTracks(s.posts, a.id, b.id) }
+  }
+
+  async explore(): Promise<Explore> {
+    const s = await this.state(), { saves, users } = this.world!
+    return (await discover()).exploreOf({ posts: s.posts, comments: s.comments, now: Date.now(), saves: (id) => (saves.get(id) ?? 0) + (s.saved.has(id) ? 1 : 0),
+      tracks: s.tracks.map((t) => this.trackPage(s, t)), drivers: users.map((u) => this.profile(s, u)) })
   }
 
   private profile(s: State, user: User): UserProfile {
@@ -355,9 +382,11 @@ export class LocalApi implements SocialApi {
 
   async telemetry(postId: string): Promise<LapTelemetry> {
     const p = this.find(await this.state(), postId)
-    const kept = await get<{ telemetry: LapTelemetry }>('social', `~tele:${postId}`).catch(() => undefined)
     // A lap shared before WEB-102 has its trace alone.
-    return this.full.get(postId)?.() ?? kept?.telemetry ?? p.trace
+    return (await this.whole(postId)) ?? p.trace
+  }
+  private async whole(id: string): Promise<LapTelemetry | undefined> {
+    return this.full.get(id)?.() ?? (await get<{ telemetry: LapTelemetry }>('social', `~tele:${id}`).catch(() => undefined))?.telemetry
   }
 
   async comments(postId: string): Promise<Comment[]> {

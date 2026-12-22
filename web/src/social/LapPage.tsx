@@ -14,7 +14,7 @@ import { type Marks, M, drawChart, mapFraction, readout } from './draw'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
 import { patchFeed } from './kept'
-import { type Ref, chosen, loadRefs } from './refs'
+import { type Ref, chosen, loadRefs, useOther } from './refs'
 import { to } from './routes'
 import { Byline, Canvas, Failed, Heading, LapMap, LikeButton, MyLaps, SaveButton, Tags, useAsync } from './ui'
 
@@ -100,7 +100,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const [at, setAt] = useState<number | null>(null)
   const page = useAsync(() => loadRefs(props.id), [props.id])
   const d = page.data
-  const { picked, vs } = chosen(d, props.vs)
+  const { other, wait } = useOther(d, props.vs), { picked, vs } = chosen(d, props.vs, other)
   useEffect(() => setAt(null), [props.id])
   const video = useRef<Clip | null>(null)
   // By hand: the picture follows. (A playing picture moves the cursor by `setAt` alone.)
@@ -119,9 +119,9 @@ export function LapPage(props: { id: string; vs: string | null }) {
   const commentAt = (f: number) => { setPin(f); say.current?.focus() }
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
-  if (!d) return <div class="soc-lap" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /><div class="soc-skel map" /></div>
+  if (!d || wait) return <div class="soc-lap" aria-busy="true" aria-label="Loading the lap"><div class="soc-skel head" /><div class="soc-skel map" /><div class="soc-skel map" /></div>
   const { post, record, mine, open } = d
-  const vsName = picked ? 'Your lap' : 'Record', own = [...mine, ...open.laps]
+  const vsName = picked ? 'Your lap' : other ? other.label : 'Record', own = [...mine, ...open.laps]
   const unsure = !!picked && !picked.post && !open.sure
   return (
     <article ref={root} class={post.media ? 'soc-lap has-video' : 'soc-lap'}>
@@ -140,10 +140,10 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <div class="soc-acts">
           <LikeButton post={post} onChange={() => patchFeed(post.id, { likedByMe: post.likedByMe, likeCount: post.likeCount })} />
           <SaveButton post={post} />
-          {picked ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a>
-            : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
+          {picked || other ? <a class="soc-act" href={to.lap(post.id)}>Compare with the record</a> : null}
+          {picked ? null : own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with my lap</a>
               : <button type="button" class="soc-act" disabled title={`Open a recording under Analyse, or share ${d.isMine ? 'another' : 'a'} lap at ${post.track.name}, to compare`}>Compare with my lap</button>}
-          <a class="soc-act accent" href={to.study(post.id, picked?.id)}>Open in analysis</a>
+          <a class="soc-act accent" href={to.study(post.id, (picked ?? other)?.id)}>Open in analysis</a>
           {post.session ? <a class="soc-act" href={to.session(post.id)}>The whole session</a> : null}
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
@@ -158,7 +158,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <section class="soc-panel soc-lap-chart" aria-label="Speed">
         <p class="soc-legend">
           <span><i class="sw solid" />This lap</span>
-          {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked ? '' : ` · ${vs.label}`}</a>
+          {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked || other ? '' : ` · ${vs.label}`}</a>
             : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">This lap is the track record: nothing quicker to compare it with.</span>}
           {vs ? <b class={`tnum ${post.lapTimeS > vs.lapTimeS ? 'slower' : 'faster'}`}>{gap(post.lapTimeS - vs.lapTimeS)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
@@ -166,7 +166,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         {unsure ? <p class="note soc-unsure">Whether the open recording is from this track hasn't been checked.</p> : null}
         <Chart lap={post.trace} vs={vs?.trace ?? null} pins={marks.pins} at={at} onAt={scrub} playing={playing} onToggle={post.media?.video ? () => video.current?.toggle() : undefined} />
       </section>
-      <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
+      <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} other={other ? `${other.label}'s lap` : undefined} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
       <Comments post={post} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
