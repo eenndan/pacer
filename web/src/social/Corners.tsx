@@ -30,7 +30,7 @@ export default function Corners(props: CornersProps) {
   const [track, setTrack] = useState(false), [all, setAll] = useState(false)
   const load = useAsync(async () => {
     const [a, b] = await Promise.all([api.telemetry(post.id), vs ? telemetryOf(vs) : null])
-    return work({ a, b })
+    return work({ a, b, outline: props.outline })
   }, [post.id, vs?.id])
   const d = load.data
   useEffect(() => { if (d) props.onCorners(d.corners) }, [d])

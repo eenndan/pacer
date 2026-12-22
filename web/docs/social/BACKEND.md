@@ -53,12 +53,13 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `comments` | id → all of them | oldest first | **As many as the lap's `commentCount`** |
 | `comment` | id, text, `atM` → comment | | **Trimmed, 1 to 500 characters. `atM` from 0 to the lap's length, kept to 0.1 m; else `invalid`** |
 | `save`, `saved` | id, on → state; → page of laps | last saved first | **Sets a state: said again, a lap keeps its place. Off and on again, it is the last. Changes no count others see. Signed out: empty** |
-| `share` | `ShareDraft` → lap | | **First in the feed at once, with its `honour`. Time to the millisecond; caption cut at 280. A new track's name, given again in any capitals, is the same track. Columns of unequal length, no time, or a value not on offer: `invalid`** |
+| `share` | `ShareDraft` → lap | | **First in the feed at once, with its `honour`. Time to the millisecond; caption cut at 280. A new track's name, given again in any capitals, is the same track. Columns of unequal length, no time, or a value not on offer: `invalid`. With a `session` (WEB-109): 2 to 500 laps ascending by number, times to the millisecond, thirds that sum to their lap, lap `bestN` having the post's own time; else `invalid`. Kept with nothing the contract does not name, and in every answer that has the lap** |
+| `renameTrack` | id, name → track | | **Only for who added the track (`TrackPage.mine`): else `forbidden`. Another track's name in any capitals: `taken`. On its laps at once** |
 | `setMedia` | id, `MediaUpdate` → lap | | **Each step may be said twice. The poster outlives a failure. The clip's address answers byte ranges with 206 and stays the same. Another's lap is refused. A lap deleted meanwhile stays deleted, and its files with it** |
 | `myLaps` | track → laps | quickest first | **Empty signed out** |
 | `remove` | id → | | **Gone from every list, record and shelf, with its comments, telemetry, clip and poster. Another's: `forbidden`. Twice: `not-found`** |
 | `me` | → user or null | | **Null signed out. A like, comment, follow, save, share or delete is then `signed-out`; everything can still be read** |
-| `updateMe` | handle, name, bio → user | | **Handle trimmed, `@` dropped, lower case, 2 to 20 of `a-z 0-9 _`; another's is `taken`. A bio left out stays. The new name is on old laps and comments at once** |
+| `updateMe` | handle, name, bio, colour, home track, class, kart → user | | **Handle trimmed, `@` dropped, lower case, 2 to 20 of `a-z 0-9 _`; another's is `taken`. Whatever is left out, but handle and name, stays; `null` clears a home track or a class (WEB-109). An unknown home track: `not-found`. The new name is on old laps and comments at once** |
 | `signIn`, `signOut` | profile → user | | Stubs: see "Identity" |
 
 ## What a post contains
@@ -67,6 +68,7 @@ Shared, per lap: author; track (id, name, country, length); lap time and its thr
 *shared*; class; conditions; caption; visibility; the trace (201 samples of time, speed and local x / y, about
 5 KB of JSON); counts. Beside it, asked for on its own: the telemetry (801 samples of the same, and
 two g channels where the recording has them; 26.7 KB of JSON, 7.9 KB gzipped, medians of the sample laps).
+A shared session (WEB-109) is its best lap's post and, beside it, each lap's number, time, thirds and whether it counts.
 
 **Not in it** (WEB-98.8, WEB-100.4, WEB-102.4): no latitude or longitude, no file name, no recording or clock
 time, no camera. The link from a post to the user's own recording is a hash kept in this browser (`mine.ts`) and is
@@ -109,7 +111,7 @@ picture to the trace (`ClipVideo.t`) travel with the state, not in the file.
 
 **Moderation**
 - No report, block, mute or hide; no moderator; nobody can delete a comment, neither its writer nor the lap's
-  author. New tracks are made by typing a name, with nothing to merge, correct or remove them.
+  author. New tracks are made by typing a name; who added one can rename it (WEB-109), and nothing merges or removes them.
 
 **Trust**
 - A time is whatever the browser says. `share` in `localApi` does not refuse a lap time that is not the trace's last, nor

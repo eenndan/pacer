@@ -36,6 +36,9 @@ const me = link('#/me', 'Me')
 const share = document.createElement('button')
 share.type = 'button'
 share.textContent = 'Share lap…'
+const day = share.cloneNode() as HTMLButtonElement
+day.textContent = 'Share session…'
+day.className = 'others'   // where the line has no room for it, the sheet offers the same
 // WEB-100: the open recording's track, once a lap of it was shared there.
 const others = link('', 'See others on this track')
 others.className = 'others'
@@ -43,7 +46,7 @@ records.className = 'wide'
 // The mark index.html painted, in the same place, so the bar's arrival over it shows nothing.
 const brand = document.querySelector('.brand')?.cloneNode(true)
 if (brand) nav.append(brand)
-nav.append(home, tracks, records, activity, analyse, me, others, share)
+nav.append(home, tracks, records, activity, analyse, me, others, share, day)
 
 const social = document.createElement('div')
 social.id = 'social'
@@ -79,7 +82,9 @@ function sync(): void {
   const s = store.get().session
   activity.hidden = !shown
   others.hidden = shown || !s || at !== s
-  share.hidden = shown || !s || !!s.videoOnly || !s.laps.some((l) => l.valid)
+  const laps = shown || !s || s.videoOnly ? 0 : s.laps.filter((l) => l.valid).length
+  share.hidden = !laps
+  day.hidden = laps < 2
 
   // Its place: moved only when it changes, so a focused link keeps its focus.
   const host = shown || phone.matches ? null : app.querySelector('.track-end, .video-only-line')
@@ -131,8 +136,8 @@ addEventListener('drop', (e) => {
 })
 
 for (const a of [home, tracks, records, activity, me]) a.addEventListener('pointerenter', () => void loadPages().catch(() => {}), { once: true })
-share.addEventListener('click', () => {
-  void import('./ShareSheet').then((m) => m.openShareSheet(share)).catch((e) => {
+for (const b of [share, day]) b.addEventListener('click', () => {
+  void import('./ShareSheet').then((m) => m.openShareSheet(b, b === day)).catch((e) => {
     console.error(e)
     store.set({ error: "The share sheet didn't load — check the connection and try again." })
   })

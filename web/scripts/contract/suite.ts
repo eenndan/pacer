@@ -3,8 +3,8 @@
 // defect there would otherwise be its own witness. web/docs/social/BACKEND.md says the same in words.
 
 import {
-  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
-  type LapTrace, type Page, type ShareDraft, type SocialApi, type SocialErrorCode, type VehicleClass,
+  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type ActivityItem, type FeedQuery, type Honour, type LapPost, type LapTelemetry,
+  type LapTrace, type Page, type SessionLaps, type ShareDraft, type SocialApi, type SocialErrorCode, type VehicleClass,
 } from '../../src/social/contracts'
 import type { Target } from './targets'
 
@@ -12,7 +12,7 @@ import type { Target } from './targets'
 export const METHODS: Record<keyof SocialApi, true> = {
   feed: true, search: true, activity: true, unread: true, seen: true, records: true, recordBook: true, tracks: true, trackPages: true, track: true, trackLaps: true, leaderboard: true,
   user: true, userLaps: true, follow: true, post: true, telemetry: true, like: true, comments: true, comment: true, save: true, saved: true, share: true, setMedia: true, myLaps: true,
-  remove: true, me: true, updateMe: true, signIn: true, signOut: true,
+  remove: true, renameTrack: true, me: true, updateMe: true, signIn: true, signOut: true,
 }
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
@@ -149,6 +149,12 @@ function lapHolds(p: LapPost): void {
   ok(Math.abs(Math.min(...speed) - minSpeed) < 1e-9 && Math.abs(Math.max(...speed) - maxSpeed) < 1e-9 && lengthM > 0, `${what}: its slowest, quickest or length`)
   for (const c of [x, y]) ok(Math.abs(Math.min(...c) + Math.max(...c)) < 0.5, `${what}: not about its own middle`)
   ok(VEHICLE_CLASSES.includes(p.vehicleClass) && CONDITIONS.includes(p.conditions) && VISIBILITIES.includes(p.visibility) && p.caption.length <= CAPTION_MAX && HANDLE_RE.test(p.author.handle), `${what}: a field out of its range`)
+  if (p.session) {
+    const { laps, bestN } = p.session, best = laps.find((l) => l.n === bestN)
+    ok(laps.length > 1 && laps.length <= SESSION_LAPS_MAX && laps.every((l, i) => Number.isInteger(l.n) && l.n > (laps[i - 1]?.n ?? 0)), `${what}: its session's laps are not numbered as driven`)
+    ok(best && ms(best.timeS) === ms(p.lapTimeS), `${what}: it is not lap ${bestN} of its session`)
+    for (const l of laps) ok(ms(l.timeS) / 1000 === l.timeS && (!l.sectorsS || (l.sectorsS.length === 3 && l.sectorsS.reduce((a, s) => a + ms(s), 0) === ms(l.timeS))), `${what}: lap ${l.n} of its session, or its thirds`)
+  }
   if (p.media) ok(p.media.state === 'failed' ? p.media.line && !p.media.video : p.media.state === 'ready' || !p.media.video, `${what}: ${JSON.stringify(p.media)}`)
 }
 
@@ -523,6 +529,18 @@ const suite: Record<string, Run> = {
     same((await api.updateMe({ handle: 'new_name', name: 'Other' })).bio, 'fast', 'a bio not given stays')
     same((await api.updateMe({ handle: 'new_name', name: 'Other', bio: '' })).bio, '', 'an empty bio is one')
     const other = (await lapsOf(api)).find((p) => p.author.id !== me.id)!.author
+    // WEB-109: colour, home track, class, kart; one left out stays
+    const home = (await api.tracks())[0]!, set = { avatarSeed: 200, homeTrackId: home.id, vehicleClass: 'Shifter' as const, kart: `  ${'k'.repeat(KART_MAX + 5)}` }
+    const full = await api.updateMe({ handle: 'new_name', name: 'Other', ...set }), of = (u: typeof full) => [u.avatarSeed, u.homeTrackId, u.vehicleClass, u.kart]
+    same(of(full), [200, home.id, 'Shifter', 'k'.repeat(KART_MAX)], 'the fields of a profile')
+    same(of(await api.updateMe({ handle: 'new_name', name: 'Other' })), of(full), 'fields not given stay')
+    const page = await target.open().user('new_name')
+    same([page.homeTrack, of(page.user)], [{ id: home.id, name: home.name }, of(full)], 'the profile\'s page')
+    const none = await api.updateMe({ handle: 'new_name', name: 'Other', homeTrackId: null, vehicleClass: null, kart: '' })
+    same([none.homeTrackId, none.vehicleClass, none.kart, (await api.user('new_name')).homeTrack], [null, null, '', null], 'fields taken back')
+    await refused(api.updateMe({ handle: 'new_name', name: 'X', homeTrackId: 'no-such-track' }), 'not-found', 'a home track there is not')
+    await refused(api.updateMe({ handle: 'new_name', name: 'X', vehicleClass: 'Rocket' as VehicleClass }), 'invalid', 'a class there is not')
+    await refused(api.updateMe({ handle: 'new_name', name: 'X', avatarSeed: NaN }), 'invalid', 'a colour that is no number')
     await refused(api.updateMe({ handle: other.handle, name: 'X' }), 'taken', 'another\'s handle')
     await refused(api.updateMe({ handle: other.handle.toUpperCase(), name: 'X' }), 'taken', 'another\'s handle in capitals')
     for (const handle of ['', 'a', 'x'.repeat(21), 'no spaces', 'é_é']) await refused(api.updateMe({ handle, name: 'X' }), 'invalid', `the handle '${handle}'`)
@@ -585,6 +603,47 @@ const suite: Record<string, Run> = {
     return `as it was given, at the top of the feed, its telemetry whole; a track named again is the same one; ${wrong.length} refused, and nothing of them kept`
   },
 
+  // WEB-109. A session is its best lap's post with the laps of the day beside it: whatever is asked of a lap holds for it.
+  async 'a session'(api, target) {
+    const like = (await lapsOf(api)).find((p) => !p.media && !p.session)!, day: SessionLaps = { bestN: 4, laps: [{ n: 1, timeS: 45.5, sectorsS: [15.1, 15.2, 15.2] }, { n: 2, timeS: 41.0004, off: true }, { n: 4, timeS: 42.5, sectorsS: [14, 14.25, 14.25] }] }
+    const kept = { ...day, laps: day.laps.map((l) => ({ ...l, timeS: ms(l.timeS) / 1000 })) }
+    const p = await sharing(api, like, 42.5, { session: { ...day, laps: day.laps.map((l) => ({ ...l, at: 1, file: 'GX01.MP4' })) } as SessionLaps })
+    same(p.session, kept, 'the session as it was shared, times to the ms and nothing more')
+    plain(p, 'the session')
+    lapHolds(p)
+    const lists: [string, LapPost | undefined][] = [['post()', await api.post(p.id)], ['the feed', (await lapsOf(api)).find((q) => q.id === p.id)], ['trackLaps', (await every((c) => api.trackLaps(p.track.id, c), 'trackLaps')).find((q) => q.id === p.id)],
+      ['myLaps', (await api.myLaps(p.track.id)).find((q) => q.id === p.id)], ['a second client', await target.open().post(p.id)]]
+    for (const [what, q] of lists) same(q?.session, kept, `the session in ${what}`)
+    same((await sharing(api, like, 43)).session, undefined, 'the session of a lap shared alone')
+    await agree(api, 'after a session')
+    const n = (await lapsOf(api)).length, with_ = (x: Partial<SessionLaps>) => ({ session: { ...day, ...x } })
+    const wrong: [string, Partial<ShareDraft>][] = [['one lap', with_({ laps: day.laps.slice(2) })], ['a best lap that is not there', with_({ bestN: 3 })], ['a best lap of another time', with_({ bestN: 1 })],
+      ['laps out of order', with_({ laps: [...day.laps].reverse() })], ['a lap twice', with_({ laps: [...day.laps, day.laps[2]!] })], ['a lap without a time', with_({ laps: [{ n: 1, timeS: 0 }, day.laps[2]!] })],
+      ['thirds that are not the lap', with_({ laps: [{ n: 1, timeS: 45, sectorsS: [15, 15, 14] }, day.laps[2]!] })],
+      ['too many laps', with_({ laps: Array.from({ length: SESSION_LAPS_MAX + 1 }, (_, i) => ({ n: i + 1, timeS: i === 3 ? 42.5 : 50 })) })]]
+    for (const [what, more] of wrong) await refused(sharing(api, like, 42.5, more), 'invalid', `a session with ${what}`)
+    same((await lapsOf(api)).length, n, 'laps after the refusals')
+    await api.remove(p.id)
+    await refused(api.post(p.id), 'not-found', 'a session, deleted')
+    return `the same in ${lists.length} answers, its lap in every record and count; ${wrong.length} refused`
+  },
+
+  async 'a track\'s name'(api, target) {
+    const like = (await lapsOf(api)).find((p) => !p.media)!, own = await sharing(api, like, 43, { track: { name: 'In Haste' } }), id = own.track.id
+    same([(await api.track(id)).mine, !!(await api.track(like.track.id)).mine], [true, false], 'whose tracks they are')
+    const t = await api.renameTrack(id, '  Old Quarry ')
+    same([t.id, t.name, (await api.post(own.id)).track.name, (await target.open().track(id)).track], [id, 'Old Quarry', 'Old Quarry', t], 'the new name, on the lap and for a second client')
+    same((await api.renameTrack(id, 'OLD quarry')).name, 'OLD quarry', 'its own name in other capitals')
+    await refused(api.renameTrack(id, like.track.name.toUpperCase()), 'taken', 'the name of another track')
+    await refused(api.renameTrack(id, '  '), 'invalid', 'no name')
+    await refused(api.renameTrack(like.track.id, 'Mine Now'), 'forbidden', 'a track somebody else added')
+    await refused(api.renameTrack('no-such-track', 'X'), 'not-found', 'a track there is not')
+    await agree(api, 'after a track was renamed')
+    await api.signOut()
+    await refused(api.renameTrack(id, 'X'), 'signed-out', 'renameTrack() signed out')
+    return 'renamed by who added it, on its laps at once; four refused, and one signed out'
+  },
+
   async 'a reload'(api, target) {
     const own = await shareMany(api, 2), other = (await lapsOf(api)).find((p) => !p.media && !own.some((q) => q.id === p.id))!
     await api.updateMe({ handle: 'stays', name: 'Stays', bio: 'here' })
@@ -622,13 +681,13 @@ const suite: Record<string, Run> = {
 
   async 'storage off'(api, target) {
     if (!target.breakStorage) return 'SKIP: the target cannot break its storage'
-    const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true }), other = (await lapsOf(api)).find((p) => !p.media && p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), n = (await lapsOf(api)).length
+    const own = await sharing(api, (await lapsOf(api))[0]!, 50, { video: true, track: { name: 'In Haste' } }), other = (await lapsOf(api)).find((p) => !p.media && p.author.id !== own.author.id)!, draft = await draftOf(api, other, 50), n = (await lapsOf(api)).length
     target.breakStorage()
-    for (const [what, f] of Object.entries({ like: () => api.like(other.id), save: () => api.save(other.id), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(own.id),
+    for (const [what, f] of Object.entries({ like: () => api.like(other.id), save: () => api.save(other.id), follow: () => api.follow(other.author.handle), comment: () => api.comment(other.id, 'hi'), share: () => api.share(draft), remove: () => api.remove(own.id), renameTrack: () => api.renameTrack(own.track.id, 'Nope'),
       updateMe: () => api.updateMe({ handle: 'nope', name: 'Nope' }), signIn: () => api.signIn({ handle: 'nope', name: 'Nope' }), signOut: () => api.signOut(), seen: () => api.seen(Date.now()),
       setMedia: () => api.setMedia(own.id, { state: 'failed', line: 'x' }), 'setMedia, a poster': () => api.setMedia(own.id, { state: 'preparing', poster: new Blob(['p']) }) })) await refused(f(), 'unavailable', `${what}() with the storage off`)
-    same([(await lapsOf(api)).length, (await api.post(other.id)).likedByMe, (await api.me())?.handle], [n, false, own.author.handle], 'what is there after twelve writes that failed')
-    return 'twelve writes refused with a line, nothing half done, everything still read'
+    same([(await lapsOf(api)).length, (await api.post(other.id)).likedByMe, (await api.me())?.handle], [n, false, own.author.handle], 'what is there after thirteen writes that failed')
+    return 'thirteen writes refused with a line, nothing half done, everything still read'
   },
 }
 

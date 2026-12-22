@@ -9,8 +9,8 @@ import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { SAMPLE_FPS, SAMPLE_H, SAMPLE_W, clipFile, removeClip, sampleFrames } from './clipStore'
 import {
   type ActivityItem, type ActivityPage,
-  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
-  type ClipFigures, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type SearchResults, type ShareDraft, type SocialApi,
+  CAPTION_MAX, COMMENT_MAX, CONDITIONS, HANDLE_RE, KART_MAX, SESSION_LAPS_MAX, SocialError, VEHICLE_CLASSES, VISIBILITIES, type Comment, type FeedPage, type FeedQuery,
+  type ClipFigures, type LapMedia, type LapPost, type LapTelemetry, type LeaderboardEntry, type LeaderboardFilters, type MediaUpdate, type ProfileDraft, type SearchResults, type SessionLaps, type ShareDraft, type SocialApi,
   type Track, type TrackPage, type TrackRecords, type User, type UserProfile,
 } from './contracts'
 import { itemsOf, trickle, type Reactions } from './reactions'
@@ -43,6 +43,17 @@ interface KeptMedia { state: LapMedia['state']; line?: string; poster?: boolean;
 const FILMED = 2
 const LISTED: LapMedia = { state: 'ready', posterUrl: null, video: null }
 const canFilm = (): boolean => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!navigator.storage?.getDirectory
+
+const TRACK_NAME_MAX = 60
+const ms = (s: number) => Math.round(s * 1000)
+/** A session as it is kept: only what the contract names, times to the ms; null when it is not one. */
+function sessionOf({ bestN, laps }: SessionLaps, lapTimeS: number): SessionLaps | null {
+  if (laps.length < 2 || laps.length > SESSION_LAPS_MAX) return null
+  if (!laps.every((l, i) => Number.isInteger(l.n) && l.n > (laps[i - 1]?.n ?? 0) && l.timeS > 0 && Number.isFinite(l.timeS)
+    && (!l.sectorsS || (l.sectorsS.length === 3 && l.sectorsS.reduce((a, s) => a + ms(s), 0) === ms(l.timeS))))) return null
+  if (ms(laps.find((l) => l.n === bestN)?.timeS ?? 0) !== ms(lapTimeS)) return null
+  return { bestN, laps: laps.map(({ n, timeS, sectorsS, off }) => ({ n, timeS: ms(timeS) / 1000, ...(sectorsS ? { sectorsS } : {}), ...(off ? { off } : {}) })) }
+}
 
 const STOPPED = "The video wasn't finished: the page was closed."
 
@@ -279,7 +290,7 @@ export class LocalApi implements SocialApi {
   private trackPage(s: State, track: Track): TrackPage {
     const posts = s.posts.filter((p) => p.track.id === track.id), ranked = rankLaps(posts)
     const has = new Set(posts.map((p) => p.vehicleClass))
-    return { track, record: ranked[0]?.post ?? null, laps: posts.length, drivers: ranked.length, classes: VEHICLE_CLASSES.filter((c) => has.has(c)) }
+    return { track, record: ranked[0]?.post ?? null, laps: posts.length, drivers: ranked.length, classes: VEHICLE_CLASSES.filter((c) => has.has(c)), mine: !!s.me && !this.world!.tracks.some((t) => t.id === track.id) }
   }
 
   async trackLaps(id: string, cursor?: string | null): Promise<FeedPage> {
@@ -293,8 +304,8 @@ export class LocalApi implements SocialApi {
   private profile(s: State, user: User): UserProfile {
     const laps = s.posts.filter((p) => p.author.id === user.id)
     const tracks = [...new Set(laps.map((p) => p.track.id))]
-    const following = s.follows.has(user.id)
-    return { user, isMe: user === s.me, following, followers: (user.id === ME ? s.done.follows.length : this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
+    const following = s.follows.has(user.id), home = s.tracks.find((t) => t.id === user.homeTrackId)
+    return { user, isMe: user === s.me, homeTrack: home ? { id: home.id, name: home.name } : null, following, followers: (user.id === ME ? s.done.follows.length : this.world!.followers.get(user.id) ?? 0) + (following ? 1 : 0),
       stats: { laps: laps.length, tracks: tracks.length,
         records: laps.filter((p) => p.honour?.kind === 'record' && p.honour.stands).length } }
   }
@@ -391,6 +402,17 @@ export class LocalApi implements SocialApi {
     return { ...c, author: s.me }
   }
 
+  async renameTrack(id: string, to: string): Promise<Track> {
+    const s = await this.signedIn(), track = s.tracks.find((t) => t.id === id), name = to.trim().slice(0, TRACK_NAME_MAX)
+    if (!track) throw new SocialError('not-found', "That track isn't here.")
+    if (this.world!.tracks.includes(track)) throw new SocialError('forbidden', 'Only a track you added can be renamed.')
+    if (!name) throw new SocialError('invalid', 'Give the track a name.')
+    if (s.tracks.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw new SocialError('taken', `There is a track called ${name} already.`)
+    const now = { ...track, name }
+    await this.keep([{ put: { id: `track:${id}`, track: now } }])
+    return now
+  }
+
   async share(d: ShareDraft): Promise<LapPost> {
     const s = await this.signedIn()
     const n = d.trace.t.length
@@ -400,6 +422,8 @@ export class LocalApi implements SocialApi {
       !VEHICLE_CLASSES.includes(d.vehicleClass) || !CONDITIONS.includes(d.conditions) || !VISIBILITIES.includes(d.visibility)) {
       throw new SocialError('invalid', "This lap has no telemetry that can be shared.")
     }
+    const session = d.session && sessionOf(d.session, d.lapTimeS)
+    if (session === null) throw new SocialError('invalid', 'This session has no laps that can be shared.')
     const ops: { put: Rec }[] = []
     let track: Track | undefined
     if ('id' in d.track) {
@@ -407,7 +431,7 @@ export class LocalApi implements SocialApi {
       track = s.tracks.find((t) => t.id === id)
       if (!track) throw new SocialError('not-found', "That track isn't here.")
     } else {
-      const name = d.track.name.trim().slice(0, 60)
+      const name = d.track.name.trim().slice(0, TRACK_NAME_MAX)
       if (!name) throw new SocialError('invalid', 'Give the new track a name.')
       // The same name again is the same track.
       track = s.tracks.find((t) => t.name.toLowerCase() === name.toLowerCase())
@@ -419,7 +443,7 @@ export class LocalApi implements SocialApi {
     }
     const post = { id: `u-${crypto.randomUUID()}`, trackId: track.id, lapTimeS: Math.round(d.lapTimeS * 1000) / 1000, createdAt: Date.now(),
       vehicleClass: d.vehicleClass, conditions: d.conditions, caption: d.caption.trim().slice(0, CAPTION_MAX), visibility: d.visibility,
-      sectorsS: sectorsOf(d.trace), trace: d.trace, ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
+      sectorsS: sectorsOf(d.trace), trace: d.trace, ...(session ? { session } : {}), ...(d.video ? { media: { state: 'preparing' as const } } : {}) }
     ops.push({ put: { id: `post:${post.id}`, post } })
     if (whole) ops.push({ put: { id: `~tele:${post.id}`, telemetry: whole } })
     if (d.video) claim(post.id)     // this page's to make, from before the post can be read
@@ -476,7 +500,10 @@ export class LocalApi implements SocialApi {
     if (!HANDLE_RE.test(handle)) throw new SocialError('invalid', 'A handle is 2 to 20 letters, digits or underscores.')
     if (!name) throw new SocialError('invalid', 'Give yourself a name to show.')
     if (this.world!.users.some((u) => u.handle === handle)) throw new SocialError('taken', `@${handle} is taken.`)
-    const user: User = { ...(s.me ?? GUEST), handle, name, bio: (d.bio ?? s.me?.bio ?? '').trim().slice(0, 160) }
+    const was = s.me ?? GUEST, { avatarSeed = was.avatarSeed, homeTrackId = was.homeTrackId, vehicleClass = was.vehicleClass ?? null } = d
+    if (homeTrackId !== was.homeTrackId && homeTrackId !== null && !s.tracks.some((t) => t.id === homeTrackId)) throw new SocialError('not-found', "That track isn't here.")
+    if (!Number.isFinite(avatarSeed) || (vehicleClass !== null && !VEHICLE_CLASSES.includes(vehicleClass))) throw new SocialError('invalid', "That profile can't be kept.")
+    const user: User = { ...was, handle, name, avatarSeed, homeTrackId, vehicleClass, bio: (d.bio ?? was.bio).trim().slice(0, 160), kart: (d.kart ?? was.kart ?? '').trim().slice(0, KART_MAX) }
     await this.keep([{ put: { id: 'profile', user } }])
     return user
   }

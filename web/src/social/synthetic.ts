@@ -3,7 +3,7 @@
 // are polygons typed below with their corners rounded, and every speed trace is a point mass driven
 // round one of them. The same seed gives the same world, to the last digit (check.mjs).
 
-import type { Comment, Conditions, LapPost, LapTelemetry, Track, User, VehicleClass } from './contracts'
+import type { Comment, Conditions, LapPost, LapTelemetry, SessionLap, Track, User, VehicleClass } from './contracts'
 import { TELEMETRY_N, alongLap, makeTrace, rankLaps, sectorsOf, TRACE_N } from './maths'
 
 export const SEED = 98
@@ -161,19 +161,19 @@ function telemetryOf(c: Drive, lapTimeS: number): LapTelemetry {
 
 // ---- people and words --------------------------------------------------------------------------
 
-const PEOPLE: readonly [handle: string, name: string, kit: VehicleClass, bio: string][] = [
-  ['apex_otter', 'Apex Otter', 'Senior', 'Late on the brakes, early on the snacks.'],
-  ['kerb_heron', 'Kerb Heron', 'Junior', 'Stands on one wheel at every hairpin.'],
-  ['slipstream_newt', 'Slipstream Newt', 'Rental', 'Whatever kart they hand me.'],
-  ['turbo_turnip', 'Turbo Turnip', 'Shifter', 'Six gears, mostly third.'],
-  ['chicane_moth', 'Chicane Moth', 'Senior', 'Drawn to bright brake lights.'],
-  ['lift_n_coast', 'Lift N. Coast', 'Rental', 'Saving fuel I do not pay for.'],
-  ['marshal_mallow', 'Marshal Mallow', 'Junior', 'Soft hands, soft tyres.'],
-  ['oversteer_owl', 'Oversteer Owl', 'Shifter', 'I can see behind me. Often.'],
-  ['gravel_gecko', 'Gravel Gecko', 'Rental', 'Track limits are a suggestion.'],
-  ['pit_lane_pixel', 'Pit Lane Pixel', 'Senior', 'Data first, excuses second.'],
-  ['captain_understeer', 'Captain Understeer', 'Junior', 'Turning in, one day.'],
-  ['redline_radish', 'Redline Radish', 'Shifter', 'Short straights, tall stories.'],
+const PEOPLE: readonly [handle: string, name: string, kit: VehicleClass, bio: string, kart: string][] = [
+  ['apex_otter', 'Apex Otter', 'Senior', 'Late on the brakes, early on the snacks.', 'Own chassis, 125 two-stroke'],
+  ['kerb_heron', 'Kerb Heron', 'Junior', 'Stands on one wheel at every hairpin.', 'Hand-me-down frame, 60 two-stroke'],
+  ['slipstream_newt', 'Slipstream Newt', 'Rental', 'Whatever kart they hand me.', 'Number 14 if it is free'],
+  ['turbo_turnip', 'Turbo Turnip', 'Shifter', 'Six gears, mostly third.', '125 six-speed, water-cooled'],
+  ['chicane_moth', 'Chicane Moth', 'Senior', 'Drawn to bright brake lights.', 'Direct drive, 125 two-stroke'],
+  ['lift_n_coast', 'Lift N. Coast', 'Rental', 'Saving fuel I do not pay for.', 'House karts, 9 hp four-stroke'],
+  ['marshal_mallow', 'Marshal Mallow', 'Junior', 'Soft hands, soft tyres.', 'Restricted 125, long gearing'],
+  ['oversteer_owl', 'Oversteer Owl', 'Shifter', 'I can see behind me. Often.', '125 six-speed, front brakes'],
+  ['gravel_gecko', 'Gravel Gecko', 'Rental', 'Track limits are a suggestion.', 'Twin-engine four-stroke'],
+  ['pit_lane_pixel', 'Pit Lane Pixel', 'Senior', 'Data first, excuses second.', '125 two-stroke, three sets of tyres'],
+  ['captain_understeer', 'Captain Understeer', 'Junior', 'Turning in, one day.', 'Restricted 125, narrow front'],
+  ['redline_radish', 'Redline Radish', 'Shifter', 'Short straights, tall stories.', '175 six-speed'],
 ]
 const CAPTIONS = [
   'Braked one marker later into the last corner and it finally stuck.',
@@ -206,6 +206,21 @@ const PINNED = [
   ['maxSpeed', 'I have lifted by here already. What do you use as a marker?'],
 ] as const
 
+/** The posts that are whole sessions (WEB-109), by their place in the list, newest first. */
+const SESSIONS = [1, 5, 10, 17]
+/** The laps around a lap that was the best of its day: slow at first, then near it, one of them spoilt. */
+function dayAround({ lapTimeS, sectorsS }: LapPost, r: () => number): NonNullable<LapPost['session']> {
+  const n = 9 + Math.floor(r() * 9), bestN = 4 + Math.floor(r() * (n - 5)), spoilt = bestN > 4 && r() < 0.5 ? bestN - 2 : bestN + 1
+  const laps = Array.from({ length: n }, (_, i): SessionLap => {
+    if (i + 1 === bestN) return { n: bestN, timeS: lapTimeS, sectorsS }
+    const over = 0.002 + 0.011 * r() + 0.05 * Math.exp(-i / 1.3) + (i + 1 === spoilt ? 0.05 + 0.05 * r() : 0)
+    const share = sectorsS.map(() => 0.2 + r()), all = share.reduce((a, b) => a + b, 0)
+    const parts = sectorsS.map((s, k) => Math.round(1000 * (s + (lapTimeS * over * share[k]!) / all)))
+    return { n: i + 1, timeS: parts.reduce((a, b) => a + b, 0) / 1000, sectorsS: parts.map((p) => p / 1000), ...(i + 1 === spoilt ? { off: true } : {}) }
+  })
+  return { bestN, laps }
+}
+
 export interface World {
   users: User[]
   tracks: Track[]
@@ -235,8 +250,8 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     return { id: s.id, name: s.name, country: s.country, lengthM: Math.round(lengthM),
       outline: line.filter((_, i) => i % 3 === 0).map(([x, y]) => [Math.round((x - cx) * 10) / 10, Math.round((y - cy) * 10) / 10]) }
   })
-  const users: User[] = PEOPLE.map(([handle, name, , bio], i) => ({
-    id: `s-${i + 1}`, handle, name, bio, avatarSeed: Math.floor(r() * 0xffffffff), homeTrackId: tracks[i % tracks.length]!.id }))
+  const users: User[] = PEOPLE.map(([handle, name, vehicleClass, bio, kart], i) => ({
+    id: `s-${i + 1}`, handle, name, bio, avatarSeed: Math.floor(r() * 0xffffffff), homeTrackId: tracks[i % tracks.length]!.id, vehicleClass, kart }))
   const skill = users.map(() => 0.9 + 0.1 * r())
   const followers = new Map(users.map((u) => [u.id, 3 + Math.floor(r() * 240)]))
   const posts: LapPost[] = []
@@ -282,5 +297,7 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
       post.commentCount++
     })
   }
+  const r3 = rng(seed + 109)
+  for (const k of SESSIONS) posts[k]!.session = dayAround(posts[k]!, r3)
   return { users, tracks, posts, comments, followers }
 }

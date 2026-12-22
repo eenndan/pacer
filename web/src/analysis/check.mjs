@@ -2662,15 +2662,18 @@ if (!realFiles.length) {
   console.log(`social: filters, order and pages as counted; ${acts.length} reactions to one lap, each at its time; ${speeds.length} speeds string-equal to the desktop's in km/h and mph`)
   // WEB-107: every sample lap against its track's record, corner by corner. The rows and the straights are the lap's
   // Δ to the millisecond; a row is what the page's own Δ moves by across the corner; and a lap's corners are its own,
-  // whatever it is compared with.
+  // whatever it is compared with. WEB-109: found on the track's outline, so every lap of a track has the same, in place.
   const CW = await import('../social/cornerWork.ts'), LN = await import('../social/learn.ts'), found = {}
-  let nRows = 0, nBrakes = 0, apart = 0
+  let nRows = 0, nBrakes = 0, apart = 0, near = 0, stray = 0
   for (const [id, f] of full) {
-    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)()
-    const { corners, compared: c } = CW.compareLaps(a, b)
-    eq(`${id}: its corners alone`, CW.cornersOf(a), corners)
+    const p = w.posts.find((q) => q.id === id), rec = Q.rankLaps(w.posts.filter((q) => q.track.id === p.track.id))[0].post, a = f(), b = full.get(rec.id)(), line = w.tracks.find((t) => t.id === p.track.id).outline
+    const { corners, compared: c } = CW.compareLaps(a, b, line)
+    eq(`${id}: its corners alone`, CW.cornersOf(a, line), corners)
     eq(`${id}: rows + straights`, c.rows.reduce((s, r) => s + r.dMs, 0) + c.straightsMs, Math.round(1000 * p.lapTimeS) - Math.round(1000 * rec.lapTimeS))
-    ;(found[p.track.id] ??= []).push(corners.length)
+    const first = (found[p.track.id] ??= corners), at = (l) => l.map((k) => [k.n, ...[k.enter, k.apex, k.exit].map((v) => v.toFixed(9))])
+    eq(`${id}: the track's corners`, at(corners), at(first))
+    // ...and they are where this lap itself turns: its own corners, found on its line alone, have their apexes there
+    for (const k of CW.cornersOf(a)) { const off = Math.min(...corners.map((q) => Math.abs(q.apex - k.apex))) * p.trace.lengthM; if (off < 12) near = Math.max(near, off); else stray++ }
     const delta = Q.deltaTo(p.trace, rec.trace)
     c.rows.forEach((r, i) => {
       if (!(r.n === i + 1 && r.enter < r.apex && r.apex < r.exit && r.enter >= (i ? c.rows[i - 1].exit : 0) && r.exit <= 1)) fail(`social ${id}: C${r.n} is at ${r.enter} ${r.apex} ${r.exit}`)
@@ -2684,7 +2687,28 @@ if (!realFiles.length) {
   }
   if (apart > 0.012) fail(`social: a corner's row is ${apart} s from the Δ strip`)
   if (nBrakes < nRows) fail(`social: ${nBrakes} brake points in ${nRows} corners of two laps`)
-  for (const [t, n] of Object.entries(found)) if (Math.min(...n) < 7 || Math.max(...n) > 10) fail(`social: ${t} has ${Math.min(...n)} to ${Math.max(...n)} corners`)
+  eq('the corners of each track', Object.entries(found).map(([t, n]) => `${t} ${n.length}`).sort(), ['dustbowl-nine 9', 'marrow-bay 8', 'quillmere 8', 'tinder-hollow 9'])
+  if (stray > 15) fail(`social: ${stray} corners of a lap's own line are not at one of its track's`)   // a kink a lap adds, or two corners it takes as one
+  // a track the user added has a lap's trace for its outline, whose ends are a few metres apart: that adds no corner
+  for (const t of w.tracks) for (const gapM of [1, 2, 3]) for (const p of w.posts.filter((q) => q.track.id === t.id)) {
+    const o = p.trace.x.slice(0, -1).map((x, i) => [x + (gapM * i) / 200, p.trace.y[i] - (gapM * i) / 200]), n = CW.cornersOf(full.get(p.id)(), o).length
+    if (n > found[t.id].length || n < found[t.id].length - (t.id === 'tinder-hollow' ? 1 : 0)) fail(`social: ${p.id}'s line, ${gapM} m open, has ${n} corners, its track ${found[t.id].length}`)
+  }
+  // WEB-109: a session's figures are the analysis app's own; the sample ones hold together
+  const SL = await import('../social/sessionLaps.ts'), NP = await import('./np.ts')
+  const daysOf = w.posts.filter((p) => p.session)
+  eq('sample sessions', daysOf.map((p) => p.id), ['s2', 's6', 's11', 's18'])
+  for (const p of daysOf) {
+    const { laps, bestN } = p.session, clean = laps.filter((l) => !l.off).map((l) => l.timeS), c = SL.countLaps(p.session), off = (a, b) => Math.abs(a - b) > 1e-9
+    if (laps.some((l, i) => l.n !== i + 1 || Math.round(1000 * l.sectorsS.reduce((a, b) => a + b, 0)) !== Math.round(1000 * l.timeS))) fail(`social ${p.id}: its laps ${JSON.stringify(laps)}`)
+    if (laps[bestN - 1].timeS !== p.lapTimeS || Math.min(...clean) !== p.lapTimeS) fail(`social ${p.id}: lap ${bestN} is not its best`)
+    if (off(c.medianS, NP.median(clean)) || off(c.spreadS, NP.median(clean) - p.lapTimeS) || off(c.sigmaS, NP.sigma(clean)) || c.of !== clean.length) fail(`social ${p.id}: ${JSON.stringify(c)}`)
+    const [lo, hi] = SL.rangeOf(p.session)
+    if (lo !== p.lapTimeS || hi < c.medianS || hi > Math.max(...laps.map((l) => l.timeS))) fail(`social ${p.id}: the chart from ${lo} to ${hi}`)
+  }
+  eq('two laps have no spread', SL.countLaps({ bestN: 1, laps: [{ n: 1, timeS: 40 }, { n: 2, timeS: 41 }] }), { bestS: 40, medianS: 40.5, spreadS: null, sigmaS: null, of: 2 })
+  eq('laps that all left the line count, as in the app', SL.countLaps({ bestN: 2, laps: [{ n: 1, timeS: 41, off: true }, { n: 2, timeS: 40, off: true }] }).medianS, 40.5)
+  eq('a session\'s address', ['#/session/a%2Fb', '#/session', '#/session/a/b'].map((h) => RT.parseRoute(h)), [{ page: 'session', id: 'a/b' }, { page: 'lost' }, { page: 'lost' }])
   const straight = { lengthM: 400, ...flat(10), x: flat(10).t.map((_, i) => 2 * i), y: flat(10).t.map(() => 0) }
   eq('no corner on a straight', CW.compareLaps(straight, straight), { corners: [], compared: { rows: [], straightsMs: 0, lapMs: 0 } })
   // ...and the sentence, on rows typed by hand: n, Δ ms (this lap - yours), then min km/h and brake metres of each
@@ -2706,9 +2730,9 @@ if (!realFiles.length) {
   const pinned = w.comments.filter((c) => c.atM !== undefined)
   if (!(pinned.length === 8 && pinned.every((c) => { const p = w.posts.find((q) => q.id === c.postId); return c.atM >= 0 && c.atM <= p.trace.lengthM && c.author.id !== p.author.id && c.createdAt > p.createdAt }))) fail(`social: pinned comments ${JSON.stringify(pinned)}`)
   eq('the shelf\'s address', [RT.parseRoute('#/me?saved'), RT.parseRoute('#/me?x')], [{ page: 'me', saved: true }, { page: 'me' }])
-  console.log(`social: ${nRows} corners on 60 laps against the records, each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
+  console.log(`social: ${nRows} corners on 60 laps against the records, the same on every lap of a track (within ${near.toFixed(1)} m of the lap's own, ${stray} apart), each lap's rows and straights its Δ to the ms, a row within ${(1000 * apart).toFixed(0)} ms of the Δ strip; ${nBrakes} brake points; ${pinned.length} pinned comments`)
   const digest = createHash('sha256').update(plain(w)).digest('hex').slice(0, 16)
-  eq('digest', digest, '43d443e2dfaee6d2')
+  eq('digest', digest, 'b1d84bd8d412b5ba')
   console.log(`social: seed ${W.SEED} gives the same ${w.posts.length} laps, ${w.users.length} people and ${w.tracks.length} tracks (${digest}); leaderboard, records, Δ, thirds and routes as worked by hand; ${full.size} laps in full, the analysis views' Δ equal to the lap page's (lateral to ${gs} g)`)
 }
 

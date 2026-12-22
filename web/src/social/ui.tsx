@@ -9,13 +9,15 @@ import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type LapPost, type LapTrace, type Track, type User } from './contracts'
-import { type Marks, begin, drawMap, drawSpark } from './draw'
+import { type Marks, begin, drawDay, drawMap, drawSpark } from './draw'
 import { nothing, patchFeed, playOnOpen, type Kept } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
+import { countLaps } from './sessionLaps'
 
 // The chunk every social page and the sheet share is named by this module.
 export { telemetryOfLap, traceOfLap } from './fromSession'
+export { lapsOfSession } from './sessionLaps'
 
 export const day = (ms: number): string =>
   new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -72,7 +74,7 @@ export function Heading(props: { title: string; class?: string; children?: Compo
   return <h1 class={props.class} tabIndex={-1} ref={ref}>{props.children ?? props.title}</h1>
 }
 
-export function Avatar(props: { user: User; big?: boolean }) {
+export function Avatar(props: { user: Pick<User, 'name' | 'avatarSeed'>; big?: boolean }) {
   const { user } = props
   const w = user.name.split(/\s+/).filter(Boolean)
   const initials = ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase()
@@ -111,6 +113,7 @@ export function Tags(props: { post: LapPost }) {
   const { post } = props
   return (
     <span class="soc-tags">
+      {post.session ? <span class="soc-tag">Session, {plural(post.session.laps.length, 'lap')}</span> : null}
       <span class="soc-tag">{post.vehicleClass}</span>
       <span class="soc-tag">{post.conditions}</span>
       <Honours post={post} />
@@ -176,6 +179,24 @@ export function LikeButton(props: { post: LapPost; onChange?: () => void }) {
   )
 }
 
+/** Onto the shelf on Me, or off it (WEB-107). `small`: on a card (WEB-109), the mark alone. */
+export function SaveButton(props: { post: LapPost; small?: boolean }) {
+  const { post, small } = props
+  const [on, set] = useState(!!post.savedByMe)
+  const [error, say] = useState<string | null>(null)
+  const click = () => {
+    say(null)
+    set(!on)   // shown at the click; put back if it fails
+    api.save(post.id, !on).then((r) => { Object.assign(post, r); patchFeed(post.id, r); set(!!r.savedByMe) }, (e) => { set(on); say(failed(e)) })
+  }
+  return (
+    <>
+      <button type="button" class="soc-act soc-save" aria-pressed={on} aria-label={small ? 'Save to study' : undefined} title={small ? 'Save to study' : undefined} onClick={click}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v16L12 15.5 6.5 20z" /></svg>{small ? null : on ? 'Saved' : 'Save to study'}</button>
+      {error ? <span class="soc-err" role="alert">{error}</span> : null}
+    </>
+  )
+}
+
 /** A post's video as it stands, followed while this page is making it. */
 export function useMedia(post: LapPost): { media: LapMedia | undefined; fraction: number | null } {
   const [, draw] = useState(0)
@@ -203,21 +224,21 @@ export const preparing = (f: number | null): string => (f === null ? 'Preparing 
 const PLAY = 'M8 5.5v13l11-6.5z'
 /** A card's picture: the video's first frame with the lap's line in its corner, or the line alone. No
  *  <video> here, so no video byte is read until the lap is opened. */
-function Thumb(props: { post: LapPost }) {
-  const { post } = props
+export function Thumb(props: { post: LapPost; session?: boolean }) {
+  const { post, session } = props
   const { media, fraction } = useMedia(post)
-  const what = `${lapTime(post.lapTimeS)} at ${post.track.name}`
+  const what = `the ${session ? 'session' : 'lap'}: ${lapTime(post.lapTimeS)} at ${post.track.name}`, href = session ? to.session(post.id) : to.lap(post.id)
   if (!media?.posterUrl) {
     return (
-      <a class="soc-thumb" href={to.lap(post.id)} aria-label={`Open the lap: ${what}`}>
+      <a class="soc-thumb" href={href} aria-label={`Open ${what}`}>
         <LapMap trace={post.trace} class="soc-map" />
         {media?.state === 'preparing' ? <span class="soc-badge">{preparing(fraction)}</span> : null}
       </a>
     )
   }
-  const ready = media.state === 'ready'
+  const ready = media.state === 'ready' && !session
   return (
-    <a class="soc-thumb film" href={to.lap(post.id)} aria-label={`${ready ? 'Play' : 'Open'} the lap: ${what}`} onClick={() => { if (ready) playOnOpen(post.id) }}>
+    <a class="soc-thumb film" href={href} aria-label={`${ready ? 'Play' : 'Open'} ${what}`} onClick={() => { if (ready) playOnOpen(post.id) }}>
       <img src={media.posterUrl} alt="" loading="lazy" decoding="async" />
       <LapMap trace={post.trace} class="soc-inset" width={2} />
       {ready ? <svg class="soc-play" viewBox="0 0 24 24" aria-hidden="true"><path d={PLAY} /></svg>
@@ -226,37 +247,53 @@ function Thumb(props: { post: LapPost }) {
   )
 }
 
-/** A lap in the feed. */
-export function LapCard(props: { post: LapPost }) {
-  const { post } = props
+/** A session's lap times, each a dot, the best in the accent (WEB-109). */
+function Day(props: { session: NonNullable<LapPost['session']> }) {
+  const { laps, bestN } = props.session, { medianS } = countLaps(props.session)
   return (
-    <article class="soc-card" aria-label={`${post.author.name}, ${lapTime(post.lapTimeS)} at ${post.track.name}`}>
+    <>
+      <Canvas class="soc-spark" deps={[props.session]} draw={(c, s) => drawDay(c, s, props.session)} label={`The times of ${laps.length} laps, the best in lap ${bestN}`} />
+      <span class="note tnum">Best in lap {bestN} · typical {lapTime(medianS)}</span>
+    </>
+  )
+}
+
+/** A lap in the feed, or a session: its best lap, and the day around it. */
+export function LapCard(props: { post: LapPost }) {
+  const { post } = props, { session } = post, href = session ? to.session(post.id) : to.lap(post.id)
+  return (
+    <article class="soc-card" aria-label={`${post.author.name}, ${session ? `a session of ${session.laps.length} laps, ` : ''}${lapTime(post.lapTimeS)} at ${post.track.name}`}>
       <Byline post={post} />
       <div class="soc-card-main">
-        <Thumb post={post} />
+        <Thumb post={post} session={!!session} />
         <div class="soc-card-facts">
-          <a class="soc-time tnum" href={to.lap(post.id)}>{lapTime(post.lapTimeS)}</a>
+          <a class="soc-time tnum" href={href}>{lapTime(post.lapTimeS)}</a>
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <Tags post={post} />
-          <Canvas class="soc-spark" deps={[post.trace]} draw={(c, s) => drawSpark(c, s, post.trace)}
-            label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} ${U.speed}`} />
-          <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
+          {session ? <Day session={session} /> : (
+            <>
+              <Canvas class="soc-spark" deps={[post.trace]} draw={(c, s) => drawSpark(c, s, post.trace)}
+                label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} ${U.speed}`} />
+              <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
+            </>
+          )}
         </div>
       </div>
       {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
       <div class="soc-acts">
         <LikeButton post={post} />
-        <a class="soc-act" href={to.lap(post.id)}>{plural(post.commentCount, 'comment')}</a>
+        <a class="soc-act" href={href}>{plural(post.commentCount, 'comment')}</a>
+        <SaveButton post={post} small />
       </div>
     </article>
   )
 }
 
-/** A lap in a grid: a profile's, a track's. */
+/** A lap in a grid: a profile's, a track's (where a session opens as one), the shelf's (`both`: always the lap). */
 export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
   const { post } = props
   return (
-    <a class="soc-tile" href={to.lap(post.id)}>
+    <a class="soc-tile" href={post.session && props.by !== 'both' ? to.session(post.id) : to.lap(post.id)}>
       <LapMap trace={post.trace} class="soc-map" width={3} />
       <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
       <span class="soc-tile-what">{props.by === 'both' ? `${post.author.name} · ${post.track.name}` : props.by ? post.author.name : post.track.name}</span>

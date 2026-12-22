@@ -450,8 +450,8 @@ const fits = async (page, what) => {
     expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
   }
 }
-/** The Share sheet with its tracks in. Until then it asks for a new track's name, and Share pressed on that empty
- *  field sends nothing (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
+/** The Share sheet with its tracks in. Share waits for them itself (WEB-109, `social-share-early`), but a field
+ *  can only be set once it is there (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
 const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
 
@@ -3994,7 +3994,16 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     }
     await page.goto(page.base + '#/me?saved')
     expect((await shelf()).length === 0 && /Nothing saved yet/.test(await text(page, '.soc-profile .soc-empty')), 'the shelf is not empty at first')
-    for (const h of ['#/lap/s4', '#/lap/s9', '#/lap/s20']) await save(h, true)
+    for (const h of ['#/lap/s4', '#/lap/s9']) await save(h, true)
+    // ...and from a card on Home, by the keyboard (WEB-109): the mark alone, with a name; the lap's page has it too
+    await hash(page, '#/')
+    for (let i = 0; i < 40 && !(await page.$('.soc-thumb[href="#/lap/s20"]')); i++) { await page.evaluate(() => scrollTo(0, 1e6)); await page.waitForTimeout(60) }
+    const small = page.locator('.soc-card', { has: page.locator('.soc-thumb[href="#/lap/s20"]') }).locator('.soc-save')
+    expect(await small.getAttribute('aria-label') === 'Save to study' && await small.textContent() === '' && await small.getAttribute('aria-pressed') === 'false', 'the card\'s Save')
+    await small.press('Enter')
+    await page.waitForFunction(() => document.activeElement?.matches('.soc-card .soc-save[aria-pressed=true]'))
+    await page.waitForTimeout(50)
+    await hash(page, '#/lap/s20')
     await page.reload()
     await page.waitForSelector('.soc-save[aria-pressed=true]')
     await page.click('#nav >> text="Me"')
@@ -4610,6 +4619,355 @@ print(json.dumps({
     return `${who}'s lap: map, chart and g-meter drawn and on one cursor; Δ equal at 11 places to the record and to the open recording's lap 2; that session unmoved; ${film}; ${(size / 1024).toFixed(1)} KB of telemetry kept; 0 foreign requests`
   },
 
+  // WEB-109. Share never refuses: pressed the moment the sheet is up, with the list of tracks 900 ms away, it waits,
+  // says so (not before a quarter of a second), and shares; the same recording again finds its track, not a second
+  // one; when the tracks come nothing in the sheet moves; a name left empty is given.
+  async 'social-share-early'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?social-latency=900') === 'laps', 'no laps')
+    await page.waitForSelector('#nav >> text=Share lap')
+    /** Opens the sheet and presses Share in the frame it is there; what it said of waiting, and when. */
+    const early = (how) => page.evaluate(async (by) => {
+      const frame = () => new Promise((ok) => requestAnimationFrame(ok))
+      ;[...document.querySelectorAll('#nav button')].find((b) => b.textContent.startsWith('Share lap')).click()
+      let sheet
+      while (!(sheet = document.querySelector('.soc-sheet form, form.soc-sheet, .soc-sheet')) || !sheet.querySelector('button.primary')) await frame()
+      if (sheet.querySelector('.soc-check input')?.checked) sheet.querySelector('.soc-check input').click()   // no video
+      await frame()
+      const n = sheet.querySelector('.soc-fields select').options.length, asked = !!sheet.querySelector('.soc-where input'), t0 = performance.now()
+      by === 'Enter' ? sheet.querySelector('button.primary').form.requestSubmit() : sheet.querySelector('button.primary').click()
+      let said = null, stuck = null
+      while (!/Shared on this browser/.test(document.querySelector('.soc-sheet')?.textContent ?? '')) {
+        const s = document.querySelector('.soc-sheet [role=status]')?.textContent, bad = document.querySelector('.soc-sheet :invalid')
+        if (s && !said) said = [s, performance.now() - t0]
+        if (bad) { stuck = `the browser refuses: ${bad.validationMessage}`; break }
+        if (performance.now() - t0 > 20000) { stuck = 'never shared'; break }
+        await frame()
+      }
+      return { n, asked, said, stuck, at: document.querySelector('.soc-sheet')?.textContent.match(/ at (.*?), is on Home/)?.[1] }
+    }, how)
+    for (const [how, what] of [['click', 'the first share'], ['Enter', 'the same recording again']]) {
+      const r = await early(how)
+      expect(!r.stuck && r.n === 1 && !r.asked, `${what}: ${JSON.stringify(r)}`)
+      expect(/^Waiting for the list of tracks/.test(r.said?.[0] ?? '') && r.said[1] >= 240, `${what}: it said ${JSON.stringify(r.said)}`)
+      expect(r.at === 'My track', `${what} is at ${r.at}`)
+      await page.click('.soc-sheet >> text=Done')
+    }
+    await step('nothing moves when the tracks are in', async () => {
+      for (const w of [1280, 360]) {
+        await page.setViewportSize({ width: w, height: 900 })
+        await page.click('#nav >> text=Share lap')
+        await page.waitForSelector('.soc-sheet button.primary')
+        const boxes = () => page.$$eval('.soc-sheet h2, .soc-sheet label, .soc-sheet button, .soc-sheet .soc-map', (e) => e.filter((x) => !/^Track/.test(x.textContent)).map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.slice(0, 12), r.x, r.y, r.width, r.height].join() }))
+        const before = await boxes()
+        expect(await page.$eval('.soc-fields select', (s) => s.options.length) === 1, 'the tracks were in already: nothing is proved')
+        await sheetReady(page)
+        const sel = page.locator('.soc-where select')
+        expect(await sel.evaluate((s) => s.selectedOptions[0].textContent) === 'My track', 'its own track is not chosen')
+        expect((await boxes()).join('\n') === before.join('\n'), `at ${w}: ${before.join(' / ')} then ${(await boxes()).join(' / ')}`)
+        await sel.selectOption({ label: 'New track…' })
+        expect((await boxes()).join('\n') === before.join('\n'), `at ${w}: a new track's name moves the fields`)
+        await fits(page, `the sheet at ${w}`)
+        await page.click('.soc-sheet >> text=Cancel')
+      }
+    })
+    await step('no name given', async () => {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      await page.locator('.soc-where select').selectOption({ label: 'New track…' })
+      await page.fill('.soc-where input', '  ')
+      await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      expect(/ at My track 2,/.test(await text(page, '.soc-sheet')), await text(page, '.soc-sheet'))
+      await page.click('.soc-sheet >> text=Done')
+    })
+    await hash(page, '#/tracks')
+    await page.waitForSelector('.soc-tile')
+    const mine = await page.$$eval('.soc-tile', (t) => t.map((x) => x.textContent).filter((x) => /My track/.test(x)))
+    expect(mine.length === 2 && mine.some((t) => /2 laps/.test(t)), `my tracks: ${JSON.stringify(mine)}`)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'pressed at once, by a click and by Enter, it waited, said so and shared, both to one track; the tracks\' arrival moved nothing at 1280 and 360 px; an empty name was given one; 0 foreign requests'
+  },
+
+  // WEB-109. A session shared: the day as the analysis has it (every valid lap, the best, the typical one, the spread), its
+  // card, its page, and its best lap as a lap like any other; sample sessions; a post of an older build, which has none.
+  async 'social-session'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    const laps = await page.$$eval(LAPS, (r) => r.map((x) => [parseInt(x.children[0].textContent), x.querySelector('.t').textContent]))
+    const T = laps.map(([, t]) => secs(t)), quick = Math.min(...T), bestN = laps[T.indexOf(quick)][0]
+    // another lap is chosen: a session's lap is its best all the same
+    await page.click(`${LAPS}:nth-child(${bestN === 2 ? 3 : 2}) .t`)
+    await page.click('#nav >> text=Share session')
+    await sheetReady(page)
+    expect(/^Share the session/.test(await text(page, '.soc-sheet h2')) && new RegExp(`${laps.length} laps.*best is lap ${bestN}\\.`).test(await text(page, '.soc-whole')), await text(page, '.soc-sheet'))
+    await page.click('.soc-sheet >> text=One lap')
+    expect(await page.locator('.soc-sheet label', { hasText: /^Lap/ }).count() === 1, 'one lap: no lap to choose')
+    await page.press('.soc-sheet .soc-filter button:last-child', 'Enter')
+    await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill('Day Ring')
+    await page.locator('.soc-sheet label', { hasText: 'Caption' }).locator('input').fill('A whole day of it')
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(100); await fits(page, `the sheet at ${w}`) }
+    await page.click('.soc-sheet button.primary')
+    await page.waitForSelector('text=Shared on this browser')
+    await page.click('.soc-sheet >> text=See it')
+    /** The page's table and figures. */
+    const read = async () => {
+      await page.waitForSelector('.soc-session .soc-session-laps tbody tr')
+      return page.evaluate(() => ({ rows: [...document.querySelectorAll('.soc-session-laps tbody tr')].map((r) => ({ cells: [...r.children].map((c) => c.textContent), best: r.classList.contains('best'), off: r.classList.contains('off') })),
+        facts: Object.fromEntries([...document.querySelectorAll('.soc-trend dl > div')].map((d) => [d.children[0].textContent, d.children[1].textContent])),
+        tags: document.querySelector('.soc-session .soc-tags').textContent, title: document.querySelector('.soc-session h1').textContent, open: document.querySelector('.soc-best .soc-btn').hash }))
+    }
+    /** ...hold together: the gaps, the thirds, the best, the median. */
+    const sound = (d, what) => {
+      const t = d.rows.map((r) => secs(r.cells[1])), good = d.rows.map((r, i) => (r.off ? NaN : t[i])).filter((x) => x === x).sort((a, b) => a - b), best = d.rows.findIndex((r) => r.best)
+      const n = good.length, typical = n % 2 ? good[n >> 1] : (good[n / 2 - 1] + good[n / 2]) / 2
+      expect(d.rows.filter((r) => r.best).length === 1 && t[best] === good[0] && secs(d.facts['Best lap']) === good[0], `${what}: the best is ${JSON.stringify(d.rows[best])}, of ${good}`)
+      expect(Math.abs(secs(d.facts['Typical lap']) - typical) <= 1 && Math.abs(1000 * parseFloat(d.facts['Typical − best']) - (typical - good[0])) <= 1, `${what}: ${JSON.stringify(d.facts)}, by hand ${typical}`)
+      d.rows.forEach((r, i) => {
+        if (i !== best) expect(Math.round(1000 * +r.cells[2].replace('−', '-')) === t[i] - t[best], `${what}, lap ${r.cells[0]}: gap ${r.cells[2]}`)
+        expect(Math.round(1000 * r.cells.slice(3).reduce((a, b) => a + +b, 0)) === t[i], `${what}, lap ${r.cells[0]}: its thirds ${r.cells.slice(3)}`)
+      })
+    }
+    const mine = await step('its page', async () => {
+      const d = await read()
+      sound(d, 'my session')
+      expect(d.rows.map((r) => `${parseInt(r.cells[0])} ${secs(r.cells[1])}`).join() === laps.map(([n], i) => `${n} ${T[i]}`).join() && parseInt(d.rows.find((r) => r.best).cells[0]) === bestN, `the laps: ${JSON.stringify(d.rows)}, the analysis has ${JSON.stringify(laps)}`)
+      expect(d.title === `${laps.length} laps at Day Ring` && d.tags.includes(`Session, ${laps.length} laps`), `${d.title}; ${d.tags}`)
+      await drawn(page, '.soc-trend canvas', 6, 'the lap times')
+      return page.evaluate(() => location.hash)
+    })
+    const id = mine.slice('#/session/'.length)
+    await step('its best lap is a lap', async () => {
+      await page.focus('.soc-session-laps .best a')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-lap h1')
+      expect(await page.evaluate(() => location.hash) === `#/lap/${id}` && secs(await text(page, '.soc-lap h1')) === quick, await text(page, '.soc-lap h1'))
+      await page.waitForSelector('.soc-lap video', { timeout: 60000 })
+      // against another lap of the day, with its corners; then back
+      await page.click('.soc-acts >> text=Compare with my lap')
+      await page.waitForFunction(() => /\/vs\//.test(location.hash) && document.querySelector('.soc-corners[aria-busy=false] tbody tr'))
+      await page.click('.soc-acts >> text=The whole session')
+      await page.waitForSelector('.soc-session')
+    })
+    await step('its card and what is kept', async () => {
+      await hash(page, '#/')
+      const card = page.locator('.soc-card').first()
+      await card.waitFor()
+      expect(new RegExp(`Session, ${laps.length} laps`).test(await card.textContent()) && await card.locator('.soc-thumb').getAttribute('href') === mine && /A whole day of it/.test(await card.textContent()), await card.textContent())
+      await drawn(page, '.soc-card .soc-spark', 3, 'the card\'s lap times')
+      const kept = await page.evaluate((k) => new Promise((ok) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`post:${k}`); g.onsuccess = () => { o.result.close(); ok(g.result) } }
+      }), id)
+      const s = kept.post.session
+      expect(s.laps.length === laps.length && Object.keys(s).sort().join() === 'bestN,laps' && s.laps.every((l) => Object.keys(l).every((x) => ['n', 'timeS', 'sectorsS', 'off'].includes(x))) && !/GX\d|\.mp4|"lat|"lon/i.test(JSON.stringify(kept)), `kept: ${JSON.stringify(s).slice(0, 200)}`)
+    })
+    await step('the sample sessions', async () => {
+      for (const h of ['#/session/s6', '#/session/s18']) {
+        await hash(page, h)
+        await page.waitForFunction((x) => document.querySelector('.soc-best .soc-btn')?.hash === x, h.replace('session', 'lap'))
+        const d = await read()
+        sound(d, h)
+        expect(d.rows.some((r) => r.off) && d.rows.length > 8, `${h}: ${d.rows.length} laps, none spoilt`)
+        for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(50); await fits(page, `${h} at ${w}`) }
+      }
+    })
+    await step('a post of an older build', async () => {
+      await page.evaluate((k) => new Promise((ok) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => {
+          const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = s.get(`post:${k}`)
+          g.onsuccess = () => { delete g.result.post.session; s.put(g.result) }
+          t.oncomplete = () => { o.result.close(); ok() }
+        }
+      }), id)
+      await page.goto(`${page.base}?old${mine}`)
+      await page.waitForFunction((x) => location.hash === `#/lap/${x}` && document.querySelector('.soc-lap h1'), id)
+      expect(secs(await text(page, '.soc-lap h1')) === quick && !(await page.$('text=The whole session')), 'the lap alone')
+    })
+    await step('deleted', async () => {
+      await page.click('.soc-acts >> text=Delete')
+      await page.click('text=Delete for good?')
+      await page.waitForFunction(() => location.hash === '#/me')
+      await hash(page, mine)
+      await page.waitForSelector('.soc-failed')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${laps.length} laps as the analysis has them, the best lap ${bestN}, its video and corners on its own page and back; the card; two sample sessions add up; inside 360, 768 and 1280 px; an older build's post opens as the lap it is; deleted; 0 foreign requests`
+  },
+
+  // WEB-109. A first share asks nothing; then a profile: name, handle, colour, home track, class, kart, a line about
+  // oneself; shown on Me, on one's cards and after a reload; what it says of the class is where the next share starts;
+  // sample drivers have the same; a track one named in haste gets another name.
+  async 'social-profile'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+    await step('the first share asks nothing', async () => {
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      expect(!(await page.$('.soc-sheet :invalid')), 'a field is waiting for an answer')
+      await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.click('.soc-sheet >> text=Choose a name and a colour')
+      await page.waitForSelector('.soc-profile h1')
+      expect(!(await page.$('.soc-sheet')) && await text(page, '.soc-profile h1') === 'You', await text(page, '.soc-profile h1'))
+    })
+    const field = (l) => page.locator('.soc-form label', { hasText: l }).locator('input, select')
+    const face = () => page.$eval('.soc-profile-head .soc-av', (a) => getComputedStyle(a).backgroundColor)
+    const facts = () => page.$$eval('.soc-drives > div', (d) => d.map((x) => [...x.children].map((c) => c.textContent).join(': ')))
+    const was = await face()
+    await step('edit', async () => {
+      await page.click('text=Edit profile')
+      await page.waitForFunction(() => document.querySelector('.soc-form select')?.options.length > 4)
+      await field('Name').fill('Ada Öz')
+      expect(await text(page, '.soc-face .soc-av') === 'AÖ', `the avatar says ${await text(page, '.soc-face .soc-av')}`)
+      await page.focus('.soc-face input:checked')
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+      await field('Handle').fill('ada_oz')
+      await field('Home track').selectOption({ label: 'Marrow Bay Ring' })
+      await field('Class').selectOption('Shifter')
+      await field('Kart').fill('Blue one, 125 six-speed')
+      await field('About').fill('Learning.')
+      for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(100); await fits(page, `the form at ${w}`) }
+      await page.click('.soc-form >> text=Save')
+      await page.waitForFunction(() => document.querySelector('.soc-profile h1')?.textContent === 'Ada Öz' && !document.querySelector('.soc-form'))
+    })
+    const shown = async (what) => {
+      await page.waitForFunction(() => document.querySelector('.soc-profile h1')?.textContent === 'Ada Öz')
+      const f = (await facts()).join(' | '), now = await face()
+      expect(f === 'Class: Shifter | Kart: Blue one, 125 six-speed | Home track: Marrow Bay Ring' && /@ada_oz/.test(await text(page, '.soc-profile-head')) && /Learning\./.test(await text(page, '.soc-profile-head')), `${what}: ${f}; ${await text(page, '.soc-profile-head')}`)
+      expect(now !== was, `${what}: the avatar is still ${was}`)
+      return now
+    }
+    const colour = await shown('saved')
+    await page.reload()
+    expect(await shown('after a reload') === colour, 'another colour after a reload')
+    await step('only the name changed, the rest stays', async () => {
+      await page.click('text=Edit profile')
+      await page.waitForFunction(() => document.querySelector('.soc-form select')?.options.length > 4)
+      await page.click('.soc-form >> text=Save')
+      await page.waitForSelector('.soc-form', { state: 'detached' })
+      await page.reload()
+      expect(await shown('saved again') === colour, 'the colour went')
+    })
+    await step('a card of mine', async () => {
+      await hash(page, '#/')
+      const card = page.locator('.soc-card').first()
+      await card.waitFor()
+      expect(/Ada Öz/.test(await card.textContent()) && await card.locator('.soc-av').evaluate((a) => getComputedStyle(a).backgroundColor) === colour, await card.textContent())
+    })
+    await step('a track\'s other name', async () => {
+      await page.locator('.soc-card').first().locator('.soc-track').click()
+      await page.click('text=Rename the track')
+      await page.fill('.soc-say input', 'marrow bay ring')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-track-page [role=alert]')
+      await page.fill('.soc-say input', 'Haste Lane')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.querySelector('.soc-track-page h1')?.textContent === 'Haste Lane')
+      await hash(page, '#/')
+      await page.waitForFunction(() => document.querySelector('.soc-card .soc-track')?.textContent === 'Haste Lane')
+      await hash(page, '#/track/marrow-bay')
+      await page.waitForFunction(() => document.querySelector('.soc-track-page h1')?.textContent === 'Marrow Bay Ring')
+      expect(!(await page.$('text=Rename the track')), 'a sample track can be renamed')
+    })
+    await step('the next share starts from the class', async () => {
+      expect(await open(page, gp(), '?r2') === 'laps', 'no laps')
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const cls = await page.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').inputValue()
+      expect(cls === 'Shifter', `the sheet starts from ${cls}`)
+      await page.click('.soc-sheet >> text=Cancel')
+    })
+    for (const h of ['#/u/apex_otter', '#/u/turbo_turnip', '#/u/kerb_heron']) {
+      await hash(page, h)
+      await page.waitForFunction((x) => document.querySelector('.soc-profile-head')?.textContent.includes('@' + x), h.slice(4))
+      const f = await facts()
+      expect(f.length === 3 && /^Class: /.test(f[0]) && /^Kart: \S/.test(f[1]) && /^Home track: /.test(f[2]), `${h}: ${JSON.stringify(f)}`)
+      for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(100); await fits(page, `${h} at ${w}`) }
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a first share with nothing asked; name, handle, colour by the arrow keys, home track, class, kart and a line, kept over a reload and a second save, on my card; the class where the next share starts; my track renamed, a taken name refused; three sample drivers with the same; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
+  // WEB-109. One numbering per track: every lap of two tracks has the same corners at the same parts of the lap, its rows
+  // still adding up to its Δ; a comment pinned to a place has one name on the lap's page and in its analysis,
+  // where it is ringed on the map and the chart and leads the cursor there.
+  async 'social-corner-numbers'(page) {
+    const out = foreign(page), thou = (t) => Math.round(+t.replace('−', '-') * 1000), said = []
+    await page.goto(page.base + '#/tracks')
+    for (const track of ['tinder-hollow', 'dustbowl-nine']) {
+      await hash(page, `#/track/${track}`)
+      await page.waitForFunction((t) => location.hash.endsWith(t) && document.querySelector('.soc-track-page .soc-grid a'), track)
+      const ids = [...new Set(await page.$$eval('.soc-track-page a[href^="#/lap/"], .soc-track-page a[href^="#/session/"]', (a) => a.map((x) => x.hash.replace('session', 'lap'))))].slice(0, 9)
+      expect(ids.length > 6, `${track}: ${ids.length} laps`)
+      let judged = 0
+      let first = null
+      for (const h of ids) {
+        await hash(page, h)
+        await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-lap .soc-corners[aria-busy=false] tbody tr, .soc-legend > .note'), h)
+        if (!(await page.$('.soc-corners'))) continue   // the record: nothing to compare it with, so no table
+        judged++
+        if (await page.$('.soc-corners-head button')) await page.click('.soc-corners-head >> text=Track order')
+        const more = await page.$('.soc-corners tr:not(.go) button')
+        if (more) await more.click()
+        const got = await page.evaluate(async () => {
+          const chart = document.querySelector('.soc-chart'), len = +chart.getAttribute('aria-valuemax'), k = []
+          for (const r of document.querySelectorAll('.soc-corners tr.go')) {
+            r.querySelector('button').click()
+            await new Promise((ok) => setTimeout(ok, 30))
+            document.querySelectorAll('video').forEach((v) => v.pause())
+            k.push([r.children[0].textContent, +chart.getAttribute('aria-valuenow') / len])
+          }
+          return { k, rows: [...document.querySelectorAll('.soc-corners tbody tr')].map((r) => r.children[1].textContent), total: document.querySelector('.soc-legend b').textContent }
+        })
+        first ??= got.k
+        expect(got.k.length === first.length && got.k.every(([n, f], i) => n === first[i][0] && Math.abs(f - first[i][1]) < 0.006), `${h}: its corners ${JSON.stringify(got.k)}, those of ${ids[0]} ${JSON.stringify(first)}`)
+        expect(got.rows.slice(0, -1).reduce((s, d) => s + thou(d), 0) === thou(got.total) && thou(got.rows.at(-1)) === thou(got.total), `${h}: ${got.rows} do not sum to ${got.total}`)
+      }
+      expect(judged > 5, `${track}: ${judged} laps judged`)
+      said.push(`${judged} laps of ${track} with the same ${first.length}`)
+    }
+    const names = await step('pinned places', async () => {
+      const rec = await (async () => { await hash(page, '#/track/tinder-hollow'); await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]'); return page.$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a.hash) })()
+      await hash(page, rec)
+      await page.waitForFunction(() => /^C\d+ · /.test(document.querySelector('.soc-lap .soc-comments .soc-pin')?.textContent ?? ''))
+      const pins = () => page.$$eval('.soc-comments .soc-pin', (p) => p.map((x) => x.textContent))
+      const there = await pins()
+      for (const w of [1280, 768, 360]) {
+        await page.setViewportSize({ width: w, height: 900 })
+        await hash(page, `${rec}/analysis`)
+        await page.waitForSelector('.soc-study .gmeter-canvas')
+        await page.waitForFunction(() => /^C\d+ · /.test(document.querySelector('.soc-study .soc-pin')?.textContent ?? ''))
+        await page.waitForTimeout(150)
+        expect((await pins()).join() === there.join(), `at ${w}: on the page ${there}, in the analysis ${await pins()}`)
+        for (let i = 0; i < there.length; i++) {
+          await page.click(`.soc-study .soc-comments li:nth-child(${i + 1}) .soc-pin`)
+          await page.waitForTimeout(80)
+          // the ring sits on the cursor the list led to, on both canvases (the marker's own colour, found in the pixels)
+          const off = await page.evaluate((k) => ['.soc-map-hit', '.soc-chart'].map((sel) => {
+            const box = document.querySelector(`.soc-study ${sel}`), ring = box.querySelectorAll('.soc-ring')[k].getBoundingClientRect(), rx = ring.x + ring.width / 2, ry = ring.y + ring.height / 2
+            let best = Infinity
+            for (const c of box.querySelectorAll('canvas')) {
+              const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, b = c.getBoundingClientRect(), s = b.width / c.width
+              let n = 0, x = 0, y = 0
+              for (let i = 0; i < d.length; i += 4) if (d[i] > 245 && Math.abs(d[i + 1] - 90) < 6 && Math.abs(d[i + 2] - 54) < 6) { n++; x += (i / 4) % c.width; y += Math.floor(i / 4 / c.width) }
+              if (n > 8) best = Math.min(best, sel === '.soc-chart' ? Math.abs(b.x + (s * x) / n - rx) : Math.hypot(b.x + (s * x) / n - rx, b.y + (s * y) / n - ry))
+            }
+            return best
+          }), i)
+          expect(off.every((o) => o < 4), `at ${w}, ${there[i]}: its ring is ${off.map((o) => o.toFixed(1))} px from the cursor on the map and the chart`)
+        }
+        await fits(page, `the analysis at ${w}`)
+      }
+      return there
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${said.join(', ')}, rows and straights the Δ of each; ${names.join(' and ')} on the page, in the analysis, on its map and its chart at three widths; 0 foreign requests`
+  },
+
   // WEB-102. The records: the page against the leaderboards, and what a share is told. The first lap of a class
   // at a track is its record; an equal one takes nothing; a quicker one is a record, or only a personal best;
   // deleting it gives the record back.
@@ -4659,7 +5017,8 @@ print(json.dumps({
       await page.waitForTimeout(100)
       const opts = await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select')
       await opts.selectOption({ label: await opts.locator('option', { hasText: track }).count() ? track : 'New track…' })
-      if (await page.$('.soc-sheet input[required]')) await page.fill('.soc-sheet input[required]', track)
+      const name = page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input')
+      if (await name.count()) await name.fill(track)
       await page.locator('.soc-sheet label', { hasText: 'Class' }).locator('select').selectOption(cls)
       await page.uncheck('.soc-check input')
       await page.click('.soc-sheet button.primary')
@@ -4783,7 +5142,7 @@ print(json.dumps({
     })
     const said = []
     let k = 0
-    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
+    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/session/s6', '.soc-session h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await step(h, () => page.waitForSelector(sel, { timeout: 20000 }))
       const seen = await page.evaluate(() => window.__seen)
@@ -4802,7 +5161,7 @@ print(json.dumps({
     await page.goto(`${page.base}?n=${k++}#/lap/s1`)
     await step('back without the navigation', () => page.waitForSelector('#drop', { timeout: 20000 }))
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `9 addresses, ${said.join(' + ')} frames looked at, the drop screen in none; at Home's four addresses and at #/analyse in every one; back when the navigation does not load; 0 foreign requests`
+    return `${said.length} addresses, ${said.join(' + ')} frames looked at, the drop screen in none; at Home's four addresses and at #/analyse in every one; back when the navigation does not load; 0 foreign requests`
     } finally {
       await page.context().close()
     }
