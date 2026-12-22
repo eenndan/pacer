@@ -12,6 +12,8 @@ import { write } from '../../src/store/db'
 export interface Target {
   /** A client of the same reader over the same content. Opened again, it is what a reload sees. */
   open(): SocialApi
+  /** The same content read by another of its people, signed in (WEB-111). */
+  as?(handle: string): SocialApi
   /** Makes the clip `bytes` ready to be handed over by `setMedia`, and answers with the Blob to hand over. */
   clip(postId: string, bytes: Uint8Array<ArrayBuffer>): Promise<Blob>
   /** Other people like, comment on and beat each of the laps shared so far, and someone follows their author. */
@@ -29,6 +31,7 @@ const DAY = 864e5
 
 const local: Target = {
   open: () => new LocalApi(),
+  as: (handle) => new LocalApi(0, handle),
   // clips.ts has the export worker write the clip in place, and hands over that file.
   async clip(id, bytes) {
     const f = await clipFile(id, 'mp4', true), w = await f.createWritable()
@@ -75,25 +78,22 @@ const local: Target = {
 
 /** `target` as if over HTTP: every question and answer is JSON text on its way (the bytes of a clip apart), an error a
  *  code and a line, and answers take a moment and may overtake each other. */
-const overJson = (target: Target): Target => ({
-  ...target,
-  open() {
-    const api = target.open()
-    const text = (v: unknown): unknown => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
-    return new Proxy(api, {
-      get: (_, name: keyof SocialApi) => async (...args: unknown[]) => {
-        await new Promise((r) => setTimeout(r, Math.random() * 3))
-        try {
-          return text(await (api[name] as (...a: unknown[]) => Promise<unknown>)(...(name === 'setMedia' ? args : args.map(text))))
-        } catch (e) {
-          if (!(e instanceof SocialError)) throw e
-          const { code, message } = JSON.parse(JSON.stringify({ code: e.code, message: e.message })) as { code: SocialErrorCode; message: string }
-          throw new SocialError(code, message)
-        }
-      },
-    })
-  },
-})
+const overJson = (target: Target): Target => {
+  const text = (v: unknown): unknown => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)))
+  const far = (api: SocialApi): SocialApi => new Proxy(api, {
+    get: (_, name: keyof SocialApi) => async (...args: unknown[]) => {
+      await new Promise((r) => setTimeout(r, Math.random() * 3))
+      try {
+        return text(await (api[name] as (...a: unknown[]) => Promise<unknown>)(...(name === 'setMedia' ? args : args.map(text))))
+      } catch (e) {
+        if (!(e instanceof SocialError)) throw e
+        const { code, message } = JSON.parse(JSON.stringify({ code: e.code, message: e.message })) as { code: SocialErrorCode; message: string }
+        throw new SocialError(code, message)
+      }
+    },
+  })
+  return { ...target, open: () => far(target.open()), ...(target.as ? { as: (handle: string) => far(target.as!(handle)) } : {}) }
+}
 
 export const targets: Record<string, Target> = {
   local,

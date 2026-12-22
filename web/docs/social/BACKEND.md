@@ -1,4 +1,4 @@
-# What a backend must provide (WEB-110)
+# What a backend must provide (WEB-110, WEB-111)
 
 What it takes to put something real behind the social pages in place of `src/social/localApi.ts`: the
 guarantees each method owes, what a post holds and does not, what the interface lacks, and what only
@@ -11,7 +11,8 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 - The test: `npm run contract`. It asks every method through the interface alone, in a real browser. A new
   implementation is one line in `targets` of [targets.ts](../../scripts/contract/targets.ts), plus a few hooks for
   what an interface cannot do (other people acting, the files kept). A hook left out is a skip that
-  says so. Every guarantee in bold below is one the suite checks.
+  says so. Every guarantee in bold below is one the suite checks. Who sees what needs `as(handle)`: the same
+  content read by another of its people. Without it, the case "another reader" is a skip, and so are its lines in five others.
 - Why each rule is as it is, sizes to store and what a query needs: [README.md](README.md), "The contract".
 
 ## Rules for every method
@@ -28,6 +29,12 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 - **A page is cut at a place, not at a row number or a row.** Rows added between two pages repeat and hide
   nothing. When the row at the cursor has gone, the next page goes on from where it was. `next` is null
   at the end, and no page but the only one is empty.
+- **A lap the reader may not see is not there** (WEB-111): in no list, count, search or activity, and `not-found` by id, for reading and
+  for writing alike. Its author always sees it. Anyone else does when nobody of the two has blocked the other and it is `public`, or it is
+  `followers` and they follow its author. A reader who is signed out is a stranger. A track somebody added is there for others once they see
+  a lap on it; a home track they do not see is left out of the profile.
+- **Only public laps are ranked** (WEB-111): records, history, honours, leaderboards and `offRecord` are of public laps, for their author too.
+  `laps`, `drivers` and a profile's `laps` and `tracks` count the laps the reader sees.
 
 ## Method by method
 
@@ -35,7 +42,7 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 
 | method | in → out | order | what it owes |
 |---|---|---|---|
-| `feed` | `FeedQuery` → page of laps | newest first; by `pace`, nearest its class record first, then newest | **All filters apply together. `video` means ready, not preparing. `since` is inclusive. `offRecord` is there by pace only, measured from the record of all laps, not of the filtered ones. 'following' has the laps of those I follow, without mine; signed out it is empty** |
+| `feed` | `FeedQuery` → page of laps | newest first; by `pace`, nearest its class record first, then newest | **All filters apply together. `video` means ready, not preparing. `since` is inclusive. `offRecord` is there by pace only, measured from the record of all public laps, not of the filtered ones; below zero for a quicker lap that is not public, absent where the class has no record. Without the laps of those I muted, in either scope. 'following' has the laps of those I follow, without mine; signed out it is empty** |
 | `search` | text → drivers, tracks | a word that begins so, then inside a word; then by name | **Capitals, accents and outer spaces do not count. Name or handle; name or country. An empty text finds everyone. Each row equals `user()` or `track()`** |
 | `activity` | → page of items, `seenAt` | newest first | **Per lap of mine: an item for each like and comment of others; one `beaten` for a record lost to someone else, naming the lap that took it. One `follow` per follower. Never my own doing. A deleted lap's items go. Signed out: none** |
 | `unread` | → number | | **Items newer than `seenAt`; 0 signed out** |
@@ -46,20 +53,27 @@ and nothing may be built yet: "nothing leaves the machine" stands (WEB-1, WEB-98
 | `trackLaps`, `userLaps` | id or handle → page of laps | newest first | **The feed's laps, narrowed. An unknown handle: `not-found`** |
 | `leaderboard` | track, class → rows | quickest first, the earlier of equals | **Each driver's best in the filter. Equal times share a rank and the next is skipped. The gap is to the first row of this table** |
 | `user` | handle → profile | | **Counts are those of the laps. Every author in a list has a page, also for a reader who is signed out** |
-| `follow` | handle, on → profile | | **Sets a state: said twice, once. Oneself: `invalid`** |
-| `post` | id → lap | | **The lap as lists have it. Only here must `media.video` be filled in** |
+| `follow` | handle, on → profile | | **Sets a state: said twice, once. Oneself: `invalid`. Somebody I blocked: `forbidden`; somebody who blocked me: `not-found`** |
+| `post` | id → lap | | **The lap as lists have it, `commentsFor` with it where the reader may not comment. Only here must `media.video` be filled in** |
 | `telemetry` | id → 801 samples | | **Its time and speed at the trace's samples are the trace's own; its x / y agree to 0.2 m, each being about its own middle. Shared without: the trace** |
 | `like` | id, on → state, count | | **Sets a state, also for three requests at once** |
 | `comments` | id → all of them | oldest first | **As many as the lap's `commentCount`** |
-| `comment` | id, text, `atM` → comment | | **Trimmed, 1 to 500 characters. `atM` from 0 to the lap's length, kept to 0.1 m; else `invalid`** |
+| `comment` | id, text, `atM`, `key` → comment | | **`forbidden` for a reader the author's setting leaves out. The same `key` again: the first answer. Trimmed, 1 to 500 characters. `atM` from 0 to the lap's length, kept to 0.1 m; else `invalid`** |
 | `save`, `saved` | id, on → state; → page of laps | last saved first | **Sets a state: said again, a lap keeps its place. Off and on again, it is the last. Changes no count others see. Signed out: empty** |
-| `share` | `ShareDraft` → lap | | **First in the feed at once, with its `honour`. Time to the millisecond; caption cut at 280. A new track's name, given again in any capitals, is the same track. Columns of unequal length, no time, or a value not on offer: `invalid`. With a `session` (WEB-109): 2 to 500 laps ascending by number, times to the millisecond, thirds that sum to their lap, lap `bestN` having the post's own time; else `invalid`. Kept with nothing the contract does not name, and in every answer that has the lap** |
+| `share` | `ShareDraft` → lap | | **First in the feed at once, with its `honour`. Time to the millisecond; caption cut at 280. A new track's name, given again in any capitals, is the same track. The same `key` again, at once or later, from this client or a second: the first answer and no second lap; `not-found` once that lap is deleted. Columns of unequal length, no time, a value not on offer, a lap time that is not the last of the trace and of the telemetry, a clock that does not start at 0 or goes back, a number that is none, a top or lowest speed the samples do not have, a line that is not about its own middle, or any field the contract does not name in the trace, the telemetry or its g: `invalid`. With a `session` (WEB-109): 2 to 500 laps ascending by number, times to the millisecond, thirds that sum to their lap, lap `bestN` having the post's own time; else `invalid`. Kept with nothing the contract does not name, and in every answer that has the lap** |
 | `renameTrack` | id, name → track | | **Only for who added the track (`TrackPage.mine`): else `forbidden`. Another track's name in any capitals: `taken`. On its laps at once** |
-| `setMedia` | id, `MediaUpdate` → lap | | **Each step may be said twice. The poster outlives a failure. The clip's address answers byte ranges with 206 and stays the same. Another's lap is refused. A lap deleted meanwhile stays deleted, and its files with it** |
+| `setMedia` | id, `MediaUpdate` → lap | | **Each step may be said twice. `ready` keeps the bytes it is given, wherever they came from; another size than they have, no picture, no length, or times that are not one per sample and ascending: `invalid`, and what was there stays. The poster outlives a failure. The clip's address answers byte ranges with 206 and stays the same. Another's lap is refused. A lap deleted meanwhile stays deleted, and its files with it** |
 | `myLaps` | track → laps | quickest first | **Empty signed out** |
 | `remove` | id → | | **Gone from every list, record and shelf, with its comments, telemetry, clip and poster. Another's: `forbidden`. Twice: `not-found`** |
-| `me` | → user or null | | **Null signed out. A like, comment, follow, save, share or delete is then `signed-out`; everything can still be read** |
-| `updateMe` | handle, name, bio, colour, home track, class, kart → user | | **Handle trimmed, `@` dropped, lower case, 2 to 20 of `a-z 0-9 _`; another's is `taken`. Whatever is left out, but handle and name, stays; `null` clears a home track or a class (WEB-109). An unknown home track: `not-found`. The new name is on old laps and comments at once** |
+| `setVisibility` | id, visibility → lap | | **At once, in every list, rank and record. The day it was shared stays, and a lap opened later ranks from that day. Another's: `forbidden`** |
+| `removeAll` | → laps, comments | | **All my laps as `remove` does each, all I wrote, the tracks I added where nobody else has a lap. Profile, likes, follows and shelf stay. All or nothing** |
+| `mute` | handle, on → profile | | **Sets a state. Their laps leave my feed and nothing else changes; nobody is told. Oneself: `invalid`** |
+| `block` | handle, on → profile | | **Sets a state. Neither sees the other's laps, comments or likes, anywhere; nor does anyone else see what one did about the other's laps. Follows end, both ways, and do not come back with the unblock. I still find their bare page, to undo it; mine is `not-found` to them** |
+| `hidden` | → muted, blocked | | **Empty signed out** |
+| `report`, `reports`, `unreport` | kind, id, reason → report; → all of mine; id → | last first | **A driver, a lap or a comment, one of five reasons. The same thing again changes the reason. It outlives what it is about. One's own: `invalid`. Changes nothing anybody sees. No one else reads it here: see "Moderation"** |
+| `privacy`, `setPrivacy` | (some of) visibility, comments → both | | **Who sees a new lap (the share sheet starts there; `share` takes what the draft says) and who may comment: `everyone`, `followers`, `nobody`, the author always. What was said before stays** |
+| `me` | → user or null | | **Null signed out. A like, comment, follow, save, share or delete is then `signed-out`, and so is every other change; everything public can still be read** |
+| `updateMe` | handle, name, bio, colour, home track, class, kart → user | | **Handle trimmed, `@` dropped, lower case, 2 to 20 of `a-z 0-9 _`; another's is `taken`. Whatever is left out, but handle and name, stays; `null` clears a home track or a class (WEB-109). An unknown home track: `not-found`. The new name is on old laps and comments at once. Signed out: `signed-out`; only `signIn` signs in (WEB-111)** |
 | `signIn`, `signOut` | profile → user | | Stubs: see "Identity" |
 
 ## What a post contains
@@ -79,8 +93,8 @@ What that does **not** promise:
 - The outline is true to scale and not turned, and the user types the track's name. Whoever knows the
   circuit can recognise it.
 - The clip shows what the camera saw, with its sound: places, faces, voices.
-- Nothing checks a post for more than it should carry. `localApi` keeps the trace as it is given, extra fields
-  included. The types and the one caller prevent it today; a server has to refuse it.
+- `localApi` refuses a trace or telemetry with a field the contract does not name, and leaves unnamed fields of a session out
+  (WEB-111). The free texts (caption, track name, comments) are whatever was typed.
 
 ## The clip
 
@@ -98,30 +112,28 @@ picture to the trace (`ClipVideo.t`) travel with the state, not in the file.
   outside the interface, and `signed-out` is the only way to say it has ended.
 - `signIn` takes a profile, not a proof of who is asking, and cannot tell a new account from an old one. There is
   no recovery and no closing of an account.
-- `updateMe` while signed out signs in, in `localApi`. The suite does not ask for that.
 - A handle can be changed and is then free. Links are by handle (`#/u/:handle`), so old ones break, or lead to
   whoever takes it.
 
 **Who may see what**
-- Visibility is stored and shown as a tag; nothing enforces it (WEB-98.4). It is owed in every list, count, record,
-  leaderboard, search, comment list, activity item, clip and poster address. The suite has one reader and does not
-  test it: a target with two readers, and cases for it, have to be added first.
-- "Followers" protects little while anybody can follow: there is no request, no approval, no removing a follower.
-- Visibility and caption cannot be changed after the share: delete and share again is the only way.
+- Enforced since WEB-111, in one place (`localApi` `state()`, `sees`). What a server owes beyond it: the clip's and the
+  poster's own address, which here is a `blob:` of the reader's page, must be refused to whoever may not see the lap, also after it was
+  closed or its author blocked them.
+- "Followers" protects little while anybody can follow: there is no request, no approval. Blocking is the only way to be rid of a follower.
+- A caption cannot be changed after the share.
 
 **Moderation**
-- No report, block, mute or hide; no moderator; nobody can delete a comment, neither its writer nor the lap's
-  author. New tracks are made by typing a name; who added one can rename it (WEB-109), and nothing merges or removes them.
+- A report goes nowhere: it is kept in the browser of whoever made it, and says so. There is no moderator, no queue and no answer.
+- Nobody can delete a single comment, neither its writer nor the lap's author. The author can block its writer; the writer can delete
+  everything they shared. New tracks are made by typing a name; who added one can rename it (WEB-109), and nothing merges them.
 
 **Trust**
-- A time is whatever the browser says. `share` in `localApi` does not refuse a lap time that is not the trace's last, nor
-  samples that no kart could drive.
+- A time is whatever the browser says. `share` holds it to the samples it came with (WEB-111), not to what a kart could drive.
 
 **The network**
-- `share` and `comment` are not safe to repeat: a retry after a lost answer makes a second one. There is no request
-  id to tell them by.
-- `setMedia` takes the clip whole: no progress, no resuming, no cancelling. `localApi` does not even store the bytes it is
-  handed; it relies on the worker having written that file already.
+- `share` and `comment` are safe to repeat with a `key`, 8 to 64 of `A-Z a-z 0-9 - _` made by the client for each thing said (WEB-111). It is
+  optional: without one, a retry still makes a second. `localApi` keeps the keys for good; for how long a server does is its own to say.
+- `setMedia` takes the clip whole: no progress, no resuming, no cancelling.
 - A clip whose author closed the page is found out by a lock in the same browser. A server needs its own rule for when
   'preparing' has become 'failed'.
 - No code says "too many requests" or "too large".

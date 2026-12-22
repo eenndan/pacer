@@ -1,22 +1,14 @@
 // The social pages' root (WEB-98): the hash decides which one; under Analyse it renders nothing.
 
-import { type ComponentType, render } from 'preact'
+import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Feed } from './Feed'
 import { LapPage } from './LapPage'
 import { parseRoute, type Route } from './routes'
 import { TrackView, Tracks } from './TrackPage'
-import { Failed } from './ui'
+import { Failed, Later } from './ui'
 import { askUnread } from './unread'
 
-/** A page in a chunk of its own, fetched when it is opened. */
-function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P }) {
-  const [P, set] = useState<ComponentType<P> | null>(null)
-  const [error, say] = useState(false)
-  useEffect(() => { props.load().then((m) => set(() => m.default), (e) => { console.error(e); say(true) }) }, [])
-  if (error) return <Failed line="This page didn't load — check the connection and try again." />
-  return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
-}
 const profile = () => import('./Profile'), me = () => profile().then((m) => ({ default: m.Me })), session = () => import('./SessionPage')
 const study = () => import('./Study'), records = () => import('./Records'), search = () => import('./Search'), activity = () => import('./Activity')
 
@@ -33,7 +25,7 @@ function page(r: Route) {
     case 'track': return <TrackView key={r.id} id={r.id} />
     case 'session': return <Later key={r.id} load={session} with={{ id: r.id }} />
     case 'user': return <Later key={r.handle} load={profile} with={{ handle: r.handle }} />
-    case 'me': return <Later key="me" load={me} with={{ saved: !!r.saved }} />
+    case 'me': return <Later key="me" load={me} with={{ tab: r.tab }} />
     case 'lost': return <Failed line="There is no page at this address." />
   }
 }

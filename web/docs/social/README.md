@@ -1,4 +1,4 @@
-# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109): what is here, and what a backend must do
+# The social pages (WEB-98, WEB-100, WEB-102, WEB-105, WEB-107, WEB-109, WEB-111): what is here, and what a backend must do
 
 A front end only. Laps shared by people, on tracks, with likes, comments, follows and leaderboards,
 in the analysis app's design. Everything is answered inside the browser: the content is synthetic
@@ -19,9 +19,12 @@ in this browser's IndexedDB. No request leaves the page's origin; accounts are n
 | `#/tracks` | every track: outline, record, counts, a search by name | [1280](tracks-1280.png) · [390](tracks-390.png) |
 | `#/u/:handle` | a driver: class, kart, home track, follow, counts, laps | [1280](profile-1280.png) · [390](profile-390.png) |
 | `#/me`, `#/me?saved` | my own page, its edit form, the units; signed out, the form alone. The laps I saved to study | [1280](me-1280.png) · [390](me-390.png); its form: [1280](me-edit-1280.png) · [390](me-edit-390.png); saved: [1280](saved-1280.png) · [390](saved-390.png) |
+| `#/me?privacy` | who sees a new lap, who may comment, what a shared lap holds, whom I muted, blocked and reported, and the delete of everything I shared | [1280](privacy-1280.png) · [390](privacy-390.png) |
+| "⋯" on a lap, a comment or a driver's page | mute, block, report | [1280](moderate-1280.png) · [390](moderate-390.png) |
 | "Share lap…", "Share session…" in an open session | the share sheet, for one lap or for the whole session | [1280](share-1280.png) · [390](share-390.png); a session: [1280](share-session-1280.png) · [390](share-session-390.png) |
 
-`?social-latency=600` delays every answer, to see the loading states.
+`?social-latency=600` delays every answer, to see the loading states. `?social-as=kerb_heron` opens the pages as that sample driver, over the
+same store: what another reader sees of my laps (WEB-111).
 
 ## The code
 
@@ -88,6 +91,13 @@ stays in m/s and metres.
 **Activity** (`reactions.ts`). `itemsOf` derives the page from laps, comments, likes and follows: the reference for a backend. `trickle`
 is the sample drivers' part, and goes when there are real ones.
 
+**Who sees what** (WEB-111). `new LocalApi(latency, as?)` has a reader: this browser's profile, or a sample driver. `localApi` `state()` drops
+what the reader may not see before anything is counted, so every method agrees; `maths.ts` `ranks` keeps to public laps. What a sample driver does as
+a reader is stored beside mine, under `by:<their id>:`. The invented likes, comments and followers of a lap of mine come only for the time it was
+public. `Moderate.tsx` (the sheet behind "⋯") and `Privacy.tsx` (the tab on Me) are chunks of their own, fetched at the click.
+
+**Retries.** `kept.ts` `requestKey` gives a share or a comment one key for as long as it says the same thing, so pressing again after an error makes no second.
+
 ## The contract, for the backend
 
 `contracts.ts` is the boundary. Write a class that implements `SocialApi` over HTTP, and change the
@@ -112,15 +122,16 @@ each method's guarantees, what the interface still lacks and what only the owner
   class count; a lap must be strictly quicker, so of two equal laps the earlier holds and the later is nothing; the
   first lap of a class is its record; a driver's first is never a personal best; conditions are not told apart. All of
   it (and a profile's `stats.records`) is derived from the laps that exist: a deleted lap gives its record back, so keep it derived, or recompute it on
-  every delete. A server must also leave out what the reader may not see.
+  every delete. Only public laps count.
 - **Privacy.** A post has no latitude, longitude, file name or recording time; `x`/`y` are metres
   about the lap's own middle. Reject a post that carries more. A new track is only a name and a
   shape: deciding that two people mean the same circuit is the server's to solve.
 - **Leaderboards.** Each driver's best lap in the filter; equal times share a rank and the next is
   skipped; `gapS` is to the first of the filtered table (`maths.ts` `rankLaps` is the reference).
-  The server must validate a lap; today a time is whatever the browser says.
-- **Visibility** (`public`, `followers`, `private`) is only stored and shown as a tag here. The
-  server has to enforce it in every list, record, leaderboard and count.
+  `share` holds a time to its samples (WEB-111, `checks.ts`); whether they are believable is the server's to judge.
+- **Visibility** (`public`, `followers`, `private`), muting and blocking are enforced here in every list, record, leaderboard, count and address
+  (WEB-111), and the suite asks for it with a second reader. The files of a clip are a server's to guard as well. The rules: BACKEND.md.
+- **`share` with a `key`, `comment(…, key)`** (WEB-111): the same key again is the same request. Keep the key in the same transaction as the lap.
 - **`like` and `follow` set a state**, they do not toggle, so a retry is harmless.
 - **Errors** are `SocialError`: a code, and one line fit to be shown.
 - **Sign-in.** `signIn` / `signOut` are stubs over a local profile. `me()` is null when signed out,

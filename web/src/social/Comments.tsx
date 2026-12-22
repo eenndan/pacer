@@ -1,13 +1,14 @@
-// What is said of a lap or of its session (WEB-98), and of places on it (WEB-107); and the delete of one's own post.
+// What is said of a lap or of its session (WEB-98), and of places on it (WEB-107); and what an author can do with their
+// own post: say who sees it (WEB-111), and delete it.
 
-import { useState, type MutableRef } from 'preact/hooks'
+import { useRef, useState, type MutableRef } from 'preact/hooks'
 import { metres } from '../app/format'
 import { api } from './api'
-import { COMMENT_MAX, type Comment, type LapPost } from './contracts'
-import { patchFeed, refreshFeed } from './kept'
+import { COMMENT_MAX, VISIBILITIES, type Comment, type LapPost, type User, type Visibility } from './contracts'
+import { patchFeed, refreshFeed, requestKey } from './kept'
 import type { Corner } from './learn'
 import { to } from './routes'
-import { Avatar, Failed, type Loaded, day, failed, plural } from './ui'
+import { Avatar, Failed, More, WHO, type Loaded, day, failed, plural } from './ui'
 
 /** A place on the lap in words: "C4 · 412 m", or the distance alone. */
 export function placeName(corners: readonly Corner[], f: number, lengthM: number): string {
@@ -17,21 +18,24 @@ export function placeName(corners: readonly Corner[], f: number, lengthM: number
 /** On the way into a corner is at it: as far ahead as the analysis looks for its braking. */
 const LEAD_M = 30
 
-/** `pin`: the place the next comment is about (0..1 of the lap); null: the whole lap. Without `onGo` (a session's
+/** `me`: the reader. `onHidden`: they muted or blocked someone who wrote here. `pin`: the place the next comment is about (0..1 of the lap); null: the whole lap. Without `onGo` (a session's
  *  page, which has no lap to move on) a place is only named. */
-export function Comments(props: { post: LapPost; list: Loaded<Comment[]>; corners: readonly Corner[]; pin: number | null; setPin: (f: number | null) => void; say: MutableRef<HTMLInputElement | null>; onGo?: (f: number) => void }) {
+export function Comments(props: { post: LapPost; me: User | null; onHidden: (blocked: boolean) => void; list: Loaded<Comment[]>; corners: readonly Corner[]; pin: number | null; setPin: (f: number | null) => void; say: MutableRef<HTMLInputElement | null>; onGo?: (f: number) => void }) {
   const { post, list, pin, corners } = props, len = post.trace.lengthM
   const [text, setText] = useState('')
   const [error, say] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const key = useRef(requestKey()).current
   const send = async (e: Event) => {
     e.preventDefault()
     if (busy || !text.trim()) return
     setBusy(true)
     say(null)
     try {
-      const c = await api.comment(post.id, text, pin === null ? undefined : pin * len)
-      const all = [...(list.data ?? []), c]
+      const atM = pin === null ? undefined : pin * len
+      const c = await api.comment(post.id, text, atM, key.of([post.id, text, atM]))
+      key.forget()
+      const all = [...(list.data ?? []).filter((x) => x.id !== c.id), c]
       list.set(all)
       patchFeed(post.id, { commentCount: all.length })
       setText('')
@@ -55,16 +59,42 @@ export function Comments(props: { post: LapPost; list: Loaded<Comment[]>; corner
                 <p class="at" onClick={() => props.onGo!(c.atM! / len)}><button type="button" class="soc-pin" aria-label={`Go to ${placeName(corners, c.atM / len, len)}`}>{placeName(corners, c.atM / len, len)}</button> {c.text}</p>
               )}
             </div>
+            {c.author.id === props.me?.id ? null : <More about={{ user: c.author, comment: c, post }} onHidden={props.onHidden} />}
           </li>
         ))}
       </ul>
-      <form class="soc-say" onSubmit={send}>
+      {post.commentsFor ? <p class="note soc-closed">{post.commentsFor === 'nobody' ? `${post.author.name} takes no comments.` : `Only ${post.author.name}'s followers can comment.`}</p> : <form class="soc-say" onSubmit={send}>
         {pin === null ? null : <button type="button" class="soc-pin" aria-label={`At ${placeName(corners, pin, len)}: remove the place`} onClick={() => { props.setPin(null); props.say.current?.focus() }}>At {placeName(corners, pin, len)} ×</button>}
         <input type="text" ref={props.say} aria-label="Add a comment" placeholder="Add a comment" maxLength={COMMENT_MAX} value={text} onInput={(e) => setText(e.currentTarget.value)} />
         <button type="submit" disabled={busy || !text.trim()}>Post</button>
-      </form>
+      </form>}
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
     </section>
+  )
+}
+
+/** Who sees one's own post, changed in place (WEB-111). `onChange`: what is ranked, and what it is compared with, may be others. */
+export function Audience(props: { post: LapPost; onChange: () => void }) {
+  const { post } = props
+  const [v, set] = useState(post.visibility)
+  const [error, say] = useState<string | null>(null)
+  const pick = async (to: Visibility) => {
+    set(to)
+    say(null)
+    try {
+      await api.setVisibility(post.id, to)
+      refreshFeed()
+      props.onChange()
+    } catch (e) {
+      set(v)
+      say(failed(e))
+    }
+  }
+  return (
+    <>
+      <select aria-label="Who can see it" value={v} onChange={(e) => void pick(e.currentTarget.value as Visibility)}>{VISIBILITIES.map((x) => <option key={x} value={x}>{WHO[x]}</option>)}</select>
+      {error ? <span class="soc-err" role="alert">{error}</span> : null}
+    </>
   )
 }
 

@@ -2,4 +2,5 @@
 import type { SocialApi } from './contracts'
 import { LocalApi } from './localApi'
 
-export const api: SocialApi = new LocalApi(Math.max(0, Number(new URLSearchParams(location.search).get('social-latency')) || 0))
+const q = new URLSearchParams(location.search)
+export const api: SocialApi = new LocalApi(Math.max(0, Number(q.get('social-latency')) || 0), q.get('social-as'))

@@ -4,7 +4,7 @@
 import { store } from '../app/store'
 import type { Lap, Session } from '../contracts'
 import { api } from './api'
-import type { LapPost, LapTelemetry, Track } from './contracts'
+import type { LapPost, LapTelemetry, Track, User } from './contracts'
 import { telemetryOfLap, traceOfLap } from './fromSession'
 import { sectorsOf } from './maths'
 import { lapOf, trackOf } from './mine'
@@ -32,13 +32,14 @@ export interface Refs {
   mine: Ref[]
   open: { laps: Ref[]; sure: boolean }
   isMine: boolean
+  me: User | null
 }
 
 export async function loadRefs(id: string): Promise<Refs> {
   const post = await api.post(id)
   const [track, shared, me, open] = await Promise.all([api.track(post.track.id), api.myLaps(post.track.id), api.me(), openLaps(post)])
   const ref = (p: LapPost, label: string): Ref => ({ id: p.id, lapTimeS: p.lapTimeS, sectorsS: p.sectorsS, trace: p.trace, label, post: p })
-  return { post, outline: track.track.outline, record: track.record ? ref(track.record, track.record.author.name) : null, open, isMine: me?.id === post.author.id,
+  return { post, outline: track.track.outline, record: track.record ? ref(track.record, track.record.author.name) : null, open, me, isMine: me?.id === post.author.id,
     mine: shared.filter((p) => p.id !== post.id).map((p) => ref(p, day(p.createdAt))) }
 }
 

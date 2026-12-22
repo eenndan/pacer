@@ -453,6 +453,50 @@ const fits = async (page, what) => {
 /** The Share sheet with its tracks in. Share waits for them itself (WEB-109, `social-share-early`), but a field
  *  can only be set once it is there (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
 const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
+/** Shares the open recording's lap `n` as `who` (null: as the sheet starts), at `track` or at a new one called `name`; resolves to its id. */
+const shareLap = async (page, n, { track, name, who = null, caption = '' }) => {
+  await hash(page, '#/analyse')
+  await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`)
+  await page.click('#nav >> text=Share lap')
+  await sheetReady(page)
+  const field = (l) => page.locator('.soc-sheet label', { hasText: l })
+  await field(/^Track(?! name)/).locator('select').selectOption({ label: track ?? 'New track…' })
+  if (name) await field('Track name').locator('input').fill(name)
+  if (who) await field('Who can see it').locator('select').selectOption(who)
+  const was = await field('Who can see it').locator('select').inputValue()
+  await field('Caption').locator('input').fill(caption)
+  await page.click('.soc-sheet button.primary')
+  await page.waitForSelector('text=Shared on this browser')
+  const to = await page.locator('.soc-sheet a', { hasText: 'See it' }).getAttribute('href')
+  await page.click('.soc-sheet >> text="Done"')
+  return { id: to.slice('#/lap/'.length), was }
+}
+/** The page as `handle` reads it, in the same browser (WEB-111: `?social-as`). */
+const reader = async (page, handle) => {
+  const p = await page.context().newPage()
+  p.errors = page.errors
+  p.on('pageerror', (e) => page.errors.push(`page error (${handle}): ${e.message}`))
+  p.on('console', (m) => m.type() === 'error' && page.errors.push(`console error (${handle}): ${m.text()}`))
+  p.base = `${page.base}?social-as=${handle}`
+  p.out = foreign(p)
+  await p.goto(p.base + '#/')
+  await p.waitForSelector('.soc-card')
+  return p
+}
+/** Opens `h` afresh and waits for what settles it; whether it links to lap `id`. */
+const linksTo = async (page, h, settled, id) => {
+  await page.goto(page.base + h)
+  await page.reload()
+  await page.waitForSelector(settled)
+  await page.waitForFunction(() => !document.querySelector('[aria-busy=true]'))
+  return page.evaluate((x) => !!document.querySelector(`a[href="#/lap/${x}"]`), id)
+}
+/** The sheet to mute, block and report, opened from `sel` and ready. */
+const moderate = async (page, sel) => {
+  await page.locator(sel).first().click()
+  await page.waitForSelector('.soc-mod li button:not(:disabled)')
+  await page.waitForFunction(() => !document.querySelector('.soc-mod li:nth-child(2) button').disabled)
+}
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
 
 // ---- the cases ----------------------------------------------------------------------------------
@@ -3237,7 +3281,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await post('New track…', 'Edge Case Oval', 'From the edge run', 'private')
     await page.click('.soc-sheet >> text=See it')
     await page.waitForSelector('.soc-lap h1')
-    expect((await text(page, '.soc-lap h1')) === lap && /Edge Case Oval.*Only me.*Track record/.test(await text(page, '.soc-lap-what')), `the post: ${await text(page, '.soc-lap-head')}`)
+    expect((await text(page, '.soc-lap h1')) === lap && /Edge Case Oval.*Only me/.test(await text(page, '.soc-lap-what')) && !/Track record/.test(await text(page, '.soc-lap-what')), `the post: ${await text(page, '.soc-lap-head')}`)
     await page.click('.soc-lap >> text=Compare with my lap')   // WEB-100: with the open recording's laps
     await page.waitForSelector('.soc-acts select')
     expect(!(await page.$('.soc-acts option[value=open-2]')), 'comparing with itself is offered')
@@ -4617,6 +4661,243 @@ print(json.dumps({
     expect(kept.length === 1 && kept[0].telemetry.t.length === 801 && kept[0].telemetry.g.across.length === 801 && !/GX\d|\.mp4|"lat|"lon/i.test(JSON.stringify(kept)), 'the telemetry kept with the lap is not what the contract says')
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
     return `${who}'s lap: map, chart and g-meter drawn and on one cursor; Δ equal at 11 places to the record and to the open recording's lap 2; that session unmoved; ${film}; ${(size / 1024).toFixed(1)} KB of telemetry kept; 0 foreign requests`
+  },
+
+  // WEB-111. Who sees a lap: one shared for everyone is on every page of another reader; closed to followers or to me on
+  // its own page it is on none, nor at its address, and holds no record; a follower has it back; the author always.
+  async 'social-visibility'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { track: 'Tinder Hollow', who: 'public', caption: 'Seen or not' })
+    const solo = await shareLap(page, 3, { name: 'Closed Circuit', who: 'public' })
+    const other = await reader(page, 'kerb_heron'), at = `#/lap/${id}`
+    const everywhere = async (p) => {
+      const on = {}
+      for (const [name, h, settled] of [['Home', '#/', '.soc-card'], ['the track', '#/track/tinder-hollow', '.soc-board tbody tr'], ['the driver', '#/u/you', '.soc-profile .soc-tile, .soc-profile .soc-empty']]) on[name] = await linksTo(p, h, settled, id)
+      await p.goto(p.base + at)
+      await p.reload()
+      await p.waitForSelector('.soc-lap h1, .soc-failed')
+      on['its address'] = !!(await p.$('.soc-lap h1'))
+      return on
+    }
+    const all = (on, v) => Object.values(on).every((x) => x === v)
+    const book = async (p) => { await linksTo(p, '#/records', '.soc-record', id); return p.evaluate((x) => [!!document.querySelector(`a[href="#/lap/${x}"]`), /Closed Circuit/.test(document.querySelector('.soc-records').textContent)], solo.id) }
+    const seen = await everywhere(other)
+    expect(all(seen, true), `a public lap, to another reader: ${JSON.stringify(seen)}`)
+    expect((await book(other)).every(Boolean), 'a public first lap is no record')
+
+    // Changed on its own page, by the keyboard; the page stays.
+    const change = async (lap, who) => {
+      await hash(page, `#/lap/${lap}`)
+      const pick = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
+      await pick.waitFor()
+      await pick.selectOption(who)
+      await page.waitForFunction((w) => { const t = document.querySelector('.soc-lap-what').textContent; return w === 'public' ? !/Only me|Followers/.test(t) : t.includes(w === 'private' ? 'Only me' : 'Followers') }, who)
+    }
+    await change(solo.id, 'private')
+    expect(!/Track record/.test(await text(page, '.soc-lap-what')) && /No public lap here/.test(await text(page, '.soc-legend')), `a private lap: ${await text(page, '.soc-lap-what')}; ${await text(page, '.soc-legend')}`)
+    await step('a private lap in the records', async () => { for (const p of [page, other]) expect((await book(p)).every((x) => !x), 'it is there') })
+    await linksTo(other, '#/tracks', '.soc-tile', id)
+    expect(!/Closed Circuit/.test(await text(other, '.soc-tracks')), 'a track with only a private lap is listed')
+    await page.reload()   // the recording is closed: from here on the stored laps alone
+    await change(id, 'private')
+    const shut = await everywhere(other)
+    expect(all(shut, false), `a private lap, to another reader: ${JSON.stringify(shut)}`)
+    const mine = await everywhere(page)
+    expect(mine.Home && mine['the driver'] && mine['its address'], `a private lap, to its author: ${JSON.stringify(mine)}`)
+    await page.waitForSelector('.soc-lap-what >> text=Only me')
+
+    await change(id, 'followers')
+    expect(all(await everywhere(other), false), 'a lap for followers, to one who is not')
+    await other.goto(other.base + '#/u/you')
+    await other.click('.soc-profile-head >> text="Follow"')
+    await other.waitForSelector('.soc-profile-head button[aria-pressed=true]')
+    const fan = await everywhere(other)
+    expect(fan.Home && fan['the driver'] && fan['its address'], `a lap for followers, to a follower: ${JSON.stringify(fan)}`)
+    expect(await linksTo(other, '#/following', '.soc-card', id), 'a lap for followers is not in Following')
+    await other.goto(other.base + '#/u/you')
+    await other.click('.soc-profile-head button[aria-pressed=true]')
+    await other.waitForSelector('.soc-profile-head button[aria-pressed=false]')
+    expect(all(await everywhere(other), false), 'a lap for followers, to one who follows no more')
+    await change(id, 'public')
+    expect(all(await everywhere(other), true), 'a lap opened again')
+    for (const w of [360, 768, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      for (const l of [id, solo.id]) {
+        await hash(page, `#/lap/${l}`)
+        await page.waitForSelector('.soc-lap-head select[aria-label="Who can see it"]')
+        await page.waitForTimeout(100)
+        await fits(page, `#/lap/${l} at ${w}`)
+      }
+    }
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return 'public: on Home, the track, the driver and at its address, to another reader; closed on its own page: on none, no record and no track of its own; followers: with a follow, and gone without; opened again; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
+  // WEB-111. Mute, block, report, from a lap, a comment and a driver's page: what goes, from where, at once; what says that
+  // nothing is sent; all of it listed on Me and undone there.
+  async 'social-block-report'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/lap/s9')
+    await page.waitForSelector('.soc-comments li')
+    const names = () => page.$$eval('.soc-comments li b', (b) => b.map((x) => x.textContent))
+    const before = await names(), author = await text(page, '.soc-lap-head .soc-who b'), handle = (await page.getAttribute('.soc-lap-head .soc-who', 'href')).slice(4)
+    const them = before.find((n) => n !== author), theirs = await page.$$eval('.soc-comments li', (l, n) => l.find((x) => x.querySelector('b').textContent === n).querySelector('a').getAttribute('href'), them)
+    const line = `.soc-comments li:nth-child(${before.indexOf(them) + 1})`
+    const sheet = async (sel, button) => {
+      await moderate(page, sel)
+      await page.click(`.soc-mod li button:has-text("${button}")`)
+    }
+    const done = async () => { const t = await page.waitForSelector('.soc-mod [role=status]').then((e) => e.textContent()); await page.click('.soc-mod >> text="Done"'); await page.waitForSelector('.soc-dialog', { state: 'detached' }); return t }
+
+    // The report of a comment, by the keyboard; Esc first, which gives the focus back.
+    const dots = page.locator(`${line} .soc-more-act`)
+    await dots.press('Enter')
+    await page.waitForSelector('.soc-mod')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.soc-dialog', { state: 'detached' })
+    expect(await dots.evaluate((e) => e === document.activeElement), 'Esc lost the focus')
+    await dots.press('Enter')
+    await page.locator('.soc-mod li button', { hasText: 'Report the comment' }).press('Enter')
+    await page.waitForFunction(() => document.activeElement?.matches('.soc-mod input[type=radio]'))
+    expect(await page.$eval('.soc-mod button.primary', (b) => b.disabled) && /Nothing is sent anywhere/.test(await text(page, '.soc-mod')), 'a report with no reason, or one that does not say it stays')
+    await page.keyboard.press('Space')
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(() => document.querySelectorAll('.soc-mod input')[1].checked)
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `the report at ${w}`) }
+    await page.keyboard.press('Enter')
+    expect(/Nothing was sent anywhere/.test(await done()), 'a report does not say that nothing was sent')
+    expect((await names()).join() === before.join(), 'a report changed the comments')
+
+    // Blocked from their comment: the lap stays, what they said goes, at once.
+    await sheet(`${line} .soc-more-act`, 'Block')
+    expect(/for sure\?/.test(await text(page, '.soc-mod li:nth-child(2) button')) && !(await page.$('.soc-mod [role=status]')), 'one press blocked')
+    await page.click('.soc-mod li:nth-child(2) button')
+    expect(/is blocked/.test(await done()), 'the block does not say so')
+    await page.waitForFunction((n) => ![...document.querySelectorAll('.soc-comments li b')].some((b) => b.textContent === n), them)
+    const left = before.filter((n) => n !== them)
+    expect((await names()).join() === left.join() && (await text(page, '#soc-com')) === (left.length === 1 ? '1 comment' : `${left.length} comments`), `after the block: ${await names()}, "${await text(page, '#soc-com')}"`)
+    await hash(page, theirs)
+    await page.waitForSelector('.soc-profile-head >> text=Unblock')
+    await page.waitForSelector('.soc-profile .soc-empty')
+    expect(/Blocked/.test(await text(page, '.soc-profile-id')) && !(await page.$('.soc-tile')) && /neither of you sees/.test(await text(page, '.soc-empty')), 'the page of somebody blocked')
+    // To them I am not there.
+    const other = await reader(page, theirs.slice(4))
+    await other.goto(other.base + '#/u/you')
+    await other.waitForSelector('.soc-failed')
+
+    // Muted from the lap: off Home, still at the track and at its address.
+    await hash(page, '#/lap/s9')
+    await page.waitForSelector('.soc-lap-head')
+    await sheet('.soc-lap-head .soc-more-act', 'Mute')
+    expect(/is muted/.test(await done()), 'the mute does not say so')
+    const home = async () => {
+      await page.goto(page.base + '#/')
+      await page.reload()
+      await page.waitForSelector('.soc-card')
+      for (let i = 0; i < 60 && await page.$('.soc-more button'); i++) { await page.evaluate(() => scrollTo(0, 1e6)); await page.waitForTimeout(60) }
+      return new Set(await page.$$eval('.soc-card .soc-by b', (b) => b.map((x) => x.textContent)))
+    }
+    const on = await home()
+    expect(on.size > 3 && !on.has(author) && !on.has(them), `Home with one muted and one blocked: ${[...on]}`)
+    expect(await linksTo(page, `#/u/${handle}`, '.soc-tile', 's9') && /Muted/.test(await text(page, '.soc-profile-id')), 'the page of somebody muted')
+    // Blocked from their lap, which is then not there: back on Home.
+    await hash(page, '#/lap/s9')
+    await sheet('.soc-lap-head .soc-more-act', 'Block')
+    await page.click('.soc-mod li:nth-child(2) button')
+    await done()
+    await page.waitForFunction(() => location.hash === '#/')
+    await hash(page, '#/lap/s9')
+    await page.waitForSelector('.soc-failed')
+
+    // All of it on Me, after a reload; undone there, one by one.
+    await page.goto(page.base + '#/me?privacy')
+    await page.reload()
+    const part = (name) => page.locator(`.soc-hidden section[aria-label="${name}"]`)
+    await part('Reported').locator('li').waitFor()
+    expect((await part('Blocked').locator('li').count()) === 2 && (await part('Reported').textContent()).includes(`${them}'s comment`) && /Nothing is sent anywhere/.test(await part('Reported').textContent()), `on Me: ${await text(page, '.soc-hidden')}`)
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `#/me?privacy, with everything on it, at ${w}`) }
+    await part('Reported').locator('button').press('Enter')
+    await part('Reported').locator('text=Nothing reported').waitFor()
+    for (const n of [1, 0]) { await part('Blocked').locator('button').first().click(); await page.waitForFunction((k) => document.querySelectorAll('.soc-hidden section[aria-label=Blocked] li').length === k, n) }
+    if (await part('Muted').locator('li').count()) { await part('Muted').locator('button').click(); await part('Muted').locator('text=Nobody muted').waitFor() }
+    const back = await home()
+    expect(back.has(author) && back.has(them), 'undone, and still not on Home')
+    await hash(page, '#/lap/s9')
+    await page.waitForFunction((n) => document.querySelectorAll('.soc-comments li').length === n, before.length)
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return `a comment by ${them} reported by the keyboard, "Nothing was sent"; ${them} blocked: ${before.length} comments → ${left.length} in place, and I am not there for them; ${author} muted: off Home alone; blocked: gone; listed on Me and undone; inside 360, 768 and 1280 px; 0 foreign requests`
+  },
+
+  // WEB-111. The settings on Me: what a new lap starts as, who may comment, what a shared lap holds; and everything shared
+  // deleted, asked twice.
+  async 'social-privacy'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const first = await shareLap(page, 2, { name: 'Mine Alone' })
+    expect(first.was === 'public', `the sheet starts at ${first.was}`)
+    await hash(page, '#/me')
+    await page.click('.soc-filter >> text=Privacy')
+    await page.waitForSelector('.soc-privacy')
+    expect(await page.evaluate(() => location.hash) === '#/me?privacy' && await text(page, '.soc-filter [aria-current=page]') === 'Privacy', 'the tab')
+    const says = await text(page, '.soc-privacy')
+    expect(/Not in it: the place on Earth, the recording's file name, when it was recorded/.test(says) && /can recognise it/.test(says), 'what a shared lap holds')
+    const set = async (label, v) => {
+      const s = page.locator('.soc-privacy label', { hasText: label }).locator('select')
+      await s.selectOption(v)
+      await page.waitForTimeout(80)
+      await page.waitForFunction(([l, x]) => [...document.querySelectorAll('.soc-privacy label')].find((e) => e.textContent.includes(l)).querySelector('select').value === x, [label, v])
+    }
+    await set('Who sees a new lap', 'followers')
+    const second = await shareLap(page, 3, { track: 'Tinder Hollow' })
+    expect(second.was === 'followers', `the sheet starts at ${second.was} after the setting`)
+    await hash(page, `#/lap/${second.id}`)
+    await page.waitForSelector('.soc-lap-what >> text=Followers')
+
+    // Who may comment: nobody, my followers, everyone; and I always.
+    const other = await reader(page, 'kerb_heron')
+    const may = async () => { await other.goto(other.base + `#/lap/${first.id}`); await other.reload(); await other.waitForSelector('.soc-say, .soc-closed'); return (await other.$('.soc-say')) ? 'may' : text(other, '.soc-closed') }
+    expect(await may() === 'may', 'nobody may comment at first')
+    for (const [v, want] of [['nobody', /takes no comments/], ['followers', /Only .*followers can comment/], ['everyone', /^may$/]]) {
+      await hash(page, '#/me?privacy')
+      await page.waitForSelector('.soc-privacy')
+      await set('Who can comment', v)
+      expect(want.test(await may()), `comments for ${v}: ${await may()}`)
+      await hash(page, `#/lap/${first.id}`)
+      await page.waitForSelector('.soc-say input')
+    }
+    await page.fill('.soc-say input', 'mine to say')
+    await page.click('.soc-say >> text=Post')
+    await page.waitForSelector('.soc-comments >> text=mine to say')
+    expect(!(await page.$('.soc-comments .soc-more-act')), 'my own comment offers a report')
+
+    // Everything deleted: one press asks, looking away forgets it, two do it.
+    await page.goto(page.base + '#/me?privacy')
+    await page.reload()
+    await page.waitForSelector('.soc-privacy')
+    expect(await page.locator('.soc-privacy label', { hasText: 'Who sees a new lap' }).locator('select').inputValue() === 'followers', 'the setting after a reload')
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80); await fits(page, `#/me?privacy at ${w}`) }
+    const all = page.locator('.soc-privacy section[aria-labelledby=soc-all] button')
+    await all.press('Enter')
+    await page.waitForFunction(() => /for good\?/.test(document.querySelector('[aria-labelledby=soc-all] button').textContent))
+    await all.evaluate((b) => b.blur())
+    await page.waitForFunction(() => !/for good\?/.test(document.querySelector('[aria-labelledby=soc-all] button').textContent))
+    expect((await text(page, '.soc-stats')).startsWith('Laps2'), 'one press deleted')
+    await all.press('Enter')
+    await page.waitForFunction(() => /for good\?/.test(document.querySelector('[aria-labelledby=soc-all] button').textContent))
+    await all.press('Enter')
+    await page.waitForSelector('.soc-privacy >> text=Deleted: 2 laps and 1 comment.')
+    await page.waitForFunction(() => document.querySelector('.soc-stats').textContent.startsWith('Laps0'))
+    for (const p of [page, other]) {
+      for (const { id } of [first, second]) { await p.goto(p.base + `#/lap/${id}`); await p.reload(); await p.waitForSelector('.soc-failed') }
+      expect(!(await linksTo(p, '#/', '.soc-card', first.id)), 'a deleted lap is on Home')
+      await linksTo(p, '#/tracks', '.soc-tile', first.id)
+      expect(!/Mine Alone/.test(await text(p, '.soc-tracks')), 'my track is still listed')
+    }
+    await page.goto(page.base + '#/me')
+    await page.waitForSelector('.soc-profile-id >> text=@you')
+    expect(!out.length && !other.out.length, `requests beyond the origin: ${[...out, ...other.out].join(' ')}`)
+    return 'a new lap starts at the setting; nobody, followers and everyone may comment as set, I always; what a lap holds is said; two laps, a comment and a track deleted at the second press, the profile kept; inside 360, 768 and 1280 px; 0 foreign requests'
   },
 
   // WEB-109. Share never refuses: pressed the moment the sheet is up, with the list of tracks 900 ms away, it waits,

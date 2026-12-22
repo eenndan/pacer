@@ -7,16 +7,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { U, gap, kmh, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { Clip } from './clipSync'
-import { Comments, Remove } from './Comments'
+import { Audience, Comments, Remove } from './Comments'
 import type { LapPost, LapTrace } from './contracts'
 import { CornersLater, showStage } from './CornersLater'
 import { type Marks, M, drawChart, mapFraction, readout } from './draw'
 import type { Corner } from './learn'
 import { LapVideo } from './LapVideo'
-import { patchFeed } from './kept'
+import { patchFeed, refreshFeed } from './kept'
 import { type Ref, chosen, loadRefs } from './refs'
 import { to } from './routes'
-import { Byline, Canvas, Failed, Heading, LapMap, LikeButton, MyLaps, SaveButton, Tags, useAsync } from './ui'
+import { Byline, Canvas, Failed, Heading, LapMap, LikeButton, More, MyLaps, SaveButton, Tags, useAsync } from './ui'
 
 /** A mouse moves the cursor by hovering, anything else by a drag; under a playing video only a drag
  *  does, or the picture and the pointer would pull it two ways. */
@@ -116,6 +116,12 @@ export function LapPage(props: { id: string; vs: string | null }) {
     return { corners, pins: pin === null ? at : [...at, pin] }
   }, [said.data, corners, pin, len])
   const go = (f: number) => { showStage(root.current); scrub(f) }
+  // Read again in place: who sees the lap changed, or whom the reader sees. A lap of somebody blocked is not there any more.
+  const again = () => {
+    loadRefs(props.id).then(page.set, () => (location.hash = '#/'))
+    api.comments(props.id).then(said.set, () => {})
+  }
+  const onHidden = () => { refreshFeed(); again() }
   const commentAt = (f: number) => { setPin(f); say.current?.focus() }
 
   if (page.error) return <Failed line={page.error} retry={page.code === 'not-found' ? undefined : page.retry} />
@@ -148,7 +154,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
           {picked && own.length > 1 ? (
             <select aria-label="Which of my laps" value={picked.id} onChange={(e) => (location.hash = to.lap(post.id, e.currentTarget.value))}><MyLaps refs={d} /></select>
           ) : null}
-          {d.isMine ? <Remove post={post} /> : null}
+          {d.isMine ? <><Audience key={post.id} post={post} onChange={again} /><Remove post={post} /></> : <More about={{ user: post.author, post }} onHidden={onHidden} />}
         </div>
       </header>
       <LapVideo post={post} isMine={d.isMine} at={at} onAt={setAt} sync={video} vs={vs} vsName={vsName} mine={!!picked} />
@@ -159,7 +165,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
         <p class="soc-legend">
           <span><i class="sw solid" />This lap</span>
           {vs?.post ? <a href={to.lap(vs.id)}><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)}{picked ? '' : ` · ${vs.label}`}</a>
-            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">This lap is the track record: nothing quicker to compare it with.</span>}
+            : vs ? <span><i class="sw dash" />{vsName} {lapTime(vs.lapTimeS)} · {vs.label}, open recording</span> : <span class="note">{record ? 'This lap is the track record: nothing quicker to compare it with.' : 'No public lap here to compare it with.'}</span>}
           {vs ? <b class={`tnum ${post.lapTimeS > vs.lapTimeS ? 'slower' : 'faster'}`}>{gap(post.lapTimeS - vs.lapTimeS)}</b> : null}
           <button type="button" class="link soc-here" disabled={at === null} title={at === null ? 'Move the cursor to a place first' : undefined} onClick={() => commentAt(at!)}>Comment here</button>
         </p>
@@ -169,7 +175,7 @@ export function LapPage(props: { id: string; vs: string | null }) {
       <CornersLater post={post} outline={d.outline} vs={vs} mine={!!picked} isMine={d.isMine} film={!!post.media?.video} at={at} onCorners={setCorners}
         onGo={(c) => { go(c.enter); video.current?.once(c.enter, c.exit) }} onComment={(c) => commentAt(c.apex)} />
       <Sectors post={post} vs={vs} vsName={vsName} />
-      <Comments post={post} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
+      <Comments post={post} me={d.me} onHidden={onHidden} list={said} corners={corners} pin={pin} setPin={setPin} say={say} onGo={go} />
     </article>
   )
 }

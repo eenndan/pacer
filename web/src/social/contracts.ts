@@ -15,7 +15,9 @@ export const VEHICLE_CLASSES = ['Rental', 'Junior', 'Senior', 'Shifter', 'Car', 
 export type VehicleClass = (typeof VEHICLE_CLASSES)[number]
 export const CONDITIONS = ['Dry', 'Damp', 'Wet'] as const
 export type Conditions = (typeof CONDITIONS)[number]
-/** Who may see a post. The backend enforces it; the local build stores it and shows it as a tag. */
+/** Who may see a post (WEB-111: enforced). Its author always may; 'followers': whoever follows the author; 'private':
+ *  nobody else. For any other reader the lap is not there: in no list, count, search or activity, and `post(id)` is
+ *  'not-found'. Only public laps are ranked: records, honours and leaderboards leave the others out, for their author too. */
 export const VISIBILITIES = ['public', 'followers', 'private'] as const
 export type Visibility = (typeof VISIBILITIES)[number]
 
@@ -45,6 +47,38 @@ export interface UserProfile {
   stats: { laps: number; tracks: number; records: number }
   /** `user.homeTrackId` with its name (WEB-109); null: none, or one that is gone. */
   homeTrack?: Pick<Track, 'id' | 'name'> | null
+  /** What the reader did about them (WEB-111), absent: not. Nobody else is told. Of a driver the reader has blocked only
+   *  this page is left, without laps, so that it can be undone; for the one blocked, the page is 'not-found'. */
+  muted?: boolean
+  blocked?: boolean
+}
+
+// ---- keeping others out (WEB-111) ---------------------------------------------------------------
+
+/** Who may comment on one's laps. Their author always may. */
+export const COMMENTERS = ['everyone', 'followers', 'nobody'] as const
+export type Commenters = (typeof COMMENTERS)[number]
+export interface Privacy {
+  /** What the share sheet starts from. */
+  visibility: Visibility
+  /** Holds from now on, on every lap of one's own; what was said before stays. */
+  comments: Commenters
+}
+export interface Hidden { muted: User[]; blocked: User[] }
+
+export const REPORT_REASONS = ['Not a real lap', 'Spam', 'Rude or hateful', 'Shows someone who did not agree to it', 'Something else'] as const
+export type ReportReason = (typeof REPORT_REASONS)[number]
+export type ReportKind = 'driver' | 'lap' | 'comment'
+/** What the reader reported, as it was then: it outlives what it is about. */
+export interface Report {
+  id: string
+  kind: ReportKind
+  reason: ReportReason
+  at: number
+  /** The driver, or whose lap or comment it is. */
+  who: User
+  lap?: { id: string; trackName: string; lapTimeS: number }
+  text?: string
 }
 
 export interface Track {
@@ -58,7 +92,7 @@ export interface Track {
 
 export interface TrackPage {
   track: Track
-  /** The fastest lap shared here, any class; null when nobody has shared one. */
+  /** The fastest public lap here, any class; null when there is none. */
   record: LapPost | null
   laps: number
   drivers: number
@@ -146,8 +180,11 @@ export interface LapPost {
    *  post with this beside it: one id, one thread, one place in every list, record and leaderboard. Absent: a lap
    *  shared alone, as every post before. */
   session?: SessionLaps
+  /** Set when the reader may not comment (WEB-111): who may. */
+  commentsFor?: Exclude<Commenters, 'everyone'>
   /** How far behind the record of its class at its track the lap is, as a part of it: 0 is the record, 0.03 is
-   *  3% slower. Only in a feed sorted by 'pace' (WEB-105). */
+   *  3% slower. Only in a feed sorted by 'pace' (WEB-105). Below 0: a lap that is not public, and quicker than the record;
+   *  absent, and then last: not public, and its class has no record there. */
   offRecord?: number
 }
 
@@ -290,6 +327,9 @@ export interface ProfileDraft {
 
 /** What the analysis app hands over when a lap is shared. */
 export interface ShareDraft {
+  /** Made by the client, KEY_RE, one for each lap it means to share (WEB-111): said again with the same one, `share`
+   *  answers with the lap it made the first time, and makes no second. Once that lap is deleted: 'not-found'. */
+  key?: string
   /** A known track, or a new one by name (its outline and length are taken from this lap). */
   track: { id: string } | { name: string }
   lapTimeS: number
@@ -305,6 +345,8 @@ export interface ShareDraft {
   /** The whole session, this lap being its best (WEB-109): 'invalid' unless lap `bestN` is there with this time. */
   session?: SessionLaps
 }
+
+export const KEY_RE = /^[\w-]{8,64}$/
 
 /** Every method rejects with this and nothing else; `message` is one line fit to be shown. */
 export type SocialErrorCode = 'not-found' | 'signed-out' | 'invalid' | 'taken' | 'forbidden' | 'unavailable'
@@ -351,24 +393,51 @@ export interface SocialApi {
   like(postId: string, on?: boolean): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>>
   /** Oldest first. */
   comments(postId: string): Promise<Comment[]>
-  /** `atM`: Comment.atM; refused off the lap. */
-  comment(postId: string, text: string, atM?: number): Promise<Comment>
+  /** `atM`: Comment.atM; refused off the lap. `key`: as ShareDraft.key, one for each comment. 'forbidden' where the lap's
+   *  author does not take the reader's (LapPost.commentsFor). */
+  comment(postId: string, text: string, atM?: number, key?: string): Promise<Comment>
   /** Puts a lap on the user's shelf, or takes it off (WEB-107). Sets, as `like` does. */
   save(postId: string, on?: boolean): Promise<Pick<LapPost, 'savedByMe'>>
   /** The shelf, the last put there first; a lap deleted since is not on it. Signed out, it is empty. */
   saved(cursor?: string | null): Promise<FeedPage>
-  /** Answers with the post, its `honour` with it: what the sheet congratulates on. */
+  /** Answers with the post, its `honour` with it: what the sheet congratulates on. 'invalid' unless `lapTimeS` is the last
+   *  time of the trace and of the telemetry, and for a trace with anything LapTrace does not name (WEB-111). */
   share(draft: ShareDraft): Promise<LapPost>
-  /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
+  /** The clip of one of the user's own laps, as its making goes: harmless to repeat. 'invalid' when the figures are not
+   *  those of the file (WEB-111). */
   setMedia(postId: string, update: MediaUpdate): Promise<LapPost>
+  /** Who may see one of the user's own laps, from now on (WEB-111). Its place in time stays that of the share. */
+  setVisibility(postId: string, visibility: Visibility): Promise<LapPost>
   /** The signed-in user's laps on a track, quickest first (none when signed out): what "Compare
    *  with my lap" offers. */
   myLaps(trackId: string): Promise<LapPost[]>
   /** Only the author's own; its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
+  /** Everything the user shared, at once or not at all (WEB-111): every lap as `remove` does, every comment they wrote,
+   *  the tracks they added where nobody else has a lap. Their profile, likes, follows and shelf stay. */
+  removeAll(): Promise<{ laps: number; comments: number }>
+
+  /** Keeps a driver's laps out of the user's feed, and only there (WEB-111). Sets, as `follow` does; oneself: 'invalid'. */
+  mute(handle: string, on?: boolean): Promise<UserProfile>
+  /** Neither sees the other any more, anywhere; what either wrote on the other's laps, and their likes there, are gone for
+   *  everyone; neither follows the other, also after it is undone. Sets, as `follow` does; oneself: 'invalid'. */
+  block(handle: string, on?: boolean): Promise<UserProfile>
+  /** Whom the user muted and blocked, the last first. */
+  hidden(): Promise<Hidden>
+  /** `id`: a handle, a lap's id or a comment's. Said again of the same thing, it changes the reason. One's own: 'invalid'. */
+  report(kind: ReportKind, id: string, reason: ReportReason): Promise<Report>
+  /** The user's own, the last first. */
+  reports(): Promise<Report[]>
+  /** Takes one back; one that is not there is no error. */
+  unreport(id: string): Promise<void>
+  /** Signed out: everyone's laps and everyone's comments. */
+  privacy(): Promise<Privacy>
+  /** What is left out stays. */
+  setPrivacy(change: Partial<Privacy>): Promise<Privacy>
 
   /** The signed-in user, or null. Likes, comments, follows, saves and shares need one ('signed-out'). */
   me(): Promise<User | null>
+  /** Changes a profile that is signed in: 'signed-out' otherwise (WEB-111), only `signIn` signs in. */
   updateMe(draft: ProfileDraft): Promise<User>
   /** STUBS: a local profile, no password and no network. A real sign-in replaces these two. */
   signIn(draft: ProfileDraft): Promise<User>
