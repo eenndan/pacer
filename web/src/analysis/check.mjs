@@ -1954,6 +1954,48 @@ if (realExtra?.qbar) {
     `${Object.keys(realExtra.qbar.widths).join('/')} px, ${nTip} hovers and the resting tooltip string-equal${failures > before ? ' — NOT EQUAL' : ''}`)
 }
 
+// WEB-113: the derived marks, the band over the seek bar and the , / . jumps (fixtures/marks.json,
+// dump_marks.py: the desktop's Session.auto_marks, _MarksBand.runs / describe_at / _refresh_tooltip, the
+// Marks page's line on the runs too short to mark, StudioWindow._jump_to_mark), against marks.ts and
+// video/marksBand.ts. On the sessions the web's OWN marks (Session.stats.marks, from the worker); on the
+// seeded ones autoMarks() over the same strip, laps and exclusions. Kind, colour and words identical, times
+// within 1e-6 s; the ink [x, width, mark] at three widths over the whole bar and over a lap's window; the
+// hovers; every jump's target and status line. A --real oracle carries its own.
+const marksFx = oi < 0 ? JSON.parse(readFileSync(join(here, 'fixtures', 'marks.json'), 'utf8')) : realExtra?.marks ? { sessions: { real: realExtra.marks } } : null
+if (marksFx) {
+  const B = await import(pathToFileURL(join(web, 'src', 'video', 'marksBand.ts')).href)
+  const { autoMarks } = await import(pathToFileURL(join(here, 'marks.ts')).href)
+  const KIND = ['degraded', 'dropout', 'excluded'], count = { cases: 0, marks: 0, short: 0, ink: 0, hovers: 0, jumps: 0 }
+  const one = (name, got, want) => {
+    const bad = [], same = (what, a, b) => JSON.stringify(a) === JSON.stringify(b) || (bad.push(`${what}: web ${JSON.stringify(a)?.slice(0, 220)} ≠ desktop ${JSON.stringify(b)?.slice(0, 220)}`), false)
+    if (!got) { fail(`marks "${name}": no Session.stats.marks on the web`); return }
+    const { list } = got
+    same('runs too short', [got.short, got.short ? B.shortNote(got.short) : ''], [want.short, want.shortNote])
+    same('marks', list.map((m) => [KIND[m[0]], m[0] === 0 && m[3][0] === 2 ? 'warn' : 'bad', B.line(m).replace(/^.*? · /, '')]), want.marks.map(([k, , , c, w]) => [k, c, w]))
+    list.forEach((m, k) => { for (const e of [1, 2]) if (!(Math.abs(m[e] - want.marks[k]?.[e]) <= 1e-6)) bad.push(`mark ${k}: ${m[e]} s, desktop ${want.marks[k]?.[e]} s`) })
+    // the desktop's own tooltip less the key the web does not have (WEB-113.22)
+    same('resting text', B.restTip({ list, short: 0 }), want.rest.replace('B adds one at the playhead; , and . jump', ', and . jump'))
+    for (const b of want.bands) for (const [w, ww] of Object.entries(b.widths)) {
+      const ink = B.runs(list, b.t0, b.t1, Number(w))
+      if (same(`${w} px over ${b.t0}…${b.t1}`, ink, ww.runs)) count.ink += ink.length
+      for (const [x, text] of ww.hover) if (same(`hover at ${x} of ${w} px over ${b.t0}…${b.t1}`, B.describeAt(list, ink, x), text)) count.hovers++
+    }
+    for (const [t, dir, to, said] of want.jumps) {
+      const m = B.neighbour(list, t, dir)
+      if (!(m ? to !== null && Math.abs(m[1] - to) <= 1e-6 : to === null)) bad.push(`${dir > 0 ? '.' : ','} at ${t} s: to ${m?.[1] ?? 'nowhere'}, desktop ${to ?? 'nowhere'}`)
+      else if (same(`status at ${t} s`, m ? B.line(m, true) : dir > 0 ? 'no more marks ahead' : 'no marks before here', said)) count.jumps++
+    }
+    if (bad.length) { fail(`marks "${name}": ${bad.slice(0, 4).join('; ')}`); return }
+    count.cases++; count.marks += list.length; count.short += got.short
+  }
+  for (const [name, want] of Object.entries(marksFx.sessions)) one(name, statsSeen.get(name)?.stats?.marks, want)
+  for (const { name, input: c, want } of marksFx.seeded ?? []) one(name, autoMarks({ cls: Int8Array.from(c.cls), cellS: c.cellS },
+    c.laps.map(([i, from, to, spans]) => ({ i, from, to, spans })), c.excluded.map(([, from, to, why]) => ({ from, to, why })), (t) => t + c.lag), want)
+  const total = Object.keys(marksFx.sessions).length + (marksFx.seeded ?? []).length
+  console.log(`marks: ${count.cases} of ${total} cases equal (${Object.keys(marksFx.sessions).length} sessions with the web's own marks): ${count.marks} marks and ` +
+    `${count.short} runs too short, ${count.ink} pieces of ink, ${count.hovers} hovers, ${count.jumps} jumps with their status lines`)
+}
+
 // WEB-88: the copied stats summary (fixtures/report.json, dump_report.py: the desktop's real
 // export_data.stats_summary_text, never the clipboard) — every synthetic session through
 // report.reportInput on the web's own Session (its loaded chapters' names from the dump: the title
