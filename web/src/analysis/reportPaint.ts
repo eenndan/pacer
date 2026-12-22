@@ -104,15 +104,15 @@ export function paintChart(ctx: Ctx, m: ChartModel) {
         let j = i
         while (j + 1 < sign.length && sign[j + 1] === sign[i]) j++
         ctx.beginPath()
-        for (let k = i; k <= j; k++) ctx.lineTo(X(a.x[k]!), Y(a.kmh[k]!))
-        for (let k = j; k >= i; k--) ctx.lineTo(X(b.x[k]!), Y(b.kmh[k]!))
+        for (let k = i; k <= j; k++) ctx.lineTo(X(a.x[k]!), Y(a.v[k]!))
+        for (let k = j; k >= i; k--) ctx.lineTo(X(b.x[k]!), Y(b.v[k]!))
         ctx.closePath(); ctx.fillStyle = (sign[i]! > 0 ? C.ahead : C.behind) + '6E'; ctx.fill()
         i = j
       }
     }
-    for (let k = m.curves.length - 1; k >= 0; k--) line(k, m.curves[k]!.kmh, Y)
+    for (let k = m.curves.length - 1; k >= 0; k--) line(k, m.curves[k]!.v, Y)
     for (const b of m.brakes) {
-      const c = m.curves.find((q) => q.n === b.n)!, v = interp(b.x, c.x, c.kmh)
+      const c = m.curves.find((q) => q.n === b.n)!, v = interp(b.x, c.x, c.v)
       b.x.forEach((x, i) => brakeGlyph(ctx, X(x), Y(v[i]!), 5))
     }
   })

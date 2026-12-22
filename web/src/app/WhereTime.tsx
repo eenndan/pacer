@@ -5,6 +5,7 @@
 // entry. The summary line says the headline, so a closed panel still says what is inside.
 
 import type { Session } from '../contracts'
+import { U } from './format'
 import { scrubTo } from './marker'
 import { store } from './store'
 
@@ -62,7 +63,7 @@ export function WhereTime(props: { session: Session }) {
                   <span class="where-c">C{r.n}</span>
                   <span class="where-lost">{r.lost}</span>
                   <span class="where-done">matched on {r.doneIt}</span>
-                  {r.reason ? <span class="where-reason">{r.reason}</span> : null}
+                  {r.reason ? <span class="where-reason">{(U.mph && r.mph || r).reason}</span> : null}
                   {r.brakeLine ? <span class="where-reason">{r.brakeLine}</span> : null}
                 </button>
               </li>

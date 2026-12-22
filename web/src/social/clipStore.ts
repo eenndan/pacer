@@ -19,3 +19,8 @@ export async function removeClip(id: string, ext: 'mp4' | '' = ''): Promise<void
     /* no private file system: there was no clip either */
   }
 }
+
+/** The video of a sample lap (WEB-105): its picture, its rate, its length. */
+export const SAMPLE_W = 640, SAMPLE_H = 360, SAMPLE_FPS = 30
+/** The finish line falls inside the last frame but one. */
+export const sampleFrames = (lapS: number): number => Math.ceil(lapS * SAMPLE_FPS) + 1

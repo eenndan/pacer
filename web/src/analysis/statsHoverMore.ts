@@ -11,6 +11,7 @@
 
 import type { Session } from '../contracts'
 import { pyFixed } from './ideal'
+import { SPEED_SLIP } from './mph'
 
 const DASH = '—'
 const pyRound = (x: number, d: number) => Number(pyFixed(x, d))
@@ -73,13 +74,13 @@ function cornerTip(r: number, c: number, s: Session): string | null {
     tri && `Median vs best — entry ${fmtSigned(tri[0], 2)} · apex ${fmtSigned(tri[1], 2)} · exit ${fmtSigned(tri[2], 2)} s`)
 }
 
-/** stats_straights._straight_count_tip (km/h, the web's one unit). */
-function countTip(n: number, of: number, what: string): string | null {
+/** stats_straights._straight_count_tip, `slip` its _SPEED_SLIP. */
+function countTip(n: number, of: number, what: string, slip: string): string | null {
   if (n >= of) return null
   if (n === 0) return `No value: on none of the ${plural(of, 'clean lap')} was ${what} matched to your best lap's line on track, ` +
     'and an interpolated edge can put it well out.'
   return `Over the ${n} of ${of} clean laps matched on track at ${what}. On the other ${of - n} that edge was interpolated between ` +
-    `neighbouring corners, which can put a time tenths of a second and a speed several km/h out, so ${them(of - n)} left out.`
+    `neighbouring corners, which can put a time tenths of a second and a speed ${slip} out, so ${them(of - n)} left out.`
 }
 
 /** Corners ▸ Quickest passes (lap_table.QuickestPassTable.refresh): the name's direction, the
@@ -133,10 +134,10 @@ export function cellHover(table: string, r: number, c: number, s: Session): stri
   if (table === 'straights') {
     const row = st?.straights?.rows[r], f = st?.cellTip?.str?.[r]
     if (!row || !f || c < 1) return null
-    const [n, of, trap, exit] = f
-    if (c <= 3) return c === 3 ? join(needs(n, 'laps', 'straight'), countTip(n, of, 'both ends of this straight')) : countTip(n, of, 'both ends of this straight')
-    if (c <= 5) return countTip(trap, of, "this straight's end")
-    return c === 6 && exit !== null ? countTip(exit, of, `C${row.n}'s exit`) : null
+    const [n, of, trap, exit] = f, slip = SPEED_SLIP[+!!s.mph]!, ends = countTip(n, of, 'both ends of this straight', slip)
+    if (c <= 3) return c === 3 ? join(needs(n, 'laps', 'straight'), ends) : ends
+    if (c <= 5) return countTip(trap, of, "this straight's end", slip)
+    return c === 6 && exit !== null ? countTip(exit, of, `C${row.n}'s exit`, slip) : null
   }
   if (table === 'sectors') {
     // the Best cell's sentence (no ★: the whole column is bests), σ's needs

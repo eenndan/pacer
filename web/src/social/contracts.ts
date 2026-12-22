@@ -111,7 +111,12 @@ export interface LapPost {
   likeCount: number
   commentCount: number
   likedByMe: boolean
+  /** On the reader's own shelf (`save`); absent: not (WEB-107). Nobody else is told. */
+  savedByMe?: boolean
   honour?: Honour
+  /** How far behind the record of its class at its track the lap is, as a part of it: 0 is the record, 0.03 is
+   *  3% slower. Only in a feed sorted by 'pace' (WEB-105). */
+  offRecord?: number
 }
 
 /** The clip of a shared lap. The post is there first, 'preparing'; its author's page then makes the
@@ -122,7 +127,7 @@ export interface LapMedia {
   line?: string
   /** The clip's first frame, a small JPEG; may be there while the clip is not. */
   posterUrl: string | null
-  /** Set when ready, and only then. */
+  /** Set when ready, and only then, by `post(id)`; a list may leave it out (null), and need not make it. */
   video: ClipVideo | null
 }
 export interface ClipFigures {
@@ -130,6 +135,8 @@ export interface ClipFigures {
   width: number
   height: number
   durationS: number
+  /** Frames a second (WEB-105): what one step of a frame is. Absent on clips made before: 29.97. */
+  fps?: number
   /** Seconds into the clip at each sample of the lap's trace: what ties the picture to the telemetry.
    *  Same length as `trace.t`, ascending. Not `trace.t` itself: the camera's clock is not the GPS's,
    *  and the clip starts on a frame, not on the line. */
@@ -153,6 +160,12 @@ export interface Comment {
   author: User
   text: string
   createdAt: number
+  /** The place on the lap it is about (WEB-107): metres from the start line along the lap, 0 to its
+   *  `trace.lengthM`. Absent: the whole lap, as every comment made before. What the place is called ("C4") is
+   *  the reader's page to say. */
+  atM?: number
+  /** By an invented driver of the sample content. A backend never says so. */
+  sample?: boolean
 }
 export const COMMENT_MAX = 500
 export const CAPTION_MAX = 280
@@ -196,6 +209,39 @@ export interface Page<T> {
 export type FeedPage = Page<LapPost>
 /** Whose laps Home shows: everyone's, or those of the people I follow (mine are not among them). */
 export type FeedScope = 'everyone' | 'following'
+/** 'pace': nearest to the record of its class at its track first, whatever the track. Equal ones newest first. */
+export type FeedSort = 'newest' | 'pace'
+/** What Home is narrowed to (WEB-105); all of them at once, each absent for "any". */
+export interface FeedQuery {
+  scope?: FeedScope
+  trackId?: string
+  vehicleClass?: VehicleClass
+  conditions?: Conditions
+  /** Only laps whose video is ready. */
+  video?: boolean
+  /** Shared at this time or later, epoch milliseconds. */
+  since?: number
+  sort?: FeedSort
+}
+
+/** Something another driver did about the user (WEB-105). `lap` is the user's own; `by` is the lap that beat it. */
+export interface ActivityItem {
+  id: string
+  kind: 'like' | 'comment' | 'follow' | 'beaten'
+  at: number
+  who: User
+  lap?: { id: string; trackName: string; vehicleClass: VehicleClass; lapTimeS: number }
+  text?: string
+  by?: { id: string; lapTimeS: number }
+  /** Done by an invented driver of the sample content. A backend never says so. */
+  sample?: boolean
+}
+/** `seenAt`: how far the user had read before this answer. */
+export interface ActivityPage { items: ActivityItem[]; next: string | null; seenAt: number }
+
+/** What a search finds, best match first: a word of the name (or the handle, or the country) that begins so, then any
+ *  place in it. Accents and capitals do not count. An empty question finds everyone and every track. */
+export interface SearchResults { drivers: UserProfile[]; tracks: TrackPage[] }
 
 export interface ProfileDraft {
   handle: string
@@ -230,8 +276,15 @@ export class SocialError extends Error {
 }
 
 export interface SocialApi {
-  /** Newest first; 'everyone' unless said. Signed out, 'following' is empty. */
-  feed(cursor?: string | null, scope?: FeedScope): Promise<FeedPage>
+  /** Newest first and everyone's, unless said. Signed out, 'following' is empty. A cursor belongs to its query. */
+  feed(cursor?: string | null, query?: FeedQuery): Promise<FeedPage>
+  search(text: string): Promise<SearchResults>
+  /** Newest first. Signed out, there is none. */
+  activity(cursor?: string | null): Promise<ActivityPage>
+  /** How many are newer than what was seen. */
+  unread(): Promise<number>
+  /** Everything up to this time was read; an earlier time than the last changes nothing. */
+  seen(at: number): Promise<void>
   /** The record of every track that has one, by track name (Home's rail). */
   records(): Promise<LapPost[]>
   /** Every track with a lap, by name, and the record of each class there with its history. */
@@ -255,7 +308,12 @@ export interface SocialApi {
   like(postId: string, on?: boolean): Promise<Pick<LapPost, 'likedByMe' | 'likeCount'>>
   /** Oldest first. */
   comments(postId: string): Promise<Comment[]>
-  comment(postId: string, text: string): Promise<Comment>
+  /** `atM`: Comment.atM; refused off the lap. */
+  comment(postId: string, text: string, atM?: number): Promise<Comment>
+  /** Puts a lap on the user's shelf, or takes it off (WEB-107). Sets, as `like` does. */
+  save(postId: string, on?: boolean): Promise<Pick<LapPost, 'savedByMe'>>
+  /** The shelf, the last put there first; a lap deleted since is not on it. Signed out, it is empty. */
+  saved(cursor?: string | null): Promise<FeedPage>
   /** Answers with the post, its `honour` with it: what the sheet congratulates on. */
   share(draft: ShareDraft): Promise<LapPost>
   /** The clip of one of the user's own laps, as its making goes: harmless to repeat. */
@@ -266,7 +324,7 @@ export interface SocialApi {
   /** Only the author's own; its likes, comments and video go with it. */
   remove(postId: string): Promise<void>
 
-  /** The signed-in user, or null. Likes, comments, follows and shares need one ('signed-out'). */
+  /** The signed-in user, or null. Likes, comments, follows, saves and shares need one ('signed-out'). */
   me(): Promise<User | null>
   updateMe(draft: ProfileDraft): Promise<User>
   /** STUBS: a local profile, no password and no network. A real sign-in replaces these two. */

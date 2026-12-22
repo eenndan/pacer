@@ -4,7 +4,7 @@
 // round one of them. The same seed gives the same world, to the last digit (check.mjs).
 
 import type { Comment, Conditions, LapPost, LapTelemetry, Track, User, VehicleClass } from './contracts'
-import { TELEMETRY_N, alongLap, makeTrace, sectorsOf } from './maths'
+import { TELEMETRY_N, alongLap, makeTrace, rankLaps, sectorsOf, TRACE_N } from './maths'
 
 export const SEED = 98
 /** The newest sample post. A fixed date: the content must not depend on when it is generated. */
@@ -200,6 +200,12 @@ const REMARKS = [
   'I need to see this one next to mine.',
 ]
 
+/** About one place on a lap (WEB-107): where it is slowest, and the last of where it is quickest. */
+const PINNED = [
+  ['minSpeed', 'This is where it is won. Look at the speed still there at the slowest point.'],
+  ['maxSpeed', 'I have lifted by here already. What do you use as a marker?'],
+] as const
+
 export interface World {
   users: User[]
   tracks: Track[]
@@ -262,6 +268,19 @@ export function* worldInSteps(seed = SEED, full?: Map<string, () => LapTelemetry
     full?.set(post.id, () => telemetryOf(lap, lapTimeS))
     yield
     when -= Math.floor((1 + r() * 14) * 3600e3)
+  }
+  // Pinned comments, on each track's record: the lap most opened to learn from. Dice of their own, so the rest
+  // of the world is what it was.
+  const r2 = rng(seed + 107)
+  for (const t of tracks) {
+    const post = rankLaps(posts.filter((p) => p.track.id === t.id))[0]?.post
+    if (post) PINNED.forEach(([k, text], i) => {
+      const { trace } = post, others = users.filter((u) => u !== post.author)
+      const atM = Math.round((trace.speed.lastIndexOf(trace[k], TRACE_N - 10) / (trace.t.length - 1)) * trace.lengthM * 10) / 10
+      comments.push({ id: `sc${comments.length + 1}`, postId: post.id, author: others[Math.floor(r2() * others.length)]!, text,
+        createdAt: post.createdAt + Math.floor((100 * (i + 1) + 60 * r2()) * 60e3), atM })
+      post.commentCount++
+    })
   }
   return { users, tracks, posts, comments, followers }
 }

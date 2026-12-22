@@ -6,18 +6,22 @@ import type { FeedScope } from './contracts'
 
 export type Route =
   | { page: 'analyse' }
-  | { page: 'home'; scope: FeedScope }
+  | { page: 'home'; scope: FeedScope; q?: string }   // q: the filters, as typed (filters.ts)
+  | { page: 'search'; q: string }
+  | { page: 'activity' }
   | { page: 'tracks' }
   | { page: 'records' }
   | { page: 'lap'; id: string; vs: string | null }
   | { page: 'study'; id: string; vs: string | null }
   | { page: 'track'; id: string }
   | { page: 'user'; handle: string }
-  | { page: 'me' }
+  | { page: 'me'; saved?: true }   // the laps saved to study (WEB-107)
   | { page: 'lost' }
 
 export function parseRoute(hash: string): Route {
   if (hash === '') return { page: 'home', scope: 'everyone' }
+  const cut = hash.indexOf('?'), q = cut < 0 ? '' : hash.slice(cut + 1), asked = q ? { q } : {}
+  if (cut >= 0) hash = hash.slice(0, cut)
   if (!hash.startsWith('#/') || hash === '#/analyse') return { page: 'analyse' }
   let p: string[]
   try {
@@ -26,11 +30,13 @@ export function parseRoute(hash: string): Route {
     return { page: 'lost' }
   }
   const [a, b, c, d, e] = p
-  if (a === '' && p.length === 1) return { page: 'home', scope: 'everyone' }
-  if (a === 'following' && p.length === 1) return { page: 'home', scope: 'following' }
+  if (a === '' && p.length === 1) return { page: 'home', scope: 'everyone', ...asked }
+  if (a === 'following' && p.length === 1) return { page: 'home', scope: 'following', ...asked }
+  if (a === 'search' && p.length === 1) return { page: 'search', q: new URLSearchParams(q).get('q') ?? '' }
+  if (a === 'activity' && p.length === 1) return { page: 'activity' }
   if (a === 'tracks' && p.length === 1) return { page: 'tracks' }
   if (a === 'records' && p.length === 1) return { page: 'records' }
-  if (a === 'me' && p.length === 1) return { page: 'me' }
+  if (a === 'me' && p.length === 1) return q === 'saved' ? { page: 'me', saved: true } : { page: 'me' }
   if (a === 'track' && b && p.length === 2) return { page: 'track', id: b }
   if (a === 'u' && b && p.length === 2) return { page: 'user', handle: b }
   if (a === 'lap' && b && (p.length === 2 || (c === 'vs' && d && p.length === 4))) return { page: 'lap', id: b, vs: d ?? null }
@@ -39,6 +45,8 @@ export function parseRoute(hash: string): Route {
 }
 
 export const to = {
+  home: (scope: FeedScope, q = '') => `#/${scope === 'following' ? scope : ''}${q && `?${q}`}`,
+  search: (text: string) => `#/search${text && `?q=${encodeURIComponent(text)}`}`,
   lap: (id: string, vs?: string | null) => `#/lap/${encodeURIComponent(id)}${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
   study: (id: string, vs?: string | null) => `#/lap/${encodeURIComponent(id)}/analysis${vs ? `/vs/${encodeURIComponent(vs)}` : ''}`,
   track: (id: string) => `#/track/${encodeURIComponent(id)}`,

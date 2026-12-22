@@ -14,6 +14,7 @@
 import type { Session } from '../contracts'
 import { pyFixed } from './ideal'
 import { lateralWhy } from './statsHovers'
+import { unitOf } from './mph'
 
 const NO_G = 'no accelerometer in this recording — lateral g, braking g and grip are unavailable'
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
@@ -95,8 +96,8 @@ export function tileHover(caption: string, s: Session): string | null {
         : `Path length of the recorded trace. ${pyFixed((1 - kept) * 100, 0)}% of the raw steps were rejected as impossible at the speed the same trace reports (dropped GPS fixes) and are not counted.`, ODOMETER)
     }
     case 'slowest point': {
-      const w = tiles?.tip?.slow
-      return w ? `${SLOW_BASE} Over ${plural(w[0], 'clean lap')} here. The single slowest moment was ${pyFixed(w[1], 1)} km/h on lap ${w[2] + 1}: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there).` : SLOW_BASE
+      const w = tiles?.tip?.slow, [unit, k] = unitOf(s)
+      return w ? `${SLOW_BASE} Over ${plural(w[0], 'clean lap')} here. The single slowest moment was ${pyFixed(w[1] * k, 1)} ${unit} on lap ${w[2] + 1}: one lap, not how you drive the corner (traffic, a mistake or an off can put a lap there).` : SLOW_BASE
     }
     case 'peak lateral g': return !g ? peakLatNo(NO_G) : why === null ? PEAK_LAT : peakLatGps(why)
     case 'peak braking g': return !g ? peakBrakeNo(NO_G) : why === null ? PEAK_BRAKE : peakBrakeGps(why)

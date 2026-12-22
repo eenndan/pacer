@@ -87,7 +87,7 @@ async function run(id: string, s: Session, files: ChapterFile[], lap: Lap, mine:
     if (mine.over) throw new Error('cancelled')
     const video = await out.getFile()
     const t = clipTimes(s, lap, clip!.t0)
-    await api.setMedia(id, { state: 'ready', video, bytes: video.size, width: clip!.width, height: clip!.height, durationS: frames / clip!.fps, t })
+    await api.setMedia(id, { state: 'ready', video, bytes: video.size, width: clip!.width, height: clip!.height, durationS: frames / clip!.fps, fps: clip!.fps, t })
     console.info(`[clip] ${clip!.width}×${clip!.height}, ${frames} frames, ${video.size} bytes in ${wallS.toFixed(2)} s (${encoder}), ` +
       `${(frames / clip!.fps / wallS).toFixed(2)}x real time`)
   } finally {

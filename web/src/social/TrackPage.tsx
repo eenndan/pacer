@@ -2,9 +2,10 @@
 // of them all (WEB-100).
 
 import { useState } from 'preact/hooks'
-import { gap, lapTime } from '../app/format'
+import { gap, lapTime, metres } from '../app/format'
 import { api } from './api'
 import type { VehicleClass } from './contracts'
+import { plain } from './maths'
 import { to } from './routes'
 import { Avatar, Failed, Heading, LapList, TrackOutline, day, plural, useAsync } from './ui'
 
@@ -47,7 +48,7 @@ export function TrackView(props: { id: string }) {
   if (t.error) return <Failed line={t.error} retry={t.code === 'not-found' ? undefined : t.retry} />
   if (!t.data) return <div aria-busy="true" aria-label="Loading the track"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { track, record, laps, drivers, classes } = t.data
-  const facts: [string, string][] = [['Length', `${track.lengthM} m`], ['Laps', String(laps)], ['Drivers', String(drivers)]]
+  const facts: [string, string][] = [['Length', metres(track.lengthM)], ['Laps', String(laps)], ['Drivers', String(drivers)]]
   return (
     <div class="soc-track-page">
       <header class="soc-panel soc-track-head">
@@ -70,13 +71,10 @@ export function TrackView(props: { id: string }) {
   )
 }
 
-/** Letters only, so "bjorn" finds "Björn". */
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-
 export function Tracks() {
   const all = useAsync(() => api.trackPages(), [])
   const [q, setQ] = useState('')
-  const shown = all.data?.filter((t) => plain(`${t.track.name} ${t.track.country}`).includes(plain(q.trim())))
+  const shown = all.data?.filter((t) => plain(`${t.track.name} ${t.track.country}`).includes(plain(q)))
   return (
     <div class="soc-tracks">
       <header class="soc-head">
@@ -89,7 +87,7 @@ export function Tracks() {
           <a key={track.id} class="soc-tile" href={to.track(track.id)}>
             <TrackOutline track={track} class="soc-map" />
             <b class="soc-tile-name">{track.name}</b>
-            <span class="note">{[track.country, `${track.lengthM} m`].filter(Boolean).join(' · ')}</span>
+            <span class="note">{[track.country, metres(track.lengthM)].filter(Boolean).join(' · ')}</span>
             <span class="soc-tile-rec">{record ? <><b class="tnum accent">{lapTime(record.lapTimeS)}</b> <span class="note">{record.author.name}</span></> : <span class="note">No record yet</span>}</span>
             <span class="note">{plural(laps, 'lap')} · {plural(drivers, 'driver')}</span>
           </a>

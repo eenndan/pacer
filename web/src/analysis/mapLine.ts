@@ -107,13 +107,13 @@ export function painted(t: ArrayLike<number>, vals: ArrayLike<number>, loText: s
 /** f"{x:.0f}": Python rounds an exact half to even. */
 const fixed0 = (x: number) => String(pyRound(x))
 
-/** rainbow_channel("speed"): km/h, the lap's own min → max; null where it cannot be drawn. */
-export function speedColour(line: LapLine): LineColour | null {
-  const kmh = Float64Array.from(line.speed, (v) => v * 3.6)
+/** rainbow_channel("speed"): km/h (or `unit`, `k` of it to the km/h, as the desktop's convert_speed), the lap's own min → max; null where it cannot be drawn. */
+export function speedColour(line: LapLine, unit = 'km/h', k = 1): LineColour | null {
+  const kmh = Float64Array.from(line.speed, (v) => v * 3.6 * k)
   let mn = Infinity, mx = -Infinity
   for (const v of kmh) if (!Number.isNaN(v)) { if (v < mn) mn = v; if (v > mx) mx = v }
   if (mn === Infinity) return null
   const lo = fixed0(mn), hi = fixed0(mx)
-  if (lo === hi) return flatHint('speed', `${hi} km/h`)
-  return painted(line.t, kmh, lo, `${hi} km/h`)
+  if (lo === hi) return flatHint('speed', `${hi} ${unit}`)
+  return painted(line.t, kmh, lo, `${hi} ${unit}`)
 }

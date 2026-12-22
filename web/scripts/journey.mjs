@@ -2894,7 +2894,7 @@ async function shareFeature(page, open, url) {
     await page.waitForTimeout(800)
     await pauseAll(page)
     await page.click('#nav >> text=Share lap')
-    await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+    await page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)   // the tracks are in
     const checked = await page.isChecked('.soc-check input')
     const name = page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input')
     if (await name.count()) await name.fill('Test Loop')
@@ -2951,7 +2951,7 @@ async function shareFeature(page, open, url) {
       await page.focus('.soc-chart')
       await page.keyboard.press('End')
       const c = await page.evaluate(() => {
-        const num = (x) => Math.round(+x.replace('−', '-') * 1000), r = [...document.querySelectorAll('.soc-lap .soc-table tbody tr')].map((x) => num(x.children[2].textContent))
+        const num = (x) => Math.round(+x.replace('−', '-') * 1000), r = [...document.querySelectorAll('.soc-lap-sectors tbody tr')].map((x) => num(x.children[2].textContent))
         return { groups: [...document.querySelectorAll('.soc-acts optgroup')].map((g) => g.children.length), thirds: r[0] + r[1] + r[2] === r[3],
           line: num(document.querySelector('.soc-chart').getAttribute('aria-valuetext').split('Δ ')[1]) === num(document.querySelector('.soc-legend b').textContent), video: !!document.querySelector('.soc-lap video') }
       })

@@ -15,6 +15,7 @@ import type { Session } from '../contracts'
 import { lapColumnsOf } from './delta'
 import { fmtSigned, fmtTime } from './statsTables'
 import { fx } from './statsTiles'
+import { unitOf } from './mph'
 
 // np.median / np.percentile ('linear'), as np.ts has them. NOT imported from np.ts: MapLine.js uses
 // it too, and a second lazy chunk reading it would split it into a chunk of its own, one more
@@ -32,7 +33,7 @@ function median(a: ArrayLike<number>): number {
 }
 
 const MAX_SAMPLE_GAP_S = 1.0                     // stats.MAX_SAMPLE_GAP_S
-const SPEED_BAND = 5.0, LAT_G_BAND = 0.2        // stats.SPEED_BAND (km/h), LAT_G_BAND (g)
+const SPEED_BAND = 5.0, SPEED_BAND_MPH = 2.5, LAT_G_BAND = 0.2   // stats.SPEED_BAND (km/h), SPEED_BAND_MPH, LAT_G_BAND (g)
 const SPLIT_DENOM = 4, SPLIT_MIN_SIDE = 3, MIN_SPLIT_LAPS = 2 * SPLIT_MIN_SIDE + 2
 const SPARK_OUTLIER_IQR = 3.0, SPARK_MIN_FOR_FENCE = 6, SPARK_Y_PAD_FRAC = 0.12
 const BAND_Y_PAD_FRAC = 0.12, BAND_MAX_TICKS = 6
@@ -217,10 +218,10 @@ function bandChart(p: ChartsInput, perLap: (i: number) => [ArrayLike<number>, Fl
   const xTicks = vs.map((v): [number, string] => [v, e0 < 0 ? (Math.abs(v) < 1e-9 ? '0' : (v >= 0 ? '+' : '') + fx(v, dec)) : fx(v, dec)])
   let most = 0
   all.seconds.forEach((s, b) => { if (s > all.seconds[most]!) most = b })
-  const unit = what === 'speed' ? ' km/h' : ' g'
-  const band = (b: number) => `${fx(edges[b]!, centre ? 1 : 0)} to ${fx(edges[b + 1]!, centre ? 1 : 0)}${unit}`
-  const label = `Time at ${what === 'speed' ? 'speed' : 'lateral g'}, seconds per clean lap in ${edges.length - 1} bands of ${fx(bw, centre ? 1 : 0)}${unit} ` +
-    `from ${fx(e0, centre ? 1 : 0)} to ${fx(eN, centre ? 1 : 0)}${unit}: your average of ${plural(all.laps, 'lap')} spends the most, ${fx(all.seconds[most]!, 1)} s, ` +
+  const unit = ` ${what}`, d = width % 1 ? 1 : 0
+  const band = (b: number) => `${fx(edges[b]!, d)} to ${fx(edges[b + 1]!, d)}${unit}`
+  const label = `Time at ${centre ? 'lateral g' : 'speed'}, seconds per clean lap in ${edges.length - 1} bands of ${fx(bw, d)}${unit} ` +
+    `from ${fx(e0, d)} to ${fx(eN, d)}${unit}: your average of ${plural(all.laps, 'lap')} spends the most, ${fx(all.seconds[most]!, 1)} s, ` +
     `at ${band(most)}` + (fast && slow ? `; outlines: the fastest ${fast.laps} laps solid, the slowest ${slow.laps} dashed` : '') + '.'
   return { edges, all, fast, slow, top, x: [e0 - 0.01 * span, eN + 0.01 * span], y: [0, top * (1 + BAND_Y_PAD_FRAC)],
     xTicks, yTicks: [[0, '0'], [top, `${fx(top, 0)} s`]], xLabel, label }
@@ -233,18 +234,19 @@ export function gpsLateralClause(g: ChartsInput['g']): string | null {
     : g.notShown ? `this recording's accelerometer is not shown: ${g.notShown}` : 'no usable accelerometer'
 }
 
-/** _refresh_bands: null (the group hidden) with no clean lap to bin. km/h only (the web's unit). */
-export function bandsChart(p: ChartsInput): Bands | null {
+/** _refresh_bands: null (the group hidden) with no clean lap to bin. In mph the speeds are binned in mph. */
+export function bandsChart(p: ChartsInput, mph = false): Bands | null {
+  const [unit, k] = unitOf(mph ? { mph } : {})
   const speed = bandChart(p, (i) => { const a = p.speed(i); if (!a) return null
     const n = Math.min(a.v.length, a.elapsed.length)
-    return [Array.prototype.slice.call(a.v, 0, n) as number[], sampleDurations(Array.prototype.slice.call(a.elapsed, 0, n) as number[])] },
-  SPEED_BAND, false, 'speed (km/h)', null, 'speed')
+    return [Array.from({ length: n }, (_, j) => a.v[j]! * k), sampleDurations(Array.prototype.slice.call(a.elapsed, 0, n) as number[])] },
+  mph ? SPEED_BAND_MPH : SPEED_BAND, false, `speed (${unit})`, null, unit)
   const g = p.g
   const lat = g ? bandChart(p, (i) => {
     const [a, b] = p.window(i), v: number[] = [], t: number[] = []
     for (let k = 0; k < g.t.length; k++) { const x = g.t[k]!; if (x >= a && x < b) { v.push(g.lat[k]!); t.push(x) } }
     return [v, sampleDurations(t)]
-  }, LAT_G_BAND, true, BAND_LAT_LABEL, GG_RING_STEP, 'lat') : null
+  }, LAT_G_BAND, true, BAND_LAT_LABEL, GG_RING_STEP, 'g') : null
   if (!speed && !lat) return null
   const parts = ["Bars: your average clean lap's seconds in each band."]
   if (speed) parts.push('Speed: the 10 Hz GPS trace.')

@@ -450,6 +450,9 @@ const fits = async (page, what) => {
     expect(w <= vw && !worst, `${what}, ${font ? 'a wide font' : 'its own font'}: ${w} px wide at ${vw}: ${worst ?? 'no element found past the edge'}`)
   }
 }
+/** The Share sheet with its tracks in. Until then it asks for a new track's name, and Share pressed on that empty
+ *  field sends nothing (WEB-108: a wait on every `<option>` of the sheet was over before they came). */
+const sheetReady = (page) => page.waitForFunction(() => document.querySelector('.soc-fields select')?.options.length > 1)
 const secs = (t) => { const m = t.match(/(\d+):(\d\d\.\d{3})/); return m ? Math.round((60 * m[1] + +m[2]) * 1000) : NaN }
 
 // ---- the cases ----------------------------------------------------------------------------------
@@ -3035,7 +3038,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.waitForSelector('.soc-lap .soc-chart canvas')
     await drawn(page, '.soc-lap-map canvas', 8, 'the lap\'s map')
     await drawn(page, '.soc-chart canvas', 4, 'the lap\'s chart')
-    const S = await page.$$eval('.soc-lap .soc-table tbody tr', (r) => r.map((x) => [...x.children].map((c) => c.textContent)))
+    const S = await page.$$eval('.soc-lap-sectors tbody tr', (r) => r.map((x) => [...x.children].map((c) => c.textContent)))
     const ms = (t) => Math.round(+t.replace('−', '-') * 1000)
     expect(S.length === 4 && [1, 2, 3].every((k) => ms(S[0][k]) + ms(S[1][k]) + ms(S[2][k]) === ms(S[3][k])), `the thirds do not sum: ${JSON.stringify(S)}`)
     await page.focus('.soc-chart')
@@ -3223,7 +3226,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
 
     const post = async (track, name, caption, who) => {
       await share()
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: track })
       if (name) await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill(name)
       await page.locator('.soc-sheet label', { hasText: 'Who can see it' }).locator('select').selectOption(who)
@@ -3324,12 +3327,13 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         else send.call(this, m, ...a)
       }
       window.__go = () => { on = true; for (const f of held.splice(0)) f() }
+      window.__hold = () => { on = false }
     })
     await step('open the recording', async () => expect(await open(page, marked()) === 'laps', 'no laps'))
     const share = async (n, name) => {
       await page.click(`${LAPS}:nth-child(${n}) td:nth-child(2)`)
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       expect(await page.isChecked('.soc-check input'), 'Include video is not on by default')
       if (name) await page.locator('.soc-sheet label', { hasText: 'Track name' }).locator('input').fill(name)
       await page.click('.soc-sheet button.primary')
@@ -3463,6 +3467,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await share(1)
       await page.click('.soc-sheet >> text=See it')
       await page.waitForSelector('.soc-wait [role=progressbar]')
+      // The clip's own file is there, and its job held: the delete falls inside the making.
+      for (let i = 0; i < 200 && (await files()).length !== 3; i++) await page.waitForTimeout(50)
+      expect((await files()).length === 3, `no clip begun: ${JSON.stringify(await files())}`)
       await page.click('.soc-acts >> text=Delete')
       await page.click('text=Delete for good?')
       await page.waitForFunction(() => location.hash === '#/me')
@@ -3489,8 +3496,10 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       // Found out while writing: the quota really is too small for the clip.
       const used = await page.evaluate(async () => { delete navigator.storage.estimate; return (await navigator.storage.estimate()).usage })
       await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: used + 3e5 })
+      await page.evaluate(() => window.__hold())   // or a quick failure takes the bar away unseen
       await page.click('.soc-wait button')
       await page.waitForSelector('.soc-wait [role=progressbar]')
+      await page.evaluate(() => window.__go())
       expect(await line('written') === room, 'two lines for one thing')
       await cdp.send('Storage.overrideQuotaForOrigin', { origin })
       await page.click('.soc-wait button')
@@ -3511,6 +3520,916 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const worst = (a) => Math.max(...a.map((s) => Math.abs(off(s)))).toFixed(2)
     return `lap 3 (${lap}, across the seam) posted before its clip; ${facts.slice(7)}; closed under it: one line, made again; first frame ${first[0]} ms, again ${first[1]} ms; ` +
       `frame against the cursor's time: ${byHand.length} by hand within ${worst(byHand)}, ${played.length} playing within ${worst(played)} frames; "${room}"; deleted; 0 foreign requests`
+  },
+
+  // WEB-105. Two laps' videos side by side, locked to the same place on the track. The sample laps' videos are
+  // drawn by the page, each frame carrying its number, so what is on the screen is read, not asked: at rest
+  // each pane shows the very frame of its own lap clock; playing, clip B's frame is the one that belongs to
+  // A's (the frames B's lap shows while A's shows this one), give or take one. Then slow motion, single
+  // frames, the sound, my own shared lap beside theirs, the analysis page, and a phone.
+  async 'social-side-by-side'(page) {
+    const out = foreign(page)
+    const READ = () => {
+      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const videos = () => [...document.querySelectorAll('.soc-pane video')]
+      window.__two = () => videos().map((v) => {
+        g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6)
+        const px = g.getImageData(0, 3, 320, 1).data
+        return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0)
+      })
+      window.__clocks = () => [...document.querySelectorAll('.soc-pane .now')].map((e) => { const [m, s] = e.textContent.split(' ')[0].split(':'); return Math.round(60000 * m + 1000 * s) })
+      window.__rest = async () => {
+        const until = performance.now() + 20000
+        for (let still = 0, was = ''; still < 5;) {
+          await new Promise((ok) => requestAnimationFrame(ok))
+          const v = videos(), now = v.map((x) => x.currentTime).join()
+          still = v.length === 2 && v.every((x) => x.paused && !x.seeking && x.readyState >= 2) && now === was ? still + 1 : 0
+          was = now
+          if (performance.now() > until) throw new Error(`the videos do not come to rest: ${v.map((x) => [x.paused, x.seeking, x.readyState, x.currentTime])}`)
+        }
+        return [window.__two(), window.__clocks()]
+      }
+    }
+    // Frame k is on the screen from k/30 s of its lap on.
+    const right = ([f, ms]) => f.every((k, i) => k === Math.floor((ms[i] * 30) / 1000 + 0.031) || k === Math.floor((ms[i] * 30) / 1000 - 0.031))
+    const rest = async (what) => {
+      const got = await page.evaluate(() => window.__rest())
+      expect(right(got), `${what}: frames ${got[0]} at ${got[1]} ms, ${got[1].map((m) => Math.floor(m * 0.03))} expected`)
+      return got
+    }
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [rec, second] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a.map((x) => x.hash))
+    const ms = await step('the sample videos, drawn', async () => {
+      await hash(page, second)
+      const t0 = Date.now()
+      await page.waitForSelector('.soc-pair-on', { timeout: 60000 })
+      const one = Date.now() - t0
+      expect(await page.$eval('.soc-lap video', (v) => v.paused && v.muted), 'the video plays by itself, or with sound')
+      await page.click('.soc-pair-on')
+      await page.waitForFunction(() => document.querySelectorAll('.soc-pane video').length === 2, null, { timeout: 60000 })
+      return one
+    })
+    await page.evaluate(READ)
+    await step('at the start', () => rest('the start'))
+    expect(await page.$$eval('.soc-pane video', (v) => v.every((x) => x.paused && x.muted)), 'a video plays by itself, or with sound')
+    // The pairing itself, off the page: both lap clocks at each of the trace's 201 samples.
+    const table = await step('the pairing', () => page.evaluate(async () => {
+      const chart = document.querySelector('.soc-chart'), all = []
+      const press = (key) => chart.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      const frame = () => new Promise((ok) => requestAnimationFrame(ok))
+      press('ArrowRight'); await frame(); await frame(); press('Home')
+      for (let i = 0; i <= 200; i++) {
+        const want = String(Math.round((i / 200) * chart.ariaValueMax))
+        while (chart.ariaValueNow !== want) await frame()
+        all.push(window.__clocks())
+        press('ArrowRight')
+      }
+      return all
+    }))
+    expect(table.length === 201 && table[0].every((v) => v === 0) && table.every((r, i) => !i || (r[0] > table[i - 1][0] && r[1] > table[i - 1][1])), `the pairing: ${JSON.stringify(table.slice(0, 3))}`)
+    const other = (a) => {
+      let i = table.findIndex((r) => r[0] > a) - 1
+      if (i < 0) i = 199
+      return table[i][1] + ((a - table[i][0]) / (table[i + 1][0] - table[i][0])) * (table[i + 1][1] - table[i][1])
+    }
+    /** How many frames B's is from those its lap shows while A's shows frame `a`: 0 is as good as two videos get. */
+    const off = ([a, b]) => { const lo = Math.floor(other((a * 1000) / 30) * 0.03), hi = Math.floor(other(((a + 1) * 1000) / 30) * 0.03); return b < lo ? b - lo : b > hi ? b - hi : 0 }
+
+    await step('five places by hand', async () => {
+      for (const u of [90, 310, 525, 770, 940]) {
+        await page.$eval('.soc-scrub', (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }, u)
+        await page.waitForTimeout(30)
+        const got = await rest(`at ${u / 10}%`)
+        expect(off(got[0]) === 0, `at ${u / 10}%: frames ${got[0]}, off by ${off(got[0])}`)
+      }
+      // a fast drag: the last place wins, in both
+      await page.$eval('.soc-scrub', async (e) => { for (let v = 940; v >= 100; v -= 12) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((ok) => requestAnimationFrame(ok)) } })
+      await rest('after a drag')
+    })
+    const play = (forMs) => page.evaluate((forMs) => new Promise((ok) => {
+      const all = [], t0 = performance.now(), v = document.querySelectorAll('.soc-pane video')
+      const look = () => {
+        if (v[0].currentTime > 0 && !v[0].paused) all.push([performance.now() - t0, ...window.__two(), v[1].playbackRate])
+        if (performance.now() - t0 < forMs) requestAnimationFrame(look)
+        else { document.querySelector('.soc-pair [aria-label=Pause]').click(); ok(all) }
+      }
+      requestAnimationFrame(look)
+      document.querySelector('.soc-pair [aria-label=Play]').click()
+    }), forMs)
+    const judge = (all, what) => {
+      const o = all.map((s) => Math.abs(off([s[1], s[2]])))
+      const worst = Math.max(...o)
+      expect(all.length > 20 && all.at(-1)[1] > all[0][1] + 10, `${what}: ${all.length} looks, frames ${all[0]?.[1]} to ${all.at(-1)?.[1]}`)
+      if (process.env.EDGE_LOCK) console.log(what, all.map((s, i) => `${Math.round(s[0])}:${s[1]}/${s[2]}:${off([s[1], s[2]])}@${s[3].toFixed(2)}`).join(' '))
+      expect(worst <= 1, `${what}: off by ${worst} frames; ${o.filter((x) => x > 1).length} of ${o.length} looks over 1`)
+      return `${o.filter((x) => !x).length} of ${o.length} looks exact, ${worst} at most`
+    }
+    const real = await step('playing 5 s', async () => judge(await play(5000), 'playing'))
+    await rest('paused after playing')
+    const slow = await step('at 0.25x', async () => {
+      await page.selectOption('.soc-pair [aria-label="Playback speed"]', '0.25')
+      const all = await play(3000), said = judge(all, 'slow motion'), run = (all.at(-1)[1] - all[0][1]) / 30 / ((all.at(-1)[0] - all[0][0]) / 1000)
+      expect(run > 0.15 && run < 0.35, `it ran at ${run.toFixed(2)}x`)
+      return said
+    })
+    await step('one frame at a time', async () => {
+      let [f] = await rest('before the steps')
+      for (const n of [1, 1, -1, 1, -1, -1]) {
+        await page.click(`.soc-pair [aria-label="One frame ${n > 0 ? 'on' : 'back'}"]`)
+        await page.waitForTimeout(30)
+        const [g] = await rest('after a step')
+        expect(g[0] === f[0] + n && off(g) === 0, `a step of ${n} from frames ${f} came to ${g}`)
+        f = g
+      }
+    })
+    await step('one sound at a time', async () => {
+      const muted = () => page.$$eval('.soc-pane video', (v) => v.map((x) => x.muted).join())
+      for (const [s, want] of [['a', 'false,true'], ['b', 'true,false'], ['off', 'true,true']]) {
+        await page.selectOption('.soc-pair [aria-label="Sound"]', s)
+        await page.waitForFunction((w) => [...document.querySelectorAll('.soc-pane video')].map((x) => x.muted).join() === w, want).catch(() => {})
+        expect(await muted() === want, `sound ${s}: muted ${await muted()}`)
+      }
+    })
+    await step('kept, not drawn again', async () => {
+      await page.reload()
+      await page.waitForSelector('.soc-lap video', { timeout: 5000 })
+      await page.click('.soc-pair-on')
+      await page.waitForSelector('.soc-pane:nth-child(2) video', { timeout: 5000 })
+      await page.click('.soc-pair-off')
+      await page.waitForSelector('.soc-pair-on')
+      expect(await page.$$eval('video', (v) => v.length) === 1, 'the second video stays')
+    })
+    const mine = await step('my own lap beside theirs', async () => {
+      expect(await open(page, marked(), '?m') === 'laps', 'no laps')
+      await step('Share', () => page.click('#nav >> text=Share lap'))
+      await sheetReady(page)
+      await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
+      const made = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[clip]'), timeout: 60000 })
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text="Done"')
+      await made
+      await hash(page, rec)
+      await step('Compare', () => page.click('.soc-acts >> text=Compare with my lap'))
+      await page.waitForFunction(() => document.querySelectorAll('.soc-pane video').length === 2, null, { timeout: 60000 })
+      await page.evaluate(READ)
+      await page.press('.soc-chart', 'Home')
+      await page.focus('.soc-chart')
+      for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowRight')
+      await page.waitForTimeout(30)
+      const [f, ms] = await page.evaluate(() => window.__rest())
+      expect(right([[f[0]], [ms[0]]]), `theirs: frame ${f[0]} at ${ms[0]} ms`)
+      // mine is a recording's: its clock is the camera's, a frame's number the recording's; here, that it moved with them
+      const t = await page.$$eval('.soc-pane video', (v) => v[1].currentTime * 1000)
+      expect(Math.abs(t - ms[1]) < 70, `mine at ${t.toFixed(0)} ms of its clip, ${ms[1]} on its lap`)
+      expect(await page.isVisible('.soc-pane:nth-child(2) >> text=Your lap'), 'my lap is not named')
+      return text(page, '.soc-pair-d')
+    })
+    await step('on the analysis page', async () => {
+      await page.click('text=Open in analysis')
+      await page.waitForSelector('.soc-study .soc-pane:nth-child(2) video', { timeout: 20000 })
+      await page.evaluate(READ)
+      await page.press('.soc-chart', 'Shift+ArrowRight')
+      await page.waitForTimeout(50)
+      const [f, ms] = await page.evaluate(() => window.__rest())
+      expect(ms[0] > 0 && right([[f[0]], [ms[0]]]), `theirs: frame ${f[0]} at ${ms[0]} ms`)
+    })
+    await step('on a phone', async () => {
+      await page.setViewportSize({ width: 360, height: 740 })
+      for (const h of [`${rec}/analysis`, second, null]) {
+        if (h) await hash(page, h)
+        if (h === second) await page.click('.soc-pair-on')
+        if (h !== `${rec}/analysis`) {
+          await page.waitForSelector('.soc-pane:nth-child(2) video')
+          const y = await page.$$eval('.soc-pane', (p) => p.map((x) => x.getBoundingClientRect().y))
+          expect(y[1] > y[0] + 100, `the two are not one over the other: ${y}`)
+        } else await page.waitForSelector('.soc-study video')
+        await page.waitForTimeout(150)
+        await fits(page, h ?? 'side by side')
+      }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `two sample videos drawn (the first in ${ms} ms), then kept; at rest both panes on their lap clock's own frame at 7 places; playing 5 s: ${real}; at 0.25x: ${slow}; single frames; one sound at a time; ` +
+      `my shared lap beside the record (${mine}), on the analysis page and one over the other at 360 px; 0 foreign requests`
+  },
+
+  // WEB-107. Where the time goes, corner by corner: the rows, the straights and the lap add up in the figures printed;
+  // the biggest loss is first, or the track's order; the table's arrival moves nothing, in either font; a row leads
+  // the chart, the map and the video to its corner, plays it once at half speed and stops at its end, where the page's
+  // own Δ has moved by the row's; so for two videos; against a lap of one's own the sentence and the order are about
+  // that lap; and in the analysis.
+  async 'social-corners'(page) {
+    const out = foreign(page), thou = (t) => Math.round(+t.replace('−', '-') * 1000)
+    const table = async () => {
+      await page.waitForSelector('.soc-corners tbody tr')
+      return page.$$eval('.soc-corners tbody tr', (r) => r.map((x) => ({ name: x.children[0].textContent, d: x.children[1].textContent, cells: [...x.children].slice(2, 6).map((c) => c.innerText.split(/\s+/)) })))
+    }
+    const judge = async (what, dir) => {
+      await page.waitForSelector('.soc-corners[aria-busy=false] tbody tr')
+      const few = await table(), total = thou(await text(page, '.soc-legend b')), sum = (r) => r.slice(0, -1).reduce((s, x) => s + thou(x.d), 0)
+      expect(few.length <= 8 && few.at(-1).name === 'Lap' && thou(few.at(-1).d) === total && sum(few) === total, `${what}: ${JSON.stringify(few)} do not sum to ${total}`)
+      const more = await page.$('.soc-corners tr:not(.go) button')
+      if (more) await more.click()
+      const rows = await table(), cs = rows.slice(0, -2)
+      expect(cs.length >= 7 && cs.every((r) => /^C\d+$/.test(r.name)) && rows.at(-2).name === 'Straights' && sum(rows) === total, `${what}: all of them do not sum to ${total}: ${JSON.stringify(rows)}`)
+      expect(cs.every((r, i) => !i || dir * thou(r.d) <= dir * thou(cs[i - 1].d)), `${what}: not the biggest loss first: ${cs.map((r) => r.d)}`)
+      expect(cs.every((r) => r.cells.length === 4 && r.cells.slice(0, 3).every((c) => c.length === 2 && c.every((v) => +v > 15 && +v < 170)) && r.cells[3].length === 2 && r.cells[3].every((v) => v === '—' || (+v > 0 && +v < 120))), `${what}: the figures ${JSON.stringify(cs)}`)
+      await page.click('.soc-corners-head >> text=Track order')
+      const order = (await table()).slice(0, -2).map((r) => r.name)
+      expect(order.join() === order.map((_, i) => `C${i + 1}`).join(), `${what}: the track's order is ${order}`)
+      await page.click('.soc-corners-head >> text=Biggest loss first')
+      const line = await text(page, '.soc-takeaway')
+      expect(line.length > 20 && line.endsWith('.'), `${what}: the sentence "${line}"`)
+      // the seconds of its corners, off the table
+      const said = line.match(/([\d.]+) s (?:of the [\d.]+ s .* loses is )?in (?:one|two|three) corners?, ([^:.]*?)(?:,? and wins|:|\.)/)
+      if (said) {
+        const named = said[2].match(/C\d+/g).reduce((s, c) => s + thou(cs.find((r) => r.name === c).d), 0)
+        expect(Math.abs(Math.abs(named) / 1000 - +said[1]) < 0.0051, `${what}: "${line}", the table says ${named} ms`)
+      }
+      return { cs, line }
+    }
+    const said = () => page.getAttribute('.soc-chart', 'aria-valuetext'), delta = (t) => thou(t.match(/Δ ([+−][\d.]+)/)[1])
+    /** The cursor on a canvas: how many of its pixels are the marker's colour, and the middle of them, CSS px. */
+    const marker = (sel) => page.$eval(sel, (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let n = 0, x = 0, y = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 245 && Math.abs(d[i + 1] - 90) < 6 && Math.abs(d[i + 2] - 54) < 6) { n++; x += (i / 4) % c.width; y += Math.floor(i / 4 / c.width) }
+      const k = c.clientWidth / c.width
+      return { n, x: (k * x) / n, y: (k * y) / n, w: c.clientWidth }
+    })
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const board = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a.map((x) => x.hash)), [rec, second] = board, last = board.at(-1)
+
+    await step('its arrival moves nothing', async () => {
+      const cold = await newPage()
+      try {
+        await cold.addInitScript(() => {
+          window.__moved = []
+          const f = new URLSearchParams(location.search).get('font')
+          if (f) new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.style.setProperty('--font', f); o.disconnect() } }).observe(document, { childList: true })
+          try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__moved.push(`${e.value.toFixed(4)} ${e.sources?.map((s) => s.node?.className || s.node?.nodeName).join()}`) }).observe({ type: 'layout-shift', buffered: true }) } catch { /* WebKit has none */ }
+          const seen = window.__tall = new Set()
+          const look = () => { const e = document.querySelector('.soc-corners'); if (e) seen.add(e.offsetHeight); requestAnimationFrame(look) }
+          requestAnimationFrame(look)
+        })
+        for (const w of [360, 768, 1280]) for (const font of ['', WIDE]) {
+          await cold.setViewportSize({ width: w, height: 2400 })   // all of it in the window: a shift out of sight is not counted
+          await cold.goto(`${cold.base}?w=${w}&font=${encodeURIComponent(font)}${last}`)
+          await cold.waitForSelector('.soc-corners tbody tr')
+          await cold.waitForTimeout(200)
+          const { moved, tall } = await cold.evaluate(() => ({ moved: window.__moved, tall: [...window.__tall] }))
+          expect(!moved.length && tall.length === 1, `at ${w}${font && ', a wide font'}: ${tall.join(' then ')} px tall, moved ${moved.join(' | ')}`)
+        }
+      } finally { await cold.context().close() }
+    })
+
+    const plain = await step('against the record', async () => {
+      await hash(page, last)
+      const r = await judge('against the record', 1)
+      // a row: the chart, the map and the words, by a click and by the keyboard
+      const len = +(await page.getAttribute('.soc-chart', 'aria-valuemax')), places = []
+      expect((await marker('.soc-lap-map canvas')).n === 0, 'a cursor before it is asked for')
+      for (const [i, how] of [[0, 'click'], [2, 'Enter']]) {
+        const row = `.soc-corners tr.go:nth-child(${i + 1})`
+        how === 'click' ? await page.click(`${row} td:nth-child(3)`) : await page.press(`${row} button`, 'Enter')
+        await page.waitForSelector(`${row}.now`)
+        await page.waitForTimeout(50)
+        const at = +(await page.getAttribute('.soc-chart', 'aria-valuenow')) / len, c = await marker('.soc-chart canvas'), m = await marker('.soc-lap-map canvas')
+        expect(Math.abs((c.x - 38) / (c.w - 48) - at) < 0.006 && m.n > 20, `${how}: the chart's cursor at ${((c.x - 38) / (c.w - 48)).toFixed(3)} of the lap, ${at.toFixed(3)} said; ${m.n} px on the map`)
+        places.push([at, m.x, m.y])
+      }
+      expect(Math.abs(places[0][0] - places[1][0]) > 0.02 && Math.hypot(places[0][1] - places[1][1], places[0][2] - places[1][2]) > 5, `two corners, one place: ${JSON.stringify(places)}`)
+      return r
+    })
+
+    /** Clicks the first row and follows the video: the readout at once, each frame's rate, the readout at rest. */
+    const watch = (videos) => page.evaluate(async (sel) => {
+      const v = [...document.querySelectorAll(sel)], frame = () => new Promise((ok) => requestAnimationFrame(ok)), chart = document.querySelector('.soc-chart')
+      document.querySelector('.soc-corners tr.go button').click()
+      while (!document.querySelector('.soc-corners tr.go').classList.contains('now')) await frame()
+      const from = chart.getAttribute('aria-valuetext'), rates = new Set(), until = performance.now() + 60000
+      while (v[0].paused) { await frame(); if (performance.now() > until) throw new Error('the video never played') }
+      while (!v[0].paused) { rates.add(v[0].playbackRate); await frame(); if (performance.now() > until) throw new Error('the video never stopped') }
+      for (let still = 0; still < 6;) { await frame(); still = v.every((x) => x.paused && !x.seeking) ? still + 1 : 0; if (performance.now() > until) throw new Error('no rest') }
+      return { from, to: chart.getAttribute('aria-valuetext'), rates: [...rates], after: v[0].playbackRate, t: v.map((x) => x.currentTime * 1000) }
+    }, videos)
+    const once = (got, row, what, after) => {
+      const moved = delta(got.to) - delta(got.from)
+      expect(got.rates.join() === '0.5' && got.after === after, `${what}: played at ${got.rates}, ${got.after} after`)
+      expect(Math.abs(moved - thou(row.d)) <= 30 && parseInt(got.to) > parseInt(got.from) + 5, `${what}: from "${got.from}" to "${got.to}", the row says ${row.d}`)
+    }
+    await step('with its video', async () => {
+      await hash(page, second)
+      await page.waitForSelector('.soc-pair-on', { timeout: 60000 })
+      const { cs } = await judge('with a video', 1)
+      const got = await watch('.soc-lap video')
+      once(got, cs[0], 'one video', 1)
+      const clock = await page.$eval('.soc-controls .tnum', (e) => { const [m, s] = e.textContent.split(':'); return 60000 * m + 1000 * s })
+      expect(Math.abs(got.t[0] - clock) < 40, `the video rests at ${got.t[0]} ms, the lap at ${clock}`)
+      // moved meanwhile, it is an ordinary playing video again
+      await page.click('.soc-corners tr.go button')
+      await page.waitForFunction(() => { const v = document.querySelector('.soc-lap video'); return !v.paused && v.playbackRate === 0.5 })
+      await page.press('.soc-chart', 'Home')
+      await page.waitForFunction(() => { const v = document.querySelector('.soc-lap video'); return !v.paused && v.playbackRate === 1 }, null, { timeout: 5000 })
+      await page.click('.soc-controls [aria-label=Pause]')
+    })
+    await step('two videos', async () => {
+      await page.click('.soc-pair-on')
+      await page.waitForFunction(() => { const v = [...document.querySelectorAll('.soc-pane video')]; return v.length === 2 && v.every((x) => x.readyState >= 2) }, null, { timeout: 60000 })
+      await page.selectOption('.soc-pair [aria-label="Playback speed"]', '0.25')
+      await page.waitForFunction(() => document.querySelector('.soc-pane video').playbackRate === 0.25)
+      const got = await watch('.soc-pane video')
+      once(got, (await table())[0], 'two videos', 0.25)
+      const clocks = await page.$$eval('.soc-pane .now', (e) => e.map((x) => { const [m, s] = x.textContent.split(' ')[0].split(':'); return 60000 * m + 1000 * s }))
+      expect(clocks.every((c, i) => Math.abs(c - got.t[i]) < 40), `at rest the videos are at ${got.t} ms, their laps at ${clocks}`)
+    })
+
+    const mine = await step('against a lap of the open recording', async () => {
+      expect(await open(page, gp(), '?c') === 'laps', 'no laps')
+      await hash(page, `${rec}/vs/open-2`)
+      await page.waitForSelector('.soc-legend >> text=Your lap')
+      const { line } = await judge('against mine', -1)
+      expect(/your lap/i.test(line) && !/the record/.test(line), `the sentence is not about my lap: "${line}"`)
+      await page.click('text=Open in analysis')
+      await page.waitForSelector('.soc-study .soc-corners tbody tr')
+      const total = thou(await page.$$eval('.soc-corners tbody tr', (r) => r.at(-1).children[1].textContent)), was = await said()
+      expect(await text(page, '.soc-takeaway') === line && !(await page.$('.soc-corners .say')), `another sentence in the analysis: "${await text(page, '.soc-takeaway')}"`)
+      await page.click('.soc-corners tr.go:nth-child(2) td:nth-child(2)')
+      await page.waitForSelector('.soc-corners tr.go:nth-child(2).now')
+      expect(await said() !== was, 'a row does not move the cursor of the analysis')
+      await page.press('.soc-chart', 'End')
+      expect(delta(await said()) === total, `the analysis' Δ at the line is "${await said()}", the table's lap ${total}`)
+      return line
+    })
+    await step('every width', async () => {
+      for (const w of [360, 768, 1280]) for (const h of [last, second, `${rec}/vs/open-2`, `${last}/analysis`, `${second}/analysis`]) {
+        await page.setViewportSize({ width: w, height: 800 })
+        await hash(page, h)
+        await page.waitForSelector('.soc-corners[aria-busy=false] tbody tr')
+        await page.waitForTimeout(100)
+        await fits(page, `${h} at ${w}`)
+        const p = await page.$eval('.soc-corners', (e) => [e.querySelector('.soc-scroll').getBoundingClientRect().right, e.getBoundingClientRect().right])
+        const head = await page.$eval('.soc-lap-head, .soc-study-head', (e) => e.clientWidth)
+        expect(head > w * 0.75, `${h} at ${w}: its head is ${head} px wide`)
+        expect(p[0] <= p[1], `${h} at ${w}: the table ends at ${p[0]}, its panel at ${p[1]}`)
+      }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${plain.cs.length} corners and the straights sum to the lap ("${plain.line}"); against my lap: "${mine}"; the table's arrival moves nothing at 3 widths in 2 fonts; a row moves the chart, the map, one video and two, each played once at 0.5x to where the page's Δ has moved by the row's; in the analysis too; 0 foreign requests`
+  },
+
+  // WEB-107. A comment about one place on the lap: the sample ones are there, tagged, ringed on the trace at their
+  // place and on the map; a click leads the cursor there; one's own is written from the cursor and from a corner's row,
+  // kept over a reload, or freed of its place; and comments and laps kept before there were places open as they did.
+  async 'social-pinned-comment'(page) {
+    const out = foreign(page)
+    /** Where the trace has rings: runs of pure white, which nothing else on that canvas is, as places on the lap. */
+    const rings = () => page.$eval('.soc-chart canvas', (c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, cols = new Set(), k = c.clientWidth / c.width, out = []
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 250 && d[i + 1] > 250 && d[i + 2] > 250 && d[i + 3] > 250) cols.add((i / 4) % c.width)
+      for (const x of [...cols].sort((a, b) => a - b)) { const r = out.at(-1); r && x - r[1] < 7 / k ? (r[1] = x) : out.push([x, x]) }
+      return out.map(([a, b]) => (k * (a + b) / 2 - 38) / (c.clientWidth - 48))
+    })
+    const pins = () => page.$$eval('.soc-comments .soc-pin', (b) => b.map((x) => x.textContent)), metresOf = (t) => +t.match(/(\d+) m$/)[1]
+    const at = () => page.getAttribute('.soc-chart', 'aria-valuenow').then(Number)
+    const map = () => page.$eval('.soc-lap-map canvas', (c) => c.toDataURL())
+    const ringed = async (what) => {
+      const len = +(await page.getAttribute('.soc-chart', 'aria-valuemax')), want = (await pins()).map((t) => metresOf(t) / len).sort((a, b) => a - b), got = await rings()
+      expect(got.length === want.length && got.every((x, i) => Math.abs(x - want[i]) < 0.008), `${what}: rings at ${got.map((x) => x.toFixed(3))}, comments at ${want.map((x) => x.toFixed(3))}`)
+    }
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [rec, second] = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a.map((x) => x.hash))
+    await step('the sample ones', async () => {
+      await hash(page, rec)
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll('.soc-comments .soc-pin')]; return b.length === 2 && b.some((x) => /^C\d+ · \d+ m$/.test(x.textContent)) })
+      expect(await page.$$eval('.soc-comments li', (l) => l.every((x) => /Sample/.test(x.querySelector('.soc-tag')?.textContent))), 'a sample comment without its tag')
+      await page.waitForTimeout(50)
+      await ringed('the sample comments')
+      for (const i of [0, 1]) {
+        const was = await map(), t = (await pins())[i]
+        // by its text, then by its button from the keyboard
+        i ? await page.locator('.soc-comments .soc-pin').nth(i).press('Enter') : await page.locator('.soc-comments .at').nth(i).click({ position: { x: 200, y: 20 } })
+        await page.waitForFunction((m) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') === m, metresOf(t), { timeout: 5000 }).catch(async () => { throw new Error(`"${t}" led to ${await at()} m`) })
+        await page.waitForTimeout(50)
+        expect(await map() !== was, `the map did not follow "${t}"`)
+      }
+    })
+    const own = await step('mine', async () => {
+      await hash(page, second)
+      await page.waitForSelector('.soc-corners tbody tr')
+      expect(await page.isDisabled('.soc-here') && !(await pins()).length, 'a place before there is a cursor')
+      const bare = await map()
+      await page.press('.soc-chart', 'Home')
+      for (let i = 0; i < 6; i++) await page.press('.soc-chart', 'Shift+ArrowRight')
+      const here = await at()
+      await page.click('.soc-here')
+      expect(await page.evaluate(() => document.activeElement === document.querySelector('.soc-say input')), 'the comment is not ready to be typed')
+      expect(metresOf((await text(page, '.soc-say .soc-pin')).replace(' ×', '')) === here, `at ${here} m the place is "${await text(page, '.soc-say .soc-pin')}"`)
+      await page.keyboard.type('Still flat here')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-comments li:last-child .soc-pin')
+      expect(!(await page.$('.soc-say .soc-pin')), 'the place stays for the next comment')
+      const corner = await text(page, '.soc-corners tr.go:nth-child(1) th')
+      await page.click('.soc-corners tr.go:nth-child(1) .say button')
+      expect((await text(page, '.soc-say .soc-pin')).startsWith(`At ${corner} · `), `from ${corner}'s row: "${await text(page, '.soc-say .soc-pin')}"`)
+      await page.keyboard.type('Turn in later')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.querySelectorAll('.soc-comments .soc-pin').length === 2)
+      // the place taken off again
+      await page.click('.soc-corners tr.go:nth-child(2) .say button')
+      await page.click('.soc-say .soc-pin')
+      await page.keyboard.type('All of it, really')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.querySelector('.soc-comments li:last-child p').textContent === 'All of it, really')
+      const said = await pins()
+      await page.reload()
+      await page.waitForFunction((c) => [...document.querySelectorAll('.soc-comments .soc-pin')].some((x) => x.textContent.startsWith(c)), corner)
+      expect((await pins()).join() === said.join() && said.length === 2, `after a reload: ${await pins()}, was ${said}`)
+      await page.waitForTimeout(50)
+      await ringed('my comments')
+      expect(await map() !== bare, 'nothing on the map')
+      await page.click('.soc-comments li:last-child')
+      await page.click('.soc-comments .soc-pin >> nth=0')
+      await page.waitForFunction((m) => +document.querySelector('.soc-chart').getAttribute('aria-valuenow') === m, here)
+      return said
+    })
+    await step('comments kept by an older build', async () => {
+      const put = (r) => page.evaluate((r) => new Promise((ok, no) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put(r); t.oncomplete = () => { o.result.close(); ok() }; t.onerror = no }
+      }), r)
+      const id = second.replace('#/lap/', '')
+      await put({ id: 'comment:old', comment: { id: 'old', postId: id, text: 'From before', createdAt: 1 } })
+      await page.reload()
+      await page.waitForFunction(() => document.querySelector('.soc-comments li p')?.textContent === 'From before')
+      expect((await pins()).length === 2, 'the old comment has a place')
+    })
+    await step('every width', async () => {
+      for (const w of [360, 768, 1280]) {
+        await page.setViewportSize({ width: w, height: 800 })
+        await page.click('.soc-corners tr.go:nth-child(1) .say button')
+        await fits(page, `${second} at ${w}, a comment being written`)
+      }
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `two sample comments ringed at their places and followed by the cursor; mine at ${own.join(' and ')}, from the cursor and from a row, the same after a reload; one freed of its place; one from an older build still there; 0 foreign requests`
+  },
+
+  // WEB-107. The shelf: a lap saved is on Me, the last first, after a reload and by its own address; taken off it is
+  // gone; signed out, saving leads to the profile. (And what this browser keeps beside a recording is not taken for
+  // how far Activity was read.)
+  async 'social-saved'(page) {
+    const out = foreign(page)
+    const shelf = async () => { await page.waitForSelector('.soc-profile .soc-tile, .soc-profile .soc-empty'); return page.$$eval('.soc-profile .soc-tile', (t) => t.map((x) => x.hash)) }
+    const save = async (h, on) => {
+      await hash(page, h)
+      await page.waitForFunction((x) => location.hash === x && document.querySelector('.soc-save'), h)
+      await page.waitForSelector(`.soc-save[aria-pressed=${!on}]`)
+      await page.click('.soc-save')
+      await page.waitForSelector(`.soc-save[aria-pressed=${on}] >> text=${on ? 'Saved' : 'Save to study'}`)
+      await page.waitForTimeout(50)   // the store's answer
+    }
+    await page.goto(page.base + '#/me?saved')
+    expect((await shelf()).length === 0 && /Nothing saved yet/.test(await text(page, '.soc-profile .soc-empty')), 'the shelf is not empty at first')
+    for (const h of ['#/lap/s4', '#/lap/s9', '#/lap/s20']) await save(h, true)
+    await page.reload()
+    await page.waitForSelector('.soc-save[aria-pressed=true]')
+    await page.click('#nav >> text="Me"')
+    await page.waitForSelector('.soc-profile .soc-empty')
+    await page.click('.soc-filter >> text=Saved')
+    await page.waitForSelector('.soc-tile')
+    expect((await shelf()).join() === '#/lap/s20,#/lap/s9,#/lap/s4', `the shelf: ${await shelf()}`)
+    expect(await page.$$eval('.soc-tile-what', (t) => t.every((x) => / · /.test(x.textContent))), 'a saved lap without its driver and its track')
+    await page.reload()
+    expect((await shelf()).length === 3, 'the shelf after a reload')
+    await page.click('.soc-tile >> nth=1')
+    await page.waitForSelector('.soc-lap')
+    await save('#/lap/s9', false)
+    await page.goBack()
+    await page.waitForSelector('.soc-tile')
+    expect((await shelf()).join() === '#/lap/s20,#/lap/s4', `after one is taken off: ${await shelf()}`)
+    await step('Activity still has something new', async () => {
+      await page.evaluate(() => new Promise((ok) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'at:zz', at: 'quillmere' }); t.oncomplete = () => { o.result.close(); ok() } }
+      }))
+      await page.reload()
+      await page.waitForSelector('#nav .activity.new', { timeout: 10000 })
+    })
+    for (const w of [360, 768, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      for (const h of ['#/me?saved', '#/me', '#/lap/s4']) {
+        await hash(page, h)
+        await page.waitForSelector(h === '#/lap/s4' ? '.soc-save' : h === '#/me' ? '.soc-empty' : '.soc-tile')
+        await page.waitForTimeout(100)
+        await fits(page, `${h} at ${w}`)
+      }
+    }
+    await hash(page, '#/me')
+    await page.click('text=Sign out')
+    await page.waitForSelector('.soc-signin')
+    await hash(page, '#/lap/s9')
+    await page.click('.soc-save')
+    await page.waitForSelector('.soc-signin')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'three laps on the shelf, the last first, after a reload and from a tab; one taken off; signed out it leads to the profile; inside 360, 768 and 1280 px; 0 foreign requests'
+  },
+
+  // WEB-105. Finding a lap: the filters narrow Home to what a plain count of all 60 sample laps says, one by one
+  // and together, in the address (so a reload, Back and Following keep them); nearest the record first is in order;
+  // a filter with nothing behind it says so and is undone in a click; the search finds drivers and tracks.
+  async 'social-discover'(page) {
+    const out = foreign(page)
+    // The day after the newest sample lap, whenever this runs.
+    await page.addInitScript(() => { const real = Date.now, off = Date.UTC(2026, 11, 21, 12) - real(); Date.now = () => real() + off })
+    const all = async (what) => {
+      await step(what, () => page.waitForFunction(() => document.querySelector('.soc-feed .soc-card') || document.querySelector('.soc-feed .soc-btn')))
+      for (let i = 0; i < 40 && await page.$('.soc-more button'); i++) {
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+        await page.waitForTimeout(50)
+      }
+      return page.$$eval('.soc-feed .soc-card', (c) => c.map((x) => ({ id: x.querySelector('.soc-thumb').hash, track: x.querySelector('.soc-track').textContent, tags: [...x.querySelectorAll('.soc-tag')].map((t) => t.textContent), at: Date.parse(x.querySelector('time').dateTime) })))
+    }
+    const ids = (l) => l.map((c) => c.id).join(' ')
+    await page.goto(page.base)
+    const every = await all('Home')
+    expect(every.length === 60, `${every.length} laps`)
+    const unfold = async () => { if (!(await page.$('.soc-filters'))) await page.click('.soc-bar1 >> text=Filters') }
+    const set = async (label, v) => { await unfold(); await page.selectOption(`.soc-filters [aria-label="${label}"]`, v) }
+    const now = Date.UTC(2026, 11, 21, 12), said = []
+    for (const [label, value, has, address] of [
+      ['Track', { label: 'Tinder Hollow' }, (c) => c.track === 'Tinder Hollow', 'track=tinder-hollow'], ['Class', 'Senior', (c) => c.tags.includes('Senior'), 'class=Senior'],
+      ['Conditions', 'Dry', (c) => c.tags.includes('Dry'), 'cond=Dry'], ['Shared', '7d', (c) => c.at >= now - 7 * 864e5 - 60e3, 'when=7d'],
+      ['Shared', '1d', (c) => c.at >= now - 864e5 - 60e3, 'when=1d'], [null, null, (c) => c.tags.includes('Video'), 'video=1'],
+    ]) {
+      await hash(page, '#/')
+      await page.waitForFunction(() => !document.querySelector('.soc-filters .on, .soc-filters [aria-pressed=true]') && document.querySelector('.soc-card'))
+      if (label) await set(label, value); else { await unfold(); await page.click('.soc-filters >> text=Has video') }
+      await page.waitForFunction((a) => location.hash === `#/?${a}`, address)
+      await page.waitForTimeout(100)
+      const got = await all(address), want = every.filter(has)
+      expect(want.length > 0 && want.length < 60 && ids(got) === ids(want), `${address}: ${got.length} laps, ${want.length} expected`)
+      said.push(`${address} ${got.length}`)
+    }
+    const both = every.filter((c) => c.track === 'Quillmere Park' && c.tags.includes('Rental'))
+    await hash(page, '#/')
+    await set('Track', { label: 'Quillmere Park' })
+    await page.waitForFunction(() => location.hash.includes('quillmere'))
+    await set('Class', 'Rental')
+    await page.waitForFunction(() => location.hash === '#/?track=quillmere&class=Rental')
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('.soc-filters [aria-label=Track]')?.selectedOptions[0].textContent === 'Quillmere Park')
+    expect(both.length > 0 && ids(await all('two filters')) === ids(both), 'two filters, reloaded')
+    // a lap and Back; then Following, with the filters still on, where there is nothing: undone in a click
+    await page.click('.soc-card .soc-thumb')
+    await page.waitForSelector('.soc-lap .soc-chart canvas')
+    await page.goBack()
+    expect(ids(await all('Back')) === ids(both), 'Back lost the filters')
+    await page.click('.soc-filter >> text=Following')
+    await page.waitForSelector('text=No laps like that.')
+    expect(await page.evaluate(() => location.hash) === '#/following?track=quillmere&class=Rental', 'Following dropped the filters')
+    await page.click('text=Clear the filters')
+    await page.waitForFunction(() => location.hash === '#/following')
+    await step('nearest the record', async () => {
+      await hash(page, '#/?sort=pace')
+      await page.waitForTimeout(100)
+      const got = await all('by pace'), off = got.map((c) => { const t = c.tags.find((x) => /^\+\d/.test(x)); return t ? parseFloat(t) : 0 })
+      const recs = got.filter((c) => c.tags.includes('Class record')).length
+      expect(got.length === 60 && off.every((v, i) => !i || v >= off[i - 1]) && off.slice(0, recs).every((v) => v === 0) && off[recs] >= 0 && off.at(-1) > 0, `off the record: ${off}`)
+      said.push(`by pace +0 to +${off.at(-1)}%, ${recs} records first`)
+    })
+
+    const found = () => page.$$eval('.soc-search section', (s) => s.map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent)))
+    const finds = (d, t) => page.waitForFunction(([d, t]) => { const s = [...document.querySelectorAll('.soc-search section')].map((x) => [...x.querySelectorAll('li b')].map((b) => b.textContent).join()); return s[0] === d && s[1] === t }, [d, t]).catch(async () => { throw new Error(`found ${JSON.stringify(await found())}`) })
+    await step('the search', async () => {
+      await hash(page, '#/')
+      await page.fill('.soc-bar1 input', 'hollow')
+      await page.press('.soc-bar1 input', 'Enter')
+      await finds('', 'Tinder Hollow')
+      expect(await page.evaluate(() => location.hash) === '#/search?q=hollow', 'the address')
+      await page.fill('.soc-search input', 'TURN')
+      await finds('Turbo Turnip', '')
+      await page.fill('.soc-search input', 'zzz')
+      await page.waitForSelector('text=Nobody and no track is called “zzz”.')
+      await page.fill('.soc-search input', '')
+      await page.waitForFunction(() => document.querySelectorAll('.soc-search li').length > 14)
+      await page.fill('.soc-search input', 'turn')
+      await page.reload()
+      await finds('Turbo Turnip', '')
+      await page.click('.soc-search li a')
+      await page.waitForSelector('.soc-profile h1')
+      await page.goBack()
+      await finds('Turbo Turnip', '')
+      await page.goBack()                   // the typing was one step of the history
+      await page.waitForSelector('.soc-home')
+    })
+    await page.setViewportSize({ width: 360, height: 740 })
+    for (const h of ['#/?sort=pace&video=1', '#/search?q=t', '#/search?q=zzz']) {
+      await hash(page, h)
+      await page.waitForSelector(h.startsWith('#/s') ? h.endsWith('z') ? '.soc-search .soc-empty' : '.soc-search li' : '.soc-card')
+      await page.waitForTimeout(150)
+      await fits(page, h)
+    }
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${said.join(', ')}: as counted from all 60; two together kept over a reload, Back and Following; the search by name; 3 addresses inside 360 px; 0 foreign requests`
+  },
+
+  // WEB-105. Activity: the dot, a shared lap's likes, comment, follower and the record it lost, each at its time
+  // (the page's clock is moved on), the same after a reload, and the counts on the lap's page and the records agreeing.
+  async 'social-activity'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => { const real = Date.now, t0 = real(); Date.now = () => Date.UTC(2026, 11, 22, 9) + real() - t0 + Number(localStorage.getItem('__on') ?? 0) * 6e4 })
+    const later = async (min) => { await page.evaluate((m) => localStorage.setItem('__on', m), min) }
+    const dot = (on, what) => page.waitForFunction((v) => !!document.querySelector('#nav .activity')?.classList.contains('new') === v, on, { timeout: 10000 }).catch(() => { throw new Error(`${what}: the dot is ${on ? 'missing' : 'there'}`) })
+    const items = async () => { await page.waitForSelector('.soc-activity li'); return page.$$eval('.soc-activity li', (l) => l.map((x) => [x.querySelector('p').textContent.replace(' (new)', ''), x.classList.contains('new'), !!x.querySelector('.soc-tag')])) }
+    await page.goto(page.base)
+    await dot(true, 'at first')
+    expect(await page.getAttribute('#nav .activity', 'aria-label') === 'Activity, 2 new', 'the dot is not said')
+    await page.click('#nav >> text=Activity')
+    const first = await items()
+    expect(first.length === 2 && first.every(([t, n, s]) => /follows you now$/.test(t) && n && s), `at first: ${JSON.stringify(first)}`)
+    await dot(false, 'once read')
+    await page.reload()
+    expect((await items()).every(([, n]) => !n), 'read, and new again after a reload')
+
+    await step('a lap shared', async () => {
+      expect(await open(page, marked(), '?a') === 'laps', 'no laps')
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Marrow Bay Ring' })
+      await page.locator('.soc-sheet label', { hasText: /^Class/ }).locator('select').selectOption('Rental')
+      const video = page.locator('.soc-sheet input[type=checkbox]')
+      if (await video.count()) await video.first().uncheck()
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      await page.click('.soc-sheet >> text="See it"')
+      await page.waitForSelector('.soc-lap .soc-chart canvas')
+    })
+    const lap = await page.evaluate(() => location.hash), mine = secs(await text(page, '.soc-lap h1'))
+    expect((await page.$$eval('.soc-lap .soc-tag', (t) => t.map((x) => x.textContent))).includes('Class record'), 'it is not a record: nothing to beat')
+    await hash(page, '#/activity')
+    expect((await items()).length === 2, 'reactions the moment it is shared')
+    await later(3)
+    await hash(page, '#/')
+    await dot(true, 'after 3 minutes')
+    await later(60 * 48)
+    await page.goto(`${page.base}?b#/activity`)
+    const got = await items(), kinds = (re) => got.filter(([t]) => re.test(t))
+    const likes = kinds(/ liked your /), said = kinds(/ on your .*: “.+”$/), beaten = kinds(/ beat your Rental record at Marrow Bay Ring with \d:\d\d\.\d{3}, \d\.\d{3} s quicker$/)
+    expect(likes.length >= 3 && said.length === 1 && beaten.length === 1 && kinds(/follows you now$/).length === 3 && got.length === likes.length + 5, `after two days: ${JSON.stringify(got)}`)
+    expect(got.every(([, , s]) => s) && got.filter(([, n]) => n).length === got.length - 2, 'not tagged, or not new')
+    await dot(false, 'read')
+    await page.reload()
+    expect(JSON.stringify((await items()).map(([t]) => t)) === JSON.stringify(got.map(([t]) => t)), 'other items after a reload')
+    await step('the record lost', async () => {
+      await page.click('.soc-activity li a[href*="/vs/"]')
+      await page.waitForSelector('.soc-lap .soc-chart canvas')
+      expect(secs(await text(page, '.soc-lap h1')) < mine && (await page.evaluate(() => location.hash)).endsWith(lap.replace('#/lap/', '/vs/')), 'it is not the quicker lap against mine')
+      const who = await text(page, '.soc-by b')
+      expect(beaten[0][0].startsWith(who), `${who} is not who the activity names`)
+      await hash(page, '#/records')
+      await page.waitForSelector('.soc-record')
+      const recs = await page.$$eval('.soc-record', (r) => r.map((x) => x.textContent))
+      expect(recs.some((r) => r.startsWith('Rental') && r.includes(who) && r.includes(beaten[0][0].match(/\d:\d\d\.\d{3}/)[0])), `the record book does not have it: ${recs.join(' | ')}`)
+    })
+    await hash(page, lap)
+    await page.waitForSelector('.soc-comments li')
+    expect(+(await text(page, '.soc-like')) === likes.length && await page.$$eval('.soc-comments li', (l) => l.length) === 1, 'the lap\'s own page counts otherwise')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await hash(page, '#/activity')
+    await items()
+    await fits(page, '#/activity')
+    await page.click('#nav >> text=Analyse')
+    await step('no Activity in the analysis', () => page.waitForSelector('#nav .activity', { state: 'hidden', timeout: 5000 }))
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `two followers at first, the dot gone once read; a lap shared: none at once, then ${likes.length} likes, a comment, a follower and the record lost, each once, the same after a reload; the lap's page and the record book agree; inside 360 px; 0 foreign requests`
+  },
+
+  // WEB-105. mph and feet: chosen on Me, in every canvas and line of the social pages and in the open recording's
+  // chart and map, at once and after a reload; km/h until then and again after; the laps' times untouched.
+  async 'units-mph'(page) {
+    const out = foreign(page)
+    await page.addInitScript(() => {
+      window.__said = []
+      const f = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (s, ...a) { window.__said.push(String(s)); return f.call(this, s, ...a) }
+    })
+    const heard = async (f) => { await page.evaluate(() => void (window.__said = [])); await f(); await page.waitForTimeout(200); return page.evaluate(() => window.__said) }
+    const pick = async (t) => { await hash(page, '#/me'); await page.click(`.soc-units >> text=${t}`); await page.waitForSelector(`.soc-units button[aria-pressed=true] >> text=${t}`) }
+    const legend = () => page.getAttribute('.line-key', 'data-line-legend')
+    const ends = (s) => s.match(/(\d+)\|(\d+) (km\/h|mph)/)?.slice(1)
+    expect(await open(page, short(), '?u') === 'laps', 'no laps')
+    await page.waitForSelector('.line-key[data-line-legend$="km/h"]')
+    const was = ends(await legend()), times = await page.$$eval('section.laps tbody tr td:nth-child(2)', (t) => t.map((x) => x.textContent))
+    await pick('mph, feet')
+    const drew = await heard(async () => { await page.click('#nav >> text=Analyse'); await page.waitForSelector('section.laps', { state: 'visible' }) })
+    expect(drew.includes('mph') && drew.includes('0 ft') && !drew.some((s) => s.includes('km/h') || s === '0 m'), `the chart after the choice drew ${[...new Set(drew)].join(' · ')}`)
+    const is = ends(await legend())
+    expect(is[2] === 'mph' && [0, 1].every((k) => Math.abs(+is[k] - +was[k] * 0.621371) <= 0.82), `the map's legend: ${was} became ${is}`)
+    expect((await page.$$eval('section.laps tbody tr td:nth-child(2)', (t) => t.map((x) => x.textContent))).join() === times.join(), 'the lap times moved')
+    await page.goto(`${page.base}?v#/track/tinder-hollow`)
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    expect(/2287 ft/.test(await text(page, '.soc-track-page')), 'the track in metres')
+    const lap = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a[1].hash)
+    const cursor = async () => { await page.press('.soc-chart', 'Home'); for (let i = 0; i < 5; i++) await page.press('.soc-chart', 'Shift+ArrowRight'); return page.getAttribute('.soc-chart', 'aria-valuetext') }
+    let mi, km
+    const lapSaid = await heard(async () => { await hash(page, lap); await page.waitForSelector('.soc-chart canvas'); mi = await cursor() })
+    expect(/^\d+ ft · \d+ vs \d+ mph · Δ /.test(mi) && !lapSaid.some((s) => s.includes('km/h')) && lapSaid.includes('mph'), `the lap page: ${mi}; drew ${[...new Set(lapSaid)].join(' · ')}`)
+    await hash(page, `${lap}/analysis`)
+    await page.waitForSelector('.soc-study .soc-chart canvas')
+    expect(/ ft · \d+ vs \d+ mph · /.test(await cursor()), 'the analysis page')
+    await hash(page, '#/')
+    await page.waitForSelector('.soc-card canvas')
+    for (const h of [lap, `${lap}/analysis`, '#/', '#/tracks', '#/track/tinder-hollow', '#/records']) {
+      await hash(page, h)
+      await page.waitForTimeout(400)
+      const left = await page.$eval('.soc', (e) => e.innerText.match(/.{0,20}(km\/h|\d m\b).{0,10}/)?.[0] ?? null)
+      expect(!left, `${h}: "${left}"`)
+    }
+    await pick('km/h, metres')
+    await hash(page, lap)
+    await page.waitForSelector('.soc-chart canvas')
+    km = await cursor()
+    const n = (s) => s.match(/\d+/g).map(Number), [a, b] = [n(km), n(mi)]
+    expect(/^\d+ m · \d+ vs \d+ km\/h/.test(km) && Math.abs(a[0] / 0.3048 - b[0]) < 2.2 && [1, 2].every((k) => Math.abs(a[k] * 0.621371 - b[k]) < 0.82) && km.split('Δ')[1] === mi.split('Δ')[1], `"${km}" against "${mi}"`)
+    await pick('mph, feet')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.waitForTimeout(150)
+    await fits(page, '#/me')
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `the open recording's chart in mph and ft and its map's legend ${was.join(' ')} → ${is.join(' ')}, at once; after a reload "${mi}" for "${km}"; 6 addresses with no km/h or m left; 0 foreign requests`
+  },
+
+  // WEB-106. mph in the analysis itself: the Stats tables, a hover, the coaching text, the copied summary and the saved
+  // report, each string-equal to the desktop's in its mph mode (asked where it can be imported, else its kept answer);
+  // the open session changes with the choice, scanning nothing again; so does one from the cache; one an older build
+  // cached opens in km/h as before, and with mph chosen is read from its files once more.
+  async 'units-mph-stats'(page) {
+    const files = need('apex', () => gen('apex', 8, 1, false, 0, { EDGE_SLOW: '2:4:0.71,3:4:0.75,4:4:0.73,5:4:0.71,6:4:0.75' }))
+    const KEPT = { corners: '082fd524a9f4f4b7', straights: '401a6b930c2651cc', perlap: '673bfd03a9154a1b', speed: '138e6f9a5f63d92b', bands: '7231656421da314a', hovers: '338bb6406b1937da', coaching: '9a5400b13c6de2c3', summary: 'ab985682a3c89f12', report: '2c61412babcae90f' }
+    const words = (h) => h.slice(h.indexOf('<body')).replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter(Boolean).join('\n')
+    let desk = null
+    try {
+      desk = JSON.parse(execFileSync(python, ['-c', `
+import json, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + '/web/src/analysis']
+from studio.dev._jail import divert_app_support
+divert_app_support('pacer-edge-')
+import pacer
+if not hasattr(pacer, 'GPMFSource'):   # the repo's C++ folder, not the bindings: no desktop here
+    raise ModuleNotFoundError('pacer bindings')
+from PySide6.QtWidgets import QApplication
+app = QApplication.instance() or QApplication([])
+from studio import chapters, coaching, export_data
+from studio.session import Session
+from studio.stats_panel import StatsView
+import dump_report_doc as d
+s = Session.load(sys.argv[2:])
+v = StatsView(s)
+v.set_speed_unit('mph')
+v.refresh()
+def rows(t):
+    return [[t.item(r, c).text() for c in range(t.columnCount())] for r in range(t.rowCount())]
+d.UNIT = 'mph'
+print(json.dumps({
+  'corners': [v.corners.heading.text(), rows(v.corners.table)],
+  'straights': [v.straights.heading.text(), rows(v.straights.table), v.straights.note.text()],
+  'perlap': [v._laps_section.text(), rows(v.lap_table)],
+  'speed': [[t.caption.text(), t.value.text()] for t in (v.t_vmax, v.t_vmin)],
+  'bands': [v.speed_bands.getPlotItem().getAxis('bottom').labelText, [x for _p, x in v.speed_bands.getPlotItem().getAxis('bottom')._tickLevels[0]]],
+  'hovers': [v.t_vmin.toolTip(), v.straights.table.toolTip()],
+  'coaching': [coaching.reason_sentence(r, 'mph', reach=False, one_off=False) for r in coaching.shortlist(s.coaching_opportunities())],
+  'summary': export_data.stats_summary_text(s, 'mph', title=chapters.loaded_label(s.chapters, sys.argv[2:])),
+  'report': d.page(s, d.dr.loaded_names(s), d.figures(s))[0]}, ensure_ascii=False))
+`, root, ...files], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TZ: 'UTC', QT_QPA_PLATFORM: 'offscreen', PACER_APP_SUPPORT_JAIL: '1' } }).trim().split('\n').at(-1))
+      desk.report = words(desk.report)
+    } catch (e) {
+      if (!/ModuleNotFoundError/.test(String(e.stderr ?? e.message))) throw e
+    }
+    const sha = (x) => createHash('sha256').update(typeof x === 'string' ? x : JSON.stringify(x)).digest('hex').slice(0, 16)
+    if (desk) for (const k of Object.keys(desk)) expect(sha(desk[k]) === KEPT[k], `the desktop's ${k} is now sha ${sha(desk[k])}: update KEPT`)
+    const same = (k, got) => {
+      if (desk ? JSON.stringify(got) === JSON.stringify(desk[k]) : sha(got) === KEPT[k]) return
+      const g = JSON.stringify(got), w = JSON.stringify(desk?.[k] ?? '')
+      let i = 0
+      while (g[i] === w[i]) i++
+      expect(false, desk ? `${k}: web …${g.slice(Math.max(0, i - 30), i + 60)} ≠ desktop …${w.slice(Math.max(0, i - 30), i + 60)}` : `${k}: web sha ${sha(got)} ≠ kept ${KEPT[k]}: ${g.slice(0, 200)}`)
+    }
+    await page.addInitScript(() => {
+      window.__scans = 0
+      const W = window.Worker
+      window.Worker = class extends W { constructor(u, o) { super(u, o); if (/scan\.worker/.test(u)) window.__scans++ } }
+      window.__said = []
+      const f = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (s, ...a) { window.__said.push(String(s)); return f.call(this, s, ...a) }
+    })
+    await (await page.context().newCDPSession(page)).send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' })
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.base).origin })
+    const scans = () => page.evaluate(() => window.__scans)
+    const table = async (id) => {
+      await page.click(`#stats-tab-${id}`)
+      return page.$eval(`#stats-panel-${id}`, (p) => [p.querySelector('h3').textContent, [...p.querySelector('table').querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent.replace(/ [↰↱]$/, '').trim()))])
+    }
+    const ready = async () => {
+      await page.waitForSelector('details.stats > summary', { timeout: 30000 })
+      if (!(await page.$eval('details.stats', (d) => d.open))) await page.click('details.stats > summary')
+      await page.waitForSelector('[data-report="copy"]', { timeout: 30000 })
+    }
+    const pick = async (t) => {
+      await hash(page, '#/me')
+      await page.click(`.soc-units >> text=${t}`)
+      await page.waitForSelector(`.soc-units button[aria-pressed=true] >> text=${t}`)
+      await page.click('#nav >> text=Analyse')
+      await page.waitForSelector('section.laps', { state: 'visible' })
+    }
+    const reasons = () => page.$$eval('details.where:not(.stats) .where-lost ~ .where-reason:nth-of-type(4)', (e) => e.map((x) => x.textContent))
+    // opened through its handles, so that the Recent list can open it again
+    await page.goto(`${page.base}?perf`)
+    await keepFiles(page, files)
+    await page.evaluate((n) => void window.__pacerOpenOpfs(n), files.map((f) => basename(f)))
+    await step('open', async () => { await page.waitForSelector(LAPS, { timeout: 30000 }); await ready() })
+    const km = { perlap: await table('perlap'), why: await reasons() }
+    expect(km.perlap[0] === 'PER LAP · speeds in km/h' && /km\/h/.test(km.why[0]), `before the choice: ${km.perlap[0]}; ${km.why}`)
+    // the choice: the open session, no second scan, the tab that was open still open
+    const before = await scans()
+    await step('mph on Me', () => pick('mph, feet'))
+    expect(await page.$eval('#stats-tab-perlap', (b) => b.getAttribute('aria-selected')) === 'true', 'the open tab closed')
+    expect((await page.$eval('#stats-panel-perlap h3', (h) => h.textContent)) === 'PER LAP · speeds in mph', 'the open table stayed in km/h')
+    const all = async (where) => step(where, async () => {
+      same('perlap', await table('perlap'))
+      same('corners', await table('corners'))
+      same('straights', [...await table('straights'), await text(page, '#stats-note-straights')])
+      const tip = async (sel) => {
+        await page.focus('#stats-tab-session')
+        await page.focus(sel)
+        await page.waitForFunction(() => { const t = document.getElementById('stats-hover'); return t && !t.hidden && t.textContent }, null, { timeout: 10000 })
+        return page.$eval('#stats-hover', (t) => t.textContent)
+      }
+      const straights = await tip('[data-hover="straights"]')
+      await page.evaluate(() => { window.__said = [] })
+      const speed = (await table('session'), await page.$$eval('#stats-panel-session tr', (r) => r.map((x) => [...x.children].map((c) => c.textContent)).filter(([c]) => /^(top speed|slowest)/.test(c))))
+      same('speed', speed)
+      await page.waitForFunction(() => window.__said.some((s) => s.startsWith('speed (')), null, { timeout: 10000 })
+      const said = await page.evaluate(() => window.__said), at = said.findIndex((s) => s.startsWith('speed ('))
+      const ticks = desk ? desk.bands[1] : null
+      if (ticks) expect(said[at] === desk.bands[0] && ticks.every((t) => said.includes(t)), `the distribution drew ${said.join(' ')}, the desktop ${desk.bands.flat().join(' ')}`)
+      else expect(said[at] === 'speed (mph)', `the distribution's axis: ${said[at]}`)
+      same('hovers', [await tip('[data-hover^="tile:slowest"]'), straights])
+      same('coaching', await reasons())
+    })
+    await all('the open session')
+    await page.click('[data-report="copy"]')
+    await page.waitForFunction(() => document.querySelector('[data-report="said"]')?.textContent, null, { timeout: 10000 })
+    same('summary', await page.evaluate(() => navigator.clipboard.readText()))
+    await page.click('[data-report="save"]')
+    await page.waitForFunction(() => /^exported|failed/.test(document.querySelector('[data-report="said"]').textContent), null, { timeout: 60000 })
+    const html = await page.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle(window.__savedAs)).getFile()).text())
+    expect(!/km\/h/.test(html), 'the saved report still says km/h')
+    same('report', words(html))
+    expect(await page.$eval('.session', (e) => !/km\/h/.test(e.textContent)), 'km/h is left on the page')
+    expect(await scans() === before, `${await scans() - before} more scans for a change of unit`)
+    // back again: the first texts
+    await step('km/h again', () => pick('km/h, metres'))
+    expect(JSON.stringify({ perlap: await table('perlap'), why: await reasons() }) === JSON.stringify(km), 'km/h again is not what it was')
+    // from the cache, in the unit chosen meanwhile
+    const reopen = async () => {
+      await page.goto(`${page.base}?perf&r=${Math.random()}`)
+      await page.waitForSelector('#recent .recent-open', { timeout: 10000 })
+      await page.click('#recent .recent-open')
+      await page.waitForSelector(LAPS, { timeout: 30000 })
+      await ready()
+    }
+    const unit = (u) => page.evaluate((x) => localStorage.setItem('pacer.units', x), u)
+    await unit('mph')
+    await step('from the cache', reopen)
+    expect(await scans() === 0, 'the cached session was scanned again')
+    await all('from the cache')
+    // as an older build left it: no mph texts in the cache
+    const age = () => page.evaluate(() => new Promise((res, rej) => {
+      const strip = (o) => { if (!o || typeof o !== 'object' || ArrayBuffer.isView(o)) return; delete o.mph; Object.values(o).forEach(strip) }
+      const open = indexedDB.open('pacer')
+      open.onerror = () => rej(open.error)
+      open.onsuccess = () => {
+        const s = open.result.transaction('cache', 'readwrite').objectStore('cache'), all = s.getAll()
+        all.onsuccess = () => { for (const c of all.result) { strip(c.session.stats); strip(c.session.coaching); s.put(c) } }
+        s.transaction.oncomplete = () => { open.result.close(); res(all.result.length) }
+      }
+    }))
+    await page.waitForTimeout(500)   // the reopened session is kept again after its first frame
+    expect(await age() === 1, 'no cached session')
+    await unit('kmh')
+    await step('an older cache in km/h', reopen)
+    expect(await scans() === 0 && JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session did not open as it was')
+    await step('an older cache, then mph', () => pick('mph, feet'))
+    expect(JSON.stringify(await table('perlap')) === JSON.stringify(km.perlap), 'an older cached session, open: half in mph')
+    await step('an older cache in mph', reopen)
+    expect(await scans() === 1, `an older cached session with mph chosen: ${await scans()} scans`)
+    await all('read again')
+    return `${desk ? 'equal to the desktop in mph' : 'equal to the desktop\'s kept answers in mph'}: CORNERS, STRAIGHTS and its note, PER LAP, two tiles, two hovers, "${(await reasons())[0]}", the summary and the report; ` +
+      '0 scans for the choice and from the cache, 1 for a session an older build cached'
   },
 
   // WEB-100. "Compare with my lap" against the open recording, never shared: its laps, by distance, with a
@@ -3539,7 +4458,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(/hasn't been checked/.test(await text(page, '.soc-unsure')), 'no note that the track is not checked')
     await page.selectOption('.soc-acts select', 'open-1')
     await page.waitForFunction((t) => document.querySelector('.soc-legend').textContent.includes(t), one)
-    const S = await page.$$eval('.soc-lap .soc-table tbody tr', (r) => r.map((x) => Math.round(+x.children[2].textContent * 1000)))
+    const S = await page.$$eval('.soc-lap-sectors tbody tr', (r) => r.map((x) => Math.round(+x.children[2].textContent * 1000)))
     expect(await delta() === theirs - secs(one) && S[0] + S[1] + S[2] === S[3] && S[3] === secs(one), `lap 1: Δ ${await delta()}, thirds ${S}`)
     await page.focus('.soc-chart')
     await page.keyboard.press('End')
@@ -3550,7 +4469,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       await page.click('#nav >> text=Analyse')
       await page.click(`${LAPS}:nth-child(2) td:nth-child(2)`)
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
       await page.uncheck('.soc-check input')
       await page.click('.soc-sheet button.primary')
@@ -3662,7 +4581,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     expect(await selected(page) === '2' && await idx() === mark, `the open session moved: lap ${await selected(page)}, marker ${mark} → ${await idx()}`)
     const film = await step('with its video', async () => {
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select').selectOption({ label: 'Tinder Hollow' })
       await page.click('.soc-sheet button.primary')
       await page.click('.soc-sheet >> text=See it')
@@ -3735,7 +4654,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     const share = async (n, track, cls) => {
       await page.click('#nav >> text=Analyse')
       await page.click('#nav >> text=Share lap')
-      await page.waitForFunction(() => document.querySelectorAll('.soc-sheet option').length > 10)
+      await sheetReady(page)
       await page.locator('.soc-sheet label', { hasText: /^Lap/ }).locator('select').selectOption(String(n))
       await page.waitForTimeout(100)
       const opts = await page.locator('.soc-sheet label', { hasText: /^Track(?! name)/ }).locator('select')
@@ -3864,7 +4783,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     })
     const said = []
     let k = 0
-    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
+    for (const [h, sel] of [['#/lap/s1', '.soc-lap h1'], ['#/track/marrow-bay', '.soc-track-page h1'], ['#/u/apex_otter', '.soc-profile h1'], ['#/lap/s1/analysis', '.soc-study h1'], ['#/records', '.soc-record'], ['#/activity', '.soc-activity li'], ['#/search?q=t', '.soc-search li'], ['#/tracks', '.soc-tile'], ['#/me', '.soc-profile h1']]) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await step(h, () => page.waitForSelector(sel, { timeout: 20000 }))
       const seen = await page.evaluate(() => window.__seen)
@@ -3872,7 +4791,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       said.push(seen.length)
     }
     // Home (WEB-102) and the bare analysis screen: from the first frame on, whatever comes below.
-    for (const h of ['', '#/', '#/following', '#/analyse']) {
+    for (const h of ['', '#/', '#/following', '#/?class=Junior&sort=pace', '#/analyse']) {
       await page.goto(`${page.base}?n=${k++}${h}`)
       await page.waitForFunction(() => window.__seen.length > 5)
       expect((await page.evaluate(() => window.__seen)).every(Boolean), `"${h}": the drop screen is late`)
@@ -3883,7 +4802,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
     await page.goto(`${page.base}?n=${k++}#/lap/s1`)
     await step('back without the navigation', () => page.waitForSelector('#drop', { timeout: 20000 }))
     expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
-    return `7 addresses, ${said.join(' + ')} frames looked at, the drop screen in none; at Home's three addresses and at #/analyse in every one; back when the navigation does not load; 0 foreign requests`
+    return `9 addresses, ${said.join(' + ')} frames looked at, the drop screen in none; at Home's four addresses and at #/analyse in every one; back when the navigation does not load; 0 foreign requests`
     } finally {
       await page.context().close()
     }

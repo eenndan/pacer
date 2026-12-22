@@ -7,6 +7,8 @@
 
 import type { ChapterFile, Session } from '../contracts'
 import type { ChapterVideo } from '../demux/index'
+import { hasMph } from '../analysis/mph'
+import { U } from '../app/format'
 import { get, getAll, write } from './db'
 
 export const MAX_RECENT = 20
@@ -75,8 +77,10 @@ export async function listSessions(): Promise<SessionRecord[]> {
   }
 }
 
+/** The cached Session, or none. WEB-106: with mph chosen, one kept by an older build that has speeds in km/h only
+ *  counts as none, so its files (a reopen has them) are scanned once more. */
 export const loadCached = (id: string): Promise<CachedSession | undefined> =>
-  get<CachedSession>('cache', id).catch(() => undefined)
+  get<CachedSession>('cache', id).then((c) => (U.mph && c?.session.stats?.perLap?.[0] && !hasMph(c.session) ? undefined : c), () => undefined)
 
 function setCount(n: number): void {
   try {

@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import './social.css'
 import { type CanvasSize, observeCanvasSize } from '../app/canvas'
-import { kmh, lapTime } from '../app/format'
+import { U, kmh, lapTime } from '../app/format'
 import { api } from './api'
 import { fractionOf, isMaking, onClip } from './clipState'
 import { SocialError, type FeedPage, type LapMedia, type LapPost, type LapTrace, type Track, type User } from './contracts'
-import { begin, drawMap, drawSpark } from './draw'
+import { type Marks, begin, drawMap, drawSpark } from './draw'
 import { nothing, patchFeed, playOnOpen, type Kept } from './kept'
 import type { Refs } from './refs'
 import { to } from './routes'
@@ -92,9 +92,9 @@ export function Canvas(props: { draw: (ctx: CanvasRenderingContext2D, size: Canv
   return <canvas ref={ref} class={props.class} role="img" aria-label={props.label} />
 }
 
-export const LapMap = (props: { trace: LapTrace; class: string; at?: number | null; width?: number }) => (
-  <Canvas class={props.class} deps={[props.trace, props.at]} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at)}
-    label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} km/h`} />
+export const LapMap = (props: { trace: LapTrace; class: string; at?: number | null; width?: number; marks?: Marks }) => (
+  <Canvas class={props.class} deps={[props.trace, props.at, props.marks]} draw={(c, s) => drawMap(c, s, props.trace, props.width, props.at, props.marks)}
+    label={`The lap's line, coloured by speed from ${kmh(props.trace.minSpeed)} to ${kmh(props.trace.maxSpeed)} ${U.speed}`} />
 )
 export const TrackOutline = (props: { track: Track; class: string }) => (
   <Canvas class={props.class} deps={[props.track]} draw={(c, s) => drawMap(c, s, props.track)} label={`Outline of ${props.track.name}`} />
@@ -115,6 +115,7 @@ export function Tags(props: { post: LapPost }) {
       <span class="soc-tag">{post.conditions}</span>
       <Honours post={post} />
       {post.media?.state === 'ready' ? <span class="soc-tag">Video</span> : null}
+      {!post.offRecord ? null : <span class="soc-tag tnum" title="Against the record of its class there">+{(100 * post.offRecord).toFixed(1)}%</span>}
       {post.visibility === 'public' ? null : <span class="soc-tag own">{post.visibility === 'private' ? 'Only me' : 'Followers'}</span>}
     </span>
   )
@@ -238,8 +239,8 @@ export function LapCard(props: { post: LapPost }) {
           <a class="soc-track" href={to.track(post.track.id)}>{post.track.name}</a>
           <Tags post={post} />
           <Canvas class="soc-spark" deps={[post.trace]} draw={(c, s) => drawSpark(c, s, post.trace)}
-            label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} km/h`} />
-          <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} km/h</span>
+            label={`Speed over the lap, ${kmh(post.trace.minSpeed)} to ${kmh(post.trace.maxSpeed)} ${U.speed}`} />
+          <span class="note tnum">{kmh(post.trace.minSpeed)}–{kmh(post.trace.maxSpeed)} {U.speed}</span>
         </div>
       </div>
       {post.caption ? <p class="soc-caption">{post.caption}</p> : null}
@@ -252,13 +253,13 @@ export function LapCard(props: { post: LapPost }) {
 }
 
 /** A lap in a grid: a profile's, a track's. */
-export function LapTile(props: { post: LapPost; by?: boolean }) {
+export function LapTile(props: { post: LapPost; by?: boolean | 'both' }) {
   const { post } = props
   return (
     <a class="soc-tile" href={to.lap(post.id)}>
       <LapMap trace={post.trace} class="soc-map" width={3} />
       <span class="soc-tile-time tnum">{lapTime(post.lapTimeS)}</span>
-      <span class="soc-tile-what">{props.by ? post.author.name : post.track.name}</span>
+      <span class="soc-tile-what">{props.by === 'both' ? `${post.author.name} · ${post.track.name}` : props.by ? post.author.name : post.track.name}</span>
       <span class="note">{day(post.createdAt)}</span>
       <Tags post={post} />
     </a>
@@ -267,7 +268,7 @@ export function LapTile(props: { post: LapPost; by?: boolean }) {
 
 /** Pages of laps: the next one is fetched as its button nears the window; the button is there for a
  *  keyboard, and for a page that failed. `kept` outlives the list, so Back finds it as it was. */
-export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; kept?: Kept; grid?: boolean; by?: boolean; empty: ComponentChildren }) {
+export function LapList(props: { load: (cursor: string | null) => Promise<FeedPage>; kept?: Kept; grid?: boolean; by?: boolean | 'both'; empty: ComponentChildren }) {
   const [own] = useState(nothing)
   const k = props.kept ?? own
   const [, draw] = useState(0)
