@@ -42,7 +42,7 @@ const g = globalThis as Record<string, unknown>
 g.self = globalThis
 g.document = { body: { classList: { contains: () => false } }, createElement: () => new Video(), querySelectorAll: () => [] }
 g.createImageBitmap = createImageBitmap
-g.IDBKeyRange = { upperBound: (upper: string) => ({ upper }) }   // store.ts knows this one kind
+g.IDBKeyRange = { bound: (lower: string, upper: string) => ({ lower, upper }) }   // store.ts knows this one kind
 Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
 // Between the tabs of one browser: here a stream to each page does it (server.ts).
 delete g.BroadcastChannel

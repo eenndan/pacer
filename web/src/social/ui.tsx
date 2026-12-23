@@ -211,6 +211,7 @@ otherScreen()
 const drawings: { of: object; as: string; from: HTMLCanvasElement }[] = []
 const PIXELS = 8e6
 function putBy(of: object, as: string, from: HTMLCanvasElement): void {
+  from.remove()   // in its page, which has gone, it would hold all of that (WEB-148)
   drawings.push({ of, as, from })
   let n = 0
   for (let i = drawings.length; i--;) if ((n += drawings[i]!.from.width * drawings[i]!.from.height) > PIXELS) return void drawings.splice(0, i + 1)

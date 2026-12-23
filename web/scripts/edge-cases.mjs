@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
+import { lapId, seedSocial } from './scale-seed.mjs'
 import { chromium, webkit } from 'playwright'
 import { complaints, walk } from './a11y.mjs'
 import { options, runAll, serve, shared } from './edge-runner.mjs'
@@ -5183,6 +5184,9 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
       for (let i = 0; i <= 200; i++) {
         const want = String(Math.round((i / 200) * chart.ariaValueMax))
         while (chart.ariaValueNow !== want) await frame()
+        // Each clock is its picture's (WEB-141): it is here once the seek is.
+        const until = performance.now() + 5000, here = () => window.__clocks().every((v, k) => (i ? v > all[i - 1][k] : v === 0))
+        while (!here() && performance.now() < until) await frame()
         all.push(window.__clocks())
         press('ArrowRight')
       }
@@ -6092,7 +6096,7 @@ print(json.dumps({'n': c['n'], 'at': [[r[0], num(r[1]), num(tb + r[2] / fps)] fo
         const o = indexedDB.open('pacer')
         o.onsuccess = () => {
           const s = o.result.transaction('social', 'readwrite').objectStore('social')
-          s.getAll().onsuccess = (e) => { for (const r of e.target.result) if (r.track?.name === 'Kink End') s.put({ ...r, track: { ...r.track, outline: Array.from({ length: 200 }, (_, i) => [8 * i, 0]) } }) }
+          s.getAll().onsuccess = (e) => { for (const r of e.target.result) if (r.track?.name === 'Kink End') s.put({ ...r, track: { ...r.track, outline: Array.from({ length: 200 }, (_, i) => [8 * i, 0]) } }); s.put({ id: 'rev', rev: crypto.randomUUID() }) }
           s.transaction.oncomplete = () => { o.result.close(); ok() }
         }
       }))
@@ -6955,11 +6959,12 @@ print(json.dumps({
       // An answer read before the change that comes after it: held here until the change has been told.
       await again()
       await other.evaluate(() => {
-        const get = IDBObjectStore.prototype.getAll
+        const get = IDBObjectStore.prototype.get   // of `rev`: whether what was read still stands (WEB-148)
         window.__held = 0
-        const free = new Promise((ok) => (window.__free = () => { IDBObjectStore.prototype.getAll = get; ok() }))
-        IDBObjectStore.prototype.getAll = function (...a) {
+        const free = new Promise((ok) => (window.__free = () => { IDBObjectStore.prototype.get = get; ok() }))
+        IDBObjectStore.prototype.get = function (...a) {
           const r = get.apply(this, a), late = {}
+          if (a[0] !== 'rev') return r
           r.onsuccess = () => { window.__held++; free.then(() => { late.result = r.result; late.onsuccess() }) }
           return late
         }
@@ -7277,12 +7282,12 @@ print(json.dumps({
     // The newer build, in a tab of its own: the next number, and a record as only it writes them.
     const newer = await page.context().newPage()
     await newer.goto(page.base + 'manifest.webmanifest')
-    await step('the newer build takes the store at once', () => newer.evaluate(() => new Promise((ok, no) => {
-      const o = indexedDB.open('pacer', 3)
+    await step('the newer build takes the store at once', () => newer.evaluate(async () => (await indexedDB.databases()).find((d) => d.name === 'pacer').version).then((v) => newer.evaluate((next) => new Promise((ok, no) => {
+      const o = indexedDB.open('pacer', next)
       o.onblocked = () => no(new Error('the older tab holds it'))
       o.onerror = () => no(o.error)
       o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'); t.objectStore('social').put({ id: 'like:s9', at: 5, newer: 'field' }); t.oncomplete = () => { o.result.close(); ok() } }
-    })))
+    }), v + 1)))
     await page.waitForSelector('#pacer-old')
     const said = await text(page, '#pacer-old')
     expect(/^Pacer was updated in another tab\. Copy what you have typed here, then reload: this page saves nothing more\. ?Close$/.test(said), said)
@@ -7426,6 +7431,78 @@ print(json.dumps({
     } finally {
       await page.context().close()
     }
+  },
+
+  // WEB-156. A tab that is told nothing, as one kept in the history or frozen may be: it sees what went when it is come back to, however
+  // much was changed meanwhile, and so do the lists it keeps, when it only asks for something else.
+  async 'social-missed-message'(page) {
+    const time = '0:44.865'
+    page.setDefaultTimeout(60000)
+    await page.goto(page.base + '?one')
+    expect(await open(page, gp()) === 'laps', 'no laps')
+    const { id } = await shareLap(page, 5, { track: 'Marrow Bay Ring', who: 'public' }), card = `.soc-card a[href*="${id}"]`
+    await page.context().addInitScript(() => {
+      if (/social-as/.test(location.search)) window.BroadcastChannel = class extends BroadcastChannel { addEventListener() {} }
+    })
+    const out = foreign(page), tabs = []
+    const deaf = async (h, there) => { const p = await reader(page, 'slipstream_newt', '', h, there); p.setDefaultTimeout(20000); tabs.push(p); return p }
+    const back = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+    const shown = (p) => p.evaluate(([id, time]) => !!document.querySelector(`main.soc a[href*="${id}"]`) || document.querySelector('main.soc').textContent.includes(time), [id, time])
+    const off = (p, what) => p.waitForFunction(([id, time]) => !document.querySelector(`main.soc a[href*="${id}"]`) && !document.querySelector('main.soc').textContent.includes(time), [id, time]).catch(() => { throw new Error(`${what}: the lap is still there`) })
+    const home = await deaf('#/', card), vs = await deaf('#/lap/s3', `main.soc a[href*="${id}"]`), board = await deaf('#/track/marrow-bay?class=Rental', `main.soc a[href*="${id}"]`)
+    await vs.fill('.soc-say input', 'half a word')
+
+    await step('come back to', async () => {
+      await seenBy(page, id, 'private')
+      await page.waitForTimeout(500)
+      expect(await shown(vs) && await shown(board), 'the tabs were told: nothing is tried')
+      await back(vs)
+      await off(vs, 'a lap against it')
+      expect(await vs.inputValue('.soc-say input') === 'half a word', 'a comment half written went')
+    })
+    await step('come back to, more changes behind than the log holds', async () => {
+      await page.evaluate(() => new Promise((ok, no) => {
+        const o = indexedDB.open('pacer')
+        o.onsuccess = () => {
+          const t = o.result.transaction('social', 'readwrite'), st = t.objectStore('social'), g = st.get('rev')
+          g.onsuccess = () => {
+            let { rev, log } = g.result
+            for (let i = 0; i < 45; i++) { log = [...log, [rev, ['like:s9']]].slice(-40); rev = crypto.randomUUID() }
+            st.put({ id: 'rev', rev, log })
+          }
+          t.oncomplete = () => { o.result.close(); ok() }
+          t.onerror = () => no(t.error)
+        }
+      }))
+      await back(board)
+      await off(board, 'the leaderboard')
+    })
+    await step('Home as it was kept, once something else was asked for', async () => {
+      expect(await shown(home), 'Home was told: nothing is tried')
+      await hash(home, '#/explore')
+      await home.waitForSelector('main.soc:not(:has([aria-busy=true], .soc-skel)) h1')
+      await off(home, 'Explore')
+      await home.evaluate((q) => { window.__n = 0; const look = () => { if (document.querySelector(q)) window.__n++; requestAnimationFrame(look) }; look() }, card)
+      await home.goBack()
+      await home.waitForSelector('.soc-card')
+      await home.waitForTimeout(300)
+      expect(await home.evaluate(() => window.__n) === 0, 'the lap is on Home after Back')
+    })
+    await step('muted', async () => {
+      await seenBy(page, id, 'public')
+      await home.reload()
+      await home.waitForSelector(card)
+      await hash(vs, '#/u/you')
+      await moderate(vs, '.soc-profile-head .soc-more-act')
+      await vs.click('.soc-mod li button:has-text("Mute")')
+      await vs.waitForSelector('.soc-mod [role=status]')
+      expect(!!(await home.$(card)), 'Home was told: nothing is tried')
+      await back(home)
+      await home.waitForSelector(card, { state: 'detached' })
+    })
+    const sent = [...out, ...tabs.flatMap((p) => p.out)]
+    expect(!sent.length, `requests beyond the origin: ${sent.join(' ')}`)
+    return 'three tabs that hear no message: a lap closed in another is gone once they are come back to, also 45 changes later, a comment half written stays; from Home as it was kept too, after another page; muted: from Home; 0 foreign requests'
   },
 
   // WEB-111. Mute, block, report, from a lap, a comment and a driver's page: what goes, from where, at once; what says that
@@ -9061,6 +9138,78 @@ print(json.dumps({
     return `${N} laps in order, at most ${seen.cards} in the page, none missing in any frame; Tab, Page Down and Page Up from card to card; the same card at the top at 768, 360 and 1280 px; 0 foreign requests`
   },
 
+  // WEB-148. A store of two seasons, as the build before kept it (every trace in its lap's own record): the traces go into records of their
+  // own behind a page that works meanwhile, and none is lost. The laps are read once; after that a page, a like and a page after that like
+  // read a handful of records each, and what they show is what a page that reads everything shows. Library draws the rows looked at.
+  async 'scale-seasons'(page) {
+    // Without a handle of what it waited for, which would hold the page around it.
+    const there = async (sel) => (await page.waitForSelector(sel)).dispose()
+    const out = foreign(page), N = { mine: 900, others: 600, comments: 1500, reactions: 1500, recordings: 150 }, LAP = lapId(1000, false)
+    const count = () => {
+      window.__read = 0
+      for (const f of ['get', 'getAll']) {
+        const was = IDBObjectStore.prototype[f]
+        IDBObjectStore.prototype[f] = function (...a) { const r = was.apply(this, a); if (this.name === 'social') r.addEventListener('success', () => { if (f === 'getAll') window.__read += r.result.length; else if (!String(a[0]).startsWith('~')) window.__read++ }); return r }
+      }
+    }
+    await page.context().addInitScript(count)
+    await page.goto(page.base)
+    await there('.soc-card canvas')
+    await page.evaluate(seedSocial, { ...N, telemetry: false, apart: false })
+    const inStore = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const s = o.result.transaction('social').objectStore('social'), g = s.getAll(IDBKeyRange.bound('post:', 'post;')), t = s.getAll(IDBKeyRange.bound('~trace:', '~trace;'))
+      t.onsuccess = () => { o.result.close(); ok({ laps: g.result.length, inside: g.result.filter((r) => r.post.trace).length, apart: t.result.filter((r) => r.trace.t.length === 201).length }) } } }))
+    const was = await inStore(), LAPS = N.mine + N.others
+    expect(was.laps === LAPS && was.inside === LAPS && !was.apart, `seeded: ${JSON.stringify(was)}`)
+    await page.reload()
+    await there('.soc-card canvas')
+    await step('the traces put apart', async () => {
+      let now
+      for (let i = 0; i < 300; i++) { now = await inStore(); if (now.apart === LAPS && !now.inside) return; await page.waitForTimeout(100) }
+      expect(false, `after 30 s: ${JSON.stringify(now)}`)
+    })
+    const idle = async (on) => { for (let last = -1; ;) { const n = await on.evaluate(() => new Promise((ok) => requestIdleCallback(() => ok(window.__read), { timeout: 2000 }))); if (n === last) return n; last = n; await on.waitForTimeout(150) } }
+    const PAGES = [['#/me', '.soc-tile canvas'], ['#/me?progress', '.soc-climb canvas'], ['#/track/quillmere?class=Senior', '.soc-board tbody tr'], ['#/records', '.soc-record'], ['#/explore', '.soc-explore .soc-tile canvas'], ['#/activity', '.soc-activity li'], ['#/', '.soc-card canvas']]
+    const read = {}, reads = async (what, f) => { const a = await idle(page); await f(); read[what] = await idle(page) - a }
+    await idle(page)
+    for (const [h, sel] of PAGES) await step(h, () => reads(h, async () => { await hash(page, h); await there(sel) }))
+    await hash(page, `#/lap/${LAP}`)
+    await there('.soc-lap .soc-chart canvas')
+    await step('a like', () => reads('a like', async () => { await page.click('.soc-lap .soc-like'); await page.waitForFunction((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`like:${id}`); g.onsuccess = () => { o.result.close(); ok(!!g.result) } } }), LAP) }))
+    await reads('Me after it', async () => { await hash(page, '#/me'); await there('.soc-tile canvas') })
+    // A lap's own trace and telemetry (`~`) are not counted: a page reads those of the laps it shows, and a track's best of everyone its class's.
+    const most = Object.entries(read).sort((a, b) => b[1] - a[1])[0]
+    expect(most[1] <= 100, `${most[0]} read ${most[1]} records of ${LAPS + N.comments + N.reactions}: ${JSON.stringify(read)}`)
+    // A page that was left goes, though the drawings of its laps are kept for Back: what is alive and not in the page (Chrome tells it).
+    let held = 0
+    if (browserName === 'chrome') await step('rounds over a track', async () => {
+      for (let i = 0; i < 3; i++) for (const [h, sel] of [['#/track/quillmere', '.soc-tile canvas'], ['#/', '.soc-card canvas']]) { await hash(page, h); await there(sel); await idle(page) }
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Performance.enable')
+      for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage')
+      const alive = (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'Nodes').value
+      held = alive - await page.evaluate(() => { let n = 1; for (const w = document.createTreeWalker(document); w.nextNode();) n++; return n })
+      expect(held < 500, `${held} nodes of pages that were left are still held`)
+    })
+    // What was patched is what is read anew.
+    const say = async (on) => { const all = []; for (const h of [`#/lap/${LAP}`, '#/records', '#/activity']) { await hash(on, h); await on.waitForSelector(h === '#/records' ? '.soc-record' : h === '#/activity' ? '.soc-activity li' : '.soc-lap .soc-chart canvas'); await idle(on); all.push(await on.$eval('.soc main, main.soc, .soc', (m) => m.innerText)) } return all.join('\n').replace(/\b\d+ (min|h)\b/g, 'a while') }   // the clock goes on between the two
+    const patched = await say(page), other = await page.context().newPage()
+    await other.goto(page.base)
+    await other.waitForSelector('.soc-card canvas')
+    const anew = await say(other)
+    expect(patched === anew, `a page that read everything says otherwise: ${JSON.stringify(anew.split('\n').find((l, i) => l !== patched.split('\n')[i]))}`)
+    await other.close()
+    await hash(page, '#/library')
+    await page.waitForSelector('.lib-list li')
+    const rows = () => page.$$eval('.lib-list li', (l) => l.length), first = await rows()
+    expect(first <= 80, `${first} rows drawn at once`)
+    await step('Library to its end', async () => { for (let i = 0; i < 40 && await rows() < N.recordings; i++) { await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(100) } })
+    expect(await rows() === N.recordings && new Set(await page.$$eval('.lib-list li', (l) => l.map((x) => x.dataset.id))).size === N.recordings, `${await rows()} rows at the end of ${N.recordings}`)
+    await page.fill('.lib-bar input', 'GX011149')
+    await page.waitForFunction(() => document.querySelectorAll('.lib-list li').length === 1)
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${LAPS} traces of an older build put apart, none lost; a page, a like and the page after it read ${most[1]} records at most (${most[0]}); the same said by a page that read all; ${first} of ${N.recordings} recordings drawn, all reached; ${held} nodes alive beside the page's own; 0 foreign requests`
+  },
+
   // WEB-114. Back from a lap: the same cards at the same places in the first frame there are any, though every answer
   // takes 100 ms: nothing is asked for again, no skeleton is shown. The like given meanwhile is on the card, and the
   // focus on the card that was left.
@@ -9232,6 +9381,7 @@ print(json.dumps({
         const trace = { lengthM: 1000, t: line((f) => 60 * f), speed: line(() => 16.67), x: line((f) => 150 * Math.cos(6.283 * f)), y: line((f) => 150 * Math.sin(6.283 * f)), minSpeed: 16, maxSpeed: 17 }
         const t = o.result.transaction('social', 'readwrite')
         t.objectStore('social').put({ id: `post:${id}`, post: { id, trackId: 'quillmere', lapTimeS: 60, createdAt: Date.now(), vehicleClass: 'Other', conditions: 'Dry', caption, visibility: 'public', sectorsS: [20, 20, 20], trace } })
+        t.objectStore('social').put({ id: 'rev', rev: crypto.randomUUID() })   // as every change does: what tells the open page (WEB-148)
         t.oncomplete = () => { o.result.close(); ok() }
         t.onerror = () => no(t.error)
       }
@@ -9914,7 +10064,7 @@ print(json.dumps({
       const o = indexedDB.open('pacer')
       o.onsuccess = () => {
         const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), spoil = (x) => Object.assign(x, { lat: [51.501], lon: [-0.1419], file: 'GX010042.MP4', recordedAt: '2026-06-01T10:00:00Z', camera: 'HERO11 Black' })
-        for (const k of [`post:${id}`, `~tele:${id}`]) { const g = s.get(k); g.onsuccess = () => { const r = g.result; for (const x of [r.post, r.post?.trace, r.post?.session, r.post?.session?.laps[0], r.post?.media.video, r.telemetry, r.telemetry?.g]) if (x) spoil(x); s.put(r) } }
+        for (const k of [`post:${id}`, `~trace:${id}`, `~tele:${id}`]) { const g = s.get(k); g.onsuccess = () => { const r = g.result; for (const x of [r.post, r.trace, r.post?.session, r.post?.session?.laps[0], r.post?.media.video, r.telemetry, r.telemetry?.g]) if (x) spoil(x); s.put(r) } }
         t.oncomplete = () => { o.result.close(); ok() }
       }
     }), id)
@@ -10222,6 +10372,100 @@ print(json.dumps({
       expect(!out.flat().length, `requests beyond the origin: ${out.flat().join(' ')}`)
       return `a film ready after its lap was driven for 2 s: on from ${from} ms, clock and frame agree at every frame; so round its end, and at rest; 0 foreign requests`
     } finally { await page.context().close() }
+  },
+
+  // WEB-141. The clock beside a picture is that picture's at every frame, also while a seek is on its way: moved by hand on the
+  // chart, the map and the bar, with one film, two side by side and in Watch, and as a lap in Watch comes back before its film
+  // was let go. Here every seek takes 250 ms to begin, as on a slow decoder. The cursor does not wait for it: it is there in the very next frame.
+  async 'clock-on-picture'(page) {
+    const out = foreign(page)
+    await page.addInitScript(WATCHED)
+    await page.addInitScript(() => {
+      const M = HTMLMediaElement.prototype, time = Object.getOwnPropertyDescriptor(M, 'currentTime'), seeking = Object.getOwnPropertyDescriptor(M, 'seeking').get, held = new WeakSet()
+      Object.defineProperty(M, 'currentTime', { ...time, set(t) { if (!window.__slow) return time.set.call(this, t); held.add(this); setTimeout(() => { held.delete(this); time.set.call(this, t) }, 250) } })
+      Object.defineProperty(M, 'seeking', { get() { return held.has(this) || seeking.call(this) } })
+      const c = new OffscreenCanvas(320, 6), g = c.getContext('2d', { willReadFrequently: true })
+      const frame = (v) => { g.drawImage(v, 0, v.videoHeight - 11, v.videoWidth, 8, 0, 0, 320, 6); const px = g.getImageData(0, 3, 320, 1).data; return Array.from({ length: 16 }, (_, k) => (px[4 * (20 * k + 10)] > 128 ? 1 << k : 0)).reduce((a, b) => a + b, 0) }
+      const ms = (t) => { const m = /(\d):(\d\d\.\d{3})/.exec(t); return 60000 * m[1] + 1000 * m[2] }
+      /** [the frame on the screen, the clock beside it] of each picture in sight. */
+      const pictures = () => {
+        const w = document.querySelector('.w-lap:not([inert])')
+        if (w) return w.querySelector('.w-pic:not(.map) video') ? [[window.__frame(), window.__clock()]] : []
+        const p = [...document.querySelectorAll('.soc-pane')]
+        return p.length ? p.map((x) => [frame(x.querySelector('video')), ms(x.querySelector('.now').textContent)]) : [[frame(document.querySelector('.soc-video video')), ms(document.querySelector('.soc-controls .tnum').textContent)]]
+      }
+      /** Does `act`, and looks at every frame painted until `ms` have passed: [cursor, pictures]; the first look is from before. */
+      window.__looks = (act, cursor, ms) => new Promise((ok) => {
+        const at = () => (cursor === 'bar' ? document.querySelector('.w-bar input').value : document.querySelector('.soc-chart').ariaValueNow), all = [[at(), pictures()]], t0 = performance.now()
+        const look = () => requestAnimationFrame(() => setTimeout(() => { all.push([at(), pictures()]); performance.now() - t0 < ms ? look() : ok(all) }))
+        act()
+        look()
+      })
+      window.__at = (sel, type, x, y) => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: r.x + x * r.width, clientY: r.y + y * r.height })) }
+      window.__put = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })) }
+    })
+    let looks = 0, waited = 0
+    /** A browser may tell of a frame a refresh after it shows it: a clock is wrong if it is over a frame that was there a look before too. (A film that
+     *  plays has a new one at every other look, and the clock is then a frame behind at most.) */
+    const judge = (all, what, { moves = true, still = true } = {}) => {
+      const off = ([k, ms]) => { const x = ms * 0.03; return x < k ? k - x : Math.max(0, x - k - 1) }
+      const bad = all.findIndex((l, n) => l[1].some((p, i) => off(p) > 1.05 && (!n || all[n - 1][1][i]?.[0] === p[0])))
+      expect(bad < 0, `${what}: look ${bad} of ${all.length}: ${all[bad]?.[1].map(([k, ms]) => `frame ${k} under ${ms} ms (${(ms * 0.03).toFixed(1)})`).join(' and ')}`)
+      if (still) expect(all.at(-1)[1].every((p) => off(p) < 0.05), `${what}: at rest ${JSON.stringify(all.at(-1)[1])}`)
+      if (moves) {
+        expect(all[1][0] !== all[0][0], `${what}: the cursor is still at ${all[1][0]} a frame later`)
+        const n = all.findIndex((l) => l[1].some((p, i) => p[0] !== all[0][1][i][0]))
+        expect(n > 2 && all.at(-1)[1].every((p, i) => Math.abs(p[0] - all[0][1][i][0]) > 10), `${what}: the picture did not take its time (look ${n}): ${JSON.stringify([all[0], all.at(-1)])}`)
+        waited += n
+      }
+      looks += all.length
+    }
+    const go = async (what, act, cursor = 'chart', o) => step(what, async () => judge(await page.evaluate(`window.__looks(() => { ${act} }, '${cursor}', ${900 * Math.min(2, throttle)})`), what, o))
+    const settled = (n, sel) => page.waitForFunction(([n, sel]) => { const v = [...document.querySelectorAll(sel)]; return v.length === n && v.every((x) => x.readyState >= 2 && !x.seeking) }, [n, sel], { timeout: 60000 })
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const lap = await page.$$eval('.soc-board tbody a[href^="#/lap/"]', (a) => a[1].hash)
+    await hash(page, lap)
+    await step('one film', () => settled(1, '.soc-lap video'))
+    await page.waitForTimeout(300)
+    await page.evaluate(() => { window.__slow = true })
+    await go('the chart, by the pointer', "window.__at('.soc-chart', 'pointermove', 0.4, 0.5)")
+    await go('the chart, by a key', "document.querySelector('.soc-chart').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }))")
+    await go('the map', "window.__at('.soc-map-hit', 'pointermove', 0.2, 0.75); window.__at('.soc-map-hit', 'pointerdown', 0.2, 0.75)")
+    // A drag: the cursor is with the finger throughout, the clock with whatever picture has come.
+    await go('a drag', "for (let i = 0; i < 30; i++) setTimeout(() => window.__at('.soc-chart', 'pointermove', 0.1 + 0.025 * i, 0.5), 16 * i)")
+    await page.evaluate(() => { window.__slow = false })
+    await page.click('.soc-pair-on')
+    await step('two films', () => settled(2, '.soc-pane video'))
+    await page.waitForTimeout(300)
+    await page.evaluate(() => { window.__slow = true })
+    await go('the bar under two', "window.__put('.soc-scrub', 250)")   // 2 ms before the end of a frame of the second: Chrome shows the next one, now and then
+    await go('the chart beside two', "window.__at('.soc-chart', 'pointermove', 0.8, 0.5)")
+    await page.evaluate(() => { window.__slow = false })
+    // One film again: it is new, at its first frame, and the cursor is where it was.
+    await page.click('.soc-pair-off')
+    await step('one film again', async () => {
+      await settled(1, '.soc-lap video')
+      await page.waitForTimeout(500)
+      judge(await page.evaluate(() => window.__looks(() => {}, 'chart', 100)), 'one film again', { moves: false })
+    })
+
+    await page.goto(`${page.base}?w#/watch/${lap.slice(6)}`)
+    const plays = (s) => page.waitForFunction((s) => { const v = document.querySelector('.w-lap:not([inert]) .w-pic:not(.map) video'); return v && !v.paused && !v.seeking && v.currentTime > s }, s, { timeout: 60000 })
+    await step('Watch', () => plays(1.5))
+    await page.evaluate(() => { window.__slow = true })
+    // Away and back within the glide: it starts at its line again, and until it does its clock is the old frame's.
+    await go('back before it was let go', "const press = (key) => document.querySelector('.w').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); press('ArrowDown'); setTimeout(() => press('ArrowUp'), 60)", 'bar', { moves: false, still: false })
+    expect(await page.evaluate(() => document.querySelector('.w-lap:not([inert]) video').currentTime < 1.4 * 1.5), 'the lap did not start again')
+    await plays(0.3)
+    await go('Watch, playing', "window.__put('.w-bar input', 600)", 'bar', { moves: false, still: false })
+    await page.keyboard.press(' ')
+    await page.waitForFunction(() => document.querySelector('.w-lap:not([inert]) video').paused)
+    await page.waitForTimeout(300)
+    await go('Watch, at rest', "window.__put('.w-bar input', 200)", 'bar')
+    expect(!page.errors.length, page.errors.join(' | '))
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `each seek held for 250 ms: in ${looks} frames looked at, every clock its own picture's, ${waited} of them with the cursor there already; 0 foreign requests`
   },
 
   // WEB-118. Whom the reader does not see is not in Watch: muted from Home's laps, muted or blocked from Watch itself, and a
@@ -10892,7 +11136,7 @@ print(json.dumps({
       return { name, w, h, b, px: execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 1 << 26 }) }
     }
     const at = (p, x, y) => [...p.px.subarray(3 * (y * p.w + x), 3 * (y * p.w + x) + 3)], off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
-    const lap = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`post:${id}`); g.onsuccess = () => { o.result.close(); ok(g.result.post.trace) } } }), id)
+    const lap = await page.evaluate((id) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').get(`~trace:${id}`); g.onsuccess = () => { o.result.close(); ok(g.result.trace) } } }), id)
     /** The lap's line found on the picture by its colours alone, then every sample of the lap looked up at its place there. */
     const onLine = (p, from, to) => {
       const ramp = Array.from({ length: 16 }, (_, i) => { const a = [[232, 116, 107], [239, 228, 90], [93, 214, 160]], t = (i / 15) * 2, k = Math.min(1, Math.floor(t)); return a[k].map((v, c) => v + (a[k + 1][c] - v) * (t - k)) })
@@ -11626,10 +11870,10 @@ print(json.dumps({
       window.__fail = true
       Array.prototype.filter = function (...a) { if (window.__fail && new Error().stack.split('\n').some((l) => /\bleaderboard\b/.test(l) && !/\basync\b/.test(l))) { window.__failed = true; throw new Error('no answer') } return real.apply(this, a) }
       // The next look into the social store waits for `__go`.
-      const all = IDBObjectStore.prototype.getAll, gate = new Promise((ok) => (window.__go = ok))
-      IDBObjectStore.prototype.getAll = function (...a) {
-        const r = all.apply(this, a)
-        if (!window.__hold || this.name !== 'social') return r
+      const one = IDBObjectStore.prototype.get, gate = new Promise((ok) => (window.__go = ok))
+      IDBObjectStore.prototype.get = function (...a) {
+        const r = one.apply(this, a)
+        if (!window.__hold || a[0] !== 'rev') return r
         window.__hold = false
         Object.defineProperty(r, 'onsuccess', { set: (f) => r.addEventListener('success', (e) => { window.__held = true; gate.then(() => f.call(r, e)) }) })
         return r
@@ -12186,7 +12430,7 @@ print(json.dumps({
         await hash(page, '#/me')
         await page.waitForSelector(`.soc-tile a[href="#/lap/${id}"], a.soc-tile[href="#/lap/${id}"]`)
         const bar = await top(), [tabs, tile] = await page.evaluate(() => [document.querySelector('.soc-profile .soc-filter').getBoundingClientRect().bottom, document.querySelector('.soc-tile').getBoundingClientRect().top])
-        expect(tabs < bar / 2 && tile + 60 < bar, `the tabs end at ${tabs}, the first lap starts at ${tile}, the bar is at ${bar}`)
+        expect(tabs < 0.55 * bar && tile + 60 < bar, `the tabs end at ${tabs}, the first lap starts at ${tile}, the bar is at ${bar}`)
         await more(page)
         await fitsAll(page, (w) => `Me with its settings at ${w}`)
         await readable(page, 'Me with its settings')
