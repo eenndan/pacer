@@ -7014,6 +7014,211 @@ print(json.dumps({
     return `${x.recs.length} records this week as the Records page has them, 6 laps nearest one in Home's order, saved ${x.saves.join(', ')} times, ${x.busy.length} tracks; ${x.who[0]} followed and gone from it; sixty days later the latest instead; nothing of it fetched on Home; inside 360, 768 and 1280 px; 0 foreign requests`
   },
 
+  // WEB-126. Challenges: one of each state whatever the day, nothing of it fetched on Home; a shared lap says where it counts, on the
+  // sheet, its page and the standings, and is out of them once hidden; one of my own ends while it is looked at, and Activity has it.
+  async 'social-challenges'(page) {
+    const out = foreign(page), asked = []
+    page.on('request', (r) => asked.push(r.url()))
+    await dayAfter(page)
+    await page.goto(page.base)
+    await page.waitForSelector('.soc-card canvas')
+    await page.waitForSelector('.soc-rec-time')
+    await page.waitForTimeout(300)
+    const early = asked.filter((u) => /(ChallengeList|Challenges|Clubs|Standings|groups)-/.test(u))
+    expect(!early.length, `fetched on Home: ${early}`)
+    await page.click('#nav >> text=Explore')
+    await page.waitForSelector('.soc-chals li')
+    const tags = await page.$$eval('.soc-chals .soc-tag', (t) => t.map((x) => x.textContent))
+    expect(['Running', 'Upcoming', 'Finished'].every((s) => tags.includes(s)), `on Explore: ${tags}`)
+    const rows = () => page.$$eval('.soc-stand tbody tr', (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].querySelector('.soc-who > span:last-child').textContent, x.cells[2].textContent, x.classList.contains('mine')].join()))
+    const at = async (id, sel = '.soc-group-head h1') => { await hash(page, `#/challenge/${id}`); await page.waitForSelector(sel) }
+    await page.click('.soc-chals >> text=Marrow Bay, December 2026')
+    await page.waitForSelector('.soc-stand tbody tr')
+    const was = await rows()
+    expect(was.length === 3 && /^10 d 1[12] h$/.test(await text(page, '.soc-left')) && await page.$('.soc-podium') === null, `running: ${was}, ${await text(page, '.soc-left')} left`)
+    expect(/counts if it was shared in this time\. When a lap was driven is not in it/.test(await text(page, '.soc-panel:last-child > .note')), 'it does not say that the share is what counts')
+    await at('x-week-2', '.soc-podium li')
+    expect((await page.$$eval('.soc-podium .place', (p) => p.map((x) => x.textContent))).join() === '1st,2nd,3rd' && /^21 Dec 2026$/.test(await text(page, '.soc-left')), 'the podium of last week')
+    await at('x-week-4')
+    await page.waitForSelector('text=It has not started.')
+
+    const lap = await step('a lap shared', async () => {
+      expect(await open(page, gp(), '?r') === 'laps', 'no laps')
+      await page.click('#nav >> text=Share lap')
+      await sheetReady(page)
+      const field = (name) => page.locator('.soc-sheet label', { hasText: name }).locator('select')
+      await field(/^Track(?! name)/).selectOption({ label: 'Marrow Bay Ring' })
+      await field('Class').selectOption('Junior')
+      if (await page.isChecked('.soc-check input')) await page.uncheck('.soc-check input')
+      await page.click('.soc-sheet button.primary')
+      await page.waitForSelector('text=Shared on this browser')
+      const said = await text(page, '.soc-sheet .soc-counts')
+      expect(/^Counts in Marrow Bay, December 2026: (1st|2nd|3rd|4th) of 4\.$/.test(said), `the sheet: ${said}`)
+      await page.click('.soc-sheet >> text="See it"')
+      await page.waitForSelector('.soc-lap .soc-chart canvas')
+      expect(await text(page, '.soc-lap .soc-counts') === said, `the lap's page: ${await text(page, '.soc-lap .soc-counts')}`)
+      return { id: await page.evaluate(() => location.hash), rank: said.match(/(\d)\w\w of/)[1] }
+    })
+    await page.click('.soc-lap .soc-counts a')
+    await page.waitForSelector('.soc-stand tr.mine')
+    const now = await rows()
+    expect(now.length === 4 && now.filter((r) => r.endsWith('true')).join().startsWith(`${lap.rank},`) && new RegExp(`^You are ${lap.rank}\\w\\w of 4`).test(await text(page, '.soc-standing')), `with mine: ${now.join(' | ')}; ${await text(page, '.soc-standing')}`)
+    const flags = await page.$$eval('.soc-stand tbody tr', (r) => r.map((x) => !!x.querySelector('.soc-goal')))
+    expect(flags.every((f, i) => f === (i + 1 <= +lap.rank)), `"beat this lap" on ${flags}, I am ${lap.rank}`)
+    await fitsAll(page, (w) => `a running challenge at ${w}`)
+    await step('hidden', async () => {
+      const who = page.locator('.soc-lap-head select[aria-label="Who can see it"]')
+      await hash(page, lap.id)
+      await who.selectOption('private')
+      await page.waitForFunction(() => document.querySelector('.soc-lap-what').textContent.includes('Only me') && !document.querySelector('.soc-lap .soc-counts'))
+      await at('x-month-0', '.soc-stand tbody tr')
+      expect((await rows()).join() === was.join(), `with mine hidden: ${(await rows()).join(' | ')}`)
+      await hash(page, lap.id)
+      await who.selectOption('public')
+      await page.waitForSelector('.soc-lap .soc-counts')
+      await at('x-month-0', '.soc-stand tr.mine')
+    })
+
+    await step('one of my own', async () => {
+      await hash(page, '#/challenge/new?track=marrow-bay')
+      await page.waitForSelector('.soc-group-form')
+      await fitsAll(page, (w) => `the form at ${w}`)
+      const field = (l) => page.locator('.soc-group-form label', { hasText: l })
+      expect(await field(/^Track/).locator('select').inputValue() === 'marrow-bay', 'not the track asked for')
+      await field('Class').locator('select').selectOption('Junior')
+      await field(/^End/).locator('input').fill('2026-12-21T01:00')
+      await field(/^Name/).locator('input').fill(`Quick one ${'W'.repeat(40)}`)
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-form [role=alert]')
+      await field(/^End/).locator('input').fill(await page.evaluate(() => { const d = new Date(Date.now() + 2 * 3600e3), n = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}T${n(d.getHours())}:${n(d.getMinutes())}` }))
+      await page.click('text=Make the challenge')
+      await page.waitForSelector('.soc-group-head h1')
+      expect(/^1 h (59|58) min$/.test(await text(page, '.soc-left')), `it runs for ${await text(page, '.soc-left')}`)
+      await page.waitForSelector('text=No lap in it yet: the first one leads.')
+      await fitsAll(page, (w) => `my challenge at ${w}`)
+      // Two hours go by with the page open: it ends by itself.
+      await page.evaluate(() => { const D = Date, now = () => D.now() + 2 * 3600e3; window.Date = new Proxy(D, { construct: (T, a, N) => Reflect.construct(T, a.length ? a : [now()], N), get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)) }) })
+      await page.waitForSelector('text=It ended with no lap in it.', { timeout: 15000 })
+      expect(await page.$('text=Take it back') === null && await page.$eval('.soc-group-head .soc-tag', (t) => t.textContent) === 'Finished', 'it ended, and may be taken back')
+    })
+    await step('the end of the month', async () => {
+      await dayAfter(page, 12)
+      await page.goto(`${page.base}?e#/activity`)
+      await page.waitForSelector('.soc-activity li')
+      const got = await page.$$eval('.soc-activity li p', (p) => p.map((x) => x.textContent.replace(' (new)', '')).filter((t) => /Marrow Bay, December 2026/.test(t) && /its last day|has ended/.test(t)))
+      const of = new RegExp(`^You in Marrow Bay, December 2026: (it has ended, and you are|its last day began, and your .*) (is )?\\d\\w\\w of \\d`)
+      expect(got.length === 2 && /has ended/.test(got[0]) && got.every((t) => of.test(t)), `Activity: ${JSON.stringify(got)}`)
+      await fitsAll(page, (w) => `Activity at ${w}`)
+      await page.click('.soc-activity li a[href="#/challenge/x-month-0"]')
+      await page.waitForSelector('.soc-podium li')
+      expect(/^You finished /.test(await text(page, '.soc-standing')), await text(page, '.soc-standing'))
+      await fitsAll(page, (w) => `a finished challenge at ${w}`)
+    })
+    await step('by another clock', async () => {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Kolkata' })
+      await page.reload()
+      await page.waitForSelector('.soc-podium li')
+      const line = await text(page, '.soc-group-head .note')
+      expect((line.match(/05:30/g) ?? []).length === 2 && /(GMT|UTC)\+5:30|IST/.test(line), `five and a half hours east: ${line}`)
+    })
+    await hash(page, '#/challenges')
+    await page.waitForSelector('#ch-finished')
+    await fitsAll(page, (w) => `the challenges at ${w}`)
+    await hash(page, '#/challenge/none')
+    await page.waitForSelector("text=That challenge isn't here any more.")
+    expect(!out.length, `foreign: ${out}`)
+    return `one of each state, a podium; mine ${lap.rank} of 4 on the sheet, its page and the standings, gone while hidden; my own ended as it was looked at; the end told; in India's time; inside 360, 768 and 1280 px in both fonts; nothing on Home; 0 foreign requests`
+  },
+
+  // WEB-126. Clubs: joined by the keyboard, the count and the way back; the leaderboard is the address's track and class; the laps are its
+  // drivers' alone; one of my own with a challenge, refused a name that is taken, asked for twice before the last one out closes it.
+  async 'social-clubs'(page) {
+    const out = foreign(page)
+    await dayAfter(page)
+    await page.goto(`${page.base}#/explore`)
+    await page.waitForSelector('.soc-clubs li')
+    expect(await page.$$eval('.soc-clubs li', (l) => l.length) === 4, 'not four clubs of the sample')
+    await page.click('.soc-clubs >> text=Quillmere Early Grid')
+    await page.waitForSelector('.soc-stand tbody tr')
+    const drivers = () => page.$$eval('.soc-group .soc-people li .soc-who > span:last-child', (s) => s.map((x) => x.firstChild.textContent.trim())), count = () => text(page, '.soc-group-head .soc-stats dd')
+    const club = await drivers()
+    expect(club.length === 4 && await count() === '4', `its drivers: ${club}`)
+    const laps = await page.$$eval('[aria-labelledby=cl-laps] .soc-tile', (t) => t.map((x) => x.textContent))
+    expect(laps.length > 3 && laps.every((t) => club.some((n) => t.includes(n))), `a lap of somebody else: ${laps.filter((t) => !club.some((n) => t.includes(n))).slice(0, 3)}`)
+    const board = () => page.$$eval('.soc-stand tbody th', (t) => t.map((x) => x.querySelector('.soc-who > span:last-child').textContent))
+    expect((await board()).every((n) => club.includes(n)), `the leaderboard has ${await board()}`)
+    await step('another track and class', async () => {
+      const options = await page.$$eval('.soc-filters select[aria-label=Track] option', (o) => o.map((x) => x.value))
+      expect(options.length > 1, 'it drove at one track only')
+      const other = options.find((v) => v !== 'quillmere')
+      await page.selectOption('.soc-filters select[aria-label=Track]', other)
+      await page.waitForFunction((t) => location.hash.includes(`track=${t}`), other)
+      await page.waitForSelector('.soc-club-board[aria-busy=false] .soc-stand tbody tr')
+      const now = await board()
+      await page.reload()
+      await page.waitForSelector('.soc-stand tbody tr')
+      expect(await page.inputValue('.soc-filters select[aria-label=Track]') === other && (await board()).join() === now.join(), 'another leaderboard after a reload')
+    })
+    await fitsAll(page, (w) => `a club at ${w}`)
+    await step('joined and left by the keyboard', async () => {
+      await page.focus('.soc-group-head button')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-head button:has-text("Leave the club")')
+      expect(await count() === '5' && (await drivers()).length === 5, `after joining: ${await count()}, ${await drivers()}`)
+      expect(await page.evaluate(() => document.activeElement?.textContent) === 'Leave the club', 'the keyboard lost its place')
+      await dayAfter(page, 1)      // a load starts its day at noon again: before the joining, on the same one
+      await page.reload()
+      await page.waitForSelector('.soc-group-head button:has-text("Leave the club")')
+      await page.focus('.soc-group-head button')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.soc-group-head button:has-text("Join the club")')
+      expect(await count() === '4', `after leaving: ${await count()}`)
+    })
+    await step('one of my own', async () => {
+      await hash(page, '#/club/new')
+      await page.waitForSelector('.soc-group-form')
+      await fitsAll(page, (w) => `the form at ${w}`)
+      await page.fill('.soc-group-form input[name=name]', 'long sundays')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('text=There is a club called long sundays already.')
+      await page.fill('.soc-group-form input[name=name]', 'W'.repeat(40))
+      await page.fill('.soc-group-form input[name=about]', 'M'.repeat(160))
+      await page.selectOption('.soc-group-form select', 'marrow-bay')
+      await page.click('text=Make the club')
+      await page.waitForSelector('.soc-group-head h1:has-text("WWWW")')
+      expect(await count() === '1', `mine has ${await count()}`)
+      const id = await page.evaluate(() => location.hash)
+      await fitsAll(page, (w) => `my club at ${w}`)
+      await page.click('text=New challenge for the club')
+      await page.waitForSelector('.soc-group-form')
+      expect(await page.locator('.soc-group-form label', { hasText: 'Open to' }).locator('select').inputValue() === id.slice('#/club/'.length) && await page.locator('.soc-group-form label', { hasText: /^Track/ }).locator('select').inputValue() === 'marrow-bay', 'the form is not for the club, at its track')
+      await page.locator('.soc-group-form label', { hasText: /^Name/ }).locator('input').fill('Among ourselves')
+      await page.click('text=Make the challenge')
+      await page.waitForSelector('.soc-group-head h1:has-text("Among ourselves")')
+      const round = await page.evaluate(() => location.hash)
+      await hash(page, '#/clubs')
+      await page.waitForSelector('.soc-clubs li')
+      expect(await page.$eval('.soc-clubs li', (l) => /^WWWW/.test(l.textContent) && l.textContent.includes('Yours')), 'mine is not first')
+      await fitsAll(page, (w) => `the clubs at ${w}`)
+      await hash(page, id)
+      await page.waitForSelector('.soc-chals li')
+      await page.click('.soc-group-head button')
+      await page.waitForSelector('.soc-group-head button:has-text("Leave, and close the club?")')
+      await page.click('.soc-group-head button')
+      await page.waitForSelector('.soc-clubs li')
+      expect(!(await text(page, '.soc-clubs')).includes('WWWW'), 'it is still there')
+      await hash(page, round)
+      await page.waitForSelector("text=That challenge isn't here any more.")
+      await hash(page, id)
+      await page.waitForSelector("text=That club isn't here any more.")
+    })
+    const left = (await stored(page)).keys.filter((k) => /club:|challenge:|member:(?!c-early-grid)/.test(k))
+    expect(!left.length, `left in the store: ${left}`)
+    expect(!out.length, `foreign: ${out}`)
+    return `four of the sample; ${club.length} drivers, their laps and leaderboards alone; joined and left; mine closed with its challenge, nothing left; inside 360, 768 and 1280 px in both fonts; 0 foreign requests`
+  },
+
   // WEB-102. The records: the page against the leaderboards, and what a share is told. The first lap of a class
   // at a track is its record; an equal one takes nothing; a quicker one is a record, or only a personal best;
   // deleting it gives the record back.
@@ -8076,7 +8281,7 @@ print(json.dumps({
   // WEB-118. Whom the reader does not see is not in Watch: muted from Home's laps, muted or blocked from Watch itself, and a
   // lap that is gone. Nothing plays by itself with reduced motion. Comments beside the lap, a place of it named; following.
   // And it fits, upright and lying down.
-  // WEB-125, met on a real recording's walk: Watch closed while a swipe is on its way. The scroll of its last moment is told
+  // WEB-125, met on a real recording's walk (the fix is WEB-132's, found there too): Watch closed while a swipe is on its way. The scroll of its last moment is told
   // after the page has gone, and what listened asked the list that is no longer there where it stood.
   async 'watch-closed-gliding'(page) {
     const out = foreign(page)
@@ -8344,6 +8549,167 @@ print(json.dumps({
     expect(!left.length, `left behind: ${left}`)
     expect(!out.length, `foreign: ${out}`)
     return 'the link goes with the track, nothing of it is left in the store; 0 foreign requests'
+  },
+
+  // WEB-132. Watch, and the world changing under it: the next lap's driver blocked in another tab takes the next lap away and not
+  // the one in sight; a lap edited elsewhere says so when it is come back to; a comment written there is counted at once.
+  async 'watch-meanwhile'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?w') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { track: 'Tinder Hollow', caption: 'As shared' })
+    await hash(page, '#/')
+    await page.waitForSelector(`.soc-watch[href="#/watch/${id}"]`)
+    const ids = (c) => ({ id: c.querySelector('.soc-watch').hash.slice('#/watch/'.length), by: c.querySelector('.soc-who').hash, go: c.querySelector('.soc-thumb').hash })
+    await hash(page, '#/?video=1')
+    await page.waitForFunction((x) => location.hash === '#/?video=1' && document.querySelector('.soc-card') && !document.querySelector(`.soc-watch[href="#/watch/${x}"]`), id)
+    const films = (await everyCard(page, ids)).map((c) => c.id)
+    await hash(page, '#/')
+    await page.waitForFunction((x) => { scrollTo(0, 0); return document.querySelector(`.soc-watch[href="#/watch/${x}"]`) }, id)
+    const cards = await everyCard(page, ids), film = (c) => films.includes(c.id)
+    const j = cards.findIndex((c, k) => film(c) && k > 2 && [1, 2].every((d) => cards[k - d].by !== c.by) && !film(cards[k - 1]) && cards[k + 1])
+    expect(films.length < cards.length && j > 0, `no lap with a video after two by others: ${films.length} of ${cards.length}`)
+    const sight = () => page.evaluate(() => document.querySelector('.w-lap:not([inert])')?.dataset.id), rested = (id) => page.waitForFunction((x) => location.hash === `#/watch/${x}` && document.querySelector(`.w-lap[data-id="${x}"]:not([inert]) .w-who button:not(.none)`), id)
+    await step('the next one gone', async () => {
+      await toCard(page, cards[j - 2].go)
+      await page.click(`.soc-watch[href="#/watch/${cards[j - 2].id}"]`)
+      await rested(cards[j - 2].id)
+      const other = await page.context().newPage()
+      await other.goto(`${page.base}#/${cards[j].by.slice(2)}`)
+      await other.waitForSelector('.soc-profile')
+      await moderate(other, '.soc-profile .soc-more-act')
+      await other.click('.soc-mod li button:has-text("Block")')
+      await other.click('.soc-mod li button:has-text("for sure?")')
+      await other.waitForSelector('.soc-profile >> text=Blocked')
+      await other.close()
+      await page.keyboard.press('ArrowDown')
+      await rested(cards[j - 1].id)
+      await page.waitForTimeout(700)
+      expect(await sight() === cards[j - 1].id, `the lap in sight went, not the one after it: ${await sight()}`)
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((x) => document.querySelector('.w-lap:not([inert])')?.dataset.id !== x, cards[j - 1].id)
+      expect(await sight() !== cards[j].id, 'a blocked driver\'s lap is still there')
+    })
+    await step('edited elsewhere', async () => {
+      await hash(page, `#/watch/${id}`)
+      const facts = `.w-lap[data-id="${id}"]:not([inert])`
+      await page.waitForSelector(`${facts} >> text=As shared`)
+      await page.waitForFunction((x) => location.hash === `#/watch/${x}`, id)
+      const other = await page.context().newPage(), cls = /Shifter/.test(await text(page, `${facts} .soc-tags`)) ? 'Junior' : 'Shifter'
+      await other.goto(`${page.base}#/lap/${id}`)
+      await other.click('.soc-lap-head .soc-acts >> text=Edit…')
+      await other.waitForSelector('.soc-dialog input')
+      await other.fill('.soc-dialog input', 'Said anew')
+      await other.locator('.soc-dialog select').nth(0).selectOption(cls)
+      await other.click('.soc-dialog >> text="Save"')
+      await other.waitForFunction(() => document.querySelector('.soc-lap .soc-caption')?.textContent === 'Said anew')
+      await other.close()
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction((x) => location.hash !== `#/watch/${x}`, id)
+      await page.keyboard.press('ArrowUp')
+      await page.waitForSelector(`${facts} >> text=Said anew`, { timeout: 5000 })
+      expect((await text(page, `${facts} .soc-tags`)).includes(cls), `its class is still ${await text(page, `${facts} .soc-tags`)}`)
+    })
+    await step('a comment counted', async () => {
+      const n = `.w-lap[data-id="${id}"] .w-say`, had = +(await text(page, n))
+      await page.click(n)
+      await page.fill('.w-side input', 'counted')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.w-side .soc-comments >> text=counted')
+      await page.waitForFunction(([s, k]) => +document.querySelector(s).textContent === k, [n, had + 1], { timeout: 3000 })
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'the next lap\'s driver blocked in another tab: the lap in sight stays, theirs goes; another caption and class are there on the way back; a comment is counted; 0 foreign requests'
+  },
+
+  // WEB-132. Two things asked at once, with answers that take a while: a note added while another is deleted, and Undo pressed twice.
+  async 'social-slow-answers'(page) {
+    const out = foreign(page)
+    await page.goto(page.base + '#/track/tinder-hollow')
+    await page.waitForSelector('.soc-board tbody a[href^="#/lap/"]')
+    const [rec, by] = await page.$eval('.soc-board tbody tr', (r) => [r.querySelector('a[href^="#/lap/"]').hash.slice(6), r.querySelector('a[href^="#/u/"]').hash.slice(4)])
+    const notes = () => page.$$eval('.soc-notes [data-id] > p', (l) => l.map((x) => x.firstChild.data).join())
+    const said = (t) => page.waitForFunction((x) => [...document.querySelectorAll('.soc-notes [data-id] > p')].map((e) => e.firstChild.data).join() === x, t)
+    const at = async (latency) => { await page.goto(`${page.base}?social-as=${by}&social-latency=${latency}#/learn/${rec}`); await page.waitForSelector('.soc-notes input') }
+    const add = async (t) => { await page.fill('.soc-notes input', t); await page.press('.soc-notes input', 'Enter') }
+    await at(0)
+    await add('the first')
+    await said('the first')
+    await at(500)
+    await said('the first')
+    await step('one added while another goes', async () => {
+      await add('the second')
+      await page.click('.soc-notes >> text="Delete"')
+      await page.waitForFunction(() => [...document.querySelectorAll('.soc-notes [data-id] > p')].some((e) => e.firstChild.data === 'the second'))
+      await page.waitForTimeout(700)
+      expect(await notes() === 'the second', `on the page: ${await notes()}`)
+    })
+    await step('Undo, twice', async () => {
+      const told = await page.evaluate(async () => {
+        const said = new Set(), b = document.querySelector('.soc-notes .soc-toast button'), t0 = performance.now()
+        b.click()
+        for (let again = false; performance.now() - t0 < 2000; await new Promise((ok) => requestAnimationFrame(ok))) {
+          if (!again && performance.now() - t0 > 150) { again = true; b.click() }
+          said.add(document.querySelector('.soc-notes .soc-toast').textContent)
+        }
+        return [...said]
+      })
+      await page.waitForFunction(() => document.querySelectorAll('.soc-notes [data-id]').length === 2)
+      expect(told.join('|') === 'Note deleted.Undo|', `it is on its way back, and the page says ${JSON.stringify(told)}`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a note added while another was being deleted: the one there, the other gone; Undo pressed twice brings back once and complains of nothing; 0 foreign requests'
+  },
+
+  // WEB-132. A goal that my best beats already (a lap shared before it, moved into its class since) is not said to be missed by less
+  // than nothing; and a home track that is gone leaves the form of a new goal on a track there is.
+  async 'social-goal-behind'(page) {
+    const out = foreign(page)
+    expect(await open(page, gp(), '?b') === 'laps', 'no laps')
+    const { id } = await shareLap(page, 2, { name: 'Goal Oval' })
+    await hash(page, `#/lap/${id}`)
+    await page.waitForSelector('.soc-lap-head')
+    const was = await text(page, '.soc-tags .soc-tag'), cls = was === 'Shifter' ? 'Junior' : 'Shifter'
+    await hash(page, '#/me?goals')
+    await page.waitForSelector('.soc-goal-new select')
+    await page.selectOption('.soc-goal-new label:nth-child(1) select', { label: 'Goal Oval' })
+    await page.selectOption('.soc-goal-new label:nth-child(2) select', cls)
+    await page.fill('.soc-goal-new input', '9:59')
+    await page.click('.soc-goal-new button')
+    await page.waitForSelector('.soc-goals > li')
+    await hash(page, `#/lap/${id}`)
+    await page.click('.soc-lap-head .soc-acts >> text=Edit…')
+    await page.waitForSelector('.soc-dialog input')
+    await page.locator('.soc-dialog select').nth(0).selectOption(cls)
+    await page.click('.soc-dialog >> text="Save"')
+    await page.waitForFunction((c) => [...document.querySelectorAll('.soc-lap-what .soc-tag')].some((t) => t.textContent === c), cls)
+    await step('quicker already', async () => {
+      await hash(page, '#/me?goals')
+      await page.waitForFunction(() => document.querySelector('.soc-goals > li') && !document.querySelector('.soc-goals [aria-busy=true]'))
+      const said = await text(page, '.soc-goals > li')
+      expect(/quicker than that already/.test(said) && !/left from|−/.test(said), `the goal says: ${said}`)
+      await fitsAll(page, (w) => `the goal at ${w}`)
+    })
+    await step('a home track that is gone', async () => {
+      await hash(page, '#/me')
+      await page.click('.soc-profile-head >> text=Edit profile')
+      const home = page.locator('.soc-profile label', { hasText: 'Home track' }).locator('select')
+      await home.waitFor()
+      await home.selectOption({ label: 'Goal Oval' })
+      await page.click('.soc-profile >> text="Save"')
+      await page.waitForSelector('.soc-profile-head >> text=Goal Oval')
+      await hash(page, '#/me?privacy')
+      await page.click('.soc-privacy button >> text=Delete everything I shared')
+      await page.click('text=Delete it all for good?')
+      await page.waitForSelector('text=Deleted: 1 lap')
+      await hash(page, '#/me?goals')
+      await page.waitForSelector('.soc-goal-new select')
+      expect(await page.$eval('.soc-goal-new select', (s) => s.selectedIndex >= 0 && s.value), 'the form is on no track')
+      await page.fill('.soc-goal-new input', '9:59')
+      await page.click('.soc-goal-new button')
+      await page.waitForSelector('.soc-goals > li')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a goal my best beats already says so, with nothing left to look for; after the home track went, the form is on one there is; 0 foreign requests'
   },
 }
 

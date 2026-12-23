@@ -16,9 +16,7 @@ import type { Corner } from './learn'
 import { plain } from './maths'
 import { to } from './routes'
 import { type BoardFilters, PERIODS, boardQuery, readBoard, writeBoard } from './trackFilters'
-import { Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, plural, useAsync } from './ui'
-
-const nth = (n: number): string => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+import { Avatar, Canvas, Failed, Heading, LapList, TrackOutline, day, failed, nth, plural, useAsync } from './ui'
 
 /** Where the reader stands, in the table's own figures. */
 function standing(rows: LeaderboardEntry[], mine: LeaderboardEntry | undefined, has: boolean): string {

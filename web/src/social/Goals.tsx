@@ -32,15 +32,17 @@ function Where({ goal }: { goal: Goal }) {
 
 function OneGoal(props: { goal: Goal; onDrop: () => Promise<void> }) {
   const { goal } = props, { track, vehicleClass, targetS, lap, best, reached } = goal, [error, say] = useState<string | null>(null)
-  const left = best && Math.round((best.lapTimeS - targetS) * 1000)
+  const left = best && Math.round((best.lapTimeS - targetS) * 1000), ahead = !!left && left < 0
   return (
     <li class={reached ? 'soc-panel done' : 'soc-panel'}>
       <h3>Beat <span class="tnum">{lapTime(targetS)}</span> at <a href={to.track(track.id, `class=${vehicleClass}`)}>{track.name}</a> <span class="soc-tag">{vehicleClass}</span>{reached ? <span class="soc-tag own">Reached</span> : null}</h3>
       {lap ? <p class="note"><a class="soc-link" href={to.lap(lap.id)}>{lap.author.id === best?.author.id ? 'Your own lap' : `${lap.author.name}'s lap`}</a> of {day(lap.createdAt)}</p> : null}
       {reached ? <p>Reached on {day(reached.createdAt)} with <a class="soc-link tnum" href={to.lap(reached.id)}>{lapTime(reached.lapTimeS)}</a>, {(Math.round((targetS - reached.lapTimeS) * 1000) / 1000).toFixed(3)} s quicker.</p>
+        // Shared before the goal was set, and moved into its class since (WEB-132): nothing is left, and nothing was reached.
+        : ahead ? <p class="note">Your best, <a class="soc-link tnum" href={to.lap(best!.id)}>{lapTime(best!.lapTimeS)}</a>, is quicker than that already.</p>
         : best ? <p class="soc-goal-left"><b class={left ? 'tnum slower' : 'tnum'}>{left ? `${gap(left / 1000)} s` : 'Level'}</b> <span>{left ? 'left from' : 'with'} your best, <a class="soc-link tnum" href={to.lap(best.id)}>{lapTime(best.lapTimeS)}</a></span></p>
           : <p class="note">You have no {vehicleClass} lap here yet.</p>}
-      {reached ? null : <Where goal={goal} />}
+      {reached || ahead ? null : <Where goal={goal} />}
       <button type="button" class="link" aria-label={`Remove the goal: beat ${lapTime(targetS)} at ${track.name}`} onClick={() => props.onDrop().catch((e) => say(failed(e)))}>Remove</button>
       {error ? <span class="soc-err" role="alert">{error}</span> : null}
     </li>
@@ -49,7 +51,7 @@ function OneGoal(props: { goal: Goal; onDrop: () => Promise<void> }) {
 
 function NewGoal(props: { me: User; tracks: Track[]; onSet: () => void }) {
   const { me, tracks } = props
-  const [track, setTrack] = useState(me.homeTrackId ?? tracks[0]?.id ?? ''), [cls, setCls] = useState<VehicleClass>(me.vehicleClass ?? 'Rental'), [text, setText] = useState(''), [error, say] = useState<string | null>(null)
+  const [track, setTrack] = useState((tracks.find((t) => t.id === me.homeTrackId) ?? tracks[0])?.id ?? ''), [cls, setCls] = useState<VehicleClass>(me.vehicleClass ?? 'Rental'), [text, setText] = useState(''), [error, say] = useState<string | null>(null)
   const save = (e: SubmitEvent) => {
     e.preventDefault()
     const timeS = readTime(text)
