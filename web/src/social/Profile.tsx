@@ -11,6 +11,7 @@ import { KART_MAX, VEHICLE_CLASSES, type ProfileDraft, type Track, type User, ty
 import { InstallEntry } from './Install'
 import { refreshFeed, refreshFollowing } from './kept'
 import { to, type MeTab } from './routes'
+import { shareALap } from './shareFirst'
 import { Avatar, Failed, Heading, LapList, Later, More, failed, plural, useAsync } from './ui'
 
 const NOT_CONNECTED = 'Accounts are not connected yet: this profile is in this browser only, and nobody else sees it.'
@@ -145,11 +146,13 @@ export function Units() {
 export default function Profile(props: { handle: string; onMe?: () => void; tab?: MeTab }) {
   const p = useAsync(() => api.user(props.handle), [props.handle])
   const [editing, edit] = useState(false)
+  // Whose lap to learn from (WEB-131), over my laps: waited for with the page, so it moves nothing; without it the page is whole.
+  const teach = useAsync(async () => (props.onMe ? { of: await Promise.all([api.learnFrom(), import('./Teachers')]).catch(() => null) } : { of: null }), [props.handle])
   if (p.error) return <Failed line={p.error} retry={p.code === 'not-found' ? undefined : p.retry} />
-  if (!p.data) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
+  if (!p.data || (!teach.data && !props.tab)) return <div aria-busy="true" aria-label="Loading the profile"><div class="soc-skel head" /><div class="soc-skel card" /></div>
   const { user, isMe, stats, followers, homeTrack, muted, blocked } = p.data
   const again = () => { refreshFeed(); api.user(props.handle).then(p.set, p.retry) }
-  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle)
+  const own = !!props.onMe, tab = props.tab, base = own ? '#/me' : to.user(user.handle), [found, part] = teach.data?.of ?? []
   const changed = () => { edit(false); (props.onMe ?? p.retry)() }
   return (
     <div class="soc-profile">
@@ -184,9 +187,10 @@ export default function Profile(props: { handle: string; onMe?: () => void; tab?
             {(own ? MINE : THEIRS).map(([t, name]) => <a key={name} href={t ? `${base}?${t}` : base} aria-current={tab === t ? 'page' : undefined}>{name}</a>)}
           </nav>
         )}
+        {own && !tab && found && part ? <part.Teachers found={found} /> : null}
         {tab === 'privacy' ? <Later key="privacy" load={privacy} with={{ onGone: again }} /> : tab === 'goals' ? <Later key="goals" load={goals} with={{ me: user }} />
           : tab === 'progress' && !blocked ? <Later key="progress" load={progress} with={{ handle: user.handle, name: isMe ? null : user.name }} /> : tab === 'saved' ? <Later key="saved" load={saved} with={{}} /> : <LapList key={blocked ? 'blocked' : 'laps'} grid load={(c) => api.userLaps(user.handle, c)}
-          empty={isMe ? <><p>Nothing shared yet. Open a recording and share a lap from it, or the whole session.</p><p><a class="soc-btn primary" href="#/analyse">Open a recording</a></p></>
+          empty={isMe ? <><p>Nothing shared yet. Choose a recording, and its fastest lap is ready to share.</p><p><button type="button" class="primary" onClick={shareALap}>Share a lap…</button></p></>
             : <p>{blocked ? `You blocked ${user.name}: neither of you sees the other's laps or comments.` : 'Nothing shared yet.'}</p>} />}
       </section>
     </div>

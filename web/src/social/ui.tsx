@@ -62,12 +62,12 @@ export function Failed(props: { line: string; retry?: () => void; label?: string
 }
 
 /** A page, or a part of one, in a chunk of its own, fetched when it is opened. */
-export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P }) {
+export function Later<P extends object>(props: { load: () => Promise<{ default: ComponentType<P> }>; with: P; /** Nothing holds its place: for the end of a page, where what is above it still comes in. */ quiet?: boolean }) {
   const [P, set] = useState<ComponentType<P> | null>(null)
   const [error, say] = useState(false)
   useEffect(() => { props.load().then((m) => set(() => m.default), (e) => { console.error(e); say(true) }) }, [])
   if (error) return <Failed line="This page didn't load — check the connection and try again." />
-  return P ? <P {...props.with} /> : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
+  return P ? <P {...props.with} /> : props.quiet ? null : <div class="soc-skel head" aria-busy="true" aria-label="Loading" />
 }
 
 /** Who may see a lap, in words. */
