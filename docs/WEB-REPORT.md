@@ -458,7 +458,7 @@ it one other agent's checks. Read them as upper values. Medians, with the slowes
 
 Side by side, the second video dropped 8 to 77 frames over a lap, the most against a sample lap, whose rates reach 3.5×
 (WEB-141 found why on two synthetic clips of the same shape, 1280 × 720 at 29.97 fps and 33 MB a minute, 40 s a run, Chrome at 60 Hz). Between two
-laps alike it was ours: the rate shook with how late each frame was told of, and 28–33 frames were lost; steadied, 9–11, the two as close as
+laps alike it was ours: the rate shook with how late each frame was told of, and 25–33 frames were lost; steadied, 7–14, the two as close as
 before. How often the rate is set costs nothing: one that glides and is set at every refresh loses 2 of 600. Where the rate runs from 0.3× to 3.3× it is the screen:
 103 of 1,417 frames come and go between two refreshes, and 148 are lost with no correction at all as with ours (143–151). The decoder keeps up: at a steady 4×, 7 of 1,206. The
 walk stopped once at "Side by side": between two of the user's own laps, which open by themselves, that button was there
