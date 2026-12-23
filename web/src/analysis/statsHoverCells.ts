@@ -12,10 +12,10 @@
 
 import type { Session } from '../contracts'
 import { pyFixed } from './ideal'
+import { warnTip } from './warnTip'
 
 const DASH = '—'
 const PROV = 'Provisional timing — see the map to set the start/finish line.'
-const DROPOUT = 'GPS dropout in this lap or at its line — its time, distance and map are less reliable.'
 const PLAY = "\nClick to play this lap's pass through the corner."
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const pyRound = (x: number, d: number) => Number(pyFixed(x, d))
@@ -24,23 +24,6 @@ const fmtSigned = (v: number, d: number) => (pyRound(v, d) !== 0 ? (v > 0 ? '+' 
 
 /** StatsView._timing_note: why a lap time on the page is demoted ("" when it is not). */
 const timingNote = (s: Session) => (s.track.provisional ? PROV : s.stats?.tiles?.tip?.mute ?? '')
-
-/** chapters._numbers / _files (_MAX_NAMED_SKIPS = 3). */
-function names(m: [number, string][]): string {
-  const nums = m.map(([n]) => String(n))
-  const numbers = nums.length === 1 ? `chapter ${nums[0]}` : `chapters ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`
-  const files = m.slice(0, 3).map(([, f]) => f).join(', ') + (m.length > 3 ? `, +${m.length - 3} more` : '')
-  return `${numbers}, ${files}`
-}
-
-/** A ⚠ lap's sentence (Session.lap_warnings, a dropout's None → lap_table.DROPOUT_TOOLTIP). */
-function warnTip(n: number, s: Session): string {
-  const w = s.stats?.cellTip?.warn.find((x) => x[0] === n)
-  if (!w) return DROPOUT
-  if (typeof w[1] === 'number') return `Lap ${n} left the line your other laps drive by ${pyFixed(w[1], 0)} m, so it is kept out of the bests.`
-  return `Lap ${n} was timed across ${w[2] ? 'a chapter that could not be read' : 'a missing chapter'} (${names(w[1])}), so its ` +
-    'time is wrong and it is kept out of the bests.'
-}
 
 /** stats_panel.heat_clause (MATRIX_HEAT_STEPS = (0.75, 1.0)). */
 function heatClause(level: number, scale: number | null): string {

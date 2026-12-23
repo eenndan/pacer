@@ -3,6 +3,7 @@
 // `npm run check` (backup_check.ts) fails until backupCheck.ts takes it or `LEFT` says why not. A new kind is found by
 // `npm run contract`, which puts every record its cases left in the store through `lostOf` (page.ts).
 
+import { COLOURS, TYPES } from '../../src/analysis/ownMarks'
 import type { SessionRecord } from '../../src/store/sessions'
 import type { PbRecord } from '../../src/store/pbs'
 import type { LapTelemetry, LapTrace, SessionLap, User } from '../../src/social/contracts'
@@ -41,7 +42,7 @@ const SOCIAL = {
   like: mark('like:s1'), cheer: mark('cheer:sc1'), follow: mark('follow:s-1'), block: mark('block:s-1'), mute: mark('mute:s-1'), rival: mark('rival:s-1'),
 } satisfies Record<string, object>
 const drive: Full<SessionRecord> = { id: 'GX010001:9:5', key: 'GX010001', name: 'GX010001.MP4', date: AT, bytes: 9, track: 'Bowl', lapCount: 1, fastestS: S, fastestN: 1, lapTimes: [S], chapters: [{ name: 'GX010001.MP4', size: 9, lastModified: 5, handle: {} }], dir: {}, savedAt: AT, cached: true,
-  sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel', title: 'Tuesday', wall: AT, lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] } } }
+  sectorLines: [[1, 2, 3, 4]], sectorFrame: [50, 14, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel', title: 'Tuesday', wall: AT, marks: [{ id: 'm1', kind: 'manual', chapter: 'GX010001.MP4', t: 5, t_end: 6, type: TYPES[0]!, colour: COLOURS[0]!, note: 'Late', created: '2026-06-01T10:00:00' }], lib: { at: AT, bytes: 9, wall: AT, shape: { lengthM: 9, outline: [[0, 0], [1, 1]] } } }
 const pb: Full<PbRecord> = { track: 'Bowl', timeS: S, date: AT, sessionId: drive.id, rows: [{ key: 'GX010001', timeS: S, startMs: AT, way: 1, laps: 2 }] }
 export const SAMPLES: Record<string, object> = { lap: { post, telemetry }, recording: drive, best: pb, ...SOCIAL }
 

@@ -2,6 +2,7 @@
 // here: each field by its name, held to its range; what is not named is not kept, and a record that does not hold is left out and
 // counted. Laps and tracks go through the very check a lap file does (lapFile.ts), every text through `plainText` (outside.ts).
 
+import { COLOURS, type OwnMark, TYPES } from '../analysis/ownMarks'
 import type { PbRecord, PbRow } from '../store/pbs'
 import { type SessionRecord, sessionId } from '../store/sessions'
 import { sessionOf } from './checks'
@@ -128,7 +129,7 @@ const ALONE = ['profile', 'privacy', 'seen']
  *  the types by scripts/contract/backup_check.ts, which prints what belongs here. */
 export const FIELDS: Record<string, string> = {
   lap: 'across along at avatarSeed bestN bio by byS bytes caption commentsFor conditions createdAt durationS editedAt first fps g goal handle height holder homeTrackId honour id kart kind lapTimeS laps lengthM line maxSpeed media mentions minSpeed n name off offRecord open post poster savedByMe sectorsS session source speed stands state t tags telemetry timeS toRecordS trace trackId vehicleClass video visibility width x y',
-  recording: 'at bytes cached chapters date dir fastestN fastestS handle id key lapCount lapTimes lastModified lengthM lib lineMode name outline savedAt sectorFrame sectorLines shape size startLine title track wall',
+  recording: 'at bytes cached chapter chapters colour created date dir fastestN fastestS handle id key kind lapCount lapTimes lastModified lengthM lib lineMode marks name note outline savedAt sectorFrame sectorLines shape size startLine t t_end title track type wall',
   best: 'date key laps rows sessionId startMs timeS track way',
   profile: 'avatarSeed bio handle homeTrackId id kart name user vehicleClass',
   privacy: 'comments id privacy since visibility',
@@ -160,6 +161,13 @@ export function kindOf(id: string): [kind: string, what: string] | null {
 }
 export const record = (v: unknown): Rec | null => held(() => { const r = obj(v), id = ids(r.id), [kind, what] = kindOf(id) ?? no(); return KINDS[kind]!(r, id, what) as Rec })
 
+/** One of the driver's marks (WEB-161). One that does not hold costs itself, not the recording. */
+const mark = (v: unknown): OwnMark | null => held(() => {
+  const m = obj(v), t = num(m.t, 0, DAY_S), end = m.t_end === null ? null : num(m.t_end, t, DAY_S)
+  return { id: ids(m.id), kind: one(m.kind, ['manual']), chapter: text(m.chapter, 255, 1), t, t_end: end, type: one(m.type, TYPES), colour: one(m.colour, [...COLOURS, 'warn', 'bad']), note: text(m.note, 10_000),
+    created: m.created === null ? null : key(m.created, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/) }
+})
+
 /** A recording: what is said of it, without the computed Session and without the way to its files, which no file can hold. */
 export const recording = (v: unknown): SessionRecord | null => held(() => {
   const r = obj(v), timeS = (x: unknown) => num(x, 0, DAY_S), n = (x: unknown) => int(x, 0, 1e6), pair = (x: unknown) => { const [a, b] = list(x, 2, (k) => num(k, -FAR_M, FAR_M)); return [a ?? no(), b ?? no()] as [number, number] }
@@ -169,7 +177,7 @@ export const recording = (v: unknown): SessionRecord | null => held(() => {
   return { id: sessionId(k, chapters[0] ?? no()) === r.id ? r.id : no(), key: k, name: text(r.name, 255, 1), date: num(r.date, -FAR_MS, FAR_MS), bytes: int(r.bytes, 0, 1e15), track: r.track === null ? null : text(r.track, 120, 1),
     lapCount: n(r.lapCount), fastestS: r.fastestS === null ? null : timeS(r.fastestS), fastestN: r.fastestN === null ? null : n(r.fastestN), lapTimes: list(r.lapTimes, 5000, timeS), chapters, savedAt, cached: false,
     ...(frame.length === 3 ? { sectorFrame: frame as [number, number, number], ...maybe('sectorLines', r.sectorLines, (l) => list(l, 50, line)), ...maybe('startLine', r.startLine, (l) => { const [a, b, c, d, sure] = list(l, 5, (y) => num(y, -1e7, 1e7)); return sure === 0 || sure === 1 ? [a!, b!, c!, d!, sure] as [number, number, number, number, 0 | 1] : no() }) } : {}),
-    ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)),
+    ...maybe('lineMode', r.lineMode, (m) => key(m, /^[\w-]{1,24}$/)), ...maybe('title', r.title, (t) => name(t, 60)), ...maybe('marks', r.marks, (l) => list(l, 10_000, mark).filter((m) => m !== null)), ...maybe('wall', r.wall, (w) => num(w, 0, FAR_MS)),
     // Its shape is laid over others point by point: as few as layouts.ts makes.
     ...(lib && lib.at === savedAt ? { lib: { at: savedAt, bytes: num(lib.bytes, 0, 1e12), wall: num(lib.wall, 0, FAR_MS), shape: shape && { lengthM: num(shape.lengthM, 1, FAR_M), outline: atLeast(2, list(shape.outline, 256, pair)) } } } : {}) } as SessionRecord
 })
@@ -180,6 +188,6 @@ export const best = (v: unknown): PbRecord | null => held(() => {
 })
 
 /** The settings of this browser, by their names in localStorage, and what each may say. */
-export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.previews': /^off$/, 'pacer.compare-export': /^\d( \d){0,9}$/ }
+export const SETTINGS: Record<string, RegExp> = { 'pacer.units': /^(mph|kmh)$/, 'pacer.cues': /^(cb|standard)$/, 'pacer.previews': /^off$/, 'pacer.compare-export': /^\d( \d){0,9}$/ }
 export const setting = (v: unknown): [string, string] | null =>
   (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && Object.hasOwn(SETTINGS, v[0]) && typeof v[1] === 'string' && SETTINGS[v[0]]!.test(v[1]) ? [v[0], v[1]] : null)

@@ -223,7 +223,11 @@ export interface GridLeftOut { excluded: number; kinds: ('dropout' | 'off-line' 
 const gridPlural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const fixed2 = (v: number) => pyFixed(v, 2)
 
-/** stats_panel._corner_grid_note_text, in the standard palette's hue words (the web has no other). */
+/** stats_panel.HEAT_HUE_WORDS: the note as the chosen palette reads (WEB-161). */
+const HUES = 'red slower than usual, green quicker'
+export const paletteNote = (note: string, cb: boolean): string => (cb ? note.replace(HUES, 'orange slower than usual, blue quicker') : note)
+
+/** stats_panel._corner_grid_note_text, in the standard palette's hue words; `paletteNote` says them in the chosen one's. */
 export function cornerGridNote(nLaps: number, cids: number[], med: (number | null)[], scale: (number | null)[],
   cells: (number | null)[][], resolved: boolean[][], left: GridLeftOut): string {
   const scales = scale.filter((x): x is number => x !== null)
@@ -234,7 +238,7 @@ export function cornerGridNote(nLaps: number, cids: number[], med: (number | nul
       : `▼ = well off your usual time for that corner (${fixed2(lo)} s at the steadiest corner, ${fixed2(hi)} s at the most variable).`)
     const f0 = MATRIX_HEAT_STEPS[0], hLo = pyRound(f0 * lo, 2), hHi = pyRound(f0 * hi, 2)
     parts.push(`Shading is a share of that step: light from ¾ of it (${hLo.toFixed(2)}${hLo === hHi ? '' : `–${hHi.toFixed(2)}`} s), ` +
-      'full at the whole step (every ▼); red slower than usual, green quicker.')
+      `full at the whole step (every ▼); ${HUES}.`)
   }
   const unmarkable = cids.filter((_, k) => med[k] === null).map((c) => `C${c}`)
   if (unmarkable.length && scales.length) parts.push(`Too few laps matched on track to mark ${unmarkable.join(', ')}.`)

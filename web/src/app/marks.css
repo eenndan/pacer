@@ -1,0 +1,24 @@
+/* WEB-161: the Marks page, its editor, and what a mark's action says over the picture. */
+.mark-status { top: auto; bottom: calc(2 * var(--tap) + 3 * var(--s1) + var(--s2)); border-radius: var(--r1); pointer-events: none; opacity: 0; }
+.mark-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--dim); }
+.mark-dot[data-c=cyan] { background: #5BC8E0; } .mark-dot[data-c=purple] { background: #B794F6; } .mark-dot[data-c=blue] { background: #7FA8F5; }
+.mark-dot[data-c=coral] { background: #E89B6B; } .mark-dot[data-c=lime] { background: #9FD66B; } .mark-dot[data-c=warn] { background: var(--mid, #EFE45A); } .mark-dot[data-c=bad] { background: var(--slower); }
+.mark-bar { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }
+.mark-bar > *, .mark-dialog :is(input, select, button) { min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: var(--t-s); color: var(--fg); background: var(--raise); border: 1px solid #747c8a; border-radius: var(--r2); }
+.mark-bar input { flex: 1 1 11em; min-width: 0; } .mark-bar button, .mark-dialog button { cursor: pointer; }
+.mark-bar button:disabled { color: var(--dim); border-color: var(--line-2); cursor: default; }
+.mark-said { min-height: 1.5em; margin: 0 0 var(--s2); }
+.stats-marks { width: 100%; } .stats-table.stats-marks :is(th, td) { text-align: left; }
+.stats-marks thead button { min-height: var(--tap); padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.stats-table.stats-marks tbody td:last-child { white-space: normal; min-width: 14em; overflow-wrap: anywhere; }
+.stats-table.stats-marks tr.sel { background: var(--sel); } .stats-marks .mark-dot { margin-right: var(--s2); }
+.mark-dialog { box-sizing: border-box; width: min(420px, calc(100vw - 2 * var(--s3))); max-height: calc(100dvh - 2 * var(--s3)); overflow: auto; padding: var(--s5); color: var(--fg);
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r3); box-shadow: 0 8px 28px #0009; }
+.mark-dialog::backdrop { background: #0b0d11b3; }
+.mark-dialog form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.mark-dialog :is(h2, p) { margin: 0; grid-column: 1 / -1; } .mark-dialog h2 { font-size: var(--t-l); font-weight: 650; }
+.mark-dialog label { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s1); min-width: 0; font-size: var(--t-s); color: var(--dim); }
+.mark-dialog label span { display: flex; align-items: center; gap: var(--s2); } .mark-dialog :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.mark-dialog .full { grid-column: 1 / -1; } .mark-acts { grid-column: 1 / -1; display: flex; gap: var(--s2); }
+.mark-dialog .primary { color: var(--on-acc); background: var(--acc); border-color: var(--acc); }
+@media (pointer: coarse) { .mark-bar :is(input, select), .mark-dialog :is(input, select) { font-size: 16px; } }
