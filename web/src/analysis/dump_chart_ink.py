@@ -121,8 +121,9 @@ def real_of(s):
 
 
 def constants():
-    from PySide6.QtGui import QColor
     from pyqtgraph.graphicsItems.ScatterPlotItem import Symbols
+    from PySide6.QtGui import QColor
+
     from studio import map_render, plots_view
     sym = {}
     for k in ("t", "star"):

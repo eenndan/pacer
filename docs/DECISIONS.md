@@ -587,6 +587,8 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-168.3 | "Ideal lap" | off until it is pressed, forgotten on a reload; hidden in a comparison and beside a loaded reference; dead with its reason where the line would say nothing | default applied 2026-12-23 | The desktop's button and reasons. In a comparison the strip is the pair's Δ, which the ideal has no place on. |
 | WEB-168.4 | The fastest lap alone | its strip is the Δ to the ideal lap and N walks that gap; where the ideal is that very lap, N still says to pick another (replaces the last clause of WEB-113.6) | default applied 2026-12-23 | The desktop's rule. |
 | WEB-168.5 | Where the key of the marks goes | the row over the chart in full words, else in short ones, else on a plate in the corner of the plot that covers least of the curves | default applied 2026-12-23 | A phone's row has no room beside "Braking / Coasting". |
+| WEB-175.1 | A shared lap here without its trace, restored from a backup that has it | its trace and telemetry come back; caption, audience and the rest stay as they are here, unless the backup's are asked for | default applied 2026-12-23 | A backup must not show a lap to more people than its driver shows it to now. |
+| WEB-175.2 | The full screen when the page's address changes | it is left, and the page gone to keeps its own place and focus | default applied 2026-12-23 | The page gone to was behind it and could not be reached. |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).
