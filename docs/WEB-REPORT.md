@@ -409,7 +409,9 @@ unless it says so):
 
 ## Risks
 
-- **Real Safari, real Firefox, a real phone.** Only Playwright's WebKit and Firefox builds have
+- **Real Safari, real Firefox, a real phone.** Still not run (WEB-123: the dev Mac has no Xcode, so no
+  iOS Simulator; WebKit with an iPhone's window and Chrome with an Android's were walked by touch).
+  Only Playwright's WebKit and Firefox builds have
   run the journey, and only Chrome with phone emulation for the narrow layout (#970). In WebKit,
   two 4K HEVC streams drop frames after ~2.4 s of dual play, and pane B falls back to stills. WebKit
   has no proxy (WEB-PLAN §9).

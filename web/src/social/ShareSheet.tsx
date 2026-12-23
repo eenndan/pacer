@@ -62,9 +62,9 @@ const QUIET_MS = 250
 
 const loadClips = () => import('./clips')
 const says = () => import('./SharedSays')
-/** The same test as export/index.ts canExport, and somewhere to keep the clip. */
+/** The same test as export/index.ts canExport; whether there is somewhere to keep the clip is asked for (clipStore.ts). */
 const canClip = (): boolean =>
-  typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && !!navigator.storage?.getDirectory
+  typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
 
 /** What there is to congratulate on (contracts.ts Honour). */
 function honour({ honour: h, vehicleClass: cls, track }: LapPost): string {
@@ -74,7 +74,8 @@ function honour({ honour: h, vehicleClass: cls, track }: LapPost): string {
 
 function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; bestN: number; whole: boolean; close: () => void }) {
   const { session, files, close } = props
-  const film = files.length > 0 && canClip()
+  const [noFiles, setNoFiles] = useState<string | null>(null), film = files.length > 0 && canClip() && !noFiles
+  const [lasts, setLasts] = useState(true)
   const laps = session.laps.filter((l) => l.valid)
   const [picked, setN] = useState(props.lapN), [whole, setWhole] = useState(props.whole)
   const n = whole ? props.bestN : picked, lap = laps.find((l) => l.n === n)!
@@ -119,7 +120,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
   }
   const aim = useRef<string | null>(null)
   useEffect(() => {
-    if (film) void loadClips().then((m) => setSize(() => m.clipBytes), () => {})
+    if (film) void loadClips().then((m) => { setSize(() => m.clipBytes); return m.whyNoFiles().then(setNoFiles) }).catch(() => {})
     look().catch((e) => say(lineOf(e)))
   }, [])
   useEffect(() => done.current?.focus(), [post])
@@ -140,6 +141,8 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
     if (busy || !trace) return
     setBusy(true)
     say(null)
+    // Safari deletes what a site kept once it has not been opened for a week, others when the disk is short (WEB-123).
+    const lasting = navigator.storage?.persist?.().catch(() => false)
     const slow = setTimeout(() => wait(true), QUIET_MS)
     try {
       // What the fields say; or, pressed before the tracks were in, what they are about to.
@@ -156,6 +159,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       refreshFeed()
       await remember(session, lap.n, p.id, p.track.id)
       if (p.media) loadClips().then((m) => m.makeClip(p.id, session, files, lap)).catch((e) => { console.error(e); release(p.id) })
+      setLasts(!!await Promise.race([lasting, new Promise((ok) => setTimeout(ok, 100, true))]))
       setCounts(await api.challengesOf(p.id).catch(() => []))
       setPost(p)
     } catch (err) {
@@ -174,6 +178,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
         <Counts in={counts} onGo={close} />
         <p><a class="soc-link" href={to.track(post.track.id)} onClick={close}>See others on this track</a></p>
         {post.author.handle === 'you' ? <p class="note">It says “You” for now. <a class="soc-link" href="#/me" onClick={close}>Choose a name and a colour</a> whenever you like.</p> : null}
+        {lasts ? null : <p class="note soc-may-go">This browser may delete it if you don't open Pacer for a while. “Save as file…” on its page keeps a copy.</p>}
         <div class="soc-acts">
           <a class="soc-btn primary" ref={done} href={post.session ? to.session(post.id) : to.lap(post.id)} onClick={close}>See it</a>
           <button type="button" onClick={close}>Done</button>
@@ -228,7 +233,7 @@ function Sheet(props: { session: Session; files: ChapterFile[]; lapN: number; be
       {film ? (
         <label class="soc-check"><input type="checkbox" checked={v.video} onChange={(e) => setOwn({ ...own, video: e.currentTarget.checked })} />
           <span>Include video <span class="note">the {whole ? 'best lap' : 'lap'}'s picture and sound, 720p, about {size ? Math.max(1, Math.round(size(lap) / 1e6)) : '…'} MB</span></span></label>
-      ) : null}
+      ) : noFiles ? <p class="note">Without its video: {noFiles}.</p> : null}
       <p class="note">In this version sharing is local: {whole ? 'the session' : 'the lap'} stays in this browser, nothing is uploaded, and nobody else can see it. No GPS position is kept with it. Only public laps count for records and leaderboards.</p>
       {error ? <p class="soc-err" role="alert">{error}</p> : null}
       <div class="soc-acts">

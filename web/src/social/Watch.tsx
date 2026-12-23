@@ -14,7 +14,7 @@ import { keepWatching, patchFeed, refreshFeed, refreshFollowing, watching, type 
 import { ICON, Icon } from './LapVideo'
 import { type Refs, loadRefs } from './refs'
 import { to } from './routes'
-import { Avatar, LikeButton, Later, More, SaveButton, Tags, Words, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
+import { Avatar, LikeButton, Later, More, NotYet, SaveButton, Tags, Words, failed, lineOf, plural, preparing, useAsync, useMedia } from './ui'
 import { type Live, type Playing, type Record_, Replay, hud, replayMap, saidAt } from './watchHud'
 
 /** From one lap to the next by a key, a button or the wheel, ms; and how long the scroll rests before the lap is looked into. */
@@ -134,7 +134,7 @@ function Facts(props: { post: LapPost; known: Known | null; onComments: () => vo
         </button>
         <SaveButton post={post} small />
         {own.length ? <a class="soc-act accent" href={to.lap(post.id, own[0]!.id)}>Compare with mine</a>
-          : <button type="button" class="soc-act" disabled title={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare` : undefined}>Compare with mine</button>}
+          : <NotYet label="Compare with mine" why={known ? `Open a recording under Analyse, or share a lap at ${post.track.name}, to compare.` : undefined} say={say} />}
         <a class="soc-act" href={to.lap(post.id)}>Open the lap</a>
         <span class={mine === false ? undefined : 'none'}><More about={{ user: author, post }} onHidden={props.onHidden} /></span>
       </div>
@@ -268,12 +268,12 @@ export default function Watch(props: { id: string | null }) {
   const glide = useRef(0), rest = useRef(0)
   const stop = () => { cancelAnimationFrame(glide.current); glide.current = 0; laps.current?.style.removeProperty('scroll-snap-type') }
   const rested = () => { clearTimeout(rest.current); rest.current = window.setTimeout(() => settle(true), REST) }
+  /** Whether it plays is said with it: a render later, the lap that comes had begun for a reader who asked for less motion. */
+  const come = (j: number) => { settle(false); setTalk(false); setI(j); setPlay(!still.matches) }
   const go = (j: number) => {
     if (j < 0 || j > n || j === i) return
     dragged.current = false
-    settle(false)
-    setTalk(false)
-    setI(j)
+    come(j)
   }
   // Put where the lap is, over a moment when it was asked for by a key.
   const towards = useRef(-1)
@@ -301,9 +301,7 @@ export default function Watch(props: { id: string | null }) {
     rested()
     if (j === i) return
     dragged.current = true
-    settle(false)
-    setTalk(false)
-    setI(j)
+    come(j)
   }
   useEffect(() => { if (settled) dragged.current = false }, [settled])
 
@@ -372,7 +370,11 @@ export default function Watch(props: { id: string | null }) {
   bar.refused = (withSound) => (withSound ? setSound(false) : setPlay(false))
   useEffect(write, [play, post?.id, n])
   const seek = useCallback((f: number) => bar.clip?.seek(f), [])
-  const toggle = () => { if (post) setPlay(!play) }
+  // On the <video> itself, inside the press: Safari lets a video sound, or start at all on a phone saving its battery, only
+  // while the press is being handled, and the effects that follow it are too late (WEB-123).
+  const onFilm = (f: (v: HTMLVideoElement) => void) => { const v = laps.current!.querySelector<HTMLVideoElement>('.w-lap:not([inert]) video'); if (v) f(v) }
+  const toggle = () => { if (!post) return; if (!play) onFilm((v) => void v.play().catch(() => {})); setPlay(!play) }
+  const listen = () => { onFilm((v) => { v.muted = sound }); setSound(!sound) }
 
   const back = (e?: Event) => {
     e?.preventDefault()
@@ -387,7 +389,7 @@ export default function Watch(props: { id: string | null }) {
     if (el.matches('input[type=text], textarea')) return
     if (e.key === ' ' && !el.closest('button, a')) { e.preventDefault(); if (!e.repeat) toggle(); return }
     if (el.closest('.w-side')) return
-    if (e.key === 'm') return setSound(!sound)
+    if (e.key === 'm') return listen()
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && el !== range.current) {
       e.preventDefault()
       return seek(Math.min(1, Math.max(0, place.current.f + (e.key === 'ArrowLeft' ? -0.02 : 0.02))))
@@ -432,7 +434,7 @@ export default function Watch(props: { id: string | null }) {
       <div class="w-bar" onClick={letGo}>
         <button type="button" aria-label={play ? 'Pause' : 'Play'} title={play ? 'Pause (Space)' : 'Play (Space)'} aria-disabled={!post} onClick={toggle}><Icon d={play ? ICON.pause : ICON.play} /></button>
         <input type="range" ref={range} min={0} max={1000} step={5} aria-label="Position on the lap" onInput={(e) => seek(Number(e.currentTarget.value) / 1000)} />
-        <button type="button" class="line" aria-label="Sound" title="Sound (M)" aria-pressed={sound} onClick={() => setSound(!sound)}><Icon d={sound ? ICON.on : ICON.off} /></button>
+        <button type="button" class="line" aria-label="Sound" title="Sound (M)" aria-pressed={sound} onClick={listen}><Icon d={sound ? ICON.on : ICON.off} /></button>
         <button type="button" class="line" aria-label="Previous lap" title="Previous lap (↑)" aria-disabled={i === 0} onClick={() => go(i - 1)}><Icon d={UP} /></button>
         <button type="button" class="line" aria-label="Next lap" title="Next lap (↓)" aria-disabled={i >= n} onClick={() => go(i + 1)}><Icon d={DOWN} /></button>
       </div>

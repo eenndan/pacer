@@ -1,6 +1,6 @@
 /* Watch (WEB-118), with its chunk: one lap to a screen. Lying down the picture is the whole of it with the rest over it;
    upright the picture is on top, whole, and the figures, the map and the facts have the room under it. */
-.w { position: fixed; z-index: 12; inset: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #0c0e12; outline: none; } body:has(> #social .w) { overflow: hidden; }
+.w { position: fixed; z-index: 12; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #0c0e12; outline: none; } body:has(> #social .w) { overflow: hidden; }
 .w-laps { position: relative; overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; outline: none; } .w-laps > i { display: block; }
 .w-lap { position: absolute; left: 0; right: 0; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
 .w-pic { position: absolute; inset: 0; cursor: pointer; } .w-pic.map { inset: 52px 312px 232px var(--s4); }
@@ -15,7 +15,7 @@
 .w .soc-caption { font-size: 14px; line-height: 20px; max-height: 40px; overflow: hidden; }
 .w-facts .soc-acts { margin-left: calc(-1 * var(--s3)); gap: 0; } .w-facts .soc-act:not(:disabled) { color: var(--fg); } .w-facts a.soc-act.accent { color: var(--acc); }
 .w-say svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.w-top { position: absolute; z-index: 2; left: 0; top: 0; display: flex; align-items: center; max-width: calc(100% - 312px); }
+.w-top { position: absolute; z-index: 2; left: env(safe-area-inset-left); top: env(safe-area-inset-top); display: flex; align-items: center; max-width: calc(100% - 312px); }
 .w-top a, .w-bar button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--fg); } .w-top a { margin: var(--s1); border-radius: 50%; background: #15181e99; }
 .w-bar { display: flex; align-items: center; padding: var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .w-bar input { flex: 1; min-width: 0; height: var(--tap); margin: 0 var(--s2); accent-color: var(--acc); }
@@ -38,3 +38,5 @@
 /* A phone lying down: the lap's time and what can be done, no more. */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) { .w-hud { width: 264px; height: 150px; } .w-pic.map { inset: 8px 296px 120px 56px; } .w-facts .soc-tags, .w-facts .soc-caption, .w-who { display: none; } }
 @media (min-aspect-ratio: 1/1) and (max-width: 1000px) { .w-side { width: 320px; } }
+/* A finger's reach, over room that does nothing: the picture and the map keep theirs (WEB-123). */
+@media (pointer: coarse) { .w-who button, .w-what a { position: relative; } .w-who button::after, .w-what a::after { content: ""; position: absolute; inset: -5px 0; } .w-what .soc-time::after { inset: -6px 0; } .w-what .soc-track::after { inset: -11px 0; } }
