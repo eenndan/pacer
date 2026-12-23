@@ -8652,7 +8652,7 @@ print(json.dumps({
     const most = Object.entries(read).sort((a, b) => b[1] - a[1])[0]
     expect(most[1] <= 100, `${most[0]} read ${most[1]} records of ${LAPS + N.comments + N.reactions}: ${JSON.stringify(read)}`)
     // What was patched is what is read anew.
-    const say = async (on) => { const all = []; for (const h of [`#/lap/${LAP}`, '#/records', '#/activity']) { await hash(on, h); await on.waitForSelector(h === '#/records' ? '.soc-record' : h === '#/activity' ? '.soc-activity li' : '.soc-lap .soc-chart canvas'); await idle(on); all.push(await on.$eval('.soc main, main.soc, .soc', (m) => m.innerText)) } return all.join('\n') }
+    const say = async (on) => { const all = []; for (const h of [`#/lap/${LAP}`, '#/records', '#/activity']) { await hash(on, h); await on.waitForSelector(h === '#/records' ? '.soc-record' : h === '#/activity' ? '.soc-activity li' : '.soc-lap .soc-chart canvas'); await idle(on); all.push(await on.$eval('.soc main, main.soc, .soc', (m) => m.innerText)) } return all.join('\n').replace(/\b\d+ (min|h)\b/g, 'a while') }   // the clock goes on between the two
     const patched = await say(page), other = await page.context().newPage()
     await other.goto(page.base)
     await other.waitForSelector('.soc-card canvas')
