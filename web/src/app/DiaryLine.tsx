@@ -22,7 +22,14 @@ export default function DiaryLine({ session: s }: { session: Session }) {
   const open = async (b: HTMLElement) => {
     say('')
     try {
-      const [r, m] = await Promise.all([find(s), import('./diaryDialog')])
+      const form = import('./diaryDialog')
+      form.catch(() => {})
+      // WEB-184: a recording just opened has its record a moment later (as myMarks.ts's `recorded`)
+      let r = await find(s)
+      for (let k = 0; !r && k < 50 && store.get().session === s; k++) { say('One moment: this recording is still being kept…'); await new Promise((ok) => setTimeout(ok, 200)); r = await find(s) }
+      if (store.get().session !== s) return
+      say('')
+      const m = await form
       if (!r) return say('This recording is not kept in this browser: there is nowhere to write it.')
       await m.editDiary(b, r.id)
     } catch (e) { console.error(e); say("That didn't open — try again.") }
