@@ -8,7 +8,7 @@ import type { LapPost } from '../social/contracts'
 import { onGone } from '../social/gone'
 import { Check, ShareButton, mb, openSheet, why } from './dialog'
 import { type Facts, factsOf, openFactsOf } from './facts'
-import { PARTS, type Part, SHAPES, type Shape, type Shown, W, paintCard, partsOf } from './paint'
+import { PARTS, type Part, SHAPES, type Shape, type Shown, W, optional, paintCard, partsOf } from './paint'
 
 const PNG = 'image/png'
 const KIND = { lap: 'The lap', session: 'The session', pair: 'The two laps' } as const
@@ -72,7 +72,7 @@ function Picture(props: { all: Facts[]; first: Facts['kind']; laps: LapPost[]; c
             {(Object.keys(SHAPES) as Shape[]).map((s) => <label key={s}><input type="radio" name="shape" checked={s === shape} onChange={() => setShape(s)} /><span>{s}</span></label>)}
           </fieldset>
           <fieldset class="card-parts"><legend>Shown</legend>
-            {partsOf(f).map((p: Part) => <Check key={p} on={show[p]} set={(on) => setShow({ ...show, [p]: on })}>{PARTS[p]}</Check>)}
+            {partsOf(f).filter(optional(f)).map((p: Part) => <Check key={p} on={show[p]} set={(on) => setShow({ ...show, [p]: on })}>{PARTS[p]}</Check>)}
           </fieldset>
         </div>
       </div>

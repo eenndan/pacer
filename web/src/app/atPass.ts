@@ -146,7 +146,8 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
           if (Math.abs(now - wait.to[i]!) < 2.5 * frame) wait.ok[i] = true
           if (wait.ok[0] && wait.ok[1]) land()
         } else if (run[i]) {
-          if (!S[i]!.playing) { // its clip's end is on screen
+          // its clip's end is on screen; a chapter's end before that is not one: the next chapter goes on (WEB-174)
+          if (!S[i]!.playing && !(S[i]!.video.ended && now < to - PARK_S)) {
             run[i] = false
             parked[i] = now >= to - PARK_S
             if (still) parked[1] = parked[0]!
@@ -161,9 +162,10 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
             if (jumped && Math.abs(A.aimT - now) < 1e-6) { jumped = false; settle(); if (!run[1]) play(1) }
           } else if (!run[1] || jumped) { // paused: a scrub, ← →, a step
             if (Math.abs(now - rest) > frame / 2) {
+              // Moved by nobody, it is one picture more after the pause (WEB-174): at its end it is there still, or ▶ would go on past it.
+              if (jumped) parked.fill(false)
               jumped = false
               if (run[1]) { run[1] = false; B.pause() }
-              parked.fill(false)
               settle()
             }
           }
@@ -171,7 +173,7 @@ function enter(s: Session, key: number, laps: [number, number], times: [number, 
         read()
       }
       // paused by something else (the system's keys, another tab): the pair
-      const paused = (): void => { if (run[0] && !wait && A.video.paused && !A.playWanted) halt() }
+      const paused = (): void => { if (run[0] && !wait && A.video.paused && !A.video.ended && !A.playWanted) halt() }
       const rate = (): void => void (B.video.playbackRate = A.video.playbackRate)
       const offs = [A.onFrame((_i, x) => seen(0, x)), B.onFrame((_i, x) => seen(1, x)), A.onPlayLap(() => store.set({ refLapN: null }))]
       A.video.addEventListener('pause', paused)
