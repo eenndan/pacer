@@ -8372,6 +8372,7 @@ print(json.dumps({
     const first = await opened('from the page as it opened', '#/library')
     await step('its name after a reopen', async () => {
       await page.waitForTimeout(500)   // kept again after its first frame
+      for (const w of [360, 768, 1100, 1280]) { await sized(page, w); await fits(page, `the open session with the way to the library at ${w}`) }
       await page.click('#nav >> text=Library')
       await listed(page, 3)
       await page.waitForSelector('.lib-open >> text=Rainy Tuesday')

@@ -636,7 +636,7 @@ What remains:
   [BACKEND.md](../web/docs/social/BACKEND.md).
 - **The open owner decisions**: the "+10 % with compare on" lap-click bound, which Chrome breaks on
   ≤ 30 fps footage (WEB-52, #1004); the seek bar itself, the orchestrator's default (WEB-83.1); and
-  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-121.k).
+  the defaults applied for him (DECISIONS WEB-2 to WEB-8, WEB-54.1 to WEB-127.k).
 - **Not ported (defaults applied)**: the lap table's S-cell hovers and "Inspect this number"
   (WEB-80.3, WEB-55.2); the CORNERS phase tile (WEB-80.4); Quickest passes' not-counted and legend
   hovers, its "Every lap" strip, status line, ⌘K rows and right-click menu (WEB-61.4); `detail()` as
