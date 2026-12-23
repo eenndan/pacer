@@ -10,5 +10,7 @@ export function frameAt(v: HTMLVideoElement, mediaTime: number, frame: number): 
   const d = v.duration
   // A tenth of a millisecond of grace: a first frame told a rounding short of the end is not the last one.
   const at = v.loop && mediaTime >= d ? Math.max(0, ((mediaTime + 1e-4) % d) - 1e-4) : mediaTime
-  return v.paused || v.seeking || at - v.currentTime < 6.5 * frame ? at : null
+  const ahead = (at - v.currentTime) / frame
+  // Further ahead than that, a seek back has been asked for and this is still a frame of the old place.
+  return v.paused || ahead < 6.5 || (v.seeking && ahead > 12) ? at : null
 }

@@ -143,9 +143,11 @@ export class ClipSync implements Clip {
       const next = (_: number, m: VideoFrameCallbackMetadata) => {
         if (gone.aborted) return
         // Named too early: the next is told of two or three frames on, and until then the video's own clock is within a frame of the picture (WEB-160).
-        const at = frameAt(v, m.mediaTime, 1 / this.fps) ?? Math.round(v.currentTime * this.fps) / this.fps
-        frame(at)
-        this.tell(at)
+        const at = frameAt(v, m.mediaTime, 1 / this.fps) ?? (v.seeking ? null : Math.round(v.currentTime * this.fps) / this.fps)
+        if (at !== null) {
+          frame(at)
+          this.tell(at)
+        }
         v.requestVideoFrameCallback(next)
       }
       v.requestVideoFrameCallback(next)
