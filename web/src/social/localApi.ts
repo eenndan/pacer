@@ -9,7 +9,7 @@
 // `?social-latency=MS` delays every answer, to look at the loading states; 0 without it.
 // `?social-scale=N` makes the sample world N laps long (WEB-114): what a feed of 500 costs, or how an empty one looks.
 
-import { OLD, change, get, gets, inParts, isOld } from '../store/db'
+import { OLD, change, get, gets, inParts, isOld, type StoreName, type Write } from '../store/db'
 import { ms, sessionOf, traceHolds } from './checks'
 import { LOCK, claim, isMaking, release, tell } from './clipState'
 import { NoFiles, SAMPLE_FPS, SAMPLE_H, SAMPLE_W, canWriteFiles, clipFile, removeClip, sampleFrames } from './clipStore'
@@ -506,12 +506,19 @@ export class LocalApi implements SocialApi {
 
   /** All of `ops` or none. `s`: the look they were decided from (WEB-134); they are kept only while it still stands, whatever another tab did. */
   private async commit(ops: Op[], s?: State): Promise<void> {
-    if (ops.length) await change(['social'], [['social', 'rev']], (now?: Rev) => {
+    if (ops.length) await this.commitAll(['social'], [], () => ops.map((o) => ({ store: 'social', ...o })), s)
+  }
+  /** The same over other stores too, decided from what `reads` finds in the very transaction: a backup's restore (WEB-157). */
+  async commitAll(stores: StoreName[], reads: Parameters<typeof change>[1], decide: (...found: any[]) => Write[], s?: State): Promise<void> {
+    let ops: Op[] = []
+    await change(stores, [['social', 'rev'], ...reads], (now: Rev | undefined, ...found) => {
       if (s && now?.rev !== s.rev) throw new Stale()
+      const all = decide(...found)
+      ops = all.filter((o) => o.store === 'social') as Op[]
       const ids = ops.map((o) => (o.put ?? o.add)?.id ?? o.del ?? o.edit![0])
       // Too many to be read one by one: whoever looks next reads everything.
       const log: Rev['log'] = ids.length > LOG_IDS ? [] : [...now?.log ?? [], [now?.rev ?? '', ids] satisfies [string, string[]]].slice(-LOG)
-      return [...ops, { put: { id: 'rev', rev: crypto.randomUUID(), log } }].map((o) => ({ store: 'social', ...o }))
+      return [...all, { store: 'social', put: { id: 'rev', rev: crypto.randomUUID(), log } }]
     })
     this.took(ops.flatMap(({ put, del }) => {
       const id = del ?? put?.id ?? '', kind = TAKES.exec(id)?.[2], off = !put || (put as Act).on === false

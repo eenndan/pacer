@@ -328,6 +328,39 @@ async function preview(outDir) {
   return { url: `http://127.0.0.1:${port}/`, server }
 }
 
+/** Waits until `fn` says yes in the page. For what has to be awaited there: `waitForFunction` takes the promise of an async
+ *  function for a yes, and waits for nothing (WEB-158). */
+async function until(page, fn, what, timeout = 30000) {
+  for (const end = Date.now() + timeout; !(await page.evaluate(fn)); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error(what)
+}
+let deploys = 0
+/** The site at an address of its own, to deploy anew under an open page: each deploy takes every hashed file of the one before off the
+ *  server, and has another core.wasm. */
+async function deployed() {
+  const copy = join(tmp, `site-${++deploys}`)
+  cpSync(dist ?? join(web, 'dist'), copy, { recursive: true })
+  const own = await preview(copy), sw = readFileSync(join(copy, 'sw.js'), 'utf8')
+  const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]), assets = manifest.map((e) => e.url).filter((u) => u.startsWith('assets/'))
+  const sha = (f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex')
+  const core = manifest.find((e) => e.url.startsWith('core.wasm')).url
+  const files = [...assets, core].map((u) => [u, sha(u.split('?')[0]), u.endsWith('.css') ? 'css' : u.startsWith('core') ? 'wasm' : 'javascript'])
+  return { ...own, assets, files,
+    /** The first version is kept whole: until then there is nothing of it but what the server has. */
+    kept: (page) => until(page, async () => {
+      if (!navigator.serviceWorker.controller) return false
+      const n = JSON.parse((await (await fetch('./sw.js', { cache: 'no-store' })).text()).match(/const MANIFEST = (\[.*?\])\n/)[1]).length
+      return (await (await caches.open((await caches.keys()).find((k) => k.startsWith('pacer-')))).keys()).length >= n
+    }, 'the first version was not kept'),
+    async deploy(page, n) {
+      for (const f of assets) rmSync(join(copy, f), { force: true })
+      writeFileSync(join(copy, 'core.wasm'), `core ${n}`)
+      const next = manifest.filter((e) => !assets.includes(e.url)).map((e) => (e.url === core ? { ...e, url: `core.wasm?v=0000000${n}` } : e))
+      writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(next)}\n`).replace(/"pacer-[0-9a-f]{12}"/, `"pacer-deploy0000${n}"`))
+      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => { window.__was = r.active; return r.update() }).then(() => {}))
+      await until(page, async () => { const r = await navigator.serviceWorker.getRegistration(); return r.active !== window.__was && r.active.state === 'activated' && navigator.serviceWorker.controller === r.active && !r.installing && !r.waiting }, `deploy ${n} did not take over`)
+    } }
+}
+
 const LAPS = 'section.laps tbody tr'
 if (!['chrome', 'webkit', 'firefox'].includes(browserName)) throw new Error(`--browser chrome|webkit|firefox, not ${browserName}`)
 if (browserName !== 'chrome' && throttle > 1) throw new Error('--throttle is Chrome-only (CDP)')
@@ -856,6 +889,18 @@ async function lapToSave(page, files, { session = false, video = false, caption 
   await page.waitForSelector(video ? '.soc-lap video' : '.soc-lap h1')
   return { id, film: video ? await page.waitForFunction(() => document.querySelector('.soc-lap video')?.duration || 0).then((h) => h.jsonValue()) : 0 }
 }
+/** Makes a lap's video longer by `pad` bytes: an MP4's own padding, after its end. */
+async function padClip(page, id, pad) {
+  await page.evaluate(async ([id, pad]) => {
+    const h = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(`${id}.mp4`), at = (await h.getFile()).size, box = new Uint8Array(pad)
+    new DataView(box.buffer).setUint32(0, pad)
+    box.set(new TextEncoder().encode('free'), 4)
+    const w = await h.createWritable({ keepExistingData: true })
+    await w.write({ type: 'write', position: at, data: box })
+    await w.close()
+    await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = s.get(`post:${id}`); g.onsuccess = () => { g.result.post.media.video.bytes = at + pad; s.put(g.result) }; t.oncomplete = () => { o.result.close(); ok() } } })
+  }, [id, pad])
+}
 async function openSaving(page) {
   await more(page)
   await page.click('.soc-acts >> text=Save as file…')
@@ -900,6 +945,95 @@ const lapKept = async (page, id) => {
   const { id: _, by: __, source: ___, trackId: ____, ...post } = r.post, byName = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, byName(o[k])])) : Array.isArray(o) ? o.map(byName) : o)
   return byName({ ...r, post })
 }
+// ---- a backup (WEB-157), by web/docs/social/BACKUP.md and not by the app's code ----
+/** `parts`: [kind, name, bytes or a list]. */
+function pacerbackup(parts, { major = 1, end = true } = {}) {
+  const head = Buffer.alloc(16), out = [head]
+  head.write('PACERBAK', 'latin1')
+  head.writeUInt16LE(major, 8)
+  for (const [kind, name, b] of [...parts, ...(end ? [['END ', '', Buffer.alloc(0)]] : [])]) {
+    const body = Buffer.isBuffer(b) ? b : Buffer.from(typeof b === 'string' ? b : JSON.stringify(b)), h = Buffer.alloc(16), n = Buffer.from(name)
+    h.write(kind, 'latin1')
+    h.writeUInt32LE(n.length, 4)
+    h.writeBigUInt64LE(BigInt(body.length), 8)
+    out.push(h, n, body)
+  }
+  const body = Buffer.concat(out)
+  return Buffer.concat([body, sealOf(body)])
+}
+function readBackup(b) {
+  expect(b.toString('latin1', 0, 8) === 'PACERBAK' && b.readUInt16LE(8) === 1, `not a backup: ${b.subarray(0, 16).toString('hex')}`)
+  expect(sealOf(b.subarray(0, b.length - 32)).equals(b.subarray(b.length - 32)), 'its hash is not that of what is in it')
+  const rows = [], laps = [], files = {}
+  for (let at = 16, kind = ''; kind !== 'END ';) {
+    kind = b.toString('latin1', at, at + 4)
+    const n = b.readUInt32LE(at + 4), size = Number(b.readBigUInt64LE(at + 8)), name = b.toString('utf8', at + 16, at + 16 + n), body = b.subarray(at + 16 + n, (at += 16 + n + size))
+    if (kind === 'RECS') rows.push(...JSON.parse(body))
+    if (kind === 'LAPS') laps.push(...JSON.parse(body))
+    if (kind === 'FILE') files[name] = body
+    if (kind === 'END ') expect(at === b.length - 32, `it ends at ${at} of ${b.length - 32}`)
+  }
+  return { rows, laps, files }
+}
+/** All that is kept, but for what is this browser's own: the marks of its changes, the ways to files and the computed Sessions. */
+const allKept = async (page) => {
+  const r = await page.evaluate(async () => {
+    const db = await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => ok(o.result) })
+    const of = (s) => new Promise((ok) => { const g = db.transaction(s).objectStore(s).getAll(); g.onsuccess = () => ok(g.result) })
+    const social = await of('social'), sessions = await of('sessions'), pbs = await of('pbs'), files = {}
+    db.close()
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })
+    for await (const [n, h] of dir.entries()) if (/^[uf]-/.test(n)) files[n] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await h.getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
+    return { social: social.filter((x) => !/^(key:|rev$)/.test(x.id)), sessions: sessions.map(({ dir: _, cached: __, ...x }) => ({ ...x, chapters: x.chapters.map(({ handle: ___, ...c }) => c) })), pbs, files, settings: Object.fromEntries(['pacer.units', 'pacer.previews'].map((k) => [k, localStorage.getItem(k)])) }
+  })
+  const byName = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, byName(o[k])])) : Array.isArray(o) ? o.map(byName) : o)
+  // A lap's trace is in its record or beside it (WEB-148); one of no lap is left to be seen.
+  const recs = new Map(r.social.map((x) => [x.id, x]))
+  for (const x of r.social) { const t = x.post && !x.post.trace && recs.get(`~trace:${x.post.id}`); if (t) { x.post.trace = t.trace; recs.delete(t.id) } }
+  return { ...byName(r), social: Object.fromEntries([...recs.values()].map((x) => [x.id, byName(x)])) }
+}
+/** The library's sheet for a backup, open and with its figures in. */
+async function openBackingUp(page) {
+  await hash(page, '#/library')
+  await page.click('.lib-keep >> text=Back up…')
+  await page.waitForSelector('.soc-sheet [data-size], .soc-sheet .bak-what:has-text("No library")')
+}
+async function savedBackup(page, { films = true } = {}) {
+  await openBackingUp(page)
+  if (await page.$('.soc-sheet .soc-check input')) await page.setChecked('.soc-sheet .soc-check input', films)
+  await page.click('.soc-sheet button.primary')
+  await page.waitForSelector('.soc-sheet h2 >> text=Backed up', { timeout: 60000 })
+  const name = await page.evaluate(() => window.__savedAs)
+  await page.click('.soc-sheet >> text=Done')
+  return fromStore(page, name)
+}
+/** Restore… with this file: resolves once it says what it holds, or why it can't be read. */
+async function openRestoring(page, path) {
+  if (!(await page.$('.lib-keep'))) { await hash(page, '#/library'); await page.waitForSelector('.lib-keep') }
+  const pick = page.waitForEvent('filechooser')
+  await page.click('.lib-keep >> text=Restore…')
+  await (await pick).setFiles(path)
+  await page.waitForSelector('.soc-sheet [data-adds], .soc-sheet .soc-err', { timeout: 60000 })
+}
+const restoring = async (page) => {
+  await page.click('.soc-sheet button.primary')
+  await page.waitForSelector('.soc-sheet h2:text-is("Restored"), .soc-sheet .soc-err', { timeout: 60000 })
+  expect(await text(page, '.soc-sheet h2') === 'Restored', await text(page, '.soc-sheet .soc-err'))
+  const said = await text(page, '.soc-sheet [role=status]')
+  await page.click('.soc-sheet >> text=Done')
+  await page.waitForSelector('.soc-dialog', { state: 'detached' })
+  return said
+}
+/** Puts these into the store as they are, or changes what is there. */
+const putRecs = (page, recs) => page.evaluate((recs) => new Promise((ok, no) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction([...o.result.objectStoreNames], 'readwrite'); for (const [s, r] of [...recs, ['social', { id: 'rev', rev: String(Math.random()) }]]) t.objectStore(s).put(r); t.oncomplete = () => { o.result.close(); ok() }; t.onabort = () => no(t.error) } }), recs)
+/** A lap as a backup has it, round a circle `r` metres wide; `more`: over the post's own fields. */
+function lapRow(id, { r = 100, timeS = 50, n = 101, ...more } = {}) {
+  const k = [...Array(n).keys()], col = (f) => k.map((i) => f(i / (n - 1))), at = Date.UTC(2026, 11, 1)
+  const trace = { lengthM: 2 * Math.PI * r, t: col((q) => q * timeS), speed: col(() => 12), x: col((q) => r * Math.cos(2 * Math.PI * q)), y: col((q) => r * Math.sin(2 * Math.PI * q)), minSpeed: 12, maxSpeed: 12 }
+  return { post: { id, trackId: 'tinder-hollow', lapTimeS: timeS, createdAt: at, vehicleClass: 'Junior', conditions: 'Dry', caption: `lap ${id}`, visibility: 'public', sectorsS: [timeS / 3, timeS / 3, timeS / 3], trace, ...more } }
+}
+const trackRow = (id, name, r = 100) => ['social', { id: `track:${id}`, track: { id, name, country: '', lengthM: 2 * Math.PI * r, outline: [...Array(60).keys()].map((i) => [r * Math.cos(i / 60 * 2 * Math.PI), r * Math.sin(i / 60 * 2 * Math.PI)]) } }]
+const driveRow = (n, more = {}) => { const at = Date.UTC(2026, 10, n), c = { name: `GX01${n}000.MP4`, size: 1000 + n, lastModified: at }; return ['recording', { id: `GX${n}000:${c.size}:${at}`, key: `GX${n}000`, name: c.name, date: at, bytes: c.size, track: 'Known', lapCount: 1, fastestS: 50, fastestN: 1, lapTimes: [50], chapters: [c], savedAt: at, cached: false, ...more }] }
 const firstUnlike = (a, b, at = '') => {
   if (JSON.stringify(a) === JSON.stringify(b)) return null
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return `${at}: ${JSON.stringify(a)?.slice(0, 80)} became ${JSON.stringify(b)?.slice(0, 80)}`
@@ -1091,47 +1225,92 @@ const cases = {
   // 3. A deploy while a tab is open: its export worker (gone from the server and from the new
   //    manifest) still comes from the previous cache.
   async 'sw-old-deploy-export'() {
-    const copy = join(tmp, 'site')
-    cpSync(dist ?? join(web, 'dist'), copy, { recursive: true })
-    const own = await preview(copy)
+    const own = await deployed()
     const page = await newPage(own.url)
     try {
       await page.goto(own.url + '?perf')
-      await page.waitForFunction(async () => {
-        if (!navigator.serviceWorker.controller) return false
-        for (const k of await caches.keys())
-          if ((await (await caches.open(k)).keys()).some((r) => /export\.worker-/.test(r.url))) return true
-        return false
-      }, null, { timeout: 30000, polling: 250 })
+      await own.kept(page)
       await page.setInputFiles('#file', gp())
       await page.waitForSelector(LAPS, { timeout: 30000 })
-      // The deploy: a new sw.js (new cache, a manifest without the old export worker), the old file gone.
-      const worker = readdirSync(join(copy, 'assets')).find((f) => /^export\.worker-/.test(f))
-      rmSync(join(copy, 'assets', worker))
-      const sw = readFileSync(join(copy, 'sw.js'), 'utf8')
-      const manifest = JSON.parse(sw.match(/const MANIFEST = (\[.*?\])\n/)[1]).filter((e) => e.url !== `assets/${worker}`)
-      writeFileSync(join(copy, 'sw.js'), sw.replace(/const MANIFEST = \[.*?\]\n/, `const MANIFEST = ${JSON.stringify(manifest)}\n`)
-        .replace(/"pacer-[0-9a-f]{12}"/, '"pacer-deploy00002"'))
-      await page.evaluate(async () => {
-        const r = await navigator.serviceWorker.getRegistration()
-        await r.update()
-      })
-      await page.waitForFunction(async () => (await caches.keys()).includes('pacer-deploy00002') &&
-        navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 30000, polling: 250 })
-      await page.waitForFunction(async () => {
-        const r = await navigator.serviceWorker.getRegistration()
-        return r.active && !r.installing && !r.waiting
-      }, null, { timeout: 30000, polling: 250 })
+      await own.deploy(page, 1)
       await page.click('text=Export fastest lap')
       await page.waitForFunction(() => window.__pacerPerf()['export-done'] !== undefined || !!document.querySelector('[data-export=error]'),
         null, { timeout: 120000 })
       const err = await text(page, '[data-export=error] [role=alert]')
       expect(!err, `export after the deploy: ${err}`)
-      return `${worker} deleted and dropped from the new manifest; the open tab still exported`
+      return `${own.assets.length} files deleted and dropped from the new manifest; the open tab still exported`
     } finally {
       await page.context().close()
       own.server.kill()
     }
+  },
+
+  // WEB-158. Three deploys while a tab stays open: every file of its own build, each lazy chunk, style and worker, and the core.wasm
+  // its code was made for, still comes, byte for byte, and a recording dropped then opens. Another tab opened beside it takes nothing
+  // away. Once both are closed, the next page opened leaves two versions kept, not four.
+  async 'sw-old-tab-keeps-all'() {
+    const own = await deployed()
+    let page = await newPage(own.url)
+    const context = page.context()
+    try {
+      await page.goto(own.url)
+      await own.kept(page)
+      for (const n of [1, 2, 3]) await own.deploy(page, n)
+      const two = await context.newPage()
+      await two.goto(own.url)
+      await page.waitForTimeout(300)   // a tidying it began is over; none is what is checked
+      const wrong = await page.evaluate(async (files) => {
+        const bad = []
+        for (const [url, hash, type] of files) {
+          const r = await fetch(url), got = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
+          if (got !== hash || !(r.headers.get('content-type') ?? '').includes(type)) bad.push(url)
+        }
+        return bad
+      }, own.files)
+      expect(!wrong.length, `${wrong.length} of ${own.files.length} files of the open tab's build are gone or another's: ${wrong.slice(0, 4).join(' ')}`)
+      // Workers are asked for in another way than a fetch: each is started.
+      const dead = await page.evaluate((urls) => Promise.all(urls.map((u) => new Promise((ok) => {
+        const w = new Worker(u, { type: 'module' }), end = (v) => { w.terminate(); ok(v) }
+        w.onerror = (e) => end(e.message ? null : u)   // a script that did not come has no message
+        setTimeout(() => end(null), 3000)
+      }))), own.assets.filter((f) => /\.worker-/.test(f)))
+      expect(!dead.filter(Boolean).length, `workers that did not start: ${dead.filter(Boolean)}`)
+      await page.setInputFiles('#file', gp())
+      await page.waitForSelector(`${LAPS}, .error`, { timeout: 30000 })
+      expect(await page.$(LAPS), `a recording dropped after the deploys: ${await text(page, '.error')}`)
+      const versions = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length)
+      expect(await versions() === 4, `${await versions()} versions kept while the tab is open`)
+      await two.close()
+      await page.close()
+      page = await context.newPage()
+      await page.goto(own.url)
+      await until(page, async () => (await caches.keys()).filter((k) => k.startsWith('pacer-')).length === 2, 'the old versions are not tidied away')
+      return `three deploys: ${own.files.length} files of the open tab's build still there, ${dead.length} workers start, a drop opens; closed, 4 versions become 2`
+    } finally {
+      await context.close()
+      own.server.kill()
+    }
+  },
+
+  // WEB-158. A recording whose telemetry reads but puts the kart nowhere on the globe: the file is what is wrong, not the app.
+  async 'damaged-scale'(page) {
+    const says = []
+    for (const [what, at, to] of [['height over nought', 2, 0], ['degrees by the ten million', 0, 1]]) {
+      const b = Buffer.from(readFileSync(short()[0])), path = join(mkdtempSync(join(tmp, 'scale-')), 'GX010158.MP4')
+      let n = 0
+      for (const key of ['GPS9', 'GPS5']) for (let i = b.indexOf(key, 0, 'latin1'); i >= 0; i = b.indexOf(key, i + 4, 'latin1')) {
+        const s = b.lastIndexOf('SCAL', i, 'latin1')
+        if (s > 0 && i - s < 200) { b.writeInt32BE(to, s + 8 + 4 * at); n++ }
+      }
+      expect(n > 1, `${n} scales found`)
+      writeFileSync(path, b)
+      await page.goto(page.base)
+      expect(await open(page, [path]) === 'error', `${what}: opened`)
+      const line = await text(page, '.error span')
+      expect(/^GX010158\.MP4: This is a GoPro file, but its telemetry track couldn't be read/.test(line), `${what}: "${line}"`)
+      says.push(what)
+    }
+    return `${says.join(', ')}: its telemetry could not be read`
   },
 
   // 4 + 6. A drop while an export runs: one line, not opened. Then Cancel: no empty file left, and
@@ -9668,18 +9847,7 @@ print(json.dumps({
     const out = foreign(page)
     // a shifter's: the class whose sample record has a video to put beside it (WEB-121.1)
     const { id, film } = await lapToSave(page, marked(), { session: true, video: true, caption: 'Late at C3 & <3 it, "Öz" said', kart: 'Shifter' })
-    await step('a clip of 26 MB', async () => {
-      // the clip, with 26 MB of an MP4's own padding after its end
-      await page.evaluate(async ([id, pad]) => {
-        const h = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).getFileHandle(`${id}.mp4`), at = (await h.getFile()).size, box = new Uint8Array(pad)
-        new DataView(box.buffer).setUint32(0, pad)
-        box.set(new TextEncoder().encode('free'), 4)
-        const w = await h.createWritable({ keepExistingData: true })
-        await w.write({ type: 'write', position: at, data: box })
-        await w.close()
-        await new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'), g = s.get(`post:${id}`); g.onsuccess = () => { g.result.post.media.video.bytes = at + pad; s.put(g.result) }; t.oncomplete = () => { o.result.close(); ok() } } })
-      }, [id, 26e6])
-    })
+    await step('a clip of 26 MB', () => padClip(page, id, 26e6))
     await page.goto(`${page.base}?saved#/lap/${id}`)
     const mine = await step('the page of who shared it', () => lapSays(page))
     const kept = await step('what is kept of it', () => lapKept(page, id))
@@ -11457,6 +11625,318 @@ print(json.dumps({
     return `lap 3 across the seam: ${whole.n} frames, 1080×1920, ${whole.v.duration} s, ${mbOf(whole)}, ${ratio}x real time, each frame's number and its clock agree, the last says the lap's time; a corner ${corner.n} frames, silent, moved; the stored clip ${mbOf(stored)}, ${stored.ratio}x; the map ${mbOf(map)}, ${map.ratio}x; cancelled: no file, the held drop opened; 0 foreign requests`
   },
 
+  // WEB-157. All that somebody made here, in one file and back: recordings with a name, a shared session with its video, a comment, marks, a goal, a club, the
+  // profile, who sees what, the units. The size is said before; the file is read here by the published format; in an empty browser every record and every
+  // file is the same, and a second time there is nothing to do. Without the videos the laps say so, and the whole file brings them later.
+  async 'backup-roundtrip'(page) {
+    const out = foreign(page)
+    const { id } = await lapToSave(page, gp(), { session: true, video: true, caption: 'Late at C3 & <b>it</b>' })
+    await padClip(page, id, 26e6)
+    await step('more of everything', async () => {
+      const at = Date.now() - 5000
+      await putRecs(page, [['social', { id: 'comment:3f2b8c1e-aaaa-4bbb-8ccc-0123456789ab', comment: { id: '3f2b8c1e-aaaa-4bbb-8ccc-0123456789ab', postId: 's1', text: 'Brake at the 50', createdAt: at, atM: 120.5 } }], ['social', { id: 'like:s2', at }], ['social', { id: 'follow:s-1', at }],
+        ['social', { id: `saved:${id}`, savedAt: at }], ['social', { id: 'goal:time-tinder-hollow-Junior-45000', goal: { id: 'time-tinder-hollow-Junior-45000', trackId: 'tinder-hollow', vehicleClass: 'Junior', targetS: 45, setAt: at } }],
+        ['social', { id: 'club:u-0c1d', club: { name: 'Öz & friends', about: 'On Sundays', homeTrackId: 'tinder-hollow', createdAt: at } }], ['social', { id: 'member:u-0c1d', spans: [[at]] }], ['social', { id: 'privacy', privacy: { visibility: 'followers', comments: 'everyone' }, since: at }],
+        ['social', { id: 'by:s-3:like:s1', at }], ['social', { id: 'comment:not-mine-0001', comment: { id: 'not-mine-0001', postId: 's1', text: 'as a sample driver', createdAt: at }, by: 's-3' }]])   // of `?social-as=`: the sample's, not the user's
+      await page.evaluate(() => localStorage.setItem('pacer.units', 'mph'))
+      await page.goto(`${page.base}?named#/library`)
+      await page.click('.lib-list [data-do=name]')
+      await page.keyboard.type('Rainy Tuesday')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('.lib-open >> text=Rainy Tuesday')
+    })
+    await step('its lines moved', () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('sessions', 'readwrite'), s = t.objectStore('sessions'), g = s.getAll(); g.onsuccess = () => s.put({ ...g.result[0], sectorLines: [[1, 2, 3, 4]], sectorFrame: [50.5, 14.25, 0], startLine: [5, 6, 7, 8, 1], lineMode: 'accel' }); t.oncomplete = () => { o.result.close(); ok() } } })))
+    const mine = await allKept(page)
+    delete mine.social['by:s-3:like:s1']
+    delete mine.social['comment:not-mine-0001']
+    await page.evaluate(() => {
+      window.__most = 0
+      const read = Blob.prototype.arrayBuffer
+      Blob.prototype.arrayBuffer = function () { window.__most = Math.max(window.__most, this.size); return read.call(this) }
+      const f = window.showSaveFilePicker
+      window.showSaveFilePicker = (o) => { window.__asked = o; return f(o) }
+    })
+    const [b, less] = await step('two backups', async () => {
+      await openBackingUp(page)
+      const said = await text(page, '.soc-sheet'), films = await text(page, '[data-size]')
+      expect(/1 recording, .*1 shared lap, 1 comment, 1 goal, 1 club, \d+ marks, 1 setting\./.test(said) && /1 video, /.test(said) && /^about [\d.]+ [MG]B$/.test(films), said)
+      await fitsAll(page, (w) => `the backup sheet at ${w}`)
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !document.querySelector('.soc-dialog') && /^Back up/.test(document.activeElement.textContent))
+      const whole = await savedBackup(page), asked = await page.evaluate(() => ({ ...window.__asked, most: window.__most }))
+      expect(asked.startIn === 'documents' && /^Pacer backup \d{4}-\d\d-\d\d\.pacerbackup$/.test(asked.suggestedName) && asked.most <= 2 ** 20, `the dialog was asked for ${JSON.stringify(asked)}`)
+      expect(Math.abs(parseFloat(films.slice(6)) * 1e6 / whole.length - 1) < 0.03, `${films} said, ${whole.length} bytes written`)
+      expect(/^Last backup: /.test(await text(page, '.lib-keep .note')), await text(page, '.lib-keep .note'))
+      return [whole, await savedBackup(page, { films: false })]
+    })
+    const inside = readBackup(b), dir = mkdtempSync(join(tmp, 'backup-')), paths = [join(dir, 'whole.pacerbackup'), join(dir, 'less.pacerbackup')]
+    expect(sha256(inside.files[`${id}.mp4`]) === mine.files[`${id}.mp4`] && Object.keys(inside.files).length === 2 && inside.laps.length === 1 && inside.laps[0].telemetry.t.length === 801, `in it: ${Object.keys(inside.files)}, ${inside.laps.length} laps`)
+    expect(!/sample driver|"handle":\{|"rev"/.test(JSON.stringify(inside.rows)), 'what is not the user\'s is in it')
+    expect(Object.keys(readBackup(less).files).join() === `${id}.jpg`, 'a video is in the file without videos')
+    ;[b, less].forEach((x, i) => writeFileSync(paths[i], x))
+    await step('as a download', async () => {
+      await page.evaluate(() => { window.showSaveFilePicker = undefined })
+      await openBackingUp(page)
+      const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.soc-sheet button.primary')]), got = readBackup(readFileSync(await d.path()))
+      expect(/^Pacer backup .*\.pacerbackup$/.test(d.suggestedFilename()) && sha256(got.files[`${id}.mp4`]) === mine.files[`${id}.mp4`], `${d.suggestedFilename()}: another file`)
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    const other = async (which, f) => { const p = await newPage(), beyond = foreign(p); try { await p.goto(`${p.base}#/library`); await openRestoring(p, paths[which]); const r = await f(p); expect(!p.errors.length && !beyond.length, [...p.errors, ...beyond].join(' | ')); return r } finally { await p.context().close() } }
+    const sameAs = (now, what, but = (x) => x) => { const d = firstUnlike(but(mine), but(now)); expect(!d, `${what}: ${d}`) }
+    await step('into an empty browser, twice', () => other(0, async (p) => {
+      expect(/It holds: 1 recording, .*1 video/.test(await text(p, '[data-holds]')) && /^Will be added: 1 recording/.test(await text(p, '[data-adds]')) && !(await p.$('.bak-differ')) && !(await p.$('[data-left]')), await text(p, '.soc-sheet'))
+      await fitsAll(p, (w) => `the restore sheet at ${w}`)
+      expect(/^Added: 1 recording/.test(await restoring(p)), 'not restored')
+      const all = await allKept(p)
+      sameAs(all, 'in the other browser')
+      await p.waitForSelector('.lib-open >> text=Rainy Tuesday')
+      await openRestoring(p, paths[0])
+      expect(/^Nothing to do: all of it is here already/.test(await text(p, '[data-adds]')) && !(await p.$('.soc-sheet button.primary')) && !(await p.$('.bak-differ')), `the second time: ${await text(p, '.soc-sheet')}`)
+      await p.click('.soc-sheet >> text=Close')
+      sameAs(await allKept(p), 'after the second time')
+      await p.goto(`${p.base}?after#/session/${id}`)
+      await p.waitForSelector('.soc-session h1')
+      await hash(p, `#/lap/${id}`)
+      await videoPlays(p)
+      expect(await text(p, '.soc-caption') === 'Late at C3 & <b>it</b>', await text(p, '.soc-caption'))
+    }))
+    await step('without the videos, and then with', () => other(1, async (p) => {
+      await restoring(p)
+      const all = await allKept(p)
+      expect(all.social[`post:${id}`].post.media.line === 'The video was left out of the backup.' && !all.files[`${id}.mp4`] && all.files[`${id}.jpg`] === mine.files[`${id}.jpg`], JSON.stringify(all.social[`post:${id}`].post.media))
+      await openRestoring(p, paths[0])
+      expect(/^Will be added: 1 video\./.test(await text(p, '[data-adds]')), await text(p, '[data-adds]'))
+      await restoring(p)
+      sameAs(await allKept(p), 'with the video')
+    }))
+    return `${(b.length / 1e6).toFixed(1)} MB, 1 MiB of it in memory at a time; ${Object.keys(mine.social).length} records, ${mine.sessions.length} recording and ${Object.keys(mine.files).length} files are the same in an empty browser; again: nothing to do; the videos later; 0 foreign requests`
+  },
+
+  // WEB-157. A backup may be anybody's file. One that is cut short, damaged, newer or no backup at all gets one line and changes nothing. In one that is whole,
+  // each thing that could do harm is left out and counted: another's files, a sample lap or driver spoken for, a line without end, a recording for a video.
+  async 'backup-hostile'(page) {
+    const out = foreign(page), dir = mkdtempSync(join(tmp, 'hostile-'))
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.lib-keep')
+    await putRecs(page, [['social', { id: 'like:s1', at: 5 }]])
+    const before = JSON.stringify(await allKept(page)), rows = [['made', Date.UTC(2026, 11, 2)], driveRow(3)], good = pacerbackup([['RECS', '', rows], ['LAPS', '', [lapRow('u-good')]]])
+    const flip = (at) => { const b = Buffer.from(good); b[at] ^= 1; return b }, long = Buffer.from(good)
+    long.writeBigUInt64LE(2n ** 63n, 24)
+    const files = {
+      'an empty file': [Buffer.alloc(0), /not a backup/], 'a text': [Buffer.from('my backup '.repeat(9)), /not a backup/], 'a lap file': [pacerlap({ format: 'pacerlap', lap: {}, parts: [] }), /not a backup/],
+      'cut in its head': [good.subarray(0, 12), /not a backup/], 'cut in the middle': [good.subarray(0, 900), /cut short/], 'cut between two parts': [good.subarray(0, good.length - 48), /cut short/], 'cut in its hash': [good.subarray(0, good.length - 5), /cut short/],
+      'one byte more': [Buffer.concat([good, Buffer.from('x')]), /damaged/], 'one bit turned': [flip(700), /damaged/], 'one bit of its hash turned': [flip(good.length - 1), /damaged/], 'a part of 2^63 bytes': [long, /cut short/], 'no end': [pacerbackup([['RECS', '', rows]], { end: false }), /cut short/],
+      'a newer format': [pacerbackup([], { major: 2 }), /newer version/], 'no list': [pacerbackup([['RECS', '', { a: 1 }]]), /damaged/], 'no JSON': [pacerbackup([['RECS', '', '[[1,']]), /damaged/], 'JSON a mile deep': [pacerbackup([['LAPS', '', '['.repeat(5e5)]]), /damaged/],
+      '250 000 empty parts': [pacerbackup(Array(250_000).fill(['NONE', '', ''])), /damaged/],
+    }
+    let i = 0
+    for (const [what, [b, says]] of Object.entries(files)) await step(what, async () => {
+      const path = join(dir, `${i++}.pacerbackup`)
+      writeFileSync(path, b)
+      await openRestoring(page, path)
+      const line = await text(page, '.soc-sheet .soc-err')
+      expect(line && says.test(line) && /^This backup can't be read: [^\n]{8,110}\. Nothing was changed\.$/.test(line) && !(await page.$('.soc-sheet button.primary')), `"${line}"`)
+      if (i === 5) await fitsAll(page, (w) => `the line at ${w}`)
+      expect(JSON.stringify(await allKept(page)) === before, 'something of it is kept')
+      await page.click('.soc-sheet >> text=Close')
+      await page.waitForSelector('.soc-dialog', { state: 'detached' })
+    })
+    const film = readFileSync(clip()[0]), gopro = readFileSync(short()[0]), tags = film.indexOf('udta', 'latin1')
+    if (tags > 0) { film.write('free', tags, 'latin1'); film.fill(0, tags + 4, tags - 4 + film.readUInt32BE(tags - 4)) }
+    const video = (b) => ({ media: { state: 'ready', video: { bytes: b.length, width: 320, height: 180, durationS: 4, fps: 30, t: [...Array(101).keys()].map((k) => k / 25) }, poster: true } }), friend = (name, more = {}) => ({ source: 'file', by: { id: `f:bo:${name}`, handle: 'bo', name, avatarSeed: 1, homeTrackId: null, bio: '', ...more } })
+    const bad = [lapRow('s1'), lapRow('../../x'), lapRow('u-sample', { by: 's-3' }), lapRow('u-both', { source: 'file', by: 's-3' }), lapRow('u-far', { r: 3e6 }), lapRow('u-time', { timeS: 1e300 }), lapRow('u-class', { vehicleClass: '__proto__' }), lapRow('u-line', friend('Bo', { id: 'f:bo\u2028b' })), lapRow('u-nowhere', { trackId: 'u-gone' }), null, 7, { post: null }]
+    const wrong = [['social', { id: 'rev', rev: 'x' }], ['social', { id: 'key:x', key: 'x', of: 'y' }], ['social', { id: '~tele:u-good', telemetry: {} }], ['social', { id: 'by:s-1:follow:me' }], ['social', { id: 'constructor:1' }], ['social', { id: 'comment:~u-1-2', comment: { id: '~u-1-2', postId: 's1', text: 'x', createdAt: 1 } }], ['social', { id: 'comment:00000000-0001', comment: { id: '00000000-0001', postId: 's1', text: '\u200b', createdAt: 1 } }],
+      ['social', { id: 'track:marrow-bay', track: { id: 'marrow-bay', name: 'Mine now', country: '', lengthM: 900, outline: [[0, 0], [1, 1]] } }], ['social', { id: 'profile', user: { id: 's-1', handle: 'x', name: 'x', avatarSeed: 1, homeTrackId: null, bio: '' } }], ['social', { id: 'challenge:c1', challenge: { title: 'x', trackId: 'tinder-hollow', vehicleClass: 'Junior', startsAt: 5, endsAt: 1, by: 'me' } }],
+      ['setting', ['pacer.recent', '9']], ['setting', ['pacer.units', '<b>']], driveRow(4, { id: 'other' }), ['best', { track: 'x', timeS: -1, date: 0, sessionId: 'x' }], ['nothing', {}], 5]
+    const path = join(dir, 'mixed.pacerbackup')
+    writeFileSync(path, pacerbackup([['RECS', '', [...rows, ...wrong, ['social', { id: 'comment:00000000-0002', comment: { id: '00000000-0002', postId: 's1', text: `<img src=x onerror="window.__ran=1"> Z${'\u0300'.repeat(90)}\u202e`, createdAt: 9e12, evil: 1 } }]]], ['LATR', 'x', 'of a later version'],
+      ['LAPS', '', [...bad, lapRow('u-good', { ...video(film), evil: 1 }), lapRow('u-text', video(Buffer.from('x'.repeat(500)))), lapRow('u-gps', video(gopro)), lapRow('f-you', friend('You'))]],
+      ['FILE', '../../library.json', '{}'], ['FILE', 's1.mp4', film], ['FILE', 'u-good.mp4', film], ['FILE', 'u-good.jpg', '<svg onload="window.__ran=1">'], ['FILE', 'u-text.mp4', 'x'.repeat(500)], ['FILE', 'u-gps.mp4', gopro]]))
+    await step('a whole file with all sorts in it', async () => {
+      await openRestoring(page, path)
+      expect(/^Will be added: 1 recording, 3 shared laps, 1 lap from a file, 3 videos, 1 comment\./.test(await text(page, '[data-adds]')), await text(page, '.soc-sheet'))
+      expect(await text(page, '[data-left]') === `${bad.length + wrong.length + 2} things in it can't be read or belong to nothing here, and are left out.`, `${bad.length + wrong.length + 2}: ${await text(page, '[data-left]')}`)
+      expect(/ 2 videos can't be played in this browser and were left out\.$/.test(await restoring(page)), 'the two videos that are none are not told')
+      const k = await allKept(page), now = Date.now()
+      expect(Object.keys(k.social).filter((x) => x.startsWith('post:')).join() === 'post:f-you,post:u-good,post:u-gps,post:u-text' && Object.keys(k.files).join() === 'u-good.mp4' && k.sessions.length === 1 && !k.pbs.length && k.settings['pacer.units'] === null, `kept: ${Object.keys(k.social)} ${Object.keys(k.files)}`)
+      expect(Object.keys(k.social).filter((x) => !x.startsWith('post:')).join() === 'comment:00000000-0002,like:s1' && !/evil/.test(JSON.stringify(k)), `kept: ${Object.keys(k.social)}`)
+      const c = k.social['comment:00000000-0002'].comment
+      expect(c.createdAt <= now && c.text.endsWith(`Z${'\u0300'.repeat(4)}`) && k.social['post:f-you'].post.by.name === 'A friend' && k.social['post:u-gps'].post.media.state === 'failed' && !k.social['post:u-good'].post.media.poster, JSON.stringify([c, k.social['post:f-you'].post.by, k.social['post:u-gps'].post.media]))
+      await page.goto(`${page.base}?seen#/lap/s1`)
+      await page.waitForSelector('.soc-comments >> text=onerror')
+      await page.goto(`${page.base}?film#/lap/u-good`)
+      await videoPlays(page)
+      expect(!(await page.evaluate(() => window.__ran)), 'a script of the file has run')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${i} files refused with a line each and nothing changed; of a whole one ${bad.length + wrong.length + 2} things left out and 2 videos that are none; 0 foreign requests`
+  },
+
+  // WEB-157. Not enough room. For the backup: the disk's line, the file that was there before is untouched, a new one is not left behind half made. For the restore: whether
+  // it is a video or the records that find no room, all is as it was, and a later try does it. What a page left that was closed half-way goes.
+  async 'backup-full-disk'(page) {
+    const out = foreign(page), film = readFileSync(clip()[0]), tags = film.indexOf('udta', 'latin1')
+    if (tags > 0) { film.write('free', tags, 'latin1'); film.fill(0, tags + 4, tags - 4 + film.readUInt32BE(tags - 4)) }
+    await page.addInitScript(() => {
+      window.__full = ''
+      const make = FileSystemFileHandle.prototype.createWritable, put = IDBObjectStore.prototype.put, no = () => { throw new DOMException('full', 'QuotaExceededError') }
+      FileSystemFileHandle.prototype.createWritable = async function (o) {
+        const w = await make.call(this, o)
+        if (window.__full === 'disk' && this.name.endsWith('.pacerbackup')) { let n = 0; const write = w.write.bind(w); w.write = (b) => (n++ ? no() : write(b)) }
+        if (window.__full === 'video' && this.name.endsWith('.mp4')) { await w.abort(); return new WritableStream({ write: no }) }
+        return w
+      }
+      IDBObjectStore.prototype.put = function (v) { if (window.__full === 'records' && v.id?.startsWith('post:')) no(); return put.apply(this, arguments) }
+    })
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.lib-keep')
+    await putRecs(page, [['sessions', driveRow(3)[1]]])
+    const full = (what) => page.evaluate((w) => (window.__full = w), what), disk = () => page.evaluate(async () => { const d = await navigator.storage.getDirectory(), all = {}; for await (const [n, h] of d.entries()) if (n.endsWith('.pacerbackup')) all[n] = await (await h.getFile()).text(); return all })
+    await step('the backup', async () => {
+      await full('disk')
+      const refused = async () => {
+        await openBackingUp(page)
+        await page.click('.soc-sheet button.primary')
+        const line = await page.waitForSelector('.soc-sheet .soc-err').then((e) => e.textContent())
+        expect(line === "The backup couldn't be saved: no space left on the disk.", line)
+        await page.click('.soc-sheet >> text=Cancel')
+      }
+      await refused()
+      // Only Chrome has such a dialog, and the `remove` that takes back the file it made; the others download.
+      if (browserName === 'chrome') expect(!Object.keys(await disk()).length, `left behind: ${Object.keys(await disk())}`)
+      const name = await page.evaluate(async () => { const n = window.__savedAs, w = await (await (await navigator.storage.getDirectory()).getFileHandle(n, { create: true })).createWritable(); window.__full = ''; await w.write('the one before'); await w.close(); window.__full = 'disk'; return n }).catch(async () => { await full(''); throw new Error('no file to write over') })
+      await refused()
+      expect((await disk())[name] === 'the one before', 'the older backup is not as it was')
+      expect(!(await page.evaluate(() => localStorage.getItem('pacer.backup'))), 'a backup that failed counts as one')
+    })
+    const path = join(mkdtempSync(join(tmp, 'full-')), 'a.pacerbackup'), telemetry = lapRow('x', { n: 401 }).post.trace
+    writeFileSync(path, pacerbackup([['RECS', '', [driveRow(5), ['social', { id: 'like:s2', at: 9 }], ['setting', ['pacer.units', 'mph']]]], ['LAPS', '', [{ ...lapRow('u-one', { media: { state: 'ready', video: { bytes: film.length, width: 320, height: 180, durationS: 4, fps: 30, t: [...Array(101).keys()].map((k) => k / 25) } } }), telemetry }]], ['FILE', 'u-one.mp4', film]]))
+    const before = JSON.stringify(await allKept(page))
+    for (const what of ['video', 'records']) await step(`the restore, no room for the ${what}`, async () => {
+      await full(what)
+      await openRestoring(page, path)
+      await page.click('.soc-sheet button.primary')
+      const line = await page.waitForSelector('.soc-sheet .soc-err').then((e) => e.textContent())
+      expect(/^The backup couldn't be restored: this browser has no room for it \([\d.]+ MB\)\. Nothing was changed\.$/.test(line), line)
+      expect(JSON.stringify(await allKept(page)) === before, `not as it was: ${firstUnlike(JSON.parse(before), await allKept(page))}`)
+      await full('')
+      await page.click('.soc-sheet >> text=Cancel')
+    })
+    await step('closed half-way, and then done', async () => {
+      await putRecs(page, [['social', { id: '~restoring', laps: ['u-half'], files: ['u-half.mp4', 's1.mp4'].slice(0, 1) }], ['social', { id: '~tele:u-half', telemetry }]])
+      await page.evaluate(async () => { const w = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips', { create: true })).getFileHandle('u-half.mp4', { create: true })).createWritable(); await w.write('half'); await w.close() })
+      await openRestoring(page, path)
+      expect(JSON.stringify(await allKept(page)) === before, `not cleared: ${firstUnlike(JSON.parse(before), await allKept(page))}`)
+      await restoring(page)
+      const k = await allKept(page)
+      expect(k.social['~tele:u-one'] && k.social['post:u-one'].post.media.state === 'ready' && k.files['u-one.mp4'] === sha256(film) && !k.social['~restoring'] && k.settings['pacer.units'] === 'mph', JSON.stringify(Object.keys(k.social)))
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'a full disk: its line, the older backup untouched, nothing left behind; no room for the video or for the records: all as before; a page closed half-way is cleared up after; then it is restored; 0 foreign requests'
+  },
+
+  // WEB-157. A backup of an older build, over a browser where things went on: what is missing is added, a best time is the quicker one, and what differs is said and stays
+  // until the user says otherwise. A track added here once more under another id is the one track. The quiet line stands only where much would be lost.
+  async 'backup-differs'(page) {
+    const out = foreign(page), me = (name) => ({ id: 'profile', user: { id: 'me', handle: 'anna_oz', name, avatarSeed: 7, homeTrackId: null, bio: '' } }), said = (text) => ['social', { id: 'comment:00000000-0001', comment: { id: '00000000-0001', postId: 's1', text, createdAt: 5 } }]
+    const quiet = async () => { await page.goto(`${page.base}?q=${Math.random()}#/library`); await page.waitForSelector('.lib-keep'); return text(page, '.lib-keep .note') }
+    expect(await quiet() === '', 'an empty library asks for a backup')
+    await putRecs(page, [...[...Array(9).keys()].map((n) => ['sessions', driveRow(n + 3)[1]]), ['social', me('Anna now')], ['social', { id: 'post:u-same', ...lapRow('u-same', { caption: 'now', trackId: 'u-new' }) }], ...[trackRow('u-new', 'The Bowl', 101), said('now')], ['pbs', { track: 'Known', timeS: 49, date: 5, sessionId: 'GX3000:1:1', rows: [{ key: 'GX3000', timeS: 49, startMs: 1, way: 1, laps: 3 }] }]])
+    expect(await quiet() === '', 'nine recordings are not much')
+    await putRecs(page, [['sessions', driveRow(12, { title: 'Mine', sectorFrame: [50, 14, 0], startLine: [1, 1, 2, 2, 1] })[1]]])
+    expect(await quiet() === 'No backup yet: all of this is in this browser only, and a browser may clear it.', await quiet())
+    await fitsAll(page, (w) => `the quiet line at ${w}`)
+    const before = await allKept(page), path = join(mkdtempSync(join(tmp, 'older-')), 'older.pacerbackup')
+    // As builds before WEB-54, 102, 107 and 113 kept them: no clock, no rows, a like without its time, a lap without telemetry.
+    writeFileSync(path, pacerbackup([['RECS', '', [['made', Date.UTC(2026, 11, 2)], driveRow(3, { title: 'First day' }), driveRow(12, { title: 'Then', sectorFrame: [50, 14, 0], startLine: [3, 3, 4, 4, 1], lapCount: 2, lapTimes: [50, 51] }), driveRow(20), ['social', me('Anna then')], said('then'), ['social', { id: 'like:s2' }], trackRow('u-old', 'My track'), ['social', { id: 'goal:time-u-old-Junior-45000', goal: { id: 'time-u-old-Junior-45000', trackId: 'u-old', vehicleClass: 'Junior', targetS: 45, setAt: 5 } }],
+      ['best', { track: 'Known', timeS: 48, date: 3, sessionId: 'GX7000:1:1' }]]], ['LAPS', '', [lapRow('u-same', { caption: 'then', trackId: 'u-old' }), lapRow('u-old1', { trackId: 'u-old' })]]]))
+    const added = /^Will be added: 1 recording, 1 best time, 1 shared lap, 1 goal, 1 mark\./
+    await step('what is here stays', async () => {
+      await openRestoring(page, path)
+      expect(added.test(await text(page, '[data-adds]')) && await text(page, '.bak-differ legend') === 'Not the same here as in the backup: a lap, your profile, a comment, the name of a recording, the lines of a recording' && await page.isChecked('.bak-differ label:first-of-type input'), await text(page, '.soc-sheet'))
+      await fitsAll(page, (w) => `what differs, at ${w}`)
+      await restoring(page)
+      const k = await allKept(page), s = k.social
+      expect(s.profile.user.name === 'Anna now' && s['post:u-same'].post.caption === 'now' && s['comment:00000000-0001'].comment.text === 'now' && k.sessions.find((r) => r.id === driveRow(12)[1].id).title === 'Mine' && k.sessions.find((r) => r.id === driveRow(12)[1].id).startLine[0] === 1, 'something here was written over')
+      expect(k.sessions.length === 11 && k.sessions.find((r) => r.id === driveRow(3)[1].id).title === 'First day' && !s['track:u-old'] && s['post:u-old1'].post.trackId === 'u-new' && s['goal:time-u-new-Junior-45000'].goal.trackId === 'u-new' && s['like:s2'], `${Object.keys(s)}`)
+      expect(k.pbs[0].timeS === 48 && k.pbs[0].rows.length === 2, JSON.stringify(k.pbs))
+      expect(await text(page, '.lib-keep .note').then((t) => /^Last backup: 2 Dec 2026/.test(t)), await text(page, '.lib-keep .note'))
+      for (const [id, r] of Object.entries(before.social)) expect(JSON.stringify(s[id]) === JSON.stringify(r), `${id} is another: ${firstUnlike(r, s[id])}`)
+    })
+    await step("the backup's, asked for", async () => {
+      await openRestoring(page, path)
+      expect(/^Nothing to do/.test(await text(page, '[data-adds]')), await text(page, '[data-adds]'))
+      await page.click('.bak-differ label:nth-of-type(2)')
+      await page.waitForSelector('.soc-sheet button.primary')
+      await restoring(page)
+      const k = await allKept(page), s = k.social
+      expect(s.profile.user.name === 'Anna then' && s['post:u-same'].post.caption === 'then' && s['post:u-same'].post.trackId === 'u-new' && s['comment:00000000-0001'].comment.text === 'then' && k.sessions.find((r) => r.id === driveRow(12)[1].id).title === 'Then' && k.sessions.find((r) => r.id === driveRow(12)[1].id).startLine[0] === 3 && k.sessions.find((r) => r.id === driveRow(12)[1].id).lapCount === 2, 'the backup\'s were not taken')
+      await openRestoring(page, path)
+      expect(/^Nothing to do/.test(await text(page, '[data-adds]')) && !(await page.$('.bak-differ')), `and again: ${await text(page, '.soc-sheet')}`)
+      await page.click('.soc-sheet >> text=Close')
+    })
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return 'an older build\'s backup: five things added, the best time the quicker one, one track and not two; five that differ stay, and are replaced when asked for; then nothing to do; the quiet line from ten recordings on, and gone with a backup; 0 foreign requests'
+  },
+
+  // WEB-157 on WEB-148. A store in the older shape, each trace in its lap's own record, stopped while the traces are being put apart: a backup made then has
+  // every lap with its trace. Restored over the same store, with the putting apart going on under it, what was deleted is back and what was changed is the
+  // backup's, in laps of both shapes; no trace is lost or left over, and a page that was open all along shows it.
+  async 'backup-converting'(page) {
+    const out = foreign(page), N = 400, id = (k) => lapId(k)
+    await page.context().addInitScript(() => {
+      // inOut.ts's `setApart` asks for a moment before each 50 laps; it gets as many as `__go` says.
+      window.__go = 3
+      const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1)), kept = []
+      window.requestIdleCallback = (f, o) => (o?.timeout !== 1000 ? idle(f, o) : window.__go-- > 0 ? idle(f, o) : (kept.push(f), 0))
+      window.__free = () => { window.__go = Infinity; for (const f of kept.splice(0)) f() }
+    })
+    await page.goto(`${page.base}#/library`)
+    await page.waitForSelector('.lib-keep')
+    await page.evaluate(seedSocial, { mine: N, others: 0, comments: 40, reactions: 40, recordings: 12, telemetry: false, apart: false })
+    const mine = await allKept(page), inStore = () => page.evaluate(() => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const g = o.result.transaction('social').objectStore('social').getAll(IDBKeyRange.bound('post:', 'post;')); g.onsuccess = () => { o.result.close(); ok({ inside: g.result.filter((r) => r.post.trace).map((r) => r.post.id), apart: g.result.filter((r) => !r.post.trace).map((r) => r.post.id) }) } } }))
+    await page.goto(`${page.base}?half#/library`)
+    await page.waitForSelector('.lib-keep')
+    const half = await step('stopped half-way', async () => {
+      for (let i = 0; i < 200; i++) { const now = await inStore(); if (now.apart.length === 150) return now; await page.waitForTimeout(50) }
+      expect(false, `put apart: ${(await inStore()).apart.length}`)
+    })
+    const own = Object.keys(mine.social).filter((k) => k.startsWith('post:')), b = await step('a backup then', () => savedBackup(page)), laps = readBackup(b).laps
+    expect(laps.length === N && laps.every(({ post }) => post.trace?.t.join() === mine.social[`post:${post.id}`].post.trace.t.join()), `${laps.length} laps of ${own.length}, ${laps.filter((l) => !l.post.trace).length} without a trace`)
+    expect((await inStore()).inside.length === N - 150, 'it was no longer half-way')
+    const [gone, other] = [[half.inside[0], half.apart[0]], [half.inside[1], half.apart[1]]], path = join(mkdtempSync(join(tmp, 'half-')), 'half.pacerbackup')
+    writeFileSync(path, b)
+    await page.evaluate(([gone, other]) => new Promise((ok) => { const o = indexedDB.open('pacer'); o.onsuccess = () => { const t = o.result.transaction('social', 'readwrite'), s = t.objectStore('social'); for (const i of gone) { s.delete(`post:${i}`); s.delete(`~trace:${i}`) }
+      for (const i of other) { const g = s.get(`post:${i}`); g.onsuccess = () => s.put({ ...g.result, post: { ...g.result.post, caption: 'said since' } }) }
+      s.put({ id: 'rev', rev: 'since' }); t.oncomplete = () => { o.result.close(); ok() } } }), [gone, other])
+    const beside = await page.context().newPage()
+    await beside.goto(`${page.base}#/lap/${gone[0]}`)
+    await beside.waitForSelector("text=That lap isn't here any more.")
+    await step('restored meanwhile', async () => {
+      await openRestoring(page, path)
+      expect(/^Will be added: 2 shared laps/.test(await text(page, '[data-adds]')) && /2 × a lap/.test(await text(page, '.bak-differ legend')), await text(page, '.soc-sheet'))
+      await page.click('.bak-differ label:nth-of-type(2)')
+      await page.waitForFunction(() => document.querySelector('.bak-differ label:nth-of-type(2) input').checked)
+      expect((await inStore()).inside.length === N - 151, 'it was put apart before the restore')
+      await Promise.all([restoring(page), page.evaluate(() => window.__free())])
+      for (let i = 0; i < 200 && (await inStore()).inside.length; i++) await page.waitForTimeout(50)
+      const now = await inStore(), k = await allKept(page)
+      expect(!now.inside.length && now.apart.length === N, `${now.inside.length} still inside, ${now.apart.length} apart`)
+      // The seed's thirds are its own; the app's are read off the trace, by a restore too.
+      const but = (recs) => Object.fromEntries(Object.entries(recs).map(([i, r]) => [i, r.post ? { ...r, post: { ...r.post, sectorsS: 0 } } : r])), d = firstUnlike(but(mine.social), but(k.social))
+      expect(!d, `not as it was backed up: ${d}`)
+    })
+    await step('in a page open all along', async () => {
+      await hash(beside, '#/me')
+      await beside.waitForSelector('.soc-tile canvas')
+      await hash(beside, `#/lap/${gone[0]}`)
+      await beside.waitForSelector('.soc-lap .soc-chart canvas')
+    })
+    await beside.close()
+    expect(!out.length, `requests beyond the origin: ${out.join(' ')}`)
+    return `${N} laps, 150 of them with the trace apart: all in the backup with their traces; two deleted and two changed are as they were, no trace lost or left over, and an open page shows it; 0 foreign requests`
+  },
+
   // WEB-127. The library: every recording opened here, with the day it was driven by the GPS's clock, not its file's date; found by a
   // word, a track and an order; named, the name kept over a reload and a reopen; its files' state; what was shared from it. A
   // click opens it from the cache within the reopen budget, unscanned, over an open session too.
@@ -11836,7 +12316,7 @@ print(json.dumps({
       for (const w of [360, 768, 1280]) { await sized(page, w); await fits(page, `Me with the entry at ${w}`) }
     })
     await step('offline', async () => {
-      await page.waitForFunction(async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === 'activated' && navigator.serviceWorker.controller, null, { timeout: 30000 })
+      await until(page, async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === 'activated' && !!navigator.serviceWorker.controller, 'no service worker')
       await page.context().setOffline(true)
       await page.goto(`${page.base}#/library`).catch(() => {})
       await page.reload()

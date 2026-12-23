@@ -13,7 +13,7 @@ import type { SectorLine } from '../analysis/sectors'
 import { summarize } from '../analysis/stats'
 import { loadCore, type Line } from '../core/index'
 import { shown, WHY_SHORT } from '../analysis/unread'
-import { groupRecordings, hasGpmfTrack, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo } from '../demux/index'
+import { groupRecordings, hasGpmfTrack, nowhere, parseGoProName, readRecording, refusalOf, UnreadError, type ChapterVideo } from '../demux/index'
 
 export interface ScanRequest {
   files: ChapterFile[]
@@ -179,7 +179,8 @@ async function openOne(rec: Recording, recs: Recording[], files: ChapterFile[], 
     const plays = raw.video.length > 0 && raw.chapterDurationS.some((d) => d > 0)
     if (!(err instanceof AnalysisError) || !(err.code === 'no-gps' || err.code === 'never-moved') || !plays)
       // Neither a time nor a picture: with no GoPro track either, the file is what is wrong, not the app.
-      throw raw.video.some((v) => v.hasGpmf) ? err : new UnreadError(rec.chapters.map((c) => [c, 'no_telemetry']))
+      throw !raw.video.some((v) => v.hasGpmf) ? new UnreadError(rec.chapters.map((c) => [c, 'no_telemetry']))
+        : !(err instanceof AnalysisError) && nowhere(raw) ? new UnreadError(rec.chapters.map((c) => [c, 'incomplete'])) : err
     session = videoOnly(raw, meta, err.code === 'no-gps' ? (await words()).noGps(first.name, raw) : err.message)
   }
   const said = others && (await words()).opened(names, await others, failed)
