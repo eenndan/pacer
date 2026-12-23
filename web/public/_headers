@@ -2,6 +2,8 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   Content-Security-Policy: __PACER_CSP__
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
 
 # The service worker, the page and the unhashed WASM are revalidated on every load: a deploy
 # must reach the next visit. Hashed chunks never change under their name.

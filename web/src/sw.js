@@ -34,12 +34,16 @@ function isolated(res) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
+/** WEB-152: a host that answers for a file it has not with its start page, and "200" (Cloudflare Pages does, between two deploys):
+ *  kept under a script's name, that page would break this version for as long as it is there. */
+const stray = (res, url) => !/(\/|\.html)$/.test(url) && /^text\/html/i.test(res.headers.get('content-type') ?? '')
+
 /** Fetch one manifest entry and store it. Unhashed names (index.html, core.wasm) skip the HTTP cache. */
 async function put(cache, entry) {
   const url = abs(entry.url)
   const hashedName = /-[\w-]{8}\.\w+$/.test(entry.url)
   const res = await fetch(new Request(url, { cache: hashedName ? 'default' : 'reload' }))
-  if (!res.ok || res.redirected) throw new Error(`precache ${url}: HTTP ${res.status}`)
+  if (!res.ok || res.redirected || stray(res, url)) throw new Error(`precache ${url}: HTTP ${res.status}`)
   await cache.put(url, isolated(res))
 }
 
@@ -90,7 +94,7 @@ async function serve(key, request) {
   // Not cached yet (a late entry that failed at install, or a cache evicted): the network,
   // and keep the answer so the next load is offline-safe.
   const res = await fetch(request)
-  if (res.ok && !res.redirected && URLS.has(key)) await cache.put(key, isolated(res.clone()))
+  if (res.ok && !res.redirected && !stray(res, key) && URLS.has(key)) await cache.put(key, isolated(res.clone()))
   return res
 }
 
