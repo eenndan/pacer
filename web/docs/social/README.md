@@ -261,7 +261,8 @@ of a record's shape adds a step there.
 
 `contracts.ts` is the boundary. Write a class that implements `SocialApi` over HTTP, and change the
 one line in `api.ts`. `npm run contract` holds an implementation to it (WEB-110); [BACKEND.md](BACKEND.md) has
-each method's guarantees, what the interface still lacks and what only the owner can decide. What it must keep:
+each method's guarantees, what the interface still lacks and what only the owner can decide. `npm run reference` (WEB-146,
+`scripts/reference/`) is such an implementation for developers, on 127.0.0.1 alone and in no build that ships. What it must keep:
 
 - **Plain JSON.** Metres, seconds, m/s; epoch milliseconds. Speeds become km/h only on screen.
 - **Paging.** `Page<T>` with an opaque `next` (null: the end). Use a keyset, not an offset, so a lap

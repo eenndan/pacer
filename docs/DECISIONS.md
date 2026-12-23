@@ -462,6 +462,9 @@ and they name items in the maintainers' private notes, which are not in this rep
 | WEB-149.2 | How the lap table is told to a screen reader | one grid with one stop; ↑/↓ move the chosen lap, which is read out, and Space plays it | default applied 2026-12-23 | The keys are the desktop's and stay; a stop for each of 40 laps would stand between the table and what follows. |
 | WEB-149.3 | The edge of a field or a menu | #747c8a, 3.3:1 or more on every ground of the app; the buttons keep theirs | default applied 2026-12-23 | WCAG 1.4.11 asks 3:1 of what alone shows that a field is there. A button is known by its words. |
 | WEB-149.4 | A lap list's “Load more” while it has the focus | it waits for the press, and the focus goes on to the first lap that came | default applied 2026-12-23 | Laps that came by themselves came before the button, and the Tab key went past them. |
+| WEB-146.1 | Whose rules the developers' reference server runs | the app's own (`localApi.ts`), over a store and accounts of its own; not written a second time | default applied 2026-12-23 | A second copy would have to follow every change of the rules. It tries what lies between a page and a server, and is no second opinion on the rules |
+| WEB-146.2 | Who somebody is who opens the reference server for the first time | an account at once, `you`, `you_2`, …, known by a cookie; no password | default applied 2026-12-23 | The contract begins with somebody signed in. Of the reference alone: who may have an account is the owner's (BACKEND.md, question 2) |
+| WEB-146.3 | When the reference server takes a clip for given up | 15 minutes without a word of it, or a restart | default applied 2026-12-23 | A guess, not measured: the contract has no sign of life to go by |
 
 RUL-6 to RUL-8 were not re-asked (his instruction of 2026-09-28). The freeze ended on 2026-11-09,
 and their freeze-end defaults were applied 2026-11-12; any reply of his overrules them (section 6).

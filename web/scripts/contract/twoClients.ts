@@ -148,7 +148,7 @@ export const twoClients: Record<string, Run> = {
   },
 
   async 'a page closed half-way'(api, target) {
-    if (!target.sweep || !target.orphan || !target.busy || !target.filesOf || !target.later) return 'SKIP: the target has no files of its own to clean up'
+    if (!target.sweep || !target.orphan || !target.busy || !target.filesOf || !target.lose || !target.later) return 'SKIP: the target has no files of its own to clean up'
     const like = (await lapsOf(api)).find((p) => !p.media)!, share = () => sharing(api, like, secs(like.lapTimeS + 9), { video: true })
     const own = await share(), t = own.trace.t, figures = { bytes: 64, width: 64, height: 36, durationS: own.lapTimeS, fps: 30, t }
     await api.setMedia(own.id, { state: 'preparing', poster: new Blob(['poster'], { type: 'image/jpeg' }) })
@@ -166,7 +166,7 @@ export const twoClients: Record<string, Run> = {
     same([await target.sweep(), await left()], [1, { own: 2, half: 0, nobody: 0, coming: 0 }], 'the one nobody holds any more')
     same(await target.sweep(), 0, 'files deleted by one more')
     // The other way round: a record whose file has gone is told so, and the lap stays.
-    for (const n of await target.filesOf(lost.id)) await (await (await navigator.storage.getDirectory()).getDirectoryHandle('clips')).removeEntry(n)
+    await target.lose(lost.id)
     const p = await target.open().post(lost.id)
     ok(p.media?.state === 'failed' && p.media.line && !p.media.video, `a lap whose file has gone: ${JSON.stringify(p.media)}`)
     same((await target.open().post(own.id)).media?.state, 'ready', 'a lap with its files')
